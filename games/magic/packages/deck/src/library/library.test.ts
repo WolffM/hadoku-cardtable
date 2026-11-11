@@ -467,8 +467,9 @@ describe('the library as a whole', () => {
   // 2002-2025 on Standard's dates, 23 eras and 451 decks — no 2009 (mtgtop8
   // has no Vintage list from that season at all), and thin 2002 (7), 2003
   // (16), 2004 (5), 2005 (13), 2006 (5), 2010 (5), 2013 (17) and 2019 (23,
-  // the Mental Misstep / Karn restrictions refused most of that summer).
-  it('is ninety-two eras across four families and 1974 decks, oldest first within each family', () => {
+  // the Mental Misstep / Karn restrictions refused most of that summer). With
+  // the three February tournament imports on top: 95 eras, 2069 decks.
+  it('is ninety-five eras across four families and 2069 decks, oldest first within each family', () => {
     expect(LIBRARY.map((c) => [c.id, c.family, c.format, c.date, c.decks.length])).toEqual([
       ['power-summer-1995', 'standard', 'Type 2 (CHR)', '1995-07-01', 9],
       ['power-summer-1996', 'standard', 'Type 2 (ALL)', '1996-07-10', 12],
@@ -538,7 +539,10 @@ describe('the library as a whole', () => {
       ['power-summer-legacy-2023', 'legacy', 'Legacy (MAT)', '2023-05-29', 24],
       ['power-summer-legacy-2024', 'legacy', 'Legacy (OTJ)', '2024-04-19', 24],
       ['power-summer-legacy-2025', 'legacy', 'Legacy (FIN)', '2025-06-30', 24],
+      ['tournament-legacy-2026-02-01', 'legacy', 'Legacy (2026-01-26)', '2026-02-01', 31],
+      ['tournament-legacy-2026-02-04', 'legacy', 'Legacy (2026-01-26)', '2026-02-04', 32],
       ['tournament-legacy-2026-02-07', 'legacy', 'Legacy (2026-01-26)', '2026-02-07', 32],
+      ['tournament-legacy-2026-02-08', 'legacy', 'Legacy (2026-01-26)', '2026-02-08', 31],
       ['power-summer-vintage-2002', 'vintage', 'Type 1 (JUD)', '2002-07-01', 7],
       ['power-summer-vintage-2003', 'vintage', 'Type 1 (8ED)', '2003-09-01', 16],
       ['power-summer-vintage-2004', 'vintage', 'Type 1 (5DN)', '2004-06-20', 5],
