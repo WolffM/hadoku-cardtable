@@ -1,0 +1,22 @@
+# A processor eats an Oblivion Ring'd card (Discord rules question, 2026-11-28).
+# Seat 0 casts Oblivion Ring on seat 1's Serra Angel, then Blight Herder: its
+# cast trigger puts two cards seat 1 owns from exile (the Angel and the
+# Lightning Bolt already there) into seat 1's graveyard and makes three Scions.
+# Scavenging Ooze then exiles the Angel again, and Disenchant on the Ring
+# returns nothing: the card in exile is a new object, not the one the Ring took.
+# Mana: 3 + 5 + 1 + 2 = 11, eleven lands. Seat 1 holds nothing it can do.
+turn=3
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Oblivion Ring;Blight Herder|Set:BFZ;Disenchant
+humanbattlefield=Scavenging Ooze;Plains;Plains;Plains;Plains;Plains;Plains;Forest;Forest;Forest;Forest;Forest
+humanlibrary=Plains;Plains;Plains;Plains;Plains;Plains
+humangraveyard=
+humanexile=
+aihand=
+aibattlefield=Serra Angel;Mountain
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+aigraveyard=
+aiexile=Lightning Bolt
