@@ -152,7 +152,7 @@ test('processor: Blight Herder takes the Oblivion Ring’d card', async ({ brows
         await pickTiles(page, [tiles[0]!.id], 600, 700);
         return false;
       }
-      const angel = page.locator('.seat:not([data-viewer]) [data-zone="graveyard"] [data-selectable]').first();
+      const angel = page.locator('.seat:not([data-viewer]) [data-zone="graveyard"] [data-selectable]', { hasText: 'Serra Angel' }).first();
       if ((await angel.count()) > 0) {
         await deliberateClick(page, angel, { hover: 600 });
         return false;
