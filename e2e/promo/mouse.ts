@@ -33,6 +33,12 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
+/**
+ * `PROMO_SLOW=8` films at a slow animation clock (`rig.ts`): the page's animations run 8x slower, so every
+ * move and rest here takes 8x as long too, and the film lays the frames out 8x faster again.
+ */
+export const SLOW = Math.max(1, Number(process.env.PROMO_SLOW ?? '1'));
+
 let rand = mulberry32(hash('promo'));
 const at = new WeakMap<Page, Point>();
 
@@ -43,7 +49,7 @@ export function seedMouse(clip: string): void {
 
 const between = (lo: number, hi: number): number => lo + rand() * (hi - lo);
 const easeInOut = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms * SLOW));
 
 /** A point on a cubic Bézier: two control points make the S-curves a hand draws on longer moves. */
 function cubic(a: Point, c1: Point, c2: Point, b: Point, t: number): Point {
@@ -65,7 +71,7 @@ async function stroke(page: Page, from: Point, to: Point, ms: number, jitter: nu
   const s = dist > 200 && rand() < 0.33 ? -between(0.3, 0.9) : between(0.6, 1.2);
   const c1 = { x: from.x + dx * between(0.2, 0.4) + nx * bow, y: from.y + dy * between(0.2, 0.4) + ny * bow };
   const c2 = { x: from.x + dx * between(0.6, 0.8) + nx * bow * s, y: from.y + dy * between(0.6, 0.8) + ny * bow * s };
-  const steps = Math.max(6, Math.min(80, Math.round(ms / 12)));
+  const steps = Math.max(6, Math.min(80 * SLOW, Math.round((ms * SLOW) / 12)));
   // A hesitation: somewhere past the middle the hand slows and pauses, as if reading the target.
   const pauseAt = hesitate ? Math.round(steps * between(0.55, 0.8)) : -1;
   for (let i = 1; i <= steps; i++) {
@@ -107,16 +113,16 @@ export async function humanMove(page: Page, to: Point, pace = 1): Promise<void> 
 
 /** A rest of about `ms` (±25%), and the hand is never quite still: it drifts a few pixels while it waits. */
 export async function humanRest(page: Page, ms: number): Promise<void> {
-  const total = Math.round(ms * between(0.75, 1.25));
+  const total = Math.round(ms * between(0.75, 1.25) * SLOW);
   const here = at.get(page);
-  if (here === undefined || total < 200) {
+  if (here === undefined || total < 200 * SLOW) {
     await page.waitForTimeout(total);
     return;
   }
   const end = Date.now() + total;
   let p = here;
   while (Date.now() < end) {
-    await page.waitForTimeout(Math.min(end - Date.now(), between(120, 320)));
+    await page.waitForTimeout(Math.min(end - Date.now(), between(120, 320) * SLOW));
     if (Date.now() >= end) break;
     // A small random walk around where it rests, pulled back towards the spot so it never wanders off.
     p = { x: p.x + between(-2.5, 2.5) + (here.x - p.x) * 0.3, y: p.y + between(-2, 2) + (here.y - p.y) * 0.3 };

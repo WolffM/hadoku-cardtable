@@ -39,7 +39,7 @@ import { PLAY_EDGE_ORIGIN, RUN_DIR } from '../play/harness.ts';
 import { registerFriendContext } from '../play/open-friends.ts';
 import { keepPrefsLocal, setPlayFastModeDefault } from '../prefsLocal.ts';
 import { FILM_FILTER, FPS, frameList } from './frame-list.ts';
-import { seedMouse } from './mouse.ts';
+import { seedMouse, SLOW } from './mouse.ts';
 
 export const WIDTH = 1920;
 export const HEIGHT = 1080;
@@ -83,8 +83,12 @@ export async function startFilm(clip: string): Promise<Film & { roll(): Promise<
   mkdirSync(dir, { recursive: true });
   seedMouse(clip);
   // A private null sink: the game's sound goes into the clip, never to the operator's speakers.
+  // No sound at a slow clock (it would play 8x too fast against the picture), nor where there is no PulseAudio.
+  const silent = SLOW > 1 || process.env.PROMO_SILENT === '1';
   const sink = `promo_${clip}_${process.pid}`;
-  const sinkModule = execFileSync('pactl', ['load-module', 'module-null-sink', `sink_name=${sink}`, `sink_properties=device.description=${sink}`], { encoding: 'utf8' }).trim();
+  const sinkModule = silent ? '' : execFileSync('pactl', ['load-module', 'module-null-sink', `sink_name=${sink}`, `sink_properties=device.description=${sink}`], { encoding: 'utf8' }).trim();
+  // A host with no GPU (a claw) rasterises in software: the slow clock is what keeps its film at 60 fps.
+  const gpu = process.env.PROMO_GPU !== '0';
   const port = await freePort();
   const hero = await chromium.launch({
     headless: true,
@@ -92,7 +96,7 @@ export async function startFilm(clip: string): Promise<Film & { roll(): Promise<
     ignoreDefaultArgs: ['--mute-audio'],
     env: { ...process.env, PULSE_SINK: sink },
     // The DevTools port is for `capture.mjs`, which films from its own process.
-    args: [...GPU_ARGS, `--remote-debugging-port=${port}`, `--window-size=${WIDTH},${HEIGHT}`, '--force-device-scale-factor=1', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required'],
+    args: [...(gpu ? GPU_ARGS : []), `--remote-debugging-port=${port}`, `--window-size=${WIDTH},${HEIGHT}`, '--force-device-scale-factor=1', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required'],
   });
 
   let audio: ChildProcess | null = null;
@@ -116,8 +120,8 @@ export async function startFilm(clip: string): Promise<Film & { roll(): Promise<
       // An idle PulseAudio sink suspends and its monitor sends nothing, so the sound came out shorter than
       // the picture and slid out of sync across silences. A silent stream keeps the sink running, and the
       // recording is stamped by the wall clock, its gaps filled with silence.
-      keepAlive = spawn('ffmpeg', ['-loglevel', 'error', '-re', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-f', 'pulse', sink], { stdio: ['pipe', 'ignore', 'inherit'] });
-      audio = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-use_wallclock_as_timestamps', '1', '-f', 'pulse', '-i', `${sink}.monitor`, '-af', 'aresample=async=1:first_pts=0', '-c:a', 'flac', resolve(dir, 'audio.flac')], { stdio: ['pipe', 'ignore', 'inherit'] });
+      if (!silent) keepAlive = spawn('ffmpeg', ['-loglevel', 'error', '-re', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-f', 'pulse', sink], { stdio: ['pipe', 'ignore', 'inherit'] });
+      if (!silent) audio = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-use_wallclock_as_timestamps', '1', '-f', 'pulse', '-i', `${sink}.monitor`, '-af', 'aresample=async=1:first_pts=0', '-c:a', 'flac', resolve(dir, 'audio.flac')], { stdio: ['pipe', 'ignore', 'inherit'] });
       audioAt = Date.now();
       // Each frame is written with the time it arrived; `stop` assembles them with exactly those durations.
       // (Piping them into ffmpeg stamped them as it read them, in bursts, and lost nine in ten.)
@@ -126,15 +130,22 @@ export async function startFilm(clip: string): Promise<Film & { roll(): Promise<
         catcher!.stdout!.on('data', (chunk: Buffer) => (chunk.toString().includes('capture: filming') ? ok() : undefined));
         catcher!.once('exit', (code) => fail(new Error(`promo rig: capture.mjs exited ${String(code)} before filming`)));
       });
+      if (SLOW > 1) {
+        // The page's animation timeline (CSS, WAAPI) at 1/SLOW: the compositor has SLOW times as long to draw
+        // each frame of it. Network and timers keep real time.
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Animation.enable');
+        await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 / SLOW });
+      }
       t0 = Date.now();
-      await sleep(300);
+      await sleep(300 * SLOW);
     },
     mark(label) {
-      const t = t0 === 0 ? 0 : (Date.now() - t0) / 1000;
+      const t = t0 === 0 ? 0 : (Date.now() - t0) / 1000 / SLOW;
       marks.push({ label, t });
       console.log(`[promo:${clip}] ${t.toFixed(2)}s ${label}`);
     },
-    beat: (ms = 700) => sleep(ms),
+    beat: (ms = 700) => sleep(ms * SLOW),
     stop() {
       stopped ??= (async () => {
         const end = Date.now();
@@ -157,19 +168,24 @@ export async function startFilm(clip: string): Promise<Film & { roll(): Promise<
         const raf = ((await filmed?.evaluate(() => (window as unknown as { __promoRaf?: number[][] }).__promoRaf ?? []).catch(() => [])) ?? []).map(([at, ms]) => [Math.round(at! - t0) / 1000, ms]);
         writeFileSync(resolve(dir, `${clip}.raf.json`), JSON.stringify(raf));
         await hero.close().catch((err: unknown) => console.warn(`[promo:${clip}] hero browser close: ${String(err)}`));
-        execFileSync('pactl', ['unload-module', sinkModule]);
+        if (!silent) execFileSync('pactl', ['unload-module', sinkModule]);
         writeFileSync(resolve(dir, `${clip}.marks.json`), JSON.stringify({ clip, fps: FPS, build: BUILD, marks }, null, 2));
         if (arrivals.length === 0) return out;
-        const gaps = arrivals.slice(1).map((t, i) => t - arrivals[i]!);
+        // At a slow clock every frame arrived SLOW times later than the film shows it.
+        const filmTime = (t: number): number => t0 + (t - t0) / SLOW;
+        const shown = arrivals.map(filmTime);
+        const filmEnd = filmTime(end);
+        const gaps = shown.slice(1).map((t, i) => t - shown[i]!);
         const late = gaps.filter((g) => g > (1000 / FPS) * 1.5).length;
-        console.log(`[promo:${clip}] captured ${arrivals.length} frames over ${((end - t0) / 1000).toFixed(1)} s, ${late} gaps over 25 ms, longest ${Math.max(0, ...gaps)} ms`);
-        writeFileSync(resolve(dir, `${clip}.frames.json`), JSON.stringify({ arrivals: arrivals.map((t) => t - t0) }));
-        writeFileSync(resolve(frames, 'list.txt'), frameList(arrivals, t0, end));
+        console.log(`[promo:${clip}] captured ${arrivals.length} frames over ${((end - t0) / 1000).toFixed(1)} s (${((filmEnd - t0) / 1000).toFixed(1)} s of film), ${late} gaps over 25 ms, longest ${Math.max(0, ...gaps).toFixed(0)} ms`);
+        writeFileSync(resolve(dir, `${clip}.frames.json`), JSON.stringify({ slow: SLOW, arrivals: shown.map((t) => t - t0) }));
+        writeFileSync(resolve(frames, 'list.txt'), frameList(shown, t0, filmEnd));
+        const nvenc = gpu && !process.env.PROMO_X264;
         execFileSync('ffmpeg', ['-y', '-loglevel', 'error',
           '-f', 'concat', '-safe', '0', '-i', resolve(frames, 'list.txt'),
-          '-ss', ((t0 - audioAt) / 1000).toFixed(3), '-i', resolve(dir, 'audio.flac'),
-          '-vf', FILM_FILTER, '-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'constqp', '-qp', '14',
-          '-t', ((end - t0) / 1000).toFixed(3), '-c:a', 'flac', out]);
+          ...(silent ? [] : ['-ss', ((t0 - audioAt) / 1000).toFixed(3), '-i', resolve(dir, 'audio.flac')]),
+          '-vf', FILM_FILTER, ...(nvenc ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'constqp', '-qp', '14'] : ['-c:v', 'libx264', '-preset', 'medium', '-crf', '12']),
+          '-t', ((filmEnd - t0) / 1000).toFixed(3), ...(silent ? [] : ['-c:a', 'flac']), out]);
         rmSync(frames, { recursive: true, force: true });
         rmSync(resolve(dir, 'audio.flac'), { force: true });
         return out;
@@ -284,10 +300,28 @@ export async function openPromoFriend(browser: Browser, name: string, options: B
     const url = new URL(req.url());
     // The e2e edge serves no watchparty sprites, so portraits fell back to initials (w79d, item 12):
     // the same sprite from production, which serves it publicly.
-    if (url.hostname === '127.0.0.1' && url.pathname.startsWith('/watchparty/media/sprites/')) {
-      // Without the page's 127.0.0.1 Referer: production refuses a hotlink from another origin (403).
+    // The characters table too (a dressed name's colour) and the cosmetics art (a worn overlay).
+    if (url.hostname === '127.0.0.1' && (url.pathname.startsWith('/watchparty/media/sprites/') || url.pathname === '/watchparty/api/characters' || url.pathname.startsWith('/cosmetics/'))) {
+      // Without the page's 127.0.0.1 Referer: production refuses a hotlink from another origin (403), and
+      // a headless Chromium's own user agent (403 HTML).
       const headers = Object.fromEntries(Object.entries(req.headers()).filter(([k]) => k !== 'referer' && k !== 'origin'));
-      return route.fulfill({ response: await route.fetch({ url: `https://hadoku.me${url.pathname}`, headers }) });
+      headers['user-agent'] = 'Mozilla/5.0 hadoku-agent';
+      // One `socket hang up` once cost a whole take: two more tries.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await route.fulfill({ response: await route.fetch({ url: `https://hadoku.me${url.pathname}`, headers }) });
+        } catch (err) {
+          if (attempt >= 3) throw err;
+        }
+      }
+    }
+    // The art mirror refuses a 127.0.0.1 Referer as a hotlink (403 text), which Chromium's ORB then drops:
+    // every card drew as text. The same request without it.
+    // A card's art is `/api/art/<id>`, a redirect to the mirror: a cross-origin redirect for a picture does not
+    // load under the route, so the bytes are fetched through it here and handed over.
+    if (url.hostname === 'cdn.hadoku.me' || (url.hostname === '127.0.0.1' && url.pathname.includes('/api/art/'))) {
+      const headers = Object.fromEntries(Object.entries(req.headers()).filter(([k]) => k !== 'referer' && k !== 'origin'));
+      return route.fulfill({ response: await route.fetch({ headers }) });
     }
     // The e2e edge serves no `/session/whoami` either, and without it the room never asserts the avatar.
     if (url.hostname === '127.0.0.1' && url.pathname.endsWith('/session/whoami') && userId !== null) {
