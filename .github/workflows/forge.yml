@@ -682,7 +682,9 @@ jobs:
   e2e-nightly:
     name: e2e-nightly
     needs: changes
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.changes.outputs.nightly == 'true'
+    # Not on a dispatch that names its specs: that run proves those specs, and the whole
+    # browser suite beside it held every lane proof 20-45 min on a claw (2026-11-28).
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.changes.outputs.nightly == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.specs != '')
     runs-on: ${{ contains(vars.CI_RUNNER, 'self-hosted') && fromJSON('["self-hosted","hadoku-builder","lane-forge"]') || fromJSON(vars.CI_RUNNER) }}
     # The draft e2e took 13-19 min as its own job in `ci.yml` (2026-11-24, 11
     # push runs) and the `[nightly]` tests fit the 20 this job had alone.
