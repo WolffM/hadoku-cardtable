@@ -5468,6 +5468,54 @@ describe('W1 — the pregame decision-area pop-up (the coin toss, either seat’
     expect(soundCalls.filter((e) => e.role === 'g.game-start')).toHaveLength(1);
   });
 
+  // The operator, 2026-11-28: the coin toss sounded again on going back into the match screen.
+  it('a board drawn again on the same match (back to the match screen) sounds none of its one-shot cues again', async () => {
+    const { s, m, unmount } = await liveBoard();
+    const them = m.view!.players.find((p) => !p.isViewer)!;
+    const me = viewerOf(m.view!)!;
+    s.send(
+      parseServerFrame({ kind: 'notify', method: 'message', message: `${me.name} rolled 14`, title: '', roll: { player: { kind: 'player', id: me.id }, sides: 20, results: [14], source: null } }),
+    );
+    s.send(
+      parseServerFrame({
+        kind: 'notify',
+        method: 'message',
+        message: `${them.name}’s flip comes up heads`,
+        title: '',
+        flip: { player: { kind: 'player', id: them.id }, outcome: 'heads', won: null, source: null },
+      }),
+    );
+    s.send(setTurn(m, 0));
+    await untilMatch(m, () => expect(m.view!.turn).toBe(0));
+    const at = Date.now();
+    s.sendSeats([
+      { seat: 0, claimed: true, playerId: m.playerId, coinToss: { winner: 1, at } },
+      { seat: 1, claimed: true, playerId: them.id, name: them.name, coinToss: { winner: 1, at } },
+    ]);
+    const once = ['g.game-start', 'g.coin-flip', 'g.die-roll'];
+    const heard = () => soundCalls.filter((e) => once.includes(e.role)).map((e) => e.role).sort();
+    await waitFor(() => expect(heard()).toEqual(['g.coin-flip', 'g.die-roll', 'g.game-start']));
+    unmount();
+    render(createElement(LiveBoard, { match: m }));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(heard(), 'each sounded once, for its own moment').toEqual(['g.coin-flip', 'g.die-roll', 'g.game-start']);
+  });
+
+  it('a coin toss that has already landed when the board is drawn does not sound', async () => {
+    const { s, m } = await liveBoard();
+    const them = m.view!.players.find((p) => !p.isViewer)!;
+    s.send(setTurn(m, 0));
+    await untilMatch(m, () => expect(m.view!.turn).toBe(0));
+    const at = Date.now() - FLIP_MS - 1000;
+    s.sendSeats([
+      { seat: 0, claimed: true, playerId: m.playerId, coinToss: { winner: 1, at } },
+      { seat: 1, claimed: true, playerId: them.id, name: them.name, coinToss: { winner: 1, at } },
+    ]);
+    await untilMatch(m, () => expect(m.coinToss).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(soundCalls.map((e) => e.role)).not.toContain('g.game-start');
+  });
+
   it('a die thrown and a coin flipped in the game each sound their own slot as they start, the other seat’s quieter, and say so in the match log', async () => {
     const { s, m } = await liveBoard();
     const them = m.view!.players.find((p) => !p.isViewer)!;
