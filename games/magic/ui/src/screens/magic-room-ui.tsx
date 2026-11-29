@@ -269,6 +269,7 @@ import { NO_DECK_FILTER, deckPasses, type DeckFilter } from './deckFilter.ts';
 import { byWinRate, type DeckRecords } from '../stats/deckOrder.ts';
 import { takeWarmRoom } from '../rooms/warm.ts';
 import { CloseRoom } from '../rooms/CloseRoom.tsx';
+import { RoomDeck } from '../rooms/RoomDeck.tsx';
 import type { RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import { clearJoined, markJoined } from '../rooms/joined.ts';
 import { latestReads } from '../rooms/latest.ts';
@@ -2979,6 +2980,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
               clockStart={clockStart}
             />
           )}
+          {tournamentRounds && view?.you.id !== undefined && pod.drafters.includes(view.you.id) && <RoomDeck roomId={roomId} />}
           {!streamed && iAmLeader && <CloseRoom roomId={roomId} rooms={rooms} resettable={draftStartedAt === null} />}
           <SettingsGear />
         </>

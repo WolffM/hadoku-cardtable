@@ -191,6 +191,7 @@ import { drawRandomDeck, drawRandomDecks } from '../room/random-decks.js';
 import { statsModeOf } from '../room/series.js';
 import type { MatchSpec } from '@hadoku/game-server/play/host';
 import type { ForgeMatchSpec } from '../play/forge-spec.js';
+import { deckListOf, type DeckCosts } from '../play/deck-colors.js';
 import type { GameOutcome } from '../play/match.js';
 import { AI_SEAT_OWNER } from '../play/match/forge-session.js';
 import type { ArtPinSeat } from '../play/art-pins.js';
@@ -294,6 +295,8 @@ export interface TablesRooms {
 	sit: Lobby['sit'];
 	/** Optional like `onAvatarChange`: a registry without it never shuts a seat. */
 	seatsShutUntil?: Lobby['seatsShutUntil'];
+	/** The deck a member sits down with next (`room/lobby.ts`). Optional: without it nobody's deck is shown in the room. */
+	nextDeck?: Lobby['nextDeck'];
 	/** Each member's account, for the art pins a start resolves (`play/art-pins.ts`). Optional: without it no seat is pinned. */
 	usersOf?: Lobby['usersOf'];
 	stand: Lobby['stand'];
@@ -403,6 +406,8 @@ export interface TablesDeps {
 	random?: () => number;
 	/** The Gauntlet's timers. `setTimeout` unless a test runs them itself. */
 	schedule?: (fn: () => void, ms: number) => void;
+	/** Each format's card costs (`play/deck-colors.ts`), read when asked: the recordings plugin builds it after this attaches. The library's alone without it. */
+	deckCosts?: () => DeckCosts | undefined;
 }
 
 /** What `matchStart` reads off a match: all of it in `jvm.json`, so a restart keeps it. */
@@ -1687,6 +1692,25 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		if (found === null) return;
 		const table = resolveTable(res, found.room, req.query.table);
 		if (table !== null) res.json(tableView(found.room, found.me, table));
+	});
+
+	/*
+	 * The caller's own deck in this room, as the deck peek draws it (the operator's playtest,
+	 * 2026-11-28: no way to see your own deck in the lobby): the build their pod's next table seats,
+	 * a locked tournament's snapshot, or what their seat holds (`Lobby.nextDeck`). Only ever the
+	 * caller's: anyone else's is hidden information, and nobody else's is asked for here.
+	 */
+	tables.get('/rooms/:roomId/my-deck', (req: Request, res: Response) => {
+		const found = tableFor(req, res, String(req.params.roomId));
+		if (found === null) return;
+		const next = rooms?.nextDeck?.(found.room.id, found.me) ?? null;
+		const deck = next === null ? null : 'deck' in next ? readDeck(next.deck) : (readPlayerState(next.state)?.deck ?? null);
+		if (deck === null) {
+			res.status(404).json({ error: 'no deck of yours in this room' });
+			return;
+		}
+		const costs = deps.deckCosts?.()?.(effectivePoolOf(found.room)) ?? LIBRARY_CARD_COSTS;
+		res.json(deckListOf(deck.text, costs));
 	});
 
 	tables.put('/rooms/:roomId/deck', (req: Request, res: Response) => {

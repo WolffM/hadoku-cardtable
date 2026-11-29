@@ -3213,7 +3213,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       onDragStartCapture={spectator ? (event) => event.preventDefault() : undefined}
     >
       {/* No seat (2026-10-12): the one word and the switch, between the two avatars (`WatcherStatus.tsx`). Not on the front page's card. */}
-      {watcher && !match.followsTurn && <WatcherStatus match={match} />}
+      {watcher && !match.followsTurn && <WatcherStatus match={match} roomId={roomId} />}
       {/*
        * `data-live-line` marks every row of text this component draws about
        * itself, so a test can count them: three at once was the bug.

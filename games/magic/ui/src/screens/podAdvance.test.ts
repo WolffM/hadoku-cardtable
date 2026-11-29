@@ -227,6 +227,25 @@ describe('a finished draft goes straight to the builder', () => {
     expect(screen.queryByTestId('pod-building')).toBeNull();
   });
 
+  // The operator's playtest, 2026-11-28: no way to see your own deck in the lobby.
+  it('has Deck in the room’s bar once my deck is in, opening the list the room’s next table seats me with', async () => {
+    const asked: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      asked.push(String(input));
+      return new Response(JSON.stringify({ name: 'Abzan', main: [{ name: 'Qarsi Revenant', count: 1, cost: '{1}{B}{B}' }], sideboard: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    const { draft, room } = mountPod();
+    draft.send(complete());
+    room.read(ctxOf(pod({ phase: 'rounds', round: 1, drafters: ['u-alice', 'u-bob'], built: ['u-bob'] })));
+    expect(screen.queryByTestId('room-my-deck'), 'not before my Play').toBeNull();
+    room.read(ctxOf(pod({ phase: 'rounds', round: 1, drafters: ['u-alice', 'u-bob'], built: ['u-alice', 'u-bob'] })));
+    await act(async () => {
+      screen.getByTestId('room-my-deck').click();
+    });
+    expect(asked.filter((u) => u.endsWith(`tables/rooms/${ROOM}/my-deck`))).toHaveLength(1);
+    expect(screen.getByTestId('deck-peek').textContent).toContain('Qarsi Revenant');
+  });
+
   it('does not move a drafter who still has picks to make', () => {
     const { draft, room } = mountPod();
     room.read(ctxOf(pod({ phase: 'drafting' })));

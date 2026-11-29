@@ -781,6 +781,13 @@ export interface Lobby
 	 * the first Play. Every later round starts by itself, as the last of a round ends.
 	 */
 	playPod(roomId: string, memberId: string): PlayPodResult;
+	/**
+	 * What `memberId` sits down with at this room's next table, for their own eyes only: a draft
+	 * pod's saved build (`GameHooks.seatState`, what `playPod` seats), a locked tournament's snapshot
+	 * (`lockedDecks`, what each round replays), else what their seat holds. `state` is a seat's whole
+	 * state and `deck` a deck alone, each in its game's own shape. Null for a non-member, or nothing.
+	 */
+	nextDeck(roomId: string, memberId: string): { state: unknown } | { deck: unknown } | null;
 }
 
 interface OpenLobbyOptions {
@@ -2767,6 +2774,19 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		else this.#seatBuiltDeck(room, memberId);
 		this.persist(room);
 		return { ok: true, room: this.#view(room) };
+	}
+
+	nextDeck(roomId: string, memberId: string): { state: unknown } | { deck: unknown } | null {
+		const room = this.#room(roomId);
+		const member = room?.members.find((m) => m.id === memberId);
+		if (room === undefined || member === undefined) return null;
+		if (isDraftRoom(room)) {
+			const built = this.#hooksFor(room.gameType).seatState(memberDraftId(room, memberId), memberId);
+			return built === null || built === undefined ? null : { state: built };
+		}
+		const locked = isTournamentRoom(room) && tournamentDecksOf(room) === 'locked' ? (room.game.lockedDecks[memberId] ?? null) : null;
+		if (locked !== null) return { deck: locked };
+		return member.state === undefined ? null : { state: member.state };
 	}
 
 	/** `memberId`'s saved build at this round's table, unless its series has already started a game. */

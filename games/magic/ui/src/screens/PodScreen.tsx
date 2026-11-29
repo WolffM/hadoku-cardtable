@@ -88,6 +88,7 @@ import { RoomHub } from './pod/RoomHub.tsx';
 import { TablePage } from './pod/TablePage.tsx';
 import { preloadCubeArt, viewerCards } from '../play/live/art-preload.ts';
 import { CloseRoom } from '../rooms/CloseRoom.tsx';
+import { RoomDeck } from '../rooms/RoomDeck.tsx';
 import { cubeIdsOf } from './DraftLobby.tsx';
 import { poolsClient, roomsClient } from '../rooms/api.ts';
 import { deckStoreClient } from '../deck/deckStore.ts';
@@ -259,6 +260,7 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
 
       {/* The pack's controls, beside Close: the drafting area is all cards. */}
       {drafting && <PackTools skeleton={table === null} />}
+      {ready && <RoomDeck roomId={draftId} />}
       {ctx?.leader === true && <CloseRoom roomId={draftId} rooms={closeClient} resettable={false} />}
       <SettingsGear />
     </>

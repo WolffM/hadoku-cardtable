@@ -56,7 +56,7 @@ export const tablesPlugin: CardtablePlugin = {
 		// Formats, the deck library, and the deck gate on POST /api/play/matches. MUST come before play:
 		// the gate is a handler on play's own path and runs only if it is registered first
 		// (src/http/README.md). `matches` is read when asked, since play is attached later.
-		state.tables = attachTables(api, { library: state.library, draftRooms, rooms: lobby, matches: () => state.play?.matches ?? null });
+		state.tables = attachTables(api, { library: state.library, draftRooms, rooms: lobby, matches: () => state.play?.matches ?? null, deckCosts: () => state.deckCosts });
 		// A drafter's own pool and the build saved against it.
 		attachDrafts(api, { draftRooms });
 		// Every finished draft as the drafter's deck.

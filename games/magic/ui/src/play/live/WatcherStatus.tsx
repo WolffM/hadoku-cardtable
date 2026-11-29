@@ -12,8 +12,16 @@
  *
  * Not drawn for the front page's card (`followsTurn`): that board follows the turn by itself, and
  * the card says LIVE or REPLAY in its own title.
+ *
+ * And Leave (the operator's playtest, 2026-11-28: *"a spectator has no button to leave spectator
+ * mode"*): back where the watcher came from (`cameFrom`, never another match), else the match's
+ * room, else the front page. A room carries a person into its match once (`followMatchOnce`), so
+ * the room they leave to keeps them.
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+
+import '@hadoku/game-ui/components/Button.css';
+import { cameFrom, navigate, type Route } from '@hadoku/game-ui/screens/route.ts';
 
 import { usePortraitLayout } from '../portrait.ts';
 import { flipPerspective, type LiveMatch } from './match.ts';
@@ -64,7 +72,12 @@ function useWatchSpot(lineRef: RefObject<HTMLElement | null>, drawn: boolean): {
   return spot;
 }
 
-export function WatcherStatus({ match }: { match: LiveMatch }) {
+/** Where a watcher's Leave goes: where they came from unless that was a match, else `roomId`'s room, else home. */
+export function leaveTo(roomId: string | null, from: Route | null = cameFrom((r) => r.kind === 'match')): Route {
+  return from ?? (roomId === null ? { kind: 'lobby' } : { kind: 'room', roomId });
+}
+
+export function WatcherStatus({ match, roomId }: { match: LiveMatch; roomId: string | null }) {
   const lineRef = useRef<HTMLParagraphElement>(null);
   // A phone held upright draws no seat column to stand between, and a watcher has no action bar
   // there: the line takes the bar's place on the bottom edge (`live.css`), and is placed by it.
@@ -86,6 +99,9 @@ export function WatcherStatus({ match }: { match: LiveMatch }) {
           <path d="M3 5.5h7.2L8.6 3.9 9.7 2.8 13.2 6.3 9.7 9.8 8.6 8.7l1.6-1.6H3Z" />
           <path d="M13 10.5H5.8l1.6 1.6-1.1 1.1L2.8 9.7 6.3 6.2l1.1 1.1-1.6 1.6H13Z" />
         </svg>
+      </button>
+      <button type="button" className="live__leave ct-action" data-testid="watcher-leave" onClick={() => navigate(leaveTo(roomId))}>
+        <span className="ct-action__label">Leave</span>
       </button>
     </p>
   );

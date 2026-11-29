@@ -4,6 +4,9 @@
  * the server for the list of the seat this browser holds (`GET /api/play/matches/:id/deck`, which
  * answers nobody else's) and opens it as the room's own deck peek (`screens/DeckPeek.tsx`), beside
  * the count. A press on the count again, anywhere outside the list, or Escape closes it.
+ *
+ * The room's own Deck (`rooms/RoomDeck.tsx`) opens the same peek, off the room's list of the deck
+ * its next table seats me with.
  */
 import { useCallback, useMemo } from 'react';
 import { documentScope } from '@hadoku/game-ui/dom.ts';
@@ -54,13 +57,23 @@ function costsOf(deck: OwnDeck): Readonly<Record<string, string>> {
   return costs;
 }
 
-/** The seat's own list, or null when the server has none for this browser (a watcher, a match gone). */
-export async function fetchOwnDeck(matchId: string, fetchImpl: Fetch = (i, init) => fetch(i, init), base = apiBase()): Promise<OwnDeck | null> {
-  const res = await getJson(`${base}play/matches/${encodeURIComponent(matchId)}/deck`, fetchImpl);
+/** A list the server answers for this browser alone, or null when it has none (a watcher, a match gone, no deck yet). */
+async function fetchDeckList(url: string, fetchImpl: Fetch): Promise<OwnDeck | null> {
+  const res = await getJson(url, fetchImpl);
   if (!res.ok) return null;
   const body = (await res.json()) as Record<string, unknown>;
   if (typeof body.name !== 'string' || !isLines(body.main) || !isLines(body.sideboard)) return null;
   return { name: body.name, main: body.main, sideboard: body.sideboard };
+}
+
+/** The seat's own list in a match. */
+export function fetchOwnDeck(matchId: string, fetchImpl: Fetch = (i, init) => fetch(i, init), base = apiBase()): Promise<OwnDeck | null> {
+  return fetchDeckList(`${base}play/matches/${encodeURIComponent(matchId)}/deck`, fetchImpl);
+}
+
+/** My own deck in a room: what its next table seats me with (`GET …/my-deck`). */
+export function fetchRoomDeck(roomId: string, fetchImpl: Fetch = (i, init) => fetch(i, init), base = apiBase()): Promise<OwnDeck | null> {
+  return fetchDeckList(`${base}tables/rooms/${encodeURIComponent(roomId)}/my-deck`, fetchImpl);
 }
 
 export function OwnDeckPeek({ deck, from, onClose }: { deck: OwnDeck; from: Element; onClose: () => void }) {

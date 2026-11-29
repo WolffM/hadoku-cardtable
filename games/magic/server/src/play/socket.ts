@@ -116,7 +116,6 @@ import {
 	type Look,
 } from '@hadoku/shared';
 import { createSeatTable, type ParticipantId } from '@wolffm/rooms-protocol';
-import { parseDck } from '@hadoku/carddata/dck';
 
 import { CONFIG } from '@hadoku/game-server/config';
 import { MAGIC_CONFIG } from '../config.js';
@@ -126,7 +125,7 @@ import type { KeyBook } from '../stats/keys.js';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { artOf } from './art.js';
 import type { ArtCatalog } from './art-ids.js';
-import { seatDeckColors, type DeckCosts } from './deck-colors.js';
+import { deckListOf, seatDeckColors, type DeckCosts } from './deck-colors.js';
 import { namedStopPolicy, STOP_POLICY_NAMES, withEndStepStop, type StopPolicy } from './auto.js';
 import { MAX_CONCURRENT_MATCHES, type MatchHostFactory, type ReapResult } from '@hadoku/game-server/play/host';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
@@ -845,10 +844,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 			res.status(404).json({ error: 'no deck of yours in that match' });
 			return;
 		}
-		const costs = deckCosts(spec?.format);
-		const parsed = parseDck(deck);
-		const lines = (section: string) => (parsed.sections.get(section) ?? []).map((e) => ({ name: e.card.name, count: e.count, cost: costs[e.card.name] ?? '' }));
-		res.json({ name: parsed.metadata.get('name') ?? '', main: lines('main'), sideboard: lines('sideboard') });
+		res.json(deckListOf(deck, deckCosts(spec?.format)));
 	});
 
 	/*

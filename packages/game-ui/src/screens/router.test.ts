@@ -59,6 +59,29 @@ describe('createHashRouter, hash-only', () => {
     expect(seen.at(-1)).toEqual({ kind: 'room', id: 'r-3' });
   });
 
+  it('remembers where the page came from: the newest route before this one that the caller wants', () => {
+    const router = createHashRouter<R>({ parse, toHash });
+    function Probe() {
+      router.useRoute();
+      return null;
+    }
+    render(createElement(Probe));
+    expect(router.cameFrom(), 'a page that has moved nowhere came from nowhere').toBeNull();
+    act(() => router.navigate({ kind: 'room', id: 'r-1' }));
+    expect(router.cameFrom()).toEqual({ kind: 'home' });
+    // A move the address bar made on its own (a link, Back) counts as a move too.
+    act(() => {
+      globalThis.history.pushState(null, '', '/app/#/room/r-2');
+      globalThis.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(router.cameFrom()).toEqual({ kind: 'room', id: 'r-1' });
+    act(() => router.navigate({ kind: 'room', id: 'r-3' }, { replace: true }));
+    expect(router.cameFrom(), 'a route a screen forwarded away from is not one the page came from').toEqual({ kind: 'room', id: 'r-1' });
+    expect(router.cameFrom((r) => r.kind === 'room' && r.id === 'r-1'), 'skipping what the caller does not want').toEqual({ kind: 'home' });
+    act(() => router.navigate({ kind: 'home' }));
+    expect(router.cameFrom(), 'never the route the page is on').toEqual({ kind: 'room', id: 'r-3' });
+  });
+
   it('routes in memory for an embed, never touching the address bar, and gives it back', () => {
     const router = createHashRouter<R>({ parse, toHash });
     globalThis.history.replaceState(null, '', '/app/#/host');

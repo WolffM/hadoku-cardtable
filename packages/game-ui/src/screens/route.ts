@@ -316,6 +316,8 @@ export const {
   routeInMemory,
   /** Puts this page on its route's own address, before anything reads the route and after each move. */
   canonicalize: canonicalizeAddress,
+  /** Where this page was before the route it is on (`./router.ts`): a screen's way back. */
+  cameFrom,
 } = router;
 
 /**

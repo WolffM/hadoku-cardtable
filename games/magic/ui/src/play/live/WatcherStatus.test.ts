@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { watchSpot, type Box } from './WatcherStatus.tsx';
+import { leaveTo, watchSpot, type Box } from './WatcherStatus.tsx';
 
 const box = (left: number, top: number, w: number, h: number): Box => ({ left, top, right: left + w, bottom: top + h });
 
@@ -25,5 +25,17 @@ describe('watchSpot — the watching line between the two avatars (the operator,
   it('is nowhere until both marks are drawn', () => {
     expect(watchSpot(root, null, bottom, 80)).toBeNull();
     expect(watchSpot(root, top, null, 80)).toBeNull();
+  });
+});
+
+describe('leaveTo — where a watcher’s Leave goes (the operator’s playtest, 2026-11-28)', () => {
+  it('back where they came from: a room, its table, the front page', () => {
+    expect(leaveTo('r-1', { kind: 'room', roomId: 'r-1', tableId: 't-2' })).toEqual({ kind: 'room', roomId: 'r-1', tableId: 't-2' });
+    expect(leaveTo('r-1', { kind: 'lobby' })).toEqual({ kind: 'lobby' });
+  });
+
+  it('a match opened by its link alone: its room, else the front page', () => {
+    expect(leaveTo('r-1', null)).toEqual({ kind: 'room', roomId: 'r-1' });
+    expect(leaveTo(null, null)).toEqual({ kind: 'lobby' });
   });
 });

@@ -71,6 +71,27 @@ export function roomDeckCosts(
 	};
 }
 
+/** One line of a deck's list: a card, how many, and its cost (`''` for none the map knows, a land). */
+export interface DeckListLine {
+	count: number;
+	name: string;
+	cost: string;
+}
+
+/** A deck's list as the deck peek draws it (`DeckPeek.tsx`): its name, and each section's lines. */
+export interface DeckList {
+	name: string;
+	main: DeckListLine[];
+	sideboard: DeckListLine[];
+}
+
+/** `text`'s list, each line costed off `costs` — the format's own map (`DeckCosts`), so a drafted card has its cost too. */
+export function deckListOf(text: string, costs: Readonly<Record<string, string>>): DeckList {
+	const parsed = parseDck(text);
+	const lines = (section: string): DeckListLine[] => (parsed.sections.get(section) ?? []).map((e) => ({ name: e.card.name, count: e.count, cost: costs[e.card.name] ?? '' }));
+	return { name: parsed.metadata.get('name') ?? '', main: lines('main'), sideboard: lines('sideboard') };
+}
+
 /** The colours of the deck `seat` was started with, or null when the server never saw it. */
 export function seatDeckColors(spec: Pick<ForgeMatchSpec, 'seats' | 'format'>, seat: number, costs: DeckCosts): DeckColor[] | null {
 	const deck = spec.seats[seat]?.deck ?? null;

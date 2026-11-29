@@ -68,6 +68,12 @@ export interface HashRouter<R> {
   canonicalize(): void;
   /** Whether the route is in memory now (an embed is mounted). */
   inMemory(): boolean;
+  /**
+   * The newest route this page was on before the one it is on now, skipping any `skip` names:
+   * where a screen's way out goes back to. A route a screen forwarded away from (`replace`) is
+   * not one the page came from. Null when the page came from nowhere `skip` lets through.
+   */
+  cameFrom(skip?: (route: R) => boolean): R | null;
   /** Subscribes to route changes; returns the unsubscribe. */
   subscribe(listener: () => void): () => void;
   parse(hash: string): R;
@@ -89,6 +95,24 @@ export function createHashRouter<R>({ parse, toHash, paths, base = bundlerBase }
     for (const listener of [...listeners]) listener();
   };
 
+  /** The routes this page has been on, as hashes, oldest first; the last is where it is now. */
+  const trail: string[] = [];
+  const TRAIL_MAX = 20;
+  /** The page is on `hash` now: a new place, or (`replace`) the same place under a new name. */
+  const arrived = (hash: string, replace: boolean): void => {
+    if (trail.at(-1) === hash) return;
+    if (replace && trail.length > 0) trail[trail.length - 1] = hash;
+    else trail.push(hash);
+    if (trail.length > TRAIL_MAX) trail.shift();
+  };
+  const cameFrom = (skip: (route: R) => boolean = () => false): R | null => {
+    for (let i = trail.length - 2; i >= 0; i--) {
+      const route = parse(trail[i]!);
+      if (trail[i] !== trail.at(-1) && !skip(route)) return route;
+    }
+    return null;
+  };
+
   const canonicalize = (): void => {
     const location = globalThis.location;
     if (paths?.canonical === undefined || location === undefined) return;
@@ -99,6 +123,7 @@ export function createHashRouter<R>({ parse, toHash, paths, base = bundlerBase }
   /** The address bar moved on its own (Back, Forward, a `#` link): correct it, then re-read it. */
   const moved = (): void => {
     canonicalize();
+    arrived(currentHash(), false);
     notify();
   };
 
@@ -114,6 +139,7 @@ export function createHashRouter<R>({ parse, toHash, paths, base = bundlerBase }
   };
 
   const subscribe = (listener: () => void): (() => void) => {
+    if (trail.length === 0) arrived(currentHash(), false);
     listeners.add(listener);
     syncWindow();
     return () => {
@@ -137,6 +163,7 @@ export function createHashRouter<R>({ parse, toHash, paths, base = bundlerBase }
   };
 
   const navigate = (route: R, { replace = false }: { replace?: boolean } = {}): void => {
+    arrived(currentHash(), false);
     if (memory !== null) memory.hash = toHash(route);
     else {
       const location = globalThis.location;
@@ -147,6 +174,7 @@ export function createHashRouter<R>({ parse, toHash, paths, base = bundlerBase }
         else globalThis.history.pushState(null, '', next);
       }
     }
+    arrived(currentHash(), replace);
     notify();
   };
 
@@ -175,6 +203,7 @@ export function createHashRouter<R>({ parse, toHash, paths, base = bundlerBase }
     navigate,
     routeInMemory,
     canonicalize,
+    cameFrom,
     inMemory: () => memory !== null,
     subscribe,
     parse,

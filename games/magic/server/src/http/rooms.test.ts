@@ -18,6 +18,7 @@
  */
 
 import express from 'express';
+import { parseDck } from '@hadoku/carddata/dck';
 import { readFileSync, readdirSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
@@ -2388,6 +2389,32 @@ describe('a tournament locks over HTTP, with real GameHooks (regression: the loc
 		const held = h.lobby.playerState(room.id, room.you.id) as { aiDeck?: string; deck?: { choice: { deck: { library: string } } } };
 		expect(held.deck?.choice.deck).toEqual({ library: 'tourney-leg-2026-02-07-1-ozymandias17' });
 		expect(held.aiDeck).toBe(TABLES_LIBRARY.deck('tourney-leg-2026-02-07-8-teaw1thrum')!.text);
+	});
+
+	// The operator's playtest, 2026-11-28: no way to see your own deck in the lobby.
+	it('my deck in a locked tournament is the list the lock dealt me, costed, and only ever mine', async () => {
+		const h = await openFullApp(await tempDir());
+		const made = await call(h, 'POST', '/api/rooms/challenge', { as: 'alice', body: { collection: 'tournament-legacy-2026-02-07', player: 'Ozymandias17', field: 'top8' } });
+		expect(made.status, made.text).toBe(201);
+		const room = made.json() as { id: string };
+		const mine = () => call(h, 'GET', `/api/tables/rooms/${room.id}/my-deck`, { as: 'alice' });
+		const loaded = await call(h, 'PUT', `/api/tables/rooms/${room.id}/deck`, { as: 'alice', body: { deck: { library: 'tourney-leg-2026-02-07-2-stanshine' } } });
+		expect(loaded.status, loaded.text).toBe(200);
+		const before = await mine();
+		expect(before.status, before.text).toBe(200);
+		expect((before.json() as { name: string }).name, 'before the lock: what my seat holds').toBe(parseDck(TABLES_LIBRARY.deck('tourney-leg-2026-02-07-2-stanshine')!.text).metadata.get('name'));
+		expect((await call(h, 'POST', `/api/rooms/${room.id}/ready`, { as: 'alice', body: { ready: true } })).status).toBe(200);
+		expect(h.lobby.get(room.id)!.game!.pod?.phase).toBe('rounds');
+
+		const after = await mine();
+		expect(after.status, after.text).toBe(200);
+		const deck = after.json() as { name: string; main: { name: string; count: number; cost: string }[]; sideboard: unknown[] };
+		const want = parseDck(TABLES_LIBRARY.deck('tourney-leg-2026-02-07-1-ozymandias17')!.text);
+		expect(deck.name, 'the lock’s list, not the one I loaded').toBe(want.metadata.get('name'));
+		expect(deck.main.map((l) => [l.name, l.count])).toEqual((want.sections.get('main') ?? []).map((e) => [e.card.name, e.count]));
+		expect(deck.main.some((l) => l.cost !== ''), 'each spell carries its cost').toBe(true);
+		expect(deck.sideboard.length).toBeGreaterThan(0);
+		expect((await call(h, 'GET', `/api/tables/rooms/${room.id}/my-deck`, { as: 'bob' })).status, 'not in the room: nothing').toBe(404);
 	});
 
 	// hadoku-cardtable-01, 2026-10-22: All Random deals every game fresh unless the room locks its decks, but a

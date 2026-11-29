@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 
-import { fetchOwnDeck, OwnDeckPeek, type OwnDeck } from './own-deck.tsx';
+import { fetchOwnDeck, fetchRoomDeck, OwnDeckPeek, type OwnDeck } from './own-deck.tsx';
 
 const answer = (status: number, body: unknown) => async (input: string) => {
   calls.push(input);
@@ -18,6 +18,13 @@ describe('fetchOwnDeck', () => {
     const deck = { name: 'Mono White', main: [{ name: 'Plains', count: 16, cost: '' }], sideboard: [{ name: 'Disenchant', count: 2, cost: '{1}{W}' }] };
     expect(await fetchOwnDeck('m-1', answer(200, deck), '/cardtable/api/')).toEqual(deck);
     expect(calls.at(-1)).toBe('/cardtable/api/play/matches/m-1/deck');
+  });
+
+  it('reads my own deck in a room off the room’s route', async () => {
+    const deck = { name: 'Abzan', main: [{ name: 'Qarsi Revenant', count: 1, cost: '{1}{B}{B}' }], sideboard: [] };
+    expect(await fetchRoomDeck('r-1', answer(200, deck), '/cardtable/api/')).toEqual(deck);
+    expect(calls.at(-1)).toBe('/cardtable/api/tables/rooms/r-1/my-deck');
+    expect(await fetchRoomDeck('r-1', answer(404, { error: 'no deck of yours in this room' }), '/api/')).toBeNull();
   });
 
   it('is null when the server has no list for this browser, or answers something else', async () => {

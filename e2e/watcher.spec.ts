@@ -76,7 +76,7 @@ const viewerName = (page: Page) => page.locator('[data-testid="player"][data-vie
 /**
  * The watching line sits between the two avatars (the operator, 2026-11-01: "let's put the watching
  * button between the two avatars"): centred on the marks, in the gap between them, and over no
- * mark, life total, clock or the stack.
+ * mark, life total, clock or the stack. Its Leave (the operator's playtest, 2026-11-28) too.
  */
 async function expectWatchingBetweenAvatars(page: Page, label: string): Promise<void> {
   await expect(page.locator('[data-testid="watcher-status"][data-placed]'), `${label}: placed`).toBeVisible();
@@ -84,6 +84,7 @@ async function expectWatchingBetweenAvatars(page: Page, label: string): Promise<
     const r = (el: Element | null) => (el === null ? null : (({ left, top, right, bottom }) => ({ left, top, right, bottom }))(el.getBoundingClientRect()));
     return {
       line: r(document.querySelector('[data-testid="watcher-status"]')),
+      leave: r(document.querySelector('[data-testid="watcher-leave"]')),
       topMark: r(document.querySelector('.seat:not([data-viewer]) .seat__ident .face__art')),
       bottomMark: r(document.querySelector('.seat[data-viewer] .seat__ident .face__art')),
       vitals: [...document.querySelectorAll('.seat__ident .face__vitals, .seat__ident .face__life')].map(r),
@@ -99,6 +100,13 @@ async function expectWatchingBetweenAvatars(page: Page, label: string): Promise<
   expect(Math.abs((line.left + line.right) / 2 - (topMark.left + topMark.right) / 2), `${label}: centred on the avatars`).toBeLessThanOrEqual(2);
   for (const v of g.vitals) if (v !== null) expect(overlaps(line, v), `${label}: over no life total or clock`).toBe(false);
   if (g.stack !== null) expect(overlaps(line, g.stack), `${label}: not over the stack`).toBe(false);
+  // Its Leave, just past the line's end, by the same rule.
+  const { leave } = g;
+  if (leave === null) throw new Error(`${label}: no Leave on the line`);
+  expect(leave.top, `${label}: Leave below the top avatar`).toBeGreaterThanOrEqual(topMark.bottom);
+  expect(leave.bottom, `${label}: Leave above the bottom avatar`).toBeLessThanOrEqual(bottomMark.top);
+  for (const v of g.vitals) if (v !== null) expect(overlaps(leave, v), `${label}: Leave over no life total or clock`).toBe(false);
+  if (g.stack !== null) expect(overlaps(leave, g.stack), `${label}: Leave not over the stack`).toBe(false);
 }
 /** The battlefield cards of one side, in DOM order. */
 const fieldOrder = (page: Page, side: 'you' | 'them'): Promise<number[]> =>
