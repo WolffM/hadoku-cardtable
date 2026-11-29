@@ -1,0 +1,18 @@
+# e2e/ux-storm-emblem.spec.ts — the operator, 2026-11-28: under Ral, Crackling Wit's emblem
+# ("Instant and sorcery spells you cast have storm") the cards in hand that would get storm show
+# it, and the storm count shows. Alice (seat 0) has Ral with loyalty enough for his emblem
+# ability, one more than it costs so he stays; Lightning Bolt (an instant), Divination (a sorcery)
+# and Grizzly Bears (a creature) in hand, no Storm card. The emblem is made in play, by the ability.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Lightning Bolt;Divination;Grizzly Bears
+humanbattlefield=Ral, Crackling Wit|Counters:LOYALTY=11;Mountain;Island;Island
+humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+humangraveyard=
+aihand=
+aibattlefield=Plains;Plains
+ailibrary=Plains;Plains;Plains;Plains;Plains;Plains
+aigraveyard=

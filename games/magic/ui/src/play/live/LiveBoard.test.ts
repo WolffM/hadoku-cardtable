@@ -5612,6 +5612,42 @@ describe('W1 — the pregame decision-area pop-up (the coin toss, either seat’
  * Soul Warden' can we add a checkmark that allows me to always yes?"* — an optional trigger's confirm
  * carries the trigger (`confirmAbility.trigger`); ticked, the answer pressed goes to Forge to keep.
  */
+/*
+ * thyeggman, 2026-11-28: *"The popup should tell the second player whether the first player has
+ * mulliganed and how many cards they kept."* The bridge sends where each other player's opening hand
+ * stands on the Keep/Mulligan prompt (`mulligans`), and the popup says it under the question.
+ */
+describe("the Keep/Mulligan popup says where the other player's hand stands", () => {
+  const keepBar = () =>
+    parseServerFrame({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'Keep', label2: 'Mulligan', enable1: true, enable2: true, focus1: true });
+  const keepPrompt = (mulligans?: { player: { kind: 'player'; id: number }; mulligans: number; kept?: number }[]) =>
+    parseServerFrame({
+      kind: 'notify',
+      method: 'showPromptMessage',
+      player: { kind: 'player', id: 0 },
+      message: 'Bob is going first.\nAlice, you are going 2nd.\n\nDo you want to keep your hand?',
+      card: null,
+      ...(mulligans === undefined ? {} : { mulligans }),
+    });
+
+  it('kept after a mulligan, or mulliganed and still deciding, under the question; nothing when nothing is known', async () => {
+    const { s, m, getByTestId, queryByTestId } = await liveBoard();
+    const them = m.view!.players.find((p) => !p.isViewer)!;
+    s.send(keepPrompt([{ player: { kind: 'player', id: them.id }, mulligans: 1, kept: 6 }]));
+    s.send(keepBar());
+    await waitFor(() => expect(getByTestId('live-confirm').textContent).toContain('keep your hand?'));
+    expect(getByTestId('prompt-source-text').textContent).toBe(`${them.name} mulliganed and kept 6`);
+
+    s.send(keepPrompt([{ player: { kind: 'player', id: them.id }, mulligans: 2 }]));
+    s.send(keepBar());
+    await waitFor(() => expect(getByTestId('prompt-source-text').textContent).toBe(`${them.name} mulliganed twice`));
+
+    s.send(keepPrompt());
+    s.send(keepBar());
+    await waitFor(() => expect(queryByTestId('prompt-source-text')).toBeNull());
+  });
+});
+
 describe("an optional trigger's confirm has an Always box", () => {
   const KEY = 'Whenever another creature enters the battlefield, you may gain 1 life.';
   const bar = () =>

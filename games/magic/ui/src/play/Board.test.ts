@@ -6230,15 +6230,30 @@ describe('held changes — a changed cost and a granted flash are tags on the ha
   });
 
   it('draws a granted flash as a tag with its source', () => {
-    const { container } = withHeld(new Map([[changed!.id, { flash: 'Flash: can be cast any time you could cast an instant (from Vedalken Orrery)' }]]));
+    const { container } = withHeld(new Map([[changed!.id, { grants: [{ word: 'Flash', tip: 'Flash: can be cast any time you could cast an instant (from Vedalken Orrery)' }] }]]));
     const flash = tags(container, changed!.id)!.querySelector<HTMLElement>(':scope > [data-keyword="flash"]')!;
     expect(flash.querySelector('i.ms.ms-ability-flash'), 'its glyph').not.toBeNull();
     expect(flash.dataset.tip).toMatch(/Vedalken Orrery/);
     expect(costOf(container, changed!.id)).toBeNull();
   });
 
+  // The operator, 2026-11-28: under Ral, Crackling Wit's emblem the instants and sorceries in hand show storm.
+  it('draws a keyword a held card would be cast with as a tag with its source, beside a granted flash', () => {
+    const grants = [
+      { word: 'Flash', tip: 'Flash (from Vedalken Orrery)' },
+      { word: 'Storm', tip: 'Storm (from Emblem — Ral, Crackling Wit)' },
+    ];
+    const { container } = withHeld(new Map([[changed!.id, { grants }]]));
+    const rail = tags(container, changed!.id)!;
+    const storm = rail.querySelector<HTMLElement>(':scope > [data-keyword="storm"]')!;
+    expect(storm, 'a storm tag').not.toBeNull();
+    expect(storm.querySelector('svg.board-card__keyword-art'), 'drawn as the storm mark the seat status draws').not.toBeNull();
+    expect(storm.dataset.tip).toMatch(/Ral, Crackling Wit/);
+    expect(rail.querySelector(':scope > [data-keyword="flash"]'), 'and the flash beside it').not.toBeNull();
+  });
+
   it('is a hand fact: an id on the battlefield draws none of it', () => {
-    const { container } = withHeld(new Map([[onField.id, { cost: { tokens: ['1'], change: 'less', tip: 'x' }, flash: 'y' }]]));
+    const { container } = withHeld(new Map([[onField.id, { cost: { tokens: ['1'], change: 'less', tip: 'x' }, grants: [{ word: 'Flash', tip: 'y' }] }]]));
     expect(container.querySelector(`[data-board-card="${onField.id}"] [data-cost]`)).toBeNull();
     expect(container.querySelector(`[data-board-card="${onField.id}"] [data-keyword="flash"]`)).toBeNull();
   });

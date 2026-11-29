@@ -1580,6 +1580,17 @@ describe('storm — the game’s storm count on the viewer’s seat while a Stor
   it('no Storm card in hand, no key', () => {
     for (const p of adapt(withStorm(4, false)).players) expect(p).not.toHaveProperty('storm');
   });
+
+  // The operator, 2026-11-28: Ral, Crackling Wit's emblem gives the instants and sorceries cast storm.
+  it('a held card an effect would give storm once cast counts as a Storm card in hand', () => {
+    const state = withStorm(2, false);
+    const viewer = state.get(deltaKey(DELTA_TYPE.player, fixture.viewerPlayerId))!;
+    const first = (viewer['Hand'] as { v: { v: number }[] }).v[0]!.v;
+    const view = toBoardView(withServerArt(state), 27, { viewerPlayerId: fixture.viewerPlayerId, heldGrants: new Map([[first, ['Storm']]]) });
+    expect(view.players.find((p) => p.isViewer)!.storm).toBe(2);
+    const flashOnly = toBoardView(withServerArt(state), 27, { viewerPlayerId: fixture.viewerPlayerId, heldGrants: new Map([[first, ['Flash']]]) });
+    expect(flashOnly.players.find((p) => p.isViewer), 'another keyword is not storm').not.toHaveProperty('storm');
+  });
 });
 
 /*
