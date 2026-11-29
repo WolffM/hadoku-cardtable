@@ -1,6 +1,7 @@
 /*
  * GET /api/tournaments — every past pod two or more people played and nobody hid, newest first
- * (`room/tournaments.ts`, `playedByPeople`), each as its people played it (`withoutBotOnlyMatches`).
+ * (`room/tournaments.ts`, `playedByPeople`), each as its people played it (`withoutBotOnlyMatches`) and
+ * with what it drafted (`formatOf`).
  * GET /api/tournaments/featured — the one the front page's wildcard opens on
  * (`room/featured-tournament.ts`), or `null`.
  * Member-gated like every other `/api` route.
@@ -16,7 +17,8 @@ import type { FeaturedTournament, Tournament } from '@hadoku/shared';
 
 import { faceOfPerson, SCREEN_WAIT_MS, type People, type Person } from '@hadoku/game-server/people';
 import { featuredTournament, playedByPeople } from '../room/featured-tournament.js';
-import { withoutBotOnlyMatches, type Tournaments } from '../room/tournaments.js';
+import { formatOf, withoutBotOnlyMatches, type Tournaments } from '../room/tournaments.js';
+import type { DraftSource } from '../history/drafts.js';
 import { UNNAMED } from '@hadoku/game-server/room/constants';
 
 /** `t` as it is served: each person named and drawn as they are now, and no userIds. */
@@ -32,7 +34,10 @@ function shown({ users = {}, ...t }: Tournament, found: ReadonlyMap<string, Pers
 	return { ...t, names, faces };
 }
 
-export function attachTournaments(api: Router, deps: { tournaments: Tournaments; people: People; now?: () => number }): void {
+export function attachTournaments(
+	api: Router,
+	deps: { tournaments: Tournaments; people: People; now?: () => number; roundsOf?: (eventId: string) => readonly DraftSource[] | null },
+): void {
 	const now = deps.now ?? Date.now;
 	const serve = async (list: readonly Tournament[]): Promise<Tournament[]> => {
 		const found = await deps.people.resolve(
@@ -43,7 +48,14 @@ export function attachTournaments(api: Router, deps: { tournaments: Tournaments;
 	};
 	// What the pages are shown: never a hidden record, and a record without the games only bots played (the
 	// operator, 2026-11-29). The file keeps every record whole.
-	const onThePages = async (): Promise<Tournament[]> => (await deps.tournaments.list()).filter((t) => t.hidden !== true).map(withoutBotOnlyMatches);
+	const onThePages = async (): Promise<Tournament[]> =>
+		(await deps.tournaments.list())
+			.filter((t) => t.hidden !== true)
+			.map((t) => {
+				// What it drafted, from the draft's own record: a tournament id is its draft's eventId (`history/index.ts`).
+				const format = formatOf(deps.roundsOf?.(t.id) ?? []);
+				return withoutBotOnlyMatches(format === null ? t : { ...t, format });
+			});
 	api.get('/tournaments', async (_req: Request, res: Response) => {
 		res.json({ tournaments: await serve((await onThePages()).filter(playedByPeople)) });
 	});

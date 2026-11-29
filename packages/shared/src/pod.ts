@@ -118,6 +118,18 @@ export type PodStandingsRow = z.infer<typeof PodStandingsRowSchema>;
  * Tournaments tab: the server's stored record and `GET /api/tournaments`'s
  * rows are this one shape, so both keep the same records.
  */
+/**
+ * What a tournament drafted, as the Tournaments page names it (the operator, 2026-11-29): one set dealt
+ * all three rounds, as Forge's boosters (`realistic`) or a set's own cube (`set-cube`); one cube; or a
+ * custom mix, named by the sets in it.
+ */
+export const TournamentFormatSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('set'), code: z.string().min(1), style: z.enum(['realistic', 'set-cube']) }),
+  z.strictObject({ kind: z.literal('cube'), name: z.string() }),
+  z.strictObject({ kind: z.literal('custom'), codes: z.array(z.string().min(1)) }),
+]);
+export type TournamentFormat = z.infer<typeof TournamentFormatSchema>;
+
 export const TournamentSchema = z.object({
   /** `<roomId>-<draftStartedAt>`: one per pod, so a room that drafts twice keeps both. */
   id: z.string(),
@@ -146,6 +158,8 @@ export const TournamentSchema = z.object({
    * operator hid (`cli/tournaments.ts hide`).
    */
   hidden: z.boolean().optional(),
+  /** Served, never kept: read off the draft's own record (`history/drafts.jsonl`) when the page asks. */
+  format: TournamentFormatSchema.optional(),
 });
 export type Tournament = z.infer<typeof TournamentSchema>;
 

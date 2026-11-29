@@ -439,6 +439,7 @@ export {
   PodPairingSchema,
   PodViewSchema,
   TournamentSchema,
+  TournamentFormatSchema,
   FeaturedTournamentSchema,
   RoomPodSchema,
   type PodPhase,
@@ -451,6 +452,7 @@ export {
   type PodView,
   type RoomPod,
   type Tournament,
+  type TournamentFormat,
   type FeaturedTournament,
 } from './pod.ts';
 export {

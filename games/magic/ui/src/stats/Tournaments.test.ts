@@ -64,6 +64,25 @@ describe('the Tournaments tab', () => {
     expect(screen.getByTestId('pod-standings-row-2').querySelector('img')?.getAttribute('src')).toMatch(/square_knight\.png$/);
   });
 
+  it('names what each drafted: a set by its symbol and style, a custom mix by its sets, a cube by its name', async () => {
+    render(
+      createElement(Tournaments, {
+        load: async (): Promise<Tournament[]> => [
+          { ...cubeNight, id: 'a', format: { kind: 'set', code: 'BLB', style: 'set-cube' } },
+          { ...cubeNight, id: 'b', format: { kind: 'set', code: 'DSK', style: 'realistic' } },
+          { ...cubeNight, id: 'c', format: { kind: 'custom', codes: ['BLB', 'DSK'] } },
+          { ...cubeNight, id: 'd', format: { kind: 'cube', name: 'Vintage' } },
+          { ...cubeNight, id: 'e' },
+        ],
+      }),
+    );
+    await waitFor(() => expect(screen.getAllByTestId('tournament')).toHaveLength(5));
+    const formats = screen.getAllByTestId('tournament-format');
+    expect(formats.map((f) => f.textContent)).toEqual(['BLBSet-cube', 'DSKRealistic', 'BLBDSKCustom', 'VintageCube']);
+    expect(formats[0]!.querySelector('i.ss.ss-blb')).not.toBeNull();
+    expect(formats[2]!.querySelectorAll('i.ss')).toHaveLength(2);
+  });
+
   it('says when there are none', async () => {
     render(createElement(Tournaments, { load: async () => [] }));
     await waitFor(() => expect(screen.getByTestId('tournaments-none')).toBeTruthy());

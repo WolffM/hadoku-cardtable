@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Tournament } from '@hadoku/shared';
 
-import { openTournaments, withoutBotOnlyMatches, withStandings, writeTournaments } from './tournaments.ts';
+import { formatOf, openTournaments, withoutBotOnlyMatches, withStandings, writeTournaments } from './tournaments.ts';
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -218,5 +218,20 @@ describe('account merge in the tournaments', () => {
 		expect(pod.standings.map((s) => s.id)).toEqual(['fk:kept', 'fk:bob']);
 		expect(saved.find((x) => x.id === 'both')!.names).toEqual({ 'fk:alice': 'Alice', 'fk:kept': 'Alice K' });
 		expect(await store.merge(MERGE)).toBe(0);
+	});
+});
+
+describe('what a tournament drafted', () => {
+	const blb = { kind: 'set', code: 'BLB', style: 'set-cube' } as const;
+	const vintage = { kind: 'cube', cubeId: 'c-1', name: 'Vintage', origin: 'shortlist' } as const;
+	it('names one set by its code and style, one cube by its name, and a mix as custom by its sets', () => {
+		expect(formatOf([blb, blb, blb])).toEqual({ kind: 'set', code: 'BLB', style: 'set-cube' });
+		expect(formatOf([{ ...blb, style: 'realistic' }, { ...blb, style: 'realistic' }, { ...blb, style: 'realistic' }])).toEqual({ kind: 'set', code: 'BLB', style: 'realistic' });
+		expect(formatOf([vintage, vintage, vintage])).toEqual({ kind: 'cube', name: 'Vintage' });
+		expect(formatOf([blb, { kind: 'set', code: 'DSK', style: 'set-cube' }, blb])).toEqual({ kind: 'custom', codes: ['BLB', 'DSK'] });
+		// One set in both styles is a mix, not a set: the two styles deal different packs.
+		expect(formatOf([blb, { ...blb, style: 'realistic' }, blb])).toEqual({ kind: 'custom', codes: ['BLB'] });
+		expect(formatOf([vintage, blb, blb])).toEqual({ kind: 'custom', codes: ['BLB'] });
+		expect(formatOf([])).toBeNull();
 	});
 });

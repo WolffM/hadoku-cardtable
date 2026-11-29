@@ -236,7 +236,7 @@ describe('the draft record store', () => {
 		expect(store.countBySource().size).toBe(0);
 		await writing;
 		expect(store.countBySource().get(`cube:${CUBE_ID}`)).toEqual({ drafts: 1, lastAt: 5_000 });
-		await store.append(record({ draftId: 'r-b', endedAt: 9_000, rounds: [{ kind: 'set', code: 'BLB', style: 'realistic' }, { kind: 'set', code: 'BLB', style: 'set-cube' }, { kind: 'cube', cubeId: CUBE_ID, name: CUBE_NAME, origin: 'shortlist' }] }));
+		await store.append(record({ draftId: 'r-b', eventId: 'r-b-9', endedAt: 9_000, rounds: [{ kind: 'set', code: 'BLB', style: 'realistic' }, { kind: 'set', code: 'BLB', style: 'set-cube' }, { kind: 'cube', cubeId: CUBE_ID, name: CUBE_NAME, origin: 'shortlist' }] }));
 		await store.append(record({ draftId: 'r-c', endedAt: 20_000, outcome: 'abandoned' }));
 		const expected = new Map([
 			[`cube:${CUBE_ID}`, { drafts: 2, lastAt: 9_000 }],
@@ -246,6 +246,8 @@ describe('the draft record store', () => {
 		expect(store.has('r-a')).toBe(true);
 		expect(store.has('r-a', 1_000)).toBe(true);
 		expect(store.has('r-a', 7)).toBe(false);
+		expect(store.roundsOf('r-b-9')?.map((r) => (r.kind === 'set' ? `${r.code} ${r.style}` : r.name))).toEqual(['BLB realistic', 'BLB set-cube', CUBE_NAME]);
+		expect(store.roundsOf('nothing-dealt')).toBeNull();
 
 		// A line nothing can read counts nothing, is logged, and survives a rewrite.
 		await writeFile(join(dir, 'drafts.jsonl'), `${await readFile(join(dir, 'drafts.jsonl'), 'utf8')}{"v":9}\n`);

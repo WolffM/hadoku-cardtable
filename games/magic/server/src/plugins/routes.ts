@@ -24,6 +24,7 @@ import { attachPreview, previewFonts } from '../http/preview.js';
 import { attachRooms } from '../http/rooms.js';
 import { attachSounds } from '../http/sounds.js';
 import { attachTournaments } from '../http/tournaments.js';
+import { draftRecordStore } from '../history/index.js';
 import { attachTrim } from '@hadoku/game-server/http/trim';
 import { attachUsage } from '@hadoku/game-server/http/usage';
 import { attachPeople, createPeople } from '@hadoku/game-server/people';
@@ -103,7 +104,7 @@ export const routesPlugin: CardtablePlugin = {
 				},
 			},
 		});
-		attachTournaments(api, { tournaments: state.tournaments, people });
+		attachTournaments(api, { tournaments: state.tournaments, people, roundsOf: (eventId) => draftRecordStore().roundsOf(eventId) });
 		attachCardArt(api, { art: createArtIds(state.catalog), keys: state.artKeys });
 		attachCards(api, { catalog: state.catalog, ...(CONFIG.testNoRateLimits ? { rateLimit: null } : {}) });
 		// Every event also in the Discord server's Events tab, through ArchiveBot (prod only: it holds the secret).

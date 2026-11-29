@@ -21,7 +21,8 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import { rankedStandings } from '@hadoku/draft';
-import { isPodAi, TournamentSchema, type Tournament } from '@hadoku/shared';
+import { isPodAi, TournamentSchema, type Tournament, type TournamentFormat } from '@hadoku/shared';
+import type { DraftSource } from '../history/drafts.js';
 import { moveIds, replaceIds, type IdMove } from '@hadoku/game-server/erase/anonymise';
 
 export interface Tournaments {
@@ -61,6 +62,16 @@ export function withStandings(t: Tournament): Tournament {
 	}
 	const rounds = Math.max(t.rounds, ...t.results.map((r) => r.round));
 	return { ...t, rounds, standings: rankedStandings([...ids].map((id) => ({ id })), t.results, t.id) };
+}
+
+/** A draft's pack rounds as the Tournaments page names them: one set or one cube dealt every round, or a custom mix named by its sets. */
+export function formatOf(rounds: readonly DraftSource[]): TournamentFormat | null {
+	const [first] = rounds;
+	if (first === undefined) return null;
+	const same = rounds.every((r) => JSON.stringify(r) === JSON.stringify(first));
+	if (same && first.kind === 'set') return { kind: 'set', code: first.code, style: first.style };
+	if (same && first.kind === 'cube') return { kind: 'cube', name: first.name };
+	return { kind: 'custom', codes: [...new Set(rounds.flatMap((r) => (r.kind === 'set' ? [r.code] : [])))] };
 }
 
 /**

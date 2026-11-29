@@ -77,6 +77,8 @@ export interface DraftRecordStore {
 	move(renames: ReadonlyMap<string, string>): Promise<number>;
 	/** A record for this draft is already kept: for `startedAt`'s deal of it, or for any deal when `startedAt` is absent. */
 	has(draftId: string, startedAt?: number): boolean;
+	/** The pack rounds the tournament `eventId` dealt (every pod of it dealt the same), or null when no draft of it is kept. */
+	roundsOf(eventId: string): readonly DraftSource[] | null;
 }
 
 /** The key `countBySource` counts a source under: a set's two styles are one set. */
@@ -309,6 +311,9 @@ export function createDraftRecordStore(dir: string, log: Log): DraftRecordStore 
 				const to = seat.userId === null ? undefined : renames.get(seat.userId);
 				return to === undefined ? null : { ...seat, userId: to };
 			});
+		},
+		roundsOf(eventId) {
+			return records.find((r) => r.eventId === eventId)?.rounds ?? null;
 		},
 		has(draftId, startedAt) {
 			if (startedAt !== undefined) return deals.has(dealKey(draftId, startedAt)) || pending.has(dealKey(draftId, startedAt));

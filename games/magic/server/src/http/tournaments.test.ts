@@ -7,6 +7,7 @@ import type { Tournament } from '@hadoku/shared';
 
 import type { People, Person } from '@hadoku/game-server/people';
 import { attachTournaments } from './tournaments.ts';
+import type { DraftSource } from '../history/drafts.ts';
 
 const servers: Server[] = [];
 afterEach(async () => {
@@ -30,10 +31,10 @@ const RECORD: Tournament = {
 	results: [{ round: 1, playerA: 'fk:a', playerB: 'ai', gamesA: 2, gamesB: 0 }],
 };
 
-async function serve(list: Tournament[], found: Record<string, Person>, now = Date.now): Promise<string> {
+async function serve(list: Tournament[], found: Record<string, Person>, now = Date.now, rounds: Record<string, DraftSource[]> = {}): Promise<string> {
 	const people: People = { resolve: async (ids) => new Map(ids.flatMap((id) => (found[id] === undefined ? [] : [[id, found[id]!] as const]))), peek: () => undefined };
 	const api = express.Router();
-	attachTournaments(api, { tournaments: { record: () => undefined, list: async () => list }, people, now });
+	attachTournaments(api, { tournaments: { record: () => undefined, list: async () => list }, people, now, roundsOf: (id) => rounds[id] ?? null });
 	const app = express();
 	app.use('/api', api);
 	const server = createServer(app);
@@ -94,6 +95,13 @@ describe('GET /api/tournaments: only what two or more people played', () => {
 		expect(body.tournaments[0]!.results).toEqual([won(1, 'fk:a', 'fk:b')]);
 		expect(body.tournaments[0]!.standings.map((r) => r.id).sort()).toEqual(['fk:a', 'fk:b']);
 		expect(Object.keys(body.tournaments[0]!.names).some((id) => id.startsWith('ai'))).toBe(false);
+	});
+
+	it('serves what each tournament drafted, read off its draft\'s record by the tournament id, and nothing for one with no record', async () => {
+		const blb = { kind: 'set', code: 'BLB', style: 'set-cube' } as const;
+		const url = await serve([RECORD, { ...RECORD, id: 'r-2-2' }], {}, Date.now, { [RECORD.id]: [blb, blb, blb] });
+		const body = (await (await fetch(url)).json()) as { tournaments: Tournament[] };
+		expect(body.tournaments.map((t) => t.format)).toEqual([{ kind: 'set', code: 'BLB', style: 'set-cube' }, undefined]);
 	});
 
 	it('counts the people in a record from before userIds were kept by its standings', async () => {
