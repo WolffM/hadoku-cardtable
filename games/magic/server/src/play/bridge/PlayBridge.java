@@ -2518,7 +2518,7 @@ public final class PlayBridge {
         private synchronized void note() {
             final forge.game.zone.MagicStack stack = game.getStack();
             final SpellAbility resolving = stack.isResolving() ? stack.getResolvingAbility() : null;
-            final forge.game.card.Card host = resolving == null ? null : resolving.getHostCard();
+            final forge.game.card.Card host = resolving == null ? null : shown(resolving.getHostCard());
             final int source = host == null ? UNKNOWN : host.getId();
             for (final forge.game.card.Card c : game.getCardsIn(ZoneType.Battlefield)) {
                 for (final com.google.common.collect.Table.Cell<Long, Long, forge.game.keyword.KeywordsChange> cell : c.getChangedCardKeywords().cellSet()) {
@@ -2528,10 +2528,15 @@ public final class PlayBridge {
             }
         }
 
+        /** The card the board draws for {@code host}: an effect card (drawn nowhere) is the card that made it. */
+        private static forge.game.card.Card shown(final forge.game.card.Card host) {
+            return host != null && host.isImmutable() && host.getEffectSource() != null ? host.getEffectSource() : host;
+        }
+
         /** The card a keyword instance came from, or null when Forge's record does not say. */
         private synchronized Integer sourceOf(final long timestamp, final forge.game.keyword.KeywordInterface kw) {
             final forge.game.staticability.StaticAbility st = kw.getStatic();
-            if (st != null) { return st.getHostCard() == null ? null : st.getHostCard().getId(); }
+            if (st != null) { return st.getHostCard() == null ? null : shown(st.getHostCard()).getId(); }
             final Integer id = sourceOf.get(timestamp);
             return id == null || id == UNKNOWN ? null : id;
         }
