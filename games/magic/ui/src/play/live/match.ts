@@ -515,6 +515,8 @@ export interface LiveButtons {
   enable2: boolean;
   /** Why Forge would refuse button one now (the wire's `refusal1`): a press is not sent while it is set. */
   refusal1?: string;
+  /** How much floating mana the end of this step would take (the wire's `manaLost`); absent, none. */
+  manaLost?: number;
 }
 
 /** Why a held card may not be cast: the card whose effect forbids it, and for how long (Forge's `Duration`, counted from `durationPlayer`). */
@@ -4182,6 +4184,7 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
       enable1: frame.enable1 === true,
       enable2: frame.enable2 === true,
       ...(frame.refusal1 === undefined ? {} : { refusal1: frame.refusal1 }),
+      ...(frame.manaLost === undefined ? {} : { manaLost: frame.manaLost }),
     };
     match.barHold = null;
     match.selectionAwaitsBar = null;

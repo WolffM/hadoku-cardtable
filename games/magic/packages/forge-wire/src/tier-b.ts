@@ -392,6 +392,13 @@ export const UpdateButtonsSchema = z.strictObject({
    * checks it only once pressed. Absent when the press would be taken.
    */
   refusal1: z.string().min(1).optional(),
+  /**
+   * Ours: how much of the owner's floating mana the end of the current step would take, by Forge's own
+   * rules for emptying the pool (`PlayBridge.java`'s `manaLostAtStepEnd`): mana a card says stays
+   * ("you don't lose this mana as steps and phases end", a colour kept, a pool that doesn't empty) is
+   * not counted. Absent when none would be lost.
+   */
+  manaLost: z.number().int().positive().optional(),
 });
 
 /**

@@ -4169,7 +4169,40 @@ public final class PlayBridge {
             f.addProperty("focus1", focus1);
             final String refusal = enable1 ? buttonOneRefusal() : null;
             if (refusal != null) { f.addProperty("refusal1", refusal); }
+            final int lost = manaLostAtStepEnd(liveSelf(liveGame()));
+            if (lost > 0) { f.addProperty("manaLost", lost); }
             frame(f);
+        }
+
+        /**
+         * How much of {@code p}'s floating mana the end of the current step would take: what
+         * {@code ManaPool.clearPool(true)} would remove now, read without running it. Forge's own
+         * {@code ManaPool.willManaBeLostAtEndOfPhase} (what its pass prompt asks) still has a
+         * {@code TODO isPersistentMana} and so says "lost" of mana that stays, so this follows
+         * {@code clearPool} instead: no loss under a {@code LoseMana} replacement (Upwelling skips it,
+         * Kruphix turns it colourless), none of a colour a {@code UnspentMana} static keeps (Omnath,
+         * Locus of Mana's green), and none of a mana that is persistent ("until end of turn, you
+         * don't lose this mana", outside cleanup) or combat mana (until end of combat).
+         * {@code docs/FORGE_ANALYSIS.md} has the file and lines.
+         */
+        private static int manaLostAtStepEnd(final forge.game.player.Player p) {
+            if (p == null) { return 0; }
+            final forge.game.mana.ManaPool pool = p.getManaPool();
+            if (pool.isEmpty()) { return 0; }
+            final Game game = p.getGame();
+            final java.util.Map<forge.game.ability.AbilityKey, Object> runParams = forge.game.ability.AbilityKey.mapFromAffected(p);
+            if (!game.getReplacementHandler().getReplacementList(forge.game.replacement.ReplacementType.LoseMana, runParams, forge.game.replacement.ReplacementLayer.Other).isEmpty()) { return 0; }
+            final java.util.Collection<Byte> kept = forge.game.staticability.StaticAbilityUnspentMana.getManaToKeep(p);
+            final forge.game.phase.PhaseHandler phase = game.getPhaseHandler();
+            final boolean cleanup = phase.is(forge.game.phase.PhaseType.CLEANUP);
+            int lost = 0;
+            for (final forge.game.mana.Mana mana : pool) {
+                if (kept.contains(mana.getColor())) { continue; }
+                if (!cleanup && mana.isPersistentMana()) { continue; }
+                if (!cleanup && mana.isCombatMana() && !phase.is(forge.game.phase.PhaseType.COMBAT_END)) { continue; }
+                lost++;
+            }
+            return lost;
         }
 
         /**

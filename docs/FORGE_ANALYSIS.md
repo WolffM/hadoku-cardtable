@@ -1314,3 +1314,23 @@ Read from the pin (`1a56d057`), nothing here was run except through the specs na
   **ASSUMED until CI runs it**: `e2e/all-counters-cost.spec.ts` (Sage of Hours, no question),
   `e2e/offspring-asks.spec.ts` (still asked), and the existing cost confirms
   (`e2e/lotus-colour.spec.ts`, `w52-s-augur.jvm.test.ts`).
+
+## Which floating mana a step's end takes — 2026-11-28 (lane board-signals)
+
+Verified at the pin (`c2f7baafe1`), `forge-game/src/main/java/forge/game/mana/ManaPool.java`:
+
+- `clearPool(true)` (`:119-175`) is what empties a pool as a step or phase ends. It keeps:
+  everything when a `LoseMana` replacement applies (`:126-138`: `Skipped` keeps the pool, as Upwelling;
+  a conversion keeps it as the converted type, as Kruphix's colourless); every colour
+  `StaticAbilityUnspentMana.getManaToKeep(owner)` names (`:141-143`, Omnath, Locus of Mana's green); a
+  mana whose ability is `PersistentMana` ("until end of turn, you don't lose this mana as steps and phases
+  end": Rousing Refrain, Sap Sucker, 24 scripts) except in cleanup (`:152-155`); and combat mana until the
+  end of combat (`:156-158`, 2 scripts).
+- `willManaBeLostAtEndOfPhase()` (`:89-107`), which Forge's own pass prompt asks
+  (`forge-gui/.../match/input/InputPassPriority.java:318`), checks the replacement and the kept colours but
+  not persistent or combat mana: its line `:104` is `// TODO isPersistentMana`. So it says "lost" of mana
+  that stays. The bridge follows `clearPool` instead (`PlayBridge.java`'s `manaLostAtStepEnd`, sent on every
+  bar as `updateButtons.manaLost`).
+- A scenario's `humanpersistentmana=` (`forge-game/src/main/java/forge/game/GameState.java:1331`, applied
+  at `:2085` through `updateManaPool(…, persistent = true)`, `:1566-1582`) makes its mana with the same
+  `PersistentMana` parameter a card's ability carries.

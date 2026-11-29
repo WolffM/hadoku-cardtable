@@ -1489,11 +1489,6 @@ function PhaseRail({ view, stop, onStop }: { view: BoardView; stop: StopPhase | 
  */
 export const PASS_WITH_MANA_GLOBAL = '__CARDTABLE_PASS_WITH_MANA__';
 
-/** How much mana the viewer has floating. */
-export function floatingMana(view: BoardView | null | undefined): number {
-  return (viewerOf(view)?.manaPool ?? []).reduce((sum, mana) => sum + mana.count, 0);
-}
-
 /** How far over a finger's press the mana-floating ask's bottom edge stands, in px. */
 const OVER_FINGER_PX = 16;
 
@@ -2401,10 +2396,11 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const allTarget = attackAllTarget(match);
   /*
    * A pass on an empty stack ends the step, and the step's end empties the pool: with mana floating
-   * the pass asks first (`ManaFloatingAsk`). `Untap` presses Forge's own Undo, once per bar Forge
-   * sends, until the pool is empty or Forge has nothing left to take back.
+   * that the step's end would take (the bar's `manaLost`, Forge's own rules: mana a card keeps is not
+   * counted) the pass asks first (`ManaFloatingAsk`). `Untap` presses Forge's own Undo, once per bar
+   * Forge sends, until nothing would be lost or Forge has nothing left to take back.
    */
-  const floating = floatingMana(match.view);
+  const floating = bar?.manaLost ?? 0;
   const [manaAsk, setManaAsk] = useState(false);
   const untapping = useRef(false);
   const passOrAsk = (): void => {
