@@ -34,7 +34,7 @@
     "@types/react-dom": "19.2.5",
     "@vitejs/plugin-react": "6.1.1",
     "@wolffm/catalogue": "npm:@hadoku/catalogue@^1.0.18",
-    "@wolffm/shared-vendor": "npm:@hadoku/shared-vendor@0.1.5",
+    "@wolffm/shared-vendor": "npm:@hadoku/shared-vendor@0.1.6",
     "vite": "8.2.2"
   }
 }
