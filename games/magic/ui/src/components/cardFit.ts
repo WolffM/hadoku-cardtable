@@ -152,8 +152,13 @@ export function columnsOf<T>(items: readonly T[], cols: number): T[][] {
 /** A fit column never draws its lengths smaller than this share of the UI scale; under it, it clips. */
 export const MIN_FIT = 0.6;
 const FIT_STEP = 0.01;
-/** How many measures a column takes to settle on its scale, at most. */
-const FIT_SETTLE = 4;
+/**
+ * How many measures a column takes to settle on its scale, at most. Six, not four: a column with a
+ * part that does not scale takes one measure to see the fixed part at all (`solvedFit` needs two
+ * points) and the rest to settle where its text rewraps, and four left the draft's aside a few px
+ * over its box. They are reads in one task, not frames.
+ */
+const FIT_SETTLE = 6;
 
 /**
  * The scale a column draws at so its content fits `available`: `content` is
@@ -169,19 +174,52 @@ export function fitScale(content: number, fit: number, available: number): numbe
   return next > fit && next - fit < 2 * FIT_STEP - 1e-9 ? fit : next;
 }
 
+/** A column's height as measured at one fit. */
+interface Measured {
+  fit: number;
+  content: number;
+}
+
+/**
+ * The fit two measures say will fit, exactly: a column is a FIXED part plus a scaled one —
+ * `content(f) = fixed + scaled * f` — and two points on that line give both. `fitScale`'s own guess
+ * assumes the whole column scales (`available * fit / content`), so against a fixed part it closes
+ * only a fraction of the gap each time and the measures run out while the column is still too tall
+ * (the pod ring is `width: min(100%, 262px)`, a raw length, and the claw's aside sat 15 px over its
+ * box at every scale `settleFit` had time to try). Null when the pair says nothing useful: the same
+ * fit twice, or a column nothing in which scales.
+ */
+function solvedFit(a: Measured, b: Measured, available: number): number | null {
+  if (Math.abs(a.fit - b.fit) < FIT_STEP / 2) return null;
+  const scaled = (a.content - b.content) / (a.fit - b.fit);
+  if (!(scaled > 0)) return null;
+  const want = (available - (a.content - scaled * a.fit)) / scaled;
+  if (!Number.isFinite(want)) return null;
+  return Math.min(1, Math.max(MIN_FIT, Math.round(Math.floor(want / FIT_STEP + 1e-9) * FIT_STEP * 100) / 100));
+}
+
 /**
  * The scale a column settles on, in at most `FIT_SETTLE` measures: `contentAt(fit)` draws it at `fit`
  * and says how tall it is. It never rises back to a scale it has already drawn too tall: text that
  * rewraps a few steps up (the draft's room bar) would take it there and back until the measures ran out.
+ *
+ * Each measure after the first is read against the one before it (`solvedFit`), which is what lets a
+ * column with a part that does not scale reach a fit that fits inside the budget. And a column
+ * MEASURED too tall never settles where it stands: it goes down at least a step, so the worst case
+ * is a column a few steps smaller than it had to be, never one that scrolls.
  */
 export function settleFit(contentAt: (fit: number) => number, start: number, available: number): number {
   let fit = start;
   let tooTall = Number.POSITIVE_INFINITY;
+  let before: Measured | null = null;
   for (let i = 0; i < FIT_SETTLE; i++) {
-    const content = contentAt(fit);
-    if (content > available) tooTall = Math.min(tooTall, fit);
-    const scaled = fitScale(content, fit, available);
-    const next = scaled > fit && scaled >= tooTall ? fit : scaled;
+    const here = { fit, content: contentAt(fit) };
+    const over = here.content > available;
+    if (over) tooTall = Math.min(tooTall, fit);
+    const guess = (before === null ? null : solvedFit(before, here, available)) ?? fitScale(here.content, fit, available);
+    before = here;
+    let next = guess > fit && guess >= tooTall ? fit : guess;
+    if (over && next >= fit) next = Math.max(MIN_FIT, Math.round((fit - FIT_STEP) * 100) / 100);
     if (next === fit) break;
     fit = next;
   }

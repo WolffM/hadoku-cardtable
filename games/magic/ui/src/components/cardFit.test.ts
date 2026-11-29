@@ -163,4 +163,37 @@ describe('a fit column settles on a scale that fits, even where its text rewraps
   it('still rises when the box grows and nothing it tried was too tall', () => {
     expect(settleFit((f) => f * 300, 0.6, 400)).toBe(1);
   });
+
+  /*
+   * NOT everything in a column scales with the fit: the pod's ring is `width: min(100%, 262px)`
+   * (`draft.css`), a raw length, so it keeps its size at every fit while the seats and the bars
+   * shrink. `fitScale`'s guess assumes every length is a multiple of the fit — `available * fit /
+   * content` — so against a column that is a FIXED part plus a scaled one it only ever closes a
+   * fraction of the gap, and the four measures run out while the column is still too tall. That is
+   * the claw's `aside.draft__aside.fit-scale: scroll 280x343 > client 280x328`, red twice in a row
+   * in `dr-draft-picks.spec.ts:177` and `lobby-fit.spec.ts:272` on 2026-11-28.
+   */
+  it('fits a column whose ring does not scale, where a ratio guess runs out of measures', () => {
+    const ring = 262;
+    const asideWithRing = (fit: number): number => ring + 81 * fit;
+    const fit = settleFit(asideWithRing, 1, 328);
+    expect(asideWithRing(fit), `settled at ${fit}`).toBeLessThanOrEqual(328);
+    expect(fit, 'and not shrunk further than it has to be').toBeGreaterThan(0.7);
+  });
+
+  it('fits a column that is almost all fixed, and gives up at the floor when nothing fits', () => {
+    const mostlyFixed = (fit: number): number => 300 + 40 * fit;
+    const fit = settleFit(mostlyFixed, 1, 330);
+    expect(mostlyFixed(fit), `settled at ${fit}`).toBeLessThanOrEqual(330);
+    // A box that cannot hold the fixed part at all: the floor, and it scrolls (`draft.css`).
+    expect(settleFit((f) => 400 + 40 * f, 1, 300)).toBe(MIN_FIT);
+  });
+
+  it('settles a column with a fixed part from any start it comes from', () => {
+    const asideWithRing = (fit: number): number => 262 + 81 * fit;
+    for (const start of [1, 0.95, 0.75, 0.6]) {
+      const fit = settleFit(asideWithRing, start, 328);
+      expect(asideWithRing(fit), `from ${start}, settled at ${fit}`).toBeLessThanOrEqual(328);
+    }
+  });
 });
