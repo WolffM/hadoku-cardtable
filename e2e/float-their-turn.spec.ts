@@ -19,6 +19,7 @@ import { railAt, type RailAt } from './play/combat.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
 import { manaAsk } from './mana-floating.ts';
+import { ringOption } from './mana-ring.ts';
 import { PASS_WITH_MANA_GLOBAL } from './prefsLocal.ts';
 
 const forge = forgeAvailability();
@@ -74,9 +75,10 @@ test(titled("mana floated on the opponent's turn asks before the pass that ends 
 
     const logFrom = serverLog(stack).length;
     expect(await clickPermanent(page, quarter, 10_000), 'Ghost Quarter is offered in the End step').toBe(true);
-    const ring = page.getByTestId('mana-ring');
-    await expect(ring, 'a click on Ghost Quarter asks which ability').toBeVisible({ timeout: 10_000 });
-    await ring.getByTestId('mana-ring-option').first().click();
+    // The ring itself is a zero-size anchor; its discs are what is drawn.
+    const colourless = ringOption(page, 'C');
+    await expect(colourless, 'a click on Ghost Quarter asks which ability: its {C} is a disc').toBeVisible({ timeout: 10_000 });
+    await colourless.click();
     await expect.poll(() => isTapped(page, quarter), { timeout: 10_000, message: 'Ghost Quarter tapped' }).toBe(true);
     await expect.poll(async () => (await pool(page)).C, { timeout: 10_000, message: 'its {C} floats' }).toBe(1);
 
