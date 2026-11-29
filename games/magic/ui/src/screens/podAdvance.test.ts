@@ -517,11 +517,21 @@ describe('the builder carries the pod’s building phase', () => {
     expect(screen.queryByTestId('pod-start-rounds')).toBeNull();
   });
 
-  it('draws no pod panel while drafting', () => {
+  // The operator, 2026-11-28: the builder shifted down when the pills arrived. My pool fills before the
+  // last seats pick, so the builder is up while the pod still drafts: the strip's row is there anyway.
+  it('holds the strip’s row, with no pills, before the first read and while the last seats pick', () => {
     const room = mountDeck();
+    const held = (): void => {
+      expect(screen.getByTestId('pod-built').querySelectorAll('[data-testid^="pod-built-u-"]')).toHaveLength(0);
+      expect(screen.getByTestId('pod-built-standin').closest('li')?.getAttribute('aria-hidden')).toBe('true');
+    };
+    held();
     room.read(ctxOf(pod({ phase: 'drafting', drafters: ['u-alice'] })));
-    expect(screen.queryByTestId('pod-building')).toBeNull();
+    held();
     expect(route()).toEqual(BUILDER);
+    room.read(ctxOf(pod({ drafters: ['u-alice', 'u-bob'], built: [] })));
+    expect(screen.queryByTestId('pod-built-standin')).toBeNull();
+    expect(screen.getByTestId('pod-built-u-bob-pill').textContent).toContain('Bob — building');
   });
 
   // Round 1 is dealt as the draft ends: the strip is there from the first read, never added under the build.
