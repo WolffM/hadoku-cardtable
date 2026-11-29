@@ -69,7 +69,7 @@ function rallyForm(id: string, over: Record<string, unknown> = {}): RallyRow {
 	};
 }
 
-async function openApp(clock: { now: number }, rally: Record<string, RallyRow> = {}, opts: { people?: Record<string, string>; lookup?: import('@hadoku/game-server/people').People; events?: unknown; archivebot?: StandInArchivebot } = {}) {
+async function openApp(clock: { now: number }, rally: Record<string, RallyRow> = {}, opts: { people?: Record<string, string>; lookup?: import('@hadoku/game-server/people').People; events?: unknown; archivebot?: StandInArchivebot; here?: Map<string, Set<string>> } = {}) {
 	const dir = await mkdtemp(join(tmpdir(), 'cardtable-events-test-'));
 	dirs.push(dir);
 	if (opts.events !== undefined) await writeFile(join(dir, 'events.json'), JSON.stringify(opts.events));
@@ -117,6 +117,7 @@ async function openApp(clock: { now: number }, rally: Record<string, RallyRow> =
 		rally: { serviceKey: 'svc-key', fetch: fetchRally },
 		people,
 		log,
+		here: (roomId) => opts.here?.get(roomId) ?? new Set(),
 		...(discord === undefined ? {} : { discord }),
 	});
 	app.use('/api', api);
@@ -169,7 +170,7 @@ describe('/api/events', () => {
 		});
 		expect(room?.members.map((m) => m.name)).toEqual(['user-alice']);
 		expect(event.room).toMatchObject({ gameType: 'constructed-1v1', mode: 'classic', format: 'free', settings: { tournament: true, clock: 'on' }, locked: false });
-		expect(event.signups).toEqual([{ id: identityFromHeaders(headersFor('alice'), 'unused'), name: 'user-alice', inRoom: true, you: true }]);
+		expect(event.signups).toEqual([{ id: identityFromHeaders(headersFor('alice'), 'unused'), name: 'user-alice', inRoom: false, you: true }]);
 
 		const seen = EventListSchema.parse((await call(base, 'bob', 'GET', '/events')).body);
 		expect(seen.events.map((e) => [e.title, e.mine])).toEqual([['Pauper cup', false]]);
@@ -448,7 +449,8 @@ describe('an event made from a Rally form', () => {
 			{ name: 'Cy again', userId: 'user-cy' },
 		];
 		const rally: Record<string, RallyRow> = { poll: rallyForm('poll', { availability: AVAILABILITY, respondents }) };
-		const { base, lobby } = await openApp(clock, rally, { people: { 'user-cy': 'Cyrus', 'user-alice': 'Alice' } });
+		const here = new Map<string, Set<string>>();
+		const { base, lobby } = await openApp(clock, rally, { people: { 'user-cy': 'Cyrus', 'user-alice': 'Alice' }, here });
 		const made = await call(base, 'alice', 'POST', '/events', { ...tournament('Draft Major', START, { gameType: 'draft' }), formId: 'poll' });
 		expect(made.status).toBe(201);
 		const event = EventViewSchema.parse(made.body);
@@ -457,17 +459,30 @@ describe('an event made from a Rally form', () => {
 		expect(lobby.join(event.roomId!, { id: identityFromHeaders(headersFor('bob'), 'unused'), name: 'user-bob', userId: 'uid-user-bob' }).ok).toBe(true);
 
 		const signups = async () => Object.fromEntries(EventListSchema.parse((await call(base, 'dee', 'GET', '/events')).body).events.map((e) => [e.title, e.signups.map(({ id: _, ...rest }) => rest)]));
+		// In room is who is there NOW, a screen open on the room, not who ever joined it (the operator, 2026-11-29).
+		const bob = identityFromHeaders(headersFor('bob'), 'unused');
+		const alice = identityFromHeaders(headersFor('alice'), 'unused');
+		expect((await signups())['Draft Major']).toEqual([
+			{ name: 'Ada', inRoom: false },
+			{ name: 'user-bob', inRoom: false },
+			{ name: 'Cyrus', inRoom: false },
+			{ name: 'user-alice', inRoom: false },
+		]);
+		here.set(event.roomId!, new Set([bob]));
 		const listed = await signups();
 		expect(listed['Draft Major']).toEqual([
 			// No account: the name typed on the form, no face.
 			{ name: 'Ada', inRoom: false },
+			// A member with the room open.
 			{ name: 'user-bob', inRoom: true },
 			// An account outside the room: its name now, not the one typed.
 			{ name: 'Cyrus', inRoom: false },
-			// The organizer, in the room, who never answered the form.
-			{ name: 'user-alice', inRoom: true },
+			// The organizer: a member who never answered the form, and has no screen on the room now.
+			{ name: 'user-alice', inRoom: false },
 		]);
-		expect(listed['No form']).toEqual([{ name: 'user-alice', inRoom: true }]);
+		here.set(event.roomId!, new Set([bob, alice]));
+		expect((await signups())['Draft Major']!.map((p) => p.inRoom)).toEqual([false, true, false, true]);
+		expect(listed['No form']).toEqual([{ name: 'user-alice', inRoom: false }]);
 
 		// A later answer counts once Rally's answer is re-read.
 		rally.poll = rallyForm('poll', { availability: AVAILABILITY, respondents: [...respondents, { name: 'Eve', userId: null }] });

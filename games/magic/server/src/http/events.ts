@@ -94,6 +94,8 @@ export interface EventsDeps {
 	createRateLimit?: RateLimitConfig | null;
 	/** Organizers' and attachers' names, looked up when shown (`people.ts`). Absent: a record shows the name it kept, if any. */
 	people?: People;
+	/** The members in a room now, a screen open on it or a game of it (the room view's `here`). Absent: nobody is drawn In room. */
+	here?: (roomId: string) => ReadonlySet<string>;
 	now?: () => number;
 }
 
@@ -210,7 +212,10 @@ export const signupIdOf = (userId: string): string => deriveParticipantId({ acco
  * then everyone in its room who did not, once each by account. A respondent in the room is drawn
  * as the room draws them; one elsewhere by their account now (`found`), or, with no account, by
  * the name they typed and no face. A form answer the organizer `removed` is left out; a room
- * member never is (removing one takes them out of the room). Exported for its test.
+ * member never is (removing one takes them out of the room). In room is whether a member is there
+ * now (`present`, the room view's `here`), not whether they ever joined (the operator, 2026-11-29:
+ * *"i'm the only one in the room at the moment but many other people seem to have the label"*).
+ * Exported for its test.
  */
 export function signupsOf(
 	respondents: NonNullable<RallyFormSummary['respondents']>,
@@ -218,6 +223,7 @@ export function signupsOf(
 	users: readonly { memberId: string; userId: string }[],
 	found: ReadonlyMap<string, Person>,
 	removed: readonly string[] = [],
+	present: ReadonlySet<string> = new Set(),
 ): EventSignup[] {
 	const memberOf = new Map(users.map((u) => [u.userId, u.memberId]));
 	const gone = new Set(removed);
@@ -226,7 +232,7 @@ export function signupsOf(
 		name: m.name,
 		...(m.avatarId === undefined ? {} : { avatarId: m.avatarId }),
 		...(m.look === undefined ? {} : { look: m.look }),
-		inRoom: true,
+		inRoom: present.has(m.id),
 	});
 	const listed = new Set<string>();
 	const seen = new Set<string>();
@@ -295,7 +301,7 @@ export function attachEvents(api: Router, deps: EventsDeps): void {
 			joined: lobby.isMember(room.id, callerId),
 			roomId: room.id,
 			room: roomState(room),
-			signups: signupsOf(respondents[i]!, room, lobby.usersOf(room.id), found, e.removed).map((p) => (p.id === callerId ? { ...p, you: true } : p)),
+			signups: signupsOf(respondents[i]!, room, lobby.usersOf(room.id), found, e.removed, deps.here?.(room.id)).map((p) => (p.id === callerId ? { ...p, you: true } : p)),
 		}));
 	};
 
