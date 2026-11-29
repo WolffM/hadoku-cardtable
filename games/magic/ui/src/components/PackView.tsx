@@ -375,11 +375,20 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
   // run. An effect keyed on `phoneFanOn` alone mounted on that first render with `root` still `null`,
   // bailed out, and never ran again once `root` arrived a render later, because its own value never
   // changed again: the carousel scrolled but nothing ever read it. Caught by `w90c-pack-fan.phone.spec.ts`.
+  //
+  // A scroll this app starts itself (`steering`, below: a tap on a peeking neighbour, an arrow key) is not
+  // a swipe: its first frames still have the old card nearest the centre, and reading them shut the card
+  // just opened, so a second tap during the slide opened it again instead of picking it. The read waits
+  // for that scroll to arrive or come to rest, or for a moving finger or a wheel to take the row over.
   const phoneFanOn = phone && fanned;
+  const steering = useRef<number | null>(null);
   useEffect(() => {
     const el = root;
     if (!phoneFanOn || el === null) return;
     let stop: (() => void) | null = null;
+    const takeOver = (): void => {
+      steering.current = null;
+    };
     const onScroll = (): void => {
       stop ??= everyFrame(() => {
         stop = null;
@@ -394,13 +403,26 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
             best = i;
           }
         });
+        if (steering.current !== null && steering.current !== best) return null;
+        steering.current = null;
         setFocus(best);
         return null;
       });
     };
+    // A finger that moves, or a wheel, has the row now; a tap does not (its own scroll is still the one
+    // travelling). Wherever a scroll comes to rest, the card on the centre is the open one.
+    const settle = (): void => {
+      steering.current = null;
+      onScroll();
+    };
+    const taken = ['touchmove', 'wheel'] as const;
     el.addEventListener('scroll', onScroll, { passive: true });
+    el.addEventListener('scrollend', settle, { passive: true });
+    for (const type of taken) el.addEventListener(type, takeOver, { passive: true });
     return () => {
       el.removeEventListener('scroll', onScroll);
+      el.removeEventListener('scrollend', settle);
+      for (const type of taken) el.removeEventListener(type, takeOver);
       stop?.();
     };
   }, [phoneFanOn, root]);
@@ -485,6 +507,7 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
     const at = cursor ?? (phone && fanned ? shown : null);
     if (!keyed.current || at === null) return;
     keyed.current = false;
+    if (phone && fanned) steering.current = at;
     root?.querySelector('.pack__slot[data-focused]')?.scrollIntoView?.({ block: 'nearest', inline: phone && fanned ? 'center' : 'nearest' });
   }, [cursor, shown, phone, fanned]);
   const leaning = cards[hovered ?? highlighted ?? -1]?.cardId ?? null;
