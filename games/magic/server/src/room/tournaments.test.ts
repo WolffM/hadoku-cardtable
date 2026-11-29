@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Tournament } from '@hadoku/shared';
 
-import { openTournaments, withStandings, writeTournaments } from './tournaments.ts';
+import { openTournaments, withoutBotOnlyMatches, withStandings, writeTournaments } from './tournaments.ts';
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -123,6 +123,46 @@ describe('re-ranking a record from its results', () => {
 	it('keeps an entrant who no longer appears in any result', () => {
 		const dropped = withStandings({ ...played, results: played.results.filter((r) => r.playerA !== 'd' && r.playerB !== 'd') });
 		expect(dropped.standings.map((s) => s.id).sort()).toEqual(['a', 'b', 'c', 'd']);
+	});
+});
+
+describe('a record keeps the matches its people played', () => {
+	// Hadoku's Dungeon, 2026-11-28: four people and four bots, Bots play on, the bots only ever paired with each other.
+	const people = ['p1', 'p2', 'p3', 'p4'];
+	const results = [
+		won(1, 'ai:3', 'ai:6', 1, 2),
+		won(1, 'ai:5', 'ai:7'),
+		won(1, 'p1', 'p2'),
+		won(1, 'p3', 'p4', 1, 2),
+		won(2, 'ai:5', 'ai:6'),
+		won(2, 'ai:3', 'ai:7', 0, 2),
+		won(2, 'p1', 'p4'),
+		won(2, 'p3', 'p2', 2, 1),
+		won(3, 'ai:6', 'ai:7'),
+		won(3, 'ai:5', 'ai:3'),
+		won(3, 'p1', 'p3'),
+		won(3, 'p4', 'p2'),
+	];
+	const names = { ai: 'Operative', 'ai:3': 'Operative', 'ai:5': 'Gunner', 'ai:6': 'Doll', 'ai:7': 'Cleric' };
+	const faces = Object.fromEntries(Object.keys(names).map((id) => [id, { avatarId: 'x' }]));
+	const dungeon = withStandings(t('dungeon', 1, { rounds: 3, results, names, faces }));
+
+	it('drops the bots who met no person, and their games with each other', () => {
+		expect(dungeon.standings).toHaveLength(8);
+		const kept = withoutBotOnlyMatches(dungeon);
+		expect(kept.standings.map((s) => s.id).sort()).toEqual(people);
+		expect(kept.results).toHaveLength(6);
+		expect(kept.names).toEqual({});
+		expect(kept.faces).toEqual({});
+		expect(kept.standings.map((s) => [s.id, s.matchPoints, s.rank])[0]).toEqual(['p1', 9, 1]);
+	});
+
+	it('keeps a bot a person played, and a person\'s bye, but not a bot\'s bye', () => {
+		const mixed = withStandings(t('mixed', 1, { rounds: 1, results: [won(1, 'p1', 'ai:2'), { round: 1, playerA: 'p2', playerB: null, gamesA: 2, gamesB: 0 }, { round: 1, playerA: 'ai:3', playerB: null, gamesA: 2, gamesB: 0 }], names: { 'ai:2': 'Doll', 'ai:3': 'Gunner' } }));
+		const kept = withoutBotOnlyMatches(mixed);
+		expect(kept.standings.map((s) => s.id).sort()).toEqual(['ai:2', 'p1', 'p2']);
+		expect(kept.names).toEqual({ 'ai:2': 'Doll' });
+		expect(kept.results).toHaveLength(2);
 	});
 });
 

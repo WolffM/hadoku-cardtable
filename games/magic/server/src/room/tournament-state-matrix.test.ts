@@ -25,7 +25,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { attachPeople, type People, type Person as Account } from '@hadoku/game-server/people';
 
-import { openLobby, type Lobby, type MagicRoomView } from './lobby.ts';
+import { MIN_DRAFT_TOURNAMENT_PEOPLE, openLobby, type Lobby, type MagicRoomView } from './lobby.ts';
 import { magicView } from './magic-view.js';
 import { roundNamesOf } from './plan.ts';
 import { isAiEntrant, podDraftId, type GameHooks } from './pods.ts';
@@ -328,7 +328,9 @@ async function stillFinishes(pod: Pod, label: string): Promise<void> {
 	}
 	await playOut(pod);
 	invariants(pod, `${label}, at the end`);
-	expect(pod.archived.length, `${label}: archived once`).toBe(1);
+	// Fewer than four people is a practice pod, never on the record (`MIN_DRAFT_TOURNAMENT_PEOPLE`).
+	const people = pod.players.length;
+	expect(pod.archived.length, `${label}: ${people < MIN_DRAFT_TOURNAMENT_PEOPLE ? 'never archived' : 'archived once'}`).toBe(people < MIN_DRAFT_TOURNAMENT_PEOPLE ? 0 : 1);
 }
 
 /** The table `who` plays at this round, if any is live. */

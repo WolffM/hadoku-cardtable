@@ -21,7 +21,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import { rankedStandings } from '@hadoku/draft';
-import { TournamentSchema, type Tournament } from '@hadoku/shared';
+import { isPodAi, TournamentSchema, type Tournament } from '@hadoku/shared';
 import { moveIds, replaceIds, type IdMove } from '@hadoku/game-server/erase/anonymise';
 
 export interface Tournaments {
@@ -61,6 +61,29 @@ export function withStandings(t: Tournament): Tournament {
 	}
 	const rounds = Math.max(t.rounds, ...t.results.map((r) => r.round));
 	return { ...t, rounds, standings: rankedStandings([...ids].map((id) => ({ id })), t.results, t.id) };
+}
+
+/**
+ * `t` as its people played it: only the matches a person was in (a person's bye among them), and
+ * only the bots who met a person; bots' games with each other are not the tournament (the operator,
+ * 2026-11-29: *"i dont want bots to show here if they did not play"*). Re-ranked as `withStandings`
+ * ranks. A pod whose bots met nobody records its people alone.
+ */
+export function withoutBotOnlyMatches(t: Tournament): Tournament {
+	const results = t.results.filter((r) => !isPodAi(r.playerA) || (r.playerB !== null && !isPodAi(r.playerB)));
+	const ids = new Set(t.standings.map((s) => s.id).filter((id) => !isPodAi(id)));
+	for (const r of results) {
+		ids.add(r.playerA);
+		if (r.playerB !== null) ids.add(r.playerB);
+	}
+	const kept = <V>(by: Readonly<Record<string, V>>): Record<string, V> => Object.fromEntries(Object.entries(by).filter(([id]) => !isPodAi(id) || ids.has(id)));
+	return {
+		...t,
+		results,
+		names: kept(t.names),
+		...(t.faces === undefined ? {} : { faces: kept(t.faces) }),
+		standings: rankedStandings([...ids].map((id) => ({ id })), results, t.id),
+	};
 }
 
 /** What a file looked like when read: changes when it is rewritten, renamed over, or removed. */
