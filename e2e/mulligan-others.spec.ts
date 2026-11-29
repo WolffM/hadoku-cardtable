@@ -78,7 +78,8 @@ test(titled("the Keep/Mulligan popup says whether the other player mulliganed an
               continue;
             }
             const text = await says(page);
-            if (/return 1 card/i.test(text) && !bottomed) {
+            // Forge counts its line down as the pick narrows ("Return 1 card(s)…", then "Return 0…").
+            if (/return \d+ card/i.test(text) && !bottomed) {
               if (!picked) picked = await handCards(page).first().click().then(() => true, () => false);
               else if ((await enabledOk(page).count()) > 0) bottomed = await enabledOk(page).click().then(() => true, () => false);
               continue;
