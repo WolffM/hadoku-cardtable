@@ -155,8 +155,31 @@ test('the fan: the pick gesture is the desktop fan’s — tap opens, tap again 
     if (packBox === null) throw new Error('no pack box');
     const peekX = packBox.x + packBox.width - 6;
     const peekY = packBox.y + packBox.height / 2;
+    // Every open card the pack shows from the tap on, frame by frame: the tapped card slides to the centre
+    // on the carousel's own smooth scroll, and that travel's first frames still have the old card nearest
+    // the centre. Read as a swipe, they shut the card the tap had just opened, and a second tap landing in
+    // that window opened it again instead of picking it.
+    await pack.evaluate((el) => {
+      const seen: number[] = [];
+      (window as unknown as { openSeen: number[] }).openSeen = seen;
+      const read = (): void => {
+        const at = [...el.querySelectorAll('.pack__slot')].findIndex((s) => s.hasAttribute('data-focused'));
+        if (seen.at(-1) !== at) seen.push(at);
+      };
+      read();
+      new MutationObserver(read).observe(el, { subtree: true, attributes: true, attributeFilter: ['data-focused'] });
+    });
     await page.touchscreen.tap(peekX, peekY);
     await expect.poll(() => openIndex(page), { message: 'a tap on an unopened card opens it' }).toBe(1);
+    // Settled: the open card's centre on the row's, its scroll done.
+    await expect
+      .poll(() => pack.evaluate((el) => {
+        const open = el.querySelector('.pack__slot[data-focused]')?.getBoundingClientRect();
+        const row = el.getBoundingClientRect();
+        return open === undefined ? Infinity : Math.abs(open.left + open.width / 2 - (row.left + row.width / 2));
+      }), { message: 'the opened card slides to the centre' })
+      .toBeLessThan(4);
+    expect(await page.evaluate(() => (window as unknown as { openSeen: number[] }).openSeen), 'the tapped card stays open all the way to the centre').toEqual([0, 1]);
     expect(Number(await pack.getAttribute('data-card-count')), 'opening a card never picks it').toBe(countBefore);
 
     // The now-open card: tapping it again picks it, and it leaves the pack.

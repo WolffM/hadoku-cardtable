@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import type { DraftCard } from '../draft/types.ts';
 import { setRolePlayer } from '@hadoku/game-ui/sound/index.ts';
+import { resetFrames } from '@hadoku/ui-shell/motion';
 import type { SoundEvent } from '@hadoku/ui-shell/sound';
 import { PackView } from './PackView.tsx';
 
@@ -564,5 +565,87 @@ describe('dragging the fan sideways (the operator, 2026-11-19)', () => {
     expect(open()).toBe(0);
     step(1);
     expect(open()).toBe(1);
+  });
+});
+
+// The phone carousel reads its open card off the scroll position. A tap on a peeking neighbour opens it
+// and smooth-scrolls it to the centre, and that travel's own first frames still have the old card nearest
+// the centre: read as a swipe, they shut the card the tap just opened, so a second tap on it opened it
+// again instead of picking it (a phone pick that needed a third tap, seen in w90c-pack-fan.phone.spec.ts).
+describe('the phone carousel', () => {
+  const SLOT_W = 300;
+  let centred = 0;
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    resetFrames();
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 0) as unknown as number);
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+    // A 1000-wide row whose slot `centred` sits on its centre line, the rest beside it a slot apart.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const slots = [...document.querySelectorAll('.pack__slot')];
+      const i = slots.indexOf(this);
+      const left = i < 0 ? 0 : 500 - SLOT_W / 2 + (i - centred) * SLOT_W;
+      const width = i < 0 ? 1000 : SLOT_W;
+      return { width, height: 600, left, top: 0, right: left + width, bottom: 600, x: left, y: 0, toJSON: () => ({}) };
+    });
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  const fire = (type: 'scroll' | 'scrollend'): void =>
+    act(() => {
+      screen.getByTestId('pack').dispatchEvent(new Event(type));
+      vi.advanceTimersByTime(5);
+    });
+  const scrollTo = (at: number): void => {
+    centred = at;
+    fire('scroll');
+  };
+
+  it('keeps the tapped card open while its own scroll to the centre travels, and the next tap picks it', () => {
+    centred = 0;
+    const { onPick } = mount();
+    expect(open()).toBe(0);
+    fireEvent.click(tile(1));
+    expect(onPick).not.toHaveBeenCalled();
+    expect(open()).toBe(1);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    // The travel's first frame: the old card is still the nearest the centre.
+    scrollTo(0);
+    expect(open(), 'the card the tap opened stays open while it slides in').toBe(1);
+    // The second tap lands mid-slide: its own press is not a finger taking the row over.
+    fireEvent.pointerDown(tile(1));
+    fireEvent.touchStart(tile(1));
+    scrollTo(0);
+    fireEvent.click(tile(1));
+    expect(onPick).toHaveBeenCalledWith('c1');
+  });
+
+  it('opens whichever card a scroll comes to rest on, even short of the one it was sent to', () => {
+    centred = 0;
+    mount();
+    fireEvent.click(tile(1));
+    centred = 0;
+    fire('scrollend');
+    expect(open()).toBe(0);
+  });
+
+  it('a finger that takes over mid-travel moves the open card with the row again', () => {
+    centred = 0;
+    mount();
+    fireEvent.click(tile(1));
+    scrollTo(0);
+    fireEvent.touchMove(screen.getByTestId('pack'));
+    scrollTo(3);
+    expect(open()).toBe(3);
+  });
+
+  it('a swipe still moves the open card with the row', () => {
+    centred = 0;
+    mount();
+    scrollTo(2);
+    expect(open()).toBe(2);
   });
 });
