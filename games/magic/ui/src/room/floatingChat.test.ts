@@ -19,14 +19,13 @@ interface ChromeStore {
 }
 const store = (): ChromeStore => (window as unknown as { __ZUSTAND_STORE__: ChromeStore }).__ZUSTAND_STORE__;
 
-function mount(collapsible: boolean): void {
+function mount(): void {
   render(
     createElement(RoomChrome, {
       roomKey: 'cardtable-r-floating',
       serverOrigin: 'http://127.0.0.1:9',
       roomOrigin: 'http://127.0.0.1:9',
       theme: 'light',
-      collapsible,
       debug: true,
       children: createElement('div', { 'data-testid': 'table' }, 'the table'),
     }),
@@ -48,7 +47,7 @@ afterEach(() => {
 
 describe('the floating chat over the table', () => {
   it('floats the latest line beside the collapsed rail, click-through, and is gone once the column opens', async () => {
-    mount(true);
+    mount();
     say('while open');
     expect(screen.getByText('while open'), 'the column shows the line').toBeTruthy();
     expect(floating(), 'nothing floats while the column is open').toBeNull();
@@ -65,10 +64,4 @@ describe('the floating chat over the table', () => {
     expect(floating(), 'the column has the line again, so nothing floats').toBeNull();
   });
 
-  it('a screen that keeps the column open (the room lobby) never floats, whatever the viewer saved', () => {
-    mount(false);
-    act(() => store().setState({ chromeChatCollapsed: true }));
-    say('in the lobby');
-    expect(floating()).toBeNull();
-  });
 });

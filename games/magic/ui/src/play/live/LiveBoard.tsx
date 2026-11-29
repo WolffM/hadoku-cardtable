@@ -2641,7 +2641,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const [menuOpen, setMenuOpen] = useState(false);
   /*
    * The room's chat column, as a portrait sheet (Settled 7, §B.3): closed by
-   * default during a match, opened only from `action-chat`. `RoomShell.tsx`
+   * default during a match, opened only from `action-chat`. `live.css`
    * reads this off `document.documentElement`'s `data-chat-sheet` rather than
    * through a prop, because the chat column is rendered by
    * `@wolffm/watchparty-ui`'s `RoomChrome` — an ancestor of this component,
@@ -2653,8 +2653,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    */
   const [chatOpen, setChatOpen] = useState(false);
   useEffect(() => {
-    if (chatOpen) document.documentElement.dataset.chatSheet = 'open';
-    else delete document.documentElement.dataset.chatSheet;
+    document.documentElement.dataset.chatSheet = chatOpen ? 'open' : 'closed';
     return () => {
       delete document.documentElement.dataset.chatSheet;
     };

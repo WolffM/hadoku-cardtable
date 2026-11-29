@@ -1556,7 +1556,7 @@ describe('wave 89 §B — the action bar', () => {
     const { getByTestId } = await liveBoard();
     const chat = getByTestId('action-chat');
     expect(chat.getAttribute('aria-expanded')).toBe('false');
-    expect(document.documentElement.dataset.chatSheet).toBeUndefined();
+    expect(document.documentElement.dataset.chatSheet).toBe('closed');
 
     fireEvent.click(chat);
     expect(chat.getAttribute('aria-expanded')).toBe('true');
@@ -1564,7 +1564,7 @@ describe('wave 89 §B — the action bar', () => {
 
     fireEvent.click(chat);
     expect(chat.getAttribute('aria-expanded')).toBe('false');
-    expect(document.documentElement.dataset.chatSheet).toBeUndefined();
+    expect(document.documentElement.dataset.chatSheet).toBe('closed');
   });
 
   it('clears data-chat-sheet on unmount, so leaving a match never leaves the sheet open for the next screen', async () => {

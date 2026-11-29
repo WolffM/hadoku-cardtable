@@ -286,11 +286,8 @@ export function App({ transport }: AppProps) {
   return (
     <RoomHomeProvider value={goHome}>
       <AppChrome header={<TopBar>{header}</TopBar>}>
-        {/* The operator, 2026-10-10: *"theres really no reason to close the chat
-            in the lobby screen"*. A room's lobby keeps it open; the draft, deck
-            and match screens still let a viewer hide it. */}
         <HostDrawsSettingsProvider value>
-          <RoomShell roomId={gatedPlace} collapsible={route.kind !== 'room'} inert={blocked} toolbar={PAGE_TOOLBAR} pending={matchPending}>
+          <RoomShell roomId={gatedPlace} inert={blocked} toolbar={PAGE_TOOLBAR} pending={matchPending}>
             {matchPending || blocked ? null : <Screen transport={transport} />}
           </RoomShell>
         </HostDrawsSettingsProvider>

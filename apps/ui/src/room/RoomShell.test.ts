@@ -66,18 +66,20 @@ vi.mock('@wolffm/watchparty-ui/room-chrome', () => ({
     userType,
     serverOrigin,
     roomOrigin,
+    collapsible,
     children,
   }: {
     theme?: string;
     userType?: string;
     serverOrigin?: string;
     roomOrigin?: string;
+    collapsible?: boolean;
     children: ReactNode;
   }) =>
     // The real chrome's own content column, so the host's rules for its child are tested against it.
     createElement(
       'div',
-      { 'data-testid': 'room-chrome', 'data-theme': theme || 'dark', 'data-user-type': userType, 'data-server-origin': serverOrigin, 'data-room-origin': roomOrigin },
+      { 'data-testid': 'room-chrome', 'data-theme': theme || 'dark', 'data-user-type': userType, 'data-server-origin': serverOrigin, 'data-room-origin': roomOrigin, 'data-collapsible': String(collapsible ?? true) },
       createElement('div', { className: 'wp-room-chrome-frame__content' }, children),
     ),
 }));
@@ -135,24 +137,11 @@ describe('the viewer\'s tier', () => {
   });
 });
 
-/*
- * Wave 89 §B: the portrait chat-sheet CSS in `live.css` keys off `data-collapsible` on
- * `.room-shell`, this component's own wrapper — not off the `collapsible` prop itself, which
- * `RoomChrome` reads but a stylesheet in another file cannot see. Present only when `collapsible`
- * is true (a match route), absent for the room lobby (`collapsible={false}`), so Settled 10 ("the
- * room lobby is unchanged") holds without this file knowing what route it is.
- */
-describe('the portrait chat-sheet attribute (wave 89 §B)', () => {
-  it('carries data-collapsible when collapsible (the default, a match route)', async () => {
-    render(createElement(RoomShell, { roomId: 'm-test', children: createElement('div', null, 'content') }));
-    await waitFor(() => screen.getByTestId('room-chrome'));
-    expect(screen.getByTestId('room-shell').dataset.collapsible).toBe('');
-  });
-
-  it('carries no data-collapsible when collapsible is false (the room lobby)', async () => {
-    render(createElement(RoomShell, { roomId: 'm-test', collapsible: false, children: createElement('div', null, 'content') }));
-    await waitFor(() => screen.getByTestId('room-chrome'));
-    expect(screen.getByTestId('room-shell').dataset.collapsible).toBeUndefined();
+/* The chat hides and shows the same way on every screen of a room: the chrome's own Hide chat is never turned off. */
+describe('the chat column', () => {
+  it('is collapsible whatever the room is showing', async () => {
+    render(createElement(RoomShell, { roomId: 'r-0123456789ab', children: createElement('div', null, 'the lobby') }));
+    await waitFor(() => expect(screen.getByTestId('room-chrome').dataset.collapsible).toBe('true'));
   });
 });
 

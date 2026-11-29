@@ -228,7 +228,6 @@ export function appOrigin(): string {
  */
 export function RoomShell({
   roomId,
-  collapsible = true,
   inert = false,
   fallback = null,
   requireIdentified = false,
@@ -238,10 +237,6 @@ export function RoomShell({
 }: {
   /** The room this viewer is in: the chat and roster the chrome joins, and where their avatar is asserted. */
   roomId: string | null;
-  /** `false` keeps the chat open with no Hide chat button — the room's lobby,
-   *  where the chat is the point. A viewer's saved collapse is ignored there,
-   *  not cleared, so the match still opens the way they left it. */
-  collapsible?: boolean;
   /** Behind a question the page must answer first (`./SessionPrompt.tsx`): the chat cannot be reached. */
   inert?: boolean;
   /** What a room's route shows while it waits, before its content first mounts. Default: nothing. */
@@ -291,19 +286,12 @@ export function RoomShell({
 
   return (
     /*
-     * Wave 89 §B: `data-collapsible` is this element's own, not a prop
-     * `RoomChrome` takes — `RoomChromeProps` (the installed `room-chrome.d.ts`)
-     * has nothing for a host to read or set the chat column's open state from
-     * outside. `live.css`'s portrait rules key the chat-sheet behaviour off
-     * this attribute rather than off `collapsible` turning the chrome's own
-     * "Hide chat" button on or off, because `collapsible` is a prop value, not
-     * a selector a stylesheet in another file can see — and only present at
-     * all when `collapsible` is true, i.e. a match route (`App.tsx`'s
-     * `route.kind !== 'room'`), never the room lobby (Settled 10: "the room
-     * lobby is unchanged").
+     * The chat hides and shows with the chrome's own Hide chat in every phase of a room (the lobby,
+     * the draft, the builder, the podium and the match): `RoomChrome`'s `collapsible` stays at its
+     * default everywhere, so the control and the viewer's saved choice are the same on every screen.
      */
     <>
-      <div key="chrome" className="room-shell" data-testid="room-shell" data-collapsible={collapsible ? '' : undefined} inert={inert || undefined}>
+      <div key="chrome" className="room-shell" data-testid="room-shell" inert={inert || undefined}>
         <RoomChrome
           roomKey={key}
           serverOrigin={watchpartyOrigin()}
@@ -311,7 +299,6 @@ export function RoomShell({
           userType={who.tier}
           userId={who.userId}
           theme={watchpartyTheme(theme)}
-          collapsible={collapsible}
           toolbar={toolbarPage ? toolbar : undefined}
         >
           <Slot host={host} />

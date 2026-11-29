@@ -2244,14 +2244,12 @@
 /*
  * `.wp-room-chrome-frame > aside.wp-room-chrome` is `@wolffm/watchparty-ui`'s
  * own structure (read from the installed package's markup —
- * not a published API, so a future bump could rename it; `RoomShell.test.ts`
- * has no equivalent check because the package is mocked there). Scoped to
- * `.room-shell[data-collapsible]` — RoomShell.tsx's own wrapper, set only when
- * `collapsible` is true, i.e. a match route, never the room lobby (Settled
- * 10, "the room lobby is unchanged": the lobby's `RoomShell` carries no
- * `data-collapsible` at all, so none of this ever applies there).
+ * not a published API, so a future bump could rename it). Scoped to
+ * `data-chat-sheet` on `<html>`, which the board sets for as long as it is
+ * drawn (`LiveBoard.tsx`, `closed` or `open`): the sheet is the board's, whose
+ * action bar holds its opener, so no other screen's chat column is touched.
  */
-:root[data-layout='portrait'] .room-shell[data-collapsible] .wp-room-chrome-frame > .wp-room-chrome {
+:root[data-layout='portrait'][data-chat-sheet] .room-shell .wp-room-chrome-frame > .wp-room-chrome {
   display: none;
 }
 
@@ -2259,14 +2257,14 @@
  * `data-chat-sheet` lives on `<html>` (`LiveBoard.tsx`'s effect sets it on
  * `document.documentElement`, the same element `data-layout` is on), never on
  * `.room-shell` — so the two attributes are two separate selector STEPS, not
- * one element carrying both. Writing `.room-shell[data-collapsible][data-chat-sheet='open']`
+ * one element carrying both. Writing `.room-shell[data-chat-sheet='open']`
  * here instead (as this rule briefly did) matches no element at all, since no
  * single element in the tree has both: a found-and-fixed-before-commit bug,
  * caught by `e2e/w89b-action-bar.phone.spec.ts`'s own chat-sheet test against
  * real Forge, not by reading the selector.
  */
 /* It stands on the action bar's band, so the bar's own Chat toggle stays in reach to close it. */
-:root[data-layout='portrait'][data-chat-sheet='open'] .room-shell[data-collapsible] .wp-room-chrome-frame > .wp-room-chrome {
+:root[data-layout='portrait'][data-chat-sheet='open'] .room-shell .wp-room-chrome-frame > .wp-room-chrome {
   display: flex;
   position: fixed;
   z-index: var(--z-popover, 40);
