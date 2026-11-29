@@ -4287,6 +4287,15 @@ public final class PlayBridge {
          * {@code docs/FORGE_ANALYSIS.md} has the file and lines.
          */
         private static int manaLostAtStepEnd(final forge.game.player.Player p) {
+            try {
+                return manaLostNow(p);
+            } catch (final RuntimeException e) {
+                System.err.println("[bridge] manaLost: could not read the pool (" + e + "); the bar goes without it");
+                return 0;
+            }
+        }
+
+        private static int manaLostNow(final forge.game.player.Player p) {
             if (p == null) { return 0; }
             final forge.game.mana.ManaPool pool = p.getManaPool();
             if (pool.isEmpty()) { return 0; }
