@@ -1815,6 +1815,57 @@ describe('a room of several pods', () => {
 		}
 	});
 
+	/**
+	 * The seat a leaver held is read off the pod that DEALT it (`Lobby.dealtSeats`), never off the draft
+	 * table's live occupant: their page closing vacates that seat, and a `goneSeats` that looked there
+	 * lost them 5 s later, cleared the rope and stranded their pack for the rest of their pod for good
+	 * (the 9p-leavers hang, run 46133314972). One pod's leaver is also nothing to the other pod's seats.
+	 */
+	it('a drafter who leaves the second pod has their seat picked from then on, their page gone and the first pod untouched', async () => {
+		const { id, people, one, two } = ninePods();
+		const second = `${id}~1`;
+		const pod = (k: 0 | 1): DraftRoom => live().rooms.find(k === 0 ? id : second)!;
+		const poolOf = (k: 0 | 1, s: number): number => roomsMod.stateOf(pod(k)).pools[s]?.length ?? 0;
+		// The whole second pod drafts, as the field does; one drafter stays in the first, and never picks.
+		const inPod = live().lobby.get(id)!.game!.pod!.pods![1]!;
+		const stays = await connect(live().port, edgeHeaders(`pod-m${one}`));
+		await joinAndSettle(stays, id);
+		const peers = new Map<string, Awaited<ReturnType<typeof connect>>>();
+		for (const who of inPod) {
+			const n = people.findIndex((m) => m.id === who);
+			const peer = await connect(live().port, edgeHeaders(`pod-m${n}`));
+			await joinAndSettle(peer, id);
+			peers.set(who, peer);
+		}
+		const leaver = people[two]!.id;
+		const seat = seatOf(pod(1).seats, leaver)!;
+		const staysSeat = seatOf(pod(0).seats, people[one]!.id)!;
+
+		// Their own word, then their page closes: the seat is vacated and held, and the bot has it anyway.
+		expect(live().lobby.leave(id, leaver).ok).toBe(true);
+		peers.get(leaver)!.socket.disconnect();
+		await waitUntil(() => roomsMod.stateOf(pod(1)).table.seats[seat]?.occupant === null, 'the vacated seat');
+
+		// The pod drafts five more picks each, past the 5 s disconnect grace: every pack reaching the
+		// seat they left is picked for it, so nobody in the pod ever waits on it.
+		const rest = inPod.filter((who) => who !== leaver);
+		for (let pick = 1; pick <= 5; pick++) {
+			for (const who of rest) {
+				const at = seatOf(pod(1).seats, who)!;
+				await waitUntil(() => packOf(roomsMod.stateOf(pod(1)), at).length > 0 && poolOf(1, at) === pick - 1, `${who}'s pack ${pick}`, 15_000);
+				peers.get(who)!.send(pickCard(id, packOf(roomsMod.stateOf(pod(1)), at)[0]!.cardId));
+				await waitUntil(() => poolOf(1, at) === pick, `${who}'s pick ${pick}`, 15_000);
+			}
+			await waitUntil(() => poolOf(1, seat) >= pick, `the bot's pick ${pick} for the seat they left`, 15_000);
+		}
+		expect(lines().some((l) => l.evt === 'pick-timeout' && l.draftId === second && l.seat === seat)).toBe(true);
+		expect(lines().some((l) => l.evt === 'drafter-out' && l.draftId === second && l.memberId === leaver)).toBe(true);
+
+		// The first pod never heard of them: nobody's pick is taken there, and its own drafter still owes one.
+		expect(lines().some((l) => l.evt === 'pick-timeout' && l.draftId === id)).toBe(false);
+		expect(poolOf(0, staysSeat)).toBe(0);
+	});
+
 	it('a drafter in the second pod names the room’s id and is seated, and picks, in their own pod’s draft', async () => {
 		const { rooms } = live();
 		const { id, people, one, two } = ninePods();
