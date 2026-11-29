@@ -1,0 +1,17 @@
+# The operator, 2026-11-28: a keyword tag's tip said "from an effect" and should
+# name the card that gave it. alice's own Main 1: Levitation gives her Grizzly
+# Bears flying (a static), and Jump in hand gives a creature flying until end of
+# turn (a one-shot pump, which Forge files with no source).
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Jump
+humanbattlefield=Levitation;Grizzly Bears;Island
+humanlibrary=Island;Island;Island;Island;Island;Island
+humangraveyard=
+aihand=
+aibattlefield=Island
+ailibrary=Island;Island;Island;Island;Island;Island
+aigraveyard=

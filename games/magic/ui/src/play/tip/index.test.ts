@@ -89,6 +89,7 @@ describe('words', () => {
   it('says what a granted keyword does', () => {
     expect(keywordTip('Flying')).toMatch(/^Flying: can't be blocked except by creatures with flying or reach/);
     expect(keywordTip('Banding')).toBe('Banding (from an effect)');
+    expect(keywordTip('Flying', ['Levitation', 'Jump']), 'the cards that gave it, by name').toMatch(/^Flying: .* \(from Levitation, Jump\)$/);
   });
 
   it('names the forbidding card and how long, from the viewer’s side', () => {
