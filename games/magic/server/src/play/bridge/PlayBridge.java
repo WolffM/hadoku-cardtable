@@ -125,7 +125,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.net.InetAddress;
-import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9286,12 +9285,6 @@ public final class PlayBridge {
     /** Where every match's Forge server listens and its seats connect: nothing off this machine reaches it. */
     static final InetAddress LOOPBACK = InetAddress.getLoopbackAddress();
 
-    static int freePort() throws IOException {
-        try (ServerSocket s = new ServerSocket(0, 0, LOOPBACK)) {
-            return s.getLocalPort();
-        }
-    }
-
     /** Stdin, shared: a spare reads its {@code start} line from it, then {@link #readCommands} the rest. */
     static final BufferedReader IN = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
 
@@ -9565,16 +9558,21 @@ public final class PlayBridge {
      * else on this machine that opens the port is closed unheard, and never holds a slot.
      */
     static Booted bootServer() throws IOException {
-        final int port = freePort();
         final byte[] secret = new byte[32];
         new SecureRandom().nextBytes(secret);
         final String credential = HexFormat.of().formatHex(secret);
         final FServerManager server = new FServerManager();
         server.requireCredential(credential);
-        server.startServer(port, LOOPBACK);
+        // Port 0: the kernel picks a free one inside the bind, and the server says which
+        // (FServerManager.getPort). Picking one ourselves first — open a ServerSocket(0), read its
+        // port, close it, bind that number here — left a window for anything else on the machine to
+        // take it, and on a claw running several of these JVMs something did: `java.net.BindException:
+        // Address already in use` out of startServer, which fails the match start.
+        server.startServer(0, LOOPBACK);
         if (!server.isHosting()) {
-            throw new IOException("Forge's server did not start on 127.0.0.1:" + port);
+            throw new IOException("Forge's server did not start on 127.0.0.1");
         }
+        final int port = server.getPort();
         final ServerGameLobby lobby = new ServerGameLobby(server);
         server.setLobby(lobby);
         lobby.setListener(new IUpdateable() {

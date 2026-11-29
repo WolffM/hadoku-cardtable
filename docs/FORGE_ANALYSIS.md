@@ -460,6 +460,36 @@ them, and re-derivations by the Wave 7 manager are marked.
   The hand is now read only in `getActionableCards`, where the game is parked
   on the input.
 
+### Any free port means port 0, not a port probed and bound later
+
+- **VERIFIED (2026-11-29, fork pin 7294a52c)** — `FServerManager.startServer(port, addr)` binds
+  whatever number it is handed, and until now never said which port it ended on
+  (`private int port` had no getter), so every caller that just wanted *a free* port picked one by
+  probing: open a `ServerSocket(0)`, read `getLocalPort()`, **close it**, pass the number on
+  (`PlayBridge.freePort`, and upstream's test-only `PortAllocator.allocatePort` the same shape).
+  Between that close and the bind anything else on the machine can take the port. On a claw running
+  several Forge JVMs something did: CI run 46226878699 shard 3 lost a match start to
+  `java.net.BindException: Address already in use` out of `startServer`. It is not a test-only
+  hazard — `PlayBridge.bootServer` runs for every production match and every warm spare.
+  `startServer` now records `channel().localAddress()` after the bind, so **port 0** works end to
+  end: the kernel picks the port inside the bind syscall, with no window, and `getPort()` answers
+  which. `freePort` is deleted.
+- **VERIFIED (2026-11-29)** — a bind that fails leaks its event loops, and the reason it was never
+  noticed is the exception type. `startServer` creates `bossGroup` and `workerGroup` *before*
+  `b.bind(at).sync()`, and Netty rethrows the original **checked** `BindException` unchanged (a
+  sneaky throw out of `sync()`), so it never reached `startServer`'s `catch (InterruptedException)`
+  — a `catch (RuntimeException | Error)` in the first draft of `FServerPortTest` did not catch it
+  either, which is how this was found. Nothing had set `isHosting`, and `stopServer()` returns early
+  while that is false, so both `NioEventLoopGroup`s outlived every failed attempt (a caller that
+  retried on another port leaked a pair per try). They are given back now, and the caller still sees
+  its own exception, unwrapped.
+- **Reading a Forge test run:** `mvn -q` suppresses maven's `[INFO] Tests run:` line, so a *passing*
+  filtered run prints nothing at all, and TestNG writes a multi-class `-Dtest=A,B` selection to
+  `surefire-reports/TestSuite.txt`, not to per-class files. Grepping a `-q` run for `Tests run` and
+  then looking for `forge.net.FServerPortTest.txt` reports "nothing ran" for a green run, and a
+  stale per-class report from an earlier red run sits there looking current. Read `TestSuite.txt`,
+  or drop `-q`.
+
 ### A token's `t:` line is a body and its keywords
 
 - **VERIFIED (2026-11-27, fork pin 70650710)** — `GameState` writes a token as
