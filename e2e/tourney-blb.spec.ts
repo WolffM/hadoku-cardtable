@@ -910,6 +910,8 @@ async function runScenario(browser: Browser, scenario: Scenario, info: TestInfo)
       await p.f.page.goto(run.roomUrl);
       const rows = p.f.page.getByTestId(/^pod-standings-row-\d+$/);
       await expect.soft(rows, `${p.name}: the final standings`).toHaveCount(entrants, { timeout: UI_TIMEOUT });
+      // The bracket draws its entrants and no one else: with bots not playing, no bot has a row in its final column (the operator, 2026-11-29).
+      await expect.soft(p.f.page.getByTestId('pod-final-row'), `${p.name}: the bracket's final column`).toHaveCount(entrants, { timeout: UI_TIMEOUT });
       // Everyone is named, the ones who left too, never by a raw id.
       const table = p.f.page.getByTestId('pod-standings');
       for (const q of players) await expect.soft(table, `${p.name}: ${q.name} is named`).toContainText(`e2e-${q.name}`);
