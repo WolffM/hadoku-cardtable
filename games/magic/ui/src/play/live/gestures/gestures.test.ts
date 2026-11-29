@@ -291,6 +291,30 @@ const phaseDelta = (phase: string, playerTurn: number): ServerFrame =>
 const attackingDelta = (ids: number[]): ServerFrame =>
   stateDelta(Object.fromEntries(ids.map((id) => [String(id), { _type: 0, _id: id, Attacking: { t: 'bool', v: true } }])));
 
+/** A spell on the stack, as a brand-new StackItem naming its card. */
+function stackItem(stackId: number, sourceCardId: number, ability = false): ServerFrame {
+  seq += 1;
+  return parseServerFrame({
+    kind: 'notify',
+    method: 'applyDelta',
+    payload: {
+      packet: {
+        seq,
+        checksum: 0,
+        checksumProperties: [],
+        newObjects: {
+          [String((2 << 28) | stackId)]: { _type: 2, _id: stackId, SourceCard: { t: 'int', v: sourceCardId }, Ability: { t: 'bool', v: ability } },
+        },
+        objectDeltas: {},
+        events: [],
+      },
+    },
+  });
+}
+
+/** The game's stack, top first, as Forge now holds it. */
+const stackIs = (stackIds: number[]): ServerFrame => stateDelta({ [GAME_KEY]: { _type: 3, _id: 1, Stack: { t: 'list', v: stackIds.map((id) => ({ t: 'int', v: id })) } } });
+
 /** The viewer's hand as Forge now holds it — a card being cast leaves it the moment the cast goes out. */
 const handDelta = (ids: number[]): ServerFrame =>
   stateDelta({
@@ -3291,6 +3315,39 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     expect(await sent(s, m)).toEqual([['selectCard', hand[2]!], ['selectButtonCancel']]);
   });
 
+  it('a left click on nothing once the cast’s own selection has a pick in it cancels nothing: the pick stays, and a right-click still cancels', async () => {
+    const { s, m, hand, theirBattlefield } = await parkedOnTarget();
+    const theirs = theirsOf(m).battlefield.map((c) => c.id);
+    s.send(selectables(theirs, 0, 2));
+    s.send(highlight([theirs[0]!], true));
+    await untilMatch(m, () => expect(m.highlighted?.size).toBe(1));
+    fireEvent.pointerDown(theirBattlefield, { button: 0, clientX: 999, clientY: 999 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await sent(s, m), 'the press on nothing sent nothing').toEqual([['selectCard', hand[2]!]]);
+    fireEvent.pointerDown(theirBattlefield, { button: 2, clientX: 500, clientY: 50 });
+    await s.untilClientFrames(2);
+    expect(await sent(s, m)).toEqual([['selectCard', hand[2]!], ['selectButtonCancel']]);
+  });
+
+  it('a parked spell already on the stack: its resolution’s choice is never cancelled by a press on nothing, a right-click or Escape', async () => {
+    const { s, m, hand, theirBattlefield } = await parkedOnTarget();
+    const cast = hand[2]!;
+    // Cast: Forge has it on the stack, and resolving it asks which lands to untap (Frantic Search).
+    s.send(handDelta(hand.filter((id) => id !== cast)));
+    s.send(stackItem(9201, cast));
+    s.send(stackIs([9201]));
+    s.send(selectables(theirsOf(m).battlefield.map((c) => c.id), 0, 3));
+    await untilMatch(m, () => expect(m.view!.stack).toHaveLength(1));
+    await untilMatch(m, () => expect(m.selectables).not.toBeNull());
+    fireEvent.pointerDown(theirBattlefield, { button: 0, clientX: 999, clientY: 999 });
+    fireEvent.pointerDown(theirBattlefield, { button: 0, pointerType: 'touch', pointerId: 9, clientX: 380, clientY: 300 });
+    fireEvent.pointerUp(theirBattlefield, { button: 0, pointerType: 'touch', pointerId: 9, clientX: 380, clientY: 300 });
+    fireEvent.pointerDown(theirBattlefield, { button: 2, clientX: 500, clientY: 50 });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await sent(s, m), 'only the cast, never a cancel').toEqual([['selectCard', cast]]);
+  });
+
   /*
    * What real Forge does after the cast goes out: the card leaves the hand at
    * once and is in no zone the board draws, the priority input closes, and
@@ -3622,27 +3679,6 @@ describe('a played card waits where it was let go until Forge has it on the batt
   /** The viewer's own zones as Forge now holds them. */
   const zones = (lists: Record<string, number[]>): ServerFrame =>
     stateDelta({ [PLAYER_KEY]: { _type: 1, _id: 0, ...Object.fromEntries(Object.entries(lists).map(([zone, ids]) => [zone, ints(ids)])) } });
-  /** A spell on the stack, as a brand-new StackItem naming its card. */
-  function stackItem(stackId: number, sourceCardId: number, ability = false): ServerFrame {
-    seq += 1;
-    return parseServerFrame({
-      kind: 'notify',
-      method: 'applyDelta',
-      payload: {
-        packet: {
-          seq,
-          checksum: 0,
-          checksumProperties: [],
-          newObjects: {
-            [String((2 << 28) | stackId)]: { _type: 2, _id: stackId, SourceCard: { t: 'int', v: sourceCardId }, Ability: { t: 'bool', v: ability } },
-          },
-          objectDeltas: {},
-          events: [],
-        },
-      },
-    });
-  }
-  const stackIs = (stackIds: number[]): ServerFrame => stateDelta({ [GAME_KEY]: { _type: 3, _id: 1, Stack: ints(stackIds) } });
   const stackEl = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-zone="stack"]')!;
 
   /** Lift the first hand card and let it go over the viewer's own battlefield, at (400, 300). */

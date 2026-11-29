@@ -265,7 +265,7 @@ import { usePrefs } from '@wolffm/prefs-client/react';
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
 import { ActionButton } from '@hadoku/game-ui/components/ActionButton.tsx';
 import { NO_FACE, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
-import { opponentOf, PHASE_LABEL, viewerOf, type BoardPlayer, type BoardView, type StackEntry } from '../adapter.ts';
+import { opponentOf, PHASE_LABEL, seatOfCard, viewerOf, type BoardPlayer, type BoardView, type StackEntry } from '../adapter.ts';
 import { Board, type BoardInteraction, type BoardLayout, type HeldTags } from '../Board.tsx';
 import { lookupFromState, offeredAbilityLabel, plainRulesText, promptLines, promptText, selectionText, withAbilityLabels } from '../prompts/lookup.ts';
 import { RulesText } from '../prompts/RulesText.tsx';
@@ -3751,6 +3751,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
             context={lines.context}
             source={match.promptCard}
             cards={[...match.selectables.cards]}
+            seatOf={(id) => seatOfCard(match.view, id)}
             players={match.selectables.cards.size === 0 ? [...offered.selectablePlayers] : []}
             pickedPlayers={match.highlightedPlayers ?? EMPTY_CARD_IDS}
             onPickPlayer={(id) => selectPlayer(match, id)}

@@ -387,6 +387,43 @@
   border-radius: var(--radius);
 }
 
+/*
+ * Whose card it is, the way the board says it: the seat's own face, on the art's bottom corner
+ * (inside the tile: the sheet's scroll box clips anything hung outside it; above the footer, whose
+ * set and rarity it would cover), when a choice spans someone else's cards. Theirs are drawn first,
+ * as the board draws them at the top.
+ */
+.prompt__seat {
+  position: absolute;
+  right: 8px;
+  bottom: 2.25rem;
+  z-index: 1;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 1px;
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.prompt__seat-face {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.prompt__seat-face[data-picture] {
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* Your own mark reads as yours: the ink is brighter on your side, as on the board's face. */
+.prompt__seat[data-viewer] .player-mark__brow,
+.prompt__seat[data-viewer] .player-mark__bust {
+  fill: var(--ink-dim);
+}
+
 .prompt__cards > li[data-dragging] {
   opacity: 0.5;
 }

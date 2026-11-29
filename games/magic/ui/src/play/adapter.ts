@@ -859,6 +859,11 @@ export function viewerOf(view: BoardView | null | undefined): BoardPlayer | unde
   return view?.players.find((p) => p.isViewer);
 }
 
+/** The seat whose side of the table draws `cardId` — on its battlefield, in its graveyard, exile or shown hand — or undefined. */
+export function seatOfCard(view: BoardView | null | undefined, cardId: number): BoardPlayer | undefined {
+  return view?.players.find((p) => [p.battlefield, p.graveyard, p.exile, p.hand ?? []].some((zone) => zone.some((c) => c.id === cardId)));
+}
+
 /** The player drawn at the top: the other side of a two-player table. */
 export function opponentOf(view: BoardView | null | undefined): BoardPlayer | undefined {
   return view?.players.find((p) => !p.isViewer);

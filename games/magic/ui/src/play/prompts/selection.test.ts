@@ -160,6 +160,46 @@ describe('SelectionPrompt', () => {
     expect(picks).toEqual([GRAVEYARD_CARD]);
   });
 
+  it('a choice spanning both sides of the table: each tile carries its seat’s face, theirs first as the board draws them — thyeggman’s Frantic Search', () => {
+    const MINE = [GRAVEYARD_CARD, 67];
+    const seats = { me: { id: 0, isViewer: true }, them: { id: 1, isViewer: false } };
+    const { container } = render(
+      createElement(SelectionPrompt, {
+        message: 'Select cards to untap',
+        cards: [MINE[0]!, BOARD_CARD, MINE[1]!],
+        seatOf: (id) => (MINE.includes(id) ? seats.me : seats.them),
+        lookup: fixtureLookup(),
+        picked: new Set<number>(),
+        onPick: () => undefined,
+      }),
+    );
+    const tiles = [...container.querySelectorAll('[data-testid="prompt-cards"] > li[data-card-id]')].map((li) => [
+      Number(li.getAttribute('data-card-id')),
+      Number(li.querySelector('[data-seat-mark]')?.getAttribute('data-player-id')),
+    ]);
+    expect(tiles).toEqual([
+      [BOARD_CARD, 1],
+      [MINE[0], 0],
+      [MINE[1], 0],
+    ]);
+    expect(container.textContent, 'the face is the whole of it: no words').not.toMatch(/yours|theirs|opponent/i);
+  });
+
+  it('a choice among the viewer’s own cards alone carries no seat marks and keeps Forge’s order', () => {
+    const { container } = render(
+      createElement(SelectionPrompt, {
+        message: 'Discard two cards',
+        cards: [67, GRAVEYARD_CARD],
+        seatOf: () => ({ id: 0, isViewer: true }),
+        lookup: fixtureLookup(),
+        picked: new Set<number>(),
+        onPick: () => undefined,
+      }),
+    );
+    expect(container.querySelectorAll('[data-seat-mark]')).toHaveLength(0);
+    expect([...container.querySelectorAll('[data-testid="prompt-cards"] > li[data-card-id]')].map((li) => Number(li.getAttribute('data-card-id')))).toEqual([67, GRAVEYARD_CARD]);
+  });
+
   it('a picked card reads checked, from `picked` alone — a redraw never loses what Forge already has', () => {
     const { getAllByTestId } = render(
       createElement(SelectionPrompt, {

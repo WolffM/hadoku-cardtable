@@ -194,7 +194,8 @@
  * opened a target ask yet), a cancel sends Forge's own Cancel —
  * `pressButton(match, 'cancel')`, the SAME sender the control bar's own
  * Cancel button uses — but ONLY while Forge is actually asking about THIS
- * cast (`match.selectables !== null`, or a mana payment is open): a land, or
+ * cast (`match.selectables !== null`, or a mana payment is open, before its
+ * spell is on the stack — `askingAboutCast`): a land, or
  * a spell that needed neither, is already done by the time its release
  * returns, Forge is back at priority, and its button 2 may well be bound to
  * something else entirely — pressing it regardless of what Forge is asking
@@ -211,7 +212,14 @@
  * nothing Forge's open selection names, while a cast is parked, is the same
  * cancel rather than a resolving press — there is nothing left for it to
  * resolve, since the cast already went out at release. `onPointerDown`'s own
- * check for a press while `parked` is what answers that.
+ * check for a press while `parked` is what answers that, and only while the
+ * selection is the cast's own and nothing is picked in it yet
+ * (`strayPressCancels`). thyeggman, 2026-11-29, on Frantic Search's untap
+ * choice: *"If you misclick on nothing while choosing things, sometimes it will
+ * just cancel your selection and ignore you."* A spell on the stack is not
+ * being cast any more: its resolution's choices and a cast trigger's target are
+ * cancelled only by their own controls, and none of the three inputs reaches
+ * them through the park.
  *
  * ## Where a cast lands
  *
@@ -414,6 +422,26 @@ function whereIs(match: LiveMatch, id: number, home: CastZone): 'home' | 'drawn'
 /** The card's own spell, or an ability of it, is on the stack. */
 function onStackFrom(match: LiveMatch, id: number): boolean {
   return match.view?.stack.some((item) => item.sourceCardId === id) === true;
+}
+
+/**
+ * Forge is asking about a parked cast ITSELF: a selection or a payment is open and the card's spell
+ * has not reached the stack yet. Once it is on the stack the cast is done, and whatever Forge asks
+ * after it (the spell's own resolution choosing lands to untap, a cast trigger's target) is a new
+ * question that only its own controls answer or cancel.
+ */
+function askingAboutCast(match: LiveMatch, parked: Parked): boolean {
+  return (match.selectables !== null || payingMana(match)) && !onStackFrom(match, parked.source);
+}
+
+/**
+ * A press on nothing cancels a parked cast only while the cast's own selection is open with nothing
+ * picked in it yet. Once a target is chosen, or once the selection is a later question, a misplaced
+ * press drops nothing: Forge's Cancel, a right-click and Escape still cancel.
+ */
+function strayPressCancels(match: LiveMatch, parked: Parked | null): boolean {
+  if (parked === null || match.selectables === null || !askingAboutCast(match, parked)) return false;
+  return (match.highlighted?.size ?? 0) === 0 && (match.highlightedPlayers?.size ?? 0) === 0;
 }
 
 /** Forge has a decision open for this seat: a question, a selection, or a payment. */
@@ -1394,15 +1422,16 @@ export function installGestures(options: GestureOptions): GestureHandle {
   function cancelLive(by: CancelInput, node: EventTarget | null = null): void {
     clearCommitted(overlayOf(canvas));
     if (parked !== null) {
-      // Forge is asking about THIS cast only if a selection or a payment is
-      // open now — a land, or a spell that needed neither, is already done,
-      // and pressing Cancel regardless would reach whatever button 2 means
-      // next.
-      const asking = match.selectables !== null || payingMana(match);
+      // Forge is asking about THIS cast only while a selection or a payment
+      // is open before its spell reaches the stack — a land, or a spell that
+      // needed neither, is already done, and pressing Cancel regardless would
+      // reach whatever button 2 means next (a resolution's "untap none").
+      const asking = askingAboutCast(match, parked);
       // A played card Forge is not asking about is already on its way to the
-      // battlefield: there is nothing to cancel, and floating it back to a
-      // hand it is about to leave would show something that is not true.
-      if (parked.played && !asking) return;
+      // battlefield, and a spell on the stack has been cast: there is nothing
+      // to cancel, and floating either back to a hand it has left would show
+      // something that is not true.
+      if (!asking && (parked.played || onStackFrom(match, parked.source))) return;
       const offer = boardInteraction(match);
       const p = endPark('cancel', { by, under: describeNode(node), offered: `cards ${[...offer.selectable].join(' ')}; players ${[...offer.selectablePlayers].join(' ')}`.slice(0, 80) })!;
       if (asking) pressButton(match, 'cancel');
@@ -1637,7 +1666,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
      * same as any other click-cast — so only a stray press inside the
      * table/board area, naming nothing, is claimed here.
      */
-    if (parked !== null && event.button === 0 && match.selectables !== null && inside(eventTarget(event)) && targetAt(eventTarget(event), null) === null) {
+    if (event.button === 0 && strayPressCancels(match, parked) && inside(eventTarget(event)) && targetAt(eventTarget(event), null) === null) {
       // A finger's press may be the start of a pan (a zoomed board, a lane): it cancels only as a tap, at its lift.
       if (byFinger(event)) {
         strayTouch = { id: event.pointerId, at: { x: event.clientX, y: event.clientY }, node: eventTarget(event) };
@@ -2004,7 +2033,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
     if (strayTouch !== null && strayTouch.id === event.pointerId) {
       const stray = strayTouch;
       strayTouch = null;
-      if (parked !== null && !pastSlop(stray.at, { x: event.clientX, y: event.clientY })) cancelLive('stray-click', stray.node);
+      if (strayPressCancels(match, parked) && !pastSlop(stray.at, { x: event.clientX, y: event.clientY })) cancelLive('stray-click', stray.node);
       return;
     }
     // A drag let go over the target its arrow is snapped to: committed, as a press on it is.

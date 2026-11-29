@@ -74,6 +74,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import type { Look } from '@hadoku/shared';
+import { Avatar } from '@hadoku/game-ui/components/Avatar.tsx';
+
 import { CardTile } from '../../components/CardTile.tsx';
 
 import { PromptCheckBox, type PromptCheck } from './ConfirmPrompt.tsx';
@@ -90,6 +93,28 @@ export interface SelectionLike {
 }
 
 export type SelectionKind = 'none' | 'off-board' | 'on-board';
+
+/** The seat whose side of the table draws a card, as the board draws that seat: its face, and whether it is the viewer's. */
+export interface SelectionSeat {
+  id: number;
+  avatarId?: string | undefined;
+  look?: Look | undefined;
+  isViewer: boolean;
+}
+
+/**
+ * The sheet's cards in the board's order — the other seats' first, as the board draws them at the
+ * top, then the viewer's, then any the board does not draw — each with its seat. thyeggman,
+ * 2026-11-29, on Frantic Search's untap choice: *"it's sometimes hard to tell whose lands are whose
+ * in the selection window."* `marked` is whether the tiles carry their seat's face: only when some
+ * card is not the viewer's, so a choice among the viewer's own cards looks as it always has.
+ */
+export function bySeat(cards: readonly number[], seatOf: ((id: number) => SelectionSeat | undefined) | undefined): { marked: boolean; tiles: { id: number; seat: SelectionSeat | undefined }[] } {
+  const tiles = cards.map((id) => ({ id, seat: seatOf?.(id) }));
+  const rank = (seat: SelectionSeat | undefined): number => (seat === undefined ? 2 : seat.isViewer ? 1 : 0);
+  const marked = tiles.some((t) => t.seat !== undefined && !t.seat.isViewer);
+  return { marked, tiles: marked ? tiles.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t.seat) - rank(b.t.seat) || a.i - b.i).map(({ t }) => t) : tiles };
+}
 
 /**
  * Which decision-area treatment an open selection needs. `boardCardIds` is
@@ -127,6 +152,8 @@ export interface SelectionPromptProps {
   source?: number | null;
   /** `selection.cards`, in Forge's own order. */
   cards: readonly number[];
+  /** The seat whose side of the table draws each card (`bySeat`); absent, the tiles carry no seat. */
+  seatOf?: (id: number) => SelectionSeat | undefined;
   /** The players to list, for a selection that names no card (the file header's "players only"). */
   players?: readonly number[];
   /** The players Forge has marked as picked so far (`setHighlighted`). */
@@ -167,6 +194,7 @@ export function SelectionPrompt({
   context = null,
   source = null,
   cards,
+  seatOf,
   players = [],
   pickedPlayers,
   onPickPlayer,
@@ -178,6 +206,7 @@ export function SelectionPrompt({
   check,
 }: SelectionPromptProps) {
   const message = promptText(rawMessage);
+  const { marked, tiles } = bySeat(cards, seatOf);
   /*
    * A double click (`PickChoice`): pick the card and press Done. The picks are
    * Forge's, so both wait on Forge — Done is pressed once the card is among
@@ -232,16 +261,21 @@ export function SelectionPrompt({
     >
       {cards.length > 0 && (
         <ul className="prompt__cards" data-testid="prompt-cards">
-          {cards.map((id) => {
+          {tiles.map(({ id, seat }) => {
             // `promptTileFor` already falls back to `card #<id>` as the
             // tile's own name when the lookup knows nothing — a second,
             // separate "unknown card" tag would say the same fact twice.
             const tile = promptTileFor(lookup, id);
             return (
-              <li key={id} data-card-id={id}>
+              <li key={id} data-card-id={id} data-seat={marked && seat !== undefined ? (seat.isViewer ? 'you' : 'them') : undefined}>
                 <PickChoice type="checkbox" data={{ 'data-card-id': id }} checked={picked.has(id)} onPick={() => pick(id)} onConfirm={() => confirm(id)}>
                   <CardTile card={tile} />
                 </PickChoice>
+                {marked && seat !== undefined && (
+                  <span className="prompt__seat" data-seat-mark="" data-player-id={seat.id} data-viewer={seat.isViewer || undefined} aria-hidden="true">
+                    <Avatar id={seat.avatarId} look={seat.look} fallback="mark" className="prompt__seat-face" />
+                  </span>
+                )}
               </li>
             );
           })}
