@@ -479,6 +479,52 @@ them, and re-derivations by the Wave 7 manager are marked.
   card's) and that holds an ability of its own is named `token` by
   `GameState.unwritten`.
 
+### The tracker's ledger is not thread-safe, and the walk that freezes it is not the game thread's
+
+- **VERIFIED (2026-11-29, fork pin c2f7baaf)** — `Tracker.unfreeze` replays
+  `delayedPropChanges`, a plain `ArrayList`, with a for-each
+  (`Tracker.java:63-70` at the pin). Two production games died there within four
+  hours — 00:44:39Z `m-585c7b865ce2` (turn 15), 04:19:35Z `m-22e7ac6a9d7e`
+  (turn 8) — with `NullPointerException: Cannot read field "object" because
+  "change" is null` from `GameAction.checkStateEffects` (`GameAction.java:1652`),
+  each costing the match everything since the turn began: the restore is to the
+  turn's start, so until-end-of-turn effects, the stack and triggers are gone.
+  One thread cannot put a null in that list; `ArrayList.clear()` nulls every slot
+  before any reader can see `modCount` move (neither field is volatile), so a
+  concurrent `clearDelayed()` hands the replay a null element **without** a
+  ConcurrentModificationException. `TrackerFreezeRaceTest`
+  (`forge-gui-desktop`) reproduces exactly that message in 0.06 s by running the
+  CR 601.3e sequence of the entry above beside a replay, and passes 2/2 in 1.4 s
+  once every ledger mutation is `synchronized` on the tracker and the replay runs
+  over a snapshot.
+- **VERIFIED (2026-11-29)** — the writer is the **actionable walk**, and the
+  2026-11-22 entry's closing line ("the hand is now read only in
+  `getActionableCards`, where the game is parked on the input") is not true of
+  that method. `PlayerControllerHuman.getActionableCards`'s non-payment branch
+  falls back to `AvailableActions.scan` whenever `cachedActionableCards` is null,
+  and the method is called from `InputBase.showSelection` →
+  `InputPassPriority.getActionable`, i.e. on the EDT inside
+  `showMessageInitial`. The cache is null for every prompt shown while a seat's
+  yield is active (`PlayerControllerHuman.java:1781,1797`: the sweep that fills it
+  is skipped when `shouldAutoYield()`), which is most prompts in an auto-passing
+  game. The game thread is not parked then either: `InputSyncronizedBase.stopNow`
+  counts the input's latch down *before* the act and the EDT work it queued have
+  finished, so the game thread is already in `mainLoopStep` →
+  `checkStateBasedEffects` → `checkStateEffects`, inside its own `freeze()`. The
+  second crash came 9 ms after a priority OK in exactly that window.
+  `AvailableActions.scan`'s own javadoc ("on the game thread, so a reader
+  elsewhere never has to run the AI controller swap itself") and
+  `InputPayMana.getAllManaAbilities`' ("UI-thread callers ... must not mutate the
+  game while the game thread runs") already stated the rule. The walk is now
+  refused off the game thread (`PlayerControllerHuman.walksHere`, logged once per
+  thread): the highlights keep the last game-thread walk, the yield sweep
+  (`refreshAvailableActionsForPrompt`, which arrives on an ungated channel thread —
+  it is not in `GameServerHandler.ACTS`) keeps the value the prompt was built with,
+  and an undo widens the cached set with the permanent it untapped instead of
+  nulling it. Any other thread that still reaches the ledger is reported once per
+  game with its stack (`Tracker.offGameThread`; `-Dforge.tracker.strict=true`
+  throws).
+
 ### `ReplyPool`'s future is neither of the two things it looks like
 
 - **VERIFIED (W7 manager, correcting both spikes)** — `ReplyPool`'s pool is
