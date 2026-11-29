@@ -6252,6 +6252,17 @@ describe('held changes — a changed cost and a granted flash are tags on the ha
     expect(rail.querySelector(':scope > [data-keyword="flash"]'), 'and the flash beside it').not.toBeNull();
   });
 
+  // The operator, 2026-11-29: "i dont like the icon in the storm indicator nor on the card. need different art".
+  it('draws storm as one mark in both places, the storm count and the tag, and not the retired cloud over a bolt', () => {
+    const { interaction } = spyInteraction([]);
+    const stormy = { ...view, players: view.players.map((p) => (p.isViewer ? { ...p, storm: 2 } : p)) };
+    const { container } = renderBoard(stormy, { ...interaction, held: new Map([[changed!.id, { grants: [{ word: 'Storm', tip: 'Storm' }] }]]) });
+    const art = (el: Element | null) => el!.querySelector('svg')!.innerHTML;
+    const count = art(container.querySelector('[data-testid="storm-count"]'));
+    expect(art(tags(container, changed!.id)!.querySelector(':scope > [data-keyword="storm"]')), 'the tag draws the count’s mark').toBe(count);
+    expect(count, 'the retired cloud over a bolt').not.toContain('M4.5 9.5a3 3 0 0 1 .4-6');
+  });
+
   it('is a hand fact: an id on the battlefield draws none of it', () => {
     const { container } = withHeld(new Map([[onField.id, { cost: { tokens: ['1'], change: 'less', tip: 'x' }, grants: [{ word: 'Flash', tip: 'y' }] }]]));
     expect(container.querySelector(`[data-board-card="${onField.id}"] [data-cost]`)).toBeNull();
