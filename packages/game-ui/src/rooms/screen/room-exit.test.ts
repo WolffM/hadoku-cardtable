@@ -10,7 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 import { RoomShell, type RoomShellProps } from './RoomShell.tsx';
 import { leaveRoomThen, RoomHomeLink, RoomHomeProvider, type RoomHome } from './room-exit.tsx';
-import { PAGE_TOOLBAR } from '../../chrome/toolbarPage.tsx';
+import { PAGE_TOOLBAR } from '../../chrome/pageToolbar.tsx';
 import * as route from '../../screens/route.ts';
 
 afterEach(cleanup);

@@ -23,10 +23,11 @@
  * and a game draws none of this (`@hadoku/ui-shell/embed`'s `mountEmbed`).
  */
 
-import { lazy, Suspense, useRef, type ReactNode, type RefObject } from 'react';
-import { AppHeader, LoadingSkeleton, type AppHeaderProps, type AppSettingsTab } from '@wolffm/task-ui-components';
+import { useRef, type ReactNode, type RefObject } from 'react';
+import { AppHeader, LoadingSkeleton, type AppHeaderProps } from '@wolffm/task-ui-components';
 import { HadokuThemeRoot, useHadokuTheme, usePlatform } from '@wolffm/themes';
 
+import { withChatSound } from '../settings/chatSound.tsx';
 import { useResolvedWhoami, useWhoami, WhoProvider, type Who } from '../room/whoami.ts';
 
 /** What the frame resolved, for the game's own layout. */
@@ -94,31 +95,3 @@ export function GameHeader({ children, appTabs, ...props }: Omit<AppHeaderProps,
     />
   );
 }
-
-/**
- * A game's settings tabs with the room chat's sound switch placed: beside the game's own sound
- * settings when it has a Sound tab, else as `app`, for the App tab — never a tab of its own for one
- * row. Every popout that draws the game's tabs (the header's, the room chat toolbar's) places it here.
- */
-export function withChatSound(appTabs: AppSettingsTab[] | undefined): { appTabs: AppSettingsTab[] | undefined; app: ReactNode | null } {
-  if (!(appTabs?.some((t) => t.id === SOUND_TAB_ID) ?? false)) return { appTabs, app: chatSound };
-  return { appTabs: appTabs!.map((t) => (t.id === SOUND_TAB_ID ? { ...t, render: () => <>{t.render()}{chatSound}</> } : t)), app: null };
-}
-
-/** The `appTabs` id `GameHeader` adds the chat sound switch to. */
-export const SOUND_TAB_ID = 'sound';
-
-/**
- * The room chat's "Chat sound" on/off (watchparty's chime after a quiet minute). It is watchparty's,
- * from the same room-chrome module `RoomShell` loads, so it writes the store that chrome's chime
- * reads. Lazy: the popout renders a tab only while it is open, so the chunk is fetched then (and
- * usually already is, for the room).
- */
-const ChatSoundSetting = lazy(() =>
-  import('@wolffm/watchparty-ui/room-chrome').then((m) => ({ default: m.ChatSoundSetting })),
-);
-const chatSound = (
-  <Suspense fallback={null}>
-    <ChatSoundSetting />
-  </Suspense>
-);

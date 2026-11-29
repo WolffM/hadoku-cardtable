@@ -31,7 +31,8 @@ import { configureShell } from '@hadoku/ui-shell/app-id';
 import { RoomShell } from '../room/RoomShell.tsx';
 import { currentRoute, navigate, type Route } from '../screens/route.ts';
 import { HeaderLinks, PAGE_LINKS } from './HeaderLinks.tsx';
-import { PAGE_TOOLBAR, toolbarPageOn, toolbarRoute, TopBar, useToolbarPage } from './toolbarPage.tsx';
+import { PAGE_TOOLBAR } from './pageToolbar.tsx';
+import { toolbarPageOn, toolbarRoute, TopBar, useToolbarPage } from './toolbarPage.tsx';
 
 configureShell({ appId: 'game' });
 

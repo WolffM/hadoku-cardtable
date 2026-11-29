@@ -39,7 +39,8 @@ import { RoomHomeLink, RoomHomeProvider } from '@hadoku/game-ui/rooms/screen/roo
 import { setScreenMusic } from '@hadoku/game-ui/sound/index.ts';
 import { AppChrome } from '@hadoku/ui-shell/chrome';
 import { HeaderLinks } from '@hadoku/game-ui/chrome/HeaderLinks.tsx';
-import { PAGE_TOOLBAR, toolbarRoute, TopBar, useToolbarPage } from '@hadoku/game-ui/chrome/toolbarPage.tsx';
+import { PAGE_TOOLBAR } from '@hadoku/game-ui/chrome/pageToolbar.tsx';
+import { toolbarRoute, TopBar, useToolbarPage } from '@hadoku/game-ui/chrome/toolbarPage.tsx';
 import { RoomShell } from '@hadoku/game-ui/room/RoomShell.tsx';
 import { SessionPrompt, sessionBlocks, useRoomSession } from '@hadoku/game-ui/room/SessionPrompt.tsx';
 import { GameHeader } from '@hadoku/game-ui/app/GameAppShell.tsx';

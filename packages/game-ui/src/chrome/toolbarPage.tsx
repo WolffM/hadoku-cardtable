@@ -6,7 +6,7 @@
  * A screen opts in by calling `useToolbarPage()`, or its route does (`toolbarRoute`); nothing else
  * about it changes. The page's two
  * halves read the same answer: `TopBar` (around the app's header) draws nothing, and `RoomShell`
- * hands the chrome `PAGE_TOOLBAR`. They are never both drawn — the toolbar's settings gear and the
+ * hands the chrome `PAGE_TOOLBAR` (`./pageToolbar.tsx`). They are never both drawn — the toolbar's settings gear and the
  * header's are the same fleet control, and a page must mount one.
  *
  * Where no chat can draw (no room, or a viewer the fleet could not name) the top bar stays: it is
@@ -17,13 +17,8 @@
  * before the browser paints: a screen's first frame already has no top bar.
  */
 import { useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
-import type { RoomChromeToolbar } from '@wolffm/watchparty-ui/room-chrome';
 
-import { navigate, type Route } from '../screens/route.ts';
-import { leaveRoomThen } from '../rooms/screen/room-exit.tsx';
-import { withChatSound } from '../app/GameAppShell.tsx';
-import { CARDTABLE_SETTINGS_TABS } from '../settings/Settings.tsx';
-import { PAGE_LINKS } from './HeaderLinks.tsx';
+import type { Route } from '../screens/route.ts';
 
 let holders = 0;
 let chatless = false;
@@ -87,11 +82,3 @@ export function useToolbarPageOn(): boolean {
 export function TopBar({ children }: { children: ReactNode }) {
   return useToolbarPageOn() ? null : children;
 }
-
-/** What the chat toolbar carries for the page: the top bar's own Home, settings and links; the settings are the top bar's tabs, so both popouts are one list. */
-export const PAGE_TOOLBAR: RoomChromeToolbar = {
-  // Leaves the room drawn, if any, as the top bar's own Home does (`rooms/screen/room-exit.tsx`).
-  onHome: () => void leaveRoomThen(() => navigate({ kind: 'lobby' })),
-  settings: { appTabs: withChatSound(CARDTABLE_SETTINGS_TABS).appTabs },
-  extra: PAGE_LINKS,
-};

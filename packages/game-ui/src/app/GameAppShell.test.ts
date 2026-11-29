@@ -28,7 +28,8 @@ vi.mock('@wolffm/themes', async (importOriginal) => ({
   usePlatform: () => ({ narrow: true, touchFirst: false }),
 }));
 
-import { GameAppShell, GameHeader, SOUND_TAB_ID } from './GameAppShell.tsx';
+import { GameAppShell, GameHeader } from './GameAppShell.tsx';
+import { SOUND_TAB_ID } from '../settings/chatSound.tsx';
 import { registerWhoamiTier, tierOfWhoami, useWhoami } from '../room/whoami.ts';
 
 globalThis.matchMedia ??= (() => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof matchMedia;
