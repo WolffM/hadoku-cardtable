@@ -28,7 +28,7 @@ import { moveToMain } from '@hadoku/deck';
 import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
 import type { MatchReport } from '@wolffm/prefs-client/games';
 import type { ClientFrame } from '@hadoku/forge-wire';
-import { GAME_CLOCK_MS, type ClockSetting, type ClockStart } from '@hadoku/shared';
+import { GAME_CLOCK_MS, WAITING_ON_SEAT, type ClockSetting, type ClockStart } from '@hadoku/shared';
 import type { MatchRecord, MatchHostFactory } from '@hadoku/game-server/play/host';
 import type { BridgeCommand, BridgeLine } from '../play/bridge-protocol.js';
 import type { ForgeMatchSpec } from '../play/forge-spec.js';
@@ -1807,7 +1807,7 @@ describe('a room table', () => {
 		const reloaded = await putDeck(h, 'alice', deckBody(SECOND_DECK));
 		expect(players(reloaded.body).map((p) => p.ready)).toEqual([false, true]);
 		const res = await call(h, 'POST', '/api/play/matches', { room: ROOM }, edgeHeaders('bob'));
-		expect(res).toMatchObject({ status: 409, body: { error: 'user-alice is not ready yet' } });
+		expect(res).toMatchObject({ status: 409, body: { error: 'user-alice is not ready yet', reason: WAITING_ON_SEAT } });
 		expect(h.specs).toEqual([]);
 	});
 
@@ -1912,7 +1912,7 @@ describe('a room table', () => {
 			expect((await sit(h, 'alice')).status).toBe(200);
 			expect((await putDeck(h, 'bob', deckBody(SECOND_DECK))).status).toBe(200);
 			expect((await setReady(h, 'bob')).status).toBe(200);
-			expect(await startRoom(h, 'alice')).toMatchObject({ status: 409, body: { error: 'user-alice has not loaded a deck' } });
+			expect(await startRoom(h, 'alice')).toMatchObject({ status: 409, body: { error: 'user-alice has not loaded a deck', reason: WAITING_ON_SEAT } });
 			expect(h.specs).toEqual([]);
 		});
 
@@ -2423,7 +2423,7 @@ describe('a room table', () => {
 		const h = await boot();
 		openRoom(h);
 		const empty = await call(h, 'POST', '/api/play/matches', { room: ROOM }, edgeHeaders('alice'));
-		expect(empty).toMatchObject({ status: 409, body: { error: 'both players have to load a deck first' } });
+		expect(empty).toMatchObject({ status: 409, body: { error: 'both players have to load a deck first', reason: WAITING_ON_SEAT } });
 		await putDeck(h, 'alice', deckBody(UG_POLYMORPH));
 		await setReady(h, 'alice');
 		const alone = await call(h, 'POST', '/api/play/matches', { room: ROOM }, edgeHeaders('alice'));
@@ -3229,7 +3229,7 @@ describe('a pod table plays each drafter’s own pool', () => {
 		await putDeck(h, 'bob', built(pools.bob));
 		expect((await setReady(h, 'bob')).status).toBe(200);
 		const res = await start(h, { room: ROOM }, '/api/play/matches', 'application/json', edgeHeaders('bob'));
-		expect(res).toMatchObject({ status: 409, body: { error: 'user-alice is not ready yet' } });
+		expect(res).toMatchObject({ status: 409, body: { error: 'user-alice is not ready yet', reason: WAITING_ON_SEAT } });
 		expect(h.specs).toEqual([]);
 	});
 

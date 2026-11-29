@@ -162,8 +162,12 @@ export interface SeatChoice {
 
 export type StartOutcome =
   | { ok: true; matchId: string }
-  /** `seats` is present when the server refused a deck: one verdict per seat. */
-  | { ok: false; error: string; seats: Verdict[] | null };
+  /**
+   * `seats` is present when the server refused a deck: one verdict per seat. `reason` is the
+   * refusal's own word when it has one — `WAITING_ON_SEAT` says the table is only waiting on its
+   * other seat, which is not a failure to show (`pod/client.ts`'s `startTableMatch`).
+   */
+  | { ok: false; error: string; seats: Verdict[] | null; reason?: string };
 
 /* ── a room's table ──────────────────────────────────────────────────── */
 
@@ -304,6 +308,11 @@ function errorOf(body: Record<string, unknown>, status: number): string {
   return typeof body.error === 'string' ? body.error : `the server answered ${status}`;
 }
 
+/** The refusal's own word, when the server sent one. Absent from a server (or a tab) that predates it. */
+function reasonOf(body: Record<string, unknown>): { reason?: string } {
+  return typeof body.reason === 'string' ? { reason: body.reason } : {};
+}
+
 /**
  * `payload` with `table` set ONLY when `tableId` is given — an absent key, not
  * an explicit `undefined`, so a pre-wave-72 body (every call made before a
@@ -390,13 +399,13 @@ export function tablesClient(fetchImpl: Fetch = pageFetch, base = apiBase()): Ta
       // 201 started it; 200 is the match the other player already started.
       const { status, body } = await post('play/matches', withTable({ room: roomId }, tableId));
       if ((status === 201 || status === 200) && typeof body.matchId === 'string') return { ok: true, matchId: body.matchId };
-      return { ok: false, error: errorOf(body, status), seats: null };
+      return { ok: false, error: errorOf(body, status), seats: null, ...reasonOf(body) };
     },
     startVsBot: async (roomId, tableId, opts) => {
       // 201 started it; 200 is the match already running at this table.
       const { status, body } = await post('play/matches', withTable({ room: roomId, bot: true, ...(opts?.rematch === true ? { rematch: true } : {}) }, tableId));
       if ((status === 201 || status === 200) && typeof body.matchId === 'string') return { ok: true, matchId: body.matchId };
-      return { ok: false, error: errorOf(body, status), seats: null };
+      return { ok: false, error: errorOf(body, status), seats: null, ...reasonOf(body) };
     },
     queuePlace: async () => {
       const { place } = await get('play/queue');

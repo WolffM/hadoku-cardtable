@@ -9,6 +9,17 @@ import { z } from 'zod';
 import { MAX_DCK_BYTES } from './draft.ts';
 import { ClockStartSchema, GAME_CLOCK_MS } from './room-requests.ts';
 
+/**
+ * `reason` on a 409 from `POST /api/play/matches` that refused only because the table's OTHER seat
+ * is not ready: a seat still empty, a deck not loaded, a Ready not pressed. Both players' table
+ * pages start the game by themselves when their player reaches it, so the first of the two to
+ * arrive always meets one of these; nobody did anything wrong, there is nothing to retry, and it
+ * self-corrects when the other seat finishes. The client reads this word instead of the sentence
+ * (`games/magic/ui/src/screens/pod/client.ts`'s `startTableMatch`), so a new refusal of the same
+ * kind joins the class by carrying it rather than by matching a new phrase.
+ */
+export const WAITING_ON_SEAT = 'waiting';
+
 /** A puzzle `[state]` section is bounded like a deck. */
 export const SCENARIO_MAX = 64 * 1024;
 export const FORMAT_ID_MAX = 200;

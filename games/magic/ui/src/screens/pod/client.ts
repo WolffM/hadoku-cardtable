@@ -16,7 +16,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { magicGame, type Look, type RoomTable, type SeriesPhase, type TableGame } from '@hadoku/shared';
+import { magicGame, WAITING_ON_SEAT, type Look, type RoomTable, type SeriesPhase, type TableGame } from '@hadoku/shared';
 
 import { roomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import { latestReads } from '../../rooms/latest.ts';
@@ -278,10 +278,10 @@ const tableClient = tablesClient();
  * one is — confirmed against the real server, which refused `startRoom`
  * with "e2e-alice is not ready yet" until `ready` had been called for her
  * seat. The FIRST of the table's two players to call this is refused the
- * start half (the OTHER seat not ready yet) — `matchId: null` reports
- * that as the benign, expected half of this call rather than a failure;
- * the SECOND player's call succeeds once both are readied. A refusal for
- * any OTHER reason is reported.
+ * start half (the table still WAITING ON ITS OTHER SEAT) — `matchId: null`
+ * reports that as the benign, expected half of this call rather than a
+ * failure; the SECOND player's call succeeds once both are readied. A
+ * refusal for any OTHER reason is reported.
  */
 /** The table routes' refusal of a ready, a deck or a seat change while the table's match is live (`routes.ts`). */
 const MATCH_ALREADY_STARTED = 'the match has already started';
@@ -294,11 +294,24 @@ export async function startTableMatch(roomId: string, tableId: string): Promise<
   if (!readied.ok && readied.error !== MATCH_ALREADY_STARTED) return { ok: false, message: readied.error };
   const started = await tableClient.startRoom(roomId, tableId);
   if (started.ok) return { ok: true, matchId: started.matchId };
-  // The other seat has not readied yet — expected the first time either
-  // player clicks, and self-corrects once they do (`PodScreen.tsx`'s own
-  // table-watching effect carries both to the match once it exists).
-  if (/not ready/i.test(started.error)) return { ok: true, matchId: null };
+  if (waitingOnSeat(started)) return { ok: true, matchId: null };
   return { ok: false, message: started.error };
+}
+
+/**
+ * Whether a refused start was only waiting on the table's OTHER seat — a seat still empty, a deck
+ * not loaded, a Ready not pressed. Expected the first time either player reaches the table, and it
+ * self-corrects once the other seat finishes (`PodScreen.tsx`'s own table-watching effect carries
+ * both to the match once it exists), so it is never shown as an error.
+ *
+ * The server says which refusals those are in a word (`WAITING_ON_SEAT`, `routes.ts`'s
+ * `startFromRoom`), so a fourth of the same kind joins the class by carrying it. The sentence is
+ * read only as a fallback, for a tab still on a bundle from before that word: it knew one of the
+ * three, which is how the other two put a red error and a dead Try again in front of whoever
+ * reached the table first (prod, 2026-11-29: six such starts).
+ */
+function waitingOnSeat(refused: { error: string; reason?: string }): boolean {
+  return refused.reason === WAITING_ON_SEAT || /not ready/i.test(refused.error);
 }
 
 /**
@@ -367,6 +380,11 @@ export function myCurrentTable(pod: PodView | null, tables: readonly RoomTable[]
  * players to arrive starts it (`startMyTable`). `canStart` is the mode's own
  * gate (a re-picked deck, Gauntlet's banpick). Asked once per game; a refusal
  * is returned with `retry`.
+ *
+ * `asked` is the key of the ask already made, and a press of Try again asks under THAT key, not one
+ * of its own: a key the effect does not recognise is a key it has not asked yet, so it started a
+ * second time on the very next render — prod logged two `POST /api/play/matches` 54 ms apart off
+ * one press (2026-11-29 00:26:40Z).
  */
 export function useTableStart(roomId: string, table: RoomTable | undefined, canStart: boolean): { error: string | null; retry: () => void; queuePlace: number | null } {
   const [error, setError] = useState<string | null>(null);
@@ -388,7 +406,7 @@ export function useTableStart(roomId: string, table: RoomTable | undefined, canS
     start(table, ask);
   });
   const retry = (): void => {
-    if (table !== undefined) start(table, `${table.id}:retry`);
+    if (table !== undefined && ask !== null) start(table, ask);
   };
   const queuePlace = useQueuePlace(starting && table?.matchId === null, tableClient.queuePlace);
   return { error, retry, queuePlace };

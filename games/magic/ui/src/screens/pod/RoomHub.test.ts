@@ -249,6 +249,31 @@ describe('TablePage', () => {
     await vi.waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.length).toBeGreaterThan(1));
   });
 
+  /*
+   * Try again asks ONCE. `retry` used to key the ask `<table>:retry`, which no longer matched the
+   * page's own auto-start key, so the render after it started a SECOND time — prod logged two 409s
+   * 54 ms apart off one press (`POST /api/play/matches`, 2026-11-29 00:26:40Z).
+   */
+  it('Try again asks once, not twice', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      if (String(input).includes('/ready')) return Promise.resolve(new Response('{}', { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({ error: 'the table is locked' }), { status: 409 }));
+    });
+    page();
+    await vi.waitFor(() => expect(screen.getByTestId('pod-table-start-error')).not.toBeNull());
+    const starts = () => vi.mocked(globalThis.fetch).mock.calls.filter((c) => String(c[0]).includes('/play/matches')).length;
+    const before = starts();
+    await act(async () => {
+      screen.getByTestId('table-start-retry').click();
+    });
+    await vi.waitFor(() => expect(starts()).toBeGreaterThan(before));
+    // Let the renders the refusal causes run: a second ask would come from the page's own
+    // auto-start effect, which React runs inside `act`.
+    await act(async () => {});
+    await act(async () => {});
+    expect(starts() - before, 'one press, one start').toBe(1);
+  });
+
   it('walks nobody into the table’s game: one way on, which the room’s record names — Watch, Enter game, then Return to game', () => {
     posts();
     const playing = table({ matchId: 'm-000000000002', series: { length: 3, wins: [1, 0], games: [], phase: 'playing' } });

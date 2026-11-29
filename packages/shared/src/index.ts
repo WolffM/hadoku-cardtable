@@ -406,7 +406,7 @@ export {
   type TableGameLive,
   type TableGame,
 } from './room-tables.ts';
-export { FORMAT_ID_MAX, SCENARIO_MAX, StartMatchBodySchema, type StartMatchBody } from './play-requests.ts';
+export { FORMAT_ID_MAX, SCENARIO_MAX, StartMatchBodySchema, WAITING_ON_SEAT, type StartMatchBody } from './play-requests.ts';
 export {
   RoomMemberSchema,
   RoomYouSchema,

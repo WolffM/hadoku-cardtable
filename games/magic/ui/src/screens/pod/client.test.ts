@@ -215,6 +215,41 @@ describe('startTableMatch', () => {
     }
   });
 
+  /*
+   * The table page starts the game by itself when a player reaches it, so the FIRST of the two to
+   * arrive meets a table whose other seat has not finished building. "Waiting on the other seat" is
+   * not a failure, whichever of the three ways the server says it (`routes.ts`'s `startFromRoom`
+   * sends `reason: 'waiting'` with each): prod refused six starts this way (`409 POST
+   * /api/play/matches`, 2026-11-29), each one a red error box whose Try again refused again.
+   */
+  it('reports every way the server says "waiting on the other seat" as success with no match', async () => {
+    for (const body of [
+      { error: 'michael has not loaded a deck', reason: 'waiting' },
+      { error: 'both players have to load a deck first', reason: 'waiting' },
+      { error: 'rhomancer is not ready yet', reason: 'waiting' },
+      // A tab on the bundle from before `reason` existed still reads the one sentence it knew.
+      { error: 'rhomancer is not ready yet' },
+    ]) {
+      vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+        if (String(input).includes('/ready')) return Promise.resolve(new Response('{}', { status: 200 }));
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 409 }));
+      });
+      expect(await startTableMatch('r-cube', 't-aaaaaaaa'), body.error).toEqual({ ok: true, matchId: null });
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('still reports a refusal that is nobody’s turn to wait for, however it is worded', async () => {
+    for (const error of ['this series is over — the standings are in the room', 'a bot game is for a table with one seated player', 'alice is not seated and nobody is waiting']) {
+      vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+        if (String(input).includes('/ready')) return Promise.resolve(new Response('{}', { status: 200 }));
+        return Promise.resolve(new Response(JSON.stringify({ error }), { status: 409 }));
+      });
+      expect(await startTableMatch('r-cube', 't-aaaaaaaa'), error).toEqual({ ok: false, message: error });
+      vi.restoreAllMocks();
+    }
+  });
+
   it('surfaces a refusal to ready my own seat', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: 'the lobby phase has ended' }), { status: 409 }));
     const outcome = await startTableMatch('r-cube', 't-aaaaaaaa');

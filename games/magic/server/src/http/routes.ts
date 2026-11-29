@@ -174,7 +174,7 @@ import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/d
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, DEFAULT_ROOM_SETTINGS, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, RandomOptionsSchema, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look } from '@hadoku/shared';
+import { clockOn, DEFAULT_ROOM_SETTINGS, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, RandomOptionsSchema, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, WAITING_ON_SEAT } from '@hadoku/shared';
 
 import type { DraftRooms, PodDeal } from '../room/draftRooms.js';
 import { botPoolAt, botSeatAcrossFrom, builtDeckOf, notesAt, notesForParticipant, stateOf, viewForParticipant } from '../room/draftRooms.js';
@@ -2151,18 +2151,29 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 				return;
 			}
 		} else {
+			/*
+			 * The three ways a table of two is simply NOT READY YET. Both pages start the game by
+			 * themselves when their player reaches it (`screens/pod/client.ts`'s `useTableStart`), so
+			 * the first of the two to arrive always meets one of these — nobody did anything wrong and
+			 * there is nothing to retry; it self-corrects when the other seat finishes. `reason` says
+			 * so in a word, so the client does not have to read the sentence: a `'waiting'` is the
+			 * benign half of a start, every other refusal is shown. Before it, only "is not ready yet"
+			 * was recognised, and the other two put a red error and a dead Try again in front of the
+			 * player who got there first (prod, 2026-11-29: six such starts, two of them from one
+			 * press of Try again).
+			 */
 			if (players.length < tableSeatCount(room)) {
-				res.status(409).json({ error: 'both players have to load a deck first' });
+				res.status(409).json({ error: 'both players have to load a deck first', reason: WAITING_ON_SEAT });
 				return;
 			}
 			const unloaded = players.find((p) => p.state.deck === null);
 			if (unloaded !== undefined) {
-				res.status(409).json({ error: `${unloaded.member.name} has not loaded a deck` });
+				res.status(409).json({ error: `${unloaded.member.name} has not loaded a deck`, reason: WAITING_ON_SEAT });
 				return;
 			}
 			const waiting = players.find((p) => !p.ready);
 			if (waiting !== undefined) {
-				res.status(409).json({ error: `${waiting.member.name} is not ready yet` });
+				res.status(409).json({ error: `${waiting.member.name} is not ready yet`, reason: WAITING_ON_SEAT });
 				return;
 			}
 		}
