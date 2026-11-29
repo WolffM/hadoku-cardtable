@@ -47,3 +47,15 @@
 .confirm-menu__error {
   margin: 0;
 }
+
+/* Whose acts the next few are: a name over its own group, never a sentence about them. */
+.confirm-menu__group {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.confirm-menu__group:first-child {
+  margin-top: 0;
+}

@@ -261,6 +261,11 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
 
       {/* The pack's controls, beside Close: the drafting area is all cards. */}
       {drafting && <PackTools skeleton={table === null} />}
+      {/* The leader's hand on the drafters: the one control a mid-draft pod has, since the bracket's
+          rows are the rounds' (`pod/DrafterTools.tsx`). In this row, so the side column gains no height. */}
+      {drafting && ctx?.leader === true && (ctx.pod?.drafters.length ?? 0) > 0 && (
+        <DrafterTools roomId={draftId} drafters={ctx.pod!.drafters} nameOf={nameOf} dropped={ctx.pod!.dropped} />
+      )}
       {ready && <RoomDeck roomId={draftId} />}
       {ctx?.leader === true && <CloseRoom roomId={draftId} rooms={closeClient} resettable={false} />}
       <SettingsGear />
@@ -347,16 +352,6 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
             onWatch={(seatId) => {
               if (draft !== null) watchSeat(draft, seatId);
             }}
-            {...(ctx?.leader === true
-              ? {
-                  // The leader's hand on a drafting seat: the one control a mid-draft pod has,
-                  // since the bracket's rows are the rounds' (`pod/DrafterTools.tsx`). Their own seat
-                  // carries it too — a leader who must step away hands it to the bot like any other.
-                  seatTools: (occupantId: string) => (
-                    <DrafterTools key={occupantId} roomId={draftId} memberId={occupantId} name={nameOf(occupantId)} />
-                  ),
-                }
-              : {})}
           />
         </MemberFaces.Provider>
       )}

@@ -7,7 +7,7 @@
  * `tableResolve.tsx` still draws its own copy of this; moving it onto this hook is the next step and
  * was not taken on a tournament morning, when its testids carry the leader's live table tools.
  */
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 
 import { Modal } from '@hadoku/game-ui/components/Modal.tsx';
 import '@hadoku/game-ui/components/Button.css';
@@ -23,6 +23,8 @@ export interface ConfirmAct {
   confirm: string;
   /** Drawn in the danger token, for an act that takes something away. */
   danger?: boolean;
+  /** Who or what this act is about. Consecutive acts sharing one are drawn under it once. */
+  group?: string;
   /** Null once the server has it, else its sentence, which the modal shows. */
   run: () => Promise<string | null>;
 }
@@ -66,21 +68,27 @@ export function useConfirmMenu({ testId, title, acts }: { testId: string; title:
         <div className="confirm-menu">
           {act === null && (
             <div className="confirm-menu__acts" role="menu">
-              {acts.map((a) => (
-                <button
-                  key={a.key}
-                  type="button"
-                  className="confirm-menu__act ct-action"
-                  role="menuitem"
-                  data-testid={`${testId}-${a.key}`}
-                  onClick={() => {
-                    setOpen(false);
-                    setError(null);
-                    setConfirming(a.key);
-                  }}
-                >
-                  <span className="ct-action__label">{a.offer}</span>
-                </button>
+              {acts.map((a, i) => (
+                <Fragment key={a.key}>
+                  {a.group !== undefined && a.group !== acts[i - 1]?.group && (
+                    <h3 className="confirm-menu__group" data-testid={`${testId}-group`}>
+                      {a.group}
+                    </h3>
+                  )}
+                  <button
+                    type="button"
+                    className="confirm-menu__act ct-action"
+                    role="menuitem"
+                    data-testid={`${testId}-${a.key}`}
+                    onClick={() => {
+                      setOpen(false);
+                      setError(null);
+                      setConfirming(a.key);
+                    }}
+                  >
+                    <span className="ct-action__label">{a.offer}</span>
+                  </button>
+                </Fragment>
               ))}
             </div>
           )}
