@@ -59,6 +59,7 @@
     "GET /api/tables/legal/:format",
     "GET /api/tables/rooms/:roomId",
     "GET /api/tables/rooms/:roomId/gauntlet",
+    "GET /api/tables/rooms/:roomId/my-deck",
     "GET /api/tournaments",
     "GET /api/tournaments/featured",
     "GET /api/trim/",
