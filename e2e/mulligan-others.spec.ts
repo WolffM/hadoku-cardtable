@@ -65,6 +65,8 @@ test(titled("the Keep/Mulligan popup says whether the other player mulliganed an
     ]);
     const answered = new Map<Page, string>();
     let bottomed = false;
+    /** The bottom pick's card is pressed once: a second press takes it back. */
+    let picked = false;
     await expect
       .poll(
         async () => {
@@ -77,11 +79,8 @@ test(titled("the Keep/Mulligan popup says whether the other player mulliganed an
             }
             const text = await says(page);
             if (/return 1 card/i.test(text) && !bottomed) {
-              await handCards(page).first().click().catch(() => undefined);
-              if ((await enabledOk(page).count()) > 0) {
-                await enabledOk(page).click().catch(() => undefined);
-                bottomed = true;
-              }
+              if (!picked) picked = await handCards(page).first().click().then(() => true, () => false);
+              else if ((await enabledOk(page).count()) > 0) bottomed = await enabledOk(page).click().then(() => true, () => false);
               continue;
             }
             if ((await confirmYes(page).count()) === 0 || !/keep your hand/i.test(text)) continue;
