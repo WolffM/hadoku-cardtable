@@ -568,3 +568,8 @@
     display: none;
   }
 }
+
+.ct-stats__none {
+  margin: 24px 0;
+  color: var(--color-text-secondary);
+}
