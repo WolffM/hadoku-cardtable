@@ -1,13 +1,13 @@
 /*
- * A person's look on our screens: their avatar picture, the overlay they wear
- * on it, and their name's effect, gradient and font.
+ * A person's look on our screens: their avatar picture and the overlay they wear
+ * on it. Their name's effect, gradient and font are the chat's alone (`PlayerName`).
  *
  * The operator, 2026-11-05: *"picture/character are the same thing and all
  * over the entire site it's the same avatar. we must display all
  * customizations everywhere."* So this is drawn with the fleet's own renderer
  * (`@wolffm/prefs-client/cosmetics`), the one watchparty's chat and the avatar
- * dialog use, and every face (`components/Avatar.tsx`) and name
- * (`PlayerName`) goes through it.
+ * dialog use, and every face (`components/Avatar.tsx`) goes through it. Names
+ * left that ruling on 2026-11-29 (`PlayerName`).
  *
  * - What someone wears arrives with their face, resolved by our server
  *   (`packages/game-server/src/people.ts`), and is cleaned again here (`cleanWorn`), so
@@ -21,7 +21,7 @@
 
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { cleanWorn, decorHtml, nameHtml, onPictureColour, pictureColour, readPictureColour, type AvatarCosmetics } from '@wolffm/prefs-client/cosmetics';
+import { cleanWorn, decorHtml, onPictureColour, pictureColour, readPictureColour, type AvatarCosmetics } from '@wolffm/prefs-client/cosmetics';
 import type { Look } from '@hadoku/platform-wire/look';
 
 import { watchpartyOrigin } from './avatar.ts';
@@ -206,26 +206,17 @@ export const FaceDecor = memo(function FaceDecor({ avatarId, look }: { avatarId:
 // ── A name ───────────────────────────────────────────────────────────────────
 
 /**
- * A person's name, wearing their name effect, gradient and font. Someone who
- * wears none of the three is plain text, in the colour and weight around it.
+ * A person's name, plain, the same for everyone: their name's effect, gradient and font are the
+ * chat's alone (the operator, 2026-11-29: *"keep the name display the same for everyone … chat
+ * effects like name font, name style are kept only to the chat"*). Their face and its overlay are
+ * drawn everywhere (`components/Avatar.tsx`, `FaceDecor`).
  */
-export const PlayerName = memo(function PlayerName({ name, face, className, testId }: { name: string; face: { id: string | null | undefined; look?: Look | undefined }; className?: string; testId?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const worn = wornOf(face.look);
-  const dressed = worn !== undefined && (worn.effect !== undefined || worn.gradient !== undefined || worn.font !== undefined);
-  const colour = usePersonColour(face.id ?? undefined, face.look);
-  useEffect(() => {
-    const el = ref.current;
-    return el === null || !dressed ? undefined : idleWhenHidden(el);
-  }, [dressed]);
-  if (!dressed) {
-    return className === undefined && testId === undefined ? (
-      <>{name}</>
-    ) : (
-      <span className={className} data-testid={testId}>
-        {name}
-      </span>
-    );
-  }
-  return <span ref={ref} className={className} style={colour} data-testid={testId} data-dressed="" dangerouslySetInnerHTML={{ __html: nameHtml(name, worn) }} />;
-});
+export function PlayerName({ name, className, testId }: { name: string; className?: string; testId?: string }) {
+  return className === undefined && testId === undefined ? (
+    <>{name}</>
+  ) : (
+    <span className={className} data-testid={testId}>
+      {name}
+    </span>
+  );
+}

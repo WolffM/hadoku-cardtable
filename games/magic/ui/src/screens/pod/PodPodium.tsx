@@ -96,7 +96,7 @@ export function PodPodium({ rows, results, nameOf, avatarOf, myMemberId, compact
                   <Avatar {...avatarOf(row.id)} fallback="initial" name={nameOf(row.id)} className="podium__face" fallbackClassName="podium__face podium__face--none" width={128} height={128} />
                 </span>
               </div>
-              <PlayerName name={nameOf(row.id)} face={avatarOf(row.id)} className="podium__name" />
+              <PlayerName name={nameOf(row.id)} className="podium__name" />
               <div className="podium__line">
                 {recordText(r)} · {row.matchPoints} pts
               </div>

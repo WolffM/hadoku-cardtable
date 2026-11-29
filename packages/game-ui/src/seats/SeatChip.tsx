@@ -179,7 +179,7 @@ export function SeatList({ slots, iLead, shut = false, readiness = true, fieldFi
                 </svg>
               )}
             </span>
-            <PlayerName name={name} face={face} className="pod-seats__label" />
+            <PlayerName name={name} className="pod-seats__label" />
             {readiness && <StatusPill testId={`pod-seat-${seat}-ready`} state={ready ? 'yes' : 'no'} mark={ready ? 'tick' : 'ring'} label={ready ? 'ready' : 'not ready'} />}
             {iLead && !mine && (onRemoveMember !== undefined || onBotReplace !== undefined || onMakeLeader !== undefined) && (
               <span className="pod-seats__actions">

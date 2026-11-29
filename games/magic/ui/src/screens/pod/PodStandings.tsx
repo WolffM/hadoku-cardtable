@@ -106,7 +106,7 @@ export function PodStandings({ rows, results, nameOf, avatarOf, myMemberId, drop
                 <td>
                   <span className="pod-standings__who">
                     <Avatar {...avatarOf(row.id)} fallback="initial" name={nameOf(row.id)} className="pod-standings__face" fallbackClassName="pod-standings__face pod-standings__face--none" width={28} height={28} />
-                    <PlayerName name={nameOf(row.id)} face={avatarOf(row.id)} className="pod-standings__name" />
+                    <PlayerName name={nameOf(row.id)} className="pod-standings__name" />
                     {dropped.includes(row.id) && <span className="pod-standings__dropped">Dropped</span>}
                   </span>
                 </td>

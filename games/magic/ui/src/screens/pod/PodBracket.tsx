@@ -109,7 +109,7 @@ export function PodBracket({ roomId, pod, tables, myMemberId, leader = false, na
             <div key={`bye:${i}`} className="swiss__card swiss__card--bye" data-testid="pod-tables-bye" data-focus={c.player === focus ? '' : undefined} style={at(c.x, c.y, { width: SWISS.cardW, height: c.h })}>
               <button type="button" className="swiss__row" {...pick(c.player)}>
                 <Face id={c.player} {...faces} size={24} />
-                <PlayerName name={nameOf(c.player)} face={avatarOf(c.player)} className="swiss__name" />
+                <PlayerName name={nameOf(c.player)} className="swiss__name" />
                 <span className="swiss__tag">Bye</span>
               </button>
             </div>
@@ -148,7 +148,7 @@ export function PodBracket({ roomId, pod, tables, myMemberId, leader = false, na
             >
               <span className="swiss__place">#{f.place}</span>
               <Face id={f.player} {...faces} size={26} />
-              <PlayerName name={nameOf(f.player)} face={avatarOf(f.player)} className="swiss__name" />
+              <PlayerName name={nameOf(f.player)} className="swiss__name" />
               <span className="swiss__pts">{pts} pts</span>
             </button>
           );
@@ -253,7 +253,7 @@ function MatchCard({ roomId, match, x, y, h, focus, dim, myMemberId, leader, dro
         const row = (
           <>
             <Face id={id} nameOf={nameOf} avatarOf={avatarOf} size={24} />
-            <PlayerName name={nameOf(id)} face={avatarOf(id)} className="swiss__name" />
+            <PlayerName name={nameOf(id)} className="swiss__name" />
             <span className="swiss__score">{wins[k]}</span>
           </>
         );

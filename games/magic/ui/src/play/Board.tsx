@@ -3684,7 +3684,7 @@ function PlayerFace({ player, interaction, poison: drawPoison = true }: { player
         <div className="face__hit">{mark}</div>
       )}
       {emblems.length === 0 ? null : <SeatEmblems emblems={emblems} />}
-      <PlayerName name={player.name} face={{ id: player.avatarId, look: player.look }} className="face__name" />
+      <PlayerName name={player.name} className="face__name" />
     </div>
   );
 }
@@ -4025,7 +4025,7 @@ function PlayerArea({
    * canvas, `data-viewer` and the brighter ink — and the SECTION's accessible
    * name below still says `(you)`, because a screen reader has none of those.
    */
-  const name = <PlayerName name={player.name} face={{ id: player.avatarId, look: player.look }} />;
+  const name = <PlayerName name={player.name} />;
   return (
     <section
       className="seat"

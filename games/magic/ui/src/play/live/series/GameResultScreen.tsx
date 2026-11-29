@@ -134,7 +134,7 @@ function ResultFace({ player, rematch }: { player: BoardPlayer; rematch: boolean
           </span>
         )}
       </span>
-      <PlayerName name={player.name} face={{ id: player.avatarId, look: player.look }} className="live__result-name" />
+      <PlayerName name={player.name} className="live__result-name" />
     </div>
   );
 }

@@ -10,7 +10,6 @@
  */
 
 import type { Look } from '@hadoku/shared';
-import { faceOf } from '@hadoku/game-ui/components/Avatar.tsx';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
 import { membersHere } from '@hadoku/game-ui/seats/platform.ts';
 import { CROWN } from '../ConstructedScreen.tsx';
@@ -35,7 +34,7 @@ export function PodSpectators({ pod, members, here, myId, leaderId }: PodSpectat
     <p className="pod-spectators" data-testid="pod-spectators">
       {spectators.map((member) => (
         <span key={member.id} className="pod-spectators__name" data-testid="pod-spectator" data-member={member.id} data-mine={member.id === myId ? '' : undefined}>
-          <PlayerName name={member.name} face={faceOf(member)} />
+          <PlayerName name={member.name} />
           {member.id === leaderId && leaderId !== '' && (
             <svg className="tables__crown" viewBox="0 0 12 12" role="img" aria-label="Room owner">
               <title>Room owner</title>

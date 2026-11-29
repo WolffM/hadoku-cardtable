@@ -83,7 +83,7 @@ export function PodSplit({ pod, members, myMemberId }: PodSplitProps) {
               return (
                 <li key={id} className="pod-split__drafter" style={{ '--reveal-row': row } as CSSProperties}>
                   <Avatar {...faceOf(m)} fallback="initial" name={m?.name ?? ''} className="pod-split__face" fallbackClassName="pod-split__face" />
-                  <PlayerName name={m?.name ?? id} face={faceOf(m)} className="pod-split__drafter-name" />
+                  <PlayerName name={m?.name ?? id} className="pod-split__drafter-name" />
                 </li>
               );
             })}

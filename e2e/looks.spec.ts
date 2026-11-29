@@ -3,9 +3,10 @@
  * same thing and all over the entire site it's the same avatar. we must display
  * all customizations everywhere."*
  *
- * Alice wears an uploaded picture, an overlay and a name effect. Bob sees all
- * three on her seat in the room, and again on her face on the board; carol, who
- * was not there, sees them again in the game's replay.
+ * Alice wears an uploaded picture, an overlay and a name effect. Bob sees her
+ * picture and overlay on her seat in the room, and again on her face on the board;
+ * carol, who was not there, sees them again in the game's replay. Her name is plain
+ * everywhere here: name styling is the chat's alone (the operator, 2026-11-29).
  */
 
 import { expect, test, type Locator } from '@playwright/test';
@@ -53,7 +54,9 @@ test(titled('a picture, an overlay and a name effect show on the room seat, on t
     await expect(seat, 'bob sees alice’s picture on her seat').toHaveCount(1, { timeout: 30_000 });
     await expectDecorOver(bob.page, seat.locator(`img[src="${PICTURE}"]`), 'bob, alice’s seat');
     await expect(bob.page.locator('style#hadoku-cosmetics'), 'the app put the renderer’s sheet in the page, once').toHaveCount(1);
-    await expect(seat.locator('.pod-seats__label[data-dressed] .hc-name'), 'alice’s name wears its effect').toHaveCount(1);
+    // Her name is plain, like everyone's: name styling is the chat's alone (the operator, 2026-11-29).
+    await expect(seat.locator('.pod-seats__label'), 'alice’s name is plain on her seat').toHaveText(FRIENDS.alice.name);
+    await expect(seat.locator('[data-dressed]')).toHaveCount(0);
     // Bob wears nothing: his own seat is his character and a plain name.
     const bobSeat = bob.page.locator('[data-testid^="room-seat-"][data-mine]');
     await expect(bobSeat.locator('img')).toHaveAttribute('src', /square_[a-z]+\.png(\?v=\d+)?$/);
@@ -72,10 +75,11 @@ test(titled('a picture, an overlay and a name effect show on the room seat, on t
       return { radius: style.borderTopLeftRadius, fit: style.objectFit };
     });
     expect(crop, 'alice’s picture on the board is cropped round').toEqual({ radius: '50%', fit: 'cover' });
-    await expect(theirs.locator('.face__name[data-dressed] .hc-name'), 'alice’s name on the board wears its effect').toHaveCount(1);
+    await expect(theirs.locator('.face__name'), 'alice’s name on the board is plain').toHaveText(FRIENDS.alice.name);
     // And the name the seat rail shows beside her face, the one a player reads.
     const rail = bob.page.locator('.seat:not([data-viewer]) .seat__name');
-    await expect(rail.locator('[data-dressed] .hc-name'), 'alice’s name in the seat rail wears its effect').toBeVisible();
+    await expect(rail, 'alice’s name in the seat rail is plain').toContainText(FRIENDS.alice.name);
+    await expect(bob.page.locator('[data-dressed]'), 'no name on bob’s board wears a style').toHaveCount(0);
     await expect(bob.page.locator('.seat[data-viewer] .seat__name [data-dressed]'), 'bob’s plain name stays plain').toHaveCount(0);
     // And on her own board, the same.
     await alice.page.waitForURL(/#\/match\/m-[0-9a-f]{12}$/, { timeout: 120_000 });
@@ -101,7 +105,7 @@ test(titled('a picture, an overlay and a name effect show on the room seat, on t
     const replayed = carol.page.locator('[data-player-face]').filter({ has: carol.page.locator(`img[src="${PICTURE}"]`) });
     await expect(replayed, 'the replay draws alice’s picture').toHaveCount(1, { timeout: 30_000 });
     await expectDecorOver(carol.page, replayed.getByTestId('seat-avatar'), 'carol, alice’s face in the replay');
-    await expect(replayed.locator('.face__name[data-dressed] .hc-name'), 'alice’s name in the replay wears its effect').toHaveCount(1);
+    await expect(replayed.locator('.face__name'), 'alice’s name in the replay is plain').toHaveText(FRIENDS.alice.name);
   } finally {
     await stack.stop();
   }

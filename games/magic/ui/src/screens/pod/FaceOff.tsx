@@ -98,7 +98,7 @@ export function FaceOff({ left, right, scored, revealing }: FaceOffProps) {
   const fighter = (p: FaceOffSeat, side: 'left' | 'right') => (
     <li className="face-off__fighter" data-side={side} data-mine={p.mine ? '' : undefined} data-testid={`table-seat-${p.seat}`}>
       <Avatar {...p.face} fallback="initial" name={p.name} className="face-off__avatar" fallbackClassName="face-off__avatar face-off__avatar--none" />
-      <PlayerName name={p.name} face={p.face} className="face-off__name" />
+      <PlayerName name={p.name} className="face-off__name" />
       {p.ready !== undefined && (
         <span className="face-off__ready">
           <StatusPill testId={`table-seat-${p.seat}-ready`} state={p.ready ? 'yes' : 'no'} mark={p.ready ? 'tick' : 'ring'} label={p.ready ? 'ready' : 'not ready'} />
@@ -110,11 +110,11 @@ export function FaceOff({ left, right, scored, revealing }: FaceOffProps) {
     <div className="face-off" data-testid="table-seats" data-revealing={revealing || undefined} style={beats}>
       <h2 className="face-off__title" data-testid="face-off-title">
         <span>
-          <PlayerName name={left.name} face={left.face} />
+          <PlayerName name={left.name} />
         </span>
         <span className="face-off__vs">vs</span>
         <span>
-          <PlayerName name={right.name} face={right.face} />
+          <PlayerName name={right.name} />
         </span>
       </h2>
       <ul className="face-off__arena">

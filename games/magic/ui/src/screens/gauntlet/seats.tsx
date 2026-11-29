@@ -1,5 +1,5 @@
 /* The Gauntlet's two players as its screens draw them: P1 (the coin flip's) first. */
-import { createContext, useContext } from 'react';
+import { createContext } from 'react';
 import type { GauntletSeatIndex, GauntletView } from '@hadoku/shared';
 
 import { faceOf, NO_FACE, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
@@ -26,11 +26,10 @@ export const SeatFaces = createContext<readonly [Face, Face]>([NO_FACE, NO_FACE]
 
 /** `unknown`: the coin has not landed yet, so which side is whose is not drawn. */
 export function PlayerName({ view, seat, player, unknown = false }: { view: GauntletView; seat: GauntletSeatIndex; player: 'p1' | 'p2'; unknown?: boolean }) {
-  const faces = useContext(SeatFaces);
   return (
     <p className="gauntlet__player" data-seat={seat} data-player={player} data-you={view.you === seat || undefined} data-unknown={unknown || undefined}>
       <span className="gauntlet__badge">{player === 'p1' ? 'P1' : 'P2'}</span>
-      <Name name={view.players?.[seat].name ?? ''} face={faces[seat]} className="gauntlet__name" />
+      <Name name={view.players?.[seat].name ?? ''} className="gauntlet__name" />
     </p>
   );
 }

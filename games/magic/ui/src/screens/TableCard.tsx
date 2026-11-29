@@ -101,7 +101,7 @@ export function TableCard({ players, nameOf, avatarOf, myMemberId, series, match
         <SeatArt deck={deck} />
         <div className="table-card__who">
           <Avatar {...avatarOf(id)} fallback="initial" name={nameOf(id)} className="table-card__face" fallbackClassName="table-card__face table-card__face--none" width={32} height={32} />
-          <PlayerName name={nameOf(id)} face={avatarOf(id)} className="table-card__name" />
+          <PlayerName name={nameOf(id)} className="table-card__name" />
         </div>
         {deck !== null && (
           <div className="table-card__deck">

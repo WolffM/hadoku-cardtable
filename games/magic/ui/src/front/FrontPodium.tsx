@@ -37,7 +37,7 @@ export function FrontPodium({ tournament }: { tournament: Tournament }) {
                   <Avatar {...p.face} fallback="initial" name={p.name} className="front-podium__face" fallbackClassName="front-podium__face front-podium__face--none" width={64} height={64} draggable={false} />
                 </span>
               </div>
-              <PlayerName name={p.name} face={p.face} className="front-podium__who" />
+              <PlayerName name={p.name} className="front-podium__who" />
               <span className="front-podium__line">{p.record}</span>
               <div className="front-podium__block">
                 <span className="front-podium__number">{place}</span>

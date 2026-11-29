@@ -550,7 +550,7 @@ export function SeatBar({ view, onWatch, arrivedWhole = false }: { view: DraftVi
                 <span className="seatbar__label">
                   {/* Your own seat is named like every other; the lit ring at the bottom marks it as yours. */}
                   <span className="seatbar__name" title={seat.displayName}>
-                    {status === 'empty' ? <em>empty</em> : <PlayerName name={seat.displayName} face={{ id: seat.avatarId, look }} />}
+                    {status === 'empty' ? <em>empty</em> : <PlayerName name={seat.displayName} />}
                   </span>
                   {held && (
                     <span className="seatbar__held" data-testid={`seat-${seat.id}-held`} title={SEAT_HELD_NOTE}>

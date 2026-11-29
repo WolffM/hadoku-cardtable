@@ -3163,7 +3163,7 @@ function StreamSeat({
   return (
     <li className="streams__seat" data-testid="stream-seat" data-seat={seat}>
       <span className="streams__who" data-testid="stream-seat-who">
-        <PlayerName name={member.name} face={faceOf(member)} />
+        <PlayerName name={member.name} />
       </span>
       {up ? (
         <iframe
@@ -3246,7 +3246,7 @@ function PlayerRow({
           </svg>
         )}
       </span>
-      <PlayerName name={player.name} face={face} className="pod-seats__label" />
+      <PlayerName name={player.name} className="pod-seats__label" />
       {onReady === undefined ? (
         <StatusPill
           testId={`room-seat-${seat}-ready`}

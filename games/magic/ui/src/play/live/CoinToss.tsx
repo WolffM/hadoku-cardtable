@@ -121,7 +121,7 @@ export function TossCoin({
     <CoinToss
       front={<PlayerFace face={toss.face} />}
       back={<PlayerFace face={toss.loserFace} />}
-      caption={<PlayerName name={toss.name} face={toss.face} />}
+      caption={<PlayerName name={toss.name} />}
       at={toss.at}
       data={{ 'data-winner': toss.winner }}
       after={

@@ -60,7 +60,8 @@ describe('the Tournaments tab', () => {
     await waitFor(() => expect(screen.getAllByTestId('tournament')).toHaveLength(1));
     const alice = screen.getByTestId('pod-standings-row-1');
     expect(alice.querySelector('img')?.getAttribute('src')).toBe(picture);
-    expect(alice.querySelector('[data-dressed] .hc-name')?.textContent).toContain('Alice');
+    expect(alice.querySelector('[data-dressed]')).toBeNull();
+    expect(alice.querySelector('.pod-standings__name')?.textContent).toBe('Alice');
     expect(screen.getByTestId('pod-standings-row-2').querySelector('img')?.getAttribute('src')).toMatch(/square_knight\.png$/);
   });
 
