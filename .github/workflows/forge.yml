@@ -210,8 +210,9 @@ jobs:
               echo "$key"
               if [ -n "$SPECS_OVERRIDE$JVM_OVERRIDE" ]; then
                 echo "dispatch override: specs='$SPECS_OVERRIDE' jvm='$JVM_OVERRIDE'"
-                emit e2e=true e2e_specs= "shards=$([ -n "$SPECS_OVERRIDE" ] && echo '[1]' || echo '[1, 2, 3, 4, 5, 6, 7, 8]')" \
-                  jvm=true "jvm_files=$JVM_OVERRIDE" "jvm_full=$([ -z "$JVM_OVERRIDE" ] && echo true || echo false)" nightly=true
+                # A proof runs what it names: specs alone run no JVM suite, and suites alone no browser.
+                emit "e2e=$([ -n "$SPECS_OVERRIDE" ] && echo true || echo false)" e2e_specs= "shards=[1]" \
+                  "jvm=$([ -n "$JVM_OVERRIDE" ] && echo true || echo false)" "jvm_files=$JVM_OVERRIDE" jvm_full=false nightly=true
                 exit 0
               fi
               [ "$FULL" = true ] && all "dispatch asked for full" true
@@ -682,9 +683,9 @@ jobs:
   e2e-nightly:
     name: e2e-nightly
     needs: changes
-    # Not on a dispatch that names its specs: that run proves those specs, and the whole
+    # Not on a dispatch that names its specs or suites: that run proves those, and the whole
     # browser suite beside it held every lane proof 20-45 min on a claw (2026-11-28).
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.changes.outputs.nightly == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.specs != '')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.changes.outputs.nightly == 'true' && !(github.event_name == 'workflow_dispatch' && (inputs.specs != '' || inputs.jvm != ''))
     runs-on: ${{ contains(vars.CI_RUNNER, 'self-hosted') && fromJSON('["self-hosted","hadoku-builder","lane-forge"]') || fromJSON(vars.CI_RUNNER) }}
     # The draft e2e took 13-19 min as its own job in `ci.yml` (2026-11-24, 11
     # push runs) and the `[nightly]` tests fit the 20 this job had alone.
