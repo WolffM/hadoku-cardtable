@@ -740,6 +740,13 @@
   fill: currentColor;
 }
 
+/* A keyword the Mana font draws no glyph for, in our own mark (`Board.tsx`'s `KeywordChip`). */
+.board-card__keyword-art {
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+}
+
 /*
  * A keyword (`Board.tsx`'s `KeywordChip`): its Mana ability glyph in a round chip, upright and
  * turned alike, the word in the tip. The "+N" chip that ends a rail too long for the card wears

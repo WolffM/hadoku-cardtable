@@ -120,7 +120,7 @@ describe('words', () => {
     expect(costTip({ now: ['2', 'R'], printed: ['R'], by: ['Thalia, Guardian of Thraben', 'Sphere of Resistance'] })).toBe(
       'Costs {2}{R} instead of {R}: Thalia, Guardian of Thraben, Sphere of Resistance',
     );
-    expect(keywordTip('Flash', 'Vedalken Orrery')).toBe('Flash: can be cast any time you could cast an instant (from Vedalken Orrery)');
-    expect(keywordTip('Storm', 'Emblem — Ral, Crackling Wit')).toBe("Storm: when cast, it's copied once for each spell cast before it this turn (from Emblem — Ral, Crackling Wit)");
+    expect(keywordTip('Flash', ['Vedalken Orrery'])).toBe('Flash: can be cast any time you could cast an instant (from Vedalken Orrery)');
+    expect(keywordTip('Storm', ['Emblem — Ral, Crackling Wit'])).toBe("Storm: when cast, it's copied once for each spell cast before it this turn (from Emblem — Ral, Crackling Wit)");
   });
 });

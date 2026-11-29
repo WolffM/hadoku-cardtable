@@ -513,7 +513,8 @@ export interface BoardPlayer {
   /**
    * The game's storm count — spells cast this turn (`GameView.StormCount`, which
    * `MagicStack` refreshes on every cast and clears at the turn's start) — set only
-   * on the VIEWER's own seat and only while their hand holds a card with Storm:
+   * on the VIEWER's own seat and only while their hand holds a card with Storm, printed or one it
+   * would be cast with ({@link AdaptOptions.heldGrants}):
    * the operator, 2026-10-14, *"show storm counter as an emblem if storm card in
    * hand"*, drawn in the seat's status zone since 2026-10-19. Never on another
    * seat: whether an opponent holds a Storm card is hidden, and a count that
@@ -980,6 +981,12 @@ export interface AdaptOptions {
    * order, a fate seal's choice). Those are the decision's, never a known top on the board.
    */
   promptCards?: ReadonlySet<number>;
+  /**
+   * The keywords continuous effects give the viewer's held cards, by card id, as Forge writes them
+   * (the bridge's `heldChanges` `grants`): a storm a held instant would be cast with under Ral,
+   * Crackling Wit's emblem counts as the hand holding a Storm card ({@link BoardPlayer.storm}).
+   */
+  heldGrants?: ReadonlyMap<number, readonly string[]>;
   /** A watcher's screen, not a seat's: it holds no hand, and like every player but the attacker, it sees an attack once it is locked in. */
   watcher?: boolean;
   /** This screen has already seen this Declare Attackers step's attack locked in ({@link attackLockedIn}). */
@@ -2014,6 +2021,7 @@ export function toBoardView(
     deathCauses,
     counteredStackItems,
     promptCards = new Set(),
+    heldGrants,
     watcher = false,
     attackLocked = false,
   }: AdaptOptions,
@@ -2082,7 +2090,7 @@ export function toBoardView(
     const emblems = readEmblems(state, p, printedPT);
     const command = cardsIn(idsOf(p, 'Command').filter((id) => drawnInCommand(state, id)));
     const hand = ownHand ? cardsIn(handIds).map((c) => seenByOthers(state, c, viewerPlayerId)) : null;
-    const holdsStorm = hand?.some((c) => hasKeyword(c.keywords, 'storm')) === true;
+    const holdsStorm = hand?.some((c) => hasKeyword(c.keywords, 'storm') || hasKeyword(heldGrants?.get(c.id), 'storm')) === true;
     const isActive = pid === activePlayerId;
     const extraTurns = readInt(p, 'ExtraTurnCount');
     return {

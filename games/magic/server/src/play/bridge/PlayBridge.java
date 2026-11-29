@@ -3679,6 +3679,8 @@ public final class PlayBridge {
             if (selection != null) { f.add("selection", selection); }
             final JsonObject parts = decoration("parts", () -> promptParts(message));
             if (parts != null) { f.add("parts", parts); }
+            final JsonArray mulligans = decoration("mulligans", this::mulligansSoFar);
+            if (mulligans != null) { f.add("mulligans", mulligans); }
             final JsonArray manaColors = decoration("manaColors", this::manaColorsAsked);
             final JsonObject marks = pickedManaMarks;
             pickedManaMarks = null;
@@ -3707,6 +3709,46 @@ public final class PlayBridge {
         /** One of {@link #showPromptMessage}'s reads of Forge, or null when it throws: the prompt goes without it. */
         private static <T> T decoration(final String name, final java.util.function.Supplier<T> read) {
             return orNull("showPromptMessage: " + name, read);
+        }
+
+        /**
+         * {@code mulligans}: on the Keep/Mulligan question ({@code InputConfirmMulligan}), where every
+         * other player's opening hand stands — the mulligans each has taken (Forge's own count,
+         * {@code PlayerStatistics.getMulliganCount}) and whether they have kept, with the cards they kept.
+         * Forge asks in rounds ({@code MulliganService.runPlayerMulligans}): each round goes round the
+         * table from the starting player, asking everyone who has not kept, so a player asked before this
+         * one has answered this round (kept unless they mulliganed again in it) and one asked after has
+         * answered the rounds before it. A London keep puts its bottom cards back as it is made
+         * ({@code LondonMulligan.keep}), so a kept hand's size is the hand kept. A player with nothing to
+         * say yet (no answer, no mulligan) is left out; null on every other prompt.
+         */
+        private JsonArray mulligansSoFar() {
+            final Object input = myInput();
+            if (!(input instanceof forge.gamemodes.match.input.InputConfirmMulligan)) { return null; }
+            final Game game = liveGame();
+            final forge.game.player.Player mine = liveSelf(game);
+            if (mine == null) { return null; }
+            final forge.game.player.Player first;
+            try {
+                first = (forge.game.player.Player) field(input, forge.gamemodes.match.input.InputConfirmMulligan.class, "startingPlayer");
+            } catch (final ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+            final int mineAt = game.getPosition(mine, first);
+            final int mineTaken = mine.getStats().getMulliganCount();
+            final JsonArray out = new JsonArray();
+            for (final forge.game.player.Player p : game.getPlayers()) {
+                if (p == mine) { continue; }
+                final int taken = p.getStats().getMulliganCount();
+                final boolean kept = game.getPosition(p, first) < mineAt ? taken <= mineTaken : taken < mineTaken;
+                if (!kept && taken == 0) { continue; }
+                final JsonObject o = new JsonObject();
+                o.add("player", ref("player", p.getId()));
+                o.addProperty("mulligans", taken);
+                if (kept) { o.addProperty("kept", p.getCardsIn(ZoneType.Hand).size()); }
+                out.add(o);
+            }
+            return out.isEmpty() ? null : out;
         }
 
         /**
@@ -4636,14 +4678,49 @@ public final class PlayBridge {
             return (host.isImmutable() && host.getEffectSource() != null ? host.getEffectSource() : host).getName();
         }
 
+        /** One of a held card's {@code grants}: the keyword as Forge writes it, and the card whose static gives it. */
+        private static JsonObject grant(final String keyword, final forge.game.staticability.StaticAbility st) {
+            final JsonObject g = new JsonObject();
+            g.addProperty("keyword", keyword);
+            g.addProperty("by", sourceName(st));
+            return g;
+        }
+
+        /**
+         * The keywords a held spell would have once cast, added to {@code grants}: each keyword a
+         * continuous static adds to the spells on the stack it affects ({@code AffectedZone$ Stack},
+         * {@code AddKeyword$}: Ral, Crackling Wit's emblem, Prismari's "the next instant or sorcery
+         * spell you cast this turn has storm"), asked with Forge's own {@code Affected$} test of that
+         * static ({@code StaticAbilityContinuous.getAffectedCards}) on a copy of the card cast from
+         * hand by this seat ({@code wasCastByYou}, {@code YouCtrl}). A keyword the card already has is
+         * not a change and is left out.
+         */
+        private static void onceCast(final forge.game.card.Card c, final SpellAbility sa, final forge.game.player.Player mine,
+                                     final List<forge.game.staticability.StaticAbility> onStack, final JsonArray grants) {
+            if (onStack.isEmpty()) { return; }
+            final forge.game.card.Card cast = forge.game.card.CardCopyService.getLKICopy(c);
+            cast.setCastFrom(c.getZone());
+            cast.setCastSA(sa);
+            final Set<String> given = new java.util.HashSet<>();
+            for (final forge.game.staticability.StaticAbility st : onStack) {
+                final forge.game.card.Card host = st.getHostCard();
+                if (!cast.isValid(st.getParam("Affected").split(","), host.getController(), host, st)) { continue; }
+                for (final String keyword : st.getParam("AddKeyword").split(" & ")) {
+                    final String name = keyword.split(":")[0].trim();
+                    if (c.hasKeyword(name) || !given.add(name)) { continue; }
+                    grants.add(grant(name, st));
+                }
+            }
+        }
+
         /**
          * {@code heldChanges}: what continuous effects change about the cards this seat holds — the
          * cost of each held spell as Forge would charge it now ({@code RaiseCost}, {@code ReduceCost}
          * and {@code SetCost} statics: Thalia, Jace's Sanctum, Trinisphere, a card's own affinity), or
          * the cheaper alternative cost a condition has unlocked now ({@link ConditionsOn#conditional}
          * and {@link ConditionsOn#usable}, the gate that lights the card: surge once another spell was
-         * cast), and a flash a {@code CastWithFlash} static grants a card that has none (Vedalken
-         * Orrery). Each entry names the cards whose statics did it, and an alternative cost by its name. A card nothing changes is not listed; the list is
+         * cast), and the keywords it is given ({@code grants}): a flash a {@code CastWithFlash} static
+         * grants a card that has none (Vedalken Orrery), and what it would have once cast ({@link #onceCast}). Each entry names the cards whose statics did it, and an alternative cost by its name. A card nothing changes is not listed; the list is
          * the whole hand's, so a cost that went back to printed drops out.
          *
          * The cost is {@code CostAdjustment}'s own arithmetic, step by step in its order (raises on the
@@ -4669,6 +4746,14 @@ public final class PlayBridge {
                 for (final forge.game.card.Card c : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
                     for (final forge.game.staticability.StaticAbility st : c.getStaticAbilities()) {
                         if (st.checkConditions(forge.game.staticability.StaticAbilityMode.CastWithFlash)) { flash.add(st); }
+                    }
+                }
+                final List<forge.game.staticability.StaticAbility> onStack = new ArrayList<>();
+                for (final forge.game.card.Card c : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+                    for (final forge.game.staticability.StaticAbility st : c.getStaticAbilities()) {
+                        if (st.hasParam("AddKeyword") && st.hasParam("Affected") && st.hasParam("AffectedZone")
+                                && ZoneType.listValueOf(st.getParam("AffectedZone")).contains(ZoneType.Stack)
+                                && st.checkConditions(forge.game.staticability.StaticAbilityMode.Continuous)) { onStack.add(st); }
                     }
                 }
                 final JsonArray out = new JsonArray();
@@ -4700,14 +4785,17 @@ public final class PlayBridge {
                         by.forEach(sources::add);
                         o.add("costBy", sources);
                     }
+                    final JsonArray grants = new JsonArray();
                     if (!c.isInstant() && !c.hasKeyword(forge.game.keyword.Keyword.FLASH)) {
                         for (final forge.game.staticability.StaticAbility st : flash) {
                             if (forge.game.staticability.StaticAbilityCastWithFlash.applyWithFlashAbility(st, sa, c, mine)) {
-                                o.addProperty("flashBy", sourceName(st));
+                                grants.add(grant("Flash", st));
                                 break;
                             }
                         }
                     }
+                    onceCast(c, sa, mine, onStack, grants);
+                    if (!grants.isEmpty()) { o.add("grants", grants); }
                     if (o.size() == 0) { continue; }
                     o.add("card", ref("card", c.getId()));
                     out.add(o);

@@ -526,7 +526,7 @@ export interface CastForbidden {
   readonly durationPlayer?: number;
 }
 
-/** What continuous effects change about a held card (the bridge's `heldChanges`): its cost now, by whom, and a granted flash. */
+/** What continuous effects change about a held card (the bridge's `heldChanges`): its cost now, by whom, and the keywords it is given. */
 export interface HeldChange {
   /** The cost now and as printed, as cost tokens (`adapter.ts`'s `manaCostTokens`), with the cards that changed it. Absent when unchanged. */
   readonly cost?: {
@@ -536,8 +536,21 @@ export interface HeldChange {
     /** Whether its mana value went down or up (`same` for a change of colour alone). */
     readonly change: 'less' | 'more' | 'same';
   };
-  /** The card that lets it be cast as though it had flash. */
-  readonly flashBy?: string;
+  /** The keywords it is given, as Forge writes them, each with the card that gives it: a flash to cast it with, a storm it would have once cast. */
+  readonly grants?: readonly KeywordGrant[];
+}
+
+/** A keyword a continuous effect gives a held card (`HeldChange.grants`): Forge's word for it, and the card whose static gives it. */
+export interface KeywordGrant {
+  readonly keyword: string;
+  readonly by: string;
+}
+
+/** Where another player's opening hand stands at this seat's Keep/Mulligan (the bridge's `mulligans`): mulligans taken, and the cards kept once they have. */
+export interface MulliganSoFar {
+  readonly playerId: number;
+  readonly mulligans: number;
+  readonly kept?: number;
 }
 
 /** Its folded state and the bridge's state facts beside it (`../fold.ts`), which `../adapter.ts`'s `toBoardView` draws. */
@@ -626,6 +639,8 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
   promptTrigger: { key: string; name: string } | null;
   /** {@link prompt} split into its decision and the ability text before it (`promptLines`), or null. From the same frame. */
   promptParts: PromptParts | null;
+  /** At a Keep/Mulligan, where every other player's opening hand stands (`MulliganSoFar`), or null. From the same frame. */
+  promptMulligans: readonly MulliganSoFar[] | null;
   /**
    * The floating pool's colours a press pays part of the open payment with (`PlayBridge.java`'s
    * `poolPays`), or null. From the same frame as {@link prompt}; spent ({@link payFromPool}) until
@@ -1313,6 +1328,7 @@ function newMatch(options: LiveMatchOptions): LiveMatch {
     promptCard: null,
     promptTrigger: null,
     promptParts: null,
+    promptMulligans: null,
     promptPoolPays: null,
     promptPoolChoice: false,
     promptManaColors: null,
@@ -3886,6 +3902,7 @@ function redraw(match: LiveMatch): void {
           deathCauses: match.deathCauses,
           counteredStackItems: match.counteredStackItems,
           promptCards: promptCardsOf(match),
+          heldGrants: heldGrants(match),
           watcher: match.watcher,
           attackLocked: match.attackLocked,
         }));
@@ -4105,14 +4122,27 @@ export function dismissReveal(match: LiveMatch, callId: string): void {
  */
 const CARDLESS_ASKS: ReadonlySet<string> = new Set(['showConfirmDialog', 'showOptionDialog', 'showInputDialog']);
 
+/** Each held card's granted keywords (`HeldChange.grants`), as Forge writes them, by card id; undefined when none is. */
+function heldGrants(match: LiveMatch): ReadonlyMap<number, readonly string[]> | undefined {
+  const out = new Map<number, readonly string[]>();
+  for (const [id, h] of match.heldChanges ?? []) if (h.grants !== undefined) out.set(id, h.grants.map((g) => g.keyword));
+  return out.size === 0 ? undefined : out;
+}
+
+function sameGrants(a: ReadonlyMap<number, readonly string[]> | undefined, b: ReadonlyMap<number, readonly string[]> | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return a.size === b.size && [...a].every(([id, k]) => b.get(id)?.join() === k.join());
+}
+
 /** One entry of the bridge's `heldChanges`, as the board draws it. */
 function heldChange(h: NonNullable<Extract<ServerFrame, { method: 'setWeaklySelectable' }>['heldChanges']>[number]): HeldChange {
-  if (h.cost === undefined || h.printed === undefined) return h.flashBy === undefined ? {} : { flashBy: h.flashBy };
+  const grants = h.grants === undefined ? {} : { grants: h.grants };
+  if (h.cost === undefined || h.printed === undefined) return grants;
   const now = manaCostTokens(h.cost);
   const printed = manaCostTokens(h.printed);
   const change = now.manaValue < printed.manaValue ? 'less' : now.manaValue > printed.manaValue ? 'more' : 'same';
   const cost = { now: now.tokens, printed: printed.tokens, by: h.costBy ?? [], change } as const;
-  return h.flashBy === undefined ? { cost } : { cost, flashBy: h.flashBy };
+  return { cost, ...grants };
 }
 
 /** Whether an ask is the colour inside a mana ability: a list of colours, or a split over colours. */
@@ -4161,6 +4191,7 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
     if (redrawBoard) redraw(match);
     match.promptTrigger = frame.confirmAbility?.trigger ?? null;
     match.promptParts = frame.parts ?? null;
+    match.promptMulligans = frame.mulligans?.map((m) => ({ playerId: m.player.id, mulligans: m.mulligans, ...(m.kept === undefined ? {} : { kept: m.kept }) })) ?? null;
     match.promptPoolPays = frame.poolPays ?? null;
     match.promptPoolChoice = frame.poolChoice !== undefined;
     match.promptManaColors = frame.manaColors ?? null;
@@ -4262,7 +4293,12 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
         frame.castForbidden.map((f) => [f.card.id, { source: f.source, duration: f.duration, durationPlayer: f.durationPlayer?.id }]),
       );
     }
-    if (frame.heldChanges !== undefined) match.heldChanges = new Map(frame.heldChanges.map((h) => [h.card.id, heldChange(h)]));
+    if (frame.heldChanges !== undefined) {
+      const before = heldGrants(match);
+      match.heldChanges = new Map(frame.heldChanges.map((h) => [h.card.id, heldChange(h)]));
+      // The board reads the keywords a held card would be cast with (the storm count's "a card in hand has storm").
+      if (!sameGrants(before, heldGrants(match))) redraw(match);
+    }
     match.inputLive = true;
     match.offerHold = null;
   } else if (frame.kind === 'notify' && frame.method === 'finishGame') {
@@ -4375,6 +4411,7 @@ function dropOpenInput(match: LiveMatch): void {
   match.promptCard = null;
   match.promptTrigger = null;
   match.promptParts = null;
+  match.promptMulligans = null;
   match.promptPoolPays = null;
   match.promptPoolChoice = false;
   match.promptManaColors = null;

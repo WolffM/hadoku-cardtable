@@ -452,10 +452,10 @@ import './portrait.css';
 import '../components/card-back.css';
 
 /** What Forge currently lets the viewer click, and where a click goes. */
-/** One held card's tags (`BoardInteraction.held`): its changed cost as cost tokens, and a granted flash, each with its tooltip. */
+/** One held card's tags (`BoardInteraction.held`): its changed cost as cost tokens, and the keywords it is given (a flash, a storm once cast), each with its tooltip. */
 export interface HeldTags {
   readonly cost?: { readonly tokens: readonly string[]; readonly change: 'less' | 'more' | 'same'; readonly tip: string };
-  readonly flash?: string;
+  readonly grants?: readonly { readonly word: string; readonly tip: string }[];
 }
 
 export interface BoardInteraction {
@@ -561,8 +561,8 @@ export interface BoardInteraction {
   castForbidden?: ReadonlyMap<number, string>;
   /**
    * What continuous effects change about this seat's held cards (the bridge's
-   * `heldChanges`): a cost Forge would charge differently now, and a flash an
-   * effect grants, each with the words its tooltip says. Drawn as tags on the
+   * `heldChanges`): a cost Forge would charge differently now, and the keywords
+   * an effect gives (a flash, a storm once cast), each with the words its tooltip says. Drawn as tags on the
    * hand card, beside any keyword an effect gave it. **Absent means none.**
    */
   held?: ReadonlyMap<number, HeldTags>;
@@ -2478,14 +2478,15 @@ function Counters({
  * The card's tag rail (`tag-rail.ts`): one row, right-aligned directly above the
  * P/T badge, the first tag nearest the corner, in this order: what a resolved ability left
  * waiting, the state Forge tracks a permanent is in,
- * what was chosen for a permanent, a flash an effect grants a held card, an eye
+ * what was chosen for a permanent, the keywords an effect gives a held card, an eye
  * on a held card the opponent was shown, then each evergreen keyword the card
  * has NOW and was not printed with.
  *
  *   - Held changes (`BoardInteraction.held`), the operator: *"can we display
  *     modified costs on cards in hand using our applied overlay tags? should
- *     apply to anything that modifies anything in hand"*. A granted flash is a
- *     tag here; the changed cost is `CostNow`, over the printed one.
+ *     apply to anything that modifies anything in hand"*. A granted keyword (a flash,
+ *     a storm the card would be cast with) is a tag here; the changed cost is `CostNow`,
+ *     over the printed one.
  *
  *   - Choices, the operator, 2026-10-12: *"any card that selects a color or
  *     makes a decision that becomes a permanent thing about it on the
@@ -2514,7 +2515,7 @@ function CardTags({
   choices,
   states,
   waiting,
-  flash,
+  grants = [],
   seen = false,
 }: {
   entry: BoardCard;
@@ -2522,8 +2523,8 @@ function CardTags({
   /** What Forge tracks the permanent is in (`BoardCard.states`). */
   states: readonly BoardCardState[];
   waiting: readonly BoardCardWaiting[];
-  /** A flash an effect grants a held card (`HeldTags.flash`): its tip. */
-  flash?: string;
+  /** The keywords an effect gives a held card (`HeldTags.grants`), each with its tip. */
+  grants?: readonly { readonly word: string; readonly tip: string }[];
   /** Draw the eye: a card of the viewer's the opponent was shown (`BoardCard.seenByOpponent`). */
   seen?: boolean;
 }) {
@@ -2569,7 +2570,7 @@ function CardTags({
         </li>
       ),
     })),
-    ...(flash === undefined ? [] : [{ key: 'keyword:flash', said: 'Flash', chip: <KeywordChip key="keyword:flash" word="Flash" tip={flash} /> }]),
+    ...grants.map((g) => ({ key: `keyword:${g.word}`, said: g.word, chip: <KeywordChip key={`keyword:${g.word}`} word={g.word} tip={g.tip} /> })),
     ...(seen
       ? [
           {
@@ -2634,15 +2635,32 @@ function CostNow({ entry, cost }: { entry: BoardCard; cost: NonNullable<HeldTags
 }
 
 /**
- * A keyword tag: its Mana ability glyph in a round chip (`adapter.ts`'s `keywordGlyph`), or its
- * first two letters where the font has none. The word itself is the tip's and the rail's label's.
+ * A keyword tag: its Mana ability glyph in a round chip (`adapter.ts`'s `keywordGlyph`), our own
+ * mark where the board already draws one for it (storm, the seat status's), or its first two
+ * letters where neither is. The word itself is the tip's and the rail's label's.
  */
 function KeywordChip({ word, tip }: { word: string; tip: string }) {
   const glyph = keywordGlyph(word);
+  const name = word.toLowerCase();
   return (
-    <li className="board-card__tag" data-keyword={word.toLowerCase()} data-tip={tip}>
-      {glyph === undefined ? <span aria-hidden="true">{word.slice(0, 2)}</span> : <i className={`ms ms-ability-${glyph}`} aria-hidden="true" />}
+    <li className="board-card__tag" data-keyword={name} data-tip={tip}>
+      {glyph !== undefined ? (
+        <i className={`ms ms-ability-${glyph}`} aria-hidden="true" />
+      ) : name === 'storm' ? (
+        <StormArt className="board-card__keyword-art" />
+      ) : (
+        <span aria-hidden="true">{word.slice(0, 2)}</span>
+      )}
     </li>
+  );
+}
+
+/** Storm, drawn: a cloud with a bolt under it. Ours, as geometry like the library mark. */
+function StormArt({ className }: { className: string }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M4.5 9.5a3 3 0 0 1 .4-6 4 4 0 0 1 7.4 1.2 2.4 2.4 0 0 1-.3 4.8H10l-1.6 2.4h1.8L6.6 15.5l1-3.4H5.8l1.2-2.6Z" />
+    </svg>
   );
 }
 
@@ -3055,7 +3073,7 @@ const CardOnBoard = memo(function CardOnBoard({
           choices={onBattlefield ? (entry.choices ?? []) : []}
           states={onBattlefield ? (entry.states ?? []) : []}
           waiting={onBattlefield ? (entry.waiting ?? []) : []}
-          flash={held?.flash}
+          grants={held?.grants}
           seen={(slot === 'hand' || libraryTop) && entry.seenByOpponent === true}
         />
       )}
@@ -3779,7 +3797,7 @@ function SeatEmblems({ emblems }: { emblems: readonly BoardEmblem[] }) {
  * top down a line, never a face (`board.css`'s `.seat__who`). The tracks it holds:
  *
  *   - the storm count (`BoardPlayer.storm`): your own seat only, only while your hand holds a Storm
- *     card (the operator, 2026-10-14) — it was the last medallion round the avatar until this zone;
+ *     card, printed or given (the operator, 2026-10-14; Ral, Crackling Wit's emblem, 2026-11-28) — it was the last medallion round the avatar until this zone;
  *   - the extra turns to come (`extraTurns`), on any seat: a Time Walk resolving is public;
  *   - the mark that this turn IS an extra one (`extraTurn`), on the seat whose turn it is.
  */
@@ -3802,9 +3820,7 @@ function SeatStatus({ player }: { player: BoardPlayer }) {
       )}
       {storm !== undefined && (
         <span className="seat__chip" data-testid="storm-count" data-storm={storm} data-tip={`Storm ${storm}`} role="img" aria-label={`Storm ${storm}`}>
-          <svg className="seat__chip-art" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-            <path d="M4.5 9.5a3 3 0 0 1 .4-6 4 4 0 0 1 7.4 1.2 2.4 2.4 0 0 1-.3 4.8H10l-1.6 2.4h1.8L6.6 15.5l1-3.4H5.8l1.2-2.6Z" />
-          </svg>
+          <StormArt className="seat__chip-art" />
           <span aria-hidden="true">{storm}</span>
         </span>
       )}

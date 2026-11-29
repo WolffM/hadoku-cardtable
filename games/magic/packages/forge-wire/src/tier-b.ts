@@ -342,6 +342,22 @@ export const ShowPromptMessageSchema = z.strictObject({
     })
     .optional(),
   /**
+   * Ours: on the Keep/Mulligan question, where every other player's opening hand stands
+   * (`PlayBridge.java`'s `mulligansSoFar`): the mulligans each has taken, and `kept`, the cards in
+   * the hand they kept, once they have. A player who has neither answered nor mulliganed is left
+   * out. Absent on every other prompt.
+   */
+  mulligans: z
+    .array(
+      z.strictObject({
+        player: PlayerRefSchema,
+        mulligans: z.number().int().nonnegative(),
+        kept: z.number().int().nonnegative().optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
+  /**
    * Ours: the colours in the seat's floating pool a press pays part of the open payment with
    * (`PlayBridge.java`'s `poolPays`), however many ways the pool pays it: {B} of {B}{B}{B} for
    * Doomsday's {B}{B}{B}. A press is Forge's own `useMana`. Absent when no payment is open or the
@@ -522,9 +538,10 @@ export const SetWeaklySelectableSchema = z.strictObject({
    * normal drops out). `cost` is the mana its spell would cost now and `printed`
    * what it costs unchanged, both `ManaCost.serialize`'d like a view's
    * `ManaCost`, with `costBy` naming the cards whose statics changed it
-   * (Jace's Sanctum, Thalia). `flashBy` names the card that lets it be cast as
-   * though it had flash (Vedalken Orrery). Absent when the bridge could not
-   * read them.
+   * (Jace's Sanctum, Thalia). `grants` are the keywords it is given, each as
+   * Forge writes it with the card whose static gives it: a flash it may be cast
+   * with (Vedalken Orrery), or a keyword it would have once cast (Ral, Crackling
+   * Wit's emblem's storm). Absent when the bridge could not read them.
    */
   heldChanges: z
     .array(
@@ -533,7 +550,7 @@ export const SetWeaklySelectableSchema = z.strictObject({
         cost: z.string().optional(),
         printed: z.string().optional(),
         costBy: z.array(z.string()).optional(),
-        flashBy: z.string().optional(),
+        grants: z.array(z.strictObject({ keyword: z.string().min(1), by: z.string() })).min(1).optional(),
       }),
     )
     .optional(),

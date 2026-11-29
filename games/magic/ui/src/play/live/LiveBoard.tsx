@@ -362,7 +362,7 @@ import { HostDrawsSettingsProvider, SettingsGear, useHostDrawsSettings } from '@
 import { usePortraitLayout, ZOOM_MAX, ZOOM_MIN, ZOOM_RESET_EVENT, ZOOM_STEP_EVENT, type ZoomStepDetail } from '../portrait.ts';
 import { usePublishLiveMatchSettings } from '../../settings/liveMatch.ts';
 import { eventTarget } from '@hadoku/game-ui/dom.ts';
-import { castForbiddenTip, costTip, flashTip } from '../tip/words.ts';
+import { castForbiddenTip, costTip, keywordTip, mulliganSaid } from '../tip/words.ts';
 import './live.css';
 import { FLIP_MS, TossCoin, useCoinFlipping } from './CoinToss.tsx';
 import { CoinFlips } from './coin-flip.tsx';
@@ -1076,6 +1076,13 @@ function castForbiddenTips(match: LiveMatch): ReadonlyMap<number, string> | unde
   return new Map([...match.castForbidden].map(([id, why]) => [id, castForbiddenTip(why, players, viewer)]));
 }
 
+/** At this seat's Keep/Mulligan, where each other player's opening hand stands, a line each (`mulliganSaid`); null when nothing is known yet. */
+function mulligansSoFar(match: LiveMatch): string | null {
+  if (match.promptMulligans === null) return null;
+  const players = match.view?.players ?? [];
+  return match.promptMulligans.map((m) => mulliganSaid(players.find((p) => p.id === m.playerId)?.name ?? 'Your opponent', m.mulligans, m.kept)).join('\n');
+}
+
 /** This seat's held cards' tags, each with what its tooltip says. */
 function heldTags(match: LiveMatch): ReadonlyMap<number, HeldTags> | undefined {
   if (match.heldChanges === null || match.heldChanges.size === 0) return undefined;
@@ -1084,7 +1091,7 @@ function heldTags(match: LiveMatch): ReadonlyMap<number, HeldTags> | undefined {
       id,
       {
         ...(h.cost === undefined ? {} : { cost: { tokens: h.cost.now, change: h.cost.change, tip: costTip(h.cost) } }),
-        ...(h.flashBy === undefined ? {} : { flash: flashTip(h.flashBy) }),
+        ...(h.grants === undefined ? {} : { grants: h.grants.map((g) => ({ word: g.keyword, tip: keywordTip(g.keyword, [g.by]) })) }),
       },
     ]),
   );
@@ -2358,6 +2365,8 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const lines = promptLines(match.prompt ?? '', match.promptParts, match.promptTrigger !== null);
   const question = selectionText(lines.question, match.selectables);
   const context = lines.context === null ? null : promptText(lines.context);
+  /** A yes/no's line under its question: the ability's text, or at a Keep/Mulligan where each other player's hand stands. */
+  const confirmContext = [context, mulligansSoFar(match)].filter((line) => line !== null).join('\n') || null;
   const mulliganPick = !spectator && bar !== null && choosingMulligan(match) && !isConfirmPrompt(bar);
   /** The one sentence held for the whole bottom pick — see the note below. */
   const mulliganPickText = useRef<string | null>(null);
@@ -3173,7 +3182,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       ? {
           testId: 'live-confirm',
           message: promptText(question),
-          context,
+          context: confirmContext,
           button1: { label: bar.label1, enabled: bar.enable1, testId: 'prompt-confirm-yes', onClick: () => answerTrigger('ok') },
           button2: { label: bar.label2, enabled: bar.enable2, testId: 'prompt-confirm-no', onClick: () => answerTrigger('cancel') },
         }
@@ -3652,7 +3661,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
           <ConfirmPrompt
             testId="live-confirm"
             message={promptText(question)}
-            context={context}
+            context={confirmContext}
             button1={{ label: bar.label1, enabled: bar.enable1, testId: 'prompt-confirm-yes', onClick: () => answerTrigger('ok') }}
             button2={{ label: bar.label2, enabled: bar.enable2, testId: 'prompt-confirm-no', onClick: () => answerTrigger('cancel') }}
             check={match.promptTrigger === null ? undefined : { label: 'Always', testId: 'live-confirm-always', checked: always, onChange: setAlways }}

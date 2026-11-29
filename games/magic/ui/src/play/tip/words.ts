@@ -27,6 +27,8 @@ const KEYWORD_TIP: Readonly<Record<string, string>> = {
   defender: "can't attack",
   hexproof: "can't be the target of spells or abilities its opponents control",
   indestructible: "damage and effects that say 'destroy' don't destroy it",
+  flash: 'can be cast any time you could cast an instant',
+  storm: "when cast, it's copied once for each spell cast before it this turn",
 };
 
 /** A keyword tag's tip: the keyword as Forge names it, then what it does, and the cards that gave it (`BoardCard.grantedBy`), or an effect when Forge does not say. */
@@ -106,15 +108,23 @@ export function castForbiddenTip(
   return `Can't be cast: ${forbidden.source}${long === null ? '' : `, ${long}`}`;
 }
 
+/** How many times, said: once, twice, 3 times. */
+const times = (n: number): string => (n === 1 ? '' : n === 2 ? ' twice' : ` ${n} times`);
+
+/**
+ * Where another player's opening hand stands at your Keep/Mulligan (thyeggman, 2026-11-28: *"the popup
+ * should tell the second player whether the first player has mulliganed and how many cards they
+ * kept"*): `Bob kept 7`, `Bob mulliganed`, `Bob mulliganed twice and kept 5`.
+ */
+export function mulliganSaid(name: string, mulligans: number, kept: number | undefined): string {
+  if (mulligans === 0) return `${name} kept ${kept ?? 0}`;
+  return `${name} mulliganed${times(mulligans)}${kept === undefined ? '' : ` and kept ${kept}`}`;
+}
+
 /** A cost as its symbols read in text: `{1}{U}`. */
 const braced = (tokens: readonly string[]): string => tokens.map((t) => `{${t}}`).join('');
 
 /** A held card's changed cost: what it costs now, what it would, and the cards that changed it. */
 export function costTip(cost: { now: readonly string[]; printed: readonly string[]; by: readonly string[] }): string {
   return `Costs ${braced(cost.now)} instead of ${braced(cost.printed)}${cost.by.length === 0 ? '' : `: ${cost.by.join(', ')}`}`;
-}
-
-/** A held card an effect lets its owner cast as though it had flash. */
-export function flashTip(source: string): string {
-  return `Flash: can be cast any time you could cast an instant (from ${source})`;
 }
