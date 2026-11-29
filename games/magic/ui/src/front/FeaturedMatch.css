@@ -100,6 +100,8 @@
 }
 
 .featured-match__viewport {
+  /* What the board paints stays inside the card: nothing outside it is invalidated by its motion. */
+  contain: strict;
   /* The page's own UI scale, read here so the frame below can multiply it without naming itself. */
   --board-root-scale: var(--ui-scale);
 }
@@ -118,6 +120,9 @@
   position: absolute;
   top: 0;
   left: 0;
+  /* The camera moves this every frame (`useCamera`): on its own layer that is a move, not a repaint of
+     the whole scaled board. Traced 2026-11-29: the hero was half the page's raster, scrolling or not. */
+  will-change: transform;
   /* Pointer events stay off: this is a preview, never the board the viewer
      plays on — `LiveBoard`'s own watcher role already refuses every input,
      this just keeps a stray click from doing something a scaled-down card
