@@ -161,6 +161,7 @@ import {
   enumOf,
   idsOf,
   strOf,
+  type KeywordSources,
   type PendingTriggers,
   type WaitingEffects,
 } from '@hadoku/forge-wire';
@@ -276,6 +277,12 @@ export interface BoardCard {
    * created it — Kalitas for the Zombie its replacement makes. Absent for a card Forge keeps none for.
    */
   createdBy?: number;
+  /**
+   * The cards that gave this permanent each keyword an effect gave it (`PlayBridge.java`'s
+   * `keywordSources`), by the keyword's lower-case name: the aura, the anthem, the pump spell. A
+   * keyword whose source Forge's record does not say has none here.
+   */
+  grantedBy?: Readonly<Record<string, readonly string[]>>;
   /**
    * The operator, 2026-10-15: *"would be nice if we had an indicator for can't block"*. Set when
    * Forge says this creature can't block (`PlayBridge.java`'s `cantBlock`, `CombatUtil.canBlock`
@@ -930,6 +937,8 @@ export interface AdaptOptions {
   waitingEffects?: WaitingEffects;
   /** `PlayBridge.java`'s `tokenSources` (`../fold.ts`), read onto each battlefield token's `BoardCard.createdBy`. */
   tokenSources?: ReadonlyMap<number, number>;
+  /** `PlayBridge.java`'s `keywordSources` (`../fold.ts`), read onto each battlefield card's `BoardCard.grantedBy`. */
+  keywordSources?: KeywordSources;
   /** `PlayBridge.java`'s `effectSources` (`../fold.ts`): a chip whose source is an effect card is shown as the card that made it. */
   effectSources?: ReadonlyMap<number, number>;
   /** `PlayBridge.java`'s `cantBlock` (`../fold.ts`), read onto each battlefield creature's `BoardCard.cantBlock`. */
@@ -1993,6 +2002,7 @@ export function toBoardView(
     pendingTriggers,
     waitingEffects,
     tokenSources,
+    keywordSources,
     effectSources,
     cantBlock,
     printedTypes,
@@ -2018,22 +2028,32 @@ export function toBoardView(
 
   const waitingOn = new Map<number, BoardCardWaiting[]>();
   for (const { source, kind, text } of waitingEffects ?? []) waitingOn.set(source, [...(waitingOn.get(source) ?? []), { kind, text }]);
+  const grantedOn = new Map<number, Record<string, string[]>>();
+  for (const [card, keyword, source] of keywordSources ?? []) {
+    const by = grantedOn.get(card) ?? {};
+    const name = keywordName(keyword);
+    const named = nameOfCard(state, source);
+    if (!(by[name] ??= []).includes(named)) by[name].push(named);
+    grantedOn.set(card, by);
+  }
   const cardsIn = (ids: number[], onBattlefield = false): BoardCard[] => {
     const out: BoardCard[] = [];
     for (const id of ids) {
       const c = toBoardCard(state, id, printedPT, onBattlefield, onBattlefield ? printedTypes?.get(id) : undefined, playerName);
       const waiting = onBattlefield ? waitingOn.get(id) : undefined;
       const createdBy = onBattlefield ? tokenSources?.get(id) : undefined;
+      const grantedBy = onBattlefield ? grantedOn.get(id) : undefined;
       const blockless = onBattlefield && cantBlock?.has(id) === true;
       const met = conditionMet?.has(id) === true;
       const printed = onBattlefield ? printedPTs?.get(id) : undefined;
       if (c === null) missing.push(id);
-      else if (waiting === undefined && createdBy === undefined && !blockless && !met && printed === undefined) out.push(c);
+      else if (waiting === undefined && createdBy === undefined && grantedBy === undefined && !blockless && !met && printed === undefined) out.push(c);
       else
         out.push({
           ...c,
           ...(waiting === undefined ? {} : { waiting }),
           ...(createdBy === undefined ? {} : { createdBy }),
+          ...(grantedBy === undefined ? {} : { grantedBy }),
           ...(blockless ? { cantBlock: true as const } : {}),
           ...(met ? { conditionMet: true as const } : {}),
           ...(printed === undefined ? {} : { printed }),

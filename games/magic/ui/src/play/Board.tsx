@@ -2588,7 +2588,7 @@ function CardTags({
           },
         ]
       : []),
-    ...keywords.map((word) => ({ key: `keyword:${word}`, said: word, chip: <KeywordChip key={`keyword:${word}`} word={word} tip={keywordTip(word)} /> })),
+    ...keywords.map((word) => ({ key: `keyword:${word}`, said: word, chip: <KeywordChip key={`keyword:${word}`} word={word} tip={keywordTip(word, entry.grantedBy?.[word.toLowerCase()])} /> })),
   ];
   const rail = useRef<HTMLUListElement>(null);
   const shown = useRailFit(

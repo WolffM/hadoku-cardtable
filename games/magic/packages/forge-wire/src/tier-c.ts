@@ -765,6 +765,15 @@ export const TokenSourcesSchema = z.array(z.tuple([JavaInt, JavaInt]));
 export type TokenSources = z.infer<typeof TokenSourcesSchema>;
 
 /**
+ * Which card gave each keyword an effect gave a battlefield card (`PlayBridge.java`'s `KeywordGrants`):
+ * `[cardId, keyword, sourceId]`, the keyword in Forge's own words — an aura's, an anthem's, a pump's. A
+ * keyword whose source Forge's record does not say is left out. A full snapshot each time.
+ */
+export const KeywordSourcesSchema = z.array(z.tuple([JavaInt, z.string().min(1), JavaInt]));
+
+export type KeywordSources = z.infer<typeof KeywordSourcesSchema>;
+
+/**
  * Which card made each effect card a trigger comes from (`PlayBridge.java`'s `effectSourcesJson`, off
  * `Card.getEffectSource`), as `[effectId, sourceId]` pairs: an effect card is named with Forge's own
  * card id in it and drawn nowhere, so a chip is named for its source instead. A full snapshot each time.
@@ -908,6 +917,7 @@ export const StateSiblingsSchema = z.strictObject({
   pendingTriggers: PendingTriggersSchema.optional(),
   waitingEffects: WaitingEffectsSchema.optional(),
   tokenSources: TokenSourcesSchema.optional(),
+  keywordSources: KeywordSourcesSchema.optional(),
   effectSources: EffectSourcesSchema.optional(),
   cantBlock: CantBlockSchema.optional(),
   canBlock: CanBlockSchema.optional(),

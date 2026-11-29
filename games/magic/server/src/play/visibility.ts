@@ -221,6 +221,7 @@ import {
 	type PrintedTypes,
 	type StateSiblings,
 	type TokenSources,
+	type KeywordSources,
 	type WaitingEffects,
 } from '@hadoku/forge-wire';
 
@@ -1213,6 +1214,13 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 		return { tokenSources: tokens.filter(([, source]) => granted(zones, source) === 'full') };
 	}
 
+	/** The keywords an effect gave, for the cards this seat may read, from sources it may read. */
+	function keywordSourcesSeen(rows: KeywordSources | undefined): { keywordSources?: KeywordSources } {
+		if (rows === undefined) return {};
+		const zones = indexZones(raw);
+		return { keywordSources: rows.filter(([card, , source]) => granted(zones, card) === 'full' && granted(zones, source) === 'full') };
+	}
+
 	/**
 	 * The creatures that can't block, for the cards this seat is sent at all: a battlefield creature
 	 * is public, and a face-down one's restriction is its face-down card's, so it reads as itself.
@@ -1348,6 +1356,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 							...pendingSeen(frame.payload.pendingTriggers),
 							...effectsSeen(frame.payload.waitingEffects),
 							...tokensSeen(frame.payload.tokenSources),
+							...keywordSourcesSeen(frame.payload.keywordSources),
 							...effectSourcesSeen(frame.payload.effectSources),
 							...cantBlockSeen(frame.payload.cantBlock),
 							...canBlockSeen(frame.payload.canBlock),
@@ -1372,6 +1381,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 							...pendingSeen(frame.payload.pendingTriggers),
 							...effectsSeen(frame.payload.waitingEffects),
 							...tokensSeen(frame.payload.tokenSources),
+							...keywordSourcesSeen(frame.payload.keywordSources),
 							...effectSourcesSeen(frame.payload.effectSources),
 							...cantBlockSeen(frame.payload.cantBlock),
 							...canBlockSeen(frame.payload.canBlock),

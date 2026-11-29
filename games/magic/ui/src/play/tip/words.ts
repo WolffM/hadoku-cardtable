@@ -29,10 +29,11 @@ const KEYWORD_TIP: Readonly<Record<string, string>> = {
   indestructible: "damage and effects that say 'destroy' don't destroy it",
 };
 
-/** A keyword tag's tip: the keyword as Forge names it, then what it does, and that an effect gave it. */
-export function keywordTip(tag: string): string {
+/** A keyword tag's tip: the keyword as Forge names it, then what it does, and the cards that gave it (`BoardCard.grantedBy`), or an effect when Forge does not say. */
+export function keywordTip(tag: string, from: readonly string[] = []): string {
   const does = KEYWORD_TIP[tag.toLowerCase()];
-  return does === undefined ? `${tag} (from an effect)` : `${tag}: ${does} (from an effect)`;
+  const by = `(from ${from.length === 0 ? 'an effect' : from.join(', ')})`;
+  return does === undefined ? `${tag} ${by}` : `${tag}: ${does} ${by}`;
 }
 
 /** What a choice tag (`Board.tsx`'s `CardTags`) is a choice OF, by `ChoiceKind`. */

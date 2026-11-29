@@ -23,7 +23,7 @@
  * battlefield is — that is `adapter.ts`.
  */
 
-import type { PendingTriggers, PrintedTypes, StateSiblings, WaitingEffects } from '@hadoku/forge-wire';
+import type { KeywordSources, PendingTriggers, PrintedTypes, StateSiblings, WaitingEffects } from '@hadoku/forge-wire';
 
 import { isAnnotationKey, type WireObject, type WirePacket } from './wire.ts';
 
@@ -63,6 +63,8 @@ export interface FoldResult {
   waitingEffects: WaitingEffects;
   /** The latest `tokenSources` snapshot folded, as a `tokenId → sourceId` map — replaced when present. */
   tokenSources: ReadonlyMap<number, number>;
+  /** The latest `keywordSources` snapshot folded, `[cardId, keyword, sourceId]` rows — replaced when present. */
+  keywordSources: KeywordSources;
   /** The latest `effectSources` snapshot folded, as an `effectId → sourceId` map — replaced when present. */
   effectSources: ReadonlyMap<number, number>;
   /** The latest `cantBlock` snapshot folded, as a set of card ids — replaced when present. */
@@ -88,6 +90,7 @@ export function foldPackets(packets: readonly FoldablePacket[]): FoldResult {
   let pendingTriggers: PendingTriggers = [];
   let waitingEffects: WaitingEffects = [];
   let tokenSources = new Map<number, number>();
+  let keywordSources: KeywordSources = [];
   let effectSources = new Map<number, number>();
   let cantBlock = new Set<number>();
   let canBlock = new Map<number, ReadonlySet<number>>();
@@ -108,6 +111,7 @@ export function foldPackets(packets: readonly FoldablePacket[]): FoldResult {
     if (packet.pendingTriggers !== undefined) pendingTriggers = packet.pendingTriggers;
     if (packet.waitingEffects !== undefined) waitingEffects = packet.waitingEffects;
     if (packet.tokenSources !== undefined) tokenSources = new Map(packet.tokenSources);
+    if (packet.keywordSources !== undefined) keywordSources = packet.keywordSources;
     if (packet.effectSources !== undefined) effectSources = new Map(packet.effectSources);
     if (packet.cantBlock !== undefined) cantBlock = new Set(packet.cantBlock);
     if (packet.canBlock !== undefined) canBlock = new Map(packet.canBlock.map(([attacker, blockers]) => [attacker, new Set(blockers)]));
@@ -137,7 +141,7 @@ export function foldPackets(packets: readonly FoldablePacket[]): FoldResult {
     seq = packet.seq;
   }
 
-  return { state, seq, skippedDeltas, stackTargetSpells, stackTriggeredBy, pendingTriggers, waitingEffects, tokenSources, effectSources, cantBlock, canBlock, printedTypes, printedPT, lifePaying, conditionMet };
+  return { state, seq, skippedDeltas, stackTargetSpells, stackTriggeredBy, pendingTriggers, waitingEffects, tokenSources, keywordSources, effectSources, cantBlock, canBlock, printedTypes, printedPT, lifePaying, conditionMet };
 }
 
 function withoutNulls(obj: WireObject): WireObject {
