@@ -28,7 +28,7 @@ import { moveToMain } from '@hadoku/deck';
 import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
 import type { MatchReport } from '@wolffm/prefs-client/games';
 import type { ClientFrame } from '@hadoku/forge-wire';
-import { GAME_CLOCK_MS, type ClockSetting } from '@hadoku/shared';
+import { GAME_CLOCK_MS, type ClockSetting, type ClockStart } from '@hadoku/shared';
 import type { MatchRecord, MatchHostFactory } from '@hadoku/game-server/play/host';
 import type { BridgeCommand, BridgeLine } from '../play/bridge-protocol.js';
 import type { ForgeMatchSpec } from '../play/forge-spec.js';
@@ -300,7 +300,7 @@ interface FakeRoom {
 	id: string;
 	name: string;
 	gameType: string;
-	settings: { handSmoothing: boolean; clock?: ClockSetting };
+	settings: { handSmoothing: boolean; clock?: ClockSetting; clockStart?: ClockStart };
 	leader: string;
 	/** `avatarId` optional and never blank, exactly as `RoomViewLike` states it. */
 	members: { id: string; name: string; avatarId?: string }[];
@@ -2933,6 +2933,28 @@ describe('a room table', () => {
 				expect(h.specs.at(-1)?.clockMs).toEqual([GAME_CLOCK_MS, GAME_CLOCK_MS]);
 			});
 
+			it("starts the clock when both players are at the table unless the leader chose when the match is ready, and says nothing without a clock", async () => {
+				const starts: (ClockStart | undefined)[] = [];
+				for (const clockStart of [undefined, 'seated', 'ready'] as const) {
+					const h = await boot();
+					const room = openRoom(h);
+					room.settings.clock = 'on';
+					if (clockStart !== undefined) room.settings.clockStart = clockStart;
+					await bothLoaded(h);
+					await setReady(h, 'alice');
+					await setReady(h, 'bob');
+					expect((await startRoom(h, 'alice')).status).toBe(201);
+					starts.push(h.specs.at(-1)?.clockStart);
+				}
+				expect(starts).toEqual(['seated', 'seated', 'ready']);
+				const off = await boot();
+				openRoom(off).settings.clockStart = 'ready';
+				await bothLoaded(off);
+				await setReady(off, 'alice');
+				await setReady(off, 'bob');
+				expect((await startRoom(off, 'alice')).status).toBe(201);
+				expect(off.specs.at(-1)).not.toHaveProperty('clockStart');
+			});
 		});
 
 		describe('a finished series puts each seat back on its registered deck', () => {
