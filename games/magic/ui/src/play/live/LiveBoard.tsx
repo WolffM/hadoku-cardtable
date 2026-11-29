@@ -2406,30 +2406,39 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   /*
    * A pass on an empty stack ends the step, and the step's end empties the pool: with mana floating
    * that the step's end would take (the bar's `manaLost`, Forge's own rules: mana a card keeps is not
-   * counted) the pass asks first (`ManaFloatingAsk`). `Untap` presses Forge's own Undo, once per bar
-   * Forge sends, until nothing would be lost or Forge has nothing left to take back.
+   * counted) the pass asks first (`ManaFloatingAsk`), and so does End Turn, which passes every step
+   * left. The server never makes that pass for the seat (`auto.ts`'s `passEmptiesPool`), so this ask
+   * is the one on every turn and in every step. `Untap` presses Forge's own Undo, once per bar Forge
+   * sends, until nothing would be lost or Forge has nothing left to take back.
    */
   const floating = bar?.manaLost ?? 0;
-  const [manaAsk, setManaAsk] = useState(false);
+  /** The pass the open ask holds: the bar's own OK, or End Turn; null while none is asked. */
+  const [manaAsk, setManaAsk] = useState<'ok' | 'end-turn' | null>(null);
   const untapping = useRef(false);
-  const passOrAsk = (): void => {
-    if (route === 'pass' && floating > 0 && (globalThis as Record<string, unknown>)[PASS_WITH_MANA_GLOBAL] !== true) {
-      setManaAsk(true);
-      reportClient(match.transport, match.matchId, 'info', { what: 'mana-floating', phase: match.view?.phase ?? '', mana: floating, undo: offersUndo(bar) });
+  const passOrAsk = (pass: 'ok' | 'end-turn'): void => {
+    const holds = pass === 'ok' ? route === 'pass' : offersEndTurn(bar);
+    if (holds && floating > 0 && (globalThis as Record<string, unknown>)[PASS_WITH_MANA_GLOBAL] !== true) {
+      setManaAsk(pass);
+      reportClient(match.transport, match.matchId, 'info', { what: 'mana-floating', phase: match.view?.phase ?? '', mana: floating, undo: offersUndo(bar), pass });
       return;
     }
-    pressWithSound(match, 'ok');
+    if (pass === 'ok') pressWithSound(match, 'ok');
+    else endTurn(match);
   };
   const passWithMana = (choice: 'pass' | 'untap' | 'stay'): void => {
-    setManaAsk(false);
+    const pass = manaAsk;
+    setManaAsk(null);
     reportClient(match.transport, match.matchId, 'info', { what: 'mana-floating-answer', choice, mana: floating });
-    if (choice === 'pass') pressWithSound(match, 'ok');
+    if (choice === 'pass') {
+      if (pass === 'end-turn') endTurn(match);
+      else pressWithSound(match, 'ok');
+    }
     // The first Undo now; the effect below presses the next on each bar Forge sends after it.
     if (choice === 'untap') untapping.current = pressButton(match, 'cancel');
   };
   useEffect(() => {
-    if (manaAsk && route !== 'pass') setManaAsk(false);
-  }, [manaAsk, route]);
+    if (manaAsk === 'ok' ? route !== 'pass' : manaAsk === 'end-turn' && !offersEndTurn(bar)) setManaAsk(null);
+  }, [manaAsk, route, bar]);
   useEffect(() => {
     if (!untapping.current) return;
     if (floating === 0 || route !== 'pass' || !offersUndo(bar)) {
@@ -3166,7 +3175,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
                 testId: 'live-decision-ok',
                 // The empty-stack pass glows whenever End Turn does: nothing left to do but move on.
                 highlight: route === 'pass' && endTurnHighlighted,
-                onClick: passOrAsk,
+                onClick: () => passOrAsk('ok'),
               }
             : undefined,
           button2: decisionCancel
@@ -3433,7 +3442,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
             data-nudge={nudgeEndTurn ? '' : undefined}
             data-yield={yieldMode ? (autoYieldOn ? 'on' : 'off') : undefined}
             disabled={yieldMode ? spectator : !endTurnEnabled}
-            onPress={() => (yieldMode ? setAutoYield(match, !autoYieldOn) : endTurn(match))}
+            onPress={() => (yieldMode ? setAutoYield(match, !autoYieldOn) : passOrAsk('end-turn'))}
           >
             {yieldMode ? (autoYieldOn ? 'Cancel Yield' : 'Auto Yield') : 'End Turn'}
           </ActionButton>
@@ -3777,7 +3786,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
         </QuestionHost>
       )}
       {waitingSaid !== null && !(portrait && !watcher) && <WaitingPop sentence={waitingSaid} />}
-      {manaAsk && !spectator && !over && (
+      {manaAsk !== null && !spectator && !over && (
         <ManaFloatingAsk canUntap={offersUndo(bar)} onUntap={() => passWithMana('untap')} onPass={() => passWithMana('pass')} onStay={() => passWithMana('stay')} />
       )}
       {takeBackAsked !== null && (
