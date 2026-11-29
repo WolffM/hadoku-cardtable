@@ -41,9 +41,10 @@
  *
  * A finished draft lands here with no screen in between (`PodScreen.tsx`), so
  * who has pressed Play is drawn here too, as one strip over the editor
- * (`pod/PodBuilding.tsx`), for as long as the pod is building or playing, so
- * it never appears under the build mid-edit. Once the pod is over this hands
- * the drafter back to the room.
+ * (`pod/PodBuilding.tsx`), for as long as the pod is building or playing. Its
+ * row is held from the first frame, before the pod's first read and while the
+ * last seats still pick, so nothing under it moves when the pills arrive. Once
+ * the pod is over this hands the drafter back to the room.
  *
  * ## A deck built from nothing
  *
@@ -222,8 +223,8 @@ function PodDeckScreen({
           )}
         </nav>
       )}
-      {!standalone && ctx !== null && pod !== null && (pod.phase === 'building' || pod.phase === 'rounds') && (
-        <PodBuilding pod={pod} nameOf={(id) => ctx.names[id] ?? id} />
+      {!standalone && (
+        <PodBuilding pod={pod !== null && (pod.phase === 'building' || pod.phase === 'rounds') ? pod : null} nameOf={(id) => ctx?.names[id] ?? id} />
       )}
 
       {loadError !== null && (

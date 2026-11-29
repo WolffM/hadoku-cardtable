@@ -517,9 +517,12 @@ export function DeckEditor({
           {build ? (
             poolHead
           ) : (
-            <span className="deck-editor__n" data-testid="side-count" title="pool">
-              {sideboardSize(deck)}
-            </span>
+            <>
+              <h2 className="deck-editor__title">Your pool</h2>
+              <span className="deck-editor__n" data-testid="side-count" title="pool">
+                {sideboardSize(deck)}
+              </span>
+            </>
           )}
           <div className="deck-editor__chips" role="group" aria-label="colour">
             {POOL_COLORS.map((c) => (
@@ -601,6 +604,7 @@ export function DeckEditor({
 
       <DropArea area="deck" over={split.over} className="deck-editor__deck ct-panel" testid="deck-area">
         <div className="deck-editor__bar">
+          <h2 className="deck-editor__title">Your deck</h2>
           <span className="deck-editor__types">
             <span title="creatures" data-testid="count-creatures">
               <i className="ms ms-creature" aria-hidden="true" /> {summary.creatures}
@@ -763,17 +767,29 @@ function ColourBar({ colors, pips }: { colors: readonly string[]; pips: Record<M
   );
 }
 
+/**
+ * The main deck's count at each mana value, one bar each, every bar its count's share of the same
+ * track (never less than a 4 fills, so a thin deck does not draw every bar full). The count rides on
+ * its bar's top.
+ */
 function Curve({ curve }: { curve: readonly number[] }) {
   const max = Math.max(4, ...curve);
   return (
     <div className="deck-editor__curve" data-testid="curve" aria-label={`curve ${curve.join(' ')}`}>
-      {curve.map((n, mv) => (
-        <span key={mv} className="deck-editor__curvecol" title={`${n} at ${mvLabel(mv)}`}>
-          <span className="deck-editor__curven">{n > 0 ? n : ''}</span>
-          <span className="deck-editor__curvebar" style={{ height: `${(n / max) * 100}%` }} />
-          <span className="deck-editor__curvemv">{mvLabel(mv)}</span>
-        </span>
-      ))}
+      {curve.map((n, mv) => {
+        const share = `${(n / max) * 100}%`;
+        return (
+          <span key={mv} className="deck-editor__curvecol" title={`${n} at ${mvLabel(mv)}`}>
+            <span className="deck-editor__curvetrack">
+              <span className="deck-editor__curvebar" data-testid="curve-bar" style={{ height: share }} />
+              <span className="deck-editor__curven" style={{ bottom: share }}>
+                {n > 0 ? n : ''}
+              </span>
+            </span>
+            <span className="deck-editor__curvemv">{mvLabel(mv)}</span>
+          </span>
+        );
+      })}
     </div>
   );
 }

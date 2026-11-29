@@ -16,3 +16,9 @@
   padding: 0;
   list-style: none;
 }
+
+
+/* A held row's stand-in: the pill's own height, drawn as nothing. */
+.pod-building__standin {
+  visibility: hidden;
+}
