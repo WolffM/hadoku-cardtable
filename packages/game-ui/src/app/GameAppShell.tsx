@@ -24,7 +24,7 @@
  */
 
 import { lazy, Suspense, useRef, type ReactNode, type RefObject } from 'react';
-import { AppHeader, LoadingSkeleton, type AppHeaderProps } from '@wolffm/task-ui-components';
+import { AppHeader, LoadingSkeleton, type AppHeaderProps, type AppSettingsTab } from '@wolffm/task-ui-components';
 import { HadokuThemeRoot, useHadokuTheme, usePlatform } from '@wolffm/themes';
 
 import { useResolvedWhoami, useWhoami, WhoProvider, type Who } from '../room/whoami.ts';
@@ -83,18 +83,26 @@ function ShellInner({ containerRef, className, children }: GameAppShellProps & {
 export function GameHeader({ children, appTabs, ...props }: Omit<AppHeaderProps, 'settingsProps'>) {
   const who = useWhoami();
   const viewer = who === 'pending' ? null : who;
-  // The room chat's sound switch goes beside the game's own sound settings when it has a Sound tab,
-  // else in the App tab: never a tab of its own for one row.
-  const soundTab = appTabs?.some((t) => t.id === SOUND_TAB_ID) ?? false;
+  const settings = withChatSound(appTabs);
   return (
     <AppHeader
       {...props}
       settingsProps={viewer === null ? undefined : { userType: viewer.edgeTier, name: viewer.name }}
-      appTabs={soundTab ? appTabs!.map((t) => (t.id === SOUND_TAB_ID ? { ...t, render: () => <>{t.render()}{chatSound}</> } : t)) : appTabs}
+      appTabs={settings.appTabs}
       // Passed only when it holds something: any `children` at all draws an App tab.
-      children={soundTab ? children : <>{children}{chatSound}</>}
+      children={settings.app === null ? children : <>{children}{settings.app}</>}
     />
   );
+}
+
+/**
+ * A game's settings tabs with the room chat's sound switch placed: beside the game's own sound
+ * settings when it has a Sound tab, else as `app`, for the App tab — never a tab of its own for one
+ * row. Every popout that draws the game's tabs (the header's, the room chat toolbar's) places it here.
+ */
+export function withChatSound(appTabs: AppSettingsTab[] | undefined): { appTabs: AppSettingsTab[] | undefined; app: ReactNode | null } {
+  if (!(appTabs?.some((t) => t.id === SOUND_TAB_ID) ?? false)) return { appTabs, app: chatSound };
+  return { appTabs: appTabs!.map((t) => (t.id === SOUND_TAB_ID ? { ...t, render: () => <>{t.render()}{chatSound}</> } : t)), app: null };
 }
 
 /** The `appTabs` id `GameHeader` adds the chat sound switch to. */
