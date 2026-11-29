@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test';
 
 import type { RawCapture } from '../frames.ts';
 import { SESSION_COOKIE } from '../identities.ts';
@@ -81,7 +81,8 @@ function isPolling(url: string): boolean {
   return url.includes('/socket.io/') && url.includes('transport=polling');
 }
 
-export async function openFriend(browser: Browser, name: string): Promise<Friend> {
+/** `options` shapes the context (a phone's, `play/phone.ts`'s `PHONE`, for one watcher in a desktop spec); the rest is every friend's. */
+export async function openFriend(browser: Browser, name: string, options: BrowserContextOptions = {}): Promise<Friend> {
   // AE20, the operator's own acceptance gate: "a recorded video of the thing
   // working must be shown to me before it passes." Off by default — a plain
   // config flag, no behaviour change when it is unset.
@@ -90,7 +91,7 @@ export async function openFriend(browser: Browser, name: string): Promise<Friend
   if (videoDir !== null) mkdirSync(videoDir, { recursive: true });
   // A recording is for the operator's eyes: their game is the dark theme, so the clip is too.
   const context = await browser.newContext(
-    videoDir === null ? {} : { recordVideo: { dir: videoDir, size: VIDEO_SIZE }, colorScheme: 'dark' },
+    videoDir === null ? options : { ...options, recordVideo: { dir: videoDir, size: VIDEO_SIZE }, colorScheme: 'dark' },
   );
   await context.addCookies([
     { name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' },
