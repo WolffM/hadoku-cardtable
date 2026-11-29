@@ -45,7 +45,7 @@ export function GauntletBoard({
 }) {
   const faces = useContext(SeatFaces);
   const reveal = useReveal(view.revealAt);
-  useGauntletSounds(view.decks, reveal);
+  useGauntletSounds(view.decks, reveal, view.revealAt);
   const [p1, p2] = seatOrder(view);
   const step = view.phase === 'banpick' ? view.step : null;
   const acting = !leaving && step !== null && reveal.done && view.you === step.seat;

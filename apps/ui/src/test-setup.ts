@@ -3,6 +3,7 @@
 // and the shell's app id, which `main.tsx` and `embed/index.tsx` set before anything renders.
 import { setImmediate } from 'node:timers';
 
+import { forgetSoundedForTests } from '@hadoku/game-ui/sound/once.ts';
 import { configureShell } from '@hadoku/ui-shell/app-id';
 import { configure } from '@testing-library/dom';
 import { afterEach, beforeAll, beforeEach, expect } from 'vitest';
@@ -10,6 +11,9 @@ import { afterEach, beforeAll, beforeEach, expect } from 'vitest';
 import { APP_ID } from '../app-name.ts';
 
 configureShell({ appId: APP_ID });
+
+// A one-shot cue sounds once a page (`once.ts`); every test is a page of its own.
+beforeEach(forgetSoundedForTests);
 
 /** A test of the site's UI or of a game's (`games/<name>/ui`). */
 const UI_TEST = /\/(apps\/ui|games\/[^/]+\/ui)\/src\//;

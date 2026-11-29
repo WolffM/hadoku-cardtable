@@ -293,6 +293,7 @@ import { GameResultScreen, MatchEndedNotice } from './series/GameResultScreen.ts
 // definitions to `./series/GameResultScreen.tsx`; nothing in THIS file calls them any more).
 export { endingSentence, reasonLost, rematchOf } from './series/GameResultScreen.tsx';
 import { hoverControl, playRole, playSoundEvents, takeUiTally } from '@hadoku/game-ui/sound/index.ts';
+import { firstSounding } from '@hadoku/game-ui/sound/once.ts';
 import { isMuted, type DelayedSoundEvent } from '@hadoku/ui-shell/sound';
 import { useMatchMusic } from '../../sound/match-music.ts';
 import { boardStage, CUE, type BoardSound } from '../motion.ts';
@@ -363,7 +364,7 @@ import { usePublishLiveMatchSettings } from '../../settings/liveMatch.ts';
 import { eventTarget } from '@hadoku/game-ui/dom.ts';
 import { castForbiddenTip, costTip, flashTip } from '../tip/words.ts';
 import './live.css';
-import { TossCoin, useCoinFlipping } from './CoinToss.tsx';
+import { FLIP_MS, TossCoin, useCoinFlipping } from './CoinToss.tsx';
 import { CoinFlips } from './coin-flip.tsx';
 import type { ShownFlip, ShownRoll } from './shown.ts';
 import { WatcherStatus } from './WatcherStatus.tsx';
@@ -452,12 +453,9 @@ function reportClient(transport: Pick<MatchTransport, 'emit'>, matchId: string, 
 /** How often the interface sound counts reach the match's log. */
 const UI_TALLY_EVERY_MS = 30_000;
 
-/** How old a coin toss may be and still sound: a fresh one, not one a reload or rejoin finds already decided. */
-const TOSS_SOUND_FRESH_MS = 15_000;
-
-/** Whether a coin toss sounds now: there is one, the game is still in its pregame, and the toss is fresh. */
+/** Whether a coin toss sounds now: there is one, the game is still in its pregame, and the coin is still in the air (one that has landed is drawn landed, and silent). */
 export function tossSounds(tossAt: number | null, turn: number, now: number): boolean {
-  return tossAt !== null && turn <= 0 && now - tossAt <= TOSS_SOUND_FRESH_MS;
+  return tossAt !== null && turn <= 0 && now - tossAt < FLIP_MS;
 }
 
 /** A list for a telemetry field: the schema's scalars stop at 80 characters, so a long one ends in how many it dropped. */
@@ -477,6 +475,7 @@ function listField(items: readonly string[]): string {
 
 /** A die thrown or a coin flipped in the game, as it starts. */
 function soundThrow(match: LiveMatch, thrown: ShownRoll | ShownFlip): void {
+  if (!firstSounding(`${match.matchId}:${'results' in thrown ? 'roll' : 'flip'}:${String(thrown.id)}`)) return;
   const events = thrownSoundEvents(thrown, viewerOf(match.view)?.id ?? null);
   playSoundEvents(events);
   reportSound(match, 'throw', events);
@@ -2185,8 +2184,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   /*
    * The coin toss sounds `g.game-start` on both screens as the coin appears (the
    * operator, 2026-10-10: "did we lose the coin flip sound?" — nothing had ever
-   * raised it; the chime they heard was the decision's). Only in the pregame and
-   * only for a fresh toss, so a reload or a rejoin mid-game does not replay it.
+   * raised it; the chime they heard was the decision's). Only in the pregame,
+   * only while the coin is in the air, and once a page (`firstSounding`), so
+   * coming back to the match screen, a reload or a rejoin does not replay it.
    */
   // The room's hand-off sounded `g.match-start` before this screen existed; the log hears of it once the match is reachable.
   useEffect(() => {
@@ -2198,7 +2198,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const coinFlipping = useCoinFlipping(tossAt);
   const tossTurn = match.view?.turn ?? 0;
   useEffect(() => {
-    if ((spectator && !watcher) || !tossSounds(tossAt, tossTurn, Date.now())) return;
+    if ((spectator && !watcher) || !tossSounds(tossAt, tossTurn, Date.now()) || !firstSounding(`${match.matchId}:toss:${String(tossAt)}`)) return;
     playRole('g.game-start');
     reportSound(match, 'toss', [{ role: 'g.game-start' }]);
     // Once per toss: the turn moving on later must not sound it again.

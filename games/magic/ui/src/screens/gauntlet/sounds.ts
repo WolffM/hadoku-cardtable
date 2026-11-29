@@ -12,6 +12,7 @@ import { useEffect, useRef } from 'react';
 import type { GauntletDeck } from '@hadoku/shared';
 
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
+import { firstSounding } from '@hadoku/game-ui/sound/once.ts';
 import type { RevealStage } from './reveal.ts';
 
 /** One role per deck whose status moved: newly banned or newly picked. A deck the pool did not have before sounds nothing. */
@@ -26,9 +27,10 @@ export function poolChangeRoles(before: readonly GauntletDeck[], after: readonly
   });
 }
 
-export function useGauntletSounds(decks: readonly GauntletDeck[], reveal: RevealStage): void {
+/** `revealAt`: the server's stamp on the reveal, which names its coin's moment for the page (`firstSounding`), so a screen drawn again mid-flip stays quiet. */
+export function useGauntletSounds(decks: readonly GauntletDeck[], reveal: RevealStage, revealAt: number | null): void {
   useEffect(() => {
-    if (reveal.coin) playRole('g.game-start');
+    if (reveal.coin && firstSounding(`gauntlet-coin:${String(revealAt)}`)) playRole('g.game-start');
   }, [reveal.coin]);
 
   const dealt = useRef(reveal.dealt);
