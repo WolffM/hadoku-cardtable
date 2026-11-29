@@ -644,7 +644,7 @@ describe('the other twelve prompts, on the live board', () => {
  * tests are the ones that bite instead.
  */
 describe('Forge asks with buttons, not only with asks', () => {
-  function buttonFrames(message: string, label1: string, label2: string) {
+  function buttonFrames(message: string, label1: string, label2: string, manaLost?: number) {
     return parseFrames([
       { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: null },
       {
@@ -656,6 +656,7 @@ describe('Forge asks with buttons, not only with asks', () => {
         enable1: true,
         enable2: true,
         focus1: true,
+        ...(manaLost === undefined ? {} : { manaLost }),
       },
     ]);
   }
@@ -695,6 +696,30 @@ describe('Forge asks with buttons, not only with asks', () => {
     await untilMatch(m, () => expect(m.stats.replies).toBe(before + 1));
     await s.caughtUp(m);
     expect(s.clientFrames().some((f) => f.ok && f.value.kind === 'act' && f.value.method === 'selectButtonOk')).toBe(true);
+  });
+
+  /*
+   * thyeggman, 2026-11-29: "When I float mana on an opponent's turn I'm not warned when I'll lose it." End
+   * Turn passes every step left, so with mana the step's end would take it asks first, as Next Phase does;
+   * Pass anyway is the End Turn press.
+   */
+  it('End Turn with mana the step would take asks first, and Pass anyway ends the turn', async () => {
+    const { s, m, getByTestId, queryByTestId } = await liveBoard();
+    const cancels = () => s.clientFrames().filter((f) => f.ok && f.value.kind === 'act' && f.value.method === 'selectButtonCancel').length;
+
+    s.send(stackDelta(m));
+    await untilMatch(m, () => expect(m.view!.stack).toHaveLength(0));
+    for (const f of buttonFrames('Priority', 'OK', 'End Turn', 1)) s.send(f);
+    const end = await waitFor(() => getByTestId('live-button-end-turn') as HTMLButtonElement);
+    await waitFor(() => expect(end.disabled).toBe(false));
+
+    fireEvent.click(end);
+    await waitFor(() => expect(queryByTestId('live-mana-ask')).not.toBeNull());
+    expect(cancels(), 'the ask holds End Turn').toBe(0);
+    fireEvent.click(getByTestId('live-mana-pass'));
+    await waitFor(() => expect(queryByTestId('live-mana-ask')).toBeNull());
+    await s.untilClientFrames(1);
+    expect(cancels(), 'Pass anyway pressed End Turn').toBe(1);
   });
 
   it('a bar Forge has disabled is not pressable, so a stale click cannot answer the NEXT question', async () => {
