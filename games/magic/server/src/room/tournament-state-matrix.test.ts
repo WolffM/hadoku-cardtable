@@ -111,6 +111,7 @@ const FIELDS: readonly Field[] = [
 	{ name: '1 human + 7 AI', humans: 1, ai: 7 },
 	// Past eight the room drafts as several pods and its humans alone play the Swiss.
 	{ name: '9 humans (two pods, a bye)', humans: 9, ai: 0 },
+	{ name: '12 humans (two pods, no bye)', humans: 12, ai: 0 },
 	{ name: '16 humans (two full pods)', humans: 16, ai: 0 },
 ];
 
