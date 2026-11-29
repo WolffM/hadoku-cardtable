@@ -469,14 +469,6 @@
   font-size: 1rem;
 }
 
-.ct-tournament__format {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 0.85rem;
-  font-weight: normal;
-}
-
 .ct-tournament__date,
 .ct-tournament__closed {
   color: var(--color-text-secondary);

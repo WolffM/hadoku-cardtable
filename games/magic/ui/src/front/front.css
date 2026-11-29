@@ -640,6 +640,12 @@ img.discord-chat__avatar {
   color: var(--ink-dim);
 }
 
+.front-podium__format {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+
 .front-podium__stands {
   display: flex;
   flex: 1 1 auto;

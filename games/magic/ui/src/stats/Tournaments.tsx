@@ -10,13 +10,13 @@
 
 import { useEffect, useState } from 'react';
 
-import { TournamentSchema, type Tournament, type TournamentFormat } from '@hadoku/shared';
+import { TournamentSchema, type Tournament } from '@hadoku/shared';
 
 import { apiUrl, getJson, type Fetch } from '@hadoku/game-ui/http.ts';
 import { PodPodium } from '../screens/pod/PodPodium.tsx';
 import { PodStandings } from '../screens/pod/PodStandings.tsx';
 import { faceOf } from '@hadoku/game-ui/components/Avatar.tsx';
-import { SetSymbol } from '../components/ManaPip.tsx';
+import { Format } from './Format.tsx';
 
 export async function fetchTournaments(fetchImpl?: Fetch): Promise<Tournament[]> {
   const res = await getJson(apiUrl('tournaments'), fetchImpl);
@@ -26,19 +26,6 @@ export async function fetchTournaments(fetchImpl?: Fetch): Promise<Tournament[]>
 }
 
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
-
-/** What a tournament drafted: its set's symbol and style, a custom mix's sets, or its cube's name (the operator, 2026-11-29). */
-function Format({ format }: { format: TournamentFormat }) {
-  const style = format.kind === 'set' ? (format.style === 'realistic' ? 'Realistic' : 'Set-cube') : format.kind === 'custom' ? 'Custom' : 'Cube';
-  return (
-    <span className="ct-tournament__format" data-testid="tournament-format" data-kind={format.kind}>
-      {format.kind === 'set' && <SetSymbol code={format.code} />}
-      {format.kind === 'custom' && format.codes.map((code) => <SetSymbol key={code} code={code} />)}
-      {format.kind === 'cube' && <span>{format.name}</span>}
-      <span className="ct-tournament__date">{style}</span>
-    </span>
-  );
-}
 
 export function Tournaments({ load = fetchTournaments }: { load?: () => Promise<Tournament[]> }) {
   const [list, setList] = useState<Tournament[] | null>(null);

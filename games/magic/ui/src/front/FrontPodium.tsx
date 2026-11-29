@@ -11,6 +11,7 @@ import type { Tournament } from '@hadoku/shared';
 import { Avatar } from '@hadoku/game-ui/components/Avatar.tsx';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
 import { podiumOf } from './wildcardItems.ts';
+import { Format } from '../stats/Format.tsx';
 
 /** Left to right: second, first, third. */
 const STAND = [2, 1, 3] as const;
@@ -21,6 +22,11 @@ export function FrontPodium({ tournament }: { tournament: Tournament }) {
     <div className="front-podium" data-testid="front-podium">
       <p className="front-card__release-title front-podium__name">{tournament.name}</p>
       <p className="front-podium__meta">{tournament.standings.length} players</p>
+      {tournament.format !== undefined && (
+        <p className="front-podium__format">
+          <Format format={tournament.format} />
+        </p>
+      )}
       <div className="front-podium__stands" aria-label="Top three">
         {STAND.map((place) => {
           const p = places[place - 1];
