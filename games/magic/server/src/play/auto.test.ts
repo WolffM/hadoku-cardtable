@@ -1940,6 +1940,7 @@ function facts(over: Partial<ReturnType<typeof readPromptFacts>> = {}): ReturnTy
 		stackTopTypes: null,
 		spellCopiers: new Map(),
 		attackers: null,
+		manaLost: 0,
 		...over,
 	};
 }
@@ -2225,6 +2226,31 @@ describe('a stop preference is a VALUE — the next request is not a branch', ()
 	 * the kept window goes red; put `END_OF_TURN` into `stopOnTheirTurn` and the
 	 * idle one does.
 	 */
+	/*
+	 * thyeggman, 2026-11-29: "When I float mana on an opponent's turn I'm not warned when I'll lose it." A
+	 * pass on an empty stack ends the step, and the step's end takes the mana the bar's `manaLost` counts: on
+	 * either turn, in every step, that pass is the seat's to make (the board asks first), never the server's.
+	 * Mana that stays is not counted in `manaLost`, so it holds nothing.
+	 */
+	it('an empty-stack window with mana the step would take is kept, on either turn, in every phase', () => {
+		for (const myTurn of [false, true]) {
+			for (const phase of ['UPKEEP', 'MAIN1', 'END_OF_TURN'] as const) {
+				const floating = facts({ phase, phaseLabel: phase, myTurn, manaLost: 1, sources: [70], nonManaSources: [] });
+				expect(judgeStop(floating, DEFAULT_STOP_POLICY), `${phase} myTurn=${String(myTurn)}`).toEqual({ pass: null, rule: 'mana-floating' });
+				expect(judgeStop({ ...floating, manaLost: 0 }, DEFAULT_STOP_POLICY).rule, 'nothing would be lost: judged as before').not.toBe('mana-floating');
+			}
+		}
+		// A stack to resolve does not end the step: the pool is still there for the window after it.
+		expect(judgeStop(facts({ stackEmpty: false, stackTopMine: true, manaLost: 1 }), DEFAULT_STOP_POLICY).rule).toBe('own-spell');
+	});
+
+	it('reads the bar’s manaLost, and none without it', () => {
+		const message = 'Priority: Seat 1\nTurn: 2 (Seat 2)\nPhase: End step\nStack: Empty';
+		const bar = (manaLost?: number): ServerFrame => ({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 1 }, label1: 'OK', label2: 'Undo (1)', enable1: true, enable2: true, focus1: true, ...(manaLost === undefined ? {} : { manaLost }) });
+		expect(readPromptFacts(notesFor(message, bar(2), [])).manaLost).toBe(2);
+		expect(readPromptFacts(notesFor(message, bar(), [])).manaLost).toBe(0);
+	});
+
 	it('the opponent’s End step stops only for a real play, and the setting turns it off', () => {
 		const theirEnd = (over: Partial<ReturnType<typeof readPromptFacts>> = {}) =>
 			facts({ phase: 'END_OF_TURN', phaseLabel: 'End step', myTurn: false, ...over });

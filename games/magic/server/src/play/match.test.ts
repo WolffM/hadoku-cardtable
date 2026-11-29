@@ -2979,7 +2979,7 @@ describe('hold-decide-forward', () => {
 
 	function buttonsFrame(
 		playerId: number,
-		opts: { label1?: string; label2?: string; enable1?: boolean; enable2?: boolean } = {},
+		opts: { label1?: string; label2?: string; enable1?: boolean; enable2?: boolean; manaLost?: number } = {},
 	) {
 		return {
 			kind: 'notify' as const,
@@ -2990,6 +2990,7 @@ describe('hold-decide-forward', () => {
 			enable1: opts.enable1 ?? true,
 			enable2: opts.enable2 ?? false,
 			focus1: true,
+			...(opts.manaLost === undefined ? {} : { manaLost: opts.manaLost }),
 		};
 	}
 
@@ -3875,6 +3876,32 @@ describe('hold-decide-forward', () => {
 			expect(h.logs.slice(logsBefore).filter((l) => l.evt === 'auto-passed')).toEqual([
 				{ evt: 'auto-passed', matchId: h.match.id, seat: SEAT1_ID, phase: 'Main phase, precombat', rule: 'auto-yield', why: 'auto-yield' },
 			]);
+		});
+
+		/*
+		 * thyeggman, 2026-11-29: "When I float mana on an opponent's turn I'm not warned when I'll lose it."
+		 * A pass that ends the step with mana the step's end would take is the seat's to make, through the
+		 * ask: the yield passes everything else on their turn, never that.
+		 */
+		it('keeps the other seat’s empty-stack window while mana would be lost, and passes it once nothing would', () => {
+			const h = openedHarness();
+			closeDanglingBar(h, SEAT1_ID);
+			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: turnFrame(5) });
+			expect(h.match.setAutoYield(SEAT1_ID, true)).toEqual({ ok: true });
+			const theirEmptyStack = 'Priority: Seat 2\nTurn: 5 (Seat 1)\nPhase: End step\nStack: Empty';
+			const actsBefore = actsSent(h);
+			const logsBefore = h.logs.length;
+			h.host.push(
+				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, theirEmptyStack) },
+				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label2: 'Undo (1)', enable2: true, manaLost: 1 }) },
+			);
+			expect(actsSent(h), 'the floating mana holds the pass').toBe(actsBefore);
+			expect(h.logs.slice(logsBefore).filter((l) => l.evt === 'auto-passed')).toEqual([]);
+			h.host.push(
+				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, theirEmptyStack) },
+				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label2: 'End Turn', enable2: true }) },
+			);
+			expect(actsSent(h), 'nothing would be lost: the yield passes').toBe(actsBefore + 1);
 		});
 
 		describe('a card click made on a window the server has since passed (#40)', () => {

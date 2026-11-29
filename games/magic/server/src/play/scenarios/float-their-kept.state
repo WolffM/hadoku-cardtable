@@ -1,0 +1,20 @@
+# The control for `float-their-end.state`: bob's own Main 2, and alice's pool
+# holds {R} that stays until end of turn (`persistentmana`, the same
+# `PersistentMana$ True` Rousing Refrain makes). She has nothing else to do, so
+# no window of bob's turn is hers to hold: the {R} stays through every step's
+# end, and only the cleanup, which has no window, takes it.
+# `e2e/float-their-turn.spec.ts`.
+turn=1
+activeplayer=ai
+activephase=MAIN2
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Mountain
+humanpersistentmana=R
+humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+humangraveyard=
+aihand=
+aibattlefield=Island
+ailibrary=Island;Island;Island;Island;Island;Island
+aigraveyard=

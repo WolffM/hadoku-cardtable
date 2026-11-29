@@ -1,0 +1,19 @@
+# thyeggman, 2026-11-29: "When I float mana on an opponent's turn I'm not warned
+# when I'll lose it." Bob (seat 1) is in his own Main 2 with nothing to do. Alice
+# (seat 0) has one land, Ghost Quarter, and bob an Island it can destroy, so
+# bob's End step is a real play for her and holds her priority. She taps the
+# Ghost Quarter for its {C} instead: with nothing left to do, the pass that ends
+# the step would take the {C}. `e2e/float-their-turn.spec.ts`.
+turn=1
+activeplayer=ai
+activephase=MAIN2
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Ghost Quarter
+humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+humangraveyard=
+aihand=
+aibattlefield=Island
+ailibrary=Island;Island;Island;Island;Island;Island
+aigraveyard=
