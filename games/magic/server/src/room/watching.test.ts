@@ -59,8 +59,10 @@ async function boot(opts: { now?: () => number; touchEveryMs?: number } = {}): P
 	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
 	cleanups.push(async () => {
 		feed.close();
-		io.close();
-		await rm(dir, { recursive: true, force: true });
+		// Wait for the server to finish with every socket: a disconnect still being handled
+		// writes its room into `dir` while `rm` empties it (ENOTEMPTY on a busy claw, 2026-11-28).
+		await new Promise<void>((done) => io.close(() => done()));
+		await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 	});
 	return { lobby, port: (http.address() as AddressInfo).port, lines, feed };
 }
