@@ -148,6 +148,22 @@ describe('MatchRules', () => {
       }
     });
 
+    // The operator, 2026-11-28: the clock starts when the match is ready, or when both players are at the table.
+    it("the leader picks when the clock starts, a row drawn only while the clock is on; the room's setting is what is drawn", () => {
+      const onChange = vi.fn();
+      const p = draft({ clock: { on: true, onToggle: vi.fn() }, clockStart: { value: 'seated', onChange } });
+      const { rerender } = render(createElement(MatchRules, p));
+      open();
+      expect((screen.getByTestId('clock-start-seated') as HTMLInputElement).checked).toBe(true);
+      expect(screen.getByText('Clock starts when both players are at the table')).toBeTruthy();
+      fireEvent.click(screen.getByTestId('clock-start-ready'));
+      expect(onChange).toHaveBeenLastCalledWith('ready');
+      rerender(createElement(MatchRules, { ...p, clockStart: { value: 'ready', onChange } }));
+      expect((screen.getByTestId('clock-start-ready') as HTMLInputElement).checked).toBe(true);
+      rerender(createElement(MatchRules, { ...p, clock: { on: false, onToggle: vi.fn() } }));
+      expect(screen.queryByTestId('clock-start-ready')).toBeNull();
+    });
+
     it("the leader picks what the bots draft with; the room's setting is what is drawn", () => {
       const p = draft();
       const { rerender } = render(createElement(MatchRules, p));
