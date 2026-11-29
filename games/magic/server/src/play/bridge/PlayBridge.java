@@ -5881,7 +5881,8 @@ public final class PlayBridge {
                 if (c != null && c.getZone() != null && c.getZone().is(ZoneType.Library)) { anyInLibrary = true; break; }
             }
             if (!anyInLibrary) { return null; }
-            for (SpellAbility sa = game.getStack().peek().getSpellAbility(); sa != null; sa = sa.getSubAbility()) {
+            final List<SpellAbility> parts = resolvingParts(game.getStack().peek().getSpellAbility());
+            for (final SpellAbility sa : parts) {
                 final forge.game.ability.ApiType api = sa.getApi();
                 if (api == forge.game.ability.ApiType.RearrangeTopOfLibrary) { return true; }
                 if (api == forge.game.ability.ApiType.DigUntil
@@ -5891,7 +5892,53 @@ public final class PlayBridge {
                     return position >= 0;
                 }
             }
-            return null;
+            return looksThenMoves(parts) ? Boolean.FALSE : null;
+        }
+
+        /**
+         * Every part of a resolving ability, in the order its script reads: each sub-ability, and the
+         * abilities a part runs by name ({@code Repeat}'s {@code RepeatSubAbility}, a choice's
+         * {@code Choices}), each once.
+         */
+        private static List<SpellAbility> resolvingParts(final SpellAbility root) {
+            final List<SpellAbility> out = new ArrayList<>();
+            final java.util.Set<SpellAbility> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            final java.util.ArrayDeque<SpellAbility> todo = new java.util.ArrayDeque<>();
+            if (root != null) { todo.push(root); }
+            while (!todo.isEmpty()) {
+                final SpellAbility sa = todo.pop();
+                if (!seen.add(sa)) { continue; }
+                out.add(sa);
+                final List<SpellAbility> next = new ArrayList<>(sa.getAdditionalAbilities().values());
+                for (final List<? extends SpellAbility> list : sa.getAdditionalAbilityLists().values()) { next.addAll(list); }
+                if (sa.getSubAbility() != null) { next.add(sa.getSubAbility()); }
+                for (int i = next.size() - 1; i >= 0; i--) { todo.push(next.get(i)); }
+            }
+            return out;
+        }
+
+        /**
+         * A look ({@code PeekAndReveal}) at a library's top whose resolution goes on to move library
+         * cards: Lim-Dûl's Vault puts the five it looked at on the bottom each time its life is paid,
+         * Domri Rade puts the creature it looked at into its hand. The look's cards are about to leave
+         * the top, so the board's library is not where they are seen. A {@code Dig} that reveals what
+         * it digs is no look of this kind (Dark Confidant: its reveal is the Dig's own), so a chain
+         * with one says nothing.
+         */
+        private static boolean looksThenMoves(final List<SpellAbility> parts) {
+            boolean looked = false;
+            for (final SpellAbility sa : parts) {
+                final forge.game.ability.ApiType api = sa.getApi();
+                if (api == forge.game.ability.ApiType.PeekAndReveal) {
+                    looked = true;
+                } else if (api == forge.game.ability.ApiType.Dig && !sa.hasParam("NoLooking")) {
+                    return false;
+                } else if (looked && (api == forge.game.ability.ApiType.Dig || api == forge.game.ability.ApiType.ChangeZone
+                        || api == forge.game.ability.ApiType.Mill || api == forge.game.ability.ApiType.DigUntil)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /**
