@@ -32,6 +32,7 @@ import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { matchUrl, startScenarioMatch } from './play/scenario.ts';
 import { connectSio } from './play/sio.ts';
+import { expectLeaveBesideLog } from './play/watch.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -76,7 +77,7 @@ const viewerName = (page: Page) => page.locator('[data-testid="player"][data-vie
 /**
  * The watching line sits between the two avatars (the operator, 2026-11-01: "let's put the watching
  * button between the two avatars"): centred on the marks, in the gap between them, and over no
- * mark, life total, clock or the stack. Its Leave (the operator's playtest, 2026-11-28) too.
+ * mark, life total, clock or the stack.
  */
 async function expectWatchingBetweenAvatars(page: Page, label: string): Promise<void> {
   await expect(page.locator('[data-testid="watcher-status"][data-placed]'), `${label}: placed`).toBeVisible();
@@ -84,7 +85,6 @@ async function expectWatchingBetweenAvatars(page: Page, label: string): Promise<
     const r = (el: Element | null) => (el === null ? null : (({ left, top, right, bottom }) => ({ left, top, right, bottom }))(el.getBoundingClientRect()));
     return {
       line: r(document.querySelector('[data-testid="watcher-status"]')),
-      leave: r(document.querySelector('[data-testid="watcher-leave"]')),
       topMark: r(document.querySelector('.seat:not([data-viewer]) .seat__ident .face__art')),
       bottomMark: r(document.querySelector('.seat[data-viewer] .seat__ident .face__art')),
       vitals: [...document.querySelectorAll('.seat__ident .face__vitals, .seat__ident .face__life')].map(r),
@@ -100,13 +100,6 @@ async function expectWatchingBetweenAvatars(page: Page, label: string): Promise<
   expect(Math.abs((line.left + line.right) / 2 - (topMark.left + topMark.right) / 2), `${label}: centred on the avatars`).toBeLessThanOrEqual(2);
   for (const v of g.vitals) if (v !== null) expect(overlaps(line, v), `${label}: over no life total or clock`).toBe(false);
   if (g.stack !== null) expect(overlaps(line, g.stack), `${label}: not over the stack`).toBe(false);
-  // Its Leave, just past the line's end, by the same rule.
-  const { leave } = g;
-  if (leave === null) throw new Error(`${label}: no Leave on the line`);
-  expect(leave.top, `${label}: Leave below the top avatar`).toBeGreaterThanOrEqual(topMark.bottom);
-  expect(leave.bottom, `${label}: Leave above the bottom avatar`).toBeLessThanOrEqual(bottomMark.top);
-  for (const v of g.vitals) if (v !== null) expect(overlaps(leave, v), `${label}: Leave over no life total or clock`).toBe(false);
-  if (g.stack !== null) expect(overlaps(leave, g.stack), `${label}: Leave not over the stack`).toBe(false);
 }
 /** The battlefield cards of one side, in DOM order. */
 const fieldOrder = (page: Page, side: 'you' | 'them'): Promise<number[]> =>
@@ -347,6 +340,7 @@ test('a watcher sees each side as its owner arranged it; the table stays put whe
     await expect(carol.page.locator('.seat[data-active]:not([data-viewer])'), 'bob’s turn, at the top').toHaveCount(1, { timeout: 15_000 });
     await expect(viewerName(carol.page), 'no auto-swap: alice is still at the bottom').toHaveText(/alice/i);
     await expectWatchingBetweenAvatars(carol.page, '1280×800, seat 0 at the bottom');
+    await expectLeaveBesideLog(carol.page, '1280×800');
     await expect.poll(() => fieldOrder(carol.page, 'you'), { timeout: 10_000, message: 'the bottom side (alice) is as alice arranged it' }).toEqual(after.alice);
 
     // The watcher switches sides: bob at the bottom, each side still as its owner arranged it.
@@ -363,6 +357,7 @@ test('a watcher sees each side as its owner arranged it; the table stays put whe
     const lineBox = (await line.boundingBox())!;
     expect(844 - (lineBox.y + lineBox.height), 'phone width: the line sits on the bottom edge').toBeLessThanOrEqual(16);
     expect((await carol.page.getByTestId('perspective-flip').boundingBox())!.height, 'phone width: the switch is tappable').toBeGreaterThanOrEqual(28);
+    await expectLeaveBesideLog(carol.page, 'phone width');
     await resizeWindow(carol.page, { width: 1280, height: 800 });
     await expect.poll(() => fieldOrder(carol.page, 'them'), { timeout: 10_000, message: 'turned: the top side (alice) is as alice arranged it' }).toEqual(after.alice);
 

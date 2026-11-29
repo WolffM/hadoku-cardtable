@@ -1,8 +1,9 @@
 /**
  * A watcher's way out of a match (the operator's playtest, 2026-11-28: "a spectator has no button to
- * leave spectator mode"). The watching line between the two avatars has Leave, and Leave goes back
- * to where the watcher came from: the room they were carried in from, and stays there; a match
- * opened by its link alone, the match's room, else the front page.
+ * leave spectator mode"). Leave is beside the log's button (the operator, 2026-11-28: "let's put the
+ * leave button next to the log button"), and goes back to where the watcher came from: the room they
+ * were carried in from, and stays there; a match opened by its link alone, the match's room, else the
+ * front page.
  */
 import { expect, test } from '@playwright/test';
 
@@ -10,6 +11,7 @@ import { openFriend } from './play/browser.ts';
 import { enterMatch } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { matchUrl, startScenarioMatch } from './play/scenario.ts';
+import { expectLeaveBesideLog } from './play/watch.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -30,7 +32,7 @@ test('a watcher carried in from the room leaves back to the room, and stays ther
     await carol.page.waitForURL(new RegExp(`#/match/${matchId}$`), { timeout: 60_000 });
     await expect(carol.page.locator('.live[data-role="watcher"]'), 'carol watches').toBeVisible({ timeout: 30_000 });
     const leave = carol.page.getByTestId('watcher-leave');
-    await expect(leave, 'the watching line has a way out').toBeVisible();
+    await expectLeaveBesideLog(carol.page, 'a watcher');
     await expect(alice.page.getByTestId('watcher-leave'), 'a seat has none').toHaveCount(0);
 
     await leave.click();
