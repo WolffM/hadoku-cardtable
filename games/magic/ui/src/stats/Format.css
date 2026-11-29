@@ -7,5 +7,5 @@
 }
 
 .tournament-format__style {
-  color: var(--color-text-secondary, var(--ink-dim));
+  color: var(--color-text-secondary);
 }
