@@ -3,7 +3,7 @@
 **From:** hadoku-cardtable, 2026-11-28 (operator playtest item 6)
 **Owner of the change:** hadoku-watchparty (`apps/ui/src/roomChrome/RoomChrome.tsx`,
 `apps/ui/src/components/ChatToolbar.tsx`).
-**Status:** request. Cardtable's half is built on branch `settings-unify` and waits on this and on the
+**Status:** shipped in watchparty-ui 0.45.144 (watchparty f77fbb2b, 2026-11-29). Cardtable's half is on branch `settings-unify` and waits on the
 operator's look ([artifact](https://claude.ai/artifact/EiW4ASBp3TTtG1TbbKvD79)).
 
 ## Why
