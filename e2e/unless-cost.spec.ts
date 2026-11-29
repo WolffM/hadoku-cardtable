@@ -12,7 +12,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickHandCard, clickOnce, handCardNamed, makeTitled, offered, pressPaymentAuto, says, serverLog, stackCount } from './play/board.ts';
+import { clickHandCard, clickOnce, clickPermanent, handCardNamed, isTapped, makeTitled, offered, ownNamed, pressPaymentAuto, says, serverLog, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
 
@@ -141,6 +141,34 @@ test.describe('an unless-cost on your spell is yours to pay or decline', () => {
       await expect.poll(() => zoneCount(bob.page, 'hand'), { timeout: 10_000, message: 'Divination resolved and drew bob two' }).toBe(2);
       await expect.poll(() => untappedIslands(bob.page), { timeout: 10_000, message: 'all five of bob’s Islands paid' }).toBe(0);
       console.log(`[unless-cost] paid: hand=${await zoneCount(bob.page, 'hand')} untapped Islands=${await untappedIslands(bob.page)}`);
+    } finally {
+      await seated?.alice.context.close();
+      await seated?.bob.context.close();
+      await stack.stop();
+    }
+  });
+
+  // A payment asked while a spell resolves takes mana abilities exactly as a cast's
+  // payment does (CR 605.3a): bob pays the {2} by tapping his two spare Islands himself, never by Auto.
+  test(titled('bob pays Izzet Charm’s {2} by tapping his two spare Islands: Divination resolves and draws him two'), async ({ browser }) => {
+    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
+    if (!forge.ok) return;
+    test.setTimeout(3 * 60_000);
+    const stack = await startPlayStack(forge);
+    let seated: ScenarioMatch | null = null;
+    try {
+      seated = await startScenarioMatch(browser, stack, 'unless-cost');
+      const { bob } = seated;
+      await toTheUnlessCost(seated, stack);
+      const spare: number[] = [];
+      for (const id of await ownNamed(bob.page, 'Island')) if (!(await isTapped(bob.page, id))) spare.push(id);
+      expect(spare, 'bob has two untapped Islands to pay with').toHaveLength(2);
+      for (const id of spare) expect(await clickPermanent(bob.page, id, 15_000), `Island ${id} is offered to the {2} payment and taps for it`).toBe(true);
+      await expect.poll(() => stackCount(bob.page), { timeout: 15_000, message: 'the stack empties' }).toBe(0);
+      await expect.poll(() => zoneCount(bob.page, 'hand'), { timeout: 10_000, message: 'Divination resolved and drew bob two' }).toBe(2);
+      await expect.poll(() => untappedIslands(bob.page), { timeout: 10_000, message: 'both spare Islands paid' }).toBe(0);
+      expect(autoPaid(stack).split(', '), 'the server pressed Auto for the {2} it left to bob').not.toContain('{2}');
+      console.log(`[unless-cost] paid by taps: hand=${await zoneCount(bob.page, 'hand')} untapped Islands=${await untappedIslands(bob.page)}`);
     } finally {
       await seated?.alice.context.close();
       await seated?.bob.context.close();
