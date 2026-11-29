@@ -140,6 +140,12 @@ export const TournamentSchema = z.object({
   faces: z.record(z.string(), PersonFaceSchema).optional(),
   standings: z.array(PodStandingsRowSchema),
   results: z.array(PodMatchResultSchema),
+  /**
+   * Kept but off the Tournaments page and the front page (the operator, 2026-11-29: *"dont delete the data, i
+   * just dont want it to show up on the tournaments page"*): a draft pod of fewer than four people, or one the
+   * operator hid (`cli/tournaments.ts hide`).
+   */
+  hidden: z.boolean().optional(),
 });
 export type Tournament = z.infer<typeof TournamentSchema>;
 

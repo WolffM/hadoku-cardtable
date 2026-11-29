@@ -26,7 +26,8 @@ const RECORD: Tournament = {
 	users: { 'fk:a': 'uid-ari', 'fk:b': 'uid-bo' },
 	faces: { ai: { avatarId: 'knight' } },
 	standings: [standing('fk:a', 1), standing('fk:b', 2), standing('ai', 3)],
-	results: [],
+	// The AI played a person, so it is on the record as it is served (`withoutBotOnlyMatches`).
+	results: [{ round: 1, playerA: 'fk:a', playerB: 'ai', gamesA: 2, gamesB: 0 }],
 };
 
 async function serve(list: Tournament[], found: Record<string, Person>, now = Date.now): Promise<string> {
@@ -77,6 +78,24 @@ describe('GET /api/tournaments: only what two or more people played', () => {
 		expect(body.tournaments.map((t) => t.id)).toEqual([RECORD.id]);
 	});
 
+	it('leaves out a hidden record, and serves the rest as their people played them: no bot-only game, no bot who met no one', async () => {
+		const won = (round: number, a: string, b: string) => ({ round, playerA: a, playerB: b, gamesA: 2, gamesB: 0 });
+		const mixed: Tournament = {
+			...RECORD,
+			id: 'mixed',
+			names: { 'ai:3': 'Doll', 'ai:4': 'Gunner' },
+			faces: { 'ai:3': { avatarId: 'doll' }, 'ai:4': { avatarId: 'gunner' } },
+			standings: [standing('fk:a', 1), standing('fk:b', 2), standing('ai:3', 3), standing('ai:4', 4)],
+			results: [won(1, 'fk:a', 'fk:b'), won(1, 'ai:3', 'ai:4')],
+		};
+		const url = await serve([mixed, { ...RECORD, id: 'practice', hidden: true }], {});
+		const body = (await (await fetch(url)).json()) as { tournaments: Tournament[] };
+		expect(body.tournaments.map((t) => t.id)).toEqual(['mixed']);
+		expect(body.tournaments[0]!.results).toEqual([won(1, 'fk:a', 'fk:b')]);
+		expect(body.tournaments[0]!.standings.map((r) => r.id).sort()).toEqual(['fk:a', 'fk:b']);
+		expect(Object.keys(body.tournaments[0]!.names).some((id) => id.startsWith('ai'))).toBe(false);
+	});
+
 	it('counts the people in a record from before userIds were kept by its standings', async () => {
 		const { users: _users, ...old } = RECORD;
 		const oldSolo: Tournament = { ...old, id: 'old-solo', standings: [standing('fk:a', 1), standing('ai', 2)] };
@@ -95,6 +114,11 @@ describe('GET /api/tournaments/featured', () => {
 		expect(body.tournament?.id).toBe(POD.id);
 		expect(body.tournament?.names['fk:a']).toBe('Ari');
 		expect(JSON.stringify(body)).not.toContain('uid-');
+	});
+
+	it('never seats a hidden tournament', async () => {
+		const url = await serve([{ ...POD, hidden: true }], {}, () => 2_000);
+		expect(await (await fetch(`${url}/featured`)).json()).toEqual({ tournament: null });
 	});
 
 	it('answers null when nothing holds the seat', async () => {

@@ -25,10 +25,9 @@
  *   rm <id> <n>                            remove result n
  *   rename <id> <name>                     the name the tab shows
  *   regenerate <id>                        re-rank from the results as they are
- *   prune <id>                             keep only the matches a person played, and the bots who met one
- *                                          (`withoutBotOnlyMatches`, what a pod is recorded as since 2026-11-29)
- *   delete <id> [<id> …]                   take whole records off the tab (the operator, 2026-11-29: *"all the
- *                                          other tournaments should be scrubbed from the history"*)
+ *   hide <id> [<id> …]                     keep records off the Tournaments tab and the front page, whole
+ *   unhide <id> [<id> …]                   put them back (the operator, 2026-11-29: *"dont delete the data, i
+ *                                          just dont want it to show up on the tournaments page"*)
  *   users <id>                             keep each person it has no userId for by the one another
  *                                          record keeps for the same entrant id (an `fk:` id is derived
  *                                          from the account): a record from before entrants were locked
@@ -50,7 +49,7 @@ import { parseArgs } from 'node:util';
 import { isPodAi, type PodMatchResult, type PodStandingsRow, type Tournament } from '@hadoku/shared';
 
 import { createPeople } from '@hadoku/game-server/people';
-import { readTournaments, withoutBotOnlyMatches, withStandings, writeTournaments } from '../room/tournaments.js';
+import { readTournaments, withStandings, writeTournaments } from '../room/tournaments.js';
 
 const SITES = { prod: 'cardtable', ppe: 'cardtable-ppe' } as const;
 
@@ -181,23 +180,29 @@ async function main(): Promise<void> {
 
 	if (command === 'list') {
 		for (const t of [...all].sort((a, b) => b.endedAt - a.endedAt)) {
-			console.log(`${t.id}  ${new Date(t.endedAt).toISOString().slice(0, 10)}  ${t.name}  (${t.rounds} rounds, ${t.results.length} results${t.closed ? ', closed early' : ''})`);
+			console.log(`${t.id}  ${new Date(t.endedAt).toISOString().slice(0, 10)}  ${t.name}  (${t.rounds} rounds, ${t.results.length} results${t.closed ? ', closed early' : ''}${t.hidden === true ? ', hidden' : ''})`);
 		}
 		return;
 	}
 
-	if (command === 'delete') {
-		const gone = [id, ...rest].filter((x): x is string => x !== undefined).map((x) => pick(all, x));
-		if (gone.length === 0) fail('delete needs one id or more');
-		for (const t of gone) console.log(`  delete ${t.id}  ${new Date(t.endedAt).toISOString().slice(0, 10)}  ${t.name}  (${t.results.length} results)`);
-		const ids = new Set(gone.map((t) => t.id));
-		console.log(`${ids.size} record(s) off, ${all.length - ids.size} kept`);
+	if (command === 'hide' || command === 'unhide') {
+		const hide = command === 'hide';
+		const picked = [id, ...rest].filter((x): x is string => x !== undefined).map((x) => pick(all, x));
+		if (picked.length === 0) fail(`${command} needs one id or more`);
+		const ids = new Set(picked.map((t) => t.id));
+		for (const t of picked) console.log(`  ${command} ${t.id}  ${new Date(t.endedAt).toISOString().slice(0, 10)}  ${t.name}${(t.hidden === true) === hide ? '  (already)' : ''}`);
+		const next = (list: readonly Tournament[]): Tournament[] =>
+			list.map((t) => {
+				if (!ids.has(t.id)) return t;
+				const { hidden: _, ...rest } = t;
+				return hide ? { ...rest, hidden: true } : rest;
+			});
+		console.log(`${next(all).filter((t) => t.hidden !== true).length} of ${all.length} on the pages after`);
 		if (!values.write) {
 			console.log('\n(dry run: nothing written; add --write to save)');
 			return;
 		}
-		const now = await readTournaments(file, (e) => fail(`${file}: ${JSON.stringify(e)}`));
-		await saveWithBackup(file, now.filter((t) => !ids.has(t.id)));
+		await saveWithBackup(file, next(await readTournaments(file, (e) => fail(`${file}: ${JSON.stringify(e)}`))));
 		return;
 	}
 
@@ -247,8 +252,7 @@ async function main(): Promise<void> {
 		after = { ...before, name };
 	} else if (command === 'regenerate') {
 		after = withStandings(before);
-	} else if (command === 'prune') {
-		after = withoutBotOnlyMatches(before);
+
 	} else if (command === 'users') {
 		const known = new Map(all.flatMap((t) => Object.entries(t.users ?? {})));
 		const missing = before.standings.map((r) => r.id).filter((e) => !isPodAi(e) && before.users?.[e] === undefined);
@@ -258,7 +262,7 @@ async function main(): Promise<void> {
 		after = { ...before, users: { ...before.users, ...Object.fromEntries(found) } };
 		for (const [e, name] of await namesOf(after)) if (!names.has(e)) names.set(e, name);
 	} else {
-		fail(`no command ${command ?? ''}: list, show, add, set, rm, rename, regenerate, prune, delete, users`);
+		fail(`no command ${command ?? ''}: list, show, add, set, rm, rename, regenerate, hide, unhide, users`);
 	}
 
 	console.log(`${after.id}  ${before.name === after.name ? after.name : `${before.name} → ${after.name}`}`);

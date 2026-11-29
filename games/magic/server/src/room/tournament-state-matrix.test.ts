@@ -329,9 +329,9 @@ async function stillFinishes(pod: Pod, label: string): Promise<void> {
 	}
 	await playOut(pod);
 	invariants(pod, `${label}, at the end`);
-	// Fewer than four people is a practice pod, never on the record (`MIN_DRAFT_TOURNAMENT_PEOPLE`).
-	const people = pod.players.length;
-	expect(pod.archived.length, `${label}: ${people < MIN_DRAFT_TOURNAMENT_PEOPLE ? 'never archived' : 'archived once'}`).toBe(people < MIN_DRAFT_TOURNAMENT_PEOPLE ? 0 : 1);
+	expect(pod.archived.length, `${label}: archived once`).toBe(1);
+	// Kept whole either way; fewer than four people is off the pages (`MIN_DRAFT_TOURNAMENT_PEOPLE`).
+	expect(pod.archived[0]!.hidden === true, `${label}: hidden below four people`).toBe(pod.players.length < MIN_DRAFT_TOURNAMENT_PEOPLE);
 }
 
 /** The table `who` plays at this round, if any is live. */

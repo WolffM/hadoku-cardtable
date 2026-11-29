@@ -2858,8 +2858,7 @@ describe('Lobby.startDraft — no open seat, and only the seated are waited on',
 describe("a draft room's pod — phase, wave 72 §P", () => {
 	it('moves lobby → drafting → building → a full Swiss against its seven bots → done for a single drafter', async () => {
 		const kept: Tournament[] = [];
-		// The record's shape, with its bots: a pod of one is kept only with the minimum lowered (`MIN_DRAFT_TOURNAMENT_PEOPLE`).
-		const lobby = await openLobby({ dir: await tempDir(), onTournament: (t) => void kept.push(t), minTournamentPeople: 1 });
+		const lobby = await openLobby({ dir: await tempDir(), onTournament: (t) => void kept.push(t) });
 		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		if (!made.ok) throw new Error('create failed');
 		const id = made.room.id;
@@ -2937,11 +2936,9 @@ describe("a draft room's pod — phase, wave 72 §P", () => {
 		expect(done.game!.pod?.results).toHaveLength(12);
 		expect(done.game!.pod?.standings).toHaveLength(8);
 		expect(done.game!.pod?.standings.at(-1)).toMatchObject({ id: ALICE.id, matchPoints: 0, rank: 8 });
-		// The pod is kept as she played it: the three bots she met, each by its character; the bots' games with each other are not on the record.
+		// The pod is kept with every bot's character, and her by userId.
 		expect(kept).toHaveLength(1);
-		expect(Object.keys(kept[0]!.names).sort()).toEqual([...new Set(opponents)].sort());
-		expect(kept[0]!.standings.map((r) => r.id).sort()).toEqual([ALICE.id, ...new Set(opponents)].sort());
-		expect(kept[0]!.results).toHaveLength(3);
+		expect(Object.keys(kept[0]!.names).sort()).toEqual(['ai', ...bots]);
 	});
 });
 
@@ -3355,10 +3352,9 @@ describe('a 3-member draft room that never sits still reaches rounds — wave 72
 });
 
 describe('Lobby.close, and the tournaments a pod leaves behind', () => {
-	async function podInRound1(dir?: string, now: () => number = () => 1_700_000_000_000, minTournamentPeople = 1): Promise<{ lobby: Lobby; id: string; kept: Tournament[] }> {
+	async function podInRound1(dir?: string, now: () => number = () => 1_700_000_000_000): Promise<{ lobby: Lobby; id: string; kept: Tournament[] }> {
 		const kept: Tournament[] = [];
-		// Two people: below the record's minimum, lowered here so the record's own shape can be read.
-		const lobby = await openLobby({ dir: dir ?? (await tempDir()), now, onTournament: (t) => void kept.push(t), minTournamentPeople });
+		const lobby = await openLobby({ dir: dir ?? (await tempDir()), now, onTournament: (t) => void kept.push(t) });
 		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		if (!made.ok) throw new Error('create failed');
 		const id = made.room.id;
@@ -3430,27 +3426,26 @@ describe('Lobby.close, and the tournaments a pod leaves behind', () => {
 			name: 'Cube night',
 			closed: false,
 			rounds: 1,
-			// No person's name (R12; #27), and no bot's: none played. Its people by userId, looked up when shown.
-			names: {},
+			// No person's name (R12; #27): the AI's alone, and its people by userId, looked up when shown.
+			names: { ai: expect.any(String) },
 			users: { [ALICE.id]: ALICE.userId, [BOB.id]: BOB.userId },
-			faces: {},
+			faces: { ai: { avatarId: expect.any(String) } },
 			standings: [expect.objectContaining({ id: ALICE.id, matchPoints: 3, rank: 1 }), expect.objectContaining({ id: BOB.id, matchPoints: 0, rank: 2 })],
 		});
-		expect(Object.keys(kept[0]!.names), 'no bot played, so no name is kept').toEqual([]);
+		expect(Object.keys(kept[0]!.names), 'the AI is the only name kept').toEqual(['ai']);
 		expect(lobby.close(id, ALICE.id).ok).toBe(true);
 		expect(kept).toHaveLength(2);
 		expect(kept[1]!.id).toBe(kept[0]!.id);
 	});
 
-	it('a draft pod of fewer than four people is never on the record, finished or closed (the operator, 2026-11-29)', async () => {
-		const { lobby, id, kept } = await podInRound1(undefined, undefined, MIN_DRAFT_TOURNAMENT_PEOPLE);
+	it('a draft pod of fewer than four people is kept whole but hidden from the pages (the operator, 2026-11-29)', async () => {
+		expect(MIN_DRAFT_TOURNAMENT_PEOPLE).toBe(4);
+		const { lobby, id, kept } = await podInRound1();
 		const table = lobby.get(id)!.game!.pod!.pairings[0]!.tableId;
 		lobby.recordGameResult(id, table, { matchId: 'g1', winner: 0 });
 		lobby.recordGameResult(id, table, { matchId: 'g2', winner: 0 });
-		expect(lobby.get(id)?.game!.pod?.phase).toBe('done');
-		expect(lobby.close(id, ALICE.id).ok).toBe(true);
-		expect(kept).toEqual([]);
-		expect(MIN_DRAFT_TOURNAMENT_PEOPLE).toBe(4);
+		expect(kept).toHaveLength(1);
+		expect(kept[0]).toMatchObject({ hidden: true, results: [expect.objectContaining({ playerA: ALICE.id, playerB: BOB.id })] });
 	});
 
 	it('a pod closed before any match finished keeps nothing; one closed mid-way is kept as closed', async () => {
@@ -3460,7 +3455,7 @@ describe('Lobby.close, and the tournaments a pod leaves behind', () => {
 
 		const kept: Tournament[] = [];
 		const three = await (async () => {
-			const l = await openLobby({ dir: await tempDir(), onTournament: (t) => void kept.push(t), minTournamentPeople: 1 });
+			const l = await openLobby({ dir: await tempDir(), onTournament: (t) => void kept.push(t) });
 			const made = l.create(ALICE, { name: 'Three', gameType: 'draft', clientMode: 'builtin' });
 			if (!made.ok) throw new Error('create failed');
 			for (const m of [BOB, CAROL]) expect(l.join(made.room.id, m).ok).toBe(true);

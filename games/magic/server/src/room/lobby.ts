@@ -48,7 +48,6 @@ import { gauntletHoldsTable, type GauntletState } from './gauntlet.ts';
 import { leaveSeat, readySeat, seatList, seatOrder, sitAt, type TableSeat } from '@hadoku/game-server/room/seats';
 import { magicViewPart, type MagicRoomFields, type MagicRoomKeys, type MagicViewPart } from './magic-view.ts';
 import { convertToBo3, newSeries, recordGame, seriesFormatOf, seriesWinner, type SeriesRecord } from './series.ts';
-import { withoutBotOnlyMatches } from './tournaments.ts';
 
 // A type only: the catalog itself is loaded once, at boot, by `index.ts`
 // (`http/library.ts`'s `loadTablesLibrary`) and handed in as `formats`.
@@ -428,7 +427,7 @@ export const GAME_DRAWN_AFTER_MS = 8 * 60 * 60_000;
 
 /** How many of a room's matches it remembers, newest last, for `roomOfMatch`. */
 export const ROOM_MATCHES_KEPT = 8;
-/** The fewest people a draft room has for its pod to be a tournament on the record (the operator, 2026-11-29). */
+/** The fewest people a draft room has for its pod to show as a tournament; fewer is kept, hidden (the operator, 2026-11-29). */
 export const MIN_DRAFT_TOURNAMENT_PEOPLE = 4;
 
 /** What Magic's lobby answers: the core's operations (`RoomLobby`, whose docs they carry) and Magic's own. */
@@ -818,8 +817,6 @@ interface OpenLobbyOptions {
 	formats?: readonly CatalogFormat[];
 	/** Where a pod goes once it has finished or its room is closed (`tournaments.ts`). */
 	onTournament?: (t: Tournament) => void;
-	/** The fewest people a draft room's pod needs to go to `onTournament`; `MIN_DRAFT_TOURNAMENT_PEOPLE` unless a test of the record's own shape lowers it. */
-	minTournamentPeople?: number;
 	/** Every series result, once (`SeriesEnd`). */
 	onSeriesEnd?: (end: SeriesEnd) => void;
 	/**
@@ -1115,7 +1112,6 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	readonly #botGamesPlaying = new Set<string>();
 
 	readonly #onTournament: (t: Tournament) => void;
-	readonly #minTournamentPeople: number;
 
 	readonly #onSeriesEnd: (end: SeriesEnd) => void;
 
@@ -1145,7 +1141,6 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		this.#newRoomFormat = fixed === undefined ? () => randomFormat(random, formats) : () => fixed;
 		this.#restoredFormat = fixed ?? newestFormat(formats);
 		this.#onTournament = opts.onTournament ?? (() => {});
-		this.#minTournamentPeople = opts.minTournamentPeople ?? MIN_DRAFT_TOURNAMENT_PEOPLE;
 		this.#onSeriesEnd = opts.onSeriesEnd ?? (() => {});
 		this.#checkPlan = opts.checkPlan ?? null;
 		typeOf.magic = this.#magicType();
@@ -2580,16 +2575,16 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		const pod = room.game.pod;
 		// A seeded testing room's "tournament" was never played (`#settleSeries` keeps its games out of the stats the same way).
 		if (pod === null || room.testing || room.game.draftStartedAt === null || !pod.results.some((r) => r.playerB !== null)) return;
-		// A draft room is a tournament from four people (the operator, 2026-11-29): fewer is a practice pod, and goes unrecorded.
-		if (room.gameType === 'draft' && pod.humans.filter((id) => !isAiEntrant(id)).length < this.#minTournamentPeople) return;
+		// A draft room is a tournament from four people (the operator, 2026-11-29): fewer is a practice pod, kept off the pages.
+		const practice = room.gameType === 'draft' && pod.humans.filter((id) => !isAiEntrant(id)).length < MIN_DRAFT_TOURNAMENT_PEOPLE;
 		// A draft pod's shared bot (`POD_AI`) is named once; a tournament
 		// pod's own AI entrants (one per AI seat, `aiEntrantId`) are each
 		// named from the character its seat was given (`room.podAi`, kept
 		// through the pod's life — see the field's own doc).
 		const ais = pod.humans.filter(isAiEntrant).map((id) => [id, entrantPersona(room, id, this.#hooksFor(room.gameType))] as const);
 		const aiNames = Object.fromEntries(ais.map(([id, p]) => [id, p.name]));
-		// Kept as its people played it: a bot that only ever met other bots is not on the record (`withoutBotOnlyMatches`).
-		this.#onTournament(withoutBotOnlyMatches({
+		// Kept whole: the pages leave out what only bots played (`http/tournaments.ts`), the file does not.
+		this.#onTournament({
 			id: tournamentId(room),
 			name: room.name,
 			startedAt: room.game.draftStartedAt,
@@ -2604,7 +2599,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 			faces: { [POD_AI]: { avatarId: roomAi(room).avatarId }, ...Object.fromEntries(ais.map(([id, p]) => [id, { avatarId: p.avatarId }])) },
 			standings: podStandings(room, pod.humans, pod.results),
 			results: pod.results,
-		}));
+			...(practice ? { hidden: true } : {}),
+		});
 	}
 
 	/* ── the pod (wave 72 §P) ───────────────────────────────────────────── */
