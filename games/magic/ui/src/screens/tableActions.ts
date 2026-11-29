@@ -25,6 +25,15 @@ export function dqPlayer(roomId: string, memberId: string, fetchImpl?: Fetch): P
   return post(`rooms/${encodeURIComponent(roomId)}/pod/dq`, { memberId }, fetchImpl);
 }
 
+/**
+ * The leader hands a drafting seat to the draft bot, or hands it back (`DraftSocketHandle.pickFor`):
+ * null once the server has it, else its sentence. Idempotent either way, so the two are offered as
+ * two acts rather than read back off a seat.
+ */
+export function pickForSeat(roomId: string, memberId: string, on: boolean, fetchImpl?: Fetch): Promise<string | null> {
+	return post(`rooms/${encodeURIComponent(roomId)}/draft/pick-for`, { memberId, on }, fetchImpl);
+}
+
 /** The leader makes the round in play the pod's last (`Lobby.endAfterRound`): null once the server has it, else its sentence. */
 export function endAfterRound(roomId: string, fetchImpl?: Fetch): Promise<string | null> {
   return post(`rooms/${encodeURIComponent(roomId)}/pod/end-after-round`, {}, fetchImpl);

@@ -61,6 +61,13 @@ export const FRIENDS: Readonly<Record<string, Friend>> = {
   ...Object.fromEntries(
     Array.from({ length: 14 }, (_, i) => [`drafter${i + 3}`, { key: `e2e-friend-key-drafter-${i + 3}`, userId: `e2e-drafter${i + 3}-id`, name: `e2e-drafter${i + 3}` }]),
   ),
+  // `pod-leaver-tools.spec.ts` only: a leader and two drafters of its own. The session cookie IS the
+  // identity and a tab is one per player per room, so a spec that reuses alice/bob/carol collides with
+  // `seat-tenure.spec.ts` the moment the two share a shard — each retires the other's pod socket
+  // (dispatch 46249817563: both failed, one on "holds pod seat 1", one on "carol has nothing to pick").
+  fiona: { key: 'e2e-friend-key-fiona-4a8c', userId: 'e2e-fiona-id', name: 'e2e-fiona' },
+  gus: { key: 'e2e-friend-key-gus-7b23', userId: 'e2e-gus-id', name: 'e2e-gus' },
+  hana: { key: 'e2e-friend-key-hana-1d9f', userId: 'e2e-hana-id', name: 'e2e-hana' },
   // `promo/` only: gamer tags for trailer footage, so no real friend's name is ever on screen.
   ashgrove: { key: 'e2e-friend-key-ashgrove-5b1e', userId: 'e2e-ashgrove-id', name: 'Ashgrove' },
   nightjar: { key: 'e2e-friend-key-nightjar-0c7d', userId: 'e2e-nightjar-id', name: 'Nightjar' },

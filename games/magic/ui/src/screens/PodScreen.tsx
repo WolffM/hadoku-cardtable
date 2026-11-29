@@ -81,6 +81,7 @@ import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
 import { SettingsGear } from '@hadoku/game-ui/settings/Settings.tsx';
 import { livePodSource, usePodContext, type PodSource } from './pod/client.ts';
 import { useToolbarPage } from '@hadoku/game-ui/chrome/toolbarPage.tsx';
+import { DrafterTools } from './pod/DrafterTools.tsx';
 import { PodBuilding } from './pod/PodBuilding.tsx';
 import { PodSpectators } from './pod/PodSpectators.tsx';
 import { usePageFrames } from '../rooms/page-frames.ts';
@@ -346,6 +347,16 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
             onWatch={(seatId) => {
               if (draft !== null) watchSeat(draft, seatId);
             }}
+            {...(ctx?.leader === true
+              ? {
+                  // The leader's hand on a drafting seat: the one control a mid-draft pod has,
+                  // since the bracket's rows are the rounds' (`pod/DrafterTools.tsx`). Their own seat
+                  // carries it too — a leader who must step away hands it to the bot like any other.
+                  seatTools: (occupantId: string) => (
+                    <DrafterTools key={occupantId} roomId={draftId} memberId={occupantId} name={nameOf(occupantId)} />
+                  ),
+                }
+              : {})}
           />
         </MemberFaces.Provider>
       )}

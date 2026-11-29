@@ -1,0 +1,49 @@
+/* The offer-confirm-refuse menu (`confirmMenu.tsx`): a ⋯, a column of actions, and the one it is
+   confirming, each drawn as the small bordered action every screen shares (`.ct-action`). The table
+   card draws the same shape in its own block (`TableCard.css`) and is not moved onto this one yet. */
+
+.confirm-menu__more {
+  position: relative;
+  z-index: 1;
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.confirm-menu__more:focus-visible,
+.confirm-menu__more[aria-expanded='true'] {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
+}
+
+.confirm-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.confirm-menu__acts,
+.confirm-menu__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.confirm-menu__confirm {
+  flex-direction: row;
+  justify-content: flex-end;
+}
+
+.confirm-menu__act {
+  justify-content: center;
+}
+
+.confirm-menu__error {
+  margin: 0;
+}
