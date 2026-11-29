@@ -607,6 +607,15 @@ export interface SeatState extends ShellSeat {
 	windowGone: boolean;
 	/** The input of the last window frame sent to this seat (its envelope's `input`), or null before one. */
 	shownInput: number | null;
+	/**
+	 * The input whose bar this seat last pressed (OK or Cancel), by the input the press was made on.
+	 * A window of that input that reaches the server after the press is the seat's own answered one:
+	 * a buttons-first input sends its bar, then works before its prompt (`InputPayMana.showMessage`
+	 * runs the AI payer search between them), and a bar that waited past {@link PROMPT_HOLD_FLUSH_MS}
+	 * went out alone and was pressed. Judged on the dead copy that press made, a payment read as Auto
+	 * dead and Cancel dead, which no rule answers (#114, monkey run 46238414422).
+	 */
+	pressedInput: number | null;
 	/** Where the game stood at the window a decider last answered for this seat unseen. */
 	passedAt: WindowMark | null;
 	/**
@@ -762,6 +771,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			heldOffer: null,
 			windowGone: false,
 			shownInput: null,
+			pressedInput: null,
 			passedAt: null,
 			heldClick: null,
 			offerInput: 'fresh',
@@ -1418,6 +1428,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 				if (frame.method === 'selectButtonOk' || frame.method === 'selectButtonCancel') {
 					const label = s.buttons?.method === 'updateButtons' ? (frame.method === 'selectButtonOk' ? s.buttons.label1 : s.buttons.label2) : undefined;
 					this.deps.log({ evt: 'button', matchId: this.id, seat, method: frame.method, ...(label !== undefined ? { label } : {}) });
+					s.pressedInput = input ?? s.shownInput;
 					if (frame.method === 'selectButtonOk' && s.payment !== null) s.payment.autoPressed = true;
 				}
 				this.noteTargetPick(s, frame);
@@ -2298,6 +2309,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		const key = windowKey(prompt, buttons);
 		const last = s.answeredWindow;
 		const repeat = input !== null && last !== null && last.input === input;
+		// The seat already answered this input with a press of its bar: no decider presses on top of it.
+		const pressed = input !== null && input === s.pressedInput;
 		if (!repeat && last !== null && last.key === key) {
 			this.deps.log({ evt: 'repeat-unproven', matchId: this.id, seat: s.seat, input, answered: last.input });
 		}
@@ -2305,7 +2318,9 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		// At most one decider answers a window: each one that acts sends Forge a press.
 		const why = repeat
 			? 'repeat'
-			: this.maybeSameTarget(s)
+			: pressed
+				? 'pressed'
+				: this.maybeSameTarget(s)
 					? 'same-target'
 					: this.maybeAutoPass(s)
 						? 'auto-pass'
@@ -2318,7 +2333,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 									: this.maybeCancelUnpayable(s)
 										? 'auto-cancel'
 										: 'kept';
-		const answered = why !== 'kept';
+		// A pressed window goes to the seat as it came: its screen keeps the window it answered until Forge moves on.
+		const answered = why !== 'kept' && why !== 'pressed';
 		s.answeredWindow = answered ? { input, key } : null;
 		const kind = readPromptFacts(this.notesOf(s)).window;
 		if (answered) {
@@ -2342,7 +2358,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		// and for `has-play` the cards, by the names this seat sees, so the log answers "why here?".
 		const plays = answered || s.lastStop === null || !('plays' in s.lastStop) ? undefined : s.lastStop.plays;
 		const kept =
-			answered || s.lastStop === null
+			answered || pressed || s.lastStop === null
 				? {}
 				: { rule: s.lastStop.rule, ...(plays === undefined ? {} : { plays: plays.map((id) => ({ id, name: cardName(s.history.board, id) })) }) };
 		this.deps.log({ evt: answered ? 'prompt-withheld' : 'prompt-forwarded', matchId: this.id, seat: s.seat, kind, why, ...(input === null ? {} : { input }), ...kept });

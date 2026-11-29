@@ -47,6 +47,7 @@ import { FORGE_PREFERENCES } from '@hadoku/game-server/play/host';
 import { copyTargets, parseCardScript, type SpellCopy } from './spell-copiers.js';
 import { createMatchRegistry, type Match } from './match.js';
 import { WATCHER_SEAT } from './match/forge-session.js';
+import { PROMPT_HOLD_FLUSH_MS } from './match/forge-frames.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { loadTranscript, replayFactory, type ReplayHost } from './fixtures/transcript.js';
 
@@ -2818,6 +2819,30 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 		push(h, 0, prompt('Mana Leak (94) - Counter Lotus Petal (35) unless its controller pays {3}.\n\nPay Mana Cost: {3}', me, 94), 58);
 		expect(h.logs.filter((l) => l.evt === 'ask-unclassified')).toEqual([]);
 		expect(h.logs.filter((l) => l.evt === 'auto-cancelled')).toEqual([{ evt: 'auto-cancelled', matchId: h.match.id, seat: 0, cost: '{3}', own: false }]);
+	});
+
+	it('a payment whose bar the seat pressed before its prompt came is the seat’s answered window, not one to judge', () => {
+		// The monkey, run 46238414422 (#114, Crater's Claws X=10): Forge sends the payment's bar, then runs
+		// its AI payer search before the prompt (`InputPayMana.showMessage`), which took past the hold. The
+		// bar went out alone, the seat pressed its live Cancel, and the prompt that followed was judged on
+		// the dead copy of the bar that press made: Auto dead and Cancel dead, which no rule answers.
+		vi.useFakeTimers();
+		try {
+			const h = harness();
+			const me = playerOf(h, 0);
+			push(h, 0, autoBar(false, me), 268);
+			vi.advanceTimersByTime(PROMPT_HOLD_FLUSH_MS);
+			expect(frames(h, 0).at(-1)).toMatchObject({ method: 'updateButtons', label2: 'Cancel', enable2: true });
+			expect(h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }), 268)).toEqual({ ok: true });
+			push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [23, 13].map((id) => ({ kind: 'card', id })) }, 268);
+			push(h, 0, prompt("Crater's Claws (39) - deals 12 damage to Savage Knuckleblade (2). (X=10)\n\nPay Mana Cost: {10}{R}", me, 39), 268);
+			expect(h.logs.filter((l) => l.evt === 'ask-unclassified')).toEqual([]);
+			// The seat's own Cancel is the answer: the server presses nothing on top of it.
+			expect(h.host.commands.filter(pressed)).toEqual([{ t: 'act', seat: 0, frame: { kind: 'act', method: 'selectButtonCancel' }, input: 268 }]);
+			expect(h.logs.filter((l) => l.evt === 'prompt-forwarded' && l.seat === 0).at(-1)).toMatchObject({ kind: 'payment', why: 'pressed', input: 268 });
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('never cancels a payment the seat is paying, when Forge re-sends it with its cost not yet lowered', () => {
