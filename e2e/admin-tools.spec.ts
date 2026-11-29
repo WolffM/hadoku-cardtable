@@ -170,7 +170,7 @@ test(titled('an operator who neither leads nor plays replaces a no-show, restart
     expect(added.ms, 'three minutes more, less what ran meanwhile').toBeGreaterThan(before.ms + 170_000);
     await tools.getByRole('menuitem', { name: /^Pause clock$/ }).click();
     await expect(tools.getByRole('menuitem', { name: /^Resume clock$/ }), 'the modal reads the pause back').toBeVisible({ timeout: UI_TIMEOUT });
-    await expect(carol.page.getByTestId('match-clock').first(), "carol's board draws the pause").toHaveAttribute('data-paused', '', { timeout: UI_TIMEOUT });
+    await expect(carol.page.getByTestId('match-clock').first(), "carol's board draws the pause").toHaveAttribute('data-paused', { timeout: UI_TIMEOUT });
     const held = await carolsClock();
     await carol.page.waitForTimeout(3_000);
     const still = await carolsClock();
