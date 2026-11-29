@@ -16,16 +16,22 @@
 
 export type Pair<T> = [T, T];
 
-/** One seat's clock as a screen draws it: `ms` left as of the moment it was read, and whether it is running. */
+/**
+ * One seat's clock as a screen draws it: `ms` left as of the moment it was read, and whether it is running.
+ * `paused`: the room's leader (or an operator) has stopped both clocks ({@link ChessClock.pause}); absent otherwise.
+ */
 export interface ClockReading {
 	ms: number;
 	running: boolean;
+	paused?: true;
 }
 
 export class ChessClock {
 	readonly #left: Pair<number>;
 	/** When each running seat last started (or was last read), null while it is stopped. */
 	readonly #since: Pair<number | null> = [null, null];
+	/** Both seats held still, whatever the game waits on ({@link pause}). */
+	#paused = false;
 
 	constructor(left: readonly [number, number]) {
 		this.#left = [Math.max(0, left[0]), Math.max(0, left[1])];
@@ -50,7 +56,7 @@ export class ChessClock {
 		this.#settle(now);
 		let moved = false;
 		for (const seat of [0, 1] as const) {
-			const on = running[seat];
+			const on = running[seat] && !this.#paused;
 			if (on === (this.#since[seat] !== null)) continue;
 			this.#since[seat] = on ? now : null;
 			moved = true;
@@ -63,6 +69,29 @@ export class ChessClock {
 		this.set([false, false], now);
 	}
 
+	/**
+	 * `ms` more on `seat`'s clock from `now` (the room's leader, or an operator, making good time a
+	 * crash or a ruling cost a player). A seat at zero that is still running gets the time too.
+	 */
+	add(seat: 0 | 1, ms: number, now: number): void {
+		this.#settle(now);
+		this.#left[seat] += Math.max(0, Math.round(ms));
+	}
+
+	/**
+	 * Hold both clocks still from `now`, or let them run again. While paused {@link set} runs no seat;
+	 * the caller's next {@link set} starts the seats the game waits on again once it is let go.
+	 */
+	pause(paused: boolean, now: number): void {
+		this.#settle(now);
+		this.#paused = paused;
+		if (paused) this.#since[0] = this.#since[1] = null;
+	}
+
+	get paused(): boolean {
+		return this.#paused;
+	}
+
 	/** Each seat's time left at `now`. */
 	left(now: number): Pair<number> {
 		this.#settle(now);
@@ -71,9 +100,10 @@ export class ChessClock {
 
 	reading(now: number): Pair<ClockReading> {
 		const left = this.left(now);
+		const paused = this.#paused ? { paused: true as const } : {};
 		return [
-			{ ms: left[0], running: this.#since[0] !== null },
-			{ ms: left[1], running: this.#since[1] !== null },
+			{ ms: left[0], running: this.#since[0] !== null, ...paused },
+			{ ms: left[1], running: this.#since[1] !== null, ...paused },
 		];
 	}
 

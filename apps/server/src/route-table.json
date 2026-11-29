@@ -105,6 +105,8 @@
     "POST /api/rooms/:roomId/pod/dq",
     "POST /api/rooms/:roomId/tables/:tableId/abandon",
     "POST /api/rooms/:roomId/tables/:tableId/award",
+    "POST /api/rooms/:roomId/tables/:tableId/clock/add",
+    "POST /api/rooms/:roomId/tables/:tableId/clock/pause",
     "POST /api/rooms/:roomId/tables/:tableId/concede",
     "POST /api/rooms/:roomId/tables/:tableId/drop",
     "POST /api/rooms/:roomId/tables/:tableId/replay",

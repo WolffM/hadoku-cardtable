@@ -289,7 +289,7 @@ export interface MatchHost<C extends { t: string }> {
 	 * turn-start snapshot. Absent on a host that cannot outlive the process (the
 	 * replay host in the tests).
 	 */
-	remember?(state: Durable & { snapshot?: TurnSnapshot | null; clockMs?: [number, number] }): void;
+	remember?(state: Durable & { snapshot?: TurnSnapshot | null; clockMs?: [number, number]; clockPaused?: boolean }): void;
 	/**
 	 * The server is going down and this match is being LEFT RUNNING. Let go of
 	 * the transport without killing anything and without settling the run
@@ -336,6 +336,8 @@ export interface MatchRecord extends Pick<Durable, 'owners' | 'checkpoint'> {
 	snapshot?: TurnSnapshot | null;
 	/** Each seat's chess-clock time left when the match last wrote this record; absent with no clock. */
 	clockMs?: [number, number];
+	/** The room's leader or an operator had paused the chess clock (`ChessClock.pause`); absent while it may run. */
+	clockPaused?: true;
 	/** When the server that ran it handed its JVM over. */
 	orphanedAt?: string;
 }
@@ -476,6 +478,7 @@ export function readJvmRecord(dir: string): JvmRecord | null {
 			...(isTurnSnapshot(m.snapshot) ? { snapshot: m.snapshot } : {}),
 			spec: m.spec,
 			...(isClockMs(m.clockMs) ? { clockMs: m.clockMs } : {}),
+			...(m.clockPaused === true ? { clockPaused: true as const } : {}),
 		})),
 	};
 }
@@ -1030,14 +1033,16 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 			},
 			stop: () => stopMatch(h),
 			remember: (state) => {
+				const { clockPaused: _was, ...entry } = h.entry;
 				h.entry = {
-					...h.entry,
+					...entry,
 					epoch: state.epoch,
 					owners: state.owners,
 					// Whatever the caller's own game last had of its `{ t: 'checkpoint' }` line — see `Durable`'s own doc.
 					checkpoint: state.checkpoint ?? null,
 					...(state.snapshot === undefined ? {} : { snapshot: state.snapshot }),
 					...(state.clockMs === undefined ? {} : { clockMs: state.clockMs }),
+					...(state.clockPaused === true ? { clockPaused: true as const } : {}),
 				};
 				writeRecord(h.jvm);
 			},

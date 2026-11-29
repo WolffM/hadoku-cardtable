@@ -5597,6 +5597,90 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 		expect(next.clockLeft()![0]).toBe(kept[0] - 2_000);
 	});
 
+	it('time the leader adds keeps a seat about to flag in the game, and both screens are told it', () => {
+		vi.useFakeTimers();
+		const h = clocked([20_000, 60_000]);
+		vi.advanceTimersByTime(NEW_GAME_CLOCK_GRACE_MS);
+		waitingOnSeat0(h);
+		vi.advanceTimersByTime(15_000);
+		const toldBefore = h.told.length;
+		expect(h.match.addClockTime(0, 180_000)).toBe(true);
+		expect(h.told.length, 'the roster was told the new time').toBe(toldBefore + 1);
+		expect(h.told.at(-1)![0]!.clock).toEqual({ ms: 185_000, running: true });
+		vi.advanceTimersByTime(10_000);
+		expect(h.logs.some((l) => l.evt === 'clock-flag'), 'the old flag timer no longer fires').toBe(false);
+		expect(h.match.clockLeft()![0]).toBe(175_000);
+		expect(h.logs.find((l) => l.evt === 'clock-changed')).toMatchObject({ left: [185_000, 60_000], paused: false });
+		vi.advanceTimersByTime(176_000);
+		expect(h.logs.find((l) => l.evt === 'clock-flag'), 'it flags when the added time runs out').toMatchObject({ seat: 0 });
+	});
+
+	it('a paused clock charges nobody and flags nobody, reads paused on the roster, and runs on when resumed', () => {
+		vi.useFakeTimers();
+		const h = clocked([20_000, 60_000]);
+		vi.advanceTimersByTime(NEW_GAME_CLOCK_GRACE_MS);
+		waitingOnSeat0(h);
+		vi.advanceTimersByTime(5_000);
+		expect(h.match.pauseClock(true)).toBe(true);
+		expect(h.told.at(-1)!.map((s) => s.clock)).toEqual([
+			{ ms: 15_000, running: false, paused: true },
+			{ ms: 60_000, running: false, paused: true },
+		]);
+		vi.advanceTimersByTime(60_000);
+		expect(h.logs.some((l) => l.evt === 'clock-flag')).toBe(false);
+		expect(h.match.clockLeft()).toEqual([15_000, 60_000]);
+		expect(h.match.inspect().seats[0]!.clock).toEqual({ ms: 15_000, running: false, paused: true });
+		expect(h.match.pauseClock(false)).toBe(true);
+		expect(h.told.at(-1)![0]!.clock, 'still waiting on seat 0, so its clock runs again').toEqual({ ms: 15_000, running: true });
+		vi.advanceTimersByTime(16_000);
+		expect(h.logs.find((l) => l.evt === 'clock-flag')).toMatchObject({ seat: 0 });
+	});
+
+	it('a paused clock stays paused through a restore (a failover, a Restart turn), with the time it had', () => {
+		vi.useFakeTimers();
+		const { factory, hosts } = replayFactory();
+		const registry = createMatchRegistry({ host: factory, log: () => undefined, overGraceMs: 60_000, emit: () => undefined, actSilenceMs: 10 * 60_000 });
+		const match = registry.create({ seats: [{ ...TWO_HUMANS.seats[0] }, { ...TWO_HUMANS.seats[1] }], clockMs: [60_000, 60_000] });
+		(hosts[0] as ReplayHost).push(...OPENING);
+		expect(match.addClockTime(1, 30_000)).toBe(true);
+		expect(match.pauseClock(true)).toBe(true);
+		const r = (registry.restore(match.id) as Restored).match;
+		expect(r.clockPaused).toBe(true);
+		expect(r.clockLeft()).toEqual([60_000, 90_000]);
+		vi.advanceTimersByTime(NEW_GAME_CLOCK_GRACE_MS + 30_000);
+		expect(r.clockLeft()).toEqual([60_000, 90_000]);
+	});
+
+	it('a game with no clock, or one that is over, has none to change', () => {
+		const h = harness();
+		expect(h.match.addClockTime(0, 180_000)).toBe(false);
+		expect(h.match.pauseClock(true)).toBe(false);
+		const over = clocked([60_000, 60_000]);
+		waitingOnSeat0(over);
+		over.host.push({ t: 'gameover', winner: 'Seat 2', losers: [0], lost: [{ player: 0, reason: 'Conceded' }] } as BridgeLine);
+		expect(over.match.addClockTime(0, 180_000)).toBe(false);
+		expect(over.match.pauseClock(true)).toBe(false);
+	});
+
+	it('comes back after a restart still paused, when its record says so', () => {
+		vi.useFakeTimers();
+		const { factory, attach, state } = survivable();
+		const deps = { host: factory, attach, log: () => undefined, overGraceMs: 60_000, emit: () => undefined, actSilenceMs: 10 * 60_000 };
+		const first = createMatchRegistry(deps).create({ seats: [{ ...TWO_HUMANS.seats[0] }, { ...TWO_HUMANS.seats[1] }], clockMs: [60_000, 60_000] });
+		vi.advanceTimersByTime(NEW_GAME_CLOCK_GRACE_MS);
+		first.claim(ALICE);
+		first.claim(BOB);
+		state.push(...OPENING);
+		first.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+		state.push(PROBE_ASK);
+		expect(first.handOver()).toBe(true);
+		const next = createMatchRegistry(deps).adopt({ ...recordFor(first, state), clockMs: [55_000, 60_000], clockPaused: true })!;
+		expect(next.clockPaused).toBe(true);
+		expect(next.seatIdentities()[0]!.clock, 'waited on, and still not running').toEqual({ ms: 55_000, running: false, paused: true });
+		vi.advanceTimersByTime(10_000);
+		expect(next.clockLeft()).toEqual([55_000, 60_000]);
+	});
+
 	it("an ordinary concede is not a timeout", () => {
 		const h = clocked([60_000, 60_000]);
 		waitingOnSeat0(h);

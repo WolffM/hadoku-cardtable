@@ -12,6 +12,8 @@
  *   POST /api/rooms/:roomId/tables/:tableId/award { seat, match? }  a game (or the whole match) is that seat's
  *   POST /api/rooms/:roomId/tables/:tableId/restore   the game in play goes back to the start of its turn
  *   POST /api/rooms/:roomId/tables/:tableId/replay    the match is played again from 0–0, no result
+ *   POST /api/rooms/:roomId/tables/:tableId/clock/add { seat, ms }   more time on a seat's chess clock
+ *   POST /api/rooms/:roomId/tables/:tableId/clock/pause { paused }   both chess clocks stop, or run again
  *   GET  /api/rooms/:roomId/admin/live                every live match of the room, as it stands
  *
  * Everything after concede, abandon and drop is the room leader's, seated or watching (the operator,
@@ -42,9 +44,9 @@ import { httpCaller } from '@hadoku/game-server/http/request';
 import { report } from '@hadoku/game-server/telemetry';
 import type { MatchInspection } from '../play/match.js';
 import { isAiEntrant } from '../room/pods.js';
-import { PICK_TIMER_SPEED_MAX, PICK_TIMER_SPEED_MIN, PickTimerSchema } from '@hadoku/shared';
+import { GAME_CLOCK_MS, PICK_TIMER_SPEED_MAX, PICK_TIMER_SPEED_MIN, PickTimerSchema } from '@hadoku/shared';
 
-type TableMatch = Pick<Match, 'seatOf' | 'fromClient' | 'stop' | 'concedeFor' | 'concedeAi' | 'inspect' | 'unstick'>;
+type TableMatch = Pick<Match, 'seatOf' | 'fromClient' | 'stop' | 'concedeFor' | 'concedeAi' | 'inspect' | 'unstick' | 'addClockTime' | 'pauseClock'>;
 
 export interface TableActionsDeps {
 	lobby: Pick<
@@ -101,6 +103,7 @@ const LEADER_REFUSED: Record<string, [number, string]> = {
 	'pod-under-way': [409, 'a draft or tournament under way can only be closed'],
 	'not-drafting': [409, 'there is no draft running in this room'],
 	'not-a-drafter': [404, 'that player is not drafting here'],
+	'no-clock': [409, 'this game has no clock running'],
 };
 
 /** Each refusal of `Lobby.abandonTable` / `dropTableMatch`, as a status and the words the card shows. */
@@ -339,6 +342,61 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		acted(req, 'game-restored', roomId, { table: tableId, matchId: table.matchId, ok: restored !== null, ...(restored === null ? { reason: 'no-game' } : { from: restored.from, turn: 'turn' in restored ? restored.turn : null }) });
 		if (restored === null) return refuse(res, 'no-game');
 		res.json({ ok: true, from: restored.from, ...('turn' in restored ? { turn: restored.turn } : {}) });
+	});
+
+	/**
+	 * The live match at a table, for one of the leader's tools: the leader's or an operator's, else refused
+	 * (and reported as `act`, with `asked`). Undefined once refused.
+	 */
+	const leaderMatch = (req: Request, res: Response, act: string, asked: Record<string, unknown>): { roomId: string; tableId: string; matchId: string; match: TableMatch } | undefined => {
+		const roomId = String(req.params.roomId);
+		const tableId = String(req.params.tableId);
+		const who = authority(req, res, roomId);
+		if (who === null) return undefined;
+		if (!who.override && magicView(deps.lobby.get(roomId))?.leader !== who.me) {
+			acted(req, act, roomId, { table: tableId, ...asked, ok: false, reason: 'not-leader' });
+			refuse(res, 'not-leader');
+			return undefined;
+		}
+		const table = tableOf(roomId, tableId);
+		if (table === undefined) {
+			refuse(res, 'no-such-table');
+			return undefined;
+		}
+		const match = table.matchId === null ? undefined : deps.match(table.matchId);
+		if (match === undefined || table.matchId === null) {
+			refuse(res, 'no-game');
+			return undefined;
+		}
+		return { roomId, tableId, matchId: table.matchId, match };
+	};
+
+	/** `ms` more on a seat's chess clock (the operator, 2026-11-28: time a crash or a ruling cost a player made good). */
+	router.post('/:roomId/tables/:tableId/clock/add', (req: Request, res: Response) => {
+		const body: unknown = req.body;
+		const seat = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).seat : undefined;
+		const ms = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).ms : undefined;
+		if ((seat !== 0 && seat !== 1) || typeof ms !== 'number' || !Number.isInteger(ms) || ms < 1000 || ms > GAME_CLOCK_MS) {
+			return res.status(400).json({ error: `send { seat: 0 | 1, ms } with ms a whole number 1000..${GAME_CLOCK_MS}` });
+		}
+		const at = leaderMatch(req, res, 'clock-added', { seat, ms });
+		if (at === undefined) return;
+		const ok = at.match.addClockTime(seat, ms);
+		acted(req, 'clock-added', at.roomId, { table: at.tableId, matchId: at.matchId, seat, ms, ok, ...(ok ? {} : { reason: 'no-clock' }) });
+		if (!ok) return refuse(res, 'no-clock');
+		res.json({ ok: true });
+	});
+
+	/** Both chess clocks stop (`paused: true`) or run again: a ruling, a break, a crash being looked at. */
+	router.post('/:roomId/tables/:tableId/clock/pause', (req: Request, res: Response) => {
+		const paused = onlyField(req.body, 'paused');
+		if (typeof paused !== 'boolean') return res.status(400).json({ error: 'send { paused: true | false }' });
+		const at = leaderMatch(req, res, 'clock-paused', { paused });
+		if (at === undefined) return;
+		const ok = at.match.pauseClock(paused);
+		acted(req, 'clock-paused', at.roomId, { table: at.tableId, matchId: at.matchId, paused, ok, ...(ok ? {} : { reason: 'no-clock' }) });
+		if (!ok) return refuse(res, 'no-clock');
+		res.json({ ok: true });
 	});
 
 	/** The match is played again from its first game, with no result (`Lobby.replayMatch`). */

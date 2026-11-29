@@ -26,7 +26,7 @@ import { Avatar, type Face as AvatarFace } from '@hadoku/game-ui/components/Avat
 import { useEdgeCue } from '@hadoku/game-ui/components/edgeCue.ts';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
-import { awardTable, dqPlayer, liveTables, resolveTable } from '../tableActions.ts';
+import { addClockTime, awardTable, dqPlayer, liveTables, pauseClock, resolveTable } from '../tableActions.ts';
 import { tablePhase } from '../TableCard.tsx';
 import { doorGo, seatAt, tableDoor } from '../tableDoor.ts';
 import { GoLink } from '../GoLink.tsx';
@@ -58,6 +58,9 @@ interface Faces {
 function Face({ id, nameOf, avatarOf, size }: Faces & { id: string; size: number }) {
   return <Avatar {...avatarOf(id)} fallback="initial" name={nameOf(id)} className="swiss__face" fallbackClassName="swiss__face swiss__face--none" width={size} height={size} />;
 }
+
+/** What one press of the leader's +3 min puts on a seat's chess clock (the operator, 2026-11-28). */
+const ADD_TIME_MS = 3 * 60_000;
 
 const at = (x: number, y: number, extra: CSSProperties = {}): CSSProperties => ({ left: x, top: y, ...extra });
 
@@ -213,6 +216,8 @@ function MatchCard({ roomId, match, x, y, h, focus, dim, myMemberId, leader, dro
           onRestore: () => resolveTable('restore', roomId, tableId!),
           onReplay: () => resolveTable('replay', roomId, tableId!),
           onAward: (k: 0 | 1, whole: boolean) => awardTable(roomId, tableId!, seatOfPlayer(k), whole),
+          onAddTime: (k: 0 | 1) => addClockTime(roomId, tableId!, seatOfPlayer(k), ADD_TIME_MS),
+          onPauseClock: (paused: boolean) => pauseClock(roomId, tableId!, paused),
           inspect: () => tableState(roomId, tableId!, seatOfPlayer),
           onDq: (id: string) => dqPlayer(roomId, id),
           dqable: (id: string) => !isPodAi(id) && !dropped.includes(id),
@@ -282,5 +287,6 @@ async function tableState(roomId: string, tableId: string, seatOf: (k: 0 | 1) =>
     return { waitingOn: s.waitingOn ?? oldest?.method ?? null, askAgeMs: oldest?.ageMs ?? null, clockMs: s.clock?.ms ?? null, away: s.away, here: s.here || s.ai, unshown: s.unshown ?? [] };
   };
   const active = m.active === null ? null : seatOf(0) === m.active ? 0 : 1;
-  return { turn: m.turn, active, now: live.now, lastActivityAt: m.lastActivityAt, seats: [seat(0), seat(1)], epochs: t.epochs };
+  const clockPaused = m.seats.some((s) => s.clock?.paused === true);
+  return { turn: m.turn, active, now: live.now, lastActivityAt: m.lastActivityAt, seats: [seat(0), seat(1)], clockPaused, epochs: t.epochs };
 }

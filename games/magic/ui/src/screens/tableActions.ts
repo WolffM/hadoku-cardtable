@@ -1,7 +1,8 @@
 /*
  * A table's game, resolved from its card (`TableCard.tsx`): the server's
  * `POST /api/rooms/:roomId/tables/:tableId/{concede,abandon,drop,reset,restore,replay,award}`, the
- * leader's (and an operator's) `POST /api/rooms/:roomId/tables/reset` and `POST /api/rooms/:roomId/pod/dq`,
+ * leader's (and an operator's) `POST /api/rooms/:roomId/tables/reset`, `POST /api/rooms/:roomId/pod/dq` and
+ * `POST /api/rooms/:roomId/tables/:tableId/clock/{add,pause}`,
  * and `GET /api/rooms/:roomId/admin/live` (`games/magic/server/src/http/table-actions.ts`).
  */
 import { apiBase, bodyOf, getJson, isRecord, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
@@ -29,6 +30,16 @@ export function awardTable(roomId: string, tableId: string, seat: 0 | 1, match: 
   return post(`rooms/${encodeURIComponent(roomId)}/tables/${encodeURIComponent(tableId)}/award`, { seat, match }, fetchImpl);
 }
 
+/** `ms` more on a table seat's chess clock: null once the server has it, else its sentence. */
+export function addClockTime(roomId: string, tableId: string, seat: 0 | 1, ms: number, fetchImpl?: Fetch): Promise<string | null> {
+  return post(`rooms/${encodeURIComponent(roomId)}/tables/${encodeURIComponent(tableId)}/clock/add`, { seat, ms }, fetchImpl);
+}
+
+/** Both chess clocks at a table stop (`paused`), or run again: null once the server has it, else its sentence. */
+export function pauseClock(roomId: string, tableId: string, paused: boolean, fetchImpl?: Fetch): Promise<string | null> {
+  return post(`rooms/${encodeURIComponent(roomId)}/tables/${encodeURIComponent(tableId)}/clock/pause`, { paused }, fetchImpl);
+}
+
 /** One seat of a live match as the server reads it (`Match.inspect`). */
 export interface LiveSeat {
   seat: number;
@@ -39,7 +50,7 @@ export interface LiveSeat {
   waitingOn: string | null;
   /** What Forge waited on at the last re-send that this seat had not been shown. */
   unshown?: string[];
-  clock: { ms: number; running: boolean } | null;
+  clock: { ms: number; running: boolean; paused?: boolean } | null;
 }
 
 /** A table of the room's round as the server reads it (`GET …/admin/live`). */

@@ -48,7 +48,7 @@ export abstract class HostedMatch<Line extends { t: string }, Cmd extends { t: s
 		id: string,
 		spec: MatchSpec,
 		deps: HostedMatchDeps<Line, Cmd>,
-		restore?: { epoch: string | null; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number] },
+		restore?: { epoch: string | null; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number]; clockPaused?: boolean },
 	) {
 		super(id, restore?.checkpoint !== undefined && deps.restoreSpec !== undefined ? deps.restoreSpec(spec, restore.checkpoint) : spec, deps, restore);
 	}

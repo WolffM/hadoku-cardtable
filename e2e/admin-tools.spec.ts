@@ -10,6 +10,8 @@
  * - Game to a player: the other seat (here the AI) concedes it, so both screens end and it counts;
  * - Match to a player: the series ends at the majority, the standings take it, the boards end;
  * - Replay match: 0–0 again, no result;
+ * - +3 min and Pause clock / Resume clock: a seat's clock gains the time, both stop and run again,
+ *   and the player's own board draws the pause;
  * - the room's live matches (`GET …/admin/live`): whose turn, the open ask, the clock.
  *
  * `[admin]` lines are the evidence.
@@ -44,7 +46,7 @@ interface RoomBody {
 }
 
 interface Live {
-  tables: { tableId: string; matchId: string | null; epochs: string[]; match: { status: string; turn: number | null; restoreTurn: number | null; seats: { ai: boolean; asks: { method: string }[]; clock: unknown }[] } | null }[];
+  tables: { tableId: string; matchId: string | null; epochs: string[]; match: { status: string; turn: number | null; restoreTurn: number | null; seats: { ai: boolean; asks: { method: string }[]; clock: { ms: number; running: boolean; paused?: boolean } | null }[] } | null }[];
 }
 
 async function call<T>(f: Friend, origin: string, method: 'GET' | 'POST' | 'PATCH', path: string, data?: unknown): Promise<{ status: number; body: T }> {
@@ -78,7 +80,7 @@ async function intoGame(p: Friend, origin: string, roomId: string, tableId: stri
   return matchUrl.exec(p.page.url())![1]!;
 }
 
-test(titled('an operator who neither leads nor plays replaces a no-show, restarts a turn, awards a game and a match and replays one; a member may not'), async ({ browser }) => {
+test(titled('an operator who neither leads nor plays replaces a no-show, restarts a turn, adds time and pauses the clock, awards a game and a match and replays one; a member may not'), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
   if (!forge.ok) return;
   test.setTimeout(10 * 60_000);
@@ -153,6 +155,32 @@ test(titled('an operator who neither leads nor plays replaces a no-show, restart
     expect(resent.status).toBe(200);
     expect(resent.body.seats.map((x) => Array.isArray(x.forge)), 'the bridge said what it waits on').toEqual([true]);
     await expect(carol.page.locator('[aria-label="Game board"]'), 'carol: still in her game').toBeVisible({ timeout: UI_TIMEOUT });
+
+    // The clock: +3 min on Carol's, at once from the ⋯ (no confirm), then both clocks paused and run again. A member may not.
+    expect((await call(erin, origin, 'POST', `/rooms/${roomId}/tables/${carols.id}/clock/add`, { seat: 0, ms: 180_000 })).status).toBe(403);
+    expect((await call(erin, origin, 'POST', `/rooms/${roomId}/tables/${carols.id}/clock/pause`, { paused: true })).status).toBe(403);
+    const carolsClock = async () => (await live()).find((t) => t.tableId === carols.id)!.match!.seats.find((x) => !x.ai)!.clock!;
+    const before = await carolsClock();
+    const tools = admin.page.getByTestId('pod-tables-row-tools');
+    await card(admin.page, carols.id).getByTestId('pod-tables-row-more').click();
+    await tools.getByRole('menuitem', { name: /^\+3 min e2e-carol$/ }).click();
+    await expect(tools.locator('.table-card__confirm'), 'no confirm: it changes no score').toHaveCount(0);
+    const added = await carolsClock();
+    console.log(`[admin] carol's clock: before ${JSON.stringify(before)}, after +3 min ${JSON.stringify(added)}`);
+    expect(added.ms, 'three minutes more, less what ran meanwhile').toBeGreaterThan(before.ms + 170_000);
+    await tools.getByRole('menuitem', { name: /^Pause clock$/ }).click();
+    await expect(tools.getByRole('menuitem', { name: /^Resume clock$/ }), 'the modal reads the pause back').toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(carol.page.getByTestId('match-clock').first(), "carol's board draws the pause").toHaveAttribute('data-paused', '', { timeout: UI_TIMEOUT });
+    const held = await carolsClock();
+    await carol.page.waitForTimeout(3_000);
+    const still = await carolsClock();
+    console.log(`[admin] paused: ${JSON.stringify(held)} → 3 s later ${JSON.stringify(still)}`);
+    expect(still).toEqual({ ...held, running: false, paused: true });
+    await tools.getByRole('menuitem', { name: /^Resume clock$/ }).click();
+    await expect(tools.getByRole('menuitem', { name: /^Pause clock$/ })).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(carol.page.locator('[data-testid="match-clock"][data-paused]'), 'no board draws a pause once resumed').toHaveCount(0, { timeout: UI_TIMEOUT });
+    expect((await carolsClock()).paused).toBeUndefined();
+    await admin.page.keyboard.press('Escape');
 
     // Game to Carol: the AI concedes it, her board ends on the win, and it counts.
     await confirmOnCard(admin.page, carols.id, /^Game to e2e-carol$/);

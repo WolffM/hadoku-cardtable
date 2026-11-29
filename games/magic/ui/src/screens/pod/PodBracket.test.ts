@@ -231,6 +231,60 @@ describe('PodBracket', () => {
     vi.unstubAllGlobals();
   });
 
+  it('under a clock the leader adds 3 minutes to a player by their table seat and pauses or resumes both clocks, at once, the modal read again', async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    let paused = false;
+    let clocked = true;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), body: init?.body === undefined ? null : JSON.parse(String(init.body)) });
+      if (String(url).endsWith('/admin/live')) {
+        const clock = (ms: number) => (clocked ? { ms, running: false, ...(paused ? { paused: true } : {}) } : null);
+        const seat = (over: object) => ({ seat: 0, ai: false, here: true, away: false, asks: [], waitingOn: null, ...over });
+        return Promise.resolve(
+          Response.json({
+            now: 600_000,
+            tables: [{ tableId: 't-3', matchId: 'm-000000000003', epochs: [], match: { status: 'running', turn: 9, active: 0, restoreTurn: 9, lastActivityAt: 600_000, seats: [seat({ clock: clock(300_000) }), seat({ seat: 1, clock: clock(754_000) })] } }],
+          }),
+        );
+      }
+      if (String(url).endsWith('/clock/pause')) paused = (JSON.parse(String(init!.body)) as { paused: boolean }).paused;
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+    const swapped = midTables.map((t) => (t.id === 't-3' ? { ...t, players: [player('u-carol'), player('u-alice')] } : t));
+    bracket({ leader: true, myMemberId: 'u-bob', tables: swapped });
+    await act(async () => {
+      fireEvent.click(moreOn('t-3'));
+    });
+    expect(screen.getByTestId('pod-tables-row-time0').textContent).toBe('+3 min Alice');
+    expect(screen.getByTestId('pod-tables-row-time1').textContent).toBe('+3 min Carol');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('pod-tables-row-time0'));
+    });
+    expect(calls.find((c) => c.url.endsWith('tables/t-3/clock/add'))?.body, 'Alice is table seat 1').toEqual({ seat: 1, ms: 180_000 });
+    expect(screen.queryByTestId('pod-tables-row-time0-confirm'), 'no confirm: it changes no score').toBeNull();
+    expect(calls.filter((c) => c.url.endsWith('/admin/live')), 'read again after the press').toHaveLength(2);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('pod-tables-row-pause'));
+    });
+    expect(calls.find((c) => c.url.endsWith('tables/t-3/clock/pause'))?.body).toEqual({ paused: true });
+    expect(screen.getByTestId('pod-tables-row-clock0').textContent).toBe('⏸ 12:34');
+    expect(screen.getByTestId('pod-tables-row-resume').textContent).toBe('Resume clock');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('pod-tables-row-resume'));
+    });
+    expect(calls.filter((c) => c.url.endsWith('tables/t-3/clock/pause')).map((c) => c.body)).toEqual([{ paused: true }, { paused: false }]);
+    expect(screen.getByTestId('pod-tables-row-pause').textContent).toBe('Pause clock');
+    cleanup();
+    clocked = false;
+    bracket({ leader: true, myMemberId: 'u-bob', tables: swapped });
+    await act(async () => {
+      fireEvent.click(moreOn('t-3'));
+    });
+    expect(screen.queryByTestId('pod-tables-row-time0'), 'a game with no clock has no clock tools').toBeNull();
+    expect(screen.queryByTestId('pod-tables-row-pause')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   // The fire drill, 2026-11-28: the runbook's "Wrong result, this round still playing: ⋯ → Match to ‹right player›"
   // had no ⋯ to press, because a match recorded in the round in play was drawn as a past one, with no bar.
   it('a finished match of the round in play keeps the leader’s ⋯, offering the match to either player', async () => {

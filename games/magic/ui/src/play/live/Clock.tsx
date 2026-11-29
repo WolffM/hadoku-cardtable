@@ -18,6 +18,9 @@
  * derive it from `ms`/`running` itself — the server (`Match.clockGrace`, cardtable's server) is
  * what actually knows whether this instant is inside the grace, and rides it on `SeatIdentity.clock`
  * (`adapter.ts`'s `PlayerClock.grace`).
+ *
+ * `paused`: the room's leader or an operator has stopped both clocks. The face's hands become two
+ * pause bars, so a stopped clock never reads as one merely waiting on the other seat.
  */
 
 import { useEffect, useState } from 'react';
@@ -59,6 +62,7 @@ export function MatchClock({ clock, grace = false }: { clock: PlayerClock; grace
       // the other seat, which draws the same as `data-low`/`data-out` could while `running` is
       // false either way. Theme tokens only, no words.
       data-grace={(!clock.running && grace) || undefined}
+      data-paused={clock.paused === true || undefined}
       data-low={(left <= LOW_MS && left > OUT_MS) || undefined}
       data-out={left <= OUT_MS || undefined}
     >
@@ -69,7 +73,7 @@ export function MatchClock({ clock, grace = false }: { clock: PlayerClock; grace
        */}
       <svg className="match-clock__art" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
         <circle cx="8" cy="8" r="6.3" />
-        <path d="M8 4.6V8.3l2.6 1.6" />
+        {clock.paused === true ? <path d="M6.4 5.4v5.2M9.6 5.4v5.2" /> : <path d="M8 4.6V8.3l2.6 1.6" />}
       </svg>
       {clockText(left)}
     </span>

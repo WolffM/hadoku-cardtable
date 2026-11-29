@@ -10,6 +10,10 @@
  * confirmed with the score it leaves. Behind the ⋯ the modal opens on how the game stands, when
  * `inspect` reads it: whose turn, what each seat is asked and for how long, their clock.
  *
+ * Under a game's clock the leader also has +3 min for either player and Pause clock / Resume clock
+ * (the operator, 2026-11-28). Those change no score and are undone by the next press, so they act at
+ * once, with no confirm, and the modal reads the game again to show the clock they left.
+ *
  * Behind the ⋯ they open in a modal over the page (the operator, 2026-11-07: *"a popout modal, not
  * awkwardly expand the bracket view inline"*), the confirm and a refusal in the same one.
  */
@@ -41,6 +45,10 @@ export interface TableResolveHandlers {
   onReplay?: (() => Promise<string | null>) | undefined;
   /** The leader's: a game (or, `match`, the whole match) to the player at a seat of `players`. */
   onAward?: ((seat: 0 | 1, match: boolean) => Promise<string | null>) | undefined;
+  /** The leader's: more time on the clock of the player at a seat of `players`. */
+  onAddTime?: ((seat: 0 | 1) => Promise<string | null>) | undefined;
+  /** The leader's: both clocks stop (`paused`), or run again. */
+  onPauseClock?: ((paused: boolean) => Promise<string | null>) | undefined;
   /** The leader's: how the game in play stands, read when the modal opens. */
   inspect?: (() => Promise<TableState | null>) | undefined;
 }
@@ -54,6 +62,8 @@ export interface TableState {
   now: number;
   lastActivityAt: number | null;
   seats: readonly ({ waitingOn: string | null; askAgeMs: number | null; clockMs: number | null; away: boolean; here: boolean; unshown: readonly string[] } | null)[];
+  /** Both clocks are stopped by the leader or an operator. */
+  clockPaused: boolean;
   /** The game before each restore, as replay ids. */
   epochs: readonly string[];
 }
@@ -95,7 +105,7 @@ const minutes = (ms: number): string => {
 
 const score = (wins: readonly [number, number]): string => `${wins[0]}–${wins[1]}`;
 
-export function useTableResolve({ testId, players, nameOf, myMemberId, series, matchId, phase, menu, onConcede, onAbandon, onDrop, onReset, onDq, dqable, onUnstick, onRestore, onReplay, onAward, inspect }: TableResolveInput): TableResolve {
+export function useTableResolve({ testId, players, nameOf, myMemberId, series, matchId, phase, menu, onConcede, onAbandon, onDrop, onReset, onDq, dqable, onUnstick, onRestore, onReplay, onAward, onAddTime, onPauseClock, inspect }: TableResolveInput): TableResolve {
   const [confirming, setConfirming] = useState<Resolve | null>(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -177,6 +187,42 @@ export function useTableResolve({ testId, players, nameOf, myMemberId, series, m
       <span className="ct-action__label">{label[r].offer}</span>
     </button>
   ));
+  const readState = (): void => {
+    if (inspect === undefined) return;
+    void inspect().then(setState, (err: unknown) => {
+      setError(err instanceof Error ? err.message : String(err));
+    });
+  };
+  // A clock's tools act at once and leave the modal open, read again on the clock they left.
+  const clocked = !finished && matchId !== null && state !== null && state.seats.some((seat) => seat !== null && seat.clockMs !== null);
+  const clockAct = (act: () => Promise<string | null>): void => {
+    void act().then((refused) => {
+      setError(refused);
+      readState();
+    });
+  };
+  const clockTools =
+    clocked && (onAddTime !== undefined || onPauseClock !== undefined) ? (
+      <div className="table-card__menu table-card__clock-tools" role="menu">
+        {onAddTime !== undefined &&
+          ([0, 1] as const).map((k) => (
+            <button key={k} type="button" className="table-card__resolve ct-action" role="menuitem" data-testid={`${testId}-time${k}`} onClick={() => clockAct(() => onAddTime(k))}>
+              <span className="ct-action__label">+3 min {nameOf(players[k])}</span>
+            </button>
+          ))}
+        {onPauseClock !== undefined && (
+          <button
+            type="button"
+            className="table-card__resolve ct-action"
+            role="menuitem"
+            data-testid={`${testId}-${state.clockPaused ? 'resume' : 'pause'}`}
+            onClick={() => clockAct(() => onPauseClock(!state.clockPaused))}
+          >
+            <span className="ct-action__label">{state.clockPaused ? 'Resume clock' : 'Pause clock'}</span>
+          </button>
+        )}
+      </div>
+    ) : null;
   const shown = open || confirming !== null || error !== null;
   const more =
     menu && offered.length > 0 ? (
@@ -189,10 +235,7 @@ export function useTableResolve({ testId, players, nameOf, myMemberId, series, m
         aria-expanded={shown}
         onClick={() => {
           setOpen(true);
-          if (inspect !== undefined)
-            void inspect().then(setState, (err: unknown) => {
-              setError(err instanceof Error ? err.message : String(err));
-            });
+          readState();
         }}
       >
         ⋯
@@ -201,6 +244,7 @@ export function useTableResolve({ testId, players, nameOf, myMemberId, series, m
   const body = (
     <>
       {menu && state !== null && <TableStateRows state={state} players={players} nameOf={nameOf} testId={testId} />}
+      {menu && confirming === null && clockTools}
       {menu && confirming === null && (
         <div className="table-card__menu" role="menu">
           {offers}
@@ -276,7 +320,11 @@ function TableStateRows({ state, players, nameOf, testId }: { state: TableState;
               </span>
             ))}
             {seat.askAgeMs !== null && <span className="table-card__state-age">{minutes(seat.askAgeMs)}</span>}
-            {seat.clockMs !== null && <span className="table-card__state-clock">⏱ {minutes(seat.clockMs)}</span>}
+            {seat.clockMs !== null && (
+              <span className="table-card__state-clock" data-testid={`${testId}-clock${k}`} data-paused={state.clockPaused ? '' : undefined}>
+                {state.clockPaused ? '⏸' : '⏱'} {minutes(seat.clockMs)}
+              </span>
+            )}
           </div>
         );
       })}

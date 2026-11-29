@@ -315,7 +315,7 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 		 * would be handed the other player's hand. The start time is the third:
 		 * a replay would stamp it with the restart.
 		 */
-		restore?: { epoch: string | null; owners: (string | null)[]; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number] },
+		restore?: { epoch: string | null; owners: (string | null)[]; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number]; clockPaused?: boolean },
 	) {
 		super(id, spec, deps, restore);
 		this.session = new ForgeSession(id, this.epoch, spec, deps, this);
@@ -859,6 +859,7 @@ export function createMatchRegistry(deps: RegistryDeps): MatchRegistry {
 				startedAt: Date.parse(record.startedAt),
 				snapshot: record.snapshot ?? null,
 				...(record.clockMs === undefined ? {} : { clockMs: record.clockMs }),
+				...(record.clockPaused === true ? { clockPaused: true } : {}),
 			});
 			matches.set(record.matchId, match);
 			ended.delete(record.matchId);
@@ -881,7 +882,7 @@ export function createMatchRegistry(deps: RegistryDeps): MatchRegistry {
 				...(snapshot === null ? {} : { checkpoint: snapshot }),
 				...(() => {
 					const clockMs = old.clockLeft();
-					return clockMs === null ? {} : { clockMs };
+					return clockMs === null ? {} : { clockMs, ...(old.clockPaused ? { clockPaused: true } : {}) };
 				})(),
 			});
 			matches.set(id, match);

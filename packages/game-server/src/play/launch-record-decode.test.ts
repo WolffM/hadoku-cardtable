@@ -97,6 +97,18 @@ describe('readJvmRecord decodes a real jvm.json', () => {
 		expect(record?.matches[0]?.snapshot).toBeUndefined();
 	});
 
+	it('reads back a paused clock, and only an exact `true` as one', () => {
+		const dir = stageFixture('jvm.sample.json', 'jvm.json');
+		const raw = JSON.parse(readFileSync(join(dir, 'jvm.json'), 'utf8')) as { matches: Record<string, unknown>[] };
+		expect(readJvmRecord(dir)?.matches[0]?.clockPaused, 'a record written before the pause existed').toBeUndefined();
+		raw.matches[0]!.clockPaused = true;
+		writeFileSync(join(dir, 'jvm.json'), JSON.stringify(raw));
+		expect(readJvmRecord(dir)?.matches[0]?.clockPaused).toBe(true);
+		raw.matches[0]!.clockPaused = 'yes';
+		writeFileSync(join(dir, 'jvm.json'), JSON.stringify(raw));
+		expect(readJvmRecord(dir)?.matches[0]?.clockPaused).toBeUndefined();
+	});
+
 	/**
 	 * w103 §H step 2 — the field-drop mutation w101-R couldn't run: `epoch` and `owners` absent
 	 * entirely, as a file older than either field (or one `JSON.stringify` dropped them from —

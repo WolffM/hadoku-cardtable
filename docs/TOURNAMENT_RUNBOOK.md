@@ -53,6 +53,7 @@ table last moved.
 | **Wrong result, this round still playing** | ⋯ → **Match to ‹right player›**: a finished match of the current round is corrected in place; the standings follow. It is scored as a forfeit, as the confirm shows: 2 games to them, the other keeping a game they won (a wrong 0–2 becomes 2–1). The match points are right; for the exact games, `set` them after the event (next row). One game wrong in a match still going: **Game to ‹player›** for the game in play, or **Replay match** (0–0 again, no result). |
 | **Wrong result, round already paired past** | Refused in the room ("that round is over"). After the event: `npx tsx games/magic/server/src/cli/tournaments.ts show <id> --site prod`, then `set …` without `--write` (dry run), check it, then again with `--write`. Never hand-edit `tournaments.json`. |
 | **A match crashed** (board says the game ended, the table still says playing) | ⋯ → **Restart turn** (failover from the turn's snapshot); no snapshot: it restarts the game. Nothing in play: **Reset game** and the players re-enter from the table page. |
+| **A player lost clock time to a crash, a failover or a ruling** | ⋯ → **+3 min ‹player›**: three more minutes on that player's clock, at once, no confirm (press again for more). **Pause clock** stops both clocks while you sort something out; **Resume clock** lets them run again. A paused clock draws pause bars on both boards and in the ⋯ rows (⏸). A pause survives Restart turn and a failover; a server restart forgets it, so pause again after one. |
 | **The leader left** | An operator's seat chip **Make leader** on someone in the room; until then an operator has every leader tool anyway. |
 | **Server restart** (pm2 restart, a deploy) | **Restart only between rounds, and if you can wait, once the round's last game has been over for 10 minutes.** A restart freezes every board for about 1 s per 4,500 recorded lines of the games live or finished in the last 10 minutes: on Sunday about 5–6 s. Right after most of a round's games have ended it can run 15–20 s, because finished games still in their grace are taken back first. Measured on PPE 2026-11-28: 26 matches, 93k lines, 18.3 s, with the 6 live ones alone about 5 s; 18 matches, 8.3 s; 42 under soak load, 26.3 s. On the page it is short: in one claw match, the server was back at 1.25 s and the seat's ask was offered again at 2.0 s. Then each game resumes exactly where it was; rooms and brackets persist. A game that could not be adopted lets its table go with no result: the players reopen the table link and the same game starts again, the score standing. Prod changes only through `release.yml`; do not cut a release mid-event. |
 | **Whole room wrong** (not a tournament yet) | The leader's **Reset** beside Close in the room (an operator: `api('tables/reset', {})` below). A tournament under way can only be closed. |
@@ -173,6 +174,8 @@ same point in the same turn, and a choice they were halfway through is still ope
 | A screen shows nothing to do, but the game doesn't move | ⋯ → **Re-send asks** |
 | A game will not move, and Re-send asks did not help | ⋯ → **Restart turn** |
 | Restart turn is refused, or the game itself is wrong from the start | ⋯ → **Reset game** |
+| A player lost time to a crash or a ruling | ⋯ → **+3 min ‹player›** |
+| Everything has to stop for a moment (a ruling, a crash being looked at) | ⋯ → **Pause clock**, then **Resume clock** |
 | The players agree who won a game the table cannot finish | ⋯ → **Game to ‹player›** |
 | A player is gone for the rest of the match, and their opponent should have it | ⋯ → **Match to ‹player›** |
 | A match should be played again from 0–0 | ⋯ → **Replay match** |
@@ -228,6 +231,8 @@ await api(`tables/${TABLE}/reset`, {});                   // Reset game
 await api(`tables/${TABLE}/award`, { seat: 0 });          // Game to table seat 0
 await api(`tables/${TABLE}/award`, { seat: 1, match: true }); // Match to table seat 1
 await api(`tables/${TABLE}/replay`, {});                  // Replay match
+await api(`tables/${TABLE}/clock/add`, { seat: 1, ms: 180000 }); // +3 min to table seat 1
+await api(`tables/${TABLE}/clock/pause`, { paused: true });     // Pause clock ({ paused: false }: Resume clock)
 await api('pod/dq', { memberId: ID });                    // DQ
 await api('draft/pick-for', { memberId: ID });            // mid-draft: the bot picks for them until they're back
 await api('draft/timer', { on: true, speed: 1 });         // mid-draft: the pick timer on

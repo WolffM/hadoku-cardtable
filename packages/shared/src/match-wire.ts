@@ -606,8 +606,10 @@ export const SeatIdentitySchema = z
      * `Match.clockGrace`) — absent rather than `false` once the grace ends, the same shape every
      * other momentary flag here uses (`away`, `holds`). A screen never running yet otherwise looks
      * identical to one merely waiting on the other seat's turn; this is what tells the two apart.
+     *
+     * `paused`: the room's leader or an operator has stopped both clocks; absent while they may run.
      */
-    clock: z.object({ ms: z.number().int().min(0), running: z.boolean(), grace: z.boolean().optional() }).strict().optional(),
+    clock: z.object({ ms: z.number().int().min(0), running: z.boolean(), grace: z.boolean().optional(), paused: z.boolean().optional() }).strict().optional(),
   })
   .strict();
 export type SeatIdentity = z.infer<typeof SeatIdentitySchema>;

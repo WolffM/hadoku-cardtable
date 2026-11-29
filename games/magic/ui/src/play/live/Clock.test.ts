@@ -52,6 +52,17 @@ describe('the chess clock', () => {
     expect(clock.textContent, 'and the icon contributes no text of its own').toBe('1:01');
   });
 
+  it('a paused clock draws pause bars for hands and its own attribute; a stopped one keeps its hands', () => {
+    const paused = render(createElement(MatchClock, { clock: { ms: 60_000, running: false, at: 0, paused: true } }));
+    const face = paused.getByTestId('match-clock');
+    expect(face.hasAttribute('data-paused')).toBe(true);
+    expect(face.querySelector('path')?.getAttribute('d')).toBe('M6.4 5.4v5.2M9.6 5.4v5.2');
+    paused.unmount();
+    const stopped = render(createElement(MatchClock, { clock: { ms: 60_000, running: false, at: 0 } }));
+    expect(stopped.getByTestId('match-clock').hasAttribute('data-paused')).toBe(false);
+    expect(stopped.getByTestId('match-clock').querySelector('path')?.getAttribute('d')).toBe('M8 4.6V8.3l2.6 1.6');
+  });
+
   describe('the new-game grace', () => {
     it('is drawn, by its own attribute, for a stopped clock the caller says is inside the grace', () => {
       const { getByTestId } = render(createElement(MatchClock, { clock: { ms: 60_000, running: false, at: 0 }, grace: true }));

@@ -91,4 +91,43 @@ describe('ChessClock', () => {
 		const game2 = new ChessClock(carried);
 		expect(game2.left(15 * MIN)).toEqual([17 * MIN, 18 * MIN]);
 	});
+
+	it('adds time to one seat, a running one included, from the moment it is added', () => {
+		const clock = new ChessClock([MIN, MIN]);
+		clock.set([true, false], 0);
+		clock.add(0, 3 * MIN, 10_000);
+		expect(clock.left(10_000)).toEqual([50_000 + 3 * MIN, MIN]);
+		expect(clock.left(20_000)).toEqual([40_000 + 3 * MIN, MIN]);
+		expect(clock.nextFlag(20_000)).toEqual({ seat: 0, inMs: 40_000 + 3 * MIN });
+	});
+
+	it('gives a seat at zero its time back', () => {
+		const clock = new ChessClock([1_000, MIN]);
+		clock.set([true, false], 0);
+		expect(clock.flagged(5_000)).toBe(0);
+		clock.add(0, 3 * MIN, 5_000);
+		expect(clock.flagged(5_000)).toBeNull();
+		expect(clock.left(6_000)).toEqual([3 * MIN - 1_000, MIN]);
+	});
+
+	it('holds both seats still while paused, whatever is waited on, and says so on every reading', () => {
+		const clock = new ChessClock([MIN, MIN]);
+		clock.set([true, false], 0);
+		clock.pause(true, 10_000);
+		expect(clock.paused).toBe(true);
+		clock.set([true, true], 15_000);
+		expect(clock.left(40_000)).toEqual([50_000, MIN]);
+		expect(clock.nextFlag(40_000)).toBeNull();
+		expect(clock.reading(40_000)).toEqual([
+			{ ms: 50_000, running: false, paused: true },
+			{ ms: MIN, running: false, paused: true },
+		]);
+		clock.pause(false, 40_000);
+		expect(clock.reading(40_000)).toEqual([
+			{ ms: 50_000, running: false },
+			{ ms: MIN, running: false },
+		]);
+		clock.set([true, false], 40_000);
+		expect(clock.left(45_000)).toEqual([45_000, MIN]);
+	});
 });

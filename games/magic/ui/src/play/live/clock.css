@@ -64,6 +64,13 @@
   border-color: var(--danger);
 }
 
+/* Both clocks stopped by the room's leader or an operator: full ink on a dashed edge, beside the pause bars `Clock.tsx` draws. */
+.match-clock[data-paused] {
+  color: var(--ink);
+  border-style: dashed;
+  border-color: var(--ink-dim);
+}
+
 /*
  * A new game's clock, inside its 1-minute grace: not running (so `[data-running]`'s solid accent
  * edge does not apply), but not merely idling on the other seat's turn either — an accent ring

@@ -600,12 +600,15 @@ export interface BoardPlayer {
  * `grace`: true for as long as a new game's clock holds before it runs at all — the server's own
  * fact (`Match.clockGrace`, cardtable's server), never derived here from `ms`/`running` alone,
  * which cannot tell a fresh game's held clock apart from one merely waiting on the other seat.
+ *
+ * `paused`: the room's leader or an operator has stopped both clocks (`ChessClock.pause`).
  */
 export interface PlayerClock {
   ms: number;
   running: boolean;
   at: number;
   grace?: boolean;
+  paused?: boolean;
 }
 
 /** One emblem a player has — {@link BoardPlayer.emblems}. */

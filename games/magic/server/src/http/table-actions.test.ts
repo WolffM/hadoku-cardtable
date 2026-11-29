@@ -41,10 +41,11 @@ interface Harness {
 	awarded: { table: string; winner: 0 | 1 }[];
 	events: Record<string, unknown>[];
 	pickedFor: { roomId: string; memberId: string; on: boolean }[];
+	clock: { added: { seat: 0 | 1; ms: number }[]; paused: boolean[] };
 }
 
 /** A room alice leads and bob is in, its table playing `MATCH` with alice at seat 0 and bob at seat 1 — mounted after the rooms router, as `index.ts` mounts it. */
-async function open(opts: { refuse?: string; pod?: boolean; starting?: boolean; lossy?: string[] } = {}): Promise<Harness> {
+async function open(opts: { refuse?: string; pod?: boolean; starting?: boolean; lossy?: string[]; noClock?: boolean } = {}): Promise<Harness> {
 	const dir = await mkdtemp(join(tmpdir(), 'cardtable-table-actions-'));
 	const lobby = await openLobby({ dir });
 	const made = lobby.create({ id: ALICE, name: 'alice', userId: null }, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin', ...(opts.pod === true ? { mode: { mode: 'classic', modeOptions: {} } } : {}) });
@@ -85,6 +86,7 @@ async function open(opts: { refuse?: string; pod?: boolean; starting?: boolean; 
 	const awarded: Harness['awarded'] = [];
 	const events: Harness['events'] = [];
 	const pickedFor: Harness['pickedFor'] = [];
+	const clock: Harness['clock'] = { added: [], paused: [] };
 	const seats = new Map<string, number>(players.map((id, seat) => [id, seat]));
 	const app = express();
 	const api = express.Router();
@@ -114,6 +116,8 @@ async function open(opts: { refuse?: string; pod?: boolean; starting?: boolean; 
 				unstick: async () => [{ seat: 0, forge: ['declareBlockers'], shown: [] }],
 				inspect: () => ({ status: 'running', startedAt: 0, turn: 7, active: 1, life: [20, 3], restoreTurn: 7, restoreLossy: opts.lossy ?? [], lastActivityAt: 0, seats: [] }),
 				stop: () => void stopped.push(MATCH),
+				addClockTime: (seat, ms) => opts.noClock !== true && (clock.added.push({ seat, ms }), true),
+				pauseClock: (paused) => opts.noClock !== true && (clock.paused.push(paused), true),
 			};
 		},
 	});
@@ -125,7 +129,7 @@ async function open(opts: { refuse?: string; pod?: boolean; starting?: boolean; 
 		await snapshotWriter().idle();
 		await rm(dir, { recursive: true, force: true });
 	});
-	return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, lobby, roomId, tableId, acts, stopped, ended, restored, awarded, events, pickedFor };
+	return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, lobby, roomId, tableId, acts, stopped, ended, restored, awarded, events, pickedFor, clock };
 }
 
 const concede = (h: Harness, as: string, tableId = h.tableId) =>
@@ -398,6 +402,49 @@ describe('POST /api/rooms/:roomId/tables/:tableId/restore and /replay', () => {
 			series: { phase: 'seating', wins: [0, 0], games: [] },
 		});
 		expect(h.lobby.get(h.roomId)!.game!.pod!.results).toEqual([]);
+	});
+});
+
+describe('POST /api/rooms/:roomId/tables/:tableId/clock/add and /clock/pause', () => {
+	it('the leader or an operator puts time on a seat’s clock; a player who is not the leader may not; it is reported', async () => {
+		const h = await open({ pod: true });
+		expect((await leader(h, BOB, `tables/${h.tableId}/clock/add`, { seat: 1, ms: 180_000 }, 'member')).status).toBe(403);
+		expect((await leader(h, ALICE, `tables/${h.tableId}/clock/add`, { seat: 1, ms: 180_000 })).status).toBe(200);
+		expect((await leader(h, OUTSIDER, `tables/${h.tableId}/clock/add`, { seat: 0, ms: 60_000 }, 'admin')).status).toBe(200);
+		expect(h.clock.added).toEqual([
+			{ seat: 1, ms: 180_000 },
+			{ seat: 0, ms: 60_000 },
+		]);
+		expect(h.events.filter((e) => e.act === 'clock-added').map((e) => [e.by, e.seat, e.ok])).toEqual([
+			[BOB, 1, false],
+			[ALICE, 1, true],
+			[OUTSIDER, 0, true],
+		]);
+	});
+
+	it('refuses a body that names no seat or an amount outside 1 s..the whole clock, and a game with no clock', async () => {
+		const h = await open({ pod: true });
+		for (const body of [{ seat: 2, ms: 180_000 }, { seat: 0, ms: 999 }, { seat: 0, ms: 20 * 60_000 + 1 }, { seat: 0, ms: 1.5e3 + 0.5 }, { seat: 0 }]) {
+			expect((await leader(h, ALICE, `tables/${h.tableId}/clock/add`, body)).status, JSON.stringify(body)).toBe(400);
+		}
+		expect(h.clock.added).toEqual([]);
+		const none = await open({ pod: true, noClock: true });
+		const res = await leader(none, ALICE, `tables/${none.tableId}/clock/add`, { seat: 0, ms: 180_000 });
+		expect(res.status).toBe(409);
+		expect(await res.json()).toEqual({ error: 'this game has no clock running' });
+		h.lobby.releaseTableMatch(h.roomId, h.tableId);
+		expect((await leader(h, ALICE, `tables/${h.tableId}/clock/add`, { seat: 0, ms: 180_000 })).status).toBe(409);
+	});
+
+	it('pauses and resumes both clocks for the leader or an operator; a member, a friend and a stray field are refused', async () => {
+		const h = await open({ pod: true });
+		expect((await leader(h, BOB, `tables/${h.tableId}/clock/pause`, { paused: true }, 'friend')).status).toBe(403);
+		expect((await leader(h, ALICE, `tables/${h.tableId}/clock/pause`, { paused: true, why: 'x' })).status).toBe(400);
+		expect((await leader(h, ALICE, `tables/${h.tableId}/clock/pause`, { paused: 'yes' })).status).toBe(400);
+		expect((await leader(h, ALICE, `tables/${h.tableId}/clock/pause`, { paused: true })).status).toBe(200);
+		expect((await leader(h, OUTSIDER, `tables/${h.tableId}/clock/pause`, { paused: false }, 'wife')).status).toBe(200);
+		expect(h.clock.paused).toEqual([true, false]);
+		expect(h.events.filter((e) => e.act === 'clock-paused' && e.ok === true).map((e) => e.paused)).toEqual([true, false]);
 	});
 });
 

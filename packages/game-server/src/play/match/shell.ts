@@ -265,6 +265,7 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 			checkpoint: this.latestCheckpoint,
 			snapshot: this.latestSnapshot,
 			...(clockMs === null ? {} : { clockMs }),
+			...(this.clockPaused ? { clockPaused: true } : {}),
 		});
 	}
 
@@ -288,6 +289,41 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 		if (!moved) return;
 		this.armFlag(now);
 		this.game.tellRoster();
+	}
+
+	/**
+	 * `ms` more on `seat`'s chess clock, the room's leader's or an operator's (`table-actions.ts`'s
+	 * `/clock/add`). False when there is nothing to add to: no clock, or no game running on it.
+	 */
+	addClockTime(seat: 0 | 1, ms: number): boolean {
+		if (this.clock === null || this.status !== 'running' || this.timedOut !== null) return false;
+		const now = this.now();
+		this.clock.add(seat, ms, now);
+		this.clockChanged(now);
+		return true;
+	}
+
+	/** Hold both chess clocks still, or let them run again (`table-actions.ts`'s `/clock/pause`). False: no clock, or no game running on it. */
+	pauseClock(paused: boolean): boolean {
+		if (this.clock === null || this.status !== 'running' || this.timedOut !== null) return false;
+		const now = this.now();
+		this.clock.pause(paused, now);
+		this.syncClock();
+		this.clockChanged(now);
+		return true;
+	}
+
+	/** Whether the chess clock is paused ({@link pauseClock}); false in a game without one. */
+	get clockPaused(): boolean {
+		return this.clock?.paused ?? false;
+	}
+
+	/** A clock changed by hand: the flag is timed again, every screen redraws it, and a restore keeps it. */
+	private clockChanged(now: number): void {
+		this.armFlag(now);
+		this.game.tellRoster();
+		this.remember();
+		this.deps.log({ evt: 'clock-changed', matchId: this.id, left: this.clockLeft(), paused: this.clockPaused });
 	}
 
 	/** A seat whose clock a game's own rule holds still while it is waited on. None, unless a game says so. */
@@ -709,7 +745,7 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 		id: string,
 		spec: MatchSpec,
 		deps: ShellDeps,
-		restore?: { epoch: string | null; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number] },
+		restore?: { epoch: string | null; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number]; clockPaused?: boolean },
 	) {
 		this.id = id;
 		this.spec = spec;
@@ -719,6 +755,7 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 		// server was down for is nobody's (`remember`'s callers say how stale that can be).
 		const clockMs = restore?.clockMs ?? spec.clockMs;
 		this.clock = clockMs === undefined ? null : new ChessClock(clockMs);
+		if (restore?.clockPaused === true) this.clock?.pause(true, this.now());
 		this.startedAt = restore?.startedAt ?? this.now();
 		this.epoch = restore?.epoch ?? `${id}:${this.startedAt}`;
 		this.latestSnapshot = restore?.snapshot ?? null;
