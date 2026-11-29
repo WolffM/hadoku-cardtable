@@ -2655,11 +2655,14 @@ function KeywordChip({ word, tip }: { word: string; tip: string }) {
   );
 }
 
-/** Storm, drawn: a cloud with a bolt under it. Ours, as geometry like the library mark. */
+/**
+ * Storm, drawn: a bolt and two smaller copies trailing it, a spell and its echoes. Ours, as geometry
+ * like the library mark; the one storm mark, for the storm count and the storm tag alike.
+ */
 function StormArt({ className }: { className: string }) {
   return (
     <svg className={className} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-      <path d="M4.5 9.5a3 3 0 0 1 .4-6 4 4 0 0 1 7.4 1.2 2.4 2.4 0 0 1-.3 4.8H10l-1.6 2.4h1.8L6.6 15.5l1-3.4H5.8l1.2-2.6Z" />
+      <path d="M3.45 7.42 0.5 11.41h1.99l-1.04 3.38 3.9-4.42H3.36l1.13-2.95ZM7.63 4.5 4.06 9.33h2.41l-1.26 4.09 4.72-5.35H7.52l1.37-3.57ZM12.69 1.21 8.35 7.09h2.93l-1.53 4.98 5.75-6.51h-2.94l1.66-4.35Z" />
     </svg>
   );
 }
