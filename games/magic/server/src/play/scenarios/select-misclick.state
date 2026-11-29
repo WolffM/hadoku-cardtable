@@ -1,0 +1,19 @@
+# A resolution's own choice survives a click on nothing (thyeggman, 2026-11-29: "If you misclick on
+# nothing while choosing things, sometimes it will just cancel your selection and ignore you … it
+# happened with Frantic Search while choosing which lands to untap"). Alice (seat 0) holds Frantic
+# Search ({2}{U} instant: draw two, discard two, untap up to three lands) and a Mountain to discard,
+# with three untapped Islands to pay and two already tapped to untap; the AI (seat 1) has two tapped
+# Plains, so Forge's untap offer spans both sides of the table, as it did in thyeggman's match.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Frantic Search;Mountain
+humanbattlefield=Island;Island;Island;Island|Tapped;Island|Tapped
+humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+humangraveyard=
+aihand=
+aibattlefield=Plains|Tapped;Plains|Tapped
+ailibrary=Plains;Plains;Plains;Plains;Plains;Plains
+aigraveyard=
