@@ -31,20 +31,32 @@ export const manaSheet = (page: Page): Locator => page.getByTestId('live-mana-sh
 
 /** alice's page in `w52-e-island`, in her own Main 2, seen by a player rather than a driver, and her Island. */
 export async function islandMatch(browser: Browser, stack: Awaited<ReturnType<typeof startPlayStack>>): Promise<{ page: Page; island: number }> {
-  const { alice } = await startScenarioMatch(browser, stack, 'w52-e-island');
-  const page = alice.page;
+  const page = await mainTwoMatch(browser, stack, 'w52-e-island');
   const island = (await ownNamed(page, 'Island'))[0];
   if (island === undefined) throw new Error('no Island on the viewer battlefield');
-  await expect.poll(() => phaseOf(page), { timeout: 30_000 }).toBe('MAIN2');
-  // Every e2e seat passes unasked (`passWithManaUnasked`); this one is a player's.
-  await page.evaluate((key) => delete (globalThis as Record<string, unknown>)[key], PASS_WITH_MANA_GLOBAL);
   return { page, island };
 }
 
 export async function tapIsland(page: Page, island: number): Promise<void> {
-  expect(await clickPermanent(page, island, 10_000), 'the Island is offered in a live window').toBe(true);
-  await expect.poll(() => isTapped(page, island), { timeout: 10_000, message: 'the Island tapped' }).toBe(true);
-  await expect.poll(async () => (await pool(page)).U, { timeout: 10_000, message: 'the Island added {U}' }).toBe(1);
+  await tapForMana(page, island, 'U');
+}
+
+/** Taps the land `land` for its one mana, of colour `colour`, and waits for it in the pool. */
+export async function tapForMana(page: Page, land: number, colour: 'W' | 'U' | 'B' | 'R' | 'G'): Promise<void> {
+  const before = (await pool(page))[colour];
+  expect(await clickPermanent(page, land, 10_000), 'the land is offered in a live window').toBe(true);
+  await expect.poll(() => isTapped(page, land), { timeout: 10_000, message: 'the land tapped' }).toBe(true);
+  await expect.poll(async () => (await pool(page))[colour], { timeout: 10_000, message: `the land added {${colour}}` }).toBe(before + 1);
+}
+
+/** alice's page in `scenario`, in her own Main 2, seen by a player rather than a driver. */
+export async function mainTwoMatch(browser: Browser, stack: Awaited<ReturnType<typeof startPlayStack>>, scenario: string): Promise<Page> {
+  const { alice } = await startScenarioMatch(browser, stack, scenario);
+  const page = alice.page;
+  await expect.poll(() => phaseOf(page), { timeout: 30_000 }).toBe('MAIN2');
+  // Every e2e seat passes unasked (`passWithManaUnasked`); this one is a player's.
+  await page.evaluate((key) => delete (globalThis as Record<string, unknown>)[key], PASS_WITH_MANA_GLOBAL);
+  return page;
 }
 
 export async function boxOf(el: Locator): Promise<Box> {

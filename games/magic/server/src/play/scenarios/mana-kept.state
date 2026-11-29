@@ -1,0 +1,21 @@
+# The operator, 2026-11-28: the mana-floating ask fired for mana that does not
+# empty. alice's own Main 2 with Omnath, Locus of Mana ("You don't lose unspent
+# green mana as steps and phases end"), a Forest and an Island, and {R} that
+# stays until end of turn (`persistentmana`: Forge makes it through the same
+# `PersistentMana$ True` a card such as Rousing Refrain or Sap Sucker produces
+# with). Nothing in hand. Tapping the Forest adds green Omnath keeps; tapping the
+# Island adds blue that the step's end takes.
+turn=1
+activeplayer=human
+activephase=MAIN2
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Omnath, Locus of Mana;Forest;Island
+humanpersistentmana=R
+humanlibrary=Island;Island;Island;Island;Island;Island
+humangraveyard=
+aihand=
+aibattlefield=Island
+ailibrary=Island;Island;Island;Island;Island;Island
+aigraveyard=
