@@ -3295,6 +3295,9 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
     expect(queryByTestId('live-prompt'), 'a watcher is asked nothing').toBeNull();
     expect(queryByTestId('live-decision')).toBeNull();
     expect(getByTestId('live-log-toggle'), 'reading stays').toBeTruthy();
+    // The operator, 2026-11-28: "let's put the leave button next to the log button".
+    expect(getByTestId('live-log-toggle').nextElementSibling, 'Leave is the log button’s neighbour').toBe(getByTestId('watcher-leave'));
+    expect(getByTestId('watcher-status').querySelector('[data-testid="watcher-leave"]'), 'and not on the watching line').toBeNull();
 
     // The operator, 2026-11-01: "Spectators should be able to have the switch perspective button".
     const bottom = () => document.querySelector('.seat[data-viewer] [data-player-id]')?.getAttribute('data-player-id');
@@ -3310,12 +3313,14 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
     flag(m, { followsTurn: true }, rerender);
     expect(queryByTestId('watcher-status')).toBeNull();
     expect(queryByTestId('perspective-flip')).toBeNull();
+    expect(queryByTestId('watcher-leave'), 'nowhere to leave from on the card').toBeNull();
     flag(m, { followsTurn: false }, rerender);
 
     // Promotion to a seat: the box is back and the table is the seat’s way round. A seat never sees the switch.
     flag(m, { spectator: false, watcher: false }, rerender);
     expect(getByTestId('live-buttons')).toBeTruthy();
     expect(queryByTestId('watcher-status')).toBeNull();
+    expect(queryByTestId('watcher-leave'), 'a seat leaves by Concede').toBeNull();
     expect(queryByTestId('perspective-flip')).toBeNull();
     flag(m, { spectator: true }, rerender);
     expect(queryByTestId('perspective-flip'), 'nor a seat watching from another window').toBeNull();

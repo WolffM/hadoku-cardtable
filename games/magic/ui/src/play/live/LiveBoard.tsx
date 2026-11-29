@@ -367,7 +367,7 @@ import './live.css';
 import { FLIP_MS, TossCoin, useCoinFlipping } from './CoinToss.tsx';
 import { CoinFlips } from './coin-flip.tsx';
 import type { ShownFlip, ShownRoll } from './shown.ts';
-import { WatcherStatus } from './WatcherStatus.tsx';
+import { WatcherLeave, WatcherStatus } from './WatcherStatus.tsx';
 import { TurnCue, useYourTurnCue } from './TurnCue.tsx';
 import { installDialogMover, OffersHandContext, offsetToPoint, pointerAt, QuestionHost, restingTop } from './movable.tsx';
 import { answerFromIntent, intentReply, ringFor } from './mana-ring.ts';
@@ -3231,7 +3231,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       onDragStartCapture={spectator ? (event) => event.preventDefault() : undefined}
     >
       {/* No seat (2026-10-12): the one word and the switch, between the two avatars (`WatcherStatus.tsx`). Not on the front page's card. */}
-      {watcher && !match.followsTurn && <WatcherStatus match={match} roomId={roomId} />}
+      {watcher && !match.followsTurn && <WatcherStatus match={match} />}
       {/*
        * `data-live-line` marks every row of text this component draws about
        * itself, so a test can count them: three at once was the bug.
@@ -3387,9 +3387,13 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
             <rect x="2.5" y="10.9" width="11" height="2.6" rx="0.6" />
           </svg>
         </button>
+        {/* A watcher's way out, beside the log's button (the operator, 2026-11-28: "let's put the leave button next to the log button"). */}
+        {watcher && !match.followsTurn && <WatcherLeave roomId={roomId} />}
         {/*
-         * Only in portrait, and only where a host is already drawing the gear
-         * (`menuDrawsSettings`, above — the standalone app) — the embed already
+         * Only in portrait, only for a seat (the menu it is drawn in opens
+         * from the action bar, which a watcher has none of), and only where a
+         * host is already drawing the gear (`menuDrawsSettings`, above — the
+         * standalone app) — the embed already
          * has its own and must not get a second. `value={false}` overrides
          * `App.tsx`'s ambient `HostDrawsSettingsProvider value` back to "no
          * host is drawing settings" for this one instance, so it renders
@@ -3397,7 +3401,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
          * draws everywhere a host does not — opening the identical
          * `CardtableSettings` panel.
          */}
-        {menuDrawsSettings && (
+        {menuDrawsSettings && !watcher && (
           <HostDrawsSettingsProvider value={false}>
             <SettingsGear className="action-bar__settings" />
           </HostDrawsSettingsProvider>

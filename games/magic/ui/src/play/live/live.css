@@ -358,29 +358,6 @@
   cursor: default;
 }
 
-/*
- * The watcher's Leave: a `.ct-action` pill of the line's own height, just past its right end. Placed
- * out of the line's flow, so the line keeps its size and so its place between the avatars.
- */
-.live__leave {
-  position: absolute;
-  top: 50%;
-  left: calc(100% + 6px);
-  box-sizing: border-box;
-  height: 20px;
-  padding: 0 8px;
-  translate: 0 -50%;
-  border-radius: 999px;
-  box-shadow: 0 1px 4px var(--shadow);
-  font-size: 11px;
-}
-
-:root[data-layout='portrait'] .live__leave {
-  height: 36px;
-  padding: 0 14px;
-  font-size: 14px;
-}
-
 .live__error {
   flex: none;
   max-height: 2.6em;
@@ -1151,7 +1128,8 @@
  * that keeps its pointer events. Open reads as the accent, the same affordance
  * "on" has everywhere else in this file.
  */
-.live__log-button {
+.live__log-button,
+.live__leave {
   position: absolute;
   z-index: var(--z-overlay, 20);
   top: calc(31% - 40px);
@@ -1169,6 +1147,15 @@
   cursor: pointer;
 }
 
+/* A watcher's Leave (`WatcherStatus.tsx`): the log button's sibling, on its row, just left of it. */
+.live__leave {
+  right: calc(var(--live-gutter) + 36px + 6px);
+  width: auto;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+}
+
 /* Our own settings gear, drawn only where no host draws the settings (inside a watchparty room):
    directly above the Log button, on the same right edge. */
 .live__settings {
@@ -1178,7 +1165,8 @@
   right: calc(var(--live-gutter) + 2px);
 }
 
-.live__log-button:hover {
+.live__log-button:hover,
+.live__leave:hover {
   border-color: var(--accent);
 }
 
@@ -1908,6 +1896,7 @@
 /* ── The desktop cluster, re-laid into `action-menu`'s popover (Settled 7) ── */
 
 :root[data-layout='portrait'] .live__log-button,
+:root[data-layout='portrait'] .live__leave,
 :root[data-layout='portrait'] .live__buttons {
   position: static;
   top: auto;
@@ -1917,6 +1906,28 @@
 
 :root[data-layout='portrait'] .live__menu-items {
   display: none;
+}
+
+/* A watcher has no action bar to open a menu from: where Leave is drawn (never on the front page's
+   card), the log's button and Leave stand on the bottom edge instead, right of the watching line
+   (`WatcherStatus.tsx`), at its height. */
+:root[data-layout='portrait'] .live__menu-items:has(> .live__leave) {
+  display: flex;
+  gap: 6px;
+  position: fixed;
+  z-index: var(--z-overlay, 20);
+  right: 8px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+:root[data-layout='portrait'] .live__menu-items:has(> .live__leave) > :is(.live__log-button, .live__leave) {
+  height: 36px;
+  box-shadow: 0 1px 4px var(--shadow);
+}
+
+:root[data-layout='portrait'] .live__menu-items > .live__leave {
+  padding: 0 14px;
+  font-size: 14px;
 }
 
 /* `action-menu` (the action bar's own toggle) opens this, directly above

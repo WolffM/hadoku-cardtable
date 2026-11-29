@@ -13,14 +13,15 @@
  * Not drawn for the front page's card (`followsTurn`): that board follows the turn by itself, and
  * the card says LIVE or REPLAY in its own title.
  *
- * And Leave (the operator's playtest, 2026-11-28: *"a spectator has no button to leave spectator
- * mode"*): back where the watcher came from (`cameFrom`, never another match), else the match's
- * room, else the front page. A room carries a person into its match once (`followMatchOnce`), so
- * the room they leave to keeps them.
+ * And the watcher's Leave (the operator's playtest, 2026-11-28: *"a spectator has no button to leave
+ * spectator mode"*), which is not on this line but beside the log's button (`LiveBoard.tsx`; the
+ * operator, the same day: *"let's put the leave button next to the log button"*): back where the
+ * watcher came from (`cameFrom`, never another match), else the match's room, else the front page.
+ * A room carries a person into its match once (`followMatchOnce`), so the room they leave to keeps
+ * them.
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
-import '@hadoku/game-ui/components/Button.css';
 import { cameFrom, navigate, type Route } from '@hadoku/game-ui/screens/route.ts';
 
 import { usePortraitLayout } from '../portrait.ts';
@@ -77,7 +78,7 @@ export function leaveTo(roomId: string | null, from: Route | null = cameFrom((r)
   return from ?? (roomId === null ? { kind: 'lobby' } : { kind: 'room', roomId });
 }
 
-export function WatcherStatus({ match, roomId }: { match: LiveMatch; roomId: string | null }) {
+export function WatcherStatus({ match }: { match: LiveMatch }) {
   const lineRef = useRef<HTMLParagraphElement>(null);
   // A phone held upright draws no seat column to stand between, and a watcher has no action bar
   // there: the line takes the bar's place on the bottom edge (`live.css`), and is placed by it.
@@ -100,9 +101,15 @@ export function WatcherStatus({ match, roomId }: { match: LiveMatch; roomId: str
           <path d="M13 10.5H5.8l1.6 1.6-1.1 1.1L2.8 9.7 6.3 6.2l1.1 1.1-1.6 1.6H13Z" />
         </svg>
       </button>
-      <button type="button" className="live__leave ct-action" data-testid="watcher-leave" onClick={() => navigate(leaveTo(roomId))}>
-        <span className="ct-action__label">Leave</span>
-      </button>
     </p>
+  );
+}
+
+/** The watcher's Leave, drawn beside the log's button and skinned as it is (`live.css`). */
+export function WatcherLeave({ roomId }: { roomId: string | null }) {
+  return (
+    <button type="button" className="live__leave" data-testid="watcher-leave" onClick={() => navigate(leaveTo(roomId))}>
+      Leave
+    </button>
   );
 }
