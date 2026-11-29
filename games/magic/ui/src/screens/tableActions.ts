@@ -25,6 +25,11 @@ export function dqPlayer(roomId: string, memberId: string, fetchImpl?: Fetch): P
   return post(`rooms/${encodeURIComponent(roomId)}/pod/dq`, { memberId }, fetchImpl);
 }
 
+/** The leader makes the round in play the pod's last (`Lobby.endAfterRound`): null once the server has it, else its sentence. */
+export function endAfterRound(roomId: string, fetchImpl?: Fetch): Promise<string | null> {
+  return post(`rooms/${encodeURIComponent(roomId)}/pod/end-after-round`, {}, fetchImpl);
+}
+
 /** A game (or with `match`, the whole match) is the table seat's: null once the server has it, else its sentence. */
 export function awardTable(roomId: string, tableId: string, seat: 0 | 1, match: boolean, fetchImpl?: Fetch): Promise<string | null> {
   return post(`rooms/${encodeURIComponent(roomId)}/tables/${encodeURIComponent(tableId)}/award`, { seat, match }, fetchImpl);

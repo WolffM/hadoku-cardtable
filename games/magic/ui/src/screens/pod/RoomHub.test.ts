@@ -80,6 +80,45 @@ describe('RoomHub', () => {
     expect(screen.getByTestId('pod-podium-1').textContent).toContain('Alice');
   });
 
+  it('the leader ends the pod after the round in play, confirmed first; nobody else is offered it, nor on the last round', async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    let refuse = false;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), body: init?.body === undefined ? null : JSON.parse(String(init.body)) });
+      return Promise.resolve(refuse ? Response.json({ error: 'only the room leader can do that' }, { status: 403 }) : Response.json({ ok: true, lastRound: 1 }));
+    });
+    const asLeader = (p: PodView) => render(createElement(RoomHub, { roomId: ROOM, pod: p, tables: [table()], myMemberId: 'u-alice', nameOf, avatarOf, leaderId: 'u-alice' }));
+    hub(pod());
+    expect(screen.queryByTestId('pod-end-early'), 'not the leader').toBeNull();
+    cleanup();
+    asLeader(pod({ round: 2, rounds: 2 }));
+    expect(screen.queryByTestId('pod-end-early'), 'the last round already').toBeNull();
+    cleanup();
+    asLeader(pod());
+    expect(screen.getByTestId('pod-round').textContent).toBe('Round 1 of 2');
+    fireEvent.click(screen.getByTestId('pod-end-early'));
+    expect(calls, 'nothing sent before the confirm').toEqual([]);
+    fireEvent.click(screen.getByTestId('pod-end-early-keep'));
+    expect(screen.queryByTestId('pod-end-early-confirm')).toBeNull();
+    fireEvent.click(screen.getByTestId('pod-end-early'));
+    expect(screen.getByTestId('pod-end-early-yes').textContent).toBe('End after round 1');
+    refuse = true;
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('pod-end-early-yes'));
+    });
+    expect(screen.getByRole('alert').textContent).toBe('only the room leader can do that');
+    refuse = false;
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('pod-end-early-yes'));
+    });
+    expect(calls.map((c) => [c.url.endsWith(`rooms/${ROOM}/pod/end-after-round`), c.body])).toEqual([
+      [true, {}],
+      [true, {}],
+    ]);
+    expect(screen.queryByTestId('pod-end-early-confirm')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it('names nobody watching under the bracket: the chat says who is in the room', () => {
     hub(pod());
     expect(screen.queryByTestId('pod-spectators')).toBeNull();

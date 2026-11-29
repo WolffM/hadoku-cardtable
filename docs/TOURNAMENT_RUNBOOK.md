@@ -54,6 +54,7 @@ table last moved.
 | **Wrong result, round already paired past** | Refused in the room ("that round is over"). After the event: `npx tsx games/magic/server/src/cli/tournaments.ts show <id> --site prod`, then `set …` without `--write` (dry run), check it, then again with `--write`. Never hand-edit `tournaments.json`. |
 | **A match crashed** (board says the game ended, the table still says playing) | ⋯ → **Restart turn** (failover from the turn's snapshot); no snapshot: it restarts the game. Nothing in play: **Reset game** and the players re-enter from the table page. |
 | **A player lost clock time to a crash, a failover or a ruling** | ⋯ → **+3 min ‹player›**: three more minutes on that player's clock, at once, no confirm (press again for more). **Pause clock** stops both clocks while you sort something out; **Resume clock** lets them run again. A paused clock draws pause bars on both boards and in the ⋯ rows (⏸). A pause survives Restart turn and a failover; a server restart forgets it, so pause again after one. |
+| **The event should end early** (late, people leaving, nothing left to decide) | **End after this round**, beside *Round N of M* on the hub (the leader's or an operator's), then confirm. The round in play becomes the last: nothing in play stops, and the podium and standings come as soon as its last match ends, as after a planned last round. Mind a round that would have been a final: two undefeated players crowned on tiebreakers never met. It cannot be taken back. |
 | **The leader left** | An operator's seat chip **Make leader** on someone in the room; until then an operator has every leader tool anyway. |
 | **Server restart** (pm2 restart, a deploy) | **Restart only between rounds, and if you can wait, once the round's last game has been over for 10 minutes.** A restart freezes every board for about 1 s per 4,500 recorded lines of the games live or finished in the last 10 minutes: on Sunday about 5–6 s. Right after most of a round's games have ended it can run 15–20 s, because finished games still in their grace are taken back first. Measured on PPE 2026-11-28: 26 matches, 93k lines, 18.3 s, with the 6 live ones alone about 5 s; 18 matches, 8.3 s; 42 under soak load, 26.3 s. On the page it is short: in one claw match, the server was back at 1.25 s and the seat's ask was offered again at 2.0 s. Then each game resumes exactly where it was; rooms and brackets persist. A game that could not be adopted lets its table go with no result: the players reopen the table link and the same game starts again, the score standing. Prod changes only through `release.yml`; do not cut a release mid-event. |
 | **Whole room wrong** (not a tournament yet) | The leader's **Reset** beside Close in the room (an operator: `api('tables/reset', {})` below). A tournament under way can only be closed. |
@@ -180,6 +181,7 @@ same point in the same turn, and a choice they were halfway through is still ope
 | A player is gone for the rest of the match, and their opponent should have it | ⋯ → **Match to ‹player›** |
 | A match should be played again from 0–0 | ⋯ → **Replay match** |
 | A player must leave the tournament (cheating, gone for good) | ⋯ → **DQ** (their match is conceded, byes after) |
+| The event should finish with the round in play | the hub's **End after this round** |
 | A past round's result is wrong | `npx tsx games/magic/server/src/cli/tournaments.ts`, never ⋯ |
 
 ## The two console-only tools
@@ -234,6 +236,7 @@ await api(`tables/${TABLE}/replay`, {});                  // Replay match
 await api(`tables/${TABLE}/clock/add`, { seat: 1, ms: 180000 }); // +3 min to table seat 1
 await api(`tables/${TABLE}/clock/pause`, { paused: true });     // Pause clock ({ paused: false }: Resume clock)
 await api('pod/dq', { memberId: ID });                    // DQ
+await api('pod/end-after-round', {});                     // End after this round
 await api('draft/pick-for', { memberId: ID });            // mid-draft: the bot picks for them until they're back
 await api('draft/timer', { on: true, speed: 1 });         // mid-draft: the pick timer on
 await api('tables/reset', {});                            // Reset room (no tournament under way)

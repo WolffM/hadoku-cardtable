@@ -405,6 +405,24 @@ describe('POST /api/rooms/:roomId/tables/:tableId/restore and /replay', () => {
 	});
 });
 
+describe('POST /api/rooms/:roomId/pod/end-after-round', () => {
+	it('the leader or an operator makes the round in play the last; a player, a stray field and a room with no rounds are refused; it is reported', async () => {
+		const h = await open({ pod: true });
+		expect((await leader(h, BOB, 'pod/end-after-round', {}, 'member')).status).toBe(403);
+		expect((await leader(h, ALICE, 'pod/end-after-round', { rounds: 1 })).status).toBe(400);
+		const res = await leader(h, OUTSIDER, 'pod/end-after-round', {}, 'wife');
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ ok: true, lastRound: 1 });
+		expect(h.lobby.get(h.roomId)!.game!.pod!.rounds).toBe(1);
+		expect(h.events.filter((e) => e.act === 'pod-ends-early').map((e) => [e.by, e.ok])).toEqual([
+			[BOB, false],
+			[OUTSIDER, true],
+		]);
+		const plain = await open();
+		expect((await leader(plain, ALICE, 'pod/end-after-round', {})).status).toBe(409);
+	});
+});
+
 describe('POST /api/rooms/:roomId/tables/:tableId/clock/add and /clock/pause', () => {
 	it('the leader or an operator puts time on a seat’s clock; a player who is not the leader may not; it is reported', async () => {
 		const h = await open({ pod: true });

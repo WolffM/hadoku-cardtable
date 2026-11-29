@@ -12,6 +12,8 @@
  * - The room mid-rounds: the live match is the way into its table, for a spectator too.
  * - A leader's tournament in its rounds: what the room plays, its event, its pool and its rules are all
  *   disabled — the server would refuse each (`roomLocks`).
+ * - End after this round: the leader's press, confirmed, makes round 1 the last, and its last match
+ *   decided crowns the podium with no round 2.
  * - Reduced motion: the podium stands still.
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -209,6 +211,42 @@ test('a leader’s tournament in its rounds offers no control the server would r
       });
       expect(topmost, `${await item.textContent()}: the menu item is what a press there hits`).toBe(true);
     }
+  } finally {
+    await alice.context.close();
+  }
+});
+
+test('end after this round: the leader’s press, confirmed, makes the round in play the last, and its last match crowns the podium', async ({ browser }) => {
+  const alice = await openFriend(browser, 'alice');
+  try {
+    const api = async <T>(method: 'GET' | 'POST' | 'PATCH', path: string, data?: unknown): Promise<{ status: number; body: T }> => {
+      const res = await alice.context.request.fetch(`${EDGE_ORIGIN}${PREFIX}/api${path}`, { method, ...(method === 'GET' ? {} : { data: data ?? {} }) });
+      return { status: res.status(), body: (await res.json()) as T };
+    };
+    const created = await api<{ id: string }>('POST', '/rooms', { name: `e2e end early ${Date.now()}`, gameType: 'constructed-1v1', mode: 'gauntlet', modeOptions: {} });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const roomId = created.body.id;
+    expect((await api('PATCH', `/rooms/${roomId}`, { settings: { tournament: true } })).status).toBe(200);
+    for (const seat of [1, 2, 3]) expect((await api('POST', `/rooms/${roomId}/pod/ai`, { seat, on: true })).status).toBe(200);
+    expect((await api('POST', `/rooms/${roomId}/ready`, { ready: true })).status).toBe(200);
+
+    await alice.page.goto(`${EDGE_ORIGIN}${PREFIX}/#/room/${roomId}`);
+    if (await alice.page.getByTestId('table-hub').isVisible()) await alice.page.getByTestId('table-hub').click();
+    await expect(alice.page.getByTestId('pod-round')).toHaveText('Round 1 of 2', { timeout: UI_TIMEOUT });
+    await alice.page.getByTestId('pod-end-early').click();
+    await alice.page.getByTestId('pod-end-early-yes').click();
+    await expect(alice.page.getByTestId('pod-round'), 'the heading reads the new count').toHaveText('Round 1 of 1', { timeout: UI_TIMEOUT });
+    await expect(alice.page.getByTestId('pod-end-early'), 'nothing more to end').toHaveCount(0);
+
+    // My one live match, given to me: the round's last, so the pod is done, with no round 2.
+    const room = await api<{ tables: { id: string; players: { memberId: string }[] }[]; game: { pod: { pairings: { tableId: string }[] } } }>('GET', `/rooms/${roomId}`);
+    const live = room.body.tables.filter((t) => room.body.game.pod.pairings.some((p) => p.tableId === t.id));
+    console.log(`[tourney-hub] live tables after the cut: ${JSON.stringify(live)}`);
+    expect(live).toHaveLength(1);
+    const mine = live[0]!.players.findIndex((p) => !p.memberId.startsWith('ai'));
+    expect((await api('POST', `/rooms/${roomId}/tables/${live[0]!.id}/award`, { seat: mine === -1 ? 0 : mine, match: true })).status).toBe(200);
+    await expect(alice.page.getByTestId('pod-podium'), 'the podium, crowned after round 1').toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(alice.page.getByTestId('pod-round')).toHaveCount(0);
   } finally {
     await alice.context.close();
   }

@@ -353,6 +353,9 @@ type DqPlayerResult = { ok: true; tableId: string | null; matchIds: string[] } |
 
 type ResetGameResult = { ok: true; matchId: string | null } | { ok: false; reason: 'no-room' | 'not-leader' | 'no-such-table' | 'no-game' };
 
+/** `Lobby.endAfterRound`: the round the pod now ends on. */
+type EndAfterRoundResult = { ok: true; lastRound: number } | { ok: false; reason: 'no-room' | 'not-leader' | 'no-pod' };
+
 /** `Lobby.awardMatch`: the game it let go of, if one was in play, for the caller to end as the loser's. */
 type AwardMatchResult =
 	| { ok: true; matchId: string | null; loser: string | null; wins: [number, number] }
@@ -578,6 +581,13 @@ export interface Lobby
 	 * marked (`PodView.dropped`).
 	 */
 	dqPlayer(roomId: string, leaderId: string, entrantId: string, override?: boolean): DqPlayerResult;
+	/**
+	 * The leader ends a pod's rounds early (the operator, 2026-11-28: *"crown the podium early"*): the
+	 * round in play becomes the last one, so the pod is done, standings and podium, as soon as its last
+	 * match ends, exactly as after a planned last round. Nothing in play is touched. Again on the last
+	 * round already: nothing changes. The leader's, or `override`'s (a wife or admin caller).
+	 */
+	endAfterRound(roomId: string, leaderId: string, override?: boolean): EndAfterRoundResult;
 	/**
 	 * The leader restarts a table's game in play from scratch. Forge cannot rewind, so the game is let go
 	 * of (returned for the caller to stop) without a result; the series stands at its score, still
@@ -1830,6 +1840,21 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		this.persist(room);
 		this.log({ event: 'player-dq', roomId, by: leaderId, memberId: entrantId, tableId, matchIds });
 		return { ok: true, tableId, matchIds };
+	}
+
+	endAfterRound(roomId: string, leaderId: string, override = false): EndAfterRoundResult {
+		const room = this.#room(roomId);
+		if (room === undefined) return { ok: false, reason: 'no-room' };
+		if (!override && room.leader !== leaderId) return { ok: false, reason: 'not-leader' };
+		const pod = room.game.pod;
+		if (pod === null || pod.round > pod.rounds) return { ok: false, reason: 'no-pod' };
+		const planned = pod.rounds;
+		// The round in play always has a match left (`#advancePodRound` moves past one with none), so the
+		// pod finishes where a planned last round does: its last match ending (`#finishPodTable`).
+		room.game.pod = { ...pod, rounds: pod.round };
+		this.persist(room);
+		this.log({ event: 'pod-ends-early', roomId, by: leaderId, round: pod.round, planned });
+		return { ok: true, lastRound: pod.round };
 	}
 
 	/**

@@ -4940,6 +4940,42 @@ describe('Leader tools: DQ a player, reset a game', () => {
 		expect(entries).toContainEqual(expect.objectContaining({ event: 'match-awarded', roomId: id, override: true, winner: seatOfDave }));
 	});
 
+	it('end after this round: the round in play is the last, and its last match ending crowns the standings; nothing in play is touched', async () => {
+		const { lobby, dir, id, entries, tableOf } = await fourEntrants();
+		const planned = lobby.get(id)!.game!.pod!.rounds;
+		expect(planned, 'a pod with more than one round to cut').toBeGreaterThan(1);
+		const bobs = tableOf(BOB.id);
+		const carols = tableOf(CAROL.id);
+		expect(lobby.setTableMatch(id, bobs, 'm-b1')).toBe(true);
+		expect(lobby.endAfterRound(id, CAROL.id)).toEqual({ ok: false, reason: 'not-leader' });
+		expect(lobby.endAfterRound(id, ALICE.id)).toEqual({ ok: true, lastRound: 1 });
+		let pod = magicView(lobby.get(id))!.game!.pod!;
+		expect([pod.phase, pod.round, pod.rounds]).toEqual(['rounds', 1, 1]);
+		expect(magicView(lobby.get(id))!.tables.find((t) => t.id === bobs)!.matchId, 'the game in play goes on').toBe('m-b1');
+		expect(lobby.endAfterRound(id, 'fk:0000000000000099', true), 'again, from an operator: nothing more to cut').toEqual({ ok: true, lastRound: 1 });
+		expect(entries).toContainEqual(expect.objectContaining({ event: 'pod-ends-early', roomId: id, by: ALICE.id, round: 1, planned }));
+		// Survives a restart before the round ends.
+		expect((await openLobby({ dir })).get(id)!.game!.pod!.rounds).toBe(1);
+		for (const [table, m] of [[bobs, 'm-b1'], [bobs, 'm-b2'], [carols, 'm-c1'], [carols, 'm-c2']] as const) {
+			if (m !== 'm-b1') expect(lobby.setTableMatch(id, table, m)).toBe(true);
+			lobby.recordGameResult(id, table, { matchId: m, winner: 0 });
+		}
+		pod = magicView(lobby.get(id))!.game!.pod!;
+		expect(pod.phase, 'no round 2: the pod is done').toBe('done');
+		expect(pod.pairings).toEqual([]);
+		expect(pod.standings.map((r) => r.id)).toHaveLength(4);
+		expect(entries).toContainEqual(expect.objectContaining({ event: 'pod-done', roomId: id }));
+		expect(lobby.endAfterRound(id, ALICE.id), 'a finished pod has no rounds to end').toEqual({ ok: false, reason: 'no-pod' });
+	});
+
+	it('end after this round is a pod’s: a room with no rounds under way refuses it', async () => {
+		const lobby = await openLobby({ dir: await tempDir() });
+		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		if (!made.ok) throw new Error('create failed');
+		expect(lobby.endAfterRound(made.room.id, ALICE.id)).toEqual({ ok: false, reason: 'no-pod' });
+		expect(lobby.endAfterRound('r-000000000000', ALICE.id)).toEqual({ ok: false, reason: 'no-room' });
+	});
+
 	it('DQ is a pod’s: a room with no rounds under way refuses it', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });

@@ -138,6 +138,30 @@
   overflow-y: auto;
 }
 
+/* The round's heading, and the leader's End after this round beside it (`RoomHub`). */
+.pod__round-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.pod__round-bar > h2 {
+  margin: 0;
+}
+
+.pod__round-bar > .pod__end-early,
+.pod__round-bar > .pod__end-early-confirm {
+  margin-left: auto;
+}
+
+.pod__end-early-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 /* The round's heading (or the podium), then the bracket, then the standings (`RoomHub`). */
 .pod__room {
   display: flex;

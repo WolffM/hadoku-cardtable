@@ -9,6 +9,7 @@
  *   POST /api/rooms/:roomId/tables/:tableId/reset     the leader restarts the table's game in play
  *   POST /api/rooms/:roomId/tables/reset              the leader starts every table of the room over
  *   POST /api/rooms/:roomId/pod/dq { memberId }       the leader disqualifies a pod entrant
+ *   POST /api/rooms/:roomId/pod/end-after-round       the round in play is the pod's last
  *   POST /api/rooms/:roomId/tables/:tableId/award { seat, match? }  a game (or the whole match) is that seat's
  *   POST /api/rooms/:roomId/tables/:tableId/restore   the game in play goes back to the start of its turn
  *   POST /api/rooms/:roomId/tables/:tableId/replay    the match is played again from 0–0, no result
@@ -51,7 +52,7 @@ type TableMatch = Pick<Match, 'seatOf' | 'fromClient' | 'stop' | 'concedeFor' | 
 export interface TableActionsDeps {
 	lobby: Pick<
 		Lobby,
-		'get' | 'isMember' | 'abandonTable' | 'dropTableMatch' | 'resetGame' | 'resetRoom' | 'dqPlayer' | 'awardMatch' | 'replayMatch' | 'setPickTimer'
+		'get' | 'isMember' | 'abandonTable' | 'dropTableMatch' | 'resetGame' | 'resetRoom' | 'dqPlayer' | 'endAfterRound' | 'awardMatch' | 'replayMatch' | 'setPickTimer'
 	>;
 	/** A live match by id, or undefined. */
 	match(matchId: string): TableMatch | undefined;
@@ -253,6 +254,18 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		acted(req, 'pick-for', roomId, { memberId, on, ok: done === 'ok', ...(done === 'ok' ? {} : { reason: done }) });
 		if (done !== 'ok') return refuse(res, done);
 		res.json({ ok: true });
+	});
+
+	/** The round in play is the pod's last: standings and podium once its last match ends (`Lobby.endAfterRound`). */
+	router.post('/:roomId/pod/end-after-round', (req: Request, res: Response) => {
+		const roomId = String(req.params.roomId);
+		const who = authority(req, res, roomId);
+		if (who === null) return;
+		if (typeof req.body === 'object' && req.body !== null && Object.keys(req.body as object).length > 0) return res.status(400).json({ error: 'body: {} and nothing else' });
+		const done = deps.lobby.endAfterRound(roomId, who.me, who.override);
+		acted(req, 'pod-ends-early', roomId, { ok: done.ok, ...(done.ok ? { lastRound: done.lastRound } : { reason: done.reason }) });
+		if (!done.ok) return refuse(res, done.reason);
+		res.json({ ok: true, lastRound: done.lastRound });
 	});
 
 	router.post('/:roomId/pod/dq', (req: Request, res: Response) => {
