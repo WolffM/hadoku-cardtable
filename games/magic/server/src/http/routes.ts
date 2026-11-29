@@ -174,7 +174,7 @@ import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/d
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, RandomOptionsSchema, secureRandom, type ClockSetting, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look } from '@hadoku/shared';
+import { clockOn, DEFAULT_ROOM_SETTINGS, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, RandomOptionsSchema, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look } from '@hadoku/shared';
 
 import type { DraftRooms, PodDeal } from '../room/draftRooms.js';
 import { botPoolAt, botSeatAcrossFrom, builtDeckOf, notesAt, notesForParticipant, stateOf, viewForParticipant } from '../room/draftRooms.js';
@@ -252,7 +252,7 @@ export interface RoomViewLike {
 		ai?: { name: string; avatarId: string };
 	};
 	/** How the room's matches are dealt (`room/lobby.ts`'s `RoomSettings`). */
-	settings: { handSmoothing: boolean; tournament?: boolean; tournamentDecks?: string; clock?: ClockSetting };
+	settings: { handSmoothing: boolean; tournament?: boolean; tournamentDecks?: string; clock?: ClockSetting; clockStart?: ClockStart };
 	/** A historical replay room's entrant deck assignments (`RoomRecord.aiDeckAssignments`). Absent for every other room. */
 	aiDeckAssignments?: Record<string, string>;
 	/** The one member who may change the room's settings. `you.leader` is this, per caller. */
@@ -1183,11 +1183,12 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	/**
 	 * The play body's chess clock for a table's next game (`MatchSpec.clockMs`): each seat's whole
 	 * {@link GAME_CLOCK_MS}, every game of a series alike (the operator, 2026-11-07: *"20min per game,
-	 * not 20min per match"*). Nothing when the room runs no clock.
+	 * not 20min per match"*), and when it may first run (`settings.clockStart`). Nothing when the room
+	 * runs no clock.
 	 */
-	function clockOf(room: RoomViewLike): { clockMs?: [number, number] } {
+	function clockOf(room: RoomViewLike): { clockMs?: [number, number]; clockStart?: ClockStart } {
 		if (rooms === null || !clockOn({ clock: room.settings.clock ?? 'auto', tournament: room.settings.tournament === true }, room.gameType)) return {};
-		return { clockMs: [GAME_CLOCK_MS, GAME_CLOCK_MS] };
+		return { clockMs: [GAME_CLOCK_MS, GAME_CLOCK_MS], clockStart: room.settings.clockStart ?? DEFAULT_ROOM_SETTINGS.clockStart };
 	}
 
 	/** The table's series is over: every seat goes back to its registered deck (see `recordGame`). */

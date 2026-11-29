@@ -227,6 +227,12 @@ export type MatchSpec<G = unknown> = {
 	 * Absent: no clock. Inert in the JVM, like `format`.
 	 */
 	clockMs?: [number, number];
+	/**
+	 * When the clock may first run: `'ready'` (absent) as soon as the game waits on a seat, the game
+	 * itself adding any grace; `'seated'` not before every seat's player has been at the game
+	 * (`MatchShell.clockSeated`). Inert in the JVM.
+	 */
+	clockStart?: 'ready' | 'seated';
 } & G;
 
 /**
@@ -289,7 +295,7 @@ export interface MatchHost<C extends { t: string }> {
 	 * turn-start snapshot. Absent on a host that cannot outlive the process (the
 	 * replay host in the tests).
 	 */
-	remember?(state: Durable & { snapshot?: TurnSnapshot | null; clockMs?: [number, number]; clockPaused?: boolean }): void;
+	remember?(state: Durable & { snapshot?: TurnSnapshot | null; clockMs?: [number, number]; clockPaused?: boolean; clockSeated?: boolean }): void;
 	/**
 	 * The server is going down and this match is being LEFT RUNNING. Let go of
 	 * the transport without killing anything and without settling the run
@@ -338,6 +344,8 @@ export interface MatchRecord extends Pick<Durable, 'owners' | 'checkpoint'> {
 	clockMs?: [number, number];
 	/** The room's leader or an operator had paused the chess clock (`ChessClock.pause`); absent while it may run. */
 	clockPaused?: true;
+	/** Every seat's player had been at the game, so a `clockStart: 'seated'` clock may run (`MatchShell.clockSeated`). */
+	clockSeated?: true;
 	/** When the server that ran it handed its JVM over. */
 	orphanedAt?: string;
 }
@@ -479,6 +487,7 @@ export function readJvmRecord(dir: string): JvmRecord | null {
 			spec: m.spec,
 			...(isClockMs(m.clockMs) ? { clockMs: m.clockMs } : {}),
 			...(m.clockPaused === true ? { clockPaused: true as const } : {}),
+			...(m.clockSeated === true ? { clockSeated: true as const } : {}),
 		})),
 	};
 }
@@ -1033,7 +1042,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 			},
 			stop: () => stopMatch(h),
 			remember: (state) => {
-				const { clockPaused: _was, ...entry } = h.entry;
+				const { clockPaused: _was, clockSeated: _seated, ...entry } = h.entry;
 				h.entry = {
 					...entry,
 					epoch: state.epoch,
@@ -1043,6 +1052,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 					...(state.snapshot === undefined ? {} : { snapshot: state.snapshot }),
 					...(state.clockMs === undefined ? {} : { clockMs: state.clockMs }),
 					...(state.clockPaused === true ? { clockPaused: true as const } : {}),
+					...(state.clockSeated === true ? { clockSeated: true as const } : {}),
 				};
 				writeRecord(h.jvm);
 			},

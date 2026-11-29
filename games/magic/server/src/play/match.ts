@@ -315,7 +315,7 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 		 * would be handed the other player's hand. The start time is the third:
 		 * a replay would stamp it with the restart.
 		 */
-		restore?: { epoch: string | null; owners: (string | null)[]; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number]; clockPaused?: boolean },
+		restore?: { epoch: string | null; owners: (string | null)[]; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number]; clockPaused?: boolean; clockSeated?: boolean },
 	) {
 		super(id, spec, deps, restore);
 		this.session = new ForgeSession(id, this.epoch, spec, deps, this);
@@ -342,12 +342,14 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 
 	/**
 	 * Milliseconds left in {@link NEW_GAME_CLOCK_GRACE_MS}, or 0/negative once it is over or there
-	 * is no clock to grace at all (a replay). The one computation {@link syncClock} and
+	 * is no clock to grace at all (a replay, or a `clockStart: 'seated'` game, which has no grace:
+	 * its clock waits for both players instead, {@link MatchShell.clockWaitsForSeats}). The one computation {@link syncClock} and
 	 * {@link clockGrace} both read, so the two can never drift onto two different answers for the
 	 * same instant.
 	 */
 	private graceLeft(): number {
-		return this.clock === null || this.replaying ? 0 : NEW_GAME_CLOCK_GRACE_MS - (this.now() - this.startedAt);
+		if (this.clock === null || this.replaying || this.spec.clockStart === 'seated') return 0;
+		return NEW_GAME_CLOCK_GRACE_MS - (this.now() - this.startedAt);
 	}
 
 	/**
@@ -380,10 +382,11 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 	 * (through {@link clockHeld}) and by {@link ForgeSession.seatIdentities} (through `ShellView`)
 	 * to mark the seat's clock reading on the roster, so a screen draws the grace as its own state
 	 * rather than guess it from a clock that merely is not running yet (a seat waiting on the
-	 * OTHER seat's turn looks identical otherwise: `ms` unspent, `running: false`).
+	 * OTHER seat's turn looks identical otherwise: `ms` unspent, `running: false`). A
+	 * `clockStart: 'seated'` game's clocks, held until both players have come, read the same way.
 	 */
 	clockGrace(seat: number): boolean {
-		return this.graceLeft() > 0 && this.seats[seat]?.entered !== true;
+		return this.clockWaitsForSeats() || (this.graceLeft() > 0 && this.seats[seat]?.entered !== true);
 	}
 
 	/**
@@ -860,6 +863,7 @@ export function createMatchRegistry(deps: RegistryDeps): MatchRegistry {
 				snapshot: record.snapshot ?? null,
 				...(record.clockMs === undefined ? {} : { clockMs: record.clockMs }),
 				...(record.clockPaused === true ? { clockPaused: true } : {}),
+				...(record.clockSeated === true ? { clockSeated: true } : {}),
 			});
 			matches.set(record.matchId, match);
 			ended.delete(record.matchId);
@@ -882,7 +886,7 @@ export function createMatchRegistry(deps: RegistryDeps): MatchRegistry {
 				...(snapshot === null ? {} : { checkpoint: snapshot }),
 				...(() => {
 					const clockMs = old.clockLeft();
-					return clockMs === null ? {} : { clockMs, ...(old.clockPaused ? { clockPaused: true } : {}) };
+					return clockMs === null ? {} : { clockMs, ...(old.clockPaused ? { clockPaused: true } : {}), ...(old.clockSeated ? { clockSeated: true } : {}) };
 				})(),
 			});
 			matches.set(id, match);

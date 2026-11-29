@@ -20,7 +20,7 @@
  * (a switch with its speed beside it). Every switch keeps the app's own pressed fill (`.ct-toggle`).
  */
 
-import type { DraftBots, PickTimer, TournamentDecks } from '@hadoku/shared';
+import type { ClockStart, DraftBots, PickTimer, TournamentDecks } from '@hadoku/shared';
 import { ROOM_SETTINGS } from '@hadoku/shared';
 
 import { RadioCards, type RadioCard } from '@hadoku/game-ui/components/RadioCards.tsx';
@@ -58,6 +58,7 @@ export function MatchRules({
   lockDecks,
   tournamentDecks,
   clock,
+  clockStart,
   pickTimer,
   draftBots,
   botsPlay,
@@ -75,6 +76,8 @@ export function MatchRules({
   tournamentDecks?: { value: TournamentDecks; locked: boolean; onChange: (decks: TournamentDecks) => void };
   /** The chess clock: 20 minutes a player for a series, on by itself in a tournament. */
   clock?: RuleSwitch;
+  /** When the chess clock may first run (`settings.clockStart`): drawn only while the clock is on. */
+  clockStart?: RuleChoice<ClockStart>;
   /** A draft room's rope (`settings.pickTimer`): on or off, and its speed while on. */
   pickTimer?: RuleChoice<PickTimer>;
   /** What a draft room's bots pick with (`settings.draftBots`). */
@@ -116,6 +119,11 @@ export function MatchRules({
       {clock !== undefined && (
         <SettingRow label={fields.clock.label}>
           <SettingToggle on={clock.on} onPress={clock.onToggle} disabled={off || clock.locked === true} testId="chess-clock" className="ct-toggle" actions={{ on: 'clock-on', off: 'clock-off' }} />
+        </SettingRow>
+      )}
+      {clock?.on === true && clockStart !== undefined && (
+        <SettingRow label={fields.clockStart.label}>
+          <SettingControl field={fields.clockStart} name="clock-start" value={clockStart.value} disabled={off || clock.locked === true} onChange={(v) => clockStart.onChange(v as ClockStart)} testId="clock-start" />
         </SettingRow>
       )}
       {pickTimer !== undefined && (

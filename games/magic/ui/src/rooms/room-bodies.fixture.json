@@ -18,6 +18,7 @@
       "tournament": false,
       "tournamentDecks": "locked",
       "clock": "auto",
+      "clockStart": "seated",
       "pickTimer": {
         "on": false,
         "speed": 1
@@ -145,6 +146,7 @@
       "tournament": false,
       "tournamentDecks": "locked",
       "clock": "auto",
+      "clockStart": "seated",
       "pickTimer": {
         "on": false,
         "speed": 1

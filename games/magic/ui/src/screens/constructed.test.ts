@@ -414,7 +414,7 @@ function stubServer(table: Table) {
     leader: 'p-alice',
     gameType: gameType(),
     format: table.format,
-    settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto' as const, pickTimer: { on: false, speed: 1 }, draftBots: 'model' as const, botsPlay: true, ...table.settings },
+    settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto' as const, clockStart: 'seated' as const, pickTimer: { on: false, speed: 1 }, draftBots: 'model' as const, botsPlay: true, ...table.settings },
     locks: locksOf(),
     ...(table.mode === undefined ? { mode: 'classic', modeOptions: {} } : table.mode === null ? { mode: null, modeOptions: null } : table.mode),
     // Caller-scoped, as `http/rooms.ts` serialises it: whether the leader is
@@ -1339,7 +1339,7 @@ describe('a room’s table', () => {
                   leader: 'p-alice',
                   gameType: 'constructed-1v1' as const,
                   format: '2010-07-16',
-                  settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked' as const, clock: 'auto' as const, pickTimer: { on: false, speed: 1 }, draftBots: 'model' as const, botsPlay: true },
+                  settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked' as const, clock: 'auto' as const, clockStart: 'seated' as const, pickTimer: { on: false, speed: 1 }, draftBots: 'model' as const, botsPlay: true },
                   locks: { ...OPEN_ROOM_LOCKS },
                   mode: null,
                   modeOptions: null,
@@ -2446,7 +2446,7 @@ describe('a draft room', () => {
     openRules();
     const popover = screen.getByTestId('match-rules-popover');
     const labels = [...popover.querySelectorAll('.room-settings__label')].map((el) => el.textContent);
-    expect(labels).toEqual(['Hand smoothing', 'Chess clock', 'Pick timer', 'Bots', 'Bots play']);
+    expect(labels).toEqual(['Hand smoothing', 'Chess clock', 'Clock start', 'Pick timer', 'Bots', 'Bots play']);
 
     fireEvent.click(within(popover).getByTestId('draft-bots-split'));
     await waitFor(() => expect((within(popover).getByTestId('draft-bots-split') as HTMLInputElement).checked).toBe(true));

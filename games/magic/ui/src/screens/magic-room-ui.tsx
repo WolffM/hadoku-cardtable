@@ -182,7 +182,7 @@ import { LIBRARY_CARD_COSTS, LIBRARY_DECK_STYLES, type DeckStyle } from '@hadoku
  * name if both were imported bare into this file.
  */
 import { DEFAULT_ROOM_SETTINGS, isMagicGameType, magicGame, OPEN_ROOM_LOCKS, POD_SEATS, roomAiOf } from '@hadoku/shared';
-import { clockOn, FREE_PICK, type ConstructedMode, type GauntletView, type PodView, type RoomMode, type RoomTable as SharedRoomTable, type TournamentDecks } from '@hadoku/shared';
+import { clockOn, FREE_PICK, type ClockStart, type ConstructedMode, type GauntletView, type PodView, type RoomMode, type RoomTable as SharedRoomTable, type TournamentDecks } from '@hadoku/shared';
 
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
 import { myDecksClient, type MyDeck, type MyDecksClient } from '../deck/myDecks.ts';
@@ -2202,6 +2202,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   /** The LEADER flipped hand smoothing. */
   const toggleHandSmoothing = (): void => writeRoom(() => rooms.setSettings(roomId, { handSmoothing: !handSmoothing }));
   const toggleClock = (): void => writeRoom(() => rooms.setSettings(roomId, { clock: clock ? 'off' : 'on' }));
+  const clockStart = { value: view?.settings.clockStart ?? DEFAULT_ROOM_SETTINGS.clockStart, onChange: (next: ClockStart) => writeRoom(() => rooms.setSettings(roomId, { clockStart: next })) };
 
   /** The LEADER flipped Free pick: the pool moves, and the browse with it. */
   const toggleFreePick = (formats: readonly TableFormat[]): void => {
@@ -2959,6 +2960,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
               disabled={dealing}
               handSmoothing={{ on: handSmoothing, onToggle: toggleHandSmoothing }}
               clock={{ on: clock, onToggle: toggleClock }}
+              clockStart={clockStart}
               pickTimer={{ value: view?.settings.pickTimer ?? DEFAULT_ROOM_SETTINGS.pickTimer, onChange: (pickTimer) => writeRoom(() => rooms.setSettings(roomId, { pickTimer })) }}
               draftBots={{ value: view?.settings.draftBots ?? DEFAULT_ROOM_SETTINGS.draftBots, onChange: (draftBots) => writeRoom(() => rooms.setSettings(roomId, { draftBots })) }}
               botsPlay={severalPods ? undefined : { on: botsPlay, locked: eventLocked, onToggle: () => writeRoom(() => rooms.setSettings(roomId, { botsPlay: !botsPlay })) }}
@@ -2974,6 +2976,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
               // A Gauntlet's decks are each table's own draw: it has none to lock (the server reads it per-round).
               tournamentDecks={tournament && mode !== 'gauntlet' ? { value: tournamentDecks, locked: eventLocked, onChange: chooseTournamentDecks } : undefined}
               clock={{ on: clock, onToggle: toggleClock }}
+              clockStart={clockStart}
             />
           )}
           {!streamed && iAmLeader && <CloseRoom roomId={roomId} rooms={rooms} resettable={draftStartedAt === null} />}

@@ -145,6 +145,12 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 	 * A disconnected seat's keeps running: being away answers nothing.
 	 */
 	readonly clock: ChessClock | null;
+	/**
+	 * Every seat's player has been at this game ({@link entered}): a `clockStart: 'seated'` clock
+	 * runs no seat before ({@link clockWaitsForSeats}). Once true it stays true — a reload, a long
+	 * absence, a restore and a restart keep it (`remember`'s `clockSeated`).
+	 */
+	#clockSeated: boolean;
 	/** Fires when the running seat with the least time left runs out ({@link syncClock}). */
 	protected flagTimer: NodeJS.Timeout | null = null;
 	/**
@@ -266,6 +272,7 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 			snapshot: this.latestSnapshot,
 			...(clockMs === null ? {} : { clockMs }),
 			...(this.clockPaused ? { clockPaused: true } : {}),
+			...(this.#clockSeated ? { clockSeated: true } : {}),
 		});
 	}
 
@@ -284,11 +291,31 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 		if (this.clock === null || this.replaying) return;
 		const now = this.now();
 		const running = this.status === 'running' && this.timedOut === null;
-		const runs = (seat: number): boolean => running && this.game.waitedOn(seat) && !this.clockHeld(seat);
+		const seated = this.seatClock();
+		const held = this.clockWaitsForSeats();
+		const runs = (seat: number): boolean => running && !held && this.game.waitedOn(seat) && !this.clockHeld(seat);
 		const moved = this.clock.set([runs(0), runs(1)], now);
-		if (!moved) return;
-		this.armFlag(now);
-		this.game.tellRoster();
+		if (moved) this.armFlag(now);
+		if (moved || seated) this.game.tellRoster();
+		if (seated) this.remember();
+	}
+
+	/** Whether every seat's player has been at the game, so a `clockStart: 'seated'` clock may run ({@link clockWaitsForSeats}). */
+	get clockSeated(): boolean {
+		return this.#clockSeated;
+	}
+
+	/** No clock runs yet, either seat's: a `clockStart: 'seated'` game whose players have not all been at it. */
+	clockWaitsForSeats(): boolean {
+		return this.clock !== null && this.spec.clockStart === 'seated' && !this.#clockSeated;
+	}
+
+	/** The last player has come to a `clockStart: 'seated'` game: from now its clock runs. True only on the call that saw it. */
+	private seatClock(): boolean {
+		if (!this.clockWaitsForSeats() || !this.entered().every(Boolean)) return false;
+		this.#clockSeated = true;
+		this.deps.log({ evt: 'clock-seated', matchId: this.id });
+		return true;
 	}
 
 	/**
@@ -745,7 +772,7 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 		id: string,
 		spec: MatchSpec,
 		deps: ShellDeps,
-		restore?: { epoch: string | null; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number]; clockPaused?: boolean },
+		restore?: { epoch: string | null; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number]; clockPaused?: boolean; clockSeated?: boolean },
 	) {
 		this.id = id;
 		this.spec = spec;
@@ -756,6 +783,7 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 		const clockMs = restore?.clockMs ?? spec.clockMs;
 		this.clock = clockMs === undefined ? null : new ChessClock(clockMs);
 		if (restore?.clockPaused === true) this.clock?.pause(true, this.now());
+		this.#clockSeated = restore?.clockSeated === true;
 		this.startedAt = restore?.startedAt ?? this.now();
 		this.epoch = restore?.epoch ?? `${id}:${this.startedAt}`;
 		this.latestSnapshot = restore?.snapshot ?? null;

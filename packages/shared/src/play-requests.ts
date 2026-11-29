@@ -7,7 +7,7 @@
 import { z } from 'zod';
 
 import { MAX_DCK_BYTES } from './draft.ts';
-import { GAME_CLOCK_MS } from './room-requests.ts';
+import { ClockStartSchema, GAME_CLOCK_MS } from './room-requests.ts';
 
 /** A puzzle `[state]` section is bounded like a deck. */
 export const SCENARIO_MAX = 64 * 1024;
@@ -26,8 +26,9 @@ const avatar = z.string({ error: AVATARS_ERROR }).regex(/^[a-z0-9-]{1,40}$/, { e
 const deck = z.string({ error: DECK_ERROR }).min(1, { error: DECK_ERROR }).max(MAX_DCK_BYTES, { error: DECK_ERROR }).nullable();
 
 /**
- * `{ opponent?, decks?, names?, scenario?, format?, handSmoothing?, chooser?, clockMs?, avatars? }`.
- * `clockMs` runs the chess clock from each seat's time left; absent, there is none.
+ * `{ opponent?, decks?, names?, scenario?, format?, handSmoothing?, chooser?, clockMs?, clockStart?, avatars? }`.
+ * `clockMs` runs the chess clock from each seat's time left; absent, there is none. `clockStart`
+ * is when it may first run (the room's `clockStart` setting); absent is `'ready'`.
  * `avatars` is each seat's portrait for a match no room started: a probe-only test hatch
  * (the server refuses it without `CARDTABLE_PLAY_PROBE`), so trailer footage of a scenario shows faces.
  * No body, a `null` opponent and `null` decks read as a human opponent and two
@@ -51,6 +52,7 @@ export const StartMatchBodySchema = z.preprocess(
       handSmoothing: z.boolean({ error: 'handSmoothing is a boolean' }).optional(),
       chooser: z.union([z.literal(0), z.literal(1)], { error: 'chooser is 0 or 1' }).optional(),
       clockMs: z.tuple([clockLeft, clockLeft], { error: CLOCK_ERROR }).optional(),
+      clockStart: ClockStartSchema.optional(),
       avatars: z.tuple([avatar, avatar], { error: AVATARS_ERROR }).optional(),
     },
     { error: (iss) => (iss.code === 'unrecognized_keys' ? `unknown field ${iss.keys[0]}` : 'body must be an object') },

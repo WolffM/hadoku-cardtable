@@ -60,6 +60,12 @@ export const DEFAULT_CLIENT_MODE: ClientMode = 'builtin';
  * `'auto'` is on exactly when the room plays a pod — a tournament, or a draft; `'on'`/`'off'` are the leader's word either
  * way ({@link clockOn}).
  *
+ * `clockStart` (`'seated'` by default): when a game's clock may first run. `'ready'`: as soon as
+ * the game waits on a seat, after the new-game grace for a player who has not come yet.
+ * `'seated'`: no grace, and neither seat's clock runs until both players have been at the table
+ * (the operator, 2026-11-28: *"i will manually keep track of when players haven't made their
+ * match and give them a game loss"*). Once it has run, absence never stops it.
+ *
  * `pickTimer` (off by default): a draft's per-pick timer, the MTR's times by
  * cards left in the pack divided by `speed` (2 is twice as fast).
  *
@@ -85,6 +91,9 @@ export type TournamentDecks = z.infer<typeof TournamentDecksSchema>;
 export const CLOCK_SETTINGS = ['auto', 'on', 'off'] as const;
 export const ClockSettingSchema = z.enum(CLOCK_SETTINGS);
 export type ClockSetting = z.infer<typeof ClockSettingSchema>;
+export const CLOCK_STARTS = ['ready', 'seated'] as const;
+export const ClockStartSchema = z.enum(CLOCK_STARTS);
+export type ClockStart = z.infer<typeof ClockStartSchema>;
 /** Each player's time for one game (the operator, 2026-11-07: "20min per game, not 20min per match"). */
 export const GAME_CLOCK_MS = 20 * 60_000;
 
@@ -113,6 +122,11 @@ export const ROOM_SETTINGS = defineRoomSettings(
 		tournament: toggle(false, { label: 'Tournament', lock: 'event' }),
 		tournamentDecks: choice(TOURNAMENT_DECK_POLICIES, 'locked', { label: 'Tournament decks', lock: 'event', labels: { locked: 'Locked for the event', 'per-round': 'Re-pick each round' } }),
 		clock: choice(CLOCK_SETTINGS, 'auto', { label: 'Chess clock', lock: 'rules' }),
+		clockStart: choice(CLOCK_STARTS, 'seated', {
+			label: 'Clock start',
+			lock: 'rules',
+			labels: { ready: 'Clock starts when the match is ready', seated: 'Clock starts when both players are at the table' },
+		}),
 		pickTimer: custom(PickTimerSchema, { on: false, speed: 1 }, { label: 'Pick timer', lock: 'rules', must: `must be { on: boolean, speed: ${PICK_TIMER_SPEED_MIN}–${PICK_TIMER_SPEED_MAX} }` }),
 		draftBots: choice(DRAFT_BOTS, 'model', { label: 'Bots', lock: 'rules', labels: { model: 'Model', 'pick-order': 'Pick order', split: 'Split' } }),
 		botsPlay: toggle(true, { label: 'Bots play', lock: 'event' }),
