@@ -9,7 +9,6 @@
 
 import { useEffect } from 'react';
 import { HeadToHead, MatchFeed, ProfileHeader, RatingHistory, useStatsLoad } from '@wolffm/game-stats-ui';
-import { GameStatsError } from '@wolffm/prefs-client/games';
 
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
 import { Colours } from './Colours.tsx';
@@ -30,13 +29,6 @@ export interface ProfileProps {
 export function Profile({ source, player, parked }: ProfileProps) {
   const { client, cache } = source;
   const scope = { client, cache, mode: STATS_MODE, ratedOnly: true, ...(player === undefined ? {} : { player }) };
-  if (useNoSuchPlayer(source, player)) {
-    return (
-      <p className="ct-stats__none" data-testid="stats-profile-none">
-        No player named {player}
-      </p>
-    );
-  }
   return (
     <>
       {player !== undefined && <OwnNameIsYourProfile source={source} player={player} />}
@@ -80,28 +72,4 @@ function OwnNameIsYourProfile({ source, player }: { source: StatsSource; player:
     if (mine) navigate({ kind: 'stats', tab: 'profile' }, { replace: true });
   }, [mine]);
   return null;
-}
-
-/**
- * A name the stats service knows no account by (`NAME_NOT_FOUND`, a 404): the page says so once, rather than every
- * card failing on it (the operator, 2026-11-29: `#/stats/michael` drew a page of bare 404s). Your own profile is never one.
- */
-function useNoSuchPlayer({ client, cache }: StatsSource, player: string | undefined): boolean {
-  const read = onePlayer.profile(client, player);
-  const found = useStatsLoad(
-    () =>
-      player === undefined
-        ? Promise.resolve(true)
-        : // Through the cache under the profile's own key: the header's read, not a second request.
-          cache.get(read.key, read.load).then(
-            () => true,
-            (err: unknown) => {
-              if (err instanceof GameStatsError && err.status === 404) return false;
-              throw err;
-            },
-          ),
-    `${read.key}|named`,
-    cache,
-  );
-  return player !== undefined && found.state === 'ok' && !found.value;
 }

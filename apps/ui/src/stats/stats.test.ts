@@ -101,7 +101,6 @@ function stub() {
     const path = url.pathname.replace('/prefs/api/v1/_games/cardtable', '');
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
     const player = url.searchParams.get('player');
-    if (player === 'Nobody') return json({ error: 'No registered key named "Nobody".', code: 'NAME_NOT_FOUND' }, 404);
     if (path === '/profile') return json(profileOf(player ?? 'Bella', player === null));
     if (path === '/matches') {
       const older = url.searchParams.has('before');
@@ -287,14 +286,6 @@ describe('a profile', () => {
     render(page(stub().source, { player: 'Ash', parked }));
     await waitFor(() => expect(screen.getByTestId('stats-profile').querySelector('h2')?.textContent).toBe('Ash'));
     expect(screen.queryByTestId('unfinished'), 'another player’s page lists none').toBeNull();
-  });
-
-  it('a name no account goes by says so once, not a page of cards that failed', async () => {
-    const { source, asked } = stub();
-    render(page(source, { player: 'Nobody' }));
-    expect((await screen.findByTestId('stats-profile-none')).textContent).toBe('No player named Nobody');
-    expect(screen.queryByTestId('stats-profile')).toBeNull();
-    expect(asked.filter((u) => u.pathname.endsWith('/profile')), 'the header\'s one read, not a second').toHaveLength(1);
   });
 
   it('another player’s: headed by their name and read by it, under no tab', async () => {
