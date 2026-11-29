@@ -20,7 +20,7 @@
 }
 
 .ct-popover--wide {
-  width: min(24rem, calc(100vw - 16px));
+  width: min(32rem, calc(100vw - 16px));
 }
 
 .ct-popover:focus {

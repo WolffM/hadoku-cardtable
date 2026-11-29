@@ -17,7 +17,8 @@
 
 .room-settings__list {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  /* minmax(0, …): a control wider than its cell wraps inside the panel rather than running off it. */
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   column-gap: 16px;
   row-gap: 10px;
@@ -81,4 +82,9 @@
   border-radius: var(--hdk-radius);
   font: inherit;
   font-size: 12px;
+}
+
+/* A choice whose words are longer than the panel is wide (Clock start's) wraps its words, not off the panel's edge. */
+.room-settings__list .radio-cards .radio-cards__card {
+  white-space: normal;
 }
