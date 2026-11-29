@@ -9,6 +9,7 @@ describe('the room settings', () => {
       tournament: false,
       tournamentDecks: 'locked',
       clock: 'auto',
+      clockStart: 'seated',
       pickTimer: { on: false, speed: 1 },
       draftBots: 'model',
       botsPlay: true,
@@ -32,6 +33,12 @@ describe('the room settings', () => {
     expect(clockOn({ clock: 'auto', tournament: false }, 'draft')).toBe(true);
     expect(clockOn({ clock: 'on', tournament: false }, 'constructed-1v1')).toBe(true);
     expect(clockOn({ clock: 'off', tournament: true }, 'draft')).toBe(false);
+  });
+
+  it('a PATCH starts the clock when the match is ready or when both players are at the table, and refuses anything else', () => {
+    expect(PatchRoomBodySchema.safeParse({ settings: { clockStart: 'ready' } }).success).toBe(true);
+    expect(PatchRoomBodySchema.safeParse({ settings: { clockStart: 'seated' } }).success).toBe(true);
+    expect(PatchRoomBodySchema.safeParse({ settings: { clockStart: 'never' } }).success).toBe(false);
   });
 
   it('patches the clock and the pick timer as settings', () => {

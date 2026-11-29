@@ -1615,7 +1615,7 @@ describe('reconnect: a refresh closes the old socket before the new page joins',
  */
 interface Survivable {
 	stream: ({ t: 'line'; line: BridgeLine } | { t: 'sent'; command: BridgeCommand })[];
-	remembered: { epoch: string; owners: (string | null)[]; snapshot: TurnSnapshot | null } | null;
+	remembered: { epoch: string; owners: (string | null)[]; snapshot: TurnSnapshot | null; clockSeated?: true } | null;
 	handedOver: boolean;
 	stopped: boolean;
 	/** Deliver lines AND record them, the way a real host persists what it reads. */
@@ -1641,7 +1641,7 @@ function survivable(): { factory: MatchHostFactory<BridgeLine, BridgeCommand>; a
 	const face = (): MatchHost<BridgeCommand> => ({
 		send: (command) => void state.stream.push({ t: 'sent', command }),
 		stop: () => void (state.stopped = true),
-		remember: (s) => void (state.remembered = { epoch: s.epoch, owners: [...s.owners], snapshot: s.snapshot ?? null }),
+		remember: (s) => void (state.remembered = { epoch: s.epoch, owners: [...s.owners], snapshot: s.snapshot ?? null, ...(s.clockSeated === true ? { clockSeated: true as const } : {}) }),
 		handOver: () => {
 			state.handedOver = true;
 			return true;
@@ -5451,7 +5451,7 @@ describe('activity', () => {
 });
 
 describe('the chess clock (MatchSpec.clockMs)', () => {
-	function clocked(clockMs: [number, number], now?: () => number): Harness & { told: SeatIdentity[][] } {
+	function clocked(clockMs: [number, number], now?: () => number, clockStart?: 'ready' | 'seated'): Harness & { told: SeatIdentity[][] } {
 		const { factory, hosts } = replayFactory();
 		const sent: Harness['sent'] = [];
 		const logs: Record<string, unknown>[] = [];
@@ -5467,7 +5467,7 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 			actSilenceMs: 10 * 60_000,
 			...(now ? { now } : {}),
 		});
-		const match = registry.create({ seats: [{ ...TWO_HUMANS.seats[0] }, { ...TWO_HUMANS.seats[1] }], clockMs });
+		const match = registry.create({ seats: [{ ...TWO_HUMANS.seats[0] }, { ...TWO_HUMANS.seats[1] }], clockMs, ...(clockStart === undefined ? {} : { clockStart }) });
 		return { match, host: hosts[0] as ReplayHost, sent, logs, told };
 	}
 
@@ -5773,6 +5773,120 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 			expect(next.seatIdentities()[0]!.clock?.running).toBe(true);
 			vi.advanceTimersByTime(2_000);
 			expect(next.clockLeft()![0]).toBe(kept[0] - 2_000);
+		});
+	});
+
+	/**
+	 * The operator, 2026-11-28: *"either theres a grace period and it starts immediately once your
+	 * match is ready, or theres no grace period and the clock doesn't start until both players have
+	 * entered their table."* `clockStart: 'seated'` is the second: no clock runs, either seat's, until
+	 * every seat's player has been at the game; from then on absence stops nothing.
+	 */
+	describe("the clock that starts when both players are at the table (clockStart: 'seated')", () => {
+		it('runs neither seat while nobody has come, however long past the new-game grace, and reads held on both', () => {
+			vi.useFakeTimers();
+			const h = clocked([60_000, 60_000], undefined, 'seated');
+			waitingOnSeat0(h);
+			vi.advanceTimersByTime(10 * NEW_GAME_CLOCK_GRACE_MS);
+			expect(h.match.clockLeft()).toEqual([60_000, 60_000]);
+			expect(h.match.seatIdentities().map((s) => s.clock)).toEqual([
+				{ ms: 60_000, running: false, grace: true },
+				{ ms: 60_000, running: false, grace: true },
+			]);
+		});
+
+		it('holds the seat that came while the other has not, and starts the instant a late player arrives', () => {
+			vi.useFakeTimers();
+			const h = clocked([60_000, 60_000], undefined, 'seated');
+			waitingOnSeat0(h);
+			h.match.seatConnected(0);
+			vi.advanceTimersByTime(5 * NEW_GAME_CLOCK_GRACE_MS);
+			expect(h.match.clockLeft(), 'seat 0 is here and waited on, but seat 1 has not come').toEqual([60_000, 60_000]);
+			expect(h.match.seatIdentities()[0]!.clock).toEqual({ ms: 60_000, running: false, grace: true });
+			const toldBefore = h.told.length;
+			h.match.seatConnected(1);
+			expect(h.told.length, 'both screens are told the clock started').toBeGreaterThan(toldBefore);
+			expect(h.told.at(-1)!.map((s) => s.clock)).toEqual([
+				{ ms: 60_000, running: true },
+				{ ms: 60_000, running: false },
+			]);
+			vi.advanceTimersByTime(5_000);
+			expect(h.match.clockLeft()).toEqual([55_000, 60_000]);
+		});
+
+		it('keeps running through a reload and through a long absence once both have been at the table', () => {
+			vi.useFakeTimers();
+			const h = clocked([60_000, 60_000], undefined, 'seated');
+			waitingOnSeat0(h);
+			h.match.seatConnected(0);
+			h.match.seatConnected(1);
+			h.match.seatDisconnected(0);
+			vi.advanceTimersByTime(2_000);
+			h.match.seatConnected(0);
+			expect(h.match.seatIdentities()[0]!.clock, 'a reload holds nothing').toEqual({ ms: 58_000, running: true });
+			h.match.seatDisconnected(0);
+			vi.advanceTimersByTime(20_000);
+			expect(h.match.clockLeft()![0], 'being away answers nothing').toBe(38_000);
+		});
+
+		it('waits only for the human when the other seat is the AI', () => {
+			vi.useFakeTimers();
+			const { factory, hosts } = replayFactory();
+			const registry = createMatchRegistry({ host: factory, log: () => undefined, overGraceMs: 60_000, emit: () => undefined, actSilenceMs: 10 * 60_000 });
+			const match = registry.create({ seats: [{ ...TWO_HUMANS.seats[0] }, { ...TWO_HUMANS.seats[1], ai: true }], clockMs: [60_000, 60_000], clockStart: 'seated' });
+			(hosts[0] as ReplayHost).push(...OPENING, PROBE_ASK);
+			vi.advanceTimersByTime(2 * NEW_GAME_CLOCK_GRACE_MS);
+			expect(match.clockLeft()![0]).toBe(60_000);
+			match.seatConnected(0);
+			vi.advanceTimersByTime(3_000);
+			expect(match.clockLeft()![0]).toBe(57_000);
+		});
+
+		it('stays started through a Restart turn, though a player who has stepped away is not at the new game', () => {
+			vi.useFakeTimers();
+			const { factory, hosts } = replayFactory();
+			const registry = createMatchRegistry({ host: factory, log: () => undefined, overGraceMs: 60_000, emit: () => undefined, actSilenceMs: 10 * 60_000 });
+			const match = registry.create({ seats: [{ ...TWO_HUMANS.seats[0] }, { ...TWO_HUMANS.seats[1] }], clockMs: [60_000, 60_000], clockStart: 'seated' });
+			(hosts[0] as ReplayHost).push(...OPENING);
+			match.seatConnected(0);
+			match.seatConnected(1);
+			match.seatDisconnected(0);
+			const r = (registry.restore(match.id) as Restored).match;
+			(hosts[1] as ReplayHost).push(...OPENING);
+			r.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+			(hosts[1] as ReplayHost).push(PROBE_ASK);
+			expect(r.seatIdentities()[0]!.clock).toEqual({ ms: 60_000, running: true });
+		});
+
+		it('remembers it started, so a server restart takes the match back with the clock running', () => {
+			vi.useFakeTimers();
+			const { factory, attach, state } = survivable();
+			const deps = { host: factory, attach, log: () => undefined, overGraceMs: 60_000, emit: () => undefined, actSilenceMs: 10 * 60_000 };
+			const spec = { seats: [{ ...TWO_HUMANS.seats[0] }, { ...TWO_HUMANS.seats[1] }], clockMs: [60_000, 60_000] as [number, number], clockStart: 'seated' as const };
+			const first = createMatchRegistry(deps).create(spec);
+			first.claim(ALICE);
+			first.claim(BOB);
+			first.seatConnected(0);
+			first.seatConnected(1);
+			state.push(...OPENING);
+			first.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+			state.push(PROBE_ASK);
+			expect(first.handOver()).toBe(true);
+			expect(state.remembered?.clockSeated, 'the record says both were at the table').toBe(true);
+			const next = createMatchRegistry(deps).adopt({ ...recordFor(first, state), spec, clockMs: [55_000, 60_000], clockSeated: true })!;
+			expect(next.seatIdentities()[0]!.clock).toEqual({ ms: 55_000, running: true });
+		});
+	});
+
+	describe("the clock that starts when the match is ready (clockStart: 'ready')", () => {
+		it('is the new-game grace: a seat nobody came to starts when the grace ends', () => {
+			vi.useFakeTimers();
+			const h = clocked([60_000, 60_000], undefined, 'ready');
+			waitingOnSeat0(h);
+			vi.advanceTimersByTime(NEW_GAME_CLOCK_GRACE_MS - 1_000);
+			expect(h.match.clockLeft()).toEqual([60_000, 60_000]);
+			vi.advanceTimersByTime(6_000);
+			expect(h.match.clockLeft()![0]).toBe(55_000);
 		});
 	});
 });
