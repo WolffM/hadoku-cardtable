@@ -1129,7 +1129,8 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 		if (room === undefined) return { ok: false, reason: 'no-room' };
 		if (!override && !isRoomMember(room, memberId)) return { ok: false, reason: 'not-member' };
 		if (!override && room.leader !== memberId) return { ok: false, reason: 'not-leader' };
-		if (targetId === memberId) return { ok: true, room: this.view(room) };
+		// Already theirs: nothing to move. An operator naming themselves takes a lead that was someone else's.
+		if (targetId === room.leader) return { ok: true, room: this.view(room) };
 		if (!passRoomLeader(room, targetId)) return { ok: false, reason: 'target-not-member' };
 		this.persist(room);
 		this.log({ event: 'leader-passed', roomId, memberId, targetId });

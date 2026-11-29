@@ -350,6 +350,13 @@ describe("the leader's atomic seat ops: nobody is ever seatless and not a member
 		expect(lobby.removeFromSeat(id, ALICE.id, BOB.id)).toEqual({ ok: false, reason: 'not-leader' });
 		expect(lobby.removeFromSeat(id, DAVE.id, BOB.id)).toMatchObject({ ok: true });
 	});
+
+	it('passLeader: an operator takes the lead of a room whose leader is gone, for themselves', async () => {
+		const { lobby, id } = await fourSeatRoom();
+		expect(lobby.passLeader(id, BOB.id, BOB.id)).toEqual({ ok: false, reason: 'not-leader' });
+		expect(lobby.passLeader(id, BOB.id, BOB.id, true)).toMatchObject({ ok: true, room: { leader: BOB.id } });
+		expect(lobby.get(id)!.leader).toBe(BOB.id);
+	});
 });
 
 /**
