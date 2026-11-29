@@ -317,6 +317,8 @@ export async function startScenarioMatch(
     beforeBob?: (page: Page) => Promise<void>;
     format?: string;
     clockMs?: [number, number];
+    /** When the clock may first run (a room's Clock start setting); absent is the play body's own default, `'ready'`. */
+    clockStart?: 'ready' | 'seated';
     /** Who sits in each seat and what they are called (`promo/`'s filmed seat and gamer tags); `openFriend` as alice and bob otherwise. */
     seats?: { open: [() => Promise<Friend>, () => Promise<Friend>]; names: [string, string]; avatars?: [string, string] };
   } = {},
@@ -333,6 +335,7 @@ export async function startScenarioMatch(
       scenario,
       ...(options.format === undefined ? {} : { format: options.format }),
       ...(options.clockMs === undefined ? {} : { clockMs: options.clockMs }),
+      ...(options.clockStart === undefined ? {} : { clockStart: options.clockStart }),
       ...(options.seats?.avatars === undefined ? {} : { avatars: options.seats.avatars }),
     },
   });
