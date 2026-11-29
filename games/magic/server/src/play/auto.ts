@@ -1072,6 +1072,12 @@ export interface PromptFacts {
 	 * not said, which a combat play-stop reads as an attack (a doubt keeps).
 	 */
 	readonly attackers: number | null;
+	/**
+	 * How much floating mana the end of this step would take: the bar's `manaLost`
+	 * (`PlayBridge.java`'s `manaLostAtStepEnd`, Forge's own rules for emptying the pool,
+	 * so mana a card keeps is not counted); 0 when the bar says none.
+	 */
+	readonly manaLost: number;
 }
 
 /* ── THE ONE ADAPTER ─────────────────────────────────────────────────── */
@@ -1170,6 +1176,7 @@ const UNKNOWN_WINDOW: PromptFacts = {
 	stackTopTypes: null,
 	spellCopiers: new Map(),
 	attackers: null,
+	manaLost: 0,
 };
 
 /**
@@ -1253,6 +1260,7 @@ export function readPromptFacts(notes: SeatNotes): PromptFacts {
 		stackTopTypes: notes.stackTopTypes ?? null,
 		spellCopiers: notes.spellCopiers ?? new Map(),
 		attackers: notes.attackers ?? null,
+		manaLost: buttons.manaLost ?? 0,
 	};
 }
 
@@ -1361,7 +1369,8 @@ function phaseAbilityNow(policy: StopPolicy, facts: PromptFacts): boolean {
  * said what the seat can do); `has-play` (it can do something —
  * {@link StopJudgement.plays} names the cards); `play-stop` (the same, in a
  * phase that stops only for a play — {@link StopPolicy.stopWithPlayOnTheirTurn});
- * `copy-available` (the seat's own spell, held for a copier — {@link StopPolicy.holdForSpellCopy}).
+ * `copy-available` (the seat's own spell, held for a copier — {@link StopPolicy.holdForSpellCopy});
+ * `mana-floating` (a pass that would end the step with mana it takes — {@link passEmptiesPool}).
  * Passed: `skip-phase`, `own-spell`, `nothing-to-do`.
  */
 export type StopRule =
@@ -1376,6 +1385,7 @@ export type StopRule =
 	| 'has-play'
 	| 'play-stop'
 	| 'copy-available'
+	| 'mana-floating'
 	| 'skip-phase'
 	| 'own-spell'
 	| 'nothing-to-do';
@@ -1418,6 +1428,7 @@ export function judgeStop(facts: PromptFacts, policy: StopPolicy): StopJudgement
 	// Anything we could not classify — a mulligan, a confirm, a declare step — is
 	// a stop. This is where "when in doubt, ask" lives.
 	if (facts.window !== 'priority') return keep('not-priority');
+	if (passEmptiesPool(facts)) return keep('mana-floating');
 
 	if (facts.stackEmpty) {
 		// The post-declaration priority window of the seat's own attack step, and
@@ -1456,6 +1467,15 @@ export function judgeStop(facts: PromptFacts, policy: StopPolicy): StopJudgement
 	// see the field.
 	if (facts.nonManaSources.length > 0) return { pass: null, rule: playStopPhase(policy, facts) ? 'play-stop' : 'has-play', plays: facts.nonManaSources };
 	return pass(facts, 'nothing-to-do');
+}
+
+/**
+ * A pass here ends the step and the step's end takes floating mana ({@link PromptFacts.manaLost}):
+ * that pass is the seat's own, through the board's ask, on either turn and in every step, so
+ * no shortcut makes it for them. A stack to resolve does not end the step.
+ */
+export function passEmptiesPool(facts: PromptFacts): boolean {
+	return facts.window === 'priority' && facts.stackEmpty && facts.manaLost > 0;
 }
 
 /** {@link judgeStop}'s answer alone: the phase label to pass, or null when the player must be asked. */

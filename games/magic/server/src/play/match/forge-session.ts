@@ -43,6 +43,7 @@ import {
 	freeSearchConfirm,
 	FULL_CONTROL_POLICY,
 	judgeStop,
+	passEmptiesPool,
 	ONLY_SACRIFICE,
 	onlyAnswer,
 	onlySacrifice,
@@ -3141,7 +3142,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		 * work even for things already on the stack."*
 		 */
 		const notice = this.yieldsNotice(s, facts);
-		const yieldsNow = notice || (this.yieldOn(s, facts) && facts.window === 'priority' && !facts.myTurn);
+		// Every window but the one whose pass would end the step with floating mana (`passEmptiesPool`).
+		const yieldsNow = notice || (this.yieldOn(s, facts) && facts.window === 'priority' && !facts.myTurn && !passEmptiesPool(facts));
 		if (s.fullControl && !yieldsNow) {
 			s.lastStop = { rule: 'gated' };
 			return false;
