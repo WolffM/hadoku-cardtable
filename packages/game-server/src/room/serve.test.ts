@@ -21,6 +21,7 @@ import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { FileRoomStore } from '@wolffm/rooms-server/store';
 import { PresenceTracker } from '@wolffm/rooms-server';
 import { ROOM_ID_RE } from '@hadoku/platform-wire/room-feed';
+import { MAX_TIMER_DELAY_MS } from '../timers.js';
 
 const EDGE_SECRET = 'test-edge-auth-secret';
 const APP_ID = 'w119s-test';
@@ -405,6 +406,38 @@ describe('attachServedRoom', () => {
 			await vi.waitFor(() => expect(lastRoster(carol).map((u) => u.name)).toContain('Ariadne'));
 		} finally {
 			await h.close();
+		}
+	});
+});
+
+/*
+ * A closed room's chat is kept for `CHAT_RETENTION_MS` and then wiped. The store schedules that
+ * wipe with `setTimeout(…, roomLifeMs())` (`@hadoku/rooms-server`'s `chat/history.js`'s
+ * `clearRoomChat`), and Node clamps any delay past a 32-bit signed int TO 1 ms — so handing it the
+ * full 90 days wiped a closed room's chat on the spot, with a `TimeoutOverflowWarning` per room on
+ * stderr (four or five per boot in prod). Retention itself is enforced at boot by
+ * `loadFromDisk(CHAT_RETENTION_MS)`, which is why nobody noticed the wipes.
+ */
+describe('a closed room’s chat wipe', () => {
+	it('is scheduled at a delay a timer actually keeps, not one Node clamps to 1 ms', () => {
+		expect(serveMod.CHAT_RETENTION_MS, 'the retention `loadFromDisk` prunes by is still 90 days').toBe(90 * 24 * 60 * 60 * 1000);
+		expect(serveMod.CHAT_RETENTION_MS, 'and is longer than any timer can hold').toBeGreaterThan(MAX_TIMER_DELAY_MS);
+		expect(serveMod.CHAT_WIPE_DELAY_MS).toBeGreaterThan(0);
+		expect(serveMod.CHAT_WIPE_DELAY_MS, 'so the delay handed to the store is capped').toBeLessThanOrEqual(MAX_TIMER_DELAY_MS);
+	});
+
+	it('does not happen a minute after a room closes', () => {
+		vi.useFakeTimers();
+		try {
+			let wiped = false;
+			const t = setTimeout(() => {
+				wiped = true;
+			}, serveMod.CHAT_WIPE_DELAY_MS);
+			vi.advanceTimersByTime(60_000);
+			expect(wiped).toBe(false);
+			clearTimeout(t);
+		} finally {
+			vi.useRealTimers();
 		}
 	});
 });

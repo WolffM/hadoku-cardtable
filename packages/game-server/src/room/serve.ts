@@ -62,6 +62,7 @@ import { serveRoom, type AccountIdentity, type ServedRoom } from '@wolffm/rooms-
 import type { Look } from '@hadoku/platform-wire/look';
 
 import { rankOf } from '../edge-auth.js';
+import { timerDelay } from '../timers.js';
 import { applyPerson, type People } from '../people.js';
 import { handshakeEdgeTier, handshakeTier } from './socket-auth.js';
 import { roomAdmits } from './tier-floor.js';
@@ -73,7 +74,18 @@ const PAGE_LIMIT = 50;
 const PAGE_LIMIT_MAX = 100;
 
 /** A room's chat file is read back for this long after boot; older, it is deleted on sight. */
-const CHAT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+export const CHAT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * The delay the store schedules a CLOSED room's chat wipe at (`roomLifeMs` below). The retention
+ * above is what `loadFromDisk` prunes by; this is a timer, and `@hadoku/rooms-server`'s
+ * `clearRoomChat` hands it straight to `setTimeout`, which keeps a delay in a 32-bit signed int and
+ * clamps anything longer TO 1 MS — so the full 90 days wiped a closed room's chat on the spot and
+ * warned `TimeoutOverflowWarning: 7776000000 …` once per room (four or five per boot in prod, and
+ * on PPE). Capped (`../timers.ts`), the wipe is late rather than immediate, and boot-time pruning
+ * still enforces the 90 days it was asked for.
+ */
+export const CHAT_WIPE_DELAY_MS = timerDelay(CHAT_RETENTION_MS);
 
 /** The minimal room-view shape this file touches, whatever the game. The real `PlatformRoomView` (and Magic's `RoomView`) satisfy it. */
 export interface ServeRoomView {
@@ -213,7 +225,7 @@ export async function attachServedRoom<V extends ServeRoomView>(io: SocketIOServ
 		maxMessages: MAX_MESSAGES_PER_ROOM,
 		pageLimit: PAGE_LIMIT,
 		pageLimitMax: PAGE_LIMIT_MAX,
-		roomLifeMs: () => CHAT_RETENTION_MS,
+		roomLifeMs: () => CHAT_WIPE_DELAY_MS,
 		safeRoomId: deps.roomIdRe,
 		onEvent: deps.onEvent === undefined ? undefined : (level, event, roomId, fields) => deps.onEvent?.(level, event, { roomId, ...fields }),
 	});
