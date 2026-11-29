@@ -22,8 +22,20 @@ export const PlacedSchema = z
   .object({
     matchId: z.string().min(1),
     type: z.literal('placed'),
-    /** A stack item's id — public by the time this can be sent. */
-    spell: z.number().int().nonnegative(),
+    /**
+     * A stack item's id — public by the time this can be sent. Any whole number, because a WAITING
+     * trigger's chip is a stack item on both screens before Forge has put it on the stack and its id
+     * is its ability's NEGATED (`games/magic/ui/src/play/adapter.ts`'s `id: -t.id`, so it cannot
+     * collide with a real stack id; `play/live/placed.ts` reads `id < 0` back when the item it
+     * becomes takes the chip over). A press picks up any `[data-placed-spell]`
+     * (`play/live/gestures/install.ts`), so one of those chips drags like every other item, and a
+     * `nonnegative()` here dropped the relay while the sender's own screen moved it — prod refused
+     * 27 in two seconds (`placed-malformed`) and the other screen never budged. Nothing hidden
+     * crosses either way: a waiting trigger is sent only to a seat that may see its host card
+     * (`games/magic/server/src/play/visibility.ts`'s `pendingSeen`), and a receiver drawing no chip
+     * of that id draws nothing at all.
+     */
+    spell: z.number().int(),
     /** Where it was moved to, on the sender's own board. */
     at: PresenceSpotSchema,
     /**

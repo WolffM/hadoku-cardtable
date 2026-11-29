@@ -790,19 +790,31 @@ describe('two seats over the socket', () => {
 		expect(bob.placeds[0]).toEqual({ ...message, seat: 0, holders: [] });
 		await new Promise((r) => setTimeout(r, 60));
 		expect(alice.placeds, 'nothing comes back to the sender').toHaveLength(0);
-		// Malformed (an id that is not a stack item's, a missing `at`): refused, logged, never relayed.
-		alice.socket.emit('forge:placed', { ...message, spell: -1 });
+		// A WAITING trigger's chip is a stack item too, and its id is its ability's negated
+		// (`play/adapter.ts`'s `id: -t.id`): its drag crosses like any other's.
+		alice.socket.emit('forge:placed', { ...message, spell: -1301 });
+		await vi.waitFor(() => expect(bob.placeds).toHaveLength(2), { timeout: 5_000 });
+		expect(bob.placeds[1], 'a waiting trigger’s chip moves on the other screen too').toEqual({ ...message, spell: -1301, seat: 0, holders: [] });
+		// Malformed (an id that is no item's, a missing `at`): refused, logged, never relayed.
+		alice.socket.emit('forge:placed', { ...message, spell: 1.5 });
 		alice.socket.emit('forge:placed', { matchId, type: 'placed', spell: 49 });
 		await vi.waitFor(() => expect(h.logs.filter((l) => l.evt === 'placed-malformed')).toHaveLength(2), { timeout: 5_000 });
-		expect(bob.placeds).toHaveLength(1);
+		expect(bob.placeds).toHaveLength(2);
 		// A move of a DIFFERENT spell is kept alongside, by its own id.
 		alice.socket.emit('forge:placed', { matchId, type: 'placed', spell: 49, at: { zone: null, x: 0.6, y: 0.1 } });
-		await vi.waitFor(() => expect(bob.placeds).toHaveLength(2), { timeout: 5_000 });
-		// A later socket on bob's seat (a reload) is sent the last move of EACH spell as it joins.
+		await vi.waitFor(() => expect(bob.placeds).toHaveLength(3), { timeout: 5_000 });
+		// A later socket on bob's seat (a reload) is sent the last move of EACH spell as it joins —
+		// the waiting trigger's chip among them, kept by its own negative id.
 		const again = await connect(h.port, edgeHeaders('bob'));
 		await again.request('forge:join', { matchId });
-		await vi.waitFor(() => expect(again.placeds).toHaveLength(2), { timeout: 5_000 });
-		expect(again.placeds).toEqual(expect.arrayContaining([{ ...message, seat: 0, holders: [] }, { matchId, type: 'placed', spell: 49, at: { zone: null, x: 0.6, y: 0.1 }, seat: 0, holders: [] }]));
+		await vi.waitFor(() => expect(again.placeds).toHaveLength(3), { timeout: 5_000 });
+		expect(again.placeds).toEqual(
+			expect.arrayContaining([
+				{ ...message, seat: 0, holders: [] },
+				{ ...message, spell: -1301, seat: 0, holders: [] },
+				{ matchId, type: 'placed', spell: 49, at: { zone: null, x: 0.6, y: 0.1 }, seat: 0, holders: [] },
+			]),
+		);
 	});
 
 	/*
