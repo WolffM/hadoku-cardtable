@@ -75,7 +75,7 @@ function stub() {
     const path = url.pathname.replace('/prefs/api/v1/_games/cardtable', '');
     const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
     const player = url.searchParams.get('player');
-    if (path === '/profile') return json({ name: player ?? 'Bella', isMe: player === null, totals: totals(0, 0), ratings: [], counters: {}, lastPlayedAt: null });
+    if (path === '/profile') return json({ name: player ?? 'Bella', isMe: player === null, totals: totals(3, 1), ratings: [], counters: {}, lastPlayedAt: 1_760_000_000_000 });
     if (path === '/matches') return json({ matches: [], nextBefore: null });
     if (path === '/leaderboard') return json({ by: 'rating', rows: [] });
     return json({ attr: url.searchParams.get('attr'), rows: url.searchParams.get('attr') === 'deck' ? DECKS : [] });

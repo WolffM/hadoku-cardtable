@@ -5,6 +5,11 @@
  *
  * Unfinished games are the viewer's own (`./UnfinishedGames.tsx`), so only Your profile lists
  * them; a player's own name, followed from a board, is Your profile.
+ *
+ * The page reads the profile first and draws only for someone with a game behind them (the
+ * operator, 2026-11-29): a guest who has played nothing costs that one request and shows nothing,
+ * where the header alone would also read the leaderboard and their match history. The header
+ * reads the same profile from the cache.
  */
 
 import { useEffect } from 'react';
@@ -29,10 +34,24 @@ export interface ProfileProps {
 export function Profile({ source, player, parked }: ProfileProps) {
   const { client, cache } = source;
   const scope = { client, cache, mode: STATS_MODE, ratedOnly: true, ...(player === undefined ? {} : { player }) };
+  const read = onePlayer.profile(client, player);
+  const profile = useStatsLoad(read.load, read.key, cache);
+  if (profile.state === 'loading' || (profile.state === 'ok' && profile.value.totals.games === 0)) return null;
   return (
     <>
       {player !== undefined && <OwnNameIsYourProfile source={source} player={player} />}
       <ProfileHeader {...scope} renderAvatar={renderAvatar} testId="stats-profile" />
+      {profile.state === 'ok' && <PlayedProfile source={source} player={player} parked={parked} />}
+    </>
+  );
+}
+
+/** What a player with a game behind them has under the header. */
+function PlayedProfile({ source, player, parked }: ProfileProps) {
+  const { client, cache } = source;
+  const scope = { client, cache, mode: STATS_MODE, ratedOnly: true, ...(player === undefined ? {} : { player }) };
+  return (
+    <>
       <div className="ct-stats__row">
         <div className="ct-stats__main">
           <RatingHistory {...scope} count={30} testId="stats-rating" />

@@ -101,6 +101,7 @@ function stub() {
     const path = url.pathname.replace('/prefs/api/v1/_games/cardtable', '');
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
     const player = url.searchParams.get('player');
+    if (path === '/profile' && player === 'Newcomer') return json({ ...profileOf(player, false), totals: totals(0, 0), ratings: [], lastPlayedAt: null });
     if (path === '/profile') return json(profileOf(player ?? 'Bella', player === null));
     if (path === '/matches') {
       const older = url.searchParams.has('before');
@@ -286,6 +287,18 @@ describe('a profile', () => {
     render(page(stub().source, { player: 'Ash', parked }));
     await waitFor(() => expect(screen.getByTestId('stats-profile').querySelector('h2')?.textContent).toBe('Ash'));
     expect(screen.queryByTestId('unfinished'), 'another player’s page lists none').toBeNull();
+  });
+
+  it('someone with no game behind them costs one read, and shows nothing', async () => {
+    const { source, asked } = stub();
+    const profileOfClient = source.client.profile.bind(source.client);
+    let answered: Promise<unknown> | undefined;
+    source.client.profile = (query) => (answered = profileOfClient(query));
+    render(page(source, { player: 'Newcomer' }));
+    await waitFor(() => expect(answered).toBeDefined());
+    await act(() => answered);
+    for (const card of ['stats-profile', 'stats-rating', 'stats-recent', 'stats-head-to-head', 'stats-colours']) expect(screen.queryByTestId(card), card).toBeNull();
+    expect(asked.filter((u) => u.searchParams.get('player') === 'Newcomer').map((u) => u.pathname.split('/').at(-1))).toEqual(['profile']);
   });
 
   it('another player’s: headed by their name and read by it, under no tab', async () => {
