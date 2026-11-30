@@ -7,7 +7,8 @@
  *
  *   FAKE_FLEET_STATE=<file.json> node fake-fleet.mjs node-status --json
  *
- * The state file: `{ "nodes": [{ "node": "127.0.0.2", "reachable": true, "memoryMb": 6000 }, …] }`.
+ * The state file: `{ "nodes": [{ "node": "127.0.0.2", "reachable": true, "memoryMb": 6000, "port": 17621 }, …] }`
+ * (`port`, the agent's, defaults to the fleet's 7621).
  * Every node listed holds a guaranteed cardtable slice; the converger is `auto` and serves them all.
  */
 import { readFileSync } from 'node:fs';
@@ -35,7 +36,7 @@ if (cmd === 'node-status') {
 				notices: n.notices ?? [],
 				tenants: [
 					{
-						declared: { tenant: 'cardtable', role: 'primary', memoryMb: n.memoryMb ?? 6000, cores: n.cores ?? 4, port: 7621 },
+						declared: { tenant: 'cardtable', role: 'primary', memoryMb: n.memoryMb ?? 6000, cores: n.cores ?? 4, port: n.port ?? 7621 },
 						state: 'guaranteed',
 						observed: { agent: 'listening', memoryMinMb: n.memoryMb ?? 6000, cores: n.cores ?? 4 },
 						until: null,

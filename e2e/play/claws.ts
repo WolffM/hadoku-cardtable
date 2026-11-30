@@ -1,8 +1,10 @@
 /**
  * A scratch claw fleet for a play stack (`CARDTABLE_PLAY_HOSTS=claws`): host agents this run starts
- * itself, each on its own loopback address (127.0.0.2, 127.0.0.3 …) at the agent port, standing in
- * for claws, and fleet-manager's CLI replaced by `scripts/stress/hosting/fake-fleet.mjs` over a state
- * file this run edits. The agents are built from this checkout with a fresh key (`deploy.sh keygen`
+ * itself, each on its own loopback address (127.0.0.2, 127.0.0.3 …) standing in for claws, and
+ * fleet-manager's CLI replaced by `scripts/stress/hosting/fake-fleet.mjs` over a state file this run
+ * edits. Each agent listens on a free port that the fake fleet declares for its slice, never the
+ * fleet's 7621: a claw that serves prod's Forge already runs fleet-manager's agent on `*:7621`, which
+ * holds that port on every loopback address too. The agents are built from this checkout with a fresh key (`deploy.sh keygen`
  * and `build`), so no production agent would ever answer this coordinator, nor it them.
  *
  * Only for a box that is not production's (a claw under a lease drain): every agent and JVM is this
@@ -16,6 +18,7 @@
 
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -47,6 +50,18 @@ export interface Claws {
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** A port nothing on this box holds on `host`, wildcard listeners included: the kernel's pick for port 0. */
+function freePort(host: string): Promise<number> {
+  return new Promise((ok, fail) => {
+    const probe = createServer();
+    probe.once('error', fail);
+    probe.listen(0, host, () => {
+      const addr = probe.address();
+      probe.close(() => (typeof addr === 'object' && addr !== null ? ok(addr.port) : fail(new Error(`no port on ${host}`))));
+    });
+  });
+}
 
 function alive(pid: number): boolean {
   try {
@@ -106,12 +121,16 @@ export async function startClaws(opts: { count?: number; diskMb?: Record<number,
   });
   const key = readFileSync(join(dir, 'keys', 'signing.key'), 'utf8').trim();
   const stateFile = join(dir, 'fleet.json');
-  const nodes = Array.from({ length: count }, (_, i) => ({ node: `127.0.0.${i + 2}`, reachable: true, memoryMb: 6000 }));
+  const nodes: { node: string; reachable: boolean; memoryMb: number; port: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const node = `127.0.0.${i + 2}`;
+    nodes.push({ node, reachable: true, memoryMb: 6000, port: await freePort(node) });
+  }
   const writeState = (): void => writeFileSync(stateFile, JSON.stringify({ nodes }));
   writeState();
   const mounted: { unmount(): void }[] = [];
 
-  const agents: ClawAgent[] = nodes.map(({ node }, i) => {
+  const agents: ClawAgent[] = nodes.map(({ node, port }, i) => {
     const home = join(dir, node);
     const log = join(dir, `${node}.log`);
     mkdirSync(home, { recursive: true });
@@ -131,7 +150,7 @@ export async function startClaws(opts: { count?: number; diskMb?: Record<number,
           env: {
             PATH: process.env.PATH ?? '',
             HOME: process.env.HOME ?? '',
-            CARDTABLE_AGENT_PORT: '7621',
+            CARDTABLE_AGENT_PORT: String(port),
             CARDTABLE_AGENT_LISTEN: node,
             CARDTABLE_AGENT_HOME: home,
             CARDTABLE_AGENT_NO_CGROUPS: '1',
@@ -150,8 +169,16 @@ export async function startClaws(opts: { count?: number; diskMb?: Record<number,
     };
   });
   for (const a of agents) a.start();
-  // Listening before the stack's first poll connects.
-  for (let i = 0; i < 100 && !agents.every((a) => existsSync(a.log) && readFileSync(a.log, 'utf8').includes('listen')); i++) await sleep(100);
+  // Listening before the stack's first poll connects. Its own `listening` line, not any line with
+  // "listen" in it: an agent that could not bind dies printing `listen EADDRINUSE`.
+  const listening = (a: ClawAgent): boolean => existsSync(a.log) && readFileSync(a.log, 'utf8').includes('"what":"listening"');
+  for (let i = 0; i < 100 && !agents.every(listening); i++) await sleep(100);
+  const deaf = agents.filter((a) => !listening(a));
+  if (deaf.length > 0) {
+    const why = deaf.map((a) => `${a.node}: ${existsSync(a.log) ? readFileSync(a.log, 'utf8').trim().split('\n').slice(-3).join(' | ') : 'no log'}`).join('; ');
+    for (const a of agents) a.kill('SIGKILL');
+    throw new Error(`scratch claw agent(s) never listened: ${why}`);
+  }
 
   return {
     agents,

@@ -48,7 +48,7 @@ export function clawPlacement<L extends { t: string }, C extends { t: string }>(
 	return placement<L, C>({
 		config,
 		fleet: opts.fleet ?? fleetCli({ log: opts.log }),
-		connect: (node) => connectRemoteHost(node, config, process.env, { group: links }),
+		connect: (node, port) => connectRemoteHost(node, config, process.env, { group: links, ...(port === null ? {} : { port }) }),
 		alerts: new Alerts({ sink: opts.webhook === '' ? null : discordSink(opts.webhook), log: opts.log }),
 		forceFile: opts.forceFile,
 		restartGraceMs: opts.restartGraceMs,

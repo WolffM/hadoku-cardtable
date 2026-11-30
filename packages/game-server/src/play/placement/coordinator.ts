@@ -155,8 +155,11 @@ export type Canary<L extends { t: string }, C extends { t: string }> = (node: st
 export interface PlacementOptions<L extends { t: string }, C extends { t: string }> {
 	config: JvmHostConfig;
 	fleet: FleetSource;
-	/** Connect to the agent on `node` and give it this server's runtime (`connectRemoteHost`). */
-	connect(node: string): Promise<ClawConnection>;
+	/**
+	 * Connect to the agent on `node`, at the port fleet-manager declared for its slice (null when none
+	 * is declared: the agent's own default), and give it this server's runtime (`connectRemoteHost`).
+	 */
+	connect(node: string, port: number | null): Promise<ClawConnection>;
 	alerts: Alerts;
 	/** hokon's launcher. Default: this machine's (`localJvmLauncher`, with its boot sweep). */
 	backstopLauncher?: JvmLauncher;
@@ -958,7 +961,7 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 		host.connecting = true;
 		try {
 			await settingAside.get(host.name);
-			const conn = await opts.connect(host.name);
+			const conn = await opts.connect(host.name, host.fleet?.hosting?.declared?.port || null);
 			if (closing) {
 				conn.client.close();
 				return;
