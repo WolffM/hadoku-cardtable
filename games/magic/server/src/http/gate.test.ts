@@ -125,3 +125,27 @@ describe("a drafted deck's DraftNotes", () => {
 		expect((checkSeat(drafted(text), ctx) as SeatVerdict).text).toBe(text);
 	});
 });
+
+describe("a room ruleset's deck part, on each arm", () => {
+	it('the draft arm: the ruleset replaces Limited\'s floor, and the pool check still holds', () => {
+		const short = draftedDeckText().replace(/^17 Island$/m, '2 Island');
+		const rules = (deck?: object) => ({ deck: { dck: short }, rules: { kind: 'draft' as const, draftId: DRAFT, ...(deck === undefined ? {} : { deck }) } });
+		expect((checkSeat(rules(), ctx) as SeatVerdict).issues.map((i) => i.message)).toEqual(['maindeck has 25 cards, needs at least 40']);
+		expect(checkSeat(rules({ minMain: 25 }), ctx)).toMatchObject({ legal: true, issues: [] });
+		const undrafted = { deck: { dck: withMain(short, '1 Black Lotus|LEA') }, rules: { kind: 'draft' as const, draftId: DRAFT, deck: { minMain: 25 } } };
+		expect((checkSeat(undrafted, ctx) as SeatVerdict).issues.map((i) => [i.kind, i.cardName])).toEqual([['more-copies-than-drafted', 'Black Lotus']]);
+	});
+
+	it('the draft arm: points count the drafted deck', () => {
+		const first = POOL[0]?.name ?? '';
+		const v = checkSeat({ deck: { dck: draftedDeckText() }, rules: { kind: 'draft', draftId: DRAFT, deck: { points: { [first]: 2 }, maxPoints: 1 } } }, ctx) as SeatVerdict;
+		expect(v.issues.map((i) => [i.kind, i.count, i.limit])).toEqual([['over-points', 2, 1]]);
+	});
+
+	it('the standard arm: a ruleset ban is laid over the era\'s own pool', () => {
+		const base = library.deck(UW_DELVER)?.text ?? '';
+		const first = parseDck(base).sections.get('main')?.find((e) => !isBasicLand(e.card))?.card.name ?? '';
+		const v = checkSeat({ deck: { dck: base }, rules: { kind: 'standard', format: POWER_2012, deck: { banned: [first] } } }, ctx) as SeatVerdict;
+		expect(v.issues.map((i) => [i.kind, i.cardName])).toEqual([['banned', first]]);
+	});
+});

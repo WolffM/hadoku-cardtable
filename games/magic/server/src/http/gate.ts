@@ -17,6 +17,11 @@
  *          `{ kind: 'free' }`                     the `.dck` shape only — Free
  *                                                  pick plays any deck
  *
+ * Each arm takes an optional `deck`: a room ruleset's deck part (`RulesetDeck`,
+ * `@hadoku/shared`), laid over the arm's own rules by `rulesetPool` — over the
+ * era's pool, over `LIMITED_FORMAT` (the pool check still holds), or over
+ * `FREE_FORMAT`, which alone has no rules. One checker, as in the editor.
+ *
  * Both arms parse the text with `parseDck`, build the deck with
  * `deckFromDeckFile`, and return `DeckIssue[]` from `@hadoku/deck` — the
  * validators that already exist, surfaced rather than re-written. Both arms end
@@ -48,14 +53,31 @@
  */
 
 import { parseDck } from '@hadoku/carddata/dck';
-import { deckFromDeckFile, deckIssues, formatIssues, isBasicLand, type Deck, type DeckIssue, poolEntries, withDraftNotes } from '@hadoku/deck';
+import {
+	FREE_FORMAT,
+	LIMITED_FORMAT,
+	deckFromDeckFile,
+	deckIssues,
+	formatIssues,
+	isBasicLand,
+	poolEntries,
+	poolIssues,
+	rulesetPool,
+	withDraftNotes,
+	type Deck,
+	type DeckIssue,
+} from '@hadoku/deck';
 import { libraryPoolMismatch, type LibraryDeck } from '@hadoku/deck/library';
-import { FREE_PICK, MAX_DCK_BYTES, type DraftCard } from '@hadoku/shared';
+import { FREE_PICK, MAX_DCK_BYTES, RulesetDeckSchema, type DraftCard, type RulesetDeck } from '@hadoku/shared';
 
 import type { TablesLibrary } from './library.js';
 
 export type DeckRef = { library: string } | { dck: string };
-export type DeckRules = { kind: 'standard'; format: string } | { kind: 'draft'; draftId: string } | { kind: 'free' };
+/** `deck`, on any arm: a room ruleset's deck part, laid over that arm's own rules. */
+export type DeckRules =
+	| { kind: 'standard'; format: string; deck?: RulesetDeck }
+	| { kind: 'draft'; draftId: string; deck?: RulesetDeck }
+	| { kind: 'free'; deck?: RulesetDeck };
 
 export interface SeatRequest {
 	deck: DeckRef;
@@ -151,21 +173,32 @@ export function parseDeckRef(raw: unknown, where: string): Parse<DeckRef> {
 	return { ok: false, error: `${where} is { library } or { dck }` };
 }
 
+/** A rules object's optional ruleset deck part, by D's schema. */
+function parseRulesDeck(raw: Record<string, unknown>, where: string): Parse<{ deck?: RulesetDeck }> {
+	if (raw.deck === undefined) return { ok: true, value: {} };
+	const deck = RulesetDeckSchema.safeParse(raw.deck);
+	if (!deck.success) return { ok: false, error: `${where}.deck: ${deck.error.issues[0]?.message ?? 'not a ruleset deck part'}` };
+	return { ok: true, value: { deck: deck.data } };
+}
+
 function parseRules(raw: unknown, where: string): Parse<DeckRules> {
-	if (!isRecord(raw)) return { ok: false, error: `${where} is { kind: 'standard', format } or { kind: 'draft', draftId }` };
+	const shapes = `${where} is { kind: 'standard', format }, { kind: 'draft', draftId } or { kind: 'free' }`;
+	if (!isRecord(raw)) return { ok: false, error: shapes };
+	const fields = raw.kind === 'standard' ? ['format'] : raw.kind === 'draft' ? ['draftId'] : raw.kind === 'free' ? [] : null;
+	if (fields === null) return { ok: false, error: `${where}.kind is 'standard', 'draft' or 'free'` };
+	const extra = onlyKeys(raw, ['kind', 'deck', ...fields], where);
+	if (extra !== null) return { ok: false, error: extra };
+	const deck = parseRulesDeck(raw, where);
+	if (!deck.ok) return deck;
 	if (raw.kind === 'standard') {
-		const extra = onlyKeys(raw, ['kind', 'format'], where);
-		if (extra !== null) return { ok: false, error: extra };
 		if (!nonEmpty(raw.format)) return { ok: false, error: `${where}.format is a format id` };
-		return { ok: true, value: { kind: 'standard', format: raw.format } };
+		return { ok: true, value: { kind: 'standard', format: raw.format, ...deck.value } };
 	}
 	if (raw.kind === 'draft') {
-		const extra = onlyKeys(raw, ['kind', 'draftId'], where);
-		if (extra !== null) return { ok: false, error: extra };
 		if (!nonEmpty(raw.draftId)) return { ok: false, error: `${where}.draftId is a pod id` };
-		return { ok: true, value: { kind: 'draft', draftId: raw.draftId } };
+		return { ok: true, value: { kind: 'draft', draftId: raw.draftId, ...deck.value } };
 	}
-	return { ok: false, error: `${where}.kind is 'standard' or 'draft'` };
+	return { ok: true, value: { kind: 'free', ...deck.value } };
 }
 
 export function parseSeatRequest(raw: unknown, where: string): Parse<SeatRequest> {
@@ -356,7 +389,7 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 	if (seat.rules.kind === 'standard') {
 		const format = ctx.library.format(seat.rules.format);
 		if (format === undefined) return { error: `no format ${JSON.stringify(seat.rules.format)}` };
-		const issues = [...shape, ...formatIssues(deck, format.pool).map(wireIssue)];
+		const issues = [...shape, ...formatIssues(deck, rulesetPool(format.pool, seat.rules.deck)).map(wireIssue)];
 		return {
 			deckName,
 			rulesName: format.pool.name,
@@ -368,15 +401,25 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 	}
 
 	if (seat.rules.kind === 'free') {
-		return { deckName, rulesName: 'Free pick', legal: shape.length === 0, issues: shape, note: null, text };
+		// Free pick's own rules are none, so without a ruleset this is the shape alone.
+		const issues = [...shape, ...formatIssues(deck, rulesetPool(FREE_FORMAT, seat.rules.deck)).map(wireIssue)];
+		return { deckName, rulesName: FREE_FORMAT.name, legal: issues.length === 0, issues, note: null, text };
 	}
 
 	if (ctx.draftPool === null) return { error: 'this server has no draft rooms' };
 	const pool = ctx.draftPool(seat.rules.draftId);
 	if (!pool.ok) return { error: pool.error };
 	// Basics are exempt from the POOL check only. The Standard arm above keeps
-	// checking every land against the format pool.
-	const issues = [...shape, ...deckIssues(splitBasicLands(deck), poolEntries(pool.pool)).map(wireIssue)];
+	// checking every land against the format pool. A room's ruleset replaces
+	// Limited's 40-card floor; the pool check holds whatever it says.
+	const drafted = splitBasicLands(deck);
+	const entries = poolEntries(pool.pool);
+	const deckRules = seat.rules.deck;
+	const found =
+		deckRules === undefined
+			? deckIssues(drafted, entries)
+			: [...formatIssues(drafted, rulesetPool(LIMITED_FORMAT, deckRules)), ...poolIssues(drafted, entries)];
+	const issues = [...shape, ...found.map(wireIssue)];
 	return {
 		deckName,
 		rulesName: `your pool from ${seat.rules.draftId}`,

@@ -39,7 +39,7 @@
  * absolute `/api/…` would reach `hadoku.me/api/…`, which is somebody else.
  */
 
-import { GauntletViewSchema, newestStandardEra, type GauntletAct, type GauntletView } from '@hadoku/shared';
+import { GauntletViewSchema, newestStandardEra, type GauntletAct, type GauntletView, type RulesetDeck } from '@hadoku/shared';
 
 import { apiBase, getJson, pageFetch, readOnce, sendJson, type Fetch } from '@hadoku/game-ui/http.ts';
 
@@ -154,7 +154,11 @@ export interface Verdict {
 }
 
 export type DeckRef = { library: string } | { dck: string };
-export type DeckRules = { kind: 'standard'; format: string } | { kind: 'draft'; draftId: string } | { kind: 'free' };
+/** The server's `gate.ts` `DeckRules`: `deck`, on any arm, is a room ruleset's deck part laid over that arm's own rules. */
+export type DeckRules =
+  | { kind: 'standard'; format: string; deck?: RulesetDeck }
+  | { kind: 'draft'; draftId: string; deck?: RulesetDeck }
+  | { kind: 'free'; deck?: RulesetDeck };
 export interface SeatChoice {
   deck: DeckRef;
   rules: DeckRules;
