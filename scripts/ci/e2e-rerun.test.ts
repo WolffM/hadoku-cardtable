@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { MAX_RERUN, type PwReport, describeTarget, fileArg, isolationSpecs, judge, locationArg, plan, selfSkipSpecs, serialSpecs } from './e2e-rerun.ts';
+import { MAX_RERUN, type PwReport, describeTarget, fileArg, isolationSpecs, judge, locationArg, plan, selfSkipSpecs, serialSpecs, skipCalls } from './e2e-rerun.ts';
 import { Repo } from './select-forge-tests.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -54,6 +54,23 @@ describe('which specs are self-skip specs', () => {
     // before any spec runs — that one stays red if it ever fires, so it is never a self-skip.
     expect(self).not.toContain('draft.spec.ts');
     expect(self).not.toContain('play.spec.ts');
+  });
+
+  it('a skip whose condition calls a function is still a self-skip: w128a skips on hokon by design', () => {
+    expect(selfSkipSpecs(new Repo(ROOT))).toContain('w128a-restart-one-claw.spec.ts');
+  });
+
+  it('reads each test.skip call to its own closing paren, past nested calls and parens in strings', () => {
+    const src = [
+      "test.skip(!forge.ok, forge.ok ? '' : forge.reason);",
+      "test.skip(fn() === 'x', 'needs (a) host');",
+      'test.skip(a(b(c)), `x ) y`);',
+    ].join('\n');
+    expect(skipCalls(src)).toEqual([
+      "test.skip(!forge.ok, forge.ok ? '' : forge.reason)",
+      "test.skip(fn() === 'x', 'needs (a) host')",
+      'test.skip(a(b(c)), `x ) y`)',
+    ]);
   });
 });
 

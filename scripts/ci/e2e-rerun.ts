@@ -197,8 +197,32 @@ export function selfSkipSpecs(repo: Repo): string[] {
   return repo
     .list('e2e')
     .filter((p) => /\.spec\.ts$/.test(p))
-    .filter((p) => [...(repo.read(p) ?? '').matchAll(/\btest\.skip\([^()]*\)/g)].some((m) => !/forge\.ok/.test(m[0])))
+    .filter((p) => skipCalls(repo.read(p) ?? '').some((call) => !/forge\.ok/.test(call)))
     .map((p) => p.slice('e2e/'.length));
+}
+
+/**
+ * Every `test.skip(...)` call in `src`, from `test.skip(` to its own closing `)`. The scan balances
+ * parentheses and steps over string literals, so a condition that calls something
+ * (`hostname() === 'hokon'`) or a reason with a `)` in it is still one whole call.
+ */
+export function skipCalls(src: string): string[] {
+  const calls: string[] = [];
+  for (const m of src.matchAll(/\btest\.skip\(/g)) {
+    const start = m.index;
+    let depth = 0;
+    for (let i = start + m[0].length - 1; i < src.length; i++) {
+      const c = src[i];
+      if (c === "'" || c === '"' || c === '`') {
+        for (i++; i < src.length && src[i] !== c; i++) if (src[i] === '\\') i++;
+      } else if (c === '(') depth++;
+      else if (c === ')' && --depth === 0) {
+        calls.push(src.slice(start, i + 1));
+        break;
+      }
+    }
+  }
+  return calls;
 }
 
 /**
