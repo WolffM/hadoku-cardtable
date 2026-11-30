@@ -57,9 +57,9 @@ export function modesReply(ask: AskOf<'getChoices'>, counts: readonly number[]):
 
 function Paws({ n, lit, testId }: { n: number; lit?: number; testId?: string }) {
   return (
-    <span className="prompt__paws" data-testid={testId}>
+    <span className="modes-prompt__paws" data-testid={testId}>
       {Array.from({ length: n }, (_, i) => (
-        <i key={i} className="ms ms-paw prompt__paw" data-lit={lit === undefined || i < lit ? '' : undefined} aria-hidden />
+        <i key={i} className="ms ms-paw modes-prompt__paw" data-lit={lit === undefined || i < lit ? '' : undefined} aria-hidden />
       ))}
     </span>
   );
@@ -83,14 +83,14 @@ export function ModesPrompt({ ask, onAnswer }: PromptProps<'getChoices'>) {
       <p className="prompt__hint" data-testid="prompt-bounds" data-spent={spent} data-budget={tally.budget}>
         {tally.pawprints ? <Paws n={tally.budget} lit={spent} testId="prompt-paw-budget" /> : `${spent} / ${tally.budget}`}
       </p>
-      <ul className="prompt__list prompt__modes" data-testid="prompt-modes">
+      <ul className="prompt__list modes-prompt" data-testid="prompt-modes">
         {ask.choices.map((c, i) => (
           <li key={c.key} data-key={c.key} data-count={counts[i]} data-testid="prompt-mode">
             {tally.pawprints && <Paws n={tally.costs[i]!} />}
-            <button type="button" className="prompt__mode-text" data-testid="prompt-mode-add" disabled={!canAdd(tally, counts, i)} onClick={() => step(i, 1)}>
+            <button type="button" className="modes-prompt__text" data-testid="prompt-mode-add" disabled={!canAdd(tally, counts, i)} onClick={() => step(i, 1)}>
               <RulesText text={c.label} />
             </button>
-            <span className="prompt__mode-count">
+            <span className="modes-prompt__count">
               <button type="button" data-testid="prompt-mode-less" aria-label="One fewer" disabled={counts[i] === 0} onClick={() => step(i, -1)}>
                 −
               </button>

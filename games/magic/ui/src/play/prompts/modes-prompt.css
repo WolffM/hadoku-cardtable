@@ -1,14 +1,14 @@
 /* `ModesPrompt.tsx`: modes counted against a budget. Each row is the list's own (`prompts.css`). */
 
-.prompt__modes > li {
+.modes-prompt > li {
   flex-wrap: nowrap;
 }
 
-.prompt__modes > li:not([data-count='0']) {
+.modes-prompt > li:not([data-count='0']) {
   border-color: var(--accent);
 }
 
-.prompt__mode-text {
+.modes-prompt__text {
   flex: 1;
   min-width: 0;
   padding: 0;
@@ -20,40 +20,40 @@
   cursor: pointer;
 }
 
-.prompt__mode-text:disabled {
+.modes-prompt__text:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-.prompt__mode-count {
+.modes-prompt__count {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-.prompt__mode-count output {
+.modes-prompt__count output {
   min-width: 1.2em;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
-.prompt__mode-count button:disabled {
+.modes-prompt__count button:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-.prompt__paws {
+.modes-prompt__paws {
   flex: none;
   display: inline-flex;
   gap: 2px;
 }
 
 /* A pawprint not spent yet, in the budget: drawn faint; spent, in full ink. */
-.prompt__paw {
+.modes-prompt__paw {
   color: var(--ink-faint);
 }
 
-.prompt__paw[data-lit] {
+.modes-prompt__paw[data-lit] {
   color: var(--ink);
 }

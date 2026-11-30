@@ -123,7 +123,7 @@
 /* An ability the source cannot take now: greyed, its label still on hover, never a pick. */
 .mana-ring__chip--dim {
   opacity: 0.38;
-  filter: grayscale(0.7);
+  border-color: var(--ink-faint);
   cursor: default;
 }
 
