@@ -89,8 +89,14 @@ export async function fillWithAi(page: Page, timeout = 15_000): Promise<void> {
       await page.waitForTimeout(100);
       continue;
     }
-    // The button can go between finding it and pressing it: the seat taken, or the draft dealt.
-    await ai.first().click({ timeout: 2_000 }).catch(() => undefined);
+    // The button can go between finding it and pressing it (the seat taken, the draft dealt), and on a busy
+    // renderer a press can run out of its time before the page takes it, and then may never reach the room.
+    // Look again rather than wait on it: a press that did land shows as one fewer open seat on the next look.
+    const pressed = await ai.first().click({ timeout: 2_000 }).then(
+      () => true,
+      () => false,
+    );
+    if (!pressed) continue;
     await expect
       .poll(async () => ((await dealt.count()) > 0 ? 0 : await ai.count()), { timeout, message: 'the seat takes the AI' })
       .toBeLessThan(n);

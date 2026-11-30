@@ -52,7 +52,7 @@
 import { expect, test, type Browser, type Page, type WebSocket } from '@playwright/test';
 
 import { collationCounts, type WireCard } from './draft-sets.collation.ts';
-import { readyPod, selectCustomRound, sitPodAt } from './podSeats.ts';
+import { fillWithAi, readyPod, selectCustomRound, sitPodAt } from './podSeats.ts';
 import { PREFIX } from './identities.ts';
 import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
@@ -276,25 +276,6 @@ async function sitAndReady(alice: Player, bob: Player): Promise<void> {
   for (const p of [alice, bob]) await readyPod(p.page);
 }
 
-/** Every remaining open seat taken by AI, from alice's screen — `podSeats.ts`'s `fillWithAi`, inlined here because this spec needs to interleave it with set-tab assertions `fillWithAi` has no hook for. */
-async function fillRestWithAi(page: Page, timeout = UI_TIMEOUT): Promise<void> {
-  const ai = page.getByTestId('pod-seat-ai');
-  const dealt = page.getByTestId('pod');
-  const deadline = Date.now() + timeout * 4;
-  while ((await dealt.count()) === 0) {
-    if (Date.now() > deadline) throw new Error('the pod never dealt with every seat filled');
-    const n = await ai.count();
-    if (n === 0) {
-      await page.waitForTimeout(100);
-      continue;
-    }
-    await ai.first().click({ timeout: 2_000 }).catch(() => undefined);
-    await expect
-      .poll(async () => ((await dealt.count()) > 0 ? 0 : await ai.count()), { timeout, message: 'the seat takes the AI' })
-      .toBeLessThan(n);
-  }
-}
-
 test(
   titled('the leader picks a set source (realistic), live for everyone seated, and the first pack is the set’s own Forge collation'),
   async ({ browser }) => {
@@ -329,7 +310,7 @@ test(
 
       /* ── both sit, ready, and the rest of the pod fills with AI ── */
       await sitAndReady(alice, bob);
-      await fillRestWithAi(alice.page, UI_TIMEOUT);
+      await fillWithAi(alice.page, UI_TIMEOUT);
       for (const p of players) await expect(p.page.getByTestId('pod'), `${p.name}: the pod is dealt`).toBeVisible({ timeout: UI_TIMEOUT });
 
       /*
@@ -407,7 +388,7 @@ test(
 
       /* ── both sit, ready, and the rest of the pod fills with AI ── */
       await sitAndReady(alice, bob);
-      await fillRestWithAi(alice.page, UI_TIMEOUT);
+      await fillWithAi(alice.page, UI_TIMEOUT);
       for (const p of [alice, bob]) await expect(p.page.getByTestId('pod'), `${p.name}: the pod is dealt`).toBeVisible({ timeout: UI_TIMEOUT });
 
       /* ── round 1's first pack is every card printed in ALA ── */
