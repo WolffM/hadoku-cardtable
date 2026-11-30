@@ -73,7 +73,7 @@ vi.mock('@hadoku/game-ui/rooms/feed.ts', async (importOriginal) => {
 });
 
 import type { DraftCard, GauntletView, RoomMode } from '@hadoku/shared';
-import { OPEN_ROOM_LOCKS } from '@hadoku/shared';
+import { OPEN_ROOM_LOCKS, roomLiveFeedKey } from '@hadoku/shared';
 import { parseDck } from '@hadoku/carddata/dck';
 import { BASIC_LAND_NAMES, deckColorsByName, mainDeckSize, manaValueOf } from '@hadoku/deck';
 import {
@@ -1000,6 +1000,41 @@ describe('a room’s table', () => {
     expect([...row.children].map((c) => c.className.split(' ')[0])).toEqual(['pod-seats__avatar-wrap', 'pod-seats__label', 'pill']);
     for (const cell of ['deck', 'rules']) expect(screen.queryByTestId(`room-seat-0-${cell}`)).toBeNull();
     expect(screen.getByTestId('room-seat-0-ready').textContent).toBe('ready');
+  });
+
+  it('a table’s turn reads the room once for its table cards, and never the table, the gauntlet or the pod again', async () => {
+    // The server's two pings (`room/watching.ts`): a change of the room is said to its key and its
+    // live key; a table's turn or a life total only to the live key. Each follower hears its own.
+    const followers = new Map<string, Set<() => void>>();
+    const ping = async (key: string): Promise<void> => {
+      await act(async () => {
+        for (const refresh of [...(followers.get(key) ?? [])]) refresh();
+      });
+      for (let turn = 0; turn < 5; turn += 1) await act(async () => {});
+    };
+    const routed: RoomFeed = {
+      follow(target, refresh) {
+        const key = target === 'list' ? 'list' : target.room;
+        refresh();
+        const set = followers.get(key) ?? new Set();
+        set.add(refresh);
+        followers.set(key, set);
+        return () => {
+          set.delete(refresh);
+        };
+      },
+    };
+    pageFeed.current = routed;
+    onTestFinished(() => {
+      pageFeed.current = null;
+    });
+    const server = await mountRoom({ players: [], matchId: null }, undefined, routed);
+    const gets = (): number => server.calls.filter((c) => c.method === 'GET').length;
+    const before = { room: roomReads(server), all: gets() };
+    for (let turn = 0; turn < 3; turn += 1) await ping(roomLiveFeedKey(ROOM));
+    expect({ room: roomReads(server) - before.room, all: gets() - before.all }, 'three turns: three reads, all of them the room').toEqual({ room: 3, all: 3 });
+    await ping(ROOM);
+    expect(gets() - before.all, 'a change of the room still reads the table').toBeGreaterThan(3);
   });
 
   /*
@@ -2372,7 +2407,7 @@ describe('a draft room', () => {
     built: [],
     personas: {},
     // wave 73 §A: PodView gains these three (PodViewSchema is a strictObject,
-    // so a pod literal missing them fails parsePodView and nothing renders).
+    // so a pod literal missing them fails the room body's parse and nothing renders).
     plan: { rounds: [{ kind: 'cube', cubeId: 'default' }, { kind: 'cube', cubeId: 'default' }, { kind: 'cube', cubeId: 'default' }] },
     roundNames: ['Test Cube', 'Test Cube', 'Test Cube'],
     verdict: null,

@@ -23,6 +23,7 @@ import { deriveParticipantId } from '@hadoku/game-server/room/identity';
 import { openLobby, type Lobby } from './lobby.ts';
 import { ROOM_STALE_MS } from '@hadoku/game-server/room/constants';
 import { magicView } from './magic-view.js';
+import { roomLiveFeedKey, roomOfFeedKey } from '@hadoku/shared';
 
 interface Person {
 	key: string;
@@ -49,8 +50,10 @@ async function boot(opts: { now?: () => number; touchEveryMs?: number } = {}): P
 	const http = createServer();
 	const io = new SocketIOServer(http, { serveClient: false });
 	const lines: Record<string, unknown>[] = [];
+	// As `plugins/play.ts` attaches it.
 	const feed = attachRoomFeed(io, {
 		lobby,
+		roomOf: roomOfFeedKey,
 		log: (line) => {
 			lines.push(line);
 		},
@@ -136,6 +139,48 @@ describe('the room feed', () => {
 		await settle();
 		expect(alice.heard).toEqual([{ room: id }]);
 		expect(carol.heard, 'not a member: hears nothing about the room').toEqual([]);
+	});
+
+	it('a table’s turn is read by the screens that draw it, once each, and by no board following the room', async () => {
+		const { lobby, port, feed } = await boot();
+		const id = room(lobby, ALICE);
+		expect(lobby.join(id, { id: BOB.id, name: BOB.name, userId: null }).ok).toBe(true);
+		const live = roomLiveFeedKey(id);
+		// A board (`matchFollow.ts`) follows the room; the room screen (`magic-room-ui.tsx`) follows the
+		// room for its table and the live key for its table cards; Carol is no member.
+		const board = await connect(port, ALICE);
+		const roomScreen = await connect(port, BOB);
+		const carol = await connect(port, CAROL);
+		await watch(board, [id]);
+		await watch(roomScreen, [id, live]);
+		await watch(carol, [live]);
+
+		// What `plugins/play.ts` says when a table's turn, its seat or a life total moves.
+		for (let turn = 0; turn < 3; turn += 1) {
+			feed.changed(live);
+			await settle();
+		}
+		const reads = (peer: Peer): Record<string, number> => Object.fromEntries([id, live].map((key) => [key, peer.heard.filter((m) => 'room' in m && m.room === key).length]));
+		expect({ board: reads(board), roomScreen: reads(roomScreen) }, 'three turns').toEqual({ board: { [id]: 0, [live]: 0 }, roomScreen: { [id]: 0, [live]: 3 } });
+		expect(carol.heard, 'not a member: hears nothing').toEqual([]);
+
+		// A change of the room is said to both of its keys, and still to no one else.
+		lobby.setReady(id, BOB.id, true);
+		feed.changed(id);
+		await settle();
+		expect({ board: reads(board), roomScreen: reads(roomScreen) }, 'and one change of the room').toEqual({ board: { [id]: 1, [live]: 0 }, roomScreen: { [id]: 1, [live]: 4 } });
+		expect(carol.heard).toEqual([]);
+	});
+
+	it('watching only the live key keeps the room offered', async () => {
+		let clock = 7_000_000_000_000;
+		const { lobby, port } = await boot({ now: () => clock, touchEveryMs: 50 });
+		const id = room(lobby, ALICE);
+		const alice = await connect(port, ALICE);
+		await watch(alice, [roomLiveFeedKey(id)]);
+		clock += ROOM_STALE_MS + 60_000;
+		await settle();
+		expect(lobby.offered().map((r) => r.id)).toEqual([id]);
 	});
 
 	it('a match start writes the room three times and is said once', async () => {

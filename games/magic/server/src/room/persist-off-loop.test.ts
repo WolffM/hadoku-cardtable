@@ -19,9 +19,10 @@ import { fileURLToPath } from 'node:url';
 
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 import { FileRoomStore } from '@wolffm/rooms-server/store';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { createDraftRooms, singlePoolResolver } from './draftRooms.ts';
+import { createDraftRooms } from './draftRooms.ts';
+import { singlePoolResolver } from './draftRooms.testing.ts';
 import { openLobby } from './lobby.ts';
 import { loadPool, type CubePool } from './pool.ts';
 import { createSeatPresence, SEAT_RELEASE_MS } from './socket.js';
@@ -30,6 +31,28 @@ const STALL_MS = 400;
 const SYNC_WRITES = ['fsyncSync', 'writeFileSync', 'writeSync', 'renameSync'] as const;
 const BUNDLED_POOL_FIXTURE = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../games/magic/ui/src/draft/pool.json');
 const ALICE = { id: 'fk:aaaaaaaaaaaaaaaa', name: 'alice', userId: 'uid-alice' };
+const BOB = { id: 'fk:bbbbbbbbbbbbbbbb', name: 'bob', userId: 'uid-bob' };
+
+/** Every synchronous `fs` call `body` makes, by name: what would hold the loop on a stalled disk. */
+function syncFsCallsDuring(body: () => void): string[] {
+	const calls: string[] = [];
+	const names = Object.keys(fs).filter((name) => name.endsWith('Sync') && typeof (fs as unknown as Record<string, unknown>)[name] === 'function');
+	const real = names.map((name) => [name, (fs as unknown as Record<string, unknown>)[name]] as const);
+	for (const [name, original] of real) {
+		(fs as unknown as Record<string, unknown>)[name] = (...args: unknown[]) => {
+			calls.push(name);
+			return (original as (...a: unknown[]) => unknown)(...args);
+		};
+	}
+	syncBuiltinESMExports();
+	try {
+		body();
+	} finally {
+		for (const [name, original] of real) (fs as unknown as Record<string, unknown>)[name] = original;
+		syncBuiltinESMExports();
+	}
+	return calls;
+}
 
 /** Every synchronous write call takes `STALL_MS` while `body` runs: what a saturated btrfs did. */
 function withStalledDisk<T>(body: () => T): { value: T; ms: number } {
@@ -69,6 +92,70 @@ beforeAll(() => {
 	const load = loadPool(BUNDLED_POOL_FIXTURE);
 	if (!load.ok) throw new Error(`the bundled cube pool did not load: ${load.detail}`);
 	cube = load.pool;
+});
+
+describe('a room mutation', () => {
+	it('makes no synchronous filesystem call, whatever it changes', async () => {
+		const lobby = await openLobby({ dir: await tempDir() });
+		const made = lobby.create(ALICE, { name: 'Counted', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		if (!made.ok) throw new Error('not made');
+		const id = made.room.id;
+		const perMutation: Record<string, string[]> = {
+			join: syncFsCallsDuring(() => void lobby.join(id, BOB)),
+			ready: syncFsCallsDuring(() => void lobby.setReady(id, BOB.id, true)),
+			sit: syncFsCallsDuring(() => void lobby.sitSeat(id, ALICE.id, 0)),
+			stand: syncFsCallsDuring(() => void lobby.standSeat(id, ALICE.id)),
+			state: syncFsCallsDuring(() => void lobby.setPlayerState(id, BOB.id, { deck: 'mine' })),
+			leave: syncFsCallsDuring(() => void lobby.leave(id, BOB.id)),
+			create: syncFsCallsDuring(() => void lobby.create(BOB, { name: 'Second', gameType: 'draft', clientMode: 'builtin' })),
+		};
+		expect(perMutation).toEqual(Object.fromEntries(Object.keys(perMutation).map((k) => [k, []])));
+		await lobby.flushed();
+	});
+
+	it('is serialized once, with no copy of the room made first', async () => {
+		const lobby = await openLobby({ dir: await tempDir() });
+		const made = lobby.create(ALICE, { name: 'Uncopied', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		if (!made.ok) throw new Error('not made');
+		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
+		const clone = vi.spyOn(globalThis, 'structuredClone');
+		try {
+			expect(lobby.setReady(made.room.id, BOB.id, true)).toBe(true);
+			expect(clone).not.toHaveBeenCalled();
+		} finally {
+			clone.mockRestore();
+		}
+		await lobby.flushed();
+	});
+
+	it('asked to shut down the moment after it, is on disk once the drain resolves', async () => {
+		const dir = await tempDir();
+		const lobby = await openLobby({ dir });
+		const made = lobby.create(ALICE, { name: 'Before', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		if (!made.ok) throw new Error('not made');
+		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
+		expect(lobby.setReady(made.room.id, BOB.id, true)).toBe(true);
+		// The SIGTERM path: the rooms plugin's drain awaits exactly this, with nothing between.
+		await lobby.flushed();
+		const file = join(dir, `${Buffer.from(made.room.id, 'utf8').toString('base64url')}.json`);
+		const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { members: { participantId: string; app: { ready: boolean } | null }[] };
+		expect(saved.members.find((m) => m.participantId === BOB.id)?.app?.ready).toBe(true);
+	});
+
+	it('is on disk after the exit path, with no wait at all', async () => {
+		const dir = await tempDir();
+		const lobby = await openLobby({ dir });
+		await lobby.flushed();
+		const { value: made } = withStalledDisk(() => lobby.create(ALICE, { name: 'Crashing', gameType: 'constructed-1v1', clientMode: 'builtin' }));
+		if (!made.ok) throw new Error('not made');
+		withStalledDisk(() => lobby.join(made.room.id, BOB));
+		// A crash or `process.exit`: the writer's exit handler, synchronous, before anything async ran.
+		snapshotWriter().drainSync();
+		const file = join(dir, `${Buffer.from(made.room.id, 'utf8').toString('base64url')}.json`);
+		const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { members: { participantId: string }[] };
+		expect(saved.members.map((m) => m.participantId)).toEqual([ALICE.id, BOB.id]);
+		await lobby.flushed();
+	});
 });
 
 describe('a write on a stalled disk', () => {
