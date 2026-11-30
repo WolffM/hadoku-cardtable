@@ -187,6 +187,32 @@ it. PR-5 is new and exists to serve it.
 | **PR-3** | **Room module** — our P3–P6 contributions to `@wolffm/rooms-protocol` / `-server` (**renamed**: `@wolffm/rooms` never shipped) | **implemented Wave 5, locally.** Designs W1, delivered to watchparty W2/W3, built here W5. Upstream still ships **none** of P4–P6, so ours are our own packages consuming their primitives — `@wolffm/rooms-server@0.38.111` is `RoomRegistry` + seating + emit + rate limiting + `collectGC` and nothing else. The socket wiring is ours |
 | **PR-4** | **Play** — WS/JSON bridge at `IToClient`, headless Forge, the embedded client | **spiked and de-risked** (D). Forge runs headless; 38 of 60 protocol methods required; jUPnP is a config flag. Not greenfield — a 3,919-line headless net harness already exists in-tree |
 
+## Draft Major #1 follow-up programme (2026-11-29/30): 52 items, waves 128–133
+
+The first many-player event (room r-f7a9fa976da4, 8 drafters, 3 Swiss rounds, 28 matches) ran 3 h 18 min;
+the host held (peak 4 matches, 0 edge 5xx, no failover). 52 items came out of the logs, the players'
+Discord and the operator. The evidence (with player account ids, so kept out of this public repo) is
+`~/.cache/cardtable-manager/major1/` on hokon: `REPORT.md`, `ITEMS.md` (#1–#52), three findings files.
+Every item below was checked against `origin/main` 3c6336485 on 2026-11-30 (only `room/lobby.ts`
+had moved since the deployed tree the findings read).
+
+| wave | what | items | status |
+| --- | --- | --- | --- |
+| **w128** | restart placement · auto-yield keeps blocks · deck edits between matches (setting, on) + empty-slot start · permanent leader | #1 #7 #8 · #4 · #12 #11 · #10 | scaffolded 2026-11-30 |
+| **w129** (single session) | Forge: target-dependent cost reductions (Dire Downdraft) · auto-pay keeps hand castable | #2 · #3 | scaffolded 2026-11-30 |
+| w130 | rooms and flow: match opens before players are at it · result-screen Menu leaves mid-tournament · room-join bell · held indicator · room cards count drafters · Dungeon bot games · "Most played" sort · issue #116 | #13 #14 #15 #16 #17 #18 #20 #19 | planned, after w128 C/D land |
+| w131 | board UI: prompt visibility · confirm hotkey · incoming-arrow colour · stack hover · petal regression · set-symbol alignment · Firefox 140 · "+1/+1" | #21 #22 #25 #27 #29 #30 #31 #32 | planned, after w128 A (LiveBoard) |
+| w132 | spectators and front page: combat arrows · draft-spectator sideboard · Back lands on front page · featured-match hover · spectator telemetry · imprint chips · non-mana land choices · pop-out log · fan-mode edges | #33–#37 #23 #24 #26 #28 | planned |
+| w133 | draft and deckbuilding: one sort/filter (type, MV, colour identity, pick order; re-sort now, new picks land sorted, free drag) · double-click pick · draggable divider · type counts · pool usable while waiting · cube's chosen art | #38–#43 | planned, after w128 C (DeckEditor) |
+| — | measure: clicks swallowed while blocking/targeting (#9) · Kawakimi's draft connection churn (#51) · Season of Loss (#5) and Heirloom Epic (#6) prompts · Canadian Highlander (#44) | | unplaced |
+| — | operator: account merges (#45–#47), guest fragility before events (#48); watches: RSS growth (#49), the 11-29 daily-run failure and 12:05Z 502 burst (#50); no-money line in chat (#52) | | operator / watch |
+
+Operator rulings from the event (settled): leader is permanent; auto-yield never passes declare blockers;
+deck edits between matches are a room setting, on by default; auto-pay quietly keeps hand cards castable;
+cube drafts show the cube's chosen printing; fan mode shows the neighbouring cards' edges; one sort/filter
+for draft and deckbuilding; double-click to confirm a pick. Fix order: restart race → Downdraft → deck
+edits → auto-pay → the rest.
+
 ## History programme: self-hosted game stats and room history (approved 2026-11-23)
 
 The operator: history leaves D1 for dataplatform's managed Postgres; bomberman moves too; prefs and settings stay in prefs-api.
