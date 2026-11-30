@@ -34,12 +34,15 @@ import { dress, servePictures } from './looks.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-/** Every `[data-hc-art]` (an overlay's art, `decorHtml`) on the page that is NOT inside a `.rooms__sr`
- * screen-reader-only box — i.e. one that escaped a hiding clip onto the visible page. Runs in the page. */
-function leakedDecorCount(): number {
-  const hidden = [...document.querySelectorAll('.rooms__sr')];
-  const decor = [...document.querySelectorAll('[data-hc-art]')];
-  return decor.filter((d) => !hidden.some((h) => h.contains(d))).length;
+/** Every `[data-hc-art]` (an overlay's art, `decorHtml`) in the room card that is NOT inside its
+ * `.rooms__sr` screen-reader-only box — i.e. one that escaped the hiding clip onto the visible card.
+ * The card, not the page: `decorHost` only ever lifts an overlay to a box near its face's size, so an
+ * escape stays in the card, and the rest of the front page draws carol for its own reasons (a
+ * tournament an earlier spec in the shard finished leaves her on the results podium, halo and all).
+ * Runs in the page. */
+function leakedDecorCount(card: Element): number {
+  const hidden = [...card.querySelectorAll('.rooms__sr')];
+  return [...card.querySelectorAll('[data-hc-art]')].filter((d) => !hidden.some((h) => h.contains(d))).length;
 }
 
 test(titled('a spectator’s halo stays off the front page’s room card, beside the owner’s name'), async ({ browser }) => {
@@ -84,7 +87,8 @@ test(titled('a spectator’s halo stays off the front page’s room card, beside
 
     await screenshotRoomCard(erin.page, row);
 
-    const leaked = await erin.page.evaluate(leakedDecorCount);
+    expect(await row.evaluate((card) => card.querySelectorAll('.rooms__sr [data-hc-art]').length), 'carol’s halo is drawn, in the card’s hidden member list').toBeGreaterThan(0);
+    const leaked = await row.evaluate(leakedDecorCount);
     expect(leaked, 'carol’s halo stays inside the hidden member list, never beside the room’s name').toBe(0);
     await expect(row.getByTestId('room-name'), 'the room’s own name is drawn plain').toHaveText(roomName);
   } finally {
