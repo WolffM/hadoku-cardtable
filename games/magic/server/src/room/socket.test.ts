@@ -906,6 +906,8 @@ describe('a finished pod leaves memory once its room is past deck building', () 
 		await waitUntil(() => live().rooms.all().length === 0, 'the finished pod to leave memory');
 		const back = live().rooms.find(startedRoomId);
 		expect(back === undefined ? null : roomsMod.stateOf(back).pools[seat]).toEqual(state.pools[seat]);
+		// Its writes land before the store directory is removed at the end of the file.
+		await live().rooms.flushed();
 	});
 });
 
