@@ -822,7 +822,9 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 						return;
 					}
 					// A room of several pods: the joiner's own pod's draft (`DraftRooms.routeFor`).
-					const room = rooms.open(rooms.routeFor(msg.draftId, participantId));
+					const podId = rooms.routeFor(msg.draftId, participantId);
+					// A new deal takes the room ruleset's format for its seats (`DraftRooms.open`).
+					const room = rooms.open(podId, settingsOf(podId)?.ruleset?.draft ?? null);
 					const outcome = joinDraftRoom(room, socket.id, participantId, tier, rooms.drafters(room.roomId));
 					// Back: a seat the draft bot was picking for (`pickFor`) is theirs again.
 					if (unproxy(room.roomId, participantId)) log({ evt: 'pick-for-ended', draftId: room.roomId, memberId: participantId });

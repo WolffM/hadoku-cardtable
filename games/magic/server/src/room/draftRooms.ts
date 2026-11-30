@@ -166,6 +166,8 @@ import {
 	botSeatAcross,
 	createDraft,
 	deal,
+	formatFor,
+	formatRoundsOf,
 	fromLockstep,
 	withDraftDefaults,
 	dealSpares,
@@ -180,7 +182,7 @@ import {
 	planPool,
 	type RealisticPacks,
 } from '@hadoku/draft';
-import { cursorOf, sourceLabel, type CubeMeta, type DraftCard, type DraftPlan, type DraftView, type PoolSource, type WireCursor } from '@hadoku/shared';
+import { cursorOf, sourceLabel, type CubeMeta, type DraftCard, type DraftPlan, type DraftView, type PoolSource, type RulesetDraft, type WireCursor } from '@hadoku/shared';
 import {
 	applySnapshot,
 	decodeSnapshot,
@@ -283,7 +285,7 @@ export type DraftRoom = CoreRoomState<DraftApp, DraftClient>;
 
 interface DraftParams {
 	seatCount: number;
-	/** `packSize`, not `packCount`: a plan's own `rounds.length` decides how many packs — always 3 (Settled), `DraftPlanSchema`'s own tuple. */
+	/** The ordinary draft's pack size: every round of a pod no format of its room's ruleset holds. */
 	packSize: number;
 	/** How long a dropped drafter's seat is held against other people. */
 	reservationTtlMs: number;
@@ -400,8 +402,12 @@ export interface DraftRooms {
 	 * socket's `join`, which refuses unless the lobby says that room's draft has
 	 * been started (`room/socket.ts`'s readiness gate). Calling this for an
 	 * arbitrary id is what the deleted "Start a pod" button did.
+	 *
+	 * `draft` is the room ruleset's draft part (`RoomSettings.ruleset.draft`): a new deal takes its format
+	 * by the pod's seat count (`formatFor`), its rounds' sizes and steps (`formatRoundsOf`). Null or absent,
+	 * or no format holding the seats: the ordinary draft. An existing room ignores it.
 	 */
-	open(draftId: string): DraftRoom;
+	open(draftId: string, draft?: RulesetDraft | null): DraftRoom;
 	/** The room for a draft that already exists, or undefined. */
 	find(draftId: string): DraftRoom | undefined;
 	/**
@@ -804,11 +810,13 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 	/** The plan a draft id's pod is set to right now — its own, or the server's default for a room nobody has planned yet. */
 	const planFor = (draftId: string): DraftPlan => podLookup(draftId)?.plan ?? options.defaultPlan;
 
-	const build = (draftId: string): DraftState => {
+	const build = (draftId: string, draft: RulesetDraft | null): DraftState => {
 		const pod = podLookup(draftId);
 		const plan = pod?.plan ?? options.defaultPlan;
 		// A pod with seats closed deals that many fewer (`room/lobby.ts`'s `podDraft`).
 		const seatCount = pod?.seats ?? params.seatCount;
+		// The room's format for this many seats: as many rounds as it has packs, each its own size and steps.
+		const rounds = formatRoundsOf(plan, formatFor(draft, seatCount), params.packSize);
 		// Consumed once: whatever `cacheRealisticRound` stashed for this draft id
 		// (the `/start` route's pre-fetch) is read here and dropped, so a second
 		// `build()` for the same id (there is none — `open()` is idempotent, see
@@ -828,12 +836,13 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 			// BOTH `deal()` and `createDraft` itself, which is what keeps the two
 			// in step without threading a second seed through.
 			seed: draftId,
-			packs: deal(plan, options.resolver.cards, draftId, seatCount, params.packSize, realisticPacks),
+			packs: deal(plan, options.resolver.cards, draftId, seatCount, rounds, realisticPacks),
 			// What the same deal leaves unopened, for a card that adds a booster to the draft.
-			...dealSpares(plan, options.resolver.cards, draftId, seatCount, params.packSize, realisticPacks),
+			...dealSpares(plan, options.resolver.cards, draftId, seatCount, rounds, realisticPacks),
 			seatCount,
-			packCount: plan.rounds.length,
+			packCount: rounds.length,
 			packSize: params.packSize,
+			rounds,
 			humans: pod?.humans ?? [],
 			bots: pod?.bots ?? [],
 			reservationTtlMs: params.reservationTtlMs,
@@ -848,7 +857,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 
 	return {
 		params,
-		open(draftId) {
+		open(draftId, draft = null) {
 			// Idempotent: an existing room is returned untouched, and in
 			// particular its draft is NOT re-dealt. `seed` would do the same,
 			// but asking first is what lets the draft be built BEFORE the room
@@ -856,7 +865,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 			const existing = registry.get(draftId);
 			if (existing !== undefined) return existing;
 
-			const state = build(draftId);
+			const state = build(draftId, draft);
 			// The seat-table FACTORY. `room.seats` IS `state.table` from the
 			// moment the room exists; nothing ever assigns to the field. See
 			// this module's header.
