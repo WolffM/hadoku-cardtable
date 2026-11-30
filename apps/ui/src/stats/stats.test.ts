@@ -204,6 +204,7 @@ describe('the Leaderboard', () => {
     render(page(source));
     const rankings = screen.getByTestId('stats-rankings');
     await within(rankings).findByTestId('gs-rankings');
+    expect([...rankings.querySelectorAll('[data-value]')].map((c) => c.getAttribute('data-value')), 'no Wins board').toEqual(['rating', 'winrate', 'games']);
     fireEvent.click(rankings.querySelector('[data-value="winrate"]')!);
     await waitFor(() => expect(asked.some((u) => u.pathname.endsWith('/leaderboard') && u.searchParams.get('by') === 'winrate')).toBe(true));
     expect(rankings.querySelector('[data-value="winrate"]')!.getAttribute('aria-pressed')).toBe('true');

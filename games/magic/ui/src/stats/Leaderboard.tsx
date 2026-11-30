@@ -5,7 +5,7 @@
  */
 
 import { useState } from 'react';
-import { Chips, MatchFeed, Rankings } from '@wolffm/game-stats-ui';
+import { Chips, MatchFeed, RANKING_SORTS, Rankings } from '@wolffm/game-stats-ui';
 
 import { Colours } from './Colours.tsx';
 import { renderAvatar } from './renderAvatar.ts';
@@ -16,6 +16,9 @@ import { matchFormats, NO_STATS_FILTER, renderAttr, ROOMS, WinningDecks, type St
 type Shown = 'all' | StatsRoom;
 const SHOW: readonly { value: Shown; label: string }[] = [{ value: 'all', label: 'All' }, ...ROOMS.map(({ id, label }) => ({ value: id, label }))];
 
+/** The boards the rankings offer: every one but Wins, which only says who played most (the operator, 2026-11-30). */
+const SORTS = RANKING_SORTS.filter((s) => s.value !== 'wins');
+
 export function Leaderboard({ source }: { source: StatsSource }) {
   const { client, cache } = source;
   const [shown, setShown] = useState<Shown>('all');
@@ -24,7 +27,7 @@ export function Leaderboard({ source }: { source: StatsSource }) {
     <>
       <div className="ct-stats__row">
         <div className="ct-stats__main">
-          <Rankings client={client} cache={cache} mode={STATS_MODE} renderName={renderName} renderAvatar={renderAvatar} testId="stats-rankings" />
+          <Rankings client={client} cache={cache} mode={STATS_MODE} sorts={SORTS} renderName={renderName} renderAvatar={renderAvatar} testId="stats-rankings" />
         </div>
         <div className="ct-stats__side">
           <WinningDecks client={client} cache={cache} />
