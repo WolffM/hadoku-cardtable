@@ -102,9 +102,9 @@ test(titled('a dialog moves where the player drags it, stays on the board, and t
     expect((await boxes(page, sheet)).sheet, 'a press that barely moves moves nothing').toEqual(before);
 
     // Dragged by its body, it follows the pointer.
-    await dragSheet(page, sheet, { x: -420, y: 150 });
+    await dragSheet(page, sheet, { x: -250, y: 150 });
     const moved = (await boxes(page, sheet)).sheet!;
-    expect(Math.round(moved.left - before.left), 'it moved left by the drag').toBe(-420);
+    expect(Math.round(moved.left - before.left), 'it moved left by the drag').toBe(-250);
     expect(Math.round(moved.top - before.top), 'and down by the drag').toBe(150);
     expect(await tableBoxes(page), 'nothing on the table moved with it').toBe(table);
     const spot = await page.evaluate((key) => window.localStorage.getItem(key), SPOT_KEY);
@@ -158,7 +158,7 @@ test(titled('a dialog moves where the player drags it, stays on the board, and t
   }
 });
 
-test(titled('a small dialog opens at the remembered spot; one too big for it opens at its own default'), async ({ browser }) => {
+test(titled('a small dialog opens at the remembered spot; one too big for it opens centred'), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
   if (!forge.ok) return;
   test.setTimeout(4 * 60_000);
@@ -192,9 +192,8 @@ test(titled('a small dialog opens at the remembered spot; one too big for it ope
       )
       .toBe(true);
     await page.waitForTimeout(500);
-    const moved = await grid.evaluate((el) => (el as HTMLElement).style.translate);
-    expect(moved, 'the seven-card grid needs more room than the spot allows: its own default, not moved').toBe('');
     const g = await boxes(page, '.live__prompt:has(.prompt__cards) > .prompt');
+    expect(Math.abs((g.sheet!.left + g.sheet!.right) / 2 - (g.live.left + g.live.right) / 2), 'the seven-card grid needs more room than the spot allows: centred, not at the spot').toBeLessThanOrEqual(2);
     expect(inside(g.sheet!, g.live), 'and wholly on the board').toBe(true);
 
     // Answered, the next question is a small one (her turn's pass): it opens at the spot.
@@ -267,9 +266,9 @@ test(titled('the inspector stands beside a question the player moved, wherever i
 
     // Over the middle of the board, where the inspector would otherwise draw.
     const at = (await boxes(page, sheet)).sheet!;
-    await dragSheet(page, sheet, { x: -380, y: 40 });
+    await dragSheet(page, sheet, { x: -210, y: 40 });
     const moved = (await boxes(page, sheet)).sheet!;
-    expect(Math.round(moved.left - at.left), 'the question moved over the board').toBe(-380);
+    expect(Math.round(moved.left - at.left), 'the question moved over the board').toBe(-210);
     const mountain = page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card]').first();
     await mountain.hover();
     const big = page.locator('[data-inspect]');

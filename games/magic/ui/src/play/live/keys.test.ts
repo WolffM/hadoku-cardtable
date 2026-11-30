@@ -1,17 +1,30 @@
 // @vitest-environment jsdom
 /**
- * The confirm key on the decision boxes themselves: Space or Enter presses a decision's one answer, and
- * nothing else — never a choice between two, never a Cancel or a Concede, never while typing.
+ * The board's keys on the decision boxes themselves: Space or Enter presses a decision's one answer, and
+ * nothing else — never a choice between two, never a Cancel or a Concede, never while typing; each other
+ * action presses its own button, to the keys the player chose.
  */
 
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+
+import { setDocumentScope } from '@hadoku/game-ui/dom.ts';
 
 import { ConfirmPrompt, type ConfirmPromptButton } from '../prompts/ConfirmPrompt.tsx';
 import { OptionButton, PromptShell } from '../prompts/PromptShell.tsx';
 
-afterEach(cleanup);
+/** The play preferences the board reads its key map from: none saved, unless a test saves some. */
+const saved = vi.hoisted(() => ({ prefs: null as Record<string, unknown> | null }));
+vi.mock('@wolffm/prefs-client/react', () => ({
+  usePrefs: () => ({ prefs: saved.prefs, save: () => Promise.resolve(), loading: false, error: null }),
+}));
+
+afterEach(() => {
+  cleanup();
+  saved.prefs = null;
+  document.body.innerHTML = '';
+});
 
 function button(label: string, enabled = true, extra: Omit<Partial<ConfirmPromptButton>, 'onClick'> = {}): ConfirmPromptButton & { onClick: ReturnType<typeof vi.fn> } {
   return { label, enabled, ...extra, onClick: vi.fn() };
@@ -118,5 +131,112 @@ describe('the confirm key', () => {
     press(' ');
     expect(go).not.toHaveBeenCalled();
     stray.remove();
+  });
+});
+
+/** A control box and a decision's Forge buttons as the board draws them, each counting its presses. */
+function boardButtons(testIds: readonly string[], disabled: readonly string[] = []): Record<string, ReturnType<typeof vi.fn>> {
+  const pressed: Record<string, ReturnType<typeof vi.fn>> = {};
+  const box = document.createElement('div');
+  for (const id of testIds) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.testid = id;
+    b.disabled = disabled.includes(id);
+    pressed[id] = vi.fn();
+    b.addEventListener('click', pressed[id]);
+    box.append(b);
+  }
+  document.body.append(box);
+  return pressed;
+}
+
+describe('the board’s key map', () => {
+  it('Undo and End Turn answer to Forge’s own keys (Ctrl+Z, Ctrl+E); OK and Cancel to none until chosen', () => {
+    render(createElement(ConfirmPrompt, { testId: 'p', message: 'Proceed?', button1: button('OK'), button2: button('Cancel') }));
+    const pressed = boardButtons(['live-undo', 'live-button-end-turn', 'live-decision-ok', 'live-decision-cancel']);
+    press('z', { ctrlKey: true });
+    expect(pressed['live-undo']).toHaveBeenCalledTimes(1);
+    press('e', { ctrlKey: true });
+    expect(pressed['live-button-end-turn']).toHaveBeenCalledTimes(1);
+    press('Escape');
+    press('z');
+    press(' ');
+    expect(pressed['live-decision-ok']).not.toHaveBeenCalled();
+    expect(pressed['live-decision-cancel']).not.toHaveBeenCalled();
+    expect(pressed['live-undo']).toHaveBeenCalledTimes(1);
+  });
+
+  it('the player’s own keys: OK and Cancel take theirs, and a key taken from Confirm is no longer Confirm’s', () => {
+    saved.prefs = { keys: { confirm: ['Enter'], ok: ['Space'], cancel: ['Escape'], undo: [] } };
+    const next = button('Next Phase');
+    render(createElement(ConfirmPrompt, { testId: 'p', message: 'Proceed?', button1: next }));
+    const pressed = boardButtons(['live-decision-ok', 'live-payment-cancel', 'live-undo']);
+    press(' ');
+    expect(pressed['live-decision-ok'], 'Space is OK now').toHaveBeenCalledTimes(1);
+    expect(next.onClick, 'and no longer Confirm').not.toHaveBeenCalled();
+    press('Enter');
+    expect(next.onClick).toHaveBeenCalledTimes(1);
+    press('Escape');
+    expect(pressed['live-payment-cancel']).toHaveBeenCalledTimes(1);
+    press('z', { ctrlKey: true });
+    expect(pressed['live-undo'], 'Undo cleared: no key').not.toHaveBeenCalled();
+  });
+
+  it('presses an action’s button only when it is the one enabled on screen', () => {
+    saved.prefs = { keys: { cancel: ['Escape'] } };
+    render(createElement(ConfirmPrompt, { testId: 'p', message: 'Proceed?', button1: button('OK') }));
+    const two = boardButtons(['live-decision-cancel', 'selection-cancel']);
+    press('Escape');
+    expect(two['live-decision-cancel']).not.toHaveBeenCalled();
+    expect(two['selection-cancel']).not.toHaveBeenCalled();
+    document.body.innerHTML = '';
+    render(createElement(ConfirmPrompt, { testId: 'p', message: 'Proceed?', button1: button('OK') }));
+    const greyed = boardButtons(['live-decision-cancel', 'selection-cancel'], ['selection-cancel']);
+    press('Escape');
+    expect(greyed['live-decision-cancel']).toHaveBeenCalledTimes(1);
+  });
+
+  it('typing owns every key; a focused button only the keys that press it', () => {
+    render(
+      createElement('div', null, [
+        createElement('input', { key: 'chat', 'data-testid': 'chat' }),
+        createElement('button', { key: 'menu', type: 'button', 'data-testid': 'menu' }, 'Menu'),
+        createElement(ConfirmPrompt, { key: 'p', testId: 'p', message: 'Proceed?', button1: button('OK') }),
+      ]),
+    );
+    const pressed = boardButtons(['live-undo']);
+    press('z', { ctrlKey: true }, document.querySelector('[data-testid="chat"]')!);
+    expect(pressed['live-undo'], 'typing in chat').not.toHaveBeenCalled();
+    press('z', { ctrlKey: true }, document.querySelector('[data-testid="menu"]')!);
+    expect(pressed['live-undo'], 'a focused button keeps Space and Enter only').toHaveBeenCalledTimes(1);
+  });
+
+  it('embedded in a room (a shadow root): the key reaches the board’s answer, and never fires from its chat', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const mount = document.createElement('div');
+    shadow.append(mount);
+    const unscope = setDocumentScope(shadow);
+    try {
+      const next = button('Next Phase');
+      render(
+        createElement('div', null, [
+          createElement('input', { key: 'chat', 'data-testid': 'chat' }),
+          createElement(ConfirmPrompt, { key: 'p', testId: 'p', message: 'Proceed?', button1: next }),
+        ]),
+        { container: mount },
+      );
+      const chat = shadow.querySelector<HTMLInputElement>('[data-testid="chat"]')!;
+      act(() => {
+        chat.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, composed: true, cancelable: true }));
+      });
+      expect(next.onClick, 'typing in the board’s own chat').not.toHaveBeenCalled();
+      press(' ');
+      expect(next.onClick).toHaveBeenCalledTimes(1);
+    } finally {
+      unscope();
+    }
   });
 });

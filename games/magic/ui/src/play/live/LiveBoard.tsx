@@ -375,6 +375,8 @@ import type { ShownFlip, ShownRoll } from './shown.ts';
 import { WatcherLeave, WatcherStatus } from './WatcherStatus.tsx';
 import { TurnCue, useYourTurnCue } from './TurnCue.tsx';
 import { installDialogMover, OffersHandContext, offsetToPoint, pointerAt, QuestionHost, restingTop } from './movable.tsx';
+import { useConfirmKey } from './keys.ts';
+import { useIdleMark } from '../prompts/idle.ts';
 import { answerFromIntent, intentReply, ringFor } from './mana-ring.ts';
 import { ManaRings } from './ManaRing.tsx';
 import { phaseSegmentsOf, PHASE_ORDER } from './phase-segments.ts';
@@ -661,8 +663,10 @@ interface BarAnswerProps {
  * the bar's height, then its buttons, the second before the first so the first stands where OK stood.
  */
 function BarAnswer({ testId, message, context, button1, button2, secondFirst }: BarAnswerProps) {
+  const slot = useRef<HTMLDivElement>(null);
+  useIdleMark(slot);
   return (
-    <div className="action-bar__slot" data-testid={testId} data-second-first={secondFirst || undefined}>
+    <div ref={slot} className="action-bar__slot" data-testid={testId} data-second-first={secondFirst || undefined}>
       <p className="action-bar__prompt">
         <span className="confirm__message">{message}</span>
         {context !== null && context !== '' && <span className="action-bar__context"> {context}</span>}
@@ -676,6 +680,7 @@ function BarAnswer({ testId, message, context, button1, button2, secondFirst }: 
             className={i === 1 ? 'action-bar__answer action-bar__answer--go' : 'action-bar__answer'}
             data-testid={b.testId}
             data-highlight={b.highlight || undefined}
+            data-confirm-key={i === 1 && b.danger !== true ? '' : undefined}
             aria-label={b.label}
             disabled={!b.enabled}
             onClick={b.onClick}
@@ -2083,6 +2088,8 @@ function drawnWhole(view: BoardView, cardId: number): boolean {
 }
 
 export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) {
+  // The board's keys answer for the whole match: the phone's bar, and End Turn's slot with no decision open.
+  useConfirmKey();
   useSyncExternalStore(
     (listener) => subscribe(match, listener),
     () => match.revision,

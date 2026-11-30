@@ -17,9 +17,14 @@
  *     what measures the frame — the inspector standing beside an open window (`../inspect/index.ts`) — follows.
  *   - **It stays on the board**: its drawn box is held inside the match's own (`.live`) while it is dragged,
  *     when the window resizes and when the board does.
+ *   - **A question opens centred across the board** (Draft Major #1: a question in the column right of centre
+ *     was easy to miss): its drawn box, wherever the stylesheet lays its column out, is moved sideways until its
+ *     middle is the board's, and held there as its sheet grows and as the board resizes, until the player moves
+ *     it. Only across: its height is the column's, whose foot stays above this seat's hand. A pop-up staged
+ *     under the card it targets stays under that card.
  *   - **One spot is remembered**: the place the player last put a question, as a fraction of the board, in this
- *     browser (`SPOT_KEY`). Each question opens there if its drawn box fits there inside the board, and at its
- *     own default spot if it does not. A fresh match starts from it too: the spot is the player's habit, not the
+ *     browser (`SPOT_KEY`). Each question opens there if its drawn box fits there inside the board, and centred
+ *     if it does not. A fresh match starts from it too: the spot is the player's habit, not the
  *     match's. An opened pile and the deck list are moved the same way, but they open beside what they show (a
  *     pile's view is sized to the room beside the pile), so they neither read the spot nor write it.
  *   - **A dialog this side asks can open at the press** that asked it (`pointerAt`, `offsetToPoint`): the
@@ -74,8 +79,11 @@ export const MOVABLE_DIALOG = `${QUESTION}, [data-testid="pile-view"], #own-deck
 const OWN_PRESS =
   'button, input, select, textarea, a, label, summary, [role="button"], [role="checkbox"], [role="radio"], [role="slider"], [role="option"], [data-card-id], [data-board-card], [data-dragging], [draggable="true"]';
 
-/** Set on a frame while it stands anywhere but its default spot. */
+/** Set on a frame while it stands anywhere but where the stylesheet draws it. */
 const MOVED_ATTR = 'data-moved';
+
+/** Set on a question while it stands centred across the board, and kept there: no spot, and the player has not moved it. */
+const CENTRED_ATTR = 'data-centred';
 
 interface Box {
   left: number;
@@ -139,9 +147,14 @@ export function offsetToPoint(point: { x: number; y: number }, drawn: Box, board
   return clampOffset({ x, y }, drawn, board, edge);
 }
 
+/** The offset that centres `drawn` (a box at offset zero) across `board`, held on it across. Only across: its height is the stylesheet's. */
+export function offsetToCentre(drawn: Box, board: Box, edge = EDGE_PX): { x: number; y: number } {
+  return { x: clampOffset({ x: (board.left + board.right - drawn.left - drawn.right) / 2, y: 0 }, drawn, board, edge).x, y: 0 };
+}
+
 /**
  * The offset that puts `drawn` (a box at offset zero) at `spot` on `board`, or null when it does not fit there
- * whole: it needs more room than that spot allows, so it stays at its own default.
+ * whole: it needs more room than that spot allows, so it opens centred instead.
  */
 export function offsetToSpot(spot: DialogSpot, drawn: Box, board: Box, edge = EDGE_PX): { x: number; y: number } | null {
   const left = board.left + spot.x * (board.right - board.left);
@@ -213,7 +226,7 @@ function drawnBox(frame: HTMLElement): Box | null {
   };
 }
 
-/** `box` with the frame's current offset taken out: where it would be drawn at its default spot. */
+/** `box` with the frame's current offset taken out: where the stylesheet draws it. */
 function atRest(box: Box, by: { x: number; y: number }): Box {
   return { left: box.left - by.x, top: box.top - by.y, right: box.right - by.x, bottom: box.bottom - by.y };
 }
@@ -222,18 +235,24 @@ function boardOf(frame: Element): HTMLElement | null {
   return frame.closest<HTMLElement>('.live');
 }
 
-/** Hold a moved frame on the board, as it is drawn now. A frame at its default spot reads nothing: every box read here lays the page out. */
+/**
+ * Hold a moved frame on the board, and a centred question centred, as they are drawn now. A frame where the
+ * stylesheet draws it reads nothing: every box read here lays the page out.
+ */
 function keepOnBoard(frame: HTMLElement): void {
-  if (!frame.hasAttribute(MOVED_ATTR)) return;
+  const centred = frame.hasAttribute(CENTRED_ATTR);
+  if (!centred && !frame.hasAttribute(MOVED_ATTR)) return;
   const board = boardOf(frame);
   const drawn = drawnBox(frame);
   if (board === null || drawn === null) return;
   const by = offsetOf(frame);
-  setOffset(frame, clampOffset(by, atRest(drawn, by), board.getBoundingClientRect()));
+  const rest = atRest(drawn, by);
+  const room = board.getBoundingClientRect();
+  setOffset(frame, centred ? offsetToCentre(rest, room) : clampOffset(by, rest, room));
 }
 
 /**
- * Open a question at the remembered spot when it fits there; at its default when it does not. False while its
+ * Open a question at the remembered spot when it fits there; centred when it does not. False while its
  * sheet has no size yet (a prompt that lays itself out after its first commit), so the caller tries again once
  * it has one: measured empty, every question would fit anywhere.
  */
@@ -244,7 +263,9 @@ function openAtSpot(frame: HTMLElement, keepClearOf: readonly number[] = []): bo
   const spot = drawn === null ? null : readSpot();
   const boardEl = drawn === null ? null : boardOf(frame);
   const board = boardEl?.getBoundingClientRect() ?? null;
-  const want = drawn === null || spot === null || board === null ? null : offsetToSpot(spot, drawn, board);
+  const atSpot = drawn === null || spot === null || board === null ? null : offsetToSpot(spot, drawn, board);
+  const centre = atSpot !== null || drawn === null || board === null ? null : offsetToCentre(drawn, board);
+  const want = atSpot ?? centre;
   const clear =
     boardEl === null
       ? []
@@ -253,11 +274,14 @@ function openAtSpot(frame: HTMLElement, keepClearOf: readonly number[] = []): bo
           const r = el?.getBoundingClientRect();
           return r === undefined || r.width === 0 ? [] : [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom }];
         });
-  setOffset(frame, drawn === null || board === null || clear.length === 0 ? want : clearOffset(want ?? { x: 0, y: 0 }, drawn, board, clear));
+  const at = drawn === null || board === null || clear.length === 0 ? want : clearOffset(want ?? { x: 0, y: 0 }, drawn, board, clear);
+  setOffset(frame, at);
+  // Kept centred only where it was centred: stepped off the cards it offers, it stays clear of them.
+  frame.toggleAttribute(CENTRED_ATTR, at !== null && at === centre);
   return drawn !== null;
 }
 
-/** The top of a question's drawn element as it would stand at its default spot: a moved question leaves the stack where it was. */
+/** The top of a question's drawn element where the stylesheet draws it: a moved question leaves the stack where it was. */
 export function restingTop(el: Element): number {
   const frame = el.closest<HTMLElement>(QUESTION);
   return el.getBoundingClientRect().top - (frame === null ? 0 : offsetOf(frame).y);
@@ -438,8 +462,8 @@ function DockHandle({ mode, overflow, onFull, onDock, onMin }: { mode: DockMode;
 
 /**
  * A question's host, in the question column: `live.css`'s `.live__prompt`. On a desktop or landscape table
- * it opens at the remembered spot, and holds itself on the board as its sheet grows. `spot="staged"` (the
- * pop-up under a card staged for its target) opens at its default whatever is remembered, since it belongs
+ * it opens at the remembered spot, or centred, and holds itself on the board as its sheet grows. `spot="staged"` (the
+ * pop-up under a card staged for its target) opens where the stylesheet draws it whatever is remembered, since it belongs
  * under that card; the host opens afresh whenever `spot` changes.
  *
  * In portrait (Settled 6) it docks instead — see the module section above — and the remembered-spot
@@ -456,9 +480,10 @@ export function QuestionHost({
   const portrait = usePortraitLayout();
   useLayoutEffect(() => {
     const frame = ref.current;
-    if (frame === null || portrait) return undefined;
-    if (spot === 'staged') {
+    if (frame === null) return undefined;
+    if (portrait || spot === 'staged') {
       setOffset(frame, null);
+      frame.removeAttribute(CENTRED_ATTR);
       return undefined;
     }
     const clear = clearKey === '' ? [] : clearKey.split(',').map(Number);
@@ -599,6 +624,7 @@ export function installDialogMover(root: HTMLElement): () => void {
       if (Math.hypot(dx, dy) < MOVE_SLOP_PX) return;
       press.moved = true;
       press.frame.setAttribute('data-moving', '');
+      press.frame.removeAttribute(CENTRED_ATTR);
       try {
         press.frame.setPointerCapture(event.pointerId);
       } catch {
@@ -625,7 +651,7 @@ export function installDialogMover(root: HTMLElement): () => void {
   };
 
   const reclamp = (): void => {
-    for (const frame of root.querySelectorAll<HTMLElement>(`[${MOVED_ATTR}]`)) keepOnBoard(frame);
+    for (const frame of root.querySelectorAll<HTMLElement>(`[${MOVED_ATTR}], [${CENTRED_ATTR}]`)) keepOnBoard(frame);
   };
 
   root.addEventListener('pointerdown', seen, { capture: true, passive: true });

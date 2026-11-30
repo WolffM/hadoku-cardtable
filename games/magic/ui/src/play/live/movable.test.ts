@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { clampOffset, clearOffset, offsetToPoint, offsetToSpot, readSpot, SPOT_KEY, spotOf, writeSpot } from './movable.tsx';
+import { clampOffset, clearOffset, offsetToCentre, offsetToPoint, offsetToSpot, readSpot, SPOT_KEY, spotOf, writeSpot } from './movable.tsx';
 
 const board = { left: 0, top: 0, right: 1000, bottom: 800 };
 const sheet = { left: 600, top: 300, right: 760, bottom: 400 };
@@ -14,6 +14,17 @@ describe('clampOffset', () => {
 
   it('keeps the top-left corner of a dialog bigger than the board on the board', () => {
     expect(clampOffset({ x: 300, y: 300 }, { left: 0, top: 0, right: 1200, bottom: 900 }, board)).toEqual({ x: 4, y: 4 });
+  });
+});
+
+describe('offsetToCentre: a question opens centred across the board', () => {
+  it('moves its middle to the board’s, across only', () => {
+    expect(offsetToCentre(sheet, board)).toEqual({ x: 500 - 680, y: 0 });
+    expect(offsetToCentre({ ...sheet, top: -200, bottom: -100 }, board), 'its height is the stylesheet’s').toEqual({ x: -180, y: 0 });
+  });
+
+  it('a box wider than the board keeps its left edge on it', () => {
+    expect(offsetToCentre({ left: 100, top: 0, right: 1300, bottom: 100 }, board)).toEqual({ x: 4 - 100, y: 0 });
   });
 });
 

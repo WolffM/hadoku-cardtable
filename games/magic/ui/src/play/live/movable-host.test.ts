@@ -75,13 +75,62 @@ function draw(spot: string) {
 }
 
 describe('QuestionHost', () => {
-  it('a question at its default spot reads no box when its sheet grows', () => {
+  it('a question where the stylesheet draws it (staged under its card) reads no box when its sheet grows', () => {
     vi.stubGlobal('ResizeObserver', Resizes);
     const { reads } = stubBoxes();
-    render(draw('a'));
+    const { container } = render(draw('staged'));
+    reads.length = 0;
+    grown?.();
+    expect(reads).toEqual([]);
+    expect(container.querySelector<HTMLElement>('.live__prompt')!.style.translate, 'staged: under its card, not centred').toBe('');
+  });
+
+  it('with no spot remembered a question opens centred across the board', () => {
+    vi.stubGlobal('ResizeObserver', Resizes);
+    stubBoxes();
+    const { container } = render(draw('a'));
+    // The sheet is drawn at 600..760 of a 0..1000 board: its centre, 680, moves to 500.
+    expect(container.querySelector<HTMLElement>('.live__prompt')!.style.translate).toBe('-180px 0px');
+  });
+
+  it('a centred question stays centred as its sheet grows, reading its box before the one write', () => {
+    vi.stubGlobal('ResizeObserver', Resizes);
+    let width = 160;
+    const reads: string[] = [];
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('live')) return rect(0, 0, 1000, 800);
+      const host = this.closest<HTMLElement>('.live__prompt');
+      const [x = '0'] = (host?.style.translate ?? '').split(/\s+/);
+      reads.push(host?.style.translate ?? '');
+      // Grown to the left, as a card grid's sheet does (its right edge holds).
+      return rect(760 - width + (Number.parseFloat(x) || 0), 300, width, 100);
+    });
+    const { container } = render(draw('a'));
+    const host = container.querySelector<HTMLElement>('.live__prompt')!;
+    expect(host.style.translate).toBe('-180px 0px');
+    width = 400;
     reads.length = 0;
     grown!();
-    expect(reads).toEqual([]);
+    expect(reads, 'read with the offset it had, once').toEqual(['-180px 0px']);
+    // Drawn at rest 360..760: centre 560 → 500.
+    expect(host.style.translate).toBe('-60px 0px');
+  });
+
+  it('a question the player moved is no longer centred: it keeps the place they gave it', () => {
+    vi.stubGlobal('ResizeObserver', Resizes);
+    stubBoxes();
+    const { container } = render(draw('a'));
+    const board = container.querySelector<HTMLElement>('.live')!;
+    const uninstall = installDialogMover(board);
+    const host = container.querySelector<HTMLElement>('.live__prompt')!;
+    const sheet = host.querySelector('.sheet')!;
+    fireEvent.pointerDown(sheet, { button: 0, pointerId: 1, clientX: 450, clientY: 350 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 400, clientY: 350 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 400, clientY: 350 });
+    expect(host.style.translate).toBe('-230px 0px');
+    grown!();
+    expect(host.style.translate, 'held where it was put').toBe('-230px 0px');
+    uninstall();
   });
 
   it('opens again at the remembered spot reading where it is drawn first — its offset still on — and lands in the same place', () => {

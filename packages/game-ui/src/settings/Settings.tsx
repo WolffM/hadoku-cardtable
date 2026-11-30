@@ -21,7 +21,8 @@
  * `../sound/mute.ts`), so whichever host draws a control, the board reads the change from the
  * service and applies it. Only "This match" is not a preference: the board publishes it
  * (`./liveMatch.ts`). The Gameplay and Sound tabs' sections are the game's own, handed in by `../composition.tsx`;
- * Display (the UI scale and the motion switches) is drawn here, for every game.
+ * Display (the UI scale and the motion switches) is drawn here, for every game, and so are the keys of a game
+ * that hands in a key map (`./keybinds.ts`), under its Gameplay.
  */
 
 import { createContext, createElement, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
@@ -36,6 +37,7 @@ import { applyMotion, clearMotion, motionState, rememberedMotion, rememberMotion
 
 import { Popover, usePopover } from '../components/Popover.tsx';
 import { registered } from '../registered.ts';
+import { chordOf, keyMapOf, rebind, type KeyAction } from './keybinds.ts';
 import './settings.css';
 
 /**
@@ -48,12 +50,15 @@ export interface DisplayPrefs extends MotionChoices {
   [key: string]: unknown;
   uiScale?: number;
   frontMatch?: boolean;
+  /** The keys the player chose, by action (`./keybinds.ts`); an action not in it answers to its defaults. */
+  keys?: Record<string, readonly string[]>;
 }
 
-/** The game's own sections, where its UI scale is saved (and the scale before anything is), and what a new scale makes stale. */
+/** The game's own sections, its key map's actions (none: no keys to choose), where its UI scale is saved (and the scale before anything is), and what a new scale makes stale. */
 export interface SettingsParts {
   Game: ComponentType;
   Sound: ComponentType;
+  keys?: readonly KeyAction[];
   prefs: () => PrefsClient<DisplayPrefs>;
   defaultScale: number;
   onScaled: () => void;
@@ -66,7 +71,16 @@ export const registerSettings = parts.set;
  * how the page looks and moves, then sound.
  */
 export const CARDTABLE_SETTINGS_TABS: AppSettingsTab[] = [
-  { id: 'game', label: 'Gameplay', render: () => <div className="ct-settings__tab">{createElement(parts.get().Game)}</div> },
+  {
+    id: 'game',
+    label: 'Gameplay',
+    render: () => (
+      <div className="ct-settings__tab">
+        {createElement(parts.get().Game)}
+        <KeySettings />
+      </div>
+    ),
+  },
   {
     id: 'display',
     label: 'Display',
@@ -155,6 +169,68 @@ function DisplaySettings() {
           }}
         />
       </label>
+    </fieldset>
+  );
+}
+
+/**
+ * The game's key map, one row an action: its keys, pressed to choose another (the next key pressed is its
+ * one key), and cleared to answer to none. Reset puts every action back on its defaults.
+ */
+function KeySettings() {
+  const { prefs: client, keys: actions } = parts.get();
+  const { prefs, save } = usePrefs(client());
+  const [choosing, setChoosing] = useState<string | null>(null);
+  if (actions === undefined || actions.length === 0) return null;
+  const map = keyMapOf(actions, prefs?.keys);
+  const choose = (id: string, chord: string | null): void => {
+    setChoosing(null);
+    void save({ keys: rebind(map, id, chord) });
+  };
+  return (
+    <fieldset className="ct-settings__section" data-testid="settings-keys">
+      <legend>Keys</legend>
+      <ul className="ct-settings__triggers">
+        {actions.map((action) => (
+          <li key={action.id} className="ct-settings__trigger">
+            <span>{action.label}</span>
+            <span className="ct-settings__option">
+              <button
+                type="button"
+                data-testid={`settings-key-${action.id}`}
+                aria-pressed={choosing === action.id}
+                onClick={() => setChoosing(choosing === action.id ? null : action.id)}
+                onBlur={() => setChoosing(null)}
+                onKeyDown={(event) => {
+                  if (choosing !== action.id) return;
+                  const chord = chordOf(event);
+                  // Tab still moves the focus on: leaving the row ends the choosing.
+                  if (chord === null || event.key === 'Tab') return;
+                  // The key is this choice's: not the button's own press, and not the board's.
+                  event.preventDefault();
+                  event.stopPropagation();
+                  choose(action.id, chord);
+                }}
+              >
+                {choosing === action.id ? '…' : map[action.id]?.join(' · ') || '—'}
+              </button>
+              <button
+                type="button"
+                className="ct-settings__close"
+                aria-label={`Clear ${action.label}`}
+                data-testid={`settings-key-${action.id}-clear`}
+                disabled={(map[action.id]?.length ?? 0) === 0}
+                onClick={() => choose(action.id, null)}
+              >
+                <Icon name="close" size={uiLength('0.875rem')} />
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <button type="button" data-testid="settings-keys-reset" onClick={() => void save({ keys: {} })}>
+        Reset
+      </button>
     </fieldset>
   );
 }
