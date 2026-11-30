@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import type { PresenceMessage, SeatIdentity } from '@hadoku/shared';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -266,6 +266,44 @@ describe('createRecorder', () => {
 		expect(exit).toBeDefined();
 	});
 
+	it('keeps a presence line without its matchId, every x and y at four places', async () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
+		const inner = fakeFactory();
+		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, now: () => 1_000 });
+		recorder.host(inner)('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
+		const spot = { zone: 'battlefield' as const, x: 0.2735969387755102, y: 0.7745856353591161 };
+		const anchor = { zone: 'battlefield' as const, own: true, row: 'back', card: 21, item: null, x: -0.24850299401197, y: 1.87646911727931 };
+		recorder.onPresence('m-1', 0, 1, { matchId: 'm-1', type: 'presence', pointer: spot, anchor, held: true, from: spot, fromAnchor: anchor, arranging: { card: 21, x: 0.123456789, y: -0.987654321 }, placing: { at: spot }, handMove: { from: 1, to: 3 } });
+		(inner.calls[0]!.events.exit as (r: string) => void)('stopped');
+		await recorder.idle();
+		const [line] = linesOf(join(dir, 'm-1.public.jsonl.gz')).filter((l) => l.t === 'presence');
+		const spot4 = { zone: 'battlefield', x: 0.2736, y: 0.7746 };
+		const anchor4 = { zone: 'battlefield', own: true, row: 'back', card: 21, item: null, x: -0.2485, y: 1.8765 };
+		expect(line).toEqual({ t: 'presence', at: 0, seat: 0, playerId: 1, presence: { type: 'presence', pointer: spot4, anchor: anchor4, held: true, from: spot4, fromAnchor: anchor4, arranging: { card: 21, x: 0.1235, y: -0.9877 }, placing: { at: spot4 }, handMove: { from: 1, to: 3 } } });
+	});
+
+	it('writes a live match to temp files as it goes, and puts its recording in place only when it ends', async () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
+		const inner = fakeFactory();
+		let room: string | null = null;
+		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => room, deckCosts: NO_COSTS });
+		recorder.host(inner)('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
+		for (let seq = 1; seq <= 50; seq += 1) recorder.onEnvelope('m-1', -1, { matchId: 'm-1', cursor: { epoch: 'e', seq }, frame: { kind: 'notify' } } as never);
+		await expect.poll(() => readdirSync(dir).filter((n) => n.endsWith('.tmp')), { message: 'a temp file for each of the two' }).toHaveLength(2);
+		expect(readdirSync(dir).filter((n) => n.endsWith('.jsonl.gz')), 'nothing a reader can meet half written').toEqual([]);
+		// The room links its match after it starts: the header, written last, still carries it.
+		room = 'r-1';
+		recorder.onEnvelope('m-1', -1, { matchId: 'm-1', cursor: { epoch: 'e', seq: 51 }, frame: { kind: 'notify' } } as never);
+		(inner.calls[0]!.events.exit as (r: string) => void)('stopped');
+		await recorder.idle();
+		expect(readdirSync(dir).sort()).toEqual(['m-1.actions.jsonl.gz', 'm-1.public.jsonl.gz']);
+		const pub = linesOf(join(dir, 'm-1.public.jsonl.gz'));
+		expect(pub[0]).toMatchObject({ t: 'header', roomId: 'r-1' });
+		expect(pub.filter((l) => l.t === 'env').map((l) => (l.env as { cursor: { seq: number } }).cursor.seq)).toEqual(Array.from({ length: 51 }, (_, i) => i + 1));
+		expect(pub.at(-1)).toMatchObject({ t: 'end' });
+		expect(linesOf(join(dir, 'm-1.actions.jsonl.gz'))[0]).toMatchObject({ t: 'header', roomId: 'r-1' });
+	});
+
 	it('onEnvelope records only WATCHER_SEAT, and ignores an unknown matchId', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
@@ -466,7 +504,7 @@ describe('createRecorder', () => {
 		for (let i = 1; i < lines.length; i += 1) expect(lines[i]!.at, `line ${i}`).toBeGreaterThanOrEqual(lines[i - 1]!.at);
 		for (const seat of [0, 1]) {
 			const sent = steps.filter((s) => s.seat === seat);
-			expect(lines.filter((l) => l.seat === seat).at(-1)!.x, `seat ${seat}'s last position is kept`).toBe(sent.at(-1)!.x);
+			expect(lines.filter((l) => l.seat === seat).at(-1)!.x, `seat ${seat}'s last position is kept, at four places`).toBe(Math.round(sent.at(-1)!.x * 1e4) / 1e4);
 		}
 	});
 

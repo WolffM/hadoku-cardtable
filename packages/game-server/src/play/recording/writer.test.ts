@@ -1,10 +1,11 @@
-import { gunzipSync } from 'node:zlib';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createMatchRecordingWriter, earlierEpochs } from './writer.js';
+import { recordingChanged } from './changes.js';
+import { createMatchRecordingWriter, earlierEpochs, eachLine, keepEarlierEpoch, readLines, writeLines } from './writer.js';
 
 let dir: string;
 
@@ -104,5 +105,69 @@ describe('createMatchRecordingWriter', () => {
 		expect(startOf(join(dir, 'm-4.actions.jsonl.gz'))).toBe('2026-11-29T20:40:00.000Z');
 		expect(earlierEpochs(dir, 'm-4')).toEqual(['m-4-e1', 'm-4-e2']);
 		expect(earlierEpochs(dir, 'm-5')).toEqual([]);
+	});
+
+	it("answers a match's earlier epochs as they change, from one listing between changes", async () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
+		const finish = (aside = false) =>
+			createMatchRecordingWriter({
+				dir,
+				matchId: 'm-6',
+				actionsHeader: { matchId: 'm-6', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {} },
+				publicHeader: { matchId: 'm-6', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: '2026-01-01T00:00:00.000Z' },
+			}).finish({ endedAt: '2026-01-01T00:01:00.000Z', reason: 'stopped' }, { endedAt: '2026-01-01T00:01:00.000Z', winner: null }, { aside });
+		expect(earlierEpochs(dir, 'm-6')).toEqual([]);
+		await finish();
+		expect(earlierEpochs(dir, 'm-6')).toEqual([]);
+		await finish();
+		expect(earlierEpochs(dir, 'm-6'), 'a finish moves the last epoch aside').toEqual(['m-6-e1']);
+		await finish(true);
+		expect(earlierEpochs(dir, 'm-6'), 'a live epoch finished aside').toEqual(['m-6-e1', 'm-6-e2']);
+		keepEarlierEpoch(dir, 'm-6', () => undefined);
+		expect(earlierEpochs(dir, 'm-6'), 'a restore of a finished match').toEqual(['m-6-e1', 'm-6-e2', 'm-6-e3']);
+		rmSync(join(dir, 'm-6-e2.public.jsonl.gz'));
+		expect(earlierEpochs(dir, 'm-6'), 'nobody said: the listing stands').toEqual(['m-6-e1', 'm-6-e2', 'm-6-e3']);
+		recordingChanged(dir, 'm-6-e2');
+		expect(earlierEpochs(dir, 'm-6'), 'a writer said it changed').toEqual(['m-6-e1', 'm-6-e3']);
+	});
+});
+
+describe('the gzip JSONL pair', () => {
+	it('reads a file written whole, as every recording was before streaming, and one written header-last, alike', async () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
+		const lines = [{ t: 'header', v: 2 }, { t: 'env', at: 1 }, { t: 'end' }];
+		const whole = join(dir, 'whole.public.jsonl.gz');
+		writeFileSync(whole, gzipSync(Buffer.from(lines.map((l) => JSON.stringify(l)).join('\n') + '\n', 'utf8')));
+		const streamed = join(dir, 'streamed.public.jsonl.gz');
+		const match = createMatchRecordingWriter({
+			dir,
+			matchId: 'streamed',
+			actionsHeader: { matchId: 'streamed', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: 's', spec: {} },
+			publicHeader: { matchId: 'streamed', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: 's' },
+		});
+		match.publicEnv({ at: 1, env: {} });
+		await match.finish({ endedAt: 'e', reason: 'stopped' }, { endedAt: 'e', winner: null });
+		for (const path of [whole, streamed]) {
+			const seen: string[] = [];
+			await eachLine(path, (line) => seen.push(line));
+			expect(seen.map((l) => (JSON.parse(l) as { t: string }).t), path).toEqual(['header', 'env', 'end']);
+			expect(await readLines(path)).toEqual(seen);
+			expect(linesOf(path)).toEqual(seen.map((l) => JSON.parse(l)));
+		}
+	});
+
+	it('writes whole or not at all: a reader holding the old file reads it to the end, and a failure leaves it and no temp file', async () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
+		const path = join(dir, 'm-7.public.jsonl.gz');
+		await writeLines(path, [{ t: 'header', n: 1 }, { t: 'end' }]);
+		const reading = openSync(path, 'r');
+		await writeLines(path, [{ t: 'header', n: 2 }, { t: 'end' }]);
+		const held = readFileSync(reading);
+		closeSync(reading);
+		expect(JSON.parse(gunzipSync(held).toString('utf8').split('\n')[0]!), 'the file a reader had open, whole').toEqual({ t: 'header', n: 1 });
+		expect(linesOf(path)[0]).toEqual({ t: 'header', n: 2 });
+		await expect(writeLines(path, [{ t: 'header', n: 3 }, { t: 'env', big: 1n }])).rejects.toThrow();
+		expect(linesOf(path)[0], 'a failed write leaves the last one').toEqual({ t: 'header', n: 2 });
+		expect(readdirSync(dir)).toEqual(['m-7.public.jsonl.gz']);
 	});
 });

@@ -11,6 +11,10 @@
  * Swept hourly (`recorder.ts`'s `watchRecordings`) and once at boot, same
  * discipline as `host.ts`'s own run-directory sweep. Never throws: one bad
  * stat or unlink is logged and skipped, not a reason to stop sweeping the rest.
+ *
+ * A live match's files are written to temp files beside these (`writer.ts`) and
+ * renamed into place at its end. A process that dies, or hands its matches to
+ * the next, mid-match leaves its temp files: one a day old is removed.
  */
 
 import { readdirSync, rmSync, statSync } from 'node:fs';
@@ -30,6 +34,9 @@ export const ACTIONS_RETENTION_MS = 2 * PUBLIC_RETENTION_MS;
 /** See the module header: the oldest public streams are dropped first when the directory is over this. */
 export const RECORDINGS_CAP_BYTES = 2 * 1024 * 1024 * 1024;
 
+/** A temp file not written for this long belonged to a match no process is recording: no game runs a day. */
+export const TEMP_STALE_MS = 24 * 60 * 60 * 1000;
+
 export const ACTIONS_SUFFIX = '.actions.jsonl.gz';
 export const PUBLIC_SUFFIX = '.public.jsonl.gz';
 
@@ -46,6 +53,8 @@ export interface SweepResult {
 	expiredPublic: string[];
 	/** Public streams removed to bring the directory back under {@link RECORDINGS_CAP_BYTES}. */
 	overCap: string[];
+	/** Temp files a match left unfinished, removed after {@link TEMP_STALE_MS}. */
+	staleTemps: string[];
 	/** Directory size after the sweep, best-effort (0 if it could not be read at all). */
 	bytesAfter: number;
 	errors: { file: string; error: string }[];
@@ -58,20 +67,21 @@ interface Entry {
 	mtimeMs: number;
 }
 
-function list(dir: string, errors: SweepResult['errors']): Entry[] {
+function list(dir: string, errors: SweepResult['errors']): { recordings: Entry[]; temps: Entry[] } {
 	let names: string[];
 	try {
 		names = readdirSync(dir);
 	} catch (err) {
 		errors.push({ file: dir, error: (err as Error).message });
-		return [];
+		return { recordings: [], temps: [] };
 	}
-	const out: Entry[] = [];
+	const out = { recordings: [] as Entry[], temps: [] as Entry[] };
 	for (const name of names) {
-		if (recordingOf(name) === null) continue;
+		const into = recordingOf(name) !== null ? out.recordings : name.endsWith('.tmp') ? out.temps : null;
+		if (into === null) continue;
 		try {
 			const st = statSync(join(dir, name));
-			out.push({ name, path: join(dir, name), size: st.size, mtimeMs: st.mtimeMs });
+			into.push({ name, path: join(dir, name), size: st.size, mtimeMs: st.mtimeMs });
 		} catch (err) {
 			errors.push({ file: name, error: (err as Error).message });
 		}
@@ -86,14 +96,20 @@ function remove(dir: string, entry: Entry, log: JsonLog, evt: string, errors: Sw
 	} catch (err) {
 		errors.push({ file: entry.name, error: (err as Error).message });
 	}
-	recordingChanged(dir, recordingOf(entry.name)!.id);
+	const recording = recordingOf(entry.name);
+	if (recording !== null) recordingChanged(dir, recording.id);
 }
 
 /** One pass over `dir`: age-based expiry, then the size cap. See the module header. `capBytes` is overridable for a test; production never passes one. */
 export function sweepRecordings(dir: string, now: number = Date.now(), log: JsonLog = () => undefined, capBytes: number = RECORDINGS_CAP_BYTES): SweepResult {
 	const errors: SweepResult['errors'] = [];
-	const result: SweepResult = { expiredActions: [], expiredPublic: [], overCap: [], bytesAfter: 0, errors };
-	let entries = list(dir, errors);
+	const result: SweepResult = { expiredActions: [], expiredPublic: [], overCap: [], staleTemps: [], bytesAfter: 0, errors };
+	const { recordings: entries, temps } = list(dir, errors);
+	for (const temp of temps) {
+		if (now - temp.mtimeMs <= TEMP_STALE_MS) continue;
+		remove(dir, temp, log, 'recording-temp-removed', errors);
+		result.staleTemps.push(temp.name);
+	}
 
 	const kept: Entry[] = [];
 	for (const entry of entries) {
@@ -106,17 +122,15 @@ export function sweepRecordings(dir: string, now: number = Date.now(), log: Json
 			kept.push(entry);
 		}
 	}
-	entries = kept;
 
-	let total = entries.reduce((sum, e) => sum + e.size, 0);
+	let total = kept.reduce((sum, e) => sum + e.size, 0);
 	if (total > capBytes) {
-		const publicOldestFirst = entries.filter((e) => e.name.endsWith(PUBLIC_SUFFIX)).sort((a, b) => a.mtimeMs - b.mtimeMs);
+		const publicOldestFirst = kept.filter((e) => e.name.endsWith(PUBLIC_SUFFIX)).sort((a, b) => a.mtimeMs - b.mtimeMs);
 		for (const entry of publicOldestFirst) {
 			if (total <= capBytes) break;
 			remove(dir, entry, log, 'recording-over-cap', errors);
 			result.overCap.push(entry.name);
 			total -= entry.size;
-			entries = entries.filter((e) => e !== entry);
 		}
 	}
 	result.bytesAfter = total;

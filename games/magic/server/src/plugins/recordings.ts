@@ -4,7 +4,6 @@
  */
 import { join } from 'node:path';
 import { jsonLogger } from '@hadoku/service-kernel/log';
-import { FREE_PICK } from '@hadoku/shared';
 import { CONFIG } from '@hadoku/game-server/config';
 import { MAGIC_CONFIG } from '../config.js';
 import { attachParked } from '../http/parked.js';
@@ -16,7 +15,7 @@ import { bridgeDigest, createRecorder, forgePin, serverVersion } from '../play/r
 import { canRebuildBoolean, rebuildForReplays } from '../play/recording/rebuild.js';
 import { sweepRecordings } from '@hadoku/game-server/play/recording/retention';
 import { queueColdStarts } from '@hadoku/game-server/play/start-queue';
-import { draftIdOfPool } from '../room/lobby.js';
+import { poolLabel } from '../pools/pool-label.js';
 import type { CardtablePlugin } from './state.js';
 
 const RECORDINGS_SWEEP_MS = 60 * 60_000;
@@ -32,27 +31,26 @@ export const recordingsPlugin: CardtablePlugin = {
 
 		// Hooked entirely from outside `match.ts`/`host.ts`: the host factory play is given (wrapped
 		// here) and `PlayDeps.onEnvelope`. `pin`/`bridge`/`server` are each read once, at boot, from
-		// values this server already has, never a `git` shell-out at runtime.
+		// values this server already has, never a `git` shell-out at runtime: the Forge a recording is
+		// stamped with is the one a rebuild is checked against (`canRebuild`), and hashing the bridge
+		// per action log read held the boot index up.
 		const recordingsLog = jsonLogger('cardtable-recording');
 		const dir = MAGIC_CONFIG.recordingsDir;
 		state.serverBuild = serverVersion(state.pkgRoot);
+		const running = forge.ok ? { pin: forgePin(forge.config.jar), bridge: bridgeDigest(forge.config.bridgeSource) } : null;
 		state.recorder = createRecorder({
 			dir,
-			identity: {
-				pin: forge.ok ? forgePin(forge.config.jar) : null,
-				bridge: forge.ok ? bridgeDigest(forge.config.bridgeSource) : 'no-forge',
-				server: state.serverBuild,
-			},
-			roomOf: (matchId) => lobby.roomOfMatch(matchId)?.id ?? null,
+			identity: { pin: running?.pin ?? null, bridge: running?.bridge ?? 'no-forge', server: state.serverBuild },
+			roomOf: (matchId) => lobby.roomIdOfMatch(matchId) ?? null,
 			deckCosts,
 			catalog,
 			// The recorder only asks once a match is running, by which time play is attached.
 			seatsOf: (matchId) => state.play?.matches.get(matchId)?.seatIdentities(),
 			usersOf: (matchId) => {
 				const match = state.play?.matches.get(matchId);
-				const room = lobby.roomOfMatch(matchId);
-				if (match === undefined || room === undefined) return undefined;
-				const users = new Map(lobby.usersOf(room.id).map((u) => [u.memberId, u.userId]));
+				const roomId = lobby.roomIdOfMatch(matchId);
+				if (match === undefined || roomId === undefined) return undefined;
+				const users = new Map(lobby.usersOf(roomId).map((u) => [u.memberId, u.userId]));
 				return match.seats.map((s) => (s.owner === null ? null : (users.get(s.owner) ?? null)));
 			},
 			log: recordingsLog,
@@ -76,8 +74,8 @@ export const recordingsPlugin: CardtablePlugin = {
 			people: state.people,
 			artIds: (decks) => createArtIds(catalog ?? null, decks),
 			log: recordingsLog,
-			canRebuild: canRebuildBoolean,
-			...(rebuildHost === null ? {} : { rebuild: (matchId: string) => rebuildForReplays(matchId, { recordingsDir: dir, host: rebuildHost, log: recordingsLog, deckCosts, catalog }) }),
+			canRebuild: (header) => canRebuildBoolean(header, running),
+			...(rebuildHost === null ? {} : { rebuild: (matchId: string) => rebuildForReplays(matchId, { recordingsDir: dir, host: rebuildHost, log: recordingsLog, deckCosts, catalog, running }) }),
 		});
 
 		// A game both players walked away from is parked once the rejoin grace runs out, and either of
@@ -88,7 +86,7 @@ export const recordingsPlugin: CardtablePlugin = {
 			dir: MAGIC_CONFIG.parkedDir,
 			log: parkedLog,
 			roomOf: (matchId) => lobby.roomOfMatch(matchId),
-			formatName: (pool) => (draftIdOfPool(pool) !== null ? 'Draft' : pool === FREE_PICK ? 'Free pick' : (state.library.format(pool)?.pool.name ?? pool)),
+			formatName: (pool) => poolLabel(pool, state.library, 'short'),
 			pin: forge.ok ? forgePin(forge.config.jar) : null,
 		});
 		attachParked(api, { store: state.parked, lobby, play: () => state.play, log: parkedLog, ...(CONFIG.testNoRateLimits ? { resumeRateLimit: null } : {}) });

@@ -25,40 +25,21 @@
  * them, and the screen costs a substring search.
  */
 
-import { readdir, readFile, rename, stat, utimes, writeFile } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
-import { gunzip as gunzipCb, gzip as gzipCb } from 'node:zlib';
 import { UNNAMED } from '../room/constants.js';
 import { recordingChanged } from '../play/recording/changes.js';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX, recordingOf } from '../play/recording/retention.js';
+import { readLines, writeLines } from '../play/recording/writer.js';
 import { renameIds, replaceIds } from './anonymise.js';
 import type { EraseStep } from './index.js';
 
-const gunzip = promisify(gunzipCb);
-const gzip = promisify(gzipCb);
-
 type Line = Record<string, unknown>;
 
-/** A recording file's text, read and unzipped off the event loop. */
-async function readText(path: string): Promise<string> {
-	return (await gunzip(await readFile(path))).toString('utf8');
-}
-
-function parseLines(text: string): Line[] {
-	return text
-		.split('\n')
-		.filter((l) => l.length > 0)
-		.map((l) => JSON.parse(l) as Line);
-}
-
 /** Rewrite a recording file whole, keeping the mtime its retention reads. */
-async function writeLines(path: string, lines: readonly Line[]): Promise<void> {
+async function rewrite(path: string, lines: readonly Line[]): Promise<void> {
 	const { atime, mtime } = await stat(path);
-	const tmp = `${path}.erase.tmp`;
-	await writeFile(tmp, await gzip(Buffer.from(lines.map((l) => JSON.stringify(l)).join('\n') + '\n', 'utf8')));
-	await utimes(tmp, atime, mtime);
-	await rename(tmp, path);
+	await writeLines(path, lines, { times: { atime, mtime } });
 }
 
 /** The seats an end line names `userId` in: its recorded seats' `userId`, or its by-seat `users`. Drops each as it finds it. */
@@ -108,22 +89,22 @@ async function rewriteRecordings(dir: string, userId: string, change: (recording
 	const matchIds = new Set(files.flatMap((f) => recordingOf(f)?.id ?? []));
 	let changed = 0;
 	for (const matchId of matchIds) {
-		const texts: { path: string; text: string }[] = [];
+		const texts: { path: string; lines: string[] }[] = [];
 		for (const suffix of [PUBLIC_SUFFIX, ACTIONS_SUFFIX]) {
 			if (!files.includes(matchId + suffix)) continue;
 			const path = join(dir, matchId + suffix);
-			const text = await readText(path).catch((err: NodeJS.ErrnoException) => {
+			const lines = await readLines(path).catch((err: NodeJS.ErrnoException) => {
 				// Retention may age a file out between the listing and this read: it names no one now.
 				if (err.code === 'ENOENT') return null;
 				throw err;
 			});
-			if (text !== null) texts.push({ path, text });
+			if (lines !== null) texts.push({ path, lines });
 		}
-		if (!texts.some(({ text }) => text.includes(userId))) continue;
-		const recording = texts.map(({ path, text }) => ({ path, lines: parseLines(text) }));
+		if (!texts.some(({ lines }) => lines.some((line) => line.includes(userId)))) continue;
+		const recording = texts.map(({ path, lines }) => ({ path, lines: lines.map((l) => JSON.parse(l) as Line) }));
 		if (!change(recording)) continue;
 		try {
-			for (const { path, lines } of recording) await writeLines(path, lines);
+			for (const { path, lines } of recording) await rewrite(path, lines);
 		} finally {
 			recordingChanged(dir, matchId);
 		}

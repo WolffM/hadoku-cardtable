@@ -497,7 +497,7 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 		rmSync(publicStreamPath(recordingsDir, matchId)); // simulate "expired" — only the action log is used below
 		expect(existsSync(publicStreamPath(recordingsDir, matchId))).toBe(false);
 
-		const written = readActionLog(recordingsDir, matchId);
+		const written = await readActionLog(recordingsDir, matchId);
 		const header = written[0];
 		if (header === undefined || header.t !== 'header') throw new Error('no header in what was just written');
 		expect(header.v).toBe(2);

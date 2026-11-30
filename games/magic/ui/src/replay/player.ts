@@ -373,9 +373,9 @@ export function createReplayPlayer(data: ReplayData, options: ReplayOptions = {}
     return Math.min(duration, basePositionMs + (now() - anchorWallClock) * speedMult);
   }
 
-  /** How many frames belong on the board at `ms`: every one sent at or before it. */
-  function indexThrough(ms: number): number {
-    let i = 0;
+  /** How many frames belong on the board at `ms`: every one sent at or before it, counted on from `from` already known to be. */
+  function indexThrough(ms: number, from = 0): number {
+    let i = from;
     while (i < ats.length && ats[i]! <= ms) i += 1;
     return i;
   }
@@ -407,7 +407,8 @@ export function createReplayPlayer(data: ReplayData, options: ReplayOptions = {}
     }
     // A placement is relayed before Forge's frame about its card, so it reaches the board first, as live.
     relaysThrough(position, true);
-    const due = indexThrough(position);
+    // The clock only runs forward between seeks: the frames already delivered are never scanned again.
+    const due = indexThrough(position, delivered);
     if (due > delivered) {
       fold(frames.slice(delivered, due), 'here');
       delivered = due;

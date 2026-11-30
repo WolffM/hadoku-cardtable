@@ -7,8 +7,8 @@ import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
-import { writeFileSync } from 'node:fs';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { closeSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import express from 'express';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { UNNAMED } from '@hadoku/game-server/room/constants';
@@ -32,6 +32,7 @@ let ACTIONS_RETENTION_MS: number;
 let createMatchRecordingWriter: typeof import('@hadoku/game-server/play/recording/writer').createMatchRecordingWriter;
 let keepEarlierEpoch: typeof import('@hadoku/game-server/play/recording/writer').keepEarlierEpoch;
 let writePublicStream: typeof import('../play/recording/rebuild.ts').writePublicStream;
+let readActionLog: typeof import('../play/recording/rebuild.ts').readActionLog;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -45,7 +46,7 @@ beforeAll(async () => {
 	({ recordingsStep } = await import('@hadoku/game-server/erase/recordings'));
 	({ sweepRecordings, PUBLIC_RETENTION_MS, ACTIONS_RETENTION_MS } = await import('@hadoku/game-server/play/recording/retention'));
 	({ createMatchRecordingWriter, keepEarlierEpoch } = await import('@hadoku/game-server/play/recording/writer'));
-	({ writePublicStream } = await import('../play/recording/rebuild.ts'));
+	({ writePublicStream, readActionLog } = await import('../play/recording/rebuild.ts'));
 });
 
 const dirs: string[] = [];
@@ -266,7 +267,7 @@ describe('the list follows every writer of the recordings directory', () => {
 		writeActionsOnly(dir, 'm-2');
 		const base = await openApp(dir, { canRebuild: () => true });
 		expect(((await call(base, '/api/replays')).json.replays as { source: string }[]).map((r) => r.source)).toEqual(['rebuild']);
-		writePublicStream(dir, 'm-2', [
+		await writePublicStream(dir, 'm-2', [
 			{ t: 'header', v: 2, matchId: 'm-2', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: '2026-01-01T00:00:00.000Z' },
 			{ t: 'end', endedAt: '2026-01-01T00:05:00.000Z', winner: 1 },
 		]);
@@ -518,6 +519,80 @@ describe('a replay\'s people', () => {
 		expect((await call(base, '/api/replays/m-1/people')).status).toBe(404);
 		expect((await call(base, '/api/replays/m-2/people')).json).toEqual({ people: {} });
 		expect((await call(base, '/api/replays/m-9/people')).status).toBe(404);
+	});
+});
+
+describe('every reader keeps reading a recording written before the stream was streamed', () => {
+	// What the recorder wrote before each line was streamed, as its writer wrote it: one gzip member of the
+	// whole text (gzipSync of these lines is that file byte for byte), each presence line carrying its
+	// match's id and full-precision coordinates. Such files are kept a year.
+	const BASE_PUBLIC = [
+		'{"t":"header","v":2,"matchId":"m-0ld0f0rmat0","roomId":"r-0ld0f0rmat0","players":["Ari","Bo"],"ai":[false,false],"decks":[null,null],"art":[],"startedAt":"2026-11-01T00:00:00.000Z"}',
+		'{"t":"env","at":0,"env":{"matchId":"m-0ld0f0rmat0","cursor":{"epoch":"e","seq":1},"frame":{"kind":"notify","method":"openView","payload":{"myPlayers":[0]}}}}',
+		'{"t":"presence","at":120,"seat":0,"playerId":0,"presence":{"matchId":"m-0ld0f0rmat0","type":"presence","pointer":{"zone":"battlefield","x":0.2735969387755102,"y":0.7745856353591161},"anchor":{"zone":"battlefield","own":true,"row":"back","card":null,"item":null,"x":0.24850299401197604,"y":0.8764691172793199},"held":false,"from":null,"fromAnchor":null,"arranging":null,"placing":null,"handMove":null}}',
+		'{"t":"relay","at":130,"event":"forge:placement","echo":{"seat":0}}',
+		'{"t":"end","endedAt":"2026-11-01T00:10:00.000Z","winner":0,"seats":[{"seat":0,"claimed":true,"playerId":0,"userId":"uid-ari"},{"seat":1,"claimed":true,"playerId":1,"userId":"uid-bo"}]}',
+	];
+	const BASE_ACTIONS = [
+		'{"t":"header","v":2,"matchId":"m-0ld0f0rmat0","roomId":"r-0ld0f0rmat0","pin":"p","bridge":"b","server":"s","startedAt":"2026-11-01T00:00:00.000Z","spec":{"seed":7,"seats":[{"name":"Player 1","ai":false,"deck":null},{"name":"Player 2","ai":false,"deck":null}]}}',
+		'{"t":"cmd","seat":0,"cmd":{"t":"act","seat":0,"frame":{"method":"selectButtonOk"}}}',
+		'{"t":"end","endedAt":"2026-11-01T00:10:00.000Z","reason":"game-over","users":["uid-ari","uid-bo"]}',
+	];
+	const baseRecording = (dir: string): void => {
+		writeFileSync(join(dir, 'm-0ld0f0rmat0.public.jsonl.gz'), gzipSync(Buffer.from(BASE_PUBLIC.join('\n') + '\n', 'utf8')));
+		writeFileSync(join(dir, 'm-0ld0f0rmat0.actions.jsonl.gz'), gzipSync(Buffer.from(BASE_ACTIONS.join('\n') + '\n', 'utf8')));
+	};
+
+	it('lists it, serves it as it was written, rebuilds from its log, and erases a seat from it', async () => {
+		const dir = await recordingsDir();
+		baseRecording(dir);
+		const base = await openApp(dir);
+		expect(((await call(base, '/api/replays')).json.replays as { matchId: string }[]).map((r) => r.matchId)).toEqual(['m-0ld0f0rmat0']);
+		const { status, json } = await call(base, '/api/replays/m-0ld0f0rmat0');
+		expect(status).toBe(200);
+		const presence = JSON.parse(BASE_PUBLIC[2]!) as { at: number; seat: number; playerId: number; presence: unknown };
+		expect(json.presence).toEqual([{ at: presence.at, seat: presence.seat, playerId: presence.playerId, presence: presence.presence }]);
+		expect(json.relays).toEqual([{ at: 130, event: 'forge:placement', echo: { seat: 0 } }]);
+		expect(json.end).toEqual({ t: 'end', endedAt: '2026-11-01T00:10:00.000Z', winner: 0, seats: [{ seat: 0, claimed: true, playerId: 0 }, { seat: 1, claimed: true, playerId: 1 }] });
+		expect(await readActionLog(dir, 'm-0ld0f0rmat0')).toEqual(BASE_ACTIONS.map((l) => JSON.parse(l)));
+
+		const mtime = statSync(join(dir, 'm-0ld0f0rmat0.public.jsonl.gz')).mtime.getTime();
+		expect(await recordingsStep(dir).erase(personOf('uid-ari'))).toBe(1);
+		expect(statSync(join(dir, 'm-0ld0f0rmat0.public.jsonl.gz')).mtime.getTime(), 'retention still ages it from the match').toBe(mtime);
+		const erased = await call(base, '/api/replays/m-0ld0f0rmat0');
+		expect((erased.json.header as { players: string[] }).players).toEqual([UNNAMED, 'Bo']);
+		expect(erased.json.presence).toEqual(json.presence);
+	});
+
+	it('serves a presence line recorded without its matchId exactly as the live seat sent it', async () => {
+		const dir = await recordingsDir();
+		const writer = createMatchRecordingWriter({
+			dir,
+			matchId: 'm-newformat1',
+			actionsHeader: { matchId: 'm-newformat1', roomId: null, pin: null, bridge: 'b', server: 's', startedAt: '2026-11-01T00:00:00.000Z', spec: {} },
+			publicHeader: { matchId: 'm-newformat1', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: '2026-11-01T00:00:00.000Z' },
+		});
+		const { matchId: _matchId, ...kept } = (JSON.parse(BASE_PUBLIC[2]!) as { presence: Record<string, unknown> }).presence;
+		writer.publicPresence({ at: 5, seat: 1, playerId: 1, presence: kept });
+		await writer.finish({ endedAt: '2026-11-01T00:10:00.000Z', reason: 'game-over' }, { endedAt: '2026-11-01T00:10:00.000Z', winner: null });
+		const { json } = await call(await openApp(dir), '/api/replays/m-newformat1');
+		expect(json.presence).toEqual([{ at: 5, seat: 1, playerId: 1, presence: { matchId: 'm-newformat1', ...kept } }]);
+		expect(JSON.stringify((json.presence as { presence: object }[])[0]!.presence).startsWith('{"matchId":"m-newformat1","type":"presence"'), 'in the order a seat sends it').toBe(true);
+	});
+
+	it("writes a rebuild's stream whole: a reader that had the old file open reads it to its end", async () => {
+		const dir = await recordingsDir();
+		baseRecording(dir);
+		const path = join(dir, 'm-0ld0f0rmat0.public.jsonl.gz');
+		const reading = openSync(path, 'r');
+		await writePublicStream(dir, 'm-0ld0f0rmat0', [
+			{ t: 'header', v: 2, matchId: 'm-0ld0f0rmat0', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: '2026-01-01T00:00:00.000Z' },
+			{ t: 'end', endedAt: '2026-01-01T00:05:00.000Z', winner: 1 },
+		]);
+		const held = readFileSync(reading);
+		closeSync(reading);
+		expect(gunzipSync(held).toString('utf8')).toBe(BASE_PUBLIC.join('\n') + '\n');
+		expect(gunzipSync(readFileSync(path)).toString('utf8').split('\n').filter(Boolean)).toHaveLength(2);
 	});
 });
 

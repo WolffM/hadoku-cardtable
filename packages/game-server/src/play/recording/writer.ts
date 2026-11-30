@@ -1,33 +1,37 @@
 /**
  * One match's two recorded files (`docs/planning/wave77-2026-10-27.md` §C,
- * contract 1): `<matchId>.actions.jsonl.gz` and `<matchId>.public.jsonl.gz`.
+ * contract 1): `<matchId>.actions.jsonl.gz` and `<matchId>.public.jsonl.gz`,
+ * and the one gzip JSONL writer and reader every user of the recordings
+ * directory goes through (the recorder, a rebuild, the replay routes, an erase).
  *
- * Buffered, not streamed: every line is held in memory as it comes and both
- * files are written once, gzipped, when the match ends. A long human game is
- * a few hundred to a few thousand small JSON lines — a few hundred KB before
- * gzip — so holding it costs nothing a match-sized process does not already
- * spend on everything else, and it means recording never does disk I/O on the
- * hot path: no write is on the way between Forge's line arriving and the next
- * command being sent. The cost of this choice is the one named in the plan: a
- * process that dies mid-match (not a clean end) loses that match's buffered
- * lines, same as `host.ts`'s own `stream.jsonl` would need the run directory
- * to survive the crash to replay — recording a match that outlives a restart
- * is future work, not this wave's.
+ * Streamed, not buffered: each line goes through gzip to a temp file beside the
+ * recording as it comes, and the file is put in place whole when the match ends.
+ * A long game's pointer alone is ten lines a second, and holding every line as a
+ * live object until the end kept ~10 MB per long match (and stringified all of it
+ * at once when it ended). What a match holds now is gzip's own state. Each
+ * header is still held until the end (the room links its match, and the art
+ * pins land, after the match starts), and is written then as the file's first
+ * gzip member: a gzip reader reads consecutive members as one stream, so the file
+ * reads as it always has. A process that dies mid-match leaves its temp files,
+ * which retention removes (`retention.ts`); recording a match that outlives a
+ * restart is still future work.
  *
- * Nothing here may fail a match. Every public method swallows its own errors
- * into `log`; `finish` resolves even when the disk write failed.
+ * Nothing here may fail a match. Every public method of the match writer
+ * swallows its own errors into `log`; `finish` resolves even when the disk
+ * write failed.
  */
 
-import { existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
-import { rename, writeFile } from 'node:fs/promises';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
+import { rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
-import { gzip as gzipCb } from 'node:zlib';
+import { createInterface } from 'node:readline';
+import { join, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { createGunzip, createGzip, gzip as gzipCb } from 'node:zlib';
 import { promisify } from 'node:util';
 
-
 import type { JsonLog } from '@hadoku/service-kernel/log';
-import { recordingChanged } from './changes.js';
+import { onRecordingChanged, recordingChanged } from './changes.js';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from './retention.js';
 
 const gzip = promisify(gzipCb);
@@ -133,6 +137,8 @@ export interface PublicEnvLine {
  * The active seat's pointer, as `forge:presence` relayed it (`@hadoku/shared`'s `presence.ts`: it names no
  * hidden card), so a replay draws their cursor and their drags. `playerId` is that seat's Forge player: the
  * replay draws the seat at the bottom, from the player whose turn it is. Absent before wave 81 part 2.
+ * `presence` is kept without its `matchId` and with its coordinates at four places (the recorder's
+ * `recordedPresence`); a line written before that carries both, and a reader takes either.
  */
 export interface PublicPresenceLine {
 	t: 'presence';
@@ -181,30 +187,109 @@ export interface PublicEndLine {
 	seats?: RecordedSeat[];
 }
 
-/** Write `bytes` to `path` whole or not at all: a temp file beside it, renamed over it. */
-async function writeFileAtomic(path: string, bytes: Buffer): Promise<void> {
-	const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
-	await writeFile(tmp, bytes);
-	await rename(tmp, path);
+/* ── The gzip JSONL pair ─────────────────────────────────────────────────────────────────────── */
+
+/** Each non-empty line of a gzip JSONL file, in order, streamed: rejects on any read or gunzip error. */
+export function eachLine(path: string, onLine: (line: string) => void): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const input = createReadStream(path);
+		const gunzip = createGunzip();
+		input.on('error', reject);
+		gunzip.on('error', reject);
+		const rl = createInterface({ input: input.pipe(gunzip), crlfDelay: Infinity });
+		// readline re-emits its input's error on itself: unheard, a corrupt file is an uncaught exception.
+		rl.on('error', reject);
+		rl.on('line', (line) => {
+			if (line !== '') onLine(line);
+		});
+		rl.on('close', () => resolve());
+	});
 }
 
+/** Every non-empty line of a gzip JSONL file, as text, in order. */
+export async function readLines(path: string): Promise<string[]> {
+	const lines: string[] = [];
+	await eachLine(path, (line) => lines.push(line));
+	return lines;
+}
+
+/** A gzip JSONL file being written: nothing is at its path until {@link JsonlGzWriter.close}. */
+export interface JsonlGzWriter {
+	/** One line, gzipped on its way to the temp file. Never throws: a failure (and every line after it) is reported by `close`. */
+	line(value: unknown): void;
+	/**
+	 * End the file and put it at `path` whole (a temp file renamed over it). `first`, when given, is its
+	 * first line, written ahead of every {@link line}. `times` stamps the file before it lands (an erase
+	 * keeps the mtime retention ages it by). Rejects on any write failure, and the temp files go.
+	 */
+	close(path: string, opts?: { first?: unknown; times?: { atime: Date; mtime: Date } }): Promise<void>;
+}
+
+const tmpBeside = (path: string): string => `${path}.${String(process.pid)}.${randomUUID()}.tmp`;
+
+/** Open a gzip JSONL file whose temp file sits beside `near` (a path in the directory it will land in). */
+export function openJsonlGz(near: string): JsonlGzWriter {
+	const body = tmpBeside(near);
+	const gz = createGzip();
+	let failed: Error | null = null;
+	// Heard at once: a failed open (a missing directory) must never be an unheard stream error.
+	const written = pipeline(gz, createWriteStream(body)).catch((err: unknown) => {
+		failed ??= err as Error;
+	});
+	return {
+		line(value) {
+			if (failed !== null) return;
+			try {
+				gz.write(JSON.stringify(value) + '\n');
+			} catch (err) {
+				// A line that cannot be written spoils the file: `close` reports it, and nothing lands.
+				failed = err as Error;
+			}
+		},
+		async close(path, opts = {}) {
+			gz.end();
+			await written;
+			const landing = opts.first === undefined ? body : tmpBeside(path);
+			try {
+				if (failed !== null) throw failed;
+				if (opts.first !== undefined) {
+					await writeFile(landing, await gzip(Buffer.from(JSON.stringify(opts.first) + '\n', 'utf8')));
+					await pipeline(createReadStream(body), createWriteStream(landing, { flags: 'a' }));
+				}
+				if (opts.times !== undefined) await utimes(landing, opts.times.atime, opts.times.mtime);
+				await rename(landing, path);
+			} finally {
+				await Promise.all([rm(body, { force: true }), rm(landing, { force: true })]);
+			}
+		},
+	};
+}
+
+/** Write `lines` to `path` as gzip JSONL, whole or not at all. */
+export async function writeLines(path: string, lines: readonly unknown[], opts: { times?: { atime: Date; mtime: Date } } = {}): Promise<void> {
+	const out = openJsonlGz(path);
+	for (const line of lines) out.line(line);
+	await out.close(path, opts);
+}
+
+/* ── One match's recording ───────────────────────────────────────────────────────────────────── */
+
 export interface MatchRecordingWriter {
-	/** Append one `cmd` line. Buffered — nothing is written to disk yet. */
+	/** Append one `cmd` line, on its way to a temp file: nothing is at the recording's path until `finish`. */
 	actionCmd(line: Omit<ActionsCmdLine, 't'>): void;
-	/** Append one `env` line. Buffered. */
+	/** Append one `env` line. */
 	publicEnv(line: Omit<PublicEnvLine, 't'>): void;
-	/** Append one `presence` line. Buffered. */
+	/** Append one `presence` line. */
 	publicPresence(line: Omit<PublicPresenceLine, 't'>): void;
-	/** Append one `relay` line. Buffered. */
+	/** Append one `relay` line. */
 	publicRelay(line: Omit<PublicRelayLine, 't'>): void;
 	/** Both headers' `roomId`: a room links its match only after the match's host has started. */
 	room(roomId: string): void;
 	/**
-	 * Write the `end` line onto both buffers, gzip each, and write both files.
+	 * Write the `end` line onto both files and put each in place, its header first.
 	 * Never throws; a failed write is one `log` line, not a rejection. Resolves
 	 * once both attempts (success or failure) are done.
-	 */
-	/**
+	 *
 	 * `aside`: this is an earlier epoch whose match already plays on under a new one (`MatchRegistry.restore`),
 	 * so it is written straight to the first free `<matchId>-e<N>`, never over the match's own name.
 	 */
@@ -219,11 +304,9 @@ export interface MatchRecordingWriterDeps {
 	log?: JsonLog;
 }
 
-async function flush(path: string, lines: readonly unknown[], log: JsonLog, which: 'actions' | 'public'): Promise<void> {
+async function land(file: JsonlGzWriter, path: string, header: unknown, log: JsonLog, which: 'actions' | 'public'): Promise<void> {
 	try {
-		const text = lines.map((l) => JSON.stringify(l)).join('\n') + '\n';
-		const compressed = await gzip(Buffer.from(text, 'utf8'));
-		await writeFileAtomic(path, compressed);
+		await file.close(path, { first: header });
 	} catch (err) {
 		// A recording nobody can read is a loss, never a crash: the match this
 		// came from already finished by the time this runs.
@@ -265,22 +348,43 @@ export function keepEarlierEpoch(dir: string, matchId: string, log: JsonLog): vo
 	recordingChanged(dir, `${matchId}-e${String(n)}`);
 }
 
-/** The recordings a match's earlier epochs left (`keepEarlierEpoch`), oldest first, by the id each is served under. */
-export function earlierEpochs(dir: string, matchId: string): string[] {
+const EPOCH_FILE = new RegExp(`^(.+)-e(\\d+)${PUBLIC_SUFFIX.replace(/\./g, '\\.')}$`);
+
+/**
+ * Every earlier epoch in a recordings directory, by match id, from one listing: kept until a writer says
+ * a recording there changed (`changes.ts`), which is every way an epoch comes or goes. The tables'
+ * live view asks for each of a room's tables on every look.
+ */
+const epochListings = new Map<string, Map<string, number[]>>();
+/** The directories whose changes already drop their listing. */
+const epochWatched = new Set<string>();
+
+function epochListing(dir: string): Map<string, number[]> {
+	const key = resolve(dir);
+	const cached = epochListings.get(key);
+	if (cached !== undefined) return cached;
 	let names: string[];
 	try {
 		names = readdirSync(dir);
 	} catch {
-		return [];
+		return new Map();
 	}
-	const epoch = new RegExp(`^${matchId.replace(/[^A-Za-z0-9_-]/g, '')}-e(\\d+)${PUBLIC_SUFFIX.replace(/\./g, '\\.')}$`);
-	return names
-		.flatMap((n) => {
-			const m = epoch.exec(n);
-			return m === null ? [] : [Number(m[1])];
-		})
-		.sort((a, b) => a - b)
-		.map((n) => `${matchId}-e${String(n)}`);
+	const listing = new Map<string, number[]>();
+	for (const name of names) {
+		const m = EPOCH_FILE.exec(name);
+		if (m !== null) listing.set(m[1]!, [...(listing.get(m[1]!) ?? []), Number(m[2])]);
+	}
+	if (!epochWatched.has(key)) {
+		epochWatched.add(key);
+		onRecordingChanged(dir, () => epochListings.delete(key));
+	}
+	epochListings.set(key, listing);
+	return listing;
+}
+
+/** The recordings a match's earlier epochs left (`keepEarlierEpoch`), oldest first, by the id each is served under. */
+export function earlierEpochs(dir: string, matchId: string): string[] {
+	return [...(epochListing(dir).get(matchId) ?? [])].sort((a, b) => a - b).map((n) => `${matchId}-e${String(n)}`);
 }
 
 export function createMatchRecordingWriter(deps: MatchRecordingWriterDeps): MatchRecordingWriter {
@@ -292,38 +396,37 @@ export function createMatchRecordingWriter(deps: MatchRecordingWriterDeps): Matc
 	}
 	const actionsHeader = { t: 'header', v: 2, ...deps.actionsHeader };
 	const publicHeader = { t: 'header', v: PUBLIC_VERSION, ...deps.publicHeader };
-	const actionLines: unknown[] = [actionsHeader];
-	const publicLines: unknown[] = [publicHeader];
+	const [actionsPath, publicPath] = epochPaths(deps.dir, deps.matchId);
+	const actions = openJsonlGz(actionsPath!);
+	const stream = openJsonlGz(publicPath!);
 
 	return {
 		actionCmd(line) {
-			actionLines.push({ t: 'cmd', ...line });
+			actions.line({ t: 'cmd', ...line });
 		},
 		publicEnv(line) {
-			publicLines.push({ t: 'env', ...line });
+			stream.line({ t: 'env', ...line });
 		},
 		publicPresence(line) {
-			publicLines.push({ t: 'presence', ...line });
+			stream.line({ t: 'presence', ...line });
 		},
 		publicRelay(line) {
-			publicLines.push({ t: 'relay', ...line });
+			stream.line({ t: 'relay', ...line });
 		},
 		room(roomId) {
 			actionsHeader.roomId = roomId;
 			publicHeader.roomId = roomId;
 		},
 		async finish(actionsEnd, publicEnd, opts = {}) {
-			actionLines.push({ t: 'end', ...actionsEnd });
-			publicLines.push({ t: 'end', ...publicEnd });
+			actions.line({ t: 'end', ...actionsEnd });
+			stream.line({ t: 'end', ...publicEnd });
 			let id = deps.matchId;
 			if (opts.aside === true) {
 				id = `${deps.matchId}-e${String(freeEpoch(deps.dir, deps.matchId))}`;
 				log({ evt: 'recording-epoch-kept', matchId: deps.matchId, epoch: id });
 			} else keepEarlierEpoch(deps.dir, deps.matchId, log);
-			await Promise.all([
-				flush(join(deps.dir, `${id}${ACTIONS_SUFFIX}`), actionLines, log, 'actions'),
-				flush(join(deps.dir, `${id}${PUBLIC_SUFFIX}`), publicLines, log, 'public'),
-			]);
+			const [actionsAt, publicAt] = epochPaths(deps.dir, id);
+			await Promise.all([land(actions, actionsAt!, actionsHeader, log, 'actions'), land(stream, publicAt!, publicHeader, log, 'public')]);
 			recordingChanged(deps.dir, id);
 		},
 	};

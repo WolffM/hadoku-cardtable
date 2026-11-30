@@ -28,11 +28,8 @@
  * (`Lobby.stillPlaying`): a Bo3's game 1 is a hidden hand in games 2 and 3.
  */
 
-import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
-import { createInterface } from 'node:readline';
 import { join } from 'node:path';
-import { createGunzip } from 'node:zlib';
 import type { Request, Response, Router } from 'express';
 import { Router as makeRouter } from 'express';
 import { MATCH_ID_PATTERN } from '@wolffm/prefs-client/games';
@@ -42,34 +39,16 @@ import { httpCaller } from '@hadoku/game-server/http/request';
 import type { JsonLog } from '@hadoku/service-kernel/log';
 import { onRecordingChanged } from '@hadoku/game-server/play/recording/changes';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX, recordingOf } from '@hadoku/game-server/play/recording/retention';
-import { PUBLIC_VERSION, type ActionsEndLine, type PublicEndLine, type PublicEnvLine, type PublicPresenceLine, type PublicRelayLine } from '@hadoku/game-server/play/recording/writer';
-import { REPLAY_BODY_VERSION, type PersonFace } from '@hadoku/shared';
+import { eachLine, PUBLIC_VERSION, readLines, type ActionsEndLine, type ActionsHeader, type PublicEndLine, type PublicHeader, type PublicEnvLine, type PublicPresenceLine, type PublicRelayLine } from '@hadoku/game-server/play/recording/writer';
+import { REPLAY_BODY_VERSION, type PersonFace, type ReplaySummary } from '@hadoku/shared';
 import { faceOfPerson, SCREEN_WAIT_MS, type People, type Person } from '@hadoku/game-server/people';
 import type { ArtIds } from '../play/art-ids.js';
 import { restampWatcherFrame, type StateFrame, type WireObj } from '../play/visibility.js';
 
-interface PublicHeaderLine {
-	t: 'header';
-	v: number;
-	matchId: string;
-	roomId: string | null;
-	players: [string, string];
-	ai: [boolean, boolean];
-	decks: unknown[];
-	art?: unknown[];
-	startedAt: string;
-}
-
-interface ActionsHeaderLine {
-	t: 'header';
-	matchId: string;
-	roomId: string | null;
-	pin: string | null;
-	bridge: string;
-	server: string;
-	startedAt: string;
-	spec: unknown;
-}
+/** The public stream's header as a file may hold it: `v` is checked before it is trusted, and a stream from before faces carried their art names its cards as `{ name, set }`. */
+type PublicHeaderLine = Omit<PublicHeader, 'v' | 'art'> & { v: number; art?: unknown[] };
+/** The action log's header, of any version: a `v:1` log is still on disk. */
+type ActionsHeaderLine = Omit<ActionsHeader, 'v'>;
 
 export type RebuildResult = { header: PublicHeaderLine; envs: { at: number; env: unknown }[]; end: PublicEndLine } | null;
 
@@ -149,28 +128,7 @@ export const WAIT_GAP_MS = 5_000;
 const ENV_AT = /^\{"t":"env","at":(\d+)/;
 
 /** How busy a recording is: its frames, how long they span, and how much of that was gaps over {@link WAIT_GAP_MS}. */
-export interface ReplayPace {
-	envs: number;
-	durationMs: number;
-	waitMs: number;
-}
-
-/** Each non-empty line of a gzip JSONL file, in order, streamed: rejects on any read or gunzip error. */
-function eachLine(path: string, onLine: (line: string) => void): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const input = createReadStream(path);
-		const gunzip = createGunzip();
-		input.on('error', reject);
-		gunzip.on('error', reject);
-		const rl = createInterface({ input: input.pipe(gunzip), crlfDelay: Infinity });
-		// readline re-emits its input's error on itself: unheard, a corrupt file is an uncaught exception.
-		rl.on('error', reject);
-		rl.on('line', (line) => {
-			if (line !== '') onLine(line);
-		});
-		rl.on('close', () => resolve());
-	});
-}
+type ReplayPace = NonNullable<ReplaySummary['pace']>;
 
 /**
  * A gzip JSONL file's first line and last, never the whole body, and the recording's
@@ -195,13 +153,6 @@ async function firstAndLastLine(path: string): Promise<{ first: string; last: st
 		pace.durationMs = ms - startAt;
 	});
 	return first === null || last === null ? null : { first, last, pace };
-}
-
-/** Every line, in order — the detail route needs the whole stream. */
-async function allLines(path: string): Promise<string[]> {
-	const lines: string[] = [];
-	await eachLine(path, (line) => lines.push(line));
-	return lines;
 }
 
 /** The two state frames a watcher stream's faces ride in. */
@@ -491,7 +442,7 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 			return;
 		}
 		try {
-			const lines = row.hasPublic ? await allLines(publicPath) : [];
+			const lines = row.hasPublic ? await readLines(publicPath) : [];
 			const header = parseJson<PublicHeaderLine>(lines[0] ?? '');
 			if (header !== null && header.v === PUBLIC_VERSION) {
 				const end = parseJson<PublicEndLine>(lines[lines.length - 1] ?? '');
@@ -507,7 +458,8 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 				const envs = body.filter((l): l is PublicEnvLine => l !== null && l.t === 'env').map((l) => ({ at: l.at, env: l.env }));
 				const presence = body
 					.filter((l): l is PublicPresenceLine => l !== null && l.t === 'presence')
-					.map((l) => ({ at: l.at, seat: l.seat, playerId: l.playerId, presence: l.presence }));
+					// The stream keeps no `matchId` on a presence line now (older ones do): served whole, as the live seat sent it.
+					.map((l) => ({ at: l.at, seat: l.seat, playerId: l.playerId, presence: { matchId: header.matchId, ...(l.presence as object) } }));
 				const relays = body.filter((l): l is PublicRelayLine => l !== null && l.t === 'relay').map((l) => ({ at: l.at, event: l.event, echo: l.echo }));
 				const stamped = deps.artIds === undefined || lines.some((l) => l.includes('"ScryfallId"')) ? null : await recordedArt(row, header, envs, deps.artIds, deps.dir);
 				res.set('Cache-Control', replayCache(req));
@@ -518,7 +470,7 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 				res.status(404).json({ error: 'no such replay' });
 				return;
 			}
-			const actionsLines = await allLines(join(deps.dir, `${matchId}${ACTIONS_SUFFIX}`));
+			const actionsLines = await readLines(join(deps.dir, `${matchId}${ACTIONS_SUFFIX}`));
 			const actionsHeader = parseJson<ActionsHeaderLine>(actionsLines[0] ?? '');
 			if (actionsHeader === null || hiddenFrom(req, actionsHeader)) {
 				res.status(404).json({ error: 'no such replay' });

@@ -150,6 +150,24 @@ export const PRESENCE_RECORD_MS = 100;
 /** How often the roster is re-read while the match runs: an avatar changed mid-game is kept, and so is the last one if the match is gone by the end. */
 export const SEATS_RECORD_MS = 5_000;
 
+/** Four places of a board fraction is a tenth of a pixel on a 1000-pixel board: what a replay can draw. */
+const round4 = (n: number): number => Math.round(n * 1e4) / 1e4;
+
+/** Every `x`/`y` in a presence message, at four places, wherever it nests (the pointer, its anchors, an arrow's start, a card held or parked). */
+function rounded(value: unknown): unknown {
+	if (value === null || typeof value !== 'object') return value;
+	return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, (key === 'x' || key === 'y') && typeof v === 'number' ? round4(v) : rounded(v)]));
+}
+
+/**
+ * A presence message as the public stream keeps it, a third of its lines' bytes in a long game: no
+ * `matchId` (the header names the match, and the replay route puts it back) and its coordinates at four
+ * places rather than seventeen digits.
+ */
+export function recordedPresence({ matchId: _matchId, ...presence }: PresenceMessage): unknown {
+	return rounded(presence);
+}
+
 /** What a presence message says the hands are doing — the part a throttle must never drop. */
 const handsState = (p: PresenceMessage): string =>
 	[p.pointer === null, p.held, p.from === null, p.placing === null, p.arranging === null, p.handMove === null].join();
@@ -216,7 +234,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 	/** One presence line, stamped `at`. */
 	function writePresence(matchId: string, session: Session, at: number, seat: number, playerId: number, presence: PresenceMessage): void {
 		session.lastPresence = { at, seat, hands: handsState(presence) };
-		guarded(log, matchId, 'presence', () => session.writer.publicPresence({ at, seat, playerId, presence }));
+		guarded(log, matchId, 'presence', () => session.writer.publicPresence({ at, seat, playerId, presence: recordedPresence(presence) }));
 	}
 	/**
 	 * The held-back presence, if any. Its own timer writes it when the window is up, so the lines keep

@@ -52,9 +52,8 @@
  * session (not this wave's drivers) would need its own echo for either.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { gunzipSync, gzipSync } from 'node:zlib';
 
 import type { ServerEnvelope } from '@hadoku/shared';
 
@@ -72,7 +71,7 @@ import { bridgeDigest, forgePin } from './recorder.js';
 import { recordingChanged } from '@hadoku/game-server/play/recording/changes';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from '@hadoku/game-server/play/recording/retention';
 import { boardDigest, createSeatPosition, isStateLine, normalisedBoard } from './position.js';
-import { PUBLIC_VERSION, type ActionsCmdLine, type ActionsEndLine, type ActionsHeader, type PublicEndLine, type PublicEnvLine, type PublicHeader } from '@hadoku/game-server/play/recording/writer';
+import { PUBLIC_VERSION, readLines, writeLines, type ActionsCmdLine, type ActionsEndLine, type ActionsHeader, type PublicEndLine, type PublicEnvLine, type PublicHeader } from '@hadoku/game-server/play/recording/writer';
 import { BRIDGE_SOURCE } from '../../root.js';
 
 /* ── Contract 1: the two files on disk, narrowed to this file's own needs ──────────────────────
@@ -97,24 +96,19 @@ export function publicStreamPath(dir: string, matchId: string): string {
 	return join(dir, `${matchId}${PUBLIC_SUFFIX}`);
 }
 
-function readJsonlGz(path: string): unknown[] {
-	const text = gunzipSync(readFileSync(path)).toString('utf8');
-	return text.split('\n').filter((l) => l.length > 0).map((l) => JSON.parse(l) as unknown);
-}
-
-export function readActionLog(dir: string, matchId: string): ActionLogLine[] {
-	return readJsonlGz(actionLogPath(dir, matchId)) as ActionLogLine[];
+export async function readActionLog(dir: string, matchId: string): Promise<ActionLogLine[]> {
+	return (await readLines(actionLogPath(dir, matchId))).map((l) => JSON.parse(l) as ActionLogLine);
 }
 
 /**
  * Only the PUBLIC half: the action log already exists (this is what `rebuild` reads it FROM) and
  * must never be touched — `writer.ts`'s `createMatchRecordingWriter` writes both files together as
  * one match's whole recording, which is right for the recorder but wrong here: it would overwrite
- * the real action log with an empty one, since a rebuild never calls its `actionCmd`.
+ * the real action log with an empty one, since a rebuild never calls its `actionCmd`. Whole or not
+ * at all, as every recording is written: a reader never meets half a stream.
  */
-export function writePublicStream(dir: string, matchId: string, lines: readonly PublicStreamLine[]): void {
-	const text = lines.map((l) => JSON.stringify(l)).join('\n') + (lines.length > 0 ? '\n' : '');
-	writeFileSync(publicStreamPath(dir, matchId), gzipSync(Buffer.from(text, 'utf8')));
+export async function writePublicStream(dir: string, matchId: string, lines: readonly PublicStreamLine[]): Promise<void> {
+	await writeLines(publicStreamPath(dir, matchId), lines);
 	recordingChanged(dir, matchId);
 }
 
@@ -266,7 +260,7 @@ export function rebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOutc
 async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOutcome> {
 	const path = actionLogPath(deps.recordingsDir, matchId);
 	if (!existsSync(path)) return { ok: false, reason: `no action log for ${matchId}` };
-	const lines = readActionLog(deps.recordingsDir, matchId);
+	const lines = await readActionLog(deps.recordingsDir, matchId);
 	const header = lines[0];
 	if (header === undefined || header.t !== 'header') return { ok: false, reason: 'action log has no header line' };
 
@@ -506,7 +500,7 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 		// The boards themselves, not their digests, so a caller holding the live run's lines can say what differed (`normalisedBoard`).
 		return { ok: false, reason, rebuiltBoards: [normalisedBoard(settled, 0), normalisedBoard(settled, 1)] };
 	}
-	writePublicStream(deps.recordingsDir, matchId, outLines);
+	await writePublicStream(deps.recordingsDir, matchId, outLines);
 	deps.log({ evt: 'rebuild-ok', matchId, commands: cmds.length, envelopes: envs.length, perSeatBoard });
 	return { ok: true, header: publicHeader, lines: outLines, perSeatBoard };
 }

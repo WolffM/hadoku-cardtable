@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { ACTIONS_RETENTION_MS, PUBLIC_RETENTION_MS, sweepRecordings } from './retention.js';
+import { ACTIONS_RETENTION_MS, PUBLIC_RETENTION_MS, sweepRecordings, TEMP_STALE_MS } from './retention.js';
 
 let dir: string;
 
@@ -64,6 +64,16 @@ describe('sweepRecordings', () => {
 		expect(result.overCap).toEqual(['m-old.public.jsonl.gz']);
 		const left = readdirSync(dir).sort();
 		expect(left).toEqual(['m-new.actions.jsonl.gz', 'm-new.public.jsonl.gz', 'm-old.actions.jsonl.gz']);
+	});
+
+	it('removes a temp file a match left unfinished once it is a day old, and never a live one', () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
+		write('m-1.public.jsonl.gz.4242.c0ffee.tmp', 100, TEMP_STALE_MS + 1000);
+		write('m-2.public.jsonl.gz.4242.decade.tmp', 100, 60_000);
+		write('m-2.public.jsonl.gz', 100, TEMP_STALE_MS + 1000);
+		const result = sweepRecordings(dir);
+		expect(result.staleTemps).toEqual(['m-1.public.jsonl.gz.4242.c0ffee.tmp']);
+		expect(readdirSync(dir).sort()).toEqual(['m-2.public.jsonl.gz', 'm-2.public.jsonl.gz.4242.decade.tmp']);
 	});
 
 	it('is quiet and returns bytesAfter 0 for a directory that does not exist', () => {
