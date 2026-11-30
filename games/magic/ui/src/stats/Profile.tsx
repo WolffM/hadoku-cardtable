@@ -9,7 +9,8 @@
  * The page reads the profile first and draws only for someone with a game behind them (the
  * operator, 2026-11-29): a guest who has played nothing costs that one request and shows nothing,
  * where the header alone would also read the leaderboard and their match history. The header
- * reads the same profile from the cache.
+ * reads the same profile from the cache. Your own page still lists a game you left before it
+ * finished, whatever the stats service answered, so a parked game is never out of reach.
  */
 
 import { useEffect } from 'react';
@@ -36,12 +37,16 @@ export function Profile({ source, player, parked }: ProfileProps) {
   const scope = { client, cache, mode: STATS_MODE, ratedOnly: true, ...(player === undefined ? {} : { player }) };
   const read = onePlayer.profile(client, player);
   const profile = useStatsLoad(read.load, read.key, cache);
-  if (profile.state === 'loading' || (profile.state === 'ok' && profile.value.totals.games === 0)) return null;
+  if (profile.state === 'loading') return null;
+  // Unfinished games are cardtable's own read, not the stats service's: Your profile lists them
+  // whatever the stats say, with no game finished yet or with the service unreachable.
+  const unfinished = player === undefined && <UnfinishedGames load={parked} />;
+  if (profile.state === 'ok' && profile.value.totals.games === 0) return unfinished;
   return (
     <>
       {player !== undefined && <OwnNameIsYourProfile source={source} player={player} />}
       <ProfileHeader {...scope} renderAvatar={renderAvatar} testId="stats-profile" />
-      {profile.state === 'ok' && <PlayedProfile source={source} player={player} parked={parked} />}
+      {profile.state === 'ok' ? <PlayedProfile source={source} player={player} parked={parked} /> : unfinished}
     </>
   );
 }

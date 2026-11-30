@@ -301,6 +301,32 @@ describe('a profile', () => {
     expect(asked.filter((u) => u.searchParams.get('player') === 'Newcomer').map((u) => u.pathname.split('/').at(-1))).toEqual(['profile']);
   });
 
+  it('your first game, parked before it finished, is listed to resume on a profile with no game behind it, still one stats read', async () => {
+    const { source, asked } = stub();
+    const profileOfClient = source.client.profile.bind(source.client);
+    source.client.profile = async (query) => {
+      const read = await profileOfClient(query);
+      return { ...read, totals: { ...read.totals, games: 0 } };
+    };
+    const parked = async () => [
+      { matchId: 'm-first', room: 'Mine', format: 'Free pick', turn: 3, parkedAt: '2026-11-30T03:00:00.000Z', seats: [{ name: 'AI', deck: null, ai: true, you: false }], resumed: null },
+    ];
+    render(page(source, { tab: 'profile', parked }));
+    expect((await screen.findByTestId('unfinished-game')).textContent).toContain('vs AI');
+    for (const card of ['stats-profile', 'stats-rating', 'stats-recent']) expect(screen.queryByTestId(card), card).toBeNull();
+    expect(asked.map((u) => u.pathname.split('/').at(-1)), 'the stats service is asked for the profile alone').toEqual(['profile']);
+  });
+
+  it('your unfinished games are listed when the stats service refuses the profile', async () => {
+    const { source } = stub();
+    source.client.profile = () => Promise.reject(new GameStatsError(401, 'signed out'));
+    const parked = async () => [
+      { matchId: 'm-out', room: 'Mine', format: 'Free pick', turn: 2, parkedAt: '2026-11-30T03:00:00.000Z', seats: [{ name: 'AI', deck: null, ai: true, you: false }], resumed: null },
+    ];
+    render(page(source, { tab: 'profile', parked }));
+    expect((await screen.findByTestId('unfinished-game')).textContent).toContain('Turn 2');
+  });
+
   it('another player’s: headed by their name and read by it, under no tab', async () => {
     const { source, asked } = stub();
     render(page(source, { player: 'Ash' }));
