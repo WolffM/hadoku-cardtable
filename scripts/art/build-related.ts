@@ -43,6 +43,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { withoutAlchemy } from '../../games/magic/packages/carddata/src/alchemy.ts';
 import { corpusDir } from '../../games/magic/packages/carddata/src/corpus-dir.ts';
+import { NON_GAMEPLAY_LAYOUTS } from '../../games/magic/packages/carddata/src/resolve.ts';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const arg = (name: string): string | undefined => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -50,9 +51,6 @@ const CACHE = resolve(arg('cache') ?? corpusDir(), 'cards.jsonl');
 const FORGE_RES = resolve(arg('forge-res') ?? resolve(ROOT, 'forge/forge-gui/res'));
 const ART_IDS = resolve(ROOT, 'games/magic/server/src/play/art-ids.json');
 const OUT = resolve(arg('out') ?? resolve(ROOT, 'games/magic/ui/src/draft/related.json'));
-
-/** Scryfall rows that are not a card anyone plays: a token's own row, an emblem's, an art card's. */
-const NOT_A_CARD = new Set(['token', 'double_faced_token', 'emblem', 'art_series']);
 
 /** Forge's colour words, as the card's own colour letters. */
 const COLOUR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as Record<string, string>;
@@ -192,7 +190,7 @@ async function main(): Promise<void> {
   for await (const line of lines) {
     if (!line.includes('"all_parts"')) continue;
     const row = JSON.parse(line.replace(/,$/, '')) as Row;
-    if (row.layout !== undefined && NOT_A_CARD.has(row.layout)) continue;
+    if (row.layout !== undefined && NON_GAMEPLAY_LAYOUTS.has(row.layout)) continue;
     const key = relatedKey(row.name);
     if (fromScryfall.has(key) || alchemy.has(key)) continue;
     fromScryfall.add(key);

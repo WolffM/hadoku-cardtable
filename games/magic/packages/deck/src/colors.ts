@@ -6,6 +6,8 @@
  * the server reports the same colours as a match's `colors` stat.
  */
 
+import { manaTokens } from '@hadoku/carddata/mana-tokens';
+
 /** WUBRG: the order every Magic interface writes the colours in — the one list of them every package reads. */
 export const DECK_COLORS = ['W', 'U', 'B', 'R', 'G'] as const;
 
@@ -19,16 +21,8 @@ function isDeckColor(value: string): value is DeckColor {
   return (DECK_COLORS as readonly string[]).includes(value);
 }
 
-/**
- * `"{2}{R/P}"` → `['2', 'R/P']`.
- *
- * The UI's own cards arrive as token lists already (`DraftCard.manaCost`); a
- * frozen Standard pool stores Scryfall's string, so the string half is needed
- * for library decks. Same expression as `carddata`'s `build-pool.ts`.
- */
-export function manaTokensOf(cost: string): string[] {
-  return [...cost.matchAll(/\{([^}]+)\}/g)].map((m) => m[1] as string);
-}
+/** `"{2}{R/P}"` → `['2', 'R/P']`: a frozen Standard pool's Scryfall cost string, split the way a card's own is. */
+export { manaTokens as manaTokensOf };
 
 /** Converted mana cost of one Scryfall cost token — `'3'` → 3, `'2/W'` → 2, `'X'` → 0. */
 function tokenValue(token: string): number {
@@ -40,7 +34,7 @@ function tokenValue(token: string): number {
 
 /** Converted mana cost of a Scryfall cost string. Scryfall's own `cmc`, recomputed. */
 export function manaValueOf(cost: string): number {
-  return manaTokensOf(cost).reduce((total, token) => total + tokenValue(token), 0);
+  return manaTokens(cost).reduce((total, token) => total + tokenValue(token), 0);
 }
 
 /**
@@ -94,6 +88,6 @@ export function deckColorsByName(
   costs: Readonly<Record<string, string>>,
 ): DeckColor[] {
   const tokens: string[] = [];
-  for (const name of names) tokens.push(...manaTokensOf(costs[name] ?? ''));
+  for (const name of names) tokens.push(...manaTokens(costs[name] ?? ''));
   return foldDeckColors(tokens);
 }

@@ -11,6 +11,7 @@
     "./corpus-dir": "./src/corpus-dir.ts",
     "./art/mirror": "./src/art/mirror.ts",
     "./dck": "./src/dck.ts",
+    "./mana-tokens": "./src/mana-tokens.ts",
     "./set-codes": "./src/set-codes.ts",
     "./formats": "./src/formats/index.ts",
     "./casual-formats": "./src/formats/casual-formats.generated.ts"

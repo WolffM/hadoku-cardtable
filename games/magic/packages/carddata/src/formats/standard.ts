@@ -66,7 +66,7 @@
  */
 
 import type { GameplayCard } from '../scryfall/project.ts';
-import { normaliseName, foldName, str } from '../resolve.ts';
+import { normaliseName, foldName, str, INDEX_LANG, NON_GAMEPLAY_LAYOUTS } from '../resolve.ts';
 import {
   formatAt,
   nameKeysFor,
@@ -179,16 +179,6 @@ export interface PrintingIndex {
   /** How many were skipped, and why. */
   readonly skipped: Readonly<Record<string, number>>;
 }
-
-/**
- * Layouts that are not deck-legal cards. Same list and same reason as
- * `resolve.ts`: a `token` named "Goblin" shares its name with real cards, and a
- * pool that contains one has a blank card in it.
- */
-const NON_GAMEPLAY_LAYOUTS = new Set(['token', 'double_faced_token', 'emblem', 'art_series']);
-
-/** Only English printings. Forge's ban lists are English and so are its sets. */
-const INDEX_LANG = 'en';
 
 export interface PrintingIndexOptions {
   /**

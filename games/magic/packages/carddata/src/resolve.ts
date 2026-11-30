@@ -141,9 +141,10 @@ export interface CardIndex {
  * `art_series` card share their `name` with real cards, and indexing them
  * would let a name lookup return an object with no mana cost or type line —
  * a blank card by another route. `art_series` is the one that actually bites:
- * 36 of the corpus's front-face names have an art-series printing.
+ * 36 of the corpus's front-face names have an art-series printing. The one list: `formats/standard.ts`
+ * and `scripts/art/build-related.ts` read it too.
  */
-const NON_GAMEPLAY_LAYOUTS = new Set(['token', 'double_faced_token', 'emblem', 'art_series']);
+export const NON_GAMEPLAY_LAYOUTS = new Set(['token', 'double_faced_token', 'emblem', 'art_series']);
 
 /**
  * Only English printings are indexed.
@@ -153,9 +154,9 @@ const NON_GAMEPLAY_LAYOUTS = new Set(['token', 'double_faced_token', 'emblem', '
  * including other languages would add thousands of entries that are
  * indistinguishable on lookup but differ in `collector_number` — making
  * "earliest printing" depend on which translation Scryfall happened to list
- * first. Forge's cube lists are English throughout.
+ * first. Forge's cube lists, ban lists and sets are English throughout.
  */
-const INDEX_LANG = 'en';
+export const INDEX_LANG = 'en';
 
 /** Lowercase for lookup. Forge and Scryfall agree on ` // ` for split cards. */
 export function normaliseName(name: string): string {
