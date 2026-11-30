@@ -1,6 +1,6 @@
 /*
- * Generator for `standard-history.generated.ts`, `modern-history.generated.ts`
- * and `legacy-history.generated.ts`.
+ * Generator for `standard-history.generated.ts`, `modern-history.generated.ts`,
+ * `legacy-history.generated.ts` and `casual-formats.generated.ts`.
  *
  * Standard's rotation history is not a rule you can compute. The model changed
  * four times — block rotation with biennial core sets, block rotation with
@@ -36,19 +36,31 @@
  * which read the repo's own `forge/` checkout (`DEFAULT_FORMATS_DIR`). A
  * worktree without the submodule passes `--formats=<forge-gui/res/formats>`.
  *
+ * `--casual` writes `casual-formats.generated.ts` instead: the deck rules of a
+ * casual format Forge ships with a points list (Canadian Highlander:
+ * `Singleton:`, `MinDeckSize:`, `MaxPoints:`, `Points:`), its banned list being
+ * its `CardPool:` format's plus its own, as Forge's `withCardPool` builds it
+ * (GameFormat.java:610). It records the Forge commit it read, and
+ * `casual-formats.test.ts` regenerates it in memory and fails on any
+ * difference, so a pin bump that changes the points list is caught and
+ * regenerated:
+ *
+ *   node src/formats/gen-format-history.ts --casual
+ *
  * A row carries the sets as Scryfall codes only. Forge's own codes are read to
  * translate them and are not kept: `source` names the file to diff against.
  *
  * Forge is GPL-3.0-or-later and so is this repo.
  */
 
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toScryfallSetCode } from '../set-codes.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DEFAULT_FORMATS_DIR = join(HERE, '..', '..', '..', '..', '..', '..', 'forge', 'forge-gui', 'res', 'formats');
+export const DEFAULT_FORMATS_DIR = join(HERE, '..', '..', '..', '..', '..', '..', 'forge', 'forge-gui', 'res', 'formats');
 
 interface ParsedFormat {
   readonly name: string;
@@ -57,10 +69,17 @@ interface ParsedFormat {
   readonly banned: readonly string[];
   readonly restricted: readonly string[];
   readonly restrictedLegendary: boolean;
+  /** `CardPool:` — the format whose sets and banned list this one starts from. */
+  readonly cardPool: string | null;
+  readonly singleton: boolean;
+  readonly minDeckSize: number | null;
+  readonly maxPoints: number | null;
+  /** `Points:Name=n; …`, split as Forge's `readDeckRules` splits it (GameFormat.java:563). */
+  readonly points: Readonly<Record<string, number>>;
 }
 
 /** Forge's `FileSection` format: `Key:Value`, one per line, `;`-joined lists. */
-function parseFormatFile(text: string): ParsedFormat {
+export function parseFormatFile(text: string): ParsedFormat {
   const field = (key: string): string | null => {
     const m = new RegExp(`^${key}:(.*)$`, 'm').exec(text);
     return m === null ? null : m[1].trim();
@@ -80,7 +99,30 @@ function parseFormatFile(text: string): ParsedFormat {
     banned: list('Banned', ';'),
     restricted: list('Restricted', ';'),
     restrictedLegendary: (field('RestrictedLegendary') ?? '').toLowerCase() === 'true',
+    cardPool: field('CardPool'),
+    singleton: (field('Singleton') ?? '').toLowerCase() === 'true',
+    minDeckSize: int(field('MinDeckSize')),
+    maxPoints: int(field('MaxPoints')),
+    points: pointsOf(list('Points', ';')),
   };
+}
+
+function int(raw: string | null): number | null {
+  if (raw === null) return null;
+  if (!/^\d+$/.test(raw)) throw new Error(`not a whole number: ${JSON.stringify(raw)}`);
+  return Number(raw);
+}
+
+function pointsOf(entries: readonly string[]): Record<string, number> {
+  const points: Record<string, number> = {};
+  for (const entry of entries) {
+    const split = entry.lastIndexOf('=');
+    const n = split === -1 ? null : int(entry.slice(split + 1).trim());
+    // Forge prints and skips such an entry; a generated table refuses it instead.
+    if (n === null) throw new Error(`Points entry ${JSON.stringify(entry)} is not Name=Points`);
+    points[entry.slice(0, split).trim()] = n;
+  }
+  return points;
 }
 
 function arg(name: string): string | null {
@@ -99,7 +141,109 @@ function stringArray(items: readonly string[], indent: string): string {
   return `[\n${body}\n${indent}]`;
 }
 
+/** The casual formats transcribed: those Forge ships with deck rules a format pool cannot say by sets alone. */
+const CASUAL_FORMATS = [{ file: 'Canadian Highlander.txt', constant: 'CANADIAN_HIGHLANDER' }] as const;
+
+/** The Forge commit a formats directory was read from: `<forge>/forge-gui/res/formats` is three below the checkout. */
+export function forgeCommitOf(formatsDir: string): string {
+  return execFileSync('git', ['-C', join(formatsDir, '..', '..', '..'), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+}
+
+/** True when `formatsDir` holds the casual formats this generator reads: an initialised `forge/`. */
+export function hasCasualFormats(formatsDir: string): boolean {
+  return CASUAL_FORMATS.every((f) => existsSync(join(formatsDir, 'Casual', f.file)));
+}
+
+/** The text of `casual-formats.generated.ts`, read from `formatsDir` at Forge commit `commit`. */
+export function casualFormatsText(formatsDir: string, commit: string): string {
+  const byName = new Map<string, { parsed: ParsedFormat; source: string }>();
+  for (const folder of ['Sanctioned', 'Casual']) {
+    for (const file of readdirSync(join(formatsDir, folder)).filter((f) => f.endsWith('.txt')).sort()) {
+      const parsed = parseFormatFile(readFileSync(join(formatsDir, folder, file), 'utf8'));
+      byName.set(parsed.name, { parsed, source: `${folder}/${file}` });
+    }
+  }
+
+  const blocks = CASUAL_FORMATS.map(({ file, constant }) => {
+    const source = `Casual/${file}`;
+    const own = parseFormatFile(readFileSync(join(formatsDir, source), 'utf8'));
+    const base = own.cardPool === null ? null : byName.get(own.cardPool);
+    if (own.cardPool !== null && base === undefined) throw new Error(`${source}: CardPool:${own.cardPool} names no format`);
+    if (own.maxPoints === null || Object.keys(own.points).length === 0) throw new Error(`${source}: no MaxPoints:/Points:`);
+    if (own.minDeckSize === null) throw new Error(`${source}: no MinDeckSize:`);
+    const banned = [...(base?.parsed.banned ?? []), ...own.banned];
+    const points = Object.entries(own.points)
+      .map(([name, n]) => `      ${quote(name)}: ${String(n)},`)
+      .join('\n');
+    return [
+      `/** ${own.name}, from \`${source}\`${base === null || base === undefined ? '' : `; banned: \`${base.source}\`'s list plus its own`}. */`,
+      `export const ${constant}: CasualFormat = {`,
+      `  name: ${quote(own.name)},`,
+      `  source: ${quote(source)},`,
+      `  bannedSource: ${base === null || base === undefined ? 'null' : quote(base.source)},`,
+      '  deck: {',
+      `    minMain: ${String(own.minDeckSize)},`,
+      ...(own.singleton ? ['    maxCopies: 1,'] : []),
+      `    banned: ${stringArray(banned, '    ')},`,
+      ...(own.restricted.length === 0 ? [] : [`    restricted: ${stringArray(own.restricted, '    ')},`]),
+      `    points: {\n${points}\n    },`,
+      `    maxPoints: ${String(own.maxPoints)},`,
+      '  },',
+      '};',
+    ].join('\n');
+  });
+
+  return `/*
+ * GENERATED FILE — do not edit by hand.
+ *
+ * Regenerate with:
+ *   node src/formats/gen-format-history.ts --casual --formats=<forge-gui/res/formats>
+ *
+ * Source: Forge's own casual format files at commit ${commit}, the deck
+ * rules each declares (\`Singleton:\`, \`MinDeckSize:\`, \`MaxPoints:\`, \`Points:\`) in
+ * the shape of a ruleset's deck part (\`@hadoku/shared\`'s \`RulesetDeck\`), so a
+ * preset is this object and nothing else. \`casual-formats.test.ts\` regenerates
+ * it from an initialised \`forge/\` and fails on any difference.
+ *
+ * Pure data with no imports, so the browser may read it.
+ *
+ * Forge is GPL-3.0-or-later and so is this repo.
+ */
+
+/** A casual format's deck rules, transcribed from one Forge format file. */
+export interface CasualFormat {
+  /** Forge's own name for the format. */
+  readonly name: string;
+  /** The Forge file the rules were read out of, relative to \`res/formats/\`. */
+  readonly source: string;
+  /** The file its banned list starts from (its \`CardPool:\`), or null. */
+  readonly bannedSource: string | null;
+  readonly deck: {
+    readonly minMain: number;
+    /** 1 when Forge says \`Singleton:true\`. */
+    readonly maxCopies?: number;
+    readonly banned: readonly string[];
+    readonly restricted?: readonly string[];
+    readonly points: Readonly<Record<string, number>>;
+    readonly maxPoints: number;
+  };
+}
+
+/** The Forge commit these rules were read at. */
+export const CASUAL_FORMATS_FORGE_COMMIT = ${quote(commit)};
+
+${blocks.join('\n\n')}
+`;
+}
+
 function main(): void {
+  if (process.argv.includes('--casual')) {
+    const formatsDir = arg('formats') ?? DEFAULT_FORMATS_DIR;
+    const out = join(HERE, 'casual-formats.generated.ts');
+    writeFileSync(out, casualFormatsText(formatsDir, forgeCommitOf(formatsDir)));
+    process.stdout.write(`wrote ${out}\n`);
+    return;
+  }
   const subtype = arg('subtype');
   if (subtype !== 'Standard' && subtype !== 'Modern' && subtype !== 'Legacy') {
     throw new Error(`--subtype must be Standard, Modern or Legacy, got ${JSON.stringify(subtype)}`);
@@ -326,4 +470,4 @@ export const ${upper}_SANCTIONED_MATCHES_NEWEST = ${String(sanctionedMatchesNewe
   );
 }
 
-main();
+if (import.meta.main) main();

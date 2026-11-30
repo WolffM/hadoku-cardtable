@@ -77,3 +77,9 @@ export {
   type GenericPoolCard,
   type GenericPoolAtOptions,
 } from './generic-format.ts';
+
+export {
+  CANADIAN_HIGHLANDER,
+  CASUAL_FORMATS_FORGE_COMMIT,
+  type CasualFormat,
+} from './casual-formats.generated.ts';
