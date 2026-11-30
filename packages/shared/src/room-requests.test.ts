@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { clockOn, DEFAULT_ROOM_SETTINGS, PatchRoomBodySchema, RoomSettingsSchema } from './room-requests.ts';
+import { clockOn, DEFAULT_ROOM_SETTINGS, PatchRoomBodySchema, ROOM_SETTINGS, RoomSettingsSchema } from './room-requests.ts';
+import { DEFAULT_RULESET, type Ruleset } from './ruleset.ts';
 
 describe('the room settings', () => {
   it('defaults parse against the schema, with the clock on auto, the pick timer off and every bot on the model', () => {
@@ -14,7 +15,28 @@ describe('the room settings', () => {
       draftBots: 'model',
       botsPlay: true,
       deckEdits: true,
+      ruleset: null,
     });
+  });
+
+  it('a PATCH sets the room’s ruleset or clears it, and refuses one the schema does not hold', () => {
+    const ruleset: Ruleset = { ...DEFAULT_RULESET, game: { startingLife: 3 } };
+    expect(PatchRoomBodySchema.parse({ settings: { ruleset } })).toEqual({ settings: { ruleset } });
+    expect(PatchRoomBodySchema.parse({ settings: { ruleset: null } })).toEqual({ settings: { ruleset: null } });
+    expect(PatchRoomBodySchema.safeParse({ settings: { ruleset: { ...ruleset, game: { startingLife: 0 } } } }).error?.issues[0]?.message).toBe('settings.ruleset must be a ruleset or null');
+  });
+
+  it('freezes the ruleset with the event, and reads a room stored before it as no ruleset', () => {
+    const ruleset: Ruleset = { ...DEFAULT_RULESET, deck: { minMain: 25 } };
+    const { ruleset: _none, ...stored } = DEFAULT_ROOM_SETTINGS;
+    const settings = ROOM_SETTINGS.readStored(JSON.parse(JSON.stringify(stored)));
+    expect(settings).toMatchObject({ ruleset: null });
+    expect(ROOM_SETTINGS.apply(settings!, { ruleset }, (lock) => (lock === 'event' ? 'draft-started' : null))).toEqual({ ok: false, reason: 'draft-started' });
+    expect(ROOM_SETTINGS.apply(settings!, { ruleset }, () => null)).toMatchObject({ ok: true, changed: ['ruleset'] });
+  });
+
+  it('declares the pick timer’s speeds on its field', () => {
+    expect(ROOM_SETTINGS.fields.pickTimer.speeds).toEqual([0.5, 1, 2, 4]);
   });
 
   it('a PATCH turns deck edits between matches off, and refuses anything but a boolean', () => {

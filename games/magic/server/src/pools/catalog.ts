@@ -61,7 +61,10 @@
  * answered. `sets` narrows it to cards printed in one of those sets (an era),
  * each answered as the first listed set printed it.
  *
- * Both are functions of a loaded catalog (`printingsOf(catalog, name)`), not
+ * `printingById(catalog, scryfallId)` is the card as that one printing printed it: how an imported
+ * cube saved with only its cards' ids is dealt in the cube's own printing.
+ *
+ * All three are functions of a loaded catalog (`printingsOf(catalog, name)`), not
  * methods on `CardCatalog`: the many stand-in catalogs tests build stay the
  * shape they are, and a stand-in simply has no printings and finds nothing.
  */
@@ -153,6 +156,8 @@ interface CatalogState {
 	alchemy: Set<string>;
 	/** Canonical key -> every printing key of that card, in file order. */
 	printingsByKey: Map<string, string[]>;
+	/** A printing's scryfallId -> its printing key. */
+	byId: Map<string, string>;
 	/** Every deck card, by name: what `search` scans. */
 	searchable: { key: string; name: string; norm: string }[];
 	/** `printingsOf`'s answers so far, by canonical key: a basic land has hundreds of printings to sort, and a match start asks for every card of two decks. */
@@ -161,7 +166,7 @@ interface CatalogState {
 
 const log = jsonLogger('cardtable-pools');
 
-const EMPTY_STATE: CatalogState = { cards: new Map(), aliases: new Map(), printings: new Map(), inSet: new Map(), alchemy: new Set(), printingsByKey: new Map(), searchable: [], sortedPrintings: new Map() };
+const EMPTY_STATE: CatalogState = { cards: new Map(), aliases: new Map(), printings: new Map(), inSet: new Map(), alchemy: new Set(), printingsByKey: new Map(), byId: new Map(), searchable: [], sortedPrintings: new Map() };
 
 /** A type line's first word that says the card is no deck's card: a plane, a scheme, a vanguard, a sticker sheet, a token. */
 const NOT_A_DECK_CARD = /^(plane|phenomenon|scheme|ongoing|vanguard|dungeon|stickers|conspiracy|token|hero|card|emblem)\b/i;
@@ -251,10 +256,12 @@ function parseCatalogState(path: string): CatalogState | null {
 	}
 
 	const printingsByKey = new Map<string, string[]>();
+	const byId = new Map<string, string>();
 	for (const [key, ref] of printings) {
 		const list = printingsByKey.get(ref.key);
 		if (list === undefined) printingsByKey.set(ref.key, [key]);
 		else list.push(key);
+		if (ref.scryfallId !== undefined) byId.set(ref.scryfallId, key);
 	}
 
 	const searchable: CatalogState['searchable'] = [];
@@ -266,7 +273,7 @@ function parseCatalogState(path: string): CatalogState | null {
 
 	log({ evt: 'catalog-loaded', path, cards: cards.size, aliases: aliases.size, printings: printings.size, alchemy: alchemy.size, rejected, printingsRejected });
 
-	return { cards, aliases, printings, inSet, alchemy, printingsByKey, searchable, sortedPrintings: new Map() };
+	return { cards, aliases, printings, inSet, alchemy, printingsByKey, byId, searchable, sortedPrintings: new Map() };
 }
 
 /** Oldest first; an undated printing after every dated one; then by set, then by collector number as a number. */
@@ -350,6 +357,13 @@ export function loadCardCatalog(path: string): CardCatalog {
 		},
 	};
 	QUERIES.set(catalog, {
+		printingById(scryfallId: string): DraftCard | null {
+			const key = state.byId.get(scryfallId);
+			if (key === undefined) return null;
+			const at = key.indexOf(':');
+			return catalog.byPrinting(key.slice(0, at), key.slice(at + 1));
+		},
+
 		printingsOf(name: string): CardPrintings | null {
 			const key = keyOf(name);
 			const card = key === null ? undefined : state.cards.get(key);
@@ -399,6 +413,7 @@ export function loadCardCatalog(path: string): CardCatalog {
 
 /** What a loaded catalog answers beyond `CardCatalog`, by the catalog object `loadCardCatalog` returned. */
 interface CatalogQueries {
+	printingById(scryfallId: string): DraftCard | null;
 	printingsOf(name: string): CardPrintings | null;
 	search(query: string, options: CardSearch): DraftCard[];
 }
@@ -418,6 +433,11 @@ export interface CardSearch {
 /** `name`'s paper printings with art, oldest first (see the header). `null` for a name the catalog does not know. */
 export function printingsOf(catalog: CatalogLike, name: string): CardPrintings | null {
 	return QUERIES.get(catalog)?.printingsOf(name) ?? null;
+}
+
+/** The card as the printing with this Scryfall id printed it; `null` for an id the catalog does not hold. */
+export function printingById(catalog: CatalogLike, scryfallId: string): DraftCard | null {
+	return QUERIES.get(catalog)?.printingById(scryfallId) ?? null;
 }
 
 /** The deck builder's search: by name prefix, then substring; `sets` narrows it to an era (see the header). */

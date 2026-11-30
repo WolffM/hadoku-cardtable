@@ -8,6 +8,7 @@
  *   GET    /api/pools/cubes/:id/arts   [?n=3] → 200 { arts } | 404 { error } — a few of its cards' art ids, at random: the lobby's spotlight
  *   POST   /api/pools/cubes/import     { link } | { name, list } → 201 CubeSummary | 400 { error } | 429
  *   POST   /api/pools/cubes/:id/refresh → 200 CubeSummary | 400 | 403 | 404
+ *   PUT    /api/pools/cubes/:id/ruleset { ruleset } → 200 CubeListing | 400 | 403 | 404 — the importer's or an admin's
  *   DELETE /api/pools/cubes/:id        → 204 | 400 | 403 | 404
  *
  * `createCubeStore` is the in-memory index lane A's `index.ts` builds once at
@@ -47,6 +48,19 @@
  * shown with its importer's name as it is now, looked up from the account
  * (`people.ts`), and no name is stored (R12). An import from before the
  * account was kept gains it the first time its importer lists the cubes.
+ *
+ * ## The cube's printing
+ *
+ * A card is dealt as the cube's own printing: by its set and collector number, else by its
+ * Scryfall id (an import saved before the set was kept), else the catalog's card by name.
+ *
+ * ## Its rules
+ *
+ * A Cube Cobra import keeps the cube's draft formats as its ruleset's `draft.formats`, its deck and
+ * game parts empty; a refresh replaces the formats only, so edits to the rest survive. The primer
+ * rides on the import's and the refresh's answer (`primer.ts`) and is never stored. The importer and
+ * admins edit the ruleset (`PUT …/ruleset`); a pasted list's starts as `null`, the shortlist's are
+ * `null` and read-only.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -55,29 +69,51 @@ import { mkdir, open, rename } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import express, { type Request, type Response, type Router } from 'express';
 
-import { CUBE_ARTS_MAX, cubePoolKey, DraftCardSchema, ImportCubeBodySchema, sampleArt, type CubeListing, type CubeSummary, type DraftCard, type PoolVerdict } from '@hadoku/shared';
-import { accountIdOf } from '@hadoku/game-server/edge-auth';
+import {
+	CUBE_ARTS_MAX,
+	cubePoolKey,
+	DEFAULT_RULESET,
+	DraftCardSchema,
+	ImportCubeBodySchema,
+	RulesetSchema,
+	sampleArt,
+	SetCubeRulesetBodySchema,
+	type CubeListing,
+	type CubePrimer,
+	type CubeSummary,
+	type DraftCard,
+	type DraftFormat,
+	type PoolVerdict,
+	type Ruleset,
+} from '@hadoku/shared';
+import { accountIdOf, isAdmin } from '@hadoku/game-server/edge-auth';
 import { SCREEN_WAIT_MS, type People } from '@hadoku/game-server/people';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
 import { prepareJson, sendPrepared, type PreparedJson } from '@hadoku/game-server/http/prepared';
 import { bodyErrors, httpCaller, perCallerLimit } from '@hadoku/game-server/http/request';
-import type { CardCatalog } from './catalog.ts';
+import { printingById, type CardCatalog } from './catalog.ts';
 import { parseCubeList } from './cube-list.ts';
 import { fetchCubeCobraCube, parseCubeCobraLink, type CubeCobraCard, type CubeCobraCube, type FetchJson } from './cubecobra.ts';
+import { readPrimer } from './primer.ts';
 import { joinUsage, type PoolUsageSource } from './usage.ts';
 import { jsonLogger } from '@hadoku/service-kernel/log';
+
+/** An import's or a refresh's answer: the cube, and its primer (never stored). */
+export type ImportedSummary = CubeSummary & { readonly primer: CubePrimer | null };
 
 export interface CubeStore {
 	list(): CubeSummary[];
 	cards(id: string): readonly DraftCard[] | null;
-	importLink(link: string, by: string, userId?: string | null): Promise<CubeSummary>;
+	importLink(link: string, by: string, userId?: string | null): Promise<ImportedSummary>;
 	/** A pasted card list, saved under `name`. Every paste is a new cube: a list has no id of its own to import again. */
 	importList(name: string, list: string, by: string, userId?: string | null): Promise<CubeSummary>;
 	/** The importer's account, or `null`: the shortlist, an erased importer, or an import that never kept one. */
 	importerUser(id: string): string | null;
 	/** Keep `userId` as the account behind an import that has none. A no-op for any other cube. */
 	claim(id: string, userId: string): void;
-	refresh(id: string, by: string): Promise<CubeSummary>;
+	refresh(id: string, by: string): Promise<ImportedSummary>;
+	/** The importer's, or an admin's (`admin`): throws a {@link CubeStoreRefusal} for anyone else. */
+	setRuleset(id: string, ruleset: Ruleset | null, by: string, admin: boolean): Promise<CubeSummary>;
 	/** Throws a {@link CubeStoreRefusal}; never a silent no-op. */
 	remove(id: string, by: string): void;
 	setVerdict(id: string, verdict: PoolVerdict): void;
@@ -212,9 +248,13 @@ function deriveImportedCards(id: string, raw: readonly CubeCobraCard[], catalog:
 	return raw.flatMap((card, i) => {
 		if (catalog.isAlchemy(card.name)) return [];
 		const cardId = `${id}-${i}`;
-		const resolved = catalog.byName(card.name);
-		if (resolved !== null) return [{ ...resolved, cardId }];
 		const scryfallId = card.scryfallId !== null && SCRYFALL_UUID_RE.test(card.scryfallId) ? card.scryfallId : null;
+		const printed =
+			(card.set !== undefined && card.collectorNumber !== undefined ? catalog.byPrinting(card.set, card.collectorNumber) : null) ??
+			(scryfallId !== null ? printingById(catalog, scryfallId) : null);
+		// A printing the catalog files under another card (a stale id) is not this card's.
+		const resolved = printed !== null && printed.name === catalog.byName(card.name)?.name ? printed : catalog.byName(card.name);
+		if (resolved !== null) return [{ ...resolved, cardId }];
 		return [missingTextCard(card.name, scryfallId, cardId)];
 	});
 }
@@ -233,12 +273,33 @@ interface ImportFile {
 	cards: CubeCobraCard[];
 	/** `null` for a file persisted before AF305 §B — read back as "no art yet", not a crash; the next refresh fills it in. */
 	artId: string | null;
+	/** `null` for a file persisted before rulesets, and for a cube with none. */
+	ruleset: Ruleset | null;
 }
 
-function isCubeCobraCard(value: unknown): value is CubeCobraCard {
-	if (typeof value !== 'object' || value === null) return false;
+/** A saved card, with exactly the fields `CubeCobraCard` names; `null` for anything else. */
+function savedCard(value: unknown): CubeCobraCard | null {
+	if (typeof value !== 'object' || value === null) return null;
 	const v = value as Record<string, unknown>;
-	return typeof v.name === 'string' && (v.scryfallId === null || typeof v.scryfallId === 'string');
+	if (typeof v.name !== 'string' || (v.scryfallId !== null && typeof v.scryfallId !== 'string')) return null;
+	const printing = typeof v.set === 'string' && typeof v.collectorNumber === 'string' ? { set: v.set, collectorNumber: v.collectorNumber } : {};
+	return { name: v.name, scryfallId: v.scryfallId, ...printing };
+}
+
+/** A saved ruleset, or `null`: none, or one this build cannot read (logged, never guessed at). */
+function savedRuleset(raw: unknown, path: string): Ruleset | null {
+	if (raw === undefined || raw === null) return null;
+	const parsed = RulesetSchema.safeParse(raw);
+	if (!parsed.success) log({ evt: 'import-ruleset-invalid', path, detail: parsed.error.issues[0]?.message });
+	return parsed.success ? parsed.data : null;
+}
+
+/** `ruleset` with the cube's draft formats in place of its own; the deck and game parts kept. `null` stays `null` with no formats. */
+function withFormats(ruleset: Ruleset | null, formats: readonly DraftFormat[]): Ruleset | null {
+	if (ruleset === null && formats.length === 0) return null;
+	const base = ruleset ?? DEFAULT_RULESET;
+	const choice = base.draft.choice !== null && base.draft.choice < formats.length ? base.draft.choice : null;
+	return { ...base, draft: { formats: [...formats], choice } };
 }
 
 function parseImportFile(text: string, path: string): ImportFile | null {
@@ -262,7 +323,7 @@ function parseImportFile(text: string, path: string): ImportFile | null {
 		log({ evt: 'import-load-failed', path, detail: 'malformed import file' });
 		return null;
 	}
-	const cards = v.cards.filter(isCubeCobraCard);
+	const cards = v.cards.flatMap((card) => savedCard(card) ?? []);
 	return {
 		id: v.id,
 		name: v.name,
@@ -274,6 +335,7 @@ function parseImportFile(text: string, path: string): ImportFile | null {
 		verdict: (v.verdict as PoolVerdict | null | undefined) ?? null,
 		cards,
 		artId: typeof v.artId === 'string' ? v.artId : null,
+		ruleset: savedRuleset(v.ruleset, path),
 	};
 }
 
@@ -339,6 +401,7 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 					refreshedAt: null,
 					verdict: null,
 					artId: artIdOf(loaded.cards, cubeArtNames[id]),
+					ruleset: null,
 				},
 			});
 		}
@@ -376,6 +439,7 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 					refreshedAt: parsed.refreshedAt,
 					verdict: parsed.verdict,
 					artId: parsed.artId,
+					ruleset: parsed.ruleset,
 				},
 			});
 		}
@@ -400,6 +464,7 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 			verdict: s.verdict,
 			cards: [...(entry.raw ?? [])],
 			artId: s.artId,
+			ruleset: s.ruleset ?? null,
 		};
 		await writeAtomic(importFilePath(s.id), file);
 	};
@@ -421,7 +486,7 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 			return entry === null ? null : entry.cards;
 		},
 
-		async importLink(link: string, by: string, userId: string | null = null): Promise<CubeSummary> {
+		async importLink(link: string, by: string, userId: string | null = null): Promise<ImportedSummary> {
 			const parsedLink = parseCubeCobraLink(link);
 			if (!parsedLink.ok) throw new CubeStoreRefusal(400, parsedLink.error);
 			let cube: Awaited<ReturnType<typeof fetchCube>>;
@@ -448,11 +513,13 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 					refreshedAt: null,
 					verdict: null,
 					artId: cube.artId,
+					ruleset: withFormats(null, cube.formats),
 				},
 			};
+			if (cube.skippedFormats.length > 0) log({ evt: 'cube-formats-skipped', id, skipped: cube.skippedFormats });
 			imported.set(id, entry);
 			await persistImport(entry);
-			return entry.summary;
+			return { ...entry.summary, primer: cube.primer === null ? null : readPrimer(cube.primer) };
 		},
 
 		async importList(name: string, list: string, by: string, userId: string | null = null): Promise<CubeSummary> {
@@ -481,6 +548,7 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 					refreshedAt: null,
 					verdict: null,
 					artId: cards.find((c) => c.scryfallId !== undefined && SCRYFALL_UUID_RE.test(c.scryfallId))?.scryfallId ?? null,
+					ruleset: null,
 				},
 			};
 			imported.set(id, entry);
@@ -490,7 +558,7 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 
 		// `by` is unused on purpose: refresh is any friend's, not only the importer's (ruling 4).
 		// Kept in the signature for parity with `remove`/`importLink`, both of which need it.
-		async refresh(id: string, _by: string): Promise<CubeSummary> {
+		async refresh(id: string, _by: string): Promise<ImportedSummary> {
 			const entry = imported.get(id);
 			if (entry === undefined) {
 				if (shortlist.has(id)) throw new CubeStoreRefusal(400, 'a shortlist cube cannot be refreshed');
@@ -514,7 +582,19 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 				refreshedAt: new Date().toISOString(),
 				verdict: null,
 				artId: cube.artId,
+				ruleset: withFormats(entry.summary.ruleset ?? null, cube.formats),
 			};
+			if (cube.skippedFormats.length > 0) log({ evt: 'cube-formats-skipped', id, skipped: cube.skippedFormats });
+			await persistImport(entry);
+			return { ...entry.summary, primer: cube.primer === null ? null : readPrimer(cube.primer) };
+		},
+
+		async setRuleset(id: string, ruleset: Ruleset | null, by: string, admin: boolean): Promise<CubeSummary> {
+			if (shortlist.has(id)) throw new CubeStoreRefusal(400, 'a shortlist cube’s rules cannot be edited');
+			const entry = imported.get(id);
+			if (entry === undefined) throw new CubeStoreRefusal(404, `no imported cube ${JSON.stringify(id)}`);
+			if (!admin && entry.summary.importedBy !== by) throw new CubeStoreRefusal(403, 'only the importer or an admin may edit this cube’s rules');
+			entry.summary = { ...entry.summary, ruleset };
 			await persistImport(entry);
 			return entry.summary;
 		},
@@ -644,7 +724,8 @@ export function attachCubeRoutes(api: Router, deps: AttachCubeRoutesDeps): void 
 		const found = users.length === 0 ? new Map<string, { name: string | null }>() : await people.resolve(users, { within: SCREEN_WAIT_MS }).catch(() => new Map<string, { name: string | null }>());
 		return summaries.map((s) => {
 			const user = store.importerUser(s.id);
-			return { ...s, importerName: (user === null ? undefined : found.get(user)?.name) ?? null, mine: s.importedBy === caller };
+			const mine = s.importedBy === caller;
+			return { ...s, importerName: (user === null ? undefined : found.get(user)?.name) ?? null, mine, canEdit: s.origin !== 'shortlist' && (mine || isAdmin(req)) };
 		});
 	};
 
@@ -718,6 +799,24 @@ export function attachCubeRoutes(api: Router, deps: AttachCubeRoutesDeps): void 
 					refusalStatus(res, err);
 				} catch {
 					warn({ evt: 'cube-refresh-failed', id, detail: (err as Error).message });
+					badRequest(res, (err as Error).message);
+				}
+			});
+	});
+
+	cubes.put('/:id/ruleset', (req: Request, res: Response) => {
+		const id = String(req.params.id);
+		const parsed = SetCubeRulesetBodySchema.safeParse(req.body);
+		if (!parsed.success) return badRequest(res, `body is { ruleset }: ${parsed.error.issues[0]?.path.join('.') ?? ''} ${parsed.error.issues[0]?.message ?? ''}`.trim());
+		store
+			.setRuleset(id, parsed.data.ruleset, httpCaller(req), isAdmin(req))
+			.then((summary) => shown(req, [summary]))
+			.then(([listing]) => res.json(listing))
+			.catch((err: unknown) => {
+				try {
+					refusalStatus(res, err);
+				} catch {
+					warn({ evt: 'cube-ruleset-failed', id, detail: (err as Error).message });
 					badRequest(res, (err as Error).message);
 				}
 			});

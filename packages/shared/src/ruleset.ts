@@ -87,6 +87,23 @@ export type Ruleset = z.infer<typeof RulesetSchema>;
 /** No custom rule anywhere: every part is the format's own. */
 export const DEFAULT_RULESET: Readonly<Ruleset> = Object.freeze({ deck: {}, game: {}, draft: { formats: [], choice: null } });
 
+/** `PUT /api/pools/cubes/:id/ruleset`: the cube's whole ruleset; `null` clears it. */
+export const SetCubeRulesetBodySchema = z.strictObject({ ruleset: RulesetSchema.nullable() });
+
+/** The most of a cube's primer an import answers with. */
+export const CUBE_PRIMER_MAX_CHARS = 20_000;
+/**
+ * A Cube Cobra cube's primer as an import or a refresh answers it beside the cube, and never stores:
+ * its text, and the rules it states in a form `pools/primer.ts` reads, as suggestions the importer
+ * confirms.
+ */
+export const CubePrimerSchema = z.strictObject({
+  text: z.string().max(CUBE_PRIMER_MAX_CHARS),
+  startingLife: RulesetGameSchema.shape.startingLife,
+  minMain: RulesetDeckSchema.shape.minMain,
+});
+export type CubePrimer = z.infer<typeof CubePrimerSchema>;
+
 /** A Cube Cobra format the schema cannot hold, by its title (or its index when it has none) and why. */
 export interface SkippedFormat {
   readonly title: string;

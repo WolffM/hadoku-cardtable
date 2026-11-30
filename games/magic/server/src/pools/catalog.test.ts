@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { loadCardCatalog, type CardCatalog } from './catalog.ts';
+import { loadCardCatalog, printingById, type CardCatalog } from './catalog.ts';
 
 const BOLT = {
 	cardId: 'lightning bolt',
@@ -247,6 +247,33 @@ describe('loadCardCatalog byPrinting', () => {
 	it('answers null when the file has never been loaded', () => {
 		const catalog = loadCardCatalog(join(dir, 'does-not-exist.json'));
 		expect(catalog.byPrinting('LEA', '161')).toBeNull();
+	});
+});
+
+describe('printingById', () => {
+	let dir: string;
+
+	beforeEach(async () => {
+		dir = await mkdtemp(join(tmpdir(), 'catalog-test-'));
+	});
+
+	afterEach(async () => {
+		await rm(dir, { recursive: true, force: true });
+	});
+
+	it('answers the card as the printing with that id printed it, and null for an id it does not hold or a stand-in', async () => {
+		const path = await writeCatalog(dir, {
+			cards: { 'lightning bolt': { ...BOLT, scryfallId: LEA_BOLT_SCRYFALL_ID } },
+			aliases: {},
+			printings: {
+				'LEA:161': { key: 'lightning bolt', scryfallId: LEA_BOLT_SCRYFALL_ID },
+				'M19:141': { key: 'lightning bolt', scryfallId: M19_BOLT_SCRYFALL_ID },
+			},
+		});
+		const catalog = loadCardCatalog(path);
+		expect(printingById(catalog, M19_BOLT_SCRYFALL_ID)).toMatchObject({ name: 'Lightning Bolt', setCode: 'M19', collectorNumber: '141', scryfallId: M19_BOLT_SCRYFALL_ID });
+		expect(printingById(catalog, 'cccccccc-0000-4000-8000-000000000003')).toBeNull();
+		expect(printingById({ byName: () => null }, M19_BOLT_SCRYFALL_ID)).toBeNull();
 	});
 });
 

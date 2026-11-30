@@ -14,6 +14,7 @@ import { choice, custom, defineRoomSettings, toggle, type SettingsOf } from '@ha
 
 import { isRegisteredGameType } from './game-type-spec.ts';
 import { CONSTRUCTED_MODES, DEFAULT_GAME_TYPE, GAME_TYPES, GameTypeSchema, RoomModeSchema, type RoomMode } from './room-modes.ts';
+import { RulesetSchema, type Ruleset } from './ruleset.ts';
 
 export { AVATAR_ID_MAX };
 export const ROOM_NAME_MAX = 60;
@@ -66,7 +67,12 @@ export const DEFAULT_CLIENT_MODE: ClientMode = 'builtin';
  * match and give them a game loss"*). Once it has run, absence never stops it.
  *
  * `pickTimer` (off by default): a draft's per-pick timer, the MTR's times by
- * cards left in the pack divided by `speed` (2 is twice as fast).
+ * cards left in the pack divided by `speed` (2 is twice as fast). The field declares the speeds
+ * a panel offers (`ROOM_SETTINGS.fields.pickTimer.speeds`).
+ *
+ * `ruleset` (`null` by default: no custom rules): the room's deck, game and draft rules
+ * (`ruleset.ts`). Choosing a cube copies the cube's own into it; the leader edits it until the
+ * event starts.
  *
  * `draftBots` (`'model'` by default): what the draft's bots pick with. `'model'`
  * is CubeCobra's draft model for every bot; `'pick-order'` is the cube's pick
@@ -117,6 +123,8 @@ export const PickTimerSchema = z.strictObject({
 	speed: z.number().min(PICK_TIMER_SPEED_MIN).max(PICK_TIMER_SPEED_MAX),
 });
 export type PickTimer = z.infer<typeof PickTimerSchema>;
+/** The speeds a panel offers for the pick timer. */
+const PICK_TIMER_SPEEDS = [0.5, 1, 2, 4] as const;
 
 export const DRAFT_BOTS = ['model', 'pick-order', 'split'] as const;
 export const DraftBotsSchema = z.enum(DRAFT_BOTS);
@@ -134,22 +142,28 @@ export const ROOM_SETTINGS = defineRoomSettings(
 		handSmoothing: toggle(true, { label: 'Hand smoothing', lock: 'rules' }),
 		tournament: toggle(false, { label: 'Tournament', lock: 'event' }),
 		tournamentDecks: choice(TOURNAMENT_DECK_POLICIES, 'locked', { label: 'Tournament decks', lock: 'event', labels: { locked: 'Locked for the event', 'per-round': 'Re-pick each round' } }),
-		clock: choice(CLOCK_SETTINGS, 'auto', { label: 'Chess clock', lock: 'rules' }),
+		clock: choice(CLOCK_SETTINGS, 'auto', { label: 'Chess clock', lock: 'rules', labels: { auto: 'Auto', on: 'On', off: 'Off' } }),
 		clockStart: choice(CLOCK_STARTS, 'seated', {
 			label: 'Clock start',
 			lock: 'rules',
 			labels: { ready: 'Clock starts when the match is ready', seated: 'Clock starts when both players are at the table' },
 		}),
-		pickTimer: custom(PickTimerSchema, { on: false, speed: 1 }, { label: 'Pick timer', lock: 'rules', must: `must be { on: boolean, speed: ${PICK_TIMER_SPEED_MIN}–${PICK_TIMER_SPEED_MAX} }` }),
+		pickTimer: {
+			...custom(PickTimerSchema, { on: false, speed: 1 }, { label: 'Pick timer', lock: 'rules', must: `must be { on: boolean, speed: ${PICK_TIMER_SPEED_MIN}–${PICK_TIMER_SPEED_MAX} }` }),
+			speeds: PICK_TIMER_SPEEDS,
+		},
 		draftBots: choice(DRAFT_BOTS, 'model', { label: 'Bots', lock: 'rules', labels: { model: 'Model', 'pick-order': 'Pick order', split: 'Split' } }),
 		botsPlay: toggle(true, { label: 'Bots play', lock: 'event' }),
 		deckEdits: toggle(true, { label: 'Deck edits between matches', lock: 'event' }),
+		ruleset: custom<Ruleset | null | undefined>(RulesetSchema.nullable().optional(), null, { label: 'Rules', lock: 'event', must: 'must be a ruleset or null' }),
 	},
 	{ retired: ['matchLength', 'sideboarding'] },
 );
 
 export const RoomSettingsSchema = ROOM_SETTINGS.schema;
-export type RoomSettings = SettingsOf<typeof ROOM_SETTINGS.fields>;
+type DeclaredSettings = SettingsOf<typeof ROOM_SETTINGS.fields>;
+/** `ruleset` may be absent from a settings object written before it: absent is `null`, no custom rules. */
+export type RoomSettings = Omit<DeclaredSettings, 'ruleset'> & { ruleset?: Ruleset | null };
 const defaults = ROOM_SETTINGS.defaults();
 export const DEFAULT_ROOM_SETTINGS: Readonly<RoomSettings> = Object.freeze({ ...defaults, pickTimer: Object.freeze(defaults.pickTimer) });
 

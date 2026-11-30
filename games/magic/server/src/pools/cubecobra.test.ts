@@ -118,7 +118,7 @@ describe('projectCubeCobraCube', () => {
 		const serialised = JSON.stringify(cube);
 		// Not a bare "image" check any more: `artId` is a deliberate, non-image field this file now keeps.
 		expect(serialised).not.toMatch(/cubecobra\.com|\.png|\.jpg|art_crop|thumbnail|picture|\buri\b|image_small|image_normal/i);
-		expect(Object.keys(cube).sort()).toEqual(['artId', 'cards', 'name']);
+		expect(Object.keys(cube).sort()).toEqual(['artId', 'cards', 'formats', 'name', 'primer', 'skippedFormats']);
 	});
 
 	it('image.id that is not a scryfall uuid resolves to no art, rather than a bad id surviving', () => {

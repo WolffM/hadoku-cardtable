@@ -1,0 +1,54 @@
+{
+  "_note": "Synthetic, written for this repo in Cube Cobra's cubeJSON shape (formats, primerTabs, mainboard details). No copied primer, no real owner.",
+  "name": "Rules Fixture Cube",
+  "shortId": "rules-fixture",
+  "image": { "id": "83390164-f00b-4be1-9cec-5de088c9debc" },
+  "primerTabs": [
+    { "content": "**House rules**\n- Every player's starting life total is 7.\n- The minimum deck size is 30.\n\nDraft however the table likes." },
+    { "content": "A second tab with nothing to read in it." }
+  ],
+  "formats": [
+    {
+      "title": "Table of 3-6 Player Draft",
+      "defaultSeats": 6,
+      "multiples": false,
+      "markdown": "Three packs, picked as usual.",
+      "packs": [
+        { "slots": [{ "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }], "steps": null },
+        { "slots": [{ "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }], "steps": null },
+        { "slots": [{ "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }], "steps": null }
+      ]
+    },
+    {
+      "title": "Head to head",
+      "defaultSeats": 2,
+      "multiples": false,
+      "markdown": "Take some, burn some, pass.",
+      "packs": [
+        {
+          "slots": [{ "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }, { "filter": "" }],
+          "steps": [
+            { "action": "pick", "amount": 1 },
+            { "action": "trash", "amount": 1 },
+            { "action": "pass", "amount": null },
+            { "action": "pick", "amount": 2 },
+            { "action": "trashrandom", "amount": 2 }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Seeded opener",
+      "defaultSeats": 8,
+      "packs": [{ "slots": [{ "filter": "name:\"Llanowar Elves\"" }, { "filter": "" }], "steps": null }]
+    }
+  ],
+  "cards": {
+    "mainboard": [
+      { "details": { "name": "Counterspell", "scryfall_id": "83390164-f00b-4be1-9cec-5de088c9debc", "set": "fdc", "collector_number": "61" } },
+      { "details": { "name": "Llanowar Elves", "scryfall_id": "5368ce20-0970-4630-8c46-439db2231a39", "set": "fdc", "collector_number": "213" } },
+      { "details": { "name": "Lightning Bolt", "scryfall_id": "35187d28-3d8c-4120-8421-f5b1cb7c76b5", "set": "slc", "collector_number": "114" } },
+      { "details": { "name": "Swords to Plowshares", "scryfall_id": "4645eebf-c9fc-4ee7-b646-61dc1205b4b0", "set": "trc", "collector_number": "429" } }
+    ]
+  }
+}

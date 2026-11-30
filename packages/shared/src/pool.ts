@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { DraftCard } from './draft.ts';
+import { RulesetSchema } from './ruleset.ts';
 
 export const PoolSourceSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('cube'), cubeId: z.string().min(1) }),
@@ -76,6 +77,9 @@ export const CubeSummarySchema = z.strictObject({
   // `image.id` (never `image.uri`). `null` when none resolved.
   artId: z.string().uuid().nullable(),
   usage: PoolUsageSchema.optional(),    // the listing's own join (`pools/usage.ts`); absent from a single cube's answer
+  // The cube's own rules (`ruleset.ts`), copied into a room that picks it. Null or absent: none, the
+  // shortlist's cubes and an import from before rulesets.
+  ruleset: RulesetSchema.nullable().optional(),
 });
 export type CubeSummary = z.infer<typeof CubeSummarySchema>;
 
@@ -83,6 +87,8 @@ export type CubeSummary = z.infer<typeof CubeSummarySchema>;
 export const CubeListingSchema = CubeSummarySchema.extend({
   importerName: z.string().nullable(),  // null: the shortlist, an account that is gone, or an import older than the account on it
   mine: z.boolean(),
+  /** Whether this viewer may edit the cube's rules: its importer, or an admin. */
+  canEdit: z.boolean().optional(),
 });
 export type CubeListing = z.infer<typeof CubeListingSchema>;
 
