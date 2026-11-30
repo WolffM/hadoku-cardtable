@@ -560,7 +560,7 @@ function draftOf(state: DraftState): Draft {
 }
 
 /**
- * Apply one pick.
+ * Apply one act on the pack in front of a seat: a keep, or a burn on a burn step.
  *
  * Passing is per seat, not per table: the picker takes a card from the head of
  * its queue and, once the pack's step says pass (with no steps, after every

@@ -159,7 +159,7 @@ export type BotLog = (entry: Record<string, unknown>) => void;
 const defaultBotLog: BotLog = (entry) => console.error(JSON.stringify(entry));
 
 /**
- * One pick for every bot seat holding a pack — a bot's turn at the table.
+ * One act (a pick, or a burn on a burn step) for every bot seat holding a pack — a bot's turn at the table.
  *
  * One each, not as many as they can: a bot that drained its whole queue in one
  * go would hand a pod's every pack to the next human at once. The server paces

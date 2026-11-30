@@ -11,7 +11,9 @@
  * only under `viewer`: to the seat itself, or to a person holding no seat who
  * chose to watch it (`watcherView`). The one exception is a card drafted face
  * up (`actions/`), which every payload carries under its seat's `faceUp`
- * because the card itself makes it public. So a drafter is never sent another
+ * because the card itself makes it public. A seat's burned cards travel the
+ * same way as its pool: `viewer.burned`, to the seat and its watcher; everyone
+ * else is sent the count (`burnedCount`). So a drafter is never sent another
  * seat's hidden cards anywhere on a payload. Leaking one requires adding
  * a field, which a reviewer sees, rather than forgetting a filter, which nobody
  * sees. `games/magic/ui/src/draft/hiddenInfo.ts` then walks whole serialised payloads
@@ -30,10 +32,23 @@
  */
 
 import { seatRows, type SeatId, type SeatOccupant } from '@wolffm/rooms-protocol';
-import type { DraftCard, DraftSeatView, DraftView } from '@hadoku/shared';
+import type { DraftSeatView, DraftView } from '@hadoku/shared';
 import type { ViewerView } from '@hadoku/shared';
-import { actionsOf } from './actions/index.ts';
-import { asksOf, directionFor, isBlind, packOf, pickNumberOf, podPickNumber, queueDepth, roundSize, usesOf, waitingOn, type DraftState } from './engine.ts';
+import {
+  asksOf,
+  directionFor,
+  isBlind,
+  packOf,
+  pickNumberOf,
+  picksPerRound,
+  podPickNumber,
+  queueDepth,
+  roundSize,
+  stepOf,
+  usesOf,
+  waitingOn,
+  type DraftState,
+} from './engine.ts';
 
 /** One row as `seatRows` hands it over: a seat that exists, occupied or not. */
 type SeatRow = { id: SeatId; occupant: SeatOccupant | null };
@@ -58,6 +73,7 @@ function seatView(state: DraftState, row: SeatRow): DraftSeatView {
     // what was dealt. `viewFor` below has always guarded the same index; this
     // was the one place that did not, and it threw rather than reporting zero.
     pickedCount: state.pools[id]?.length ?? 0,
+    ...((state.burned[id]?.length ?? 0) === 0 ? {} : { burnedCount: state.burned[id]!.length }),
     queueDepth: queueDepth(state, id),
     ...faceUpOf(state, id),
     ...heldForOf(state, row),
@@ -118,6 +134,7 @@ function common(state: DraftState, seatId: SeatId | null): Omit<DraftView, 'view
     pickNumber: seatId !== null && seatId < state.seatCount ? pickNumberOf(state, seatId) : podPickNumber(state),
     packCount: state.packCount,
     packSize: roundSize(state),
+    ...(state.roundSteps[state.packNumber - 1] == null ? {} : { picksPerRound: picksPerRound(state) }),
     passDirection: directionFor(state.packNumber),
     capacity: state.table.capacity,
     // `seatRows` and not `Array.from({ length: ... })`. A seat table GROWS with
@@ -131,14 +148,18 @@ function common(state: DraftState, seatId: SeatId | null): Omit<DraftView, 'view
     seats: seatRows(state.table).map((row) => seatView(state, row)),
     waitingOn: waitingOn(state),
     ...(state.log.length === 0 ? {} : { log: state.log.slice(-LOG_LINES) }),
-    ...(changesItself(state) ? { complete: state.status === 'complete' } : {}),
+    complete: state.status === 'complete',
   };
 }
 
-/** Whether any card of the draft, dealt, waiting or drafted, has a draft action (`actions/`). */
-function changesItself(state: DraftState): boolean {
-  const acts = (cards: readonly DraftCard[]): boolean => cards.some((c) => Object.keys(actionsOf(c.name)).length > 0);
-  return state.pools.some(acts) || state.queues.some((q) => q.some(acts)) || state.rounds.slice(state.packNumber).some((r) => r.some(acts));
+/**
+ * The viewed seat's step and burn pile, for the seat itself and for whoever watches it: the step of
+ * the pack in front of it (none in a round with no steps), and the cards it burned (none for none).
+ */
+function stepAndBurns(state: DraftState, seatId: SeatId): Pick<Extract<ViewerView, { kind: 'seat' }>, 'step' | 'burned'> {
+  const step = seatId < state.seatCount ? stepOf(state, seatId) : null;
+  const burned = state.burned[seatId] ?? [];
+  return { ...(step === null ? {} : { step }), ...(burned.length === 0 ? {} : { burned: burned.slice() }) };
 }
 
 /**
@@ -156,6 +177,7 @@ export function viewFor(state: DraftState, seatId: SeatId): DraftView {
       pack: packOf(state, seatId).slice(),
       pool: state.pools[seatId]?.slice() ?? [],
       ...ownOnly(state, seatId),
+      ...stepAndBurns(state, seatId),
     },
   };
 }
@@ -173,6 +195,7 @@ export function watcherView(state: DraftState, seatId: SeatId): DraftView {
       seatId,
       pack: isBlind(state, seatId) ? [] : packOf(state, seatId).slice(),
       pool: state.pools[seatId]?.slice() ?? [],
+      ...stepAndBurns(state, seatId),
     },
   };
 }

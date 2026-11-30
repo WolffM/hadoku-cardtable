@@ -201,9 +201,9 @@ describe('Deal Broker', () => {
     for (const view of [viewFor(state, 0), viewFor(state, 1), watcherView(state, 2), spectatorView(state)]) expect(DraftViewSchema.parse(view).complete).toBe(false);
     const done = reply(state, 0, 'no');
     for (const view of [viewFor(done, 0), viewFor(done, 1), spectatorView(done)]) expect(view.complete).toBe(true);
-    // A draft with no card that changes it carries no word: a full pool is its end.
-    expect('complete' in viewFor(table(), 0)).toBe(false);
-    expect('complete' in viewFor(finish(table()), 0)).toBe(false);
+    // A draft with no card that changes it says so too: every payload carries the word.
+    expect(viewFor(table(), 0).complete).toBe(false);
+    expect(viewFor(finish(table()), 0).complete).toBe(true);
     // The card counts from the deal on, wherever it is: in a pack, or in a round not yet opened.
     expect(viewFor(table([broker()]), 3).complete).toBe(false);
     const later = table();

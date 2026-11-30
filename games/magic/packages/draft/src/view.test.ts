@@ -30,10 +30,10 @@ import {
   type SeatId,
   type SeatTable,
 } from '@wolffm/rooms-protocol';
-import { DraftViewSchema, type DraftCard, type PoolSource } from '@hadoku/shared';
-import { createDraft, packOf, pick, type DraftState } from './engine.ts';
+import { DraftViewSchema, safeParseDraftView, type DraftCard, type DraftStep, type PoolSource } from '@hadoku/shared';
+import { createDraft, packOf, pick, seatDone, waitingOn, type DraftState } from './engine.ts';
 import { deal } from './deal.ts';
-import { spectatorView, viewFor } from './view.ts';
+import { spectatorView, viewFor, watcherView } from './view.ts';
 
 /**
  * `seatRows` itself, trimmed to `id`+`occupant` — the shape `viewFor`'s own `seatView` draws from
@@ -250,5 +250,81 @@ describe('a seat the table holds for a drafter who dropped', () => {
     state.table = tableWithArrivals(4, ['fk:alice', 'fk:bob']);
     unseatParticipant(state.table, 'fk:alice', { hold: false });
     expect('heldFor' in viewFor(state, 1).seats[0]!).toBe(false);
+  });
+});
+
+describe('a format’s steps and burns on the wire', () => {
+  const STEPS: DraftStep[] = [
+    { kind: 'pick', n: 1 },
+    { kind: 'burn', n: 1 },
+    { kind: 'pass' },
+    { kind: 'pick', n: 2 },
+    { kind: 'burn', n: 2 },
+    { kind: 'pass' },
+    { kind: 'pick', n: 1 },
+    { kind: 'burn-random', n: 1 },
+  ];
+  function bolt(steps: DraftStep[] | null = STEPS): DraftState {
+    const src: PoolSource = { kind: 'cube', cubeId: 'v' };
+    const rounds = Array.from({ length: 2 }, () => ({ source: src, size: 8, steps }));
+    const pool = makePool(64);
+    const packs = deal({ rounds: [src, src, src] }, () => pool, 'bolt-view', 2, rounds);
+    return createDraft({ draftId: 'draft:bolt-view', seed: 'bolt-view', packs, seatCount: 2, packCount: 2, packSize: 15, rounds, humans: [] });
+  }
+  const act = (state: DraftState, seat: number): DraftState => {
+    const result = pick(state, seat, packOf(state, seat)[0]!.cardId);
+    if (!result.ok) throw new Error(result.reason);
+    return result.state;
+  };
+
+  it('the seat and its watcher see the step and the burn pile; every seat row the count; the spectator nothing', () => {
+    let state = bolt();
+    const fresh = viewFor(state, 0);
+    expect(fresh.picksPerRound).toBe(4);
+    expect(fresh.packSize).toBe(8);
+    expect(fresh.complete).toBe(false);
+    expect(fresh.viewer).toMatchObject({ kind: 'seat', step: { kind: 'pick', n: 1, done: 0 } });
+    state = act(act(state, 0), 0);
+    const burnt = state.burned[0]![0]!;
+    const own = viewFor(state, 0);
+    expect(own.viewer).toMatchObject({ kind: 'seat', burned: [burnt] });
+    expect(own.seats[0]?.burnedCount).toBe(1);
+    expect('burnedCount' in own.seats[1]!).toBe(false);
+    // Seat 0's own pack has gone to seat 1; seat 0 is in front of nothing yet.
+    expect('step' in own.viewer).toBe(false);
+    const watched = watcherView(state, 0);
+    expect(watched.viewer).toMatchObject({ kind: 'watcher', burned: [burnt] });
+    const other = viewFor(state, 1);
+    expect(other.seats[0]?.burnedCount).toBe(1);
+    expect(JSON.stringify(other)).not.toContain(burnt.cardId);
+    expect(JSON.stringify(spectatorView(state))).not.toContain(burnt.cardId);
+    expect(spectatorView(state).seats[0]?.burnedCount).toBe(1);
+  });
+
+  it('every payload of a whole burn draft passes the wire’s own rules, and complete is sent throughout', () => {
+    let state = bolt();
+    for (let guard = 0; guard < 500 && state.status !== 'complete'; guard++) {
+      for (const view of [viewFor(state, 0), viewFor(state, 1), watcherView(state, 1), spectatorView(state)]) {
+        const parsed = safeParseDraftView(view);
+        expect(parsed.ok, JSON.stringify(parsed.ok ? null : parsed.errors)).toBe(true);
+        expect(view.complete).toBe(false);
+        if (view.viewer.kind !== 'spectator' && view.viewer.step !== undefined) {
+          expect(view.viewer.step.done).toBeLessThan(view.viewer.step.n);
+          expect(view.viewer.step.n - view.viewer.step.done).toBeLessThanOrEqual(view.viewer.pack.length);
+        }
+      }
+      state = act(state, waitingOn(state)[0]!);
+    }
+    expect(state.status).toBe('complete');
+    expect(viewFor(state, 0).complete).toBe(true);
+    expect(seatDone(state, 0)).toBe(true);
+    expect(viewFor(state, 0).seats.map((s) => s.burnedCount)).toEqual([8, 8]);
+  });
+
+  it('a round with no steps sends no step and no keeps count, and still says whether it is over', () => {
+    const view = viewFor(bolt(null), 0);
+    expect('step' in view.viewer).toBe(false);
+    expect('picksPerRound' in view).toBe(false);
+    expect(view.complete).toBe(false);
   });
 });
