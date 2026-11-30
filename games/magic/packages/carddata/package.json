@@ -12,7 +12,8 @@
     "./art/mirror": "./src/art/mirror.ts",
     "./dck": "./src/dck.ts",
     "./set-codes": "./src/set-codes.ts",
-    "./formats": "./src/formats/index.ts"
+    "./formats": "./src/formats/index.ts",
+    "./casual-formats": "./src/formats/casual-formats.generated.ts"
   },
   "scripts": {
     "sync": "node src/cli/sync-cards.ts",
