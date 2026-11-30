@@ -18,6 +18,7 @@
     "GET /api/decks/",
     "GET /api/discord/recent",
     "GET /api/drafts/:podId/mine",
+    "GET /api/drafts/:podId/seats/:seat/deck",
     "GET /api/events",
     "GET /api/events/forms",
     "GET /api/external-games",
