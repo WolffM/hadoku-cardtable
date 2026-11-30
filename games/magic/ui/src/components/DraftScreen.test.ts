@@ -50,6 +50,9 @@ vi.mock('../play/live/prefs.ts', async (importOriginal) => ({
   getPlayPrefsClient: () => ({}),
 }));
 
+import { parseDraftView } from '@hadoku/shared';
+
+import burnStep from '../draft/fixtures/seat0-burn-step.json';
 import { FIXTURES, loadFixtures } from '../draft/fixtures.ts';
 import { applyPayload, initialState, type TableState } from '../draft/table.ts';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
@@ -621,5 +624,94 @@ describe('a pack the seat may not look at', () => {
     rerender(createElement(DraftScreen, { state: initialState(asked), onChange: () => undefined }));
     expect(screen.queryByTestId('draft-blind-pick')).toBeNull();
     expect(screen.getByTestId('draft-ask').dataset.source).toBe('Canal Dredger');
+  });
+});
+
+/* ── A format's burn step (wave 134, decision 12) ─────────────────────── */
+
+describe('a burn step', () => {
+  const burnView = () => parseDraftView(burnStep, 'seat0-burn-step.json');
+  /** The same moment on a keep step: pick 2, none of it made. */
+  const keepView = () => {
+    const view = burnView();
+    if (view.viewer.kind !== 'seat') throw new Error('expected a seat fixture');
+    return { ...view, viewer: { ...view.viewer, step: { kind: 'pick' as const, n: 2, done: 0 } } };
+  };
+  function Live({ view, onPick }: { view: ReturnType<typeof burnView>; onPick: (cardId: string, options?: unknown) => void }) {
+    const [state, setState] = useState<TableState>(() => initialState(view));
+    return createElement(DraftScreen, { state, onChange: setState, onPick });
+  }
+  const burnedCards = () => within(screen.getByTestId('draft-burned')).queryAllByTestId('draft-burned-card');
+
+  it('wears the burn treatment on every card of the pack, and a keep step wears none', () => {
+    render(createElement(Live, { view: burnView(), onPick: () => undefined }));
+    expect(packCards().length).toBeGreaterThan(0);
+    for (const tile of packCards()) {
+      expect(tile.hasAttribute('data-burn')).toBe(true);
+      expect(within(tile).getByTestId('card-burn')).toBeTruthy();
+    }
+    cleanup();
+    render(createElement(Live, { view: keepView(), onPick: () => undefined }));
+    for (const tile of packCards()) expect(tile.hasAttribute('data-burn')).toBe(false);
+    expect(screen.queryAllByTestId('card-burn')).toHaveLength(0);
+  });
+
+  it('sends a double-clicked card as a burn, which lands in the burn pile and not the pool', () => {
+    const picks: [string, unknown][] = [];
+    render(createElement(Live, { view: burnView(), onPick: (id, options) => picks.push([id, options]) }));
+    const pool = poolCards().length;
+    expect(burnedCards()).toHaveLength(4);
+    const chosen = packCards()[2]!;
+    const id = chosen.getAttribute('data-card-id')!;
+    fireEvent.doubleClick(chosen);
+    expect(picks).toEqual([[id, { burn: true }]]);
+    expect(poolCards()).toHaveLength(pool);
+    expect(burnedCards()).toHaveLength(5);
+    expect(within(screen.getByTestId('draft-burned')).getAllByTestId('card').map((c) => c.getAttribute('data-card-id'))).toContain(id);
+  });
+
+  it('sends a keep with no burn, into the pool', () => {
+    const picks: [string, unknown][] = [];
+    render(createElement(Live, { view: keepView(), onPick: (id, options) => picks.push([id, options]) }));
+    const pool = poolCards().length;
+    const chosen = packCards()[0]!;
+    fireEvent.doubleClick(chosen);
+    expect(picks).toHaveLength(1);
+    expect(picks[0]![1] ?? {}).not.toHaveProperty('burn');
+    expect(poolCards()).toHaveLength(pool + 1);
+    expect(burnedCards()).toHaveLength(4);
+  });
+
+  it('keeps the pack in front of the seat while its step has more to take', () => {
+    render(createElement(Live, { view: keepView(), onPick: () => undefined }));
+    const before = packCards().length;
+    fireEvent.doubleClick(packCards()[0]!);
+    expect(packCards()).toHaveLength(before - 1);
+  });
+
+  it('opens the one inspector on a burned card like any card: its own w<n> id, past the pack’s and the pool’s', () => {
+    render(createElement(Live, { view: burnView(), onPick: () => undefined }));
+    const ids = burnedCards().map((el) => el.getAttribute('data-card-id') ?? '');
+    for (const id of ids) expect(id).toMatch(/^w\d+$/);
+    const others = [...document.querySelectorAll('.pack__slot, .pool__tile')].map((el) => el.getAttribute('data-card-id'));
+    for (const id of ids) expect(others).not.toContain(id);
+  });
+
+  it('marks the step with the counters: its kind, its count and how much of it is done, and counts keeps of the round’s keeps', () => {
+    render(createElement(Live, { view: burnView(), onPick: () => undefined }));
+    const mark = screen.getByTestId('draft-step');
+    expect(mark.dataset.kind).toBe('burn');
+    expect(mark.dataset.n).toBe('1');
+    expect(mark.dataset.done).toBe('0');
+    expect(mark.textContent?.trim()).toBe('');
+    expect(screen.getByTestId('pick-number').textContent).toBe('2');
+    expect(screen.getByTestId('pick-number').nextElementSibling?.textContent).toBe('of 4');
+  });
+
+  it('draws no step mark and no burn pile in an ordinary draft', () => {
+    mount();
+    expect(screen.queryByTestId('draft-step')).toBeNull();
+    expect(screen.queryByTestId('draft-burned')).toBeNull();
+    expect(screen.queryAllByTestId('card-burn')).toHaveLength(0);
   });
 });

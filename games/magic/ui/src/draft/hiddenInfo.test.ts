@@ -11,6 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 
+import burnStep from './fixtures/seat0-burn-step.json';
 import { FIXTURES, loadFixtures } from './fixtures.ts';
 import { assertNoLeakedCards, findCardPaths, findLeakedCardPaths } from './hiddenInfo.ts';
 
@@ -99,5 +100,18 @@ describe('the leak detector actually bites', () => {
     payload.seats[6].picked = [{ cardId: 'leak-3', name: 'Mox Sapphire' }];
     expect(() => assertNoLeakedCards(payload, 'mutated')).toThrow(/\$\.seats\[6\]\.picked\[0\]/);
     expect(() => assertNoLeakedCards(FIXTURES[0].raw, 'seat0-pack1-pick1.json')).not.toThrow();
+  });
+});
+
+describe('a burn pile', () => {
+  it('is the seat’s own to see: a burn step’s payload is clean', () => {
+    expect(findCardPaths(burnStep).filter((p) => p.startsWith('$.viewer.burned['))).toHaveLength(4);
+    expect(findLeakedCardPaths(burnStep)).toEqual([]);
+  });
+
+  it('is a leak anywhere but the viewer’s own: a seat summary carrying its burned cards names the path', () => {
+    const leaky = clone(burnStep) as { seats: Record<string, unknown>[]; viewer: { burned: unknown[] } };
+    leaky.seats[1]!.burned = [leaky.viewer.burned[0]];
+    expect(findLeakedCardPaths(leaky)).toEqual(['$.seats[1].burned[0]']);
   });
 });

@@ -9,6 +9,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 
+import { parseDraftView } from '@hadoku/shared';
+
+import burnStep from '../draft/fixtures/seat0-burn-step.json';
 import { loadFixtures } from '../draft/fixtures.ts';
 import type { DraftView } from '../draft/types.ts';
 import { SeatBar } from './SeatBar.tsx';
@@ -334,5 +337,28 @@ describe('a seat that owes a pick holds its pack on its portrait', () => {
     expect(started).toContain('seat-3-holding');
     expect(started, 'the one left behind moves up').toContain('seat-2-pack-0');
     expect(container.querySelectorAll('.packq__leaving')).toHaveLength(0);
+  });
+});
+
+/* ── A format's burns (wave 134, decision 12) ────────────────────────── */
+
+describe('each seat’s burns', () => {
+  it('shows every seat’s burned count as flame pips, to everyone', () => {
+    const view = parseDraftView(burnStep, 'seat0-burn-step.json');
+    const burned = { ...view, seats: view.seats.map((s) => (s.id === 1 ? { ...s, burnedCount: 3 } : s)) };
+    render(createElement(SeatBar, { view: burned }));
+    const other = screen.getByTestId('seat-1-burned');
+    expect(other.dataset.count).toBe('3');
+    expect(other.querySelectorAll('.seatbar__burn-pip')).toHaveLength(3);
+    expect(other.textContent?.trim()).toBe('');
+    expect(screen.getByTestId('seat-0-burned').dataset.count).toBe('4');
+    cleanup();
+    render(createElement(SeatBar, { view: { ...burned, viewer: { kind: 'spectator' } } }));
+    expect(screen.getByTestId('seat-1-burned').dataset.count).toBe('3');
+  });
+
+  it('draws no burn pips for a seat that burned nothing', () => {
+    render(createElement(SeatBar, { view: seatView(0, 'left') }));
+    expect(screen.queryByTestId('seat-0-burned')).toBeNull();
   });
 });

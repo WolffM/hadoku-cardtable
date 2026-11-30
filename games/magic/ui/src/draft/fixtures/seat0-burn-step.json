@@ -1,0 +1,330 @@
+{
+  "draftId": "draft:fx-burn",
+  "epoch": "fx-epoch-1",
+  "seq": 23,
+  "packNumber": 2,
+  "pickNumber": 2,
+  "packCount": 8,
+  "packSize": 8,
+  "picksPerRound": 4,
+  "passDirection": "right",
+  "capacity": 2,
+  "seats": [
+    {
+      "id": 0,
+      "occupant": {
+        "kind": "human",
+        "participantId": "fk:8e2a1c6b"
+      },
+      "displayName": "hadoku",
+      "pickedCount": 5,
+      "burnedCount": 4,
+      "queueDepth": 0
+    },
+    {
+      "id": 1,
+      "occupant": {
+        "kind": "human",
+        "participantId": "fk:51d0e9a4"
+      },
+      "displayName": "juniper",
+      "pickedCount": 5,
+      "burnedCount": 4,
+      "queueDepth": 0
+    }
+  ],
+  "waitingOn": [
+    0,
+    1
+  ],
+  "complete": false,
+  "viewer": {
+    "kind": "seat",
+    "seatId": 0,
+    "pack": [
+      {
+        "cardId": "draft:fx-burn/c009",
+        "name": "Swords to Plowshares",
+        "manaCost": [
+          "W"
+        ],
+        "manaValue": 1,
+        "colors": [
+          "W"
+        ],
+        "typeLine": "Instant",
+        "oracleText": "Exile target creature. Its controller gains life equal to its power.",
+        "setCode": "LEA",
+        "collectorNumber": "35",
+        "rarity": "uncommon"
+      },
+      {
+        "cardId": "draft:fx-burn/c010",
+        "name": "Brainstorm",
+        "manaCost": [
+          "U"
+        ],
+        "manaValue": 1,
+        "colors": [
+          "U"
+        ],
+        "typeLine": "Instant",
+        "oracleText": "Draw three cards, then put two cards from your hand on top of your library in any order.",
+        "setCode": "ICE",
+        "collectorNumber": "61",
+        "rarity": "common"
+      },
+      {
+        "cardId": "draft:fx-burn/c011",
+        "name": "Hymn to Tourach",
+        "manaCost": [
+          "B",
+          "B"
+        ],
+        "manaValue": 2,
+        "colors": [
+          "B"
+        ],
+        "typeLine": "Sorcery",
+        "oracleText": "Target player discards two cards at random.",
+        "setCode": "FEM",
+        "collectorNumber": "32",
+        "rarity": "common"
+      },
+      {
+        "cardId": "draft:fx-burn/c012",
+        "name": "Sakura-Tribe Elder",
+        "manaCost": [
+          "1",
+          "G"
+        ],
+        "manaValue": 2,
+        "colors": [
+          "G"
+        ],
+        "typeLine": "Creature — Snake Shaman",
+        "oracleText": "Sacrifice Sakura-Tribe Elder: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+        "power": "1",
+        "toughness": "1",
+        "setCode": "CHK",
+        "collectorNumber": "244",
+        "rarity": "common"
+      },
+      {
+        "cardId": "draft:fx-burn/c013",
+        "name": "Goblin Guide",
+        "manaCost": [
+          "R"
+        ],
+        "manaValue": 1,
+        "colors": [
+          "R"
+        ],
+        "typeLine": "Creature — Goblin Scout",
+        "oracleText": "Haste\nWhenever Goblin Guide attacks, defending player reveals the top card of their library. If it is a land card, that player puts it into their hand.",
+        "power": "2",
+        "toughness": "2",
+        "setCode": "ZEN",
+        "collectorNumber": "125",
+        "rarity": "rare"
+      },
+      {
+        "cardId": "draft:fx-burn/c014",
+        "name": "Balance",
+        "manaCost": [
+          "1",
+          "W"
+        ],
+        "manaValue": 2,
+        "colors": [
+          "W"
+        ],
+        "typeLine": "Sorcery",
+        "oracleText": "Each player chooses a number of lands they control equal to the number of lands controlled by the player who controls the fewest, then sacrifices the rest. Players discard and sacrifice creatures the same way.",
+        "setCode": "LEA",
+        "collectorNumber": "16",
+        "rarity": "rare"
+      },
+      {
+        "cardId": "draft:fx-burn/c015",
+        "name": "Sword of Fire and Ice",
+        "manaCost": [
+          "3"
+        ],
+        "manaValue": 3,
+        "colors": [],
+        "typeLine": "Artifact — Equipment",
+        "oracleText": "Equipped creature gets +2/+2 and has protection from red and from blue.\nWhenever equipped creature deals combat damage to a player, it deals 2 damage to any target and you draw a card.\nEquip {2}",
+        "setCode": "DST",
+        "collectorNumber": "148",
+        "rarity": "rare"
+      }
+    ],
+    "pool": [
+      {
+        "cardId": "draft:fx-burn/c000",
+        "name": "Lightning Bolt",
+        "manaCost": [
+          "R"
+        ],
+        "manaValue": 1,
+        "colors": [
+          "R"
+        ],
+        "typeLine": "Instant",
+        "oracleText": "Lightning Bolt deals 3 damage to any target.",
+        "setCode": "LEA",
+        "collectorNumber": "161",
+        "rarity": "common"
+      },
+      {
+        "cardId": "draft:fx-burn/c001",
+        "name": "Serra Angel",
+        "manaCost": [
+          "3",
+          "W",
+          "W"
+        ],
+        "manaValue": 5,
+        "colors": [
+          "W"
+        ],
+        "typeLine": "Creature — Angel",
+        "oracleText": "Flying, vigilance",
+        "power": "4",
+        "toughness": "4",
+        "setCode": "LEA",
+        "collectorNumber": "40",
+        "rarity": "uncommon"
+      },
+      {
+        "cardId": "draft:fx-burn/c002",
+        "name": "Counterspell",
+        "manaCost": [
+          "U",
+          "U"
+        ],
+        "manaValue": 2,
+        "colors": [
+          "U"
+        ],
+        "typeLine": "Instant",
+        "oracleText": "Counter target spell.",
+        "setCode": "LEA",
+        "collectorNumber": "54",
+        "rarity": "common"
+      },
+      {
+        "cardId": "draft:fx-burn/c003",
+        "name": "Dark Ritual",
+        "manaCost": [
+          "B"
+        ],
+        "manaValue": 1,
+        "colors": [
+          "B"
+        ],
+        "typeLine": "Instant",
+        "oracleText": "Add {B}{B}{B}.",
+        "setCode": "LEA",
+        "collectorNumber": "98",
+        "rarity": "common"
+      },
+      {
+        "cardId": "draft:fx-burn/c004",
+        "name": "Llanowar Elves",
+        "manaCost": [
+          "G"
+        ],
+        "manaValue": 1,
+        "colors": [
+          "G"
+        ],
+        "typeLine": "Creature — Elf Druid",
+        "oracleText": "{T}: Add {G}.",
+        "power": "1",
+        "toughness": "1",
+        "setCode": "LEA",
+        "collectorNumber": "220",
+        "rarity": "common"
+      }
+    ],
+    "step": {
+      "kind": "burn",
+      "n": 1,
+      "done": 0
+    },
+    "burned": [
+      {
+        "cardId": "draft:fx-burn/c005",
+        "name": "Wrath of God",
+        "manaCost": [
+          "2",
+          "W",
+          "W"
+        ],
+        "manaValue": 4,
+        "colors": [
+          "W"
+        ],
+        "typeLine": "Sorcery",
+        "oracleText": "Destroy all creatures. They can't be regenerated.",
+        "setCode": "LEA",
+        "collectorNumber": "39",
+        "rarity": "rare"
+      },
+      {
+        "cardId": "draft:fx-burn/c006",
+        "name": "Sol Ring",
+        "manaCost": [
+          "1"
+        ],
+        "manaValue": 1,
+        "colors": [],
+        "typeLine": "Artifact",
+        "oracleText": "{T}: Add {C}{C}.",
+        "setCode": "LEA",
+        "collectorNumber": "270",
+        "rarity": "uncommon"
+      },
+      {
+        "cardId": "draft:fx-burn/c007",
+        "name": "Birds of Paradise",
+        "manaCost": [
+          "G"
+        ],
+        "manaValue": 1,
+        "colors": [
+          "G"
+        ],
+        "typeLine": "Creature — Bird",
+        "oracleText": "Flying\n{T}: Add one mana of any color.",
+        "power": "0",
+        "toughness": "1",
+        "setCode": "LEA",
+        "collectorNumber": "186",
+        "rarity": "rare"
+      },
+      {
+        "cardId": "draft:fx-burn/c008",
+        "name": "Shivan Dragon",
+        "manaCost": [
+          "4",
+          "R",
+          "R"
+        ],
+        "manaValue": 6,
+        "colors": [
+          "R"
+        ],
+        "typeLine": "Creature — Dragon",
+        "oracleText": "Flying\n{R}: Shivan Dragon gets +1/+0 until end of turn.",
+        "power": "5",
+        "toughness": "5",
+        "setCode": "LEA",
+        "collectorNumber": "175",
+        "rarity": "rare"
+      }
+    ]
+  }
+}

@@ -23,6 +23,9 @@ import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { parseDck } from '@hadoku/carddata/dck';
 
+import { parseDraftView } from '@hadoku/shared';
+
+import burnStep from '../draft/fixtures/seat0-burn-step.json';
 import { connectionState, type ConnectionFacts } from '../draft/connection.ts';
 import { loadFixtures } from '../draft/fixtures.ts';
 import { initialState, type TableState } from '../draft/table.ts';
@@ -128,6 +131,24 @@ describe("a watcher payload shows one drafter's pack and picks, read-only", () =
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(picked).toEqual([]);
     expect(screen.queryByTestId('draft-refused')).toBeNull();
+  });
+
+  it("draws a burning seat's pack in the burn treatment, read-only, and its burn pile", () => {
+    const seat = parseDraftView(burnStep, 'seat0-burn-step.json');
+    if (seat.viewer.kind !== 'seat') throw new Error('expected a seat fixture');
+    const { pack, pool, step, burned } = seat.viewer;
+    const view: DraftView = { ...seat, viewer: { kind: 'watcher', seatId: 0, pack, pool, ...(step === undefined ? {} : { step }), ...(burned === undefined ? {} : { burned }) } };
+    const picked: string[] = [];
+    mount(initialState(view), { onPick: (id: string) => picked.push(id) });
+    const tiles = within(screen.getByTestId('pack')).getAllByTestId('card');
+    for (const tile of tiles) {
+      expect(tile.tagName).not.toBe('BUTTON');
+      expect(tile.hasAttribute('data-burn')).toBe(true);
+    }
+    expect(within(screen.getByTestId('draft-burned')).getAllByTestId('draft-burned-card')).toHaveLength(burned?.length ?? -1);
+    expect(screen.getByTestId('draft-step').dataset.kind).toBe('burn');
+    fireEvent.doubleClick(tiles[0]!);
+    expect(picked).toEqual([]);
   });
 
   it('marks the watched seat, and pressing another seat watches that one', () => {
@@ -256,10 +277,17 @@ function completeState(): TableState {
     ...source[i % source.length],
     cardId: `done-${i}`,
   }));
-  return initialState({ ...base, viewer: { ...base.viewer, pack: [], pool } });
+  return initialState({ ...base, complete: true, viewer: { ...base.viewer, pack: [], pool } });
 }
 
 describe('a finished draft ends in a deck, not a list of names', () => {
+  it('ends when the server says so, not when the pool is full', () => {
+    const { complete: _said, ...unsaid } = completeState().view;
+    mount(initialState(unsaid));
+    expect(screen.getByTestId('draft-screen').dataset.complete).toBe('false');
+    expect(screen.queryByTestId('deck-view')).toBeNull();
+  });
+
   it('replaces the pack and pool with the deck builder', () => {
     mount(completeState());
     expect(screen.getByTestId('draft-screen').dataset.complete).toBe('true');

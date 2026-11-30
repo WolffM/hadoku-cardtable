@@ -9,7 +9,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { parseDraftView } from '@hadoku/shared';
 
+import burnStep from './fixtures/seat0-burn-step.json';
 import { loadFixtures, openingStream } from './fixtures.ts';
 import {
   applyPayload,
@@ -22,6 +24,7 @@ import {
   pick,
   pickBlockedBy,
   useBlockedBy,
+  visibleBurned,
   visiblePack,
   visiblePool,
 } from './table.ts';
@@ -285,31 +288,16 @@ describe('a finished draft', () => {
     expect(isDraftComplete(initialState(openingStream()[0]))).toBe(false);
   });
 
-  it('is complete when the pool holds every pick the draft has', () => {
+  it('is not complete on a full pool the server has not called the end: a format burns, and a card may add picks', () => {
     const state = initialState(full(openingStream()[0]));
-    expect(isDraftComplete(state)).toBe(true);
     expect(visiblePool(state)).toHaveLength(45);
+    expect(isDraftComplete(state)).toBe(false);
   });
 
   it('takes the draft\'s own word when it carries one: a full pool with a question still open is not the end', () => {
     const open = full(openingStream()[0]);
     expect(isDraftComplete(initialState({ ...open, complete: false }))).toBe(false);
     expect(isDraftComplete(initialState({ ...openingStream()[0], complete: true }))).toBe(true);
-  });
-
-  it('counts a pick still in flight, so the deck is not one round trip late', () => {
-    const base = openingStream()[0];
-    if (base.viewer.kind !== 'seat') throw new Error('expected a seat fixture');
-    const template = base.viewer.pack[0];
-    // 44 in the pool, one card left in the pack: the forty-fifth pick.
-    const pool = Array.from({ length: 44 }, (_, i) => ({ ...template, cardId: `done-${i}` }));
-    const last = { ...base, viewer: { ...base.viewer, pack: [template], pool } };
-    const state = initialState(last);
-    expect(isDraftComplete(state)).toBe(false);
-
-    const picked = pick(state, template.cardId);
-    if (!picked.ok) throw new Error('the last pick was rejected');
-    expect(isDraftComplete(picked.state)).toBe(true);
   });
 
   it('a spectator is never complete — they have no pool to finish', () => {
@@ -357,5 +345,58 @@ describe('a pick in flight across a newer payload (nextTable)', () => {
     const [, second] = openingStream();
     expect(nextTable(null, second)).toEqual(initialState(second));
     expect(nextTable(opening(), second)).toEqual(initialState(second));
+  });
+});
+
+/* ── A format's burn step (wave 134) ─────────────────────────────────── */
+
+describe('a burn step', () => {
+  const burnView = (): DraftView => parseDraftView(burnStep, 'seat0-burn-step.json');
+  const withStep = (step: { kind: 'pick' | 'burn'; n: number; done: number }): DraftView => {
+    const view = burnView();
+    if (view.viewer.kind !== 'seat') throw new Error('expected a seat fixture');
+    return { ...view, viewer: { ...view.viewer, step } };
+  };
+
+  it('shows the seat its burned cards, apart from its pool', () => {
+    const state = initialState(burnView());
+    expect(visibleBurned(state)).toHaveLength(4);
+    expect(visiblePool(state)).toHaveLength(5);
+  });
+
+  it('takes a burned card into the burn pile, never the pool', () => {
+    const state = initialState(burnView());
+    const card = visiblePack(state)[0]!;
+    const result = pick(state, card.cardId);
+    if (!result.ok) throw new Error('a legal burn was rejected');
+    expect(visiblePool(result.state)).toHaveLength(5);
+    expect(visibleBurned(result.state).map((c) => c.cardId)).toContain(card.cardId);
+    expect(isAwaitingConfirmation(result.state)).toBe(true);
+  });
+
+  it('keeps a pick in the pool, and the pack in front of the seat while its step has more to take', () => {
+    const state = initialState(withStep({ kind: 'pick', n: 2, done: 0 }));
+    const card = visiblePack(state)[0]!;
+    const result = pick(state, card.cardId);
+    if (!result.ok) throw new Error('a legal pick was rejected');
+    expect(visiblePool(result.state).map((c) => c.cardId)).toContain(card.cardId);
+    expect(visibleBurned(result.state)).toHaveLength(4);
+    expect(visiblePack(result.state)).toHaveLength(visiblePack(state).length - 1);
+    expect(visiblePack(result.state).map((c) => c.cardId)).not.toContain(card.cardId);
+  });
+
+  it('gives the pack up once the act ends its step: what comes next is the server’s to say', () => {
+    const state = initialState(withStep({ kind: 'burn', n: 2, done: 1 }));
+    const result = pick(state, visiblePack(state)[0]!.cardId);
+    if (!result.ok) throw new Error('a legal burn was rejected');
+    expect(visiblePack(result.state)).toHaveLength(0);
+  });
+
+  it('shows a watcher the watched seat’s burn pile', () => {
+    const view = burnView();
+    if (view.viewer.kind !== 'seat') throw new Error('expected a seat fixture');
+    const { pack, pool, burned } = view.viewer;
+    const watched: DraftView = { ...view, viewer: { kind: 'watcher', seatId: 0, pack, pool, ...(burned === undefined ? {} : { burned }) } };
+    expect(visibleBurned(initialState(watched))).toHaveLength(4);
   });
 });

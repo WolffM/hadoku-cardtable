@@ -716,3 +716,27 @@ describe('the phone carousel', () => {
     expect(open()).toBe(2);
   });
 });
+
+/* ── A burn step (wave 134, decision 12) ─────────────────────────────── */
+
+describe('a burn step', () => {
+  for (const layout of ['fan', 'grid'] as const) {
+    it(`wears the burn treatment on every card in the ${layout}, and picks by the same double-click`, () => {
+      const onPick = vi.fn();
+      render(createElement(PackView, { cards: PACK, layout, onPick, disabled: false, emptyNote: '', burn: true }));
+      const tiles = screen.getAllByTestId('card');
+      expect(tiles.length).toBeGreaterThan(0);
+      for (const t of tiles) expect(t.hasAttribute('data-burn')).toBe(true);
+      expect(screen.getAllByTestId('card-burn')).toHaveLength(tiles.length);
+      fireEvent.doubleClick(tiles[0]!);
+      expect(onPick).toHaveBeenCalledTimes(1);
+      expect(onPick.mock.calls[0]![0]).toBe(tiles[0]!.getAttribute('data-card-id'));
+    });
+  }
+
+  it('wears nothing on a keep step', () => {
+    render(createElement(PackView, { cards: PACK, layout: 'grid', onPick: vi.fn(), disabled: false, emptyNote: '' }));
+    for (const t of screen.getAllByTestId('card')) expect(t.hasAttribute('data-burn')).toBe(false);
+    expect(screen.queryAllByTestId('card-burn')).toHaveLength(0);
+  });
+});

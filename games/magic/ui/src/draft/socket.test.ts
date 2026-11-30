@@ -528,6 +528,22 @@ describe('the driver’s surface', () => {
     expect(pick).toEqual({ type: 'pick', draftId: 'draft:test', cardId: card.cardId });
   });
 
+  it('applyPick sends a burn as a burn, and a keep with no burn at all', () => {
+    ingest(draft, stateMessage(at(1)));
+    const seat = draft.view?.viewer;
+    if (seat?.kind !== 'seat') throw new Error('fixture 0 must be a seat view');
+    const [first, second] = seat.pack;
+    if (first === undefined || second === undefined) throw new Error('fixture 0 must have a pack');
+
+    applyPick(draft, first.cardId, { burn: true });
+    applyPick(draft, second.cardId, {});
+    const picks = outbound(stub).filter((m) => m.type === 'pick');
+    expect(picks).toEqual([
+      { type: 'pick', draftId: 'draft:test', cardId: first.cardId, burn: true },
+      { type: 'pick', draftId: 'draft:test', cardId: second.cardId },
+    ]);
+  });
+
   it('mySeat reads the viewer slice', () => {
     ingest(draft, stateMessage(at(1)));
     const seat = draft.view?.viewer;
@@ -549,7 +565,7 @@ describe('the driver’s surface', () => {
     expect(isComplete(draft)).toBe(true);
   });
 
-  it('isComplete is derived: the pool holds every pick the draft has', () => {
+  it('isComplete is the server’s word alone: a full pool it has not called the end is not done', () => {
     const base = at(1);
     const viewer = base.viewer;
     if (viewer.kind !== 'seat') throw new Error('fixture 0 must be a seat view');
@@ -563,22 +579,21 @@ describe('the driver’s surface', () => {
       ...template,
       cardId: `done-${i}`,
     }));
-    const complete: DraftView = {
+    const full: DraftView = {
       ...base,
       seats: base.seats.map((s) => (s.id === viewer.seatId ? { ...s, pickedCount: pool.length } : s)),
       viewer: { ...viewer, pack: [], pool },
     };
 
     expect(isComplete(draft)).toBe(false);
-    ingest(draft, stateMessage(complete));
+    ingest(draft, stateMessage(full));
     expect(draft.stats.invalid).toBe(0);
-    expect(isComplete(draft)).toBe(true);
+    expect(isComplete(draft), 'a full pool, the end unsaid').toBe(false);
 
-    // A draft holding a card that changes the draft says so itself: a full pool is not its end,
-    // and its end may come with a pool that is not full.
-    ingest(draft, stateMessage({ ...complete, seq: complete.seq + 1, complete: false }));
+    // A full pool is not the end, and the end may come with a pool that is not full.
+    ingest(draft, stateMessage({ ...full, seq: full.seq + 1, complete: false }));
     expect(isComplete(draft)).toBe(false);
-    ingest(draft, stateMessage({ ...base, seq: complete.seq + 2, complete: true }));
+    ingest(draft, stateMessage({ ...base, seq: full.seq + 2, complete: true }));
     expect(draft.stats.invalid).toBe(0);
     expect(isComplete(draft)).toBe(true);
   });
