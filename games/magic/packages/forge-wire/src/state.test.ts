@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { deltaKeyOf } from './tier-c.ts';
-import { cardIdOfState, cardStateKey, coreTypes, currentFace, DELTA_TYPE, deltaKey, idsOf, intOf, strOf, type PropertyBag } from './state.ts';
+import { cardIdOfState, cardStateKey, coreTypes, currentFace, DELTA_TYPE, deltaKey, gameOf, idsOf, intOf, strOf, type PropertyBag } from './state.ts';
 
 const card = (id: number, props: PropertyBag = {}): [string, PropertyBag] => [deltaKey(DELTA_TYPE.card, id), { _type: DELTA_TYPE.card, _id: id, ...props }];
 const face = (cardId: number, ordinal: number, props: PropertyBag): [string, PropertyBag] => [
@@ -44,5 +44,35 @@ describe('currentFace and coreTypes', () => {
   it('say null for a face whose type is not known, which is not a face with no types', () => {
     expect(coreTypes(new Map([card(5)]), 5)).toBeNull();
     expect(coreTypes(new Map([card(5), face(5, 0, { Type: cardtype([]) })]), 5)).toEqual([]);
+  });
+});
+
+describe('the game object', () => {
+  // Forge numbers games per JVM, and a JVM plays many matches: prod recordings' games were 4, 7, 16, 17, never 1.
+  it.each([1, 4, 17])('is found whatever id Forge gave game %i, and an empty table has none', (id) => {
+    const game = { _type: DELTA_TYPE.game, _id: id, Turn: { t: 'int', v: 3 } };
+    const state = new Map<string, PropertyBag & { _type: number }>([card(9), [deltaKey(DELTA_TYPE.game, id), game], card(10)] as [string, PropertyBag & { _type: number }][]);
+    expect(gameOf(state)).toBe(game);
+    expect(gameOf(new Map())).toBeUndefined();
+  });
+
+  it('is found once per table, then read by its key: a lookup per frame does not walk the table', () => {
+    const state = new Map<string, PropertyBag & { _type: number }>();
+    for (let id = 0; id < 50; id += 1) state.set(...(card(id) as [string, PropertyBag & { _type: number }]));
+    state.set(deltaKey(DELTA_TYPE.game, 7), { _type: DELTA_TYPE.game, _id: 7 });
+    expect(gameOf(state)?._id).toBe(7);
+    let walked = 0;
+    const walk = state[Symbol.iterator].bind(state);
+    const values = state.values.bind(state);
+    const entries = state.entries.bind(state);
+    state[Symbol.iterator] = () => ((walked += 1), walk());
+    state.values = () => ((walked += 1), values());
+    state.entries = () => ((walked += 1), entries());
+    for (let i = 0; i < 10; i += 1) expect(gameOf(state)?._id).toBe(7);
+    expect(walked).toBe(0);
+    // A new game on the same table (a `setGameView` clears it first) is found again.
+    state.clear();
+    state.set(deltaKey(DELTA_TYPE.game, 8), { _type: DELTA_TYPE.game, _id: 8 });
+    expect(gameOf(state)?._id).toBe(8);
   });
 });

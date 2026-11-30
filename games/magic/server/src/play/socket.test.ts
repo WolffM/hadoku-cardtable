@@ -20,6 +20,7 @@ import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { parseStartBody, parseStopPolicyEnv, STOP_POLICY_ENV } from './socket.ts';
 import { DEFAULT_STOP_POLICY, STRICT_PAYMENT_POLICY } from './auto.ts';
 import { MAX_CONCURRENT_MATCHES, type HostEvents, type MatchRecord, type MatchHostFactory, type MatchSpec } from '@hadoku/game-server/play/host';
+import type { BotGameInput } from './botgames.js';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { leaked, loadTranscript, rawStatesOf, replayFactory, ReplayHost, secretsFor } from './fixtures/transcript.js';
@@ -336,6 +337,22 @@ describe('POST /api/play/matches', () => {
 
 		h.hosts[0]!.push({ t: 'gameover', winner: 'Seat 1' });
 		await waitUntil(() => h.handle.matches.active().some((m) => m.status === 'over'), 'the first match to be over');
+		expect((await startMatch(h)).status).toBe(201);
+	});
+
+	it('one ceiling, the configured one, for matches and bot games alike: each holds a place the other is refused', async () => {
+		const h = await boot({ maxMatches: 1 });
+		const input: BotGameInput = { names: ['Bot 1', 'Bot 2'], decks: ['', ''], bestOf: 1 };
+		expect((await startMatch(h)).status).toBe(201);
+		expect(await h.handle.matches.botGame(input, 1000)).toEqual({ ok: false, why: 'capacity', error: 'the server is already running 1 matches' });
+
+		h.hosts[0]!.push({ t: 'gameover', winner: 'Seat 1' });
+		await waitUntil(() => h.handle.matches.active().some((m) => m.status === 'over'), 'the match to be over');
+		// A bot game holds the place while it plays: a start is refused until it is done.
+		const playing = h.handle.matches.botGame(input, 60_000);
+		expect((await refusedStart(h)).status).toBe(503);
+		for (const host of h.hosts.slice(1)) host.exit('the JVM exited');
+		await playing;
 		expect((await startMatch(h)).status).toBe(201);
 	});
 
@@ -2310,6 +2327,30 @@ describe('a third account watches a full match', () => {
 		expect(leaked(nobodys, carol.transcript()), 'no card hidden from both players').toEqual([]);
 		expect(leaked(oneHand, carol.transcript()).length, "seat 1's hand, hidden from seat 0").toBeGreaterThan(0);
 		expect(carol.frames.some((f) => (f as { frame: { kind: string }; displayOnly?: boolean }).frame.kind === 'ask' && (f as { displayOnly?: boolean }).displayOnly !== true), 'no ask to answer').toBe(false);
+	});
+
+	it('a watcher frame is encoded once, however many watch, and each watcher gets it', async () => {
+		const { h, matchId, carol, host } = await crowd();
+		const dave = await connect(h.port, edgeHeaders('dave'));
+		const erin = await connect(h.port, edgeHeaders('erin'));
+		for (const w of [carol, dave, erin]) await w.request('forge:join', { matchId });
+		const encoder = (h.io as unknown as { encoder: { encode(packet: { data?: unknown[] }): unknown } }).encoder;
+		const encode = encoder.encode.bind(encoder);
+		const encoded: unknown[] = [];
+		encoder.encode = (packet) => {
+			if (packet.data?.[0] === 'forge:s2c') encoded.push(packet.data[1]);
+			return encode(packet);
+		};
+		const before = [carol, dave, erin].map((w) => w.frames.length);
+		host.push(...AFTER_PROBE);
+		await waitUntil(() => [carol, dave, erin].every((w, i) => w.frames.length > before[i]!), 'every watcher’s frames');
+		await new Promise((r) => setTimeout(r, 100));
+		const watched = (envelope: unknown): boolean => [carol, dave, erin].every((w) => w.frames.some((f) => JSON.stringify(f) === JSON.stringify(envelope)));
+		const toWatchers = encoded.filter(watched);
+		expect(toWatchers.length).toBeGreaterThan(0);
+		// Each watcher frame once: never once per watcher.
+		expect(new Set(toWatchers.map((e) => JSON.stringify(e))).size).toBe(toWatchers.length);
+		expect([carol, dave, erin].map((w) => w.frames.length - before[[carol, dave, erin].indexOf(w)]!)).toEqual(Array(3).fill(toWatchers.length));
 	});
 
 	it('has every input refused and logged as c2s-watcher, and the seats go on unaffected', async () => {

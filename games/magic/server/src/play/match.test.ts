@@ -14,7 +14,7 @@
  */
 
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { ClientFrameSchema, deltaKeyOf, safeParseServerFrame, type ClientFrame, DELTA_TYPE, cardIdOfState, deltaKey } from '@hadoku/forge-wire';
+import { ClientFrameSchema, deltaKeyOf, safeParseServerFrame, type ClientFrame, type ServerFrame, DELTA_TYPE, cardIdOfState, deltaKey } from '@hadoku/forge-wire';
 import {
 	selfAnswer,
 	MatchSnapshotSchema,
@@ -29,7 +29,7 @@ import type { HostEvents, MatchRecord, MatchHost, MatchHostFactory, TurnSnapshot
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry, NEW_GAME_CLOCK_GRACE_MS, type Match, type MatchSpecWithIdentity } from './match.js';
-import { MATCH_ENDED_TITLE, PENDING_REVEAL_CHOICE_MS } from './match/forge-frames.js';
+import { MATCH_ENDED_TITLE, PENDING_REVEAL_CHOICE_MS, SAYS_KEPT } from './match/forge-frames.js';
 import { ACT_SILENCE_MS, ANSWER_SILENCE_MS, WATCHER_SEAT, frameGist } from './match/forge-session.js';
 import { ACTIVITY_WINDOW_MS, CONCEDE_ANSWER_MS, RESTART_ASK_MS } from '@hadoku/game-server/play/match/shell';
 import { restoredSpec, type Restored } from './match/registry.js';
@@ -2933,19 +2933,15 @@ describe("V7: the whole game's log, not just its last few lines", () => {
 		for (let i = 0; i < count; i++) h.match.setFullControl(0, i % 2 === 0);
 	}
 
-	it('keeps more than the old 8-line cap, and replays all of it after a snapshot', () => {
+	it('keeps more than the old 8-line cap, and a snapshot carries all of it', () => {
 		const h = harness();
 		h.host.push(...OPENING);
 		const LINES = 31;
 		sayLines(h, LINES);
 
-		const before = h.sent.length;
 		const snap = h.match.snapshot(0);
 		if (!('frames' in snap)) throw new Error('expected a snapshot');
-		h.match.resendAfterSnapshot(0);
-
-		const resent = h.sent.slice(before).map((s) => s.envelope.frame as { method?: string; message?: string });
-		const messages = resent.filter((f) => f.method === 'message');
+		const messages = snap.frames.filter((f) => f.method === 'message') as { message?: string }[];
 		expect(messages).toHaveLength(LINES);
 		expect(messages.map((f) => f.message)).toEqual(
 			Array.from({ length: LINES }, (_, i) => (i % 2 === 0 ? 'full control on' : 'full control off')),
@@ -6164,6 +6160,34 @@ describe('take back: restart turn and undo', () => {
 		expect(t.match.restartAct(t.active, 'ask', 'undo')).toEqual({ ok: true });
 		expect(rewinds(t)).toEqual([{ t: 'rewind', seat: t.active, version: 9 }]);
 		expect(t.logs.find((l) => l.evt === 'undo')).toMatchObject({ allowedBy: 'ai' });
+	});
+
+	it('a seat that rejoins is sent its log in the snapshot, one envelope, not a frame per line', () => {
+		const h = harness();
+		h.host.push(...OPENING);
+		const line = (text: string): BridgeLine => ({ t: 'log', type: 'STACK_ADD', meta: {}, players: [0, 1].map((i) => ({ player: h.match.seats[i]!.playerId!, text, cards: [] })) });
+		for (let i = 0; i < 30; i += 1) h.host.push(line(`line ${i}`));
+		const snapshot = h.match.snapshot(0);
+		if ('error' in snapshot) throw new Error(snapshot.error);
+		const said = (frames: readonly ServerFrame[]): string[] => frames.filter((f) => f.method === 'message' && (f as { log?: unknown }).log !== undefined).map((f) => (f as { message: string }).message);
+		expect(said(snapshot.frames)).toEqual(Array.from({ length: 30 }, (_, i) => `line ${i}`));
+		const before = h.sent.length;
+		h.match.resendAfterSnapshot(0);
+		expect(said(h.sent.slice(before).map((s) => s.envelope.frame))).toEqual([]);
+	});
+
+	it('a watcher who joins late is sent at most as many log lines as a seat keeps, the newest', () => {
+		const t = table();
+		const host = t.hosts[0] as ReplayHost;
+		const line = (text: string): BridgeLine => ({ t: 'log', type: 'STACK_ADD', meta: {}, players: [0, 1].map((i) => ({ player: t.match.seats[i]!.playerId!, text, cards: [] })) });
+		for (let i = 0; i < SAYS_KEPT + 50; i += 1) host.push(line(`line ${i}`));
+		const watched = t.match.watcherSnapshot();
+		if ('error' in watched) throw new Error(watched.error);
+		const lines = watched.frames.filter((f) => f.method === 'message').map((f) => (f as { message: string }).message);
+		expect(lines).toHaveLength(SAYS_KEPT);
+		expect(lines.at(0)).toBe('line 50');
+		expect(lines.at(-1)).toBe(`line ${SAYS_KEPT + 49}`);
+		expect(watched.frames.some((f) => f.method === 'openView')).toBe(true);
 	});
 
 	it('an undo takes back the log lines it cut, on every screen and from what a resync re-sends', () => {

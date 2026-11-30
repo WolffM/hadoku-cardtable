@@ -36,7 +36,17 @@ interface Harness {
 	over: Match[];
 }
 
-function harness(): Harness {
+/**
+ * The transcript as a JVM that had already played other matches sends it: Forge numbers its games
+ * per JVM, so a shared JVM's game is not game 1 (prod recordings: 4, 7, 16, 17).
+ */
+function asGame(id: number, lines: readonly BridgeLine[]): BridgeLine[] {
+	const from = `"${deltaKey(DELTA_TYPE.game, 1)}":{"_type":${DELTA_TYPE.game},"_id":1,`;
+	const to = `"${deltaKey(DELTA_TYPE.game, id)}":{"_type":${DELTA_TYPE.game},"_id":${id},`;
+	return lines.map((l) => JSON.parse(JSON.stringify(l).replaceAll(from, to)) as BridgeLine);
+}
+
+function harness(gameId = 1): Harness {
 	const { factory, hosts } = replayFactory();
 	const over: Match[] = [];
 	const registry = createMatchRegistry({
@@ -55,7 +65,7 @@ function harness(): Harness {
 	match.claim('fk:aaaaaaaaaaaaaaaa');
 	match.claim('fk:bbbbbbbbbbbbbbbb');
 	const host = hosts[0] as ReplayHost;
-	host.push(...TRANSCRIPT);
+	host.push(...asGame(gameId, TRANSCRIPT));
 	return { match, host, over };
 }
 
@@ -135,9 +145,9 @@ describe('what a finished match is read as', () => {
 		expect(alice!.end!.library + alice!.end!.hand).toBeGreaterThan(0);
 	});
 
-	it('counts every frame of a game whose histories were compacted at each new turn, the frames that carried the counts long gone', () => {
-		const h = harness();
-		const game = (props: Record<string, unknown>) => ({ [deltaKey(DELTA_TYPE.game, 1)]: { _type: DELTA_TYPE.game, _id: 1, ...props } });
+	it.each([1, 17])('counts every frame of game %i, whose histories were compacted at each new turn, the frames that carried the counts long gone', (gameId) => {
+		const h = harness(gameId);
+		const game = (props: Record<string, unknown>) => ({ [deltaKey(DELTA_TYPE.game, gameId)]: { _type: DELTA_TYPE.game, _id: gameId, ...props } });
 		h.host.push(
 			...delta(player(0, { NumDrawnThisTurn: int(1), NumLandThisTurn: int(1) })),
 			...delta({ ...game({ Turn: int(2), PlayerTurn: int(0) }), ...player(0, { NumDrawnThisTurn: null, NumLandThisTurn: null }) }),
@@ -151,6 +161,9 @@ describe('what a finished match is read as', () => {
 		h.host.push({ t: 'gameover', winner: 'Seat 1' });
 		// Turn 3's base and the one frame since: the draws, the land, the ability and the first life loss are not in it.
 		for (const s of h.match.seats) expect(s.history.frames().map((f) => f.method)).toEqual(['openView', 'setGameView', 'applyDelta']);
+		const watched = h.match.watcherSnapshot();
+		if ('error' in watched) throw new Error(watched.error);
+		expect(watched.frames.map((f) => f.method).filter((m) => m === 'setGameView' || m === 'applyDelta')).toEqual(['setGameView', 'applyDelta']);
 
 		const facts = matchFacts(h.match)!;
 		expect(facts.turns).toBe(3);
@@ -160,6 +173,15 @@ describe('what a finished match is read as', () => {
 		expect(bob!.play).toEqual({ cardsDrawn: 0, landsPlayed: 0, lifeLost: 20, lifeGained: 0, spellsCast: 0, abilitiesActivated: 1 });
 		expect(bob!.end).toMatchObject({ life: 0, hasLost: true });
 		expect(facts.endReason).toBe('life');
+	});
+
+	it('one tally per match counts the game: no seat folds its own', () => {
+		const h = harness();
+		playOut(h);
+		h.host.push({ t: 'gameover', winner: 'Seat 1' });
+		for (const s of h.match.seats) expect(s).not.toHaveProperty('tally');
+		expect([...h.match.session.tally.play.keys()].sort()).toEqual([0, 1]);
+		expect(matchFacts(h.match)!.seats[0]!.play).toMatchObject({ cardsDrawn: 2, spellsCast: 1 });
 	});
 
 	it('a concede is the end reason, whatever the board says', () => {
