@@ -53,6 +53,7 @@ import { poisonOf, POISON_TO_LOSE } from '../../Board.tsx';
 import { CheckMark } from '../../marks.tsx';
 import { GoLink } from '../../../screens/GoLink.tsx';
 import { doorGo } from '../../../screens/tableDoor.ts';
+import { leavingDrops } from '../../../screens/pod/wire.ts';
 import { gameOutcome, lostPlayers, type GameOutcome } from '../LiveBoard.tsx';
 import type { LiveMatch } from '../match.ts';
 
@@ -465,8 +466,23 @@ export function SeriesEnterNext({
 }
 
 /**
- * The two ways off a match that is over: Back to room, and Main menu (which leaves the room). The
- * result screen, the ended notice and the lobby's sideboard step (`TableSideboard.tsx`) all end in them.
+ * Main menu's step out of the room before it goes home. Mid-event, leaving drops me from the event (the
+ * Major, 2026-11-29: three players pressed Main menu between rounds and were refused, "leaving now drops
+ * you from the tournament"), so there I stay in the room and the event and only go home; the room's own
+ * Leave tournament is the one way out of it.
+ */
+async function stepOut(roomId: string | null): Promise<unknown> {
+  if (roomId === null) return undefined;
+  const rooms = roomsClient();
+  const room = await rooms.get(roomId).catch(() => null);
+  if (room !== null && leavingDrops(magicGame(room).pod, room.you.id)) return undefined;
+  return rooms.leave(roomId);
+}
+
+/**
+ * The two ways off a match that is over: Back to room, and Main menu (which leaves the room, unless
+ * leaving would drop me from its event: {@link stepOut}). The result screen, the ended notice and the
+ * lobby's sideboard step (`TableSideboard.tsx`) all end in them.
  * `backFirst`: Back to room is the screen's way on (a match that is over), and is lit as one.
  */
 export function useMatchExits(roomId: string | null, backFirst = false): { leaving: boolean; onBackToRoom: () => void; exits: ReactNode } {
@@ -478,8 +494,7 @@ export function useMatchExits(roomId: string | null, backFirst = false): { leavi
   };
   const onMainMenu = (): void => {
     setLeaving(true);
-    const left: Promise<unknown> = roomId === null ? Promise.resolve() : roomsClient().leave(roomId);
-    void left.finally(() => navigate({ kind: 'lobby' }));
+    void stepOut(roomId).finally(() => navigate({ kind: 'lobby' }));
   };
   const exits = (
     <>
@@ -539,8 +554,8 @@ export function MatchEndedNotice({ ended, roomId }: { ended: { title: string; me
  * the other screen's Rematch still has you to agree with — readying in the room
  * is the same Ready.
  *
- * **Main menu** leaves the room (`roomsClient().leave`, lane R shape 5) and
- * THEN goes to the lobby — in that order, `finally`, so a leave that fails
+ * **Main menu** leaves the room (`roomsClient().leave`, lane R shape 5; mid-event
+ * it stays in the room, {@link stepOut}) and THEN goes to the lobby — in that order, `finally`, so a leave that fails
  * still lands the player somewhere rather than stranding them on a result
  * screen for a room that may already be gone. Leaving takes your seat at the
  * table with you, so the other screen's next read loses your check and its
