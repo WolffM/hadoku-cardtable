@@ -46,9 +46,9 @@
 /*
  * A decision left alone (`idle.ts`): the table dims around it. An outline, so the box keeps its own
  * shadow and its size; it paints with the box, under anything stacked above the decision column.
+ * `ConfirmPrompt.css` gives `.confirm` the same.
  */
-.prompt[data-idle],
-.confirm[data-idle] {
+.prompt[data-idle] {
   outline: 100vmax solid var(--scrim);
   outline-offset: 0;
   animation: prompt-idle-dim 600ms ease-out;
@@ -61,8 +61,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .prompt[data-idle],
-  .confirm[data-idle] {
+  .prompt[data-idle] {
     animation: none;
   }
 }

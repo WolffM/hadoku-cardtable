@@ -10,3 +10,22 @@
   aspect-ratio: 488 / 680;
   height: auto;
 }
+
+/* A question left alone (`idle.ts`): the table dims around it, as around a prompt sheet (`prompts.css`). */
+.confirm[data-idle] {
+  outline: 100vmax solid var(--scrim);
+  outline-offset: 0;
+  animation: confirm-idle-dim 600ms ease-out;
+}
+
+@keyframes confirm-idle-dim {
+  from {
+    outline-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirm[data-idle] {
+    animation: none;
+  }
+}
