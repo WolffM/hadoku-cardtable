@@ -2236,8 +2236,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			s.pendingButtons = null;
 			this.clearPendingTimer(s);
 			if (held === null) {
-				// A notice whose bar came first (InputBlock: `updateButtons`, then `showMessage`): the yield
-				// answers it as its prompt lands, and the live bar already on the seat's screen goes dead.
+				// A notice whose bar came first (`updateButtons`, then `showMessage`): the yield answers it
+				// as its prompt lands, and the live bar already on the seat's screen goes dead.
 				const wasLive = s.wireButtonsLive;
 				if (this.yieldsNotice(s, readPromptFacts(this.notesOf(s))) && this.maybeAutoPass(s)) {
 					if (wasLive && s.buttons !== null && s.buttons.method === 'updateButtons') this.send(s, this.disabledBar(s.buttons));
@@ -2267,8 +2267,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		}
 		s.pendingButtons = null;
 		this.clearPendingTimer(s);
-		// A notice's bar (Declare Blockers'): its prompt went out as it came, and the yield answers it
-		// here, before its live OK reaches the seat.
+		// A notice's bar: its prompt went out as it came, and the yield answers it here, before its
+		// live OK reaches the seat.
 		if (this.yieldsNotice(s, readPromptFacts(this.notesOf(s))) && this.maybeAutoPass(s)) return;
 		this.releaseOffer(s, this.inputOf(frame));
 		this.send(s, frame);
@@ -3101,6 +3101,11 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * The turn is the projector's active player: `facts.myTurn` reads the `Priority:` line, which a
 	 * notice has none of.
 	 *
+	 * Never in the Declare Blockers step: there the notice is the block declaration (`InputBlock`, OK
+	 * live, Cancel dead), and its OK declares no blocks. The operator, 2026-11-29: auto-yield never
+	 * passes declare blockers, neither a yield already on nor one pressed on the open window. The step
+	 * is the projector's phase, as the active player is, the same fact the board reads to offer blocks.
+	 *
 	 * The prompt and the bar are one input's (the bridge's tag, {@link Match.inputOfFrame}): Forge
 	 * sends "Waiting for A..." the instant the block's OK lands and its dead bar after it, so for a
 	 * moment that prompt sat beside the block's live bar, and the yield pressed OK on a wait. That
@@ -3121,7 +3126,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			s.payment === null &&
 			s.playerId !== null &&
 			active !== null &&
-			active !== s.playerId
+			active !== s.playerId &&
+			s.projector.phase() !== 'COMBAT_DECLARE_BLOCKERS'
 		);
 	}
 
@@ -3144,13 +3150,10 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		 * open when it was pressed included — on `decideStop`'s own entry guards.
 		 *
 		 * And so is a notice: a window whose one live button is OK, asking nothing
-		 * to be picked — Declare Blockers' block assignment above all
-		 * (`InputBlock.showMessage`: `updateButtons(owner, true, false, true)`), whose
-		 * OK declares the blocks already assigned, or none. The operator, 2026-11-17,
-		 * pressing Auto Yield on that window and still having to press OK: *"clicking
-		 * auto-yield should pass through the active decision."* A Yes/No confirm has
-		 * two live buttons, and a pick is a selection, a payment or an ask: none is
-		 * a notice.
+		 * to be picked. The operator, 2026-11-17: *"clicking auto-yield should pass
+		 * through the active decision."* A Yes/No confirm has two live buttons, and a
+		 * pick is a selection, a payment or an ask: none is a notice. The block
+		 * declaration has a notice's shape and is never one (`yieldsNotice`).
 		 *
 		 * It outranks full control: pressing Auto Yield is the seat saying so for
 		 * this turn, and full control is a standing "ask me". The operator,
