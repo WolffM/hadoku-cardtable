@@ -30,12 +30,6 @@ import { ArtIdSchema, REPLAY_BODY_VERSION, isRelayedEvent, PersonFaceSchema, Pre
 import { apiUrl, bodyOf, getJson, isRecord, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
 import { parseServerEnvelope, type ServerEnvelope } from '../play/live/transport.ts';
 
-/**
- * Whether the front page links to replays at all. Off from 2026-10-28 (the operator: "disable the
- * replay feature for now until we make it properly working") until wave 81 rebuilt the player.
- */
-export const REPLAYS_ON = true;
-
 /** The recorded public stream's header line (contract 1), as contract 2 serves it back. */
 export interface ReplayHeader {
   matchId: string;

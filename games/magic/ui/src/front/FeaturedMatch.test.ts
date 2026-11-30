@@ -76,15 +76,8 @@ const json = (status: number, body: unknown): Response => new Response(JSON.stri
 describe('FeaturedMatch', () => {
   it('with no pick and no replay, renders nothing', async () => {
     const fetchImpl: Fetch = () => Promise.resolve(json(200, { replays: [] }));
-    const { queryByTestId } = render(createElement(FeaturedMatch, { pick: null, fetchImpl, replayFallback: true }));
+    const { queryByTestId } = render(createElement(FeaturedMatch, { pick: null, fetchImpl }));
     await waitFor(() => expect(queryByTestId('featured-match')).toBeNull());
-  });
-
-  it('with no pick and replays off, renders nothing and never asks for one', async () => {
-    const fetchImpl = vi.fn<Fetch>(() => Promise.resolve(json(200, { replays: [] })));
-    const { queryByTestId } = render(createElement(FeaturedMatch, { pick: null, fetchImpl, replayFallback: false }));
-    await waitFor(() => expect(queryByTestId('featured-match')).toBeNull());
-    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('with no pick, falls back to a recent replay, tagged REPLAY, linking to #/replay/<id>', async () => {
@@ -94,7 +87,7 @@ describe('FeaturedMatch', () => {
       if (url.includes('limit=')) return Promise.resolve(json(200, { replays: [{ matchId: 'm-replay', roomId: null, players: ['Alice', 'Bob'], decks: [], startedAt: data.header.startedAt, endedAt: null, winner: null, source: 'stream' }] }));
       return Promise.resolve(json(200, data));
     };
-    const { getByTestId, queryByTestId } = render(createElement(FeaturedMatch, { pick: null, fetchImpl, replayFallback: true }));
+    const { getByTestId, queryByTestId } = render(createElement(FeaturedMatch, { pick: null, fetchImpl }));
     // Held in place and drawn as nothing until the replay is ready: never a "Connecting…".
     expect(getByTestId('featured-match-loading').textContent).toBe('');
     await waitFor(() => expect(getByTestId('featured-match-tag').textContent).toBe('REPLAY'));
@@ -165,7 +158,7 @@ describe('FeaturedMatch', () => {
       if (url.includes('limit=')) return Promise.resolve(json(200, { replays: [{ matchId: 'm-replay', roomId: null, players: ['Alice', 'Bob'], decks: [], startedAt: data.header.startedAt, endedAt: null, winner: null, source: 'stream' }] }));
       return Promise.resolve(json(200, data));
     };
-    const { getByTestId, queryByTestId } = render(createElement(FeaturedMatch, { pick: null, fetchImpl, replayFallback: true }));
+    const { getByTestId, queryByTestId } = render(createElement(FeaturedMatch, { pick: null, fetchImpl }));
     await waitFor(() => expect(getByTestId('featured-match-tag').textContent).toBe('REPLAY'));
     await waitFor(() => expect(bottomPlayer(), 'Bob’s turn: Bob at the bottom, though the recording is seat 0’s').toBe('1'));
     expect(queryByTestId('perspective-flip')).toBeNull();

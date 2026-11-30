@@ -8,9 +8,9 @@
  * joins that match exactly the way opening `#/match/<id>` does — the same
  * transport, the same `LiveMatch` — and a socket with no seat lands on
  * `WATCHER_SEAT` by construction (`games/magic/server/src/play/socket.ts`), so there
- * is nothing here that claims one. With no pick, and only while `REPLAYS_ON`,
- * it falls back to a random recent replay, looping, with a REPLAY tag in place of
- * LIVE. With neither, it renders nothing and lane A's grid closes the gap.
+ * is nothing here that claims one. With no pick it falls back to a random recent
+ * replay, looping, with a REPLAY tag in place of LIVE. With neither, it renders
+ * nothing and lane A's grid closes the gap.
  *
  * A replay is a file, not a connection (wave 81): it is fetched when the front page mounts, and the
  * card holds its place, drawn invisibly, until its first board and that board's art are ready
@@ -68,7 +68,6 @@ import { holdMatchQuiet } from '@hadoku/game-ui/sound/index.ts';
 import { featuredReplay, readyPlayer } from '../replay/load.ts';
 import type { ReplayClock } from '../replay/player.ts';
 import { ReplayBoard } from '../replay/ReplayBoard.tsx';
-import { REPLAYS_ON } from '../replay/transport.ts';
 import { heldTransport, type HeldTransport } from './held.ts';
 import { BOARD_HEIGHT, BOARD_WIDTH, cameraConfigFromHash, defaultRegion, initialCamera, stepCamera, type CameraConfig, type Point } from '@hadoku/game-ui/front/camera.ts';
 import './FeaturedMatch.css';
@@ -79,8 +78,6 @@ export interface FeaturedMatchProps {
   makeTransport?: () => MatchTransport;
   /** Tests pass a stub `fetch` for the no-pick replay fallback. Production leaves it unset. */
   fetchImpl?: Fetch;
-  /** Fall back to a random recent replay when there is no pick. Defaults to `REPLAYS_ON`. */
-  replayFallback?: boolean;
   /**
    * Told once per pick what came of it: `true` when a board is drawn (the live match's first view, or
    * the replay ready), `false` when there is nothing to show. The front page waits on it (`./gate.ts`).
@@ -209,7 +206,7 @@ function TitleBar({ source, watchHref, paused, onPause }: { source: Source; watc
   );
 }
 
-export function FeaturedMatch({ pick, makeTransport, fetchImpl, replayFallback = REPLAYS_ON, onSettled }: FeaturedMatchProps) {
+export function FeaturedMatch({ pick, makeTransport, fetchImpl, onSettled }: FeaturedMatchProps) {
   const [source, setSource] = useState<Source | 'loading' | null>(null);
   const settledRef = useRef(onSettled);
   settledRef.current = onSettled;
@@ -263,7 +260,7 @@ export function FeaturedMatch({ pick, makeTransport, fetchImpl, replayFallback =
       stopWatching = subscribe(match, () => {
         if (match.view !== null) settle(true);
       });
-    } else if (replayFallback) {
+    } else {
       setSource('loading');
       void featuredReplay(fetchImpl).then(async (data) => {
         if (!live) return;
@@ -284,8 +281,6 @@ export function FeaturedMatch({ pick, makeTransport, fetchImpl, replayFallback =
         setSource({ kind: 'replay', match: player.match, clock: player.clock });
         settle(true);
       });
-    } else {
-      settle(false);
     }
 
     return () => {
