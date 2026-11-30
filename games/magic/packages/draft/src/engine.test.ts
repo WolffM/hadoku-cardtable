@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { DraftViewSchema, type DraftCard, type DraftPlan, type PoolSource } from '@hadoku/shared';
+import { DraftViewSchema, type DraftCard, type DraftPlan, type DraftStep, type PoolSource } from '@hadoku/shared';
 import {
   createDraft,
   directionFor,
@@ -18,6 +18,10 @@ import {
   pickNumberOf,
   queueDepth,
   roundSize,
+  decisionKey,
+  picksPerRound,
+  seatDone,
+  stepOf,
   waitingOn,
   withDraftDefaults,
   type LockstepState,
@@ -603,5 +607,155 @@ describe('a draft saved before formats', () => {
     expect(fromRestored.ok && fromFresh.ok).toBe(true);
     expect({ ...fromRestored.state, table: null }).toEqual({ ...fromFresh.state, table: null });
     expect(viewFor(fromRestored.state, 1)).toEqual(viewFor(fromFresh.state, 1));
+  });
+});
+
+describe('steps: the pack carries them, and a press must match them', () => {
+  const STEPS: DraftStep[] = [
+    { kind: 'pick', n: 1 },
+    { kind: 'burn', n: 1 },
+    { kind: 'pass' },
+    { kind: 'pick', n: 2 },
+    { kind: 'burn', n: 2 },
+    { kind: 'pass' },
+    { kind: 'pick', n: 1 },
+    { kind: 'burn-random', n: 1 },
+  ];
+  function stepped(seed = 'stepped', steps: DraftStep[] = STEPS, size = 8, rounds = 2): DraftState {
+    const src: PoolSource = { kind: 'cube', cubeId: 'test-pool' };
+    const plan = Array.from({ length: rounds }, () => ({ source: src, size, steps }));
+    const packs = deal(planOf('test-pool'), () => makePool(200), seed, 2, plan);
+    return createDraft({ draftId: 'draft:stepped', seed, packs, seatCount: 2, packCount: rounds, packSize: 15, rounds: plan, humans: [] });
+  }
+  const ok = (result: ReturnType<typeof pick>): DraftState => {
+    if (!result.ok) throw new Error(`refused: ${result.reason}`);
+    return result.state;
+  };
+  /** The same state with the head card of seat 0's pack renamed. */
+  function renamed(state: DraftState, name: string): DraftState {
+    const next = structuredClone({ ...state, table: null }) as unknown as DraftState;
+    next.table = state.table;
+    next.queues[0]![0]![0] = { ...next.queues[0]![0]![0]!, name };
+    return next;
+  }
+
+  it('refuses a press that is not the pack’s step, and takes one that is', () => {
+    let state = stepped();
+    const first = packOf(state, 0)[0]!.cardId;
+    expect(stepOf(state, 0)).toEqual({ kind: 'pick', n: 1, done: 0 });
+    expect(pick(state, 0, first, { as: 'burn' })).toMatchObject({ ok: false, reason: 'wrong-step' });
+    state = ok(pick(state, 0, first, { as: 'pick' }));
+    expect(stepOf(state, 0)).toEqual({ kind: 'burn', n: 1, done: 0 });
+    const second = packOf(state, 0)[0]!.cardId;
+    expect(pick(state, 0, second, { as: 'pick' })).toMatchObject({ ok: false, reason: 'wrong-step' });
+    const burnt = pick(state, 0, second, { as: 'burn' });
+    expect(burnt.ok && burnt.events.map((e) => e.type)).toEqual(['burned', 'pack-passed']);
+    state = ok(burnt);
+    expect(state.burned[0]!.map((c) => c.cardId)).toEqual([second]);
+    expect(state.pools[0]!.map((c) => c.cardId)).toEqual([first]);
+  });
+
+  it('a step with n stays in front of the seat until all n are done, and the rope restarts on each act', () => {
+    let state = stepped();
+    // Seat 1 keeps 1 and burns 1 of its own pack, which passes to seat 0, behind seat 0's own.
+    state = ok(pick(state, 1, packOf(state, 1)[0]!.cardId));
+    state = ok(pick(state, 1, packOf(state, 1)[0]!.cardId));
+    state = ok(pick(state, 0, packOf(state, 0)[0]!.cardId));
+    state = ok(pick(state, 0, packOf(state, 0)[0]!.cardId));
+    // Seat 0 now holds seat 1's pack at pick 2.
+    expect(stepOf(state, 0)).toEqual({ kind: 'pick', n: 2, done: 0 });
+    const keys = [decisionKey(state, 0)];
+    state = ok(pick(state, 0, packOf(state, 0)[0]!.cardId));
+    expect(stepOf(state, 0)).toEqual({ kind: 'pick', n: 2, done: 1 });
+    keys.push(decisionKey(state, 0));
+    state = ok(pick(state, 0, packOf(state, 0)[0]!.cardId));
+    expect(stepOf(state, 0)).toEqual({ kind: 'burn', n: 2, done: 0 });
+    keys.push(decisionKey(state, 0));
+    // A burn keeps nothing, so only the step's place tells this act from the next.
+    state = ok(pick(state, 0, packOf(state, 0)[0]!.cardId));
+    expect(stepOf(state, 0)).toEqual({ kind: 'burn', n: 2, done: 1 });
+    keys.push(decisionKey(state, 0));
+    expect(new Set(keys).size).toBe(4);
+  });
+
+  it('a burn is not drafted: never face up, never revealed, and nothing is used with it', () => {
+    let state = ok(pick(stepped(), 0, packOf(stepped(), 0)[0]!.cardId));
+    state = renamed(state, 'Cogwork Librarian');
+    const head = packOf(state, 0)[0]!;
+    expect(pick(state, 0, head.cardId, { extra: packOf(state, 0)[1]!.cardId })).toMatchObject({ ok: false, reason: 'use-refused' });
+    expect(pick(state, 0, head.cardId, { use: ['anything'] })).toMatchObject({ ok: false, reason: 'use-refused' });
+    state = ok(pick(state, 0, head.cardId));
+    expect(state.faceUp[0]).toEqual([]);
+    expect(state.log).toEqual([]);
+    expect(state.burned[0]!.map((c) => c.name)).toEqual(['Cogwork Librarian']);
+    expect(state.pools[0]!.some((c) => c.cardId === head.cardId)).toBe(false);
+  });
+
+  it('a use that takes a second card counts both toward the step, and is refused when the step has one left', () => {
+    // Seat 0 drafts a Librarian face up in round 1 and holds it face up into round 2.
+    let state = renamed(stepped('librarian'), 'Cogwork Librarian');
+    const librarian = packOf(state, 0)[0]!.cardId;
+    state = ok(pick(state, 0, librarian));
+    expect(state.faceUp[0]).toEqual([librarian]);
+    while (state.packNumber === 1) {
+      const seat = waitingOn(state)[0]!;
+      state = ok(pick(state, seat, packOf(state, seat)[0]!.cardId));
+    }
+    // Round 2, seat 0's own pack at pick 1: a second card does not fit.
+    expect(stepOf(state, 0)).toEqual({ kind: 'pick', n: 1, done: 0 });
+    const [x, y] = packOf(state, 0);
+    expect(pick(state, 0, x!.cardId, { use: [librarian], extra: y!.cardId })).toMatchObject({ ok: false, reason: 'use-refused' });
+    state = ok(pick(state, 0, x!.cardId));
+    state = ok(pick(state, 0, packOf(state, 0)[0]!.cardId));
+    state = ok(pick(state, 1, packOf(state, 1)[0]!.cardId));
+    state = ok(pick(state, 1, packOf(state, 1)[0]!.cardId));
+    // Seat 1's pack at pick 2: the pick and the second card together finish the step in one act.
+    expect(stepOf(state, 0)).toEqual({ kind: 'pick', n: 2, done: 0 });
+    const [a, b] = packOf(state, 0);
+    state = ok(pick(state, 0, a!.cardId, { use: [librarian], extra: b!.cardId }));
+    expect(stepOf(state, 0)).toMatchObject({ kind: 'burn', done: 0 });
+    expect(state.pools[0]!.map((c) => c.cardId)).toEqual(expect.arrayContaining([a!.cardId, b!.cardId]));
+  });
+
+  it('a random burn happens the moment the pack reaches it, seeded by the pack and the step', () => {
+    const steps: DraftStep[] = [{ kind: 'burn-random', n: 2 }, { kind: 'pick', n: 1 }, { kind: 'pass' }];
+    const a = stepped('random', steps, 6, 1);
+    // Before anyone sees the pack: 2 of 6 are gone, credited to the seat holding it.
+    expect(packOf(a, 0)).toHaveLength(4);
+    expect(a.burned.map((b) => b.length)).toEqual([2, 2]);
+    expect(stepped('random', steps, 6, 1).burned).toEqual(a.burned);
+    expect(stepped('other', steps, 6, 1).burned).not.toEqual(a.burned);
+    // Steps that run out with cards left go on as pick 1, pass.
+    let state = a;
+    while (state.status !== 'complete') for (const seat of waitingOn(state)) state = ok(pick(state, seat, packOf(state, seat)[0]!.cardId));
+    expect(state.pools.map((p) => p.length)).toEqual([4, 4]);
+    expect(picksPerRound(a)).toBe(4);
+  });
+
+  it('keeps per round: the "of" of the counter', () => {
+    expect(picksPerRound(stepped())).toBe(4);
+    expect(picksPerRound(stepped('x', [{ kind: 'pick', n: 30 }], 8, 1))).toBe(8);
+    expect(picksPerRound(stepped('x', [{ kind: 'burn', n: 3 }], 8, 1))).toBe(5);
+  });
+
+  it('seatDone: true exactly when the seat will act no more', () => {
+    for (const steps of [STEPS, null]) {
+      let state = steps === null ? table('done', 4, 6) : stepped('done', STEPS, 8, 2);
+      const states: DraftState[] = [];
+      const actors: number[] = [];
+      while (state.status !== 'complete') {
+        // Ragged: the lowest seat that can act does, so seats finish at different times.
+        const seat = waitingOn(state)[0]!;
+        states.push(state);
+        actors.push(seat);
+        state = ok(pick(state, seat, packOf(state, seat)[0]!.cardId));
+      }
+      states.forEach((before, i) => {
+        for (let seat = 0; seat < before.seatCount; seat++) {
+          expect(seatDone(before, seat), `state ${i} seat ${seat}`).toBe(!actors.slice(i).includes(seat));
+        }
+      });
+      expect(seatDone(state, 0)).toBe(true);
+    }
   });
 });

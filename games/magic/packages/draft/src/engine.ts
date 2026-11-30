@@ -47,8 +47,8 @@ import {
 import type { DraftCard, DraftStep, PassDirection } from '@hadoku/shared';
 import { meetsNeed, type DraftLogEntry, type DraftSeen, type DraftUse } from '@hadoku/shared';
 import { actionsOf, HOOKS } from './actions/index.ts';
-import { putPackLast, type Draft, type DraftAsk, type PackMark, type PickedEvent, type SeatEffect } from './actions/kit.ts';
-import { derive, type Rng } from './rng.ts';
+import { putPackLast, STEP_MARK, type Draft, type DraftAsk, type PackMark, type PickedEvent, type SeatEffect } from './actions/kit.ts';
+import { derive, shuffle, type Rng } from './rng.ts';
 
 /** One seat's human occupant, as the caller describes it at creation. */
 export interface HumanSeat {
@@ -112,10 +112,16 @@ export interface DraftConfig {
   roundSources?: readonly (string | null)[];
 }
 
-/** What the engine knows about a pack beside its cards: an id that follows it round the table, and who passed it. */
+/**
+ * What the engine knows about a pack beside its cards: an id that follows it round the table, who
+ * passed it, and, in a round with steps, the step it is at and how many cards of that step are done.
+ * Steps belong to the pack, not the seat: they travel with it. Absent, the pack is at its first step.
+ */
 export interface PackMeta {
   id: number;
   from: SeatId | null;
+  step?: number;
+  done?: number;
 }
 
 export type DraftStatus = 'drafting' | 'complete';
@@ -180,6 +186,8 @@ export interface DraftState {
   roundSizes: number[];
   /** Each round's steps, by round; `null` is pick 1, pass. */
   roundSteps: (DraftStep[] | null)[];
+  /** The cards each seat burned, in order: in no pool. Index === SeatId. */
+  burned: DraftCard[][];
   status: DraftStatus;
 }
 
@@ -194,14 +202,20 @@ export type PickRejection =
   | 'bad-answer'
   | 'wrong-step';
 
-/** What a pick may carry beside its card: the seat's own face-up cards used with it, and a second card for a use that grants one. */
+/**
+ * What a pick may carry beside its card: the seat's own face-up cards used with it, a second card for
+ * a use that grants one, and what the press meant (`as`): a keep or a burn. An act whose `as` is not
+ * the pack's step is refused `wrong-step`; no `as` (a bot, the rope) does whatever the step is.
+ */
 export interface PickOptions {
   use?: readonly string[];
   extra?: string;
+  as?: 'pick' | 'burn';
 }
 
 export type DraftEvent =
   | { type: 'picked'; seatId: SeatId; cardId: string; cardName: string }
+  | { type: 'burned'; seatId: SeatId; cardId: string; cardName: string }
   | { type: 'answered'; seatId: SeatId; source: string; choice: string }
   | { type: 'used'; seatId: SeatId; cardName: string }
   | { type: 'pack-passed'; from: SeatId; to: SeatId; direction: PassDirection }
@@ -252,7 +266,7 @@ export function createDraft(config: DraftConfig): DraftState {
   // through engine state.
   const rounds: DraftCard[][][] = config.packs.map((round) => round.map((pack) => pack.slice()));
 
-  return withDraftDefaults({
+  const state: DraftState = withDraftDefaults({
     draftId: config.draftId,
     epoch: config.epoch ?? config.seed,
     seed: config.seed,
@@ -277,6 +291,8 @@ export function createDraft(config: DraftConfig): DraftState {
       return steps === null ? null : steps.map((step) => ({ ...step }));
     }),
   });
+  openRound(state, []);
+  return state;
 }
 
 type ActionFields = Pick<
@@ -296,6 +312,7 @@ type ActionFields = Pick<
   | 'roundCards'
   | 'roundSizes'
   | 'roundSteps'
+  | 'burned'
 >;
 
 /**
@@ -328,6 +345,7 @@ export function withDraftDefaults<
     // A draft saved before formats dealt every round at one size, pick 1, pass.
     roundSizes: state.roundSizes ?? Array.from({ length: state.packCount }, () => state.packSize),
     roundSteps: state.roundSteps ?? Array.from({ length: state.packCount }, () => null),
+    burned: state.burned ?? perSeat(() => []),
   };
 }
 
@@ -354,9 +372,56 @@ export function roundSize(state: DraftState, packNumber: number = state.packNumb
   return state.roundSizes[packNumber - 1] ?? state.packSize;
 }
 
-/** The seat's pick within the current round, 1-based: the one it makes next. */
+/** A round's steps (1-based round; the current one by default): `null` is pick 1, pass. */
+function stepsOf(state: DraftState, packNumber: number = state.packNumber): readonly DraftStep[] | null {
+  return state.roundSteps[packNumber - 1] ?? null;
+}
+
+/**
+ * The cards each seat keeps in a round: a pack's keeps, walked through its steps (a step asking for
+ * more than is left takes what is left, and steps that run out go on as pick 1, pass). Every seat
+ * holds every place in a pack's journey once a round, so a seat keeps what one pack gives.
+ */
+export function picksPerRound(state: DraftState, packNumber: number = state.packNumber): number {
+  const steps = stepsOf(state, packNumber);
+  let left = roundSize(state, packNumber);
+  if (steps === null) return left;
+  let keeps = 0;
+  for (const step of steps) {
+    if (step.kind === 'pass') continue;
+    const n = Math.min(step.n, left);
+    left -= n;
+    if (step.kind === 'pick') keeps += n;
+  }
+  return Math.max(1, keeps + left);
+}
+
+/** The seat's keep within the current round, 1-based: the one it makes next. */
 export function pickNumberOf(state: DraftState, seatId: SeatId): number {
-  return Math.min(roundSize(state), (state.roundPicks[seatId] ?? 0) + 1);
+  return Math.min(picksPerRound(state), (state.roundPicks[seatId] ?? 0) + 1);
+}
+
+/** A step a seat acts on: keep or burn `n`, `done` of them made. */
+export interface SeatStep {
+  kind: 'pick' | 'burn';
+  n: number;
+  done: number;
+}
+
+/**
+ * The step of the pack in front of a seat, in a round with steps: keep or burn, how many the pack can
+ * still give, and how many are done. Null in a round with no steps, and with no pack in front of it.
+ * Past its last step a pack is pick 1, pass.
+ */
+export function stepOf(state: DraftState, seatId: SeatId): SeatStep | null {
+  const steps = stepsOf(state);
+  const pack = packOf(state, seatId);
+  const meta = state.packMeta[seatId]?.[0];
+  if (steps === null || pack.length === 0 || meta === undefined) return null;
+  const step = steps[meta.step ?? 0];
+  if (step === undefined || step.kind === 'pass' || step.kind === 'burn-random') return { kind: 'pick', n: 1, done: 0 };
+  const done = meta.done ?? 0;
+  return { kind: step.kind, n: Math.min(step.n, done + pack.length), done };
 }
 
 /** The pod's pick: the slowest seat's, which is how far the whole table has got. */
@@ -391,10 +456,64 @@ export function decisionSize(state: DraftState, seatId: SeatId): number {
   return asksOf(state, seatId).length > 0 ? roundSize(state) : packOf(state, seatId).length;
 }
 
-/** What tells one of a seat's decisions from its next: its pick, and the question open in front of it. */
+/** What tells one of a seat's decisions from its next: its pick, the pack's step, and the question open in front of it. */
 export function decisionKey(state: DraftState, seatId: SeatId): string {
   const open = asksOf(state, seatId)[0];
-  return `${state.packNumber}:${state.roundPicks[seatId] ?? 0}${open === undefined ? '' : `:ask${open.id}`}`;
+  return `${state.packNumber}:${state.roundPicks[seatId] ?? 0}${stepKey(state, seatId)}${open === undefined ? '' : `:ask${open.id}`}`;
+}
+
+/** The pack's place in its steps, in a round that has them: every act on it is a decision of its own. */
+function stepKey(state: DraftState, seatId: SeatId): string {
+  const meta = state.packMeta[seatId]?.[0];
+  if (stepsOf(state) === null || meta === undefined) return '';
+  return `:p${meta.id}.${meta.step ?? 0}.${meta.done ?? 0}`;
+}
+
+/**
+ * Whether a seat has nothing left to do in the draft: the draft is over, or it is the last round and
+ * no pack in play will come to the seat for a keep or a burn, and no question is open in front of it.
+ * Where a card redirects a pack (`FamilyHooks.passTo`) this cannot foresee it; such a draft says
+ * `complete` itself.
+ */
+export function seatDone(state: DraftState, seatId: SeatId): boolean {
+  if (state.status === 'complete') return true;
+  if (state.packNumber < state.packCount || asksOf(state, seatId).length > 0) return false;
+  for (let holder = 0; holder < state.seatCount; holder++) {
+    const queue = state.queues[holder] ?? [];
+    for (let i = 0; i < queue.length; i++) {
+      if (actsOn(state, holder, queue[i]!.length, state.packMeta[holder]?.[i], seatId)) return false;
+    }
+  }
+  return true;
+}
+
+/** Whether `seat` will act on a pack of `cards` now in front of `holder`, walking its steps from where it is. */
+function actsOn(state: DraftState, holder: SeatId, cards: number, meta: PackMeta | undefined, seat: SeatId): boolean {
+  const steps = stepsOf(state) ?? [];
+  let at = meta?.step ?? 0;
+  let done = meta?.done ?? 0;
+  let left = cards;
+  for (let guard = 0; left > 0 && guard < 10_000; guard++) {
+    const step = steps[at];
+    if (step === undefined) {
+      // Pick 1, pass: every seat it reaches takes one.
+      if (holder === seat) return true;
+      left -= 1;
+      holder = receiverOf(state, holder);
+      continue;
+    }
+    at += 1;
+    if (step.kind === 'pass') {
+      holder = receiverOf(state, holder);
+    } else if (step.kind === 'burn-random') {
+      left -= Math.min(step.n, left);
+    } else {
+      if (holder === seat) return true;
+      left -= Math.min(step.n - done, left);
+    }
+    done = 0;
+  }
+  return false;
 }
 
 /**
@@ -444,8 +563,9 @@ function draftOf(state: DraftState): Draft {
  * Apply one pick.
  *
  * Passing is per seat, not per table: the picker takes a card from the head of
- * its queue and the rest of that pack joins the back of its neighbour's queue
- * at once. A seat with nothing in front of it waits; nobody waits for the
+ * its queue and, once the pack's step says pass (with no steps, after every
+ * pick), the rest of that pack joins the back of its neighbour's queue at once.
+ * A burn step's act burns the card instead: it goes to no pool. A seat with nothing in front of it waits; nobody waits for the
  * slowest seat except the seat it passes to. A queue is first-in first-out, so
  * every seat still sees every pack in the same order a lock-step table would
  * deal it — only when changes.
@@ -466,22 +586,38 @@ export function pick(state: DraftState, seatId: SeatId, cardId: string, options:
   if (asksOf(state, seatId).length > 0) return { ok: false, reason: 'ask-open', state };
   if (packOf(state, seatId).length === 0) return { ok: false, reason: 'empty-pack', state };
 
+  const step = stepOf(state, seatId);
+  const kind = step?.kind ?? 'pick';
+  if (options.as !== undefined && options.as !== kind) return { ok: false, reason: 'wrong-step', state };
+
   const d = draftOf(state);
   const pack = d.queues[seatId]![0]!;
   const meta = d.packMeta[seatId]![0]!;
   const blind = isBlind(d, seatId);
   // A card drafted at random is drafted alone: no face-up card is used with it and no second card is named.
-  if (blind && ((options.use?.length ?? 0) > 0 || options.extra !== undefined)) return { ok: false, reason: 'use-refused', state };
+  // A burn is never drafted: nothing is used with it.
+  if ((blind || kind === 'burn') && ((options.use?.length ?? 0) > 0 || options.extra !== undefined)) return { ok: false, reason: 'use-refused', state };
   const card = blind
-    ? pack[Math.floor(derive(d.seed, 'blind', seatId, d.packNumber, d.roundPicks[seatId] ?? 0).next() * pack.length)]
+    ? pack[Math.floor(derive(d.seed, 'blind', seatId, d.packNumber, d.roundPicks[seatId] ?? 0, ...stepParts(meta, step)).next() * pack.length)]
     : pack.find((c) => c.cardId === cardId);
   if (card === undefined) return { ok: false, reason: 'card-not-in-pack', state };
 
   const rest = pack.filter((c) => c !== card);
+  const events: DraftEvent[] = [];
+  if (kind === 'burn') {
+    (d.burned[seatId] ??= []).push(card);
+    events.push({ type: 'burned', seatId, cardId: card.cardId, cardName: card.name });
+    afterAct(d, seatId, rest, meta, 1, events);
+    d.seq += 1;
+    settle(d, events);
+    return { ok: true, state: d, events };
+  }
+
   const extra = options.extra === undefined ? undefined : rest.find((c) => c.cardId === options.extra);
   if (options.extra !== undefined && extra === undefined) return { ok: false, reason: 'use-refused', state };
+  // A second card counts toward the step's keeps: a step with one left has no room for it.
+  if (extra !== undefined && step !== null && step.n - step.done < 2) return { ok: false, reason: 'use-refused', state };
   const taken: DraftCard[] = [card];
-  const events: DraftEvent[] = [];
 
   const useIds = [...new Set(options.use ?? [])];
   const together = (d.pools[seatId] ?? []).filter((c) => useIds.includes(c.cardId));
@@ -500,12 +636,11 @@ export function pick(state: DraftState, seatId: SeatId, cardId: string, options:
   // A second card was named and no use took it.
   if (extra !== undefined && rest.includes(extra)) return { ok: false, reason: 'use-refused', state };
 
-  d.queues[seatId]!.shift();
-  d.packMeta[seatId]!.shift();
   d.pools[seatId] = [...(d.pools[seatId] ?? []), ...taken];
   d.roundPicks[seatId] = (d.roundPicks[seatId] ?? 0) + 1;
   // Every card of the pack that did not stay in it was drafted, wherever a use then sent it.
-  d.roundCards[seatId] = (d.roundCards[seatId] ?? 0) + pack.filter((c) => !rest.includes(c)).length;
+  const drafted = pack.filter((c) => !rest.includes(c)).length;
+  d.roundCards[seatId] = (d.roundCards[seatId] ?? 0) + drafted;
   for (const c of taken) {
     events.push({ type: 'picked', seatId, cardId: c.cardId, cardName: c.name });
     const acts = actionsOf(c.name);
@@ -520,21 +655,106 @@ export function pick(state: DraftState, seatId: SeatId, cardId: string, options:
   for (const hook of HOOKS) hook.picked?.(d, picked);
   for (const c of taken) actionsOf(c.name).drafted?.(d, { seat: seatId, card: c, from: meta.from, packId: meta.id, rest });
 
-  passOn(d, seatId, rest, meta.id, events);
+  afterAct(d, seatId, rest, meta, Math.max(1, drafted), events);
   d.seq += 1;
   settle(d, events);
   return { ok: true, state: d, events };
 }
 
-/** What is left of a pack goes to the next seat's queue, or wherever a card sends it. */
-function passOn(d: Draft, from: SeatId, rest: DraftCard[], packId: number, events: DraftEvent[]): void {
+/** What keys a seeded choice to the act within a step, in a round with steps; nothing in a round without, so it draws as it always did. */
+function stepParts(meta: PackMeta, step: SeatStep | null): number[] {
+  return step === null ? [] : [meta.id, meta.step ?? 0, step.done];
+}
+
+/**
+ * The act at the head of a seat's queue is made and `rest` is what is left of the pack. With no steps
+ * the pack passes on at once (pick 1, pass). With steps it counts `count` cards toward its step: once
+ * the step is done the pack moves to its next one, staying in front of the seat until a pass sends it
+ * on (`runSteps`); past its last step it is pick 1, pass.
+ */
+function afterAct(d: Draft, seat: SeatId, rest: DraftCard[], meta: PackMeta, count: number, events: DraftEvent[]): void {
+  d.queues[seat]!.shift();
+  d.packMeta[seat]!.shift();
+  const steps = stepsOf(d);
+  if (steps === null) return passOn(d, seat, rest, meta.id, events);
+  const at = meta.step ?? 0;
+  const step = steps[at];
+  if (step === undefined || step.kind === 'pass' || step.kind === 'burn-random') return passOn(d, seat, rest, meta.id, events, { step: at, done: 0 });
+  if (rest.length === 0) return;
+  const done = (meta.done ?? 0) + count;
+  const next = done >= step.n ? { step: at + 1, done: 0 } : { step: at, done };
+  d.queues[seat]!.unshift(rest);
+  d.packMeta[seat]!.unshift({ ...meta, ...next });
+  runSteps(d, meta.id, events);
+}
+
+/** Where a pack is: the seat whose queue holds it, and its place there. Null for a pack a card is holding, or one used up. */
+function findPack(d: Draft, packId: number): { seat: SeatId; index: number } | null {
+  for (let seat = 0; seat < d.seatCount; seat++) {
+    const index = (d.packMeta[seat] ?? []).findIndex((m) => m.id === packId);
+    if (index >= 0) return { seat, index };
+  }
+  return null;
+}
+
+/**
+ * A pack's steps that need nobody, run from where it stands, wherever they take it: a pass sends it on,
+ * and a random burn burns at once, before anyone sees the pack, credited to the seat holding it. Stops
+ * at a keep or a burn, which wait for the seat in front of the pack, and at a pack used up.
+ */
+function runSteps(d: Draft, packId: number, events: DraftEvent[]): void {
+  const steps = stepsOf(d);
+  if (steps === null) return;
+  for (let guard = 0; guard < 1000; guard++) {
+    const where = findPack(d, packId);
+    if (where === null) return;
+    const { seat, index } = where;
+    const cards = d.queues[seat]![index]!;
+    const meta = d.packMeta[seat]![index]!;
+    const at = meta.step ?? 0;
+    const step = steps[at];
+    if (cards.length === 0) {
+      d.queues[seat]!.splice(index, 1);
+      d.packMeta[seat]!.splice(index, 1);
+      return;
+    }
+    if (step === undefined || step.kind === 'pick' || step.kind === 'burn') return;
+    if (step.kind === 'burn-random') {
+      const order = shuffle(cards, derive(d.seed, 'burn-random', packId, at));
+      const gone = order.slice(0, step.n);
+      for (const card of gone) {
+        (d.burned[seat] ??= []).push(card);
+        events.push({ type: 'burned', seatId: seat, cardId: card.cardId, cardName: card.name });
+      }
+      d.queues[seat]![index] = cards.filter((c) => !gone.includes(c));
+      d.packMeta[seat]![index] = { ...meta, step: at + 1, done: 0 };
+      continue;
+    }
+    d.queues[seat]!.splice(index, 1);
+    d.packMeta[seat]!.splice(index, 1);
+    passOn(d, seat, cards, packId, events, { step: at + 1, done: 0 });
+  }
+}
+
+/** What is left of a pack goes to the next seat's queue, or wherever a card sends it, carrying its place in its steps. */
+function passOn(d: Draft, from: SeatId, rest: DraftCard[], packId: number, events: DraftEvent[], at?: { step: number; done: number }): void {
   if (rest.length === 0) return;
   let to = receiverOf(d, from);
   for (const hook of HOOKS) to = hook.passTo?.(d, from, rest, to, packId) ?? to;
-  // A card is holding the pack: it is in front of nobody for now.
-  if (rest.length === 0) return;
-  putPackLast(d, to, rest, from, packId);
+  // A card is holding the pack: it is in front of nobody for now. Its place in its steps waits with it.
+  if (rest.length === 0) {
+    if (at !== undefined) d.packMarks.push({ packId, kind: STEP_MARK, seat: from, data: at });
+    return;
+  }
+  putPackLast(d, to, rest, from, packId, at);
   events.push({ type: 'pack-passed', from, to, direction: directionFor(d.packNumber) });
+  if (at !== undefined) runSteps(d, packId, events);
+}
+
+/** Every pack of a round just opened runs the steps that need nobody (a random burn, a pass) before anyone sees it. */
+function openRound(d: Draft, events: DraftEvent[]): void {
+  if (stepsOf(d) === null) return;
+  for (const id of d.packMeta.flatMap((metas) => metas.map((m) => m.id))) runSteps(d, id, events);
 }
 
 /**
@@ -559,7 +779,7 @@ function settle(d: Draft, events: DraftEvent[]): void {
     const meta = d.packMeta[seat]!.shift()!;
     if (passes >= bound) continue;
     for (const hook of HOOKS) hook.skipped?.(d, seat, whole);
-    passOn(d, seat, whole, meta.id, events);
+    passOn(d, seat, whole, meta.id, events, stepsOf(d) === null ? undefined : { step: meta.step ?? 0, done: meta.done ?? 0 });
   }
   if (d.queues.some((q) => q.length > 0) || d.asks.length > 0) return;
   if (d.packNumber >= d.packCount && !d.finishing) {
@@ -568,6 +788,8 @@ function settle(d: Draft, events: DraftEvent[]): void {
     if (d.asks.length > 0) return;
   }
   nextRound(d, events);
+  // A round whose packs its own random burns used up before anyone saw them is over as it opens.
+  if (d.status !== 'complete' && d.queues.every((q) => q.length === 0) && d.asks.length === 0) settle(d, events);
 }
 
 /**
@@ -590,6 +812,7 @@ function nextRound(d: Draft, events: DraftEvent[]): void {
   d.packMeta = d.queues.map((q) => q.map(() => ({ id: d.nextId++, from: null })));
   d.roundPicks = new Array<number>(d.seatCount).fill(0);
   d.roundCards = new Array<number>(d.seatCount).fill(0);
+  openRound(d, events);
 }
 
 /**
@@ -691,7 +914,9 @@ export function isBotSeat(state: DraftState, seatId: SeatId): boolean {
   return seat?.occupant?.kind === 'bot';
 }
 
-/** A per-(seat, pack, pick) generator, so bot choices never depend on call order or timing. */
+/** A per-(seat, pack, pick) generator, so bot choices never depend on call order or timing; in a round with steps, per act of the step too. */
 export function botRng(state: DraftState, seatId: SeatId): Rng {
-  return derive(state.seed, 'bot', seatId, state.packNumber, pickNumberOf(state, seatId));
+  const meta = state.packMeta[seatId]?.[0];
+  const step = stepOf(state, seatId);
+  return derive(state.seed, 'bot', seatId, state.packNumber, pickNumberOf(state, seatId), ...(meta === undefined ? [] : stepParts(meta, step)));
 }

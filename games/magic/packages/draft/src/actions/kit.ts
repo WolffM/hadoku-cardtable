@@ -255,10 +255,24 @@ export function isCreature(card: DraftCard): boolean {
   return meetsNeed(card, 'creature');
 }
 
-/** Put a pack behind the ones waiting in front of a seat, passed by `from`. `id` keeps the id of a pack already going round. */
-export function putPackLast(d: Draft, seat: SeatId, cards: DraftCard[], from: SeatId | null, id: number = d.nextId++): number {
+/** The mark a pack a card is holding keeps its place in its steps under, until the card puts it back (`putPackLast`). */
+export const STEP_MARK = 'step';
+
+/**
+ * Put a pack behind the ones waiting in front of a seat, passed by `from`. `id` keeps the id of a pack
+ * already going round, and `at` its place in its steps (a round with steps); a pack a card held comes
+ * back at the place it left, and a new pack starts at its first step.
+ */
+export function putPackLast(
+  d: Draft,
+  seat: SeatId,
+  cards: DraftCard[],
+  from: SeatId | null,
+  id: number = d.nextId++,
+  at: { step: number; done: number } | undefined = takeMarks(d, id, STEP_MARK)[0]?.data as { step: number; done: number } | undefined,
+): number {
   (d.queues[seat] ??= []).push(cards);
-  (d.packMeta[seat] ??= []).push({ id, from });
+  (d.packMeta[seat] ??= []).push(at === undefined ? { id, from } : { id, from, step: at.step, done: at.done });
   return id;
 }
 
