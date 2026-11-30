@@ -16,6 +16,7 @@
     "GET /api/cards/printings",
     "GET /api/cards/search",
     "GET /api/decks/",
+    "GET /api/decks/drafts",
     "GET /api/discord/recent",
     "GET /api/drafts/:podId/mine",
     "GET /api/drafts/:podId/seats/:seat/deck",

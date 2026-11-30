@@ -174,7 +174,7 @@ import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/d
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, MATCH_FORMAT, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, WAITING_ON_SEAT } from '@hadoku/shared';
+import { clockOn, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, MATCH_FORMAT, podOfDeckId, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, WAITING_ON_SEAT } from '@hadoku/shared';
 
 import type { DraftRooms, PodDeal } from '../room/draftRooms.js';
 import { botPoolAt, botSeatAcrossFrom, builtDeckOf, notesAt, notesForParticipant, stateOf, viewForParticipant } from '../room/draftRooms.js';
@@ -2420,8 +2420,9 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		const users = new Map((rooms?.usersOf?.(roomId) ?? []).map((u) => [u.memberId, u.userId]));
 		return seated.map((p) => {
 			if (p === null) return { userId: null, deck: aiDeck, locked: false };
-			const drafted = draftedDeckId(pool, p.member.id, p.deck.text);
-			const pod = drafted === undefined || rooms === null ? undefined : magicView(rooms.get(drafted.slice('draft:'.length)));
+			const drafted = draftedDeckOf(pool, p.member.id, p.deck.text);
+			const podId = drafted === undefined ? null : podOfDeckId(drafted);
+			const pod = podId === null || rooms === null ? undefined : magicView(rooms.get(podId));
 			return { userId: users.get(p.member.id) ?? null, deck: p.deck.text, locked: pod !== undefined && gameOf(pod).pod?.phase !== 'done' };
 		});
 	}
@@ -2498,12 +2499,12 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * W–L by (`http/decks.ts`). A pod table plays its own pool; on Free pick a
 	 * seat brought one from "My decks", found by its saved text.
 	 */
-	const draftedDeckId = (pool: string, owner: string, text: string | null): string | undefined => {
+	const draftedDeckOf = (pool: string, owner: string, text: string | null): string | undefined => {
 		const podId = draftIdOfPool(pool);
-		if (podId !== null) return `draft:${podId}`;
+		if (podId !== null) return draftedDeckId(podId);
 		if (pool !== FREE_PICK || text === null) return undefined;
 		const room = deps.draftRooms?.all().find((r) => builtDeckOf(r, owner) === text);
-		return room === undefined ? undefined : `draft:${room.roomId}`;
+		return room === undefined ? undefined : draftedDeckId(room.roomId);
 	};
 
 	/**
@@ -2577,10 +2578,18 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			const family = draftIdOfPool(pool) !== null ? MATCH_FORMAT.draft : pool === FREE_PICK ? MATCH_FORMAT.free : (format?.family ?? MATCH_FORMAT.unknown);
 			const deckOf = (text: string | null, id = text === null ? undefined : libraryIdByText.get(text)) =>
 				text === null ? null : summarizeDeck(text, costs, id);
+			// A drafted deck is reported under its pod's room's name as the match starts, so its stats row names the room;
+			// the format is the match's own `source`/`cube`/`set` attrs. A pod whose room is gone keeps the deck's own name.
+			const draftedOf = (text: string | null, deckId: string) => {
+				const summary = deckOf(text, deckId);
+				const podId = podOfDeckId(deckId);
+				const roomName = podId === null ? undefined : rooms?.get(podId)?.name;
+				return summary === null || roomName === undefined ? summary : { ...summary, name: roomName };
+			};
 			const seats: MatchStartInput['seats'] = spec.seats.map((s, i) => {
 				if (s.ai) return { ai: true, memberId: null, deck: deckOf(s.deck) };
 				const owner = match.seats[i]?.owner ?? null;
-				const drafted = owner === null ? undefined : draftedDeckId(pool, owner, s.deck);
+				const drafted = owner === null ? undefined : draftedDeckOf(pool, owner, s.deck);
 				const member = owner === null ? undefined : room.members.find((m) => m.id === owner);
 				// The member's own name; the seat's, for a holder who has since left the room.
 				const displayName = member?.name ?? match.seats[i]?.displayName;
@@ -2589,7 +2598,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 					memberId: owner,
 					...(displayName === undefined ? {} : { displayName }),
 					...(member?.avatarId === undefined ? {} : { avatarId: member.avatarId }),
-					deck: drafted === undefined ? deckOf(s.deck) : deckOf(s.deck, drafted),
+					deck: drafted === undefined ? deckOf(s.deck) : draftedOf(s.deck, drafted),
 				};
 			});
 			// What it was played from, logged as well as reported: a stack with no stats key reports nothing.

@@ -8,7 +8,9 @@
  * AI, a guest or a test account sat in it (`games/magic/server/src/stats/report.ts`), and every read here
  * asks for rated matches only, so the record, the history, every breakdown and the picker's deck
  * order count none of them. The boards rank nothing else to begin with. The store keeps them (the
- * operator, 2026-10-16: *"we should keep the logs"*).
+ * operator, 2026-10-16: *"we should keep the logs"*). One exception (wave 132, #54): the viewer's
+ * own match feed lists every game they played, unrated included, so a game against the AI can be
+ * found and watched again; it counts toward nothing.
  *
  * The rankings, match feeds, header, rating line and head to head are `@wolffm/game-stats-ui`'s
  * blocks, which read for themselves into this cache. Every read the Magic sections make is named
@@ -113,7 +115,8 @@ export function prefetchLeaderboard({ client, cache }: StatsSource = sharedSourc
 /** The reads a profile opens with; the viewer's when `player` is absent. The Your profile tab warms them on hover. */
 export function prefetchProfile({ client, cache }: StatsSource = sharedSource(), player?: string): void {
   prefetchPlayer({ client, cache, mode: STATS_MODE, ratedOnly: true, ...named(player) });
-  prefetchMatchFeed({ client, cache, mode: STATS_MODE, ratedOnly: true, ...named(player), pageSize: FEED_PAGE });
+  // Your own feed lists every game you played, unrated included (wave 132, #54): `Profile.tsx` reads it so.
+  prefetchMatchFeed({ client, cache, mode: STATS_MODE, ratedOnly: player !== undefined, ...named(player), pageSize: FEED_PAGE });
   warm(cache, [onePlayer.decks(client, player), onePlayer.colours(client, player)]);
 }
 

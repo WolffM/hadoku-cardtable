@@ -1,0 +1,19 @@
+{
+ "note": "Round 17 (2026-11-30, wave 132 #15): ui.room-join (another player comes into the room) had no take and fell back to g.turn-mine, the \"Your turn\" bell (a single small brass bell struck once softly), so a join sounded like your turn starting. A short welcoming sound that is clearly not that bell: two notes or a door chime, never one soft brass strike. The duration phrase, not round 4's single-hit suffix (memory: the single-hit suffix cuts sustained sounds to blips); finish.py's interface cap (0.6 s) trims the tail.",
+ "suffix": "Fantasy card game sound effect, one sound lasting about half a second, dry, clean ending. High-quality, stereo, 44.1kHz.",
+ "negative": "low quality, muffled, lo-fi, hiss, clipping, distortion, speech, voice, vocals, singing, song, long reverb, echo, drone, gong, church bell, brass bell, single strike, crowd, footsteps, whoosh, laser, beeping",
+ "seconds": 2.0,
+ "sounds": {
+  "ui.room-join": {
+   "group": "Round 17",
+   "name": "Someone joins",
+   "section": "Moments",
+   "seconds": 2.0,
+   "prompts": [
+    "A small shop door chime as the door opens, two light bright notes, the higher then the lower",
+    "A wooden glockenspiel playing two quick rising notes, a friendly welcome",
+    "A soft two-tone ding-dong doorbell chime, a gentle high note falling to a lower note"
+   ]
+  }
+ }
+}

@@ -9,7 +9,7 @@ import { Chips, MatchFeed, Rankings } from '@wolffm/game-stats-ui';
 
 import { Colours } from './Colours.tsx';
 import { renderAvatar } from './renderAvatar.ts';
-import { COUNTER_LABELS, MATCH_META, renderName, SEAT_ATTRS } from './magic.tsx';
+import { COUNTER_LABELS, MATCH_META, renderName, SEAT_ATTRS, watchAction } from './magic.tsx';
 import { everyone, FEED_PAGE, STATS_MODE, type StatsSource } from './source.ts';
 import { matchFormats, NO_STATS_FILTER, renderAttr, ROOMS, WinningDecks, type StatsRoom } from './StatsDecks.tsx';
 
@@ -45,6 +45,7 @@ export function Leaderboard({ source }: { source: StatsSource }) {
         renderName={renderName}
         meta={MATCH_META}
         counterLabels={COUNTER_LABELS}
+        rowAction={watchAction}
         testId="stats-history"
       />
     </>

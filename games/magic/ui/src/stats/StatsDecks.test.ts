@@ -17,7 +17,8 @@ import { PEEK_DELAY_MS, PEEK_GRACE_MS } from '../screens/DeckPeek.tsx';
 import type { TableDeck } from '../screens/tables.ts';
 import type { StatsSource } from './source.ts';
 import { StatsPage } from './StatsPage.tsx';
-import { deckLookup, filterDeckRows, matchFormats, NO_STATS_FILTER, type DeckLookup } from './StatsDecks.tsx';
+import { deckLookup, filterDeckRows, matchFormats, mergeDeckRows, NO_STATS_FILTER, renderAttr, type DeckLookup } from './StatsDecks.tsx';
+import type { DraftsLoader } from './lookups.ts';
 
 // A card known by its name is answered as the server answers it (`GET /api/cards/art`).
 beforeEach(serveNamedArt);
@@ -67,7 +68,7 @@ const MINE: MyDeck = {
   concludedAt: 1,
 };
 
-function stub() {
+function stub(decks: BreakdownRow[] = DECKS) {
   const asked: URL[] = [];
   const fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
@@ -78,7 +79,7 @@ function stub() {
     if (path === '/profile') return json({ name: player ?? 'Bella', isMe: player === null, totals: totals(3, 1), ratings: [], counters: {}, lastPlayedAt: 1_760_000_000_000 });
     if (path === '/matches') return json({ matches: [], nextBefore: null });
     if (path === '/leaderboard') return json({ by: 'rating', rows: [] });
-    return json({ attr: url.searchParams.get('attr'), rows: url.searchParams.get('attr') === 'deck' ? DECKS : [] });
+    return json({ attr: url.searchParams.get('attr'), rows: url.searchParams.get('attr') === 'deck' ? decks : [] });
   }) as typeof globalThis.fetch;
   const source: StatsSource = {
     client: createGameStatsClient({ gameId: 'cardtable', baseUrl: 'https://hadoku.me/prefs', fetch }),
@@ -94,9 +95,12 @@ const lookupOf = () => {
   return { lookup: deckLookup(tables, mine), tables, mine };
 };
 
+/** The server knows no pod: every drafted deck keeps the name it was reported under. */
+const NO_DRAFTS: DraftsLoader = async () => ({});
+
 /** A profile: the viewer's own, or `player`'s. */
-const profile = (source: StatsSource, decks: DeckLookup, player?: string) =>
-  createElement(StatsPage, { source, decks, parked: async () => [], ...(player === undefined ? { tab: 'profile' as const } : { player }) });
+const profile = (source: StatsSource, decks: DeckLookup, player?: string, drafts: DraftsLoader = NO_DRAFTS) =>
+  createElement(StatsPage, { source, decks, drafts, parked: async () => [], ...(player === undefined ? { tab: 'profile' as const } : { player }) });
 
 describe('the Decks filter', () => {
   // A match whose pool is no library format, draft or Free pick reports `unknown` (`routes.ts`'s matchStart): a constructed room's.
@@ -209,6 +213,59 @@ describe('a deck row', () => {
     await advance(PEEK_DELAY_MS);
     expect(screen.queryByTestId('deck-peek')).toBeNull();
     expect(theirs.mine.list, 'their drafted deck is not looked for among mine').not.toHaveBeenCalled();
+  });
+});
+
+describe('a drafted deck', () => {
+  /** The same pod's deck, reported as "Cube draft <pod>" before wave 132 and under its room's name after. */
+  const RENAMED: BreakdownRow[] = [
+    ...DECKS,
+    { value: 'Friday cube', ...totals(3, 0), attrs: { colors: ['B', 'R'], deckId: `draft:${POD}` }, lastPlayedAt: 2_000 },
+  ];
+
+  it('is one row whatever name it was reported under, its totals added, named by its newest row', () => {
+    const merged = mergeDeckRows(RENAMED);
+    expect(merged.map((r) => [r.value, r.games, r.wins, r.losses, r.attrs?.colors])).toEqual([
+      ['Azorius Fliers (Ana)', 7, 5, 2, ['W', 'U']],
+      ['Friday cube', 5, 4, 1, ['B', 'R']],
+    ]);
+    expect(mergeDeckRows([{ value: 'No id', ...totals(1, 0) }, { value: 'No id either', ...totals(0, 1) }]).map((r) => r.value)).toEqual(['No id', 'No id either']);
+  });
+
+  it("reads its room's name and what it drafted, asked once for the page, and is found by that name", async () => {
+    const { source } = stub(RENAMED);
+    const drafts = vi.fn<DraftsLoader>(async () => ({ [POD]: { name: 'Friday cube', format: { kind: 'cube', name: 'Vintage Cube' } } }));
+    render(profile(source, lookupOf().lookup, undefined, drafts));
+    const table = await screen.findByTestId('stats-decks-table');
+    const row = await waitFor(() => {
+      const found = table.querySelector<HTMLElement>(`[data-testid="stats-deck"][data-deck-id="draft:${POD}"]`)!;
+      expect(found.querySelector('[data-testid="tournament-format"]')).not.toBeNull();
+      return found;
+    });
+    expect(row.querySelector('.ct-stats-deck__name')?.textContent).toBe('Friday cube');
+    expect(row.querySelector('[data-testid="tournament-format"]')?.textContent).toBe('Vintage CubeCube');
+    expect(within(table).getAllByTestId('stats-deck')).toHaveLength(2);
+    expect(row.closest('tr')?.querySelectorAll('td')[1]?.textContent, 'both names played as one deck').toBe('5');
+    expect(drafts.mock.calls).toEqual([[[POD]]]);
+
+    fireEvent.change(screen.getByTestId('stats-deck-text'), { target: { value: 'FRIDAY' } });
+    expect(within(screen.getByTestId('stats-decks-table')).getAllByTestId('stats-deck').map((d) => d.dataset.deckId)).toEqual([`draft:${POD}`]);
+  });
+
+  it('keeps the name it was reported under while the server knows no such pod', async () => {
+    const { source } = stub();
+    const drafts = vi.fn<DraftsLoader>(async () => ({}));
+    render(profile(source, lookupOf().lookup, undefined, drafts));
+    await waitFor(() => expect(drafts).toHaveBeenCalledTimes(1));
+    const row = document.querySelector(`[data-testid="stats-deck"][data-deck-id="draft:${POD}"]`)!;
+    expect(row.querySelector('.ct-stats-deck__name')?.textContent).toBe(`Cube draft ${POD}`);
+    expect(row.querySelector('[data-testid="tournament-format"]')).toBeNull();
+  });
+
+  it("draws a match seat's deck without the pips its own colours attr already drew", () => {
+    render(createElement('div', null, renderAttr('deck', 'Friday cube', { colors: ['B'], deck: 'Friday cube', deckId: `draft:${POD}` })));
+    expect(document.querySelector('[data-testid="stats-deck"] [data-colors]')).toBeNull();
+    expect(document.querySelector('.ct-stats-deck__name')?.textContent).toBe('Friday cube');
   });
 });
 

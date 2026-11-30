@@ -15,6 +15,8 @@
  *     never does (`games/magic/server/src/http/routes.ts`, "A pod's tables play a
  *     DRAFTED pool") — so Constructed is the four constructed formats and Draft
  *     pod is `draft`, for every match ever recorded, with no attr to add.
+ *   - **A drafted deck reads its pod's room's name** and what the pod drafted (`./lookups.ts`),
+ *     for every record; rows that share a deck id are one deck (`mergeDeckRows`).
  *   - **Each row draws the deck's colours** and opens its list on hover with
  *     the room picker's own peek (`DeckPeek`, `usePeekHover`): a library deck
  *     by its catalog id, a drafted one (`draft:<podId>`) from the viewer's own
@@ -32,9 +34,11 @@ import { myDecksClient, type MyDecksClient } from '../deck/myDecks.ts';
 import type { PeekedDeck } from '../screens/ConstructedScreen.tsx';
 import { ChipFilterBar, toggled } from '../screens/DeckFilterBar.tsx';
 import { DeckPeek, usePeekHover } from '../screens/DeckPeek.tsx';
-import { FREE_PICK, MATCH_FORMAT, ROOM_KIND_LABELS } from '@hadoku/shared';
+import { FREE_PICK, MATCH_FORMAT, podOfDeckId, ROOM_KIND_LABELS } from '@hadoku/shared';
 import { FORMAT_TABS, tablesClient, type FormatFamily, type TablesClient } from '../screens/tables.ts';
 import { uiLength } from '@hadoku/ui-shell/settings';
+import { useLookedUp, useLookup, type StatsLookups } from './lookups.ts';
+import { Format } from './Format.tsx';
 import { matchAttr, Pips } from './magic.tsx';
 import { everyone, loaded, onePlayer } from './source.ts';
 
@@ -62,11 +66,51 @@ export function matchFormats(filter: DeckStatsFilter): string[] | undefined {
   return [...filter.rooms].flatMap((room) => (room === 'draft' ? [MATCH_FORMAT.draft] : [...FORMATS.map((f) => f.id), MATCH_FORMAT.unknown]));
 }
 
-/** The rows whose deck name holds the search, ignoring case. */
-export function filterDeckRows(rows: readonly BreakdownRow[], text: string): readonly BreakdownRow[] {
+/** The rows whose deck name, as the row draws it, holds the search, ignoring case. */
+export function filterDeckRows(rows: readonly BreakdownRow[], text: string, nameOf: (row: BreakdownRow) => string = (row) => row.value): readonly BreakdownRow[] {
   const needle = text.trim().toLowerCase();
-  return needle === '' ? rows : rows.filter((row) => row.value.toLowerCase().includes(needle));
+  return needle === '' ? rows : rows.filter((row) => nameOf(row).toLowerCase().includes(needle));
 }
+
+const deckIdOf = (attrs: StatAttrs | undefined): string | undefined => (typeof attrs?.deckId === 'string' ? attrs.deckId : undefined);
+
+/**
+ * Rows that share a deck id are one deck: a drafted deck was reported under its `.dck`'s name before
+ * wave 132 and under its room's after, and the store groups by name. Their totals add up; the newest
+ * row gives the name, the attrs and when it was last played. A row with no id stays as it is.
+ */
+export function mergeDeckRows(rows: readonly BreakdownRow[]): BreakdownRow[] {
+  const merged: BreakdownRow[] = [];
+  const at = new Map<string, number>();
+  for (const row of rows) {
+    const id = deckIdOf(row.attrs);
+    const index = id === undefined ? undefined : at.get(id);
+    if (index === undefined) {
+      if (id !== undefined) at.set(id, merged.length);
+      merged.push(row);
+      continue;
+    }
+    const seen = merged[index]!;
+    const newer = (row.lastPlayedAt ?? 0) > (seen.lastPlayedAt ?? 0) ? row : seen;
+    merged[index] = {
+      ...newer,
+      games: seen.games + row.games,
+      wins: seen.wins + row.wins,
+      losses: seen.losses + row.losses,
+      draws: seen.draws + row.draws,
+    };
+  }
+  return merged;
+}
+
+/** A drafted deck's pod as the server names it, or undefined for any other deck, or before it answers. */
+function draftOf(names: StatsLookups['drafts'] | null, deckId: string | undefined) {
+  const podId = deckId === undefined ? null : podOfDeckId(deckId);
+  return podId === null ? undefined : (names?.get(podId) ?? undefined);
+}
+
+/** A deck row's name as it draws: a drafted deck's room, else the name it was reported under. */
+const shownName = (names: StatsLookups['drafts'] | null) => (row: BreakdownRow): string => draftOf(names, deckIdOf(row.attrs))?.name ?? row.value;
 
 /**
  * Format chips, room chips and a deck-name search, on the deck grid's own
@@ -109,8 +153,6 @@ export function DeckStatsFilterBar({ filter, onChange }: { filter: DeckStatsFilt
 /** A deck's list by the id its seat reported, or null when this viewer cannot see it. */
 export type DeckLookup = (deckId: string) => Promise<PeekedDeck | null>;
 
-const DRAFTED = 'draft:';
-
 /**
  * The library's lists (`GET /api/decks` of the tables API) and the viewer's
  * own drafted decks (`GET /api/decks` of the Decks page), each read once, on
@@ -123,9 +165,9 @@ export function deckLookup(tables: Pick<TablesClient, 'decks'> = tablesClient(),
     // A deck's list reads as the room's picker reads it. The room screen is a chunk of its own, and
     // the stats load without it.
     const room = await import('../screens/ConstructedScreen.tsx');
-    if (deckId.startsWith(DRAFTED)) {
+    const podId = podOfDeckId(deckId);
+    if (podId !== null) {
       drafted ??= mine.list();
-      const podId = deckId.slice(DRAFTED.length);
       const d = (await drafted).find((deck) => deck.id === podId);
       if (d === undefined || d.deck === null) return null;
       const deck = room.openDraftedDeck(d.deck, d.id, d.pool);
@@ -193,7 +235,7 @@ export function DeckPeekHost({ lookup, ownDecks, children }: { lookup: DeckLooku
   const deck = open === null ? undefined : found.get(open.key);
   const shown = deck === undefined || deck === null ? null : (open?.key ?? null);
   const value = useMemo<DeckHover>(
-    () => ({ open: shown, canPeek: (deckId) => ownDecks || !deckId.startsWith(DRAFTED), enter, leave: hover.closeSoon }),
+    () => ({ open: shown, canPeek: (deckId) => ownDecks || podOfDeckId(deckId) === null, enter, leave: hover.closeSoon }),
     [shown, ownDecks, enter, hover.closeSoon],
   );
 
@@ -224,10 +266,14 @@ const colorsOf = (carried: StatAttrs | undefined): string[] => {
   return Array.isArray(colors) ? colors : [];
 };
 
-/** A deck's name, which opens its list on hover, after its colours. */
-function StatsDeckName({ name, carried }: { name: string; carried?: StatAttrs | undefined }) {
+/**
+ * A deck's name, which opens its list on hover, after its colours (a match's seat draws its colours as
+ * an attr of their own, so not here). A drafted deck reads its room's name, then what it drafted.
+ */
+function StatsDeckName({ name, carried, pips = true }: { name: string; carried?: StatAttrs | undefined; pips?: boolean }) {
   const hover = useContext(DeckHoverContext);
-  const deckId = typeof carried?.deckId === 'string' ? carried.deckId : undefined;
+  const deckId = deckIdOf(carried);
+  const draft = useLookedUp('drafts', deckId === undefined ? null : podOfDeckId(deckId)) ?? undefined;
   const peekable = hover !== null && deckId !== undefined && hover.canPeek(deckId);
   return (
     <span
@@ -244,19 +290,20 @@ function StatsDeckName({ name, carried }: { name: string; carried?: StatAttrs | 
       }
       onPointerLeave={peekable ? hover.leave : undefined}
     >
-      <Pips colors={colorsOf(carried)} />
-      <span className="ct-stats-deck__name">{name}</span>
+      {pips && <Pips colors={colorsOf(carried)} />}
+      <span className="ct-stats-deck__name">{draft?.name ?? name}</span>
+      {draft?.format != null && <Format format={draft.format} />}
     </span>
   );
 }
 
 /**
  * Every attr the page draws. A seat's `colors` is a set and a colour breakdown row is one colour;
- * both draw as pips. A deck row draws as its name and its pips; a seat's deck, its name. A match's
+ * both draw as pips. A seat's deck draws as its name, its pips being the seat's own `colors`. A match's
  * own attrs draw as its feed's meta line says them (`matchAttr`).
  */
 export const renderAttr: RenderAttr = (key, value, carried) => {
-  if (key === 'deck' && carried !== undefined) return <StatsDeckName name={String(value)} carried={carried} />;
+  if (key === 'deck' && carried !== undefined) return <StatsDeckName name={String(value)} carried={carried} pips={false} />;
   if (key === 'colors') return <Pips colors={Array.isArray(value) ? value : [String(value)]} />;
   if (key === 'deck') return formatAttr(value);
   return matchAttr(key, value);
@@ -269,7 +316,7 @@ const WINNING_DECKS = 6;
 
 /** Everyone's decks with enough games behind them, best win rate first, the more played first on a tie. */
 export function winningDecks(rows: readonly BreakdownRow[]): BreakdownRow[] {
-  return rows
+  return mergeDeckRows(rows)
     .filter((r) => r.games >= WINNING_DECK_GAMES)
     .sort((a, b) => winRate(b) - winRate(a) || b.games - a.games)
     .slice(0, WINNING_DECKS);
@@ -309,7 +356,8 @@ export function WinningDecks({ client, cache }: { client: GameStatsClient; cache
 /** A profile's Decks table: the player's rated games per deck, narrowed by the filter bar above it, most played first. */
 export function DecksTable({ client, cache, player }: { client: GameStatsClient; cache: StatsCache; player?: string | undefined }) {
   const [filter, setFilter] = useState<DeckStatsFilter>(NO_STATS_FILTER);
-  const shown = (rows: readonly BreakdownRow[]): BreakdownRow[] => [...filterDeckRows(rows, filter.text)].sort((a, b) => b.games - a.games || winRate(b) - winRate(a));
+  const names = useLookup('drafts');
+  const shown = (rows: readonly BreakdownRow[]): BreakdownRow[] => [...filterDeckRows(mergeDeckRows(rows), filter.text, shownName(names))].sort((a, b) => b.games - a.games || winRate(b) - winRate(a));
   const now = Date.now();
   return (
     <div className="ct-decks">

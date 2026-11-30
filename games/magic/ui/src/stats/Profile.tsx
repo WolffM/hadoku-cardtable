@@ -4,7 +4,8 @@
  * its decks and colours (Magic).
  *
  * Unfinished games are the viewer's own (`./UnfinishedGames.tsx`), so only Your profile lists
- * them; a player's own name, followed from a board, is Your profile.
+ * them; a player's own name, followed from a board, is Your profile. Your profile's recent matches
+ * are every game you played, unrated included; another player's stay rated only.
  *
  * The page reads the profile first and draws only for someone with a game behind them (the
  * operator, 2026-11-29): a guest who has played nothing costs that one request and shows nothing,
@@ -19,7 +20,7 @@ import { HeadToHead, MatchFeed, ProfileHeader, RatingHistory, useStatsLoad } fro
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
 import { Colours } from './Colours.tsx';
 import { renderAvatar } from './renderAvatar.ts';
-import { COUNTER_LABELS, MATCH_META, renderName, SEAT_ATTRS } from './magic.tsx';
+import { COUNTER_LABELS, MATCH_META, renderName, SEAT_ATTRS, watchAction } from './magic.tsx';
 import { FEED_PAGE, onePlayer, STATS_MODE, type StatsSource } from './source.ts';
 import { DecksTable, renderAttr } from './StatsDecks.tsx';
 import { UnfinishedGames, type ParkedGame } from './UnfinishedGames.tsx';
@@ -67,6 +68,7 @@ function PlayedProfile({ source, player, parked }: ProfileProps) {
         <div className="ct-stats__main">
           <MatchFeed
             {...scope}
+            ratedOnly={player !== undefined}
             pageSize={FEED_PAGE}
             title="Recent matches"
             seatAttrs={SEAT_ATTRS}
@@ -74,6 +76,7 @@ function PlayedProfile({ source, player, parked }: ProfileProps) {
             renderName={renderName}
             meta={MATCH_META}
             counterLabels={COUNTER_LABELS}
+            rowAction={watchAction}
             testId="stats-recent"
           />
         </div>

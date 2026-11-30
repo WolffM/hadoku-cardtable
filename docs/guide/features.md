@@ -201,6 +201,21 @@ imported cubes.
 be renamed or deleted until it ends. A built deck has no sideboard. The old
 Decks and Inventory links still work and open the matching tab.
 
+## Stats
+
+**What it does.** The trophy on the front page opens the stats: everyone's
+rankings, the decks that win and the latest rated matches on the Leaderboard,
+and each player's record, matches and decks on their profile. A drafted deck
+is named by the room it was drafted in, followed by what that room drafted (a
+set's symbol and style, or the cube's name), and its games count as one deck
+from its first game to its last. A match that can still be watched ends its
+row with **Watch**, which opens its replay. Your own profile lists every game
+you played, against the AI too; those count toward nothing, and everyone
+else's profile shows only rated matches.
+
+**How to use it.** Press the trophy; **Your profile** is your own page, and a
+player's name anywhere in the stats opens theirs.
+
 ## Match music
 
 **What it does.** Each game mode has its own music. Any friend can rate the

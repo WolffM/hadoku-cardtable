@@ -3299,8 +3299,11 @@ describe('a pod table plays each drafter’s own pool', () => {
 		expect(h.specs[0]?.seats.map((s) => s.deck)).toEqual([built(pools.alice), botDeckText(state.pools[paired]!, 'Bot draft')]);
 	});
 
-	/** The Decks page reads a drafted deck's W–L by `draft:<podId>` (`http/decks.ts`). */
-	it('reports a drafted deck under its pod, so its record follows it', async () => {
+	/**
+	 * The Decks page reads a drafted deck's W–L by `draft:<podId>` (`http/decks.ts`), and its stats row
+	 * names it by the pod's room as the match started, never the `.dck`'s "Cube draft <podId>".
+	 */
+	it("reports a drafted deck under its pod and its room's name, so its record follows it", async () => {
 		const h = await boot();
 		const pools = pod(h);
 		const state = stateOf(h.rooms.find(POD)!);
@@ -3314,9 +3317,9 @@ describe('a pod table plays each drafter’s own pool', () => {
 		(h.hosts.at(-1) as ReplayHost).push({ t: 'gameover', winner: match.spec.seats[0].name });
 
 		await vi.waitFor(() => expect(h.reports).toHaveLength(1));
-		expect(h.reports[0]!.seats.map((s) => [s.kind, s.attrs?.deckId])).toEqual([
-			['user', `draft:${POD}`],
-			['bot', undefined],
+		expect(h.reports[0]!.seats.map((s) => [s.kind, s.attrs?.deckId, s.attrs?.deck])).toEqual([
+			['user', `draft:${POD}`, `room ${POD}`],
+			['bot', undefined, 'Bot draft'],
 		]);
 	});
 

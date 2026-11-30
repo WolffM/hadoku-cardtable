@@ -6,12 +6,13 @@
  */
 
 import type { MatchMeta, RenderName } from '@wolffm/game-stats-ui';
-import type { StatAttr } from '@wolffm/prefs-client/games';
+import type { MatchView, StatAttr } from '@wolffm/prefs-client/games';
 import { MATCH_FORMAT, ROOM_KIND_LABELS } from '@hadoku/shared';
 
 import { ManaPip } from '../components/ManaPip.tsx';
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
 import { FORMAT_TABS } from '../screens/tables.ts';
+import { useLookedUp } from './lookups.ts';
 
 /** A set of colours as pips, in the order the seat reported them. */
 export function Pips({ colors }: { colors: readonly string[] }) {
@@ -32,6 +33,19 @@ export const renderName: RenderName = (name) => (
     {name}
   </a>
 );
+
+/** A match the viewer can watch again (`GET /api/replays/stored`, asked once per page of rows) ends its row with Watch. */
+function WatchLink({ matchId }: { matchId: string }) {
+  if (useLookedUp('stored', matchId) !== true) return null;
+  return (
+    <a className="shell__link" href={routeHash({ kind: 'replay', matchId })} data-testid="stats-watch">
+      Watch
+    </a>
+  );
+}
+
+/** Every match feed's row action: Watch, for a match that can be watched. */
+export const watchAction = (match: MatchView) => <WatchLink matchId={match.matchId} />;
 
 /** The facts a match feed's row ends with, in order: the format, its era's year, the turns, how it ended. */
 export const MATCH_META = ['attr:format', 'attr:pool', 'counter:turns', 'attr:endReason'] as const satisfies readonly MatchMeta[];

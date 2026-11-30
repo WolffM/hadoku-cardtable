@@ -14,7 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
-import { MyDecksSchema, type DraftCard, type DraftPlan, type PodView } from '@hadoku/shared';
+import { DraftedDecksResponseSchema, MyDecksSchema, type DraftCard, type DraftPlan, type PodView } from '@hadoku/shared';
 
 import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
 
@@ -64,9 +64,9 @@ afterAll(async () => {
 	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
 
-type Lobby = Map<string, { name: string; game: { pod: (PodView & { endedAt?: number }) | null; plan?: DraftPlan } }>;
+type Lobby = Map<string, { name: string; game: { pod: (PodView & { endedAt?: number }) | null } }>;
 
-type LibraryDeps = Pick<import('./decks.ts').DecksDeps, 'users' | 'tournamentEnds'>;
+type LibraryDeps = Pick<import('./decks.ts').DecksDeps, 'users' | 'tournaments' | 'roundsOf'>;
 
 async function openApp(draftRooms: DraftRooms, lobby: Lobby, cubeCover?: (cubeId: string) => string | null, library: LibraryDeps = {}): Promise<string> {
 	const app = express();
@@ -102,7 +102,7 @@ function seatIn(draftRooms: DraftRooms, draftId: string, who: string, complete: 
 	if (complete) state.status = 'complete';
 }
 
-const pod = (phase: PodView['phase']): PodView => ({ phase }) as PodView;
+const pod = (phase: PodView['phase'], plan: DraftPlan | null = null): PodView => ({ phase, plan }) as PodView;
 const decksOf = (json: Record<string, unknown>) => json.decks as { id: string; name: string; deck: string | null; concluded: boolean; pool: unknown[] }[];
 
 describe('/api/decks', () => {
@@ -167,9 +167,9 @@ describe('/api/decks', () => {
 		const draftRooms = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube), storeDir });
 		const cubeRounds = (cubeId: string): DraftPlan => ({ rounds: [0, 1, 2].map(() => ({ kind: 'cube', cubeId })) as DraftPlan['rounds'] });
 		const lobby: Lobby = new Map([
-			['pod-cube', { name: 'Covered', game: { pod: pod('done'), plan: cubeRounds('vintage') } }],
-			['pod-bare', { name: 'Bare', game: { pod: pod('done'), plan: cubeRounds('pasted') } }],
-			['pod-set', { name: 'Set', game: { pod: pod('done'), plan: { rounds: [0, 1, 2].map(() => ({ kind: 'set', code: 'HOB', style: 'realistic' })) as DraftPlan['rounds'] } } }],
+			['pod-cube', { name: 'Covered', game: { pod: pod('done', cubeRounds('vintage')) } }],
+			['pod-bare', { name: 'Bare', game: { pod: pod('done', cubeRounds('pasted')) } }],
+			['pod-set', { name: 'Set', game: { pod: pod('done', { rounds: [0, 1, 2].map(() => ({ kind: 'set', code: 'HOB', style: 'realistic' })) as DraftPlan['rounds'] }) } }],
 		]);
 		for (const id of lobby.keys()) seatIn(draftRooms, id, 'alice', true);
 		const base = await openApp(draftRooms, lobby, (cubeId) => (cubeId === 'vintage' ? 'cover-of-vintage' : null));
@@ -198,11 +198,11 @@ describe('/api/decks', () => {
 		for (const id of [...lobby.keys(), 'pod-gone']) seatIn(draftRooms, id, 'alice', true);
 		const createdAt = (id: string) => draftRooms.find(id)!.createdAt;
 		const oldEnd = createdAt('pod-old') + 60_000;
-		const tournamentEnds = async () => [
-			{ id: `pod-old-${createdAt('pod-old')}`, endedAt: oldEnd },
+		const tournaments = async () => [
+			{ id: `pod-old-${createdAt('pod-old')}`, name: 'Old', endedAt: oldEnd },
 			// Another pod's record, and one that ended before this pod was dealt (the room's earlier draft).
-			{ id: `pod-older-${createdAt('pod-old')}`, endedAt: 1 },
-			{ id: 'pod-old-5', endedAt: 5 },
+			{ id: `pod-older-${createdAt('pod-old')}`, name: 'Older', endedAt: 1 },
+			{ id: 'pod-old-5', name: 'Old', endedAt: 5 },
 		];
 		const far = Date.now() + 3_600_000;
 		await users.update('user-alice', (d) => {
@@ -213,7 +213,7 @@ describe('/api/decks', () => {
 			d.decks['draft:pod-old'] = { lastPlayedAt: far };
 			d.decks['draft:pod-gone'] = { lastPlayedAt: far };
 		});
-		const base = await openApp(draftRooms, lobby, undefined, { users, tournamentEnds });
+		const base = await openApp(draftRooms, lobby, undefined, { users, tournaments });
 		expect((await call(base, 'PATCH', '/api/decks/pod-renamed', 'alice', { name: 'Mine' })).json.deck).toMatchObject({ touched: true });
 
 		const listed = MyDecksSchema.parse((await call(base, 'GET', '/api/decks')).json).decks;
@@ -242,11 +242,51 @@ describe('/api/decks', () => {
 		const broken = { get: () => Promise.reject(new Error('disk gone')) } as unknown as MagicUserStore;
 		const base = await openApp(draftRooms, new Map([['pod-a', { name: 'A', game: { pod: pod('done') } }]]), undefined, {
 			users: broken,
-			tournamentEnds: () => Promise.reject(new Error('disk gone')),
+			tournaments: () => Promise.reject(new Error('disk gone')),
 		});
 		const listed = await call(base, 'GET', '/api/decks');
 		expect(listed.status).toBe(200);
 		expect(MyDecksSchema.parse(listed.json).decks.map((d) => [d.id, d.touched, d.concludedAt])).toEqual([['pod-a', false, null]]);
+	});
+
+	/** A stats row names a drafted deck by its pod: any caller asks, drafter or not (wave 132, #53). */
+	describe('GET /api/decks/drafts', () => {
+		const setRounds = (code: string): DraftPlan => ({ rounds: [0, 1, 2].map(() => ({ kind: 'set', code, style: 'realistic' })) as DraftPlan['rounds'] });
+
+		it("names each pod by its room, else its tournament's record, else its pool, with what it drafted; an unknown pod is left out", async () => {
+			const storeDir = await mkdtemp(join(tmpdir(), 'cardtable-decks-test-'));
+			dirs.push(storeDir);
+			const draftRooms = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube), storeDir });
+			for (const id of ['pod-live', 'pod-gone', 'pod-bare']) seatIn(draftRooms, id, 'alice', true);
+			const lobby: Lobby = new Map([['pod-live', { name: 'Friday cube', game: { pod: pod('rounds', setRounds('ALA')) } }]]);
+			const tournaments = async () => [
+				{ id: 'pod-gone-1', name: 'First go', endedAt: 1 },
+				{ id: 'pod-gone-2', name: 'Saturday pod', endedAt: 2 },
+			];
+			const roundsOf = (eventId: string) => (eventId === 'pod-gone-2' ? [0, 1, 2].map(() => ({ kind: 'set', code: 'HOB', style: 'set-cube' }) as const) : null);
+			const base = await openApp(draftRooms, lobby, undefined, { tournaments, roundsOf });
+
+			const res = await call(base, 'GET', '/api/decks/drafts?ids=pod-live,pod-gone,pod-bare,pod-nobody,pod-live', 'bob');
+			expect(res.status).toBe(200);
+			expect(DraftedDecksResponseSchema.parse(res.json)).toEqual({
+				drafts: {
+					'pod-live': { name: 'Friday cube', format: { kind: 'set', code: 'ALA', style: 'realistic' } },
+					'pod-gone': { name: 'Saturday pod', format: { kind: 'set', code: 'HOB', style: 'set-cube' } },
+					'pod-bare': { name: draftRooms.cubeMetaOf(draftRooms.find('pod-bare')!).name, format: null },
+				},
+			});
+		});
+
+		it('refuses a missing id list, more than 50 ids, and any id that is not a room id', async () => {
+			const storeDir = await mkdtemp(join(tmpdir(), 'cardtable-decks-test-'));
+			dirs.push(storeDir);
+			const base = await openApp(createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube), storeDir }), new Map());
+			const fifty = Array.from({ length: 50 }, (_, i) => `pod-${i}`);
+			expect((await call(base, 'GET', `/api/decks/drafts?ids=${fifty.join(',')}`)).status).toBe(200);
+			for (const query of ['', '?ids=', `?ids=${[...fifty, 'pod-50'].join(',')}`, '?ids=pod-a,..%2Fetc', '?ids=Pod-A', '?ids=pod-a&ids=pod-b']) {
+				expect((await call(base, 'GET', `/api/decks/drafts${query}`)).status, query).toBe(400);
+			}
+		});
 	});
 
 	it('answers a malformed JSON body without echoing it', async () => {

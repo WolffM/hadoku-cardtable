@@ -2,6 +2,7 @@
  * `/api/decks` — the Decks page: every draft the caller finished, as a deck.
  *
  *   GET    /api/decks          → 200 { decks }
+ *   GET    /api/decks/drafts?ids=<podId,…>  → 200 { drafts } | 400   (any caller: what a stats row names a drafted deck by)
  *   PATCH  /api/decks/:podId   { name } → 200 { deck } | 400 | 404 | 409
  *   DELETE /api/decks/:podId   → 204 | 404 | 409
  *
@@ -34,11 +35,20 @@
  * "Played outside" is the deck's `lastPlayedAt` (the caller's own document, `users/`) after
  * `concludedAt`. A build saved after the tournament would count too, but the pod keeps no time for
  * a save, so it does not yet.
+ *
+ * ## A drafted deck on the stats page (wave 132)
+ *
+ * A stats row reports a drafted deck as `draft:<podId>`, under the name its `.dck` carried (for a game
+ * before wave 132, "Cube draft <podId>"). `GET /drafts` names up to 50 pods for any caller: the lobby
+ * room's name, else its tournament record's, else the pool's (`cubeMetaOf`); and what it drafted, from
+ * the room's plan, else the record's draft. A pod nobody knows is left out.
  */
 
 import express, { type Request, type Response, type Router } from 'express';
 
-import { RenameDeckBodySchema, type DraftPlan, type MyDeck, type PodView } from '@hadoku/shared';
+import { draftedDeckId, RenameDeckBodySchema, ROOM_ID_RE, type DraftedDecksResponse, type DraftPlan, type MyDeck, type PodView, type TournamentFormat } from '@hadoku/shared';
+import { draftSourceOf, type DraftSource } from '../history/drafts.js';
+import { formatOf } from '../room/tournaments.js';
 import { builtDeckOf, setDeckMeta, stateOf, viewForParticipant, type DraftRoom, type DraftRooms } from '../room/draftRooms.js';
 import { bodyErrors, httpCaller } from '@hadoku/game-server/http/request';
 import { accountIdOf } from '@hadoku/game-server/edge-auth';
@@ -49,27 +59,29 @@ import type { MagicUserDoc, MagicUserStore } from '../users/index.js';
 export interface DecksDeps {
 	/** Null when the server has no draft rooms (no cube pool loaded). */
 	draftRooms: DraftRooms | null;
-	/** The lobby room a pod belongs to, by the same id — its name, pod and plan; undefined once it is gone. */
-	room: (roomId: string) => { name: string; game?: { pod: (PodView & { endedAt?: number }) | null; plan?: DraftPlan } } | undefined;
+	/** The lobby room a pod belongs to, by the same id — its name and pod (whose `plan` is the room's); undefined once it is gone. */
+	room: (roomId: string) => { name: string; game?: { pod: (PodView & { endedAt?: number }) | null } } | undefined;
 	/** A cube's cover art id (`CubeSummary.artId`), or null when it has none. */
 	cubeCover?: (cubeId: string) => string | null;
 	log?: (entry: Record<string, unknown>) => void;
 	/** The caller's own document: their stars and last-played stamps. Absent: nothing is starred or played. */
 	users?: Pick<MagicUserStore, 'get'>;
-	/** Every kept tournament record's id (`<roomId>-<draftStartedAt>`) and end, for a pod that kept no end of its own. */
-	tournamentEnds?: () => Promise<readonly { id: string; endedAt: number }[]>;
+	/** Every kept tournament record's id (`<roomId>-<draftStartedAt>`), name and end: a pod's end and name once its room keeps neither. */
+	tournaments?: () => Promise<readonly { id: string; name: string; endedAt: number }[]>;
+	/** What a tournament's draft dealt each round (`history/drafts.ts`' `roundsOf`), or null when no draft record has it. */
+	roundsOf?: (eventId: string) => readonly DraftSource[] | null;
 }
+
+/** The most pods one `GET /drafts` names: a page of stats rows. */
+export const DRAFTS_MAX = 50;
 
 /** What a deck's place in the Library is read from, beyond the pod: the caller's document and the tournaments' ends. */
 interface LibraryFacts {
 	doc: MagicUserDoc | null;
-	ends: readonly { id: string; endedAt: number }[];
+	ends: readonly { id: string; name: string; endedAt: number }[];
 }
 
 const NO_FACTS: LibraryFacts = { doc: null, ends: [] };
-
-/** The stats and document id of a drafted deck (`http/routes.ts`'s `draftedDeckId`). */
-const deckIdOf = (podId: string): string => `draft:${podId}`;
 
 /** When this pod's tournament ended, or null: its own `endedAt`, else its tournament record's, the first to end after its deal. */
 function concludedAtOf(podId: string, createdAt: number, pod: { endedAt?: number } | null | undefined, ends: LibraryFacts['ends']): number | null {
@@ -88,11 +100,11 @@ function deckIn(room: DraftRoom, caller: string, deps: DecksDeps, draftRooms: Dr
 	const lobbyRoom = deps.room(room.roomId);
 	const cube = draftRooms.cubeMetaOf(room).name;
 	// Round 1's source, as `cubeMetaOf` names it.
-	const source = lobbyRoom?.game?.plan?.rounds[0];
+	const source = lobbyRoom?.game?.pod?.plan?.rounds[0];
 	const coverArtId = source?.kind === 'cube' ? (deps.cubeCover?.(source.cubeId) ?? null) : null;
 	const concluded = lobbyRoom === undefined || lobbyRoom.game?.pod?.phase === 'done';
 	const concludedAt = concluded ? concludedAtOf(room.roomId, room.createdAt, lobbyRoom?.game?.pod, facts.ends) : null;
-	const deckId = deckIdOf(room.roomId);
+	const deckId = draftedDeckId(room.roomId);
 	const lastPlayedAt = facts.doc?.decks[deckId]?.lastPlayedAt;
 	const playedOutside = concludedAt !== null && lastPlayedAt !== undefined && lastPlayedAt > concludedAt;
 	return {
@@ -125,7 +137,7 @@ export function attachDecks(api: Router, deps: DecksDeps): void {
 						log({ evt: 'decks-doc-unreadable', error: (err as Error).message });
 						return null;
 					}),
-			(deps.tournamentEnds?.() ?? Promise.resolve([])).catch((err: unknown) => {
+			(deps.tournaments?.() ?? Promise.resolve([])).catch((err: unknown) => {
 				log({ evt: 'decks-tournaments-unreadable', error: (err as Error).message });
 				return [];
 			}),
@@ -148,6 +160,40 @@ export function attachDecks(api: Router, deps: DecksDeps): void {
 			res.json({ decks: mine });
 		});
 	});
+
+	/** Any caller's: a name and a format for each pod whose drafted deck a stats row shows. */
+	decks.get('/drafts', (req: Request, res: Response) => {
+		const ids = typeof req.query.ids === 'string' ? req.query.ids.split(',') : null;
+		if (ids === null || ids.length > DRAFTS_MAX || !ids.every((id) => ROOM_ID_RE.test(id))) {
+			res.status(400).json({ error: `ids is up to ${DRAFTS_MAX} comma-separated room ids` });
+			return;
+		}
+		void (deps.tournaments?.() ?? Promise.resolve([]))
+			.catch((err: unknown) => {
+				log({ evt: 'decks-tournaments-unreadable', error: (err as Error).message });
+				return [];
+			})
+			.then((records) => {
+				const drafts: DraftedDecksResponse['drafts'] = {};
+				for (const podId of new Set(ids)) {
+					// A room that drafted twice keeps a record per draft: the latest names it.
+					const record = records.filter((t) => t.id.startsWith(`${podId}-`)).sort((a, b) => b.endedAt - a.endedAt)[0];
+					const lobbyRoom = deps.room(podId);
+					const pool = deps.draftRooms?.find(podId);
+					const name = lobbyRoom?.name ?? record?.name ?? (pool === undefined ? undefined : deps.draftRooms!.cubeMetaOf(pool).name);
+					if (name === undefined) continue;
+					drafts[podId] = { name, format: formatOfPod(lobbyRoom?.game?.pod?.plan, record?.id) };
+				}
+				res.json({ drafts });
+			});
+	});
+
+	/** What a pod drafted: its room's plan while the lobby has it, else its tournament's draft record. */
+	const formatOfPod = (plan: DraftPlan | null | undefined, eventId: string | undefined): TournamentFormat | null => {
+		const draftRooms = deps.draftRooms;
+		if (plan !== undefined && plan !== null && draftRooms !== null) return formatOf(plan.rounds.map((src) => draftSourceOf(src, (s) => draftRooms.nameOf(s))));
+		return eventId === undefined ? null : formatOf(deps.roundsOf?.(eventId) ?? []);
+	};
 
 	/** The caller's concluded deck in this pod, or the refusal already sent. */
 	const concludedDeck = (req: Request, res: Response): { room: DraftRoom; caller: string; deck: MyDeck } | null => {

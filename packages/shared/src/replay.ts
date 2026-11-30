@@ -81,3 +81,7 @@ export const ReplayDetailResponseSchema = z.strictObject({
   end: ReplayEndSchema,
 });
 export type ReplayDetailResponse = z.infer<typeof ReplayDetailResponseSchema>;
+
+/** `GET /api/replays/stored?ids=<matchId,…>`: which of up to 50 match ids the caller could open as a replay now. */
+export const ReplayStoredResponseSchema = z.strictObject({ stored: z.array(z.string()) });
+export type ReplayStoredResponse = z.infer<typeof ReplayStoredResponseSchema>;

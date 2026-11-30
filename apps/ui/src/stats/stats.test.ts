@@ -9,7 +9,7 @@
  * The package tests its blocks themselves.
  */
 
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createStatsCache } from '@wolffm/game-stats-ui';
@@ -131,7 +131,9 @@ const QUIET: RoomFeed = {
 };
 
 const lobby = (source: StatsSource) => createElement(LobbyScreen, { rooms: NO_ROOMS, feed: QUIET, statsSource: source });
-const page = (source: StatsSource, props: Omit<StatsPageProps, 'source'> = {}) => createElement(StatsPage, { source, parked: async () => [], ...props });
+/** The server names no pod here, so a drafted deck keeps the name it was reported under, and keeps no replay. */
+const page = (source: StatsSource, props: Omit<StatsPageProps, 'source'> = {}) =>
+  createElement(StatsPage, { source, parked: async () => [], drafts: async () => ({}), stored: async () => [], ...props });
 
 /** Each read as `endpoint player attr-or-board limit`, sorted: what a tab asked for. */
 const readsOf = (asked: readonly URL[]): string[] =>
@@ -237,8 +239,41 @@ describe('the Leaderboard', () => {
   });
 });
 
+describe('a kept replay', () => {
+  it('ends its row with Watch, on the board and on a profile, asking once per page of rows', async () => {
+    const { source } = stub();
+    const asks: string[][] = [];
+    const stored = async (ids: readonly string[]) => {
+      asks.push([...ids]);
+      return [MATCHES[0]!.matchId];
+    };
+    render(page(source, { stored }));
+    const feed = await within(screen.getByTestId('stats-history')).findByTestId('gs-feed');
+    const watch = await within(feed.querySelector<HTMLElement>(`[data-match="${MATCHES[0]!.matchId}"]`)!).findByTestId('stats-watch');
+    expect(watch.getAttribute('href')).toBe(`#/replay/${MATCHES[0]!.matchId}`);
+    expect(watch.textContent).toBe('Watch');
+    expect(within(feed.querySelector<HTMLElement>(`[data-match="${MATCHES[1]!.matchId}"]`)!).queryByTestId('stats-watch'), 'a match with no replay offers none').toBeNull();
+    expect(asks, 'one ask for the page').toEqual([MATCHES.map((m) => m.matchId)]);
+    cleanup();
+
+    render(page(stub().source, { tab: 'profile', stored }));
+    const recent = await within(await screen.findByTestId('stats-recent', {}, { timeout: LOADED_HOST_MS })).findByTestId('gs-feed');
+    expect(await within(recent).findAllByTestId('stats-watch')).toHaveLength(1);
+  });
+
+  it('shows no Watch when the server cannot say', async () => {
+    const { source } = stub();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    render(page(source, { stored: () => Promise.reject(new Error('503')) }));
+    await within(screen.getByTestId('stats-history')).findByTestId('gs-feed');
+    await waitFor(() => expect(warn).toHaveBeenCalledWith('[cardtable] the stats page could not ask for which matches can be watched', expect.any(Error)));
+    expect(screen.queryByTestId('stats-watch')).toBeNull();
+    warn.mockRestore();
+  });
+});
+
 describe('a profile', () => {
-  it('yours: its header, rating, recent matches, head to head, decks and colours, every read rated', async () => {
+  it('yours: its header, rating, recent matches, head to head, decks and colours, every read rated but your own matches', async () => {
     const { source, asked } = stub();
     render(page(source, { tab: 'profile' }));
     expect(screen.getByTestId('stats-tab-profile').getAttribute('aria-current')).toBe('page');
@@ -265,7 +300,17 @@ describe('a profile', () => {
     await waitFor(() =>
       expect(readsOf(asked)).toEqual(['breakdown colors', 'breakdown deck', 'leaderboard rating 100', 'matches 10', 'matches 50', 'matches 50 older', 'profile']),
     );
-    for (const url of asked.filter((u) => !u.pathname.endsWith('/leaderboard'))) expect(url.searchParams.get('rated'), url.pathname).toBe('1');
+    const feed = (u: URL) => u.pathname.endsWith('/matches') && u.searchParams.get('limit') === '10';
+    expect(asked.filter(feed).map((u) => u.searchParams.get('rated')), 'your recent matches list every game, unrated included').toEqual([null]);
+    for (const url of asked.filter((u) => !u.pathname.endsWith('/leaderboard') && !feed(u))) expect(url.searchParams.get('rated'), url.pathname).toBe('1');
+  });
+
+  it('another player’s recent matches stay rated only', async () => {
+    const { source, asked } = stub();
+    render(page(source, { player: 'Ash' }));
+    await within(await screen.findByTestId('stats-recent')).findByTestId('gs-feed');
+    const feed = asked.filter((u) => u.pathname.endsWith('/matches') && u.searchParams.get('limit') === '10');
+    expect(feed.map((u) => [u.searchParams.get('player'), u.searchParams.get('rated')])).toEqual([['Ash', '1']]);
   });
 
   it('lists your unfinished games, and nobody else’s', async () => {
@@ -360,6 +405,8 @@ describe('a profile', () => {
     await waitFor(() =>
       expect(readsOf(asked.slice(LEADERBOARD_READS.length))).toEqual(['breakdown colors', 'breakdown deck', 'matches 10', 'matches 50', 'matches 50 older', 'profile']),
     );
+    const feed = asked.slice(LEADERBOARD_READS.length).find((u) => u.pathname.endsWith('/matches') && u.searchParams.get('limit') === '10')!;
+    expect(feed.searchParams.get('rated'), 'warmed as Your profile reads it: your own matches unrated').toBeNull();
   });
 });
 

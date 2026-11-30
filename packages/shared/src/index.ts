@@ -634,3 +634,5 @@ export {
 export { SERVER_RESTARTING_EVENT } from '@hadoku/platform-wire/restarting';
 export * from './ruleset.ts';
 export * from './match-format.ts';
+export * from './deck-ids.ts';
+export { ReplayStoredResponseSchema, type ReplayStoredResponse } from './replay.ts';

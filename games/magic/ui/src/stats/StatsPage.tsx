@@ -27,6 +27,7 @@ import { uiLength } from '@hadoku/ui-shell/settings';
 import { Leaderboard } from './Leaderboard.tsx';
 import { Profile } from './Profile.tsx';
 import { everyone, prefetchLeaderboard, prefetchProfile, sharedSource, type StatsSource } from './source.ts';
+import { statsLookups, StatsLookupsContext, type DraftsLoader, type StoredLoader } from './lookups.ts';
 import { DeckPeekHost, deckLookup, type DeckLookup } from './StatsDecks.tsx';
 import { Tournaments } from './Tournaments.tsx';
 import type { ParkedGame } from './UnfinishedGames.tsx';
@@ -49,15 +50,20 @@ export interface StatsPageProps {
   source?: StatsSource;
   /** Where a deck row's list comes from. Tests pass a stub; production the API's. */
   decks?: DeckLookup;
+  /** Where a drafted deck's room name and format come from. Tests pass a stub; production the API's. */
+  drafts?: DraftsLoader;
+  /** Which matches can be watched as a replay. Tests pass a stub; production the API's. */
+  stored?: StoredLoader;
   /** The viewer's unfinished games. Tests pass a stub; production the server's. */
   parked?: () => Promise<ParkedGame[]>;
 }
 
 let sharedLookup: DeckLookup | undefined;
 
-export function StatsPage({ tab, player, source = sharedSource(), decks, parked }: StatsPageProps) {
+export function StatsPage({ tab, player, source = sharedSource(), decks, drafts, stored, parked }: StatsPageProps) {
   const shellRef = useChromeShell('fit');
   const lookup = useMemo(() => decks ?? (sharedLookup ??= deckLookup()), [decks]);
+  const lookups = useMemo(() => statsLookups(drafts, stored), [drafts, stored]);
   /** The tab drawn; another player's profile is none of the three. */
   const current: Tab | null = player !== undefined ? null : (tab ?? 'leaderboard');
   return (
@@ -87,9 +93,11 @@ export function StatsPage({ tab, player, source = sharedSource(), decks, parked 
             <Tournaments />
           </section>
         ) : (
-          <DeckPeekHost lookup={lookup} ownDecks={current === 'profile'}>
-            {current === 'leaderboard' ? <Leaderboard source={source} /> : <Profile key={player ?? ''} source={source} player={player} parked={parked} />}
-          </DeckPeekHost>
+          <StatsLookupsContext.Provider value={lookups}>
+            <DeckPeekHost lookup={lookup} ownDecks={current === 'profile'}>
+              {current === 'leaderboard' ? <Leaderboard source={source} /> : <Profile key={player ?? ''} source={source} player={player} parked={parked} />}
+            </DeckPeekHost>
+          </StatsLookupsContext.Provider>
         )}
       </main>
     </div>
