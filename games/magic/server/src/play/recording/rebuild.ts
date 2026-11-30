@@ -353,11 +353,16 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	const budget = deps.positionBudgetMs ?? 30_000;
 	// The live run's own final boards (the end line's), which the rebuild must arrive at.
 	const recorded = lines.find((l): l is Extract<typeof l, { t: 'end' }> => l.t === 'end')?.boards;
-	const reachedRecorded = () => recorded !== undefined && positions[0].digest() === recorded[0] && positions[1].digest() === recorded[1];
 	// Stopping a match concedes for its seats (`match.ts`'s `concedeCommand`) and then ends the JVM: Forge can
 	// apply that concede, and the log keep it, while the board it led to never reached the live run before the
-	// end. Such a trailing concede is the live run's teardown, not its game: once the rebuild already stands on the
-	// live final board it is not sent. Every command before it is, and a concede the live board shows is too.
+	// end — for every seat, or for some (`PlayBridge.java`'s `startMatch` closes each seat's client once the game
+	// is over, whatever that seat's screen has yet to receive). Such a trailing concede is the live run's teardown,
+	// not its game: a seat the rebuild already shows on its live final board before it is settled there, and once
+	// every seat is, it is not sent. Every command before it is, and a concede some live board shows is too.
+	const heldBeforeTeardown: [boolean, boolean] = [false, false];
+	const atRecorded = (seat: 0 | 1) => recorded !== undefined && positions[seat].digest() === recorded[seat];
+	const seatSettled = (seat: 0 | 1) => heldBeforeTeardown[seat] || atRecorded(seat);
+	const reachedRecorded = () => recorded !== undefined && seatSettled(0) && seatSettled(1);
 	const trailingConcede = (from: number) => cmds.slice(from).every(({ cmd: x }) => x.t === 'act' && (x.frame as { method?: string }).method === 'concede');
 	let diverged: string | null = null;
 	let i = 0;
@@ -381,6 +386,8 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 			if (trailingConcede(i)) {
 				const boardDeadline = Date.now() + Math.min(budget, 5_000);
 				while (exited === null && Date.now() < boardDeadline && !reachedRecorded()) await sleep(10);
+				if (atRecorded(0)) heldBeforeTeardown[0] = true;
+				if (atRecorded(1)) heldBeforeTeardown[1] = true;
 				if (reachedRecorded()) break;
 			}
 			host.send(cmd);
@@ -490,8 +497,10 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	// The log does not yet reproduce every game (plan, "Wave 78 results": a claw rebuild finished
 	// clean and still differed). A rebuild that misses the live run's own final boards is refused,
 	// never written or served; a log without them (older) cannot be checked, so it is refused too.
-	if (recorded === undefined || recorded[0] !== perSeatBoard[0] || recorded[1] !== perSeatBoard[1]) {
-		const differing = [0, 1].filter((seat) => recorded?.[seat] !== perSeatBoard[seat]);
+	// A seat settled before the teardown concede ends wherever that concede took it; the live run never showed it.
+	const matches = (seat: 0 | 1) => heldBeforeTeardown[seat] || recorded?.[seat] === perSeatBoard[seat];
+	if (recorded === undefined || !matches(0) || !matches(1)) {
+		const differing = ([0, 1] as const).filter((seat) => !matches(seat));
 		const reason =
 			recorded === undefined
 				? 'the log records no final boards to check a rebuild against'
