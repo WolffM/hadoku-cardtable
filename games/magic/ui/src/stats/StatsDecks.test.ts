@@ -193,6 +193,19 @@ describe('a deck row', () => {
     expect(tables.decks, 'the library is read once').toHaveBeenCalledTimes(1);
   });
 
+  it('on the Leaderboard, lists library decks only, and opens one’s list on hover', async () => {
+    const { source } = stub();
+    const { lookup } = lookupOf();
+    render(createElement(StatsPage, { source, decks: lookup, drafts: NO_DRAFTS, parked: async () => [] }));
+    const winners = await screen.findAllByTestId('stats-winning-deck');
+    expect(winners.map((w) => w.querySelector<HTMLElement>('[data-testid="stats-deck"]')?.dataset.deckId), 'no drafted deck').toEqual([LIBRARY_ID]);
+
+    useTimers();
+    fireEvent.pointerEnter(winners[0]!.querySelector<HTMLElement>('[data-testid="stats-deck"]')!, { pointerType: 'mouse' });
+    await advance(PEEK_DELAY_MS);
+    expect(screen.getByTestId('deck-peek').textContent).toContain('Serra Angel');
+  });
+
   it('opens the viewer’s own drafted deck, and nobody else’s', async () => {
     const { source } = stub();
     const own = lookupOf();

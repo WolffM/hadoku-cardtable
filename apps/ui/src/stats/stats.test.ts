@@ -169,7 +169,7 @@ describe('the Leaderboard', () => {
     expect(within(board).getByRole('link', { name: 'Ash' }).getAttribute('href')).toBe('#/stats/Ash');
 
     const winners = await screen.findAllByTestId('stats-winning-deck');
-    expect(winners.map((w) => w.querySelector('.ct-stats-deck__name')?.textContent), 'five games or more, best first').toEqual(['Azorius Fliers', 'Mono Red']);
+    expect(winners.map((w) => w.querySelector('.ct-stats-deck__name')?.textContent), 'library decks only: no drafted deck, no pasted list').toEqual(['Azorius Fliers']);
     expect(winners[0]!.querySelector('[data-colors="WU"]'), 'a deck keeps its pips').not.toBeNull();
     expect(winners[0]!.textContent).toContain('71%');
 
@@ -500,8 +500,13 @@ describe('a match’s facts', () => {
     expect(matchAttr('endReason', 'other')).toBeNull();
   });
 
-  it('a winning deck has five games or more behind it', () => {
-    expect(winningDecks(DECKS).map((r) => r.value)).toEqual(['Azorius Fliers', 'Mono Red']);
+  it('a winning deck is a library deck with two games or more behind it', () => {
+    expect(winningDecks(DECKS).map((r) => r.value)).toEqual(['Azorius Fliers']);
+    const twoGames = { value: 'Burn', games: 2, wins: 2, losses: 0, draws: 0, attrs: { deckId: 'power-legacy-2016-1-burn' } };
+    expect(winningDecks([...DECKS, twoGames, { ...twoGames, value: 'Dredge', games: 1, wins: 1, attrs: { deckId: 'power-legacy-2016-1-dredge' } }]).map((r) => r.value), 'best first; one game is not enough').toEqual([
+      'Burn',
+      'Azorius Fliers',
+    ]);
   });
 });
 

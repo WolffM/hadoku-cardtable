@@ -309,20 +309,36 @@ export const renderAttr: RenderAttr = (key, value, carried) => {
   return matchAttr(key, value);
 };
 
-/** How many rated games a deck needs before it can be called a winner. */
-const WINNING_DECK_GAMES = 5;
+/**
+ * How many rated games a deck needs before it can be called a winner. Two, not five, since the
+ * board lists library decks only: on 2026-11-30 none had more than three games.
+ */
+const WINNING_DECK_GAMES = 2;
 /** How many winning decks the Leaderboard lists. */
 const WINNING_DECKS = 6;
 
-/** Everyone's decks with enough games behind them, best win rate first, the more played first on a tie. */
+/**
+ * Whether a row is a library deck, the only kind the Leaderboard lists. The operator, 2026-11-30:
+ * *"it's useless to show cube decks here because they have no name and can't be viewed. let's
+ * change this to only show constructed decks and also make them hoverable"*. A drafted deck opens
+ * for its drafter alone, and every seat of a pod reported the same `Cube draft <pod>` name, so
+ * both sides of a pod's match landed on one row at exactly 50%. A pasted list has no `deckId` and
+ * no list to open. A library deck's `deckId` is its catalog id, which any viewer's hover opens.
+ */
+const isLibraryDeck = (row: BreakdownRow): boolean => {
+  const deckId = deckIdOf(row.attrs);
+  return deckId !== undefined && podOfDeckId(deckId) === null;
+};
+
+/** Everyone's library decks with enough games behind them, best win rate first, the more played first on a tie. */
 export function winningDecks(rows: readonly BreakdownRow[]): BreakdownRow[] {
-  return mergeDeckRows(rows)
-    .filter((r) => r.games >= WINNING_DECK_GAMES)
+  return rows
+    .filter((r) => isLibraryDeck(r) && r.games >= WINNING_DECK_GAMES)
     .sort((a, b) => winRate(b) - winRate(a) || b.games - a.games)
     .slice(0, WINNING_DECKS);
 }
 
-/** The Leaderboard's Winning decks: everyone's rated games, a deck to a line, its win rate as a bar. */
+/** The Leaderboard's Winning decks: everyone's rated games with a library deck, a deck to a line, its win rate as a bar, its list on hover. */
 export function WinningDecks({ client, cache }: { client: GameStatsClient; cache: StatsCache }) {
   return (
     <StatsCard
