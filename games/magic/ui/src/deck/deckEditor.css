@@ -134,26 +134,9 @@
   background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
-.deck-editor__chip--num,
-.deck-editor__sortglyph {
+.deck-editor__chip--num {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-}
-
-.deck-editor__chips--seg {
-  gap: 0;
-}
-
-.deck-editor__chips--seg .deck-editor__chip {
-  border-radius: 0;
-}
-
-.deck-editor__chips--seg .deck-editor__chip:first-child {
-  border-radius: 999px 0 0 999px;
-}
-
-.deck-editor__chips--seg .deck-editor__chip:last-child {
-  border-radius: 0 999px 999px 0;
 }
 
 .deck-editor .ms {

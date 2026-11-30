@@ -1,0 +1,80 @@
+/* The one sort and filter (`CardSortBar.tsx`), over the draft's picks and the builder's pool alike. */
+
+.card-sort {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.card-sort__chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.card-sort__chip {
+  font: inherit;
+  line-height: 1;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-dim);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.card-sort__chip:hover {
+  border-color: var(--accent);
+}
+
+.card-sort__chip[aria-pressed='true'] {
+  color: var(--ink);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.card-sort__glyph {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-sort__chips--seg {
+  gap: 0;
+}
+
+.card-sort__chips--seg .card-sort__chip {
+  border-radius: 0;
+}
+
+.card-sort__chips--seg .card-sort__chip:first-child {
+  border-radius: 999px 0 0 999px;
+}
+
+.card-sort__chips--seg .card-sort__chip:last-child {
+  border-radius: 0 999px 999px 0;
+}
+
+.card-sort .ms {
+  font-size: 15px;
+}
+
+.card-sort__counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-sort__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}

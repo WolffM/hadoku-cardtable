@@ -5,8 +5,9 @@
  *
  * ## The layout (the operator's pick, 2026-10-17: "A · Arena-style")
  *
- * The pool is a grid across the top, filterable by colour, type and mana
- * value and sortable. The deck is piles by mana value along the bottom, lands
+ * The pool is a grid across the top, filterable by type and mana value, and
+ * sorted and filtered by colour with the draft's own bar (`CardSortBar`), whose
+ * counts are the deck's. The deck is piles by mana value along the bottom, lands
  * last, with a bar of counts and colours over it and a strip at its right for
  * the curve and the basics. At 100% the whole editor fits its box; the pool
  * and the piles never scroll, but each pans and zooms on top of that fit
@@ -83,7 +84,6 @@ import {
   mainDeckSize,
   moveToMain,
   moveToSideboard,
-  POOL_COLORS,
   setBasicLand,
   sideboardSize,
   type Deck,
@@ -93,7 +93,8 @@ import {
 import { CardTile } from '../components/CardTile.tsx';
 import { mainDeckColors } from '../components/DeckView.tsx';
 import { ManaPip } from '../components/ManaPip.tsx';
-import { ColorSymbol } from '../components/ColorSymbol.tsx';
+import { CardSortBar } from '../components/CardSortBar.tsx';
+import type { ColorSymbolId } from '../components/ColorSymbol.tsx';
 import { mountInspector } from '../play/inspect/index.ts';
 import { deckFromPool, dckTextOf, draftBuild, savedBuild } from '../draft/deckFromPool.ts';
 import type { DraftCard, ManaColor } from '../draft/types.ts';
@@ -103,7 +104,7 @@ import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
 import { uiPx } from '@hadoku/ui-shell/settings';
 import { transformOf, usePanZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from './pan.ts';
 import { cardHeightOf, cssPx, gridAt, largestCard, pilesAt, useBox } from '../components/cardFit.ts';
-import { MV_CAP, MV_SPAN, groupCards, mvLabel, isCreatureFace, isLandFace, sortCards, type SortKey } from './cardOrder.ts';
+import { MV_CAP, groupCards, mvLabel, isCreatureFace, isLandFace, passesColors, sortCards, type SortKey } from './cardOrder.ts';
 import { addCopy, cardIndex, copiesOf, draftedSeat, emptyBuild, mainSummary, namedCardPool, removeCopy, withSuggestedBasics } from './build.ts';
 import { useNamedArt } from '../screens/libraryPeek.ts';
 import type { SeatChoice, TablesClient, Verdict } from '../screens/tables.ts';
@@ -198,15 +199,13 @@ const faceOf = (t: Tile): DraftCard => t.face;
 
 type TypeFilter = 'creature' | 'spell' | 'land';
 interface PoolFilter {
-  colors: ReadonlySet<ManaColor | 'C'>;
+  colors: ReadonlySet<ColorSymbolId>;
   type: TypeFilter | null;
   mv: number | null;
 }
 
 function matchesFilter(card: DraftCard, f: PoolFilter): boolean {
-  if (f.colors.size > 0) {
-    if (card.colors.length === 0 ? !f.colors.has('C') : !card.colors.some((c) => f.colors.has(c))) return false;
-  }
+  if (!passesColors(card, f.colors)) return false;
   if (f.type === 'creature' && !isCreatureFace(card)) return false;
   if (f.type === 'spell' && (isCreatureFace(card) || isLandFace(card))) return false;
   if (f.type === 'land' && !isLandFace(card)) return false;
@@ -376,14 +375,22 @@ export function DeckEditor({
   /* ── the pool's filter and sort ── */
   const [filter, setFilter] = useState<PoolFilter>({ colors: new Set(), type: null, mv: null });
   const [sort, setSort] = useState<SortKey>('mv');
-  const toggleColor = (c: ManaColor | 'C'): void =>
-    setFilter((f) => {
-      const colors = new Set(f.colors);
-      if (colors.has(c)) colors.delete(c);
-      else colors.add(c);
-      return { ...f, colors };
+  // Pick order is the pool's own: a tile is ranked by the first pick of its card.
+  const pickRank = useMemo(() => {
+    const rank = new Map<string, number>();
+    pool.forEach((card, at) => {
+      const key = cardKey(cardRequestOf(card));
+      if (!rank.has(key)) rank.set(key, at);
     });
-  const shownPool = useMemo(() => sortCards(sideTiles.filter((t) => matchesFilter(t.face, filter)), sort, faceOf), [sideTiles, filter, sort]);
+    return rank;
+  }, [pool]);
+  const shownPool = useMemo(() => {
+    const kept = sideTiles.filter((t) => matchesFilter(t.face, filter));
+    const arrived = sort === 'pick' ? [...kept].sort((a, b) => (pickRank.get(a.key) ?? Infinity) - (pickRank.get(b.key) ?? Infinity)) : kept;
+    return sortCards(arrived, sort, faceOf);
+  }, [sideTiles, filter, sort, pickRank]);
+  /** The bar's counts: the deck's own cards, the basics a counter adds left out. */
+  const played = useMemo(() => mainTiles.filter((t) => !t.basic).map(faceOf), [mainTiles]);
 
   /* ── the deck's piles ── */
   const { piles, lands } = useMemo(() => {
@@ -553,13 +560,6 @@ export function DeckEditor({
               </span>
             </>
           )}
-          <div className="deck-editor__chips" role="group" aria-label="colour">
-            {POOL_COLORS.map((c) => (
-              <button key={c} type="button" className="deck-editor__chip" data-testid={`filter-${c}`} aria-pressed={filter.colors.has(c)} onClick={() => toggleColor(c)}>
-                <ManaPip token={c} />
-              </button>
-            ))}
-          </div>
           <div className="deck-editor__chips" role="group" aria-label="type">
             {(
               [
@@ -597,19 +597,7 @@ export function DeckEditor({
             ))}
           </div>
           <span className="deck-editor__spacer" />
-          <div className="deck-editor__chips deck-editor__chips--seg" role="group" aria-label="sort">
-            {(
-              [
-                ['mv', <span key="mv" className="deck-editor__sortglyph">{MV_SPAN}</span>, 'by mana value'],
-                ['color', <ColorSymbol key="c" symbol="M" />, 'by colour'],
-                ['type', <i key="t" className="ms ms-creature" aria-hidden="true" />, 'by type'],
-              ] as Array<[SortKey, ReactNode, string]>
-            ).map(([k, glyph, label]) => (
-              <button key={k} type="button" className="deck-editor__chip" data-testid={`sort-${k}`} aria-pressed={sort === k} title={label} aria-label={label} onClick={() => setSort(k)}>
-                {glyph}
-              </button>
-            ))}
-          </div>
+          <CardSortBar sort={sort} onSort={setSort} colors={filter.colors} onColors={(colors) => setFilter((f) => ({ ...f, colors }))} counted={played} />
         </div>
         <div className="deck-editor__grid" data-testid="side-grid" ref={setPoolViewport} style={fit === null ? undefined : { flexBasis: `${fit.gridH}px` }}>
           <div className="deck-editor__surface" style={{ transform: transformOf(panZoom.view.zoom, panZoom.view.pool) }}>

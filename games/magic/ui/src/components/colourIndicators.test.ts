@@ -35,7 +35,7 @@ describe('a multicolour pick is drawn gold, never as a colour pair', () => {
 
   it("the builder's colour sort button draws gold, not a pair", () => {
     render(createElement(DeckEditor, { mode: 'limited', draftId: 'd-cs', pool: [FLAME] }));
-    const buildSort = screen.getByTestId('sort-color');
+    const buildSort = screen.getByTestId('card-sort-color');
     expect(buildSort.querySelector(PAIR_CLASSES)).toBeNull();
     expect(buildSort.querySelector('.ms-multicolor')).not.toBeNull();
   });

@@ -1,12 +1,16 @@
 /**
  * The picked pool — everything this seat has taken, and only this seat.
  *
- * Grouped by mana value alone, one pile per mana value and the lands last (the
- * operator, 2026-11-07: *"cards are split by color and by CMC, i think just CMC
- * would be fine. seems a bit weird to double split"* — this replaced the
- * colour-or-mana-value choice of 2026-10-21). `deck/cardOrder.ts`'s mana-value
- * groups, the ones the deck builder's piles use, so a card sits under the same
- * heading in both. Colour counts sit above.
+ * Piled by the drafter's own sort, chosen in the `CardSortBar` above them (type,
+ * mana value, colour or pick order; the operator, after Draft Major #1: one sort
+ * and filter for drafting and deck building), and mana value until they choose,
+ * which is what a build saved before the bar opens on. Choosing a sort lays the
+ * piles out again; a card dragged onto a pile goes where it was let go, and a
+ * pick that arrives later goes to its sorted place among the piles as they stand
+ * (`deck/cardOrder.ts`'s `arrangePiles`). The arrangement is the build's
+ * (`useDraftBuild`), so it is there again after a refresh. The bar's colour
+ * filter only hides cards; its counts are the picks outside the sideboard. Colour
+ * counts sit above.
  *
  * ## The deck in progress and its sideboard
  *
@@ -62,15 +66,19 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { DECK_COLORS } from '@hadoku/deck';
 
 import type { DraftCard } from '../draft/types.ts';
-import { groupCards, mvLabel, type GroupId } from '../deck/cardOrder.ts';
+import { arrangePiles, CARD_TYPES, DEFAULT_LAYOUT, mvLabel, passesColors, PICK_PILE, placeCard, type CardType, type GroupId, type Layout } from '../deck/cardOrder.ts';
 import { DraggableCard, DropArea, useCardSplit, type Area } from '../deck/dragMove.tsx';
 import { uiPx } from '@hadoku/ui-shell/settings';
 import { nextFrame } from '@hadoku/ui-shell/motion';
 import { CardPile, pileChrome } from './CardPile.tsx';
 import { CardTile } from './CardTile.tsx';
 import { cssPx, fitPiles, useBox } from './cardFit.ts';
+import { CardSortBar, TypeIcon } from './CardSortBar.tsx';
 import { ColorSymbol, type ColorSymbolId } from './ColorSymbol.tsx';
 import { ManaPip } from './ManaPip.tsx';
+
+/** No colour chosen: every pick shows. */
+const NO_COLORS: ReadonlySet<ColorSymbolId> = new Set();
 
 /** The largest a pick is drawn, at 100%. */
 const MAX_POOL_W = 140;
@@ -78,6 +86,9 @@ const MAX_POOL_W = 140;
 export function GroupHead({ id }: { id: GroupId }) {
   if (id === 'L') return <i className="ms ms-land" aria-label="lands" />;
   if (/^[WUBRGMC]$/.test(id)) return <ColorSymbol symbol={id as ColorSymbolId} />;
+  if ((CARD_TYPES as readonly string[]).includes(id)) return <TypeIcon type={id as CardType} />;
+  if (id === 'Other') return <>·</>;
+  if (/^P\d+$/.test(id)) return <>{`#${Number(id.slice(1)) * PICK_PILE + 1}`}</>;
   return <>{mvLabel(id)}</>;
 }
 
@@ -116,25 +127,33 @@ export interface PoolViewProps {
   onMove?: (cardId: string, to: Area) => void;
   /** A card dragged out of the pack is in the air, over `over` (null: over neither area). Absent or null: none is. */
   dropping?: { over: Area | null } | null;
+  /** How the picks are piled, and where a sort or a drag puts them; absent, the mana-value piles and no sort bar. */
+  layout?: Layout;
+  onLayout?: (layout: Layout) => void;
 }
 
-export function PoolView({ cards, recentlyAdded, owner = null, sideboard, onMove, dropping = null }: PoolViewProps) {
+export function PoolView({ cards, recentlyAdded, owner = null, sideboard, onMove, dropping = null, layout = DEFAULT_LAYOUT, onLayout }: PoolViewProps) {
   const counts = DECK_COLORS.map(
     (c) => [c, cards.filter((card) => card.colors.includes(c)).length] as const,
   );
   const [measure, box, curve] = useBox<HTMLDivElement>();
-
-  // The whole pool takes a drop: a pick let go anywhere off its own area moves to the other.
-  const split = useCardSplit((cardId, to) => onMove?.(cardId, to));
-  const over = split.over ?? dropping?.over ?? null;
+  const [colors, setColors] = useState<ReadonlySet<ColorSymbolId>>(NO_COLORS);
 
   const side = new Set((sideboard ?? []).map((c) => c.cardId));
-  const groups = groupCards(
-    cards.filter((c) => !side.has(c.cardId)),
-    'mv',
-    (c) => c,
+  const main = cards.filter((c) => !side.has(c.cardId));
+  // The whole pool takes a drop: a pick let go anywhere off its own area moves to the other, and one let go on a pile goes there.
+  const split = useCardSplit(
+    (cardId, to) => onMove?.(cardId, to),
+    onLayout === undefined ? undefined : (cardId, pile, before) => onLayout(placeCard(main, layout, cardId, pile, before)),
   );
+  const over = split.over ?? dropping?.over ?? null;
+
+  const groups = arrangePiles(main, layout);
   const piles = sideboard === undefined ? groups : [...groups, ['side', [...sideboard]] as [GroupId, DraftCard[]]];
+  // Fitted to every pick, not the ones a filter leaves, so a filter never resizes the cards.
+  const shown = colors.size === 0 ? piles : piles.map(([id, pile]): [GroupId, DraftCard[]] => [id, pile.filter((c) => passesColors(c, colors))]);
+  const shownMain = shown.slice(0, groups.length);
+  const shownSide = shown[groups.length]?.[1] ?? [];
   const measured = box.width > 0 && box.height > 0;
   // The gap between piles and what a pile adds to its cards, as the stylesheet draws them (at the UI scale).
   const fit = measured
@@ -165,10 +184,13 @@ export function PoolView({ cards, recentlyAdded, owner = null, sideboard, onMove
           tileId={`w${tileAt++}`}
           enterFrom={card.cardId === recentlyAdded?.cardId ? recentlyAdded.from : null}
           from={onMove === undefined ? null : from}
+          pile={id === 'side' || onLayout === undefined ? null : id}
         />
       )}
     />
   );
+  /** A pile the filter emptied is not drawn; its place in the fit is kept. */
+  const drawn = (id: GroupId, bucket: readonly DraftCard[], at: number) => (bucket.length === 0 && colors.size > 0 ? null : pile(id, bucket, at, 'deck'));
 
   return (
     <section className="pool" data-testid="pool" aria-label="Your picked pool" data-pick-drop="" {...(onMove === undefined ? {} : split.handlers)}>
@@ -188,6 +210,9 @@ export function PoolView({ cards, recentlyAdded, owner = null, sideboard, onMove
             </span>
           ))}
         </div>
+        {onLayout !== undefined && (
+          <CardSortBar sort={layout.sort} onSort={(sort) => onLayout({ sort, piles: null })} colors={colors} onColors={setColors} counted={main} />
+        )}
       </header>
 
       {cards.length === 0 && (onMove === undefined || dropping === null) ? (
@@ -195,14 +220,14 @@ export function PoolView({ cards, recentlyAdded, owner = null, sideboard, onMove
       ) : (
         <div className="pool__curve" ref={measure} style={style}>
           {sideboard === undefined ? (
-            groups.map(([id, bucket], at) => pile(id, bucket, at, 'deck'))
+            shownMain.map(([id, bucket], at) => drawn(id, bucket, at))
           ) : (
             <>
               <DropArea area="deck" over={over} className="pool__main" testid="pool-main">
-                {groups.map(([id, bucket], at) => pile(id, bucket, at, 'deck'))}
+                {shownMain.map(([id, bucket], at) => drawn(id, bucket, at))}
               </DropArea>
               <DropArea area="pool" over={over} className="pool__sideboard" testid="pool-sideboard">
-                {pile('side', sideboard ?? [], groups.length, 'pool')}
+                {pile('side', shownSide, groups.length, 'pool')}
               </DropArea>
             </>
           )}
@@ -232,7 +257,7 @@ export function PoolView({ cards, recentlyAdded, owner = null, sideboard, onMove
  * tile in flight (`draft.css`); nothing reads the class once React drops it
  * on the state-driven re-render.
  */
-function PoolTile({ card, tileId, enterFrom, from }: { card: DraftCard; tileId: string; enterFrom: PoolEnterRect | null; from: Area | null }) {
+function PoolTile({ card, tileId, enterFrom, from, pile }: { card: DraftCard; tileId: string; enterFrom: PoolEnterRect | null; from: Area | null; pile: GroupId | null }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [entering, setEntering] = useState(enterFrom !== null);
 
@@ -276,7 +301,7 @@ function PoolTile({ card, tileId, enterFrom, from }: { card: DraftCard; tileId: 
   }, [enterFrom]);
 
   return (
-    <DraggableCard ref={ref} className={entering ? 'pool__tile pool__tile--enter' : 'pool__tile'} data-card-id={tileId} from={from} dragKey={card.cardId}>
+    <DraggableCard ref={ref} className={entering ? 'pool__tile pool__tile--enter' : 'pool__tile'} data-card-id={tileId} from={from} dragKey={card.cardId} pile={pile}>
       <CardTile card={card} />
     </DraggableCard>
   );

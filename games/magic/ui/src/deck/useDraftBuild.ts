@@ -15,14 +15,22 @@
  * A watcher looking at a seat (`watched`) reads that seat's build instead
  * (`GET …/seats/:seat/deck`), again with each pick it sees, and never moves or
  * saves one: the sideboard is the drafter's.
+ *
+ * The picks' arrangement (`cardOrder.ts`'s `Layout`: the sort, and the piles
+ * as the drafter dragged them) is saved with the build, as one `Layout=` line
+ * of the `.dck`'s metadata, which Forge reads past. A build saved before it
+ * existed has none and opens on `DEFAULT_LAYOUT`, the mana-value piles it was
+ * drawn in then; nothing rewrites it until the drafter moves something.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { parseDck } from '@hadoku/carddata/dck';
 import { moveToMain, moveToSideboard, type Deck, cardRequestOf } from '@hadoku/deck';
 
 import { dckTextOf, draftBuild, savedBuild, splitPicks } from '../draft/deckFromPool.ts';
 import type { DraftCard } from '../draft/types.ts';
+import { DEFAULT_LAYOUT, layoutFrom, type Layout } from './cardOrder.ts';
 import type { DeckStoreClient } from './deckStore.ts';
 import type { Area } from './dragMove.tsx';
 
@@ -37,12 +45,36 @@ export interface DraftBuild {
   /** The picks in the sideboard, in pick order. */
   sideboard: DraftCard[];
   move: (cardId: string, to: Area) => void;
+  /** How the picks are laid out: kept with the build (a watcher's is their own look, and saved nowhere). */
+  layout: Layout;
+  arrange: (layout: Layout) => void;
   save: BuildSave;
+}
+
+/** The metadata line a build's arrangement is kept on. */
+const LAYOUT_KEY = 'Layout';
+
+/** `dck` with `layout` on its metadata. */
+export function withLayout(dck: string, layout: Layout): string {
+  return dck.replace(/^\[metadata\]\r?\n/, (head) => `${head}${LAYOUT_KEY}=${JSON.stringify(layout)}\n`);
+}
+
+/** The arrangement a saved build carries: `DEFAULT_LAYOUT` for one saved before arrangements were kept, or one this app cannot read. */
+export function layoutOf(dck: string | null | undefined): Layout {
+  const text = typeof dck === 'string' ? parseDck(dck).metadata.get(LAYOUT_KEY.toLowerCase()) : undefined;
+  if (text === undefined) return DEFAULT_LAYOUT;
+  try {
+    return layoutFrom(JSON.parse(text));
+  } catch {
+    // Not JSON: a line this app never wrote. The picks are still all there, in the mana-value piles.
+    return DEFAULT_LAYOUT;
+  }
 }
 
 export function useDraftBuild(draftId: string, pool: readonly DraftCard[], store: DraftBuildStore | null, settled = true, watched: number | null = null): DraftBuild {
   const [saved, setSaved] = useState<Deck | null>(null);
   const [save, setSave] = useState<BuildSave>('idle');
+  const [layout, setLayout] = useState<Layout>(DEFAULT_LAYOUT);
   /** A move made before the stored build arrived wins over it. */
   const moved = useRef(false);
 
@@ -57,7 +89,10 @@ export function useDraftBuild(draftId: string, pool: readonly DraftCard[], store
     let live = true;
     reading.then(
       (mine) => {
-        if (live && !moved.current && mine !== null) setSaved(savedBuild(mine.deck, true));
+        if (live && !moved.current && mine !== null) {
+          setSaved(savedBuild(mine.deck, true));
+          setLayout(layoutOf(mine.deck));
+        }
       },
       () => {
         if (live) setSave('error');
@@ -68,7 +103,10 @@ export function useDraftBuild(draftId: string, pool: readonly DraftCard[], store
     };
   }, [podId, client, watched, picks]);
   // Another seat watched: nothing of the last one's build is shown while its own is read.
-  useEffect(() => setSaved(null), [watched]);
+  useEffect(() => {
+    setSaved(null);
+    setLayout(DEFAULT_LAYOUT);
+  }, [watched]);
 
   const build = useMemo(() => draftBuild(podId ?? draftId, pool, saved), [podId, draftId, pool, saved]);
   const sideboard = useMemo(() => splitPicks(pool, build).side, [pool, build]);
@@ -77,11 +115,13 @@ export function useDraftBuild(draftId: string, pool: readonly DraftCard[], store
   buildRef.current = build;
   const poolRef = useRef(pool);
   poolRef.current = pool;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
   const send = useCallback(
     (next: Deck): void => {
       if (podId === null || client === null) return;
       setSave('saving');
-      client.save(podId, dckTextOf({ ...next, main: [] })).then(
+      client.save(podId, withLayout(dckTextOf({ ...next, main: [] }), layoutRef.current)).then(
         (outcome) => setSave(outcome.ok ? 'saved' : 'error'),
         () => setSave('error'),
       );
@@ -108,6 +148,17 @@ export function useDraftBuild(draftId: string, pool: readonly DraftCard[], store
     },
     [send, watched],
   );
+  const arrange = useCallback(
+    (next: Layout): void => {
+      layoutRef.current = next;
+      setLayout(next);
+      if (watched !== null) return;
+      moved.current = true;
+      if (settledRef.current) send(buildRef.current);
+      else owed.current = true;
+    },
+    [send, watched],
+  );
   // The build as the settled pool leaves it: a pick the server refused is in neither pile.
   useEffect(() => {
     if (!settled || !owed.current) return;
@@ -126,5 +177,5 @@ export function useDraftBuild(draftId: string, pool: readonly DraftCard[], store
     [send],
   );
 
-  return { sideboard, move, save };
+  return { sideboard, move, layout, arrange, save };
 }

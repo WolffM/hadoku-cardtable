@@ -52,9 +52,9 @@ function drag(tile: HTMLElement, onto: HTMLElement): void {
 
 const names = (el: HTMLElement): string[] => within(el).queryAllByTestId('card').map((c) => c.querySelector('.card__name')!.textContent!);
 
-function Picks({ store, settled = true }: { store: DeckStoreClient | null; settled?: boolean }) {
-  const build = useDraftBuild('pod', PICKS, useMemo(() => (store === null ? null : { podId: 'r-pod', client: store }), [store]), settled);
-  return createElement(PoolView, { cards: PICKS, recentlyAdded: null, sideboard: build.sideboard, onMove: build.move });
+function Picks({ store, settled = true, picks = PICKS }: { store: DeckStoreClient | null; settled?: boolean; picks?: readonly DraftCard[] }) {
+  const build = useDraftBuild('pod', picks, useMemo(() => (store === null ? null : { podId: 'r-pod', client: store }), [store]), settled);
+  return createElement(PoolView, { cards: picks, recentlyAdded: null, sideboard: build.sideboard, onMove: build.move, layout: build.layout, onLayout: build.arrange });
 }
 
 // The operator, 2026-11-07: "cards are split by color and by CMC, i think just CMC would be fine."
@@ -230,5 +230,78 @@ describe('the picks fit their box', () => {
     const cols = [...document.querySelectorAll('.pile__cols')].map((c) => c.children.length);
     const columns = cols.reduce((a, b) => a + b, 0);
     expect(columns * w + (columns - 1) * 12).toBeLessThanOrEqual(990.5);
+  });
+});
+
+/* ── the one sort and filter (Draft Major #1) ─────────────────────────── */
+
+const pileIds = (): string[] => [...document.querySelectorAll('[data-testid^="pool-bucket-"]')].map((b) => b.getAttribute('data-testid')!.slice('pool-bucket-'.length));
+
+describe('the sort bar over the picks', () => {
+  it('choosing a sort lays the piles out again by it, and each new pick lands in its sorted pile', () => {
+    const { rerender } = render(createElement(Picks, { store: null, picks: PICKS.slice(0, 20) }));
+    expect(screen.getByTestId('card-sort-mv').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('card-sort-type'));
+    expect(pileIds().every((id) => ['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land', 'Other'].includes(id))).toBe(true);
+    fireEvent.click(screen.getByTestId('card-sort-pick'));
+    expect(pileIds()).toEqual(['P0', 'P1']);
+    expect(names(screen.getByTestId('pool-bucket-P0'))).toEqual(PICKS.slice(0, 15).map((c) => c.name));
+    rerender(createElement(Picks, { store: null, picks: PICKS.slice(0, 21) }));
+    expect(names(screen.getByTestId('pool-bucket-P1')).at(-1)).toBe(PICKS[20]!.name);
+  });
+
+  it('a pick dragged onto a pile goes where it was let go, and stays there as picks arrive', () => {
+    const picks = PICKS.slice(0, 12);
+    const { rerender } = render(createElement(Picks, { store: null, picks }));
+    const [first, second] = pileIds();
+    const target = within(screen.getByTestId(`pool-bucket-${first}`)).getAllByTestId('card')[0]!;
+    const moving = within(screen.getByTestId(`pool-bucket-${second}`)).getAllByTestId('card')[0]!;
+    const name = moving.querySelector('.card__name')!.textContent!;
+    const before = target.querySelector('.card__name')!.textContent!;
+    drag(moving, target);
+    const pile = names(screen.getByTestId(`pool-bucket-${first}`));
+    expect(pile, 'it joined the pile it was let go on').toContain(name);
+    expect(pile.indexOf(name)).toBe(pile.indexOf(before) - 1);
+    rerender(createElement(Picks, { store: null, picks: PICKS.slice(0, 14) }));
+    const after = names(screen.getByTestId(`pool-bucket-${first}`));
+    expect(after).toContain(name);
+    expect(after.indexOf(name)).toBe(after.indexOf(before) - 1);
+  });
+
+  it('the colour filter hides the other picks, and the counts are the picks outside the sideboard', () => {
+    render(createElement(Picks, { store: null }));
+    const all = within(screen.getByTestId('pool')).getAllByTestId('card').length;
+    fireEvent.click(screen.getByTestId('card-sort-color-W'));
+    const white = within(screen.getByTestId('pool')).getAllByTestId('card');
+    expect(white.length).toBeGreaterThan(0);
+    expect(white.length).toBeLessThan(all);
+    for (const tile of white) expect(tile.querySelector('.card__stripe')!.getAttribute('data-identity')).toContain('w');
+    const creatures = (): number => Number(screen.getByTestId('card-sort-count-Creature').textContent!.trim());
+    const was = creatures();
+    expect(was).toBe(PICKS.filter((c) => /\bCreature\b/.test(c.typeLine) && !/\bLand\b/.test(c.typeLine)).length);
+    fireEvent.click(screen.getByTestId('card-sort-color-W'));
+    const creature = within(screen.getByTestId('pool-main')).getAllByTestId('card').find((t) => /\bCreature\b/.test(t.querySelector('.card__type')!.textContent!) && !/\bLand\b/.test(t.querySelector('.card__type')!.textContent!))!;
+    drag(creature, screen.getByTestId('pool-sideboard'));
+    expect(creatures()).toBe(was - 1);
+  });
+
+  it('keeps the arrangement with the build: saved with it, and read back after a refresh; a build from before opens on the mana-value piles', async () => {
+    let saved: string | null = dckTextOf({ name: 'x', main: [], sideboard: [], basics: [] });
+    const store: DeckStoreClient = {
+      mine: vi.fn(async () => ({ pool: PICKS, deck: saved })),
+      save: vi.fn(async (_pod: string, dck: string) => {
+        saved = dck;
+        return { ok: true as const, deck: dck };
+      }),
+    };
+    render(createElement(Picks, { store }));
+    await act(async () => undefined);
+    expect(screen.getByTestId('card-sort-mv').getAttribute('aria-pressed'), 'an old build: the mana-value piles').toBe('true');
+    fireEvent.click(screen.getByTestId('card-sort-color'));
+    await waitFor(() => expect(saved).toContain('Layout={"sort":"color","piles":null}'));
+    cleanup();
+    render(createElement(Picks, { store }));
+    await waitFor(() => expect(screen.getByTestId('card-sort-color').getAttribute('aria-pressed')).toBe('true'));
+    expect(pileIds()[0]).toMatch(/^[WUBRGMC]$/);
   });
 });

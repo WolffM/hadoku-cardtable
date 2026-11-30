@@ -476,14 +476,14 @@ describe('DeckEditor — limited', () => {
   it('filters the pool by colour', () => {
     render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL_MIXED, savedDeck: sideboarded(POOL_MIXED) }));
     const before = cardsIn('side-grid').length;
-    fireEvent.click(screen.getByTestId('filter-W'));
+    fireEvent.click(screen.getByTestId('card-sort-color-W'));
     const afterWhite = cardsIn('side-grid');
     expect(afterWhite.length).toBeGreaterThan(0);
     expect(afterWhite.length).toBeLessThan(before);
     for (const tile of afterWhite) {
       expect(tile.querySelector('.card__stripe')?.getAttribute('data-identity') ?? '').toContain('w');
     }
-    fireEvent.click(screen.getByTestId('filter-W'));
+    fireEvent.click(screen.getByTestId('card-sort-color-W'));
     expect(cardsIn('side-grid')).toHaveLength(before);
   });
 
@@ -506,12 +506,24 @@ describe('DeckEditor — limited', () => {
       cardsIn('side-grid').map((t) => POOL_MIXED.find((c) => c.name === t.querySelector('.card__name')!.textContent)!.manaValue);
     const mvs = values();
     expect(mvs).toEqual([...mvs].sort((a, b) => a - b));
-    fireEvent.click(screen.getByTestId('sort-color'));
+    fireEvent.click(screen.getByTestId('card-sort-color'));
     const identities = cardsIn('side-grid').map((t) => t.querySelector('.card__stripe')!.getAttribute('data-identity'));
     // White's section first, then blue's: one change of colour, never back.
     const firstBlue = identities.indexOf('u');
     expect(firstBlue).toBeGreaterThan(0);
     expect(identities.slice(firstBlue).includes('w')).toBe(false);
+  });
+
+  // Draft Major #1: one sort and filter for drafting and deck building, the draft's bar in both.
+  it('sorts the pool by pick order, the draft’s own, and counts the deck by type in the same bar', () => {
+    const picks = POOL_MIXED.slice(0, 8);
+    render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: picks, savedDeck: sideboarded(picks) }));
+    fireEvent.click(screen.getByTestId('card-sort-pick'));
+    expect(cardsIn('side-grid').map((t) => t.querySelector('.card__name')!.textContent)).toEqual(picks.map((c) => c.name));
+    expect(screen.queryByTestId('card-sort-count-Creature')).toBeNull();
+    const creature = cardsIn('side-grid').find((t) => /\bCreature\b/.test(t.querySelector('.card__type')!.textContent!))!;
+    fireEvent.click(creature);
+    expect(screen.getByTestId('card-sort-count-Creature').textContent!.trim()).toBe('1');
   });
 
   it('Auto sets the basics Forge would suggest, and the deck reaches 40', () => {

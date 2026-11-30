@@ -706,11 +706,13 @@ export function DraftScreen({
                 <PoolView
                   cards={pool}
                   recentlyAdded={recentlyAdded}
+                  sideboard={build.sideboard}
+                  layout={build.layout}
                   {...(watching
-                    ? { sideboard: build.sideboard }
+                    ? {}
                     : {
-                        sideboard: build.sideboard,
                         onMove: build.move,
+                        onLayout: build.arrange,
                         dropping: lift,
                       })}
                   owner={

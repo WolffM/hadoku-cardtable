@@ -66,7 +66,7 @@ test('one inspector, a zoom pill, ctrl+wheel and step zoom, a mouse pans only fr
   expect(stillUnder, 'the zoom kept the card under the pointer').toBe(name);
 
   // The bars never zoom or pan.
-  for (const id of ['side-count', 'main-count', 'deck-zoom-pill', 'filter-W']) await expect(page.getByTestId(id)).toBeInViewport();
+  for (const id of ['side-count', 'main-count', 'deck-zoom-pill', 'card-sort-color-W']) await expect(page.getByTestId(id)).toBeInViewport();
 
   // A mouse drag on empty space pans the deck alone.
   const pool = await surfaceTransform(page, 'side-grid');

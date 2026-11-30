@@ -13,6 +13,11 @@
  * card dragged back out of it was let go in the open row beside the piles,
  * which no area covered (the operator, 2026-10-21: "i am not able to drag
  * cards back out of the side-board in drafting view").
+ *
+ * A screen whose piles the player arranges (the draft's picks) also takes a
+ * card let go ON a pile (`onPlace`): the pile is the one its cards name
+ * (`pile`), and the card goes before the card it was let go on, or at the
+ * pile's end when let go on its heading or under its cards.
  */
 
 import { useState, type ComponentProps, type DragEvent, type ReactNode } from 'react';
@@ -30,10 +35,12 @@ const other = (area: Area): Area => (area === 'pool' ? 'deck' : 'pool');
  * screen moves cards by); marked `data-lifted` while it is dragged. `from`
  * null: it does not drag.
  */
-export function DraggableCard({ from, dragKey, ...rest }: { from: Area | null; dragKey: string } & ComponentProps<'div'>) {
+export function DraggableCard({ from, dragKey, pile = null, ...rest }: { from: Area | null; dragKey: string; pile?: string | null } & ComponentProps<'div'>) {
   return (
     <div
       {...rest}
+      data-pile={pile ?? undefined}
+      data-drag-key={pile === null ? undefined : dragKey}
       draggable={from !== null}
       onDragStart={
         from === null
@@ -65,6 +72,15 @@ function destination(e: DragEvent): { from: Area; to: Area } | null {
   return over === from ? null : { from, to: other(from) };
 }
 
+/** The pile a drag over `e.target` is on, and the card it would go before (null: the pile's end); null off every arranged pile. */
+function placeOf(e: DragEvent): { pile: string; before: string | null } | null {
+  const target = e.target as Element | null;
+  const card = target?.closest?.('[data-pile]');
+  if (card != null) return { pile: card.getAttribute('data-pile')!, before: card.getAttribute('data-drag-key') };
+  const named = target?.closest?.('.pile')?.querySelector('[data-pile]');
+  return named == null ? null : { pile: named.getAttribute('data-pile')!, before: null };
+}
+
 export interface CardSplit {
   /** Spread on the element that holds both areas: it takes every card drop inside it. */
   handlers: {
@@ -77,9 +93,14 @@ export interface CardSplit {
   over: Area | null;
 }
 
-/** The drop half of a split: `onMove(key, to)` for a card let go anywhere in it off its own area. */
-export function useCardSplit(onMove: (key: string, to: Area) => void): CardSplit {
+/**
+ * The drop half of a split: `onMove(key, to)` for a card let go anywhere in it off its own area, and
+ * `onPlace(key, pile, before)` for one let go on an arranged pile of the deck's (after its move, if it
+ * came from the sideboard).
+ */
+export function useCardSplit(onMove: (key: string, to: Area) => void, onPlace?: (key: string, pile: string, before: string | null) => void): CardSplit {
   const [over, setOver] = useState<Area | null>(null);
+  const placing = (e: DragEvent): { pile: string; before: string | null } | null => (onPlace === undefined ? null : placeOf(e));
   return {
     over,
     handlers: {
@@ -87,7 +108,7 @@ export function useCardSplit(onMove: (key: string, to: Area) => void): CardSplit
         if (draggedFrom(e) === null) return;
         const to = destination(e)?.to ?? null;
         setOver(to);
-        if (to === null) return;
+        if (to === null && placing(e) === null) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
       },
@@ -96,11 +117,16 @@ export function useCardSplit(onMove: (key: string, to: Area) => void): CardSplit
       },
       onDrop: (e) => {
         setOver(null);
+        const from = draggedFrom(e);
+        if (from === null) return;
         const move = destination(e);
-        if (move === null) return;
+        const place = placing(e);
+        if (move === null && place === null) return;
         e.preventDefault();
-        const key = e.dataTransfer.getData(DRAG_FROM[move.from]);
-        if (key !== '') onMove(key, move.to);
+        const key = e.dataTransfer.getData(DRAG_FROM[from]);
+        if (key === '') return;
+        if (move !== null) onMove(key, move.to);
+        if (place !== null && place.before !== key && (move?.to ?? from) === 'deck') onPlace?.(key, place.pile, place.before);
       },
       onDragEnd: () => setOver(null),
     },
