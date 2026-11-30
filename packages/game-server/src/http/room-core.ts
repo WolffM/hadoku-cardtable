@@ -159,7 +159,13 @@ function seatOpStatus(res: Response, reason: string): void {
 	res.status(400).json({ error: reason });
 }
 
-/** Every one of the leader's three seat ops, per caller: a burst of 10, then one every 10 s — the same shape as a join attempt, spent only by a leader who is actually a member of the room (checked before this is asked). */
+/**
+ * The leader's ops that act on another person or on the room's size, per caller: `seats/remove`,
+ * `seats/capacity`, `seats/bot` (the AI replaces a seated human) and `leader`. A burst of 10, then
+ * one every 10 s — the same shape as a join attempt. Setting up open seats (`seats/bot-on`,
+ * `seats/bot-off`, `seats/close`) spends none of it: a leader fills a whole pod with the AI in
+ * one go, and a member's own `seats/sit`/`seats/stand` never spend it either.
+ */
 export const SEAT_OP_RATE_LIMIT: RateLimitConfig = {
 	capacity: 10,
 	refillAmount: 1,
@@ -554,10 +560,16 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 	const seats = deps.seatRoutes;
 	if (seats !== undefined) {
 		// Opted in (`RoomCoreDeps.seatRoutes`): a member sits and stands; the leader closes, opens, and puts the AI in an open seat or takes it back out.
+		/**
+		 * One opt-in seat route. `leader`: the leader's op, so an operator (`deps.operator`) may act in
+		 * the leader's place; a member's own sit and stand are not. None of these spends
+		 * `SEAT_OP_RATE_LIMIT`: they touch only the caller's own seat or an open one, and a leader
+		 * filling a pod with the AI makes a dozen of them in a row.
+		 */
 		const seatRoute = (
 			path: string,
 			schema: typeof sitSeatBody | typeof emptyBody | typeof closeSeatBody | typeof botReplacesHumanBody,
-			leaders: boolean,
+			leader: boolean,
 			run: (id: string, callerId: string, body: never, override: boolean) => { ok: true; room: V } | { ok: false; reason: string },
 		): void => {
 			rooms.post(`/:id/seats/${path}`, (req: Request, res: Response) => {
@@ -565,12 +577,10 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 				const read = readBody(schema, req.body ?? {});
 				if (!read.ok) return void res.status(400).json({ error: read.error });
 				const body = read.value;
-				// The leader's ops spend the seat-op limit, as `remove`/`capacity`/`bot` do; a member's own sit and stand do not.
-				if (leaders && !seatOpLimit(req, res)) return;
 				const caller = callerOf(req);
 				const id = String(req.params.id);
 				if (!wire.roomIdRe.test(id)) return noMatch(res);
-				const result = run(id, caller.id, body as never, leaders && deps.operator?.(req) === true);
+				const result = run(id, caller.id, body as never, leader && deps.operator?.(req) === true);
 				if (!result.ok) return seatOpStatus(res, result.reason);
 				res.json(roomBody(result.room, caller.id));
 			});
