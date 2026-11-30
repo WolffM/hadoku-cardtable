@@ -174,6 +174,11 @@ export const DraftSeatViewSchema = z.object({
   queueDepth: z.number().int().nonnegative(),
   /** The cards this seat drafted face up and still holds face up, in pick order. Absent for none. */
   faceUp: z.array(DraftCardSchema).optional(),
+  /**
+   * Whose seat the table is holding while it stands empty: the drafter who dropped, until they return, someone
+   * else takes it, or the hold runs out (the server tells the pod each of those). Absent otherwise.
+   */
+  heldFor: ParticipantIdSchema.optional(),
 });
 
 /**

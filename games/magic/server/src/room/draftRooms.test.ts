@@ -735,6 +735,112 @@ describe('a browser refresh, in the order it actually arrives', () => {
 	});
 });
 
+describe('the pod is told about a hold from start to end', () => {
+	/*
+	 * A seat row carries `heldFor` exactly while the table holds the seat, and the pod gets a new view at each
+	 * edge: the hold starting (a grace running out, or a plain close), the drafter coming back, and the hold
+	 * running out with nobody back, which used to tell nobody at all.
+	 */
+	const GRACE_MS = 5_000;
+	const HOLD_MS = 20_000;
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	function pod(disconnectGraceMs: number) {
+		const told: Array<string | undefined> = [];
+		const heldAt0 = (room: DraftRoom): string | undefined => viewForParticipant(room, BOB).seats[0]?.heldFor;
+		const r = rooms({ disconnectGraceMs, reservationTtlMs: HOLD_MS, onDeferredChange: (room) => told.push(heldAt0(room)) });
+		const room = r.open('pod-h');
+		joinDraftRoom(room, 'sock-a', ALICE, 'friend');
+		joinDraftRoom(room, 'sock-b', BOB, 'friend');
+		return { room, told, heldAt0 };
+	}
+
+	it('a hold that runs out is broadcast once, and the seat row stops naming anyone', () => {
+		vi.useFakeTimers();
+		const { room, told, heldAt0 } = pod(GRACE_MS);
+		expect(heldAt0(room)).toBeUndefined();
+
+		leaveDraftRoom(room, 'sock-a');
+		vi.advanceTimersByTime(GRACE_MS);
+		expect(told).toEqual([ALICE]);
+		expect(heldAt0(room)).toBe(ALICE);
+		const seq = stateOf(room).seq;
+
+		vi.advanceTimersByTime(HOLD_MS - 1);
+		expect(told).toEqual([ALICE]);
+		vi.advanceTimersByTime(1);
+		expect(told).toEqual([ALICE, undefined]);
+		expect(heldAt0(room)).toBeUndefined();
+		expect(room.seats.reservations).toEqual({});
+		expect(stateOf(room).seq, 'a view the clients take, not a duplicate').toBe(seq + 1);
+
+		vi.advanceTimersByTime(HOLD_MS * 3);
+		expect(told, 'and only once').toHaveLength(2);
+	});
+
+	it('a drafter back inside the hold ends it at once, and its timer later tells nobody anything', () => {
+		vi.useFakeTimers();
+		const { room, told, heldAt0 } = pod(0);
+		expect(leaveDraftRoom(room, 'sock-a').changed).toBe(true);
+		expect(heldAt0(room)).toBe(ALICE);
+
+		vi.advanceTimersByTime(HOLD_MS / 2);
+		expect(joinDraftRoom(room, 'sock-a2', ALICE, 'friend').changed).toBe(true);
+		expect(heldAt0(room)).toBeUndefined();
+		vi.advanceTimersByTime(HOLD_MS * 2);
+		expect(told).toEqual([]);
+	});
+
+	it('an explicit leave holds the seat and is told when that hold runs out too', () => {
+		vi.useFakeTimers();
+		const { room, told, heldAt0 } = pod(0);
+		expect(releaseSeat(room, ALICE)).toBe(true);
+		expect(heldAt0(room)).toBe(ALICE);
+		vi.advanceTimersByTime(HOLD_MS);
+		expect(told).toEqual([undefined]);
+	});
+
+	it('a hold restored from disk still runs out, and the pod is told', async () => {
+		const dir = await mkdtemp(join(tmpdir(), 'cardtable-hold-restore-'));
+		const params = { reservationTtlMs: 600, disconnectGraceMs: 0 };
+		try {
+			const before = createDraftRooms({ ...singlePoolResolver(pool), params, storeDir: dir, presence: noGracePresence });
+			const room = before.open('pod-r');
+			joinDraftRoom(room, 'sock-a', ALICE, 'friend');
+			expect(releaseSeat(room, ALICE)).toBe(true);
+			await before.flushed();
+
+			const told: Array<string | undefined> = [];
+			const after = createDraftRooms({
+				...singlePoolResolver(pool),
+				params,
+				storeDir: dir,
+				presence: noGracePresence,
+				onDeferredChange: (r) => told.push(viewForParticipant(r, BOB).seats[0]?.heldFor),
+			});
+			const restored = after.find('pod-r');
+			if (restored === undefined) throw new Error('the pod was restored');
+			expect(viewForParticipant(restored, BOB).seats[0]?.heldFor).toBe(ALICE);
+			await vi.waitFor(() => expect(told).toEqual([undefined]), { timeout: 5_000 });
+			await Promise.all([before.flushed(), after.flushed()]);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('a drafter out of the event leaves no hold behind', () => {
+		vi.useFakeTimers();
+		const { room, told, heldAt0 } = pod(0);
+		expect(releaseSeat(room, ALICE, false)).toBe(true);
+		expect(heldAt0(room)).toBeUndefined();
+		vi.advanceTimersByTime(HOLD_MS * 2);
+		expect(told).toEqual([]);
+	});
+});
+
 describe('one seat table, not two', () => {
 	/*
 	 * `room.seats` used to be ASSIGNED `state.table` right after `seed`. It is

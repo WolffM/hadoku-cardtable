@@ -24,7 +24,6 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { parseDck } from '@hadoku/carddata/dck';
 
 import { connectionState, type ConnectionFacts } from '../draft/connection.ts';
-import { SEAT_HELD_NOTE } from '../draft/seatStatus.ts';
 import { loadFixtures } from '../draft/fixtures.ts';
 import { initialState, type TableState } from '../draft/table.ts';
 import type { DraftView } from '../draft/types.ts';
@@ -161,31 +160,26 @@ describe('a seat that has picked and waits for the pass', () => {
 });
 
 describe('a seat the table is holding', () => {
-  /** What the server does on a drop: unseat, keep the remembered name. */
-  const withDropped = (view: DraftView, id: number): DraftView => ({
+  /** What the server does on a drop: unseat, keep the remembered name, and hold the seat for them while the hold lasts. */
+  const withDropped = (view: DraftView, id: number, held: boolean): DraftView => ({
     ...view,
-    seats: view.seats.map((s) => (s.id === id ? { ...s, occupant: null } : s)),
+    seats: view.seats.map((s) => (s.id === id ? { ...s, occupant: null, ...(held ? { heldFor: 'fk:dropped' } : {}) } : s)),
   });
 
-  it('draws as HELD, not as an empty chair', () => {
+  it('draws as HELD, not as an empty chair, with its name and no explanation', () => {
     const view = spectatorView();
-    mount(initialState(withDropped(view, 1)));
+    mount(initialState(withDropped(view, 1, true)));
     expect(screen.getByTestId('seat-1').dataset.occupant).toBe('held');
+    expect(screen.getByTestId('seat-1').className).toContain('seatbar__seat--held');
     expect(screen.getByTestId('seat-1-held').textContent).toBe('held');
-    expect(screen.getByTestId('seat-1-held').title, 'what held means, on the mark itself').toBe(SEAT_HELD_NOTE);
-    // The name is still there — that is what makes it held rather than free.
+    expect(screen.getByTestId('seat-1-held').title).toBe('');
     expect(screen.getByTestId('seat-1').textContent).toContain(view.seats[1].displayName);
   });
 
-  it('a chair nobody sat in still reads as empty', () => {
-    const view = spectatorView();
-    const never: DraftView = {
-      ...view,
-      seats: view.seats.map((s) => (s.id === 2 ? { ...s, occupant: null, displayName: 'Seat 2' } : s)),
-    };
-    mount(initialState(never));
-    expect(screen.getByTestId('seat-2').dataset.occupant).toBe('empty');
-    expect(screen.queryByTestId('seat-2-held')).toBeNull();
+  it('reads as empty once the hold has run out, though the seat kept its name', () => {
+    mount(initialState(withDropped(spectatorView(), 1, false)));
+    expect(screen.getByTestId('seat-1').dataset.occupant).toBe('empty');
+    expect(screen.queryByTestId('seat-1-held')).toBeNull();
   });
 });
 

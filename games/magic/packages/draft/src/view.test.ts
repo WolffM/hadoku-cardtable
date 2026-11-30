@@ -26,6 +26,7 @@ import {
   seatParticipant,
   seatRows,
   setSeatCapacity,
+  unseatParticipant,
   type SeatId,
   type SeatTable,
 } from '@wolffm/rooms-protocol';
@@ -225,5 +226,29 @@ describe('an unbounded table', () => {
 
     expect(view.seats.length).toBe(2);
     expect(view.capacity).toBeNull();
+  });
+});
+
+describe('a seat the table holds for a drafter who dropped', () => {
+  it('names them in heldFor while the hold lasts, and nobody once it has run out or for anyone seated', () => {
+    const state = dealtForFour();
+    state.table = tableWithArrivals(4, ['fk:alice', 'fk:bob']);
+    expect(unseatParticipant(state.table, 'fk:alice', { hold: true, ttlMs: 60_000 })).toBe(0);
+    const seats = viewFor(state, 1).seats;
+    expect(seats[0]).toMatchObject({ occupant: null, heldFor: 'fk:alice' });
+    expect(seats.slice(1).every((s) => !('heldFor' in s))).toBe(true);
+    expect(DraftViewSchema.safeParse(viewFor(state, 1)).success).toBe(true);
+    expect(spectatorView(state).seats[0]?.heldFor).toBe('fk:alice');
+
+    state.table.reservations[0] = { participantId: 'fk:alice', expiresAt: Date.now() - 1 };
+    expect('heldFor' in viewFor(state, 1).seats[0]!).toBe(false);
+    expect(state.table.reservations[0], 'reading a view never edits the table').toBeDefined();
+  });
+
+  it('a seat released with no hold is held for nobody', () => {
+    const state = dealtForFour();
+    state.table = tableWithArrivals(4, ['fk:alice', 'fk:bob']);
+    unseatParticipant(state.table, 'fk:alice', { hold: false });
+    expect('heldFor' in viewFor(state, 1).seats[0]!).toBe(false);
   });
 });

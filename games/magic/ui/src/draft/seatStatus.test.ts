@@ -1,21 +1,15 @@
 /*
- * Held versus empty.
+ * Held versus empty, read off the seat row's own `heldFor`.
  *
- * The distinction is derived rather than declared (see `seatStatus.ts`), so the
- * test that matters is the one that pins both sides of the derivation: a seat
- * that kept its name is held, a seat that still carries the `Seat N` default is
- * free. If `games/magic/packages/draft/src/view.ts` ever stops falling back to that default,
- * or the server starts clearing `displayNames`, the second test below fails and
- * the reader is sent to the file that changed.
- *
- * The payloads are the committed fixtures, mutated in exactly the way the
- * server mutates them on a drop: `occupant` to null, `displayName` untouched.
+ * The payloads are the committed fixtures, mutated the way the server mutates them on a drop: `occupant` to
+ * null, `heldFor` the dropped drafter's id while the table holds the seat, and gone when the hold runs out.
+ * The name is kept either way, so a seat's name says nothing about whether it is held.
  */
 
 import { describe, expect, it } from 'vitest';
 
 import { loadFixtures } from './fixtures.ts';
-import { defaultSeatName, heldSeats, seatStatus, SEAT_HELD_NOTE, tallySeats } from './seatStatus.ts';
+import { seatStatus, tallySeats } from './seatStatus.ts';
 import type { DraftSeatView, DraftView } from './types.ts';
 
 const spectator = (): DraftView => {
@@ -24,9 +18,22 @@ const spectator = (): DraftView => {
   return view;
 };
 
-/** What `releaseSeat(room, pid)` does to a seat row: unseat, keep the name. */
+const humanAt = (view: DraftView): number => {
+  const at = view.seats.findIndex((s) => s.occupant?.kind === 'human');
+  if (at < 0) throw new Error('expected the fixture to hold a human');
+  return at;
+};
+
+/** What `releaseSeat(room, pid)` does to a seat row while the hold lasts: unseat, keep the name, hold it for them. */
 function drop(seat: DraftSeatView): DraftSeatView {
-  return { ...seat, occupant: null };
+  if (seat.occupant?.kind !== 'human') throw new Error('only a person drops');
+  return { ...seat, occupant: null, heldFor: seat.occupant.participantId };
+}
+
+/** The same row once the hold ran out: still named, held for nobody. */
+function lapse(seat: DraftSeatView): DraftSeatView {
+  const { heldFor: _gone, ...rest } = seat;
+  return rest;
 }
 
 describe('what a seat is', () => {
@@ -39,67 +46,33 @@ describe('what a seat is', () => {
     expect(seatStatus(bot)).toBe('bot');
   });
 
-  it('a seat that kept its name but lost its occupant is HELD', () => {
+  it('a seat the table holds for the drafter who dropped is HELD', () => {
     const view = spectator();
-    const dropped = drop(view.seats[1]);
-    expect(dropped.occupant).toBeNull();
-    expect(dropped.displayName).not.toBe(defaultSeatName(dropped.id));
-    expect(seatStatus(dropped)).toBe('held');
+    expect(seatStatus(drop(view.seats[humanAt(view)]))).toBe('held');
   });
 
-  it('a chair nobody ever sat in is EMPTY, not held', () => {
+  it('once the hold runs out it is EMPTY, though it kept its name', () => {
     const view = spectator();
-    const never: DraftSeatView = {
-      ...view.seats[1],
-      occupant: null,
-      displayName: defaultSeatName(view.seats[1].id),
-    };
-    expect(seatStatus(never)).toBe('empty');
-  });
-
-  it('the default name is exactly the one the view builder writes', () => {
-    // `games/magic/packages/draft/src/view.ts:37` — `state.displayNames[id] ?? \`Seat ${id}\``.
-    // Spelled out here so a change on that side breaks a test rather than
-    // silently turning every free chair into a held one.
-    expect(defaultSeatName(0)).toBe('Seat 0');
-    expect(defaultSeatName(7)).toBe('Seat 7');
-  });
-});
-
-describe('the held seats of a table', () => {
-  it('finds none at a full table', () => {
-    expect(heldSeats(spectator())).toEqual([]);
-  });
-
-  it('finds exactly the seats that dropped, in seat order', () => {
-    const view = spectator();
-    const seats = view.seats.map((s) => (s.id === 1 || s.id === 4 ? drop(s) : s));
-    expect(heldSeats({ ...view, seats }).map((s) => s.id)).toEqual([1, 4]);
-  });
-
-  it('says out loud that this is inferred, not declared', () => {
-    // The note is rendered next to a held seat. It exists because the envelope
-    // carries no reservation clock, and a UI that claimed one would be lying.
-    expect(SEAT_HELD_NOTE).toMatch(/inferred/);
-    expect(SEAT_HELD_NOTE).toMatch(/no reservation clock/);
+    const seat = view.seats[humanAt(view)];
+    const lapsed = lapse(drop(seat));
+    expect(lapsed.displayName).toBe(seat.displayName);
+    expect(seatStatus(lapsed)).toBe('empty');
   });
 });
 
 describe('the room bar’s tally', () => {
-  it('counts a person who stepped away from the table (the builder, a reload) among the people, not as an open chair', () => {
+  it('counts a person the table holds a seat for (the builder, a reload) among the people, not as an open chair', () => {
     const view = spectator();
-    const human = view.seats.findIndex((s) => s.occupant?.kind === 'human');
-    if (human < 0) throw new Error('expected the fixture to hold a human');
+    const human = humanAt(view);
     const before = tallySeats(view.seats);
     const seats = view.seats.map((s, i) => (i === human ? drop(s) : s));
     expect(tallySeats(seats)).toEqual(before);
   });
 
-  it('still counts a chair nobody has held as open', () => {
+  it('counts a chair held for nobody as open', () => {
     const view = spectator();
-    const bot = view.seats.findIndex((s) => s.occupant?.kind === 'bot');
-    if (bot < 0) throw new Error('expected the fixture to hold a bot');
-    const seats = view.seats.map((s, i) => (i === bot ? { ...s, occupant: null, displayName: defaultSeatName(s.id) } : s));
+    const human = humanAt(view);
+    const seats = view.seats.map((s, i) => (i === human ? lapse(drop(s)) : s));
     expect(tallySeats(seats).open).toBe(tallySeats(view.seats).open + 1);
   });
 });

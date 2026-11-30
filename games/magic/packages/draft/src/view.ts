@@ -60,7 +60,17 @@ function seatView(state: DraftState, row: SeatRow): DraftSeatView {
     pickedCount: state.pools[id]?.length ?? 0,
     queueDepth: queueDepth(state, id),
     ...faceUpOf(state, id),
+    ...heldForOf(state, row),
   };
+}
+
+/**
+ * Whom the table is holding an empty seat for: the reservation a dropped drafter's release left on it, while it
+ * lasts. Read, not `reservationFor`, which would delete a lapsed one from the table it was only asked about.
+ */
+function heldForOf(state: DraftState, row: SeatRow): Pick<DraftSeatView, 'heldFor'> {
+  const held = row.occupant === null ? state.table.reservations[row.id] : undefined;
+  return held !== undefined && held.expiresAt > Date.now() ? { heldFor: held.participantId } : {};
 }
 
 /** The seat's face-up cards, the one public part of its pool; no field at all for a seat with none. */

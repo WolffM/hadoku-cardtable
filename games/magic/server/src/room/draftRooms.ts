@@ -153,6 +153,7 @@ import {
 	type CoreRoomState,
 } from '@wolffm/rooms-server';
 import {
+	clearReservation,
 	occupantOf,
 	seatOf,
 	seatParticipant,
@@ -245,6 +246,8 @@ export interface DraftApp {
 	 * afresh rather than timing a seat out for the minutes the server was down.
 	 */
 	rope: Map<SeatId, PickDeadline>;
+	/** The timer that tells the pod its earliest hold ran out (`armHoldExpiry`); null with no hold on the table. */
+	holdTimer: ReturnType<typeof setTimeout> | null;
 }
 
 /**
@@ -302,9 +305,15 @@ interface DraftParams {
 export const DEFAULT_PARAMS: DraftParams = {
 	seatCount: 8,
 	packSize: 15,
-	reservationTtlMs: 120_000,
+	reservationTtlMs: holdMs(process.env.CARDTABLE_DRAFT_HOLD_MS),
 	disconnectGraceMs: 0,
 };
+
+/** Two minutes, or `CARDTABLE_DRAFT_HOLD_MS` when it is a positive whole number: an e2e's shorter hold. */
+function holdMs(raw: string | undefined): number {
+	const ms = Number(raw);
+	return raw !== undefined && Number.isSafeInteger(ms) && ms > 0 ? ms : 120_000;
+}
 
 /**
  * The shortlist file stem `build-pool --out-dir=` gave MTGO Vintage Cube
@@ -686,6 +695,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 			deckMeta: initial.deckMeta,
 			persist: persistRoom,
 			rope: new Map(),
+			holdTimer: null,
 			get state() {
 				return current;
 			},
@@ -748,6 +758,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 		bumpSeq(stateOf(room));
 		room.app.persist(room);
 		room.app.onDeferredChange(room);
+		armHoldExpiry(room);
 	});
 
 	// Anything a room owns that outlives the map entry. Today that is a
@@ -757,6 +768,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 	registry.onRoomDelete((roomId) => {
 		const room = registry.get(roomId);
 		if (room === undefined || room.app.state === null) return;
+		if (room.app.holdTimer !== null) clearTimeout(room.app.holdTimer);
 		// No events: the room is gone, so nobody is left to tell. Can't
 		// `dispose()` the shared tracker (that would drop the lobby's
 		// presence too) — forget only THIS room's own seated participants.
@@ -789,6 +801,8 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 				// "One seat table, not two"); a restore has to restore THAT
 				// invariant, not just the data it carries.
 				if (room.app.state !== null) room.seats = room.app.state.table;
+				// A hold the snapshot carried still runs out, and the pod is told when it does.
+				armHoldExpiry(room);
 				logDraft({ evt: 'draft-restored', draftId, seq: room.app.state?.seq ?? 0 });
 			} catch (err) {
 				const reason = err instanceof SnapshotUnreadableError ? `${err.reason}: ${err.message}` : String(err);
@@ -1216,6 +1230,7 @@ export function releaseSeat(room: DraftRoom, participantId: ParticipantId, hold 
 	if (vacated === null) return false;
 	bumpSeq(state);
 	room.app.persist(room);
+	armHoldExpiry(room);
 	return true;
 }
 
@@ -1280,8 +1295,36 @@ export function leaveDraftRoom(room: DraftRoom, clientId: string): LeaveOutcome 
 	if (changed) {
 		bumpSeq(state);
 		room.app.persist(room);
+		armHoldExpiry(room);
 	}
 	return { participantId, guarded, held, changed };
+}
+
+/**
+ * Tell the pod when a hold runs out. Nothing else happens at that instant, so without this the seat stayed
+ * marked held until something else moved. One timer per room, for its earliest hold: it clears every hold that
+ * has run out, broadcasts once (`onDeferredChange`, as a deferred vacate does), and arms for the next. A hold
+ * its drafter came back to is simply gone by then, and the timer finds nothing to tell.
+ */
+function armHoldExpiry(room: DraftRoom): void {
+	const app = room.app;
+	if (app.holdTimer !== null) clearTimeout(app.holdTimer);
+	app.holdTimer = null;
+	const ends = Object.values(room.seats.reservations).map((held) => held.expiresAt);
+	if (ends.length === 0) return;
+	app.holdTimer = setTimeout(() => {
+		app.holdTimer = null;
+		const now = Date.now();
+		const ran = Object.entries(room.seats.reservations).filter(([, held]) => held.expiresAt <= now);
+		for (const [seat] of ran) clearReservation(room.seats, Number(seat));
+		if (ran.length > 0) {
+			bumpSeq(stateOf(room));
+			app.persist(room);
+			app.onDeferredChange(room);
+		}
+		armHoldExpiry(room);
+	}, Math.max(0, Math.min(...ends) - Date.now()));
+	app.holdTimer.unref();
 }
 
 /**

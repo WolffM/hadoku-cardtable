@@ -80,8 +80,10 @@ const IMAGE_URL_HINT = /https?:\/\/\S*(\.(jpe?g|png|webp|gif)|scryfall\.io)/i;
  * and nothing about any card. `queueDepth` is how many packs wait before the
  * seat — the pile everyone at a table sees, never what is in it. `faceUp` is
  * the cards the seat drafted face up: public because the card says so.
+ * `heldFor` is the participant id the table holds an empty seat for, the
+ * same id `occupant` carried while they sat there.
  */
-const SEAT_FIELDS = new Set(['id', 'occupant', 'displayName', 'avatarId', 'pickedCount', 'queueDepth', 'faceUp']);
+const SEAT_FIELDS = new Set(['id', 'occupant', 'displayName', 'avatarId', 'pickedCount', 'queueDepth', 'faceUp', 'heldFor']);
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);

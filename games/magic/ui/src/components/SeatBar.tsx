@@ -52,14 +52,13 @@
  *
  * A seat whose player dropped is released with `{ hold: true }` and reserved
  * against everyone else for a TTL, so they come back to the same chair
- * (`games/magic/server/src/room/draftRooms.ts`). `draft/seatStatus.ts` derives the
- * difference from an empty chair and says plainly what it is derived FROM,
- * because the envelope carries no reservation field.
+ * (`games/magic/server/src/room/draftRooms.ts`). The seat row carries the hold
+ * (`heldFor`) for as long as it lasts, and `draft/seatStatus.ts` reads it.
  */
 
 import { forwardRef, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 
-import { seatStatus, SEAT_HELD_NOTE } from '../draft/seatStatus.ts';
+import { seatStatus } from '../draft/seatStatus.ts';
 import type { DraftView } from '../draft/types.ts';
 import { isWaiting } from '../draft/types.ts';
 import { animate, prefersReducedMotion, type Running } from '@hadoku/ui-shell/motion';
@@ -553,7 +552,7 @@ export function SeatBar({ view, onWatch, arrivedWhole = false }: { view: DraftVi
                     {status === 'empty' ? <em>empty</em> : <PlayerName name={seat.displayName} />}
                   </span>
                   {held && (
-                    <span className="seatbar__held" data-testid={`seat-${seat.id}-held`} title={SEAT_HELD_NOTE}>
+                    <span className="seatbar__held" data-testid={`seat-${seat.id}-held`}>
                       held
                     </span>
                   )}

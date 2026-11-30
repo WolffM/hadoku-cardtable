@@ -209,7 +209,7 @@
   max-width: 100%;
 }
 
-/* A held seat in the pod. Its face ringed dashed, because it is an inference. */
+/* A seat the table holds for a drafter who dropped: its face ringed dashed, empty but spoken for. */
 .seatbar__seat--held {
   opacity: 0.8;
 }
