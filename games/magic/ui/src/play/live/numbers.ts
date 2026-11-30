@@ -889,12 +889,17 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     if (left <= 0) return;
     for (const id of revealed.cardIds) {
       const el = canvas.querySelector(`[data-board-card="${id}"]`);
-      if (el === null || el.hasAttribute(REVEAL_BEAT_ATTR)) continue;
-      markTempo(el, tempo);
-      el.setAttribute(REVEAL_BEAT_ATTR, '');
-      mark(el);
-      schedule(() => el.removeAttribute(REVEAL_BEAT_ATTR), left);
+      if (el !== null) markBeat(el, tempo, left);
     }
+  }
+
+  /** `el` wears {@link REVEAL_BEAT_ATTR} for `ms`, at `tempo`; a card already wearing it keeps its own. */
+  function markBeat(el: Element, tempo: number, ms: number): void {
+    if (el.hasAttribute(REVEAL_BEAT_ATTR)) return;
+    markTempo(el, tempo);
+    el.setAttribute(REVEAL_BEAT_ATTR, '');
+    mark(el);
+    schedule(() => el.removeAttribute(REVEAL_BEAT_ATTR), ms);
   }
 
   /**
@@ -1097,6 +1102,10 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
   function apply(diff: ViewDiff, before: BoardView | null, revealed: Revealed | undefined, mills: readonly Mill[], tempo: number): void {
     const item = diff.resolved[0];
     const reveal = revealOf(item, revealed, tempo);
+    // The card the hits leave glows for a beat from the moment the resolution is drawn, so they always leave it
+    // glowing: drawn with little or none of its reveal's beat left (a slow client, or a reflexive trigger's borrowed
+    // reveal), the reveal is still seen before the damage.
+    if (reveal !== null && reveal.at instanceof Element && canvas.contains(reveal.at)) markBeat(reveal.at, tempo, REVEAL_BEAT_MS / tempo);
     const origin = reveal?.at ?? sourceOf(item);
     const effects =
       diff.life.length + diff.hits.length + diff.departures.length + diff.arrivals.length + mills.length + diff.pt.length + diff.damage.filter((c) => c.to > c.from).length > 0;

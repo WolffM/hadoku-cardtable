@@ -149,6 +149,18 @@ async function watch(page: Page): Promise<void> {
 }
 
 /**
+ * Two computed `translate`s as one: the same words, and each length within 0.01 px. The outline and the art ride
+ * the same keyframes, but Firefox resolves each pseudo-element's own interpolation and can part them in the fifth
+ * decimal (`2.72423px -1.82718px` against `2.72426px -1.82719px`, a red that passed on its re-run).
+ */
+function sameTranslate(a: string, b: string): boolean {
+  const nums = /-?\d*\.?\d+(?:e-?\d+)?/gi;
+  const xs = a.match(nums) ?? [];
+  const ys = b.match(nums) ?? [];
+  return a.replace(nums, '#') === b.replace(nums, '#') && xs.length === ys.length && xs.every((x, k) => Math.abs(Number(x) - Number(ys[k])) <= 0.01);
+}
+
+/**
  * Prints what was recorded on `page` and fails on any frame a flyer's art moved more than 2 px away
  * from where its own loop puts it, on any frame its loop restarted, or on any frame an attacking
  * flyer's outline read a different `translate` than its own art. Returns how many outline frames
@@ -220,7 +232,7 @@ async function judge(page: Page, when: string): Promise<{ outlineSamples: number
   for (const [id, samples] of Object.entries(w.outline)) {
     for (const [sampleT, outline, card] of samples) {
       outlineSamples++;
-      if (outline !== card) outlineMismatches.push({ id, name: names[id] ?? '?', t: sampleT, outline, card });
+      if (!sameTranslate(outline, card)) outlineMismatches.push({ id, name: names[id] ?? '?', t: sampleT, outline, card });
     }
   }
   log(`${when}: frames`, Object.fromEntries(Object.entries(w.path).map(([id, p]) => [`${names[id] ?? '?'} ${id}`, p.length])));

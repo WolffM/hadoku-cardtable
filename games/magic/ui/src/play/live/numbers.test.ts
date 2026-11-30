@@ -750,6 +750,63 @@ describe('installNumbers: a resolution’s hits', () => {
     handle.dispose();
   });
 
+  /*
+   * fx-effects.spec.ts:217 on a loaded hokon (full run 46484591580): alice's client drew Sorin's resolution after
+   * the reveal's beat had run out (`revealWaitMs: 0`), so the revealed card, now in her hand, wore no beat and the
+   * hit left a card that did not read as revealed.
+   */
+  it('a resolution drawn after its reveal’s beat ran out still sends the hit from the revealed card, and that card glows as it leaves', () => {
+    vi.useFakeTimers();
+    const { canvas, overlay } = sorinBoard();
+    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
+    canvas.querySelector('.board')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9" data-library-top=""></li>');
+    const revealed = { cardIds: [9], at: Date.now() };
+    handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]), revealed);
+    // A slow client: the resolution is drawn only once the beat is over, the card already in her hand.
+    vi.advanceTimersByTime(REVEAL_BEAT_MS + 100);
+    canvas.querySelector('[data-board-card="9"]')!.remove();
+    canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9"></li>');
+    const inHand = canvas.querySelector<HTMLElement>('[data-board-card="9"]')!;
+    const inHandBox = vi.fn(() => rect({ left: 200, top: 650, width: 60, height: 84 }));
+    inHand.getBoundingClientRect = inHandBox;
+    handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 18)]), revealed);
+
+    expect(overlay.querySelector('.effect-hit')?.getAttribute('data-hit'), 'the beat is over: the hit goes at once').toBe('player:1:40');
+    expect(inHandBox, 'from the revealed card, where it is drawn now').toHaveBeenCalled();
+    expect(inHand.hasAttribute('data-reveal-beat'), 'which glows as the hit leaves it: the reveal is seen before the damage').toBe(true);
+    vi.advanceTimersByTime(REVEAL_BEAT_MS);
+    expect(inHand.hasAttribute('data-reveal-beat'), 'for one beat').toBe(false);
+    handle.dispose();
+  });
+
+  /*
+   * The same race a few ms inside the beat (bob, an unthrottled seat beside a throttled one): the beat's last sliver
+   * ran out in the same moment the hit set off, so no painted frame showed the card it left glowing.
+   */
+  it('a resolution drawn with a sliver of its reveal’s beat left keeps the revealed card glowing as the hit leaves it', () => {
+    vi.useFakeTimers();
+    const { canvas, overlay } = sorinBoard();
+    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
+    canvas.querySelector('.board')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9" data-library-top=""></li>');
+    const revealed = { cardIds: [9], at: Date.now() };
+    handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]), revealed);
+    vi.advanceTimersByTime(REVEAL_BEAT_MS - 20);
+    canvas.querySelector('[data-board-card="9"]')!.remove();
+    canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9"></li>');
+    const inHand = canvas.querySelector<HTMLElement>('[data-board-card="9"]')!;
+    inHand.getBoundingClientRect = () => rect({ left: 200, top: 650, width: 60, height: 84 });
+    handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 18)]), revealed);
+
+    vi.advanceTimersByTime(20);
+    expect(overlay.querySelector('.effect-hit')?.getAttribute('data-hit'), 'the hit sets off as the beat ends').toBe('player:1:40');
+    expect(inHand.hasAttribute('data-reveal-beat'), 'from a card still glowing').toBe(true);
+    vi.advanceTimersByTime(REVEAL_BEAT_MS);
+    expect(inHand.hasAttribute('data-reveal-beat'), 'for one beat').toBe(false);
+    handle.dispose();
+  });
+
   it('a reveal from before the item was put on the stack is not its reveal: the hit goes at once', () => {
     vi.useFakeTimers();
     const { canvas, overlay } = sorinBoard();

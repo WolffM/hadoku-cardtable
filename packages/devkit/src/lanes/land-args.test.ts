@@ -38,17 +38,26 @@ describe('land-worktree.sh arguments', () => {
 describe('land.sh arguments', () => {
 	it.each([
 		['a misspelt flag', ['--dryrun']],
+		['a misspelt check flag', ['--local']],
 		['a positional', ['some-wave']],
-		['a second argument', ['--dry-run', 'some-wave']],
+		['a positional after a flag', ['--dry-run', 'some-wave']],
+		['--dry-run twice', ['--dry-run', '--dry-run']],
+		['--local-check twice', ['--local-check', '--dry-run', '--local-check']],
+		['a flag with a value', ['--local-check=1']],
 	])('refuses %s with the usage line', (_what, args) => {
 		const r = run('land.sh', args);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toBe('usage: land.sh [--dry-run]\n');
+		expect(r.stderr).toBe('usage: land.sh [--dry-run] [--local-check]\n');
+		expect(r.stdout).toBe('');
 	});
 
-	it.each([[[]], [['--dry-run']]])('reads %j past its arguments', (args) => {
-		expect(run('land.sh', args).stderr).not.toMatch(/^usage:/);
-	});
+	// The default is the claws' check; `--local-check` is the old one on this host, in either order with `--dry-run`.
+	it.each([[[]], [['--dry-run']], [['--local-check']], [['--dry-run', '--local-check']], [['--local-check', '--dry-run']]])(
+		'reads %j past its arguments',
+		(args) => {
+			expect(run('land.sh', args).stderr).not.toMatch(/^usage:/);
+		},
+	);
 });
 
 describe('prove-and-land.sh arguments', () => {

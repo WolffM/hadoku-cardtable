@@ -47,7 +47,7 @@ Step 1 of wave 118d tabled every app-specific value the scripts hardcoded (lines
 | `scratchDir` | `/tmp/claude-1000` | watch-run.sh:25, prove-and-land.sh:31, land.sh:48 |
 | `nodeBin` | `~/.local/share/fnm/node-versions/v24.18.0/installation/bin` | land.sh:24, land-worktree.sh:25, daily.sh:28 |
 | `trees.deploy`, `trees.ppe` | `~/srv/hadoku-cardtable`, `~/srv/hadoku-cardtable-ppe` | named for tools and docs; cardtable's link script still reads its own copy (`land.linkDeps`) |
-| `ci.workflow`, `ci.name`, `ci.checkJob` | `ci.yml`, `CI`, `check` | land.sh:209's run-list hint |
+| `ci.workflow`, `ci.name`, `ci.checkJob` | `ci.yml`, `CI`, `check` | land.sh's check on the claws (dispatched on `verify/land-<branch>`, gated on `checkJob`; `--local-check` checks on this host instead) and its run-list hint |
 | `proof.workflow` | `forge.yml` | prove-and-land.sh:49, :54, :58 |
 | `proof.maxInFlight` | `3` | prove-and-land.sh:51 (three jdk21 claws) |
 | `proof.select` | `scripts/ci/select-forge-tests.ts` | new: the hook `--plan` runs to show what the proof would pick |
