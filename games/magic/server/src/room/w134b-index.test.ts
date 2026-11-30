@@ -123,6 +123,8 @@ describe("PF-9: the index of every draft's names and builds", () => {
 			expect(second.naming(new Set([ALICE]))).toEqual(['pod-disk']);
 			expect(second.draftOfBuild(ALICE, DECK)).toBe('pod-disk');
 		} finally {
+			// The process's one writer drains before the directory goes, so no write lands in a removed directory.
+			await snapshotWriter().idle();
 			await rm(dir, { recursive: true, force: true });
 		}
 	});

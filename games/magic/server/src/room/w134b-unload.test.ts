@@ -32,6 +32,9 @@ beforeAll(() => {
 });
 
 afterEach(async () => {
+	// Every pod write still queued or in flight lands first: the writer is the process's one, and a write
+	// landing in a directory being removed fails it (ENOTEMPTY) or the write (ENOENT on its rename).
+	await snapshotWriter().idle();
 	for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
