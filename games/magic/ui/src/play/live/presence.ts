@@ -510,28 +510,34 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
         }, PARKED_RESTATE_MS);
   }
 
-  function send(pointer: Point | null): void {
-    if (!live || host.seat === null) return;
-    const spot = pointer === null ? null : spotOf(canvas, pointer);
-    const anchor = pointer === null ? null : anchorOf(canvas, pointer);
+  /** What this seat says with the pointer at `pointer`, everything else read fresh off the DOM. */
+  function messageAt(pointer: Point | null, said: Pick<PresenceMessage, 'arranging' | 'handMove'>): PresenceMessage {
     const hands = handsOf(canvas, host.aiming?.() ?? false);
-    const message: PresenceMessage = {
+    return {
       matchId: host.matchId,
       type: 'presence',
-      pointer: spot,
-      anchor,
+      pointer: pointer === null ? null : spotOf(canvas, pointer),
+      anchor: pointer === null ? null : anchorOf(canvas, pointer),
       held: hands.held,
       ...tailOf(canvas, hands),
-      arranging: arrangingOf(canvas),
+      ...said,
       placing: placingOf(hands.parked),
-      handMove: null,
     };
+  }
+
+  /** `message`, out now; a repeat of the last one only when `again`. */
+  function emit(message: PresenceMessage, again: boolean): void {
     const key = JSON.stringify(message);
-    if (key === lastMessage) return;
+    if (key === lastMessage && !again) return;
     lastMessage = key;
     lastSent = Date.now();
     host.transport.emit(PRESENCE_EVENT, message);
     armRestate(message.placing !== null);
+  }
+
+  function send(pointer: Point | null): void {
+    if (!live || host.seat === null) return;
+    emit(messageAt(pointer, { arranging: arrangingOf(canvas), handMove: null }), false);
   }
 
   /**
@@ -595,24 +601,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       clearTimeout(sendTimer);
       sendTimer = null;
     }
-    const spot = lastPointer === null ? null : spotOf(canvas, lastPointer);
-    const anchor = lastPointer === null ? null : anchorOf(canvas, lastPointer);
-    const hands = handsOf(canvas, host.aiming?.() ?? false);
-    const message: PresenceMessage = {
-      matchId: host.matchId,
-      type: 'presence',
-      pointer: spot,
-      anchor,
-      held: hands.held,
-      ...tailOf(canvas, hands),
-      arranging: null,
-      placing: placingOf(hands.parked),
-      handMove: { from, to },
-    };
-    lastMessage = JSON.stringify(message);
-    lastSent = Date.now();
-    host.transport.emit(PRESENCE_EVENT, message);
-    armRestate(message.placing !== null);
+    emit(messageAt(lastPointer, { arranging: null, handMove: { from, to } }), true);
   }
 
   /** Throttled: at most one message per `PRESENCE_SEND_MS`, the latest position winning. */

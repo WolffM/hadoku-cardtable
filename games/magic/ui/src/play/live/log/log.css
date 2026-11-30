@@ -22,10 +22,57 @@
   gap: 6px;
 }
 
+/* Along the top: the turn strip, and the log's way out into a window of its own. */
+.game-log__top {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+}
+
+.game-log__popout {
+  display: grid;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  color: var(--ink-dim);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.game-log__popout svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.game-log__popout:hover {
+  color: var(--ink);
+}
+
+/* The log in a window of its own (`../LiveBoard.tsx`): the whole window. */
+.game-log-window {
+  box-sizing: border-box;
+  display: flex;
+  height: 100vh;
+  padding: 10px;
+}
+
 /* The turn strip: one number a turn, in the colour of whose turn it was. */
 .game-log__turns {
   display: flex;
-  flex: none;
+  flex: 1 1 auto;
+  min-width: 0;
   gap: 3px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -57,6 +104,7 @@
 }
 
 .game-log__chip:focus-visible,
+.game-log__popout:focus-visible,
 .game-log__head button:focus-visible,
 .game-log__card:focus-visible {
   outline: 2px solid var(--ink);

@@ -14,8 +14,16 @@ import type { ReplayData, ReplayHeader } from '../../../replay/transport.ts';
 import { closeMatch } from '../match.ts';
 
 import type { Say } from '../match.ts';
+import type { BoardPlayer, BoardView } from '../../adapter.ts';
 import { GameLog } from './GameLog.tsx';
+import { buildLog } from './model.ts';
 import { revealScroll } from './reveal.ts';
+
+// Passed through, and counted: how often the panel rebuilds its tree.
+vi.mock('./model.ts', async (real) => {
+  const model = await real<typeof import('./model.ts')>();
+  return { ...model, buildLog: vi.fn(model.buildLog) };
+});
 
 afterEach(cleanup);
 
@@ -151,5 +159,25 @@ describe('a replay names its people as they are now, in Forge\'s own words too',
     closeMatch(match);
     clock.dispose();
     vi.useRealTimers();
+  });
+});
+
+/*
+ * PF-21 / MU-11: every frame Forge sends is a new view whose players are new objects with the same
+ * names and life; the log reads nothing else of them, so it rebuilds only when those move.
+ */
+describe('the log rebuilds when what it shows moves, not with every frame', () => {
+  const player = (id: number, life: number): BoardPlayer =>
+    ({ id, name: id === 0 ? 'alice' : 'bob', isViewer: id === 0, life, hand: null, battlefield: [], graveyard: [], exile: [] }) as unknown as BoardPlayer;
+  const frame = (life: number): BoardView => ({ seq: 1, title: 't', turn: 4, phase: null, phaseLabel: '', activePlayerId: 0, players: [player(0, life), player(1, 20)], stack: [], gameOver: false, missingCardIds: [] });
+
+  it('fifty frames that change nothing it reads rebuild it never; a life total that moves, once', () => {
+    const { rerender } = render(createElement(GameLog, { says: SAYS, view: frame(20) }));
+    const built = vi.mocked(buildLog);
+    built.mockClear();
+    for (let i = 0; i < 50; i += 1) rerender(createElement(GameLog, { says: SAYS, view: frame(20) }));
+    expect(built, 'rebuilds over 50 frames that change nothing it shows').toHaveBeenCalledTimes(0);
+    rerender(createElement(GameLog, { says: SAYS, view: frame(17) }));
+    expect(built).toHaveBeenCalledTimes(1);
   });
 });

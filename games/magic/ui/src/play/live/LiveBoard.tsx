@@ -275,6 +275,11 @@ import { ConfirmPrompt, DRAW_LABEL, PLAY_LABEL, barRoute, isConfirmPrompt, isPla
 import { AnswerRow, promptTileFor } from '../prompts/PromptShell.tsx';
 import { classifySelection, isPromptMethod, PromptFor, SelectionPrompt, type AskOf, type PromptMethod, type SelectionKind } from '../prompts/index.ts';
 import { installGestures } from './gestures/index.ts';
+import { combatArrows } from './gestures/auto-targets.ts';
+import { blockArrows } from './gestures/install.ts';
+import { clearAutoTargetArrows, drawAutoTargetArrows } from './gestures/arrow.ts';
+import { overlayOf } from './board-dom.ts';
+import { RAMMING_ATTR } from './ram.ts';
 import { attackWith } from './gestures/commit.ts';
 import { stackAsk } from './gestures/stack.ts';
 import { castLandingWeight } from './gestures/cast.ts';
@@ -359,7 +364,7 @@ import { StopPhaseSchema, stopStep, type StopPhase } from './transport.ts';
 import { MistakeBubble } from './MistakeBubble.tsx';
 import { fetchOwnDeck, OwnDeckPeek, type OwnDeck } from './own-deck.tsx';
 import { HostDrawsSettingsProvider, SettingsGear, useHostDrawsSettings } from '@hadoku/game-ui/settings/Settings.tsx';
-import { usePortraitLayout, ZOOM_MAX, ZOOM_MIN, ZOOM_RESET_EVENT, ZOOM_STEP_EVENT, type ZoomStepDetail } from '../portrait.ts';
+import { dispatchZoomReset, dispatchZoomStep, usePortraitLayout, ZOOM_EVENT, ZOOM_MAX, ZOOM_MIN, type ZoomEventDetail } from '../portrait.ts';
 import { usePublishLiveMatchSettings } from '../../settings/liveMatch.ts';
 import { eventTarget } from '@hadoku/game-ui/dom.ts';
 import { castForbiddenTip, costTip, keywordTip, mulliganSaid } from '../tip/words.ts';
@@ -374,6 +379,7 @@ import { answerFromIntent, intentReply, ringFor } from './mana-ring.ts';
 import { ManaRings } from './ManaRing.tsx';
 import { phaseSegmentsOf, PHASE_ORDER } from './phase-segments.ts';
 import { GameLog } from './log/GameLog.tsx';
+import { LogWindow } from './log/LogWindow.tsx';
 
 /* ── Where the match is: seven states, one line ───────────────────────── */
 
@@ -435,17 +441,50 @@ export function questionTopOf(root: HTMLElement): number | null {
   return tops.length === 0 ? null : Math.min(...tops) - frame.getBoundingClientRect().top;
 }
 
-/**
- * Client telemetry (`@hadoku/shared`'s `telemetry.ts`): the server writes it
- * into the match's log beside its own events. Settings on join and on each
- * change; a played card's landing from the gesture layer. A watcher sends none.
- */
 /** The spells on the stack of the side drawn at the bottom (`'you'`) or the top (`'them'`), by their cards' ids: what `presence.ts` hands a stand-in over to. */
 function stackCardsOf(view: BoardView, side: Side): number[] {
   const bottom = viewerOf(view)?.name ?? null;
   return view.stack.filter((item) => !item.isAbility && item.sourceCardId !== null && (item.controllerName === bottom) === (side === 'you')).map((item) => item.sourceCardId!);
 }
 
+/**
+ * A window that cannot act still sees the combat (Draft Major #1: spectators never saw an attack or a block):
+ * the lasting attack and block arrows, from the same producers into the same reconciler the gesture layer
+ * paints a seat's with (`./gestures/`), on every frame and every ram, with no pointer layer under them. A
+ * creature that has set off at what it hit draws none, as on a seat's screen. Returns the uninstall.
+ */
+function watchCombat(canvas: HTMLElement, match: LiveMatch): () => void {
+  const rammed = new Set<number>();
+  let frame = 0;
+  const paint = (): void => {
+    frame = 0;
+    const overlay = overlayOf(canvas);
+    if ((match.view?.combat ?? []).length === 0) rammed.clear();
+    if (overlay !== null) drawAutoTargetArrows(overlay, [...combatArrows(canvas, match, rammed), ...blockArrows(canvas, match, rammed)]);
+  };
+  const soon = (): void => {
+    if (frame === 0) frame = requestAnimationFrame(paint);
+  };
+  const unsubscribe = subscribe(match, soon);
+  const rams = new MutationObserver((records) => {
+    for (const r of records) if (r.target instanceof Element && r.target.hasAttribute(RAMMING_ATTR)) rammed.add(Number(r.target.getAttribute('data-board-card')));
+    soon();
+  });
+  rams.observe(canvas, { subtree: true, attributes: true, attributeFilter: [RAMMING_ATTR] });
+  paint();
+  return () => {
+    unsubscribe();
+    rams.disconnect();
+    cancelAnimationFrame(frame);
+    clearAutoTargetArrows(overlayOf(canvas));
+  };
+}
+
+/**
+ * Client telemetry (`@hadoku/shared`'s `telemetry.ts`): the server writes it into the match's log beside its
+ * own events. Settings on join and on each change; a played card's landing from the gesture layer. Who sends
+ * what is `LiveBoard`'s `tells`.
+ */
 function reportClient(transport: Pick<MatchTransport, 'emit'>, matchId: string, kind: ClientEvent['kind'], data: ClientEvent['data']): void {
   transport.emit(CLIENT_EVENT, { matchId, kind, data } satisfies ClientEvent);
 }
@@ -687,12 +726,14 @@ function WaitingPop({ sentence }: { sentence: string }) {
     if (pop === null) return undefined;
     const step = (): void => {
       const root = pop.closest('.live');
-      if (root === null) return;
+      const stacked = root?.querySelectorAll('[data-stack-id]') ?? [];
+      // At rest with no stack card to step clear of: nothing to measure (about half a game waits here).
+      if (root === null || (stacked.length === 0 && pop.style.translate === '')) return;
       const board = root.getBoundingClientRect();
       const at = offsetOf(pop);
       const drawn = pop.getBoundingClientRect();
       const rest = { left: drawn.left - at.x, top: drawn.top - at.y, right: drawn.right - at.x, bottom: drawn.bottom - at.y };
-      const items = Array.from(root.querySelectorAll('[data-stack-id]'), (el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      const items = Array.from(stacked, (el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
       const next = clearOfStack(rest, items, board);
       if (Math.abs(next.x - at.x) >= 1 || Math.abs(next.y - at.y) >= 1) pop.style.translate = next.x === 0 && next.y === 0 ? '' : `${Math.round(next.x)}px ${Math.round(next.y)}px`;
     };
@@ -2221,10 +2262,17 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       flush();
     };
   }, [match.matchId]);
+  /*
+   * What this window tells the match's log: a seat, everything; a watcher on the match's own page, once it has
+   * joined, its own window — its settings, what its board drew, its frame rate (Draft Major #1: spectators said
+   * nothing, so what one saw could not be read). A replay and the front page's card tell nobody.
+   */
+  const seated = match.stats.snapshots > 0;
+  const tells = !spectator || (watcher && !match.followsTurn && seated);
   // The frame rate, in the match's log (`./frame-watch.ts`): its bad stretches, what the board was doing, and a summary every few turns.
   const frameWatch = useRef<FrameWatch | null>(null);
   useEffect(() => {
-    if (spectator) return undefined;
+    if (!tells) return undefined;
     const watch = watchFrames({
       report: (data) => reportClient(match.transport, match.matchId, 'perf', data),
       board: () => ({
@@ -2239,7 +2287,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       frameWatch.current = null;
       watch.dispose();
     };
-  }, [match, spectator, stage]);
+  }, [match, tells, stage]);
   const frameTurn = match.view?.turn ?? -1;
   useEffect(() => {
     if (frameTurn >= 0) frameWatch.current?.noteTurn(frameTurn);
@@ -2677,31 +2725,16 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       delete document.documentElement.dataset.chatSheet;
     };
   }, [chatOpen]);
-  /*
-   * The zoom pill (Settled 4, 7): the board's own zoom, read off lane A's
-   * `cardtable:zoom` event on `window` — `portrait.ts` is the dispatcher and
-   * documents the event's detail shape; this reads `detail.zoom` (1 = 100%)
-   * defensively, since this lane landed before that file did. Returning to
-   * 1× is lane A's own API in `portrait.ts`; until that exists, this asks for
-   * it the same way — a `cardtable:zoom-reset` event on `window` — rather
-   * than import a module that is not there yet (which would break the shared
-   * build for every lane, not just fail at runtime).
-   */
+  // The zoom pill (Settled 4, 7): the board's own zoom, off `portrait.ts`'s `ZOOM_EVENT` (1 = 100%); the pill asks for 1× and steps the same way.
   const [zoom, setZoom] = useState(1);
   useEffect(() => {
     const onZoom = (event: Event): void => {
-      const detail = (event as CustomEvent<{ zoom?: number }>).detail;
+      const detail = (event as CustomEvent<Partial<ZoomEventDetail> | null>).detail;
       if (typeof detail?.zoom === 'number' && Number.isFinite(detail.zoom) && detail.zoom > 0) setZoom(detail.zoom);
     };
-    window.addEventListener('cardtable:zoom', onZoom);
-    return () => window.removeEventListener('cardtable:zoom', onZoom);
+    window.addEventListener(ZOOM_EVENT, onZoom);
+    return () => window.removeEventListener(ZOOM_EVENT, onZoom);
   }, []);
-  const resetZoom = (): void => {
-    window.dispatchEvent(new CustomEvent(ZOOM_RESET_EVENT));
-  };
-  const stepZoom = (by: number): void => {
-    window.dispatchEvent(new CustomEvent<ZoomStepDetail>(ZOOM_STEP_EVENT, { detail: { by } }));
-  };
   /** The bar's ⋯ sheet (Mockup 2): Chat, Menu and the zoom, folded out of the bar. */
   const [moreOpen, setMoreOpen] = useState(false);
   /*
@@ -2765,15 +2798,36 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * log's `.game-log__scroll` (`./log/log.css`) is the scroll owner — a bounded flex child with
    * `overflow-y: auto`, since its content can outgrow the box — and this is
    * what puts the bottom of it in view whenever the panel opens or a new line
-   * lands while it is already open. A closed panel is `hidden` and not
-   * rendered, so there is nothing to scroll for it.
+   * lands while it is already open, and the same for the log's own window.
+   * A closed panel is `hidden` and not rendered, so there is nothing to
+   * scroll for it.
    */
   const logListRef = useRef<HTMLDivElement>(null);
+  /*
+   * The log, popped out into a window of its own (Draft Major #1): the same panel, kept as current as the
+   * board's, for as long as the window is open and this board is up. Leaving the match closes it.
+   */
+  const [logWindow, setLogWindow] = useState<Window | null>(null);
+  const logWindowListRef = useRef<HTMLDivElement>(null);
+  const popOutLog = (): void => {
+    const win = logWindow ?? window.open('', `cardtable-log-${match.matchId}`, 'popup,width=440,height=760');
+    if (win === null) return;
+    win.focus();
+    setLogOpen(false);
+    setLogWindow(win);
+  };
   useEffect(() => {
-    if (!logOpen) return;
-    const el = logListRef.current;
-    if (el !== null) el.scrollTop = el.scrollHeight;
-  }, [logOpen, match.says.length]);
+    if (logWindow === null) return undefined;
+    const gone = (): void => setLogWindow(null);
+    logWindow.addEventListener('pagehide', gone);
+    return () => {
+      logWindow.removeEventListener('pagehide', gone);
+      logWindow.close();
+    };
+  }, [logWindow]);
+  useEffect(() => {
+    for (const el of [logOpen ? logListRef.current : null, logWindowListRef.current]) if (el !== null) el.scrollTop = el.scrollHeight;
+  }, [logOpen, logWindow, match.says.length]);
 
   /*
    * The control box's one game button, `End Turn`, is always drawn and enabled
@@ -2893,11 +2947,10 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   // every change — with the window they are laid out in, so a layout report is read from the log rather
   // than guessed. The server keeps a joined socket's reports only, so one sent before the join's
   // snapshot is lost: prefs that read before the join wait for it.
-  const seated = match.stats.snapshots > 0;
   useEffect(() => {
-    if (spectator || !prefsRead || !seated) return;
+    if (!tells || !prefsRead || !seated) return;
     reportClient(match.transport, match.matchId, 'info', { ui: __HADOKU_UI_VERSION__, fastMode, gameSpeed, boardLayout, reducedMotion: prefersReducedMotion(), screenShake: motionState().screenShake, ambientMotion: motionState().ambientMotion, window: `${window.innerWidth}x${window.innerHeight}` });
-  }, [match, spectator, prefsRead, seated, fastMode, gameSpeed, boardLayout]);
+  }, [match, tells, prefsRead, seated, fastMode, gameSpeed, boardLayout]);
   /*
    * The End step stop is the one preference the server hears of, and it remembers nothing: sent on
    * every change, and on join and resync (manager, 2026-09-30: *"send it on join/rejoin with the
@@ -2928,8 +2981,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   fastModeNow.current = fastMode;
   useEffect(() => {
     const canvas = rootRef.current;
-    // A watcher's pointer belongs to nobody: no drag, no box, no arrow.
-    if (canvas === null || spectator) return undefined;
+    if (canvas === null) return undefined;
+    // A watcher's pointer belongs to nobody: no drag, no box, no aim. The combat it watches is drawn all the same.
+    if (spectator) return watchCombat(canvas, match);
     // Read through a ref, so toggling Fast Mode mid-match does not tear the layer down mid-gesture.
     const handle = installGestures({ canvas, match, report: (kind, data) => reportClient(match.transport, match.matchId, kind, data) });
     return () => handle.dispose();
@@ -2994,7 +3048,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
         },
         stackCardsOf: (side) => (match.view === null ? [] : stackCardsOf(match.view, side)),
         landingWeightOf: (cardId) => castLandingWeight(match.view, cardId),
-        // A watcher sends none (`reportClient`'s own rule).
+        // A watcher sends no presence of its own, so it has none to report on.
         report: spectator ? undefined : (kind, data) => reportClient(match.transport, match.matchId, kind, data),
       },
     });
@@ -3274,8 +3328,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
           fastMode={fastMode}
           handAsked={!spectator && choosingMulligan(match)}
           onOpenDeck={spectator ? undefined : toggleOwnDeck}
-          // A watcher sends none (`reportClient`'s own rule).
-          onEffect={spectator ? undefined : (data) => reportClient(match.transport, match.matchId, 'effect', data)}
+          onEffect={tells ? (data) => reportClient(match.transport, match.matchId, 'effect', data) : undefined}
         />
       )}
       {/* The seat's own avatar says what it got wrong; a spectator or watcher has no mistakes to say. */}
@@ -3336,8 +3389,13 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
          * turns, newest at the bottom. Its scroll box is `logListRef`, which the
          * effect above keeps at the newest line.
          */}
-        <GameLog says={match.says} view={match.view} listRef={logListRef} />
+        <GameLog says={match.says} view={match.view} listRef={logListRef} onPopOut={popOutLog} />
       </div>
+      {logWindow !== null && (
+        <LogWindow win={logWindow}>
+          <GameLog says={match.says} view={match.view} listRef={logWindowListRef} />
+        </LogWindow>
+      )}
       {/*
        * The log's own button (wave 26 §B.4): 36×32, in the right-hand gutter
        * above the phase rail, and NOT in the control cluster any more.
@@ -3604,14 +3662,14 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
                 data-testid="zoom-pill"
                 disabled={zoom <= 1}
                 title="Zoom — tap to reset to 100%"
-                onClick={resetZoom}
+                onClick={dispatchZoomReset}
               >
                 {Math.round(zoom * 100)}%
               </button>
-              <button type="button" className="action-bar__step" data-testid="zoom-out" aria-label="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => stepZoom(-ZOOM_STEP)}>
+              <button type="button" className="action-bar__step" data-testid="zoom-out" aria-label="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => dispatchZoomStep(-ZOOM_STEP)}>
                 −
               </button>
-              <button type="button" className="action-bar__step" data-testid="zoom-in" aria-label="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => stepZoom(ZOOM_STEP)}>
+              <button type="button" className="action-bar__step" data-testid="zoom-in" aria-label="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => dispatchZoomStep(ZOOM_STEP)}>
                 +
               </button>
             </div>

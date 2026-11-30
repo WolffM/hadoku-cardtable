@@ -302,9 +302,12 @@ export function envFacts(): Data {
 /** What makes the page draw: input, DOM changes, and animations and transitions starting. */
 const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'scroll', 'resize', 'animationstart', 'transitionrun'] as const;
 
-/** Calls `wake` on everything that makes the page draw a frame (`ACTIVITY_EVENTS`, any DOM change). Returns the uninstall. */
+const CLOCK_NODE = (node: Node): boolean => (node instanceof Element ? node : node.parentElement)?.closest('.match-clock') != null;
+
+/** Calls `wake` on everything that makes the page draw a frame (`ACTIVITY_EVENTS`, any DOM change but a clock's). Returns the uninstall. */
 export function pageActivity(wake: () => void): () => void {
-  const observer = typeof MutationObserver === 'function' ? new MutationObserver(wake) : null;
+  // A running match clock rewrites its badge every second: never a reason to watch the page's frames.
+  const observer = typeof MutationObserver === 'function' ? new MutationObserver((records) => records.some((r) => !CLOCK_NODE(r.target)) && wake()) : null;
   observer?.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   const options = { capture: true, passive: true } as const;
   for (const type of ACTIVITY_EVENTS) window.addEventListener(type, wake, options);

@@ -18,7 +18,7 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type Rea
 
 import { ManaPip } from '../../../components/ManaPip.tsx';
 import { plainRulesText } from '../../prompts/lookup.ts';
-import type { BoardView } from '../../adapter.ts';
+import type { BoardView, SeatRename } from '../../adapter.ts';
 import type { Say } from '../match.ts';
 import { buildLog, type LogItem, type LogNode, type LogPlayer, type LogRow, type LogTurn, type RowKind } from './model.ts';
 import { cardIdsNamedInView, piecesOf } from './names.ts';
@@ -277,17 +277,21 @@ export interface GameLogProps {
   view: BoardView | null;
   /** The scroll box, which the board keeps at the newest line. */
   listRef?: Ref<HTMLDivElement>;
+  /** Takes the log out into a window of its own; absent, the log is in one already. */
+  onPopOut?: () => void;
 }
 
-export function GameLog({ says, view, listRef }: GameLogProps) {
-  const players: LogPlayer[] = useMemo(() => (view?.players ?? []).map((p) => ({ id: p.id, name: p.name, life: p.life })), [view?.players]);
+export function GameLog({ says, view, listRef, onPopOut }: GameLogProps) {
+  // Every frame is a new view of new arrays; keyed on what the log reads of it, it rebuilds only when that moves.
+  const who = JSON.stringify([(view?.players ?? []).map((p) => ({ id: p.id, name: p.name, life: p.life })), view?.seatRenames ?? []]);
+  const [players, renames] = useMemo(() => JSON.parse(who) as [LogPlayer[], SeatRename[]], [who]);
   const viewer = view?.players.find((p) => p.isViewer)?.id ?? null;
   const last = says[says.length - 1];
   // `says` is the match's own array, appended to in place: its length and newest line say when it changed.
   const count = says.length;
-  const renames = view?.seatRenames;
   const turns = useMemo(() => buildLog(says, players, viewer, renames), [says, count, last, players, viewer, renames]);
-  const ids = useMemo(() => cardIdsNamedInView(view), [view]);
+  const named = JSON.stringify([...cardIdsNamedInView(view)]);
+  const ids = useMemo(() => new Map(JSON.parse(named) as [string, number[]][]), [named]);
   const names = useMemo(() => new Map(players.map((p) => [p.id, p.name])), [players]);
 
   const [flipped, setFlipped] = useState<ReadonlySet<number>>(new Set());
@@ -330,14 +334,25 @@ export function GameLog({ says, view, listRef }: GameLogProps) {
 
   return (
     <div className="game-log">
-      {turns.length > 1 && (
-        <nav className="game-log__turns" aria-label="Turns">
-          {turns.map((t, i) => (
-            <button key={i} type="button" className="game-log__chip" data-seat={t.seat} data-testid="log-turn-chip" onClick={() => jump(i)}>
-              {t.n ?? '·'}
+      {(turns.length > 1 || onPopOut !== undefined) && (
+        <div className="game-log__top">
+          {turns.length > 1 && (
+            <nav className="game-log__turns" aria-label="Turns">
+              {turns.map((t, i) => (
+                <button key={i} type="button" className="game-log__chip" data-seat={t.seat} data-testid="log-turn-chip" onClick={() => jump(i)}>
+                  {t.n ?? '·'}
+                </button>
+              ))}
+            </nav>
+          )}
+          {onPopOut !== undefined && (
+            <button type="button" className="game-log__popout" data-testid="live-log-popout" aria-label="Pop out" onClick={onPopOut}>
+              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                <path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v4h-9v-9h4" />
+              </svg>
             </button>
-          ))}
-        </nav>
+          )}
+        </div>
       )}
       <div className="game-log__scroll" data-testid="live-log" aria-label="Said" ref={setBox}>
         {turns.map((t, i) => (

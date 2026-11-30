@@ -870,6 +870,29 @@ describe('the says, the toggle, and the ability label', () => {
     ]);
   });
 
+  // Draft Major #1: "pop the match log out into its own window".
+  it('pops the log out into a window of its own, kept current, and closed with the board', async () => {
+    const popup = document.implementation.createHTMLDocument('');
+    const win = { document: popup, focus: vi.fn(), close: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window);
+    onTestFinished(() => open.mockRestore());
+    const { s, getByTestId, unmount } = await liveBoard();
+    s.send(says('auto-passed Upkeep step'));
+    fireEvent.click(getByTestId('live-log-toggle'));
+    fireEvent.click(getByTestId('live-log-popout'));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(getByTestId('live-logbook').hidden, 'the panel on the board closes').toBe(true);
+    const lines = () => [...popup.querySelectorAll('[data-testid="live-log"] li')].map((li) => li.textContent);
+    await waitFor(() => expect(lines()).toEqual(['auto-passed Upkeep step']));
+    expect(popup.querySelector('[data-testid="live-log-popout"]'), 'a window of its own has no way further out').toBeNull();
+    s.send(says('auto-passed Draw step'));
+    await waitFor(() => expect(lines()).toEqual(['auto-passed Upkeep step', 'auto-passed Draw step']));
+    fireEvent.click(getByTestId('live-log-popout'));
+    expect(open, 'a second press finds the window it opened').toHaveBeenCalledTimes(1);
+    unmount();
+    expect(win.close).toHaveBeenCalled();
+  });
+
   it('says a say\'s brace notation in words, like every other rules text', async () => {
     const { s, container } = await liveBoard();
     s.send(says('paid {U} — {T} Volcanic Island'));
@@ -3342,6 +3365,55 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
     expect(m.stats.replies, 'the same click from the seat’s own window is an answer').toBe(replies + 1);
   });
 
+  // Draft Major #1: spectators sent no client telemetry, so what one saw could not be read from the log.
+  it('a watcher on the match page tells the log about its own window; a window that only replays tells nothing', async () => {
+    prefsState.prefs = { boardLayout: 'type-separated', endStepStop: true, gameSpeed: 'normal' };
+    const { s, m, rerender } = await liveBoard();
+    const told = (kind: string) => s.received.filter((r) => r.event === 'forge:client' && (r.payload as { kind: string }).kind === kind);
+    await waitFor(() => expect(told('info')).toHaveLength(1));
+    flag(m, { spectator: true }, rerender);
+    flag(m, { spectator: true, watcher: true, followsTurn: true }, rerender);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(told('info'), 'the front page’s card says nothing').toHaveLength(1);
+    flag(m, { spectator: true, watcher: true, followsTurn: false }, rerender);
+    await waitFor(() => expect(told('info'), 'the watcher’s settings and window').toHaveLength(2));
+    for (const r of told('info')) expect(ClientEventSchema.safeParse(r.payload).success).toBe(true);
+  });
+
+  // Draft Major #1: spectators never saw an attack or a block, because the pointer layer that draws them was skipped.
+  it('a watcher sees the combat it watches: each attack and each block as its arrow, and none once combat ends', async () => {
+    const { s, m, rerender } = await liveBoard();
+    flag(m, { spectator: true, watcher: true }, rerender);
+    const mine = m.view!.players.find((p) => p.isViewer)!;
+    const theirs = m.view!.players.find((p) => !p.isViewer)!;
+    const attacker = theirs.battlefield[0]!.id;
+    const blocker = mine.battlefield[0]!.id;
+    const combat = (atk: number[][], pblk: number[][]) =>
+      notify({
+        kind: 'notify',
+        method: 'applyDelta',
+        payload: {
+          packet: {
+            seq: m.view!.seq + 1,
+            checksum: 0,
+            checksumProperties: [],
+            newObjects: {},
+            objectDeltas: { [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, CombatView: { t: 'combat', atk, def: atk.map(() => [1, mine.id]), blk: atk.map(() => []), pblk } } },
+            events: [],
+          },
+        },
+      });
+    const arrow = (key: string) => document.querySelector(`.live [data-testid="stack-target-arrow"][data-key="${key}"]`);
+    s.send(combat([[attacker]], [[blocker]]));
+    await waitFor(() => expect(arrow(`combat:${attacker}`), 'the attack').not.toBeNull());
+    await waitFor(() => expect(arrow(`block:${blocker}:${attacker}`), 'the block').not.toBeNull());
+    expect(arrow(`combat:${attacker}`)!.getAttribute('data-role')).toBe('attack');
+    expect(arrow(`block:${blocker}:${attacker}`)!.getAttribute('data-role')).toBe('block');
+    s.send(combat([], []));
+    await waitFor(() => expect(document.querySelectorAll('.live [data-testid="stack-target-arrow"]')).toHaveLength(0));
+    expect(await s.framesFrom(m), 'and it sends nothing').toHaveLength(0);
+  });
+
   it('spectator: hover and the inspector still work', async () => {
     const { m, container, rerender } = await liveBoard();
     flag(m, { spectator: true }, rerender);
@@ -5090,6 +5162,25 @@ describe('T2 — a calm "waiting for the other player"', () => {
     const waiting = await waitFor(() => getByTestId('live-waiting-pop'));
     expect(waiting.textContent).toBe(`Waiting for ${theirName} to choose cards for Thirst for Knowledge…`);
     expect(isWaitingForOpponent(m)).toBe(true);
+  });
+
+  // PF-24: about half a game is spent waiting; with no stack card to step clear of, the pop lays nothing out.
+  it('measures nothing while it waits over an empty stack', async () => {
+    const { s, m, getByTestId } = await liveBoard();
+    await sendTheirWaitingOn(s, m, { method: 'getChoices', hostCard: 'Thirst for Knowledge' });
+    const waiting = await waitFor(() => getByTestId('live-waiting-pop'));
+    const root = waiting.closest('.live')!;
+    // The fixture's game has spells on the stack: their marks go, so the pop finds the stack empty.
+    for (const el of root.querySelectorAll('[data-stack-id]')) el.removeAttribute('data-stack-id');
+    let reads = 0;
+    const real = Element.prototype.getBoundingClientRect;
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this === waiting || this === root) reads += 1;
+      return real.call(this);
+    });
+    onTestFinished(() => spy.mockRestore());
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    expect(reads, 'layout reads by the waiting pop in 1.1 s').toBe(0);
   });
 
   // The rejoin audit, 2026-10-19: a player who closed the tab left the other reading "is choosing…".

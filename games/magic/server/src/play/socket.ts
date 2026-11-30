@@ -401,6 +401,9 @@ function playEmitPolicy(log: PlayLog): EmitPolicy {
 /** The longest seat name Forge is shown (wave 31 §S). */
 const SEAT_NAME_MAX = 24;
 
+/** What a watcher's window tells the match's log (`games/magic/ui/src/play/live/LiveBoard.tsx`'s `tells`). */
+const WATCHER_KINDS: ReadonlySet<string> = new Set(['info', 'effect', 'perf']);
+
 /**
  * A caller-supplied seat name, made safe to hand Forge as a player's name and to
  * draw anywhere: markup and control characters removed, whitespace collapsed,
@@ -1525,7 +1528,10 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		 * into this log as `client` events beside the server's own, keyed by
 		 * match and seat, so a report is read from the log rather than deduced.
 		 * Only a joined controller's is kept, except `connection`, which is about
-		 * the socket itself and kept from any joined one; nothing is relayed to anyone.
+		 * the socket itself and kept from any joined one, and a watcher's own window
+		 * (`WATCHER_KINDS`: its settings, what its board drew, its frame rate), kept
+		 * under the watcher seat so what a spectator saw is read the same way; nothing
+		 * is relayed to anyone.
 		 */
 		let clientWindow = 0;
 		let clientSent = 0;
@@ -1538,7 +1544,8 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 			const match = matches.get(parsed.data.matchId);
 			const seat = match === undefined ? undefined : joined.get(match.id);
 			if (match === undefined || seat === undefined) return;
-			if (parsed.data.kind !== 'connection' && !isController(match.id, seat, socket.id)) return;
+			const watcherSays = seat === WATCHER_SEAT && WATCHER_KINDS.has(parsed.data.kind);
+			if (parsed.data.kind !== 'connection' && !watcherSays && !isController(match.id, seat, socket.id)) return;
 			const now = Math.floor(Date.now() / 1000);
 			if (now !== clientWindow) {
 				clientWindow = now;

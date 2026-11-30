@@ -563,6 +563,28 @@ describe('watchFrames', () => {
     });
   });
 
+  // PF-26: a running clock rewrites its text every second, which kept the loop from ever sleeping in a clocked game.
+  it('a match clock ticking is not the page drawing anything new', async () => {
+    const clock = document.createElement('span');
+    clock.className = 'match-clock';
+    clock.textContent = '5:00';
+    document.body.append(clock);
+    await Promise.resolve();
+    let wakes = 0;
+    const stop = pageActivity(() => (wakes += 1));
+    for (let s = 59; s > 49; s -= 1) {
+      clock.textContent = `4:${String(s)}`;
+      clock.toggleAttribute('data-low', s < 52);
+      await Promise.resolve();
+    }
+    expect(wakes, 'wakes from ten ticks of the clock').toBe(0);
+    document.body.append(document.createElement('div'));
+    await Promise.resolve();
+    expect(wakes, 'anything else still wakes it').toBe(1);
+    stop();
+    clock.remove();
+  });
+
   it('summarises as the game ends, and sends what it saw as the tab closes', () => {
     const t = tab();
     const watch = watchFrames(t.host);

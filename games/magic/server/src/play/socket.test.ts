@@ -882,6 +882,24 @@ describe('two seats over the socket', () => {
 		expect(bob.presences, 'nothing reaches the other seat').toHaveLength(0);
 	});
 
+	it('keeps a watcher’s own window in the log under the watcher seat, and nothing else of its', async () => {
+		const { h, matchId, alice, bob } = await twoSeats();
+		await alice.request('forge:join', { matchId });
+		await bob.request('forge:join', { matchId });
+		const carol = await connect(h.port, edgeHeaders('carol'));
+		await carol.request('forge:join', { matchId });
+		carol.socket.emit('forge:client', { matchId, kind: 'info', data: { fastMode: false, boardLayout: 'single', reducedMotion: false } });
+		carol.socket.emit('forge:client', { matchId, kind: 'perf', data: { what: 'board', n: 1, turn: 3 } });
+		carol.socket.emit('forge:client', { matchId, kind: 'landing', data: { card: 42, how: 'flight', dx: 1, dy: 2 } });
+		await vi.waitFor(() => expect(h.logs.filter((l) => l.evt === 'client')).toHaveLength(2), { timeout: 5_000 });
+		expect(h.logs.filter((l) => l.evt === 'client')).toEqual([
+			expect.objectContaining({ matchId, seat: -1, kind: 'info' }),
+			expect.objectContaining({ matchId, seat: -1, kind: 'perf', what: 'board' }),
+		]);
+		await new Promise((r) => setTimeout(r, 60));
+		expect(h.logs.filter((l) => l.evt === 'client'), 'a landing is a seat’s gesture: a watcher has none').toHaveLength(2);
+	});
+
 	it('writes a seat’s frame-rate reports into the log with every field the browser sent', async () => {
 		const { h, matchId, alice } = await twoSeats();
 		await alice.request('forge:join', { matchId });
