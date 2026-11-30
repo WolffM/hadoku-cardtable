@@ -118,6 +118,9 @@ import type { Area } from "../deck/dragMove.tsx";
 import { PoolView, POOL_ENTER_MS, type PoolEnterRect } from "./PoolView.tsx";
 import { useDraftBuild, type DraftBuildStore } from "../deck/useDraftBuild.ts";
 import { Ghost, SeatBar, SeatBarSkeleton } from "./SeatBar.tsx";
+import { CardSortBar } from "./CardSortBar.tsx";
+import type { ColorSymbolId } from "./ColorSymbol.tsx";
+import { DEFAULT_LAYOUT } from "../deck/cardOrder.ts";
 import { SpectatorNotice } from "./SpectatorNotice.tsx";
 import { nextFrame, prefersReducedMotion } from "@hadoku/ui-shell/motion";
 import { getPlayPrefsClient, PLAY_PREFS_DEFAULTS } from "../play/live/prefs.ts";
@@ -1046,6 +1049,9 @@ function DraftLog({ view }: { view: DraftView }) {
 /** How many backs the skeleton's pack is dealt: a pack's worth, as many as the fan draws. */
 export const GHOST_PACK = 15;
 
+/** The skeleton's sort bar filters nothing. */
+const NO_COLORS: ReadonlySet<ColorSymbolId> = new Set();
+
 /**
  * The draft's own layout with nothing in it yet (`PodScreen`, until the
  * table arrives): the pack as backs in the places its cards will take, the
@@ -1075,7 +1081,10 @@ export function DraftSkeleton({
         <main className="draft__main">
           <PackSkeleton layout={layout} />
           <section className="pool" data-skeleton="pool" aria-hidden="true">
-            <header className="pool__head" data-skeleton="pool-head">
+            {/* The picks' header as `PoolView` draws it, so it wraps where the real one does: the
+                title's line, the five colours with their counts, and the one sort bar (inert, an empty
+                pool's), whose type counts keep the same room the real header keeps for them (`draft.css`). */}
+            <header className="pool__head" data-skeleton="pool-head" inert>
               {/* The real title's own line: a heading with its count, whose 16px line sets the header's height. */}
               <h2 className="pool__title">
                 <Ghost em={7} />
@@ -1085,9 +1094,19 @@ export function DraftSkeleton({
                 {Array.from({ length: 5 }, (_, i) => (
                   <span key={i} className="pool__color">
                     <span className="draft-ghost draft-ghost--pip" />
+                    <span className="pool__color-n">
+                      <Ghost em={0.6} />
+                    </span>
                   </span>
                 ))}
               </span>
+              <CardSortBar
+                sort={DEFAULT_LAYOUT.sort}
+                onSort={() => {}}
+                colors={NO_COLORS}
+                onColors={() => {}}
+                counted={[]}
+              />
             </header>
           </section>
         </main>

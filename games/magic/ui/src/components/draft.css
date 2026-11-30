@@ -777,6 +777,13 @@
   opacity: 0.35;
 }
 
+/* The type counts keep room for two types whether or not there are any yet, so the header wraps on its
+   fixed parts alone: the first pick of a type does not push the picks down a line, and the skeleton
+   (`DraftSkeleton`, an empty pool's bar) wraps where the loaded header does. */
+.pool__head .card-sort__counts {
+  min-width: 80px;
+}
+
 .pool__note {
   color: var(--ink-faint);
   margin: 0;
@@ -926,10 +933,11 @@
   vertical-align: middle;
 }
 
+/* A mana pip's own disc: Mana's `.ms-cost` is 1.3em of a 0.95em glyph. */
 .draft-ghost--pip {
   display: inline-block;
-  width: 1em;
-  height: 1em;
+  width: 1.235em;
+  height: 1.235em;
   border-radius: 50%;
 }
 
