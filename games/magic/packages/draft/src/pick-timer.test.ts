@@ -81,3 +81,19 @@ describe('timeoutPick — the draft bot picks for the seat', () => {
     expect(timeoutPick(state, 1)).toBeNull();
   });
 });
+
+describe('timeoutPick on a burn step', () => {
+  it('burns the card the bot would burn, and keeps it out of the pool', () => {
+    const worst = { ...card(1), name: 'Unranked Common', rarity: 'common' as const };
+    const best = { ...card(2), name: 'Unranked Mythic', rarity: 'mythic' as const };
+    const packs = [[[best, worst], [card(3), card(4)]]];
+    const rounds = [{ size: 2, steps: [{ kind: 'burn' as const, n: 1 }, { kind: 'pass' as const }] }];
+    const state = createDraft({ draftId: 't', seed: 't', packs, seatCount: 2, packCount: 1, packSize: 2, rounds, humans: [] });
+    expect(packOf(state, 0)).toHaveLength(2);
+    const result = timeoutPick(state, 0);
+    expect(result?.ok).toBe(true);
+    if (!result?.ok) return;
+    expect(result.state.burned[0]).toEqual([worst]);
+    expect(result.state.pools[0]).toEqual([]);
+  });
+});

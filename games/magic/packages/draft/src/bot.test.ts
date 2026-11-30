@@ -9,7 +9,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DraftCard } from '@hadoku/shared';
 import { createDraft } from './engine.ts';
-import { botTurn, choosePick, runBots, scoreCard } from './bot.ts';
+import { botTurn, cardQuality, chooseBurn, choosePick, runBots, scoreCard } from './bot.ts';
 
 function card(name: string, over: Partial<DraftCard> = {}): DraftCard {
   return {
@@ -134,5 +134,38 @@ describe('choosePick — quality from the cube pick order, then colour', () => {
   it('once committed, still leaves its colours for a top card when the on-colour choice is the bottom of the order', () => {
     const pack = [card('Lightning Bolt', red), card('Sleight of Hand', white)];
     expect(choosePick(pack, whitePool, noJitter)?.name).toBe('Lightning Bolt');
+  });
+});
+
+describe('a bot burns its lowest-rated card', () => {
+  const low = card('Unranked Common', { rarity: 'common', colors: ['W'] });
+  const mid = card('Unranked Rare', { rarity: 'rare', colors: ['U'] });
+  const high = card('Unranked Mythic', { rarity: 'mythic', colors: [] });
+
+  it('by the cube ranking alone, colours ignored', () => {
+    expect(cardQuality(low)).toBeLessThan(cardQuality(mid));
+    expect(chooseBurn([high, mid, low], { next: () => 0 })).toBe(low);
+    // A pool committed to white would keep the white card; a burn does not care.
+    const whitePool = [card('w1', { colors: ['W'] }), card('w2', { colors: ['W'] }), card('w3', { colors: ['W'] })];
+    expect(scoreCard(low, whitePool)).toBeGreaterThan(scoreCard(mid, whitePool));
+    expect(chooseBurn([mid, low], { next: () => 0.99 })).toBe(low);
+  });
+
+  it('a tie is broken by the generator', () => {
+    const a = card('Tie A');
+    const b = card('Tie B');
+    expect(chooseBurn([a, b], { next: () => 0 })).toBe(a);
+    expect(chooseBurn([a, b], { next: () => 0.99 })).toBe(b);
+    expect(chooseBurn([], { next: () => 0 })).toBeNull();
+  });
+
+  it('botTurn burns on a burn step and keeps the best on a keep step', () => {
+    const packs = [[[high, mid, low], [card('x1'), card('x2'), card('x3')]]];
+    const rounds = [{ size: 3, steps: [{ kind: 'burn' as const, n: 1 }, { kind: 'pick' as const, n: 1 }, { kind: 'pass' as const }] }];
+    let state = createDraft({ draftId: 'b', seed: 'b', packs, seatCount: 2, packCount: 1, packSize: 3, rounds, humans: [] });
+    state = botTurn(state, () => {}).state;
+    expect(state.burned[0]).toEqual([low]);
+    state = botTurn(state, () => {}).state;
+    expect(state.pools[0]).toEqual([high]);
   });
 });

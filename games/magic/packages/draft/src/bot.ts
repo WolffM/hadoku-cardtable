@@ -17,7 +17,7 @@
 import type { DraftCard, ManaColor } from '@hadoku/shared';
 import { cubeRank, CUBE_RANKING_SIZE } from './ranking.ts';
 import type { SeatId } from '@wolffm/rooms-protocol';
-import { answerDefaults, botRng, isBotSeat, packOf, pick, pickNumberOf, waitingOn, type DraftState, type PickResult } from './engine.ts';
+import { answerDefaults, botRng, isBotSeat, packOf, pick, pickNumberOf, stepOf, waitingOn, type DraftState, type PickResult } from './engine.ts';
 
 /** How much a card already in our colours is worth over one that is not. */
 const ON_COLOUR_BONUS = 3.0;
@@ -81,8 +81,11 @@ const RARITY_STANDING: Record<DraftCard['rarity'], number> = {
   mythic: 1,
 };
 
-/** Card quality from 0 to `QUALITY_SPAN`. */
-function baseQuality(card: DraftCard): number {
+/**
+ * Card quality from 0 to `QUALITY_SPAN`: Forge's cube pick order, or the rarity band for a card it
+ * does not rank. Colours and curve play no part; what a bot burns is judged by this alone.
+ */
+export function cardQuality(card: DraftCard): number {
   const rank = cubeRank(card.name);
   const standing =
     rank === null
@@ -94,7 +97,7 @@ function baseQuality(card: DraftCard): number {
 /** Score one card for a pool. Exported so the tests can pin the heuristic. */
 export function scoreCard(card: DraftCard, pool: readonly DraftCard[]): number {
   const colours = committedColours(pool);
-  let score = baseQuality(card);
+  let score = cardQuality(card);
 
   // Colourless cards are always castable, so they are never punished.
   if (card.colors.length === 0) {
@@ -130,6 +133,24 @@ export function choosePick(
     }
   }
   return best;
+}
+
+/**
+ * The card this bot would burn from a pack: the lowest-rated by the cube ranking (`cardQuality`),
+ * colours ignored, a tie broken by `rng`. Null only for an empty pack.
+ */
+export function chooseBurn(pack: readonly DraftCard[], rng: { next(): number }): DraftCard | null {
+  if (pack.length === 0) return null;
+  const lowest = Math.min(...pack.map(cardQuality));
+  const tied = pack.filter((card) => cardQuality(card) === lowest);
+  return tied[Math.floor(rng.next() * tied.length)] ?? tied[0]!;
+}
+
+/** What a bot does with the pack in front of a seat: burns its worst card on a burn step, else picks. */
+export function chooseAct(state: DraftState, seatId: SeatId): DraftCard | null {
+  const rng = botRng(state, seatId);
+  const pack = packOf(state, seatId);
+  return stepOf(state, seatId)?.kind === 'burn' ? chooseBurn(pack, rng) : choosePick(pack, state.pools[seatId] ?? [], rng);
 }
 
 /** A structured log line, same shape `@hadoku/service-kernel/log`'s `jsonLogger` callers already pass everywhere else — this package stays Node-and-server-agnostic, so the default just goes to `console.error`, loud on purpose. */
@@ -172,7 +193,7 @@ export function botTurn(
     const other = chosen.get(seatId);
     let result: PickResult | null = other === undefined ? null : pick(current, seatId, other);
     if (result === null || !result.ok) {
-      const card = choosePick(packOf(current, seatId), current.pools[seatId] as DraftCard[], botRng(current, seatId));
+      const card = chooseAct(current, seatId);
       if (card === null) continue;
       result = pick(current, seatId, card.cardId);
     }

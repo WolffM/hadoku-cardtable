@@ -70,6 +70,9 @@ export {
   botTurn,
   botsOwe,
   choosePick,
+  chooseBurn,
+  chooseAct,
+  cardQuality,
   scoreCard,
   committedColours,
 } from './bot.ts';

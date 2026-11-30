@@ -1,6 +1,6 @@
 /*
- * The draft rope: how long a seat has for one pick, and what it takes when the
- * time runs out (the operator, 2026-10-30, wave 83 D3).
+ * The draft rope: how long a seat has for one act (a pick, or a burn on a
+ * format's burn step), and what it does when the time runs out (the operator, 2026-10-30, wave 83 D3).
  *
  * A per-pick timer, not a total. The times are Wizards' MTR Appendix B, by the
  * cards left in the pack the seat is picking from. The last card has no timer:
@@ -12,9 +12,8 @@
  */
 
 import type { SeatId } from '@wolffm/rooms-protocol';
-import { choosePick } from './bot.ts';
-import { answerDefaults, botRng, packOf, pick, type PickResult, type DraftState } from './engine.ts';
-import type { DraftCard } from '@hadoku/shared';
+import { chooseAct } from './bot.ts';
+import { answerDefaults, pick, type PickResult, type DraftState } from './engine.ts';
 
 /** MTR Appendix B: [fewest cards left this row covers, seconds]. Read top-down; the first row at or under wins. */
 const MTR_SECONDS: readonly (readonly [number, number])[] = [
@@ -44,15 +43,16 @@ export function pickTimeMs(cardsLeft: number, speed: number): number | null {
 }
 
 /**
- * The seat's pick when its time runs out and it was pointing at no card of
- * its pack (the server's `lean`, `room/socket.ts`): the card the draft bot would take
- * in its place, from the same per-(seat, pack, pick) generator a bot seat
- * uses, so it never depends on when the timer fired.
+ * The seat's act when its time runs out and it was pointing at no card of
+ * its pack (the server's `lean`, `room/socket.ts`, which it acts on first, with
+ * no `as`, so a leaned card is burned on a burn step): the card the draft bot
+ * would take in its place, or burn on a burn step, from the same per-(seat,
+ * pack, act) generator a bot seat uses, so it never depends on when the timer fired.
  */
 export function timeoutPick(state: DraftState, seatId: SeatId): PickResult | null {
-  // A question the seat left open is answered as a bot would, then the pick is made.
+  // A question the seat left open is answered as a bot would, then the act is made.
   const { state: answered, answered: count } = answerDefaults(state, seatId);
-  const card: DraftCard | null = choosePick(packOf(answered, seatId), answered.pools[seatId] ?? [], botRng(answered, seatId));
+  const card = chooseAct(answered, seatId);
   if (card === null) return count === 0 ? null : { ok: true, state: answered, events: [] };
   return pick(answered, seatId, card.cardId);
 }
