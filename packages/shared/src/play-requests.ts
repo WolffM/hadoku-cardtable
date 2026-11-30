@@ -27,6 +27,7 @@ export const FORMAT_ID_MAX = 200;
 const DECK_ERROR = 'each deck is .dck text (at most 64 KiB) or null';
 const SCENARIO_ERROR = 'scenario is the text of a puzzle [state] section (at most 64 KiB)';
 const FORMAT_ERROR = 'format is a format id';
+const STARTING_LIFE_ERROR = 'startingLife is a whole number 1..999';
 const CLOCK_ERROR = `clockMs is each seat's time left, two whole numbers of ms 0..${GAME_CLOCK_MS}`;
 const clockLeft = z.int({ error: CLOCK_ERROR }).min(0, { error: CLOCK_ERROR }).max(GAME_CLOCK_MS, { error: CLOCK_ERROR });
 
@@ -37,7 +38,8 @@ const avatar = z.string({ error: AVATARS_ERROR }).regex(/^[a-z0-9-]{1,40}$/, { e
 const deck = z.string({ error: DECK_ERROR }).min(1, { error: DECK_ERROR }).max(MAX_DCK_BYTES, { error: DECK_ERROR }).nullable();
 
 /**
- * `{ opponent?, decks?, names?, scenario?, format?, handSmoothing?, chooser?, clockMs?, clockStart?, avatars? }`.
+ * `{ opponent?, decks?, names?, scenario?, format?, handSmoothing?, chooser?, startingLife?, clockMs?, clockStart?, avatars? }`.
+ * `startingLife` is both seats' (a room ruleset's `game.startingLife`); absent is Forge's 20.
  * `clockMs` runs the chess clock from each seat's time left; absent, there is none. `clockStart`
  * is when it may first run (the room's `clockStart` setting); absent is `'ready'`.
  * `avatars` is each seat's portrait for a match no room started: a probe-only test hatch
@@ -62,6 +64,7 @@ export const StartMatchBodySchema = z.preprocess(
       format: z.string({ error: FORMAT_ERROR }).min(1, { error: FORMAT_ERROR }).max(FORMAT_ID_MAX, { error: FORMAT_ERROR }).optional(),
       handSmoothing: z.boolean({ error: 'handSmoothing is a boolean' }).optional(),
       chooser: z.union([z.literal(0), z.literal(1)], { error: 'chooser is 0 or 1' }).optional(),
+      startingLife: z.int({ error: STARTING_LIFE_ERROR }).min(1, { error: STARTING_LIFE_ERROR }).max(999, { error: STARTING_LIFE_ERROR }).optional(),
       clockMs: z.tuple([clockLeft, clockLeft], { error: CLOCK_ERROR }).optional(),
       clockStart: ClockStartSchema.optional(),
       avatars: z.tuple([avatar, avatar], { error: AVATARS_ERROR }).optional(),

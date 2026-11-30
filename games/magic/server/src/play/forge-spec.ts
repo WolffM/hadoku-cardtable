@@ -86,6 +86,12 @@ export interface ForgeSpecFields {
 	 * to `forge/` — a fork change is a jar switch, and that switch is the operator's.
 	 */
 	chooser?: 0 | 1;
+	/**
+	 * Both seats' starting life, a room ruleset's `game.startingLife`. `PlayBridge.java` sets it on
+	 * every `RegisteredPlayer` before Forge builds the game (`Game` reads `getStartingLife`). A
+	 * {@link restore} keeps its snapshot's own life and ignores it. Omitted: Forge's 20.
+	 */
+	startingLife?: number;
 }
 
 /** `MatchSpec`, with Forge's own fields back and `seats` widened to {@link ForgeSeatSpec}[]. Every real Magic match's spec is this type. */

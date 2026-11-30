@@ -547,6 +547,14 @@ public final class PlayBridge {
          */
         final Integer chooser;
 
+        /**
+         * Optional. Both seats' starting life, a room ruleset's ({@code ForgeSpecFields.startingLife}),
+         * set on every {@link RegisteredPlayer} before Forge builds the game, which reads it
+         * ({@code Game}'s constructor, {@code RegisteredPlayer.getStartingLife}). {@code null}: Forge's 20.
+         * A {@link #restore} keeps its snapshot's own life and ignores it.
+         */
+        final Integer startingLife;
+
         final List<SeatConfig> seats = new ArrayList<>();
 
         /**
@@ -720,6 +728,7 @@ public final class PlayBridge {
             restore = root.has("restore") && root.get("restore").getAsBoolean();
             rng = root.has("rng") && !root.get("rng").isJsonNull() ? root.get("rng").getAsLong() : null;
             chooser = root.has("chooser") && !root.get("chooser").isJsonNull() ? root.get("chooser").getAsInt() : null;
+            startingLife = root.has("startingLife") && !root.get("startingLife").isJsonNull() ? root.get("startingLife").getAsInt() : null;
             final JsonObject headless = root.has("headless") && root.get("headless").isJsonObject() ? root.getAsJsonObject("headless") : null;
             headlessBestOf = headless == null ? 0 : headless.get("bestOf").getAsInt();
             headlessGameS = headless == null ? 0 : headless.get("gameS").getAsInt();
@@ -7999,6 +8008,7 @@ public final class PlayBridge {
                         if (rp.getPlayer() instanceof forge.player.LobbyPlayerHuman stock && !(stock instanceof SeatPlayer)) {
                             rp.setPlayer(new SeatPlayer(stock, m, i));
                         }
+                        if (m.startingLife != null && !m.restore) { rp.setStartingLife(m.startingLife); }
                     }
                     super.startMatch(played, variants, players, guis, playlist);
                 }
@@ -9434,6 +9444,7 @@ public final class PlayBridge {
                 final Deck deck = seat.deck() == null ? randomPrecon(new Random()) : parseDeck(seat.deck());
                 final RegisteredPlayer rp = new RegisteredPlayer(deck);
                 rp.setPlayer(GamePlayerUtil.createAiPlayer(seat.name(), i));
+                if (match.startingLife != null) { rp.setStartingLife(match.startingLife); }
                 players.add(rp);
                 final JsonObject s = new JsonObject();
                 s.addProperty("seat", i);

@@ -2277,6 +2277,21 @@ describe('parseStartBody: chooser (wave 71 §E)', () => {
 	});
 });
 
+describe('parseStartBody: startingLife', () => {
+	it('carries both seats\' starting life onto the spec, and leaves it absent when the body has none', () => {
+		const three = parseStartBody({ startingLife: 3 });
+		const none = parseStartBody({});
+		expect(three.ok && three.spec.startingLife).toBe(3);
+		expect(none.ok && 'startingLife' in none.spec).toBe(false);
+		const most = parseStartBody({ startingLife: 999 });
+		expect(most.ok && most.spec.startingLife).toBe(999);
+	});
+
+	it.each<unknown>([0, 1000, 2.5, '20', null])('refuses %j', (startingLife) => {
+		expect(parseStartBody({ startingLife })).toEqual({ ok: false, error: 'startingLife is a whole number 1..999' });
+	});
+});
+
 describe('parseStartBody: scenario (wave 33 §S, shape 1)', () => {
 	it('carries the text onto the spec unchanged', () => {
 		const r = parseStartBody({ scenario: 'humanlife=20\nailife=5\n' });
