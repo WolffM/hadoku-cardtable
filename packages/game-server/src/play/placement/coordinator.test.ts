@@ -45,7 +45,7 @@ function rec(): Rec {
 }
 
 /** One claw, `claw-9`, whose slice holds one JVM; hokon's backstop launcher is never asked for one. */
-async function oneClaw(): Promise<{ p: Placement<Line, Command>; jvms: Jvm[]; backstop: Jvm[]; logs: Record<string, unknown>[] }> {
+async function oneClaw(port = 7621): Promise<{ p: Placement<Line, Command>; jvms: Jvm[]; backstop: Jvm[]; logs: Record<string, unknown>[]; connects: [string, number | null][] }> {
 	const jvms: Jvm[] = [];
 	const backstop: Jvm[] = [];
 	const launcherOf = (into: Jvm[]): JvmLauncher => ({
@@ -84,7 +84,7 @@ async function oneClaw(): Promise<{ p: Placement<Line, Command>; jvms: Jvm[]; ba
 		ok: true,
 		findings: [],
 		notices: [],
-		hosting: { state: 'guaranteed', declared: { memoryMb: 4096, cores: 4, port: 7621 }, observed: { agent: 'listening' }, until: null },
+		hosting: { state: 'guaranteed', declared: { memoryMb: 4096, cores: 4, port }, observed: { agent: 'listening' }, until: null },
 	};
 	const fleet: FleetSource = {
 		status: () => Promise.resolve({ at: Date.now(), nodes: [node] } satisfies FleetStatus),
@@ -111,6 +111,7 @@ async function oneClaw(): Promise<{ p: Placement<Line, Command>; jvms: Jvm[]; ba
 		step: () => undefined,
 	};
 	const logs: Record<string, unknown>[] = [];
+	const connects: [string, number | null][] = [];
 	const config: JvmHostConfig = {
 		java: 'unused',
 		jar: 'unused.jar',
@@ -130,7 +131,10 @@ async function oneClaw(): Promise<{ p: Placement<Line, Command>; jvms: Jvm[]; ba
 		contract: { ...CONTRACT, min: 1 },
 		draftbots: () => draftbots,
 		fleet,
-		connect: () => Promise.resolve({ client: link, launcher: launcherOf(jvms) }),
+		connect: (name, at) => {
+			connects.push([name, at]);
+			return Promise.resolve({ client: link, launcher: launcherOf(jvms) });
+		},
 		alerts: new Alerts({ sink: { post: () => Promise.resolve() }, log: (e) => logs.push(e) }),
 		backstopLauncher: launcherOf(backstop),
 		canary: () => Promise.resolve(null),
@@ -139,7 +143,7 @@ async function oneClaw(): Promise<{ p: Placement<Line, Command>; jvms: Jvm[]; ba
 	});
 	await p.ready;
 	for (const j of jvms) j.say({ t: 'warm', bootMs: 1, match: j.hostId });
-	return { p, jvms, backstop, logs };
+	return { p, jvms, backstop, logs, connects };
 }
 
 const starts = (jvm: Jvm): string[] => jvm.sent.filter((c) => c.t === 'start').map((c) => c.config!.matchId);
@@ -175,5 +179,14 @@ describe('a Restart turn on a claw that runs one JVM', () => {
 		expect(() => p(ID, SPEC, rec())).toThrow(
 			`claw-9 could not take ${ID}: no Forge JVM here can take ${ID}: ${hostId} still runs its old copy, which was not asked to stop; 1 of 1 JVMs running`,
 		);
+	});
+});
+
+describe("a claw's agent link", () => {
+	// A claw that already runs fleet-manager's agent on 7621 holds that port on every address, so a
+	// second agent there (a test's scratch claw) listens on another and the fleet declares which.
+	it('connects on the port fleet-manager declared for the slice', async () => {
+		const { connects } = await oneClaw(17621);
+		expect(connects).toEqual([['claw-9', 17621]]);
 	});
 });
