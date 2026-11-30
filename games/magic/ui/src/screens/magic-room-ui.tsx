@@ -1263,7 +1263,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const poolFormat = loaded?.formats.find((f) => f.id === poolId) ?? null;
   /** Free pick: every library deck, whatever its era. No tab is the table's while it is on. */
   const freePick = poolId === FREE_PICK;
-  const handSmoothing = view?.settings.handSmoothing ?? true;
+  const handSmoothing = view?.settings.handSmoothing ?? DEFAULT_ROOM_SETTINGS.handSmoothing;
   /** All Random's options once its pool is chosen (`parseRoomView` parses mode and options together). */
   /**
    * The mode and options the leader last asked for, from the ask until the room answers: the mode's
@@ -1280,7 +1280,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
    */
   const tournament = view?.settings.tournament === true;
   const clock = view !== null && view !== undefined && clockOn(view.settings, view.gameType);
-  const tournamentDecks = view?.settings.tournamentDecks ?? 'locked';
+  const tournamentDecks = view?.settings.tournamentDecks ?? DEFAULT_ROOM_SETTINGS.tournamentDecks;
   const pod: PodView | null = game?.pod ?? null;
   /** The pod's seats are still open — Tournament/Decks are the leader's, and seats, AI and Lock all act. */
   const tournamentLobby = tournament && pod !== null && pod.phase === 'lobby';
@@ -2937,6 +2937,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
               draftBots={{ value: view?.settings.draftBots ?? DEFAULT_ROOM_SETTINGS.draftBots, onChange: (draftBots) => writeRoom(() => rooms.setSettings(roomId, { draftBots })) }}
               botsPlay={severalPods ? undefined : { on: botsPlay, locked: eventLocked, onToggle: () => writeRoom(() => rooms.setSettings(roomId, { botsPlay: !botsPlay })) }}
               deckEdits={{ on: deckEdits, locked: eventLocked, onToggle: () => writeRoom(() => rooms.setSettings(roomId, { deckEdits: !deckEdits })) }}
+              ruleset={{ value: view?.settings.ruleset ?? null, locked: eventLocked, onChange: (ruleset) => writeRoom(() => rooms.setSettings(roomId, { ruleset })) }}
             />
           )}
           {!streamed && resolved && !draftRoom && table !== null && mode !== null && (
@@ -2950,6 +2951,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
               tournamentDecks={tournament && mode !== 'gauntlet' ? { value: tournamentDecks, locked: eventLocked, onChange: chooseTournamentDecks } : undefined}
               clock={{ on: clock, onToggle: toggleClock }}
               clockStart={clockStart}
+              ruleset={{ value: view?.settings.ruleset ?? null, locked: eventLocked, onChange: (ruleset) => writeRoom(() => rooms.setSettings(roomId, { ruleset })) }}
             />
           )}
           {tournamentRounds && view?.you.id !== undefined && pod.drafters.includes(view.you.id) && <RoomDeck roomId={roomId} />}

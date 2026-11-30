@@ -243,6 +243,7 @@ function PodDeckScreen({
         <DeckEditor
           mode="limited"
           draftId={draftId}
+          rules={ctx?.rules}
           pool={loaded.mine.pool}
           savedDeck={loaded.mine.deck}
           client={client}

@@ -88,6 +88,14 @@ describe('fetchPodContext', () => {
     expect(await fetchPodContext('r-cube')).toMatchObject({ me: 'u-alice', leader: true, gone: false });
   });
 
+  it("carries the room ruleset's deck part for the deck builder, and nothing when the room has none", async () => {
+    const ruleset = { deck: { minMain: 25 }, game: { startingLife: 3 }, draft: { formats: [], choice: null } };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(answer({ pod: null, settings: { ruleset } }));
+    expect((await fetchPodContext('r-cube')).rules).toEqual({ minMain: 25 });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(answer({ pod: null, settings: { ruleset: null } }));
+    expect(await fetchPodContext('r-cube')).not.toHaveProperty('rules');
+  });
+
   it('drops a malformed tables array rather than guessing', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(answer({ pod: null, tables: 'nonsense' }));
     const ctx = await fetchPodContext('r-cube');

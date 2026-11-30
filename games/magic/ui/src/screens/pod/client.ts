@@ -16,7 +16,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { magicGame, WAITING_ON_SEAT, type Look, type RoomTable, type SeriesPhase, type TableGame } from '@hadoku/shared';
+import { magicGame, WAITING_ON_SEAT, type Look, type RoomTable, type RulesetDeck, type SeriesPhase, type TableGame } from '@hadoku/shared';
 
 import { roomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import { latestReads } from '../../rooms/latest.ts';
@@ -80,6 +80,8 @@ export interface PodContext {
   gone: boolean;
   /** The room's `deckEdits` setting: may a drafter resubmit their deck between matches. Absent reads as on, its default. */
   deckEdits?: boolean;
+  /** The room ruleset's deck part, what the deck builder holds a drafted deck to. Absent: Limited's own rules. */
+  rules?: RulesetDeck;
 }
 
 /**
@@ -105,6 +107,7 @@ export function podContextOf(room: RoomView): PodContext {
     leader: room.you.leader,
     gone: false,
     deckEdits: room.settings.deckEdits,
+    ...(room.settings.ruleset?.deck === undefined ? {} : { rules: room.settings.ruleset.deck }),
   };
 }
 

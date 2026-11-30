@@ -290,7 +290,9 @@ export function useSideboardInputs(
  * `ConstructedScreen.tsx`'s deck peek draws a library card through.
  *
  * **The floor:** a drafted deck's is 40, and basics are free (the server's
- * own sideboard check excludes them on a drafted pool). A constructed 75 has
+ * own sideboard check excludes them on a drafted pool). The room ruleset's deck
+ * part, which the table checked the held deck by (`choice.rules.deck`), replaces
+ * it and adds its own rules, as in the build. A constructed 75 has
  * no counters, and its floor is its own opening main deck, up to 60 — the
  * step only re-splits, so it can never ask for more than the deck began with.
  *
@@ -370,6 +372,7 @@ export function SideboardStep({
         savedDeck={text}
         allowBasics={draftId !== null}
         minMain={draftId !== null ? LIMITED_MIN_MAIN_DECK_SIZE : Math.min(CONSTRUCTED_LIMITS.minMainDeckSize, openingMain)}
+        rules={choice.rules.deck}
         onReady={onReady}
         readyState={readyState}
       />
