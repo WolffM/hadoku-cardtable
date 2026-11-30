@@ -14,34 +14,25 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
-	BRIDGE_JVM_FLAGS,
-	CRASH_RECORDS_KEPT,
-	bridgeDiagnostics,
-	CRASH_RECORD_FILES,
-	CRASH_RECORD_MAX_AGE_MS,
 	JVM_RECORD_FILE,
-	BRIDGE_CACHE_MAX_AGE_MS,
 	MATCH_STOP_MS,
 	ORPHAN_MAX_MS,
 	WARM_MAX_FAILURES,
-	bridgeLaunch,
 	jvmHostFactory as jvmHostFactoryGeneric,
-	liveJvmCount,
 	readJvmRecord,
 	streamFile,
-	sweepRunDirs,
 	type AiCutoff,
 	type HostEvents,
-	type JvmHostConfig,
 	type JvmHostFactory,
 	type MatchHost,
 	type ReapResult,
 } from '@hadoku/game-server/play/host';
+import { bridgeDiagnostics } from '@hadoku/game-server/play/diagnostics';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { JvmLauncher, JvmTransport } from '@hadoku/game-server/play/jvm-transport';
 import { queueColdStarts } from '@hadoku/game-server/play/start-queue';
-import { LAUNCH_RECORD_FILE, readLaunchRecord } from '@hadoku/game-server/play/local-jvm';
+import { LAUNCH_RECORD_FILE, readLaunchRecord, BRIDGE_JVM_FLAGS, CRASH_RECORDS_KEPT, CRASH_RECORD_FILES, CRASH_RECORD_MAX_AGE_MS, BRIDGE_CACHE_MAX_AGE_MS, bridgeLaunch, liveJvmCount, sweepRunDirs, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 /** Every test here proves against Forge's own line and command types. */
 function jvmHostFactory(config: JvmHostConfig, options?: Parameters<typeof jvmHostFactoryGeneric>[1]): JvmHostFactory<BridgeLine, BridgeCommand> {
@@ -626,7 +617,6 @@ describe('the boot sweep — against a fixture work dir, never the real one', ()
 		const root = mkdtempSync(join(scratch, 'sweep-'));
 		const now = Date.now();
 		const dead = staged(root, 'h-aaaaaaaaaaaa', DAY);
-		const deadLegacy = staged(root, 'spare-bbbbbbbbbbbb', DAY);
 		const live = staged(root, 'h-cccccccccccc', DAY);
 		const fresh = staged(root, 'h-dddddddddddd', 0);
 		const crash = staged(root, 'h-eeeeeeeeeeee', DAY, now - DAY);
@@ -643,7 +633,7 @@ describe('the boot sweep — against a fixture work dir, never the real one', ()
 		try {
 			const swept = sweepRunDirs(root, now);
 			expect(swept.skipped).toBeUndefined();
-			expect(swept.removed.sort()).toEqual(['h-aaaaaaaaaaaa', 'spare-bbbbbbbbbbbb']);
+			expect(swept.removed.sort()).toEqual(['h-aaaaaaaaaaaa']);
 			expect(swept.live).toEqual(['h-cccccccccccc']);
 			// Standing there, but with no launch record naming it: spared, not claimed.
 			expect(swept.running).toEqual([]);
@@ -652,7 +642,7 @@ describe('the boot sweep — against a fixture work dir, never the real one', ()
 		} finally {
 			squatter.kill('SIGKILL');
 		}
-		expect([dead, deadLegacy, stale].map(existsSync)).toEqual([false, false, false]);
+		expect([dead, stale].map(existsSync)).toEqual([false, false]);
 		expect([live, fresh, crash, notOurs, notADir].map(existsSync)).toEqual([true, true, true, true, true]);
 		expect(readFileSync(join(crash, 'bridge.stderr.txt'), 'utf8')).toBe('stderr of h-eeeeeeeeeeee\n');
 		expect(existsSync(RES_MARKER)).toBe(true);
@@ -698,24 +688,9 @@ describe('the boot sweep — against a fixture work dir, never the real one', ()
 		const s = await squatted(root, 'h-00000000c004', LAUNCH_RECORD_FILE, () => ({ hostId: 'h-00000000c004', pid: 999_999_999 }));
 		try {
 			const swept = sweepRunDirs(root);
-			expect(swept.killed).toEqual([]);
 			expect(swept.live).toEqual(['h-00000000c004']);
 			expect(swept.running).toEqual([]);
 			expect(existsSync(s.dir)).toBe(true);
-		} finally {
-			s.kill();
-		}
-	});
-
-	it('ends a live one-match JVM from before many matches per JVM, named by its own record: nothing re-attaches one now', async () => {
-		const root = mkdtempSync(join(scratch, 'ident-'));
-		const s = await squatted(root, 'm-00000000c002', 'jvm.json', (pid) => ({ matchId: 'm-00000000c002', pid, run: join(root, 'm-00000000c002'), spec: SPEC }));
-		try {
-			const swept = sweepRunDirs(root);
-			expect(swept.killed).toEqual(['m-00000000c002']);
-			expect(swept.live).toEqual([]);
-			expect(existsSync(s.dir)).toBe(false);
-			await waitUntil(() => !running(s.pid), 'it to be killed');
 		} finally {
 			s.kill();
 		}
@@ -1203,6 +1178,83 @@ describe('routing, against a scripted launcher', () => {
 		expect(readJvmRecord(join(workDir, hostId!))!.matches.map((m) => m.matchId)).toEqual(['m-0000000000d7']);
 	});
 
+	it("jvm.json holds a match's Forge state once, though remember() hands it as both its snapshot and its checkpoint; both read back", () => {
+		const { launcher, jvms } = scriptedLauncher();
+		const workDir = mkdtempSync(join(scratch, 'scripted-'));
+		const pool = jvmHostFactory({ ...config, workDir }, { warm: false, launcher, log: () => undefined });
+		const host = pool('m-0000000000c6', SPEC, recorder());
+		const [hostId] = [...jvms.keys()];
+		const snap = { turn: 3, state: 'turn=3\nactiveplayer=p1\nunique-state-marker', rng: 7 };
+		host.remember?.({ epoch: 'e-6', owners: ['p-a', 'p-b'], checkpoint: snap, snapshot: snap });
+		const text = readFileSync(join(workDir, hostId!, JVM_RECORD_FILE), 'utf8');
+		expect(text.split('unique-state-marker')).toHaveLength(2);
+		const [m] = readJvmRecord(join(workDir, hostId!))!.matches;
+		expect([m!.snapshot, m!.checkpoint]).toEqual([snap, snap]);
+		pool.close();
+	});
+
+	it("a match's stream goes when the match ends; a handed-over match's stays for the next server", () => {
+		const { launcher, jvms } = scriptedLauncher();
+		const workDir = mkdtempSync(join(scratch, 'scripted-'));
+		const pool = jvmHostFactory({ ...config, workDir, perJvm: 2 }, { warm: false, launcher, log: () => undefined });
+		const ending = pool('m-0000000000c1', SPEC, recorder());
+		const handed = pool('m-0000000000c2', SPEC, recorder());
+		const [hostId] = [...jvms.keys()];
+		const jvm = jvms.get(hostId!)!;
+		jvm.say({ t: 'warm', bootMs: 1, match: hostId });
+		for (const id of ['m-0000000000c1', 'm-0000000000c2']) jvm.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: id });
+		const [endingStream, handedStream] = ['m-0000000000c1', 'm-0000000000c2'].map((id) => streamFile(join(workDir, hostId!), id));
+		expect([endingStream, handedStream].map(existsSync)).toEqual([true, true]);
+		ending.stop();
+		jvm.say({ t: 'stopped', match: 'm-0000000000c1' });
+		expect(existsSync(endingStream)).toBe(false);
+		handed.remember?.({ epoch: 'e-2', owners: ['p-a', 'p-b'] });
+		expect(handed.handOver?.()).toBe(true);
+		pool.handOverAll();
+		expect(existsSync(handedStream)).toBe(true);
+	});
+
+	it("a JVM whose launcher does not settle its directory (a claw's mirror) leaves none behind when it exits; a local launcher's is its own to settle", () => {
+		const { launcher, jvms } = scriptedLauncher();
+		const workDir = mkdtempSync(join(scratch, 'scripted-'));
+		const pool = jvmHostFactory({ ...config, workDir }, { warm: false, launcher, log: () => undefined });
+		pool('m-0000000000c3', SPEC, recorder());
+		const [hostId] = [...jvms.keys()];
+		jvms.get(hostId!)!.say({ t: 'warm', bootMs: 1, match: hostId });
+		jvms.get(hostId!)!.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: 'm-0000000000c3' });
+		expect(existsSync(join(workDir, hostId!, JVM_RECORD_FILE))).toBe(true);
+		jvms.get(hostId!)!.die('the claw went away');
+		expect(existsSync(join(workDir, hostId!))).toBe(false);
+
+		const settled = scriptedLauncher();
+		const kept = mkdtempSync(join(scratch, 'scripted-'));
+		const local = jvmHostFactory({ ...config, workDir: kept }, { warm: false, launcher: { ...settled.launcher, settlesRunDirs: true }, log: () => undefined });
+		local('m-0000000000c4', SPEC, recorder());
+		const [localId] = [...settled.jvms.keys()];
+		settled.jvms.get(localId!)!.die('crashed');
+		expect(existsSync(join(kept, localId!, JVM_RECORD_FILE))).toBe(true);
+	});
+
+	it("a claw's mirror dirs that no running JVM claims are gone once discovery answers; a running one's and anything not ours stay", async () => {
+		const { launcher } = scriptedLauncher();
+		const workDir = mkdtempSync(join(scratch, 'scripted-'));
+		const [dead, deadNamed, live] = ['h-00000000dead', 'h-0000000dead2', 'h-00000000a11e'];
+		for (const id of [dead, deadNamed, live]) mkdirSync(join(workDir, id));
+		writeFileSync(join(workDir, dead, JVM_RECORD_FILE), JSON.stringify({ hostId: dead, startedAt: new Date().toISOString(), matches: [] }));
+		writeFileSync(streamFile(join(workDir, deadNamed), 'm-0000000000c5'), '{"t":"ready"}\n');
+		writeFileSync(join(workDir, deadNamed, JVM_RECORD_FILE), JSON.stringify({ hostId: deadNamed, startedAt: new Date().toISOString(), matches: [{ matchId: 'm-0000000000c5', spec: SPEC }] }));
+		mkdirSync(join(workDir, 'not-ours'));
+		const logs: Record<string, unknown>[] = [];
+		const pool = jvmHostFactory(
+			{ ...config, workDir },
+			{ warm: false, launcher: { ...launcher, running: () => Promise.resolve([live]), attach: (hostId) => launcher.launch(hostId, { xmxMb: 1 }) }, log: (e) => logs.push(e) },
+		);
+		await pool.orphans();
+		expect(readdirSync(workDir).sort()).toEqual([live, 'not-ours']);
+		expect(logs.find((e) => e.evt === 'jvm-mirrors-swept')).toMatchObject({ removed: [dead, deadNamed].sort() });
+		pool.close();
+	});
+
 	it('a JVM let go on the way out names only the matches it handed over: one being stopped is not taken back', () => {
 		const { launcher, jvms } = scriptedLauncher();
 		const workDir = mkdtempSync(join(scratch, 'scripted-'));
@@ -1290,6 +1342,21 @@ describe('a restored match beside its old copy, against a scripted launcher', ()
 		expect(t.starts()).toEqual([ID, ID, ID]);
 		t.jvm.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: ID });
 		expect(third.lines.map((l) => l.t)).toEqual(['ready']);
+	});
+
+	it("the restore's stream is its own: the old copy's ending removes the old stream before the restore writes one, and a waiting start stopped early removes nothing", () => {
+		const t = one();
+		const stream = streamFile(join(t.workDir, t.hostId), ID);
+		expect(readFileSync(stream, 'utf8')).toContain('"ready"');
+		t.oldHost.stop();
+		const early = t.pool(ID, SPEC, recorder());
+		early.stop();
+		expect(existsSync(stream), 'the old copy still runs: its stream stays').toBe(true);
+		t.pool(ID, SPEC, recorder());
+		t.jvm.say({ t: 'stopped', match: ID });
+		expect(existsSync(stream)).toBe(false);
+		t.jvm.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: ID });
+		expect(readFileSync(stream, 'utf8').trim().split('\n')).toHaveLength(1);
 	});
 
 	it('a waiting start stopped before it began ends alone: the old copy is not told twice, and nothing starts', () => {

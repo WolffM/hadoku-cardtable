@@ -4,13 +4,14 @@
  * the claw's JVM, a fake link for its agent, a fake fleet for fleet-manager.
  */
 
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import type { HostEvents, JvmHostConfig, MatchHost, MatchSpec } from '../host.js';
+import type { HostEvents, MatchHost, MatchSpec } from '../host.js';
+import type { JvmHostConfig } from '../local-jvm.js';
 import type { JvmLauncher, JvmTransport } from '../jvm-transport.js';
 import { Alerts } from './alerts.js';
 import { CONTRACT } from './contract.js';
@@ -45,7 +46,7 @@ function rec(): Rec {
 }
 
 /** One claw, `claw-9`, whose slice holds one JVM; hokon's backstop launcher is never asked for one. */
-async function oneClaw(port = 7621): Promise<{ p: Placement<Line, Command>; jvms: Jvm[]; backstop: Jvm[]; logs: Record<string, unknown>[]; connects: [string, number | null][] }> {
+async function oneClaw(port = 7621, workDir = mkdtempSync(join(scratch, 'runs-'))): Promise<{ p: Placement<Line, Command>; jvms: Jvm[]; backstop: Jvm[]; logs: Record<string, unknown>[]; connects: [string, number | null][] }> {
 	const jvms: Jvm[] = [];
 	const backstop: Jvm[] = [];
 	const launcherOf = (into: Jvm[]): JvmLauncher => ({
@@ -116,7 +117,7 @@ async function oneClaw(port = 7621): Promise<{ p: Placement<Line, Command>; jvms
 		java: 'unused',
 		jar: 'unused.jar',
 		res: join(scratch, 'res'),
-		workDir: mkdtempSync(join(scratch, 'runs-')),
+		workDir,
 		jvmOpts: [],
 		bridgeSource: 'BRIDGE',
 		bridgeCache: join(scratch, 'bridge-cache'),
@@ -188,5 +189,20 @@ describe("a claw's agent link", () => {
 	it('connects on the port fleet-manager declared for the slice', async () => {
 		const { connects } = await oneClaw(17621);
 		expect(connects).toEqual([['claw-9', 17621]]);
+	});
+});
+
+describe("a claw's records at boot", () => {
+	it('a lost claw\'s records set aside longer ago than a JVM may be orphaned are gone; newer ones and live claws\' stay', async () => {
+		const workDir = mkdtempSync(join(scratch, 'runs-'));
+		const claws = `${workDir}-claws`;
+		const old = `claw-8.failed-${Date.now() - 13 * 3600_000}`;
+		const recent = `claw-8.failed-${Date.now() - 3600_000}`;
+		for (const d of [old, recent, 'claw-8']) {
+			mkdirSync(join(claws, d, 'h-00000000000a'), { recursive: true });
+			writeFileSync(join(claws, d, 'h-00000000000a', 'm-0000000000a9.jsonl'), '{"t":"ready"}\n');
+		}
+		await oneClaw(7621, workDir);
+		expect(readdirSync(claws).sort()).toEqual(['claw-8', recent, 'claw-9'].sort());
 	});
 });

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { io as ioClient } from 'socket.io-client';
 
+import { relayMatches } from './play/runtimes/relay-match.ts';
 import { startRelayGame, type RelayGameState } from './relay-game.ts';
 import type { GameServer } from '@hadoku/service-kernel/server';
 
@@ -131,6 +132,35 @@ describe('startRelayGame', () => {
 		expect((await call('POST', `/api/rooms/${id}/result`, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { result: {} })).status).toBe(400);
 		expect((await call('POST', `/api/rooms/${id}/result`, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { matchId: 'm-round-0001', result: 'bad' })).status).toBe(400);
 		expect((await call('POST', `/api/rooms/${id}/result`, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { matchId: 'm-round-0002', result: {} })).status).toBe(200);
+	});
+
+	it("holds a /room connection's friend key only while its participant is connected or in a room", async () => {
+		const [member, passer] = ['eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'ffffffff-ffff-4fff-8fff-ffffffffffff'];
+		const made = await call('POST', '/api/rooms', member, { name: 'Keys', gameType: 'toy' });
+		const id = made.json.id as string;
+		const connect = async (user: string, key: string) => {
+			const socket = ioClient(`${base}/room`, { transports: ['websocket'], reconnection: false, forceNew: true, extraHeaders: { ...asMember(user), 'x-user-key': key } });
+			await new Promise<void>((resolve, reject) => {
+				socket.on('connect', () => resolve());
+				socket.on('connect_error', reject);
+			});
+			return socket;
+		};
+		const keys = () => [...server.state.userKeys.values()].filter((k) => k.startsWith('keys-test-')).sort();
+		const sockets = [await connect(member, 'keys-test-member'), await connect(passer, 'keys-test-passer')];
+		await expect.poll(keys, { timeout: 3000 }).toEqual(['keys-test-member', 'keys-test-passer']);
+		for (const socket of sockets) socket.close();
+		await expect.poll(keys, { timeout: 3000 }).toEqual(['keys-test-member']);
+		expect((await call('POST', `/api/rooms/${id}/close`, member, {})).status).toBe(200);
+		await expect.poll(keys, { timeout: 3000 }).toEqual([]);
+	});
+
+	it("a closed room's relay match is let go", async () => {
+		const made = await call('POST', '/api/rooms', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { name: 'Gone', gameType: 'toy' });
+		const id = made.json.id as string;
+		expect(relayMatches.get(id)).toBeDefined();
+		expect((await call('POST', `/api/rooms/${id}/close`, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', {})).status).toBe(200);
+		expect(relayMatches.get(id)).toBeUndefined();
 	});
 
 	it('refuses a caller below the floor', async () => {

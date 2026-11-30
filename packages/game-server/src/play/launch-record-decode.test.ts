@@ -7,6 +7,8 @@
  *
  *   fixtures/launch.sample.json  ~/.cache/cardtable-play-work/botgame-failover/h-18797c9fcd05/launch.json
  *   fixtures/jvm.sample.json     ~/.cache/cardtable-play-work/rt-allowed/h-b0bec7175f1d/jvm.json
+ *   fixtures/jvm.checkpoint.sample.json  ~/.cache/cardtable-play-work/restart-rng/h-c6c14d9b26eb/jvm.json
+ *                                (written 2026-11-22, after checkpoints: `snapshot` and `checkpoint` both)
  *
  * Neither names a person: `launch.json` carries only a host id, a pid and a timestamp; the
  * `jvm.json` sample is a scripted scenario match (seats "A"/"B", `owners: [null, null]`, a
@@ -134,5 +136,33 @@ describe('readJvmRecord decodes a real jvm.json', () => {
 		expect(match?.epoch).toBeNull();
 		expect(match?.owners).toEqual([]);
 		expect(match?.checkpoint).toBeNull();
+	});
+
+	it('re-attaches a match of more than two seats: a record names every seat a spec has', () => {
+		const dir = stageFixture('jvm.sample.json', 'jvm.json');
+		const raw = JSON.parse(readFileSync(join(dir, 'jvm.json'), 'utf8')) as { matches: { spec: { seats: unknown[] } }[] };
+		const seats = raw.matches[0]!.spec.seats;
+		raw.matches[0]!.spec.seats = [...seats, { ...(seats[0] as object), name: 'C' }, { ...(seats[1] as object), name: 'D' }];
+		writeFileSync(join(dir, 'jvm.json'), JSON.stringify(raw));
+		expect(readJvmRecord(dir)?.matches.map((m) => m.spec.seats.map((s: { name: string }) => s.name))).toEqual([['A', 'B', 'C', 'D']]);
+	});
+
+	it('reads a record written with both a snapshot and the same checkpoint (servers up to 2026-11-30) as it was', () => {
+		const dir = stageFixture('jvm.checkpoint.sample.json', 'jvm.json');
+		const raw = JSON.parse(readFileSync(join(dir, 'jvm.json'), 'utf8')) as { matches: { checkpoint: unknown }[] };
+		const match = readJvmRecord(dir)?.matches[0];
+		expect(match?.matchId).toBe('m-92811f607fab');
+		expect(match?.checkpoint).toEqual(raw.matches[0]!.checkpoint);
+		expect(match?.snapshot).toEqual(raw.matches[0]!.checkpoint);
+	});
+
+	it("reads a Forge checkpoint with no snapshot beside it as the match's turn-start snapshot too", () => {
+		const dir = stageFixture('jvm.checkpoint.sample.json', 'jvm.json');
+		const raw = JSON.parse(readFileSync(join(dir, 'jvm.json'), 'utf8')) as { matches: Record<string, unknown>[] };
+		delete raw.matches[0]!.snapshot;
+		writeFileSync(join(dir, 'jvm.json'), JSON.stringify(raw));
+		const match = readJvmRecord(dir)?.matches[0];
+		expect(match?.snapshot).toEqual(raw.matches[0]!.checkpoint);
+		expect(match?.checkpoint).toEqual(raw.matches[0]!.checkpoint);
 	});
 });
