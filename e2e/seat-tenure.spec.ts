@@ -12,11 +12,11 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { envelopesOf, type RawCapture } from './frames.ts';
 import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
-import { draftEnvelopes } from './isolation.ts';
+import { CLIENT_TO_SERVER, draftEnvelopes } from './isolation.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
 import { roomIdFromAddress } from './play/board.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
-import { fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
+import { arrangePod, fillWithAi, readyPod } from './podSeats.ts';
 
 const UI_TIMEOUT = 30_000;
 /** Past the draft seat's 120 s hold (`draftRooms.ts` `reservationTtlMs`), with room to spare. */
@@ -61,6 +61,9 @@ const lastView = (p: Player): View | undefined => views(p).at(-1);
 const seatOf = (p: Player): number | undefined => views(p).findLast((v) => v.viewer.kind === 'seat')?.viewer.seatId;
 /** How many cards `seat` has drafted, as `watcher`'s screen last showed the table. */
 const pickedAt = (watcher: Player, seat: number): number => lastView(watcher)?.seats.find((s) => s.id === seat)?.pickedCount ?? 0;
+/** How many picks `p`'s page has sent. */
+const picksSent = (p: Player): number =>
+  envelopesOf(p.captures.filter((c) => c.dir === 'out')).filter((e) => e.event === CLIENT_TO_SERVER && (e.msg as { type?: string }).type === 'pick').length;
 /** How many cards `p` has drafted, by their own screen. */
 const ownPool = (p: Player): number => {
   const v = views(p).findLast((x) => x.viewer.kind === 'seat');
@@ -88,11 +91,9 @@ test('an absent drafter keeps their seat past every hold and picks on return; a 
   let back: Player | null = null;
   try {
     for (const p of [bob, carol]) await p.page.goto(`${EDGE_ORIGIN}${PREFIX}/#/room/${roomId}`);
-    for (const [p, seat] of [[alice, 0], [bob, 1], [carol, 2]] as const) {
-      await expect(p.page.getByTestId('pod-seats')).toBeVisible({ timeout: UI_TIMEOUT });
-      await sitPodAt(p.page, seat);
-      await expect(p.page.getByTestId('seat-stand')).toBeVisible({ timeout: UI_TIMEOUT });
-    }
+    // Entering seats each of them wherever the room had room, in whatever order the two joins
+    // landed: whoever is not at their own seat gives theirs back first.
+    await arrangePod([[alice.page, 0], [bob.page, 1], [carol.page, 2]], UI_TIMEOUT);
     for (const p of [alice, bob, carol]) await readyPod(p.page);
     await fillWithAi(alice.page, UI_TIMEOUT);
 
@@ -115,8 +116,18 @@ test('an absent drafter keeps their seat past every hold and picks on return; a 
     expect(dq.status(), 'the leader disqualifies carol mid-draft').toBe(200);
     await expect.poll(() => pickedAt(alice, carolSeat), { message: 'the bot picks for the seat carol was disqualified from', timeout: 15_000 }).toBeGreaterThanOrEqual(2);
     await expect.poll(() => lastView(carol)?.viewer.kind, { message: 'carol only watches', timeout: UI_TIMEOUT }).toBe('watcher');
-    // Her page has no pack to pick from: she watches, and the server would refuse her a pick (`socket.test.ts`).
-    await expect(carol.page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])'), 'carol has nothing to pick').toHaveCount(0, { timeout: UI_TIMEOUT });
+    // A watcher's page draws the watched seat's pack to browse (`visiblePack`, `PackView`'s `browsing`), so
+    // there may be cards on it; a press on one sends no pick, and the server would refuse one (`socket.test.ts`).
+    const picksBefore = picksSent(carol);
+    expect(picksBefore, 'her own first pick is counted').toBeGreaterThanOrEqual(1);
+    const shown = carol.page.locator('[data-testid="pack"] button[data-testid="card"]').first();
+    if (await shown.isVisible()) {
+      // Twice: a fanned pack's first press only opens the card (`PackView`'s `pick`). Forced: the fan overlaps its cards.
+      await shown.click({ force: true });
+      await shown.click({ force: true });
+    }
+    await carol.page.waitForTimeout(1_000);
+    expect(picksSent(carol), 'carol sends no pick once she only watches').toBe(picksBefore);
 
     // Bob stays away past the seat's hold. Alice drafts on as far as the packs let her; nothing is picked for bob.
     while (Date.now() - bobGoneAt < AWAY_MS) {

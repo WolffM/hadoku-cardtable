@@ -34,6 +34,7 @@ import { findCardPaths } from '../games/magic/ui/src/draft/hiddenInfo.ts';
 import type { Envelope } from './frames.ts';
 
 export const SERVER_TO_CLIENT = 'draft:s2c';
+export const CLIENT_TO_SERVER = 'draft:c2s';
 
 export interface SeatLog {
   /** A label for messages: `alice`. */
