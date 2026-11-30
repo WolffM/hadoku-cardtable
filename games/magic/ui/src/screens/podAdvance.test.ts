@@ -7,7 +7,8 @@
  * `draft/socket.test.ts` uses) and a stub `PodSource`, so the draft's own
  * payloads and the room's pod phase arrive exactly when a case says. The
  * payloads are the committed fixture `seat0-pack1-pick2.json`; "complete" is
- * that same seat with its pack gone and its pool at `packCount × packSize`.
+ * that same seat with its pack gone and `complete: true`, the server's word that
+ * the draft is over (it sends one on every view).
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -55,13 +56,13 @@ function stubTransport() {
 
 const MID = loadFixtures()[1]!;
 
-/** Seat 0, every pick made: no pack, and a pool as big as the draft. */
+/** Seat 0, every pick made: no pack, and the server says the draft is over. */
 function complete(seq = MID.seq + 1): DraftView {
   if (MID.viewer.kind !== 'seat') throw new Error('fixture is not a seat');
   const seatId = MID.viewer.seatId;
   const pool = MID.viewer.pack.slice(0, 3);
   const seats = MID.seats.map((s) => (s.id === seatId ? { ...s, pickedCount: pool.length } : s));
-  return { ...MID, seq, packCount: 1, packSize: pool.length, waitingOn: [], seats, viewer: { ...MID.viewer, pack: [], pool } };
+  return { ...MID, seq, packCount: 1, packSize: pool.length, waitingOn: [], complete: true, seats, viewer: { ...MID.viewer, pack: [], pool } };
 }
 
 /* ── the room's pod phase ─────────────────────────────────────────────── */
