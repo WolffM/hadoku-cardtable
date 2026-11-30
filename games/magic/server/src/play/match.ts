@@ -749,12 +749,15 @@ export interface MatchRegistry {
 	restore(id: string): Restored | null;
 	/**
 	 * Play a bot game (`botgames.ts`) on this registry's host. It holds a place in the ceiling while
-	 * it plays, counted with the matches starting or running: past `maxMatches` it is refused at once
-	 * (`capacity`), never queued.
+	 * it plays: at the ceiling it is refused at once (`capacity`), never queued.
 	 */
 	botGame(input: BotGameInput, timeoutMs: number): Promise<BotGameOutcome>;
-	/** Bot games playing now: what they hold of the ceiling. */
-	botGamesPlaying(): number;
+	/**
+	 * The server's one match ceiling (`maxMatches`) when it is reached, else null: matches starting or
+	 * running and bot games playing each hold a place. A finished match keeps its JVM for its grace
+	 * and holds none.
+	 */
+	full(): number | null;
 	/**
 	 * SIGTERM: leave every match that holds a JVM (`active`: starting, running,
 	 * or finished and inside its grace) running for the next process. Returns
@@ -846,15 +849,18 @@ export function createMatchRegistry(deps: RegistryDeps): MatchRegistry {
 			for (const m of matches.values()) m.stop();
 		},
 		botGame(input, timeoutMs) {
-			const max = deps.maxMatches ?? MAX_CONCURRENT_MATCHES;
-			const playing = active().filter((m) => m.status === 'starting' || m.status === 'running').length + botGames;
-			if (playing >= max) return Promise.resolve({ ok: false, why: 'capacity', error: `the server is already running ${max} matches` });
+			const max = registry.full();
+			if (max !== null) return Promise.resolve({ ok: false, why: 'capacity', error: `the server is already running ${max} matches` });
 			botGames += 1;
 			return runBotGame(deps.host, `b-${randomBytes(6).toString('hex')}`, input, { timeoutMs, log: deps.log }).finally(() => {
 				botGames -= 1;
 			});
 		},
-		botGamesPlaying: () => botGames,
+		full() {
+			const max = deps.maxMatches ?? MAX_CONCURRENT_MATCHES;
+			const playing = active().filter((m) => m.status === 'starting' || m.status === 'running').length + botGames;
+			return playing >= max ? max : null;
+		},
 		adopt(record) {
 			const attach = deps.attach;
 			// A bot game is never a match (`play/botgames.ts`): left for the host to stop, and played again by its room.

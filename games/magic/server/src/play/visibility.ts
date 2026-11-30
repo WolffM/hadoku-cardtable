@@ -18,8 +18,8 @@
  * cards arrives with `Name`, `OracleName` and a full face (`CardStateView`)
  * carrying `ImageKey`, `OracleText` and the rest; and the opening sync carries
  * both LIBRARIES, in order, named. The events arm is worse: a
- * `GameEventCardChangeZone` for a draw names the drawn card
- * (`games/magic/packages/forge-wire/src/events/fixtures/GameEventCardChangeZone.json`).
+ * `GameEventCardChangeZone` for a draw names the drawn card (`visibility.test.ts`,
+ * "the events arm").
  *
  * So a browser never sees Forge's stream. It sees this projection of it.
  *
@@ -203,6 +203,7 @@ import {
 	deltaKey,
 	deltaKeyType,
 	enumOf,
+	gameOf,
 	idsOf,
 	intOf,
 	strOf,
@@ -939,7 +940,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 
 	/** The game's players in its own order, and its turn — what a restored game is matched by. */
 	function gameNow(): { turn: number | null; players: number[] } {
-		const game = [...raw.values()].find((o) => o._type === DELTA_TYPE.game);
+		const game = gameOf(raw);
 		return { turn: intOf(game, 'Turn'), players: idsOf(game, 'Players') };
 	}
 
@@ -1422,13 +1423,13 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 		},
 		stackTopActivator(): number | null {
 			// `GameView.Stack` is the stack item ids, TOP FIRST (`games/magic/ui/src/play/adapter.ts`).
-			const game = [...raw.values()].find((o) => o._type === DELTA_TYPE.game);
+			const game = gameOf(raw);
 			const top = idsOf(game, 'Stack')[0];
 			if (top === undefined) return null;
 			return intOf(raw.get(deltaKey(DELTA_TYPE.stackItem, top)), 'ActivatingPlayer');
 		},
 		stackTopSpellTypes(): readonly string[] | null {
-			const game = [...raw.values()].find((o) => o._type === DELTA_TYPE.game);
+			const game = gameOf(raw);
 			const top = idsOf(game, 'Stack')[0];
 			if (top === undefined) return null;
 			const item = raw.get(deltaKey(DELTA_TYPE.stackItem, top));
@@ -1470,14 +1471,14 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 			return creatures;
 		},
 		turnNumber(): number | null {
-			const game = [...raw.values()].find((o) => o._type === DELTA_TYPE.game);
+			const game = gameOf(raw);
 			return intOf(game, 'Turn');
 		},
 		phase(): string | null {
-			return enumOf([...raw.values()].find((o) => o._type === DELTA_TYPE.game), 'Phase');
+			return enumOf(gameOf(raw), 'Phase');
 		},
 		activePlayer(): number | null {
-			return intOf([...raw.values()].find((o) => o._type === DELTA_TYPE.game), 'PlayerTurn');
+			return intOf(gameOf(raw), 'PlayerTurn');
 		},
 		playerCounts(): ReadonlyMap<number, { life: number | null; hand: number }> {
 			const counts = new Map<number, { life: number | null; hand: number }>();

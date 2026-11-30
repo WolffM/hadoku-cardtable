@@ -32,7 +32,8 @@
  *   from this; a stack item's id leaves the stack once.)
  *   Damage is not carried: a snapshot's damage is "not news", and the page draws none of it.
  * - **The frames that are not state** (the watcher's `finishGame` and match-ended notice), after the
- *   base, in their order. A page's fold passes over them.
+ *   base, in their order. A page's fold passes over them. Of the game's log lines only the newest
+ *   `logKept` are kept, as a seat keeps its own.
  *
  * An object every property of which was deleted (`visibility.ts`'s `wipeFace` empties a face that
  * way) is still an object the page holds: later deltas fold into it. A table entry must carry a
@@ -41,8 +42,7 @@
  */
 
 import {
-	DELTA_TYPE,
-	deltaKey,
+	gameOf,
 	intOf,
 	StateSiblingsSchema,
 	type DeathCause,
@@ -54,8 +54,6 @@ import { foldFrame, type ObjTable, type StateFrame, type WireObj } from './visib
 
 /** The state facts beside a packet, by name: the bridge's `StateSiblings`, each replaced when a frame names it. */
 const SIBLINGS = Object.keys(StateSiblingsSchema.shape) as (keyof StateSiblings)[];
-
-const GAME_KEY = deltaKey(DELTA_TYPE.game, 1);
 
 export interface StateHistory {
 	/**
@@ -73,8 +71,13 @@ export interface StateHistory {
 	readonly board: ReadonlyMap<string, WireObj>;
 }
 
-export function createStateHistory(): StateHistory {
+/** A line of Forge's game log, as a channel is sent it. */
+const isLogLine = (f: ServerFrame): boolean => f.method === 'message' && (f as { log?: unknown }).log !== undefined;
+
+/** `logKept`: how many of the game's log lines the history keeps, the newest (a seat's history is sent none). */
+export function createStateHistory(logKept = Infinity): StateHistory {
 	let frames: ServerFrame[] = [];
+	let logLines = 0;
 	const board = new Map<string, WireObj>();
 	let openView: ServerFrame | null = null;
 	/** The page's state facts since the last `setGameView`, each as the last frame that named it sent it. */
@@ -97,6 +100,10 @@ export function createStateHistory(): StateHistory {
 	const history: StateHistory = {
 		push(frame) {
 			frames.push(frame);
+			if (isLogLine(frame) && ++logLines > logKept) {
+				frames.splice(frames.findIndex(isLogLine), 1);
+				logLines -= 1;
+			}
 			const state = frame as unknown as StateFrame;
 			if (state.method === 'openView') {
 				openView = frame;
@@ -119,7 +126,7 @@ export function createStateHistory(): StateHistory {
 			}
 			foldFrame(board, state);
 			if (seq === null) return;
-			const now = intOf(board.get(GAME_KEY), 'Turn') ?? 0;
+			const now = intOf(gameOf(board), 'Turn') ?? 0;
 			if (turn !== null && now !== turn) history.compact();
 			turn = now;
 		},

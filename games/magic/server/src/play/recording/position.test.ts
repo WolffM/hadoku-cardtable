@@ -3,7 +3,7 @@ import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { loadTranscript } from '../fixtures/transcript.js';
 import type { BridgeLine } from '../bridge-protocol.js';
-import { boardDigest, createSeatPosition, isStateLine, lastPrompt, normalisedBoard, STATE_METHODS } from './position.js';
+import { boardDigest, createSeatPosition, isStateLine, normalisedBoard, STATE_METHODS } from './position.js';
 
 function setGameView(seat: number, gameView: Record<string, { _type: number; _id: number; [k: string]: unknown }>): BridgeLine {
 	return { t: 'frame', seat, frame: { kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 0 } } };
@@ -80,18 +80,7 @@ describe('normalisedBoard / boardDigest', () => {
 	});
 });
 
-describe('lastPrompt', () => {
-	it('is "" before any prompt, and the latest one after', () => {
-		expect(lastPrompt([setGameView(0, {})], 0)).toBe('');
-		expect(lastPrompt([prompt(0, 'first'), prompt(0, 'second')], 0)).toBe('second');
-	});
-
-	it('only reads the named seat', () => {
-		expect(lastPrompt([prompt(0, 'A'), prompt(1, 'B')], 0)).toBe('A');
-	});
-});
-
-describe('createSeatPosition — incremental matches boardDigest/lastPrompt over the same history', () => {
+describe('createSeatPosition — incremental matches boardDigest over the same history', () => {
 	it('tracks a sequence of setGameView, applyDelta and prompts exactly as the whole-history fold does', () => {
 		const lines: BridgeLine[] = [
 			setGameView(0, { 'card:1': { _type: 1, _id: 1, Tapped: { t: 'b', v: false } } }),
@@ -106,7 +95,6 @@ describe('createSeatPosition — incremental matches boardDigest/lastPrompt over
 			pos.push(line);
 			seen.push(line);
 			expect(pos.digest()).toBe(boardDigest(seen, 0));
-			expect(pos.prompt()).toBe(lastPrompt(seen, 0));
 		}
 	});
 
@@ -126,6 +114,6 @@ describe('createSeatPosition — incremental matches boardDigest/lastPrompt over
 		pos.push(setGameView(1, { 'card:9': { _type: 1, _id: 9 } }));
 		expect(pos.digest()).toBe(boardDigest([], 0));
 		pos.push(prompt(1, 'not mine'));
-		expect(pos.prompt()).toBe('');
+		expect(pos.digest()).toBe(boardDigest([], 0));
 	});
 });

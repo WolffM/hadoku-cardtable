@@ -31,9 +31,7 @@ import {
 	freeSearchConfirm,
 	answerability,
 	decidePay,
-	decideStop,
 	fewestManaToPay,
-	isOwnMainPhaseEntry,
 	isStopPhase,
 	judgeStop,
 	onlyAnswer,
@@ -43,7 +41,8 @@ import {
 	type SeatNotes,
 	type StopPolicy,
 } from './auto.js';
-import { FORGE_PREFERENCES } from '@hadoku/game-server/play/host';
+import { decideStop, isOwnMainPhaseEntry } from './auto.testing.js';
+import { FORGE_PREFERENCES } from '@hadoku/game-server/play/local-jvm';
 import { copyTargets, parseCardScript, type SpellCopy } from './spell-copiers.js';
 import { createMatchRegistry, type Match } from './match.js';
 import { WATCHER_SEAT } from './match/forge-session.js';
@@ -1443,14 +1442,14 @@ describe('a Match with the shortcuts on (the default)', () => {
 		}
 	});
 
-	it('keeps its lines across a refresh: a snapshot re-sends them', () => {
+	it('keeps its lines across a refresh: a snapshot carries them', () => {
 		const h = harness();
 		const [p0, p1] = [playerOf(h, 0), playerOf(h, 1)];
 		h.host.push({ t: 'log', type: 'TURN', players: [p0, p1].map((player) => ({ player, text: 'Turn 2 (Seat 2)', cards: [] })) } as never);
 		expect(says(h, 0)).toEqual(['Turn 2 (Seat 2)']);
-		const before = frames(h, 0).length;
-		h.match.resendAfterSnapshot(0);
-		expect(frames(h, 0).slice(before).filter((f) => f.method === 'message')).toHaveLength(1);
+		const snapshot = h.match.snapshot(0);
+		if ('error' in snapshot) throw new Error(snapshot.error);
+		expect(snapshot.frames.filter((f) => f.method === 'message')).toHaveLength(1);
 	});
 });
 

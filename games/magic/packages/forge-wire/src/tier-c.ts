@@ -41,10 +41,8 @@
  *   strings; it does not invent a grammar for them.
  * - **No events.** A `DeltaPacket` carries state AND a list of
  *   `TrackableSerializer.WrappedEvent`s — Java-serialized `GameEvent` bytes a
- *   browser cannot read. Giving those a JSON form is Wave 8 lane B's job, in
- *   `games/magic/packages/forge-wire/src/events/`. Here the arm is `DeltaEventsArmSchema`:
- *   an array, and otherwise OPAQUE. It does not import from `events/`; when
- *   lane B's union lands, it replaces that one schema and nothing else.
+ *   browser cannot read, and the bridge never forwards them (it sends `[]`). Here the
+ *   arm is `DeltaEventsArmSchema`: an array, and otherwise OPAQUE.
  *
  * ## setGameView and openView are the bridge's flattening, not a capture
  *
@@ -651,12 +649,12 @@ export const GameStateSchema = ObjectTableSchema.superRefine((table, ctx) => {
 export type GameState = z.infer<typeof GameStateSchema>;
 
 /**
- * The events arm of a `DeltaPacket` — OPAQUE, and owned by Wave 8 lane B
- * (`games/magic/packages/forge-wire/src/events/`). What the spike captured here is
- * `TrackableSerializer.WrappedEvent` records around Java-serialized bytes,
- * which no browser can read; the JSON form of the 36 `GameEvent`s a real match
- * fires is lane B's schema, not this one. When it lands it replaces this
- * schema, and the state arm above does not change.
+ * The events arm of a `DeltaPacket` — OPAQUE. What the spike captured here is
+ * `TrackableSerializer.WrappedEvent` records around Java-serialized bytes, which
+ * no browser can read. The bridge leaves the arm out (`PlayBridge.java`, "What is
+ * not forwarded": events name cards, the card an opponent drew among them, and the
+ * Node side has no per-event visibility rule); Forge's game log carries what a
+ * player may read instead.
  */
 export const DeltaEventsArmSchema = z.array(z.unknown());
 

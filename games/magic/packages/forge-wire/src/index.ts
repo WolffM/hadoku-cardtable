@@ -13,7 +13,8 @@
  *            `sideboard.ts` is the one method that is not a reference.
  *   Tier C —  3 methods, the state channel. `tier-c.ts`, modelled from and
  *            tested against Wave 7's captured packets. Its events arm is
- *            opaque until lane B's `events/` lands.
+ *            opaque: the bridge never forwards Forge's events (`PlayBridge.java`,
+ *            "What is not forwarded"); the game log carries what a player may read.
  *
  * `envelope.ts` is the transport: channel names, `notify` / `ask` / `act`, the
  * correlation id, the `abort` frame that answers Forge's untimed `ReplyPool`,
@@ -265,6 +266,7 @@ export {
   idsOf,
   currentFace,
   coreTypes,
+  gameOf,
   type PropertyBag,
 } from './state.ts';
 
@@ -297,43 +299,3 @@ export {
   type ParseOutcome,
   type WireIssue,
 } from './envelope.ts';
-
-/*
- * Tier C's events arm — the JSON form of `DeltaPacket.events`. 41 GameEvent
- * classes modelled from captured instances, the other 17 of Forge's 58 refused
- * by name. `events/index.ts` has the whole story.
- */
-export {
-  GameEventSchema,
-  GameEventListSchema,
-  MODELLED_EVENTS,
-  MODELLED_EVENT_NAMES,
-  REFUSED_EVENTS,
-  REFUSED_EVENT_NAMES,
-  EVENTS_CAPTURE,
-  EVENTS_NEEDING_JAVA_HELP,
-  eventRefusal,
-  EventCardSchema,
-  EventEntitySchema,
-  ZoneViewSchema,
-  InlineSpellAbilitySchema,
-  InlineStackItemSchema,
-  CounterNameSchema,
-  GAME_LOG_ENTRY_TYPES,
-  GameLogEntryTypeSchema,
-  EVENT_VALUE_CHANGE_TYPES,
-  EventValueChangeTypeSchema,
-  MAGIC_COLORS,
-  MagicColorSchema,
-  DAMAGE_TYPES,
-  DamageTypeSchema,
-  GAME_TYPES,
-  GameTypeSchema,
-  type GameEvent,
-  type ModelledEventName,
-  type RefusedEventName,
-  type EventCard,
-  type EventEntity,
-  type InlineSpellAbility,
-  type InlineStackItem,
-} from './events/index.ts';

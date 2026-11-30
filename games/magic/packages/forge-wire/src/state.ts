@@ -32,6 +32,26 @@ export function cardIdOfState(stateId: number): number {
   return Math.floor(stateId / 16);
 }
 
+/** Where each table's game object was last found: its key, which only a new game changes. */
+const gameKeys = new WeakMap<ReadonlyMap<string, unknown>, string>();
+
+/**
+ * The table's one game object (`GameView`). Its id is Forge's game id, which counts the games its
+ * JVM has played, and a JVM plays many matches: it is not 1. Found by its type once, then read by
+ * its key, so a reader per frame does not walk the table.
+ */
+export function gameOf<T extends { readonly _type: number }>(state: ReadonlyMap<string, T>): T | undefined {
+  const key = gameKeys.get(state);
+  const known = key === undefined ? undefined : state.get(key);
+  if (known?._type === DELTA_TYPE.game) return known;
+  for (const [k, obj] of state) {
+    if (obj._type !== DELTA_TYPE.game) continue;
+    gameKeys.set(state, k);
+    return obj;
+  }
+  return undefined;
+}
+
 /** One object's property bag, as any reader of the table holds it. */
 export type PropertyBag = { readonly [property: string]: unknown };
 

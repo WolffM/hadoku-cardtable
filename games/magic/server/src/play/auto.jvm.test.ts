@@ -75,13 +75,13 @@ import {
 	STRICT_PAYMENT_POLICY,
 	answerability,
 	decidePay,
-	decideStop,
-	isOwnMainPhaseEntry,
 	readPromptFacts,
 	type PromptFacts,
 	type SeatNotes,
 } from './auto.js';
-import { jvmHostConfig, jvmHostFactory as jvmHostFactoryGeneric, liveJvmCount } from '@hadoku/game-server/play/host';
+import { decideStop, isOwnMainPhaseEntry } from './auto.testing.js';
+import { jvmHostFactory as jvmHostFactoryGeneric } from '@hadoku/game-server/play/host';
+import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
 import { createMatchRegistry, type Match } from './match.js';

@@ -127,16 +127,17 @@ import { artOf } from './art.js';
 import type { ArtCatalog } from './art-ids.js';
 import { deckListOf, seatDeckColors, type DeckCosts } from './deck-colors.js';
 import { namedStopPolicy, STOP_POLICY_NAMES, withEndStepStop, type StopPolicy } from './auto.js';
-import { MAX_CONCURRENT_MATCHES, type MatchHostFactory, type ReapResult } from '@hadoku/game-server/play/host';
+import { type MatchHostFactory, type ReapResult } from '@hadoku/game-server/play/host';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import { WATCHER_SEAT } from './match/forge-session.js';
 import { createMatchRegistry, type Match, type MatchRegistry, type MatchSpecWithIdentity, type SeatSpecWithIdentity } from './match.js';
+import { matchKeyedMaps } from './per-match.js';
 import type { EndedMatch, ResumeFrom } from './match/registry.js';
 import type { SpellCopy } from './spell-copiers.js';
 import { frames } from '@hadoku/game-server/frames';
-import { malformedFacts } from '@hadoku/game-server/http/client-events';
+import { malformedFacts } from '@hadoku/service-kernel/relays';
 import { costlyActLimit, httpCaller, perCallerLimit, readBody } from '@hadoku/game-server/http/request';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { callerContext, report } from '@hadoku/game-server/telemetry';
@@ -203,7 +204,7 @@ export interface PlayDeps {
 	/** How long a join waits for a starting match. Default 8 s — under the client's 10 s ack timeout. */
 	joinWaitMs?: number;
 	/**
-	 * Matches being played at once (a finished one does not count). Default `MAX_CONCURRENT_MATCHES` (50) —
+	 * Matches and bot games being played at once (`MatchRegistry.full`). Default `MAX_CONCURRENT_MATCHES` (50) —
 	 * a deliberate ceiling; `host.ts`'s header, "The ceiling", has the argument.
 	 */
 	maxMatches?: number;
@@ -595,6 +596,9 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 	}
 	const startingStopPolicy = selected?.policy ?? null;
 
+	/** The socket.io room of a match's watchers, who are all sent one channel. */
+	const watchersOf = (matchId: string): string => `${matchId}#watchers`;
+
 	const roomFor = (match: Match): PlayRoom => {
 		const room = rooms.seed(match.id, match.id);
 		if (room.app.match === null) {
@@ -606,6 +610,8 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		return room;
 	};
 
+	/** What is kept per match for its joiners (the maps below, `${matchId}#…`), let go of with the match. */
+	const perMatch = matchKeyedMaps();
 	/**
 	 * The registry let go of a match: its socket room goes, with every socket still in it, and what
 	 * was kept for its joiners. The room held the match itself, so without this a stopped match's
@@ -614,10 +620,8 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 	const forget = (matchId: string): void => {
 		rooms.delete(matchId);
 		io.in(matchId).socketsLeave(matchId);
-		const prefix = `${matchId}#`;
-		for (const kept of [connected, arrangements, placements, placed] as Map<string, unknown>[]) {
-			for (const key of kept.keys()) if (key.startsWith(prefix)) kept.delete(key);
-		}
+		io.in(watchersOf(matchId)).socketsLeave(watchersOf(matchId));
+		perMatch.forget(matchId);
 	};
 
 	/** Set by `shutdown`: this process is going away, so it starts nothing new. */
@@ -633,6 +637,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		},
 		...(attach === undefined ? {} : { attach: (record, events) => attach(record, events) }),
 		...(startingStopPolicy === null ? {} : { stopPolicy: startingStopPolicy }),
+		...(deps.maxMatches === undefined ? {} : { maxMatches: deps.maxMatches }),
 		rejoinGraceMs: deps.rejoinGraceMs ?? DEFAULT_REJOIN_GRACE_MS,
 		ownerOnline: (owner) => (online.get(owner) ?? 0) > 0,
 		log,
@@ -669,6 +674,11 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		},
 		emit: (match, seat, envelope) => {
 			deps.onEnvelope?.(match.id, seat, envelope);
+			// Every watcher is sent the same envelope: to their own socket.io room, encoded once.
+			if (seat === WATCHER_SEAT) {
+				io.to(watchersOf(match.id)).emit(MATCH_EVENTS.serverToClient, envelope);
+				return;
+			}
 			emitPerRecipient<PlayApp, PlayClient, typeof envelope>(
 				io,
 				roomFor(match),
@@ -766,10 +776,8 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		// watching, and its seats would never be told. Refused in words instead.
 		if (draining !== null) return { ok: false, status: 503, error: draining };
 		if (host === null) return { ok: false, status: 503, error: 'Forge is not configured on this server (CARDTABLE_FORGE_JAR / CARDTABLE_FORGE_RES)' };
-		// Only matches still being played hold a slot: a finished one keeps its JVM for
-		// `overGraceMs`, and counting it meant a conceded game blocked the next (2026-10-11).
-		const max = deps.maxMatches ?? MAX_CONCURRENT_MATCHES;
-		if (matches.active().filter((m) => m.status === 'starting' || m.status === 'running').length >= max) {
+		const max = matches.full();
+		if (max !== null) {
 			report('capacity-refused', { act: 'match-start', max, ...callerContext(req.headers) });
 			return { ok: false, status: 503, error: `the server is already running ${max} matches` };
 		}
@@ -949,7 +957,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 	 * match m-ca7bad04b715) takes the place of its own dead socket the same way, and
 	 * is told nothing: that socket has no page left to tell.
 	 */
-	const connected = new Map<string, string>();
+	const connected = perMatch.map<string>();
 	/** Each joined socket's tab, as `participant + tab id`: only the same participant's same tab ever matches. */
 	const tabOf = new Map<string, string>();
 	/** Each participant's open sockets on this server (a match, any role; the room feed): who {@link MatchDeps.ownerOnline} counts as about. */
@@ -960,20 +968,20 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 	 * draws the other side as it stands. Bounded: the oldest entry goes once
 	 * `ARRANGEMENTS_KEPT` are held.
 	 */
-	const arrangements = new Map<string, Record<string, unknown>>();
+	const arrangements = perMatch.map<Record<string, unknown>>();
 	const ARRANGEMENTS_KEPT = 512;
 	/** The last placement per played card (`@hadoku/shared`'s `placement.ts`), replayed to a joiner. Bounded the same way. */
-	const placements = new Map<string, PlacementEcho>();
+	const placements = perMatch.map<PlacementEcho>();
 	/** The last move per placed SPELL (`@hadoku/shared`'s `placed.ts`), by stack item id, replayed to a joiner. Bounded the same way. */
-	const placed = new Map<string, PlacedEcho>();
+	const placed = perMatch.map<PlacedEcho>();
 	/**
 	 * Who holds each stack item now, by `${matchId}#${spell}`, oldest grab first, with where each last
 	 * put it: the server is the one record of a shared drag (`@hadoku/shared`'s `placed.ts`), so both
 	 * screens settle on what it says, and a seat whose socket goes lets go here (`disconnect`, below).
 	 */
-	const grips = new Map<string, { seat: number; at: PlacedEcho['at'] }[]>();
+	const grips = perMatch.map<{ seat: number; at: PlacedEcho['at'] }[]>();
 	/** Each seat's last `forge:offered`, by `seatKey`, for whoever joins next (`arrangements`' own shape). */
-	const offered = new Map<string, OfferedEcho>();
+	const offered = perMatch.map<OfferedEcho>();
 	const seatKey = (matchId: string, seat: number): string => `${matchId}#${seat}`;
 	const isController = (matchId: string, seat: number, socketId: string): boolean =>
 		seat !== WATCHER_SEAT && connected.get(seatKey(matchId, seat)) === socketId;
@@ -1056,7 +1064,9 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 					}
 					old?.disconnect(true);
 				}
-				await socket.join(room.roomId);
+				// A socket that watched and now holds a seat is sent its seat's channel only.
+				if (seat !== WATCHER_SEAT) await socket.leave(watchersOf(match.id));
+				await socket.join(seat === WATCHER_SEAT ? [room.roomId, watchersOf(match.id)] : room.roomId);
 				log({ evt: 'joined', matchId: match.id, seat, participantId, fresh: claim.ok ? claim.fresh : false, role: seat === WATCHER_SEAT ? 'watcher' : 'player' });
 				for (const [k, held] of arrangements) {
 					if (k.startsWith(`${match.id}#`) && k !== key) socket.emit(ARRANGEMENT_EVENT, held);

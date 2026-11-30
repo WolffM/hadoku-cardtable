@@ -24,11 +24,8 @@
  * secret set is non-empty, and the RAW stream contains every secret.
  */
 
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ApplyDeltaSchema, GameEventListSchema, safeParseServerFrame, type PrintedPT, type PrintedTypes, DELTA_TYPE, cardIdOfState, deltaKey, idsOf } from '@hadoku/forge-wire';
+import { ApplyDeltaSchema, safeParseServerFrame, type PrintedPT, type PrintedTypes, DELTA_TYPE, cardIdOfState, deltaKey, idsOf } from '@hadoku/forge-wire';
 
 import {
 	cardVisibility,
@@ -43,12 +40,6 @@ import {
 } from './visibility.js';
 import { fixtureFrames, leaked } from './fixtures/transcript.js';
 import type { ArtIds } from './art-ids.js';
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const EVENTS_FIXTURE = resolve(
-	HERE,
-	'../../../packages/forge-wire/src/events/fixtures/GameEventCardChangeZone.json',
-);
 
 /** Seat 0 is "Bob" (player id 0), seat 1 is "Alice" (player id 1) — `fixtures.ts`. */
 const PLAYERS = [0, 1] as const;
@@ -244,12 +235,10 @@ describe.each(PLAYERS)('seat with Forge player %i', (viewer) => {
 });
 
 describe('the events arm', () => {
-	it('is dropped whole — a real GameEventCardChangeZone names the card that was drawn', () => {
-		const events = JSON.parse(readFileSync(EVENTS_FIXTURE, 'utf8')) as unknown[];
-		expect(GameEventListSchema.safeParse(events).success).toBe(true);
-		const draw = JSON.stringify(events[0]);
-		expect(draw).toContain('"Library"');
-		expect(draw).toContain('"name":"Mountain"');
+	it('is dropped whole — a GameEventCardChangeZone names the card that was drawn', () => {
+		// The JSON a capture of Forge's own event gave (Wave 8): a draw, naming the card.
+		const card = { ref: { kind: 'card', id: 47 }, name: 'Mountain', imageKey: 'c:Mountain|INV|3', preserveSnapshot: false };
+		const events = [{ event: 'GameEventCardChangeZone', card, from: { player: { kind: 'player', id: 0 }, zoneType: 'Library' }, to: { player: { kind: 'player', id: 0 }, zoneType: 'Hand' } }];
 
 		const frames = fixtureFrames();
 		const first = frames[0] as Extract<StateFrame, { method: 'applyDelta' }>;

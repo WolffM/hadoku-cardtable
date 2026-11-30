@@ -30,14 +30,14 @@
  *    human-readable prompt. It exists because the bridge does not yet send these
  *    facts structurally; see "What the next wave must add" below. **Nothing
  *    above it matches a string.**
- * 4. **{@link decideStop} and {@link decidePay} are pure over facts and the
+ * 4. **{@link judgeStop} and {@link decidePay} are pure over facts and the
  *    policy.** They contain no pattern, no card name and no phase spelling. A
  *    new shortcut request is a new POLICY VALUE, not a new branch here.
  *
  * Wave 64 §S deleted the three one-line `autoPassReason`/`autoPayReason`/
  * `autoCancelReason` wrappers that used to stand between `match.ts` and these
  * functions (S5): both files are this lane's now, so `match.ts` computes
- * {@link readPromptFacts} ONCE per gate and calls {@link decideStop},
+ * {@link readPromptFacts} ONCE per gate and calls {@link judgeStop},
  * {@link decidePay} and {@link answerability} directly on the one result,
  * instead of each gate re-deriving facts through its own wrapper.
  *
@@ -430,7 +430,7 @@ export interface StopPolicy {
 	 *
 	 * With this on, the DECLARATION ITSELF is untouched and is never passed —
 	 * it is a `getChoices`-style `other` window, not a `Priority:` one, so
-	 * `decideStop`'s own `window !== 'priority'` guard already refuses it before
+	 * `judgeStop`'s own `window !== 'priority'` guard already refuses it before
 	 * this field is ever read. Only the ordinary priority window that follows is
 	 * judged by {@link passWhenNothingToDo} like any other window, same as the
 	 * attack step: it passes when nothing but mana sources is actionable, and still
@@ -932,7 +932,7 @@ export type StopWindow = 'priority' | 'payment' | 'other';
 /**
  * One window, as facts. **No prose, no spellings, no card names.**
  *
- * This is what {@link decideStop} and {@link decidePay} see, and it is what a
+ * This is what {@link judgeStop} and {@link decidePay} see, and it is what a
  * bridge that sent structured frames would send directly.
  */
 export interface PromptFacts {
@@ -942,7 +942,7 @@ export interface PromptFacts {
 	readonly phase: PhaseType | null;
 	/**
 	 * The phase as Forge's UI spells it. **For the line the seat is shown, never
-	 * for a decision** — `decideStop` returns it, it does not read it.
+	 * for a decision** — `judgeStop` returns it, it does not read it.
 	 */
 	readonly phaseLabel: string | null;
 	/** The priority player and the turn player are the same: it is this seat's turn. */
@@ -1004,7 +1004,7 @@ export interface PromptFacts {
 	 * per card type: a land with a non-mana ability the seat can take (Ghost
 	 * Quarter, Rishadan Port, a fetchland, a man-land it can pay for) stays in,
 	 * exactly as an affordable instant in hand would.
-	 * `decideStop`'s "nothing left to do, pass" check reads THIS, never `sources`:
+	 * `judgeStop`'s "nothing left to do, pass" check reads THIS, never `sources`:
 	 * Forge offers every untapped land and mana rock through the SAME actionable
 	 * set at ordinary priority, so "the set is non-empty" does not mean "there is a
 	 * real decision" — on a normal turn with any land untapped, `sources` is almost
@@ -1478,11 +1478,6 @@ export function passEmptiesPool(facts: PromptFacts): boolean {
 	return facts.window === 'priority' && facts.stackEmpty && facts.manaLost > 0;
 }
 
-/** {@link judgeStop}'s answer alone: the phase label to pass, or null when the player must be asked. */
-export function decideStop(facts: PromptFacts, policy: StopPolicy): string | null {
-	return judgeStop(facts, policy).pass;
-}
-
 /**
  * The cost to settle by pressing Forge's own Auto, or null when the player must
  * choose. Pure, as above.
@@ -1758,40 +1753,6 @@ export function freeSearchConfirm(notes: SeatNotes): string | null {
 	if (notes.playerId === null || prompt.player.id !== notes.playerId || buttons.owner.id !== notes.playerId) return null;
 	if (search.player.id !== notes.playerId || !search.origin.every((z) => FREE_TO_SEARCH.has(z))) return null;
 	return `searching its own ${search.origin.join(', ').toLowerCase()} costs nothing, and the choice after may be none`;
-}
-
-/**
- * "You hold priority, in your own main phase, with an empty stack" — the entry
- * to a turn's main phase, which {@link DEFAULT_STOP_POLICY} never passes (#7).
- *
- * Kept because `auto.jvm.test.ts` counts those windows with it. It is now a
- * question about the POLICY rather than a rule of its own: a main phase is a
- * stop because `stopOnMyTurn` says so.
- */
-export function isOwnMainPhaseEntry(message: string, policy: StopPolicy = DEFAULT_STOP_POLICY): boolean {
-	const facts = readPromptFacts({
-		playerId: 0,
-		prompt: {
-			kind: 'notify',
-			method: 'showPromptMessage',
-			player: { kind: 'player', id: 0 },
-			message,
-			card: null,
-		} as ServerFrame,
-		buttons: {
-			kind: 'notify',
-			method: 'updateButtons',
-			owner: { kind: 'player', id: 0 },
-			label1: 'OK',
-			label2: '',
-			enable1: true,
-			enable2: false,
-			focus1: true,
-		} as ServerFrame,
-		actionable: null,
-		openAsks: 0,
-	});
-	return facts.window === 'priority' && facts.stackEmpty && isStopPhase(policy, facts);
 }
 
 /* ── What a cast paid ────────────────────────────────────────────────── */

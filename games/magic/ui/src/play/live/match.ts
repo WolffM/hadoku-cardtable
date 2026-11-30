@@ -195,9 +195,9 @@
  * card clickable, which is the whole of §B item 1's discipline.
  *
  * A snapshot CLEARS the log, exactly as it clears asks and selections: the
- * server re-sends its kept says after the snapshot as ordinary frames, so the
- * lines come back — and a line held from before the snapshot is not trusted
- * for the same reason a selection held from before is not.
+ * snapshot carries the server's kept says after its state frames, so the lines
+ * come back in the one envelope — and a line held from before the snapshot is
+ * not trusted for the same reason a selection held from before is not.
  *
  * ## Full control
  *
@@ -3705,8 +3705,8 @@ function adoptSnapshot(match: LiveMatch, snapshot: MatchSnapshot): void {
   match.highlighted = null;
   match.highlightedPlayers = null;
   match.selectionMarks = { open: new Set(), closed: null };
-  // The log, like the asks: the server re-sends its kept says after the
-  // snapshot, so a line that survives from before is not trusted.
+  // The log: the snapshot carries the server's kept says, so a line that
+  // survives from before is not trusted.
   match.says = [];
   match.rolls = [];
   match.flips = [];
@@ -3730,6 +3730,7 @@ function adoptSnapshot(match: LiveMatch, snapshot: MatchSnapshot): void {
   match.hits = [];
   match.faceHits = [];
   foldFrames(match, snapshot.frames, 'history');
+  for (const frame of snapshot.frames) if (frame.kind === 'notify' && frame.method === 'message') foldSay(match, frame);
   match.stats.snapshots += 1;
 
   const held = match.buffer;

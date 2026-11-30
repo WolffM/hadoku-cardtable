@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { type ChoiceOption, type ClientFrame, type ServerFrame, currentFace, deltaKey, DELTA_TYPE, idsOf, intOf, strOf } from '@hadoku/forge-wire';
+import { type ChoiceOption, type ClientFrame, type ServerFrame, currentFace, deltaKey, DELTA_TYPE, gameOf, idsOf, intOf, strOf } from '@hadoku/forge-wire';
 
 import { PAY_MANA, PRIORITY, type StopWindow } from '../auto.js';
 import type { SeatState } from './forge-session.js';
@@ -138,7 +138,7 @@ export function cardName(state: ReadonlyMap<string, WireObj>, id: number): strin
  * gives arrival order), so index 0 is the top.
  */
 export function stackTopHostCardId(state: ReadonlyMap<string, WireObj>): number | null {
-	const top = idsOf(state.get(deltaKey(DELTA_TYPE.game, 1)), 'Stack')[0];
+	const top = idsOf(gameOf(state), 'Stack')[0];
 	return top === undefined ? null : intOf(state.get(deltaKey(DELTA_TYPE.stackItem, top)), 'SourceCard');
 }
 

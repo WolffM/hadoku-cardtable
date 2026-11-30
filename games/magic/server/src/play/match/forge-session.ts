@@ -210,8 +210,6 @@ export interface SeatState extends ShellSeat {
 	seq: number;
 	/** The state frames this seat was sent, projected, compacted each turn (`history.ts`) — the snapshot — and the board they fold to. */
 	readonly history: StateHistory;
-	/** The game's per-player counts over every state frame this seat was sent (`stats/facts.ts`), kept through the history's compactions. */
-	readonly tally: PlayTally;
 	/** State frames that arrived before `openView` named the viewer. */
 	early: StateFrame[];
 	/** Open asks by callId, in the order they were sent. */
@@ -301,7 +299,7 @@ export interface SeatState extends ShellSeat {
 	 * (wave 26 §E).
 	 *
 	 * Every shortcut decision for this seat is asked of THIS value: `onlyAnswer`,
-	 * `decideStop`, `decidePay` and `decideCancel` each take a `StopPolicy` and
+	 * `judgeStop`, `decidePay` and `decideCancel` each take a `StopPolicy` and
 	 * each got `auto.ts`'s module default until now. It starts as
 	 * `DEFAULT_STOP_POLICY` and {@link Match.setStopPolicy} moves it, so one seat
 	 * can be strict about payments while the other takes Forge's Auto — which is
@@ -683,6 +681,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	readonly id: string;
 	readonly epoch: string;
 	readonly seats: SeatState[];
+	/** The game's per-player counts (`stats/facts.ts`), off the watcher source's board, kept through the history's compactions. */
+	readonly tally: PlayTally = createPlayTally();
 	/** How many of the game's log lines have come from the bridge: the next one's `n` (`GameLogLine.n`). */
 	private logLines = 0;
 	/** Each seat's last `undo` line from the bridge: whether it can take an action back, and the history it would rewind. */
@@ -703,7 +703,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.spec = spec;
 		this.shell = shell;
 		this.art = createArtIds(deps.catalog ?? null, spec.seats.map((s) => s.deck), spec.seats);
-		this.watcher = { projector: createProjector(EVERY_PLAYER, this.art), seq: 0, history: createStateHistory(), heldLog: [], heldLogTimer: null, openReveal: null };
+		this.watcher = { projector: createProjector(EVERY_PLAYER, this.art), seq: 0, history: createStateHistory(SAYS_KEPT), heldLog: [], heldLogTimer: null, openReveal: null };
 		this.seats = spec.seats.map((s, seat) => ({
 			seat,
 			ai: s.ai,
@@ -714,7 +714,6 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			projector: createProjector(null, this.art),
 			seq: 0,
 			history: createStateHistory(),
-			tally: createPlayTally(),
 			early: [],
 			asks: new Map(),
 			prompt: null,
@@ -1025,7 +1024,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			seat,
 			playerId: s.playerId,
 			cursor: s.seq === 0 ? null : { epoch: this.epoch, seq: s.seq },
-			frames: s.history.frames(),
+			// The seat's kept says go with it, after the state: the log in the one envelope, as a watcher's goes.
+			frames: [...s.history.frames(), ...s.says],
 		};
 	}
 
@@ -1351,7 +1351,6 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	resendAfterSnapshot(seat: number): void {
 		const s = this.seats[seat];
 		if (s === undefined) return;
-		for (const said of s.says) this.send(s, said);
 		if (s.endNotices.length > 0) {
 			// A game that is over has nothing left to answer: whatever was open when it ended is not shown again.
 			this.resendEndNotices(s);
@@ -1801,10 +1800,10 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.tellRoster();
 	}
 
-	/** A state frame seat `s` is being sent: into its snapshot's history and its game's tally. */
+	/** A state frame seat `s` is being sent: into its snapshot's history, and the watcher source's into the game's tally. */
 	private keep(s: SeatState, frame: ServerFrame): void {
 		s.history.push(frame);
-		s.tally.push(frame as unknown as StateFrame);
+		if (s === this.watcherSource()) this.tally.note(s.history.board);
 	}
 
 	private sendState(s: SeatState, raw: StateFrame): void {
@@ -2949,7 +2948,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * same window's prompt and buttons were read and re-parsed once per gate
 	 * that happened to run this tick. The guard and the read both belong here
 	 * exactly once; every gate below takes the result and asks ONE of
-	 * `decideStop`, `decidePay` or `decideCancel` of it.
+	 * `judgeStop`, `decidePay` or `decideCancel` of it.
 	 *
 	 * Null means "not this gate's seat to decide for" — full control is on, the
 	 * seat is an AI, or the match is not running — and every caller's own no-op
@@ -3147,7 +3146,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		/*
 		 * The auto-yield override: every priority window on the OTHER seat's turn
 		 * is passed — a stack with their spell on it included, the window already
-		 * open when it was pressed included — on `decideStop`'s own entry guards.
+		 * open when it was pressed included — on `judgeStop`'s own entry guards.
 		 *
 		 * And so is a notice: a window whose one live button is OK, asking nothing
 		 * to be picked. The operator, 2026-11-17: *"clicking auto-yield should pass

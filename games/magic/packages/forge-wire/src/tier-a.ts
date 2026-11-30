@@ -33,8 +33,30 @@
 
 import { z } from 'zod';
 
-import { GameLogEntryTypeSchema } from './events/common.ts';
 import { AskSourceSchema, CardRefSchema, JavaByteSchema, NextGameDecisionSchema, PlayerRefSchema, SkinPropSchema } from './refs.ts';
+
+/** `GameLogEntryType` (forge-game/.../game/GameLogEntryType.java:4-22) — 19 constants. */
+const GameLogEntryTypeSchema = z.enum([
+  'GAME_OUTCOME',
+  'MATCH_RESULTS',
+  'TURN',
+  'MULLIGAN',
+  'ANTE',
+  'DRAFT',
+  'ZONE_CHANGE',
+  'PLAYER_CONTROL',
+  'DAMAGE',
+  'LIFE',
+  'LAND',
+  'DISCARD',
+  'COMBAT',
+  'INFORMATION',
+  'STACK_RESOLVE',
+  'STACK_ADD',
+  'EFFECT_REPLACED',
+  'MANA',
+  'PHASE',
+]);
 
 /** The 16 Tier A method names, in `ProtocolMethod` declaration order per direction. */
 export const TIER_A_METHODS = [

@@ -1,7 +1,7 @@
 /**
- * A seat's position: the folded board it is looking at, and the last thing it
- * was told, over its own raw bridge lines so far — the recorded log's `board` and `prompt`
- * fields.
+ * A seat's position: the folded board it is looking at, over its own raw bridge
+ * lines so far — the board digests a recording's `end` line carries and a rebuild
+ * is checked against.
  *
  * ## Why a digest, not the board itself
  *
@@ -35,7 +35,7 @@ import { foldFrame, foldFrames, type StateFrame, type WireObj } from '../visibil
 export const STATE_METHODS: ReadonlySet<string> = new Set(['setGameView', 'applyDelta', 'openView']);
 
 /** Is this line one of the three state-carrying frames (for the given seat, if named)? */
-export function isStateLine(line: BridgeLine, seat?: number): boolean {
+export function isStateLine(line: BridgeLine, seat?: number): line is Extract<BridgeLine, { t: 'frame' }> {
 	return line.t === 'frame' && (seat === undefined || line.seat === seat) && STATE_METHODS.has((line.frame as { method?: string }).method ?? '');
 }
 
@@ -77,7 +77,7 @@ function sha256(text: string): string {
 
 /** The seat's board as a sorted, default-stripped string — for diagnostics (the digest is what is recorded/compared). */
 export function normalisedBoard(lines: readonly BridgeLine[], seat: number): string {
-	const frames = lines.filter((l): l is BridgeLine & { t: 'frame' } => isStateLine(l, seat)).map((l) => l.frame as StateFrame);
+	const frames = lines.filter((l) => isStateLine(l, seat)).map((l) => l.frame as StateFrame);
 	return normalise(foldFrames(frames));
 }
 
@@ -86,42 +86,20 @@ export function boardDigest(lines: readonly BridgeLine[], seat: number): string 
 	return sha256(normalisedBoard(lines, seat));
 }
 
-/** The last `showPromptMessage` text the seat was sent, or `''` before its first. */
-export function lastPrompt(lines: readonly BridgeLine[], seat: number): string {
-	for (let i = lines.length - 1; i >= 0; i--) {
-		const l = lines[i]!;
-		if (l.t === 'frame' && l.seat === seat && (l.frame as { method?: string }).method === 'showPromptMessage') {
-			return (l.frame as { message: string }).message;
-		}
-	}
-	return '';
-}
-
 /** One seat's running position, updated one line at a time. See the module header. */
 export interface SeatPosition {
-	/** Feed the next line from the bridge. A no-op for a line that is not this seat's, or carries no state/prompt. */
+	/** Feed the next line from the bridge. A no-op for a line that is not this seat's, or carries no state. */
 	push(line: BridgeLine): void;
 	/** The current board's digest — {@link boardDigest} over every line pushed so far, without refolding them. */
 	digest(): string;
-	/** The current `lastPrompt`. */
-	prompt(): string;
 }
 
 export function createSeatPosition(seat: number): SeatPosition {
 	const state = new Map<string, WireObj>();
-	let prompt = '';
 	return {
 		push(line) {
-			if (line.t !== 'frame' || line.seat !== seat) return;
-			const frame = line.frame as { method?: string; message?: string };
-			if (frame.method === 'showPromptMessage' && typeof frame.message === 'string') {
-				prompt = frame.message;
-				return;
-			}
-			if (!STATE_METHODS.has(frame.method ?? '')) return;
-			foldFrame(state, line.frame as StateFrame);
+			if (isStateLine(line, seat)) foldFrame(state, line.frame as StateFrame);
 		},
 		digest: () => sha256(normalise(state)),
-		prompt: () => prompt,
 	};
 }
