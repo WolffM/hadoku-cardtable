@@ -71,7 +71,8 @@ test(titled('a watcher sees the attack and the block it watches, as the seats do
     await from.dragTo(to);
     await carol.page.waitForTimeout(1_000);
     expect(await arrows(alice), 'nothing carol did reached the match').toEqual(before);
-    expect(await carol.page.locator('[data-dragging], [data-aiming]').count(), 'and no gesture of hers is drawn').toBe(0);
+    // On the board: the room's chat divider always carries `data-dragging` ("0" at rest), outside it.
+    expect(await carol.page.locator('.live [data-dragging], .live[data-dragging], .live [data-aiming], .live[data-aiming]').count(), 'and no gesture of hers is drawn').toBe(0);
   } finally {
     await stack.stop();
   }
