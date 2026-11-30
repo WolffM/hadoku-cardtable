@@ -12,7 +12,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { envelopesOf, type RawCapture } from './frames.ts';
 import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
-import { CLIENT_TO_SERVER, draftEnvelopes } from './isolation.ts';
+import { draftEnvelopes, draftSent } from './isolation.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
 import { roomIdFromAddress } from './play/board.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
@@ -51,9 +51,9 @@ async function open(browser: Browser, name: string): Promise<Player> {
   return player;
 }
 
-const envelopes = (p: Player, dir: 'in' | 'out') => draftEnvelopes({ name: p.name, seat: -1, envelopes: envelopesOf(p.captures.filter((c) => c.dir === dir)) });
+const received = (p: Player) => draftEnvelopes({ name: p.name, seat: -1, envelopes: envelopesOf(p.captures.filter((c) => c.dir === 'in')) });
 const views = (p: Player): View[] =>
-  envelopes(p, 'in')
+  received(p)
     .map((e) => (e.msg as { view?: View }).view)
     .filter((v): v is View => v !== undefined);
 const lastView = (p: Player): View | undefined => views(p).at(-1);
@@ -62,8 +62,7 @@ const seatOf = (p: Player): number | undefined => views(p).findLast((v) => v.vie
 /** How many cards `seat` has drafted, as `watcher`'s screen last showed the table. */
 const pickedAt = (watcher: Player, seat: number): number => lastView(watcher)?.seats.find((s) => s.id === seat)?.pickedCount ?? 0;
 /** How many picks `p`'s page has sent. */
-const picksSent = (p: Player): number =>
-  envelopesOf(p.captures.filter((c) => c.dir === 'out')).filter((e) => e.event === CLIENT_TO_SERVER && (e.msg as { type?: string }).type === 'pick').length;
+const picksSent = (p: Player): number => draftSent(envelopesOf(p.captures), 'pick');
 /** How many cards `p` has drafted, by their own screen. */
 const ownPool = (p: Player): number => {
   const v = views(p).findLast((x) => x.viewer.kind === 'seat');

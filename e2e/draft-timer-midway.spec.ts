@@ -12,7 +12,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { envelopesOf, type RawCapture } from './frames.ts';
 import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
-import { draftEnvelopes } from './isolation.ts';
+import { draftEnvelopes, draftSent } from './isolation.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
 import { roomIdFromAddress } from './play/board.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
@@ -48,9 +48,9 @@ async function join(browser: Browser, name: string): Promise<Player> {
   return player;
 }
 
-const envelopes = (p: Player, dir: 'in' | 'out') => draftEnvelopes({ name: p.name, seat: -1, envelopes: envelopesOf(p.captures.filter((c) => c.dir === dir)) });
+const received = (p: Player) => draftEnvelopes({ name: p.name, seat: -1, envelopes: envelopesOf(p.captures.filter((c) => c.dir === 'in')) });
 const seatViews = (p: Player): Viewer[] =>
-  envelopes(p, 'in')
+  received(p)
     .map((e) => (e.msg as { view?: { viewer: Viewer } }).view?.viewer)
     .filter((v): v is Viewer => v?.kind === 'seat');
 const poolSize = (p: Player): number => seatViews(p).at(-1)?.pool?.length ?? 0;
@@ -89,7 +89,7 @@ test('a pick timer turned on mid-draft reaches the stalled drafter\'s screen at 
     await expect(rope, "the rope is on bob's screen").toHaveCount(1, { timeout: 5_000 });
     expect(seatViews(bob).at(-1)?.timer?.totalMs, "bob's page holds the timer").toBe(FIRST_PICK_MS);
     await expect.poll(() => poolSize(bob), { message: 'his time runs out and the bot picks for him', timeout: FIRST_PICK_MS + 15_000, intervals: [250] }).toBe(1);
-    expect(envelopes(bob, 'out').filter((e) => (e.msg as { type?: string }).type === 'pick').length, 'bob never sent a pick').toBe(0);
+    expect(draftSent(envelopesOf(bob.captures), 'pick'), 'bob never sent a pick').toBe(0);
   } finally {
     // A draft on the rope keeps timing out for its absent seats until the room is gone.
     const closed = await alice.page.request.post(`${EDGE_ORIGIN}${PREFIX}/api/rooms/${roomId}/close`, { data: {} });

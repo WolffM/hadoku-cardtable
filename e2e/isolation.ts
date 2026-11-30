@@ -100,6 +100,14 @@ export function draftEnvelopes(log: SeatLog): Envelope[] {
   return log.envelopes.filter((e) => e.dir === 'in' && e.event === SERVER_TO_CLIENT);
 }
 
+/**
+ * How many `type` messages (`pick`, `lean`, …) a page sent on the draft channel, from its captured envelopes.
+ * `draftEnvelopes` keeps only what the server sent, so a sent message is never read through it.
+ */
+export function draftSent(envelopes: readonly Envelope[], type: string): number {
+  return envelopes.filter((e) => e.dir === 'out' && e.event === CLIENT_TO_SERVER && (e.msg as { type?: string }).type === type).length;
+}
+
 export function checkIsolation(logs: readonly SeatLog[]): IsolationReport {
   const violations: string[] = [];
   const counts = { envelopes: 0, views: 0, cards: 0, pairs: 0, probes: 0 };

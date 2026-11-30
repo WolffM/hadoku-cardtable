@@ -20,7 +20,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 
 import { envelopesOf, type RawCapture } from './frames.ts';
 import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
-import { draftEnvelopes } from './isolation.ts';
+import { draftEnvelopes, draftSent } from './isolation.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
 import { roomIdFromAddress, serverLog } from './play/board.ts';
 import { PHONE } from './play/phone.ts';
@@ -158,9 +158,7 @@ async function pointOver(page: Page, cardId: string): Promise<{ x: number; y: nu
 
 /** Picks this browser sent: any outbound draft event of type `pick`. */
 function sentPicks(p: Player): number {
-  return draftEnvelopes({ name: p.name, seat: -1, envelopes: envelopesOf(p.captures.filter((c) => c.dir === 'out')) }).filter(
-    (e) => (e.msg as { type?: string }).type === 'pick',
-  ).length;
+  return draftSent(envelopesOf(p.captures), 'pick');
 }
 
 /**
