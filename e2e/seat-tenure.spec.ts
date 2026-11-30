@@ -122,9 +122,8 @@ test('an absent drafter keeps their seat past every hold and picks on return; a 
     expect(picksBefore, 'her own first pick is counted').toBeGreaterThanOrEqual(1);
     const shown = carol.page.locator('[data-testid="pack"] button[data-testid="card"]').first();
     if (await shown.isVisible()) {
-      // Twice: a fanned pack's first press only opens the card (`PackView`'s `pick`). Forced: the fan overlaps its cards.
-      await shown.click({ force: true });
-      await shown.click({ force: true });
+      // A double-click is the desktop pick (`PackView`'s `pick`); a single press only opens the card. Forced: the fan overlaps its cards.
+      await shown.dblclick({ force: true });
     }
     await carol.page.waitForTimeout(1_000);
     expect(picksSent(carol), 'carol sends no pick once she only watches').toBe(picksBefore);
