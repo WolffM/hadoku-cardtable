@@ -116,10 +116,10 @@
  * **No GC.** `collectGC` reaps a room whose `clients.size` is 0, and for a
  * forty-five-minute draft that is every room the instant a network blip lands
  * on the last connected player — the reservation exists precisely because an
- * empty client map is not an empty pod. So rooms live for the life of the
- * process, which is a slow leak and a much smaller one than destroying a game
- * in progress. Persistence (P6, `@wolffm/rooms-server/store`) is where this gets a
- * real answer. Turning it on is the operator's decision, not this file's.
+ * empty client map is not an empty pod. So a pod still drafting lives for the
+ * life of the process. A finished one nobody is in may leave memory once its
+ * room is past deck building (`setUnloadable`, which `room/socket.ts` sets): it
+ * keeps its file and its index entry, and any read brings it back.
  *
  * `RoomRegistry.onRoomDelete` IS wired, though, and deliberately before there
  * is anything to delete: a room may own a pending grace key on the SHARED
