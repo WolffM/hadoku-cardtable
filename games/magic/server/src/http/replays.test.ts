@@ -521,6 +521,80 @@ describe('a replay\'s people', () => {
 	});
 });
 
+describe('GET /api/replays/stored', () => {
+	// The stats page's Watch link asks which of its rows have a replay: the answer must be exactly the
+	// ids the detail route would serve the same caller, or a Watch link opens a 404.
+	const player = 'account-player-0001';
+	const other = 'account-other-00002';
+	const playerId = identityFromHeaders({ 'x-user-id': player }, 'unused');
+	const rebuilt = { header: { t: 'header', v: 2, matchId: 'm-rebuild01', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [], startedAt: '2026-01-01T00:00:00.000Z' }, envs: [], end: { t: 'end', endedAt: '2026-01-01T00:05:00.000Z', winner: null } };
+
+	async function everyKind(): Promise<{ dir: string; ids: string[] }> {
+		testingRooms.add('r-testing');
+		const dir = await recordingsDir();
+		writePublic(dir, 'm-stream001');
+		// A restored match: its earlier epoch's header still names the match.
+		writeGz(join(dir, 'm-stream001-e1.public.jsonl.gz'), [
+			{ t: 'header', v: 2, matchId: 'm-stream001', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], startedAt: '2026-01-01T00:00:00.000Z' },
+			{ t: 'end', endedAt: '2026-01-01T00:01:00.000Z', winner: null },
+		]);
+		writeActionsOnly(dir, 'm-rebuild01');
+		writeActionsOnly(dir, 'm-refused01');
+		writePublic(dir, 'm-v1stream1', { v: 1 });
+		writePublic(dir, 'm-v1withlog', { v: 1 });
+		writeActionsOnly(dir, 'm-v1withlog');
+		writePublic(dir, 'm-testing01', { roomId: 'r-testing' });
+		writePublic(dir, 'm-playing01');
+		writeGz(join(dir, 'm-playing01-e1.public.jsonl.gz'), [
+			{ t: 'header', v: 2, matchId: 'm-playing01', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], startedAt: '2026-01-01T00:00:00.000Z' },
+			{ t: 'end', endedAt: '2026-01-01T00:01:00.000Z', winner: null },
+		]);
+		// A stream cut off before its end line: the detail route calls it corrupt.
+		writeGz(join(dir, 'm-unended01.public.jsonl.gz'), [{ t: 'header', v: 2, matchId: 'm-unended01', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], startedAt: '2026-01-01T00:00:00.000Z' }]);
+		return { dir, ids: ['m-stream001', 'm-stream001-e1', 'm-rebuild01', 'm-refused01', 'm-v1stream1', 'm-v1withlog', 'm-testing01', 'm-playing01', 'm-playing01-e1', 'm-unended01', 'm-missing01'] };
+	}
+	const deps = (wired: boolean) => ({
+		stillPlaying: (matchId: string, caller: string): boolean => caller === playerId && matchId === 'm-playing01',
+		canRebuild: (header: { matchId: string }) => header.matchId !== 'm-refused01',
+		...(wired ? { rebuild: async () => rebuilt as never } : {}),
+	});
+	const stored = async (base: string, ids: readonly string[], tier = 'friend', user = other) => (await call(base, `/api/replays/stored?ids=${ids.join(',')}`, tier, undefined, user)).json.stored;
+
+	it('answers, in the order asked, the ids this caller could open at /:matchId right now', async () => {
+		const { dir, ids } = await everyKind();
+		const base = await openApp(dir, deps(true));
+		expect(await stored(base, ids)).toEqual(['m-stream001', 'm-stream001-e1', 'm-rebuild01', 'm-v1withlog', 'm-playing01', 'm-playing01-e1']);
+		expect(await stored(base, ids, 'friend', player), 'their own series, still going on').toEqual(['m-stream001', 'm-stream001-e1', 'm-rebuild01', 'm-v1withlog']);
+		expect(await stored(base, ids, 'admin'), 'a testing room, to an admin').toContain('m-testing01');
+		expect(await stored(base, ['m-stream001', 'm-stream001', 'm-rebuild01'])).toEqual(['m-stream001', 'm-rebuild01']);
+		const unwired = await openApp(dir, deps(false));
+		expect(await stored(unwired, ids), 'nothing rebuilds without Forge').toEqual(['m-stream001', 'm-stream001-e1', 'm-playing01', 'm-playing01-e1']);
+		const res = await call(base, `/api/replays/stored?ids=m-stream001`);
+		expect(res.cache).toBe('private, max-age=15');
+	});
+
+	it('agrees with the detail route for every recording, caller and wiring', async () => {
+		const { dir, ids } = await everyKind();
+		for (const wired of [true, false]) {
+			const base = await openApp(dir, deps(wired));
+			for (const [tier, user] of [['friend', other], ['friend', player], ['admin', other], ['admin', player]] as const) {
+				const opens: string[] = [];
+				for (const id of ids) if ((await call(base, `/api/replays/${id}`, tier, undefined, user)).status === 200) opens.push(id);
+				expect(await stored(base, ids, tier, user), `${tier} ${user}, rebuild ${wired ? 'wired' : 'not wired'}`).toEqual(opens);
+			}
+		}
+	});
+
+	it('400s anything but 1 to 50 comma-separated match ids', async () => {
+		const base = await openApp(await recordingsDir());
+		const fifty = Array.from({ length: 50 }, (_, i) => `m-${String(i).padStart(12, '0')}`);
+		expect(await call(base, `/api/replays/stored?ids=${fifty.join(',')}`)).toMatchObject({ status: 200, json: { stored: [] } });
+		for (const query of ['', '?ids=', `?ids=${[...fifty, 'm-000000000050'].join(',')}`, '?ids=m-stream001,m-1', `?ids=m-stream001,${encodeURIComponent('../../etc/passwd')}`, '?ids=m-stream001,', '?ids=m-stream001&ids=m-rebuild01']) {
+			expect((await call(base, `/api/replays/stored${query}`)).status, query).toBe(400);
+		}
+	});
+});
+
 describe('POST /api/replays/report', () => {
 	it('logs a known trouble with its match, and refuses an unknown one', async () => {
 		const base = await openApp(await recordingsDir());

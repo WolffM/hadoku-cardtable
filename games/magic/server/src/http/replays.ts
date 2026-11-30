@@ -5,6 +5,9 @@
  *                                 and each seat named as its holder is now where the recording kept their userId
  *       &humans=only            → only games between two people (the front page's: no AI seat, and
  *                                 never a recording whose seats it cannot tell)
+ *   GET /api/replays/stored?ids=<matchId,…>
+ *                               → 200 { stored: string[] }   which of these (≤ 50) the caller could open
+ *                                 at `/:matchId` now, in the order asked | 400 for any id that is not one
  *   GET /api/replays/:matchId   → 200 { header, envs, presence, relays, end } | 404
  *
  * Reads `CARDTABLE_RECORDINGS_DIR` — never the live recorder's in-memory
@@ -32,6 +35,7 @@ import { join } from 'node:path';
 import { createGunzip } from 'node:zlib';
 import type { Request, Response, Router } from 'express';
 import { Router as makeRouter } from 'express';
+import { MATCH_ID_PATTERN } from '@wolffm/prefs-client/games';
 
 import { isAdmin } from '@hadoku/game-server/edge-auth';
 import { httpCaller } from '@hadoku/game-server/http/request';
@@ -134,6 +138,8 @@ const REPORTS_PER_MINUTE = 30;
 
 const DEFAULT_LIST_LIMIT = 20;
 const MAX_LIST_LIMIT = 100;
+/** At most this many ids in one `GET /stored`: a page of stats rows. */
+const MAX_STORED_IDS = 50;
 /** `newMatchId` (`match.ts`) mints `m-<12 hex>`; this is generous around that so a param that is not one never becomes a path segment. */
 const MATCH_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -406,6 +412,28 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 				pace: s.pace,
 			})),
 		});
+	});
+
+	/**
+	 * `GET /stored?ids=<matchId,…>` → `{ stored }`: the ids, of these, that `GET /:matchId` would serve
+	 * this caller now (a finished stream, or a log this server can rebuild, neither hidden from them),
+	 * in the order asked. Each id is the stats store's own match id, resolved as the detail route
+	 * resolves it (an earlier epoch is its `<matchId>-e<N>`), from the index alone.
+	 */
+	replays.get('/stored', async (req: Request, res: Response) => {
+		const ids = typeof req.query.ids === 'string' ? req.query.ids.split(',') : [];
+		if (ids.length === 0 || ids.length > MAX_STORED_IDS || !ids.every((id) => MATCH_ID_PATTERN.test(id))) {
+			res.status(400).json({ error: `ids is 1 to ${String(MAX_STORED_IDS)} comma-separated match ids` });
+			return;
+		}
+		await index.ready;
+		const opens = (s: Summary): boolean => (s.source === 'stream' ? s.endedAt !== null : s.source === 'rebuild' && deps.rebuild !== undefined);
+		const stored = [...new Set(ids)].filter((id) => {
+			const summary = index.get(id)?.summary;
+			return summary !== undefined && opens(summary) && !hiddenFrom(req, summary.header);
+		});
+		res.set('Cache-Control', LIST_CACHE);
+		res.json({ stored });
 	});
 
 	// A viewer's trouble with a replay, in the server log: the board shows none, so this is where it is seen.
