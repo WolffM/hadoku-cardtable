@@ -597,8 +597,8 @@ describe('Lobby.setSettings', () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		if (!made.ok) throw new Error(made.reason);
-		expect(made.room.settings).toEqual({ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true });
-		expect(lobby.list().map((r) => r.settings)).toEqual([{ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true }]);
+		expect(made.room.settings).toEqual({ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true });
+		expect(lobby.list().map((r) => r.settings)).toEqual([{ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true }]);
 	});
 
 	it('lets only the leader change it, and leaves every readiness flag and deck hold alone', async () => {
@@ -609,7 +609,7 @@ describe('Lobby.setSettings', () => {
 		expect(magicView(lobby.get(id))?.settings.handSmoothing).toBe(true);
 
 		const off = lobby.setSettings(id, ALICE.id, { handSmoothing: false });
-		expect(off.ok && off.room.settings).toEqual({ handSmoothing: false, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true });
+		expect(off.ok && off.room.settings).toEqual({ handSmoothing: false, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true });
 		// A setting is not a deck question: nobody is stood down by it.
 		expect(lobby.get(id)?.members.map((m) => m.ready)).toEqual([true, true]);
 		expect(lobby.playerState(id, BOB.id)).toEqual({ v: 1, ready: true });
@@ -670,7 +670,7 @@ describe('Lobby.setSettings', () => {
 		if (!made.ok) throw new Error(made.reason);
 		expect(first.setSettings(made.room.id, ALICE.id, { handSmoothing: false }).ok).toBe(true);
 		const second = await openLobby({ dir });
-		expect(magicView(second.get(made.room.id))?.settings).toEqual({ handSmoothing: false, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true });
+		expect(magicView(second.get(made.room.id))?.settings).toEqual({ handSmoothing: false, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true });
 	});
 
 	it('reads a record written before settings existed back on the defaults', async () => {
@@ -678,7 +678,7 @@ describe('Lobby.setSettings', () => {
 		writeFixtureRoom(dir, 'r-presettings01', legacyApp());
 		expect(Object.keys(legacyApp())).not.toContain('settings');
 		const lobby = await openLobby({ dir });
-		expect(magicView(lobby.get('r-presettings01'))?.settings).toEqual({ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true });
+		expect(magicView(lobby.get('r-presettings01'))?.settings).toEqual({ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true });
 	});
 
 	it('quarantines a record whose settings hold a value this build does not understand', async () => {
@@ -2099,7 +2099,7 @@ describe('a room stored with the old match-length settings', () => {
 		const dir = await tempDir();
 		writeFixtureRoom(dir, 'r-oldsettings1', legacyApp({ settings: { handSmoothing: false, matchLength: 'bo3', sideboarding: true } }));
 		const lobby = await openLobby({ dir });
-		expect(magicView(lobby.get('r-oldsettings1'))?.settings).toEqual({ handSmoothing: false, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true });
+		expect(magicView(lobby.get('r-oldsettings1'))?.settings).toEqual({ handSmoothing: false, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true });
 		expect(magicView(lobby.get('r-oldsettings1'))?.tables[0]?.series).toMatchObject({ length: 1, phase: 'seating' });
 	});
 });
@@ -2777,8 +2777,12 @@ describe('Lobby.sitPod / standPod', () => {
 		expect(grown.ok).toBe(true);
 		if (grown.ok) expect(grown.room.game!.pod?.seats.map((s) => s?.memberId ?? null).slice(8)).toEqual([members[6]!.id]);
 
+		// A stand in a room grown past eight takes that seat away: whoever sat after it moves up one.
 		expect(lobby.standSeat(draft.room.id, BOB.id).ok).toBe(true);
-		expect(lobby.get(draft.room.id)?.game!.pod?.seats[1]).toBeNull();
+		const afterStand = lobby.get(draft.room.id)?.game!.pod?.seats ?? [];
+		expect(afterStand).toHaveLength(8);
+		expect(afterStand.map((s) => s?.memberId ?? null)).not.toContain(BOB.id);
+		expect(afterStand[1]).toEqual({ memberId: ALICE.id, name: ALICE.name });
 		// Idempotent: standing again (or never having sat) is not a failure.
 		expect(lobby.standSeat(draft.room.id, BOB.id).ok).toBe(true);
 		expect(lobby.standSeat('r-000000000000', ALICE.id)).toEqual({ ok: false, reason: 'no-room' });
@@ -2849,6 +2853,25 @@ describe('Lobby.startDraft — no open seat, and only the seated are waited on',
 		expect(lobby.get(id)?.game!.pod?.seats.some((s) => s?.memberId === ALICE.id)).toBe(false);
 		approvePlan(lobby, id);
 		expect(lobby.startDraft(id, ALICE.id)).toMatchObject({ ok: true });
+	});
+
+	// Draft Major #1, 22:44Z: nine sat in a room grown to nine seats, the one in the first seat stood up,
+	// and the eight left could not start: the empty slot past eight still counted as an open seat.
+	it('deals the eight left when one of nine stands up: a seat past eight is never an open seat', async () => {
+		const { lobby, id } = await room();
+		const fillers = Array.from({ length: 7 }, (_, i) => ({ id: `fk:nine-then-eight-${String(i)}`, name: `filler${String(i)}`, userId: null }));
+		const nine = [ALICE, BOB, ...fillers];
+		for (const m of fillers) expect(lobby.join(id, m).ok).toBe(true);
+		for (const [seat, m] of nine.entries()) expect(lobby.sitSeat(id, m.id, seat).ok, `${m.name} sits at ${String(seat)}`).toBe(true);
+		expect(lobby.get(id)?.game!.pod?.seats.filter((s) => s !== null)).toHaveLength(9);
+		expect(lobby.standSeat(id, ALICE.id).ok).toBe(true);
+		const eight = nine.slice(1);
+		for (const m of eight) expect(lobby.setReady(id, m.id, true)).toBe(true);
+		approvePlan(lobby, id);
+		const seats = (lobby.get(id)?.game!.pod?.seats ?? []).map((s) => s?.memberId ?? null);
+		expect(lobby.startDraft(id, BOB.id)).toMatchObject({ ok: true });
+		expect(seats, 'eight seats, each held, in the order they sat').toEqual(eight.map((m) => m.id));
+		expect(lobby.get(id)?.game!.pod?.drafters).toEqual(eight.map((m) => m.id));
 	});
 });
 
@@ -3028,6 +3051,95 @@ describe('Lobby.playPod', () => {
 		expect(lobby.recordGameResult(id, tableId, { matchId: 'm-000000000001', winner: 0 }).ok).toBe(true);
 		expect(magicView(lobby.get(id))!.tables.find((t) => t.id === tableId)!.series.phase).not.toBe('done');
 		expect(lobby.playPod(id, BOB.id), 'between games too').toEqual({ ok: false, reason: 'game-started' });
+	});
+
+	/**
+	 * The operator, 2026-11-29: *"between rounds before entering your next match you are able to edit
+	 * and resubmit your deck"*, a room setting on by default (`deckEdits`). Bob's builds are numbered, so
+	 * which one a table seats is read off his seat.
+	 */
+	describe('deck edits between matches (deckEdits)', () => {
+		async function podOf(deckEdits: boolean): Promise<{ lobby: Lobby; id: string; rebuild: () => void; bobDeck: () => unknown }> {
+			const lobby = await openLobby({ dir: await tempDir() });
+			const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
+			if (!made.ok) throw new Error('create failed');
+			const id = made.room.id;
+			if (!deckEdits) expect(lobby.setSettings(id, ALICE.id, { deckEdits: false }).ok).toBe(true);
+			expect(lobby.join(id, BOB).ok).toBe(true);
+			expect(lobby.join(id, CAROL).ok).toBe(true);
+			for (const [seat, m] of [ALICE, BOB, CAROL].entries()) expect(lobby.sitSeat(id, m.id, seat).ok).toBe(true);
+			for (const m of [ALICE, BOB, CAROL]) expect(lobby.setReady(id, m.id, true)).toBe(true);
+			fillWithAi(lobby, id, ALICE.id);
+			approvePlan(lobby, id);
+			expect(lobby.startDraft(id, ALICE.id).ok).toBe(true);
+			const builds = new Map<string, number>();
+			const humans = new Set([ALICE.id, BOB.id, CAROL.id]);
+			wireChecks(lobby, {
+				...fakeChecks({ draftComplete: true, built: humans }),
+				seatState: (_podId, memberId) => (humans.has(memberId) ? { seatedFor: memberId, build: builds.get(memberId) ?? 1 } : null),
+			});
+			lobby.podDraftDone(id);
+			return {
+				lobby,
+				id,
+				rebuild: () => void builds.set(BOB.id, (builds.get(BOB.id) ?? 1) + 1),
+				bobDeck: () => lobby.playerState(id, BOB.id),
+			};
+		}
+
+		/** Every table of the round in play goes 2-0 to its first seat, so the next round pairs. */
+		function finishRound(lobby: Lobby, id: string): void {
+			const pod = lobby.get(id)!.game!.pod!;
+			for (const [k, p] of pod.pairings.entries()) {
+				for (const g of [1, 2]) {
+					const matchId = `m-${String(pod.round)}${String(k)}${String(g)}00000000`;
+					expect(lobby.setTableMatch(id, p.tableId, matchId)).toBe(true);
+					expect(lobby.recordGameResult(id, p.tableId, { matchId, winner: 0 }).ok).toBe(true);
+				}
+			}
+			expect(lobby.get(id)!.game!.pod!.round, 'the next round pairs').toBe(pod.round + 1);
+		}
+
+		const bobsTable = (lobby: Lobby, id: string): string => lobby.get(id)!.game!.pod!.pairings.find((p) => p.players.includes(BOB.id))!.tableId;
+
+		it('on (the default): a build made between matches is the deck his next match seats, and a Play before its first game re-seats it un-readied', async () => {
+			const { lobby, id, rebuild, bobDeck } = await podOf(true);
+			expect(magicView(lobby.get(id))!.settings.deckEdits, 'on by default').toBe(true);
+			expect(bobDeck()).toEqual({ seatedFor: BOB.id, build: 1 });
+			finishRound(lobby, id);
+			// Saved between rounds after the next table was made: Play re-seats it.
+			rebuild();
+			const table = bobsTable(lobby, id);
+			expect(lobby.setSeatReady(id, table, BOB.id, true)).toBe(true);
+			expect(lobby.playPod(id, BOB.id).ok).toBe(true);
+			expect(bobDeck()).toEqual({ seatedFor: BOB.id, build: 2 });
+			expect(lobby.seats(id, table).find((s) => s.memberId === BOB.id)?.ready, 'what he readied is not what he holds').toBe(false);
+			expect(lobby.nextDeck(id, BOB.id)).toEqual({ state: { seatedFor: BOB.id, build: 2 } });
+			// Saved while a match is under way: the next round's table seats it by itself.
+			expect(lobby.setTableMatch(id, table, 'm-2b0000000000')).toBe(true);
+			rebuild();
+			expect(lobby.playPod(id, BOB.id)).toEqual({ ok: false, reason: 'game-started' });
+			expect(lobby.recordGameResult(id, table, { matchId: 'm-2b0000000000', winner: 0 }).ok).toBe(true);
+			expect(lobby.deckEditsClosed(id, BOB.id)).toBe(false);
+		});
+
+		it('off: his first game fixes his deck for the event, a later build is refused with its reason, and the next round seats the deck he played', async () => {
+			const { lobby, id, rebuild, bobDeck } = await podOf(false);
+			expect(magicView(lobby.get(id))!.settings.deckEdits).toBe(false);
+			// Before his first game the deck he brings is still his to change.
+			rebuild();
+			expect(lobby.playPod(id, BOB.id).ok).toBe(true);
+			expect(bobDeck()).toEqual({ seatedFor: BOB.id, build: 2 });
+			expect(lobby.deckEditsClosed(id, BOB.id)).toBe(false);
+			finishRound(lobby, id);
+			expect(lobby.deckEditsClosed(id, BOB.id), 'he has played').toBe(true);
+			rebuild();
+			expect(lobby.playPod(id, BOB.id)).toEqual({ ok: false, reason: 'deck-edits-off' });
+			expect(bobDeck(), 'round 2 seats the deck he played').toEqual({ seatedFor: BOB.id, build: 2 });
+			expect(lobby.nextDeck(id, BOB.id), 'and his deck peek shows it').toEqual({ state: { seatedFor: BOB.id, build: 2 } });
+			finishRound(lobby, id);
+			expect(bobDeck(), 'round 3 too').toEqual({ seatedFor: BOB.id, build: 2 });
+		});
 	});
 
 	it('deals nothing while the draft is still on', async () => {

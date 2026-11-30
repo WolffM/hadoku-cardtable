@@ -270,6 +270,32 @@ describe('a finished draft goes straight to the builder', () => {
     expect(screen.queryByTestId('pod-edit-deck')).toBeNull();
   });
 
+  // The operator, 2026-11-29: deck edits between matches are a room setting, on by default.
+  it('offers Edit deck again before my next match, and with deck edits off neither Edit deck nor a builder behind Deck once I have played', () => {
+    const { draft, room } = mountPod();
+    draft.send(complete());
+    const round2 = pod({
+      phase: 'rounds',
+      round: 2,
+      drafters: ['u-alice', 'u-bob'],
+      built: ['u-alice', 'u-bob'],
+      pairings: [MY_PAIRING],
+      results: [{ round: 1, playerA: 'u-alice', playerB: 'u-bob', gamesA: 2, gamesB: 0 }],
+    });
+    room.read(ctxOf(round2, [myTable()]));
+    expect(screen.getByTestId('pod-edit-deck'), 'on: my next match has not started').toBeTruthy();
+    room.read({ ...ctxOf(round2, [myTable()]), deckEdits: false });
+    expect(screen.queryByTestId('pod-edit-deck'), 'off: I have played, my deck is the event’s').toBeNull();
+    const peek = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 404 }));
+    act(() => screen.getByTestId('room-my-deck').click());
+    expect(route(), 'Deck is the read-only peek, not the builder').not.toEqual(BUILDER);
+    expect(peek, 'the peek asks for my deck').toHaveBeenCalled();
+    // A bye is not a game: before my first one the deck I bring is still mine to change.
+    const afterBye = pod({ ...round2, results: [{ round: 1, playerA: 'u-alice', playerB: null, gamesA: 2, gamesB: 0 }] });
+    room.read({ ...ctxOf(afterBye, [myTable()]), deckEdits: false });
+    expect(screen.getByTestId('pod-edit-deck')).toBeTruthy();
+  });
+
   it('does not move a drafter who still has picks to make', () => {
     const { draft, room } = mountPod();
     room.read(ctxOf(pod({ phase: 'drafting' })));

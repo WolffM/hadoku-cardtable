@@ -342,6 +342,28 @@ describe('DeckEditor — limited', () => {
     expect(screen.queryByTestId('play-deck')).toBeNull();
   });
 
+  // Draft Major #1: players kept editing after Ready between games, and nothing they changed was sent.
+  it('a readied sideboard split stays as it was sent, and only with resubmit does an edit offer Ready again', () => {
+    const at40 = savedWith(POOL, 23, { Forest: 17 });
+    const onReady = vi.fn();
+    const { unmount } = render(createElement(DeckEditor, { mode: 'sideboard', draftId: DRAFT_ID, pool: POOL, savedDeck: at40, allowBasics: true, readyState: 'ready', onReady }));
+    expect(screen.getByTestId('deck-editor').getAttribute('data-fixed')).toBe('true');
+    fireEvent.click(screen.getByTestId('basic-Forest-more'));
+    expect(screen.getByTestId('basic-Forest-count').textContent, 'the readied split does not move').toBe('17');
+    expect((screen.getByTestId('sideboard-ready') as HTMLButtonElement).disabled).toBe(true);
+    unmount();
+
+    render(createElement(DeckEditor, { mode: 'sideboard', draftId: DRAFT_ID, pool: POOL, savedDeck: at40, allowBasics: true, readyState: 'ready', onReady, resubmit: true }));
+    expect(screen.getByTestId('deck-editor').getAttribute('data-fixed')).toBeNull();
+    fireEvent.click(screen.getByTestId('basic-Forest-more'));
+    expect(screen.getByTestId('basic-Forest-count').textContent).toBe('18');
+    const ready = screen.getByTestId('sideboard-ready') as HTMLButtonElement;
+    expect(ready.disabled, 'a changed split is readied again').toBe(false);
+    fireEvent.click(ready);
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect((onReady.mock.calls[0]![0] as Deck).basics.find((e) => e.card.name === 'Forest')?.count).toBe(18);
+  });
+
   it('opens from a saved build instead of a fresh one, basics on their counters', () => {
     render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, savedDeck: savedWith(POOL, 2, { Forest: 5 }) }));
     expect(screen.getByTestId('main-count').textContent).toBe('7');

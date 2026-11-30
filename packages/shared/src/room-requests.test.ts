@@ -13,7 +13,13 @@ describe('the room settings', () => {
       pickTimer: { on: false, speed: 1 },
       draftBots: 'model',
       botsPlay: true,
+      deckEdits: true,
     });
+  });
+
+  it('a PATCH turns deck edits between matches off, and refuses anything but a boolean', () => {
+    expect(PatchRoomBodySchema.safeParse({ settings: { deckEdits: false } }).success).toBe(true);
+    expect(PatchRoomBodySchema.safeParse({ settings: { deckEdits: 'no' } }).success).toBe(false);
   });
 
   it('a PATCH turns the bots out of the Swiss, and refuses anything but a boolean', () => {
@@ -53,6 +59,7 @@ describe('the room settings', () => {
     [{ clock: 'sometimes' }, 'settings.clock must be one of: auto, on, off'],
     [{ pickTimer: { on: true, speed: 9 } }, 'settings.pickTimer must be { on: boolean, speed: 0.25–4 }'],
     [{ draftBots: 'random' }, 'settings.draftBots must be one of: model, pick-order, split'],
+    [{ deckEdits: 'sometimes' }, 'settings.deckEdits must be a boolean'],
     [{ matchLength: 3 }, 'unknown setting(s): matchLength'],
     [{}, 'settings names no setting'],
     ['on', 'settings must be an object'],
