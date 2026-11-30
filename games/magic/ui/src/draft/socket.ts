@@ -348,20 +348,12 @@ export function watchSeat(draft: SocketDraft, seatId: number): SocketDraft {
 }
 
 /**
- * Whether the draft has run out of picks.
- *
- * The server says when the draft has ended (`DraftView.complete`). Short of
- * that it is derived: the envelope describes a draft's position, and
- * a seat that has taken every card there is to take is done. `packCount *
- * packSize` is the whole draft — 3 × 15 = 45 for a standard pod. A spectator
- * cannot answer this and gets `false`. A draft holding a card that changes the
- * draft carries the answer instead (`DraftView.complete`): its pool sizes do
- * not say.
+ * Whether this seat's draft is over: the server says so (`DraftView.complete`), and nothing else does — a
+ * pool's size does not, with a format's burns or a card that changes the draft. A spectator gets `false`.
  */
 export function isComplete(draft: SocketDraft): boolean {
   const view = draft.view;
-  if (view === null || view.viewer.kind !== 'seat') return false;
-  return view.complete ?? view.viewer.pool.length >= view.packCount * view.packSize;
+  return view !== null && view.viewer.kind === 'seat' && view.complete === true;
 }
 
 /** Which cube, if the server named one. */

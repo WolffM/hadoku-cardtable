@@ -9,7 +9,8 @@
  * someone adds a field, not when they mistype one.
  *
  * So the rule enforced here is positional, not nominal: **the only places a
- * card may appear in a payload are `viewer.pack`, `viewer.pool`, a seat's
+ * card may appear in a payload are `viewer.pack`, `viewer.pool`, `viewer.burned`
+ * (the seat's own burns, or the watched seat's), a seat's
  * `faceUp` and the public `log`** (a card drafted face up or revealed is
  * public by its own text), **and the seat's own `asks` and `seen`** (what a
  * card asks or shows that seat alone). Anywhere
@@ -58,6 +59,7 @@ export function findLeakedCardPaths(payload: unknown): string[] {
   const allowed = (p: string): boolean =>
     p.startsWith('$.viewer.pack[') ||
     p.startsWith('$.viewer.pool[') ||
+    p.startsWith('$.viewer.burned[') ||
     /^\$\.seats\[\d+\]\.faceUp\[/.test(p) ||
     /^\$\.log\[\d+\]\.cards\[/.test(p) ||
     /^\$\.viewer\.(asks|seen)\[\d+\]\.cards\[/.test(p);

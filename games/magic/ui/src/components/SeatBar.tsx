@@ -65,6 +65,7 @@ import { animate, prefersReducedMotion, type Running } from '@hadoku/ui-shell/mo
 import { Avatar, MemberFaces } from '@hadoku/game-ui/components/Avatar.tsx';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
 import { DraftCounters } from './DraftCounters.tsx';
+import { StepGlyph } from './BurnPile.tsx';
 import {
   CLEAR,
   FLIGHT_MAX_MS,
@@ -556,6 +557,7 @@ export function SeatBar({ view, onWatch, arrivedWhole = false }: { view: DraftVi
                       held
                     </span>
                   )}
+                  {(seat.burnedCount ?? 0) > 0 && <BurnPips seatId={seat.id} count={seat.burnedCount ?? 0} />}
                 </span>
               </li>
             );
@@ -563,6 +565,24 @@ export function SeatBar({ view, onWatch, arrivedWhole = false }: { view: DraftVi
         </ol>
       </div>
     </section>
+  );
+}
+
+/** The most burns drawn one flame each; past it, one flame and the count. */
+const BURN_PIPS = 5;
+
+/** How many cards a seat has burned (a format's burn step), public to everyone: flame pips beside its name. */
+function BurnPips({ seatId, count }: { seatId: number; count: number }) {
+  const many = count > BURN_PIPS;
+  return (
+    <span className="seatbar__burned" data-testid={`seat-${seatId}-burned`} data-count={count} aria-label={`${count} burned`}>
+      {Array.from({ length: many ? 1 : count }, (_, i) => (
+        <span key={i} className="seatbar__burn-pip" aria-hidden="true">
+          <StepGlyph kind="burn" />
+        </span>
+      ))}
+      {many && <span className="seatbar__burn-count">{count}</span>}
+    </span>
   );
 }
 

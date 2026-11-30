@@ -38,12 +38,18 @@ export interface TableState {
   pending: DraftCard | null;
   /** The second card of a pending pick, for a use that takes one: in the pool beside the first until the server answers. */
   pendingExtra?: DraftCard | null;
+  /** The pending card was burned (a format's burn step): it waits in the burn pile, not the pool. */
+  pendingBurn?: boolean;
 }
 
-/** What a pick carries beside its card: the seat's own face-up cards used with it (the view's `uses`), and a second card. */
+/**
+ * What a pick carries beside its card: the seat's own face-up cards used with it (the view's `uses`), a
+ * second card, and `burn` on a format's burn step, so the server never reads a stale press as the wrong act.
+ */
 export interface PickOptions {
   use?: string[];
   extra?: string;
+  burn?: true;
 }
 
 export type PickRejection =
@@ -71,7 +77,25 @@ export function nextTable(prev: TableState | null, view: DraftView): TableState 
   const pending = prev?.pending ?? null;
   if (prev === null || pending === null || prev.view.draftId !== view.draftId || prev.view.epoch !== view.epoch) return initialState(view);
   if (!(viewerSeat(view)?.pack.some((c) => c.cardId === pending.cardId) ?? false)) return initialState(view);
-  return prev.pendingExtra === undefined ? { view, pending } : { view, pending, pendingExtra: prev.pendingExtra };
+  return {
+    view,
+    pending,
+    ...(prev.pendingExtra === undefined ? {} : { pendingExtra: prev.pendingExtra }),
+    ...(prev.pendingBurn === true ? { pendingBurn: true } : {}),
+  };
+}
+
+/** A format's step, as the view carries it: keep or burn `n`, `done` of them made. */
+export type DraftStepView = NonNullable<Extract<DraftView['viewer'], { kind: 'seat' }>['step']>;
+
+/** The step the pack in front of the seat in view is at (the seat's own, or the watched one's); undefined on a round with no steps. */
+export function stepOf(view: DraftView): DraftStepView | undefined {
+  return view.viewer.kind === 'spectator' ? undefined : view.viewer.step;
+}
+
+/** Whether taking a card now burns it: the pack in front of the seat in view is on a burn step. */
+export function isBurnStep(view: DraftView): boolean {
+  return stepOf(view)?.kind === 'burn';
 }
 
 /** The seat a watcher is looking over the shoulder of, or null for anyone else. */
@@ -91,8 +115,14 @@ export function visiblePack(state: TableState): DraftCard[] {
   const seat = viewerSeat(state.view);
   if (!seat) return [];
   if (state.pending === null) return seat.pack;
-  // After a pick the rest of the pack is gone — it is in front of the next
-  // seat, not in front of you. See this module's header.
+  // A step with more to take keeps the pack in front of the seat: the rest of it, less the card in flight.
+  const step = seat.step;
+  if (step !== undefined && step.done + 1 < step.n) {
+    const gone = new Set([state.pending.cardId, state.pendingExtra?.cardId]);
+    return seat.pack.filter((c) => !gone.has(c.cardId));
+  }
+  // After the act that ends a step the rest of the pack is gone, or on to a step this client cannot
+  // know: in front of the next seat, or the same pack's next step. See this module's header.
   return [];
 }
 
@@ -102,9 +132,19 @@ export function visiblePool(state: TableState): DraftCard[] {
   if (watched) return watched.pool;
   const seat = viewerSeat(state.view);
   if (!seat) return [];
-  if (state.pending === null) return seat.pool;
+  if (state.pending === null || state.pendingBurn === true) return seat.pool;
   const extra = state.pendingExtra ?? null;
   return extra === null ? [...seat.pool, state.pending] : [...seat.pool, state.pending, extra];
+}
+
+/** The cards burned by the seat in view, a burn in flight last; a watcher's, the watched seat's. In no pool. */
+export function visibleBurned(state: TableState): DraftCard[] {
+  const watched = watchedSeat(state.view);
+  if (watched) return watched.burned ?? [];
+  const seat = viewerSeat(state.view);
+  if (!seat) return [];
+  const burned = seat.burned ?? [];
+  return state.pending !== null && state.pendingBurn === true ? [...burned, state.pending] : burned;
 }
 
 /** True while this client is waiting for the payload that confirms its pick. */
@@ -154,6 +194,7 @@ export function pick(state: TableState, cardId: string, options: PickOptions = {
   if (unoffered !== undefined) return { ok: false, rejection: { reason: 'not-in-pack', cardId: unoffered } };
   const unmet = useBlockedBy(state, cardId, options.use ?? []);
   if (unmet) return { ok: false, rejection: unmet };
+  if (seat?.step?.kind === 'burn') return { ok: true, state: { view: state.view, pending: card, pendingBurn: true } };
   if (options.extra === undefined) return { ok: true, state: { view: state.view, pending: card } };
 
   const second = options.extra === cardId ? undefined : seat?.pack.find((c) => c.cardId === options.extra);
@@ -275,29 +316,13 @@ export function explainRejection(rejection: PickRejection): string {
 }
 
 /**
- * Whether this seat has taken every pick the draft has.
- *
- * The server says when the draft has ended (`DraftView.complete`): a seat whose
- * cards a card removed from the draft never holds a full draft's worth. Short
- * of that it is derived: a seat
- * holding `packCount * packSize` cards — 3 × 15 = 45 for a standard pod — has
- * nothing left to take. Identical to `socket.ts`'s `isComplete`, deliberately:
- * the screen must reach the same conclusion as the driver, and a second rule
- * would be a second answer.
- *
- * The PENDING pick counts. A player who has just clicked their forty-fifth card
- * is done from the screen's point of view, and making them wait for the payload
- * to say so would put the deck behind one more round trip at the only moment it
- * matters.
- *
- * A draft holding a card that changes the draft says so itself
- * (`DraftView.complete`): there a full pool is not the end, and the end may
- * come with a pool that is not full.
+ * Whether this seat's draft is over: the server's word (`DraftView.complete`), never a count. A pool's size
+ * does not say: a format's burns keep cards out of every pool, and a card may add picks, take cards away
+ * or ask a seat something after its last pick. Identical to `socket.ts`'s `isComplete`, deliberately: the
+ * screen must reach the same conclusion as the driver.
  *
  * A spectator is never complete — they have no pool and no picks.
  */
 export function isDraftComplete(state: TableState): boolean {
-  const seat = viewerSeat(state.view);
-  if (!seat) return false;
-  return state.view.complete ?? visiblePool(state).length >= state.view.packCount * state.view.packSize;
+  return viewerSeat(state.view) !== null && state.view.complete === true;
 }

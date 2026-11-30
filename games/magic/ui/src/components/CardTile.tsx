@@ -62,6 +62,7 @@ import { cardImageUrl } from '../draft/cardImage.ts';
 import { withRelatedFaces } from '../draft/related.ts';
 import { playRole, roleHandler } from '@hadoku/game-ui/sound/index.ts';
 import { documentScope } from '@hadoku/game-ui/dom.ts';
+import { Icon } from '@wolffm/themes';
 import './CardTile.css';
 
 const RARITY_LETTER: Record<string, string> = {
@@ -145,6 +146,11 @@ export interface CardTileProps {
    * names the condition is tinted. The inspector clones this tile, so it shows both too.
    */
   conditionMet?: boolean;
+  /**
+   * A draft pack's card on a burn step (`DraftView` `viewer.step`): taking it burns it. The tile wears
+   * a `--danger` ring and a flame (`CardTile.css`, `.card[data-burn]`), the same in the fan and the grid.
+   */
+  burn?: boolean;
 }
 
 /** The hidden layer every tile's other faces are drawn into, made once per scope: the embed's shadow root, or the document's body. */
@@ -195,9 +201,14 @@ function FaceTile({ card }: { card: TileFace }) {
   );
 }
 
-function CardTileImpl({ card, onPick, onConfirm, disabled = false, liveText, pickRole = 'ui.select', conditionMet = false }: CardTileProps) {
+function CardTileImpl({ card, onPick, onConfirm, disabled = false, liveText, pickRole = 'ui.select', conditionMet = false, burn = false }: CardTileProps) {
   const faces = useFaces(card);
-  const body = <CardBody card={card} liveText={liveText} conditionMet={conditionMet} />;
+  const body = (
+    <>
+      <CardBody card={card} liveText={liveText} conditionMet={conditionMet} />
+      {burn && <BurnMark />}
+    </>
+  );
 
   // `roleHandler` returns the SAME function object every render, which matters
   // here specifically: this component is `memo`-ised because a late-draft
@@ -211,7 +222,7 @@ function CardTileImpl({ card, onPick, onConfirm, disabled = false, liveText, pic
       // thing you are reading, and a cue that only fires on half the cards on
       // screen reads as a bug rather than as a rule.
       <>
-        <article className="card" data-card-id={card.cardId} data-testid="card" data-face-crop={card.faceCrop} data-door={card.door} data-faces={faces.key} data-condition-met={conditionMet ? '' : undefined} onMouseEnter={onHover}>
+        <article className="card" data-card-id={card.cardId} data-testid="card" data-face-crop={card.faceCrop} data-door={card.door} data-faces={faces.key} data-condition-met={conditionMet ? '' : undefined} data-burn={burn ? '' : undefined} onMouseEnter={onHover}>
           {body}
         </article>
         {faces.drawn}
@@ -229,6 +240,7 @@ function CardTileImpl({ card, onPick, onConfirm, disabled = false, liveText, pic
         data-door={card.door}
         data-testid="card"
         data-faces={faces.key}
+        data-burn={burn ? '' : undefined}
         disabled={disabled}
         onMouseEnter={onHover}
         onClick={() => {
@@ -374,6 +386,15 @@ const DoorMark = memo(function DoorMark({ door }: { door: DoorState }) {
       </svg>
     </span>
   );});
+
+/** A burn step's flame, at the top of the tile: drawn on the tile, so the inspector's clone wears it too. */
+const BurnMark = memo(function BurnMark() {
+  return (
+    <span className="card__burn" data-testid="card-burn" aria-hidden="true">
+      <Icon name="fire" />
+    </span>
+  );
+});
 
 /**
  * Memoised on purpose, and so are its leaves (a rules line, the art, a door mark, every mana pip): on the

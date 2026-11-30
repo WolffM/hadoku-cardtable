@@ -227,6 +227,20 @@
   text-transform: uppercase;
 }
 
+/* The seat's burns (a format's burn step): a flame each, close-set; many, one flame and the count. */
+.seatbar__burned {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--danger);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.seatbar__burn-pip + .seatbar__burn-pip {
+  margin-left: -3px;
+}
+
 /* ── the packs waiting in front of each seat (`SeatBar.tsx`, `pack-queue.ts`) ── */
 
 .packq {

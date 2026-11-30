@@ -1,0 +1,67 @@
+/* `BurnPile.tsx`: the cards a seat burned, beside the picks, dimmed; and a step's glyphs. Theme tokens only. */
+
+.step-glyph--burn {
+  display: inline-flex;
+  align-items: center;
+  color: var(--danger);
+}
+
+.burnpile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.burnpile__mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+}
+
+/* A squared-up row of small cards, each over the last: a pile, not a gallery; hovered, a card opens the inspector. */
+.burnpile__cards {
+  --card-w: 46px;
+  --card-h: calc(var(--card-w) / var(--card-ratio));
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+}
+
+.burnpile__card {
+  flex: none;
+  width: var(--card-w);
+  font-size: 5px;
+  opacity: 0.5;
+}
+
+.burnpile__card + .burnpile__card {
+  margin-left: calc(var(--card-w) * -0.62);
+}
+
+.burnpile__card:hover {
+  opacity: 1;
+  position: relative;
+  z-index: 1;
+}
+
+.burnpile__card .card {
+  padding: 2px 2px 2px 5px;
+  gap: 1px;
+}
+
+/* A burn's flight (`BurnFlight`): the card's copy in the screen's top layer, over everything it crosses. */
+.burnpile__flight {
+  position: absolute;
+  z-index: 5;
+  width: var(--card-w);
+  transform-origin: 0 0;
+  pointer-events: none;
+}

@@ -144,6 +144,8 @@ export interface PackViewProps {
   emptyNote: string;
   /** The first card of a two-card pick, already chosen and waiting for the second. */
   chosen?: string | null;
+  /** The pack is on a burn step: taking a card burns it, and every card wears the burn treatment (`CardTile`'s `burn`). */
+  burn?: boolean;
 }
 
 /** Room above the row for the open card's rise, and below it. */
@@ -314,7 +316,7 @@ function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
-export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held, emptyNote, chosen = null }: PackViewProps) {
+export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held, emptyNote, chosen = null, burn = false }: PackViewProps) {
   const [measure, box, root] = useBox<HTMLDivElement>();
   // A new pack is drawn blank, and picks nothing, until all of its art can be drawn at once.
   const artLoaded = useArtLoaded(useMemo(() => cards.map((c) => c.scryfallId), [cards]));
@@ -629,6 +631,7 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
       data-layout={layout}
       data-card-count={cards.length}
       data-art-pending={artLoaded ? undefined : ''}
+      data-step={burn ? 'burn' : undefined}
       data-placed={fanned && placed ? '' : undefined}
       ref={measure}
       style={style}
@@ -713,7 +716,7 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
                   ({ '--fan-x': `${at.toFixed(1)}px`, zIndex: fanLayer(i, shown, cards.length) } as CSSProperties)
             }
           >
-            <CardTile card={card} onPick={fanned || !browsing ? pick : undefined} onConfirm={browsing ? undefined : confirm} disabled={disabled} pickRole={null} />
+            <CardTile card={card} onPick={fanned || !browsing ? pick : undefined} onConfirm={browsing ? undefined : confirm} disabled={disabled} pickRole={null} burn={burn} />
           </div>
         );
       })}
@@ -738,7 +741,7 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
               } as CSSProperties
             }
           >
-            <CardTile card={cards[lifted.at]!} />
+            <CardTile card={cards[lifted.at]!} burn={burn} />
           </div>,
           liftLayer,
         )}

@@ -43,6 +43,34 @@
   font-size: 11px;
 }
 
+/* The step the pack is at (`DraftCounters`): its glyph and a pip per card it takes, filled as each is done. */
+.counter--step {
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--ink-dim);
+}
+
+.counter__pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.counter__pip {
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+}
+
+.counter__pip[data-filled] {
+  background: currentcolor;
+}
+
+.counter--step[data-kind='burn'] {
+  color: var(--danger);
+}
+
 .draft__controls {
   margin-left: auto;
   display: flex;

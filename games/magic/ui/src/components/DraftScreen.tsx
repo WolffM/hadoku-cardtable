@@ -41,6 +41,13 @@
  * where its copy was let go instead of from its slot. Let go over the
  * sideboard, it is filed there before it is first painted, so it flies
  * straight to the sideboard's pile and is never seen in the deck's.
+ *
+ * ## A format's burn step
+ *
+ * On a burn step (`viewer.step`) the same gestures burn: a double-click, two
+ * taps, Enter or a drag, wherever it is let go. The pick goes out marked as a
+ * burn (`PickOptions.burn`), the card goes to the burn pile (`BurnPile`, in the
+ * pod's column) instead of the picks, and flies there rather than into them.
  */
 
 import {
@@ -64,15 +71,18 @@ import {
   explainRejection,
   hiddenPackSize,
   isAwaitingConfirmation,
+  isBurnStep,
   isDraftComplete,
   pick,
   pickBlockedBy,
   useBlockedBy,
+  visibleBurned,
   visiblePack,
   visiblePool,
   type PickOptions,
   type TableState,
 } from "../draft/table.ts";
+import { BurnPile, type BurnArrival } from "./BurnPile.tsx";
 import { ConnectionBanner } from "@hadoku/game-ui/components/ConnectionBanner.tsx";
 import { DeckView } from "./DeckView.tsx";
 import {
@@ -569,6 +579,10 @@ export function DraftScreen({
 
   // The viewer's own picks are their build; a watched drafter's, sideboard and all, are only looked at.
   const pool = useMemo(() => visiblePool(state), [state]);
+  const burned = useMemo(() => visibleBurned(state), [state]);
+  const burning = isBurnStep(view);
+  // A round of a format with steps: the burn pile is drawn from its first burn step on, empty or not.
+  const burnPile = burned.length > 0 || burning;
   const build = useDraftBuild(
     view.draftId,
     pool,
@@ -602,6 +616,8 @@ export function DraftScreen({
     const timer = setTimeout(() => setRecentlyAdded(null), POOL_ENTER_MS);
     return () => clearTimeout(timer);
   }, [recentlyAdded]);
+  /** The card just burned and where its pack slot was: it flies to the burn pile (`BurnPile`). */
+  const [recentlyBurned, setRecentlyBurned] = useState<BurnArrival | null>(null);
 
   // The seat's own face-up cards it can use (the view's `uses`). One used with
   // a pick is pressed first; if it takes a second card, the next card pressed
@@ -619,9 +635,9 @@ export function DraftScreen({
   const twoCards = live.some(
     (id) => uses.find((u) => u.with === id)?.extra === true,
   );
-  // A use with a pick needs the pack in front of the seat; a use at any time does not.
+  // A use with a pick needs the pack in front of the seat, and goes only with a keep; a use at any time does not.
   const shownUses = uses.filter(
-    (u) => u.when === "now" || (!waiting && !awaiting),
+    (u) => u.when === "now" || (!waiting && !awaiting && !burning),
   );
   const armedRef = useRef<{
     use: string[];
@@ -629,8 +645,8 @@ export function DraftScreen({
     first: string | null;
   }>({ use: [], two: false, first: null });
   armedRef.current = { use: live, two: twoCards, first };
-  // A new pick starts with nothing pressed and nothing held.
-  const pickKey = `${view.packNumber}:${view.pickNumber}`;
+  // A new act starts with nothing pressed and nothing held: a keep moves the pick number, a burn the pile.
+  const pickKey = `${view.packNumber}:${view.pickNumber}:${burned.length}`;
   useEffect(() => {
     setArmed([]);
     setFirst(null);
@@ -679,10 +695,14 @@ export function DraftScreen({
         return;
       }
       const taken = held.two && held.first !== null ? held.first : cardId;
-      const options: PickOptions = {
-        ...(held.use.length === 0 ? {} : { use: held.use }),
-        ...(held.two ? { extra: cardId } : {}),
-      };
+      // The step decides what a press means, wherever a dragged card was let go.
+      const burn = isBurnStep(stateRef.current.view);
+      const options: PickOptions = burn
+        ? { burn: true }
+        : {
+            ...(held.use.length === 0 ? {} : { use: held.use }),
+            ...(held.two ? { extra: cardId } : {}),
+          };
       const result = pick(stateRef.current, taken, options);
       if (!result.ok) {
         setMessage(explainRejection(result.rejection));
@@ -700,12 +720,12 @@ export function DraftScreen({
             `.pack [data-testid="card"][data-card-id="${CSS.escape(cardId)}"]`,
           );
       // A dragged card flies from where it was let go, not from the slot it left.
-      setRecentlyAdded(
-        tile
-          ? { cardId, from: drop?.from ?? rectOf(tile.getBoundingClientRect()) }
-          : null,
-      );
-      setToSideboard(drop?.to === "pool" ? cardId : null);
+      const arrival = tile
+        ? { cardId, from: drop?.from ?? rectOf(tile.getBoundingClientRect()) }
+        : null;
+      if (burn) setRecentlyBurned(arrival);
+      else setRecentlyAdded(arrival);
+      setToSideboard(drop?.to === "pool" && !burn ? cardId : null);
       onChange(result.state);
       onPick?.(taken, options);
     },
@@ -761,7 +781,7 @@ export function DraftScreen({
               {rope !== undefined && (
                 <PickRope
                   timer={rope}
-                  pickKey={`${view.packNumber}:${view.pickNumber}`}
+                  pickKey={pickKey}
                 />
               )}
               {asks.map((a) => (
@@ -809,7 +829,7 @@ export function DraftScreen({
                   data-testid="draft-blind-pick"
                   data-cards={hidden}
                   disabled={stalled}
-                  onClick={() => onPick?.("blind")}
+                  onClick={() => onPick?.("blind", burning ? { burn: true } : undefined)}
                 >
                   Draft a card at random
                 </button>
@@ -824,6 +844,7 @@ export function DraftScreen({
                 disabled={!watching && (blocked !== null || stalled)}
                 emptyNote={emptyNote}
                 chosen={first}
+                burn={burning}
               />
               {!spectating && <PackDivider />}
               {!spectating && (
@@ -867,6 +888,7 @@ export function DraftScreen({
             </header>
           )}
           <SeatBar view={view} onWatch={onWatch} arrivedWhole={arrivedWhole} />
+          {burnPile && !complete && <BurnPile cards={burned} recentlyAdded={recentlyBurned} />}
           <FaceUpCards view={view} />
           <DraftLog view={view} />
           {own?.seen !== undefined && (

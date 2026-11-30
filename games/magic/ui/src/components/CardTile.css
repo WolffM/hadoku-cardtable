@@ -272,3 +272,40 @@
   color: var(--condition-ink);
   font-weight: 700;
 }
+
+/*
+ * A draft pack's card on a burn step (`CardTile`'s `burn`): taking it burns it. A `--danger` ring
+ * inside the edge, like the condition glow, and a flame at the top; no words. The same tile in the
+ * fan, the grid and the inspector's clone.
+ */
+.card[data-burn] {
+  isolation: isolate;
+}
+
+.card[data-burn]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 2px var(--danger),
+    inset 0 0 14px 3px color-mix(in srgb, var(--danger) 45%, transparent);
+  pointer-events: none;
+}
+
+.card__burn {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: max(18px, 16%);
+  aspect-ratio: 1;
+  color: var(--danger);
+  background: var(--bg-raised);
+  border: 1px solid var(--danger);
+  border-radius: 50%;
+  font-size: max(12px, 0.6em);
+}
