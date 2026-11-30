@@ -16,7 +16,7 @@
 import { z } from 'zod';
 import type { SeatId } from '@wolffm/rooms-protocol';
 import type { DraftBots, DraftCard } from '@hadoku/shared';
-import { isBotSeat, packOf, waitingOn, type DraftState } from '@hadoku/draft';
+import { isBotSeat, packOf, stepOf, waitingOn, type DraftState } from '@hadoku/draft';
 
 /** Oracle ids: the cards in the pack being picked from, and the ones already taken. */
 export interface DraftbotInput {
@@ -112,8 +112,9 @@ export async function askDraftbot(draftbot: Draftbot, state: DraftState, signal:
 
 /**
  * The card each bot seat takes from the draftbot's answer, against the draft as
- * it is NOW — the answer may be older than the state. A seat gets a card only if
- * the top-rated card is still in its pack. A seat the answer does not cover —
+ * it is NOW — the answer may be older than the state: its top-rated card, or at a
+ * burn step its lowest-rated (the card it least wants). A seat gets a card only if
+ * that card is still in its pack. A seat the answer does not cover —
  * its pack arrived after the ask — is `held`, for the next turn's ask. Every
  * owing seat `modelSeats` names gets an outcome; the others are the
  * heuristic's without one.
@@ -137,7 +138,8 @@ export function chooseByRatings(
 			outcomes.push('held');
 			continue;
 		}
-		const top = rated.reduce<DraftbotRatings[number][number] | null>((best, r) => (best === null || r.rating > best.rating ? r : best), null);
+		const burn = stepOf(state, seat)?.kind === 'burn';
+		const top = rated.reduce<DraftbotRatings[number][number] | null>((best, r) => (best === null || (burn ? r.rating < best.rating : r.rating > best.rating) ? r : best), null);
 		if (top === null) {
 			outcomes.push('unrated');
 			continue;

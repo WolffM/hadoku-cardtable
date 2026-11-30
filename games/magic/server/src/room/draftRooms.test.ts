@@ -806,7 +806,8 @@ describe('the pod is told about a hold from start to end', () => {
 
 	it('a hold restored from disk still runs out, and the pod is told', async () => {
 		const dir = await mkdtemp(join(tmpdir(), 'cardtable-hold-restore-'));
-		const params = { reservationTtlMs: 600, disconnectGraceMs: 0 };
+		// Long enough that a loaded host still restores the pod inside the hold (600 ms ran out first under a full suite).
+		const params = { reservationTtlMs: 2_000, disconnectGraceMs: 0 };
 		try {
 			const before = createDraftRooms({ ...singlePoolResolver(pool), params, storeDir: dir, presence: noGracePresence });
 			const room = before.open('pod-r');
@@ -825,7 +826,7 @@ describe('the pod is told about a hold from start to end', () => {
 			const restored = after.find('pod-r');
 			if (restored === undefined) throw new Error('the pod was restored');
 			expect(viewForParticipant(restored, BOB).seats[0]?.heldFor).toBe(ALICE);
-			await vi.waitFor(() => expect(told).toEqual([undefined]), { timeout: 5_000 });
+			await vi.waitFor(() => expect(told).toEqual([undefined]), { timeout: 10_000 });
 			await Promise.all([before.flushed(), after.flushed()]);
 		} finally {
 			await rm(dir, { recursive: true, force: true });

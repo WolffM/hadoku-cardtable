@@ -172,6 +172,7 @@ import {
 	withDraftDefaults,
 	dealSpares,
 	isBotSeat,
+	seatDone,
 	spectatorView,
 	viewFor,
 	watcherView,
@@ -1240,8 +1241,7 @@ function finishedSeatOf(state: DraftState, table: SeatTable, participantId: Part
 	const seat = table.remembered[participantId];
 	if (seat === undefined) return null;
 	if (state.status === 'complete') return seat;
-	const finished = (state.pools[seat]?.length ?? 0) >= state.packCount * state.packSize;
-	return finished && occupantOf(table, seat) === null ? seat : null;
+	return seatDone(state, seat) && occupantOf(table, seat) === null ? seat : null;
 }
 
 /** Advance the stream. Called when something changed that a payload shows. */

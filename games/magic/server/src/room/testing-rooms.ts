@@ -52,7 +52,7 @@ import type { Lobby } from './lobby.ts';
 import { SCENARIOS_DIR } from '../root.ts';
 import type { Caller } from '@hadoku/game-server/room/caller';
 import { TESTING_STAND_IN_ID } from '@hadoku/game-server/room/lobby';
-import { runBots, timeoutPick, type DraftState } from '@hadoku/draft';
+import { picksPerRound, runBots, timeoutPick, type DraftState } from '@hadoku/draft';
 import type { DraftPlan, PoolVerdict, RoomMode } from '@hadoku/shared';
 import { seatOf } from '@wolffm/rooms-protocol';
 
@@ -533,7 +533,8 @@ const DRAFT_WALK_SEATS = 8;
 /** `seat` picks as a timed-out seat does until it has `left` picks to make, the bots keeping up. Null when a pick was refused or the seat was left with no pack. */
 function draftDownTo(start: DraftState, seat: number, left: number): DraftState | null {
 	const quiet = (): void => {};
-	const stopAt = start.packCount * start.packSize - left;
+	// Every keep the seat makes, round by round (a format's burns are no keep).
+	const stopAt = Array.from({ length: start.packCount }, (_, r) => picksPerRound(start, r + 1)).reduce((a, b) => a + b, 0) - left;
 	let state = runBots(start, quiet).state;
 	while ((state.pools[seat]?.length ?? 0) < stopAt) {
 		const taken = timeoutPick(state, seat);

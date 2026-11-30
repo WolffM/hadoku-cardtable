@@ -922,8 +922,13 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 				}
 
 				case 'pick':
+					// The press says what it means (`burn`): one that is not the pack's step is refused `wrong-step`.
 					return seatAct(rooms, msg.draftId, msg.type, (state, seat) =>
-						enginePick(state, seat, msg.cardId, { ...(msg.use === undefined ? {} : { use: msg.use }), ...(msg.extra === undefined ? {} : { extra: msg.extra }) }),
+						enginePick(state, seat, msg.cardId, {
+							...(msg.use === undefined ? {} : { use: msg.use }),
+							...(msg.extra === undefined ? {} : { extra: msg.extra }),
+							as: msg.burn === true ? 'burn' : 'pick',
+						}),
 					);
 
 				case 'answer':

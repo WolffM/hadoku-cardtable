@@ -59,7 +59,7 @@ type NameOf = (src: PoolSource) => string;
 /** The commonest set code among the cards round `round` dealt (a dealt card's id ends `#<round>:<seat>:<i>`). */
 function dealtSetOf(state: DraftState, round: number): string | null {
 	const tally = new Map<string, number>();
-	const cards = [...state.pools.flat(), ...state.queues.flat(2), ...(state.rounds[round] ?? []).flat()];
+	const cards = [...state.pools.flat(), ...state.burned.flat(), ...state.queues.flat(2), ...(state.rounds[round] ?? []).flat()];
 	for (const card of cards) {
 		const at = /#(\d+):\d+:\d+$/.exec(card.cardId);
 		if (at === null || Number(at[1]) !== round) continue;
@@ -71,12 +71,13 @@ function dealtSetOf(state: DraftState, round: number): string | null {
 }
 
 /**
- * Each pack round's source: the room's plan when the lobby still has it, else the draft's own
- * `roundSources`. A realistic round is keyed null there (its boosters come made from Forge), so with
- * no plan its set is the one its dealt boosters were printed in.
+ * Each pack round's source, one per round the draft dealt: the room's plan when the lobby still has it
+ * (a format's round `r` drew from `plan.rounds[r % 3]`), else the draft's own `roundSources`. A
+ * realistic round is keyed null there (its boosters come made from Forge), so with no plan its set is
+ * the one its dealt boosters were printed in.
  */
 function roundsOf(state: DraftState, plan: { rounds: readonly PoolSource[] } | null, nameOf: NameOf): DraftSource[] {
-	if (plan !== null) return plan.rounds.map((src) => draftSourceOf(src, nameOf));
+	if (plan !== null) return Array.from({ length: state.packCount }, (_, round) => draftSourceOf(plan.rounds[round % plan.rounds.length]!, nameOf));
 	return Array.from({ length: state.packCount }, (_, round) => {
 		const src = poolSourceOfKey(state.roundSources[round] ?? null);
 		if (src !== null) return draftSourceOf(src, nameOf);

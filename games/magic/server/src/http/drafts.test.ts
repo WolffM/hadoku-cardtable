@@ -385,7 +385,10 @@ describe('a finished pod survives leave, hold-expiry and a restart', () => {
 		const draftRooms = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube), params: { reservationTtlMs: 20 }, storeDir: null });
 		const { room, seat, pool } = finishPodFor(draftRooms, 'pod-h', 'alice', 'sock-a');
 		const state = stateOf(room);
+		// The pod still drafting, Alice's seat with nothing left to act on: the last round, no pack in front of her.
 		state.status = 'drafting';
+		state.packNumber = state.packCount;
+		state.queues = state.queues.map(() => []);
 		const alice = identityFromHeaders(edgeHeaders('alice'), 'sock-a');
 		const h = await openApp(draftRooms);
 
@@ -396,12 +399,12 @@ describe('a finished pod survives leave, hold-expiry and a restart', () => {
 		expect(mine.status).toBe(200);
 		expect((mine.json.pool as unknown[]).length).toBe(pool.length);
 
-		// One pick short is not finished: she is a spectator until she comes back.
-		state.pools[seat] = pool.slice(0, -1);
+		// One pick short is not finished: a pack still in front of her, she is a spectator until she comes back.
+		state.queues[seat] = [[pool.at(-1)!]];
 		expect((await call(h, 'GET', '/api/drafts/pod-h/mine', { as: 'alice' })).status).toBe(404);
 
 		// A finished seat someone else now sits in is theirs, not hers.
-		state.pools[seat] = pool;
+		state.queues[seat] = [];
 		await vi.waitFor(() => expect(reservationFor(room.seats, seat, Date.now())).toBeNull());
 		const bob = identityFromHeaders(edgeHeaders('bob'), 'sock-b');
 		expect(joinDraftRoom(room, 'sock-b', bob, 'friend').seat).toBe(seat);
