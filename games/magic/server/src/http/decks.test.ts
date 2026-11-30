@@ -19,7 +19,7 @@ import { DraftedDecksResponseSchema, MyDecksSchema, type DraftCard, type DraftPl
 import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
 
 import { loadPool, type CubePool } from '../room/pool.ts';
-import { createDraftRooms, joinDraftRoom, stateOf, type DraftRooms } from '../room/draftRooms.ts';
+import { createDraftRooms, joinDraftRoom, leaveDraftRoom, stateOf, type DraftRooms } from '../room/draftRooms.ts';
 import { singlePoolResolver } from '../room/draftRooms.testing.ts';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { createSeatPresence, SEAT_RELEASE_MS } from '../room/socket.js';
@@ -130,6 +130,25 @@ describe('/api/decks', () => {
 	expect(saved.json).toEqual({ deck: dck });
 		expect(decksOf((await call(base, 'GET', '/api/decks')).json)[0]?.deck).toBe(dck);
 		expect(decksOf((await call(base, 'GET', '/api/decks', 'bob')).json).map((d) => d.id)).toEqual(['pod-bob']);
+	});
+
+	it('lists a finished draft that has left memory, read back from its file', async () => {
+		const storeDir = await mkdtemp(join(tmpdir(), 'cardtable-decks-test-'));
+		dirs.push(storeDir);
+		const draftRooms = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube), storeDir });
+		seatIn(draftRooms, 'pod-away', 'alice', true);
+		const room = draftRooms.find('pod-away')!;
+		// Alice is at the deck builder, not the pod: her connection to it is gone, and the pod is on disk.
+		leaveDraftRoom(room, 'c-alice-pod-away');
+		room.app.persist(room);
+		draftRooms.setUnloadable(() => true);
+		expect(await draftRooms.unloadIdle()).toBe(1);
+		expect(draftRooms.all()).toEqual([]);
+
+		const base = await openApp(draftRooms, new Map([['pod-away', { name: 'Out of memory', game: { pod: pod('done') } }]]));
+		const listed = decksOf((await call(base, 'GET', '/api/decks')).json);
+		expect(listed.map((d) => [d.id, d.name, d.concluded])).toEqual([['pod-away', 'Out of memory', true]]);
+		expect(listed[0]?.pool).toHaveLength(45);
 	});
 
 	it('refuses a rename or a delete while the tournament is on, and allows both once it is done — and they survive a restart', async () => {
