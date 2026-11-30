@@ -551,8 +551,9 @@
   touch-action: none;
 }
 
-/* Past `FAN_SIDE` either side of the open card: not drawn until the row is scrolled to it. */
-.pack--fan .pack__slot[data-off] {
+/* Past `FAN_SIDE` either side of the open card: not drawn until the row is scrolled to it, but for
+   the next card past either end of the row, whose edge shows (`fanEdgeX`). */
+.pack--fan .pack__slot[data-off]:not([data-edge]) {
   display: none;
 }
 

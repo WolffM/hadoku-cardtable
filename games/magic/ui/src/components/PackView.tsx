@@ -6,7 +6,9 @@
  * card sits in the middle of the row once it can, and the row stops at the
  * pack's ends (`fanStart`); the rest are not drawn until the row is scrolled to them (the operator,
  * 2026-10-19: *"let's not display the entire stack all at once and instead hide
- * cards until they are scrolled to"*). The arrow keys move the open card one
+ * cards until they are scrolled to"*), but for the next card past either end of the row, whose edge
+ * shows there, under the row (`fanEdgeX`; the operator, 2026-11-29: the fan shows the partial edge
+ * of the next card on both sides). The arrow keys move the open card one
  * along, and the row slides with it. The wheel does the same off a card (the
  * operator, 2026-11-20: *"make scroll-wheel work the same as arrow keys, but
  * only if a card is not hovered"*): over a card it is still the transforms'
@@ -150,6 +152,8 @@ const BOTTOM = 8;
 /** The visible share of each card: never less than a name's worth, never so much the cards stop overlapping. */
 const MIN_SHOW = 0.17;
 const MAX_SHOW = 0.62;
+/** How much of the next card past either end of the row shows: its edge, a name's worth. */
+const EDGE_SHOW = MIN_SHOW;
 /** The largest a card is drawn, however much room there is, at 100%. */
 export const MAX_CARD_H = 420;
 /** Below this width there is no readable fan: the grid. */
@@ -222,10 +226,12 @@ export interface FanGeometry {
 export function fanGeometry(width: number, height: number, maxH = MAX_CARD_H): FanGeometry {
   let cardH = Math.min(maxH, height - LIFT - BOTTOM);
   let cardW = cardH * CARD_RATIO;
-  let step = Math.min(cardW * MAX_SHOW, (width - cardW) / (FAN_SLOTS - 1));
+  // The row's places, and the next card's edge past each end of it (`fanEdgeX`), always kept: the places never move.
+  const edges = 2 * EDGE_SHOW;
+  let step = Math.min(cardW * MAX_SHOW, (width - cardW * (1 + edges)) / (FAN_SLOTS - 1));
   if (step < cardW * MIN_SHOW) {
     // Not enough width for the tallest card: the card shrinks until it fits.
-    cardW = width / (1 + MIN_SHOW * (FAN_SLOTS - 1));
+    cardW = width / (1 + edges + MIN_SHOW * (FAN_SLOTS - 1));
     cardH = cardW / CARD_RATIO;
     step = cardW * MIN_SHOW;
   }
@@ -276,6 +282,18 @@ export function fanX(geo: FanGeometry, i: number, open: number, count: number): 
   return slot < 0 || slot >= drawn ? null : (slot - (drawn - 1) / 2) * geo.step;
 }
 
+/**
+ * The next card past either end of the row with `open` open: its place, an edge's width beyond the
+ * row's end card and under it, so that edge alone shows. Null for any other card, and for every card
+ * of a pack the row holds whole. Kept apart from `fanX`: these are not the row's cards.
+ */
+export function fanEdgeX(geo: FanGeometry, i: number, open: number, count: number): number | null {
+  if (count <= FAN_SLOTS) return null;
+  const start = fanStart(open, count);
+  const end = ((FAN_SLOTS - 1) / 2) * geo.step + geo.cardW * EDGE_SHOW;
+  return i === start - 1 ? -end : i === start + FAN_SLOTS ? end : null;
+}
+
 /** Card `i`'s stacking with `open` on top: the further from the open card, the lower. */
 export function fanLayer(i: number, open: number, count: number): number {
   return count - Math.abs(i - open);
@@ -285,7 +303,7 @@ export function fanLayer(i: number, open: number, count: number): number {
 export function relatedPlace(fan: FanGeometry, at: number, open: number, count: number, width: number, n: number): RelatedPlace {
   const w = fan.cardW * RELATED_SCALE;
   const row = n * w + Math.max(0, n - 1) * RELATED_GAP;
-  const cardLeft = width / 2 + (fanX(fan, at, open, count) ?? 0) - fan.cardW / 2;
+  const cardLeft = width / 2 + (fanX(fan, at, open, count) ?? fanEdgeX(fan, at, open, count) ?? 0) - fan.cardW / 2;
   const left = Math.max(0, Math.min(cardLeft, width - row));
   const top = LIFT + fan.cardH - (at === open ? RISE : 0) + RELATED_DROP;
   return { left, top, width: w };
@@ -626,6 +644,9 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
         // carousel and both grids draw every card, in a row or a scroller.
         const x = desktopFan === null || shown === null ? null : fanX(desktopFan, i, shown, cards.length);
         const off = desktopFan !== null && x === null;
+        // Off the row, but the next card past one of its ends: its edge shows, and a click opens it.
+        const edge = off && desktopFan !== null && shown !== null ? fanEdgeX(desktopFan, i, shown, cards.length) : null;
+        const at = x ?? edge;
         return (
           <div
             key={card.cardId}
@@ -649,6 +670,7 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
             data-focused={highlighted === i ? '' : undefined}
             data-chosen={card.cardId === chosen ? '' : undefined}
             data-off={off ? '' : undefined}
+            data-edge={edge === null ? undefined : ''}
             data-lifted={lifted?.at === i ? '' : undefined}
             onPointerDown={
               off
@@ -684,11 +706,11 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
             }
             onPointerLeave={fanned ? () => setHovered((was) => (was === i ? null : was)) : undefined}
             style={
-              x === null || shown === null
+              at === null || shown === null
                 ? undefined
                 : // Position goes out as a custom property, not as `transform`, so the
                   // stylesheet keeps ownership of the transform (the open card's rise).
-                  ({ '--fan-x': `${x.toFixed(1)}px`, zIndex: fanLayer(i, shown, cards.length) } as CSSProperties)
+                  ({ '--fan-x': `${at.toFixed(1)}px`, zIndex: fanLayer(i, shown, cards.length) } as CSSProperties)
             }
           >
             <CardTile card={card} onPick={fanned || !browsing ? pick : undefined} onConfirm={browsing ? undefined : confirm} disabled={disabled} pickRole={null} />

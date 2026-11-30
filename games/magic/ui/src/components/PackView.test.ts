@@ -195,6 +195,38 @@ describe('the fan', () => {
     expect(drawn()).toEqual([8, 9, 10, 11, 12, 13, 14]);
   });
 
+  // The operator, 2026-11-29: the fan shows the partial edge of the next card on both sides.
+  it('shows the edge of the next card past either end of the row, under it and inside the box', () => {
+    mount();
+    const pack = screen.getByTestId('pack');
+    const slots = () => [...pack.querySelectorAll<HTMLElement>('.pack__slot')];
+    const cardW = parseFloat(pack.style.getPropertyValue('--fan-w'));
+    const xOf = (i: number): number => parseFloat(slots()[i]!.style.getPropertyValue('--fan-x'));
+    const layer = (i: number): number => Number(slots()[i]!.style.zIndex);
+    const edges = () => slots().flatMap((el, i) => (el.hasAttribute('data-edge') ? [i] : []));
+    /** How much of edge card `i` shows past the row's end card `end` over it, and whether it stays in the 1000 px box. */
+    const shows = (i: number, end: number): void => {
+      expect(layer(i), `card ${i} is under the row`).toBeLessThan(layer(end));
+      const peek = Math.abs(xOf(i) - xOf(end));
+      expect(peek, `card ${i}'s edge shows`).toBeGreaterThan(8);
+      expect(peek, `an edge of card ${i}, not the card`).toBeLessThan(cardW * 0.5);
+      expect(500 + xOf(i) - cardW / 2).toBeGreaterThanOrEqual(-0.5);
+      expect(500 + xOf(i) + cardW / 2).toBeLessThanOrEqual(1000.5);
+    };
+    expect(cardW).toBeGreaterThan(0);
+    // At the first card nothing is before the row, and card 7 is the next past its end.
+    expect(edges()).toEqual([7]);
+    shows(7, 6);
+    for (let i = 0; i < 7; i++) step(1);
+    expect(open()).toBe(7);
+    expect(edges(), 'both sides, the row in the middle of the pack').toEqual([3, 11]);
+    shows(3, 4);
+    shows(11, 10);
+    for (let i = 0; i < 7; i++) step(1);
+    expect(edges(), 'at the last card nothing is past the row').toEqual([7]);
+    shows(7, 8);
+  });
+
   it('opens nothing by passing the pointer over a card', () => {
     mount();
     fireEvent.pointerMove(screen.getByTestId('pack'), { clientX: 10, clientY: 300 });
@@ -548,10 +580,10 @@ describe('dragging a card out of the pack (the operator, 2026-11-19)', () => {
 });
 
 describe('dragging the fan sideways (the operator, 2026-11-19)', () => {
-  // The stubbed box is 1000 wide: a card every 116 px.
+  // The stubbed box is 1000 wide: a card every 99.5 px (the row, and the next card's edge past each end).
   it('scrolls the row with the pointer, a card per step, and the release picks nothing', () => {
     const { onPick } = mount();
-    drag(tile(0), -240, 10);
+    drag(tile(0), -200, 10);
     expect(open()).toBe(2);
     drag(tile(2), 120, -8);
     expect(open()).toBe(1);

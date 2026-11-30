@@ -86,6 +86,7 @@ import {
 import { useNewPackSound } from "../draft/packSound.ts";
 import {
   FAN_MIN_WIDTH,
+  fanEdgeX,
   fanGeometry,
   fanLayer,
   fanX,
@@ -1132,8 +1133,12 @@ export function PackSkeleton({ layout }: { layout: PackLayout }) {
     >
       {measured &&
         Array.from({ length: GHOST_PACK }, (_, i) => {
+          // The row the pack opens on, and the next card's edge past it, where the pack will draw them.
           const x =
-            desktopFan === null ? null : fanX(desktopFan, i, 0, GHOST_PACK);
+            desktopFan === null
+              ? null
+              : (fanX(desktopFan, i, 0, GHOST_PACK) ??
+                fanEdgeX(desktopFan, i, 0, GHOST_PACK));
           if (desktopFan !== null && x === null) return null;
           return (
             <div
