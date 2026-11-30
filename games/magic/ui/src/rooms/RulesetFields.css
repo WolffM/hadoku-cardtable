@@ -56,32 +56,75 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .ruleset__format {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 2px 8px;
   padding: 6px 8px;
   border: 1px solid var(--color-border);
   border-radius: var(--hdk-radius);
   font-size: 13px;
+  cursor: pointer;
+}
+
+.ruleset__format[data-chosen] {
+  border-color: var(--accent);
+}
+
+.ruleset__format:has(input:disabled) {
+  cursor: default;
+}
+
+.ruleset__format input {
+  margin: 0;
 }
 
 .ruleset__format-title {
   font-weight: 600;
 }
 
-.ruleset__format-meta,
-.ruleset__format-steps {
+.ruleset__format-meta {
+  display: inline-flex;
+  gap: 8px;
   color: var(--color-text-secondary);
 }
 
+.ruleset__format-seats {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
 .ruleset__format-steps {
+  display: flex;
+  flex-wrap: wrap;
   flex-basis: 100%;
+  gap: 4px 8px;
+  padding-left: 22px;
+  color: var(--color-text-secondary);
+}
+
+.ruleset__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ruleset__step:has(.step-glyph--burn) {
+  color: var(--danger);
+}
+
+/* A step list a screen reader reads as words; on screen the glyphs say it. */
+.ruleset__said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .ruleset__primer pre {

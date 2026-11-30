@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+/*
+ * A ruleset's draft formats as one choice (decision 13 of wave 134): a "by seats" row first, then a
+ * row per stored format. Choosing writes `draft.choice` (`null` for by seats); it locks with the rest.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+
+import type { Ruleset } from '@hadoku/shared';
+
+import { RulesetDialog, rulesetOf, rulesetText } from './RulesetFields.tsx';
+
+afterEach(cleanup);
+
+const BOLT: Ruleset = {
+  deck: { minMain: 25 },
+  game: { startingLife: 3 },
+  draft: {
+    formats: [
+      { title: '4-8 Player Draft', seats: [4, 8], packs: [{ size: 11, steps: null }, { size: 11, steps: null }, { size: 11, steps: null }] },
+      {
+        title: '2 Player Draft',
+        seats: [2, 2],
+        packs: Array.from({ length: 8 }, () => ({
+          size: 8,
+          steps: [
+            { kind: 'pick' as const, n: 1 },
+            { kind: 'burn' as const, n: 1 },
+            { kind: 'pass' as const },
+            { kind: 'pick' as const, n: 2 },
+            { kind: 'burn' as const, n: 2 },
+            { kind: 'pass' as const },
+            { kind: 'pick' as const, n: 1 },
+            { kind: 'burn-random' as const, n: 1 },
+          ],
+        })),
+      },
+    ],
+    choice: null,
+  },
+};
+
+function dialog(initial: Ruleset | null, over: { disabled?: boolean } = {}) {
+  const onSave = vi.fn();
+  render(createElement(RulesetDialog, { title: 'Rules', testId: 'rules', initial, onSave, onClose: vi.fn(), ...over }));
+  return { onSave };
+}
+
+const radio = (testId: string): HTMLInputElement => screen.getByTestId(testId) as HTMLInputElement;
+
+describe('the format choice', () => {
+  it('lists "by seats" first, then each stored format, with by seats chosen while the ruleset names none', () => {
+    dialog(BOLT);
+    const rows = within(screen.getByTestId('ruleset-formats')).getAllByRole('radio');
+    expect(rows.map((r) => r.getAttribute('data-testid'))).toEqual(['ruleset-choice-seats', 'ruleset-choice-0', 'ruleset-choice-1']);
+    expect(radio('ruleset-choice-seats').checked).toBe(true);
+    expect(radio('ruleset-choice-1').checked).toBe(false);
+  });
+
+  it('reads a stored choice back as the chosen row', () => {
+    dialog({ ...BOLT, draft: { ...BOLT.draft, choice: 1 } });
+    expect(radio('ruleset-choice-1').checked).toBe(true);
+    expect(radio('ruleset-choice-seats').checked).toBe(false);
+  });
+
+  it('saves the chosen format as draft.choice, and by seats as null', () => {
+    const { onSave } = dialog(BOLT);
+    fireEvent.click(radio('ruleset-choice-1'));
+    fireEvent.click(screen.getByTestId('rules-save'));
+    expect(onSave).toHaveBeenLastCalledWith({ ...BOLT, draft: { ...BOLT.draft, choice: 1 } });
+
+    cleanup();
+    const again = dialog({ ...BOLT, draft: { ...BOLT.draft, choice: 0 } });
+    fireEvent.click(radio('ruleset-choice-seats'));
+    fireEvent.click(screen.getByTestId('rules-save'));
+    expect(again.onSave).toHaveBeenLastCalledWith(BOLT);
+  });
+
+  it('shows each format by its title, seat range, packs as size × count, and its steps as glyphs', () => {
+    dialog(BOLT);
+    const two = screen.getByTestId('ruleset-format-1');
+    expect(two.textContent).toContain('2 Player Draft');
+    expect(within(two).getByTestId('ruleset-format-seats').textContent).toBe('2');
+    expect(within(two).getByTestId('ruleset-format-packs').textContent).toBe('8 × 8');
+    const steps = within(two).getAllByTestId('ruleset-step');
+    expect(steps.map((s) => `${s.getAttribute('data-kind')}${s.getAttribute('data-n') ?? ''}`)).toEqual(['pick1', 'burn1', 'pass', 'pick2', 'burn2', 'pass', 'pick1', 'burn-random1']);
+    const four = screen.getByTestId('ruleset-format-0');
+    expect(within(four).getByTestId('ruleset-format-seats').textContent).toBe('4–8');
+    expect(within(four).getByTestId('ruleset-format-packs').textContent).toBe('11 × 3');
+    expect(within(four).queryAllByTestId('ruleset-step'), 'pick 1, pass draws no steps').toHaveLength(0);
+  });
+
+  it('draws the by-seats row as a glyph, with no sentence', () => {
+    dialog(BOLT);
+    expect(screen.getByTestId('ruleset-format-by-seats').textContent?.trim()).toBe('');
+  });
+
+  it('locks with the rest of the ruleset', () => {
+    dialog(BOLT, { disabled: true });
+    for (const r of within(screen.getByTestId('ruleset-formats')).getAllByRole('radio')) expect((r as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('draws no choice for a ruleset with no formats', () => {
+    dialog({ deck: {}, game: {}, draft: { formats: [], choice: null } });
+    expect(screen.queryByTestId('ruleset-formats')).toBeNull();
+  });
+
+  it('keeps the choice through the text round trip', () => {
+    const chosen = { ...BOLT, draft: { ...BOLT.draft, choice: 1 } };
+    const out = rulesetOf(rulesetText(chosen), chosen);
+    expect(out.ok && out.ruleset.draft.choice).toBe(1);
+  });
+});

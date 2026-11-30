@@ -1,6 +1,6 @@
 /*
- * A ruleset's editor (`@hadoku/shared`'s `ruleset.ts`): the deck part, the game part, and the cube's
- * draft formats, listed and not edited (dealing them is the next wave's). One component wherever a
+ * A ruleset's editor (`@hadoku/shared`'s `ruleset.ts`): the deck part, the game part, and which of the
+ * cube's draft formats a draft deals: one chosen, or the one the seats at the deal fit. One component wherever a
  * ruleset is edited: a Cube Cobra import's confirm step (`../draft/ImportCube.tsx`, the primer's
  * suggestions filled in), a cube in the Library, and a room's settings (`MatchRules.tsx`).
  *
@@ -9,11 +9,13 @@
  * Forge's deck rules for it (`@hadoku/carddata/casual-formats`), over the deck part.
  */
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { CANADIAN_HIGHLANDER } from '@hadoku/carddata/casual-formats';
-import { DEFAULT_RULESET, RulesetSchema, type CubePrimer, type DraftFormat, type DraftStep, type Ruleset } from '@hadoku/shared';
+import { DEFAULT_RULESET, RulesetSchema, type CubePrimer, type DraftFormat, type DraftPack, type DraftStep, type Ruleset } from '@hadoku/shared';
+import { Icon } from '@wolffm/themes';
 
 import { Modal } from '@hadoku/game-ui/components/Modal.tsx';
+import { StepGlyph } from '../components/BurnPile.tsx';
 import './RulesetFields.css';
 
 /** The form's own text, one string a field. */
@@ -28,10 +30,12 @@ export interface RulesetText {
   restricted: string;
   /** One `Card name = n` a line. */
   points: string;
+  /** The chosen format's index in the draft's formats; blank for the one the seats fit (`draft.choice`). */
+  choice: string;
 }
 type TextKey = keyof RulesetText;
 
-const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'points'>; label: string }[] = [
+const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'points' | 'choice'>; label: string }[] = [
   { key: 'minMain', label: 'Minimum deck' },
   { key: 'maxMain', label: 'Maximum deck' },
   { key: 'maxSideboard', label: 'Sideboard' },
@@ -61,6 +65,7 @@ export function rulesetText(ruleset: Ruleset | null): RulesetText {
     points: Object.entries(deck.points ?? {})
       .map(([name, n]) => `${name} = ${n}`)
       .join('\n'),
+    choice: numText(ruleset?.draft.choice),
   };
 }
 
@@ -104,7 +109,8 @@ export function rulesetOf(text: RulesetText, base: Ruleset | null): { ok: true; 
     }).filter(([, v]) => v !== undefined),
   );
   const life = num('startingLife');
-  const candidate = { deck, game: life === undefined ? {} : { startingLife: life }, draft: base?.draft ?? DEFAULT_RULESET.draft };
+  const choice = text.choice === '' ? null : Number(text.choice);
+  const candidate = { deck, game: life === undefined ? {} : { startingLife: life }, draft: { ...(base?.draft ?? DEFAULT_RULESET.draft), choice } };
   const parsed = RulesetSchema.safeParse(candidate);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
@@ -128,19 +134,54 @@ export function withSuggestions(ruleset: Ruleset | null, primer: CubePrimer | nu
 
 const STEP_LABEL: Record<DraftStep['kind'], string> = { pick: 'Pick', burn: 'Burn', 'burn-random': 'Burn at random', pass: 'Pass' };
 const stepText = (step: DraftStep): string => (step.kind === 'pass' ? STEP_LABEL.pass : `${STEP_LABEL[step.kind]} ${step.n}`);
-const seatsText = ([min, max]: readonly [number, number]): string => (min === max ? `${min} seats` : `${min}–${max} seats`);
+const seatsText = ([min, max]: readonly [number, number]): string => (min === max ? `${min}` : `${min}–${max}`);
 
-function FormatRow({ format, i }: { format: DraftFormat; i: number }) {
+/** The packs as `size × count`, a run of one size at a time: `8 × 8`, `15 × 2 + 11 × 1`. */
+export function packsText(packs: readonly DraftPack[]): string {
+  const runs: { size: number; count: number }[] = [];
+  for (const { size } of packs) {
+    const last = runs.at(-1);
+    if (last?.size === size) last.count += 1;
+    else runs.push({ size, count: 1 });
+  }
+  return runs.map((r) => `${r.size} × ${r.count}`).join(' + ');
+}
+
+/** One choosable row: its radio, then what it shows. */
+function ChoiceRow({ name, value, checked, disabled, testId, label, onChoose, children }: { name: string; value: string; checked: boolean; disabled: boolean; testId: string; label: string; onChoose: (value: string) => void; children: ReactNode }) {
   return (
-    <li className="ruleset__format" data-testid={`ruleset-format-${i}`}>
+    <label className="ruleset__format" data-testid={testId} data-chosen={checked ? '' : undefined}>
+      <input type="radio" name={name} value={value} checked={checked} disabled={disabled} aria-label={label} data-testid={`ruleset-choice-${value === '' ? 'seats' : value}`} onChange={() => onChoose(value)} />
+      {children}
+    </label>
+  );
+}
+
+/** A format's title, seat range, packs and steps (the first pack's that has any: a cube's formats step every pack alike). */
+function FormatFacts({ format }: { format: DraftFormat }) {
+  const steps = format.packs.find((p) => p.steps !== null)?.steps ?? null;
+  return (
+    <>
       <span className="ruleset__format-title">{format.title}</span>
       <span className="ruleset__format-meta">
-        {seatsText(format.seats)} · {format.packs.map((p) => p.size).join(' / ')}
+        <span className="ruleset__format-seats" data-testid="ruleset-format-seats">
+          <Icon name="users" />
+          {seatsText(format.seats)}
+        </span>
+        <span data-testid="ruleset-format-packs">{packsText(format.packs)}</span>
       </span>
-      {format.packs.some((p) => p.steps !== null) && (
-        <span className="ruleset__format-steps">{(format.packs.find((p) => p.steps !== null)?.steps ?? []).map(stepText).join(' · ')}</span>
+      {steps !== null && (
+        <span className="ruleset__format-steps">
+          <span className="ruleset__said">{steps.map(stepText).join(' · ')}</span>
+          {steps.map((step, i) => (
+            <span key={i} className="ruleset__step" data-testid="ruleset-step" data-kind={step.kind} data-n={step.kind === 'pass' ? undefined : step.n} aria-hidden="true">
+              <StepGlyph kind={step.kind} />
+              {step.kind === 'pass' ? null : step.n}
+            </span>
+          ))}
+        </span>
       )}
-    </li>
+    </>
   );
 }
 
@@ -159,9 +200,10 @@ export function RulesetFields({
   disabled?: boolean;
 }) {
   const set = (key: TextKey, value: string): void => onChange({ ...text, [key]: value });
+  const group = useId();
   const preset = (): void => {
     const deck = CANADIAN_HIGHLANDER.deck;
-    onChange({ ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: { ...deck, banned: [...deck.banned], restricted: [...(deck.restricted ?? [])], points: { ...deck.points } } }), startingLife: text.startingLife });
+    onChange({ ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: { ...deck, banned: [...deck.banned], restricted: [...(deck.restricted ?? [])], points: { ...deck.points } } }), startingLife: text.startingLife, choice: text.choice });
   };
   return (
     <div className="ruleset" data-testid="ruleset-fields">
@@ -196,11 +238,16 @@ export function RulesetFields({
         </label>
       ))}
       {formats.length > 0 && (
-        <ol className="ruleset__formats" data-testid="ruleset-formats">
+        <div className="ruleset__formats" role="radiogroup" aria-label="Draft format" data-testid="ruleset-formats">
+          <ChoiceRow name={group} value="" checked={text.choice === ''} disabled={disabled} testId="ruleset-format-by-seats" label="By seats" onChoose={(v) => set('choice', v)}>
+            <Icon name="users" className="ruleset__by-seats" />
+          </ChoiceRow>
           {formats.map((format, i) => (
-            <FormatRow key={`${format.title}-${i}`} format={format} i={i} />
+            <ChoiceRow key={`${format.title}-${i}`} name={group} value={String(i)} checked={text.choice === String(i)} disabled={disabled} testId={`ruleset-format-${i}`} label={format.title} onChoose={(v) => set('choice', v)}>
+              <FormatFacts format={format} />
+            </ChoiceRow>
           ))}
-        </ol>
+        </div>
       )}
     </div>
   );
