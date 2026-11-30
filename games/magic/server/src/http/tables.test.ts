@@ -40,7 +40,8 @@ import {
 	type RoomTable,
 } from '@hadoku/shared';
 import { loadTranscript, replayFactory, type ReplayHost } from '../play/fixtures/transcript.js';
-import { botPoolAt, botSeatAcrossFrom, createDraftRooms, joinDraftRoom, stateOf, type DraftRooms } from '../room/draftRooms.js';
+import { botPoolAt, botSeatAcrossFrom, createDraftRooms, joinDraftRoom, saveBuiltDeck, stateOf, type DraftRooms } from '../room/draftRooms.js';
+import type { GameHooks } from '../room/pods.js';
 import { singlePoolResolver } from '../room/draftRooms.testing.ts';
 import { botDeckText } from '../room/botDeck.js';
 import { isBotSeat } from '@hadoku/draft';
@@ -3191,10 +3192,10 @@ describe('a pod table plays each drafter’s own pool', () => {
 		return { alice, bob };
 	}
 
-	/** A 40-card maindeck out of one person's own 45. The browser's own writer. */
-	function built(pool: readonly DraftCard[], draftId = POD): string {
+	/** A 40-card maindeck (or `size`) out of one person's own 45. The browser's own writer. */
+	function built(pool: readonly DraftCard[], draftId = POD, size = 40): string {
 		let deck = deckFromPool(draftId, pool);
-		for (const card of pool.slice(0, 40)) {
+		for (const card of pool.slice(0, size)) {
 			const entry = deck.sideboard.find((e) => e.card.name === card.name && e.card.set === (card.setCode || null));
 			if (entry !== undefined) deck = moveToMain(deck, entry.card, 1);
 		}
@@ -3285,6 +3286,39 @@ describe('a pod table plays each drafter’s own pool', () => {
 	});
 
 	/**
+	 * A room ruleset's deck part judges a drafted build wherever the pod reads one: the build the
+	 * lobby asks after before the start (`GameHooks.built`, `seatState`), and the deck builder's own
+	 * check, which names only the pod. 25 cards is a deck at a table whose ruleset says so.
+	 */
+	describe("a room ruleset's deck part, on a drafted build", () => {
+		const rules = { ...DEFAULT_RULESET, deck: { minMain: 25 } };
+
+		it('reads a 25-card build as built and legal before the start', async () => {
+			let hooks: GameHooks | undefined;
+			const h = await boot({ lobby: { ...fakeLobby(), useGameType: (type, given) => void (type === 'draft' && (hooks = given)) } });
+			const pools = pod(h);
+			const room = openRoom(h);
+			room.game.pod = { phase: 'building' };
+			saveBuiltDeck(h.rooms.find(POD)!, ALICE, built(pools.alice, POD, 25));
+			if (hooks === undefined) throw new Error('the routes registered no draft hooks');
+
+			expect(hooks.built(POD, ALICE), 'under Limited’s forty, 25 is not a deck').toBe(false);
+			room.settings.ruleset = rules;
+			expect(hooks.built(POD, ALICE)).toBe(true);
+			expect(hooks.seatState(POD, ALICE)).toMatchObject({ deck: { verdict: { legal: true, issues: [] }, choice: { rules: { kind: 'draft', draftId: POD, deck: rules.deck } } } });
+		});
+
+		it('checks a drafted deck by its pod’s room ruleset when the request names none', async () => {
+			const h = await boot();
+			const pools = pod(h);
+			openRoom(h).settings.ruleset = rules;
+			const res = await call(h, 'POST', '/api/tables/check', { deck: { dck: built(pools.alice, POD, 25) }, rules: { kind: 'draft', draftId: POD } }, edgeHeaders('alice'));
+			expect(res.status).toBe(200);
+			expect(res.body).toMatchObject({ legal: true, issues: [] });
+		});
+	});
+
+	/**
 	 * One drafter against Forge's AI, from a drafted room: the AI plays a deck
 	 * built from the pool of the bot that drafted across the table from her —
 	 * a drafted pool offers no library deck to fall back on.
@@ -3372,6 +3406,24 @@ describe('a pod table plays each drafter’s own pool', () => {
 			['user', `draft:${POD}`, `room ${POD}`],
 			['bot', undefined, 'Bot draft'],
 		]);
+	});
+
+	/** On Free pick a drafted deck comes from "My decks": the draft index finds its pod by the saved build (`draftOfBuild`). */
+	it('reports a drafted deck played on Free pick under its pod, found by its saved build', async () => {
+		const h = await boot();
+		const pools = pod(h);
+		const text = built(pools.alice);
+		saveBuiltDeck(h.rooms.find(POD)!, ALICE, text);
+		const FREE = 'quiet-harbor-m2p8';
+		h.lobby.open(FREE, [{ id: ALICE, name: 'user-alice' }], undefined, 'free');
+		expect((await putDeck(h, 'alice', text, FREE)).status).toBe(200);
+		const res = await start(h, { room: FREE, bot: true }, '/api/play/matches', 'application/json', edgeHeaders('alice'));
+		expect(res.status).toBe(201);
+		const match = h.matches.get(res.body.matchId as string)!;
+		(h.hosts.at(-1) as ReplayHost).push({ t: 'gameover', winner: match.spec.seats[0].name });
+
+		await vi.waitFor(() => expect(h.reports).toHaveLength(1));
+		expect(h.reports[0]!.seats.find((s) => s.kind === 'user')?.attrs?.deckId).toBe(`draft:${POD}`);
 	});
 
 	it('reports no drafted game the server ended before Forge called it', async () => {
