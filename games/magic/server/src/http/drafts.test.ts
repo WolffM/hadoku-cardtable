@@ -193,6 +193,51 @@ describe('GET /api/drafts/:podId/mine', () => {
 	});
 });
 
+describe('GET /api/drafts/:podId/seats/:seat/deck', () => {
+	/** Alice drafted pod-w and saved a build; carol watches it on a live connection; dave is in no part of it. */
+	async function watchedPod(): Promise<{ h: Harness; seat: SeatId; pool: DraftCard[]; dck: string }> {
+		const draftRooms = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube), storeDir: null });
+		const { room, seat, pool } = finishPodFor(draftRooms, 'pod-w', 'alice', 'sock-a');
+		const alice = identityFromHeaders(edgeHeaders('alice'), 'sock-a');
+		const carol = identityFromHeaders(edgeHeaders('carol'), 'sock-c');
+		expect(joinDraftRoom(room, 'sock-c', carol, 'friend', [{ participantId: alice, displayName: 'Alice', seat }]).seat).toBeNull();
+		const h = await openApp(draftRooms);
+		const dck = legalDeckFor('pod-w', pool);
+		expect((await call(h, 'PUT', '/api/drafts/pod-w/deck', { as: 'alice', body: { dck } })).status).toBe(200);
+		return { h, seat, pool, dck };
+	}
+
+	it("answers a watcher the seat's pool and saved build, the shape GET …/mine answers the seat itself", async () => {
+		const { h, seat, pool, dck } = await watchedPod();
+		const res = await call(h, 'GET', `/api/drafts/pod-w/seats/${seat}/deck`, { as: 'carol' });
+		expect(res.status).toBe(200);
+		expect(res.json).toEqual({ pool, deck: dck });
+		expect(res.json).toEqual((await call(h, 'GET', '/api/drafts/pod-w/mine', { as: 'alice' })).json);
+	});
+
+	it('answers a watcher deck null for a seat that saved no build', async () => {
+		const { h, seat } = await watchedPod();
+		const res = await call(h, 'GET', `/api/drafts/pod-w/seats/${(seat + 1) % 8}/deck`, { as: 'carol' });
+		expect(res.status).toBe(200);
+		expect(res.json.deck).toBeNull();
+	});
+
+	it("403s a seated drafter, even for their own seat, and anyone not watching", async () => {
+		const { h, seat } = await watchedPod();
+		expect((await call(h, 'GET', `/api/drafts/pod-w/seats/${seat}/deck`, { as: 'alice' })).status).toBe(403);
+		expect((await call(h, 'GET', `/api/drafts/pod-w/seats/${(seat + 1) % 8}/deck`, { as: 'alice' })).status).toBe(403);
+		expect((await call(h, 'GET', `/api/drafts/pod-w/seats/${seat}/deck`, { as: 'dave' })).status).toBe(403);
+	});
+
+	it('404s no such pod, and no such seat', async () => {
+		const { h } = await watchedPod();
+		expect((await call(h, 'GET', '/api/drafts/no-such-pod/seats/0/deck', { as: 'carol' })).status).toBe(404);
+		for (const seat of ['8', '99', '-1', 'x']) {
+			expect((await call(h, 'GET', `/api/drafts/pod-w/seats/${seat}/deck`, { as: 'carol' })).status).toBe(404);
+		}
+	});
+});
+
 describe('PUT /api/drafts/:podId/deck', () => {
 	it('saves a legal build and echoes the .dck text back', async () => {
 		const draftRooms = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube), storeDir: null });

@@ -1321,6 +1321,23 @@ export function saveBuiltDeck(room: DraftRoom, participantId: ParticipantId, dck
 	room.app.persist(room);
 }
 
+/** A live connection to this pod and no seat in it: the person `watchRoom` joined, who `GET …/seats/:seat/deck` answers. */
+export function watchesDraft(room: DraftRoom, participantId: ParticipantId): boolean {
+	return clientByParticipant(room, participantId) !== undefined && viewForParticipant(room, participantId).viewer.kind === 'spectator';
+}
+
+/**
+ * A seat's pool and its drafter's last saved build, the shape `GET …/mine` answers the seat itself; null for no
+ * such seat. The drafter is whoever sits there, else whoever the table remembers there (out, or their hold ran out).
+ */
+export function seatDeckOf(room: DraftRoom, seat: number): { pool: DraftCard[]; deck: string | null } | null {
+	const state = stateOf(room);
+	if (!Number.isInteger(seat) || seat < 0 || seat >= state.seatCount) return null;
+	const occupant = occupantOf(room.seats, seat);
+	const drafter = occupant?.kind === 'human' ? occupant.participantId : Object.keys(room.seats.remembered).find((id) => room.seats.remembered[id] === seat);
+	return { pool: state.pools[seat]?.slice() ?? [], deck: drafter === undefined ? null : builtDeckOf(room, drafter) };
+}
+
 /** Rename or delete this drafter's deck — write-through, like a save. */
 export function setDeckMeta(room: DraftRoom, participantId: ParticipantId, meta: DeckMeta): void {
 	room.app.deckMeta[participantId] = { ...room.app.deckMeta[participantId], ...meta };

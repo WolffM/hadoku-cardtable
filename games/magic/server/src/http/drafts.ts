@@ -6,6 +6,7 @@
  * `index.ts`'s header).
  *
  *   GET /api/drafts/:podId/mine   → 200 { pool, deck } | 404 — no seat in that pod
+ *   GET /api/drafts/:podId/seats/:seat/deck → 200 { pool, deck } | 403 — not watching | 404
  *   PUT /api/drafts/:podId/deck   { dck } → 200 { deck } | 400 { issues } | 404
  *
  * ## Saving is not playing
@@ -21,7 +22,9 @@
  * Both routes resolve the caller the same way `http/routes.ts`'s
  * `draftPoolForMember` does: `identityFromHeaders`, never a body field — a
  * drafted pool is the caller's own hidden information, so there is no way to
- * ask for somebody else's by naming them.
+ * ask for somebody else's by naming them. The one exception is a watcher: someone connected to the pod
+ * with no seat in it already sees any seat's pack and picks (`viewForClient`), so `…/seats/:seat/deck`
+ * answers them that seat's pool and saved build. A drafter is never answered another seat's.
  *
  * ## Why a seat check happens twice on the PUT path
  *
@@ -43,7 +46,7 @@
 import express, { type Request, type Response, type Router } from 'express';
 import { SaveDraftDeckBodySchema } from '@hadoku/shared';
 
-import { builtDeckOf, saveBuiltDeck, viewForParticipant, type DraftRooms } from '../room/draftRooms.js';
+import { builtDeckOf, saveBuiltDeck, seatDeckOf, viewForParticipant, watchesDraft, type DraftRooms } from '../room/draftRooms.js';
 import { checkSeat, type GateContext, type WireIssue } from './gate.js';
 import type { TablesLibrary } from './library.js';
 import { bodyErrors, httpCaller } from '@hadoku/game-server/http/request';
@@ -98,6 +101,26 @@ export function attachDrafts(api: Router, deps: DraftsDeps): void {
 		if (view.viewer.kind !== 'seat') return noSeat(res, podId);
 
 		res.json({ pool: view.viewer.pool, deck: builtDeckOf(room, caller) });
+	});
+
+	drafts.get('/:podId/seats/:seat/deck', (req: Request, res: Response) => {
+		const draftRooms = deps.draftRooms;
+		const podId = String(req.params.podId);
+		if (draftRooms === null) return noSuchPod(res, podId);
+		const caller = httpCaller(req);
+		const room = draftRooms.findFor(podId, caller);
+		if (room === undefined) return noSuchPod(res, podId);
+		if (!watchesDraft(room, caller)) {
+			res.status(403).json({ error: `you are not watching draft ${JSON.stringify(podId)}` });
+			return;
+		}
+		const raw = String(req.params.seat);
+		const seat = /^\d+$/.test(raw) ? seatDeckOf(room, Number(raw)) : null;
+		if (seat === null) {
+			res.status(404).json({ error: `no seat ${JSON.stringify(raw)} in draft ${JSON.stringify(podId)}` });
+			return;
+		}
+		res.json(seat);
 	});
 
 	drafts.put('/:podId/deck', (req: Request, res: Response) => {
