@@ -813,6 +813,13 @@
   align-items: stretch;
 }
 
+/* A room holding a bundled game (`BundleSlot`) gives it the rest of the screen, down to the
+   window's bottom: the game sizes its board to that box. Every other room stays rows at their
+   content height. */
+.lobby--room:has(> .room-bundle-slot) {
+  flex: 1 0 auto;
+}
+
 /* A line that wraps: "At the table" with where the table stands, and the
    room's mode with that mode's options. */
 .lobby__deckhead,

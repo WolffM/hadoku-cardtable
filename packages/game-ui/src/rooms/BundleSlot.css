@@ -11,6 +11,12 @@
   gap: 8px;
   width: 100%;
   min-height: 320px;
+  /* The rest of the room's screen, not its 320px floor: a bundle fits ITS board to this box, so
+     a floor-high box drew bomberman as a 250px square under a screen of empty room (the operator,
+     2026-11-29). The room's `<main>` grows to the screen's bottom for it (`screens.css`,
+     `.lobby--room:has(> .room-bundle-slot)`); the floor still holds on a short window, where the
+     screen scrolls. */
+  flex: 1 0 auto;
 }
 
 .room-bundle-slot__host {

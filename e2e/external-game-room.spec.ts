@@ -122,6 +122,26 @@ test(titled('a configured external-game room, made through Create room with Expe
     await expect(fixturePanel(alice.page)).toHaveAttribute('data-my-seat', '0');
     await expect(fixturePanel(bobPage)).toHaveAttribute('data-my-seat', '1');
 
+    // The bundle gets the rest of the room's screen, down to its bottom edge, not the slot's 320px
+    // floor: a game fits its board to this box, and a floor-high one drew bomberman as a 250px
+    // square over a screen of empty room (the operator, 2026-11-29). Nor does it overflow: the
+    // screen does not scroll for it.
+    const fit = await alice.page.evaluate(() => {
+      const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+      const shell = document.querySelector('.shell--fit')!;
+      return {
+        hostHeight: box('.room-bundle-slot__host').height,
+        hostBottom: box('.room-bundle-slot__host').bottom,
+        shellBottom: box('.shell--fit').bottom,
+        shellPadBottom: parseFloat(getComputedStyle(shell).paddingBottom),
+        shellScrolls: shell.scrollHeight > shell.clientHeight,
+      };
+    });
+    console.log(`[external-game] fit=${JSON.stringify(fit)}`);
+    expect(fit.hostHeight, 'the slot is taller than its floor').toBeGreaterThan(320);
+    expect(fit.shellBottom - fit.shellPadBottom - fit.hostBottom, "the slot reaches the screen's bottom edge").toBeLessThanOrEqual(1);
+    expect(fit.shellScrolls, 'the screen does not scroll for the slot').toBe(false);
+
     // A channel exists before its join is answered, and a message sent before a seat joined is not
     // kept for it (at most once): wait for the server to have joined both.
     const joined = () => serverLog(stack).filter((r) => r.matchId === roomId && r.evt === 'relay-joined').length;
