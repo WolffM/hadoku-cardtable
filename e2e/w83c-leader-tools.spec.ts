@@ -184,7 +184,8 @@ test(titled('a watching leader resets a game (the score stands, a fresh game fol
     console.log(`[w83c] round 2: pairings ${JSON.stringify(r.game.pod.pairings)} results ${JSON.stringify(r.game.pod.results.filter((x) => x.round === 2))}`);
     expect(r.game.pod.pairings.flatMap((p) => p.players)).not.toContain(bobId);
     expect(r.game.pod.results.filter((x) => x.round === 2 && (x.playerA === bobId || x.playerB === bobId)), 'his record is kept as it was').toEqual([]);
-    expect(r.game.pod.results.filter((x) => x.round === 2 && x.playerB === null), 'the field he left is odd: one bye').toHaveLength(1);
+    // The field he left is odd and its bye is the AI's, which the room's page does not draw (a bot's game with no person, w132 #18).
+    expect(r.game.pod.pairings.flatMap((p) => p.players).sort(), 'the two people left play each other; the AI sits out').toEqual([carolId, id(third)].sort());
 
     // The standings keep him, marked.
     await alice.page.goto(`${stack.origin}${PREFIX}/#/room/${roomId}`);
