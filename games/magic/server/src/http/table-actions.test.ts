@@ -7,6 +7,7 @@ import { join } from 'node:path';
 
 import express, { type Request } from 'express';
 import { httpCaller } from '@hadoku/game-server/http/request';
+import { TIER_ORDER, rankOf } from '@hadoku/service-kernel/auth';
 import { afterEach, describe, expect, it } from 'vitest';
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 import type { ParticipantId } from '@wolffm/rooms-protocol';
@@ -293,9 +294,11 @@ describe('POST /api/rooms/:roomId/pod/dq', () => {
 const OUTSIDER = 'fk:eeeeeeeeeeeeeeee';
 
 describe('an operator (raw edge tier wife or admin) has the leader’s tools in any room', () => {
-	it('resets a game, DQs a player and resets a room without being the leader or even a member; member and friend are refused', async () => {
+	it('resets a game, DQs a player and resets a room without being the leader or even a member; every tier below wife is refused', async () => {
 		const h = await open({ pod: true });
-		for (const tier of ['member', 'friend', 'guest']) {
+		const refused = TIER_ORDER.filter((t) => rankOf(t) > rankOf('public') && rankOf(t) < rankOf('wife'));
+		expect(refused, 'service, the tier just below wife, is refused too').toContain('service');
+		for (const tier of refused) {
 			expect((await leader(h, BOB, `tables/${h.tableId}/reset`, {}, tier)).status, `a ${tier} player`).toBe(403);
 			expect((await leader(h, OUTSIDER, `tables/${h.tableId}/reset`, {}, tier)).status, `a ${tier} outsider`).toBe(404);
 		}
