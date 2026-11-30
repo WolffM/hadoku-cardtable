@@ -21,7 +21,8 @@
  * One file is in flight at a time, across the whole process: a stalled disk ties up one pool thread,
  * never all four (`dns.lookup`, zlib and the rest share them). A file written again before its
  * last write has started keeps only the newest text, so a stall costs one pending snapshot per file,
- * however many mutations it sat through. A remove waits behind the writes queued before it, so a
+ * however many mutations it sat through. A text given as a function is serialised only when its write
+ * starts, so a burst of mutations costs one serialisation, not one per mutation. A remove waits behind the writes queued before it, so a
  * late write can never bring a removed file back.
  *
  * ## Going down
@@ -41,7 +42,10 @@ import { jsonLogger, type JsonLog } from '@hadoku/service-kernel/log';
 /** A write slower than this is logged (`snapshot-write-slow`): the disk stalled, and nothing else did. */
 export const SLOW_WRITE_MS = 1000;
 
-type Job = { kind: 'write'; text: string; waiters: Waiter[] } | { kind: 'remove'; waiters: Waiter[] };
+/** A snapshot's text, or how to make it: called once, when its write starts, and never if a newer write replaces it first. */
+export type SnapshotText = string | (() => string);
+
+type Job = { kind: 'write'; text: SnapshotText; waiters: Waiter[] } | { kind: 'remove'; waiters: Waiter[] };
 interface Waiter {
 	resolve: () => void;
 	reject: (err: Error) => void;
@@ -62,7 +66,7 @@ export class SnapshotWriter {
 	}
 
 	/** Write `text` to `file` atomically, soon. Returns at once. */
-	write(file: string, text: string): void {
+	write(file: string, text: SnapshotText): void {
 		const queued = this.#queued.get(file);
 		this.#queued.set(file, { kind: 'write', text, waiters: queued?.waiters ?? [] });
 		this.#pump();
@@ -94,9 +98,10 @@ export class SnapshotWriter {
 			this.#queued.delete(file);
 			try {
 				if (job.kind === 'write') {
+					const text = textOf(job.text);
 					mkdirSync(dirname(file), { recursive: true });
 					const tmp = this.#tmpOf(file);
-					writeFileSync(tmp, job.text);
+					writeFileSync(tmp, text);
 					renameSync(tmp, file);
 				} else {
 					rmSync(file, { force: true });
@@ -144,7 +149,8 @@ export class SnapshotWriter {
 		});
 	}
 
-	async #writeAsync(file: string, text: string): Promise<void> {
+	async #writeAsync(file: string, snapshot: SnapshotText): Promise<void> {
+		const text = textOf(snapshot);
 		await mkdir(dirname(file), { recursive: true });
 		const tmp = this.#tmpOf(file);
 		const handle = await open(tmp, 'w');
@@ -156,6 +162,10 @@ export class SnapshotWriter {
 		}
 		await rename(tmp, file);
 	}
+}
+
+function textOf(text: SnapshotText): string {
+	return typeof text === 'string' ? text : text();
 }
 
 /** On `globalThis`, not in this module: a second copy of the module (a bundle, a test's fresh import) shares it. */

@@ -104,6 +104,59 @@ describe('SnapshotWriter', () => {
 	});
 });
 
+describe('SnapshotWriter given the text as a function', () => {
+	it('serialises once, when the write starts, and never for a text superseded before then', async () => {
+		const dir = await tempDir();
+		const log: Record<string, unknown>[] = [];
+		const writer = new SnapshotWriter({ log: (e) => log.push(e), now: still });
+		const calls: string[] = [];
+		const lazy = (t: string) => (): string => {
+			calls.push(t);
+			return t;
+		};
+		const busy = join(dir, 'busy.json');
+		const burst = join(dir, 'burst.json');
+		writer.write(busy, lazy('busy'));
+		writer.write(burst, lazy('b1'));
+		writer.write(burst, lazy('b2'));
+		writer.write(burst, lazy('b3'));
+		expect(calls).toEqual(['busy']);
+		await writer.idle();
+		expect(calls).toEqual(['busy', 'b3']);
+		expect([text(busy), text(burst)]).toEqual(['busy', 'b3']);
+		expect(log).toEqual([]);
+	});
+
+	it('serialises what is still queued on the exit path', async () => {
+		const dir = await tempDir();
+		const writer = new SnapshotWriter({ log: () => {} });
+		const first = join(dir, 'first.json');
+		const second = join(dir, 'second.json');
+		writer.write(first, () => 'in flight');
+		writer.write(second, () => 'queued');
+		writer.drainSync();
+		expect(text(second)).toBe('queued');
+		await writer.idle();
+		expect(text(first)).toBe('in flight');
+	});
+
+	it('logs a text that cannot be serialised and goes on to the next', async () => {
+		const dir = await tempDir();
+		const log: Record<string, unknown>[] = [];
+		const writer = new SnapshotWriter({ log: (e) => log.push(e), now: still });
+		const broken = join(dir, 'broken.json');
+		writer.write(broken, () => {
+			throw new Error('cyclic');
+		});
+		writer.write(join(dir, 'fine.json'), () => 'fine');
+		await writer.idle();
+		expect(text(broken)).toBeNull();
+		expect(text(join(dir, 'fine.json'))).toBe('fine');
+		expect(log.map((e) => [e.evt, e.file, e.error])).toEqual([['snapshot-write-failed', broken, 'cyclic']]);
+		expect(readdirSync(dir)).toEqual(['fine.json']);
+	});
+});
+
 describe('OffLoopRoomStore', () => {
 	it('writes the files FileRoomStore reads, and removes them in order', async () => {
 		const dir = await tempDir();
