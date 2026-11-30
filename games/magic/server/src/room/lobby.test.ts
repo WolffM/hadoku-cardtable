@@ -2524,8 +2524,23 @@ describe('Lobby.offered', () => {
 		const made = lobby.create(ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		if (!made.ok) throw new Error('create failed');
 		expect(lobby.roomOfMatch('m-1')).toBeUndefined();
+		expect(lobby.roomIdOfMatch('m-1')).toBeUndefined();
 		lobby.setTableMatch(made.room.id, made.room.tables[0]!.id, 'm-1');
 		expect(lobby.roomOfMatch('m-1')?.id).toBe(made.room.id);
+		expect(lobby.roomIdOfMatch('m-1')).toBe(made.room.id);
+	});
+
+	it('resolves a match id to its room id without building the room\'s view', async () => {
+		const lobby = await openLobby({ dir: await tempDir() });
+		const made = lobby.create(ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		if (!made.ok) throw new Error('create failed');
+		lobby.setTableMatch(made.room.id, made.room.tables[0]!.id, 'm-000000000001');
+		const views = vi.spyOn(lobby as unknown as { view: (room: unknown) => unknown }, 'view');
+		expect(lobby.roomIdOfMatch('m-000000000001')).toBe(made.room.id);
+		expect(lobby.roomIdOfMatch('m-000000000002')).toBeUndefined();
+		expect(views, 'the id alone builds no view').not.toHaveBeenCalled();
+		lobby.roomOfMatch('m-000000000001');
+		expect(views, 'the spy watches the view roomOfMatch builds').toHaveBeenCalledTimes(1);
 	});
 
 	it('still resolves a match after the room let go of it, after a rematch, and after a restart', async () => {
@@ -2540,13 +2555,16 @@ describe('Lobby.offered', () => {
 		lobby.releaseTableMatch(made.room.id, tableId);
 		expect(magicView(lobby.get(made.room.id))?.matchId).toBeNull();
 		expect(lobby.roomOfMatch('m-first0000001')?.id, 'released').toBe(made.room.id);
+		expect(lobby.roomIdOfMatch('m-first0000001'), 'released').toBe(made.room.id);
 		lobby.setTableMatch(made.room.id, tableId, 'm-second000001');
 		expect(lobby.roomOfMatch('m-first0000001')?.id, 'after the rematch started').toBe(made.room.id);
+		expect(lobby.roomIdOfMatch('m-first0000001'), 'after the rematch started').toBe(made.room.id);
 
 		const rebooted = await openLobby({ dir });
 		expect(magicView(rebooted.get(made.room.id))?.matchId, 'a restart restores the current match').toBe('m-second000001');
 		expect(rebooted.roomOfMatch('m-first0000001')?.id, 'after a restart').toBe(made.room.id);
 		expect(rebooted.roomOfMatch('m-second000001')?.id).toBe(made.room.id);
+		expect(rebooted.roomIdOfMatch('m-first0000001'), 'after a restart').toBe(made.room.id);
 	});
 
 	it(`remembers a room's last ${ROOM_MATCHES_KEPT} matches, and no more`, async () => {
@@ -2559,7 +2577,9 @@ describe('Lobby.offered', () => {
 			lobby.setTableMatch(made.room.id, tableId, `m-${String(i).padStart(12, '0')}`);
 		}
 		expect(lobby.roomOfMatch(`m-${'0'.repeat(12)}`), 'the oldest is forgotten').toBeUndefined();
+		expect(lobby.roomIdOfMatch(`m-${'0'.repeat(12)}`), 'the oldest is forgotten').toBeUndefined();
 		expect(lobby.roomOfMatch(`m-${String(1).padStart(12, '0')}`)?.id).toBe(made.room.id);
+		expect(lobby.roomIdOfMatch(`m-${String(1).padStart(12, '0')}`)).toBe(made.room.id);
 	});
 });
 
@@ -2590,6 +2610,7 @@ describe('Lobby.onChange', () => {
 		lobby.offered();
 		lobby.touch(id, ALICE.id);
 		lobby.roomOfMatch('m-000000000001');
+		lobby.roomIdOfMatch('m-000000000001');
 		lobby.releaseTableMatch(id, tableId);
 		expect(heard, 'reads, and a release with nothing to release, are not changes').toHaveLength(7);
 

@@ -440,6 +440,8 @@ export interface Lobby
 	 * `ROOM_MATCHES_KEPT` matches, on disk.
 	 */
 	roomOfMatch(matchId: string): MagicRoomView | undefined;
+	/** `roomOfMatch`'s room id alone, found without building the room's view. */
+	roomIdOfMatch(matchId: string): string | undefined;
 	/** Whether `matchId` is a game of a testing room seeded with `aiConcedes` (`CreateRoomInput.aiConcedes`'s doc). */
 	aiConcedesIn(matchId: string): boolean;
 	/** The tier floor a room made from `input` would have: its own, or its game type's when stricter (`RoomLobby.minTierOf`). */
@@ -1489,8 +1491,17 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	roomOfMatch(matchId: string): MagicRoomView | undefined {
+		const room = this.#roomRecordOfMatch(matchId);
+		return room === undefined ? undefined : this.#view(room);
+	}
+
+	roomIdOfMatch(matchId: string): string | undefined {
+		return this.#roomRecordOfMatch(matchId)?.id;
+	}
+
+	#roomRecordOfMatch(matchId: string): RoomRecord | undefined {
 		for (const room of this.#rooms()) {
-			if (room.game.tables.some((t) => t.matchId === matchId) || room.game.matches.includes(matchId)) return this.#view(room);
+			if (room.game.tables.some((t) => t.matchId === matchId) || room.game.matches.includes(matchId)) return room;
 		}
 		return undefined;
 	}

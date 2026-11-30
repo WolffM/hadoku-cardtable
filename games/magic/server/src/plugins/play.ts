@@ -85,7 +85,7 @@ export const playPlugin: CardtablePlugin = {
 
 		const play = attachPlay(io, api, {
 			minTier: CONFIG.minTier,
-			sessions: { handle: sessions, room: (matchId) => lobby.roomOfMatch(matchId)?.id ?? matchId },
+			sessions: { handle: sessions, room: (matchId) => lobby.roomIdOfMatch(matchId) ?? matchId },
 			build: state.serverBuild,
 			host: clawHosts !== null ? recorder.host(clawHosts) : localHost !== null ? recorder.host(localHost) : null,
 			hosts: () => clawHosts?.hosts() ?? { mode: localHost === null ? 'none' : 'local', jvms: localHost?.jvms() ?? [] },
@@ -133,8 +133,8 @@ export const playPlugin: CardtablePlugin = {
 			// nothing else following the room does (a board, a deck screen).
 			liveChanged: (match) => {
 				concedeForTestingRoom(match, lobby);
-				const room = lobby.roomOfMatch(match.id);
-				if (room !== undefined) state.roomFeed.changed(roomLiveFeedKey(room.id));
+				const roomId = lobby.roomIdOfMatch(match.id);
+				if (roomId !== undefined) state.roomFeed.changed(roomLiveFeedKey(roomId));
 				state.featured.refresh();
 			},
 		});
