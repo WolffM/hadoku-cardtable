@@ -26,7 +26,7 @@ import { navigate, routeHash, type Route } from '@hadoku/game-ui/screens/route.t
 import { uiLength } from '@hadoku/ui-shell/settings';
 import { Leaderboard } from './Leaderboard.tsx';
 import { Profile } from './Profile.tsx';
-import { everyone, prefetchLeaderboard, prefetchProfile, sharedSource, type StatsSource } from './source.ts';
+import { prefetchLeaderboard, prefetchProfile, rankedNames, sharedSource, type StatsSource } from './source.ts';
 import { statsLookups, StatsLookupsContext, type DraftsLoader, type StoredLoader } from './lookups.ts';
 import { DeckPeekHost, deckLookup, type DeckLookup } from './StatsDecks.tsx';
 import { Tournaments } from './Tournaments.tsx';
@@ -108,8 +108,8 @@ export function StatsPage({ tab, player, source = sharedSource(), decks, drafts,
 function FindPlayer({ source }: { source: StatsSource }) {
   const listId = useId();
   const [name, setName] = useState('');
-  const board = everyone.board(source.client, 'rating');
-  const ranked = useStatsLoad(board.load, board.key, source.cache);
+  const names = rankedNames(source);
+  const ranked = useStatsLoad(names.load, names.key, source.cache);
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const wanted = name.trim();
@@ -121,7 +121,7 @@ function FindPlayer({ source }: { source: StatsSource }) {
         <Icon name="magnifier" size={uiLength('1rem')} />
         <input type="search" placeholder="Find a player" aria-label="Find a player" list={listId} value={name} onChange={(e) => setName(e.target.value)} data-testid="stats-find" />
       </label>
-      <datalist id={listId}>{ranked.state === 'ok' && ranked.value.rows.map((r) => <option key={r.name} value={r.name} />)}</datalist>
+      <datalist id={listId}>{ranked.state === 'ok' && ranked.value.map((n) => <option key={n} value={n} />)}</datalist>
     </form>
   );
 }

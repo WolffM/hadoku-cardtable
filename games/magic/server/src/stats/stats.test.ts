@@ -456,6 +456,25 @@ describe('a series result', () => {
 		]);
 	});
 
+	it("records a draft pod's series in the Draft series pool, apart from Constructed's", async () => {
+		const { stats, sent } = seriesStats();
+		stats.seriesEnd({
+			roomId: 'r-abcdefabcdef',
+			tableId: 't-00000001',
+			mode: 'draft',
+			bestOf: 3,
+			seats: [
+				{ memberId: ALICE_ID, name: 'Alice' },
+				{ memberId: 'fk:nobodyknowsme0', name: 'Bob' },
+			],
+			wins: [2, 0],
+			games: GAMES.slice(0, 2),
+			winner: 0,
+		});
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		expect(sent[0]).toMatchObject({ mode: 'draft-series', attrs: { mode: 'draft', score: '2-0' } });
+	});
+
 	it('names the AI seat a bot, and a drawn Bo1 places both seats first', async () => {
 		const { stats, sent } = seriesStats();
 		stats.seriesEnd({

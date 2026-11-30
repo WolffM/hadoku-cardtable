@@ -76,6 +76,11 @@ const match = (id: string, endedAt: number, bellaWins: boolean): MatchView => ({
 });
 
 const MATCHES: MatchView[] = [match('m-0123456789ab', 1_760_000_900_000, true), match('m-0123456789ac', 1_759_000_900_000, false)];
+/** Cara has played in both pools: a pod game, then a Constructed one. */
+const CARA_MATCHES: MatchView[] = [
+  { ...match('m-0123456789ae', 1_760_000_950_000, true), seats: MATCHES[0]!.seats.map((s) => (s.name === 'Bella' ? { ...s, name: 'Cara', isMe: false, ratingAfter: 1516 } : s)) },
+  { ...match('m-0123456789af', 1_760_000_800_000, true), mode: 'draft', seats: MATCHES[0]!.seats.map((s) => (s.name === 'Bella' ? { ...s, name: 'Cara', isMe: false, ratingAfter: 1521 } : s)) },
+];
 const OLDER: MatchView[] = [match('m-0123456789ad', 1_758_000_900_000, true)];
 
 const COLORS: BreakdownRow[] = [
@@ -102,7 +107,11 @@ function stub() {
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
     const player = url.searchParams.get('player');
     if (path === '/profile' && player === 'Newcomer') return json({ ...profileOf(player, false), totals: totals(0, 0), ratings: [], lastPlayedAt: null });
+    if (path === '/profile' && player === 'Cara') {
+      return json({ ...profileOf(player, false), ratings: [{ mode: 'constructed', rating: 1516, games: 1 }, { mode: 'draft', rating: 1521, games: 1 }] });
+    }
     if (path === '/profile') return json(profileOf(player ?? 'Bella', player === null));
+    if (path === '/matches' && player === 'Cara') return json({ matches: CARA_MATCHES, nextBefore: null });
     if (path === '/matches') {
       const older = url.searchParams.has('before');
       return json({ matches: older ? OLDER : MATCHES, nextBefore: older ? null : MATCHES.at(-1)!.endedAt });
@@ -145,8 +154,8 @@ const readsOf = (asked: readonly URL[]): string[] =>
     )
     .sort();
 
-/** What `#/stats` reads: the rating board, everyone's rating moves, everyone's first page, the winning decks and the colours. */
-const LEADERBOARD_READS = ['breakdown * colors', 'breakdown * deck', 'leaderboard rating 100', 'matches * 10', 'matches * 50'];
+/** What `#/stats` reads: each pool's rating board and everyone's rating moves in it, everyone's first page, the winning decks and the colours. */
+const LEADERBOARD_READS = ['breakdown * colors', 'breakdown * deck', 'leaderboard rating 100', 'leaderboard rating 100', 'matches * 10', 'matches * 50', 'matches * 50'];
 
 // The page is a chunk of its own, which the lobby's trophy loads before it is opened (`./StatsButton.tsx`).
 beforeAll(() => LazyStatsPage.preload());
@@ -165,7 +174,7 @@ describe('the Leaderboard', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Stats');
     expect(screen.getByTestId('stats-tab-leaderboard').getAttribute('aria-current')).toBe('page');
 
-    const board = await within(screen.getByTestId('stats-rankings')).findByTestId('gs-rankings');
+    const board = await within(screen.getByTestId('stats-rankings-constructed')).findByTestId('gs-rankings');
     expect(within(board).getByRole('link', { name: 'Ash' }).getAttribute('href')).toBe('#/stats/Ash');
 
     const winners = await screen.findAllByTestId('stats-winning-deck');
@@ -187,7 +196,9 @@ describe('the Leaderboard', () => {
     expect([...row.querySelectorAll('[data-meta]')].map((m) => m.textContent)).toEqual(['Modern', '2016', '9 turns', 'Life']);
 
     await waitFor(() => expect(readsOf(asked)).toEqual(LEADERBOARD_READS));
-    for (const url of asked) expect(url.searchParams.get('mode')).toBe('constructed');
+    const boards = asked.filter((u) => u.pathname.endsWith('/leaderboard') || u.searchParams.get('limit') === '50');
+    expect(boards.map((u) => u.searchParams.getAll('mode')).sort(), 'a board and its moves are one pool each').toEqual([['constructed'], ['constructed'], ['draft'], ['draft']]);
+    for (const url of asked.filter((u) => !boards.includes(u))) expect(url.searchParams.getAll('mode'), url.pathname).toEqual(['constructed', 'draft']);
   });
 
   it('reads rated matches only, so no bot, guest or test-account match reaches the page', async () => {
@@ -195,14 +206,14 @@ describe('the Leaderboard', () => {
     render(page(source));
     await waitFor(() => expect(asked).toHaveLength(LEADERBOARD_READS.length));
     const reads = asked.filter((u) => !u.pathname.endsWith('/leaderboard'));
-    expect(reads).toHaveLength(4);
+    expect(reads).toHaveLength(5);
     for (const url of reads) expect(url.searchParams.get('rated'), url.pathname).toBe('1');
   });
 
   it('ranks by what its chips say, and its history shows a room’s matches, then older ones', async () => {
     const { source, asked } = stub();
     render(page(source));
-    const rankings = screen.getByTestId('stats-rankings');
+    const rankings = screen.getByTestId('stats-rankings-constructed');
     await within(rankings).findByTestId('gs-rankings');
     expect([...rankings.querySelectorAll('[data-value]')].map((c) => c.getAttribute('data-value')), 'no Wins board').toEqual(['rating', 'winrate', 'games']);
     fireEvent.click(rankings.querySelector('[data-value="winrate"]')!);
@@ -221,6 +232,19 @@ describe('the Leaderboard', () => {
     expect(older.searchParams.getAll('match.format'), 'an older page keeps the room').toEqual(['draft']);
     expect(older.searchParams.get('rated')).toBe('1');
     expect(within(history).queryByTestId('gs-feed-older'), 'the last page offers no more').toBeNull();
+  });
+
+  it('ranks each rating pool in its own card: Constructed, then Draft', async () => {
+    const { source } = stub();
+    render(page(source));
+    for (const [pool, title] of [
+      ['constructed', 'Constructed'],
+      ['draft', 'Draft'],
+    ] as const) {
+      const card = screen.getByTestId(`stats-rankings-${pool}`);
+      expect(card.querySelector('.gs-card__title')?.textContent).toBe(title);
+      await within(card).findByTestId('gs-rankings');
+    }
   });
 
   it('finds a player by name, offering the ranked ones', async () => {
@@ -274,6 +298,34 @@ describe('a kept replay', () => {
 });
 
 describe('a profile', () => {
+  it('rated in both pools: a Constructed and a Draft rating in the header, and a rating line for each', async () => {
+    const { source, asked } = stub();
+    render(page(source, { player: 'Cara' }));
+    await waitFor(() => expect(screen.getByTestId('stats-profile').querySelector('h2')?.textContent).toBe('Cara'));
+    const header = screen.getByTestId('stats-profile');
+    expect([...header.querySelectorAll('[data-pool]')].map((p) => [p.getAttribute('data-pool'), p.querySelector('dt')?.textContent, p.querySelector('dd')?.textContent?.slice(0, 4)])).toEqual([
+      ['constructed', 'Constructed', '1516'],
+      ['draft', 'Draft', '1521'],
+    ]);
+    for (const [pool, title] of [
+      ['constructed', 'Constructed rating'],
+      ['draft', 'Draft rating'],
+    ] as const) {
+      const chart = screen.getByTestId(`stats-rating-${pool}`);
+      expect(chart.querySelector('.gs-card__title')?.textContent).toBe(title);
+      expect(await within(chart).findByTestId('gs-rating-chart'), pool).toBeTruthy();
+    }
+    const profile = asked.find((u) => u.pathname.endsWith('/profile'))!;
+    expect(profile.searchParams.getAll('mode'), 'one profile read spans both pools').toEqual(['constructed', 'draft']);
+  });
+
+  it('rated in one pool only: no line for the other', async () => {
+    const { source } = stub();
+    render(page(source, { tab: 'profile' }));
+    expect(await within(await screen.findByTestId('stats-rating-constructed', {}, { timeout: LOADED_HOST_MS })).findByTestId('gs-rating-chart')).toBeTruthy();
+    expect(screen.queryByTestId('stats-rating-draft')).toBeNull();
+  });
+
   it('yours: its header, rating, recent matches, head to head, decks and colours, every read rated but your own matches', async () => {
     const { source, asked } = stub();
     render(page(source, { tab: 'profile' }));
@@ -284,7 +336,7 @@ describe('a profile', () => {
     expect(header.textContent, 'first of the two on the rating board').toContain('#1 of 2');
     expect(header.textContent).toContain('1562');
 
-    expect(await within(screen.getByTestId('stats-rating')).findByTestId('gs-rating-chart')).toBeTruthy();
+    expect(await within(screen.getByTestId('stats-rating-constructed')).findByTestId('gs-rating-chart')).toBeTruthy();
     const recent = await within(screen.getByTestId('stats-recent')).findByTestId('gs-feed');
     expect(recent.querySelectorAll('[data-match]')).toHaveLength(2);
     const rivals = await within(screen.getByTestId('stats-head-to-head')).findByTestId('gs-h2h');
@@ -343,7 +395,7 @@ describe('a profile', () => {
     render(page(source, { player: 'Newcomer' }));
     await waitFor(() => expect(answered).toBeDefined());
     await act(() => answered);
-    for (const card of ['stats-profile', 'stats-rating', 'stats-recent', 'stats-head-to-head', 'stats-colours']) expect(screen.queryByTestId(card), card).toBeNull();
+    for (const card of ['stats-profile', 'stats-rating-constructed', 'stats-recent', 'stats-head-to-head', 'stats-colours']) expect(screen.queryByTestId(card), card).toBeNull();
     expect(asked.filter((u) => u.searchParams.get('player') === 'Newcomer').map((u) => u.pathname.split('/').at(-1))).toEqual(['profile']);
   });
 
@@ -359,7 +411,7 @@ describe('a profile', () => {
     ];
     render(page(source, { tab: 'profile', parked }));
     expect((await screen.findByTestId('unfinished-game')).textContent).toContain('vs AI');
-    for (const card of ['stats-profile', 'stats-rating', 'stats-recent']) expect(screen.queryByTestId(card), card).toBeNull();
+    for (const card of ['stats-profile', 'stats-rating-constructed', 'stats-recent']) expect(screen.queryByTestId(card), card).toBeNull();
     expect(asked.map((u) => u.pathname.split('/').at(-1)), 'the stats service is asked for the profile alone').toEqual(['profile']);
   });
 
@@ -431,7 +483,8 @@ describe('the way in', () => {
 
     render(page(source));
     expect(document.querySelectorAll('[aria-busy="true"]'), 'drawn on its first render').toHaveLength(0);
-    expect(screen.getByTestId('gs-rankings').textContent).toContain('1562');
+    for (const board of screen.getAllByTestId('gs-rankings')) expect(board.textContent, 'each pool drawn from the prefetch').toContain('1562');
+    expect(screen.getAllByTestId('gs-rankings')).toHaveLength(2);
     expect(asked).toHaveLength(LEADERBOARD_READS.length);
   });
 });
@@ -457,7 +510,7 @@ describe('a viewer the store will refuse', () => {
     fireEvent.pointerEnter(screen.getByTestId('lobby-stats'));
     cleanup();
     render(page(source));
-    await waitFor(() => expect(screen.getByTestId('stats-rankings').textContent).toContain('Sign in to see stats.'), { timeout: LOADED_HOST_MS });
+    await waitFor(() => expect(screen.getByTestId('stats-rankings-constructed').textContent).toContain('Sign in to see stats.'), { timeout: LOADED_HOST_MS });
     fireEvent.pointerEnter(screen.getByTestId('stats-tab-profile'));
     await act(async () => {
       await Promise.resolve();

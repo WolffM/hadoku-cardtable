@@ -1,5 +1,5 @@
 /*
- * The stats page's Leaderboard (`#/stats`): everyone's rankings, the decks and colours that win,
+ * The stats page's Leaderboard (`#/stats`): everyone's rankings, one per rating pool, the decks and colours that win,
  * and everyone's rated matches, newest first, an older page at a press. The rankings and the feed
  * are `@wolffm/game-stats-ui`'s; the decks, the colours and the feed's room chips are Magic.
  */
@@ -10,7 +10,7 @@ import { Chips, MatchFeed, RANKING_SORTS, Rankings } from '@wolffm/game-stats-ui
 import { Colours } from './Colours.tsx';
 import { renderAvatar } from './renderAvatar.ts';
 import { COUNTER_LABELS, MATCH_META, renderName, SEAT_ATTRS, watchAction } from './magic.tsx';
-import { everyone, FEED_PAGE, STATS_MODE, type StatsSource } from './source.ts';
+import { everyone, FEED_PAGE, STATS_MODES, STATS_POOLS, type StatsSource } from './source.ts';
 import { matchFormats, NO_STATS_FILTER, renderAttr, ROOMS, WinningDecks, type StatsRoom } from './StatsDecks.tsx';
 
 type Shown = 'all' | StatsRoom;
@@ -27,7 +27,9 @@ export function Leaderboard({ source }: { source: StatsSource }) {
     <>
       <div className="ct-stats__row">
         <div className="ct-stats__main">
-          <Rankings client={client} cache={cache} mode={STATS_MODE} sorts={SORTS} renderName={renderName} renderAvatar={renderAvatar} testId="stats-rankings" />
+          {STATS_POOLS.map(({ mode, label }) => (
+            <Rankings key={mode} client={client} cache={cache} mode={mode} sorts={SORTS} title={label} renderName={renderName} renderAvatar={renderAvatar} testId={`stats-rankings-${mode}`} />
+          ))}
         </div>
         <div className="ct-stats__side">
           <WinningDecks client={client} cache={cache} />
@@ -37,7 +39,7 @@ export function Leaderboard({ source }: { source: StatsSource }) {
       <MatchFeed
         client={client}
         cache={cache}
-        mode={STATS_MODE}
+        mode={STATS_MODES}
         ratedOnly
         player="*"
         pageSize={FEED_PAGE}

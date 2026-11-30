@@ -28,7 +28,7 @@ import type { StatsReporter } from '@hadoku/game-server/stats/reporter';
 import type { MagicUserStore } from '../users/index.js';
 
 export { createKeyBook, type KeyBook } from './keys.js';
-export { summarizeDeck, type DeckSummary, type MatchStart } from './report.js';
+export { statsPoolOf, summarizeDeck, type DeckSummary, type MatchStart } from './report.js';
 
 /** A seat as the room knows it: Forge's AI, or the member holding it (whose key the book holds). */
 export type SeatStartInput = Omit<SeatStart, 'kind' | 'userKey'> & { ai: boolean; memberId: string | null };

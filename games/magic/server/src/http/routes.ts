@@ -195,7 +195,7 @@ import { deckListOf, type DeckCosts } from '../play/deck-colors.js';
 import type { GameOutcome } from '../play/match.js';
 import { AI_SEAT_OWNER } from '../play/match/forge-session.js';
 import type { ArtPinSeat } from '../play/art-pins.js';
-import { summarizeDeck, type MatchStartInput } from '../stats/index.js';
+import { statsPoolOf, summarizeDeck, type MatchStartInput } from '../stats/index.js';
 import {
 	checkSeat,
 	legalLibraryDecks,
@@ -2618,15 +2618,16 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			// What it was played from, logged as well as reported: a stack with no stats key reports nothing.
 			const source = sourceOf(room, pool);
 			log({ evt: 'match-source', matchId: match.id, roomId: room.id, ...source });
+			const roomMode = statsModeOf({ gameType: room.gameType, mode: gameOf(room).mode });
 			return {
-				mode: 'constructed',
+				mode: statsPoolOf(roomMode),
 				roomId: room.id,
 				startedAt: match.startedAt,
 				attrs: {
 					format: family,
 					pool,
 					opponent: spec.seats.some((s) => s.ai) ? 'bot' : 'human',
-					mode: statsModeOf({ gameType: room.gameType, mode: gameOf(room).mode }),
+					mode: roomMode,
 					...(bestOf === undefined ? {} : { bestOf }),
 					...source,
 				},

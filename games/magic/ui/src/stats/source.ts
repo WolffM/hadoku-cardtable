@@ -18,14 +18,25 @@
  * things under one name.
  */
 
-import { BOARD_LIMIT, createStatsCache, prefetchMatchFeed, prefetchPlayer, prefetchRankings, RANKING_SORTS, type StatsCache } from '@wolffm/game-stats-ui';
+import { BOARD_LIMIT, createStatsCache, prefetchMatchFeed, prefetchPlayer, prefetchRankings, RANKING_SORTS, type RatingPool, type StatsCache } from '@wolffm/game-stats-ui';
 import { whoami } from '@wolffm/prefs-client';
 import { createGameStatsClient, GameStatsError, type BreakdownRow, type GameStatsClient, type LeaderboardBy, type LeaderboardRow, type ProfileView } from '@wolffm/prefs-client/games';
 
 import type { DeckRecords } from './deckOrder.ts';
 
-/** The rating pool every room match is reported in. */
-export const STATS_MODE = 'constructed';
+/**
+ * The rating pools a room match is reported in (`statsPoolOf`, `games/magic/server/src/stats/report.ts`):
+ * a draft pod's games rate apart from every Constructed room's (the operator, 2026-11-30: *"one for
+ * constructed and one for draft"*). A rating, its chart and its board are one pool's; every other read
+ * spans both.
+ */
+export const STATS_POOLS: readonly RatingPool[] = [
+  { mode: 'constructed', label: 'Constructed' },
+  { mode: 'draft', label: 'Draft' },
+];
+export const STATS_MODES: readonly string[] = STATS_POOLS.map((p) => p.mode);
+/** The pools as `@wolffm/game-stats-ui` names them in a key (its `modeKey`), so its reads and these are one. */
+const MODES_KEY = STATS_MODES.join('+');
 
 export interface StatsSource {
   client: GameStatsClient;
@@ -49,7 +60,7 @@ const DECK_ROW_ATTRS = ['colors', 'deckId'] as const;
 /** How many matches a match feed shows before Older matches: everyone's on the Leaderboard, one player's on a profile. */
 export const FEED_PAGE = 10;
 
-const RATED = { mode: STATS_MODE, rated: true } as const;
+const RATED = { mode: STATS_MODES, rated: true } as const;
 
 /** A player's part of a key: a registry name, or the viewer. */
 const whose = (player: string | undefined): string => player ?? '';
@@ -58,12 +69,12 @@ const named = (player: string | undefined) => (player === undefined ? {} : { pla
 const narrowed = (formats: readonly string[] | undefined): string => (formats === undefined ? '' : `|${formats.join(',')}`);
 const byFormat = (formats: readonly string[] | undefined) => (formats === undefined ? {} : { match: { format: formats } });
 
-/** Everyone's rows: the Leaderboard's winning decks and colours, and the rating board its player search offers. */
+/** Everyone's rows: the Leaderboard's winning decks and colours, and the rating boards its player search offers. */
 export const everyone = {
-  /** Kept under the key `@wolffm/game-stats-ui`'s rankings read it by, so the two are one request. */
-  board: (client: GameStatsClient, by: LeaderboardBy): StatsRead<{ by: LeaderboardBy; rows: LeaderboardRow[] }> => ({
-    key: `board|${by}|${STATS_MODE}|${BOARD_LIMIT}`,
-    load: () => client.leaderboard({ by, mode: STATS_MODE, limit: BOARD_LIMIT }),
+  /** One pool's board, kept under the key `@wolffm/game-stats-ui`'s rankings read it by, so the two are one request. */
+  board: (client: GameStatsClient, by: LeaderboardBy, pool: string): StatsRead<{ by: LeaderboardBy; rows: LeaderboardRow[] }> => ({
+    key: `board|${by}|${pool}|${BOARD_LIMIT}`,
+    load: () => client.leaderboard({ by, mode: pool, limit: BOARD_LIMIT }),
   }),
   decks: (client: GameStatsClient): StatsRead<Breakdown> => ({
     key: 'breakdown|deck|*',
@@ -75,11 +86,20 @@ export const everyone = {
   }),
 };
 
+/** Everyone ranked in either pool, by name, each once: the player search's offers. Each board is the rankings' own read. */
+export function rankedNames({ client, cache }: StatsSource): StatsRead<string[]> {
+  const boards = STATS_POOLS.map(({ mode }) => everyone.board(client, 'rating', mode));
+  return {
+    key: `ranked|${MODES_KEY}`,
+    load: async () => [...new Set((await Promise.all(boards.map((b) => cache.get(b.key, b.load)))).flatMap((b) => b.rows.map((r) => r.name)))],
+  };
+}
+
 /** One player's Magic rows (absent, the viewer's): their colours and decks, and the profile a page checks for the viewer's own. */
 export const onePlayer = {
-  /** Kept under the key `@wolffm/game-stats-ui`'s header reads it by (its pool, then the player), so the two are one request. */
+  /** Kept under the key `@wolffm/game-stats-ui`'s header reads it by (its pools, then the player), so the two are one request. */
   profile: (client: GameStatsClient, player?: string): StatsRead<ProfileView> => ({
-    key: `profile|${STATS_MODE}|rated|${whose(player)}`,
+    key: `profile|${MODES_KEY}|rated|${whose(player)}`,
     load: () => client.profile({ ...RATED, ...named(player) }),
   }),
   colours: (client: GameStatsClient, player?: string): StatsRead<Breakdown> => ({
@@ -103,20 +123,20 @@ function warm(cache: StatsCache, reads: readonly StatsRead<unknown>[]): void {
 
 /**
  * The reads `#/stats` opens with, so the page opens drawn: the trophy's (`./StatsButton.tsx`), on an
- * idle lobby and on hover. Only the Rating board of the rankings: each other chip reads its board
- * when pressed, rather than every lobby visit reading four.
+ * idle lobby and on hover. Only each pool's Rating board of the rankings: each other chip reads its
+ * board when pressed, rather than every lobby visit reading them all.
  */
 export function prefetchLeaderboard({ client, cache }: StatsSource = sharedSource()): void {
-  prefetchRankings({ client, cache, mode: STATS_MODE, sorts: RANKING_SORTS.filter((s) => s.value === 'rating') });
-  prefetchMatchFeed({ client, cache, mode: STATS_MODE, ratedOnly: true, player: '*', pageSize: FEED_PAGE });
+  for (const { mode } of STATS_POOLS) prefetchRankings({ client, cache, mode, sorts: RANKING_SORTS.filter((s) => s.value === 'rating') });
+  prefetchMatchFeed({ client, cache, mode: STATS_MODES, ratedOnly: true, player: '*', pageSize: FEED_PAGE });
   warm(cache, [everyone.decks(client), everyone.colours(client)]);
 }
 
 /** The reads a profile opens with; the viewer's when `player` is absent. The Your profile tab warms them on hover. */
 export function prefetchProfile({ client, cache }: StatsSource = sharedSource(), player?: string): void {
-  prefetchPlayer({ client, cache, mode: STATS_MODE, ratedOnly: true, ...named(player) });
+  prefetchPlayer({ client, cache, pools: STATS_POOLS, ratedOnly: true, ...named(player) });
   // Your own feed lists every game you played, unrated included (wave 132, #54): `Profile.tsx` reads it so.
-  prefetchMatchFeed({ client, cache, mode: STATS_MODE, ratedOnly: player !== undefined, ...named(player), pageSize: FEED_PAGE });
+  prefetchMatchFeed({ client, cache, mode: STATS_MODES, ratedOnly: player !== undefined, ...named(player), pageSize: FEED_PAGE });
   warm(cache, [onePlayer.decks(client, player), onePlayer.colours(client, player)]);
 }
 

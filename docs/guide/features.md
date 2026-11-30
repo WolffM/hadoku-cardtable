@@ -205,7 +205,9 @@ Decks and Inventory links still work and open the matching tab.
 
 **What it does.** The trophy on the front page opens the stats: everyone's
 rankings, the decks that win and the latest rated matches on the Leaderboard,
-and each player's record, matches and decks on their profile. A drafted deck
+and each player's record, matches and decks on their profile. Constructed and
+draft pods are rated apart: each has its own rating, its own rankings and its
+own rating line, and a profile shows both. A drafted deck
 is named by the room it was drafted in, followed by what that room drafted (a
 set's symbol and style, or the cube's name), and its games count as one deck
 from its first game to its last. A match that can still be watched ends its

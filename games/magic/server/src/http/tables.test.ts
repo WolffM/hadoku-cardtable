@@ -3367,6 +3367,7 @@ describe('a pod table plays each drafter’s own pool', () => {
 		(h.hosts.at(-1) as ReplayHost).push({ t: 'gameover', winner: match.spec.seats[0].name });
 
 		await vi.waitFor(() => expect(h.reports).toHaveLength(1));
+		expect(h.reports[0], 'a pod game rates in the Draft pool, apart from Constructed').toMatchObject({ mode: 'draft', attrs: { mode: 'draft' } });
 		expect(h.reports[0]!.seats.map((s) => [s.kind, s.attrs?.deckId, s.attrs?.deck])).toEqual([
 			['user', `draft:${POD}`, `room ${POD}`],
 			['bot', undefined, 'Bot draft'],

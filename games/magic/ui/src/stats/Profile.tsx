@@ -1,6 +1,6 @@
 /*
  * A player's profile on the stats page: Your profile (`#/profile`) or anyone's (`#/stats/<name>`).
- * Its header and rating line, its recent matches and head to head (`@wolffm/game-stats-ui`'s), then
+ * Its header (a rating per pool) and a rating line per pool they rated in, its recent matches and head to head (`@wolffm/game-stats-ui`'s), then
  * its decks and colours (Magic).
  *
  * Unfinished games are the viewer's own (`./UnfinishedGames.tsx`), so only Your profile lists
@@ -21,7 +21,7 @@ import { navigate } from '@hadoku/game-ui/screens/route.ts';
 import { Colours } from './Colours.tsx';
 import { renderAvatar } from './renderAvatar.ts';
 import { COUNTER_LABELS, MATCH_META, renderName, SEAT_ATTRS, watchAction } from './magic.tsx';
-import { FEED_PAGE, onePlayer, STATS_MODE, type StatsSource } from './source.ts';
+import { FEED_PAGE, onePlayer, STATS_MODES, STATS_POOLS, type StatsSource } from './source.ts';
 import { DecksTable, renderAttr } from './StatsDecks.tsx';
 import { UnfinishedGames, type ParkedGame } from './UnfinishedGames.tsx';
 
@@ -35,7 +35,7 @@ export interface ProfileProps {
 
 export function Profile({ source, player, parked }: ProfileProps) {
   const { client, cache } = source;
-  const scope = { client, cache, mode: STATS_MODE, ratedOnly: true, ...(player === undefined ? {} : { player }) };
+  const scope = { client, cache, ratedOnly: true, ...(player === undefined ? {} : { player }) };
   const read = onePlayer.profile(client, player);
   const profile = useStatsLoad(read.load, read.key, cache);
   if (profile.state === 'loading') return null;
@@ -46,21 +46,28 @@ export function Profile({ source, player, parked }: ProfileProps) {
   return (
     <>
       {player !== undefined && <OwnNameIsYourProfile source={source} player={player} />}
-      <ProfileHeader {...scope} renderAvatar={renderAvatar} testId="stats-profile" />
-      {profile.state === 'ok' ? <PlayedProfile source={source} player={player} parked={parked} /> : unfinished}
+      <ProfileHeader {...scope} pools={STATS_POOLS} renderAvatar={renderAvatar} testId="stats-profile" />
+      {profile.state === 'ok' ? <PlayedProfile source={source} player={player} parked={parked} rated={profile.value.ratings.map((r) => r.mode)} /> : unfinished}
     </>
   );
 }
 
-/** What a player with a game behind them has under the header. */
-function PlayedProfile({ source, player, parked }: ProfileProps) {
+/**
+ * What a player with a game behind them has under the header: a rating line for each pool they have
+ * a rating in (`rated`), or the first pool's, empty, when they have none yet.
+ */
+function PlayedProfile({ source, player, parked, rated }: ProfileProps & { rated: readonly string[] }) {
   const { client, cache } = source;
-  const scope = { client, cache, mode: STATS_MODE, ratedOnly: true, ...(player === undefined ? {} : { player }) };
+  const scope = { client, cache, mode: STATS_MODES, ratedOnly: true, ...(player === undefined ? {} : { player }) };
+  const charted = STATS_POOLS.filter((p) => rated.includes(p.mode));
   return (
     <>
       <div className="ct-stats__row">
         <div className="ct-stats__main">
-          <RatingHistory {...scope} count={30} testId="stats-rating" />
+          {(charted.length > 0 ? charted : STATS_POOLS.slice(0, 1)).map(({ mode, label }) => (
+            // Its pool first, which the chart rates; both, so it is the header's own history read, not one more.
+            <RatingHistory key={mode} {...scope} mode={[mode, ...STATS_MODES.filter((m) => m !== mode)]} title={`${label} rating`} count={30} testId={`stats-rating-${mode}`} />
+          ))}
         </div>
         {player === undefined && <UnfinishedGames load={parked} />}
       </div>

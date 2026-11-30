@@ -171,8 +171,17 @@ export function buildMatchReport(facts: MatchFacts, start: MatchStart): MatchRep
 	};
 }
 
-/** The rating pool a series result is recorded in, apart from its games' own (`constructed`), so no game counts twice. */
-const SERIES_STATS_MODE = 'constructed-series';
+/**
+ * The rating pool a game is recorded in, by the room it was played in (`statsModeOf`): a draft pod's
+ * games rate apart from every Constructed room's (the operator, 2026-11-30: *"one for constructed and
+ * one for draft"*). The stats page reads the same two (`@hadoku/magic-ui/stats/source.ts`).
+ */
+export function statsPoolOf(roomMode: string): 'constructed' | 'draft' {
+	return roomMode === 'draft' ? 'draft' : 'constructed';
+}
+
+/** The pool a series result is recorded in: beside its games' own, so no game counts twice. */
+const seriesPoolOf = (roomMode: string): string => `${statsPoolOf(roomMode)}-series`;
 
 /** A series' seat, as `buildSeriesReport` takes it: who it was, already resolved to a stats kind. */
 export interface SeriesSeatStart {
@@ -211,7 +220,7 @@ export function buildSeriesReport(series: SeriesStart): MatchReport | null {
 	}));
 	return {
 		matchId,
-		mode: SERIES_STATS_MODE,
+		mode: seriesPoolOf(series.mode),
 		rated: seats.every(ranks),
 		roomId: series.roomId,
 		endedAt: series.endedAt,
