@@ -339,6 +339,7 @@ const PACK_CONTROLS: readonly (readonly [control: string, does: string])[] = [
   ["Arrow keys", "Move along the pack"],
   ["Hover", "Enlarge a card"],
   ["Mouse wheel", "Turn an enlarged card to its other faces"],
+  ["Double-click a card", "Take it"],
   ["Enter", "Take the card"],
   ["Drag a card onto your pool", "Take it"],
   ["Drag a card onto the sideboard", "Take it into your sideboard"],

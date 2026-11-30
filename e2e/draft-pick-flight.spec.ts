@@ -14,6 +14,7 @@
 
 import { expect, test } from '@playwright/test';
 
+import { pickFromPack } from './draftActions.ts';
 import { serveFitPages, type FitPages } from './fit-pages.ts';
 
 test.use({ viewport: { width: 1600, height: 1000 } });
@@ -99,7 +100,7 @@ for (const layout of ['grid', 'fan'] as const) {
           document.addEventListener('transitionrun', onRun, true);
         }),
     );
-    await card.click();
+    await pickFromPack(page, card);
     const samples = await flown;
 
     for (const s of samples) console.log(`[pick-flight] ${layout} t=${s.at} x=${s.x.toFixed(0)} y=${s.y.toFixed(0)} w=${s.w.toFixed(0)} top=${s.under.join(',')}`);

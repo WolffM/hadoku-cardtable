@@ -20,6 +20,7 @@ import { keepPrefsLocal } from './prefsLocal.ts';
 import { roomIdFromAddress } from './play/board.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
 import { arrangePod, fillWithAi, readyPod } from './podSeats.ts';
+import { pickFromPack } from './draftActions.ts';
 
 const UI_TIMEOUT = 30_000;
 
@@ -71,7 +72,7 @@ async function pickOne(p: Player): Promise<void> {
   const card = p.page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first();
   await card.waitFor({ timeout: UI_TIMEOUT });
   const before = ownPool(p);
-  await card.click();
+  await pickFromPack(p.page, card);
   await expect.poll(() => ownPool(p), { timeout: UI_TIMEOUT }).toBe(before + 1);
 }
 
@@ -160,7 +161,7 @@ test('the leader hands an absent drafter’s seat to the bot and takes it back, 
       .toBeGreaterThanOrEqual(2);
     for (let i = 0; i < 4; i++) {
       const card = alice.page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first();
-      if (await card.isVisible()) await card.click();
+      if (await card.isVisible()) await pickFromPack(alice.page, card);
       await alice.page.waitForTimeout(2_000);
     }
     expect(pickedAt(alice, bobSeat), 'the seat handed back is waited on again').toBe(handedBack);

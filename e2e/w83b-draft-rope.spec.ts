@@ -26,6 +26,7 @@ import { roomIdFromAddress, serverLog } from './play/board.ts';
 import { PHONE } from './play/phone.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
 import { fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
+import { pickFromPack } from './draftActions.ts';
 
 const UI_TIMEOUT = 30_000;
 const RUN_DIR = resolve(import.meta.dirname, '.run');
@@ -222,7 +223,7 @@ test('the draft rope: an idle drafter is picked for on timeout, and every pick i
       for (let n = 0; n < 3; n++) {
         const card = alice.page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first();
         await card.waitFor({ timeout: UI_TIMEOUT });
-        await card.click();
+        await pickFromPack(alice.page, card);
         // At least: alice has a rope too, and on a starved page her own timeout can pick before her click lands.
         await expect.poll(() => poolSize(alice), { timeout: UI_TIMEOUT }).toBeGreaterThanOrEqual(n + 1);
       }
@@ -272,7 +273,7 @@ test('the rope runs out when the timeout pick lands, however many envelopes arri
         await alice.page.waitForTimeout(expectedMs(15 - n) / 2);
         const card = alice.page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first();
         await card.waitFor({ timeout: UI_TIMEOUT });
-        await card.click();
+        await pickFromPack(alice.page, card);
         // At least: alice has a rope too, and on a starved page her own timeout can pick before her click lands.
         await expect.poll(() => poolSize(alice), { timeout: UI_TIMEOUT }).toBeGreaterThanOrEqual(n + 1);
       }

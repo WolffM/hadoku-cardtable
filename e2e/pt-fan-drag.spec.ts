@@ -246,9 +246,12 @@ test(titled('the fan drags: a card onto the picks or the sideboard takes it, a f
     await expect(page.getByTestId('pack-ghost')).toHaveCount(0);
     await page.mouse.up();
     expect(await packCount(page), 'Escape put it back').toBe(13);
-    // A press that does not travel is still the click it was: the open card, clicked, is taken.
+    // A press that does not travel is still the click it was: the open card, clicked, is not taken; double-clicked, it is.
     const third = await openName(page);
     await page.mouse.click(open3.x + 12, open3.y + open3.height * 0.5);
+    await page.waitForTimeout(500);
+    expect(await packCount(page), 'a click on the open card takes nothing').toBe(13);
+    await page.mouse.dblclick(open3.x + 12, open3.y + open3.height * 0.5);
     await expect(page.getByTestId('pool').locator('.card__name', { hasText: third }).first()).toBeVisible();
     await expect(page.getByTestId('pack')).toHaveAttribute('data-card-count', '12', { timeout: 60_000 });
     await packReady(page);

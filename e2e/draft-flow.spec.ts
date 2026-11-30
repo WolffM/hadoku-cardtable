@@ -15,7 +15,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { dealPod, PACK_TIMEOUT, packCards, packNames, packOfSize, pickNamed, seedCube, UI_TIMEOUT } from './draftActions.ts';
+import { dealPod, PACK_TIMEOUT, packCards, packNames, packOfSize, pickFromPack, pickNamed, seedCube, UI_TIMEOUT } from './draftActions.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
@@ -142,7 +142,7 @@ test(
       for (const p of players) await expect(p.page.getByTestId('face-up-0'), `${p.name}: no Archdemon is face up in front of alice`).toHaveCount(0, { timeout: UI_TIMEOUT });
       await packOfSize(alice.page, PACK - picks, 'the next pack, hers to look at');
       await expect(blind, 'and the button is gone').toHaveCount(0);
-      await packCards(alice.page).first().click();
+      await pickFromPack(alice.page, 0);
       await expect(poolCount(alice.page), 'she names a card again').toHaveText(String(picks + 1), { timeout: UI_TIMEOUT });
     } finally {
       await bobDrafts?.stop();
@@ -176,7 +176,7 @@ test(
       for (let pick = 1; pick < PACK; pick++) {
         if (pick > found) {
           await packOfSize(alice.page, PACK - pick + 1, `alice's pack ${pick}`);
-          await packCards(alice.page).first().click();
+          await pickFromPack(alice.page, 0);
           // Her fourteenth pick leaves a last card, which is hers at once: the count may already be past it.
           if (pick < PACK - 1) await expect(poolCount(alice.page)).toHaveText(String(pick), { timeout: UI_TIMEOUT });
         }
@@ -196,7 +196,7 @@ test(
           await dredgerAsk.locator('[data-testid="draft-ask-option"][data-key="0"]').click();
         }
         const inFront = await packCards(alice.page).count();
-        if (inFront === 1) await packCards(alice.page).first().click();
+        if (inFront === 1) await pickFromPack(alice.page, 0);
         expect(inFront, "alice's first pack of round two").toBe(PACK);
         expect(await packCards(bob.page).count(), "bob's first pack of round two").toBe(PACK);
       }).toPass({ timeout: 3 * 60_000, intervals: [500] });

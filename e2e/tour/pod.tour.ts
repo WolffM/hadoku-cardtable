@@ -23,6 +23,7 @@ import { submitCreateRoom } from '../play/rooms.ts';
 import { readyPod } from '../podSeats.ts';
 import { inMenu } from '../play/phone.ts';
 import { attempt, CONTEXT, expect, openPhone, shotBoth, type ShotMeta } from './phone.ts';
+import { pickFromPack } from '../draftActions.ts';
 
 const forge = forgeAvailability();
 const UI = 30_000;
@@ -166,7 +167,7 @@ test('pod: a BLB set-cube pod from the lobby to the podium, as two players and a
         }, a);
         if (a.url().includes('#/deck/')) break;
       }
-      await a.locator(enabled).first().click({ timeout: 5_000 }).then(
+      await pickFromPack(a, a.locator(enabled).first(), { timeout: 5_000 }).then(
         () => (picks += 1),
         () => undefined,
       );
@@ -351,7 +352,7 @@ async function draftToTheEnd(p: Page, enabled: string): Promise<string> {
       { timeout: 3 * 60_000, polling: 100 },
     );
     if ((await next.jsonValue()) === 'done') return `${picks} picks`;
-    await p.locator(enabled).first().click({ timeout: 5_000 }).then(
+    await pickFromPack(p, p.locator(enabled).first(), { timeout: 5_000 }).then(
       () => (picks += 1),
       () => undefined,
     );

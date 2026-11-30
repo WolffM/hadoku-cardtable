@@ -17,6 +17,7 @@ import { keepPrefsLocal } from './prefsLocal.ts';
 import { roomIdFromAddress } from './play/board.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
 import { fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
+import { pickFromPack } from './draftActions.ts';
 
 const UI_TIMEOUT = 30_000;
 /** The fastest speed: MTR's 40 s first pick in 10 s. */
@@ -75,7 +76,7 @@ test('a pick timer turned on mid-draft reaches the stalled drafter\'s screen at 
 
     const card = alice.page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first();
     await card.waitFor({ timeout: UI_TIMEOUT });
-    await card.click();
+    await pickFromPack(alice.page, card);
     await expect.poll(() => poolSize(alice), { timeout: UI_TIMEOUT }).toBe(1);
     const rope = bob.page.getByTestId('pick-rope');
     await expect(rope, 'no timer, no rope').toHaveCount(0);

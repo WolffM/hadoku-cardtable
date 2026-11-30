@@ -118,6 +118,8 @@ export interface CardTileProps {
   card: TileCard;
   /** Present on a pack card, absent in the pool. */
   onPick?: (cardId: string) => void;
+  /** A double-click on a pickable tile: the pack's pick, where a click only opens the card. */
+  onConfirm?: (cardId: string) => void;
   disabled?: boolean;
   /** The role a pick plays: `ui.select` unless the caller names another, or `null` when the caller plays its own. */
   pickRole?: string | null;
@@ -193,7 +195,7 @@ function FaceTile({ card }: { card: TileFace }) {
   );
 }
 
-function CardTileImpl({ card, onPick, disabled = false, liveText, pickRole = 'ui.select', conditionMet = false }: CardTileProps) {
+function CardTileImpl({ card, onPick, onConfirm, disabled = false, liveText, pickRole = 'ui.select', conditionMet = false }: CardTileProps) {
   const faces = useFaces(card);
   const body = <CardBody card={card} liveText={liveText} conditionMet={conditionMet} />;
 
@@ -236,6 +238,7 @@ function CardTileImpl({ card, onPick, disabled = false, liveText, pickRole = 'ui
           if (pickRole !== null) playRole(pickRole);
           onPick(card.cardId);
         }}
+        onDoubleClick={onConfirm === undefined ? undefined : () => onConfirm(card.cardId)}
         aria-label={`Pick ${card.name}`}
       >
         {body}
@@ -383,7 +386,7 @@ const DoorMark = memo(function DoorMark({ door }: { door: DoorState }) {
  * screen: 15 in the pack plus the whole pool, which grows to 45. That is the
  * lag, and it got worse the further into a draft you were.
  *
- * `onPick` must be referentially stable for this to bite — see the `useCallback`
+ * `onPick` and `onConfirm` must be referentially stable for this to bite — see the `useCallback`
  * in DraftScreen. A fresh closure per render would defeat the comparison and
  * quietly restore the old behaviour.
  */

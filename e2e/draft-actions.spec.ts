@@ -12,7 +12,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { dealPod, logLines, packCards, packNames, packOfSize, pickNamed, seedCube, UI_TIMEOUT, useOf } from './draftActions.ts';
+import { dealPod, logLines, packCards, packNames, packOfSize, pickFromPack, pickNamed, seedCube, UI_TIMEOUT, useOf } from './draftActions.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
@@ -87,7 +87,7 @@ test(
 
       /* ── bob is passed that pack: thirteen cards, one Librarian more, neither card she took ── */
       await packOfSize(bob.page, 15, "bob's own first pack");
-      await packCards(bob.page).first().click();
+      await pickFromPack(bob.page, 0);
       const passedFirst = await packOfSize(bob.page, 14, "alice's first pack, passed to bob");
       expect(librarians(passedFirst), 'less the Librarian she drafted').toBe(librarians(first) - 1);
       await pickNamed(bob.page, passedFirst.find((n) => n !== LIBRARIAN) ?? LIBRARIAN);

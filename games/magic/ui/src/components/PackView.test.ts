@@ -148,19 +148,41 @@ describe('the fan', () => {
     expect(open()).toBe(14);
   });
 
-  it('opens a card that is not open on the first click, and picks it on the next', () => {
+  // Draft Major #1: a click on the open card took it, and a pick is not undoable.
+  it('opens a card on a click, and picks only on a double-click', () => {
     const { onPick } = mount();
     fireEvent.click(tile(3));
     expect(onPick).not.toHaveBeenCalled();
     expect(open()).toBe(3);
     fireEvent.click(tile(3));
+    expect(onPick, 'a click on the open card').not.toHaveBeenCalled();
+    fireEvent.doubleClick(tile(3));
+    expect(onPick).toHaveBeenCalledTimes(1);
     expect(onPick).toHaveBeenCalledWith('c3');
   });
 
-  it('picks the open card on one click', () => {
+  it('picks a card that is not open on a double-click', () => {
     const { onPick } = mount();
-    fireEvent.click(tile(0));
-    expect(onPick).toHaveBeenCalledWith('c0');
+    fireEvent.click(tile(5));
+    fireEvent.click(tile(5));
+    fireEvent.doubleClick(tile(5));
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick).toHaveBeenCalledWith('c5');
+  });
+
+  it('keeps a touch’s two taps: a tap opens, a tap on the open card picks, and its double-click picks nothing more', () => {
+    const { onPick } = mount();
+    const tap = (i: number): void => {
+      fireEvent.pointerDown(tile(i), { pointerType: 'touch' });
+      fireEvent.click(tile(i));
+    };
+    tap(2);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(open()).toBe(2);
+    tap(2);
+    expect(onPick).toHaveBeenCalledWith('c2');
+    fireEvent.doubleClick(tile(2));
+    expect(onPick).toHaveBeenCalledTimes(1);
   });
 
   it('draws seven cards from the first, and the rest once the row is stepped to them', () => {
@@ -255,6 +277,8 @@ describe('the fan', () => {
     expect(open()).toBe(3);
     expect(roles).toEqual(['ui.draft-scroll', 'ui.draft-scroll', 'ui.draft-scroll', 'ui.draft-scroll']);
     fireEvent.click(tile(3));
+    expect(roles, 'a click on the open card is neither a step nor a pick').toHaveLength(4);
+    fireEvent.doubleClick(tile(3));
     expect(onPick).toHaveBeenCalledWith(PACK[3]!.cardId);
     expect(roles.at(-1)).toBe('ui.draft-pick');
     roles.pop();
@@ -276,12 +300,24 @@ describe('the fan', () => {
 });
 
 describe('the grid', () => {
-  it('picks on one click, with no card held open', () => {
+  it('moves the cursor to a card on a click, and picks it on a double-click, with no card held open', () => {
     const onPick = vi.fn();
     render(createElement(PackView, { cards: PACK, layout: 'grid', onPick, disabled: false, emptyNote: '' }));
     expect(open()).toBe(-1);
     fireEvent.click(tile(3));
+    expect(onPick).not.toHaveBeenCalled();
+    expect(open()).toBe(3);
+    fireEvent.doubleClick(tile(3));
+    expect(onPick).toHaveBeenCalledTimes(1);
     expect(onPick).toHaveBeenCalledWith('c3');
+  });
+
+  it('picks on one tap of a touch', () => {
+    const onPick = vi.fn();
+    render(createElement(PackView, { cards: PACK, layout: 'grid', onPick, disabled: false, emptyNote: '' }));
+    fireEvent.pointerDown(tile(4), { pointerType: 'touch' });
+    fireEvent.click(tile(4));
+    expect(onPick).toHaveBeenCalledWith('c4');
   });
 
   it('picks the card under the pointer on Enter, and nothing once the pointer has left', () => {
@@ -479,14 +515,13 @@ describe('dragging a card out of the pack (the operator, 2026-11-19)', () => {
     expect(onPick).not.toHaveBeenCalled();
   });
 
-  it('a press that does not travel is still a click: it opens a card, then takes it', () => {
+  it('a press that does not travel is still a click: it opens a card, and takes nothing', () => {
     pointerOver('picks');
     const { onPick } = mount();
     drag(tile(2), 3, 3);
     expect(open()).toBe(2);
-    expect(onPick).not.toHaveBeenCalled();
     drag(tile(2), 2, -4);
-    expect(onPick).toHaveBeenCalledWith('c2');
+    expect(onPick).not.toHaveBeenCalled();
   });
 
   it('lifts nothing while picking is off, or from a pack nothing picks from', () => {

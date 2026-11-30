@@ -23,6 +23,7 @@
  */
 
 import { expect, type Page } from '@playwright/test';
+import { pickFromPack } from './draftActions.ts';
 
 /**
  * Selects a Custom pack slot (AF305 §B, "the draft room redesign, option
@@ -120,7 +121,7 @@ export async function draftUntilDone(page: Page): Promise<void> {
       { timeout: 90_000, polling: 50 },
     );
     if ((await next.jsonValue()) === 'done') return;
-    await page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first().click();
+    await pickFromPack(page, 0);
     // Paced under the server's own pick rate limit (15 burst, then one per
     // 250 ms — `PICK_RATE_LIMIT`).
     await page.waitForTimeout(400);

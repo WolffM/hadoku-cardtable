@@ -206,9 +206,9 @@ describe('the draft screen, on committed fixtures', () => {
     const chosenName = chosen.querySelector('.card__name')?.textContent ?? '';
     expect(chosenId).toBeTruthy();
 
-    fireEvent.click(chosen);
+    fireEvent.doubleClick(chosen);
 
-    // The pool gained exactly the card that was clicked…
+    // The pool gained exactly the card that was double-clicked…
     expect(poolCards()).toHaveLength(1);
     expect(screen.getByTestId('pool-count').textContent).toBe('1');
     expect(poolCards()[0].getAttribute('data-card-id')).toBe(chosenId);
@@ -309,7 +309,7 @@ describe('the draft screen, on committed fixtures', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       mount();
-      fireEvent.click(packCards()[4]);
+      fireEvent.doubleClick(packCards()[4]);
 
       const tile = poolCards()[0].closest('.pool__tile') as HTMLElement | null;
       expect(tile).not.toBeNull();
@@ -345,7 +345,7 @@ describe('the draft screen, on committed fixtures', () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
     try {
       mount();
-      fireEvent.click(packCards()[4]);
+      fireEvent.doubleClick(packCards()[4]);
       expect(poolCards()[0].closest('.pool__tile')?.classList.contains('pool__tile--enter')).toBe(true);
 
       act(() => {
@@ -365,14 +365,14 @@ describe('the draft screen, on committed fixtures', () => {
     const wrath = packCards().find((el) => within(el).queryByText('Wrath of God'));
     if (!wrath) throw new Error('expected Wrath of God in the opening pack');
     expect(screen.getByTestId('pool-color-W').textContent).toContain('0');
-    fireEvent.click(wrath);
+    fireEvent.doubleClick(wrath);
     expect(screen.getByTestId('pool-color-W').textContent).toContain('1');
   });
 
   it('a second click is refused while the first pick is in flight', () => {
     mount();
     const first = packCards()[0];
-    fireEvent.click(first);
+    fireEvent.doubleClick(first);
     expect(poolCards()).toHaveLength(1);
     // There is nothing left to click, which is the strongest form of "refused".
     expect(packCards()).toHaveLength(0);
@@ -380,7 +380,7 @@ describe('the draft screen, on committed fixtures', () => {
 
   it('the next authoritative payload replaces the optimistic one', () => {
     mount();
-    fireEvent.click(packCards()[0]);
+    fireEvent.doubleClick(packCards()[0]);
 
     const advance = screen.getByTestId('advance');
     expect(advance.textContent).toContain('seq 2');
@@ -423,7 +423,7 @@ describe('the draft screen, on committed fixtures', () => {
 
   it('switching fixtures drops any pending pick', () => {
     mount();
-    fireEvent.click(packCards()[2]);
+    fireEvent.doubleClick(packCards()[2]);
     expect(poolCards()).toHaveLength(1);
     chooseFixture('seat0-pack1-pick1.json');
     expect(poolCards()).toHaveLength(0);
@@ -477,7 +477,7 @@ describe('the draft screen, on committed fixtures', () => {
     expect(screen.getByTestId('pack-help').getAttribute('aria-expanded')).toBe('true');
     const rows = [...panel.querySelectorAll('.pack__control')].map((row) => [row.querySelector('dt')!.textContent, row.querySelector('dd')!.textContent]);
     // What the operator named, and the drags that came with it.
-    expect(rows.map(([control]) => control)).toEqual(['Arrow keys', 'Hover', 'Mouse wheel', 'Enter', 'Drag a card onto your pool', 'Drag a card onto the sideboard', 'Drag the fan sideways']);
+    expect(rows.map(([control]) => control)).toEqual(['Arrow keys', 'Hover', 'Mouse wheel', 'Double-click a card', 'Enter', 'Drag a card onto your pool', 'Drag a card onto the sideboard', 'Drag the fan sideways']);
     expect(rows.every(([, does]) => (does ?? '').length > 0)).toBe(true);
     // Reading the list takes nothing: the pack is as it was.
     expect(packCards()).toHaveLength(15);

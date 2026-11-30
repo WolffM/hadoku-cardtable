@@ -12,8 +12,10 @@
  * only if a card is not hovered"*): over a card it is still the transforms'
  * (2026-11-05: *"mouse wheel is reserved for seeing transforms"*), turning the
  * card the inspector is open on to its other faces (`play/inspect`). The pointer opens nothing by
- * passing over a card — that was too easy to misclick: a card that is not open
- * opens on a click, and is picked on the next. Enter picks the open card. The
+ * passing over a card — that was too easy to misclick: a click opens a card, and
+ * only a double-click picks one (the operator, Draft Major #1: a click on the
+ * open card picked it, and a pick is not undoable). A touch keeps its two taps:
+ * a tap opens, and a tap on the open card picks it. Enter picks the open card. The
  * grid has a cursor of its own: the arrow keys move it a card along or a row up
  * and down, the pointer moves it to the card it is over, and Enter picks it.
  *
@@ -440,8 +442,9 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
 
   // A click on a card that is not the open one opens it rather than picking it:
   // after the arrow keys the card under a still pointer need not be the open one, and
-  // a pick is not undoable. Hover-then-click is still one click. Stable, because
-  // `CardTile` is memoised on this prop.
+  // a pick is not undoable. A mouse's click never picks at all (a double-click does,
+  // `confirm`); a tap on the open card does, as a phone always has. Stable, because
+  // `CardTile` is memoised on these props.
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const cardsRef = useRef(cards);
@@ -460,17 +463,36 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
    * moves `focus` the way it always did. Caught by `w90c-pack-fan.phone.spec.ts`.
    */
   const pointerFocusing = useRef(false);
-  // The tile stays silent in the fan, so opening a card never sounds like taking it.
+  /**
+   * Whether the press a click came from takes a card by taps: a phone's layout, whatever pointer it
+   * has, or a touch anywhere. Otherwise it is a mouse's or a pen's, and a click only opens.
+   */
+  const phoneRef = useRef(phone);
+  phoneRef.current = phone;
+  const touchPress = useRef(false);
+  // The tile stays silent, so opening a card never sounds like taking it.
   const pick = useCallback(
     (cardId: string) => {
       const at = cardsRef.current.findIndex((c) => c.cardId === cardId);
       if (shownRef.current !== null && at !== shownRef.current) {
         if (phoneFannedRef.current) keyed.current = true;
         setFocus(at);
+      } else if (!phoneRef.current && !touchPress.current) {
+        // The grid's cursor goes to the card clicked; the fan's open card is already it.
+        if (shownRef.current === null) setFocus(at);
       } else if (onPick !== undefined) {
         playRole('ui.draft-pick');
         onPick(cardId);
       }
+    },
+    [onPick],
+  );
+  // A double-click is a mouse's pick. Two taps have already picked by the time one fires.
+  const confirm = useCallback(
+    (cardId: string) => {
+      if (phoneRef.current || touchPress.current || onPick === undefined) return;
+      playRole('ui.draft-pick');
+      onPick(cardId);
     },
     [onPick],
   );
@@ -628,7 +650,14 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
             data-chosen={card.cardId === chosen ? '' : undefined}
             data-off={off ? '' : undefined}
             data-lifted={lifted?.at === i ? '' : undefined}
-            onPointerDown={off ? undefined : () => (pointerFocusing.current = true)}
+            onPointerDown={
+              off
+                ? undefined
+                : (event) => {
+                    pointerFocusing.current = true;
+                    touchPress.current = event.pointerType === 'touch';
+                  }
+            }
             onFocus={
               off
                 ? undefined
@@ -662,7 +691,7 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
                   ({ '--fan-x': `${x.toFixed(1)}px`, zIndex: fanLayer(i, shown, cards.length) } as CSSProperties)
             }
           >
-            <CardTile card={card} onPick={fanned ? pick : onPick} disabled={disabled} pickRole={fanned ? null : 'ui.draft-pick'} />
+            <CardTile card={card} onPick={fanned || !browsing ? pick : undefined} onConfirm={browsing ? undefined : confirm} disabled={disabled} pickRole={null} />
           </div>
         );
       })}

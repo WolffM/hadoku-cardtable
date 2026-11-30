@@ -72,18 +72,11 @@ async function sweep(page: Page, press: boolean): Promise<void> {
     await page.waitForTimeout(SWEEP_MS / SWEEP_STEPS);
   }
   if (!press) return;
-  // A pick: back to a card near the middle, as a drafter settles on one. A press on a card the fan has not
-  // opened opens it (`PackView`'s `pick`), and the next press takes it, so press again only if the pack is
-  // still the one it was.
+  // A pick: back to a card near the middle, as a drafter settles on one, and a double-click takes it
+  // (`PackView`'s `confirm`), whether or not the fan had it open.
   await page.mouse.move(box.x + box.width * 0.5, y, { steps: 5 });
-  const was = await packSignature(page);
-  await page.mouse.click(box.x + box.width * 0.5, y);
-  await page.waitForTimeout(300);
-  if ((await packSignature(page)) === was) await page.mouse.click(box.x + box.width * 0.5, y);
+  await page.mouse.dblclick(box.x + box.width * 0.5, y);
 }
-
-const packSignature = (page: Page): Promise<string> =>
-  page.evaluate((sel) => [...document.querySelectorAll(sel)].map((c) => c.getAttribute('data-card-id')).join(','), ENABLED);
 
 const median = (xs: number[]): number => (xs.length === 0 ? NaN : [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!);
 

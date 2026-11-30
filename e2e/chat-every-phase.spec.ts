@@ -18,6 +18,7 @@ import { makeTitled, resizeWindow, roomIdOfUrl } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
+import { pickFromPack } from './draftActions.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -91,7 +92,7 @@ test('the chat hides and shows with one control in the same place in the lobby, 
     /* ── the builder: that pick finishes the draft ────────────────────── */
     const pack = page.locator('[data-testid="pack"] button[data-testid="card"]');
     await expect(pack, 'one card in front of me').toHaveCount(1, { timeout: UI_TIMEOUT });
-    await pack.first().click();
+    await pickFromPack(page, 0);
     await expect(page.getByTestId('deck-editor'), 'the builder').toBeVisible({ timeout: UI_TIMEOUT });
     places.builder = await hidesAndShows(page, 'builder');
 

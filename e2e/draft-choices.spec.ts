@@ -19,7 +19,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { dealPod, logLines, PACK_TIMEOUT, packCards, packNames, packOfSize, pickNamed, seedCube, UI_TIMEOUT } from './draftActions.ts';
+import { dealPod, logLines, PACK_TIMEOUT, packCards, packNames, packOfSize, pickFromPack, pickNamed, seedCube, UI_TIMEOUT } from './draftActions.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
@@ -172,7 +172,7 @@ async function draftOn(page: Page): Promise<Stop> {
     const names = await packNames(page);
     const at = names.findIndex((n) => n !== BROKER);
     // The pack may be gone by the time it is pressed (the server took its last card for the seat): the loop looks again.
-    const pressed = await packCards(page).nth(Math.max(0, at)).click({ timeout: 3_000 }).then(() => true, () => false);
+    const pressed = await pickFromPack(page, Math.max(0, at), { timeout: 3_000 }).then(() => true, () => false);
     if (!pressed) continue;
     // Paced under the server's own pick rate limit (`podSeats.ts`'s `draftUntilDone`).
     await page.waitForTimeout(400);

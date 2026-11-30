@@ -74,6 +74,7 @@ import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
 import { turnNumber } from './play/turn.ts';
 import { isArtRequest, isProductImage } from './art.ts';
+import { pickFromPack } from './draftActions.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -426,7 +427,7 @@ async function draftAll(p: Player, hooks: { afterPick?: (n: number) => Promise<v
     const choice = offered[0];
     const wait = lastClick + PICK_INTERVAL_MS - Date.now();
     if (wait > 0) await p.page.waitForTimeout(wait);
-    await p.page.click(`[data-testid="pack"] button[data-card-id="${choice}"]`);
+    await pickFromPack(p.page, p.page.locator(`[data-testid="pack"] button[data-card-id="${choice}"]`));
     lastClick = Date.now();
     p.picks.push(choice);
 

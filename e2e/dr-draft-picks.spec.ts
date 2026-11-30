@@ -29,6 +29,7 @@ import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { pickFromPack } from './draftActions.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -89,7 +90,7 @@ async function pickUntil(p: Friend, n: number): Promise<void> {
       { timeout: 90_000, polling: 50 },
     );
     if ((await next.jsonValue()) !== 'pick') return;
-    await p.page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first().click();
+    await pickFromPack(p.page, 0);
     await p.page.waitForTimeout(400);
   }
 }

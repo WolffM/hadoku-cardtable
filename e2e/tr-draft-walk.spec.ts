@@ -25,6 +25,7 @@ import { openFriend, type Friend } from './play/browser.ts';
 import { connectHands } from './play/hands.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
+import { pickFromPack } from './draftActions.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -101,7 +102,7 @@ test(titled('the walk room: an admin makes the draft’s last pick, builds, and 
     if ((await grid.getAttribute('aria-pressed')) !== 'true') await grid.click();
     const pack = page.locator('[data-testid="pack"] button[data-testid="card"]');
     await expect(pack, 'one card in front of me: the last pick of the draft').toHaveCount(1, { timeout: UI_TIMEOUT });
-    await pack.first().click();
+    await pickFromPack(page, 0);
     await expect(page.getByTestId('deck-editor'), 'that pick finishes the draft: the builder opens').toBeVisible({ timeout: UI_TIMEOUT });
     say(`room ${roomId}: the one pick made, the builder is open`);
     await trimMainDeck(page, 40, 'admin');

@@ -19,12 +19,13 @@ const poolCount = async (page: Page): Promise<number> => Number((await page.getB
 async function pickOne(page: Page): Promise<void> {
   const before = await poolCount(page);
   await until('a card is on offer', async () => (await pickable(page).count()) > 0, 90_000, 100);
-  // The fan overlaps its cards, so a pointer press lands on a neighbour (the cursor is not in the footage);
-  // and a fan card opens on its first press and is picked on the next (`PackView.tsx`), the grid's on one.
+  // The fan overlaps its cards, so a pointer press lands on a neighbour (the cursor is not in the footage):
+  // the card's own double-click, the pick (`PackView.tsx`), sent to it straight.
   const card = pickable(page).first();
-  await card.evaluate((b) => (b as HTMLButtonElement).click());
+  const confirm = (b: Element): boolean => b.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  await card.evaluate(confirm);
   await page.waitForTimeout(500);
-  if ((await poolCount(page)) === before && (await card.count()) > 0) await card.evaluate((b) => (b as HTMLButtonElement).click()).catch(() => undefined);
+  if ((await poolCount(page)) === before && (await card.count()) > 0) await card.evaluate(confirm).catch(() => undefined);
   await until('the pick landed', async () => (await poolCount(page)) > before, 30_000, 100);
   await page.waitForTimeout(350);
 }

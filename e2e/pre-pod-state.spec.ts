@@ -22,6 +22,7 @@ import { enterMyGames, makeTitled, pressIntoGame2, resizeWindow, roomIdFromAddre
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { openHub, openMyTable, submitCreateRoom } from './play/rooms.ts';
+import { pickFromPack } from './draftActions.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -57,7 +58,7 @@ async function pickSome(page: Page, n: number): Promise<void> {
   if ((await grid.getAttribute('aria-pressed')) !== 'true') await grid.click();
   for (let i = 0; i < n; i++) {
     const card = page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first();
-    await card.click({ timeout: UI_TIMEOUT });
+    await pickFromPack(page, card, { timeout: UI_TIMEOUT });
     await page.waitForTimeout(400);
   }
 }

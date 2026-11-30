@@ -56,6 +56,7 @@ import { forgeAvailability, startPlayStack, type PlayStack } from './play/harnes
 import { answerPrompt } from './play/prompts.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { readyPod } from './podSeats.ts';
+import { pickFromPack } from './draftActions.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -335,7 +336,7 @@ async function draft(p: Player, upTo = Number.POSITIVE_INFINITY): Promise<void> 
     const pack = (p.pack() ?? []).filter((c) => onPage.includes(c.cardId));
     const chosen = pack.length > 0 ? choosePick(p, pack) : null;
     const target = chosen === null ? page.locator(enabled).first() : page.locator(`[data-testid="pack"] button[data-testid="card"][data-card-id="${chosen.cardId}"]`);
-    const clicked = await target.click({ timeout: 5_000 }).then(
+    const clicked = await pickFromPack(page, target, { timeout: 5_000 }).then(
       () => true,
       () => false,
     );

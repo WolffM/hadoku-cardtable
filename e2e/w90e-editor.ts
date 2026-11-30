@@ -8,6 +8,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
 import { createRoomByApi } from './play/rooms.ts';
 import { fillWithAi, readyPod } from './podSeats.ts';
+import { pickFromPack } from './draftActions.ts';
 
 const ENABLED_CARDS = '[data-testid="pack"] button[data-testid="card"]:not([disabled])';
 
@@ -38,7 +39,7 @@ export async function openSoloDeckEditor(page: Page, timeoutMs = 120_000): Promi
       .poll(
         async () => {
           if (await picked()) return true;
-          await card.click({ timeout: 2_000 }).catch(() => undefined);
+          await pickFromPack(page, card, { timeout: 2_000 }).catch(() => undefined);
           return picked();
         },
         { timeout: 20_000, intervals: [500] },

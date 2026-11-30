@@ -19,7 +19,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 import { pickRadio } from './click-trail.ts';
 import { fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
@@ -85,7 +85,39 @@ export async function packOfSize(page: Page, size: number, what: string): Promis
   return packNames(page);
 }
 
-export const pickNamed = (page: Page, name: string) => packCards(page).and(page.getByLabel(`Pick ${name}`, { exact: true })).first().click();
+/** The app's own phone breakpoint (`PackView.tsx`'s `PHONE_MAX_WIDTH`): below it a pack is taken by taps. */
+const PHONE_QUERY = '(max-width: 700px)';
+
+/**
+ * Takes a card from the pack in front of `page` the way a player does. On a pointer project a click only
+ * opens a card and a double-click takes it; on a phone a tap opens a fan's card and a tap on the open one
+ * takes it (a grid's card goes on one tap). `which` is the card's name, its index among the pickable
+ * cards, or the card's own button. Every e2e pick goes through here, so a change to the gesture is one edit.
+ */
+export async function pickFromPack(page: Page, which: string | number | Locator, options: { timeout?: number } = {}): Promise<void> {
+  const card =
+    typeof which === 'string'
+      ? packCards(page).and(page.getByLabel(`Pick ${which}`, { exact: true })).first()
+      : typeof which === 'number'
+        ? packCards(page).nth(which)
+        : which;
+  const { phone, touch } = await page.evaluate((query) => ({ phone: window.matchMedia(query).matches, touch: navigator.maxTouchPoints > 0 }), PHONE_QUERY);
+  if (!phone) return card.dblclick(options);
+  const press = (): Promise<void> => (touch ? card.tap(options) : card.click(options));
+  const pack = page.getByTestId('pack');
+  const before = await pack.getAttribute('data-card-count');
+  const fan = ((await pack.getAttribute('class')) ?? '').includes('pack--fan');
+  await press();
+  if (!fan) return;
+  // A tap that only opened the card leaves it in the pack, open: the next tap takes it.
+  const opened = await card
+    .locator('xpath=..')
+    .getAttribute('data-focused', { timeout: 1_000 })
+    .then((v) => v !== null, () => false);
+  if (opened && (await pack.getAttribute('data-card-count')) === before) await press();
+}
+
+export const pickNamed = (page: Page, name: string) => pickFromPack(page, name);
 
 export const useOf = (page: Page, name: string) => page.locator(`[data-testid="draft-use"][data-card="${name}"]`);
 export const logLines = (page: Page) => page.getByTestId('draft-log').locator('li');
