@@ -4,8 +4,9 @@
  *
  * It is read off the room's own record and nothing else — the table's game, its series, and
  * whether this player has been at that game (`TableGame.entered`, the server's) — so a reload, a
- * second tab or a different road to the page cannot change it. A game is never walked into for a
- * player: Enter game is their own press (the operator, 2026-11-16 and 2026-11-19).
+ * second tab or a different road to the page cannot change it. Enter game is the player's own press
+ * (the operator, 2026-11-16 and 2026-11-19), except a round's FIRST game, which carries its players
+ * in once (`firstGameToFollow`; the 2026-10-19 ruling).
  */
 import type { RoomTable, TableGame } from '@hadoku/shared';
 
@@ -40,6 +41,19 @@ export function tableDoor(table: Pick<RoomTable, 'matchId' | 'series'>, game: Ta
   if (mySeat === null) return matchId === null ? null : { kind: 'watch', matchId };
   if (matchId !== null) return { kind: game?.entered[mySeat] === true ? 'return' : 'enter', matchId };
   return table.series.phase === 'sideboarding' ? { kind: 'sideboard' } : null;
+}
+
+/**
+ * The game a room carries `mySeat`'s player into, once (`followMatchOnce`; the operator, 2026-10-19:
+ * *"the initial force into the game should only happen once when the game starts"*): their series'
+ * FIRST game, while they have not been at it. Never a watcher's, never a later game's (that waits
+ * on the player's own press), never one they left: those are its door's `watch`, a series with games
+ * played, and `return`.
+ */
+export function firstGameToFollow(table: Pick<RoomTable, 'matchId' | 'series'>, game: TableGame | undefined, mySeat: number | null): string | null {
+  if (table.series.games.length > 0) return null;
+  const door = tableDoor(table, game, mySeat);
+  return door?.kind === 'enter' ? door.matchId : null;
 }
 
 const LABEL = { enter: 'Enter game', return: 'Return to game', sideboard: 'Sideboard', watch: 'Watch' } as const;

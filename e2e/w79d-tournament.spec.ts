@@ -146,7 +146,9 @@ test(titled('a tournament draws every entrant’s character, its face-off spans 
     await expect(page.getByTestId('pod-tables-row').first()).toBeVisible({ timeout: UI_TIMEOUT });
     const bracket = await faces(page, '[data-testid="pod-tables"]');
     console.log(`[w79d-tournament] bracket: ${JSON.stringify(bracket)}`);
-    if (bracket.length < 4 || notImages(bracket).length > 0) failures.push(`bracket: ${JSON.stringify(bracket)}`);
+    // Two faces per match a person plays: a game between two bots is not drawn (w132 #18), so the body's pairings say how many.
+    const shown = ((await (await alice.context.request.get(`${stack.origin}${PREFIX}/api/rooms/${roomId}`)).json()) as { game: { pod: { pairings: unknown[] } } }).game.pod.pairings.length;
+    if (shown < 1 || bracket.length < 2 * shown || notImages(bracket).length > 0) failures.push(`bracket: ${JSON.stringify(bracket)} for ${String(shown)} pairings`);
     const dead = await page.evaluate(() => {
       const go = document.querySelector('[data-testid="pod-tables"] .swiss__go');
       if (go === null) return ['no way in on any card'];

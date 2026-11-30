@@ -1223,17 +1223,17 @@ test(
       await alice.page.getByTestId('game-result-room').click();
 
       /* ── round 2: she has the bye, and the two bots play each other out in Forge ── */
-      // The bracket shows their bot game while it is played, a match like any other; the pod is done
-      // only once it reports, its real score in the bracket.
+      // The pod is done only once their game reports; the room's page draws no game between two bots, and
+      // no bot she never met (the operator, 2026-11-29): the bot she lost to is ranked beside her, alone.
       await expect(alice.page.getByTestId('pod-final'), 'the pod is done once the bots’ game reports').toBeVisible({ timeout: 6 * 60_000 });
       await expect(alice.page.getByTestId('pod-final').getByRole('heading'), 'the heading is Standings').toHaveText('Standings');
-      await expect(alice.page.getByTestId(/^pod-standings-row-\d+$/), 'both bots are ranked beside her').toHaveCount(3);
+      await expect(alice.page.getByTestId(/^pod-standings-row-\d+$/), 'she and the bot she met are ranked').toHaveCount(2);
       const row = alice.page.locator('[data-testid^="pod-standings-row-"][data-mine]');
       await expect(row, 'her own standing is marked').toHaveCount(1);
       // Round 1 lost, round 2 her bye: one series won, one lost.
       expect(await row.textContent(), 'a bye and a lost series').toContain('1–1');
       const botGame = alice.page.locator('[data-testid="pod-tables-row"][data-phase="done"]').filter({ hasNotText: FRIENDS.alice.name });
-      await expect(botGame, 'the bots’ own match is in the bracket, decided').toHaveCount(1);
+      await expect(botGame, 'the bots’ own match is not in the bracket').toHaveCount(0);
       // The plain standings keep the tiebreaks one press away (486b18212).
       await alice.page.getByTestId('pod-standings-tiebreaks').click();
       await expect(row.locator('td[data-key="gameWinPct"]'), 'her game win % is a number').toHaveText(/^\d+%$/);

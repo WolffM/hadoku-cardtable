@@ -47,6 +47,13 @@ describe('the pod standings', () => {
     expect(screen.getByTestId('pod-standings-row-2').textContent).toBe('2BBob0–1–13');
   });
 
+  it('a row sent with its whole record shows it, though fewer results came with it (the room’s page)', () => {
+    const rows = [row({ id: 'u-alice', rank: 1, matchPoints: 3 }), row({ id: 'ai', rank: 3, matchPoints: 3, record: { w: 1, l: 1, d: 0 } })];
+    const results: PodMatchResult[] = [{ round: 1, playerA: 'u-alice', playerB: 'ai', gamesA: 2, gamesB: 0 }];
+    render(createElement(PodStandings, { ...base, rows, results }));
+    expect(screen.getByTestId('pod-standings-row-3').textContent).toBe('3AAI1–13');
+  });
+
   // 2026-10-23: "how many tie-breakers do we have? also that does need to be visible somewhere"; one press away, the operator's pick (2026-11-02).
   it('opens the tie-breakers on a press, spelled out, and marks on rows level on points the key that separated them — on both rows of the pair', () => {
     const rows = [

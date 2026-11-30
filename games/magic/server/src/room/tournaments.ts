@@ -75,18 +75,33 @@ export function formatOf(rounds: readonly DraftSource[]): TournamentFormat | nul
 }
 
 /**
- * `t` as its people played it: only the matches a person was in (a person's bye among them), and
- * only the bots who met a person; bots' games with each other are not the tournament (the operator,
- * 2026-11-29: *"i dont want bots to show here if they did not play"*). Re-ranked as `withStandings`
- * ranks. A pod whose bots met nobody records its people alone.
+ * Whether a person played this match, a person's bye among them: bots' games with each other, and a
+ * bot's bye, are not the tournament (the operator, 2026-11-29: *"i dont want bots to show here if they
+ * did not play"*). The Tournaments page (`withoutBotOnlyMatches`) and the room's own page
+ * (`pods.ts`'s `podForPeople`) both draw by it.
+ */
+export function playedByAPerson(r: { playerA: string; playerB: string | null }): boolean {
+	return !isPodAi(r.playerA) || (r.playerB !== null && !isPodAi(r.playerB));
+}
+
+/** Who of `ids` is drawn beside `matches` (each `playedByAPerson`): every person, and only the bots who met one. */
+export function shownEntrants(ids: Iterable<string>, matches: readonly { playerA: string; playerB: string | null }[]): Set<string> {
+	const shown = new Set([...ids].filter((id) => !isPodAi(id)));
+	for (const r of matches) {
+		shown.add(r.playerA);
+		if (r.playerB !== null) shown.add(r.playerB);
+	}
+	return shown;
+}
+
+/**
+ * `t` as its people played it: only the matches a person was in (`playedByAPerson`), and only the
+ * bots who met a person. Re-ranked as `withStandings` ranks. A pod whose bots met nobody records its
+ * people alone.
  */
 export function withoutBotOnlyMatches(t: Tournament): Tournament {
-	const results = t.results.filter((r) => !isPodAi(r.playerA) || (r.playerB !== null && !isPodAi(r.playerB)));
-	const ids = new Set(t.standings.map((s) => s.id).filter((id) => !isPodAi(id)));
-	for (const r of results) {
-		ids.add(r.playerA);
-		if (r.playerB !== null) ids.add(r.playerB);
-	}
+	const results = t.results.filter(playedByAPerson);
+	const ids = shownEntrants(t.standings.map((s) => s.id), results);
 	const kept = <V>(by: Readonly<Record<string, V>>): Record<string, V> => Object.fromEntries(Object.entries(by).filter(([id]) => !isPodAi(id) || ids.has(id)));
 	return {
 		...t,

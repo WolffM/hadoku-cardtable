@@ -7,8 +7,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { parseRoomView, type RoomView } from '../../rooms/api.ts';
-import { aiPod, closePod, fetchPodContext, heldFor, leavingDrops, nextGameStarts, playPod, relayedPodSource, sitPod, standPod, startTableMatch } from './client.ts';
-import { POD_SEATS, type PodView } from './wire.ts';
+import { aiPod, closePod, fetchPodContext, heldFor, nextGameStarts, playPod, relayedPodSource, sitPod, standPod, startTableMatch } from './client.ts';
+import { leavingDrops, POD_SEATS, type PodView } from './wire.ts';
 import { withMagicGame } from '../../rooms/room-body.testing.ts';
 
 afterEach(() => {

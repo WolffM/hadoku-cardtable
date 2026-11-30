@@ -181,7 +181,7 @@ import { LIBRARY_CARD_COSTS, LIBRARY_DECK_STYLES, type DeckStyle } from '@hadoku
  * `RoomTable` (a seat's whole state at one table), and the two would clash by
  * name if both were imported bare into this file.
  */
-import { DEFAULT_ROOM_SETTINGS, isMagicGameType, magicGame, OPEN_ROOM_LOCKS, POD_SEATS, roomAiOf } from '@hadoku/shared';
+import { AI_SEAT, DEFAULT_ROOM_SETTINGS, isMagicGameType, magicGame, OPEN_ROOM_LOCKS, POD_SEATS, roomAiOf } from '@hadoku/shared';
 import { clockOn, FREE_PICK, roomLiveFeedKey, type ClockStart, type ConstructedMode, type GauntletView, type PodView, type RoomMode, type RoomTable as SharedRoomTable, type TournamentDecks } from '@hadoku/shared';
 
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
@@ -210,6 +210,7 @@ import {
   type ClientMode,
   type Fetch,
   type GameType,
+  type JoinOutcome,
   type RoomMember,
   type RoomOutcome,
   type RoomView,
@@ -232,16 +233,16 @@ import './pod/PodSeats.css';
 import { freshRoomMode, ModeRow } from './constructed-mode/ModeRow.tsx';
 import { StatusPill, TICK } from '@hadoku/game-ui/components/StatusPill.tsx';
 import { useLeaderAsk } from './leader/LeaderAsk.tsx';
-import { entrantLookup, heldFor, leavingDrops, myCurrentTable, passRoomLeader, relayedPodSource, type HeldAt } from './pod/client.ts';
+import { entrantLookup, heldFor, myCurrentTable, passRoomLeader, relayedPodSource, type HeldAt } from './pod/client.ts';
 import { TablePage, type TableReady } from './pod/TablePage.tsx';
 import { TableSideboard } from './TableSideboard.tsx';
-import { doorGo, seatAt, tableDoor } from './tableDoor.ts';
+import { doorGo, firstGameToFollow, seatAt, tableDoor } from './tableDoor.ts';
 import { GoLink } from './GoLink.tsx';
 import { useRoomSounds } from './roomSounds.ts';
 import { PodLobby } from './pod/PodLobby.tsx';
 import { SeatsOpenNote, useSeatsShutUntil } from '@hadoku/game-ui/room/seatsOpen.tsx';
 import { RoomHub } from './pod/RoomHub.tsx';
-import { POD_AI, podDealable } from './pod/wire.ts';
+import { leavingDrops, podDealable } from './pod/wire.ts';
 import { TableCard } from './TableCard.tsx';
 import { resolveTable } from './tableActions.ts';
 import {
@@ -257,6 +258,7 @@ import {
   type TableDeck,
   type GauntletEraOption,
   type GauntletOutcome,
+  type StartOutcome,
   type TableFormat,
   type TablesClient,
 } from './tables.ts';
@@ -1405,19 +1407,9 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
           return;
         }
         stop = true;
-        if (join.reason === 'refused') {
-          // Locked, or genuinely not there — the server will not say which,
-          // and should not. Ask for the password rather than sending someone
-          // who followed a valid invite link back to the list, which was the
-          // dead end the operator hit on 2026-09-19.
-          setLocked(passwordRef.current === '' ? 'need' : 'wrong');
-          return;
-        }
-        if (join.reason === 'rate-limited') {
-          setLocked('rate-limited');
-          return;
-        }
-        setTableError(join.message ?? outcome.error);
+        const refused = joinRefused(join, passwordRef.current);
+        if ('locked' in refused) setLocked(refused.locked);
+        else setTableError(refused.message);
       });
     };
     const stopFollowing = feed.follow({ room: roomId }, read);
@@ -1476,17 +1468,9 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
               return;
             }
             stop = true;
-            if (join.reason === 'refused') {
-              // Same two-sentence refusal the table read's join uses, for the same reason: the
-              // server will not say whether a room is locked or not there, and should not.
-              setLocked(passwordRef.current === '' ? 'need' : 'wrong');
-              return;
-            }
-            if (join.reason === 'rate-limited') {
-              setLocked('rate-limited');
-              return;
-            }
-            setGenericJoinError(join.message ?? 'Could not join the room.');
+            const refused = joinRefused(join, passwordRef.current);
+            if ('locked' in refused) setLocked(refused.locked);
+            else setGenericJoinError(refused.message);
           });
         },
         () => {
@@ -1938,44 +1922,41 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
     if (!deckOptions.some((o) => o.value === deckId)) setDeckId('');
   }, [deckOptions, deckId]);
 
-  // The match the server started — for whoever pressed nothing, too. Only one
-  // this screen saw begin is new: a table that already had a match when it
-  // first loaded is a match under way, and opens without the start sound.
+  // The match the server started — for whoever pressed nothing, too: a room carries its players into
+  // a game ONCE, as it starts (`followMatchOnce`; the operator, 2026-10-19). Only one this screen saw
+  // begin is new: a table that already had a match when it first loaded is a match under way, and
+  // opens without the start sound.
   //
-  // Never for a tournament: `table`/`matchId` read `tables[0]`, which a
-  // tournament room never plays on once it locks (`room/lobby.ts`'s
-  // `#lockTournament` unseats it) — a tournament's own match-follow is
-  // `myTournamentTable`'s effect, further down.
+  // A plain room plays `tables[0]` (`table`/`matchId`). A pod's rounds (a draft's, a Constructed
+  // tournament's) never do (`room/lobby.ts`'s `#lockTournament` unseats it): there it is my table of
+  // the CURRENT round, whose FIRST game carries both its players in from any of the room's own screens
+  // (the hub, the standings, the table page, the round's deck step) while they have not been at it
+  // (`firstGameToFollow`: never a watcher, never game 2 or later, never a player who left it).
+  const podRoom = draftRoom || tournament;
+  const roundTable = podRoom ? (myTournamentTable ?? null) : null;
+  const roundFollow = roundTable === null ? null : firstGameToFollow(roundTable, view?.tableGames?.[roundTable.id], seatAt(roundTable, view?.you.id));
   const sawNoMatch = useRef(false);
   if (table !== null && matchId === null) sawNoMatch.current = true;
+  /** The round tables this screen saw with no game on them: a game that then starts at one is new. */
+  const sawRoundBare = useRef(new Set<string>());
+  if (roundTable !== null && roundTable.matchId === null) sawRoundBare.current.add(roundTable.id);
   /**
-   * Only a game my own press in this room started is followed into: a series' FIRST game (my
-   * Ready), and each of a Gauntlet's, whose next game is set up in the room (its pick, its Ready).
-   * Every other later game is entered by my own press on the table's door (`tableDoor.ts`): the
-   * room's record says which game this is, so a reload or a slow read cannot walk me in.
+   * In a plain room, only a game my own press in this room started is followed into: a series' FIRST
+   * game (my Ready), and each of a Gauntlet's, whose next game is set up in the room (its pick, its
+   * Ready). Every other later game is entered by my own press on the table's door (`tableDoor.ts`):
+   * the room's record says which game this is, so a reload or a slow read cannot walk me in.
    */
   const firstGame = myTable !== null && myTable.matchId === matchId && (myTable.series.games.length === 0 || mode === 'gauntlet');
+  const follow = podRoom ? roundFollow : matchId !== null && firstGame ? matchId : null;
+  const followNew = podRoom ? roundTable !== null && sawRoundBare.current.has(roundTable.id) : sawNoMatch.current;
   useEffect(() => {
-    if (!tournament && matchId !== null && firstGame) followMatchOnce(matchId, sawNoMatch.current);
-  }, [tournament, matchId, firstGame]);
+    if (follow !== null) followMatchOnce(follow, followNew);
+  }, [follow, followNew]);
 
   const startVsBot = (): void => {
     setStartRefusal(null);
     setStarting(true);
-    client
-      .startVsBot(roomId)
-      .then((outcome) => {
-        if (outcome.ok) {
-          openNewMatch(outcome.matchId);
-          return;
-        }
-        setStartRefusal(outcome.error);
-        setStarting(false);
-      })
-      .catch((err: unknown) => {
-        setStartRefusal(err instanceof Error ? err.message : String(err));
-        setStarting(false);
-      });
+    startInto(client.startVsBot(roomId), setStartRefusal, setStarting);
   };
 
   // Both ready: either browser may ask, and the server answers one match to both.
@@ -2011,8 +1992,8 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   }, [matchId]);
   useEffect(() => {
     // Never for a tournament: `startRoom`/`startVsBot` with no table id act on
-    // `tables[0]`, which a tournament room never plays — its own start is
-    // `startTournamentTable`'s effect, scoped to `myTournamentTable`, further down.
+    // `tables[0]`, which a tournament room never plays — its own start is its
+    // table page's (`TablePage.tsx`'s `useTableStart`).
     //
     // Never while `sideboarding`: `bothReady` is the SAME per-player `ready` flag the sideboard
     // step's own Ready sets (`SideboardStep`'s `onReady` → `tables.ready`), so once both have
@@ -2024,19 +2005,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
     if (tournament || draftRoom || startAs === null || matchId !== null || mine === null || asked.current || table?.room.phase === 'sideboarding') return;
     asked.current = true;
     setStarting(true);
-    (startAs === 'ai' ? client.startVsBot(roomId) : client.startRoom(roomId))
-      .then((outcome) => {
-        if (outcome.ok) {
-          openNewMatch(outcome.matchId);
-          return;
-        }
-        setStartRefusal(outcome.error);
-        setStarting(false);
-      })
-      .catch((err: unknown) => {
-        setStartRefusal(err instanceof Error ? err.message : String(err));
-        setStarting(false);
-      });
+    startInto(startAs === 'ai' ? client.startVsBot(roomId) : client.startRoom(roomId), setStartRefusal, setStarting);
   }, [tournament, draftRoom, startAs, matchId, mine, client, roomId]);
 
   /*
@@ -2845,9 +2814,9 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
             <TableCard
               testId="room-table-card"
               tableId={myTable!.id}
-              players={[myTable!.players[0]?.memberId ?? '', myTable!.players[1]?.memberId ?? POD_AI]}
-              nameOf={(id) => (id === POD_AI ? (roomAi?.name ?? tNameOf(id)) : tNameOf(id))}
-              avatarOf={(id) => (id === POD_AI ? { id: roomAi?.avatarId ?? null } : tAvatarOf(id))}
+              players={[myTable!.players[0]?.memberId ?? '', myTable!.players[1]?.memberId ?? AI_SEAT]}
+              nameOf={(id) => (id === AI_SEAT ? (roomAi?.name ?? tNameOf(id)) : tNameOf(id))}
+              avatarOf={(id) => (id === AI_SEAT ? { id: roomAi?.avatarId ?? null } : tAvatarOf(id))}
               myMemberId={view?.you.id ?? null}
               series={{ length: myTable!.series.length, wins: myTable!.series.wins, played: myTable!.series.games.length, phase: myTable!.series.phase }}
               matchId={myTable!.matchId}
@@ -3193,6 +3162,36 @@ function startStateText(starting: boolean, matchId: string | null, place: number
   if (matchId !== null) return 'Match running — joining.';
   if (starting) return startingText(place);
   return null;
+}
+
+/**
+ * Where a refused join leaves the room's screen, for both reads that join (the table's and the room's):
+ * asking for its password (`need`, or `wrong` once one was given) for a room that is locked or not
+ * there — the server will not say which, and should not, and an invite link that hits a locked room
+ * must not send its follower back to the list (the operator's dead end, 2026-09-19) — waiting out a
+ * rate limit, or the server's own sentence.
+ */
+function joinRefused(join: Exclude<JoinOutcome, { ok: true }>, password: string): { locked: 'need' | 'wrong' | 'rate-limited' } | { message: string } {
+  if (join.reason === 'refused') return { locked: password === '' ? 'need' : 'wrong' };
+  if (join.reason === 'rate-limited') return { locked: 'rate-limited' };
+  return { message: join.message };
+}
+
+/** A start's answer, for every way this screen starts a match: into the match it made, or its refusal in words. */
+function startInto(start: Promise<StartOutcome>, refuse: (sentence: string) => void, setStarting: (starting: boolean) => void): void {
+  start
+    .then((outcome) => {
+      if (outcome.ok) {
+        openNewMatch(outcome.matchId);
+        return;
+      }
+      refuse(outcome.error);
+      setStarting(false);
+    })
+    .catch((err: unknown) => {
+      refuse(err instanceof Error ? err.message : String(err));
+      setStarting(false);
+    });
 }
 
 /** A seat's ready state in words: the same on my own pill, which sets it, as on everyone else's. */

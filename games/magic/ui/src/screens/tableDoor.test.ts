@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoomTable, TableGame } from '@hadoku/shared';
 
-import { doorGo, seatAt, tableDoor } from './tableDoor.ts';
+import { doorGo, firstGameToFollow, seatAt, tableDoor } from './tableDoor.ts';
 
 const series = (phase: RoomTable['series']['phase'], played = 0): RoomTable['series'] => ({
   length: 3,
@@ -49,5 +49,20 @@ describe('a table’s one way in', () => {
     expect(enter).toMatchObject({ label: 'Enter game', href: '#/match/m-2', door: 'enter' });
     expect(enter.onPress, 'a first entry opens the game the way every new game opens').toBeTypeOf('function');
     expect(doorGo(null, 'r-1', 't-1', 'go')).toBeNull();
+  });
+});
+
+describe('the game a room carries a player into', () => {
+  it('is their series’ first game, while they have not been at it', () => {
+    const table = { matchId: 'm-1', series: series('playing') };
+    expect(firstGameToFollow(table, undefined, 0)).toBe('m-1');
+    expect(firstGameToFollow(table, game([false, true]), 0)).toBe('m-1');
+  });
+
+  it('is never a game they left, a later game, a watcher’s, or no game', () => {
+    expect(firstGameToFollow({ matchId: 'm-1', series: series('playing') }, game([true, false]), 0), 'left it').toBeNull();
+    expect(firstGameToFollow({ matchId: 'm-2', series: series('playing', 1) }, game([false, false]), 0), 'game 2').toBeNull();
+    expect(firstGameToFollow({ matchId: 'm-1', series: series('playing') }, game([false, false]), null), 'a watcher').toBeNull();
+    expect(firstGameToFollow({ matchId: null, series: series('seating') }, undefined, 0), 'no game yet').toBeNull();
   });
 });

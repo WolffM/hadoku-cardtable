@@ -40,7 +40,7 @@ import { planDisplayName, ROOM_ID_RE, type DraftPlan, type RoomMember } from "@h
 
 import { SCREEN_WAIT_MS, type People, type Person } from "@hadoku/game-server/people";
 import { magicView } from "../room/magic-view.js";
-import { POD_AI, POD_CLOSED } from "../room/pods.js";
+import { AI_SEAT, CLOSED_SEAT } from "@hadoku/game-server/room/record";
 import { ASSETS_DIR } from "../root.js";
 import { UNNAMED } from "@hadoku/game-server/room/constants";
 import { perCallerLimit } from "@hadoku/game-server/http/request";
@@ -270,7 +270,7 @@ export function fieldOf(room: PreviewRoom): Entrant[] {
       const ai = pod?.personas?.[id];
       return ai === undefined ? { memberId: id } : { ai };
     });
-  const seats = (pod?.seats ?? []).filter((s) => s?.memberId !== POD_CLOSED);
+  const seats = (pod?.seats ?? []).filter((s) => s?.memberId !== CLOSED_SEAT);
   if (seats.length === 0) return [{ memberId: room.leader || room.creator }];
   return seats.map((s) =>
     s === null
@@ -329,7 +329,7 @@ export async function cardOf(
     const member = room.members.find((m) => m.id === memberId);
     if (member === undefined) {
       const ai = room.game?.ai;
-      return ai !== undefined && memberId === POD_AI ? aiFace(ai) : null;
+      return ai !== undefined && memberId === AI_SEAT ? aiFace(ai) : null;
     }
     const userId = users.find((u) => u.memberId === memberId)?.userId;
     const person = userId === undefined ? undefined : people.get(userId);

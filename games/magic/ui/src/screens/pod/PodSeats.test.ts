@@ -11,7 +11,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach } from 'vitest';
 
 import { PodSeats } from './PodSeats.tsx';
-import { POD_AI, POD_CLOSED, POD_SEATS, type PodSeats as PodSeatsValue } from './wire.ts';
+import { AI_SEAT, CLOSED_SEAT } from '@hadoku/shared';
+
+import { POD_SEATS, type PodSeats as PodSeatsValue } from './wire.ts';
 
 afterEach(cleanup);
 
@@ -20,7 +22,7 @@ const emptySeats = (): PodSeatsValue => Array.from({ length: POD_SEATS }, () => 
 describe('the pod seat grid', () => {
   it('offers the owner Close on an open seat and Open on a closed one, and nobody else either', () => {
     const seats = emptySeats();
-    seats[7] = { memberId: POD_CLOSED, name: '' };
+    seats[7] = { memberId: CLOSED_SEAT, name: '' };
     const onClose = vi.fn();
     const props = {
       seats,
@@ -47,7 +49,7 @@ describe('the pod seat grid', () => {
 
   it('a Challenge: nothing changes the field, and only the open seat offers Sit', () => {
     const seats = emptySeats();
-    for (let i = 0; i < POD_SEATS; i++) if (i !== 4) seats[i] = { memberId: POD_AI, name: i === 0 ? 'TeaW1thRum' : 'Sunny', avatarId: 'sunny' };
+    for (let i = 0; i < POD_SEATS; i++) if (i !== 4) seats[i] = { memberId: AI_SEAT, name: i === 0 ? 'TeaW1thRum' : 'Sunny', avatarId: 'sunny' };
     render(
       createElement(PodSeats, {
         seats,
@@ -135,7 +137,7 @@ describe('the pod seat grid', () => {
   // The operator, 2026-10-22: "adding AI to sit at the table isn't loading their avatar picutres".
   it('draws an AI seat with its own character’s picture', () => {
     const seats = emptySeats();
-    seats[1] = { memberId: POD_AI, name: 'Sage', avatarId: 'sage' };
+    seats[1] = { memberId: AI_SEAT, name: 'Sage', avatarId: 'sage' };
     render(
       createElement(PodSeats, {
         seats,
@@ -244,7 +246,7 @@ describe('the pod seat grid', () => {
     const seats = emptySeats();
     seats[1] = { memberId: 'u-me', name: 'A name long enough to need its ellipsis at any width this list is drawn' };
     seats[2] = { memberId: 'ai', name: 'AI' };
-    seats[3] = { memberId: POD_CLOSED, name: '' };
+    seats[3] = { memberId: CLOSED_SEAT, name: '' };
     render(
       createElement(PodSeats, {
         seats,
@@ -346,7 +348,7 @@ describe('the pod seat grid', () => {
       const { rerender } = render(createElement(PodSeats, propsOf(before, onAi)));
       const aiButton = screen.getAllByTestId('pod-seat-ai').find((b) => b.dataset.seat === '2')!;
       const after = seatsWithAi();
-      after[2] = { memberId: POD_AI, name: 'AI' };
+      after[2] = { memberId: AI_SEAT, name: 'AI' };
       rerender(createElement(PodSeats, propsOf(after, onAi)));
       fireEvent.click(aiButton, { detail: 1 });
       expect(onAi).not.toHaveBeenCalledWith(2, false);
@@ -358,7 +360,7 @@ describe('the pod seat grid', () => {
       fireEvent.click(screen.getAllByTestId('pod-seat-ai').find((b) => b.dataset.seat === '2')!, { detail: 1 });
       expect(onAi).toHaveBeenCalledWith(2, true);
       const after = seatsWithAi();
-      after[2] = { memberId: POD_AI, name: 'AI' };
+      after[2] = { memberId: AI_SEAT, name: 'AI' };
       rerender(createElement(PodSeats, propsOf(after, onAi)));
       fireEvent.click(screen.getByTestId('pod-seat-ai-remove'), { detail: 2 });
       expect(onAi).toHaveBeenCalledTimes(1);
@@ -535,7 +537,7 @@ describe('the leader hands the room on', () => {
 describe('AI / Remove-AI render only for the leader', () => {
   it('a non-leader sees no AI button on an open seat, and no Remove on a bot-held one; the leader sees both', () => {
     const seats = emptySeats();
-    seats[1] = { memberId: POD_AI, name: 'AI' };
+    seats[1] = { memberId: AI_SEAT, name: 'AI' };
     const propsFor = (myMemberId: string) => ({
       seats,
       myMemberId,

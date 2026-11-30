@@ -14,7 +14,7 @@
  * paired is a column with a head and nothing under it.
  */
 
-import type { PodMatchResult, RoomTable, SeriesPhase } from '@hadoku/shared';
+import { podRecords, type PodMatchResult, type PodRecord, type RoomTable, type SeriesPhase } from '@hadoku/shared';
 
 import { isPodAi, type PodView } from './wire.ts';
 
@@ -42,11 +42,7 @@ export const SWISS = {
   clear: 18,
 } as const;
 
-export interface Record3 {
-  w: number;
-  l: number;
-  d: number;
-}
+export type Record3 = PodRecord;
 
 export interface SwissMatch {
   /** Seat order on a live table; `[playerA, playerB]` for a result. */
@@ -145,14 +141,7 @@ function outcome(r: PodMatchResult): ['win' | 'loss' | 'draw', 'win' | 'loss' | 
 
 /** Every entrant's record after all recorded results, by id: what the standings show beside the points. */
 export function records(pod: Pick<PodView, 'results'>): Map<string, Record3> {
-  const out = new Map<string, Record3>();
-  const add = (id: string, o: 'win' | 'loss' | 'draw'): void => void out.set(id, bump(out.get(id) ?? blank(), o));
-  for (const r of pod.results) {
-    const [a, b] = outcome(r);
-    add(r.playerA, a);
-    if (r.playerB !== null) add(r.playerB, b);
-  }
-  return out;
+  return podRecords(pod.results);
 }
 
 function sameSeats(table: RoomTable, players: readonly [string, string]): boolean {
@@ -202,8 +191,19 @@ interface Pending {
   column: number;
   net: number;
   record: Record3;
-  items: ({ kind: 'match'; match: SwissMatch; h: number } | { kind: 'bye'; player: string; h: number } | { kind: 'final'; player: string; place: number; h: number })[];
+  items: ({ kind: 'match'; match: SwissMatch; h: number } | { kind: 'bye'; player: string; h: number } | { kind: 'final'; player: string; place: number; record: Record3; h: number })[];
   h: number;
+}
+
+/** `record`'s group in a column (`byNet`, by wins minus losses), made the first time that record is met. */
+function groupFor(byNet: Map<number, Pending>, column: number, record: Record3): Pending {
+  const n = net(record);
+  let g = byNet.get(n);
+  if (g === undefined) {
+    g = { column, net: n, record, items: [], h: 0 };
+    byNet.set(n, g);
+  }
+  return g;
 }
 
 /**
@@ -231,16 +231,9 @@ export function swissLayout(pod: PodView, tables: readonly RoomTable[], leader =
     if (round <= shown) {
       const { matches, bye } = roundEntries(pod, tables, round, claimed, leader);
       const byNet = new Map<number, Pending>();
-      const into = (record: Record3): Pending => {
-        const n = net(record);
-        let g = byNet.get(n);
-        if (g === undefined) {
-          g = { column, net: n, record, items: [], h: 0 };
-          byNet.set(n, g);
-        }
-        return g;
-      };
-      for (const m of matches) into(recOf(m.players[0])).items.push({ kind: 'match', match: m, h: cardH(m) });
+      const into = (record: Record3): Pending => groupFor(byNet, column, record);
+      // By the person's record: every result of a person's is drawn, so theirs is whole (`podForPeople`).
+      for (const m of matches) into(recOf(m.players.find((p) => !isPodAi(p)) ?? m.players[0])).items.push({ kind: 'match', match: m, h: cardH(m) });
       if (bye !== null) into(recOf(bye)).items.push({ kind: 'bye', player: bye, h: BYE_H });
       for (const g of byNet.values()) {
         g.h = g.items.reduce((s, it) => s + it.h, 0) + SWISS.gap * (g.items.length - 1);
@@ -266,14 +259,9 @@ export function swissLayout(pod: PodView, tables: readonly RoomTable[], leader =
     columns.push({ round: 'final', state: 'final', x, w: SWISS.finalW });
     const byNet = new Map<number, Pending>();
     for (const row of pod.standings) {
-      const record = recOf(row.id);
-      const n = net(record);
-      let g = byNet.get(n);
-      if (g === undefined) {
-        g = { column, net: n, record, items: [], h: 0 };
-        byNet.set(n, g);
-      }
-      g.items.push({ kind: 'final', player: row.id, place: row.rank, h: SWISS.finalRowH });
+      // The server's whole record when the room's page draws fewer results than it counts (`podForPeople`).
+      const record = row.record ?? recOf(row.id);
+      groupFor(byNet, column, record).items.push({ kind: 'final', player: row.id, place: row.rank, record, h: SWISS.finalRowH });
     }
     for (const g of byNet.values()) {
       g.h = g.items.length * SWISS.finalRowH + (g.items.length - 1) * SWISS.finalGap;
@@ -314,7 +302,7 @@ export function swissLayout(pod: PodView, tables: readonly RoomTable[], leader =
     for (const it of g.items) {
       if (it.kind === 'match') cards.push({ kind: 'match', match: it.match, x: cx, y, h: it.h });
       else if (it.kind === 'bye') cards.push({ kind: 'bye', player: it.player, x: cx, y, h: it.h });
-      else finals.push({ player: it.player, place: it.place, record: recOf(it.player), x: cx, y });
+      else finals.push({ player: it.player, place: it.place, record: it.record, x: cx, y });
       y += it.h + (it.kind === 'final' ? SWISS.finalGap : SWISS.gap);
     }
   }

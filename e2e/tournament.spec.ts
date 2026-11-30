@@ -282,14 +282,17 @@ test(
       await playRound(1);
       /*
        * Round 1's other pairing is the two AIs', a bot game played out in Forge (the operator,
-       * 2026-11-07), and round 2 pairs only once it reports. Waited on by its state: while round 1
-       * stands, a bot game must be what it waits on, or the round is stuck and this fails at once.
+       * 2026-11-07), and round 2 pairs only once it reports. The room's page is sent no game between
+       * two bots (the operator, 2026-11-29), so it is waited on by what is sent: while round 1 stands,
+       * every person's match has its result, and the round moves on by itself within the bot game's clock.
        */
       const deadline = Date.now() + BOT_GAME_MS;
       for (;;) {
         const pod = ((await (await alice.context.request.get(`${stack.origin}${PREFIX}/api/rooms/${roomId}`)).json()) as { game: { pod: PodView } }).game.pod;
         if (pod.round >= 2) break;
-        expect(pod.botGames ?? [], 'round 1 still stands only while its bot game is played').not.toEqual([]);
+        const decided = pod.pairings.every((p) => pod.results.some((r) => r.round === 1 && r.playerB !== null && p.players.includes(r.playerA) && p.players.includes(r.playerB)));
+        expect(decided, 'round 1 still stands with every person’s match decided: on the bots’ own game').toBe(true);
+        expect(pod.botGames ?? [], 'the bots’ own game is not sent').toEqual([]);
         expect(Date.now(), 'the bot game reports within its clock').toBeLessThan(deadline);
         await alice.page.waitForTimeout(2_000);
       }

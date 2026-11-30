@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { Tournament } from '@hadoku/shared';
 
-import { FEATURE_MS, featuredTournament, qualifies } from './featured-tournament.ts';
+import { featuredTournament, qualifies } from './featured-tournament.ts';
+import { FINISHED_TOURNAMENT_SHOWN_MS } from './pods.ts';
 
-/** One seat's length: every time below is in seats, so the tests hold whatever `FEATURE_MS` is. */
-const SEAT = FEATURE_MS;
+/** One seat's length: every time below is in seats, so the tests hold whatever `FINISHED_TOURNAMENT_SHOWN_MS` is. */
+const SEAT = FINISHED_TOURNAMENT_SHOWN_MS;
 
 /** A finished pod of `size` players, `people` of them people, ending at `seats` seat-lengths. */
 function pod(id: string, seats: number, size: number, people = 2, closed = false): Tournament {
@@ -45,7 +46,7 @@ describe('qualifies', () => {
 
 describe('featuredTournament', () => {
 	it('is a day long', () => {
-		expect(FEATURE_MS).toBe(24 * 60 * 60_000);
+		expect(FINISHED_TOURNAMENT_SHOWN_MS).toBe(24 * 60 * 60_000);
 	});
 
 	it('is nothing with nothing that qualifies', () => {
@@ -57,8 +58,8 @@ describe('featuredTournament', () => {
 		const list = [pod('a', 10, 4)];
 		expect(at(list, 9)).toBeNull();
 		expect(at(list, 10)).toBe('a');
-		expect(featuredTournament(list, 10 * SEAT + FEATURE_MS - 1)?.id).toBe('a');
-		expect(featuredTournament(list, 10 * SEAT + FEATURE_MS)).toBeNull();
+		expect(featuredTournament(list, 10 * SEAT + FINISHED_TOURNAMENT_SHOWN_MS - 1)?.id).toBe('a');
+		expect(featuredTournament(list, 10 * SEAT + FINISHED_TOURNAMENT_SHOWN_MS)).toBeNull();
 	});
 
 	it('an 8-player major keeps its full seat against smaller pods, then hands it to the newest of them', () => {

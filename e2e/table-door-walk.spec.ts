@@ -14,8 +14,8 @@
  *
  *   1. Play on the built deck goes to the room's page, and I stay there: my own table's card is lit,
  *      no game exists, and nothing moves me, a reload included.
- *   2. My press on the lit card opens my table's page — the face-off — which starts the game and
- *      offers one plain button, Enter game; my press is what opens the board.
+ *   2. My press on the lit card opens my table's page — the face-off — which starts the game, and
+ *      the round's first game carries me onto its board, once, with no press of mine.
  *   3. Game 1 over: the result, whose one way on (Next) is the sideboard step, on the game's own
  *      page — no room page, no table page.
  *   4. Ready makes game 2, which waits behind exactly one Enter game, the same button, still on
@@ -82,7 +82,7 @@ async function expectLit(page: Page, kind: 'enter' | 'return' | 'sideboard' | nu
   else await expect(way, why).toHaveAttribute('data-door', kind, { timeout: UI_TIMEOUT });
 }
 
-test(titled('a drafted deck to a series’ end: Play lands on the room’s page with my table lit; the face-off and one Enter game; game 1 goes to its sideboard step and one Enter game into game 2 on the game’s own page; the series’ end goes back to the room'), async ({ browser }) => {
+test(titled('a drafted deck to a series’ end: Play lands on the room’s page with my table lit; the face-off, then game 1 carries me in; game 1 goes to its sideboard step and one Enter game into game 2 on the game’s own page; the series’ end goes back to the room'), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
   if (!forge.ok) return;
   test.setTimeout(10 * 60_000);
@@ -146,26 +146,16 @@ test(titled('a drafted deck to a series’ end: Play lands on the room’s page 
     await expectLit(page, null, 'after a reload');
     say(`1. stayed on the room's page for 1.5 s and through a reload: nobody is moved, the card stays lit; shift ${await shiftSince(page)}`);
 
-    /* ── 2. My press on the lit card: the face-off; Enter game, alone, and only my press opens the board ── */
+    /* ── 2. My press on the lit card: the face-off, then the round's first game carries me in ── */
     expect(await toMyTable(page, UI_TIMEOUT), 'no game yet: my card opens my table’s page').toBe('table');
     expect(new URL(page.url()).hash).toBe(tableHash);
     await expect(page.getByTestId('table-page'), 'my table’s page').toBeVisible({ timeout: UI_TIMEOUT });
     await expect(page.getByTestId('table-seats'), 'the face-off').toBeVisible({ timeout: UI_TIMEOUT });
     say(`2. pressed my lit card → ${tableHash}: the face-off; shift ${await shiftSince(page)}`);
-    await expectDoor(page, 'enter', 'after the face-off the table offers Enter game');
-    await expect(board, 'nothing walked me onto the board').toHaveCount(0);
-    expect(new URL(page.url()).hash, 'still on my table’s page').toBe(tableHash);
-    await page.reload();
-    await expectDoor(page, 'enter', 'a reload changes nothing: I have not been at the game');
-    say(`2. Enter game offered, reload included; shift ${await shiftSince(page)}`);
-    // The way on is the lobby's own button under the two faces, not a card of the game.
-    await expect(page.locator('[data-door="enter"]'), 'Enter game is a plain button').toHaveClass('lobby__go');
-    await expect(page.getByTestId('table-game-card'), 'no card of the game on my own table’s page').toHaveCount(0);
-    await page.locator('[data-door="enter"]').click();
     await page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
     const game1 = page.url();
-    await expect(board, 'my press opened game 1').toBeVisible({ timeout: UI_TIMEOUT });
-    say(`2. entered ${new URL(game1).hash}; shift ${await shiftSince(page)}`);
+    await expect(board, 'the round’s first game carried me onto its board, with no press').toBeVisible({ timeout: UI_TIMEOUT });
+    say(`2. carried into ${new URL(game1).hash}; shift ${await shiftSince(page)}`);
 
     /* ── 3. Game 1 over: the result, and its one way on is the sideboard step, on the game's own page ── */
     const road: string[] = [];

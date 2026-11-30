@@ -358,18 +358,6 @@ export function heldFor<T>(held: HeldAt<T> | null, tableId: string | undefined):
  * My table in the CURRENT round: among the pod's live pairings, never by
  * membership alone, since an earlier round's table is still mine, and finished.
  */
-/**
- * Would leaving the room drop me from its event? The server drops an entrant who leaves while the pod
- * is under way (`lobby.ts`'s `leaving`: drafting, building or the rounds, unless already dropped), and
- * only when the leave says so (`?drop=1`), so nothing but the room's own Leave, asked once more as
- * "Leave tournament", ever does: the top bar there only goes home.
- */
-export function leavingDrops(pod: PodView | null, memberId: string | null): boolean {
-  if (pod === null || memberId === null) return false;
-  if (pod.phase === 'lobby' || pod.phase === 'done') return false;
-  return pod.drafters.includes(memberId) && !(pod.dropped ?? []).includes(memberId);
-}
-
 export function myCurrentTable(pod: PodView | null, tables: readonly RoomTable[], memberId: string | null): RoomTable | undefined {
   if (pod === null || memberId === null) return undefined;
   const current = new Set(pod.pairings.map((p) => p.tableId));

@@ -83,7 +83,7 @@ export function PodPodium({ rows, results, nameOf, avatarOf, myMemberId, compact
         {STAND.map((place) => {
           const row = rows[place - 1];
           if (row === undefined) return null;
-          const r = rec.get(row.id) ?? { w: 0, l: 0, d: 0 };
+          const r = row.record ?? rec.get(row.id) ?? { w: 0, l: 0, d: 0 };
           return (
             <div key={place} className="podium__stand" data-place={place} data-mine={row.id === myMemberId ? '' : undefined} data-testid={`pod-podium-${place}`}>
               <div className="podium__figure">

@@ -65,7 +65,7 @@ import {
 	type PoolVerdict,
 	type TableGame,
 } from '@hadoku/shared';
-import { SEATS_SHUT } from '../room/pods.js';
+import { podForPeople, SEATS_SHUT } from '../room/pods.js';
 import type { Challenges } from '../room/challenge.js';
 import type { DraftRooms } from '../room/draftRooms.js';
 import type { Lobby, RoomView } from '../room/lobby.js';
@@ -184,6 +184,12 @@ function refusal(what: 'format' | 'settings' | 'mode', reason: string): Settings
 	return { status: 403, body: { error: `only the room leader can change the ${what}` } };
 }
 
+/** A room as a browser is sent it: its pod as its people played it (`podForPeople`), never the bots' own games. */
+function forPeople(room: RoomView): RoomView {
+	const { game } = room;
+	return game?.pod == null ? room : { ...room, game: { ...game, pod: podForPeople(game.pod) } };
+}
+
 export function attachRooms(api: Router, deps: RoomsDeps): void {
 	const { lobby } = deps;
 	// The real schemas, injected into `room-core.ts`'s generic `wire` — it may not
@@ -228,7 +234,7 @@ export function attachRooms(api: Router, deps: RoomsDeps): void {
 	// `.param('id', …)` guard on), not a second one at the same prefix.
 	// `{ settings }` is room-core's generic arm, answered with Magic's own words for its locks.
 	// An operator (the edge's wife or admin, the operator's 2026-11-27 ruling) has the leader's seat ops in every room.
-	const core = attachRoomCore(api, { ...deps, wire, seatRoutes: deps.lobby, operator: isOperator, settings: { refusal: (reason) => refusal('settings', reason) } }, {
+	const core = attachRoomCore(api, { ...deps, wire, seatRoutes: deps.lobby, operator: isOperator, settings: { refusal: (reason) => refusal('settings', reason) }, bodyView: forPeople }, {
 		beforeWildcard: (router) => {
 			// Challenge rooms (`room/challenge.ts`): the catalogued real events, and a room
 			// replaying one with the caller in the seat of the player they chose.

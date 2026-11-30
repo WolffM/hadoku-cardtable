@@ -44,7 +44,6 @@ import {
 	openLobby,
 	randomFormat,
 	CASUAL_ROOM_IDLE_MS,
-	FINISHED_POD_LISTED_MS,
 	POD_SPARED_MS,
 	ROOM_IDLE_MS,
 	ROOM_MATCHES_KEPT,
@@ -53,7 +52,8 @@ import {
 	type RoomView,
 } from './lobby.ts';
 import { UNNAMED, ROOM_STALE_MS } from '@hadoku/game-server/room/constants';
-import { isAiEntrant, POD_AI, POD_CLOSED, type BotGameAsk, type GameHooks, type SeriesEnd } from './pods.ts';
+import { AI_SEAT, CLOSED_SEAT } from '@hadoku/game-server/room/record';
+import { FINISHED_TOURNAMENT_SHOWN_MS, isAiEntrant, type BotGameAsk, type GameHooks, type SeriesEnd } from './pods.ts';
 import { createSeatPresence, SEAT_RELEASE_MS } from './socket.js';
 import { REPO_ROOT } from '../root.ts';
 import { magicView } from './magic-view.js';
@@ -2821,7 +2821,7 @@ describe('Lobby.startDraft — no open seat, and only the seated are waited on',
 		expect(lobby.aiSeat(id, ALICE.id, 7, true).ok).toBe(true);
 		// Two members and seven AI seats: nine different characters, the last AI seat's among them.
 		const seated = lobby.get(id)!;
-		expect(seated.game!.pod?.seats[7]).toMatchObject({ memberId: POD_AI });
+		expect(seated.game!.pod?.seats[7]).toMatchObject({ memberId: AI_SEAT });
 		expect(new Set([...seated.members.map((m) => m.avatarId), ...seated.game!.pod!.seats.slice(1).map((s) => s!.avatarId)]).size).toBe(9);
 		approvePlan(lobby, id);
 		// BOB never sat: a spectator, not ready, and not waited on.
@@ -3525,7 +3525,7 @@ describe('Lobby.close, and the tournaments a pod leaves behind', () => {
 		const endedAt = clock;
 
 		// Counted from its last round, not its start (an hour earlier).
-		clock = endedAt + FINISHED_POD_LISTED_MS - 1;
+		clock = endedAt + FINISHED_TOURNAMENT_SHOWN_MS - 1;
 		lobby.touch(id, ALICE.id);
 		expect(lobby.offered().map((r) => r.id)).toEqual([id]);
 
@@ -3534,7 +3534,7 @@ describe('Lobby.close, and the tournaments a pod leaves behind', () => {
 		wireChecks(reopened, fakeChecks({ draftComplete: true, built: new Set([ALICE.id, BOB.id]) }));
 		reopened.touch(id, ALICE.id);
 		expect(reopened.offered().map((r) => r.id)).toEqual([id]);
-		clock = endedAt + FINISHED_POD_LISTED_MS;
+		clock = endedAt + FINISHED_TOURNAMENT_SHOWN_MS;
 		expect(reopened.offered()).toEqual([]);
 		// Hidden, not forgotten: the room itself is still there for anyone holding its link.
 		expect(reopened.get(id)).toBeDefined();
@@ -3715,7 +3715,7 @@ describe('closed pod seats', () => {
 		expect(lobby.sitSeat(id, BOB.id, 4).ok).toBe(true);
 		expect(lobby.closeSeat(id, ALICE.id, 4, true)).toEqual({ ok: false, reason: 'seat-taken' });
 		expect(lobby.closeSeat(id, ALICE.id, 5, true).ok).toBe(true);
-		expect(lobby.get(id)?.game!.pod?.seats[5]).toEqual({ memberId: POD_CLOSED, name: '' });
+		expect(lobby.get(id)?.game!.pod?.seats[5]).toEqual({ memberId: CLOSED_SEAT, name: '' });
 		expect(lobby.sitSeat(id, BOB.id, 5)).toMatchObject({ ok: false });
 		expect(lobby.aiSeat(id, ALICE.id, 5, true)).toEqual({ ok: false, reason: 'seat-taken' });
 		expect(lobby.closeSeat(id, ALICE.id, 5, false).ok).toBe(true);
@@ -4025,7 +4025,7 @@ describe('tournament mode — docs/planning/tournament-mode-plan.md', () => {
 		expect(lobby.sitSeat(id, BOB.id, 1).ok).toBe(true);
 		expect(lobby.aiSeat(id, ALICE.id, 2, true).ok).toBe(true);
 		expect(lobby.closeSeat(id, ALICE.id, 3, true).ok).toBe(true);
-		expect(lobby.get(id)?.game!.pod?.seats.map((s) => s?.memberId ?? null)).toEqual([ALICE.id, BOB.id, POD_AI, POD_CLOSED, null, null, null, null]);
+		expect(lobby.get(id)?.game!.pod?.seats.map((s) => s?.memberId ?? null)).toEqual([ALICE.id, BOB.id, AI_SEAT, CLOSED_SEAT, null, null, null, null]);
 	});
 
 	describe('tournament + Gauntlet: a per-TABLE GauntletState (this lane), not the old per-room one', () => {

@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { challenges, challengeRoomName, seedStandingChallenge } from './challenge.ts';
 import { openLobby, type Lobby } from './lobby.ts';
-import { POD_AI } from './pods.ts';
+import { AI_SEAT } from '@hadoku/game-server/room/record';
 import { REPO_ROOT } from '../root.ts';
 
 const LEGACY = 'tournament-legacy-2026-02-07';
@@ -22,7 +22,7 @@ afterAll(async () => {
 	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
 
-/** The room's seat ids as the lobby holds them: a member id, `POD_AI`, or `null` for open. */
+/** The room's seat ids as the lobby holds them: a member id, `AI_SEAT`, or `null` for open. */
 const seatIds = (lobby: Lobby, roomId: string): (string | null)[] => lobby.get(roomId)!.game!.pod!.seats.map((s) => s?.memberId ?? null);
 
 describe('Challenge catalogue', () => {
@@ -51,7 +51,7 @@ describe('a Challenge room', () => {
 		// The event's quarterfinals, laid onto round 1's across-the-table pairs (seat i meets seat i + 4).
 		const seats = seatIds(lobby, room.id);
 		const mine = seats.indexOf(ALICE.id);
-		expect(seats.filter((s) => s === POD_AI)).toHaveLength(7);
+		expect(seats.filter((s) => s === AI_SEAT)).toHaveLength(7);
 		expect(seats).toHaveLength(8);
 		const decks = room.aiDeckAssignments!;
 		expect(decks[`ai:${String((mine + 4) % 8)}`], 'Ozymandias17 met TeaW1thRum in the quarterfinals').toBe('tourney-leg-2026-02-07-8-teaw1thrum');
@@ -67,7 +67,7 @@ describe('a Challenge room', () => {
 		const seats = seatIds(lobby, made.room.id);
 		expect(seats).toHaveLength(32);
 		expect(seats.indexOf(ALICE.id), 'Matiuzzzo finished 4th').toBe(3);
-		expect(seats.filter((s) => s === POD_AI)).toHaveLength(31);
+		expect(seats.filter((s) => s === AI_SEAT)).toHaveLength(31);
 		expect(lobby.get(made.room.id)!.name).toBe('Legacy Challenge 32, 2026-02-07');
 	});
 
@@ -83,7 +83,7 @@ describe('a Challenge room', () => {
 		const made = challenges(lobby, REPO_ROOT).create(ALICE, { collection: LEGACY, player: 'Ozymandias17', field: 'top8' });
 		if (!made.ok) throw new Error(made.reason);
 		const id = made.room.id;
-		const ai = seatIds(lobby, id).indexOf(POD_AI);
+		const ai = seatIds(lobby, id).indexOf(AI_SEAT);
 		expect(lobby.aiSeat(id, ALICE.id, ai, false)).toEqual({ ok: false, reason: 'historical' });
 		expect(lobby.closeSeat(id, ALICE.id, ai, true)).toEqual({ ok: false, reason: 'historical' });
 		expect(lobby.standSeat(id, ALICE.id).ok).toBe(true);
@@ -105,7 +105,7 @@ describe('a Challenge room', () => {
 		expect(after.aiDeckAssignments).toEqual(before.aiDeckAssignments);
 		expect(after.seatDecks).toEqual(before.seatDecks);
 		expect(after.locks).toEqual(before.locks);
-		expect(again.aiSeat(after.id, ALICE.id, seatIds(again, after.id).indexOf(POD_AI), false)).toEqual({ ok: false, reason: 'historical' });
+		expect(again.aiSeat(after.id, ALICE.id, seatIds(again, after.id).indexOf(AI_SEAT), false)).toEqual({ ok: false, reason: 'historical' });
 	});
 
 	it('a standing Challenge waits empty, its one open seat for whoever comes in first, and is made once; its seed keeps the lead', async () => {

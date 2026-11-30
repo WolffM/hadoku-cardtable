@@ -1,7 +1,7 @@
 /**
  * The AI's deck at a pod table: built from a bot drafter's own pool.
  *
- * The one human of a pod of bots plays Forge's AI (`lobby.ts`'s `POD_AI`), and
+ * The one human of a pod of bots plays Forge's AI (`AI_SEAT`), and
  * a drafted room offers the AI no library deck — so it plays what a bot at the
  * same draft took, the way a person would build it: the two colours it drafted
  * most, its 23 best spells in them by the same score it picked with

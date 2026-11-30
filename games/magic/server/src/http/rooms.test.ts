@@ -3093,13 +3093,16 @@ describe('the "round 2" tournament rooms (admin only, seeded in progress)', () =
 		await seedTestingRooms({ lobby: h.lobby, log: () => {}, library: TABLES_LIBRARY });
 
 		for (const name of [TESTING_CLASSIC_ROUND2_NAME, TESTING_GAUNTLET_ROUND2_NAME]) {
-			const { pod } = await round2Of(h, name);
+			const { id, pod } = await round2Of(h, name);
 			expect(pod.round, `${name}: round 2 is open`).toBe(2);
 			// Round 1: the seed's live win over one AI, and the other AI's bye — PLUS
 			// round 2's own bye, awarded the instant it pairs (`#advancePodRound`'s
-			// own doc), before its one live game is ever played.
-			expect(pod.results, `${name}: round 1 decided, plus round 2's own bye`).toHaveLength(3);
-			// The seed plus two AI entrants: three standings rows.
+			// own doc), before its one live game is ever played. The room holds all
+			// three; its page is sent the seed's alone, a bot's bye being no match a
+			// person played (`podForPeople`).
+			expect(h.lobby.get(id)?.game?.pod?.results, `${name}: round 1 decided, plus round 2's own bye`).toHaveLength(3);
+			expect(pod.results, `${name}: the page draws the seed's own match`).toHaveLength(1);
+			// The seed plus two AI entrants, each met by the seed: three standings rows.
 			expect(pod.standings, `${name}: standings for all three`).toHaveLength(3);
 			// Round 2: one live pairing, the seed's seat against the other AI (never the one it already played).
 			expect(pod.pairings, `${name}: round 2 paired`).toHaveLength(1);
@@ -3162,33 +3165,38 @@ describe('the "round 2" tournament rooms (admin only, seeded in progress)', () =
 		const after = await round2Of(h, TESTING_CLASSIC_ROUND2_NAME);
 		expect(after.id).not.toBe(before.id);
 		expect(after.pod.round).toBe(2);
-		expect(after.pod.results).toHaveLength(3);
+		expect(h.lobby.get(after.id)?.game?.pod?.results).toHaveLength(3);
 		expect(after.pod.standings).toHaveLength(3);
 	});
 });
 
 describe('the eight-player tournament rooms (admin only, seeded finished and mid-rounds)', () => {
 	const admin = { headers: { 'x-hadoku-tier': 'admin' } };
-	type Pod = { phase: string; round: number; rounds: number; results: { round: number; playerB: string | null; gamesA: number; gamesB: number }[]; standings: { id: string }[]; pairings: unknown[] };
+	type Pod = { phase: string; round: number; rounds: number; results: { round: number; playerA: string; playerB: string | null; gamesA: number; gamesB: number }[]; standings: { id: string }[]; pairings: unknown[] };
 
-	async function podOf(h: Harness, name: string): Promise<{ pod: Pod; members: { id: string; name: string }[] }> {
+	async function podOf(h: Harness, name: string): Promise<{ id: string; pod: Pod; members: { id: string; name: string }[] }> {
 		const listed = (await call(h, 'GET', '/api/rooms', admin)).json() as { rooms: { id: string; name: string }[] };
 		const room = listed.rooms.find((r) => r.name === name);
 		expect(room, `${name} is seeded`).toBeDefined();
 		const got = (await call(h, 'GET', `/api/rooms/${room!.id}`, admin)).json() as { game: { pod: Pod }; members: { id: string; name: string }[] };
-		return { pod: got.game.pod, members: got.members };
+		return { id: room!.id, pod: got.game.pod, members: got.members };
 	}
 
 	it('the finished room has played all three rounds of an eight-player field to done, the seed still in it', async () => {
 		const h = await openFullApp(await tempDir());
 		await seedTestingRooms({ lobby: h.lobby, log: () => {} });
-		const { pod, members } = await podOf(h, TESTING_TOURNAMENT_DONE_NAME);
+		const { id, pod, members } = await podOf(h, TESTING_TOURNAMENT_DONE_NAME);
+		const held = h.lobby.get(id)!.game!.pod!;
 		expect(pod.phase).toBe('done');
 		expect(pod.rounds).toBe(3);
-		expect(pod.standings).toHaveLength(8);
-		expect(pod.results.filter((r) => r.playerB !== null)).toHaveLength(12);
-		expect(pod.results.some((r) => r.gamesA + r.gamesB === 3), 'a 2-1 series among the results').toBe(true);
+		expect(held.standings).toHaveLength(8);
+		expect(held.results.filter((r) => r.playerB !== null)).toHaveLength(12);
+		expect(held.results.some((r) => r.gamesA + r.gamesB === 3), 'a 2-1 series among the results').toBe(true);
 		expect(members.map((m) => m.id)).toEqual([TESTING_SEED_CALLER.id]);
+		// The page is sent what the seed played: their three matches, them and the three bots they met.
+		expect(pod.results).toHaveLength(3);
+		expect(pod.standings.map((s) => s.id)).toEqual(held.standings.map((s) => s.id).filter((s) => !isPodAi(s) || pod.results.some((r) => r.playerA === s || r.playerB === s)));
+		expect(pod.standings).toHaveLength(4);
 	});
 
 	it('the seed and a stand-in keep their names across a restart, though a saved room keeps none', async () => {
@@ -3213,13 +3221,17 @@ describe('the eight-player tournament rooms (admin only, seeded finished and mid
 	it('the mid-rounds room is in round 2 of 3, round 1 decided and round 2 paired', async () => {
 		const h = await openFullApp(await tempDir());
 		await seedTestingRooms({ lobby: h.lobby, log: () => {} });
-		const { pod } = await podOf(h, TESTING_TOURNAMENT_MID_NAME);
+		const { id, pod } = await podOf(h, TESTING_TOURNAMENT_MID_NAME);
+		const held = h.lobby.get(id)!.game!.pod!;
 		expect(pod.phase).toBe('rounds');
 		expect([pod.round, pod.rounds]).toEqual([2, 3]);
-		expect(pod.results.filter((r) => r.round === 1)).toHaveLength(4);
+		expect(held.results.filter((r) => r.round === 1)).toHaveLength(4);
 		// Round 2: the seed's one live table; the three AI-vs-AI pairings settled at the pairing.
 		expect(pod.pairings).toHaveLength(1);
-		expect(pod.results.filter((r) => r.round === 2)).toHaveLength(3);
+		expect(held.results.filter((r) => r.round === 2)).toHaveLength(3);
+		// The page is sent the seed's round 1 match and its live table, and nothing of the bots' own games.
+		expect(pod.results).toHaveLength(1);
+		expect(pod.standings).toHaveLength(3);
 	});
 });
 

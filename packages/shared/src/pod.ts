@@ -29,6 +29,7 @@
 
 import { z } from 'zod';
 import { PersonFaceSchema } from '@hadoku/platform-wire/look';
+import { AI_SEAT, CLOSED_SEAT } from '@hadoku/platform-wire/seats';
 import { DraftPlanSchema, PoolVerdictSchema } from './pool.ts';
 
 /** A draft room's phases, lobby to done — `draft-pods-plan.md`'s "Pods". */
@@ -84,6 +85,25 @@ export const PodMatchResultSchema = z.strictObject({
 });
 export type PodMatchResult = z.infer<typeof PodMatchResultSchema>;
 
+/** Matches won, lost and drawn. */
+export const PodRecordSchema = z.strictObject({ w: z.number().int().min(0), l: z.number().int().min(0), d: z.number().int().min(0) });
+export type PodRecord = z.infer<typeof PodRecordSchema>;
+
+/** Every entrant's record after `results`, by id. A bye is a win. */
+export function podRecords(results: readonly PodMatchResult[]): Map<string, PodRecord> {
+  const out = new Map<string, PodRecord>();
+  const add = (id: string, o: keyof PodRecord): void => {
+    const r = out.get(id) ?? { w: 0, l: 0, d: 0 };
+    out.set(id, { ...r, [o]: r[o] + 1 });
+  };
+  for (const r of results) {
+    const [a, b] = r.playerB === null || r.gamesA > r.gamesB ? (['w', 'l'] as const) : r.gamesA < r.gamesB ? (['l', 'w'] as const) : (['d', 'd'] as const);
+    add(r.playerA, a);
+    if (r.playerB !== null) add(r.playerB, b);
+  }
+  return out;
+}
+
 /**
  * The standings' ranking keys, in order (`@hadoku/draft`'s `standings`): match points, the three Swiss
  * tiebreakers, the faster median game (the operator, 2026-10-23), then head-to-head among the tied and a
@@ -110,6 +130,8 @@ export const PodStandingsRowSchema = z.strictObject({
   medianGameMs: z.number().min(0).nullable().default(null),
   rank: z.number().int().min(1),
   decidedBy: PodTiebreakSchema.nullable().default(null),
+  /** The whole record behind `matchPoints`, when the results sent beside the row are fewer (the room's page: `podForPeople`). */
+  record: PodRecordSchema.optional(),
 });
 export type PodStandingsRow = z.infer<typeof PodStandingsRowSchema>;
 
@@ -187,7 +209,7 @@ export type PodPairing = z.infer<typeof PodPairingSchema>;
  *
  * An entrant id on the wire (`seats[].memberId`, `drafters`, `built`,
  * `pairings[].players`, `results[].playerA/B`, `standings[].id`) is either a
- * real member id, or one of the two AI sentinels: `'ai'` (`POD_AI`, a DRAFT
+ * real member id, or one of the two AI sentinels: `'ai'` (`AI_SEAT`, a DRAFT
  * pod's single shared bot, unchanged) or `` `ai:<seat>` `` (a TOURNAMENT
  * pod's own AI entrant, one per AI seat — see `room/lobby.ts`'s
  * `aiEntrantId`). `isPodAi` is the one question "is this id an AI, of
@@ -197,15 +219,18 @@ export type PodPairing = z.infer<typeof PodPairingSchema>;
  */
 export const AI_ENTRANT_PREFIX = 'ai:';
 
+/** The platform's seat markers (an AI's seat, a closed one), for the Magic pages that read them through this package. */
+export { AI_SEAT, CLOSED_SEAT };
+
 /**
  * Whether `id` is an AI entrant on the wire: a draft pod's single shared bot
  * (`'ai'`) or a tournament pod's own per-seat one (`` `ai:<seat>` ``). Never a
  * real member id — a bare `'ai'` and the `'ai:'` prefix are both reserved
- * (`room/lobby.ts`'s `POD_AI`/`aiEntrantId`; no `identityFromHeaders` id is
+ * (`AI_SEAT`, `room/pods.ts`'s `aiEntrantId`; no `identityFromHeaders` id is
  * ever either shape).
  */
 export function isPodAi(id: string): boolean {
-  return id === 'ai' || (id.startsWith(AI_ENTRANT_PREFIX) && /^\d+$/.test(id.slice(AI_ENTRANT_PREFIX.length)));
+  return id === AI_SEAT || (id.startsWith(AI_ENTRANT_PREFIX) && /^\d+$/.test(id.slice(AI_ENTRANT_PREFIX.length)));
 }
 
 export const PodViewSchema = z.strictObject({

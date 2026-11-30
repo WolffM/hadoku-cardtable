@@ -356,6 +356,8 @@ interface Table {
    * exactly the production bug this proves against).
    */
   extraTables?: { id: string; players: { memberId: string; name: string }[]; matchId: string | null; series?: Table['series'] }[];
+  /** The room body's `tableGames`: by table id, whether each seat has been at its game. Absent ⇒ not sent. */
+  tableGames?: Record<string, { decks: [null, null]; live: null; entered: [boolean, boolean] }>;
 }
 
 /**
@@ -431,6 +433,7 @@ function stubServer(table: Table) {
     matchId: table.matchId,
     draftStartedAt: table.draftStartedAt ?? null,
     ...(table.pod === undefined ? {} : { pod: table.pod }),
+    ...(table.tableGames === undefined ? {} : { tableGames: table.tableGames }),
     createdAt: '2026-09-19T00:00:00.000Z',
     tables: [
       {
@@ -2614,6 +2617,21 @@ describe('a draft room', () => {
     expect(screen.queryByTestId('deck-mine')).toBeNull();
   });
 
+  // The Major (2026-11-29) was a draft room: its rounds' first games carry their players in, as a tournament's do.
+  it('carries me into my round’s first game once it starts, from the pod’s own page', async () => {
+    globalThis.location.hash = `#/room/${ROOM}`;
+    const stepped = steppedFeed();
+    const rounds = { ...seatedPod('p-alice', 'p-1'), phase: 'rounds', round: 1, rounds: 3, drafters: ['p-alice', 'p-1'], built: ['p-alice', 'p-1'], pairings: [{ tableId: 't-round1', players: ['p-alice', 'p-1'] }] };
+    const players = [{ memberId: 'p-alice', name: 'user-alice' }, { memberId: 'p-1', name: 'user-1' }];
+    const server = await mountDraft({ draftStartedAt: '2026-09-26T10:00:00.000Z', members: members(true, true), pod: rounds, extraTables: [{ id: 't-round1', players, matchId: null }] }, stepped.feed);
+    await screen.findByTestId('pod-tables');
+    await stepped.reread(2);
+    expect(currentRoute(), 'no game yet: the pod’s page').toEqual({ kind: 'room', roomId: ROOM });
+    server.table.extraTables![0]!.matchId = MATCH;
+    await stepped.reread(2);
+    expect(currentRoute()).toEqual({ kind: 'match', matchId: MATCH });
+  });
+
   it('reads the room once per ping for the room and its pod together, and the pod draws every read', async () => {
     const stepped = steppedFeed();
     // Every follower on the page on this one feed, and every read on the page to this one stub.
@@ -2829,6 +2847,57 @@ describe('tournament mode', () => {
     expect(lit.map((row) => row.dataset.tableId)).toEqual(['t-round1']);
     expect(within(lit[0]!).getByTestId('pod-tables-play').getAttribute('href')).toBe(`#/room/${ROOM}/table/t-round1`);
     expect(currentRoute()).toEqual(at);
+  });
+
+  /*
+   * The Major (2026-11-29): 12 rounds' first games opened while both their players stood on the table's
+   * page, each waiting on their own Enter game, and the opponent sat on Play/Draw and Keep meanwhile (up
+   * to 4 minutes). A round's FIRST game carries its two players in, once, as a plain room's does (the
+   * operator, 2026-10-19); never a watcher, never game 2 or later, never a player who left it.
+   */
+  describe('a round’s first game carries its players in, once', () => {
+    const ROUND_TABLE = 't-round1';
+    const alice = { memberId: 'p-alice', name: 'user-alice' };
+    const one = { memberId: 'p-1', name: 'user-1' };
+    const two = { memberId: 'p-2', name: 'user-2' };
+    const roundOf = (players: [string, string]) => tournamentPod({ phase: 'rounds', round: 1, rounds: 2, pairings: [{ tableId: ROUND_TABLE, players }] });
+
+    async function mountRound(over: Partial<Table>, roundTable: NonNullable<Table['extraTables']>[number]) {
+      globalThis.location.hash = `#/room/${ROOM}`;
+      const stepped = steppedFeed();
+      const server = await mountTournament({ pod: roundOf(['p-alice', 'p-1']), members: [...members(true, true), { id: 'p-2', name: 'user-2' }], extraTables: [roundTable], ...over }, stepped.feed);
+      await screen.findByTestId('pod-tables');
+      await stepped.reread(2);
+      return { server, stepped, at: currentRoute() };
+    }
+
+    it('from the room’s page: the game starts, and I am in it without a press', async () => {
+      const { server, stepped, at } = await mountRound({}, { id: ROUND_TABLE, players: [alice, one], matchId: null });
+      expect(at.kind, 'no game yet: I stay on the room’s page').toBe('room');
+      server.table.extraTables![0]!.matchId = MATCH;
+      await stepped.reread(2);
+      expect(currentRoute()).toEqual({ kind: 'match', matchId: MATCH });
+    });
+
+    it('never a watcher: a game at a table I do not sit at moves me nowhere', async () => {
+      const { stepped } = await mountRound({ pod: roundOf(['p-1', 'p-2']) }, { id: ROUND_TABLE, players: [one, two], matchId: MATCH });
+      await stepped.reread(2);
+      expect(currentRoute()).toEqual({ kind: 'room', roomId: ROOM });
+    });
+
+    it('never game 2 or later: that waits for my own press', async () => {
+      const series = { length: 3 as const, wins: [1, 0] as [number, number], games: [{ matchId: 'm-000000000001', winner: 0 as const }], phase: 'playing' as const };
+      const { stepped } = await mountRound({}, { id: ROUND_TABLE, players: [alice, one], matchId: MATCH, series });
+      await stepped.reread(2);
+      expect(currentRoute()).toEqual({ kind: 'room', roomId: ROOM });
+    });
+
+    it('never back into a game I left: the room’s record says I have been at it', async () => {
+      const tableGames = { [ROUND_TABLE]: { decks: [null, null] as [null, null], live: null, entered: [true, false] as [boolean, boolean] } };
+      const { stepped } = await mountRound({ tableGames }, { id: ROUND_TABLE, players: [alice, one], matchId: MATCH });
+      await stepped.reread(2);
+      expect(currentRoute()).toEqual({ kind: 'room', roomId: ROOM });
+    });
   });
 
   it('once the pod is done, heads with Standings rather than a round number', async () => {

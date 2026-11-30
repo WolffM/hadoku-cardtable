@@ -1241,7 +1241,7 @@ export async function enterMyGame(page: Page, matchUrl: RegExp, timeout = 30_000
  * Every one of `pages` from the room's page into their own table's game. A table of two people
  * starts its game once BOTH are on its page (`useTableStart`: the second to arrive starts it), and
  * nothing carries either of them there, so the first to press their lit card waits at the face-off
- * for the other. Each page presses its card first; only then does each take Enter game.
+ * for the other. Each page presses its card first; then the game its table starts carries both in.
  */
 export async function enterMyGames(pages: readonly Page[], matchUrl: RegExp, timeout = 30_000): Promise<void> {
   const led: CardLed[] = [];
@@ -1257,14 +1257,20 @@ export async function enterMyGames(pages: readonly Page[], matchUrl: RegExp, tim
 }
 
 /**
- * A paired player on their table's page: after the face-off it offers one way on, Enter game, and
- * nothing carries them into the game but that press.
+ * A paired player on their table's page into its game: a round's FIRST game carries its players in
+ * by itself, once (`magic-room-ui.tsx`'s `firstGameToFollow`); any later one (a game the table plays
+ * again) waits on the page's one way on, Enter game, and the player's press.
  */
 export async function enterFromTablePage(page: Page, matchUrl: RegExp, timeout = 30_000): Promise<void> {
-  await expect(page.getByTestId('table-page'), 'on the table page, not walked into the game').toBeVisible({ timeout });
-  await expect(door(page, 'enter'), 'the table page offers Enter game').toBeVisible({ timeout });
-  await expect(door(page), 'the table page has one way in').toHaveCount(1);
-  await door(page, 'enter').click();
+  const arrived = (): boolean => matchUrl.test(page.url());
+  // The carry can take the player on before the table's page has drawn, so either is where they start.
+  await expect.poll(async () => arrived() || (await page.getByTestId('table-page').isVisible()), { timeout, message: 'on the table page, or already carried into its game' }).toBe(true);
+  const enter = door(page, 'enter');
+  await expect.poll(async () => arrived() || (await enter.isVisible()), { timeout, message: 'carried into the game, or its Enter game offered' }).toBe(true);
+  // The carry may still take the player in while the press is on its way (the link leaves the page with
+  // it): whichever lands first, the board is where both go. The press that lost the race has nothing to
+  // press any more; the URL below is what this step answers for.
+  if (!arrived()) await Promise.race([enter.click({ timeout }).catch(() => undefined), page.waitForURL(matchUrl, { timeout })]);
   await page.waitForURL(matchUrl, { timeout });
 }
 

@@ -3,8 +3,8 @@
  * (sit, bot on/off, close/open) — lifted from `games/magic/ui/src/screens/pod/PodSeats.tsx`
  * (wave 119 §U). Platform: knows nothing of a draft pod, a Magic match or any other game's own
  * seat semantics — the caller classifies each seat into a `SeatOccupant` first (Magic's own
- * `PodSeats.tsx` still owns that classification, reading `isPodAi`/`POD_CLOSED` from its own
- * `./wire.ts`; a future game classifies its own seats the same way, into the same four shapes).
+ * `PodSeats.tsx` still owns that classification, reading `isPodAi`/`CLOSED_SEAT` from
+ * `@hadoku/shared`; a future game classifies its own seats the same way, into the same four shapes).
  *
  * `PodSeats.tsx` keeps its own markup's every class name and `data-testid` — `pod-seats`,
  * `pod-seats__seat`, `pod-seat-<n>`, … — unchanged: cardtable's existing CSS (`PodSeats.css`) and

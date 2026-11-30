@@ -42,7 +42,7 @@
  * ## Wave 119 §U: the rendering itself is now `@hadoku/game-ui/seats/SeatChip.tsx`'s `SeatList`
  *
  * This file is the Magic-pod ADAPTER: it still owns the two things that are genuinely Magic's
- * own (`isPodAi`/`POD_CLOSED`/`POD_MAX_SEATS` from `./wire.ts`, and the "a full room grows one
+ * own (`isPodAi`/`POD_MAX_SEATS` from `./wire.ts`, `CLOSED_SEAT` from `@hadoku/shared`, and the "a full room grows one
  * seat" business rule), and classifies each seat into the generic `SeatOccupant` the platform
  * component draws. Every prop on `PodSeats` and every class name/`data-testid` the generic
  * component emits are unchanged — `PodSeats.test.ts` is the DOM contract this lift must not
@@ -52,7 +52,9 @@
 
 import { SeatList, type SeatOccupant } from '@hadoku/game-ui/seats/SeatChip.tsx';
 import type { Face } from '@hadoku/game-ui/components/Avatar.tsx';
-import { isPodAi, POD_CLOSED, POD_MAX_SEATS, type PodSeats as PodSeatsValue } from './wire.ts';
+import { CLOSED_SEAT } from '@hadoku/shared';
+
+import { isPodAi, POD_MAX_SEATS, type PodSeats as PodSeatsValue } from './wire.ts';
 
 export interface PodSeatsProps {
   /** 8, or one more for each seat a room past 8 has grown by. */
@@ -97,7 +99,7 @@ export function PodSeats({ seats, myMemberId, leaderId, operator = false, readyO
     let classified: SeatOccupant;
     if (occupant === null) {
       classified = { kind: 'open' };
-    } else if (occupant.memberId === POD_CLOSED) {
+    } else if (occupant.memberId === CLOSED_SEAT) {
       classified = { kind: 'closed' };
     } else if (isPodAi(occupant.memberId)) {
       classified = { kind: 'bot', name: occupant.name, avatarId: occupant.avatarId };

@@ -63,8 +63,12 @@ const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
 /** A played-out game still going after this is conceded by the seat behind on life. */
 const GAME_CAP_MS = 6 * 60_000;
-/** No result, pairing or bot game changing for this long is a stalled tournament. */
-const STALL_MS = 10 * 60_000;
+/**
+ * No result, pairing or standing changing for this long is a stalled tournament. Longer than a bot game's
+ * clock (`http/routes.ts`'s `BOT_GAME_TIMEOUT_MS`, 12 min): the room's page is sent no game between two
+ * bots, so a round waiting on one shows nothing until it moves on.
+ */
+const STALL_MS = 15 * 60_000;
 const TICK_MS = 400;
 const MATCH_HASH = /^#\/match\/(m-[0-9a-f]{12})$/;
 
@@ -697,11 +701,12 @@ async function watchRoom(run: Run, humans: ReadonlySet<string>, deadline: number
   for (;;) {
     const pod = (await roomOf(leader, run)).game.pod;
     if (pod === null) throw new Error('the room lost its pod');
-    const sig = JSON.stringify([pod.phase, pod.round, pod.results.length, pod.pairings, pod.botGames ?? [], pod.bye]);
+    // A shown bot's points move when its game with another bot ends, though the game itself is not sent.
+    const sig = JSON.stringify([pod.phase, pod.round, pod.results.length, pod.pairings, pod.bye, pod.standings.map((s) => [s.id, s.matchPoints])]);
     if (sig !== signature) {
       signature = sig;
       changedAt = Date.now();
-      say(`room: ${pod.phase} round ${pod.round}/${pod.rounds}, ${pod.results.length} results, pairings ${pod.pairings.map((x) => x.players.join('–')).join(' ')}${pod.bye === null ? '' : `, bye ${pod.bye}`}${(pod.botGames ?? []).length > 0 ? `, ${(pod.botGames ?? []).length} bot game(s)` : ''}`);
+      say(`room: ${pod.phase} round ${pod.round}/${pod.rounds}, ${pod.results.length} results, pairings ${pod.pairings.map((x) => x.players.join('–')).join(' ')}${pod.bye === null ? '' : `, bye ${pod.bye}`}`);
       checkRounds(run, pod, humans);
       if (pod.round !== round) {
         round = pod.round;
@@ -770,17 +775,16 @@ function serverFindings(run: Run): void {
 /**
  * When bots play, every AI-vs-AI result came from a game Forge played (`bot-game-ended` with its wins), never a
  * pairing the room settled for want of one (`bot-game-no-result`, `bot-game-no-deck`): a settled bot game looks
- * exactly like a played one in the standings.
+ * exactly like a played one in the standings. Read off the server's log: the room's page is sent no game between
+ * two bots (the operator, 2026-11-29).
  */
-function botGameFindings(run: Run, pod: PodView): void {
+function botGameFindings(run: Run): void {
   if (!botsPlayIn(run.scenario)) return;
   const rows = serverLog(run.stack);
   const played = rows.filter((r) => r.evt === 'bot-game-ended' && Array.isArray(r.wins));
   const ms = played.map((r) => Number(r.ms)).sort((a, b) => a - b);
-  const aiResults = pod.results.filter((r) => r.playerB !== null && isAi(r.playerA) && isAi(r.playerB));
-  say(`bot games: ${played.length} played for ${aiResults.length} bot results; ms p50 ${ms[Math.floor(ms.length / 2)] ?? '-'} max ${ms.at(-1) ?? '-'}; retried ${rows.filter((r) => r.evt === 'bot-game-ended' && r.why !== undefined).length}`);
+  say(`bot games: ${played.length} played; ms p50 ${ms[Math.floor(ms.length / 2)] ?? '-'} max ${ms.at(-1) ?? '-'}; retried ${rows.filter((r) => r.evt === 'bot-game-ended' && r.why !== undefined).length}`);
   for (const r of rows) if (r.evt === 'bot-game-no-result' || r.evt === 'bot-game-no-deck') finding(run, `a bot game was settled, not played: ${JSON.stringify(r).slice(0, 300)}`);
-  if (played.length !== aiResults.length) finding(run, `${aiResults.length} bot results but ${played.length} bot games played`);
 }
 
 /* ── one scenario ────────────────────────────────────────────────────── */
@@ -904,9 +908,12 @@ async function runScenario(browser: Browser, scenario: Scenario, info: TestInfo)
     say(`done: ${pod.rounds} rounds, standings ${pod.standings.map((r) => `${r.rank}. ${isAi(r.id) ? r.id : (players.find((p) => p.id === r.id)?.name ?? r.id)} ${r.matchPoints}`).join(', ')}`);
 
     /* the end, on every page */
-    const entrants = botsPlayIn(scenario) ? scenario.humans + scenario.bots : scenario.humans;
-    expect.soft(pod.standings, 'one standings row per entrant').toHaveLength(entrants);
-    expect.soft(pod.standings.map((r) => r.rank).sort((a, b) => a - b), 'ranks 1…n').toEqual(pod.standings.map((_, i) => i + 1));
+    // The room's page ranks its people and the bots who met one (the operator, 2026-11-29), at the server's own ranks.
+    const met = new Set(pod.results.flatMap((r) => (r.playerB !== null && (!isAi(r.playerA) || !isAi(r.playerB)) ? [r.playerA, r.playerB] : [])));
+    const entrants = scenario.humans + (botsPlayIn(scenario) ? [...met].filter(isAi).length : 0);
+    expect.soft(pod.standings, 'one standings row per person and per bot who met one').toHaveLength(entrants);
+    const ranks = pod.standings.map((r) => r.rank);
+    expect.soft(ranks.every((rank, i) => rank >= 1 && (i === 0 || rank >= ranks[i - 1]!)), `ranks rise from 1: ${ranks.join(' ')}`).toBe(true);
     for (const p of staying) {
       await p.f.page.goto(run.roomUrl);
       const rows = p.f.page.getByTestId(/^pod-standings-row-\d+$/);
@@ -918,7 +925,7 @@ async function runScenario(browser: Browser, scenario: Scenario, info: TestInfo)
       for (const q of players) await expect.soft(table, `${p.name}: ${q.name} is named`).toContainText(`e2e-${q.name}`);
       await expect.soft(table, `${p.name}: no raw id`).not.toContainText('fk:');
     }
-    botGameFindings(run, pod);
+    botGameFindings(run);
     await screenshotAll(run, 'final');
   } finally {
     run.done = true;

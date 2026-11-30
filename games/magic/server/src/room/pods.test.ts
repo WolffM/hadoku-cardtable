@@ -16,7 +16,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import type { PodStandingsRow, PodView } from '@hadoku/shared';
+
 import { openLobby } from './lobby.ts';
+import { podForPeople } from './pods.ts';
 
 const dirs: string[] = [];
 afterAll(async () => {
@@ -55,5 +58,76 @@ describe('an AI seat drawn before its drafter’s own look resolves', () => {
 		expect(lobby.get(id)!.game!.ai.avatarId, 'the AI wears its character, not alice’s').not.toBe(drawnForAi);
 		// And the redraw is stable: reading it again gives the same answer, not a fresh roll each time.
 		expect(lobby.get(id)!.game!.ai.avatarId).toBe(lobby.get(id)!.game!.ai.avatarId);
+	});
+});
+
+describe('a pod as the room’s page draws it (`podForPeople`)', () => {
+	const row = (id: string, rank: number, matchPoints: number): PodStandingsRow => ({ id, matchPoints, opponentMatchWinPct: 0.33, gameWinPct: 0.33, opponentGameWinPct: 0.33, medianGameMs: null, rank, decidedBy: null });
+	const won = (round: number, playerA: string, playerB: string | null): PodView['results'][number] => ({ round, playerA, playerB, gamesA: 2, gamesB: 0 });
+	/** One person and five bots, round 2 of 3: round 1 the person beat ai:1, ai:2 beat ai:3, ai:4 had the bye. */
+	const pod = (over: Partial<PodView>): PodView => ({
+		phase: 'rounds',
+		seats: new Array(8).fill(null) as PodView['seats'],
+		round: 2,
+		rounds: 3,
+		results: [won(1, 'p1', 'ai:1'), won(1, 'ai:2', 'ai:3'), won(1, 'ai:4', null)],
+		standings: [row('p1', 1, 3), row('ai:2', 2, 3), row('ai:4', 3, 3), row('ai:1', 4, 0), row('ai:3', 5, 0), row('ai:5', 6, 0)],
+		pairings: [{ tableId: 't-1', players: ['p1', 'ai:2'] }],
+		botGames: [{ players: ['ai:4', 'ai:1'] }],
+		bye: 'ai:3',
+		drafters: ['p1'],
+		built: ['p1'],
+		personas: {},
+		plan: null,
+		roundNames: null,
+		verdict: null,
+		...over,
+	});
+
+	it('in the rounds: no game between two bots, played or being played, no bot’s bye, and no bot who has not met a person', () => {
+		const shown = podForPeople(pod({}));
+		expect(shown.results).toEqual([won(1, 'p1', 'ai:1')]);
+		expect(shown.pairings).toEqual([{ tableId: 't-1', players: ['p1', 'ai:2'] }]);
+		expect(shown.botGames).toEqual([]);
+		expect(shown.bye).toBeNull();
+		// ai:2 is meeting the person now, so it is drawn; the server's order and numbers stand.
+		expect(shown.standings.map((s) => [s.id, s.rank, s.matchPoints])).toEqual([
+			['p1', 1, 3],
+			['ai:2', 2, 3],
+			['ai:1', 4, 0],
+		]);
+		// Each row's record counts every game, the bots' own among them, so it agrees with its points.
+		expect(shown.standings.map((s) => [s.id, s.record])).toEqual([
+			['p1', { w: 1, l: 0, d: 0 }],
+			['ai:2', { w: 1, l: 0, d: 0 }],
+			['ai:1', { w: 0, l: 1, d: 0 }],
+		]);
+	});
+
+	it('once done: the podium and standings are the person and the bots they played, in the server’s order', () => {
+		const done = pod({
+			phase: 'done',
+			round: 3,
+			results: [won(1, 'p1', 'ai:1'), won(1, 'ai:2', 'ai:3'), won(2, 'ai:2', 'p1'), won(2, 'ai:4', 'ai:5'), won(3, 'p1', 'ai:4'), won(3, 'ai:3', null)],
+			standings: [row('ai:2', 1, 6), row('p1', 2, 6), row('ai:4', 3, 3), row('ai:3', 4, 3), row('ai:1', 5, 0), row('ai:5', 6, 0)],
+			pairings: [],
+			botGames: [],
+			bye: null,
+		});
+		const shown = podForPeople(done);
+		expect(shown.results.every((r) => r.playerA === 'p1' || r.playerB === 'p1')).toBe(true);
+		expect(shown.results).toHaveLength(3);
+		expect(shown.standings.map((s) => s.id)).toEqual(['ai:2', 'p1', 'ai:4', 'ai:1']);
+	});
+
+	it('keeps a person’s bye and a person who has played nobody yet, and leaves the pod it was given whole', () => {
+		const given = pod({ results: [won(1, 'p1', null), won(1, 'ai:2', 'ai:3')], standings: [row('p1', 1, 3), row('ai:2', 2, 3), row('p2', 3, 0), row('ai:3', 4, 0)], drafters: ['p1', 'p2'], pairings: [], botGames: undefined, bye: 'p1' });
+		const before = structuredClone(given);
+		const shown = podForPeople(given);
+		expect(shown.results).toEqual([won(1, 'p1', null)]);
+		expect(shown.bye).toBe('p1');
+		expect(shown.standings.map((s) => s.id)).toEqual(['p1', 'p2']);
+		expect(shown.botGames).toBeUndefined();
+		expect(given).toEqual(before);
 	});
 });

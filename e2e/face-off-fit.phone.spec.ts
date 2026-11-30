@@ -4,7 +4,8 @@
  * edges, where the arena clips (the pre-tournament tour, a Bloomburrow pod's round-1 table).
  *
  * Its way on (`GoLink`, an anchor in the primary button's paint) drew its label underlined, beside the
- * Concede and Drop buttons that are not.
+ * Concede and Drop buttons that are not. The round's first game carries the player in by itself, so the
+ * way on is read on the way back from it: Return to game.
  *
  * One browser and one AI: a one-round Classic tournament, built as `tournament-table-page.spec.ts`
  * builds its Gauntlet one. Needs a Forge build; without one the test SKIPS with a title that says why.
@@ -63,16 +64,20 @@ test(titled('a table page at 390px: the face-off keeps both avatars whole, and t
       expect(f.right, `avatar ${i}: inside the arena's right edge (${JSON.stringify(f)})`).toBeGreaterThanOrEqual(0);
     }
 
-    // A deck and the table's Ready: the match exists, and the page offers the way in. It is a link drawn as the
-    // primary button, and reads as one, as the hub's and the table card's do.
+    // A deck and the table's Ready: the match exists and carries me in. Back at the table, the page offers the
+    // way in again. It is a link drawn as the primary button, and reads as one, as the hub's and the table card's do.
+    const tableHash = new URL(page.url()).hash;
     await page.getByTestId('deck-option').first().click({ timeout: UI_TIMEOUT });
     const ready = page.locator('[data-testid="ready-toggle"]:enabled');
-    const go = page.getByTestId('table-way').locator('a[data-door]');
-    await expect(ready.or(go).first()).toBeVisible({ timeout: UI_TIMEOUT });
-    console.log(`[face-off-fit] after the deck: ${page.url()}, ready ${await ready.count()}, way ${await go.count()}`);
-    if ((await go.count()) === 0) await ready.click({ timeout: UI_TIMEOUT });
+    const matchUrl = /#\/match\/m-[0-9a-f]{12}$/;
+    await expect.poll(async () => matchUrl.test(page.url()) || (await ready.isVisible()), { timeout: UI_TIMEOUT, message: 'carried into the game, or Ready offered' }).toBe(true);
+    console.log(`[face-off-fit] after the deck: ${page.url()}, ready ${await ready.count()}`);
+    if (!matchUrl.test(page.url())) await ready.click({ timeout: UI_TIMEOUT });
+    await page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
+    await page.evaluate((hash) => (window.location.hash = hash), tableHash);
+    const go = page.getByTestId('table-way').locator('a[data-door="return"]');
     await expect(go).toBeVisible({ timeout: UI_TIMEOUT });
-    expect(await go.evaluate((el) => getComputedStyle(el).textDecorationLine), 'Enter game is not underlined').toBe('none');
+    expect(await go.evaluate((el) => getComputedStyle(el).textDecorationLine), 'Return to game is not underlined').toBe('none');
   } finally {
     await alice.context.close();
     await stack.stop();

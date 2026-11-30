@@ -13,6 +13,7 @@
 import { readyParticipants } from '@wolffm/rooms-server';
 import {
 	gameTypeSpec,
+	podRecords,
 	POD_MAX_SEATS,
 	POD_SEATS,
 	SEATS_OPEN_BEFORE_MS,
@@ -26,6 +27,7 @@ import {
 import { botSeatAcross, rankedStandings, rngFromSeed, roundsFor, shuffle, type MatchResult, type PodPlayer, type RankedStandingsRow } from '@hadoku/draft';
 import { isGauntletState, type GauntletState } from './gauntlet.ts';
 import { roundNamesOf } from './plan.ts';
+import { playedByAPerson, shownEntrants } from './tournaments.ts';
 import type { SeriesGame, SeriesRoom } from './series.ts';
 import { drawAvatar, personaOf, type AiPersona } from '@hadoku/game-server/room/ai-faces';
 import { AI_SEAT, CLOSED_SEAT, memberSeats } from '@hadoku/game-server/room/record';
@@ -47,16 +49,10 @@ export function copySplit(split: PodSplit): PodSplit {
 }
 
 /**
- * The opponent at a pod table that has one human: the one drafter of a pod of
- * bots plays Forge's AI. Stands in `PodRecord.pairings` and the results where a
- * member id would, and is never a member — but once it has played, a row of the standings.
- */
-export const POD_AI = AI_SEAT;
-
-/**
  * A tournament pod's OWN AI entrant, one per AI seat (operator, 2026-10-22:
  * *"AI can sit in the tournament, but we can also allow byes"*) — distinct
- * from `POD_AI`, a draft pod's single shared bot, because a tournament can
+ * from `AI_SEAT`, a draft pod's single shared bot (the opponent at a pod table with one human, a row
+ * of the standings once it has played), because a tournament can
  * seat several AI at once and each needs its own identity to pair and stand
  * separately. `${AI_ENTRANT_PREFIX}<seat>` so two different AI seats never
  * collide and an entrant id is never mistaken for a member's (`ROOM_ID_RE`'s
@@ -165,7 +161,7 @@ export function initialPodSize(gameType: string): number {
 
 /** A pod seat a member of the room holds: not open, not the AI's, not closed, not someone gone. */
 function podHuman(room: RoomRecord, s: string | null): s is string {
-	return s !== null && s !== POD_AI && s !== POD_CLOSED && room.members.some((m) => m.id === s);
+	return s !== null && s !== AI_SEAT && s !== CLOSED_SEAT && room.members.some((m) => m.id === s);
 }
 
 /** The members who hold a seat: the pod's humans in a pod room, else the tables'. In seat order. */
@@ -198,14 +194,12 @@ export function seriesRoomOf(room: MagicRoomShape<'mode' | 'settings'>): SeriesR
 }
 
 /**
- * A pod seat its owner closed (the operator, 2026-10-19: *"closing seats changes
- * how many people are in the tournament and draft"*): no one sits there, and the
- * draft deals one seat fewer.
+ * How long a finished tournament is shown after its last round (the operator, 2026-11-22: *"closed
+ * tournament shouldn't show on the rooms page for longer than 24h"*): its room on the room list
+ * (`lobby.ts`) and its result in the front page's featured seat (`featured-tournament.ts`). Its result
+ * stays on the Tournaments page.
  */
-export const POD_CLOSED = CLOSED_SEAT;
-
-/** The fewest seats a pod is left with: one player and one more. */
-export const POD_MIN_OPEN = 2;
+export const FINISHED_TOURNAMENT_SHOWN_MS = 24 * 60 * 60_000;
 
 /** What a seat refused before its event's seats open (`Lobby.seatsShutUntil`) says to whoever pressed it. */
 export const SEATS_SHUT = `seats open ${String(SEATS_OPEN_BEFORE_MS / 60_000)} minutes before the event starts`;
@@ -249,7 +243,7 @@ export function seatHistoricalField(room: RoomRecord, size: number): void {
 	for (const entrant of Object.keys(room.game.aiDeckAssignments ?? {})) {
 		const seat = isAiEntrant(entrant) ? aiEntrantSeat(entrant) : -1;
 		if (seat < 0 || seat >= size) continue;
-		room.seats = room.seats.map((s, i) => (i === seat ? POD_AI : s));
+		room.seats = room.seats.map((s, i) => (i === seat ? AI_SEAT : s));
 		room.game.podAi = room.game.podAi.map((a, i) => (i === seat ? freeAiAvatar(room, seat) : a));
 	}
 }
@@ -321,7 +315,7 @@ export interface TournamentPairing {
 /** The face at a pod seat: its AI's character or its member's. */
 function seatFace(room: RoomRecord, seat: number): Face {
 	const id = room.seats[seat];
-	if (id === POD_AI) return room.game.podAi[seat];
+	if (id === AI_SEAT) return room.game.podAi[seat];
 	return room.members.find((m) => m.id === id)?.avatarId;
 }
 
@@ -375,9 +369,9 @@ type PodPlace = { kind: 'human'; id: string } | { kind: 'ai'; persona: AiPersona
  */
 export function podTable(room: RoomRecord): PodPlace[] {
 	return room.seats.flatMap((id, i): PodPlace[] => {
-		if (id === POD_CLOSED) return [];
-		if (id !== null && id !== POD_AI) return [{ kind: 'human', id }];
-		const avatar = id === POD_AI ? resolvedAiAvatar(room, i) : null;
+		if (id === CLOSED_SEAT) return [];
+		if (id !== null && id !== AI_SEAT) return [{ kind: 'human', id }];
+		const avatar = id === AI_SEAT ? resolvedAiAvatar(room, i) : null;
 		return [{ kind: 'ai', persona: avatar === null ? null : personaOf(avatar) }];
 	});
 }
@@ -395,8 +389,8 @@ type TournamentPlace = { kind: 'human'; id: string } | { kind: 'ai' } | { kind: 
 
 function tournamentTable(room: RoomRecord): TournamentPlace[] {
 	return room.seats.flatMap((id): TournamentPlace[] => {
-		if (id === POD_CLOSED) return [];
-		if (id === POD_AI) return [{ kind: 'ai' }];
+		if (id === CLOSED_SEAT) return [];
+		if (id === AI_SEAT) return [{ kind: 'ai' }];
 		if (id === null) return [{ kind: 'empty' }];
 		return [{ kind: 'human', id }];
 	});
@@ -504,7 +498,7 @@ function seatPersona(room: RoomRecord, seat: number, checks: Pick<GameHooks, 'pi
 function rawSeat(room: RoomRecord, podSeat: number): number {
 	let place = -1;
 	for (let i = 0; i < room.seats.length; i++) {
-		if (room.seats[i] === POD_CLOSED) continue;
+		if (room.seats[i] === CLOSED_SEAT) continue;
 		place += 1;
 		if (place === podSeat) return i;
 	}
@@ -518,7 +512,7 @@ function rawSeat(room: RoomRecord, podSeat: number): number {
 function podPersonas(room: RoomRecord, humans: readonly string[], checks: Pick<GameHooks, 'pilotOf'>): PodView['personas'] {
 	const pod = room.game.pod;
 	const ids = [...new Set([...humans, ...(pod?.pairings.flatMap((p) => p.players) ?? []), ...(pod?.results.flatMap((r) => [r.playerA, r.playerB ?? r.playerA]) ?? [])])];
-	const ais = ids.filter((id) => id === POD_AI || isAiEntrant(id)).map((id) => [id, entrantPersona(room, id, checks)] as const);
+	const ais = ids.filter((id) => id === AI_SEAT || isAiEntrant(id)).map((id) => [id, entrantPersona(room, id, checks)] as const);
 	const gone = ids.flatMap((id) => {
 		const person = room.game.departed[id];
 		// A persona is drawn with a character, so one whose account has answered none yet waits for it.
@@ -792,12 +786,36 @@ export function podPhaseOf(room: RoomRecord, checks: GameHooks): PodPhase {
 	return room.game.pod.round > room.game.pod.rounds ? 'done' : 'rounds';
 }
 
+/**
+ * `pod` as the room's page draws it: what a person played, as the Tournaments page does
+ * (`playedByAPerson`). No game between two bots, in the bracket, at a table or in the round's
+ * progress, no bot's bye, and no bot who never met a person in the standings or on the podium (the
+ * operator, 2026-11-29: *"i dont want bots to show here if they did not play"*). The standings keep
+ * the server's order and ranks, and each row carries its whole record. `podViewOf` itself stays whole: the lobby, Swiss pairing and the stored pod
+ * read every game.
+ */
+export function podForPeople(pod: PodView): PodView {
+	const pairings = pod.pairings.filter((p) => playedByAPerson({ playerA: p.players[0], playerB: p.players[1] }));
+	const results = pod.results.filter(playedByAPerson);
+	const shown = shownEntrants(pod.drafters, [...results, ...pairings.map((p) => ({ playerA: p.players[0], playerB: p.players[1] }))]);
+	// Each row's record from every result, so it agrees with its points (a bot's games with bots count in both).
+	const record = podRecords(pod.results);
+	return {
+		...pod,
+		results,
+		pairings,
+		standings: pod.standings.filter((s) => shown.has(s.id)).map((s) => ({ ...s, record: record.get(s.id) ?? { w: 0, l: 0, d: 0 } })),
+		...(pod.botGames === undefined ? {} : { botGames: [] }),
+		bye: pod.bye !== null && playedByAPerson({ playerA: pod.bye, playerB: null }) ? pod.bye : null,
+	};
+}
+
 /** `PodView.seats` once the pod has left the `lobby` phase — see `podViewOf`. */
 const EMPTY_POD_SEATS: PodView['seats'] = new Array(POD_SEATS).fill(null) as PodView['seats'];
 
 /**
  * The members seated in the pod, in seat order — not the open seats, and not
- * the seats the AI holds (`POD_AI`, the AI button: the operator, 2026-10-19,
+ * the seats the AI holds (`AI_SEAT`, the AI button: the operator, 2026-10-19,
  * *"i need an AI button same as how it's used in the constructed 1v1 lobby"*).
  */
 export function seatedHumans(room: RoomRecord): string[] {
@@ -807,11 +825,11 @@ export function seatedHumans(room: RoomRecord): string[] {
 function podSeatsView(room: RoomRecord, checks: Pick<GameHooks, 'pilotOf'>): PodView['seats'] {
 	return room.seats.map((id, i) => {
 		if (id === null) return null;
-		if (id === POD_AI) {
+		if (id === AI_SEAT) {
 			const persona = seatPersona(room, i, checks);
-			return { memberId: POD_AI, name: persona.name, avatarId: persona.avatarId } as PodMember;
+			return { memberId: AI_SEAT, name: persona.name, avatarId: persona.avatarId } as PodMember;
 		}
-		if (id === POD_CLOSED) return { memberId: POD_CLOSED, name: '' } as PodMember;
+		if (id === CLOSED_SEAT) return { memberId: CLOSED_SEAT, name: '' } as PodMember;
 		const member = room.members.find((m) => m.id === id);
 		return member === undefined ? null : ({ memberId: id, name: member.name } as PodMember);
 	}) as PodView['seats'];
@@ -819,14 +837,14 @@ function podSeatsView(room: RoomRecord, checks: Pick<GameHooks, 'pilotOf'>): Pod
 
 /**
  * The standings' players: the pod's humans, and the draft pod's single
- * shared bot once a result names it. A literal `=== POD_AI`, deliberately —
+ * shared bot once a result names it. A literal `=== AI_SEAT`, deliberately —
  * a TOURNAMENT pod's own AI entrant (`isAiEntrant`) is always already in
  * `humans` (`podEntrants`'s own doc), so adding it again here on a looser
  * `isPodAi` match would double it in the standings.
  */
 function players(humans: string[], results: MatchResult[]): { id: string }[] {
-	const ai = results.some((r) => r.playerA === POD_AI || r.playerB === POD_AI);
-	return [...humans, ...(ai ? [POD_AI] : [])].map((id) => ({ id }));
+	const ai = results.some((r) => r.playerA === AI_SEAT || r.playerB === AI_SEAT);
+	return [...humans, ...(ai ? [AI_SEAT] : [])].map((id) => ({ id }));
 }
 
 /** A pod's tournament id (`Tournament.id`), one per draft: the seed its standings' last tiebreak draws from. */

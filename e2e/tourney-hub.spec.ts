@@ -4,7 +4,9 @@
  * tournament, on the plain harness (no Forge: a Gauntlet tournament locks on Ready, and nothing here
  * starts a game).
  *
- * - The finished room: the podium names the first three; the bracket has a column per round and a FINAL;
+ * - The finished room: the podium names the first three; the bracket has a column per round and a FINAL,
+ *   and draws what its one person played: their three matches, them and the three bots they met, never
+ *   the bots' games with each other (the operator, 2026-11-29);
  *   no card is narrower than the bracket's width or overlaps another in its column, and no name on one is
  *   cut; a press on a player in the final column lights their path and dims the rest; the standings are
  *   rank, player, record and points, whole, at 1440 and at phone width, their tie-breakers one press
@@ -108,8 +110,8 @@ test('the finished room: podium, a Swiss bracket that never squishes, the path o
       expect(podium, `${width}: a 20-character name is whole on every stand, and every face and crown inside the podium`).toEqual([]);
       await expect(admin.page.getByTestId('pod-bracket-round')).toHaveCount(3);
       await expect(admin.page.getByTestId('pod-bracket-final')).toHaveCount(1);
-      await expect(admin.page.getByTestId('pod-final-row')).toHaveCount(8);
-      await expect(admin.page.getByTestId('pod-tables-row')).toHaveCount(12);
+      await expect(admin.page.getByTestId('pod-final-row'), `${width}: the seed and the three bots they met`).toHaveCount(4);
+      await expect(admin.page.getByTestId('pod-tables-row'), `${width}: the seed's three matches, no bot's with a bot`).toHaveCount(3);
       await expect(admin.page.getByTestId('pod-spectators'), 'nobody watching is named under the matches').toHaveCount(0);
 
       const g = await geometry(admin.page);
@@ -131,13 +133,16 @@ test('the finished room: podium, a Swiss bracket that never squishes, the path o
       await admin.page.getByTestId('pod-standings-tiebreaks').click();
       await expect(admin.page.locator('[data-testid="pod-standings"] thead th')).toHaveCount(4);
 
-      // A press on the last-placed player lights their path; the rest dim; a second press lets it go.
-      const last = admin.page.locator('[data-testid="pod-final-row"][data-place="8"]');
+      // A press on the last-placed player lights their path; the rest dim; a second press lets it go. Places are the
+      // server's, so the last one drawn is not the eighth: a bot who met nobody is not drawn.
+      const places = await admin.page.getByTestId('pod-final-row').evaluateAll((rows) => rows.map((r) => Number(r.getAttribute('data-place'))));
+      const last = admin.page.locator(`[data-testid="pod-final-row"][data-place="${Math.max(...places)}"]`);
       await last.scrollIntoViewIfNeeded();
       await last.click();
       await expect(last).toHaveAttribute('aria-pressed', 'true');
-      await expect(admin.page.locator('[data-testid="pod-tables-row"]:not([data-dim])'), `${width}: their three matches stay lit`).toHaveCount(3);
-      expect(await admin.page.locator('.swiss__edge[data-on]').count(), `${width}: their path is drawn`).toBe(3);
+      await expect(admin.page.locator('[data-testid="pod-tables-row"]:not([data-dim])'), `${width}: their one match, with the seed, stays lit`).toHaveCount(1);
+      await expect(admin.page.locator('[data-testid="pod-tables-row"][data-dim]'), `${width}: the seed's other two dim`).toHaveCount(2);
+      expect(await admin.page.locator('.swiss__edge[data-on]').count(), `${width}: their path is drawn`).toBe(1);
       await last.click();
       await expect(admin.page.locator('[data-testid="pod-tables-row"][data-dim]')).toHaveCount(0);
     }
@@ -171,8 +176,8 @@ test('a leader’s tournament in its rounds offers no control the server would r
     const roomId = created.body.id;
     // Tournament on carries the leader from the table into the pod's first seat (`#carryPlayers`).
     expect((await api('PATCH', `/rooms/${roomId}`, { settings: { tournament: true } })).status).toBe(200);
-    // Three AI entrants: round 1 pairs me against one, live, and settles the other two at once, their card
-    // drawn in my group just under mine.
+    // Three AI entrants: round 1 pairs me against one, live, and settles the other two at once, a game
+    // between two bots the room's page does not draw.
     for (const seat of [1, 2, 3]) expect((await api('POST', `/rooms/${roomId}/seats/bot-on`, { seat })).status).toBe(200);
     expect((await api('POST', `/rooms/${roomId}/ready`, { ready: true })).status).toBe(200);
 
@@ -199,7 +204,7 @@ test('a leader’s tournament in its rounds offers no control the server would r
     // My live match's ⋯: its tools open in a modal over the bracket, and take the press.
     if (await alice.page.getByTestId('table-hub').isVisible()) await alice.page.getByTestId('table-hub').click();
     const live = alice.page.locator('[data-testid="pod-tables-row"][data-live]');
-    await expect(alice.page.locator('[data-testid="pod-tables-row"]'), 'my live match and the settled one under it').toHaveCount(2, { timeout: UI_TIMEOUT });
+    await expect(alice.page.locator('[data-testid="pod-tables-row"]'), 'my live match alone: the bots’ settled one is not drawn').toHaveCount(1, { timeout: UI_TIMEOUT });
     await live.getByTestId('pod-tables-row-more').click();
     const items = alice.page.getByTestId('pod-tables-row-tools').getByRole('menuitem');
     await expect(items.first()).toBeVisible();

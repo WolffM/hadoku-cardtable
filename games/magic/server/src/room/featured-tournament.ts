@@ -10,12 +10,12 @@
  * displaying. it should always be allowed to display the full 7 days until it relinquishes it's seat to
  * another smaller tournament"*:
  *
- *   - A tournament that qualifies takes an empty seat when it ends, and holds it for `FEATURE_MS` from
+ *   - A tournament that qualifies takes an empty seat when it ends, and holds it for `FINISHED_TOURNAMENT_SHOWN_MS` from
  *     its end.
  *   - One that ends while the seat is held takes it only with more players than the holder; otherwise
  *     it waits.
  *   - When the holder's time is up, the newest one still waiting takes the seat for what is left of its
- *     own. A result is never shown more than `FEATURE_MS` after it ended.
+ *     own. A result is never shown more than `FINISHED_TOURNAMENT_SHOWN_MS` after it ended.
  *
  * The operator, 2026-11-22, shortened the seat from the 7 days above to 24 hours: *"closed tournament
  * shouldn't show on the rooms page for longer than 24h. Same for the tournament results card on the
@@ -25,10 +25,9 @@
 
 import type { Tournament } from '@hadoku/shared';
 
-import { isAiEntrant, POD_AI } from './pods.js';
+import { AI_SEAT } from '@hadoku/game-server/room/record';
 
-/** How long a result holds the seat after its last round. */
-export const FEATURE_MS = 24 * 60 * 60_000;
+import { FINISHED_TOURNAMENT_SHOWN_MS, isAiEntrant } from './pods.js';
 
 /** The fewest players for a top three. */
 const MIN_PLAYERS = 3;
@@ -38,11 +37,11 @@ const MIN_PEOPLE = 2;
 const players = (t: Tournament): number => t.standings.length;
 
 /**
- * How many people played: the entrants that are not the AI (`POD_AI`, or a tournament's own `ai:<seat>`).
+ * How many people played: the entrants that are not the AI (`AI_SEAT`, or a tournament's own `ai:<seat>`).
  * Read from the standings rather than `users`, so a record from before userIds were kept counts too.
  */
 function peopleIn(t: Tournament): number {
-	return t.standings.filter((s) => s.id !== POD_AI && !isAiEntrant(s.id)).length;
+	return t.standings.filter((s) => s.id !== AI_SEAT && !isAiEntrant(s.id)).length;
 }
 
 /**
@@ -62,7 +61,7 @@ export function qualifies(t: Tournament): boolean {
 	return !t.closed && players(t) >= MIN_PLAYERS && playedByPeople(t);
 }
 
-const until = (t: Tournament): number => t.endedAt + FEATURE_MS;
+const until = (t: Tournament): number => t.endedAt + FINISHED_TOURNAMENT_SHOWN_MS;
 
 /** The tournament holding the seat at `now`, or `null` when nobody holds it. */
 export function featuredTournament(list: readonly Tournament[], now: number): Tournament | null {

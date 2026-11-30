@@ -6,8 +6,9 @@
  *   390. They sat 24px further in: the pod's own screen kept `.shell`'s padding inside the room's frame.
  * - One Close: the leader's Close in the draft's side column and on the hub is the lobby header row's
  *   button, not a larger filled one.
- * - One group: the table page's Enter game, Concede and Drop sit together, Enter first, as on a phone;
- *   at 1440 they were spread across the page's width.
+ * - One group: the table page's way into the game, Concede and Drop sit together, the way in first, as
+ *   on a phone; at 1440 they were spread across the page's width. The round's first game carries alice
+ *   in, so the group is read on her way back: Return to game.
  * - An edge cue: a strip that scrolls sideways (the lobby's seats and the bracket, at 390) draws the
  *   portrait lanes' fade and chevron on each edge it can still scroll toward.
  *
@@ -146,10 +147,13 @@ test(titled('a draft pod’s room keeps the lobby’s page edge and Close, group
     await expectCues(page, page.getByTestId('pod-tables'), 'the bracket');
     await resizeWindow(page, DESKTOP);
 
-    /* ── the table page: the lobby's edge; Enter, Concede and Drop as one group, Enter first ── */
+    /* ── the table page: the lobby's edge; the way in, Concede and Drop as one group, the way in first ── */
     expect(await toMyTable(page, UI_TIMEOUT), 'my lit table opens its page').toBe('table');
+    const tableHash = new URL(page.url()).hash;
+    await page.waitForURL(/#\/match\/m-[0-9a-f]{12}$/, { timeout: UI_TIMEOUT });
+    await page.evaluate((hash) => (window.location.hash = hash), tableHash);
     const way = page.getByTestId('table-way');
-    await expect(way.locator('a[data-door]'), 'Enter game').toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(way.locator('a[data-door="return"]'), 'back at my table: Return to game').toBeVisible({ timeout: UI_TIMEOUT });
     await expect(way.locator('.table-card__resolve'), 'Concede and Drop').toHaveCount(2, { timeout: UI_TIMEOUT });
     const tableEdge = await edgesOf(bar);
     const row = await way.evaluate((f) =>
@@ -160,7 +164,7 @@ test(titled('a draft pod’s room keeps the lobby’s page edge and Close, group
     );
     console.log(`[room-look] table page: edge ${JSON.stringify(tableEdge)}; ways ${JSON.stringify(row)}`);
     expect.soft(tableEdge, 'the table page starts where the lobby’s head does').toEqual(lobbyEdge);
-    expect(row[0]?.what, 'Enter game comes first').toMatch(/game$/);
+    expect(row[0]?.what, 'the way in comes first').toMatch(/game$/);
     for (let i = 1; i < row.length; i++) {
       const gap = row[i]!.left - row[i - 1]!.right;
       expect.soft(gap, `“${row[i - 1]!.what}” and “${row[i]!.what}” sit together`).toBeLessThanOrEqual(GROUP_GAP_PX + 1);

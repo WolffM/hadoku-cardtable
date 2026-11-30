@@ -134,4 +134,33 @@ describe('swissLayout', () => {
     const l = swissLayout(solo, [table('t-1', ['u-alice'], { series: { length: 3, wins: [2, 0], games: [], phase: 'done' } })]);
     expect(matches(l.cards, 0)[0]!.match.table?.id).toBe('t-1');
   });
+
+  describe('the room’s page: only what a person played is sent (`podForPeople`), each standing with its whole record', () => {
+    // p beat ai:1, then ai:2 (who had beaten ai:3, a game the page is not sent); ai:2 went 2–1 in all.
+    const shown = pod({
+      phase: 'done',
+      round: 3,
+      rounds: 2,
+      results: [r(1, 'p', 'ai:1'), r(2, 'ai:2', 'p', 0, 2)],
+      standings: [
+        { ...standing('p', 1), record: { w: 2, l: 0, d: 0 } },
+        { ...standing('ai:2', 2), record: { w: 1, l: 1, d: 0 } },
+        { ...standing('ai:1', 4), record: { w: 0, l: 2, d: 0 } },
+      ],
+    });
+
+    it('a person’s match sits on the row of the person’s record going in, whichever side the bot is on', () => {
+      const l = swissLayout(shown, []);
+      expect(l.groups.filter((g) => g.column === 1).map((g) => recordText(g.record))).toEqual(['1–0']);
+    });
+
+    it('the final column groups and shows each standing by the record it was sent, and keeps the server’s places', () => {
+      const l = swissLayout(shown, []);
+      expect(l.finals.map((f) => [f.player, f.place, recordText(f.record)])).toEqual([
+        ['p', 1, '2–0'],
+        ['ai:2', 2, '1–1'],
+        ['ai:1', 4, '0–2'],
+      ]);
+    });
+  });
 });

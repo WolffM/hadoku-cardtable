@@ -14,7 +14,7 @@
  */
 
 import { useState } from 'react';
-import type { PodMatchResult, PodTiebreak } from '@hadoku/shared';
+import type { PodMatchResult, PodRecord, PodTiebreak } from '@hadoku/shared';
 
 import { Avatar, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
@@ -30,6 +30,8 @@ export interface PodStandingsRowLike {
   medianGameMs: number | null;
   rank: number;
   decidedBy: PodTiebreak | null;
+  /** The server's whole record, when `results` are fewer than it counts (`PodStandingsRow.record`). */
+  record?: PodRecord;
 }
 
 export interface PodStandingsProps {
@@ -110,7 +112,7 @@ export function PodStandings({ rows, results, nameOf, avatarOf, myMemberId, drop
                     {dropped.includes(row.id) && <span className="pod-standings__dropped">Dropped</span>}
                   </span>
                 </td>
-                <td className="pod-standings__num">{recordText(rec.get(row.id) ?? { w: 0, l: 0, d: 0 })}</td>
+                <td className="pod-standings__num">{recordText(row.record ?? rec.get(row.id) ?? { w: 0, l: 0, d: 0 })}</td>
                 <td className="pod-standings__num">{row.matchPoints}</td>
                 {columns.map((c) => (
                   <td key={c.key} className="pod-standings__num" data-key={c.key} data-decided={marks.has(c.key) ? '' : undefined}>

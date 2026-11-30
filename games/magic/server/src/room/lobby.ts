@@ -58,10 +58,10 @@ import type { Person } from '@hadoku/game-server/people';
 import { UNNAMED } from '@hadoku/game-server/room/constants';
 import { mintTableId } from '@hadoku/game-server/room/provisioning';
 import { OffLoopRoomStore } from '@hadoku/game-server/room/off-loop-store';
-import { RoomLobby, type CreateResult, type LobbyLog, type LobbyMember, type LobbyRoom, type PlatformRoomView, type RoomCreateInput, type RoomTypeHooks } from '@hadoku/game-server/room/lobby';
+import { MIN_OPEN_SEATS, RoomLobby, type CreateResult, type LobbyLog, type LobbyMember, type LobbyRoom, type PlatformRoomView, type RoomCreateInput, type RoomTypeHooks } from '@hadoku/game-server/room/lobby';
 import type { RoomBusyHook } from '@hadoku/game-server/room/room-list';
 import { isMemberReady } from '@hadoku/game-server/room/membership';
-import { setGameSeat } from '@hadoku/game-server/room/record';
+import { AI_SEAT, CLOSED_SEAT, setGameSeat } from '@hadoku/game-server/room/record';
 import { drawAvatar, personaOf } from '@hadoku/game-server/room/ai-faces';
 // Pods, tournaments, AI seats and their view (`PodView`) — split out, wave 99 §L.
 import {
@@ -90,9 +90,7 @@ import {
 	podSeatCeiling,
 	podStandings,
 	podTable,
-	POD_AI,
-	POD_CLOSED,
-	POD_MIN_OPEN,
+	FINISHED_TOURNAMENT_SHOWN_MS,
 	roomAi,
 	seatedHumans,
 	seatHistoricalField,
@@ -403,12 +401,6 @@ export const POD_SPARED_MS = 24 * 60 * 60_000;
  * close rooms that have a game in progress."* A tournament room keeps `ROOM_IDLE_MS`.
  */
 export const CASUAL_ROOM_IDLE_MS = 8 * 60 * 60_000;
-/**
- * How long a finished tournament's room stays on the room list after its last round. The operator,
- * 2026-11-22: *"closed tournament shouldn't show on the rooms page for longer than 24h."* Its result
- * stays on the Tournaments page; the front page's card has the same day (`featured-tournament.ts`).
- */
-export const FINISHED_POD_LISTED_MS = 24 * 60 * 60_000;
 /**
  * How long a game may run, in any room, before the sweep calls it a draw (`boot.ts`'s `sweepRooms`).
  * The operator, 2026-10-29: *"games that are in-progress for >8hrs should be forced into a draw and
@@ -884,7 +876,7 @@ const WATCHPARTY_ROOM: CreateRoomInput = { name: 'Watchparty table', gameType: D
 /**
  * `room/room-list.ts`'s `RoomBusyHook`, wired to Magic: a draft dealing is
  * the one extra reason `offered()` keeps a room past staleness, and a
- * tournament a day past its last round leaves the list (`FINISHED_POD_LISTED_MS`); a
+ * tournament a day past its last round leaves the list (`FINISHED_TOURNAMENT_SHOWN_MS`); a
  * tournament's own idle window (`usesPod`) and its post-deal grace
  * (`POD_SPARED_MS`) are what `sweep()` reads past the plain rule.
  */
@@ -894,7 +886,7 @@ const MAGIC_ROOM_BUSY: RoomBusyHook<RoomRecord> = {
 	// A pod finished before `endedAt` was kept counts from its start, which only ever hides it sooner.
 	retired: (room, now) => {
 		const pod = room.game.pod;
-		return pod !== null && pod.round > pod.rounds && (pod.endedAt ?? room.game.draftStartedAt ?? now) <= now - FINISHED_POD_LISTED_MS;
+		return pod !== null && pod.round > pod.rounds && (pod.endedAt ?? room.game.draftStartedAt ?? now) <= now - FINISHED_TOURNAMENT_SHOWN_MS;
 	},
 	defaultIdleMs: (room) => (usesPod(room) ? ROOM_IDLE_MS : CASUAL_ROOM_IDLE_MS),
 	sparedFromSweep: (room, now) => room.game.draftStartedAt !== null && room.game.draftStartedAt > now - POD_SPARED_MS,
@@ -1318,7 +1310,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 			 * lineup. Declined entirely while the table plays a live match (`matchId !== null`):
 			 * nothing here has a story for unseating a player mid-game. `supportsBot: false`
 			 * because a classic room's `TableSeats` has no AI-occupies-a-seat idea of its own
-			 * (`seatBot`/`replaceWithBot` are a pod's — `PodView.seats`' `POD_AI` marker, a thing
+			 * (`seatBot`/`replaceWithBot` are a pod's — `PodView.seats`' `AI_SEAT` marker, a thing
 			 * this table's two-member `SeatPair` cannot hold) — `botReplacesHuman` answers that
 			 * truthfully (`'no-bot-seat'`), never this file inventing one.
 			 */
@@ -1545,7 +1537,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	 */
 	#carryPlayers(room: RoomRecord, players: readonly string[]): void {
 		if (usesPod(room)) {
-			const seats: (string | null)[] = room.seats.map((s) => (s === null || s === POD_AI || s === POD_CLOSED ? s : null));
+			const seats: (string | null)[] = room.seats.map((s) => (s === null || s === AI_SEAT || s === CLOSED_SEAT ? s : null));
 			for (const id of players) {
 				const open = seats.indexOf(null);
 				if (open === -1) break;
@@ -2402,7 +2394,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	 */
 	#lockTournament(room: RoomRecord): StartDraftResult {
 		const entrants = podEntrants(room);
-		if (entrants.length < POD_MIN_OPEN || entrants.every(isAiEntrant)) return { ok: false, reason: 'not-ready' };
+		if (entrants.length < MIN_OPEN_SEATS || entrants.every(isAiEntrant)) return { ok: false, reason: 'not-ready' };
 		// A historical structure names a bracket the seated field must be able to
 		// play; a cut larger than the field, or not a power of two, is a seed
 		// fault, and the lock is the last moment it can be refused cleanly.
@@ -2551,7 +2543,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		if (pod === null || room.testing || room.game.draftStartedAt === null || !pod.results.some((r) => r.playerB !== null)) return;
 		// A draft room is a tournament from four people (the operator, 2026-11-29): fewer is a practice pod, kept off the pages.
 		const practice = room.gameType === 'draft' && pod.humans.filter((id) => !isAiEntrant(id)).length < MIN_DRAFT_TOURNAMENT_PEOPLE;
-		// A draft pod's shared bot (`POD_AI`) is named once; a tournament
+		// A draft pod's shared bot (`AI_SEAT`) is named once; a tournament
 		// pod's own AI entrants (one per AI seat, `aiEntrantId`) are each
 		// named from the character its seat was given (`room.podAi`, kept
 		// through the pod's life — see the field's own doc).
@@ -2566,11 +2558,11 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 			closed: pod.round <= pod.rounds,
 			rounds: pod.rounds,
 			// The AI entrants' names only: a person is kept by userId and named when shown (R12; #27).
-			names: { [POD_AI]: roomAi(room).name, ...aiNames },
+			names: { [AI_SEAT]: roomAi(room).name, ...aiNames },
 			// The people by userId, looked up when shown: every entrant locked in when it began, whether
 			// or not they are still in the room. The AI's characters are the room's own, and kept.
 			users: { ...entrantUsers(room, pod.humans), ...room.game.entrants },
-			faces: { [POD_AI]: { avatarId: roomAi(room).avatarId }, ...Object.fromEntries(ais.map(([id, p]) => [id, { avatarId: p.avatarId }])) },
+			faces: { [AI_SEAT]: { avatarId: roomAi(room).avatarId }, ...Object.fromEntries(ais.map(([id, p]) => [id, { avatarId: p.avatarId }])) },
 			standings: podStandings(room, pod.humans, pod.results),
 			results: pod.results,
 			...(practice ? { hidden: true } : {}),

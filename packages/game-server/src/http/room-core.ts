@@ -26,6 +26,7 @@ import { MultiRateLimiter, type RateLimitConfig } from '@wolffm/rooms-server';
 import { isDurableParticipantId } from '@wolffm/rooms-protocol';
 import { SEATS_OPEN_BEFORE_MS } from '@hadoku/platform-wire/events';
 import { edgeTierOf, isAdmin } from '../edge-auth.js';
+import { MIN_OPEN_SEATS } from '../room/lobby.js';
 import { tierAdmits } from '../room/tier-floor.js';
 import { bodyErrors, callerOf, parseBody, perCallerLimit, readBody, type BodySchema } from './request.js';
 import { isWatchpartyRoomId, watchpartyRoomId } from '../room/watchparty-link.js';
@@ -133,7 +134,7 @@ function seatOpStatus(res: Response, reason: string): void {
 		return;
 	}
 	if (reason === 'too-few') {
-		res.status(400).json({ error: 'a room always keeps at least two seats open' });
+		res.status(400).json({ error: `a room always keeps at least ${String(MIN_OPEN_SEATS)} seats open` });
 		return;
 	}
 	if (reason === 'bad-seat') {
@@ -242,6 +243,8 @@ export interface RoomCoreDeps<V extends RoomViewCore, C, P extends object, G = n
 	arrived?: (roomId: string, caller: CallerLike) => void;
 	/** Each table's game, by table id (`play/table-game.ts`). A hook: this file never inspects `G`'s shape. */
 	tableGames?(room: V): Record<string, G>;
+	/** The room as a browser is sent it, when the game draws less than its lobby holds (Magic's `podForPeople`). Absent: the room as it is. */
+	bodyView?(room: V): V;
 	featured?(caller: string): { matchId: string; roomId: string } | null;
 	joinRateLimit?: RateLimitConfig;
 	createRateLimit?: RateLimitConfig | null;
@@ -343,7 +346,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 		const inRoom = isWatchpartyRoomId(room.id) ? undefined : deps.here?.(room.id);
 		const here = inRoom === undefined ? undefined : room.members.filter((m) => inRoom.has(m.id)).map((m) => m.id);
 		return {
-			...room,
+			...(deps.bodyView?.(room) ?? room),
 			you: { id: callerId, leader: room.leader === callerId, ready: mine?.ready === true },
 			...(games === undefined ? {} : { tableGames: games }),
 			...(away === undefined ? {} : { away }),

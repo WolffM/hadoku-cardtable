@@ -125,6 +125,8 @@ actual rules headless on the server.
 straight from the deck library, or by clicking **Create room**, setting
 **Game type** to **Constructed**, and opening the room.
 
+**In a tournament.** A round's first game carries both its players onto the board when it starts, wherever they are in the room, once; a player who leaves it is never pulled back, and every later game waits for their own **Enter game**. A tournament room's bracket, standings and podium show what people played: a game between two bots, and a bot no person met, are not drawn, in any phase; the standings keep the server's places, and each bot's record counts all its games.
+
 **What it does not do.** No card image ever ships in this repo. A card's art
 is looked up live, from a CDN mirror or from Scryfall, never committed
 (`docs/LICENSING.md` §3.1) — a card whose art source has gone away shows as

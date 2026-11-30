@@ -10,10 +10,11 @@
  * game or Sideboard; the operator, 2026-11-19: *"why isn't it just an 'enter game' button?"*),
  * with their ways to resolve the match beside it; for anyone else it is Watch, on the card of the
  * game they would watch (`TableCard.tsx`). It never holds the sideboard itself (that is its own
- * full screen, `…/table/<id>/sideboard`) and never walks anybody into a game (the operator,
+ * full screen, `…/table/<id>/sideboard`) and never walks anybody back in (the operator,
  * 2026-11-19: *"i just need a button to get back into the game"*). Before the first game it also holds the mode's own step (`children`: Classic's
  * per-round deck pick, Gauntlet's board); the game's start needs nobody to press anything
- * (`useTableStart`), and the game it makes waits for each player's own Enter game.
+ * (`useTableStart`), and the room carries both its players into a round's first game once
+ * (`magic-room-ui.tsx`, `firstGameToFollow`); every later game waits for each player's own Enter game.
  *
  * A table whose start waits on both seats' Ready (a Gauntlet's draw) passes `ready`: each seat shows
  * whether it is, and mine is the lobby's own Ready (`ReadyToggle`) under the two.

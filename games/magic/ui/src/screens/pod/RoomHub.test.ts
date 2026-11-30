@@ -80,6 +80,12 @@ describe('RoomHub', () => {
     expect(screen.getByTestId('pod-podium-1').textContent).toContain('Alice');
   });
 
+  it('the podium shows each place’s whole record as the server sent it, not one counted from the results drawn', () => {
+    const standing = (id: string, rank: number, w: number, l: number) => ({ id, matchPoints: 3 * w, opponentMatchWinPct: 0.5, gameWinPct: 0.5, opponentGameWinPct: 0.5, medianGameMs: null, rank, decidedBy: null, record: { w, l, d: 0 } });
+    hub(pod({ phase: 'done', standings: [standing('u-alice', 1, 2, 0), standing('ai:3', 2, 1, 1)], results: [{ round: 1, playerA: 'u-alice', playerB: 'ai:3', gamesA: 2, gamesB: 0 }] }));
+    expect(screen.getByTestId('pod-podium-2').textContent).toContain('1–1');
+  });
+
   it('the leader ends the pod after the round in play, confirmed first; nobody else is offered it, nor on the last round', async () => {
     const calls: { url: string; body: unknown }[] = [];
     let refuse = false;
