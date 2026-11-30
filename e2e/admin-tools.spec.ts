@@ -69,12 +69,14 @@ async function confirmOnCard(page: Page, tableId: string, offer: RegExp): Promis
   await page.keyboard.press('Escape');
 }
 
-/** Into my table's game by its page's one way on; returns its match id. */
+/** Into my table's game from its page (a round's first game carries its players in); returns its match id. */
 async function intoGame(p: Friend, origin: string, roomId: string, tableId: string): Promise<string> {
   await p.page.goto(`${origin}${PREFIX}/#/room/${roomId}/table/${tableId}`);
   const way = door(p.page);
-  await expect(way, `${p.name}: the table page's one way on`).toHaveCount(1, { timeout: UI_TIMEOUT });
-  await way.click();
+  const arrived = (): boolean => matchUrl.test(p.page.url());
+  await expect.poll(async () => arrived() || (await way.count()) === 1, { timeout: UI_TIMEOUT, message: `${p.name}: carried into the game, or the table page's one way on` }).toBe(true);
+  // The carry may still land while the press is on its way (the link leaves with the page): the URL below decides.
+  if (!arrived()) await Promise.race([way.click().catch(() => undefined), p.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT })]);
   await p.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
   await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: in the game`).toBeVisible({ timeout: UI_TIMEOUT });
   return matchUrl.exec(p.page.url())![1]!;

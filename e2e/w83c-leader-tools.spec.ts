@@ -76,14 +76,17 @@ function tableOf(room: RoomBody, memberId: string): RoomBody['tables'][number] {
   return table;
 }
 
-/** Into my table's game by its page's one way on: the page starts the game by itself and walks nobody in; returns its match id. */
+/** Into my table's game from its page: a round's first game carries its players in, a later one waits on the page's one way on; returns its match id. */
 async function intoGame(p: Friend, origin: string, roomId: string, tableId: string): Promise<string> {
   await p.page.goto(`${origin}${PREFIX}/#/room/${roomId}/table/${tableId}`);
   const way = door(p.page);
-  await expect(way, `${p.name}: the table page's one way on`).toHaveCount(1, { timeout: UI_TIMEOUT });
-  // Between games of the series, the sideboard step first, on its own screen.
-  const sideboarding = (await way.getAttribute('data-door')) === 'sideboard';
-  await way.click();
+  const arrived = (): boolean => matchUrl.test(p.page.url());
+  await expect.poll(async () => arrived() || (await way.count()) === 1, { timeout: UI_TIMEOUT, message: `${p.name}: carried into the game, or the table page's one way on` }).toBe(true);
+  // Between games of the series, the sideboard step first, on its own screen (a later game: never carried in).
+  const sideboarding = !arrived() && (await door(p.page, 'sideboard').count()) === 1;
+  if (sideboarding) await way.click();
+  // The carry may still land while the press is on its way (the link leaves with the page): the URL below decides.
+  else if (!arrived()) await Promise.race([way.click().catch(() => undefined), p.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT })]);
   if (sideboarding) {
     await p.page.getByTestId('sideboard-ready').click({ timeout: UI_TIMEOUT });
     // Even alone against the AI, the next game does not open by itself.
