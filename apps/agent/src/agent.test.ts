@@ -317,6 +317,8 @@ describe('host agent', () => {
 		clock.t += AGENT_FENCE_MS - SHARED_HOLD_MS - FENCE_MS + 1000;
 		agent.tick();
 		await until('killed', () => !pidAlive(pid));
+		// exit.json is written once the agent sees the exit, which can trail the process dying.
+		await until('exit recorded', () => agent.jvms.get('h1')!.exited);
 		expect(JSON.parse(readFileSync(join(agent.jvms.get('h1')!.dir, 'exit.json'), 'utf8')).reason).toBe(`fenced: no word from the coordinator for ${AGENT_FENCE_MS / 1000 + 1} s (window ${AGENT_FENCE_MS / 1000} s)`);
 	});
 
