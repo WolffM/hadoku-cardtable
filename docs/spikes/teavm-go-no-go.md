@@ -1,5 +1,7 @@
 # TeaVM go/no-go: can `forge-core` + `forge-game` run in a browser?
 
+> The spike's code under `scripts/spike/` was deleted on 2026-11-30 once its verdict was in. Every `scripts/spike/…` path below (except `stream/` and `tierc/`) is in commit `7d271fa9b`: `git show 7d271fa9b:<path>`.
+
 **Verdict: NO-GO** on TeaVM 0.15.0 as it stands. `forge-core` + `forge-game`
 link-fail against TeaVM's class library with **30 distinct missing APIs**, and
 TeaVM emits **no artifact at all** when there are link errors — so there is no

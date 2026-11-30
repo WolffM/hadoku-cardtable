@@ -1,5 +1,7 @@
 # Forge's client transport, over a browser WebSocket, under CheerpJ
 
+> The spike's code under `scripts/spike/` was deleted on 2026-11-30 once its verdict was in. Every `scripts/spike/…` path below (except `stream/` and `tierc/`) is in commit `7d271fa9b`: `git show 7d271fa9b:<path>`.
+
 **Verdict: it works, end to end, and the seam it needed is the one this repo
 already planned to cut.**
 

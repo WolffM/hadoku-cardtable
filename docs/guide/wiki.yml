@@ -6,9 +6,9 @@ summary: >-
   and matches. No money changes hands anywhere in it.
 features:
   - name: Cube drafting
-    summary: "Draft a cube with up to eight seats; any empty seat is filled by a bot."
+    summary: "Draft a cube in pods of up to eight seats, any empty seat filled by a bot; a room of up to 64 drafts as several pods."
   - name: Hosting a draft
-    summary: "Pick a cube and a pick timer, then let the pod's eight seats fill."
+    summary: "Pick a cube and a pick timer, then let the room fill: eight a pod, and a bigger room drafts as several."
   - name: Playing a match
     summary: "Play a drafted or constructed deck against a friend or against Forge's own AI, at Normal, Fast or Instant speed, with each kind of motion switchable off."
   - name: The Library

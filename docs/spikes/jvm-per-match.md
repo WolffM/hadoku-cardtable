@@ -1,5 +1,7 @@
 # O3 — one JVM per match, or one JVM hosting many?
 
+> The spike's code under `scripts/spike/` was deleted on 2026-11-30 once its verdict was in. Every `scripts/spike/…` path below (except `stream/` and `tierc/`) is in commit `7d271fa9b`: `git show 7d271fa9b:<path>`.
+
 Wave 9, lane D. O3 has been open since Wave 1 and deferred twice. Wave 6's spike
 ran one server and one client in a single JVM, so the cost per match had never
 been measured. This measures it.

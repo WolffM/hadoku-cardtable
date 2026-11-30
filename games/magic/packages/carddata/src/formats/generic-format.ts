@@ -23,8 +23,6 @@ export interface FormatSnapshot {
   readonly name: string;
   /** Legal sets as Scryfall codes, upper-cased, in Forge's order. */
   readonly sets: readonly string[];
-  /** The same sets as Forge writes them. */
-  readonly forgeSets: readonly string[];
   /** Banned card names, exactly as Forge writes them. */
   readonly banned: readonly string[];
   /** Restricted card names. */

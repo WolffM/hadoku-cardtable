@@ -5,7 +5,7 @@
  * is proven in `play/relay-socket.test.ts`.
  */
 import { createServer, type Server as HttpServer } from 'node:http';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
 
 import { relayPlugin } from './relay.ts';
@@ -31,7 +31,7 @@ function fakeCtx(): Parameters<typeof relayPlugin.setup>[0] {
 	io = new SocketIOServer(http, { serveClient: false });
 	return {
 		io,
-		state: { lobby: { onRelayRoomOpened: vi.fn(), gameSeatOf: () => 0 }, roomsLog: () => {} },
+		state: { lobby: { onRelayRoomOpened: vi.fn(), onChange: vi.fn(), gameSeatOf: () => 0 }, roomsLog: () => {} },
 	} as unknown as Parameters<typeof relayPlugin.setup>[0];
 }
 
@@ -111,27 +111,20 @@ describe('relayPlugin', () => {
 		session.fromSeat(1, { t: 'over', winners: [1] });
 		expect(match.result).toEqual({ winners: [1] });
 	});
-});
-
-describe("relayPlugin, CARDTABLE_PLAY_PROBE=1 (e2e/play/harness.ts's own posture)", () => {
-	let relayPluginProbe: typeof relayPlugin;
-	let isRegisteredGameType: (id: string) => boolean;
-	let RELAY_TEST_GAME_TYPE: string;
-
-	beforeEach(async () => {
-		process.env.CARDTABLE_PLAY_PROBE = '1';
-		vi.resetModules();
-		({ isRegisteredGameType } = await import('@hadoku/shared'));
-		({ relayPlugin: relayPluginProbe, RELAY_TEST_GAME_TYPE } = await import('./relay.ts'));
-	});
-
-	afterEach(() => {
-		delete process.env.CARDTABLE_PLAY_PROBE;
-	});
-
-	it("registers 'relay-test' — never in production's registry, only this one dev-diagnostics posture", async () => {
-		expect(isRegisteredGameType(RELAY_TEST_GAME_TYPE)).toBe(false);
-		await relayPluginProbe.setup(fakeCtx());
-		expect(isRegisteredGameType(RELAY_TEST_GAME_TYPE)).toBe(true);
+	it("a closed room's relay match leaves the registry; an open room's stays", async () => {
+		const { relayMatches } = await import('@hadoku/game-server/play/runtimes/relay-match');
+		const ctx = fakeCtx();
+		const open = new Set(['m-forget-open', 'm-forget-closed']);
+		Object.assign(ctx.state.lobby, { get: (roomId: string) => (open.has(roomId) ? {} : undefined) });
+		await relayPlugin.setup(ctx);
+		const opened = vi.mocked(ctx.state.lobby.onRelayRoomOpened).mock.calls[0]![0];
+		const changed = vi.mocked(ctx.state.lobby.onChange).mock.calls[0]![0];
+		opened('m-forget-open', 2, 'relay-plugin-forget-test');
+		opened('m-forget-closed', 2, 'relay-plugin-forget-test');
+		open.delete('m-forget-closed');
+		changed('m-forget-closed');
+		changed('m-forget-open');
+		expect(relayMatches.get('m-forget-closed')).toBeUndefined();
+		expect(relayMatches.get('m-forget-open')).toBeDefined();
 	});
 });

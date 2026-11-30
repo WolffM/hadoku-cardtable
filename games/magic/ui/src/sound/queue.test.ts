@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { SoundTake } from '@hadoku/shared';
 
-import { candidatesFor, emptyCells, freshFor, queueCells, queueOrder, QUEUE_CHOICES } from './queue.ts';
+import { candidatesFor, freshFor, queueOrder } from './queue.ts';
 
 function take(file: string, section: SoundTake['section'] = 'Moments'): SoundTake {
   return { file, sound: file, name: file, group: 'g', section, label: file, seconds: 1, prompt: 'p' };
@@ -10,7 +10,7 @@ function take(file: string, section: SoundTake['section'] = 'Moments'): SoundTak
 
 describe('the queue’s order', () => {
   it('serves empty cells only: roles first in group order, then mono colours, never music', () => {
-    const q = emptyCells({ 'ui.hover-card|play': ['x/take-1.ogg'] });
+    const q = queueOrder({ 'ui.hover-card|play': ['x/take-1.ogg'] }, []);
     expect(q[0]!.cell).toBe('ui.select|play');
     expect(q.some((i) => i.cell.startsWith('music.'))).toBe(false);
     expect(q.some((i) => i.cell === 'ui.hover-card|play')).toBe(false);
@@ -44,7 +44,7 @@ describe('a filled cell with new candidates (2026-10-11)', () => {
   const takes = [take('g.tap/take-1.ogg'), take('g.tap/take-v1-7100.ogg'), take('m-draw/take-1.ogg'), take('lib-owl/take-1.ogg', 'Library')];
 
   it('is served beside the empty cells, marked filled; a filled cell with nothing new is not', () => {
-    const q = queueCells(cells, takes);
+    const q = queueOrder(cells, [], undefined, takes);
     expect(q.find((i) => i.cell === 'g.tap|play')).toMatchObject({ filled: true, title: 'Tap' });
     expect(q.some((i) => i.cell === 'g.draw|play')).toBe(false);
     expect(q.find((i) => i.cell === 'ui.select|play')?.filled).toBeUndefined();
@@ -112,6 +112,6 @@ describe('the queue’s candidates', () => {
     expect(thin.every((t) => t.section === 'Library')).toBe(true);
     expect(new Set(thin.map((t) => t.file)).size).toBe(3);
     const many = Array.from({ length: 9 }, (_, i) => take(`g.tap/take-${String(i + 10)}.ogg`));
-    expect(candidatesFor('g.tap|play', many, new Set())).toHaveLength(QUEUE_CHOICES);
+    expect(candidatesFor('g.tap|play', many, new Set())).toHaveLength(6);
   });
 });

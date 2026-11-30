@@ -10,8 +10,11 @@ anonymous access, and no money anywhere in it
 
 ## Cube drafting
 
-**What it does.** Up to eight seats draft packs from a chosen cube list,
-passing and picking in turn; any seat nobody has joined is filled by a bot.
+**What it does.** A pod of up to eight seats drafts packs from a chosen cube
+list, passing and picking in turn; any seat nobody has joined is filled by a
+bot. A room grows past eight, up to 64 players, and then drafts as several
+pods, split as evenly as they go (14 players draft as two pods of seven), with
+the bots spread across them.
 A bot's pick normally asks a private companion repo's hosted neural
 draft-rating service for the best card left in its pack; if that service is
 unreachable, times out, or has no rating for the pack, the bot falls back to
@@ -91,7 +94,8 @@ weighting, and no card Forge cannot play, which a draft leaves out.
 ## Hosting a draft
 
 **What it does.** Any member can open a pod: pick a cube and a pick timer,
-then wait for its eight seats to fill, or let bots take the rest.
+then wait for its seats to fill, or let bots take the rest. Past eight players
+the room drafts as several pods.
 
 **How to use it.** Click **Create room** in the lobby and set **Game type**
 to **Draft**, then open the room. Its leader picks a cube from the **Cube**

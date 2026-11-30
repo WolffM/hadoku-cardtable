@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ALLOWED_ART_HOSTS,
   BACK_FACE,
   CDN_BASE,
   SCRYFALL_IMAGE_BASE,
@@ -190,7 +189,7 @@ describe('resolveArtUrl — case 4, a row the resolver does not understand', () 
       const url = resolveArtUrl(ID_CDN, manifest);
       expect(url, JSON.stringify(row)).not.toBeNull();
       expect(
-        ALLOWED_ART_HOSTS.some((host) => (url as string).startsWith(`${host}/`)),
+        [CDN_BASE, SCRYFALL_IMAGE_BASE].some((host) => (url as string).startsWith(`${host}/`)),
         `${JSON.stringify(row)} produced ${String(url)}`,
       ).toBe(true);
     }
@@ -266,18 +265,13 @@ describe("resolveArtUrl — a back face's art id", () => {
   });
 });
 
-describe('the allowed hosts are the two origins and nothing else', () => {
-  it('names exactly the CDN and Scryfall', () => {
-    expect([...ALLOWED_ART_HOSTS].sort()).toEqual([SCRYFALL_IMAGE_BASE, CDN_BASE].sort());
-    expect(ALLOWED_ART_HOSTS).toHaveLength(2);
-  });
-
+describe('the default options build on the CDN or Scryfall', () => {
   it('every default-options URL in the fixture lands on one of them', () => {
     const ids = [ID_CDN, ID_CDN_OTHER, ID_SCRYFALL, ID_ABSENT, ID_UNKNOWN_SOURCE];
     const urls = ids.map((id) => resolveArtUrl(id, MANIFEST));
     expect(urls.every((u) => u !== null)).toBe(true);
     for (const url of urls) {
-      expect(ALLOWED_ART_HOSTS.some((h) => (url as string).startsWith(`${h}/`))).toBe(true);
+      expect([CDN_BASE, SCRYFALL_IMAGE_BASE].some((h) => (url as string).startsWith(`${h}/`))).toBe(true);
     }
   });
 });

@@ -60,7 +60,7 @@ export { cubesDir, listCubeFiles, loadCube, loadAllCubes } from './cubes.ts';
 
 export { corpusDir } from './corpus-dir.ts';
 
-export { isAlchemySet, isAlchemyPrinting, withoutAlchemy, type AlchemySplit, type SetIdentity } from './alchemy.ts';
+export { isAlchemySet, withoutAlchemy } from './alchemy.ts';
 
 export {
   parseDraftRecipe,
@@ -105,13 +105,7 @@ export {
 export {
   sync,
   fetchBulkListing,
-  selectBulkEntry,
-  downloadUrl,
-  readManifest,
   BULK_TYPES,
-  type BulkType,
-  type BulkDataEntry,
-  type SyncManifest,
   type SyncOptions,
   type SyncResult,
 } from './scryfall/bulk.ts';
@@ -143,4 +137,4 @@ export {
   type GameplayCard,
 } from './scryfall/project.ts';
 
-export { SCRYFALL_API, userAgent, getJson, RateLimitedError } from './scryfall/client.ts';
+export { userAgent, getJson, RateLimitedError } from './scryfall/client.ts';

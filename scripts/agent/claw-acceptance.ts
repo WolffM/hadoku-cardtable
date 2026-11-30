@@ -37,7 +37,8 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 import { DEFAULT_STOP_POLICY } from '../../games/magic/server/src/play/auto.js';
-import { jvmHostConfig, type MatchSpec } from '../../packages/game-server/src/play/host.js';
+import type { MatchSpec } from '../../packages/game-server/src/play/host.js';
+import { jvmHostConfig } from '../../packages/game-server/src/play/local-jvm.js';
 import { createMatchRegistry, type Match } from '../../games/magic/server/src/play/match.js';
 import { clawPlacement, registryRestorer } from '../../packages/game-server/src/play/placement/index.js';
 import { AGENT_KEY_ENV, connectRemoteHost } from '../../packages/game-server/src/play/remote/index.js';

@@ -279,8 +279,6 @@ describe('the transcribed table', () => {
       const row = STANDARD_HISTORY[i];
       expect(row.effective).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(row.sets.length).toBeGreaterThan(0);
-      // Every Forge code translated, or the generator would have refused.
-      expect(row.sets.length).toBe(row.forgeSets.length);
       expect(row.source).toBe(`Archived/Standard/${row.effective}.txt`);
       sources.add(row.source);
       if (i > 0) expect(row.effective > STANDARD_HISTORY[i - 1].effective).toBe(true);

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "GPL-3.0-or-later",
-  "description": "The site's SPA: the entry, the app frame and its routes, the composition that plugs Magic's UI (@hadoku/magic-ui) and the external-game rooms into the platform UI (@hadoku/game-ui, @hadoku/ui-shell), the embed, the fit and play harness pages, and the vite build whose dist/ the server hands out.",
+  "description": "The site's SPA: the entry, the app frame and its routes, the composition that plugs Magic's UI (@hadoku/magic-ui) and the external-game rooms into the platform UI (@hadoku/game-ui, @hadoku/ui-shell), the embed, the fit harness pages, and the vite build whose dist/ the server hands out.",
   "scripts": {
     "dev": "vite",
     "build": "vite build && vite build -c vite.embed.config.ts",
@@ -22,7 +22,6 @@
     "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.145",
     "@wolffm/task-ui-components": "npm:@hadoku/task-ui-components@4.23.50",
     "@wolffm/themes": "npm:@hadoku/themes@5.14.20",
-    "@wolffm/watchparty-ui": "npm:@hadoku/watchparty-ui@0.45.145",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "zod": "4.5.4"
@@ -35,6 +34,7 @@
     "@vitejs/plugin-react": "6.1.1",
     "@wolffm/catalogue": "npm:@hadoku/catalogue@^1.0.18",
     "@wolffm/shared-vendor": "npm:@hadoku/shared-vendor@0.1.6",
+    "@wolffm/watchparty-ui": "npm:@hadoku/watchparty-ui@0.45.145",
     "vite": "8.2.2"
   }
 }

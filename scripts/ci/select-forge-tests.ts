@@ -25,8 +25,8 @@
  *   history  the specs that landed with an earlier edit to the same declaration
  *            (a top-level TS declaration, a CSS rule) — the spec a fix was proven
  *            by guards the code it fixed — and, weaker, with any earlier edit to
- *            the file. A land is the run of commits `land.sh` closes with its
- *            version bump; one carrying many specs says little about each.
+ *            the file. A land is the run of commits one push to main brought (`LAND_GAP`);
+ *            one carrying many specs says little about each.
  *   renders  the test ids and `data-*` attributes near the lines the diff
  *            touches, or (weighing less) near where what uses them names them,
  *            each weighted by how few specs touch it; a spec counts its rarest
@@ -127,6 +127,17 @@ const DECL_MAX_LINES = 300;
 
 /** How far back the history signal reads (first-parent commits). */
 const HISTORY = 2000;
+
+/**
+ * Seconds between two first-parent commits' committer times that part two lands. `land.sh`
+ * cherry-picks a wave's commits and commits its hooks' rows within seconds of one another, then
+ * holds its lock through the checks before it pushes, so the next land is minutes away. Against
+ * GitHub's own record of main's pushes over the 2,000 commits before 2026-11-30, half a minute
+ * parts 1,974 of 1,999 neighbours as the pushes did: it cuts five pushes in two (a slow hook
+ * commit, commits made by hand minutes apart) and joins twenty to the push before (a bot's
+ * dependency bump a land then rebased over, two release-note commits a few seconds apart).
+ */
+const LAND_GAP = 30;
 
 export interface Guard {
   name: string;
@@ -239,7 +250,7 @@ const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const isUnitTest = (f: string): boolean => /\.test\.tsx?$/.test(f) && !/\.jvm\.test\.ts$/.test(f);
 const isSource = (f: string): boolean => /\.(tsx?|css)$/.test(f) && !/\.test\.tsx?$/.test(f);
 
-/** A package.json whose only edit is its `"version"` line — what every land adds. */
+/** A package.json whose only edit is its `"version"` line, which no build reads: a build's version comes from the tree. */
 export function versionBumpOnly(c: Change): boolean {
   if (!/(^|\/)package\.json$/.test(c.filename) || c.status !== 'modified' || !c.patch) return false;
   const edits = c.patch.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
@@ -336,14 +347,14 @@ export class Repo {
   }
 
   /**
-   * Main's lands, newest first: first-parent history cut at the version-bump
-   * commits `land.sh` closes each land with. A shallow clone has one commit of
+   * Main's lands, newest first: first-parent history cut wherever two commits'
+   * committer times are `LAND_GAP` apart. A shallow clone has one commit of
    * history and so, honestly, no lands. Each commit names its files as they are
    * called today: a moved file keeps the lands it had under its old path.
    */
   lands(): Land[] {
     if (this.landCache) return this.landCache;
-    const log = this.git(['log', '--first-parent', '-M', '--name-status', '--format=%x00%H %s', '-n', String(HISTORY), this.rev]);
+    const log = this.git(['log', '--first-parent', '-M', '--name-status', '--format=%x00%H %ct', '-n', String(HISTORY), this.rev]);
     const { lands, pathAt } = landsFromLog(log ?? '');
     this.landCache = lands;
     this.pathAt = pathAt;
@@ -363,7 +374,7 @@ export class Repo {
 }
 
 /**
- * `git log --first-parent -M --name-status --format=%x00%H %s`, newest first, as lands: each commit's
+ * `git log --first-parent -M --name-status --format=%x00%H %ct`, newest first, as lands: each commit's
  * files under the names they carry today, following every rename back, and (`pathAt`, keyed
  * `<sha>:<today's name>`) the name a file had in a commit where that differs.
  */
@@ -374,9 +385,11 @@ export function landsFromLog(log: string): { lands: Land[]; pathAt: Map<string, 
   const today = new Map<string, string>();
   const now = (p: string): string => today.get(p) ?? p;
   let cur: Land = { commits: [] };
+  let newer = Infinity;
   for (const chunk of log.split('\0').slice(1)) {
     const [head, ...lines] = chunk.split('\n').filter(Boolean);
     const sha = head.slice(0, 40);
+    const time = Number(head.slice(41));
     const files: string[] = [];
     const renames: [string, string][] = [];
     for (const line of lines) {
@@ -390,10 +403,12 @@ export function landsFromLog(log: string): { lands: Land[]; pathAt: Map<string, 
     }
     // Older commits call the file by its name before this one.
     for (const [from, to] of renames) today.set(from, to);
-    if (BUMP.test(head.slice(41))) {
-      if (cur.commits.length) lands.push(cur);
+    if (newer - time >= LAND_GAP && cur.commits.length) {
+      lands.push(cur);
       cur = { commits: [] };
-    } else cur.commits.push({ sha, files });
+    }
+    cur.commits.push({ sha, files });
+    newer = time;
   }
   if (cur.commits.length) lands.push(cur);
   return { lands, pathAt };
@@ -402,9 +417,6 @@ export function landsFromLog(log: string): { lands: Land[]; pathAt: Map<string, 
 export interface Land {
   commits: { sha: string; files: string[] }[];
 }
-
-/** `land.sh`'s closing commit: `ui 0.32.190, server 0.32.121`. */
-const BUMP = /^(ui|server) \d+\.\d+\.\d+(, (ui|server) \d+\.\d+\.\d+)?$/;
 
 /** The top-level declarations (TS) or rule selectors (CSS) a diff of `src` touches. */
 export function touchedNames(file: string, src: string, patch: string): string[] {

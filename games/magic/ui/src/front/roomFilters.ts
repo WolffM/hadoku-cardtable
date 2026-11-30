@@ -19,11 +19,6 @@ export interface RoomFilters {
 
 export const DEFAULT_ROOM_FILTERS: RoomFilters = { type: null, notFull: false, kind: null };
 
-/** Whether `filters` carries any choice at all — the "nothing is being filtered" case the list treats specially (no dimming). */
-export function hasActiveFilter(filters: RoomFilters): boolean {
-  return filters.type !== null || filters.notFull || filters.kind !== null;
-}
-
 /** Whether `room` (its card view `view`) matches every filter that is ON. An unset filter never excludes a room. */
 export function matchesRoomFilters(room: RoomView, view: RoomCardView, filters: RoomFilters): boolean {
   if (filters.type === 'draft' && room.gameType !== 'draft') return false;
@@ -34,15 +29,6 @@ export function matchesRoomFilters(room: RoomView, view: RoomCardView, filters: 
   if (filters.kind === 'tournament' && !view.tournament) return false;
   if (filters.kind === 'duel' && view.tournament) return false;
   return true;
-}
-
-/**
- * `rooms`, with every matching one (by `matches`) moved ahead of every room that is not — a stable
- * partition, so rooms on the same side of the line keep whatever order they arrived in (the list's
- * own "your own rooms first" ordering, upstream of this one).
- */
-export function orderByMatch<T>(rooms: readonly T[], matches: (room: T) => boolean): T[] {
-  return [...rooms.filter(matches), ...rooms.filter((r) => !matches(r))];
 }
 
 const STORAGE_KEY = 'cardtable.rooms.filters';
@@ -78,26 +64,6 @@ export function loadRoomFilters(): RoomFilters {
 export function saveRoomFilters(filters: RoomFilters): void {
   try {
     globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(filters));
-  } catch {
-    // Unremembered is the whole fallback; nothing else to do.
-  }
-}
-
-const TESTING_FOLDED_KEY = 'cardtable.rooms.testingFolded';
-
-/** Whether the viewer folded the admin-only Testing section away — remembered the same way, per browser, and open by default. */
-export function loadTestingFolded(): boolean {
-  try {
-    return globalThis.localStorage?.getItem(TESTING_FOLDED_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function saveTestingFolded(folded: boolean): void {
-  try {
-    if (folded) globalThis.localStorage?.setItem(TESTING_FOLDED_KEY, '1');
-    else globalThis.localStorage?.removeItem(TESTING_FOLDED_KEY);
   } catch {
     // Unremembered is the whole fallback; nothing else to do.
   }

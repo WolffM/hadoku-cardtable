@@ -10,10 +10,8 @@ import type { RoomView } from '../rooms/api.ts';
 import { roomCardView } from './roomCard.ts';
 import {
   DEFAULT_ROOM_FILTERS,
-  hasActiveFilter,
   loadRoomFilters,
   matchesRoomFilters,
-  orderByMatch,
   saveRoomFilters,
   type RoomFilters,
 } from './roomFilters.ts';
@@ -118,28 +116,6 @@ describe('matchesRoomFilters', () => {
     expect(matchesRoomFilters(tourneyDraft, roomCardView(tourneyDraft, false), filters)).toBe(true);
     const plainDraft = room({ gameType: 'draft', pod: pod({ phase: 'lobby' }) });
     expect(matchesRoomFilters(plainDraft, roomCardView(plainDraft, false), { ...filters, kind: 'duel' })).toBe(false);
-  });
-});
-
-describe('hasActiveFilter', () => {
-  it('is false for the defaults and true the moment anything is on', () => {
-    expect(hasActiveFilter(DEFAULT_ROOM_FILTERS)).toBe(false);
-    expect(hasActiveFilter({ ...DEFAULT_ROOM_FILTERS, type: 'draft' })).toBe(true);
-    expect(hasActiveFilter({ ...DEFAULT_ROOM_FILTERS, notFull: true })).toBe(true);
-    expect(hasActiveFilter({ ...DEFAULT_ROOM_FILTERS, kind: 'duel' })).toBe(true);
-  });
-});
-
-describe('orderByMatch', () => {
-  it('moves every match ahead of every non-match, keeping each side’s own order', () => {
-    const rooms = [1, 2, 3, 4, 5];
-    expect(orderByMatch(rooms, (n) => n % 2 === 0)).toEqual([2, 4, 1, 3, 5]);
-  });
-
-  it('is the identity when everything matches, or nothing does', () => {
-    const rooms = [1, 2, 3];
-    expect(orderByMatch(rooms, () => true)).toEqual([1, 2, 3]);
-    expect(orderByMatch(rooms, () => false)).toEqual([1, 2, 3]);
   });
 });
 

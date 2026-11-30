@@ -24,7 +24,7 @@
 import { readFile } from 'node:fs/promises';
 import { parseAstAsync, type Plugin } from 'vite';
 
-export const STYLESHEET_MODULE = 'virtual:cardtable-stylesheet';
+const STYLESHEET_MODULE = 'virtual:cardtable-stylesheet';
 const RESOLVED = `\0${STYLESHEET_MODULE}`;
 
 const SHEET = /\.css$/;

@@ -842,7 +842,7 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    * §B.4's tail. A drag anchors its arrow to the card it was picked up from;
    * a CLICK has no such anchor, and the thing the player pointed at last is
    * what the arrow should come out of. Cleared by `clearSelectables` — the
-   * input that took the click has stopped — and by every snapshot.
+   * input that took the click has stopped — and when the board is replaced (`dropOpenInput`).
    */
   lastSelectedCard: number | null;
   /**
@@ -3686,34 +3686,19 @@ function adoptSnapshot(match: LiveMatch, snapshot: MatchSnapshot): void {
   match.state = new Map();
   match.forgeSeq = 0;
   match.skippedDeltas = 0;
-  // The server re-sends every open ask after the snapshot, as normal frames.
-  match.asks = [];
-  match.reveal = null;
-  match.revealed = null;
-  // The server re-sends the open selection, the marks and the actionable set
-  // after the snapshot (wave 31 §S: `resendAfterSnapshot` keeps them per
-  // seat), as normal frames. What this client held from before is replaced by
-  // those, so it is dropped here rather than trusted.
-  match.selectables = null;
-  match.selectionAwaitsBar = null;
-  match.weaklySelectable = null;
-  match.weaklySelectableManaOnly = null;
-  match.manaRings = null;
-  match.castForbidden = null;
-  match.unaffordable = null;
-  match.heldChanges = null;
-  match.highlighted = null;
-  match.highlightedPlayers = null;
-  match.selectionMarks = { open: new Set(), closed: null };
+  // The server re-sends every open ask, the selection, its marks and the offer after the snapshot
+  // (`resendAfterSnapshot`), as normal frames: what this client held from before is dropped rather
+  // than trusted. Not the rest of `dropOpenInput`: the prompt and the bar are re-sent too, and kept
+  // they draw no empty bar until they arrive; `forge:seats` re-tells who is deciding after every
+  // snapshot, and a hold dropped here would be counted again as a new one (`othersHalted`); and this
+  // seat's own presses (`actCard`, `manaIntent`, `lastSelectedCard`, the held offer) still stand, as
+  // on a board that lost nothing: a re-sent question is answered and drawn with them.
+  dropForgeInput(match);
   // The log: the snapshot carries the server's kept says, so a line that
   // survives from before is not trusted.
   match.says = [];
   match.rolls = [];
   match.flips = [];
-  match.inputLive = false;
-  match.barHold = null;
-  // The server re-sends the window after the snapshot, both halves.
-  match.windowHalf = [];
   match.over = false;
   match.finished = false;
   match.ended = null;
@@ -4405,9 +4390,7 @@ function unspend(match: LiveMatch): void {
  * dropped when the board is replaced, and when the match ends with nothing left to answer them.
  */
 function dropOpenInput(match: LiveMatch): void {
-  match.asks = [];
-  match.reveal = null;
-  match.revealed = null;
+  dropForgeInput(match);
   match.prompt = null;
   match.promptCard = null;
   match.promptTrigger = null;
@@ -4419,6 +4402,29 @@ function dropOpenInput(match: LiveMatch): void {
   match.promptManaMarks = null;
   match.manaIntent = null;
   match.buttons = null;
+  match.attackIntent = null;
+  match.lastSelectedCard = null;
+  match.actCard = null;
+  match.refused = null;
+  match.offerHold = null;
+  match.deferredSelect = null;
+  match.promptTargetMore = 0;
+  match.promptSelection = null;
+  match.sameTarget = false;
+  match.waitingOn = null;
+  match.othersHold = false;
+  match.coinToss = null;
+}
+
+/**
+ * Forge's word on what this seat may answer or press now: the asks, the reveal, the selection and
+ * its marks, the offer, and the bar's hold and half-received window. Part of {@link dropOpenInput},
+ * and all a snapshot drops (`adoptSnapshot`), since the server re-sends what is still open after it.
+ */
+function dropForgeInput(match: LiveMatch): void {
+  match.asks = [];
+  match.reveal = null;
+  match.revealed = null;
   match.barHold = null;
   match.windowHalf = [];
   match.selectables = null;
@@ -4433,18 +4439,6 @@ function dropOpenInput(match: LiveMatch): void {
   match.highlightedPlayers = null;
   match.selectionMarks = { open: new Set(), closed: null };
   match.inputLive = false;
-  match.attackIntent = null;
-  match.lastSelectedCard = null;
-  match.actCard = null;
-  match.refused = null;
-  match.offerHold = null;
-  match.deferredSelect = null;
-  match.promptTargetMore = 0;
-  match.promptSelection = null;
-  match.sameTarget = false;
-  match.waitingOn = null;
-  match.othersHold = false;
-  match.coinToss = null;
 }
 
 type MessageFrame = Extract<ServerFrame, { kind: 'notify'; method: 'message' }>;

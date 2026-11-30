@@ -95,4 +95,4 @@ const queue = createSoundQueue<SoundTake>({
   isFallback: (t) => t.section === 'Library',
 });
 
-export const { QUEUE_CHOICES, emptyCells, queueCells, queueOrder, freshFor, candidatesFor } = queue;
+export const { queueOrder, freshFor, candidatesFor } = queue;

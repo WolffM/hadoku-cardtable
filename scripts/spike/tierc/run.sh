@@ -12,8 +12,9 @@
 # byte-for-byte stock).
 #
 # The guards below (need_forge_dir, assert_forge_pristine) are COPIED from
-# scripts/spike/itoclient/run.sh rather than sourced: that file is Wave 6's and
-# sharing it would couple two lanes' files together. They are not weakened —
+# scripts/spike/itoclient/run.sh (deleted 2026-11-30; `git show 7d271fa9b:scripts/spike/itoclient/run.sh`)
+# rather than sourced: that file was Wave 6's and sharing it would have coupled two lanes' files
+# together. They are not weakened —
 # need_forge_dir still resolves symlinks with `pwd -P`, and
 # assert_forge_pristine still checks for target/ dirs AND asks git, because
 # Forge's own .gitignore line 33 covers `target` and `git status` alone reported

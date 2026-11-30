@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
-  ALLOWED_ART_HOSTS,
+  CDN_BASE,
   SCRYFALL_IMAGE_BASE,
   resolveArtUrl,
   type ArtManifestFile,
@@ -81,7 +81,7 @@ describe('every card a match can contain has art', () => {
 
     const url = artUrlFor('Mountain', 'MRD');
     expect(url).not.toBeNull();
-    expect(ALLOWED_ART_HOSTS).toContain(new URL(url!).origin);
+    expect([CDN_BASE, SCRYFALL_IMAGE_BASE]).toContain(new URL(url!).origin);
     expect(url).toContain(id!);
   });
 
@@ -98,7 +98,7 @@ describe('every card a match can contain has art', () => {
     for (const name of basics) {
       const url = artUrlFor(name, '');
       expect(url, `${name} has art`).not.toBeNull();
-      expect(ALLOWED_ART_HOSTS).toContain(new URL(url!).origin);
+      expect([CDN_BASE, SCRYFALL_IMAGE_BASE]).toContain(new URL(url!).origin);
     }
   });
 
@@ -112,7 +112,7 @@ describe('every card a match can contain has art', () => {
 
       const exact = artUrlFor(name, set);
       expect(exact, `${name}|${set}`).not.toBeNull();
-      expect(ALLOWED_ART_HOSTS).toContain(new URL(exact!).origin);
+      expect([CDN_BASE, SCRYFALL_IMAGE_BASE]).toContain(new URL(exact!).origin);
 
       // Forge may name a printing nobody wrote down. Another printing's art is
       // still that card's art, so the bare name must still answer.
@@ -172,7 +172,7 @@ describe('every card a match can contain has art', () => {
       expect(scryfallIdFor(KNOWN, wireName, ''), wireName).toMatch(UUID);
       const url = artUrlFor(wireName, '');
       expect(url, wireName).not.toBeNull();
-      expect(ALLOWED_ART_HOSTS).toContain(new URL(url!).origin);
+      expect([CDN_BASE, SCRYFALL_IMAGE_BASE]).toContain(new URL(url!).origin);
     }
   });
 

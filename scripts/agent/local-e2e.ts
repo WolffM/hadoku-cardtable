@@ -30,7 +30,7 @@ import { mkdirSync, openSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { jvmHostConfig } from '../../packages/game-server/src/play/host.js';
+import { jvmHostConfig } from '../../packages/game-server/src/play/local-jvm.js';
 import type { JvmTransport } from '../../packages/game-server/src/play/jvm-transport.js';
 import { Alerts } from '../../packages/game-server/src/play/placement/alerts.js';
 import { ClawDraftbots, type DraftbotClaw } from '../../games/magic/server/src/play/placement/draftbot.js';

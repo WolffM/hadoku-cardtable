@@ -12,8 +12,6 @@
  */
 
 export {
-  hashSeed,
-  mulberry32,
   rngFromSeed,
   shuffle,
   derive,
@@ -66,7 +64,6 @@ export {
   botsOwe,
   choosePick,
   scoreCard,
-  colourCounts,
   committedColours,
 } from './bot.ts';
 
@@ -75,7 +72,6 @@ export { pickSeconds, pickTimeMs, timeoutPick } from './pick-timer.ts';
 export { viewFor, spectatorView, watcherView, viewsForAllSeats } from './view.ts';
 
 export {
-  MAX_ROUNDS,
   pairRound,
   rankedStandings,
   rankStandings,
@@ -85,13 +81,9 @@ export {
   structureOk,
   isPowerOfTwo,
   cutSurvivors,
-  TIEBREAKS,
   type PodPlayer,
   type PodStructure,
   type MatchResult,
-  type PairRoundInput,
-  type PairRoundResult,
   type RankedStandingsRow,
   type StandingsRow,
-  type Tiebreak,
 } from './pairing.ts';

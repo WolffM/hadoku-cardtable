@@ -1,5 +1,7 @@
 # CheerpJ go/no-go: can Forge's own desktop client run in a browser?
 
+> The spike's code under `scripts/spike/` was deleted on 2026-11-30 once its verdict was in. Every `scripts/spike/…` path below (except `stream/` and `tierc/`) is in commit `7d271fa9b`: `git show 7d271fa9b:<path>`.
+
 **Verdict: GO-WITH-COST — and the cost is a forked client, not a research risk.**
 
 Two things are settled by measurement, and they point opposite ways.

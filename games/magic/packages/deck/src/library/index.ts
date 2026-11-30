@@ -36,7 +36,6 @@
 export {
   DECKS_ROOT,
   LIBRARY,
-  POOL_FIXTURE_DATES,
   POOL_FIXTURE_KEYS,
   deckPath,
   formatIdOf,

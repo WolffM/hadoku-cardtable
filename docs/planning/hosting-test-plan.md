@@ -164,7 +164,8 @@ deck pool's own (`PoolService`, cwd `pool`, 757 MB RSS on claw-9).
 
 Placement, failover and alerts are built (`apps/server/src/play/placement/`, behind
 `CARDTABLE_PLAY_HOSTS=claws`). Local end to end on hokon, 2026-10-27, two agents as two claws
-(`scripts/agent/placement-e2e.ts`, three runs): one agent and its JVM SIGKILLed with 2 of 4 matches
+(`scripts/agent/placement-e2e.ts`, three runs; deleted 2026-11-30, `scripts/stress/hosting/failover.spec.ts` and
+`scripts/agent/claw-acceptance.ts` cover it now): one agent and its JVM SIGKILLed with 2 of 4 matches
 on it, failover 8.6–10.1 s after the kill (the 10 s window), both matches on the other claw at their
 first frame within 0.2 s of that, one Failover alert, the claw quarantined; its agent restarted,
 the canary passed 8.7–12.1 s later and the ✅ followed. A SIGTERMed coordinator exits in 215–233 ms;

@@ -61,9 +61,10 @@ Forge does **not** ship raw game objects to clients. `forge-game/src/main/java/f
 holds a change-tracked view layer that `GameView`, `PlayerView`, `CardView`,
 `CardStateView` and `StackItemView` are built on.
 
-**Checked, and it's a go:** `TrackableProperty` is a **closed enum of 214
-constants**, each declared with its type. A JSON encoder is therefore a
-mechanical mapping over 214 typed properties and 5 object types — not an
+**Checked, and it's a go:** `TrackableProperty` is a **closed enum** (211
+constants at the current pin; AGENTS.md's Forge table has every count and its
+command), each declared with its type. A JSON encoder is therefore a mechanical
+mapping over a fixed set of typed properties and 5 object types — not an
 open-ended object graph problem.
 
 Better still, **per-client visibility is already solved**: `DeltaSyncManager`
@@ -184,8 +185,8 @@ packs, pass, pick, timebox, chat. No rules engine involved at all — a pick is 
 card id moving between two lists.
 
 - Port the watchparty room/chat/presence layer (`requests/WATCHPARTY_ROOM_MODULE.md`).
-- Cube list ingest — **import Forge's 95 bundled cubes verbatim** from
-  `forge/forge-gui/res/cube/*.dck` (and its 94 `.draft` recipes from
+- Cube list ingest — **import Forge's bundled cubes verbatim** from
+  `forge/forge-gui/res/cube/*.dck` (and its `.draft` recipes from
   `res/draft/`); card data from Scryfall bulk
   (`LICENSING.md` governs images — do **not** mirror them).
 - Draft protocol + pack generation.
@@ -230,7 +231,8 @@ read is the go/no-go for this phase.
 ### P4 — Browser play client
 
 Render `GameView`/`CardView` deltas; send back choices. Still the biggest phase,
-but now an enumerable one. Of the 45 server→client protocol methods, **30 return
+but now an enumerable one. Of the 45 server→client protocol methods (the September
+clone's count; AGENTS.md has today's), **30 return
 `void`** (24 view updates, 6 chrome) and **15 return a value** and therefore
 block the game thread — `showConfirmDialog`, `getChoices`, `order`, `confirm`,
 `chooseSingleEntityForEffect`, `assignCombatDamage`, `sideboard`, … *Fourteen of
@@ -254,9 +256,9 @@ a time — each unlocks a class of cards, and an unimplemented prompt degrades t
 
 ## Open questions
 
-**Answered by `FORGE_ANALYSIS.md`:** `TrackableProperty` is a closed 214-constant
-enum (go). `FServerManager` is GUI-free and headless is regression-tested (go).
-Cube draft is first-class with 95 bundled cubes and 94 draft recipes. Maven:
+**Answered by `FORGE_ANALYSIS.md`:** `TrackableProperty` is a closed enum (go).
+`FServerManager` is GUI-free and headless is regression-tested (go). Cube draft
+is first-class, with Forge's bundled cubes and draft recipes (counts in AGENTS.md). Maven:
 **no `mvnw` upstream** — only `.mvn/maven.config` — and the host has no `mvn`, so
 that's a real prerequisite to install.
 

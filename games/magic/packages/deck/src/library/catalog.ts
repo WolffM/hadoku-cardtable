@@ -3208,31 +3208,10 @@ export function poolFixturePath(date: string, family: FormatFamily = 'standard')
 }
 
 /**
- * Every date a pool is frozen for, which is every date a Standard fixture
- * file exists for. `build-pool-fixture.ts`'s header says why each one is
- * here — one per era, its `Effective` date.
- *
- * Here rather than in that script because two OTHER things now read the list —
- * `build-deck-costs.ts` and the drift guard in `library.test.ts` — and that
- * script cannot be imported for it: it loads the 183 MB corpus at module scope.
- * A list of committed files belongs beside the function that names them anyway.
- *
- * Kept for backward compatibility (every existing reader of this export still
- * gets exactly what it got before Modern and Legacy existed). It is dates
- * ACROSS EVERY FAMILY, so once the catalog grows past Standard a caller that
- * needs "all Standard dates" filters `LIBRARY` by `family === 'standard'`
- * itself, and a caller that needs "every (family, date) a fixture exists for"
- * uses {@link POOL_FIXTURE_KEYS} instead, which does not collapse two
- * families that share a date into one entry.
- */
-export const POOL_FIXTURE_DATES: readonly string[] = LIBRARY.map((c) => c.date);
-
-/**
- * Every (family, date) pair a pool is frozen for — one per collection,
- * unlike {@link POOL_FIXTURE_DATES}, which collapses two collections that
- * happen to share a date (Modern 2012 and Standard 2012, by design) into one
- * entry. `build-pool-fixture.ts`, `build-deck-costs.ts` and `library.test.ts`
- * use this one once the catalog holds more than Standard.
+ * Every (family, date) pair a pool is frozen for — one per collection, so two
+ * collections that happen to share a date (Modern 2012 and Standard 2012, by
+ * design) stay two entries. `build-pool-fixture.ts`, `build-deck-costs.ts` and
+ * `library.test.ts` read it.
  */
 export interface PoolFixtureKey {
   readonly family: FormatFamily;

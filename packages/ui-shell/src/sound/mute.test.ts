@@ -22,11 +22,6 @@ beforeEach(() => {
 afterEach(async () => {
   const { resetMutedForTests } = await import('./mute.ts');
   resetMutedForTests();
-  try {
-    globalThis.localStorage.clear();
-  } catch {
-    // jsdom always has one; here only so a hostile store cannot fail teardown.
-  }
 });
 
 describe('mute and the levels', () => {
@@ -58,69 +53,12 @@ describe('mute and the levels', () => {
   });
 });
 
-describe('the legacy localStorage keys', () => {
-  it('are built from appId(): cardtable keeps the keys it always had', async () => {
-    const { legacyKeys } = await import('./mute.ts');
-    expect(legacyKeys()).toEqual({
-      muted: 'cardtable.sound.muted',
-      volume: 'cardtable.sound.volume',
-      music: 'cardtable.sound.music',
-      musicPicks: 'cardtable.sound.music-picks',
-    });
-  });
-
-  it('a different game gets its own keys: the shell holds no game-specific literal', async () => {
-    const { legacyKeys } = await import('./mute.ts');
+describe('the rows are built from appId()', () => {
+  it('a different game saves its music in its own row: the shell holds no game-specific literal', async () => {
+    const { connectSoundPrefs, setMusicPick } = await import('./mute.ts');
     configureShell({ appId: 'bomberman' });
-    expect(legacyKeys().muted).toBe('bomberman.sound.muted');
-    configureShell({ appId: 'cardtable' }); // restored for every test after this one
-  });
-
-  it('are the first value, are moved into the service once, and are removed', async () => {
-    const { connectSoundPrefs, getLevel, getMusicPick, isMuted, legacyKeys } = await import('./mute.ts');
-    globalThis.localStorage.setItem(legacyKeys().muted, 'true');
-    globalThis.localStorage.setItem(legacyKeys().volume, '0.4');
-    globalThis.localStorage.setItem(legacyKeys().music, '0.15');
-    globalThis.localStorage.setItem(legacyKeys().musicPicks, JSON.stringify({ 'role-a': 'take-1.ogg' }));
-    const { ready } = connectSoundPrefs();
-    expect([isMuted(), getLevel('volume'), getLevel('music'), getMusicPick('role-a')]).toEqual([true, 0.4, 0.15, 'take-1.ogg']);
-
-    await ready;
-    expect(prefs.saves).toEqual([
-      { appId: 'games', patch: { muted: true, volume: 0.4 }, scope: 'device' },
-      { appId: 'cardtable-sound', patch: { music: 0.15 }, scope: 'device' },
-      { appId: 'cardtable-sound', patch: { musicPicks: { 'role-a': 'take-1.ogg' } }, scope: 'user' },
-    ]);
-    expect(Object.values(legacyKeys()).map((k) => globalThis.localStorage.getItem(k))).toEqual([null, null, null, null]);
-  });
-
-  it('never overwrite what the service already holds', async () => {
-    const { connectSoundPrefs, isMuted, legacyKeys } = await import('./mute.ts');
-    prefs.rows.set('games', { muted: false });
-    globalThis.localStorage.setItem(legacyKeys().muted, 'true');
     await connectSoundPrefs().ready;
-    expect(isMuted()).toBe(false);
-    expect(prefs.saves).toEqual([]);
-  });
-
-  it('are ignored when they hold junk, and cost nothing when the store is blocked', async () => {
-    const { connectSoundPrefs, getMusicPick, isMuted, legacyKeys, resetMutedForTests, setMuted } = await import('./mute.ts');
-    globalThis.localStorage.setItem(legacyKeys().muted, 'yes-please');
-    globalThis.localStorage.setItem(legacyKeys().musicPicks, '["not", "a map"]');
-    await connectSoundPrefs().ready;
-    expect([isMuted(), getMusicPick('role-a')]).toEqual([false, null]);
-    expect(prefs.saves).toEqual([]);
-
-    resetMutedForTests();
-    vi.spyOn(globalThis.localStorage, 'getItem').mockImplementation(() => {
-      throw new Error('private window');
-    });
-    vi.spyOn(globalThis.localStorage, 'removeItem').mockImplementation(() => {
-      throw new Error('private window');
-    });
-    await connectSoundPrefs().ready;
-    expect(() => setMuted(true)).not.toThrow();
-    expect(isMuted()).toBe(true);
-    vi.restoreAllMocks();
+    setMusicPick('role-a', 'take-1.ogg');
+    expect(prefs.saves).toEqual([{ appId: 'bomberman-sound', patch: { musicPicks: { 'role-a': 'take-1.ogg' } }, scope: 'user' }]);
   });
 });

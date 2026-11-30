@@ -1,5 +1,7 @@
 # CheerpJ, assets and the filesystem — Wave 15, lane B
 
+> The spike's code under `scripts/spike/` was deleted on 2026-11-30 once its verdict was in. Every `scripts/spike/…` path below (except `stream/` and `tierc/`) is in commit `7d271fa9b`: `git show 7d271fa9b:<path>`.
+
 **The gate first, because the brief said to settle it before anything else:**
 
 > **`java.util.zip.ZipFile` WORKS under CheerpJ, on a file served from `/app/`.**

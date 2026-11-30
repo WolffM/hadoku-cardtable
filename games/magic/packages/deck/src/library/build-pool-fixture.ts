@@ -29,8 +29,8 @@
  *
  * ## Why these dates
  *
- * One per power-summer era (`catalog.ts`'s `POOL_FIXTURE_DATES`, which is just
- * `LIBRARY.map(c => c.date)`): each era's own `Effective` date, the last
+ * One per power-summer era (`catalog.ts`'s `POOL_FIXTURE_KEYS`, one per
+ * `LIBRARY` collection): each era's own `Effective` date, the last
  * Standard snapshot before that year's fall rotation. Every deck is validated
  * against the pool for the era it was chosen into — `2008-07-25` (EVE),
  * `2009-07-17` (M10), `2010-07-16` (M11), `2011-07-15` (M12, the Jace/

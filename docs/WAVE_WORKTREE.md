@@ -12,7 +12,7 @@ from outside git is absent unless the scaffold puts it there:
 
 | needed by | thing | where it really is | in a worktree |
 | --- | --- | --- | --- |
-| every `.ts` spawn | Node 24 | `~/.local/share/fnm/node-versions/v24.18.0/installation/bin` | host default `node` is **22**, so spawns break (memory `host-node-22-breaks-ts-spawns`) |
+| every `.ts` spawn | Node 24 (`.nvmrc`) | fnm's newest `v24.*` under `~/.local/share/fnm/node-versions/` | host default `node` is **22**, so spawns break (memory `host-node-22-breaks-ts-spawns`) |
 | jar suites, e2e | `CARDTABLE_FORGE_JAR` | `~/.local/share/cardtable/forge.jar` (`docs/FORGE_JAR.md`) | unset, so every jar spec **SKIPS and exits 0** |
 | jar suites, e2e | `CARDTABLE_FORGE_RES` | **the main checkout's** `forge/forge-gui/res`, at the pin | unset; `forge/` is an uninitialised submodule here |
 | reading Forge source | `forge/` at the pin | the main checkout's `forge/` (read-only) | empty dir |
@@ -73,7 +73,7 @@ run, it stays in `apps/server/data`.
 ## The setting that works today (paste into every lane's commands)
 
 ```sh
-export PATH="/home/hadoku/.local/share/fnm/node-versions/v24.18.0/installation/bin:$PATH"
+export PATH="$(ls -d "$HOME"/.local/share/fnm/node-versions/v"$(cat .nvmrc)".*/installation/bin | sort -V | tail -1):$PATH"   # the major `.nvmrc` names, fnm's newest; run from the worktree root
 export CARDTABLE_FORGE_JAR="$HOME/.local/share/cardtable/jars/$(git ls-tree HEAD forge | awk '{print $3}').jar"   # per-pin, from THIS worktree's own pin (docs/FORGE_JAR.md); `test -f` it before trusting it — a pin nobody has built yet leaves this pointing at nothing
 export CARDTABLE_FORGE_RES="/home/hadoku/srv/hadoku-cardtable-ppe/forge/forge-gui/res"   # read-only use of the PPE tree: PPE tracks main's pin, prod (~/srv/hadoku-cardtable) only moves at a release and lags it; check it equals THIS worktree's
 export CARDTABLE_SCRYFALL_DIR="$HOME/.local/share/cardtable/scryfall"   # cards.jsonl + manifest.json, read-only for lanes (land.sh and build CLIs read it)

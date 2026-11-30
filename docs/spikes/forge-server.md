@@ -1,5 +1,7 @@
 # The fork becomes ours — the Sentry DSN, and `forge server`
 
+> The spike's code under `scripts/spike/` was deleted on 2026-11-30 once its verdict was in. Every `scripts/spike/…` path below (except `stream/` and `tierc/`) is in commit `7d271fa9b`: `git show 7d271fa9b:<path>`.
+
 Wave 7, lane B. The first Java this project has ever committed, and the
 submodule pin's first move off stock upstream.
 

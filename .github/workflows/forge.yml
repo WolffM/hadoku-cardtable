@@ -165,7 +165,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
       - name: Pick what this change needs
         id: pick
         env:
@@ -374,10 +374,12 @@ jobs:
       - uses: actions/checkout@v6
 
       # Same as `check` — see the comments there.
+      - id: nvmrc
+        run: echo "version=$(cat .nvmrc)" >> "$GITHUB_OUTPUT"
       - uses: WolffM/hadoku-actions/setup-pnpm@v1
         id: pnpm
         with:
-          node-version: '24'
+          node-version: ${{ steps.nvmrc.outputs.version }}
           npm-token: ${{ secrets.HADOKU_NPM_READ_TOKEN }}
           vault-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
 
@@ -694,10 +696,12 @@ jobs:
       - uses: actions/checkout@v6
       # As in `ci.yml`'s `static`: setup-pnpm asserts the registry credential,
       # and the token goes on the Install step's env only.
+      - id: nvmrc
+        run: echo "version=$(cat .nvmrc)" >> "$GITHUB_OUTPUT"
       - uses: WolffM/hadoku-actions/setup-pnpm@v1
         id: pnpm
         with:
-          node-version: '24'
+          node-version: ${{ steps.nvmrc.outputs.version }}
           npm-token: ${{ secrets.HADOKU_NPM_READ_TOKEN }}
           vault-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
       - name: Install
@@ -803,10 +807,12 @@ jobs:
       - uses: actions/checkout@v6
 
       # Same as `check` and `forge-e2e` — see the comments on `check`.
+      - id: nvmrc
+        run: echo "version=$(cat .nvmrc)" >> "$GITHUB_OUTPUT"
       - uses: WolffM/hadoku-actions/setup-pnpm@v1
         id: pnpm
         with:
-          node-version: '24'
+          node-version: ${{ steps.nvmrc.outputs.version }}
           npm-token: ${{ secrets.HADOKU_NPM_READ_TOKEN }}
           vault-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
 

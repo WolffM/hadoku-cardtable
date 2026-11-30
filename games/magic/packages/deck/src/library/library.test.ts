@@ -671,7 +671,7 @@ describe('the library cost map a browser is handed', () => {
   it('is the fixtures unchanged, not a re-computation of them', { timeout: EVERY_POOL_MS }, () => {
     // Every entry must be byte-identical to the frozen pool's own string, in at
     // least one pool. A cost invented here would fold to the wrong colours.
-    // POOL_FIXTURE_KEYS, not POOL_FIXTURE_DATES: Modern/Legacy eras share a
+    // By (family, date), not date alone: Modern/Legacy eras share a
     // DATE with Standard's own era (Settled), so the date alone would read
     // the wrong family's fixture (default 'standard') for those keys.
     const fixtures = POOL_FIXTURE_KEYS.map(({ family, date }) => fixture(date, family));

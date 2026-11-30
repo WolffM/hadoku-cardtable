@@ -31,27 +31,28 @@ Plus **33,755 files** under `res/cardsfolder` (the spike's loader counts
 There are **three** counts there, all real, all measuring different things.
 `c8a0aac` corrected the first conflation and introduced a milder one — "206
 classes, of which 202 are wired" reads as a 202-of-206 subset, and it isn't
-one. Re-counted 2026-09-14, with the commands, from the repo root
-(`forge/` is gitignored until the fork exists):
+one. Re-counted 2026-11-30 at the pin `147a3cd` (first counted 2026-09-14, as
+206/202/199), with the commands, from the repo root of a checkout with the
+`forge/` submodule. AGENTS.md's Forge table carries the same numbers:
 
 | Count | What it is | Command |
 | ---: | --- | --- |
-| **206** | `.java` files in `game/ability/effects/` | `find $E -maxdepth 1 -type f -name '*.java' -printf '.' \| wc -c` |
-| **202** | constants in `ApiType` | `grep -cE '^ *[A-Za-z][A-Za-z0-9_]* *\([A-Za-z][A-Za-z0-9_]*\.class' $A` |
-| **199** | *distinct* effect classes those 202 constants name | the `sort -u` below |
+| **209** | `.java` files in `game/ability/effects/` | `find $E -maxdepth 1 -type f -name '*.java' -printf '.' \| wc -c` |
+| **204** | constants in `ApiType` | `grep -cE '^ *[A-Za-z][A-Za-z0-9_]* *\([A-Za-z][A-Za-z0-9_]*\.class' $A` |
+| **201** | *distinct* effect classes those 204 constants name | the `sort -u` below |
 
 ```sh
 A=forge/forge-game/src/main/java/forge/game/ability/ApiType.java
 E=forge/forge-game/src/main/java/forge/game/ability/effects
 
 grep -oE '^ *[A-Za-z][A-Za-z0-9_]* *\(([A-Za-z][A-Za-z0-9_]*)\.class' $A \
-  | sed -E 's/.*\(([A-Za-z0-9_]*)\.class/\1/' | sort -u | wc -l   # 199
+  | sed -E 's/.*\(([A-Za-z0-9_]*)\.class/\1/' | sort -u | wc -l   # 201
 ```
 
-**202 > 199** because `CharmEffect.class` is named by four constants — `Charm`,
+**204 > 201** because `CharmEffect.class` is named by four constants — `Charm`,
 `CompanionChoose`, `InternalLegendaryRule`, `InternalIgnoreEffect`
-(`ApiType.java:47,216,217,218`) — and it is the only class named more than once,
-so 202 − 3 = 199:
+(`ApiType.java:48,218,219,220`) — and it is the only class named more than once,
+so 204 − 3 = 201:
 
 ```sh
 grep -oE '^ *[A-Za-z][A-Za-z0-9_]* *\(([A-Za-z][A-Za-z0-9_]*)\.class' $A \
@@ -59,7 +60,7 @@ grep -oE '^ *[A-Za-z][A-Za-z0-9_]* *\(([A-Za-z][A-Za-z0-9_]*)\.class' $A \
 #       4 CharmEffect
 ```
 
-**206 > 199** because **seven** files are never named by `ApiType`. Taking the
+**209 > 201** because **eight** files are never named by `ApiType`. Taking the
 set difference rather than trusting the subtraction:
 
 ```sh
@@ -67,6 +68,7 @@ comm -13 <(grep -oE '^ *[A-Za-z][A-Za-z0-9_]* *\(([A-Za-z][A-Za-z0-9_]*)\.class'
             | sed -E 's/.*\(([A-Za-z0-9_]*)\.class/\1/' | sort -u) \
          <(find $E -maxdepth 1 -type f -name '*.java' -printf '%f\n' | sed 's/\.java$//' | sort)
 #   AnimateEffectBase
+#   ChosenSet
 #   CountersNoteEffect
 #   DamageBaseEffect
 #   DetachedCardEffect
@@ -78,13 +80,15 @@ comm -13 <(grep -oE '^ *[A-Za-z][A-Za-z0-9_]* *\(([A-Za-z][A-Za-z0-9_]*)\.class'
 Four are abstract bases (`AnimateEffectBase`, `DamageBaseEffect`,
 `ManifestBaseEffect`, `TokenEffectBase`); `PermanentEffect` and
 `DetachedCardEffect` are unwired, the latter extending `Card` rather than
-`SpellAbilityEffect` so it was never a candidate.
+`SpellAbilityEffect` so it was never a candidate; `ChosenSet` (added since the
+first count) is a `final` helper class the zone and copy effects call, not an
+effect.
 
-**The seventh, `CountersNoteEffect`, is why this document previously said 200
+**The eighth, `CountersNoteEffect`, is why this document previously said 200
 and six.** Its constant exists but is **commented out**:
 
 ```java
-//NoteCounters (CountersNoteEffect.class),   // ApiType.java:137
+//NoteCounters (CountersNoteEffect.class),   // ApiType.java:138
 ```
 
 A `.class` grep that is not anchored to the start of the line counts that
@@ -94,7 +98,7 @@ returns line 137 alone). A commented-out constant is not in the dispatch table,
 so it does not count, and the file on disk is dead code until someone
 uncomments it.
 
-The number that matters to the argument below is **202**: it is the size of the
+The number that matters to the argument below is **204**: it is the size of the
 statically-visible dispatch table, and none of the three counts changes the
 conclusion.
 
@@ -132,7 +136,8 @@ Java, debug Java, and hit a compiler that restricts the language. If the goal is
 "I don't want to touch Java", WASM is the wrong lever.
 
 **The architecture already solves that.** Per `FORGE_ANALYSIS.md`, the seam is a
-3-method interface and a closed 60-method protocol. Java stays on the host; you
+3-method interface and a closed protocol enum (57 methods at the current pin; the
+counts and their commands are AGENTS.md's Forge table). Java stays on the host; you
 write TypeScript and React; the only Java you ever touch is:
 
 - one class implementing `IToClient` over WebSocket/JSON
@@ -185,7 +190,7 @@ public enum ApiType {
     Abandon           (AbandonEffect.class),
     ActivateAbility   (ActivateAbilityEffect.class),
     AddOrRemoveCounter(CountersPutOrRemoveEffect.class),
-    ...  // 202 constants naming 199 distinct classes; 206 files on disk
+    ...  // 204 constants naming 201 distinct classes; 209 files on disk
 }
 ```
 

@@ -11,7 +11,5 @@
 
 export type {
   GameBundleContext,
-  GameBundleIdentity,
   GameBundleModule,
-  MountedGameBundle,
 } from "@wolffm/rooms-protocol";

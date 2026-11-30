@@ -1,5 +1,7 @@
 # Click-to-pixel under CheerpJ, and what it is a number OF
 
+> The spike's code under `scripts/spike/` was deleted on 2026-11-30 once its verdict was in. Every `scripts/spike/…` path below (except `stream/` and `tierc/`) is in commit `7d271fa9b`: `git show 7d271fa9b:<path>`.
+
 **Status: PHASE 3 — the number is taken, and the event it is a number of is not
 the one anybody expected.**
 

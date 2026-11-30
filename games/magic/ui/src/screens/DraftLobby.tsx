@@ -87,9 +87,7 @@ import { latestReads } from '../rooms/latest.ts';
 import { PoolPicker, refusalOf, type PoolTab, type Refusal, type SourceStyle } from '../draft/PoolPicker.tsx';
 import { preloadCubeArt } from '../play/live/art-preload.ts';
 import { PodLobby } from './pod/PodLobby.tsx';
-import { podDealable, type PodView } from './pod/wire.ts';
-
-export { podDealable };
+import type { PodView } from './pod/wire.ts';
 
 /**
  * Every distinct cube `plan`'s rounds hold, in round order — not just round

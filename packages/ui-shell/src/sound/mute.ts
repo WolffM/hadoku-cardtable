@@ -14,8 +14,7 @@
  * never collide). The three levels are per DEVICE, as `localStorage` held
  * them; music picks are per PLAYER. Values live here in memory, read
  * synchronously on every sound; `useSoundPrefs` connects them to the
- * service once per page. The old `<appId>.sound.*` keys are read once, as
- * a migration, and removed.
+ * service once per page.
  */
 
 import { useEffect } from 'react';
@@ -41,17 +40,6 @@ export const SoundPrefsSchema = z
   })
   .strict();
 export type SoundPrefs = z.infer<typeof SoundPrefsSchema>;
-
-/** The `localStorage` keys the values lived in before the service held them, built from `appId()`. Called lazily — never at module load — so importing this before `configureShell` runs does not throw. */
-export function legacyKeys(): Readonly<{ muted: string; volume: string; music: string; musicPicks: string }> {
-  const prefix = appId();
-  return {
-    muted: `${prefix}.sound.muted`,
-    volume: `${prefix}.sound.volume`,
-    music: `${prefix}.sound.music`,
-    musicPicks: `${prefix}.sound.music-picks`,
-  };
-}
 
 let muted = GAMES_DEFAULTS.muted;
 let musicPicks: Record<string, string> = {};
@@ -141,54 +129,12 @@ function adopt(games: GamesPrefs, sound: SoundPrefs): void {
   if (JSON.stringify([muted, levels, musicPicks]) !== before) notify();
 }
 
-/** Whatever the old `<appId>.sound.*` keys still hold, parsed; anything unreadable is absent. */
-export function readLegacy(store: Storage | undefined = globalThis.localStorage): GamesPrefs & SoundPrefs {
-  const out: GamesPrefs & SoundPrefs = {};
-  if (store === undefined) return out;
-  const raw = (key: string): string | null => {
-    try {
-      return store.getItem(key);
-    } catch {
-      // A blocked store holds nothing to move.
-      return null;
-    }
-  };
-  const keys = legacyKeys();
-  const m = raw(keys.muted);
-  if (m === 'true' || m === 'false') out.muted = m === 'true';
-  for (const name of ['volume', 'music'] as const) {
-    const v = raw(keys[name]);
-    const n = v === null ? NaN : Number(v);
-    if (Number.isFinite(n)) out[name] = clamp(n);
-  }
-  const p = raw(keys.musicPicks);
-  if (p !== null) {
-    try {
-      const parsed = SoundPrefsSchema.shape.musicPicks.safeParse(JSON.parse(p));
-      if (parsed.success && parsed.data !== undefined) out.musicPicks = parsed.data;
-    } catch {
-      // Not JSON: no picks to move.
-    }
-  }
-  return out;
-}
-
-function removeLegacy(store: Storage | undefined = globalThis.localStorage): void {
-  for (const key of Object.values(legacyKeys())) {
-    try {
-      store?.removeItem(key);
-    } catch {
-      // A blocked store: the keys stay, and are read again (and found already moved) next time.
-    }
-  }
-}
-
 /** Each a row of its own, built on first connect; one per app id, as the SDK promises. */
 let clients: Connection | null = null;
 
 function soundClients(): Connection {
   clients ??= {
-    // No `defaults`: an unset field is how `connectSoundPrefs` knows the legacy key still has to move.
+    // No `defaults`: a field the service does not hold keeps the page's value (`adopt`).
     games: createPrefsClient({ appId: GAMES_ROW.appId, schema: GAMES_ROW.schema }) as PrefsClient<GamesPrefs>,
     sound: createPrefsClient({ appId: `${appId()}-sound`, schema: SoundPrefsSchema }) as PrefsClient<SoundPrefs>,
   };
@@ -198,15 +144,11 @@ function soundClients(): Connection {
 /**
  * Connect the sound settings to the preference service for as long as the calling component is
  * mounted: adopt what it holds, follow its changes (another tab, another host on the page), and
- * save every change made here. The first time a page connects, a value only the old keys hold is
- * saved to the service and the keys are removed. `ready` settles once the service's first answer
- * is adopted.
+ * save every change made here. `ready` settles once the service's first answer is adopted.
  */
 export function connectSoundPrefs(): { ready: Promise<void>; disconnect: () => void } {
   const c = soundClients();
   connection = c;
-  const legacy = readLegacy();
-  adopt(legacy, legacy);
   let games: GamesPrefs = {};
   let sound: SoundPrefs = {};
   const offGames = c.games.subscribe((next) => {
@@ -221,13 +163,6 @@ export function connectSoundPrefs(): { ready: Promise<void>; disconnect: () => v
     if (connection !== c) return;
     games = g;
     sound = s;
-    const toGames: GamesPrefs = {};
-    if (g.muted === undefined && legacy.muted !== undefined) toGames.muted = legacy.muted;
-    if (g.volume === undefined && legacy.volume !== undefined) toGames.volume = legacy.volume;
-    if (Object.keys(toGames).length > 0) void c.games.save(toGames, { scope: GAMES_ROW.scope });
-    if (s.music === undefined && legacy.music !== undefined) void c.sound.save({ music: legacy.music }, { scope: 'device' });
-    if (s.musicPicks === undefined && legacy.musicPicks !== undefined) void c.sound.save({ musicPicks: legacy.musicPicks });
-    removeLegacy();
     adopt(games, sound);
   });
   return {

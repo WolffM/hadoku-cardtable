@@ -1,5 +1,7 @@
 # Making the CheerpJ boot reach Forge's home screen every time — Wave 16, lane A
 
+> The spike's code under `scripts/spike/` was deleted on 2026-11-30 once its verdict was in. Every `scripts/spike/…` path below (except `stream/` and `tierc/`) is in commit `7d271fa9b`: `git show 7d271fa9b:<path>`.
+
 **The mechanism, first, because it is the thing wave 15 could not name:**
 
 > The unpack does not crash, run out of quota, or get refused. **One Java

@@ -4,25 +4,34 @@ Read against a real clone: `Card-Forge/forge` @ `master`, shallow, 811 MB, clone
 2026-09-11 into `forge/`. Every claim below was checked in source. Where I did
 not check something, it says so.
 
+**Counts.** The current Forge counts (protocol methods, view properties, ApiType
+constants, cubes and recipes) live in one place, AGENTS.md's "Where things are in
+Forge" table, with the commands that produce them. The headline below quotes them at
+the pin `147a3cd` (2026-11-30). Counts in the body are the September clone's,
+kept with their derivations, and are dated where they are given.
+
 ## Headline
 
 **Forge's network layer is far more separable than its reputation suggests.**
-The entire client↔server protocol is one closed enum of 60 methods, and the
+The entire client↔server protocol is one closed enum of 57 methods, and the
 entire transport seam is a 3-method interface. The game logic never learns that
 a player is remote.
 
 | Question | Answer | Evidence |
 | --- | --- | --- |
-| Is the protocol a closed set? | **Yes — 60 methods**, 45 server→client, 15 client→server | `net/ProtocolMethod.java` |
+| Is the protocol a closed set? | **Yes — 57 methods**, 38 server→client, 16 client→server, 3 client macro calls | `net/ProtocolMethod.java` |
 | How wide is the transport seam? | **3 methods** | `net/IRemote.java` |
-| Is the view layer a closed type space? | **Yes — 214 typed properties** | `trackable/TrackableProperty.java` |
+| Is the view layer a closed type space? | **Yes — 211 typed properties** | `trackable/TrackableProperty.java` |
 | Does the net stack need a GUI toolkit? | **No.** `FServerManager` imports zero Swing/AWT/libGDX | `net/server/FServerManager.java` |
 | Can Forge run headless? | **Yes, and it's regression-tested** | `HeadlessStartupTest.java` |
 | Is hidden information handled per-client? | **Yes, already** | `DeltaSyncManager`, `TrackableObject.hasConsumer` |
-| Is cube draft supported? | **Yes, first-class** — 95 cube lists, 94 draft recipes | `res/cube/`, `res/draft/` |
+| Is cube draft supported? | **Yes, first-class** — 97 cube lists, 96 draft recipes | `res/cube/`, `res/draft/` |
 | Is there a dedicated-server mode? | **Stubbed, not implemented** | `Main.java:111` |
 
 ### How the protocol counts were derived — verified 2026-09-14
+
+At the September clone, before Forge split the client macro calls out as
+`Mode.MACRO`. The same commands at today's pin are AGENTS.md's.
 
 These numbers were wrong in this document for two waves because they were copied
 rather than counted, so the commands are here beside them. Run from the repo
@@ -114,7 +123,8 @@ cancellation**. This is requirement #1 in the watchparty request.
 
 ## The view layer is a closed, typed property space
 
-`TrackableProperty` is an enum of **214 constants**, each declared with its type:
+`TrackableProperty` is an enum of **214 constants** at the September clone (211 at
+the current pin), each declared with its type:
 
 ```java
 public enum TrackableProperty {
@@ -188,8 +198,9 @@ We're behind cloudflared and must disable that path, not merely leave it unused.
   *entries*: those 94, a `rankings/` **directory**, and `rankings_cubecobra.txt`.
   Neither of the last two is a recipe.
 
-  **95 cubes, 94 recipes** — `ArabianExtended.dck` has no recipe. Verified
-  2026-09-14, from the repo root:
+  **95 cubes, 94 recipes** at the September clone (97 and 96 at the current
+  pin, AGENTS.md) — `ArabianExtended.dck` has no recipe. Verified 2026-09-14,
+  from the repo root:
 
   ```sh
   find forge/forge-gui/res/cube  -maxdepth 1 -type f -name '*.dck'   -printf '.' | wc -c  # 95

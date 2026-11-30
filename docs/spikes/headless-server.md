@@ -1,5 +1,7 @@
 # Headless server spike: does Forge start headless as a server?
 
+> The spike's code under `scripts/spike/` was deleted on 2026-11-30 once its verdict was in. Every `scripts/spike/…` path below (except `stream/` and `tierc/`) is in commit `7d271fa9b`: `git show 7d271fa9b:<path>`.
+
 **Verdict: YES for the process, NO for `case "server":` — and the gap is
 smaller than the board assumes, because a headless network harness already
 exists in the tree.**

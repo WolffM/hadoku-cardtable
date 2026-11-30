@@ -3695,6 +3695,20 @@ describe('a tapped permanent is clicked to untap exactly when Forge offers it', 
     expect(undoableManaSource(m, m.asks[0]!)).toBe(a);
   });
 
+  // A snapshot drops Forge's word, which the server re-sends, and never this seat's own presses.
+  // Mutation: `adoptSnapshot` dropping all of `dropOpenInput` loses the click, and the undo with it.
+  it('the click that began the act still names the source of a colour question re-sent after a resync', async () => {
+    const { s, m } = await fullGame();
+    const [a] = me(m).battlefield.filter((c) => !c.tapped).map((c) => c.id) as [number];
+    await sendAndApply(s, m, [prompt('Priority'), bar('End Turn'), actionable([a])]);
+    expect(selectCard(m, a)).toBe(true);
+    await sendAndApply(s, m, [tap(a, true), colourAsk(null, 'cc-6')]);
+    s.lose(sentinel());
+    s.send(sentinel());
+    await until('the resync, and the question again', () => m.stats.snapshots === 2 && m.asks.length === 1);
+    expect(undoableManaSource(m, m.asks[0]!)).toBe(a);
+  });
+
   it('no undo under a payment, for another seat\'s card, or for a colour question that is not a mana ability\'s', async () => {
     const { s, m } = await fullGame();
     const [a] = me(m).battlefield.map((c) => c.id) as [number];
@@ -4318,6 +4332,23 @@ describe('holds: the other seat halts the chain, told at once', () => {
     s.sendSeats(seats(other));
     await until('the next hold adopted', () => m.othersHold);
     expect(m.othersHalted, 'this seat’s own hold is not the other’s').toBe(2);
+  });
+
+  // The server re-tells the roster after every snapshot (`socket.ts`), so a snapshot keeps it.
+  // Mutation: `adoptSnapshot` dropping all of `dropOpenInput` counts the re-told hold as a second one.
+  it('a hold re-told after a resync is the same hold', async () => {
+    const { s, m } = await fullGame();
+    const other = m.seat === 0 ? 1 : 0;
+    const seats = [0, 1].map((seat) => ({ seat, claimed: true, playerId: seat, ...(seat === other ? { holds: true as const } : {}) }));
+    s.sendSeats(seats);
+    await until('the hold adopted', () => m.othersHold);
+    s.lose(sentinel());
+    s.send(sentinel());
+    await until('the resync', () => m.stats.snapshots === 2);
+    s.sendSeats(seats);
+    await sendAndApply(s, m, [sentinel()]);
+    expect(m.othersHold).toBe(true);
+    expect(m.othersHalted).toBe(1);
   });
 });
 

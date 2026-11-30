@@ -6,9 +6,10 @@
  * ended, same as `bomberman-embed.fixture.js` echoes `ctx` itself for BundleSlot's own proof.
  * End's winners are `window.__relayFixture.overWinners` when set, else the sender's own seat.
  *
- * Served same-origin by intercepting `/relay-fixture/relay-test-embed.js` with Playwright's
- * `context.route` — no server or harness change needed, `BundleSlot.tsx` loads its bundle by a
- * plain `import(src)` the browser resolves as an ordinary same-origin request.
+ * Served same-origin as the `e2e-toy-relay` game's embed (`/e2e/toy-relay-embed.js`,
+ * `packages/game-ui/src/rooms/external-games-config.ts`) by Playwright's `context.route`: no
+ * server or harness change needed, `BundleSlot.tsx` loads its bundle by a plain `import(src)` the
+ * browser resolves as an ordinary same-origin request.
  */
 
 window.__relayFixture = { mounts: 0, updates: 0, unmounts: 0, received: [], ended: false, overWinners: null };

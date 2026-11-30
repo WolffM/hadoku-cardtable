@@ -1,5 +1,7 @@
 # TeaVM go/no-go, part 2: can Forge's own **client** run in a browser?
 
+> The spike's code under `scripts/spike/` was deleted on 2026-11-30 once its verdict was in. Every `scripts/spike/…` path below (except `stream/` and `tierc/`) is in commit `7d271fa9b`: `git show 7d271fa9b:<path>`.
+
 **Verdict: NO-GO on `forge-gui-mobile` as it stands — but what stops the
 client is not what stopped the engine, and it is a much smaller thing.**
 

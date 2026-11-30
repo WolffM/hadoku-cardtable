@@ -49,7 +49,7 @@ async function setUp(rooms: Record<string, FakeRoom>): Promise<NonNullable<typeo
 	await relayPlugin.setup({
 		io: {},
 		state: {
-			lobby: { onRelayRoomOpened: () => {}, get: (id: string) => rooms[id] },
+			lobby: { onRelayRoomOpened: () => {}, onChange: () => () => {}, get: (id: string) => rooms[id] },
 			roomsLog: () => {},
 			statsKeys: { keyOf: (id: string) => (id === 'fk:aaaaaaaaaaaaaaaa' ? 'ada-key' : null) },
 		},

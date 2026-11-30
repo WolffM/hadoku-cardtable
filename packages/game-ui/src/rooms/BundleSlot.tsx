@@ -61,10 +61,6 @@ import { useHadokuTheme } from '@wolffm/themes';
 import { useWhoami } from '../room/whoami.ts';
 import type { RoomViewBase } from './game-setup.ts';
 import { openRelayChannel, type RelayChannel } from './relay-channel.ts';
-// The relay channel's own e2e fixture (`relay-test`), never a real room type: a side-effect
-// import, exactly as `apps/ui/src/composition.tsx` imports `./external-games.tsx` — see that
-// module's own doc for the flag it reads before registering anything.
-import './relay-test-fixture.tsx';
 import './BundleSlot.css';
 
 export interface BundleSlotProps {

@@ -1,5 +1,7 @@
 # PR-4 spike 2 — the bridge at `IToClient`
 
+> The spike's code under `scripts/spike/` was deleted on 2026-11-30 once its verdict was in. Every `scripts/spike/…` path below (except `stream/` and `tierc/`) is in commit `7d271fa9b`: `git show 7d271fa9b:<path>`.
+
 Wave 6, lane F. Follows `docs/spikes/headless-server.md` (Wave 3, which proved
 Forge runs headless and measured the protocol surface) and
 `docs/spikes/teavm-go-no-go.md` (Wave 1, which settled D7 NO-GO).

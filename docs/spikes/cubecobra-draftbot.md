@@ -1,5 +1,7 @@
 # Spike: CubeCobra's draftbot in our server
 
+> The spike's code under `scripts/spike/` was deleted on 2026-11-30 once its verdict was in. Every `scripts/spike/…` path below (except `stream/` and `tierc/`) is in commit `7d271fa9b`: `git show 7d271fa9b:<path>`.
+
 What it costs to run CubeCobra's neural draftbot (encoder + draft decoder, the
 TF.js graph models its recommender service loads) inside our Node server.
 Measured 2026-11-06 on hokon (Ryzen 5 7600X, 12 threads, load ~4–7) with

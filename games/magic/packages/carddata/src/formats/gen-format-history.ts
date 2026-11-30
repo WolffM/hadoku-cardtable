@@ -26,11 +26,18 @@
  * files) and `Archived/Legacy/` (288 files), so the same transcription applies.
  *
  * `forge/` is gitignored and absent in CI, so the table is transcribed into a
- * committed `.ts` file rather than read at runtime. Regenerate with:
+ * committed `.ts` file rather than read at runtime. Regenerate from the package
+ * directory with:
  *
- *   node src/formats/gen-format-history.ts --subtype=Standard --formats=../../forge/forge-gui/res/formats
- *   node src/formats/gen-format-history.ts --subtype=Modern --formats=../../forge/forge-gui/res/formats
- *   node src/formats/gen-format-history.ts --subtype=Legacy --formats=../../forge/forge-gui/res/formats
+ *   node src/formats/gen-format-history.ts --subtype=Standard
+ *   node src/formats/gen-format-history.ts --subtype=Modern
+ *   node src/formats/gen-format-history.ts --subtype=Legacy
+ *
+ * which read the repo's own `forge/` checkout (`DEFAULT_FORMATS_DIR`). A
+ * worktree without the submodule passes `--formats=<forge-gui/res/formats>`.
+ *
+ * A row carries the sets as Scryfall codes only. Forge's own codes are read to
+ * translate them and are not kept: `source` names the file to diff against.
  *
  * Forge is GPL-3.0-or-later and so is this repo.
  */
@@ -182,7 +189,6 @@ function main(): void {
         `    effective: ${quote(p.effective as string)},`,
         `    name: ${quote(p.name)},`,
         `    sets: ${stringArray(r.scryfallSets, '    ')},`,
-        `    forgeSets: ${stringArray(p.forgeSets, '    ')},`,
         `    banned: ${stringArray(p.banned, '    ')},`,
         `    restricted: ${stringArray(p.restricted, '    ')},`,
         `    restrictedLegendary: ${String(p.restrictedLegendary)},`,
@@ -234,8 +240,6 @@ export interface StandardSnapshot {
   readonly name: string;
   /** Legal sets as Scryfall codes, upper-cased, in Forge's order. */
   readonly sets: readonly string[];
-  /** The same sets as Forge writes them, so a row can be diffed against source. */
-  readonly forgeSets: readonly string[];
   /** Banned card names, exactly as Forge writes them. */
   readonly banned: readonly string[];
   /** Restricted card names — the 1995-2003 Type 2 rule, empty since. */
@@ -296,8 +300,6 @@ export interface ${subtype}Snapshot {
   readonly name: string;
   /** Legal sets as Scryfall codes, upper-cased, in Forge's order. */
   readonly sets: readonly string[];
-  /** The same sets as Forge writes them, so a row can be diffed against source. */
-  readonly forgeSets: readonly string[];
   /** Banned card names, exactly as Forge writes them. */
   readonly banned: readonly string[];
   /** Restricted card names. */
