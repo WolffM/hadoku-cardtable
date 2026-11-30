@@ -92,7 +92,7 @@ describe('matchesRoomFilters', () => {
   });
 
   it('Not full excludes a room whose seats are filled to capacity', () => {
-    const full = room({ members: [{ id: 'm1', name: 'a', joinedAt: '', ready: false }, { id: 'm2', name: 'b', joinedAt: '', ready: false }] });
+    const full = room({ members: [{ id: 'm1', name: 'a', joinedAt: '', ready: false }, { id: 'm2', name: 'b', joinedAt: '', ready: false }], tables: [table({ players: [{ memberId: 'm1', name: 'a' }, { memberId: 'm2', name: 'b' }] })] });
     const open = room();
     const filters: RoomFilters = { ...DEFAULT_ROOM_FILTERS, notFull: true };
     expect(matchesRoomFilters(full, roomCardView(full, false), filters)).toBe(false);

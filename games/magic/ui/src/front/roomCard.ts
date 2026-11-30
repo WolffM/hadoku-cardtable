@@ -15,7 +15,7 @@
  * the name itself, and `RoomList.tsx` reads that straight off `room.name`.
  */
 
-import { FREE_PICK, POD_MAX_SEATS, POD_SEATS, isPodAi, magicGame, planDisplayName, roomAiOf, type Look } from '@hadoku/shared';
+import { CLOSED_SEAT, FREE_PICK, POD_MAX_SEATS, POD_SEATS, ROOM_KIND_LABELS, isPodAi, magicGame, planDisplayName, roomAiOf, type Look } from '@hadoku/shared';
 
 import type { RoomView } from '../rooms/api.ts';
 import { countdown } from '@hadoku/game-ui/front/countdown.ts';
@@ -94,7 +94,7 @@ function isMagicRoom(room: RoomView): boolean {
 export function roomFamily(room: RoomView): RoomFamily {
   if (room.gameType === 'draft') return 'draft';
   const fromId = (id: string | undefined): RoomFamily => {
-    if (id === undefined || id === 'free') return 'other';
+    if (id === undefined || id === FREE_PICK) return 'other';
     if (id.startsWith('modern')) return 'modern';
     if (id.startsWith('legacy')) return 'legacy';
     return /^\d{4}-\d{2}-\d{2}$/.test(id) || id === 'standard' ? 'standard' : 'other';
@@ -135,7 +135,7 @@ function modeChip(room: RoomView): RoomModeChip {
     // Ruling 5 (2026-10-27): a format era's id reads as a short label — "Standard 2018",
     // "Modern 2011", "Legacy 2011" — never its raw id. `formatEraLabel` is the one pure
     // formatter, tested on its own (`formatLabel.test.ts`).
-    const text = format === FREE_PICK || format === '' ? 'Free pick' : formatEraLabel(format);
+    const text = format === FREE_PICK || format === '' ? ROOM_KIND_LABELS.free : formatEraLabel(format);
     return { icon: 'classic', text };
   }
   if (mode === 'gauntlet') {
@@ -174,10 +174,24 @@ function roomState(room: RoomView, now: number): RoomCardState {
   return { key: 'lobby', label: 'Scheduled', detail: countdown(startsAt, now) };
 }
 
+/**
+ * Who a room counts as its players (the operator's Major, 2026-11-29: 19 members on a card for a pod of 8):
+ * a pod in its lobby, its taken seats (an AI's too, it drafts); past its lobby, its drafters; a 1v1 room,
+ * its table's players. A watcher, or a member who never sat, never counts. A non-Magic room counts its
+ * members (`isMagicRoom`'s own doc).
+ */
+function players(room: RoomView): readonly string[] {
+  if (!isMagicRoom(room)) return room.members.map((m) => m.id);
+  const { pod } = magicGame(room);
+  if (pod === null) return (room.tables[0]?.players ?? []).map((p) => p.memberId);
+  if (pod.phase === 'lobby') return pod.seats.flatMap((s) => (s === null || s.memberId === CLOSED_SEAT ? [] : [s.memberId]));
+  return pod.drafters;
+}
+
 function phaseState(room: RoomView): RoomCardState {
   const { pod } = magicGame(room);
   // Ruling 9 (2026-10-27): "Waiting for players", not "Waiting for a player".
-  const waitingForPlayers = room.members.length < 2;
+  const waitingForPlayers = players(room).length < 2;
   if (pod !== null) {
     if (pod.phase === 'lobby') return { key: 'lobby', label: STATE_LABEL.lobby, detail: waitingForPlayers ? 'Waiting for players' : null };
     if (pod.phase === 'drafting') return { key: 'drafting', label: STATE_LABEL.drafting, detail: null };
@@ -209,7 +223,7 @@ function phaseState(room: RoomView): RoomCardState {
 function actions(room: RoomView, state: RoomCardState, isMine: boolean): { primaryAction: RoomPrimaryAction; extraWatch: boolean } {
   // A non-Magic room's real ceiling is not readable here yet (`isMagicRoom`'s own doc) — generous
   // rather than wrong: the server's own `sitPod`/`usesPod` is still what actually refuses an 11th.
-  const seatOpen = state.key === 'lobby' && room.members.length < (!isMagicRoom(room) ? POD_MAX_SEATS : magicGame(room).pod !== null ? POD_MAX_SEATS : 2);
+  const seatOpen = state.key === 'lobby' && players(room).length < (!isMagicRoom(room) ? POD_MAX_SEATS : magicGame(room).pod !== null ? POD_MAX_SEATS : 2);
   // One way in, member or not (the operator, 2026-10-29: a separate button for each "seems pointless").
   const primaryAction: RoomPrimaryAction = isMine || seatOpen ? 'Join' : 'Watch';
   const inProgress = state.key !== 'lobby' && state.key !== 'done';
@@ -225,12 +239,12 @@ function seatsCapacity(room: RoomView): number {
   // The platform card: every member drawn as filled, no claimed capacity above that (`isMagicRoom`'s own doc).
   if (!isMagicRoom(room)) return room.members.length;
   if (magicGame(room).pod === null) return 2;
-  return Math.min(POD_MAX_SEATS, Math.max(POD_SEATS, Math.ceil((room.members.length + 1) / POD_SEATS) * POD_SEATS));
+  return Math.min(POD_MAX_SEATS, Math.max(POD_SEATS, Math.ceil((players(room).length + 1) / POD_SEATS) * POD_SEATS));
 }
 
 /**
  * Who sits where. A 1v1 room's table players and its open seats; a pod in its lobby, its own seat
- * order. A pod past its lobby clears its seats, so it draws its members. Past `CARD_SEATS_MAX`, the
+ * order. A pod past its lobby clears its seats, so it draws its drafters. Past `CARD_SEATS_MAX`, the
  * window the pod is filling now (its last 8 of `capacity`), and the taken seats before it as a count.
  */
 function cardSeats(room: RoomView, capacity: number): { seats: RoomCardSeat[]; seatsMore: number } {
@@ -264,7 +278,7 @@ function cardSeats(room: RoomView, capacity: number): { seats: RoomCardSeat[]; s
       return s === null ? open : member(s.memberId, s.name, s.avatarId);
     });
   } else {
-    all = room.members.map((m) => member(m.id, m.name));
+    all = pod.drafters.map((id) => member(id, pod.personas[id]?.name ?? '', pod.personas[id]?.avatarId));
   }
   if (all.length <= CARD_SEATS_MAX) return { seats: all, seatsMore: 0 };
   const from = pod?.phase === 'lobby' ? all.length - CARD_SEATS_MAX : 0;
@@ -279,7 +293,7 @@ export function roomCardView(room: RoomView, isMine: boolean, now: number = Date
   const { primaryAction, extraWatch } = actions(room, state, isMine);
   return {
     tournament: room.gameType === 'draft' || room.settings.tournament,
-    seatsFilled: room.members.length,
+    seatsFilled: players(room).length,
     seatsCapacity: capacity,
     ...cardSeats(room, capacity),
     seatJoinable: state.key === 'lobby' && primaryAction === 'Join',

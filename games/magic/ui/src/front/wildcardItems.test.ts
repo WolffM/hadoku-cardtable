@@ -47,7 +47,7 @@ const room = ({ format = '2026-01-01', mode = 'classic', modeOptions = {}, clien
     locked: false,
     members: [{ id: 'm1', name: 'alice', joinedAt: '', ready: false }],
     seats: [],
-    tables: [table()],
+    tables: [table({ players: [{ memberId: 'm1', name: 'alice' }] })],
     matchId: null,
     createdAt: '',
     testing: false,
@@ -67,7 +67,7 @@ describe('openSeats', () => {
   });
 
   it('skips testing rooms, rooms the viewer is in, full rooms, rooms already playing and rooms waiting for their event', () => {
-    const full = notMine({ id: 'r-2', members: [{ id: 'm1', name: 'alice', joinedAt: '', ready: false }, { id: 'm2', name: 'bob', joinedAt: '', ready: false }] });
+    const full = notMine({ id: 'r-2', members: [{ id: 'm1', name: 'alice', joinedAt: '', ready: false }, { id: 'm2', name: 'bob', joinedAt: '', ready: false }], tables: [table({ players: [{ memberId: 'm1', name: 'alice' }, { memberId: 'm2', name: 'bob' }] })] });
     const playing = notMine({ id: 'r-3', tables: [table({ series: { length: 1, wins: [0, 0], games: [], phase: 'playing' } })] });
     expect(openSeats([notMine({ testing: true }), room(), full, playing])).toBeNull();
     const now = Date.parse('2026-10-28T12:00:00Z');
@@ -76,7 +76,7 @@ describe('openSeats', () => {
   });
 
   it('picks the room closest to starting', () => {
-    const pod8 = notMine({ id: 'r-pod', gameType: 'draft', pod: pod({ phase: 'lobby' }) });
+    const pod8 = notMine({ id: 'r-pod', gameType: 'draft', pod: pod({ phase: 'lobby', seats: [{ memberId: 'm1', name: 'alice' }, ...(new Array(7).fill(null) as PodView['seats'])] }) });
     const duel = notMine({ id: 'r-duel' });
     expect(openSeats([pod8, duel])?.roomId).toBe('r-duel');
     expect(openSeats([pod8])?.title).toBe("alice's Draft needs 7");

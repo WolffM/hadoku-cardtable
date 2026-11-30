@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PodView, RoomTable } from '@hadoku/shared';
 import type { MagicRoomGame } from '@hadoku/shared';
-import { OPEN_ROOM_LOCKS } from '@hadoku/shared';
+import { AI_SEAT, CLOSED_SEAT, OPEN_ROOM_LOCKS } from '@hadoku/shared';
 
 import { parseRoomView, type RoomView } from '../rooms/api.ts';
 import { roomCardView, roomFamily } from './roomCard.ts';
@@ -35,6 +35,11 @@ const pod = (over: Partial<PodView> & { phase: PodView['phase'] }): PodView => (
   verdict: null,
   ...over,
 });
+
+/** A member, and the 1v1 table or the pod lobby seats those members sit at. */
+const person = (id: string, name = id) => ({ id, name, joinedAt: '', ready: false });
+const atTable = (...ids: string[]) => table({ players: ids.map((id) => ({ memberId: id, name: id })) });
+const podSeats = (...ids: string[]): PodView['seats'] => Array.from({ length: Math.max(8, Math.ceil(ids.length / 8) * 8) }, (_, i) => (ids[i] === undefined ? null : { memberId: ids[i]!, name: ids[i]! }));
 
 const room = ({ format = '2026-01-01', mode = 'classic', modeOptions = {}, clientMode = 'builtin', draftStartedAt = null, pod = null, ai, ...over }: Partial<RoomView> & Partial<MagicRoomGame> = {}): RoomView => {
   const game = { format, mode, modeOptions, clientMode, draftStartedAt, pod, ...(ai === undefined ? {} : { ai }) };
@@ -109,12 +114,12 @@ describe('roomCardView — tournament and seats', () => {
 
   it('counts seats out of 8 for any pod, and out of 2 for a plain constructed room', () => {
     expect(roomCardView(room({ gameType: 'draft', pod: pod({ phase: 'lobby' }), members: [{ id: 'm1', name: 'a', joinedAt: '', ready: false }] }), false).seatsCapacity).toBe(8);
-    expect(roomCardView(room(), false)).toMatchObject({ seatsCapacity: 2, seatsFilled: 1 });
+    expect(roomCardView(room({ tables: [atTable('m1')] }), false)).toMatchObject({ seatsCapacity: 2, seatsFilled: 1 });
   });
 
   it('a pod room with 8 members still offers Join: past 8 the room drafts as several pods, and counts the pod now filling, up to 64', () => {
     const members = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `m${String(i)}`, name: `p${String(i)}`, joinedAt: '', ready: false }));
-    const lobby = (n: number) => roomCardView(room({ gameType: 'draft', pod: pod({ phase: 'lobby' }), members: members(n) }), false);
+    const lobby = (n: number) => roomCardView(room({ gameType: 'draft', pod: pod({ phase: 'lobby', seats: podSeats(...members(n).map((m) => m.id)) }), members: members(n) }), false);
     expect(lobby(8)).toMatchObject({ primaryAction: 'Join', seatsFilled: 8, seatsCapacity: 16 });
     expect(lobby(13)).toMatchObject({ primaryAction: 'Join', seatsCapacity: 16 });
     expect(lobby(63)).toMatchObject({ primaryAction: 'Join', seatsCapacity: 64 });
@@ -143,7 +148,7 @@ describe('roomCardView — state, every phase', () => {
   });
 
   it('a pod: lobby, drafting, building, rounds (with its round detail), done', () => {
-    expect(roomCardView(room({ gameType: 'draft', members: [{ id: 'm1', name: 'a', joinedAt: '', ready: false }, { id: 'm2', name: 'b', joinedAt: '', ready: false }], pod: pod({ phase: 'lobby' }) }), false).state).toMatchObject({ key: 'lobby', label: 'Lobby', detail: null });
+    expect(roomCardView(room({ gameType: 'draft', members: [{ id: 'm1', name: 'a', joinedAt: '', ready: false }, { id: 'm2', name: 'b', joinedAt: '', ready: false }], pod: pod({ phase: 'lobby', seats: podSeats('m1', 'm2') }) }), false).state).toMatchObject({ key: 'lobby', label: 'Lobby', detail: null });
     expect(roomCardView(room({ gameType: 'draft', pod: pod({ phase: 'drafting' }) }), false).state).toMatchObject({ key: 'drafting', label: 'Drafting', detail: null });
     expect(roomCardView(room({ gameType: 'draft', pod: pod({ phase: 'building' }) }), false).state).toMatchObject({ key: 'building', label: 'Building', detail: null });
     expect(roomCardView(room({ gameType: 'draft', pod: pod({ phase: 'rounds', round: 2, rounds: 3 }) }), false).state).toMatchObject({ key: 'rounds', label: 'Rounds', detail: 'Round 2 of 3' });
@@ -163,27 +168,27 @@ describe('roomCardView — the way in', () => {
   });
 
   it('offers Watch to a non-member once the room is full or no longer in its lobby', () => {
-    const full = room({ members: [{ id: 'm1', name: 'a', joinedAt: '', ready: false }, { id: 'm2', name: 'b', joinedAt: '', ready: false }] });
+    const full = room({ members: [{ id: 'm1', name: 'a', joinedAt: '', ready: false }, { id: 'm2', name: 'b', joinedAt: '', ready: false }], tables: [atTable('m1', 'm2')] });
     expect(roomCardView(full, false).primaryAction).toBe('Watch');
     const playing = room({ tables: [table({ series: { length: 1, wins: [0, 0], games: [], phase: 'playing' } })] });
     expect(roomCardView(playing, false).primaryAction).toBe('Watch');
   });
 
   it('adds a second Watch only when a Forge match is actually running, and never doubles up when Watch is already primary', () => {
-    const live = room({ matchId: 'm-1', members: [{ id: 'm1', name: 'a', joinedAt: '', ready: false }, { id: 'm2', name: 'b', joinedAt: '', ready: false }] });
+    const live = room({ matchId: 'm-1', members: [{ id: 'm1', name: 'a', joinedAt: '', ready: false }, { id: 'm2', name: 'b', joinedAt: '', ready: false }], tables: [atTable('m1', 'm2')] });
     expect(roomCardView(live, true).extraWatch).toBe(true);
     expect(roomCardView(live, false).extraWatch).toBe(false); // primary is already Watch
     expect(roomCardView(room(), false).extraWatch).toBe(false); // nothing live
   });
 
   it('a full room’s primary action is Watch (ruling 7)', () => {
-    const full = room({ members: [{ id: 'm1', name: 'a', joinedAt: '', ready: false }, { id: 'm2', name: 'b', joinedAt: '', ready: false }] });
+    const full = room({ members: [{ id: 'm1', name: 'a', joinedAt: '', ready: false }, { id: 'm2', name: 'b', joinedAt: '', ready: false }], tables: [atTable('m1', 'm2')] });
     expect(roomCardView(full, false).primaryAction).toBe('Watch');
     const fullPod = room({
       gameType: 'draft',
       // Full at 64: past 8 a room drafts as several pods (w84b).
       members: new Array(64).fill(null).map((_, i) => ({ id: `m${String(i)}`, name: `p${String(i)}`, joinedAt: '', ready: false })),
-      pod: pod({ phase: 'lobby' }),
+      pod: pod({ phase: 'lobby', seats: podSeats(...Array.from({ length: 64 }, (_, i) => `m${String(i)}`)) }),
     });
     expect(roomCardView(fullPod, false).primaryAction).toBe('Watch');
   });
@@ -305,10 +310,42 @@ describe('roomCardView — the seats it draws', () => {
     expect(big.seatsMore).toBe(8);
   });
 
-  it('a pod past its lobby (its seats cleared) draws its members', () => {
-    const v = roomCardView(room({ gameType: 'draft', members: [alice, bob], pod: pod({ phase: 'drafting' }) }), false);
-    expect(names(v)).toEqual(['alice', 'bob']);
+  it('a pod past its lobby (its seats cleared) draws its drafters: a member who did not sit is not one, a drafter who left reads as the account they left as', () => {
+    const v = roomCardView(room({ gameType: 'draft', members: [alice, bob, person('m3', 'carol')], pod: pod({ phase: 'drafting', drafters: ['m1', 'm2', 'm9'], personas: { m9: { name: 'dave', avatarId: 'rogue' } } }) }), false);
+    expect(names(v)).toEqual(['alice', 'bob', 'dave']);
+    expect(v.seats[2]).toMatchObject({ avatarId: 'rogue' });
     expect(v.seatJoinable).toBe(false);
+  });
+});
+
+describe('roomCardView — who a room counts: its players, never its watchers (#17)', () => {
+  // The Major (2026-11-29): a pod of 8 drafters in a room of 19 members read "19" on its card.
+  const crowd = Array.from({ length: 19 }, (_, i) => person(`m${String(i)}`));
+  const eight = crowd.slice(0, 8).map((m) => m.id);
+
+  it('a pod in its lobby counts its taken seats, an AI’s too, and never a closed one or a member standing by', () => {
+    const v = roomCardView(room({ gameType: 'draft', members: crowd, pod: pod({ phase: 'lobby', seats: podSeats(...eight.slice(0, 6), AI_SEAT, CLOSED_SEAT) }) }), false);
+    expect(v).toMatchObject({ seatsFilled: 7, seatsCapacity: 8, seatsMore: 0, primaryAction: 'Join' });
+  });
+
+  it('a pod past its lobby counts its drafters, in every phase', () => {
+    for (const phase of ['drafting', 'building', 'rounds', 'done'] as const) {
+      const v = roomCardView(room({ gameType: 'draft', members: crowd, pod: pod({ phase, drafters: eight }) }), false);
+      expect(v.seatsFilled, phase).toBe(8);
+      expect(v.seats, phase).toHaveLength(8);
+      expect(v.seatsMore, phase).toBe(0);
+    }
+  });
+
+  it('a 1v1 room counts its table’s players, the AI among them, never a watcher', () => {
+    expect(roomCardView(room({ members: crowd.slice(0, 3), tables: [atTable('m0')] }), false)).toMatchObject({ seatsFilled: 1, seatsCapacity: 2, primaryAction: 'Join' });
+    expect(roomCardView(room({ members: crowd.slice(0, 1), tables: [atTable('m0', 'ai')] }), false)).toMatchObject({ seatsFilled: 2, primaryAction: 'Watch' });
+  });
+
+  it('waits for players until two sit, however many members stand by', () => {
+    expect(roomCardView(room({ members: crowd.slice(0, 3), tables: [atTable('m0')] }), false).state.detail).toBe('Waiting for players');
+    expect(roomCardView(room({ gameType: 'draft', members: crowd, pod: pod({ phase: 'lobby', seats: podSeats('m0') }) }), false).state.detail).toBe('Waiting for players');
+    expect(roomCardView(room({ gameType: 'draft', members: crowd.slice(0, 2), pod: pod({ phase: 'lobby', seats: podSeats('m0', AI_SEAT) }) }), false).state.detail).toBeNull();
   });
 });
 
@@ -345,6 +382,6 @@ describe('roomCardView — a registered non-Magic room (the platform card)', () 
     const members = [alice, bob, { id: 'm3', name: 'carol', joinedAt: '', ready: false }];
     expect(roomCardView(bomberman({ members }), false).primaryAction).toBe('Join');
     // The same member count on a plain constructed room is already full.
-    expect(roomCardView(room({ members: members.slice(0, 2) }), false).primaryAction).toBe('Watch');
+    expect(roomCardView(room({ members: members.slice(0, 2), tables: [atTable('m1', 'm2')] }), false).primaryAction).toBe('Watch');
   });
 });

@@ -171,9 +171,11 @@ describe('a card’s colours', () => {
 });
 
 describe('a card’s player count', () => {
-  it('is the members alone for a tournament, which grows past its seats, and members of seats for a duel', async () => {
-    const tournament = room({ id: 'r-t', name: 'T', gameType: 'draft', seats: ['http-a', null, null, null, null, null, null, null] });
-    const duel = room({ id: 'r-1v1', name: 'Duel', seats: ['http-a', null] });
+  it('is its seated players alone for a tournament, which grows past its seats, and its seated players of seats for a duel', async () => {
+    const podSeats = [{ memberId: 'http-a', name: 'alice' }, null, null, null, null, null, null, null];
+    const pod = { phase: 'lobby' as const, seats: podSeats, round: 0, rounds: 0, results: [], standings: [], pairings: [], bye: null, drafters: [], built: [], personas: {}, plan: null, roundNames: null, verdict: null };
+    const tournament = room({ id: 'r-t', name: 'T', gameType: 'draft', seats: ['http-a', null, null, null, null, null, null, null], game: { format: '2011-02-13', mode: null, modeOptions: null, clientMode: 'builtin', draftStartedAt: null, pod } });
+    const duel = room({ id: 'r-1v1', name: 'Duel', seats: ['http-a', null], tables: [{ id: 't-00000001', players: [{ memberId: 'http-a', name: 'alice' }], matchId: null, series: { length: 1, wins: [0, 0], games: [], phase: 'seating' } }] });
     const fetchImpl: Fetch = async () => new Response(JSON.stringify({ rooms: [tournament, duel] }), { status: 200, headers: { 'content-type': 'application/json' } });
     render(createElement(RoomList, { client: roomsClient(fetchImpl, '/cardtable/api/'), feed: quietFeed }));
     await waitFor(() => expect(screen.getAllByTestId('room-row')).toHaveLength(2));

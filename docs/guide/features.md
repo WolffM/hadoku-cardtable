@@ -115,6 +115,8 @@ the importer can delete theirs.
 match, is rate-limited per caller — a member cannot spin up pods without
 limit.
 
+**On the front page.** A room's card counts its players, never its watchers: a draft's taken seats in its lobby (bots included) and its drafters after, a duel its table's two seats.
+
 ## Playing a match
 
 **What it does.** A drafted or constructed deck plays a real game of Magic,
