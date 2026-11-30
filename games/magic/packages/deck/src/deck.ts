@@ -216,7 +216,9 @@ export type DeckIssueKind =
   /** Something in the basics pile that is not one of Forge's five basic lands. */
   | 'not-a-basic-land'
   /** More copies played than the drafted pool actually contained. */
-  | 'more-copies-than-drafted';
+  | 'more-copies-than-drafted'
+  /** More points across maindeck and sideboard than the format's cap. */
+  | 'over-points';
 
 export interface DeckIssue {
   readonly kind: DeckIssueKind;
@@ -261,6 +263,18 @@ export function deckIssues(deck: Deck, pool?: readonly DeckEntry[]): DeckIssue[]
       limit: LIMITED_MIN_MAIN_DECK_SIZE,
     });
   }
+
+  return [...issues, ...poolIssues(deck, pool)];
+}
+
+/**
+ * The drafted half of `deckIssues`, without its size floor: the basics pile
+ * holds only basic lands and, given the pool, every card played was drafted.
+ * A room's ruleset replaces the floor (`formatIssues` over `rulesetPool(
+ * LIMITED_FORMAT, …)`); these two hold whatever the rules say.
+ */
+export function poolIssues(deck: Deck, pool?: readonly DeckEntry[]): DeckIssue[] {
+  const issues: DeckIssue[] = [];
 
   for (const entry of deck.basics) {
     if (!isBasicLand(entry.card)) {

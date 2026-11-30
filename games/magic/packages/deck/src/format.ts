@@ -40,6 +40,7 @@
 import type { CardRequest, DeckEntry } from '@hadoku/carddata/dck';
 
 import {
+  LIMITED_MIN_MAIN_DECK_SIZE,
   isBasicLand,
   mainDeckSize,
   sideboardSize,
@@ -98,8 +99,23 @@ export interface FormatPool {
   readonly maxMainDeckSize?: number | null;
   /** Sideboard ceiling, or `null` for no limit. Default 15. */
   readonly maxSideboardSize?: number | null;
-  /** Copies of one card across maindeck and sideboard. Default 4. */
-  readonly maxCopies?: number;
+  /** Copies of one card across maindeck and sideboard. Default 4; `null` is no limit. */
+  readonly maxCopies?: number | null;
+  /**
+   * Every card is legal and `legal` is not read: a drafted deck (its pool is
+   * accounted by `deckIssues`) and Free pick. Default false.
+   */
+  readonly anyCard?: boolean;
+  /**
+   * Each listed card's points, by card name. Forge: the `Points:` line
+   * (`GameFormat.DeckRules.cardPoints`), as Canadian Highlander's file carries it.
+   */
+  readonly points?: ReadonlyMap<string, number>;
+  /**
+   * The most points a deck may hold across maindeck and sideboard, or `null`
+   * for no cap. Forge: `MaxPoints:`. Default none.
+   */
+  readonly maxPoints?: number | null;
   /**
    * Whether basic lands are legal regardless of `legal`. Default **true**, and
    * this is ours rather than Forge's.
@@ -145,7 +161,10 @@ export function formatIssues(deck: Deck, format: FormatPool): DeckIssue[] {
     format.maxSideboardSize === undefined
       ? CONSTRUCTED_LIMITS.maxSideboardSize
       : format.maxSideboardSize;
-  const maxCopies = format.maxCopies ?? CONSTRUCTED_LIMITS.maxCopies;
+  const maxCopies =
+    format.maxCopies === undefined
+      ? CONSTRUCTED_LIMITS.maxCopies
+      : (format.maxCopies ?? Number.POSITIVE_INFINITY);
   const basicsLegal = format.basicsAlwaysLegal ?? true;
 
   const issues: DeckIssue[] = [];
@@ -202,7 +221,7 @@ export function formatIssues(deck: Deck, format: FormatPool): DeckIssue[] {
         count: card.total,
         limit: 0,
       });
-    } else if (!format.legal.has(name) && !(basic && basicsLegal)) {
+    } else if (format.anyCard !== true && !format.legal.has(name) && !(basic && basicsLegal)) {
       // DeckFormat.java:410-423 collects every card the pool filter rejects and
       // lists them all, which is the one place Forge itself reports more than
       // one fault. We do it for every rule.
@@ -267,8 +286,108 @@ export function formatIssues(deck: Deck, format: FormatPool): DeckIssue[] {
     }
   }
 
+  // GameFormat.java:368-369: the total is checked once the copies are, and
+  // only when the format has a points list and a cap.
+  const maxPoints = format.maxPoints ?? null;
+  if (maxPoints !== null && format.points !== undefined) {
+    const total = deckPoints(deck, format.points);
+    if (total > maxPoints) {
+      issues.push({
+        kind: 'over-points',
+        message: `${total} points, the limit is ${maxPoints}`,
+        card: null,
+        cardName: null,
+        count: total,
+        limit: maxPoints,
+      });
+    }
+  }
+
   return issues;
 }
+
+/**
+ * A deck's points: each card's points times its copies, across maindeck and
+ * sideboard (Forge's `GameFormat.getDeckPoints`, GameFormat.java:250, over
+ * `getAllCardsInASinglePool`). Cards are grouped by name as the copy limit
+ * groups them, and a two-faced card answers to its front face too
+ * (`poolNameKeys`), because a points list names the front face as Forge does.
+ */
+export function deckPoints(deck: Deck, points: ReadonlyMap<string, number>): number {
+  let total = 0;
+  for (const card of cardsByName(deck)) {
+    const each = poolNameKeys(card.name)
+      .map((key) => points.get(key))
+      .find((n) => n !== undefined);
+    if (each !== undefined) total += each * card.total;
+  }
+  return total;
+}
+
+/**
+ * A ruleset's deck part: every field optional, absent meaning "the format's
+ * own rule". The shape of `@hadoku/shared`'s `RulesetDeck`, declared here by
+ * structure because this package is bundled into the browser and depends on
+ * nothing but card data.
+ */
+export interface DeckRuleOverrides {
+  readonly minMain?: number | undefined;
+  readonly maxMain?: number | null | undefined;
+  readonly maxSideboard?: number | null | undefined;
+  /** 1 is singleton; `null` is no copy limit. */
+  readonly maxCopies?: number | null | undefined;
+  readonly banned?: readonly string[] | undefined;
+  readonly restricted?: readonly string[] | undefined;
+  readonly points?: Readonly<Record<string, number>> | undefined;
+  readonly maxPoints?: number | null | undefined;
+}
+
+/**
+ * A format with a ruleset's deck part laid over it: each field the ruleset
+ * states replaces the format's own, and each it leaves out keeps it. Lists
+ * replace too (a room's banned list is the whole list, so it can unban as well
+ * as ban). No overrides returns the base itself, so there is one checker for
+ * the editor and the gate whether or not a room has rules.
+ */
+export function rulesetPool(base: FormatPool, deck: DeckRuleOverrides | null | undefined): FormatPool {
+  if (deck === null || deck === undefined) return base;
+  return {
+    ...base,
+    ...(deck.minMain === undefined ? {} : { minMainDeckSize: deck.minMain }),
+    ...(deck.maxMain === undefined ? {} : { maxMainDeckSize: deck.maxMain }),
+    ...(deck.maxSideboard === undefined ? {} : { maxSideboardSize: deck.maxSideboard }),
+    ...(deck.maxCopies === undefined ? {} : { maxCopies: deck.maxCopies }),
+    ...(deck.banned === undefined ? {} : { banned: new Set(deck.banned) }),
+    ...(deck.restricted === undefined ? {} : { restricted: new Set(deck.restricted) }),
+    ...(deck.points === undefined ? {} : { points: new Map(Object.entries(deck.points)) }),
+    ...(deck.maxPoints === undefined ? {} : { maxPoints: deck.maxPoints }),
+  };
+}
+
+/**
+ * A drafted deck's own rules, as a format: Forge's `Limited` row
+ * (DeckFormat.java:47) — at least 40, any sideboard, any number of copies —
+ * and every card legal, because the pool is what a drafted deck is checked
+ * against (`poolIssues`). The base a room's ruleset is laid over in a draft.
+ */
+export const LIMITED_FORMAT: FormatPool = {
+  name: 'Limited',
+  legal: new Set(),
+  anyCard: true,
+  minMainDeckSize: LIMITED_MIN_MAIN_DECK_SIZE,
+  maxSideboardSize: null,
+  maxCopies: null,
+};
+
+/** Free pick's own rules: none. Any card, any size. The base a room's ruleset is laid over on Free pick. */
+export const FREE_FORMAT: FormatPool = {
+  name: 'Free pick',
+  legal: new Set(),
+  anyCard: true,
+  minMainDeckSize: 0,
+  maxSideboardSize: null,
+  maxCopies: null,
+};
 
 /** True when the deck raises no issues against the format. */
 export function isLegalIn(deck: Deck, format: FormatPool): boolean {

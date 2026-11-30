@@ -46,6 +46,7 @@ export {
   moveToSideboard,
   newDeck,
   poolFromDeckFile,
+  poolIssues,
   poolOf,
   setBasicLand,
   sideboardSize,
@@ -75,9 +76,14 @@ export { serializeDraftNotes, withDraftNotes } from './draft-notes.ts';
 
 export {
   CONSTRUCTED_LIMITS,
+  FREE_FORMAT,
+  LIMITED_FORMAT,
+  deckPoints,
   formatIssues,
   formatPoolFromEntries,
   isLegalIn,
+  rulesetPool,
+  type DeckRuleOverrides,
   type FormatPool,
 } from './format.ts';
 

@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ART_INDEX, type CardRequest, type DeckEntry } from '@hadoku/carddata';
 
-import { basicLand, deckFromDeckFile, deckIssues, deckProblems, newDeck, type Deck } from './deck.ts';
+import { basicLand, deckFromDeckFile, deckIssues, deckProblems, newDeck, poolIssues, type Deck } from './deck.ts';
 import {
   CONSTRUCTED_LIMITS,
+  FREE_FORMAT,
+  LIMITED_FORMAT,
+  deckPoints,
   formatIssues,
   formatPoolFromEntries,
   isLegalIn,
+  rulesetPool,
   type FormatPool,
 } from './format.ts';
 
@@ -319,5 +323,87 @@ describe('the drafted-pool issues keep their string face', () => {
       'not-a-basic-land',
       'more-copies-than-drafted',
     ]);
+  });
+});
+
+describe('points and a ruleset laid over a format', () => {
+  /** A Canadian Highlander-shaped ruleset, in miniature. */
+  const CHL = {
+    minMain: 100,
+    maxCopies: 1,
+    points: { 'Black Lotus': 7, 'Sol Ring': 3, 'Tamiyo, Inquisitive Student': 1 },
+    maxPoints: 10,
+    banned: ['Shahrazad'],
+  };
+
+  /** 100 cards: `pointed` plus singleton fillers and Islands. */
+  function highlander(pointed: readonly DeckEntry[], side: readonly DeckEntry[] = []): Deck {
+    const spells = pointed.reduce((n, e) => n + e.count, 0);
+    const fillers = Array.from({ length: 40 }, (_, i) => entry(1, `Filler ${i}`));
+    return {
+      name: 'CHL',
+      main: [...pointed, ...fillers],
+      sideboard: [...side],
+      basics: [{ count: 60 - spells, card: basicLand('Island') }],
+    };
+  }
+
+  it('accepts 10 points and refuses 11 as one over-points issue, with the numbers', () => {
+    const rules = rulesetPool(FREE_FORMAT, CHL);
+    const ten = highlander([entry(1, 'Black Lotus'), entry(1, 'Sol Ring')]);
+    expect(formatIssues(ten, rules)).toEqual([]);
+    const eleven = highlander([entry(1, 'Black Lotus'), entry(1, 'Sol Ring'), entry(1, 'Tamiyo, Inquisitive Student // Tamiyo, Seasoned Scholar')]);
+    expect(formatIssues(eleven, rules)).toEqual([
+      { kind: 'over-points', message: '11 points, the limit is 10', card: null, cardName: null, count: 11, limit: 10 },
+    ]);
+  });
+
+  it('counts the sideboard and every copy, as Forge does', () => {
+    const points = new Map([['Sol Ring', 3]]);
+    const deck = highlander([entry(1, 'Sol Ring')], [entry(2, 'Sol Ring')]);
+    expect(deckPoints(deck, points)).toBe(9);
+  });
+
+  it('has no cap without maxPoints, and no total without points', () => {
+    const deck = highlander([entry(1, 'Black Lotus'), entry(1, 'Sol Ring'), entry(1, 'Tamiyo, Inquisitive Student')]);
+    expect(formatIssues(deck, rulesetPool(FREE_FORMAT, { ...CHL, maxPoints: null }))).toEqual([]);
+    expect(formatIssues(deck, rulesetPool(FREE_FORMAT, { maxPoints: 0 }))).toEqual([]);
+  });
+
+  it('applies each stated field and keeps the format\'s own for the rest', () => {
+    const rules = rulesetPool(STANDARD_ISD, { maxCopies: 1, banned: ['Ponder'] });
+    expect(rules.legal).toBe(STANDARD_ISD.legal);
+    expect(rules.minMainDeckSize).toBeUndefined();
+    expect(formatIssues(legalDeck(), rules).map((i) => [i.kind, i.cardName])).toEqual([
+      ['over-the-copy-limit', 'Snapcaster Mage'],
+      ['over-the-copy-limit', 'Delver of Secrets'],
+      ['over-the-copy-limit', 'Mana Leak'],
+      ['banned', 'Ponder'],
+      ['over-the-copy-limit', 'Ponder'],
+      ['over-the-copy-limit', 'Gitaxian Probe'],
+      ['over-the-copy-limit', 'Vapor Snag'],
+    ]);
+    expect(rulesetPool(STANDARD_ISD, null)).toBe(STANDARD_ISD);
+    expect(rulesetPool(STANDARD_ISD, {})).toEqual(STANDARD_ISD);
+  });
+
+  it('enforces singleton, the floor and bans on Free pick, which alone has none', () => {
+    const deck = highlander([entry(2, 'Sol Ring'), entry(1, 'Shahrazad')]);
+    expect(formatIssues(deck, FREE_FORMAT)).toEqual([]);
+    const short: Deck = { ...deck, basics: [{ count: 10, card: basicLand('Island') }] };
+    expect(formatIssues(short, rulesetPool(FREE_FORMAT, CHL)).map((i) => [i.kind, i.cardName, i.count, i.limit])).toEqual([
+      ['under-minimum-size', null, 53, 100],
+      ['over-the-copy-limit', 'Sol Ring', 2, 1],
+      ['banned', 'Shahrazad', 1, 0],
+    ]);
+  });
+
+  it('lays a draft room\'s rules over Limited: a 25-card floor, and no pool accounting of its own', () => {
+    const pool = [entry(1, 'Ponder'), entry(1, 'Mana Leak')];
+    const deck: Deck = { ...newDeck('Draft', pool), main: [...pool], sideboard: [], basics: [{ count: 23, card: basicLand('Island') }] };
+    expect(formatIssues(deck, LIMITED_FORMAT).map((i) => i.message)).toEqual(['maindeck has 25 cards, Limited needs at least 40']);
+    expect(formatIssues(deck, rulesetPool(LIMITED_FORMAT, { minMain: 25 }))).toEqual([]);
+    expect(poolIssues(deck, pool)).toEqual([]);
+    expect(poolIssues({ ...deck, main: [entry(2, 'Ponder')] }, pool).map((i) => i.message)).toEqual(['plays 2x Ponder but drafted 1']);
   });
 });
