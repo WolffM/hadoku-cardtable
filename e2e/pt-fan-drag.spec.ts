@@ -152,7 +152,7 @@ test(titled('the fan drags: a card onto the picks or the sideboard takes it, a f
     await page.getByTestId('pack-help').click();
     const panel = page.getByTestId('pack-controls');
     await expect(panel).toBeVisible();
-    await expect(panel.locator('dt')).toHaveText(['Arrow keys', 'Hover', 'Mouse wheel', 'Enter', 'Drag a card onto your pool', 'Drag a card onto the sideboard', 'Drag the fan sideways']);
+    await expect(panel.locator('dt')).toHaveText(['Arrow keys', 'Hover', 'Mouse wheel', 'Double-click a card', 'Enter', 'Drag a card onto your pool', 'Drag a card onto the sideboard', 'Drag the fan sideways']);
     const panelBox = await boxOf(page, '[data-testid="pack-controls"]');
     expect(panelBox.x + panelBox.width, 'the panel is on screen').toBeLessThanOrEqual(1366);
     expect(await packCount(page), 'reading the list takes nothing').toBe(15);
