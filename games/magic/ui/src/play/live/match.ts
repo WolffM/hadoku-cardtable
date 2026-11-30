@@ -271,7 +271,7 @@ import { holdNow, holdStands, lapseHold, type TimedHold } from './timed-hold.ts'
 import { mistakeOfClick, type MistakeKey } from './mistakes.ts';
 import { SELF_ANSWERING } from '../prompts/answer-table.ts';
 import type { PromptParts } from '../prompts/lookup.ts';
-import { foldPackets, type FoldablePacket, type FoldResult, type WireState } from '../fold.ts';
+import { applyPacket, emptyFold, foldPackets, type Fold, type FoldablePacket, type FoldResult, type WireState } from '../fold.ts';
 import { expectWirePackets } from '../wire.ts';
 import { timed } from './work-meter.ts';
 import { withSettledTabId } from '@hadoku/game-ui/room/tab-id.ts';
@@ -1860,6 +1860,18 @@ export function sendStopPreference(match: LiveMatch, stopAtEndStep: boolean, for
   return true;
 }
 
+/** A payload this match cannot use: recorded as the latest refusal, counted, and told to the subscribers. */
+function refuseInput(match: LiveMatch, errors: TransportIssue[]): void {
+  match.lastInvalid = errors;
+  match.stats.invalid += 1;
+  notify(match);
+}
+
+/** A payload addressed to another match: refused, naming both. */
+function otherMatch(match: LiveMatch, what: string, matchId: string): void {
+  refuseInput(match, [{ path: '$.matchId', message: `${what} for match ${matchId}, not ${match.matchId}` }]);
+}
+
 /**
  * `forge:full-control` arriving FROM the server: the seat's state as the server
  * holds it, sent to this socket after every snapshot. Adopting it is what makes
@@ -1876,20 +1888,14 @@ export function sendStopPreference(match: LiveMatch, stopAtEndStep: boolean, for
 function adoptFullControl(match: LiveMatch, payload: unknown): void {
   const parsed = FullControlSchema.safeParse(payload);
   if (!parsed.success) {
-    match.lastInvalid = parsed.error.issues.map((i) => ({
-      path: `$${i.path.map((p) => (typeof p === 'number' ? `[${p}]` : `.${String(p)}`)).join('')}`,
-      message: i.message,
-    }));
-    match.stats.invalid += 1;
-    notify(match);
+    refuseInput(
+      match,
+      parsed.error.issues.map((i) => ({ path: `$${i.path.map((p) => (typeof p === 'number' ? `[${p}]` : `.${String(p)}`)).join('')}`, message: i.message })),
+    );
     return;
   }
   if (parsed.data.matchId !== match.matchId) {
-    match.lastInvalid = [
-      { path: '$.matchId', message: `full control for match ${parsed.data.matchId}, not ${match.matchId}` },
-    ];
-    match.stats.invalid += 1;
-    notify(match);
+    otherMatch(match, 'full control', parsed.data.matchId);
     return;
   }
   if (match.fullControl === parsed.data.on) return;
@@ -1914,17 +1920,11 @@ function adoptFullControl(match: LiveMatch, payload: unknown): void {
 function adoptSeats(match: LiveMatch, payload: unknown): void {
   const parsed = parseMatchSeats(payload);
   if (!parsed.ok) {
-    match.lastInvalid = parsed.errors;
-    match.stats.invalid += 1;
-    notify(match);
+    refuseInput(match, parsed.errors);
     return;
   }
   if (parsed.value.matchId !== match.matchId) {
-    match.lastInvalid = [
-      { path: '$.matchId', message: `seats for match ${parsed.value.matchId}, not ${match.matchId}` },
-    ];
-    match.stats.invalid += 1;
-    notify(match);
+    otherMatch(match, 'seats', parsed.value.matchId);
     return;
   }
   const byPlayerId = new Map<number, string>();
@@ -1995,15 +1995,11 @@ function adoptSeats(match: LiveMatch, payload: unknown): void {
 function adoptRole(match: LiveMatch, payload: unknown): void {
   const parsed = parseMatchRole(payload);
   if (!parsed.ok) {
-    match.lastInvalid = parsed.errors;
-    match.stats.invalid += 1;
-    notify(match);
+    refuseInput(match, parsed.errors);
     return;
   }
   if (parsed.value.matchId !== match.matchId) {
-    match.lastInvalid = [{ path: '$.matchId', message: `role for match ${parsed.value.matchId}, not ${match.matchId}` }];
-    match.stats.invalid += 1;
-    notify(match);
+    otherMatch(match, 'role', parsed.value.matchId);
     return;
   }
   const spectator = parsed.value.role !== 'player';
@@ -2643,12 +2639,21 @@ export function declaringBlockers(match: LiveMatch): boolean {
 const NO_PICKS: ReadonlySet<number> = new Set();
 
 /**
+ * `InputBlock` may be what Forge's highlight speaks for: this seat blocks and no selection is open. A
+ * spell cast in the same step opens `InputSelectTargets` (`setSelectables`, which `InputBlock` never
+ * sends), and the highlight is then that selection's picks.
+ */
+function blockStepMarks(match: LiveMatch): boolean {
+  return declaringBlockers(match) && match.selectables === null;
+}
+
+/**
  * While this seat blocks, Forge's one highlighted card is `InputBlock`'s current attacker — the one
  * the next blocker click is assigned to (`InputBlock.java:192`, `setCurrentAttacker`) — not a choice
- * this seat made. It is the block focus; null outside the block step.
+ * this seat made. It is the block focus; null outside `InputBlock` ({@link blockStepMarks}).
  */
 export function blockFocusOf(match: LiveMatch): number | null {
-  if (!declaringBlockers(match)) return null;
+  if (!blockStepMarks(match)) return null;
   const [first] = match.highlighted ?? NO_PICKS;
   return first ?? null;
 }
@@ -2688,7 +2693,7 @@ export function combatAimer(match: LiveMatch, card: number): boolean {
 
 /** Forge's highlighted cards drawn as PICKED: every one, except the block step's current attacker (`blockFocusOf`). */
 export function pickedOf(match: LiveMatch): ReadonlySet<number> {
-  return declaringBlockers(match) ? NO_PICKS : (match.highlighted ?? NO_PICKS);
+  return blockStepMarks(match) ? NO_PICKS : (match.highlighted ?? NO_PICKS);
 }
 
 /**
@@ -3589,8 +3594,7 @@ function fetchSnapshot(match: LiveMatch, kind: 'join' | 'resync'): void {
     match.joinRetries = 0;
     const ack = parseMatchAck(response);
     if (!ack.ok) {
-      match.stats.invalid += 1;
-      match.lastInvalid = ack.errors;
+      refuseInput(match, ack.errors);
       if (reloadIfUnreadable(match)) return;
       snapshotFailed(match, `${event} was answered with something that is not a snapshot`);
       return;
@@ -3727,48 +3731,20 @@ function adoptSnapshot(match: LiveMatch, snapshot: MatchSnapshot): void {
 /* ── The state channel ───────────────────────────────────────────────── */
 
 /**
- * The current state, as one packet of `newObjects`.
- *
- * `foldPackets` starts from nothing, and the fold's rules are `fold.ts`'s to
- * own — so rather than re-implementing them incrementally here, the state we
- * hold goes back in as the first packet and the new one is folded on top.
- * Rule 1 ("newObjects replace") makes that exact: every object is re-created
- * as it stands, in the order it stands.
+ * What `match` holds, as a fold to apply new packets onto: the state copied (its objects are shared, so
+ * an object no packet names keeps its identity), every side table as it stands.
  */
-function statePacket(match: LiveMatch): FoldablePacket {
-  return {
-    seq: match.forgeSeq,
-    checksum: 0,
-    checksumProperties: [],
-    newObjects: Object.fromEntries(match.state),
-    objectDeltas: {},
-    events: [],
-    // Carried forward exactly like the rest of this re-seed packet (wave 49
-    // §A): `foldPackets` only REPLACES `stackTargetSpells` when a later
-    // packet names it, so without this a batch whose frames happen not to
-    // (there are none today — every live `applyDelta`/`setGameView` carries
-    // it — but a historical replay might) would wipe what was already known.
-    stackTargetSpells: [...match.stackTargetSpells],
-    stackTriggeredBy: [...match.stackTriggeredBy].flatMap(([item, cards]) => cards.map((card): [number, number] => [item, card])),
-    pendingTriggers: match.pendingTriggers,
-    waitingEffects: match.waitingEffects,
-    tokenSources: [...match.tokenSources],
-    keywordSources: match.keywordSources,
-    effectSources: [...match.effectSources],
-    cantBlock: [...match.cantBlock],
-    canBlock: [...match.canBlock].map(([attacker, blockers]) => [attacker, [...blockers]] as const),
-    printedTypes: [...match.printedTypes].map(([id, printed]) => [id, printed.type, printed.token] as const),
-    printedPT: [...match.printedPT].map(([id, pt]) => [id, pt.power, pt.toughness] as const),
-    lifePaying: [...match.lifePaying],
-    conditionMet: [...match.conditionMet],
-  };
+function heldFold(match: LiveMatch): Fold {
+  const { stackTargetSpells, stackTriggeredBy, pendingTriggers, waitingEffects, tokenSources, keywordSources, effectSources, cantBlock, canBlock, printedTypes, printedPT, lifePaying, conditionMet } = match;
+  return { state: new Map(match.state), seq: match.forgeSeq, skippedDeltas: 0, stackTargetSpells, stackTriggeredBy, pendingTriggers, waitingEffects, tokenSources, keywordSources, effectSources, cantBlock, canBlock, printedTypes, printedPT, lifePaying, conditionMet };
 }
 
 /**
  * Fold the state-channel frames among `frames` into `match`, and redraw.
  *
  * `setGameView` is a full baseline and REPLACES what came before it;
- * `applyDelta` folds on top. `openView` names the seats this client controls,
+ * `applyDelta` folds on top of what is held (`fold.ts`'s `applyPacket`).
+ * `openView` names the seats this client controls,
  * which the snapshot already said — a disagreement is an identity bug on the
  * server, and is surfaced rather than silently resolved either way.
  *
@@ -3776,19 +3752,19 @@ function statePacket(match: LiveMatch): FoldablePacket {
  * hit to draw (`adoptSnapshot`).
  */
 function foldFrames(match: LiveMatch, frames: readonly ServerFrame[], source: 'live' | 'history'): void {
-  let packets: unknown[] = match.state.size > 0 ? [statePacket(match)] : [];
-  let changed = false;
+  // The packets on top of a baseline: the latest `setGameView`'s, or else what is held.
+  let fresh = false;
+  let packets: FoldablePacket[] = [];
   for (const frame of frames) {
     if (frame.method === 'setGameView') {
       const { gameView, sequenceNumber, damage, deaths, faceDamage, counteredStackItems, ...siblings } = frame.payload;
+      fresh = true;
       packets = [{ seq: sequenceNumber, checksum: 0, checksumProperties: [], newObjects: gameView, objectDeltas: {}, events: [], ...siblings }];
       noteJournal(match, { damage, deaths, faceDamage, counteredStackItems }, source);
-      changed = true;
     } else if (frame.method === 'applyDelta') {
       const { packet, damage, deaths, faceDamage, counteredStackItems, ...siblings } = frame.payload;
       packets.push({ ...packet, ...siblings });
       noteJournal(match, { damage, deaths, faceDamage, counteredStackItems }, source);
-      changed = true;
     } else if (frame.method === 'openView') {
       const mine = frame.payload.myPlayers;
       if (match.playerId !== null && !mine.includes(match.playerId)) {
@@ -3796,13 +3772,17 @@ function foldFrames(match: LiveMatch, frames: readonly ServerFrame[], source: 'l
       }
     }
   }
-  if (!changed) {
-    redraw(match);
+  if (packets.length === 0) {
+    // A live frame with no state in it changes nothing the view is built from, or redraws what it changes itself.
+    if (source === 'history') redraw(match);
     return;
   }
+  const fold = fresh ? emptyFold() : heldFold(match);
   // The boundary check the fixture path uses, on the live path too: the fold
   // is handed the same structure whichever source produced it.
-  const { seq, skippedDeltas, ...folded } = foldPackets(expectWirePackets(packets, `match ${match.matchId}`));
+  expectWirePackets(packets, `match ${match.matchId}`);
+  for (const packet of packets) applyPacket(fold, packet);
+  const { seq, skippedDeltas, ...folded } = fold;
   Object.assign(match, folded);
   match.forgeSeq = seq;
   match.skippedDeltas += skippedDeltas;
@@ -3929,16 +3909,12 @@ function ingestNow(match: LiveMatch, raw: unknown): void {
   const envelope = parseServerEnvelope(raw);
   if (!envelope.ok) {
     // No cursor we can trust, so no position in the stream: counted, dropped.
-    match.stats.invalid += 1;
-    match.lastInvalid = envelope.errors;
-    notify(match);
+    refuseInput(match, envelope.errors);
     return;
   }
   const { matchId, cursor, frame: rawFrame } = envelope.value;
   if (matchId !== match.matchId) {
-    match.stats.invalid += 1;
-    match.lastInvalid = [{ path: '$.matchId', message: `a frame for match ${matchId} reached match ${match.matchId}` }];
-    notify(match);
+    otherMatch(match, 'a frame', matchId);
     return;
   }
 
@@ -3970,8 +3946,7 @@ function ingestNow(match: LiveMatch, raw: unknown): void {
     // Its position is known and its content is not, so the state we hold is
     // now behind the server's. Do NOT advance the cursor; resync. An ask that
     // cannot be read is still answered, or Forge waits on it forever.
-    match.stats.invalid += 1;
-    match.lastInvalid = parsed.errors;
+    refuseInput(match, parsed.errors);
     // A newer server's: the ask is re-sent to the reloaded page, so it is not refused here.
     if (reloadIfUnreadable(match)) return;
     const callId = callIdOf(rawFrame);
@@ -4067,8 +4042,7 @@ function dropDeferredSelect(match: LiveMatch, why: 'bar-pressed' | 'hold-ended' 
  */
 function showReveal(match: LiveMatch, frame: ServerFrame, forceNotice: boolean): void {
   if (frame.kind !== 'ask' || frame.method !== 'getChoices') {
-    match.stats.invalid += 1;
-    match.lastInvalid = [{ path: '$.displayOnly', message: `only a getChoices reveal is display-only, not ${frame.kind} ${frame.method}` }];
+    refuseInput(match, [{ path: '$.displayOnly', message: `only a getChoices reveal is display-only, not ${frame.kind} ${frame.method}` }]);
     return;
   }
   const cardIds = frame.choices.flatMap((c) => (c.ref?.kind === 'card' ? [c.ref.id] : []));
@@ -4293,6 +4267,7 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
     match.finished = true;
     match.over = true;
     dropOpenInput(match);
+    redraw(match);
     if (frame.losers !== undefined) match.losers = new Set(frame.losers);
     if (frame.lost !== undefined) match.lost = new Map(frame.lost.map((l) => [l.player, l]));
     if (frame.endedBy !== undefined) match.endedBy = frame.endedBy;
@@ -4303,6 +4278,7 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
     match.over = true;
     match.ended = { title: frame.title, message: frame.message };
     dropOpenInput(match);
+    redraw(match);
   } else if (frame.kind === 'notify' && frame.method === 'message') {
     // Display only — see the module header. Not an input frame, not an answer:
     // nothing below this line reads it back, on purpose.

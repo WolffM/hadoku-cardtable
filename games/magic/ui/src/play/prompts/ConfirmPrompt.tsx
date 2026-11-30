@@ -108,10 +108,12 @@ import type { DraftCard } from '@hadoku/shared';
 
 import { CardTile } from '../../components/CardTile.tsx';
 import { colorWordToken, ManaPip } from '../../components/ManaPip.tsx';
+import { useConfirmKey } from '../live/keys.ts';
 import type { LiveButtons } from '../live/match.ts';
 import '../live/live.css';
 import './ConfirmPrompt.css';
 import { BAR_OK_LABEL, isConfirmPrompt, isPlayOrDrawPrompt } from './confirm-bar.ts';
+import { useIdleMark } from './idle.ts';
 import { AnswerRow } from './PromptShell.tsx';
 import { RulesText } from './RulesText.tsx';
 
@@ -379,6 +381,8 @@ export function ConfirmPrompt({ testId, role = 'dialog', title, message, context
   const titleId = useId();
   const sheet = useRef<HTMLElement>(null);
   useWrappedFit(sheet, `${message}\n${context ?? ''}`);
+  useIdleMark(sheet);
+  useConfirmKey();
   const messageId = useId();
   return (
     <section
@@ -425,6 +429,7 @@ export function ConfirmPrompt({ testId, role = 'dialog', title, message, context
               data-answer={b.answer}
               data-default={b.isDefault || undefined}
               data-highlight={b.highlight || undefined}
+              data-confirm-key={i === 0 && b.danger !== true ? '' : undefined}
               aria-label={b.label}
               autoFocus={b.isDefault === true}
               disabled={!b.enabled}

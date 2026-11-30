@@ -14,14 +14,16 @@
  * cards"* — a tutor choice is the board's card look, never a text list).
  */
 
-import { Children, createContext, useContext, useState, type MouseEvent, type ReactNode } from 'react';
+import { Children, createContext, useContext, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 
 import { CardTile } from '../../components/CardTile.tsx';
 import { PlayerMark } from '../marks.tsx';
 import type { DraftCard } from '@hadoku/shared';
 import type { AskSource } from '@hadoku/forge-wire';
 
+import { useConfirmKey } from '../live/keys.ts';
 import './prompts.css';
+import { useIdleMark } from './idle.ts';
 import { plainRulesText, type PromptLookup } from './lookup.ts';
 import { RulesText } from './RulesText.tsx';
 import type { PromptMethod } from './types.ts';
@@ -161,6 +163,9 @@ export function PromptShell({
   context = null,
   children,
 }: PromptShellProps) {
+  const sheet = useRef<HTMLElement>(null);
+  useIdleMark(sheet);
+  useConfirmKey();
   const asked = useContext(AskSourceContext);
   const head = face ?? (asked === null ? undefined : promptThumb(asked.lookup, asked.source.card, 'prompt-source'));
   const said = context ?? (asked === null || !effectText ? null : effectLine(asked, face === undefined, [title, label, message]));
@@ -170,7 +175,7 @@ export function PromptShell({
     </p>
   );
   return (
-    <section className="prompt ct-panel" data-prompt={method} role="dialog" aria-label={plainRulesText(label ?? title)}>
+    <section ref={sheet} className="prompt ct-panel" data-prompt={method} role="dialog" aria-label={plainRulesText(label ?? title)}>
       {head === undefined ? (
         <>
           <PromptTitle title={title} />
@@ -470,6 +475,7 @@ export function OptionButton({
       data-testid={testId}
       data-default={dataDefault || undefined}
       data-answer={dataAnswer}
+      data-confirm-key=""
       aria-label={ariaLabel}
       autoFocus={autoFocus === true}
       disabled={disabled === true}

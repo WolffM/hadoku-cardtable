@@ -19,8 +19,9 @@
  *      created from the delta: a delta is a partial bag and would produce an
  *      object with most of its properties missing.
  *
- * The fold is pure: packets in, a fresh map out. Nothing here knows what a
- * battlefield is — that is `adapter.ts`.
+ * `foldPackets` is pure: packets in, a fresh map out. `applyPacket` folds one more
+ * packet onto a fold in progress, which is how a live match keeps its state.
+ * Nothing here knows what a battlefield is — that is `adapter.ts`.
  */
 
 import type { KeywordSources, PendingTriggers, PrintedTypes, StateSiblings, WaitingEffects } from '@hadoku/forge-wire';
@@ -81,67 +82,79 @@ export interface FoldResult {
   conditionMet: ReadonlySet<number>;
 }
 
-export function foldPackets(packets: readonly FoldablePacket[]): FoldResult {
-  const state = new Map<string, WireObject>();
-  let seq = 0;
-  let skippedDeltas = 0;
-  let stackTargetSpells = new Map<number, number>();
-  let stackTriggeredBy = new Map<number, readonly number[]>();
-  let pendingTriggers: PendingTriggers = [];
-  let waitingEffects: WaitingEffects = [];
-  let tokenSources = new Map<number, number>();
-  let keywordSources: KeywordSources = [];
-  let effectSources = new Map<number, number>();
-  let cantBlock = new Set<number>();
-  let canBlock = new Map<number, ReadonlySet<number>>();
-  let printedTypes = new Map<number, PrintedCard>();
-  let printedPT = new Map<number, { power: number; toughness: number }>();
-  let lifePaying = new Map<number, number>();
-  let conditionMet = new Set<number>();
+/** A fold in progress: `FoldResult` with its state open to {@link applyPacket}. */
+export type Fold = Omit<FoldResult, 'state'> & { state: Map<string, WireObject> };
 
-  for (const packet of packets) {
-    if (packet.stackTargetSpells !== undefined) {
-      stackTargetSpells = new Map(packet.stackTargetSpells);
-    }
-    if (packet.stackTriggeredBy !== undefined) {
-      const by = new Map<number, number[]>();
-      for (const [item, card] of packet.stackTriggeredBy) by.set(item, [...(by.get(item) ?? []), card]);
-      stackTriggeredBy = by;
-    }
-    if (packet.pendingTriggers !== undefined) pendingTriggers = packet.pendingTriggers;
-    if (packet.waitingEffects !== undefined) waitingEffects = packet.waitingEffects;
-    if (packet.tokenSources !== undefined) tokenSources = new Map(packet.tokenSources);
-    if (packet.keywordSources !== undefined) keywordSources = packet.keywordSources;
-    if (packet.effectSources !== undefined) effectSources = new Map(packet.effectSources);
-    if (packet.cantBlock !== undefined) cantBlock = new Set(packet.cantBlock);
-    if (packet.canBlock !== undefined) canBlock = new Map(packet.canBlock.map(([attacker, blockers]) => [attacker, new Set(blockers)]));
-    if (packet.printedTypes !== undefined) printedTypes = new Map(packet.printedTypes.map(([id, type, token]) => [id, { type, token }]));
-    if (packet.printedPT !== undefined) printedPT = new Map(packet.printedPT.map(([id, power, toughness]) => [id, { power, toughness }]));
-    if (packet.lifePaying !== undefined) lifePaying = new Map(packet.lifePaying);
-    if (packet.conditionMet !== undefined) conditionMet = new Set(packet.conditionMet);
-    for (const [key, obj] of Object.entries(packet.newObjects)) {
-      if (isAnnotationKey(key)) continue;
-      state.set(key, withoutNulls(obj));
-    }
-    for (const [key, delta] of Object.entries(packet.objectDeltas)) {
-      if (isAnnotationKey(key)) continue;
-      const existing = state.get(key);
-      if (existing === undefined) {
-        skippedDeltas += 1;
-        continue;
-      }
-      const next: WireObject = { ...existing };
-      for (const [prop, value] of Object.entries(delta)) {
-        if (prop === '_type' || prop === '_id') continue;
-        if (value === null) delete next[prop];
-        else next[prop] = value;
-      }
-      state.set(key, next);
-    }
-    seq = packet.seq;
+/** Nothing folded yet. */
+export function emptyFold(): Fold {
+  return {
+    state: new Map(),
+    seq: 0,
+    skippedDeltas: 0,
+    stackTargetSpells: new Map(),
+    stackTriggeredBy: new Map(),
+    pendingTriggers: [],
+    waitingEffects: [],
+    tokenSources: new Map(),
+    keywordSources: [],
+    effectSources: new Map(),
+    cantBlock: new Set(),
+    canBlock: new Map(),
+    printedTypes: new Map(),
+    printedPT: new Map(),
+    lifePaying: new Map(),
+    conditionMet: new Set(),
+  };
+}
+
+/**
+ * Fold one packet into `fold`, in place. An object the packet does not name keeps its identity, and so
+ * does every side table it does not carry: a live source folds each new packet onto what it holds.
+ */
+export function applyPacket(fold: Fold, packet: FoldablePacket): void {
+  if (packet.stackTargetSpells !== undefined) fold.stackTargetSpells = new Map(packet.stackTargetSpells);
+  if (packet.stackTriggeredBy !== undefined) {
+    const by = new Map<number, number[]>();
+    for (const [item, card] of packet.stackTriggeredBy) by.set(item, [...(by.get(item) ?? []), card]);
+    fold.stackTriggeredBy = by;
   }
+  if (packet.pendingTriggers !== undefined) fold.pendingTriggers = packet.pendingTriggers;
+  if (packet.waitingEffects !== undefined) fold.waitingEffects = packet.waitingEffects;
+  if (packet.tokenSources !== undefined) fold.tokenSources = new Map(packet.tokenSources);
+  if (packet.keywordSources !== undefined) fold.keywordSources = packet.keywordSources;
+  if (packet.effectSources !== undefined) fold.effectSources = new Map(packet.effectSources);
+  if (packet.cantBlock !== undefined) fold.cantBlock = new Set(packet.cantBlock);
+  if (packet.canBlock !== undefined) fold.canBlock = new Map(packet.canBlock.map(([attacker, blockers]) => [attacker, new Set(blockers)]));
+  if (packet.printedTypes !== undefined) fold.printedTypes = new Map(packet.printedTypes.map(([id, type, token]) => [id, { type, token }]));
+  if (packet.printedPT !== undefined) fold.printedPT = new Map(packet.printedPT.map(([id, power, toughness]) => [id, { power, toughness }]));
+  if (packet.lifePaying !== undefined) fold.lifePaying = new Map(packet.lifePaying);
+  if (packet.conditionMet !== undefined) fold.conditionMet = new Set(packet.conditionMet);
+  for (const [key, obj] of Object.entries(packet.newObjects)) {
+    if (isAnnotationKey(key)) continue;
+    fold.state.set(key, withoutNulls(obj));
+  }
+  for (const [key, delta] of Object.entries(packet.objectDeltas)) {
+    if (isAnnotationKey(key)) continue;
+    const existing = fold.state.get(key);
+    if (existing === undefined) {
+      fold.skippedDeltas += 1;
+      continue;
+    }
+    const next: WireObject = { ...existing };
+    for (const [prop, value] of Object.entries(delta)) {
+      if (prop === '_type' || prop === '_id') continue;
+      if (value === null) delete next[prop];
+      else next[prop] = value;
+    }
+    fold.state.set(key, next);
+  }
+  fold.seq = packet.seq;
+}
 
-  return { state, seq, skippedDeltas, stackTargetSpells, stackTriggeredBy, pendingTriggers, waitingEffects, tokenSources, keywordSources, effectSources, cantBlock, canBlock, printedTypes, printedPT, lifePaying, conditionMet };
+export function foldPackets(packets: readonly FoldablePacket[]): FoldResult {
+  const fold = emptyFold();
+  for (const packet of packets) applyPacket(fold, packet);
+  return fold;
 }
 
 function withoutNulls(obj: WireObject): WireObject {

@@ -39,6 +39,7 @@ import {
   drawnOffer,
   blockFocusOf,
   combatCandidates,
+  combatAimer,
   declaringBlockers,
   pickedOf,
   declaringCombat,
@@ -197,6 +198,27 @@ describe('a live delta stream', () => {
     expect(m.cursor).toEqual({ epoch: 'epoch-a', seq: 27 });
     expect(m.skippedDeltas).toBe(0);
     expect(s.joins).toBe(1);
+  });
+
+  /*
+   * A priority window is a prompt, a bar and an offer, none of them state: each used to rebuild the
+   * whole view, so everything keyed on it ran again three times per window for nothing.
+   */
+  it('a window’s prompt, bar and offer leave the view as it was; the next state frame rebuilds it', async () => {
+    const { s, m } = await fullGame();
+    const { mine } = ids(m);
+    const view = m.view;
+    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable(mine), mark([mine[0]!]), mark([mine[0]!], false), clearActionable()]);
+    expect(m.view, 'no state frame: the same view').toBe(view);
+    await sendAndApply(s, m, [stateDelta({})]);
+    expect(m.view).not.toBe(view);
+  });
+
+  it('the game’s end and the server’s ending notice still redraw (they drop the prompt card the view reads)', async () => {
+    const { s, m } = await fullGame();
+    const view = m.view;
+    await sendAndApply(s, m, [parseServerFrame({ kind: 'notify', method: 'finishGame' })]);
+    expect(m.view).not.toBe(view);
   });
 });
 
@@ -3153,6 +3175,32 @@ describe('combat, off the state channel: the intent mark and the block target', 
     await sendAndApply(s, m, [phase('MAIN2', me(m).id)]);
     expect(blockFocusOf(m)).toBeNull();
     expect(pickedOf(m).has(theirs[0]!)).toBe(true);
+  });
+
+  /*
+   * A spell cast in the block step, after blocks, opens a target selection while the step still reads
+   * as blocking. Its picked target is Forge's highlight too, but it is a pick, not InputBlock's current
+   * attacker: read as the block focus it made the player's own blocker a combat aimer, and every click
+   * on it as a target was taken for a block aim and swallowed (six of them at the Major, one game).
+   */
+  it('a target selection in the block step is not InputBlock: its pick is a pick, and the blocker takes a plain click', async () => {
+    const { s, m } = await fullGame();
+    const { mine, theirs } = ids(m);
+    const attackers = them(m).battlefield.map((c) => c.id).slice(0, 2);
+    expect(attackers).toHaveLength(2);
+    const blocked = stateDelta({
+      [GAME_KEY]: {
+        _type: DELTA_TYPE.game,
+        _id: 1,
+        CombatView: { t: 'combat', atk: [attackers.slice(0, 1), attackers.slice(1)], def: [[1, me(m).id], [1, me(m).id]], blk: [[mine[0]!], []], pblk: [[mine[0]!], []] },
+      },
+    });
+    await sendAndApply(s, m, [phase('COMBAT_DECLARE_BLOCKERS', them(m).id), attacking(attackers), blocked]);
+    // The spell's target selection: one target picked (Forge marks it), the own blocker still offered.
+    await sendAndApply(s, m, [prompt('Choose two target creatures'), selectables([mine[0]!, theirs[0]!], 2, 2), mark([theirs[0]!])]);
+    expect(blockFocusOf(m), 'a pick is not a block focus').toBeNull();
+    expect(pickedOf(m).has(theirs[0]!), 'the picked target is drawn picked').toBe(true);
+    expect(combatAimer(m, mine[0]!), 'a click on the blocker is a target click').toBe(false);
   });
 
   it('declaringCombat is the two combat inputs, and neither of them opens a selection', async () => {

@@ -44,6 +44,30 @@
 }
 
 /*
+ * A decision left alone (`idle.ts`): the table dims around it. An outline, so the box keeps its own
+ * shadow and its size; it paints with the box, under anything stacked above the decision column.
+ */
+.prompt[data-idle],
+.confirm[data-idle] {
+  outline: 100vmax solid var(--scrim);
+  outline-offset: 0;
+  animation: prompt-idle-dim 600ms ease-out;
+}
+
+@keyframes prompt-idle-dim {
+  from {
+    outline-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prompt[data-idle],
+  .confirm[data-idle] {
+    animation: none;
+  }
+}
+
+/*
  * Every sheet is a three-part column: the words on top, the body, the buttons
  * at the foot. *"i have to scroll all the way to the bottom to click 'ok'"*,
  * and later, over Scapeshift's ten lands: *"why isn't the OK button on the
