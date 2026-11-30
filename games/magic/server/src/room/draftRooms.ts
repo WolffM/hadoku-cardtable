@@ -142,7 +142,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
 	clientByParticipant,
 	joinRoom,
@@ -194,6 +194,7 @@ import {
 import { participantHandle } from '@hadoku/game-server/room/identity';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { snapshotWriter, type SnapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
+import { OffLoopRoomStore } from '@hadoku/game-server/room/off-loop-store';
 import { namesAny, renameIds } from '@hadoku/game-server/erase/anonymise';
 import type { MergedAccounts } from '@hadoku/game-server/erase/index';
 
@@ -510,21 +511,22 @@ export interface PodDeal {
 }
 
 /*
- * ## Persistence, hand-rolled rather than `@wolffm/rooms-server/store`'s own classes
+ * ## Persistence: the platform's store for writes, synchronous reads of our own
  *
- * `FileRoomStore`/`RoomPersistence` are both ASYNC (`fs/promises`), because
- * they are built for a host whose room creation can afford to await a load.
- * This one cannot: `open`/`find` are called synchronously from `room/socket.ts`
- * on every `join`, and making them `async` would ripple into a file this
- * module does not own. So the snapshot FORMAT and the pure codec functions
+ * `FileRoomStore`'s reads are ASYNC (`fs/promises`), because it is built for a
+ * host whose room creation can afford to await a load. This one cannot:
+ * `open`/`find` are called synchronously from `room/socket.ts` on every `join`,
+ * and making them `async` would ripple into a file this module does not own.
+ * So the snapshot FORMAT and the pure codec functions
  * (`snapshotRoom`/`decodeSnapshot`/`applySnapshot`) come from
- * `@wolffm/rooms-server/store`, but the bytes move over `node:fs`'s synchronous calls,
- * mirroring `FileRoomStore`'s own safety properties (base64url filenames so a
- * `draftId` cannot escape the directory) without being able to reuse that
- * class, which has no synchronous `load`. Writes go through the process's
- * `SnapshotWriter` (temp file, fsync, rename, off the event loop: a stalled disk
- * must never stop the server), so `persist` queues and returns; reads happen at
- * boot only, which is what makes that safe.
+ * `@wolffm/rooms-server/store`, the files and the writes from the platform's
+ * `OffLoopRoomStore` (its `fileOf`: base64url filenames so a `draftId` cannot
+ * escape the directory; its `saveSync`/`removeSync` through the process's
+ * `SnapshotWriter`: temp file, fsync, rename, off the event loop, so a stalled
+ * disk never stops the server), and only the boot-time list, read and
+ * quarantine are this file's own synchronous `node:fs` calls, over the store's
+ * own paths. `persist` queues and returns; reads happen at boot only, which is
+ * what makes that safe.
  *
  * Restoring is therefore EAGER, at the end of this function, not lazy on first
  * `open`/`find`: a pod nobody has touched since the restart still has to answer
@@ -546,40 +548,27 @@ export interface PodDeal {
  * exactly the one mutation never written to disk.
  */
 
-/** Resolve a safe, reversible filename for a draft id. Same approach `FileRoomStore` uses, and for the same reason: a `draftId` is a join payload, not a trusted path segment. */
-function snapshotKey(draftId: string): string {
-	return Buffer.from(draftId, 'utf8').toString('base64url');
-}
-
-const SNAPSHOT_SUFFIX = '.json';
-
-function snapshotPath(dir: string, draftId: string): string {
-	return join(dir, `${snapshotKey(draftId)}${SNAPSHOT_SUFFIX}`);
-}
-
-function readSnapshotSync(dir: string, draftId: string): RoomSnapshot | null {
-	const path = snapshotPath(dir, draftId);
+function readSnapshotSync(store: OffLoopRoomStore, draftId: string): RoomSnapshot | null {
+	const path = store.fileOf(draftId);
 	if (!existsSync(path)) return null;
 	return JSON.parse(readFileSync(path, 'utf8')) as RoomSnapshot;
 }
 
-/** Every draft id this directory holds a snapshot for, for the eager restore. */
-function listSnapshotIdsSync(dir: string): string[] {
-	if (!existsSync(dir)) return [];
-	return readdirSync(dir)
-		.filter((name) => name.endsWith(SNAPSHOT_SUFFIX) && !name.includes('.tmp'))
-		.map((name) => Buffer.from(name.slice(0, -SNAPSHOT_SUFFIX.length), 'base64url').toString('utf8'));
+/** Every draft id the store's directory holds a snapshot for (`OffLoopRoomStore.fileOf`'s names), for the eager restore. */
+function listSnapshotIdsSync(store: OffLoopRoomStore): string[] {
+	return readdirSync(store.dir)
+		.filter((name) => name.endsWith('.json') && !name.includes('.tmp'))
+		.map((name) => Buffer.from(name.slice(0, -'.json'.length), 'base64url').toString('utf8'));
 }
 
-/** Set a record this build could not decode aside, intact — §4.5, by hand. */
-function quarantineSnapshotSync(dir: string, draftId: string, reason: string): void {
-	const source = snapshotPath(dir, draftId);
+/** Set a record this build could not decode aside, intact, where `FileRoomStore.quarantine` would — §4.5, but synchronously. */
+function quarantineSnapshotSync(store: OffLoopRoomStore, draftId: string, reason: string): void {
+	const source = store.fileOf(draftId);
 	if (!existsSync(source)) return;
-	const quarantineDir = join(dir, 'quarantine');
-	mkdirSync(quarantineDir, { recursive: true });
-	const name = `${snapshotKey(draftId)}.${Date.now()}${SNAPSHOT_SUFFIX}`;
-	renameSync(source, join(quarantineDir, name));
-	writeFileSync(join(quarantineDir, `${name}.reason.txt`), `${reason}\n`, 'utf8');
+	mkdirSync(store.quarantineDir, { recursive: true });
+	const name = `${basename(source, '.json')}.${Date.now()}.json`;
+	renameSync(source, join(store.quarantineDir, name));
+	writeFileSync(join(store.quarantineDir, `${name}.reason.txt`), `${reason}\n`, 'utf8');
 }
 
 const logDraft = jsonLogger('cardtable-draft');
@@ -651,16 +640,16 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 	const params: DraftParams = { ...DEFAULT_PARAMS, ...options.params };
 	const now = options.now ?? Date.now;
 	const onDeferredChange = options.onDeferredChange ?? (() => undefined);
-	const storeDir = options.storeDir ?? null;
 	const writer = options.writer ?? snapshotWriter();
+	// The platform's own file per room (base64url of the id, so a join payload never names a path) and its writer.
+	const store = options.storeDir === undefined || options.storeDir === null ? null : new OffLoopRoomStore(options.storeDir, { writer });
 	let podLookup: (draftId: string) => PodDeal | null = () => null;
 	/** `cacheRealisticRound`'s own stash — see `DraftRooms.cacheRealisticRound`'s doc. */
 	const realisticByDraft = new Map<string, Map<number, readonly (readonly DraftCard[])[]>>();
 
 	/** Write-through. A no-op while persistence is off or before `open()` has dealt the draft. */
 	function persistRoom(room: DraftRoom): void {
-		if (storeDir === null || room.app.state === null) return;
-		writer.write(snapshotPath(storeDir, room.roomId), JSON.stringify(snapshotRoom(room, codec)));
+		if (store !== null && room.app.state !== null) store.saveSync(snapshotRoom(room, codec));
 	}
 
 	/**
@@ -778,10 +767,10 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 	// The eager restore. Synchronous and run to completion before this function
 	// returns, so a pod nobody has `open`ed or `find`-ed since the restart is
 	// already live in the registry — see this section's header.
-	if (storeDir !== null) {
-		for (const draftId of listSnapshotIdsSync(storeDir)) {
+	if (store !== null) {
+		for (const draftId of listSnapshotIdsSync(store)) {
 			if (registry.get(draftId) !== undefined) continue;
-			const snapshot = readSnapshotSync(storeDir, draftId);
+			const snapshot = readSnapshotSync(store, draftId);
 			if (snapshot === null) continue;
 			const restoredAt = now();
 			const ctx: RestoreContext = { roomId: draftId, restoreId: `restore:${draftId}:${restoredAt}`, restoredAt };
@@ -806,7 +795,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 				logDraft({ evt: 'draft-restored', draftId, seq: room.app.state?.seq ?? 0 });
 			} catch (err) {
 				const reason = err instanceof SnapshotUnreadableError ? `${err.reason}: ${err.message}` : String(err);
-				quarantineSnapshotSync(storeDir, draftId, reason);
+				quarantineSnapshotSync(store, draftId, reason);
 				logDraft({ evt: 'draft-snapshot-quarantined', draftId, reason });
 			}
 		}
@@ -888,9 +877,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 			// `delete` is unreachable in production today (this module's header,
 			// "No GC") — this exists so the on-disk half is not left behind the
 			// one time something does call it. §4.6: both halves, always together.
-			if (storeDir !== null) void writer.remove(snapshotPath(storeDir, draftId)).catch(() => {
-				// Logged by the writer (`snapshot-remove-failed`): `delete` is synchronous, with nobody to tell.
-			});
+			store?.removeSync(draftId);
 		},
 		flushed: () => writer.idle(),
 		drafters(draftId) {

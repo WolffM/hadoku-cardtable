@@ -29,12 +29,13 @@
  * whole second server configured this way for the same reason.)
  */
 
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PresenceTracker } from '@wolffm/rooms-server';
+import { OffLoopRoomStore } from '@hadoku/game-server/room/off-loop-store';
 import { createSeatPresence, SEAT_RELEASE_MS } from './socket.js';
 import {
 	humanSeats,
@@ -838,6 +839,30 @@ describe('the pod is told about a hold from start to end', () => {
 		expect(heldAt0(room)).toBeUndefined();
 		vi.advanceTimersByTime(HOLD_MS * 2);
 		expect(told).toEqual([]);
+	});
+});
+
+describe('the snapshot files are the platform store\'s', () => {
+	it('writes each pod at OffLoopRoomStore.fileOf, and sets an unreadable one aside in its quarantine with the reason', async () => {
+		const dir = await mkdtemp(join(tmpdir(), 'cardtable-draft-store-'));
+		try {
+			const store = new OffLoopRoomStore(dir);
+			const first = createDraftRooms({ ...singlePoolResolver(pool), storeDir: dir, presence: noGracePresence });
+			first.open('pod/../escape');
+			await first.flushed();
+			expect(await readdir(dir)).toContain(basename(store.fileOf('pod/../escape')));
+
+			await writeFile(store.fileOf('pod-broken'), '{"storeVersion": 999}', 'utf8');
+			const second = createDraftRooms({ ...singlePoolResolver(pool), storeDir: dir, presence: noGracePresence });
+			expect(second.find('pod/../escape')).toBeDefined();
+			expect(second.find('pod-broken')).toBeUndefined();
+			const aside = await readdir(store.quarantineDir);
+			expect(aside.filter((f) => f.endsWith('.json'))).toHaveLength(1);
+			expect(aside.find((f) => f.endsWith('.json'))!.startsWith(basename(store.fileOf('pod-broken'), '.json'))).toBe(true);
+			expect(aside.some((f) => f.endsWith('.reason.txt'))).toBe(true);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 });
 
