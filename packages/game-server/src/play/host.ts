@@ -129,9 +129,6 @@ import { jsonLogger } from '@hadoku/service-kernel/log';
 import type { JvmLauncher, JvmTransport } from './jvm-transport.js';
 import { JVM_HEAP_MB, MATCHES_PER_JVM, RUN_DIR_NAME, localJvmLauncher, writeFileAtomic, type AiFlatMc, type JvmHostConfig } from './local-jvm.js';
 
-// Until auto.test.ts, draftRooms.jvm.test.ts and scripts/agent/{claw-acceptance,local-e2e}.ts import these from local-jvm.
-export { FORGE_PREFERENCES, jvmHostConfig } from './local-jvm.js';
-
 /* ── What a host is ──────────────────────────────────────────────────── */
 
 export interface SeatSpec {

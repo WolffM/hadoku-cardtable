@@ -7,8 +7,7 @@
  * as `client` events, under `svc: 'cardtable-client'`, keyed by page and user. Nothing is stored
  * and nothing is answered but 204; `perf` lines are also rolled up into the 5-minute `frames` event.
  *
- * `malformedFacts` is re-exported only until `play/socket.ts` imports it from the kernel. The
- * cardtable-specific bits are `@hadoku/platform-wire/telemetry`'s schema, path and per-second cap, bound here — the kernel itself
+ * The cardtable-specific bits are `@hadoku/platform-wire/telemetry`'s schema, path and per-second cap, bound here — the kernel itself
  * never imports it.
  *
  * Read them with `grep -a '"svc":"cardtable-client"' ~/.pm2/logs/cardtable-ppe-out.log` (PPE) or
@@ -22,8 +21,6 @@ import { attachClientEvents as kernelAttachClientEvents } from '@hadoku/service-
 import { userIdOf } from '../edge-auth.js';
 import { frames } from '../frames.js';
 import { jsonLogger, type JsonLog } from '@hadoku/service-kernel/log';
-
-export { malformedFacts } from '@hadoku/service-kernel/relays';
 
 export interface ClientEventsDeps {
 	log?: JsonLog;
