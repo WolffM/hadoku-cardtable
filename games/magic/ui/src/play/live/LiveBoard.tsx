@@ -1617,12 +1617,13 @@ function RestartAsk({ who, turn, kind, onAllow, onDecline }: { who: string; turn
 
 /**
  * What the Restart turn button does now, off the server's word for this turn:
- * `ask` when this seat may ask, `cancel` while its own ask is open, null when
- * it may do neither (not its turn, an ask declined, no whole snapshot).
+ * `ask` when this seat may ask, `asked` while its own ask is open (pressed, and
+ * a press does nothing: pressing again to be sure took the ask back, 2026-11-29),
+ * null when it may do neither (not its turn, an ask declined, no whole snapshot).
  */
-export function restartPress(restart: RestartState | null, seat: number | null, turn: number | null, myTurn: boolean): 'ask' | 'cancel' | null {
+export function restartPress(restart: RestartState | null, seat: number | null, turn: number | null, myTurn: boolean): 'ask' | 'asked' | null {
   if (restart === null || seat === null || turn === null || restart.turn !== turn || !myTurn) return null;
-  if (restart.ask !== null) return restart.ask.from === seat && restart.ask.kind === 'restart' ? 'cancel' : null;
+  if (restart.ask !== null) return restart.ask.from === seat && restart.ask.kind === 'restart' ? 'asked' : null;
   return restart.restorable && !restart.declined ? 'ask' : null;
 }
 
@@ -3464,8 +3465,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
            * Undo | Restart turn, one slot just above Concede (`docs/planning/undo-plan.md`,
            * `docs/planning/restart-turn-plan.md`). Each asks the other seat: Undo my last
            * action, when Forge has one of mine to take back; Restart turn, on my own turn.
-           * While my ask is open its button is pressed, and pressing it again takes the ask
-           * back. The cluster is too narrow for both words, so Undo is its arrow there.
+           * While my ask is open its button is pressed: pressing Undo again takes its ask
+           * back, pressing Restart turn again does nothing (the other seat answers it, or
+           * it lapses). The cluster is too narrow for both words, so Undo is its arrow there.
            */}
           <div className="live__take-back">
             <ActionButton
@@ -3484,13 +3486,13 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
               <span className="live__undo-word" aria-hidden="true">Undo</span>
             </ActionButton>
             <ActionButton
-              action={restartAction === 'cancel' ? 'restart-cancel' : 'restart-ask'}
+              action={restartAction === 'asked' ? 'restart-asked' : 'restart-ask'}
               className="live__toggle"
               data-testid="live-restart-turn"
-              aria-pressed={restartAction === 'cancel'}
+              aria-pressed={restartAction === 'asked'}
               disabled={spectator || over || restartAction === null}
               onPress={() => {
-                if (restartAction !== null) restartTurn(match, restartAction);
+                if (restartAction === 'ask') restartTurn(match, 'ask');
               }}
             >
               Restart turn

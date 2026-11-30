@@ -445,7 +445,8 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 	function free(host: Host<L, C>): number {
 		if (host.pool === null) return 0;
 		const jvms = host.pool.jvms();
-		const inJvms = jvms.filter((j) => !j.draining).reduce((n, j) => n + Math.max(0, perJvm - j.matches.length), 0);
+		// A restore waiting in a JVM for its old copy to stop holds a place there too (`host.ts`, `held`).
+		const inJvms = jvms.filter((j) => !j.draining).reduce((n, j) => n + Math.max(0, perJvm - j.matches.length - j.waiting.length), 0);
 		return inJvms + Math.max(0, host.maxJvms - jvms.length) * perJvm;
 	}
 
@@ -705,10 +706,16 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 		};
 	}
 
+	/** Throws what the host's pool throws, naming the host: a refusal says where it was tried. */
 	function placeOn(host: Host<L, C>, matchId: string, spec: MatchSpec, events: HostEvents<L, C>, face: Face<C> | null = null): MatchHost<C> {
 		if (host.pool === null) throw new Error(`${host.name} has no JVM pool`);
 		const p: Placed<L, C> = { id: matchId, spec, events, host, face, ready: false, moved: false, moveAtTurnStart: false };
-		const target = host.pool(matchId, spec, wrap(p));
+		let target: MatchHost<C>;
+		try {
+			target = host.pool(matchId, spec, wrap(p));
+		} catch (err) {
+			throw new Error(`${host.name} could not take ${matchId}: ${(err as Error).message}`, { cause: err });
+		}
 		if (face === null) p.face = new Face<C>(target);
 		else face.swap(target);
 		placed.set(matchId, p);

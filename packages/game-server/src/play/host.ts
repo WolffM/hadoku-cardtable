@@ -524,6 +524,11 @@ interface Hosted<L extends { t: string }, C extends { t: string }> {
 	stopTimer: NodeJS.Timeout | null;
 	/** Its stream's descriptor, open from its first entry until it ends, degrades or is let go. */
 	stream: number | null;
+	/**
+	 * Placed behind its old copy (a restore, which keeps the id) on a JVM still stopping that copy:
+	 * its `start` and every command it is sent wait here until that copy's `stopped`. Null once sent.
+	 */
+	held: C[] | null;
 }
 
 /** One `--host` JVM. */
@@ -543,6 +548,8 @@ interface Jvm<L extends { t: string }, C extends { t: string }> {
 	readonly adopted: boolean;
 	released: boolean;
 	readonly matches: Map<string, Hosted<L, C>>;
+	/** Restored matches waiting for their old copy here to stop (`Hosted.held`), by id. */
+	readonly waiting: Map<string, Hosted<L, C>>;
 	lastHeard: number;
 	lastCheck: number;
 	/** Watched for silence from its boot (`JvmTransport.onBooting`, else its launch); an attached JVM from its first line. */
@@ -592,8 +599,8 @@ export type JvmHostFactory<L extends { t: string }, C extends { t: string }> = M
 	attach(record: MatchRecord, events: HostEvents<L, C>): MatchHost<C>;
 	handOverAll(): string[];
 	reapOnExit(): ReapResult;
-	/** JVMs this pool holds, with their matches: for diagnostics and tests. */
-	jvms(): { hostId: string; warm: boolean; draining: boolean; adopted: boolean; matches: string[] }[];
+	/** JVMs this pool holds, with their matches and the restores waiting in them for an old copy to stop: for placement, diagnostics and tests. */
+	jvms(): { hostId: string; warm: boolean; draining: boolean; adopted: boolean; matches: string[]; waiting: string[] }[];
 	/** Place nothing more into this JVM, and retire it once its matches end (a heap past `recycleWanted`). */
 	drain(hostId: string, why: string): void;
 	/**
@@ -632,7 +639,9 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 		for (const listener of roomWatchers) listener();
 	};
 	const liveJvms = (): Jvm<L, C>[] => [...jvms].filter((j) => !j.exited && !j.retiring && !j.released);
-	const hasRoom = (jvm: Jvm<L, C>): boolean => jvm.matches.size < perJvm && !jvm.draining;
+	/** The matches a JVM holds, counting the restores waiting in it for their old copy to stop. */
+	const load = (jvm: Jvm<L, C>): number => jvm.matches.size + jvm.waiting.size;
+	const hasRoom = (jvm: Jvm<L, C>): boolean => load(jvm) < perJvm && !jvm.draining;
 
 	/* ── The record and the streams ── */
 
@@ -752,6 +761,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 			adopted: from.adopted ?? false,
 			released: false,
 			matches: new Map(),
+			waiting: new Map(),
 			lastHeard: Date.now(),
 			lastCheck: Date.now(),
 			livenessArmed: !from.warm,
@@ -894,10 +904,14 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 		h.ended = true;
 		if (h.stopTimer !== null) clearTimeout(h.stopTimer);
 		closeStream(h);
-		pending.delete(h.id);
+		if (pending.get(h.id) === h) pending.delete(h.id);
 		const jvm = h.jvm;
-		jvm.matches.delete(h.id);
-		writeRecord(jvm);
+		// By identity: a restore of this id may be waiting beside it (`held`), or be it.
+		if (jvm.matches.get(h.id) === h) jvm.matches.delete(h.id);
+		if (jvm.waiting.get(h.id) === h) jvm.waiting.delete(h.id);
+		const next = h.held === null ? jvm.waiting.get(h.id) : undefined;
+		if (next !== undefined) startHeld(next);
+		else writeRecord(jvm);
 		if (h.events !== null && !h.handed) {
 			h.events.exit(
 				h.stopping
@@ -909,7 +923,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 							: 'Forge ended the match without being asked to',
 			);
 		}
-		if (jvm.matches.size === 0) idle(jvm);
+		if (load(jvm) === 0) idle(jvm);
 		notifyRoom();
 		replenish();
 	}
@@ -921,15 +935,16 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 		if (jvm.liveness !== null) clearInterval(jvm.liveness);
 		if (jvm.idle !== null) clearTimeout(jvm.idle);
 		const why = jvm.unresponsive ?? reason;
-		const lost = [...jvm.matches.values()].filter((h) => !h.ended);
+		const lost = [...jvm.matches.values(), ...jvm.waiting.values()].filter((h) => !h.ended);
 		for (const h of lost) {
 			h.ended = true;
 			if (h.stopTimer !== null) clearTimeout(h.stopTimer);
 			closeStream(h);
-			pending.delete(h.id);
+			if (pending.get(h.id) === h) pending.delete(h.id);
 			if (!reaping && h.events !== null && !h.handed) h.events.exit(h.stopping ? 'stopped' : why);
 		}
 		jvm.matches.clear();
+		jvm.waiting.clear();
 		if (reaping) return;
 		if (lost.some((h) => !h.stopping)) {
 			poolLog({ evt: 'jvm-lost', level: 'error', id: jvm.hostId, reason: why, matches: lost.map((h) => h.id) });
@@ -964,7 +979,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 
 	/** The JVM has no matches: retire it now, or after `idleMs` unless it is the warm one then. */
 	function idle(jvm: Jvm<L, C>): void {
-		if (jvm.matches.size > 0 || jvm.exited || jvm.retiring || jvm.released) return;
+		if (load(jvm) > 0 || jvm.exited || jvm.retiring || jvm.released) return;
 		if (closed || !warmWanted || jvm.draining) {
 			retire(jvm, closed ? 'closing' : jvm.draining ? 'drained' : 'no match left, and no JVM is kept warm');
 			return;
@@ -972,7 +987,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 		if (jvm.idle !== null) clearTimeout(jvm.idle);
 		jvm.idle = setTimeout(() => {
 			jvm.idle = null;
-			if (jvm.matches.size > 0) return;
+			if (load(jvm) > 0) return;
 			if (liveJvms().some((other) => other !== jvm && hasRoom(other))) retire(jvm, `no match for ${idleMs} ms`);
 			else idle(jvm);
 		}, idleMs);
@@ -1013,9 +1028,39 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 
 	/* ── Matches ── */
 
+	/** Send a match's `start` to its JVM: at once, or (`held`) once the old copy of its id there has stopped. */
+	function sendStart(h: Hosted<L, C>): void {
+		h.jvm.transport.send(JSON.stringify({ t: 'start', config: bridgeConfig(h.id, h.entry.spec, config.aiFlatMc ?? 'off'), match: h.jvm.hostId }));
+	}
+
+	/**
+	 * The old copy of a restored match has stopped in its JVM: the restore takes its place there, its
+	 * `start` first and then every command it was sent meanwhile, in order. The bridge has let go of the
+	 * id by then (`PlayBridge.startHosted` removes it before it says `stopped`).
+	 */
+	function startHeld(h: Hosted<L, C>): void {
+		const held = h.held ?? [];
+		const jvm = h.jvm;
+		h.held = null;
+		jvm.waiting.delete(h.id);
+		jvm.matches.set(h.id, h);
+		writeRecord(jvm);
+		(h.events?.log ?? poolLog)({ evt: 'match-start-released', matchId: h.id, hostId: jvm.hostId, waitedMs: Date.now() - Date.parse(h.entry.startedAt), commands: held.length });
+		sendStart(h);
+		for (const command of held) {
+			persist(h, JSON.stringify({ c: command }));
+			jvm.transport.send(JSON.stringify({ ...command, match: h.id }));
+		}
+	}
+
 	function stopMatch(h: Hosted<L, C>): void {
 		if (h.stopping || h.ended) return;
 		h.stopping = true;
+		// Never started: a `stop` of its id would reach the old copy it waits behind, which is already stopping.
+		if (h.held !== null) {
+			matchEnded(h);
+			return;
+		}
 		// Out of the record now, not at its `stopped`: a JVM killed before that (remote, unconfirmed)
 		// would otherwise offer the match to the next server.
 		writeRecord(h.jvm);
@@ -1035,6 +1080,10 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 					return;
 				}
 				if (h.ended || h.jvm.exited) return;
+				if (h.held !== null) {
+					h.held.push(command);
+					return;
+				}
 				// Kept in the same stream, in the same order, as the lines that came back: a replay
 				// has to know which asks the old server had already answered.
 				persist(h, JSON.stringify({ c: command }));
@@ -1066,7 +1115,8 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 					});
 					return false;
 				}
-				if (h.ended || h.stopping || h.jvm.exited || h.jvm.released || h.events === null) return false;
+				// Not started yet: Forge has no game of it for a later server to take back.
+				if (h.ended || h.stopping || h.held !== null || h.jvm.exited || h.jvm.released || h.events === null) return false;
 				// A bot game is not kept: nobody can watch it, and the room plays it again (`play/botgames.ts`).
 				if (h.entry.spec.headless !== undefined) return false;
 				h.handed = true;
@@ -1075,26 +1125,58 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 		};
 	}
 
-	/** Where a new match goes: the fullest warm JVM with room, else one booting, else none. */
 	/**
-	 * A JVM with room for `matchId`. Never one still holding a match of that id: a restored match
-	 * keeps its id (`MatchRegistry.restore`), and a JVM routes its lines by id, so the new game must
-	 * not land beside the old one in the moment before the old one is gone.
+	 * Where a new match goes: the fullest warm JVM with room, else one booting, else none. Never one
+	 * still holding a match of `matchId`: a restored match keeps its id (`MatchRegistry.restore`), and
+	 * a JVM routes its lines by id, so the new game must not run beside the old one there.
 	 */
 	function placeFor(matchId?: string): Jvm<L, C> | null {
-		const open = liveJvms().filter((j) => hasRoom(j) && (matchId === undefined || !j.matches.has(matchId)));
-		const warm = open.filter((j) => j.warm).sort((a, b) => b.matches.size - a.matches.size);
+		const open = liveJvms().filter((j) => hasRoom(j) && (matchId === undefined || (!j.matches.has(matchId) && !j.waiting.has(matchId))));
+		const warm = open.filter((j) => j.warm).sort((a, b) => load(b) - load(a));
 		return warm[0] ?? open[0] ?? null;
 	}
 
 	/**
-	 * Throws when the match cannot be given a JVM (every JVM full at `maxJvms`, or a launch that
-	 * throws), and leaves nothing behind. The caller fails the match (`Match.start`).
+	 * The JVM where `matchId`'s old copy is being stopped, when the restore can take its place there
+	 * once it goes: a claw runs one JVM, so without this a Restart turn found no room (2026-11-29).
+	 */
+	function behindOldCopy(matchId: string): Jvm<L, C> | null {
+		return (
+			liveJvms().find((j) => {
+				const old = j.matches.get(matchId);
+				return old !== undefined && old.stopping && !old.ended && !j.draining && !j.waiting.has(matchId) && load(j) <= perJvm;
+			}) ?? null
+		);
+	}
+
+	/** Why no JVM of this pool takes `matchId`, JVM by JVM: "full" only when every one is. */
+	function noRoom(matchId: string): string {
+		const why = (j: Jvm<L, C>): string => {
+			if (j.retiring) return 'is retiring';
+			if (j.draining) return 'is draining';
+			const old = j.matches.get(matchId);
+			if (old !== undefined && !old.stopping) return 'still runs its old copy, which was not asked to stop';
+			if (j.waiting.has(matchId)) return 'already holds a restore of it, waiting for its old copy to stop';
+			return load(j) >= perJvm ? `is full (${load(j)} of ${perJvm})` : 'has room';
+		};
+		const all = [...jvms];
+		if (all.every((j) => why(j).startsWith('is full'))) return `every Forge JVM is full (${jvms.size} of ${maxJvms()}, ${perJvm} matches each)`;
+		return `no Forge JVM here can take ${matchId}: ${all.map((j) => `${j.hostId} ${why(j)}`).join('; ')}; ${jvms.size} of ${maxJvms()} JVMs running`;
+	}
+
+	/**
+	 * Throws when the match cannot be given a JVM (none can take it at `maxJvms`, or a launch that
+	 * throws), and leaves nothing behind. The caller fails the match (`Match.start`). A restore whose
+	 * old copy is being stopped in a JVM waits there for it (`held`) rather than in a JVM still booting
+	 * or a launch: a match's stop takes far less than a boot.
 	 */
 	const factory = ((matchId: string, spec: MatchSpec, events: HostEvents<L, C>): MatchHost<C> => {
-		let jvm = placeFor(matchId);
+		const open = placeFor(matchId);
+		const after = open?.warm === true ? null : behindOldCopy(matchId);
+		const behind = after !== null;
+		let jvm = after ?? open;
 		if (jvm === null) {
-			if (jvms.size >= maxJvms()) throw new Error(`every Forge JVM is full (${jvms.size} of ${maxJvms()}, ${perJvm} matches each)`);
+			if (jvms.size >= maxJvms()) throw new Error(noRoom(matchId));
 			jvm = launch();
 		}
 		if (jvm.idle !== null) clearTimeout(jvm.idle);
@@ -1112,11 +1194,24 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 			fatal: null,
 			stopTimer: null,
 			stream: null,
+			held: behind ? [] : null,
 		};
-		jvm.matches.set(matchId, h);
-		writeRecord(jvm);
-		events.log({ evt: 'match-placed', matchId, hostId: jvm.hostId, warm: jvm.warm, matches: jvm.matches.size, aiFlatMc: config.aiFlatMc ?? 'off' });
-		jvm.transport.send(JSON.stringify({ t: 'start', config: bridgeConfig(matchId, spec, config.aiFlatMc ?? 'off'), match: jvm.hostId }));
+		events.log({
+			evt: 'match-placed',
+			matchId,
+			hostId: jvm.hostId,
+			warm: jvm.warm,
+			matches: load(jvm) + 1,
+			aiFlatMc: config.aiFlatMc ?? 'off',
+			...(behind ? { behind: 'its old copy, being stopped' } : {}),
+		});
+		if (behind) {
+			jvm.waiting.set(matchId, h);
+		} else {
+			jvm.matches.set(matchId, h);
+			writeRecord(jvm);
+			sendStart(h);
+		}
 		notifyRoom();
 		replenish();
 		return hostFace(h);
@@ -1130,7 +1225,8 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 	factory.watchRoom = (listener) => {
 		roomWatchers.push(listener);
 	};
-	factory.jvms = () => [...jvms].map((j) => ({ hostId: j.hostId, warm: j.warm, draining: j.draining, adopted: j.adopted, matches: [...j.matches.keys()] }));
+	factory.jvms = () =>
+		[...jvms].map((j) => ({ hostId: j.hostId, warm: j.warm, draining: j.draining, adopted: j.adopted, matches: [...j.matches.keys()], waiting: [...j.waiting.keys()] }));
 
 	factory.drain = (hostId: string, why: string) => {
 		const jvm = [...jvms].find((j) => j.hostId === hostId);
@@ -1187,6 +1283,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 				fatal: null,
 				stopTimer: null,
 				stream: null,
+				held: null,
 			};
 			jvm.matches.set(h.id, h);
 			if (existsSync(streamFile(dir, h.id))) {

@@ -412,6 +412,9 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 		const now = this.now();
 		const live = this.live();
 		const told = this.seatIdentities();
+		// A game that has ended waits on nobody: the ask Forge had open at its end stays in `asks`
+		// until the match is let go, and the seat read as "waiting" for minutes after (2026-11-29).
+		const playing = this.status === 'starting' || this.status === 'running';
 		return {
 			status: this.status,
 			startedAt: this.startedAt,
@@ -429,8 +432,8 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 					ai: s.ai,
 					here: s.here,
 					away: s.away,
-					asks: [...s.asks.values()].map((a) => ({ method: a.method, ageMs: now - a.sentAt })),
-					waitingOn: id?.waitingOn?.method ?? null,
+					asks: playing ? [...s.asks.values()].map((a) => ({ method: a.method, ageMs: now - a.sentAt })) : [],
+					waitingOn: playing ? (id?.waitingOn?.method ?? null) : null,
 					// What Forge waited on at the last unstick that the seat had not been shown: the softlock a restart can leave.
 					unshown: (() => {
 						const last = this.lastUnstick;
