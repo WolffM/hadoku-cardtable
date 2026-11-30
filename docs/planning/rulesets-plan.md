@@ -1,5 +1,9 @@
 # Rulesets: custom deck, game and draft rules, on the cube and in the room
 
+> **Renumbered 2026-11-30:** the waves below were consolidated from twelve to six. Old → new: w137 + w138 → **w130**
+> · w131 + w132 → **w131** · w130 + w134 → **w132** · w133 + w135 → **w133** · w136 → **w134** · w139 + w140 + w141 →
+> **w135**. The board (`workstreams.md`) has the current table; the numbers in this file are the old ones.
+
 The operator, 2026-11-30: *"ideally we can support all kinds of custom deck building rules, hopefully
 you're able to pull the point system from something … certain cubes will want these special drafting
 rules on by default, but it should be possible to configure in the room settings as well … ideally it's

@@ -1,5 +1,9 @@
 # Refactor sweep, 2026-11-30: 216 findings, where each goes
 
+> **Renumbered 2026-11-30:** the waves below were consolidated from twelve to six. Old → new: w137 + w138 → **w130**
+> · w131 + w132 → **w131** · w130 + w134 → **w132** · w133 + w135 → **w133** · w136 → **w134** · w139 + w140 + w141 →
+> **w135**. The board (`workstreams.md`) has the current table; the numbers in this file are the old ones.
+
 The operator, 2026-11-30: *"dispatch several agents to assess situations that are good for refactor. we're looking for
 dead code, duplicate code, similar code paths, divergent sources of truth, performance optimizations, and places where
 abstracting to utility functions makes sense. then after that, fold those findings into the board where it makes sense."*
