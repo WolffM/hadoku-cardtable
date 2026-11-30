@@ -127,3 +127,109 @@ describe('FaceDecor in a scrolling list', () => {
     expect(container.querySelector<HTMLElement>('[data-testid="clip"]')?.style.position).toBe('');
   });
 });
+
+describe('FaceDecor follows its face', () => {
+  /*
+   * An overlay is placed by measuring its face. Each way a face moved without a box resizing left the
+   * overlay where the face had been, and each was fixed alone: a hidden member list, a scrolling list,
+   * and then petals over a face on the match screen again (2026-11-29). So the face itself is watched:
+   * whatever moves it, the overlay is placed again. jsdom lays nothing out and has no
+   * IntersectionObserver, so both stand in here: the face's box is set by hand, and every observer made is
+   * told the face is no longer wholly where it was, the way a browser tells the one watching it.
+   */
+  const PETALS = { cosmetics: { overlay: 'overlay.petals' } };
+  let faceAt = new DOMRect(10, 40, 40, 40);
+  /** An IntersectionObserver that answers when told to. */
+  class Observer {
+    static made: Observer[] = [];
+    disconnected = false;
+    private target: Element | undefined;
+    constructor(private readonly callback: IntersectionObserverCallback) {
+      Observer.made.push(this);
+    }
+    observe(target: Element): void {
+      this.target = target;
+    }
+    unobserve(): void {}
+    disconnect(): void {
+      this.disconnected = true;
+    }
+    answer(ratio: number): void {
+      if (this.disconnected || this.target === undefined) return;
+      this.callback([{ target: this.target, intersectionRatio: ratio, isIntersecting: ratio > 0 } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+    }
+  }
+  const real = Element.prototype.getBoundingClientRect;
+
+  function stage(): { decor: HTMLElement } {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this instanceof HTMLImageElement ? faceAt : real.call(this);
+    });
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 1000, configurable: true });
+    Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true });
+    vi.stubGlobal('IntersectionObserver', Observer);
+    const { container } = render(createElement('div', {}, createElement('img', {}), createElement(FaceDecor, { avatarId: 'p', look: PETALS })));
+    return { decor: container.querySelector<HTMLElement>('[data-testid="face-decor"]')! };
+  }
+  /** Every live observer answers once as it settles, then once more: the face has left the box it was watched at. */
+  const move = (to: DOMRect): void => {
+    for (const o of [...Observer.made]) o.answer(1);
+    faceAt = to;
+    for (const o of [...Observer.made]) o.answer(0.5);
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    Observer.made = [];
+    faceAt = new DOMRect(10, 40, 40, 40);
+  });
+
+  it('is placed again when the face moves and no box around it resizes, every time it moves', () => {
+    const { decor } = stage();
+    expect([decor.style.left, decor.style.top]).toEqual(['10px', '40px']);
+    move(new DOMRect(10, 60, 40, 40));
+    expect([decor.style.left, decor.style.top], 'the overlay follows the face down its box').toEqual(['10px', '60px']);
+    move(new DOMRect(30, 20, 40, 40));
+    expect([decor.style.left, decor.style.top], 'and again: the face is watched from where it went').toEqual(['30px', '20px']);
+  });
+
+  it('stops watching the face once the overlay is gone', () => {
+    stage();
+    cleanup();
+    expect(Observer.made.length, 'the face was watched').toBeGreaterThan(0);
+    expect(Observer.made.every((o) => o.disconnected)).toBe(true);
+  });
+});
+
+describe('A face that wears nothing', () => {
+  /*
+   * Every face is an `<Avatar>`, and the front page's room cards draw one per member. Each used to read
+   * its person's colour (watchparty's character table, and a sample of their picture) before learning
+   * there was no overlay to colour.
+   */
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('asks nothing: no character table, no picture sampled', async () => {
+    vi.resetModules();
+    const { FaceDecor: Fresh } = await import('./look.tsx');
+    const fetched = vi.fn(() => new Promise<Response>(() => undefined));
+    let sampled = 0;
+    vi.stubGlobal('fetch', fetched);
+    vi.stubGlobal(
+      'Image',
+      class {
+        constructor() {
+          sampled += 1;
+        }
+      },
+    );
+    const members = Array.from({ length: 20 }, (_, i) => ({ id: `c${i}`, look: { picture: `https://pictures.test/${i}.png` } }));
+    render(createElement('div', {}, ...members.map((m) => createElement('span', { key: m.id }, createElement('img', {}), createElement(Fresh, { avatarId: m.id, look: m.look })))));
+    await Promise.resolve();
+    expect({ fetches: fetched.mock.calls.length, samples: sampled }).toEqual({ fetches: 0, samples: 0 });
+  });
+});

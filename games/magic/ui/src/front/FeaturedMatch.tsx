@@ -308,7 +308,12 @@ export function FeaturedMatch({ pick, makeTransport, fetchImpl, replayFallback =
     <div className="featured-match" data-testid="featured-match" data-paused={paused || undefined}>
       <TitleBar source={source} watchHref={watchHref} paused={paused} onPause={pause} />
       <div className="featured-match__viewport" ref={viewportRef}>
-        <div className="featured-match__frame" ref={frameRef} style={frameStyle(scale, config)}>
+        {/*
+         * Inert: a preview, never the board the viewer plays on. `pointer-events: none` was not enough, since
+         * its children inherit it and some set it back (a card stacked in a pile, `card.css`), so a hover
+         * opened the board's card view inside the card. Nothing in here is hit or focused.
+         */}
+        <div className="featured-match__frame" ref={frameRef} style={frameStyle(scale, config)} inert>
           {source.kind === 'replay' ? <ReplayBoard match={source.match} clock={source.clock} /> : <LiveBoard match={source.match} roomId={null} />}
         </div>
       </div>

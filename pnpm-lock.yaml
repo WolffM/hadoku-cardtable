@@ -413,9 +413,6 @@ importers:
         specifier: 4.5.4
         version: 4.5.4
     devDependencies:
-      '@hadoku/shared':
-        specifier: workspace:*
-        version: link:../shared
       '@testing-library/dom':
         specifier: 10.4.1
         version: 10.4.1

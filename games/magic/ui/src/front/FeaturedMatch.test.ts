@@ -113,6 +113,15 @@ describe('FeaturedMatch', () => {
     await waitFor(() => expect(getByTestId('featured-match').textContent).toContain('Carol'));
   });
 
+  it('draws the board inert: a preview no pointer or key reaches, whatever a card in it sets back', async () => {
+    const stub = snapshotTransport(replayData('m-inert', ['Carol', 'Dave']));
+    const { getByTestId } = render(createElement(FeaturedMatch, { pick: { matchId: 'm-inert', roomId: 'r-1' }, makeTransport: () => stub }));
+    await waitFor(() => expect(getByTestId('featured-match').textContent).toContain('Carol'));
+    const frame = getByTestId('featured-match').querySelector<HTMLElement>('.featured-match__frame');
+    expect(frame?.hasAttribute('inert'), 'the frame').toBe(true);
+    expect(getByTestId('featured-match-pause').closest('[inert]'), 'its own title bar still takes a press').toBeNull();
+  });
+
   it('keeps the match quiet while mounted, lets the page’s own cues play, and never touches the saved mute', async () => {
     setMuted(false);
     const played: string[] = [];

@@ -1,8 +1,9 @@
 /*
  * @hadoku/forge-wire — the bridge contract.
  *
- * Zod schemas for the 41 Forge `ProtocolMethod`s a browser client actually
- * needs — Wave 6 lane F's 38 (`docs/spikes/itoclient.md`, item 3), plus the
+ * Zod schemas for the Forge `ProtocolMethod`s a browser client actually
+ * needs, `REQUIRED_METHODS` (`envelope.ts`; `REQUIRED_METHODS.length` is the
+ * count) — Wave 6 lane F's (`docs/spikes/itoclient.md`, item 3), plus the
  * `setWeaklySelectable` / `clearWeaklySelectable` pair Wave 19 lane B added so
  * the board can offer exactly what Forge offers at priority, plus
  * `setHighlighted`, which Wave 22 lane L added for the inputs that offer

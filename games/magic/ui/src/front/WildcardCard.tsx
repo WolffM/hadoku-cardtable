@@ -53,7 +53,7 @@ import { navigate, routeHash } from '@hadoku/game-ui/screens/route.ts';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
 import { avatarColour, avatarInitial, discordTime, groupMessages } from '@hadoku/game-ui/front/discordChat.ts';
 import { usePartShown } from '@hadoku/game-ui/front/gate.ts';
-import { ArrowGlyph, Gallery } from '@hadoku/game-ui/front/Gallery.tsx';
+import { Gallery, GallerySkeleton } from '@hadoku/game-ui/front/Gallery.tsx';
 import { FrontPodium } from './FrontPodium.tsx';
 import { openSeats, pickWildcard, podiumOf, spotlightCube, wildcardPages, type OpenSeats, type WildcardKind } from './wildcardItems.ts';
 import { RoomSeats } from './RoomSeats.tsx';
@@ -325,39 +325,16 @@ export function WildcardCard() {
 /** The gallery before it has picked: its head, a title and a line, its dots and a button, as placeholders. */
 function WildcardSkeleton() {
   return (
-    <>
-      <header className="front-card__head">
-        <h3 className="front-card__title">
-          <span className="ghost ghost--text">Looking for a game</span>
-        </h3>
-        <span className="gallery__arrows">
-          <span className="gallery__arrow ghost">
-            <ArrowGlyph dir="prev" />
-          </span>
-          <span className="gallery__arrow ghost">
-            <ArrowGlyph dir="next" />
-          </span>
-        </span>
-      </header>
-      <div className="gallery__page">
-        <div className="front-card__wildcard-item">
-          <p className="front-card__release-title">
-            <span className="ghost ghost--text">Short a player?</span>
-          </p>
-          <p className="front-card__wildcard-body">
-            <span className="ghost ghost--text">Ask in the Discord, someone is around.</span>
-          </p>
-        </div>
+    <GallerySkeleton title={<span className="ghost ghost--text">Looking for a game</span>} dots={3} action={<span className="button front-card__more ghost">Open Discord</span>}>
+      <div className="front-card__wildcard-item">
+        <p className="front-card__release-title">
+          <span className="ghost ghost--text">Short a player?</span>
+        </p>
+        <p className="front-card__wildcard-body">
+          <span className="ghost ghost--text">Ask in the Discord, someone is around.</span>
+        </p>
       </div>
-      <div className="front-card__foot">
-        <span className="gallery__dots">
-          <span className="gallery__dot ghost" />
-          <span className="gallery__dot ghost" />
-          <span className="gallery__dot ghost" />
-        </span>
-        <span className="button front-card__more ghost">Open Discord</span>
-      </div>
-    </>
+    </GallerySkeleton>
   );
 }
 

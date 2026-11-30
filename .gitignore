@@ -14,7 +14,7 @@ dist/
 #
 # Build output inside it is covered by Forge's OWN .gitignore, which is why
 # `git status` there cannot see a stray Maven build — see
-# scripts/spike/itoclient/run.sh's assert_forge_pristine.
+# scripts/spike/tierc/run.sh's assert_forge_pristine.
 
 # local state
 .env

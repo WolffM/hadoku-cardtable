@@ -16,7 +16,7 @@ import { keepPage, stepPage } from './gallery.ts';
  * puts the glyph in its line box (1.25 px low and 0.4 px aside, measured on Linux; it moves with the
  * system font), so it never centred in the circle. The chevron's box is the viewBox's centre.
  */
-export function ArrowGlyph({ dir }: { dir: 'prev' | 'next' }) {
+function ArrowGlyph({ dir }: { dir: 'prev' | 'next' }) {
   return (
     <svg className="gallery__chevron" viewBox="0 0 24 24" aria-hidden="true">
       <path d={dir === 'prev' ? 'M15.5 5l-7 7 7 7' : 'M8.5 5l7 7-7 7'} />
@@ -92,6 +92,37 @@ export function Gallery({ testId, pages, opening }: { testId: string; pages: rea
           {page.action}
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * A gallery before it has its pages, standing in the boxes the gallery lands in: the head with `title`
+ * and both arrows, `children` as the page, and the foot with `dots` dots and `action`, as placeholders.
+ */
+export function GallerySkeleton({ title, dots, action, children }: { title: ReactNode; dots: number; action?: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <header className="front-card__head">
+        <h3 className="front-card__title">{title}</h3>
+        <span className="gallery__arrows">
+          <span className="gallery__arrow ghost">
+            <ArrowGlyph dir="prev" />
+          </span>
+          <span className="gallery__arrow ghost">
+            <ArrowGlyph dir="next" />
+          </span>
+        </span>
+      </header>
+      <div className="gallery__page">{children}</div>
+      <div className="front-card__foot">
+        <span className="gallery__dots">
+          {Array.from({ length: dots }, (_, i) => (
+            <span key={i} className="gallery__dot ghost" />
+          ))}
+        </span>
+        {action}
+      </div>
     </>
   );
 }

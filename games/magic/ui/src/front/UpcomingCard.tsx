@@ -30,7 +30,7 @@ import { countdown } from '@hadoku/game-ui/front/countdown.ts';
 import { EVENT_KIND_LABELS, eventsApi, fromLocalInput, refreshEvents, toLocalInput, upcoming, useEvents, whenLabel } from './events.ts';
 import { formatEraLabel } from './formatLabel.ts';
 import { SignupsChip } from './Signups.tsx';
-import { ArrowGlyph, Gallery } from '@hadoku/game-ui/front/Gallery.tsx';
+import { Gallery, GallerySkeleton } from '@hadoku/game-ui/front/Gallery.tsx';
 import { upcomingOpensOn } from '@hadoku/game-ui/front/gallery.ts';
 import { FrontGateContext, usePartShown } from '@hadoku/game-ui/front/gate.ts';
 import { usePolls, type Poll } from '@hadoku/game-ui/front/polls.ts';
@@ -57,62 +57,43 @@ function poolOf(event: EventView): string | null {
 /** The gallery as it opens, on Calendar, with `count` rows of placeholders (none: the empty line's). */
 function UpcomingSkeleton({ count }: { count: number }) {
   return (
-    <>
-      <header className="front-card__head">
-        <h3 className="front-card__title">Calendar</h3>
-        <span className="gallery__arrows">
-          <span className="gallery__arrow ghost">
-            <ArrowGlyph dir="prev" />
-          </span>
-          <span className="gallery__arrow ghost">
-            <ArrowGlyph dir="next" />
-          </span>
-        </span>
-      </header>
-      <div className="gallery__page">
-        {count === 0 ? (
-          <p className="front-card__empty">
-            <span className="ghost ghost--text">Nothing scheduled yet.</span>
-          </p>
-        ) : (
-          <ul className="front-card__events">
-            {Array.from({ length: count }, (_, i) => (
-              <li key={i} className="front-card__event">
-                <span className="front-card__date-block">
-                  <span className="front-card__date-month ghost">Nov</span>
-                  <span className="front-card__date-day ghost">30</span>
+    <GallerySkeleton title="Calendar" dots={2}>
+      {count === 0 ? (
+        <p className="front-card__empty">
+          <span className="ghost ghost--text">Nothing scheduled yet.</span>
+        </p>
+      ) : (
+        <ul className="front-card__events">
+          {Array.from({ length: count }, (_, i) => (
+            <li key={i} className="front-card__event">
+              <span className="front-card__date-block">
+                <span className="front-card__date-month ghost">Nov</span>
+                <span className="front-card__date-day ghost">30</span>
+              </span>
+              <span className="front-card__event-text">
+                <span className="front-card__event-title">
+                  <span className="ghost ghost--text">An event&apos;s title</span>
                 </span>
-                <span className="front-card__event-text">
-                  <span className="front-card__event-title">
-                    <span className="ghost ghost--text">An event&apos;s title</span>
-                  </span>
-                  <span className="front-card__event-detail">
-                    <span className="ghost ghost--text">Sat 1 Nov, 20:00 · in 2 days</span>
-                  </span>
-                  <span className="front-card__event-detail">
-                    <span className="ghost ghost--text">Draft pod · someone</span>
-                  </span>
-                  <span className="front-card__event-detail">
-                    <span className="ghost ghost--text">A set · Set-cube</span>
-                  </span>
-                  <span className="signups__chip ghost">3 signed up</span>
-                  <span className="front-card__event-actions">
-                    <span className="button ghost">View</span>
-                    <span className="button ghost">Sign up</span>
-                  </span>
+                <span className="front-card__event-detail">
+                  <span className="ghost ghost--text">Sat 1 Nov, 20:00 · in 2 days</span>
                 </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div className="front-card__foot">
-        <span className="gallery__dots">
-          <span className="gallery__dot ghost" />
-          <span className="gallery__dot ghost" />
-        </span>
-      </div>
-    </>
+                <span className="front-card__event-detail">
+                  <span className="ghost ghost--text">Draft pod · someone</span>
+                </span>
+                <span className="front-card__event-detail">
+                  <span className="ghost ghost--text">A set · Set-cube</span>
+                </span>
+                <span className="signups__chip ghost">3 signed up</span>
+                <span className="front-card__event-actions">
+                  <span className="button ghost">View</span>
+                  <span className="button ghost">Sign up</span>
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </GallerySkeleton>
   );
 }
 

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
+import { appId, configureShell } from '@hadoku/ui-shell/app-id';
 
 import { claimReload, releaseOf, serverReleaseIsNewer, unreadableMeansStale } from './stale-build.ts';
 
@@ -44,5 +45,19 @@ describe('the reload guard', () => {
       throw new DOMException('denied', 'SecurityError');
     };
     expect(claimReload('v0.57.0+915f1d2f7', refusing)).toBe(false);
+  });
+
+  it('is kept per game: a second game on the same origin claims its own reload', () => {
+    const own = appId();
+    try {
+      configureShell({ appId: 'othergame' });
+      expect(claimReload('v0.57.0+915f1d2f7')).toBe(true);
+      expect(sessionStorage.getItem('othergame:reloaded-for-build')).toBe('v0.57.0+915f1d2f7');
+      expect(sessionStorage.getItem(`${own}:reloaded-for-build`)).toBeNull();
+    } finally {
+      configureShell({ appId: own });
+    }
+    expect(claimReload('v0.57.0+915f1d2f7'), 'this game has not claimed that build yet').toBe(true);
+    expect(sessionStorage.getItem(`${own}:reloaded-for-build`)).toBe('v0.57.0+915f1d2f7');
   });
 });

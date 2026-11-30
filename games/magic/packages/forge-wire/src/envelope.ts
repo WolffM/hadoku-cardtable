@@ -1,8 +1,8 @@
 /*
  * The envelope: how a Forge protocol call crosses a WebSocket.
  *
- * `tier-a.ts`, `tier-b.ts` and `tier-c.ts` say what each of the 38 required
- * methods CARRIES. This file says how one travels — the channel names, the
+ * `tier-a.ts`, `tier-b.ts` and `tier-c.ts` say what each of the required
+ * methods (`REQUIRED_METHODS`) CARRIES. This file says how one travels — the channel names, the
  * three frame kinds, the correlation id that ties a blocking ask to its reply,
  * and the parse helpers that stand between a socket and a cast. The split
  * mirrors `@hadoku/shared`'s: `draft.ts` is the payload, `wire.ts` is the
@@ -11,13 +11,14 @@
  *
  * ## Three kinds, and blocking is a property of the METHOD
  *
- *   `notify` — server→client, no reply. 14 of the 38.
- *   `ask`    — server→client, carries a `callId`, expects exactly one reply. 15.
- *   `act`    — client→server, never a reply. 9.
+ *   `notify` — server→client, no reply.
+ *   `ask`    — server→client, carries a `callId`, expects exactly one reply:
+ *              `BLOCKING_METHODS`.
+ *   `act`    — client→server, never a reply.
  *
- * Which methods block is not a runtime choice: lane F derived the 15 by
+ * Which methods block is not a runtime choice: lane F derived them by
  * extracting `sendAndWait` / `syncAndSendAndWait` call sites from
- * `RemoteClientGuiGame.java` and got the same 15 Wave 3 measured from the enum
+ * `RemoteClientGuiGame.java` and got the same set Wave 3 measured from the enum
  * (`docs/spikes/itoclient.md`, item 3). So `kind` is a literal inside each
  * method's own frame rather than a field a sender picks, and the top-level
  * union discriminates on `method`. A `notify` for `confirm` does not parse.
@@ -51,12 +52,13 @@
  *   that were sent is a correlation check, and correlation is the bridge's job
  *   (`@hadoku/room-ask` already solves ask/reply-with-timeout, and lane F noted
  *   that this is its first real consumer).
- * - It does not model the 17 `ProtocolMethod`s outside the required 41, nor the
+ * - It does not model the `ProtocolMethod`s outside `REQUIRED_METHODS`, nor the
  *   2 dead ones (`setRememberedActions`, `nextRememberedAction`, resolved to
- *   nothing by Wave 3's reflection dump). 41 + 17 + 2 = 60, which is every
- *   constant in `ProtocolMethod.java`.
+ *   nothing by Wave 3's reflection dump). `REQUIRED_METHODS.length` is the
+ *   count, pinned by `envelope.test.ts`; `CLAUDE.md` has how to count the
+ *   constants in `ProtocolMethod.java`.
  * - It does not give `applyDelta`'s events arm a shape. `tier-c.ts` carries
- *   it opaque until Wave 8 lane B's `events/` schema replaces it.
+ *   it opaque: the bridge never forwards Forge's events.
  */
 
 import { z } from 'zod';
@@ -80,8 +82,8 @@ import { TIER_C_METHODS, TIER_C_SERVER_FRAMES, type TierCMethod } from './tier-c
 /**
  * One event name per DIRECTION, not per method.
  *
- * Same reasoning as `@hadoku/shared`'s `DRAFT_CHANNEL`: a name per method is 38
- * `socket.on` registrations, and the first one somebody adds without routing
+ * Same reasoning as `@hadoku/shared`'s `DRAFT_CHANNEL`: a name per method is a
+ * `socket.on` registration per `REQUIRED_METHODS` entry, and the first one somebody adds without routing
  * through the parse helper is an unvalidated entry point. It also keeps
  * ordering total — a socket guarantees order within a connection, and
  * interleaving several event names makes "the frame after this one" a question
@@ -100,7 +102,7 @@ export const CallIdSchema = z.string().min(1);
 
 /* ── The method census ───────────────────────────────────────────────── */
 
-/** The 41 `ProtocolMethod`s a browser client needs, by tier. */
+/** The `ProtocolMethod`s a browser client needs, by tier: `REQUIRED_METHODS.length` of them (`envelope.test.ts` pins it). */
 export const REQUIRED_METHODS = [
   ...TIER_A_METHODS,
   ...TIER_B_METHODS,
@@ -112,9 +114,9 @@ export type RequiredMethod = (typeof REQUIRED_METHODS)[number];
 /**
  * The 13 that block, in `ProtocolMethod` declaration order.
  *
- * Lane F derived these twice, independently, and both derivations agree with
- * Wave 3's: 13 blocking, 26 fire-and-forget, 2 dead = 41 `Mode.SERVER`. Every
- * one of them needs a timeout armed — see the module header on `ReplyPool`.
+ * Lane F derived these twice, independently, and both derivations agreed with
+ * Wave 3's census of the `Mode.SERVER` methods. Every one of them needs a
+ * timeout armed — see the module header on `ReplyPool`.
  */
 export const BLOCKING_METHODS = [
   'getAbilityToPlay',

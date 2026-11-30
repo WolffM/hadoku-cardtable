@@ -86,7 +86,7 @@ function personColour(avatarId: string | undefined, picture: string | undefined)
 }
 
 /** `--hc-base` for someone, re-rendering once their colour is known. */
-export function usePersonColour(avatarId: string | undefined, look: Look | undefined): CSSProperties {
+function usePersonColour(avatarId: string | undefined, look: Look | undefined): CSSProperties {
   const picture = look?.picture;
   useEffect(() => {
     askCharacters();
@@ -144,6 +144,49 @@ function anchorToScroller(el: Element): void {
 }
 
 /**
+ * Calls `moved` once, the first time `face` moves on screen, whatever moved it. An overlay is placed by
+ * measuring its face, so each way a face can move without changing size left the overlay behind, found
+ * one at a time: a hidden member list, a scrolling list (2026-11-18), and petals over a face on the
+ * match screen again (2026-11-29), its cause not in the record. Anything that moves a face and resizes
+ * neither it, its parent nor its host does it: a flex order turned over, an offset, a sibling's margin.
+ * This watches the face itself rather than each cause: an IntersectionObserver
+ * whose root is the viewport cut down to the face's own box answers the moment the face leaves it (the
+ * technique of floating-ui's `autoUpdate`). A face partly out of sight is watched at the share of it
+ * that shows; one wholly out of sight, or not laid out yet, for coming into view.
+ */
+function onceMoved(face: Element, moved: () => void): () => void {
+  if (typeof IntersectionObserver === 'undefined') return () => undefined;
+  let io: IntersectionObserver | undefined;
+  const watch = (threshold: number): void => {
+    io?.disconnect();
+    const at = face.getBoundingClientRect();
+    const page = document.documentElement;
+    const inSight = at.width > 0 && at.height > 0 && at.bottom > 0 && at.right > 0 && at.top < page.clientHeight && at.left < page.clientWidth;
+    let first = true;
+    io = new IntersectionObserver(
+      ([seen]) => {
+        const ratio = seen?.intersectionRatio ?? 0;
+        const settling = first;
+        first = false;
+        if (inSight && ratio === threshold) return;
+        if (settling) {
+          // Partly clipped where it stands: watch that share.
+          if (inSight && ratio > 0 && threshold === 1) watch(ratio);
+          return;
+        }
+        if (!inSight && ratio === 0) return;
+        io?.disconnect();
+        moved();
+      },
+      inSight ? { rootMargin: [at.top, page.clientWidth - at.right, page.clientHeight - at.bottom, at.left].map((n) => `${-Math.floor(n)}px`).join(' '), threshold } : { threshold: 0 },
+    );
+    io.observe(face);
+  };
+  watch(1);
+  return () => io?.disconnect();
+}
+
+/**
  * The overlay a person wears, laid over the face drawn just before it.
  *
  * Every face keeps its own `<img>` and the class that sizes it, so the overlay
@@ -151,18 +194,22 @@ function anchorToScroller(el: Element): void {
  * the face, and the overlay is drawn beside it or outside its clipping ring
  * (`decorHost`). The renderer places an overlay against a box of `--hc-sz`
  * pixels; that is set from the face's laid-out size, again whenever it or the
- * box around it resizes.
+ * box around it resizes, and whenever the face moves (`onceMoved`).
  */
 export const FaceDecor = memo(function FaceDecor({ avatarId, look }: { avatarId: string | undefined; look: Look | undefined }) {
+  const worn = wornOf(look);
+  // Nothing worn draws nothing and asks nothing: no colour is read for a face without an overlay.
+  return worn?.overlay === undefined ? null : <Overlay avatarId={avatarId} look={look} html={decorHtml(worn)} />;
+});
+
+function Overlay({ avatarId, look, html }: { avatarId: string | undefined; look: Look | undefined; html: string }) {
   const anchor = useRef<HTMLSpanElement>(null);
   const ref = useRef<HTMLSpanElement>(null);
   const [host, setHost] = useState<Element | null>(null);
-  const worn = wornOf(look);
-  const html = worn?.overlay === undefined ? '' : decorHtml(worn);
   const colour = usePersonColour(avatarId, look);
   useLayoutEffect(() => {
     const face = anchor.current?.previousElementSibling;
-    setHost(html === '' || !(face instanceof Element) ? null : decorHost(face));
+    setHost(face instanceof Element ? decorHost(face) : null);
   }, [html]);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -181,19 +228,25 @@ export const FaceDecor = memo(function FaceDecor({ avatarId, look }: { avatarId:
       el.style.top = `${(fr.top - pr.top) / scale - parent.clientTop + parent.scrollTop}px`;
       el.style.setProperty('--hc-sz', `${fr.width / scale}px`);
     };
-    fit();
+    // Placed again whenever the face moves or a box around it resizes, and watched again from where it is.
+    let stopMoves = (): void => undefined;
+    const follow = (): void => {
+      fit();
+      stopMoves();
+      stopMoves = onceMoved(face, follow);
+    };
+    follow();
     const stopIdle = idleWhenHidden(el);
-    if (typeof ResizeObserver === 'undefined') return stopIdle;
-    const ro = new ResizeObserver(fit);
-    ro.observe(face);
-    if (face.parentElement !== null) ro.observe(face.parentElement);
-    if (host !== null) ro.observe(host);
+    const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(follow);
+    ro?.observe(face);
+    if (face.parentElement !== null) ro?.observe(face.parentElement);
+    if (host !== null) ro?.observe(host);
     return () => {
-      ro.disconnect();
+      ro?.disconnect();
+      stopMoves();
       stopIdle();
     };
   }, [html, host]);
-  if (html === '') return null;
   const decor = <span ref={ref} className="hc-av face-decor" style={colour} aria-hidden="true" data-testid="face-decor" dangerouslySetInnerHTML={{ __html: html }} />;
   return (
     <>
@@ -201,7 +254,7 @@ export const FaceDecor = memo(function FaceDecor({ avatarId, look }: { avatarId:
       {host === null ? decor : createPortal(decor, host)}
     </>
   );
-});
+}
 
 // ── A name ───────────────────────────────────────────────────────────────────
 

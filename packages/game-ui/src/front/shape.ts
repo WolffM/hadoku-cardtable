@@ -6,6 +6,8 @@
  * replay is kept.
  */
 
+import { appId } from '@hadoku/ui-shell/app-id';
+
 export interface FrontShape {
   live: boolean;
   rooms: number;
@@ -15,7 +17,8 @@ export interface FrontShape {
 /** The most room placeholders drawn: enough to fill any window; the rest of a long list is below the fold. */
 export const MAX_ROOM_GHOSTS = 12;
 
-const STORAGE_KEY = 'cardtable:front-shape';
+/** Per game: bomberman mounts the same front page on this origin. Cardtable's key is the one it always had. */
+const storageKey = (): string => `${appId()}:front-shape`;
 
 export const FIRST_VISIT: FrontShape = { live: true, rooms: 6, events: 3 };
 
@@ -45,7 +48,7 @@ export function parseFrontShape(raw: string | null): FrontShape {
  */
 export function loadFrontShape(): FrontShape {
   try {
-    return parseFrontShape(globalThis.localStorage?.getItem(STORAGE_KEY) ?? null);
+    return parseFrontShape(globalThis.localStorage?.getItem(storageKey()) ?? null);
   } catch {
     return FIRST_VISIT;
   }
@@ -53,7 +56,7 @@ export function loadFrontShape(): FrontShape {
 
 export function saveFrontShape(shape: FrontShape): void {
   try {
-    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(shape));
+    globalThis.localStorage?.setItem(storageKey(), JSON.stringify(shape));
   } catch {
     // Not remembered: the next visit draws the first visit's skeleton, and nothing else changes.
   }

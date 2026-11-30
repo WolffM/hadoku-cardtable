@@ -123,11 +123,6 @@
   /* The camera moves this every frame (`useCamera`): on its own layer that is a move, not a repaint of
      the whole scaled board. Traced 2026-11-29: the hero was half the page's raster, scrolling or not. */
   will-change: transform;
-  /* Pointer events stay off: this is a preview, never the board the viewer
-     plays on — `LiveBoard`'s own watcher role already refuses every input,
-     this just keeps a stray click from doing something a scaled-down card
-     was never meant to receive. */
-  pointer-events: none;
 }
 
 /*

@@ -121,6 +121,10 @@ generation or finishing; mostly *bad* at the prompt — rewrite it, or drop it f
 
 ## Round 5: a new round in folders older rounds share
 
+> The round generators `make-round5.py` to `make-round8.py` were deleted on 2026-11-30 once their rounds were
+> done; the `roundN.json` each wrote is kept. Each is in commit `7d271fa9b`, and writes its spec beside itself, so
+> restore one into this folder before running it: `git show 7d271fa9b:scripts/sfx/make-round5.py > scripts/sfx/make-round5.py`.
+
 Round 5 (2026-10-11) filled the cells left empty after the operator had heard every earlier take; every
 take that was not placed was retired first (`retired.jsonl`, reason `unused`). New takes land in folders
 that also hold placed ones (`g.tap/`), so:

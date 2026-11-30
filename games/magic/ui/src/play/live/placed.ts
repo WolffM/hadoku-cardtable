@@ -12,7 +12,7 @@
  * stack item's card is `CardTile`, same as every other card on the board
  * ("Cards are `CardTile`", `Board.tsx`'s own rule), so each placed element
  * mounts a tiny `react-dom/client` root — built with `createElement`, never
- * JSX, so this stays a `.ts` module — exactly the way `play/harness.tsx` boots
+ * JSX, so this stays a `.ts` module — exactly the way `apps/ui/src/main.tsx` boots
  * the whole app into a plain DOM node. Position, arrows and every DOM
  * attribute below are set directly, outside React, so the contract here is
  * testable the same way `numbers.ts`'s is: against the DOM `notify` produces,

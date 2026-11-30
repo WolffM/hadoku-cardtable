@@ -770,6 +770,8 @@ curl -s -X POST -H 'content-type: application/json' -d '{"opponent":"human"}' \
 
 # 3. Seat 0: the browser (lane B's harness; join order decides the seat).
 #    http://localhost:<vite port>/cardtable/src/play/live/harness.html?match=m-…&server=http://127.0.0.1:9008
+#    That page was deleted on 2026-11-30; it is in commit 7d271fa9b
+#    (`git show 7d271fa9b:apps/ui/src/play/live/harness.tsx`).
 
 # 4. Seat 1: the command-line seat, pressing OK so the game moves.
 pnpm --filter @hadoku/server exec tsx src/play/dev/seat.ts --match m-… --user bob --ok
@@ -878,9 +880,8 @@ counted (`Match.invalidFrames`) and logged. No refused `GameEvent` was needed
   into one shared package~~ — **done, Wave 64 §S**: both apps import
   `packages/shared/src/match-wire.ts` rather than keeping their own copies.
 - A per-event visibility rule, so the events arm can be forwarded.
-- Pass `devUser` on the handshake in a two-local-browsers harness — not found
-  in `apps/ui/src/play/live/harness.tsx` as of this read; re-check before
-  relying on this line.
+- ~~Pass `devUser` on the handshake in a two-local-browsers harness~~ — moot:
+  that harness (`apps/ui/src/play/live/harness.tsx`) was deleted on 2026-11-30.
 - `sideboard` and `applyYieldUpdate` when multi-game matches exist.
 - ~~UI: render `showErrorDialog` (the crash notice) in `LiveBoard`~~ — **done**:
   `games/magic/ui/src/play/live/match.ts` handles the `matchEnded` notice and

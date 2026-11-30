@@ -103,7 +103,7 @@ export type RegistryDeps = Omit<
 	// every match, so it is never a caller's to set.
 	'emit' | 'seatsChanged' | 'phaseStopChanged' | 'restartChanged' | 'restartTurn' | 'onGameOver' | 'liveChanged' | 'abandoned' | 'ended' | 'restoreSpec'
 > & {
-	/** The ceiling a bot game counts against (`MatchRegistry.botGame`). Default `MAX_CONCURRENT_MATCHES`. */
+	/** The server's one match ceiling (`MatchRegistry.full`): matches starting or running and bot games each hold a place. Default `MAX_CONCURRENT_MATCHES`. */
 	maxMatches?: number;
 	emit(match: Match, seat: number, envelope: ServerEnvelope): void;
 	/** See {@link MatchDeps.seatsChanged}. */

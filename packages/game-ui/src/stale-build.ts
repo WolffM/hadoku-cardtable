@@ -14,6 +14,8 @@
  * server sent is a different matter, and reloads for any build other than its own.
  */
 
+import { appId } from '@hadoku/ui-shell/app-id';
+
 const RELEASE = /^v(\d+)\.(\d+)\.(\d+)(?:\+.*)?$/;
 
 /** `[major, minor, patch]` of a build, or null for a build that is not a release's (`unknown`, a named CI build). */
@@ -40,7 +42,8 @@ export function unreadableMeansStale(page: string, server: string | null): boole
   return server === null || server === 'unknown' || server !== page;
 }
 
-const RELOADED_FOR = 'cardtable:reloaded-for-build';
+/** Per game, like every key the shell writes: cardtable's is the one it always had. */
+const reloadedFor = (): string => `${appId()}:reloaded-for-build`;
 
 /**
  * Claims this tab's one reload for `target`, the server build it reloads to meet. False when this
@@ -50,11 +53,11 @@ const RELOADED_FOR = 'cardtable:reloaded-for-build';
 export function claimReload(target: string, storage: () => Storage = () => sessionStorage): boolean {
   try {
     const store = storage();
-    if (store.getItem(RELOADED_FOR) === target) return false;
-    store.setItem(RELOADED_FOR, target);
+    if (store.getItem(reloadedFor()) === target) return false;
+    store.setItem(reloadedFor(), target);
     return true;
   } catch (err) {
-    console.warn('[cardtable] no session storage to guard a reload for a new build with', err);
+    console.warn(`[${appId()}] no session storage to guard a reload for a new build with`, err);
     return false;
   }
 }
