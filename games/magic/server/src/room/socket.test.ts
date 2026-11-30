@@ -193,6 +193,9 @@ async function boot(
 		draftbot?: Draftbot;
 		/** One live tab per player per room (`./session.ts`), with the lobby's own idea of who plays. */
 		sessions?: boolean;
+		/** Where pods are kept on disk; absent, in memory only (nothing can leave memory then). */
+		storeDir?: string;
+		unloadSweepMs?: number;
 	} = {},
 ): Promise<Harness> {
 	// `draftGraceOf` reads `rooms` through a closure, only CALLED once a key
@@ -205,7 +208,7 @@ async function boot(
 		draftGraceOf: (id) => rooms.find(id)?.app.disconnectGraceMs ?? 0,
 		schedule: deps.schedule,
 	});
-	rooms = roomsMod.createDraftRooms({ ...singlePoolResolver(pool), presence });
+	rooms = roomsMod.createDraftRooms({ ...singlePoolResolver(pool), presence, ...(deps.storeDir === undefined ? {} : { storeDir: deps.storeDir }) });
 	const lobby = await bootLobby(deps.settings);
 	const http = createServer();
 	const io = new SocketIOServer(http, { serveClient: false });
@@ -223,6 +226,7 @@ async function boot(
 		},
 		rateLimit: deps.rateLimit,
 		botPickMs: deps.botPickMs,
+		unloadSweepMs: deps.unloadSweepMs,
 		draftbot: deps.draftbot,
 		presence,
 	});
@@ -869,6 +873,39 @@ describe('a stepped burn draft over the socket', () => {
 		expect(done.pools.map((p) => p.length)).toEqual([32, 32]);
 		expect(done.burned.flat()).toHaveLength(64);
 		expect(done.queues.flat()).toEqual([]);
+	});
+});
+
+/* ── PF-9: a finished pod leaves memory ──────────────────────────────── */
+
+describe('a finished pod leaves memory once its room is past deck building', () => {
+	it('stays while its room builds decks, goes once the room is closed, and comes back on a read', async () => {
+		await harness?.close();
+		const storeDir = await mkdtemp(join(tmpdir(), 'cardtable-socket-unload-'));
+		dirs.push(storeDir);
+		harness = await boot({ storeDir, unloadSweepMs: 10 });
+		const alice = await connect(live().port, edgeHeaders('alice'));
+		await joinAndSettle(alice);
+		const seat = roomsMod.stateOf(room()).table.seats.findIndex((s) => s.occupant?.kind === 'human');
+		// Alice's seat to the end as her timer would take it, the bots keeping up.
+		let state = runBots(roomsMod.stateOf(room()), () => {}).state;
+		while (state.status !== 'complete') {
+			const taken = timeoutPick(state, seat);
+			if (taken === null || !taken.ok) throw new Error('the seat could not be drafted to the end');
+			state = runBots(taken.state, () => {}).state;
+		}
+		room().app.state = state;
+		alice.socket.disconnect();
+		await waitUntil(() => room().clients.size === 0, 'alice to leave the pod');
+
+		// Deck building: kept, however many sweeps pass.
+		await new Promise((r) => setTimeout(r, 100));
+		expect(live().rooms.all().map((r) => r.roomId)).toEqual([startedRoomId]);
+
+		expect(live().lobby.close(startedRoomId, OWNER.id).ok).toBe(true);
+		await waitUntil(() => live().rooms.all().length === 0, 'the finished pod to leave memory');
+		const back = live().rooms.find(startedRoomId);
+		expect(back === undefined ? null : roomsMod.stateOf(back).pools[seat]).toEqual(state.pools[seat]);
 	});
 });
 

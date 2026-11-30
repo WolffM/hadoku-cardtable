@@ -243,6 +243,8 @@ interface DraftSocketDeps {
 	rateLimit?: RateLimitConfig;
 	/** How long a bot turn takes. `MAGIC_CONFIG.draftBotPickMs` in production; 0 (the default) picks at once. */
 	botPickMs?: number;
+	/** How often finished pods are looked at to leave memory (PF-9); `UNLOAD_SWEEP_MS` by default. */
+	unloadSweepMs?: number;
 	/** Picks for the bots on the clock (`draftbot.ts`). Absent: every bot pick is the heuristic's. */
 	draftbot?: Draftbot;
 	/**
@@ -276,6 +278,9 @@ const defaultLog = jsonLogger('cardtable-draft');
 /** Ruled 2026-10-26. See the module header. Exported so `createSeatPresence`'s callers — `plugins/rooms.ts`
  *  in production, a test harness otherwise — have the real default rather than a second copy of `30_000`. */
 export const SEAT_RELEASE_MS = 30_000;
+
+/** How often a finished pod whose room is past deck building, or closed, is looked at to leave memory (PF-9). */
+export const UNLOAD_SWEEP_MS = 5 * 60_000;
 
 /**
  * There is no heartbeat wiring here — socket.io's own ping/pong already
@@ -392,6 +397,31 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 		return lobbyViews.get(roomId);
 	};
 	const stopForgettingViews = deps.lobby.onChange((roomId) => lobbyViews.delete(roomId));
+
+	/*
+	 * PF-9: a finished pod nobody is connected to leaves memory once its room is past deck building (playing its
+	 * rounds, done) or closed. Its file stays, and any read brings it back (`DraftRooms.setUnloadable`). Looked at
+	 * when its room changes, when a socket leaves it, and every few minutes for rooms closed since.
+	 */
+	const pastBuilding = (draftId: string): boolean => {
+		const view = roomView(podOfDraftId(draftId).roomId);
+		if (view === undefined) return true;
+		const phase = magicView(view)?.game?.pod?.phase;
+		return phase === 'rounds' || phase === 'done';
+	};
+	const unloadIdle = (draftIds?: readonly string[]): void => {
+		const rooms = deps.rooms;
+		if (rooms === null) return;
+		(draftIds === undefined ? rooms.unloadIdle() : rooms.unloadIdleOf(draftIds)).catch((err: unknown) => log({ evt: 'draft-unload-failed', error: String(err) }));
+	};
+	deps.rooms?.setUnloadable(pastBuilding);
+	unloadIdle();
+	const unloadSweep = setInterval(() => unloadIdle(), deps.unloadSweepMs ?? UNLOAD_SWEEP_MS);
+	unloadSweep.unref();
+	const stopUnloadingOnChange = deps.lobby.onChange((roomId) => {
+		const drafts = deps.rooms?.all().filter((room) => podOfDraftId(room.roomId).roomId === roomId) ?? [];
+		if (drafts.length > 0) unloadIdle(drafts.map((room) => room.roomId));
+	});
 	const settingsOf = (draftId: string) => magicView(roomView(podOfDraftId(draftId).roomId))?.settings;
 	/** A pick's step to everyone; the pick that finishes the draft deals the room's round 1 (`Lobby.podDraftDone`). */
 	const stepped = (room: DraftRoom): void => {
@@ -758,6 +788,7 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 					guarded: outcome.guarded,
 				});
 				if (outcome.changed) emitDraftUpdate(io, room, policy);
+				unloadIdle([room.roomId]);
 			}
 		});
 
@@ -944,6 +975,9 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 		close(): void {
 			stopWatchingRooms();
 			stopForgettingViews();
+			stopUnloadingOnChange();
+			clearInterval(unloadSweep);
+			deps.rooms?.setUnloadable(null);
 			limiter.deregister();
 			leanLimiter.deregister();
 			for (const timer of [...botTimers.values(), ...ropeTimers.values()]) clearTimeout(timer);
