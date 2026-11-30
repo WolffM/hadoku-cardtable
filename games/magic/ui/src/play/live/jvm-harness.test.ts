@@ -140,6 +140,23 @@ describe('expectNoDesync: a server that keeps talking is not a desync', () => {
       }
     }
   });
+
+  // A live seat keeps its view when a frame changes nothing it draws (`adapter.ts`'s `keepUnchangedCards`),
+  // so its `seq` stays the frame that last changed the board; a fresh fold of the same history draws once,
+  // at the last frame's `seq`. An auto-pass that ends the history is exactly that frame.
+  it('a last frame that changes nothing the seat draws: the seat keeps its view and its seq, and is level', async () => {
+    const frames = fixtureFrames();
+    const server = await levelAfterTen(frames);
+    try {
+      const view = server.live.view!;
+      server.send(fight(frames[9]!, {}));
+      await waitUntil(() => server.live.cursor?.seq === 11, 'the seat to fold the empty delta', 3000);
+      expect(server.live.view, 'a frame that moves nothing keeps the view').toBe(view);
+      await expectNoDesync(server.source);
+    } finally {
+      closeMatch(server.live);
+    }
+  });
 });
 
 /** An `applyDelta` that changes nothing on the board and carries the bridge's damage lists, numbered after `after`. */
