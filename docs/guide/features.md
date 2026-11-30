@@ -88,8 +88,8 @@ asks them (asked for a colour, the first offered; asked where a last card
 goes, the nearest Dredger seat) and make no offer to a Deal Broker. Lore
 Seeker adds a pack only from cards the cube has left over after the deal, so
 a cube the pod uses up, and a set drafted as real boosters, has none to add.
-A cube is a list of cards and nothing more: no custom pack rules, no
-weighting, and no card Forge cannot play, which a draft leaves out.
+A cube's packs are plain counts of its cards: no seeded slots, no weighting,
+and no card Forge cannot play, which a draft leaves out.
 
 ## Hosting a draft
 
@@ -110,6 +110,21 @@ once. Cards Forge cannot play are named, and **Draft without them** deals
 the rest. Every import is kept in the **Library**'s **Cubes** tab for the next
 draft, under its importer's name, where a Cube Cobra cube can be refreshed and
 the importer can delete theirs.
+
+**A cube's own rules.** A Cube Cobra cube brings its draft formats, and its
+primer's starting life and minimum deck size are filled in for its importer to
+confirm or change before saving. Picking a cube copies its rules into the room,
+where the leader can change them under **Room settings** until the draft starts;
+then they are locked. A draft deals the first format whose seat range holds the
+pod's seats (two players and six closed seats are two), or the one the leader
+chose, else three packs of fifteen. A format sets how many packs and how big,
+and what each pass does: keep cards, burn cards (out of the draft, to nobody's
+pool), or have the server burn one at random. Bolt Cube's two-player draft is
+eight packs of eight, each drafter keeping 32. A burn step marks the pack with
+flames, a burned card goes to its drafter's burn pile, and every seat shows how
+many it has burned. The deck builder, the sideboard step between games and the
+match all hold to the room's deck rules, and the match starts at its starting
+life.
 
 **What it does not do.** Opening a pod, like creating any room, event or
 match, is rate-limited per caller — a member cannot spin up pods without

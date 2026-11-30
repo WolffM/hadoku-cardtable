@@ -1,0 +1,1443 @@
+{
+  "name": "E2E Bolt-Shaped Cube",
+  "shortId": "e2e-bolt",
+  "cards": {
+    "mainboard": [
+      {
+        "details": {
+          "name": "Abattoir Ghoul"
+        }
+      },
+      {
+        "details": {
+          "name": "Abbey Griffin"
+        }
+      },
+      {
+        "details": {
+          "name": "Ad Nauseam"
+        }
+      },
+      {
+        "details": {
+          "name": "Aether Searcher"
+        }
+      },
+      {
+        "details": {
+          "name": "Agate Assault"
+        }
+      },
+      {
+        "details": {
+          "name": "Agate-Blade Assassin"
+        }
+      },
+      {
+        "details": {
+          "name": "Agent of Acquisitions"
+        }
+      },
+      {
+        "details": {
+          "name": "Agony Warp"
+        }
+      },
+      {
+        "details": {
+          "name": "Ajani Vengeant"
+        }
+      },
+      {
+        "details": {
+          "name": "Akrasan Squire"
+        }
+      },
+      {
+        "details": {
+          "name": "Alania's Pathmaker"
+        }
+      },
+      {
+        "details": {
+          "name": "Alania, Divergent Storm"
+        }
+      },
+      {
+        "details": {
+          "name": "Algae Gharial"
+        }
+      },
+      {
+        "details": {
+          "name": "Altar's Reap"
+        }
+      },
+      {
+        "details": {
+          "name": "Ambush Viper"
+        }
+      },
+      {
+        "details": {
+          "name": "Anathemancer"
+        }
+      },
+      {
+        "details": {
+          "name": "Ancient Grudge"
+        }
+      },
+      {
+        "details": {
+          "name": "Angel of Flight Alabaster"
+        }
+      },
+      {
+        "details": {
+          "name": "Angel's Herald"
+        }
+      },
+      {
+        "details": {
+          "name": "Angelic Benediction"
+        }
+      },
+      {
+        "details": {
+          "name": "Angelic Overseer"
+        }
+      },
+      {
+        "details": {
+          "name": "Angelsong"
+        }
+      },
+      {
+        "details": {
+          "name": "Animus of Predation"
+        }
+      },
+      {
+        "details": {
+          "name": "Arcane Sanctum"
+        }
+      },
+      {
+        "details": {
+          "name": "Archdemon of Paliano"
+        }
+      },
+      {
+        "details": {
+          "name": "Archdemon of Unx"
+        }
+      },
+      {
+        "details": {
+          "name": "Architects of Will"
+        }
+      },
+      {
+        "details": {
+          "name": "Ardent Plea"
+        }
+      },
+      {
+        "details": {
+          "name": "Armored Skaab"
+        }
+      },
+      {
+        "details": {
+          "name": "Army of the Damned"
+        }
+      },
+      {
+        "details": {
+          "name": "Arsenal Thresher"
+        }
+      },
+      {
+        "details": {
+          "name": "Artist's Talent"
+        }
+      },
+      {
+        "details": {
+          "name": "Ashmouth Hound"
+        }
+      },
+      {
+        "details": {
+          "name": "Avacyn's Pilgrim"
+        }
+      },
+      {
+        "details": {
+          "name": "Avacynian Priest"
+        }
+      },
+      {
+        "details": {
+          "name": "Aven Mimeomancer"
+        }
+      },
+      {
+        "details": {
+          "name": "Azure Beastbinder"
+        }
+      },
+      {
+        "details": {
+          "name": "Back from the Brink"
+        }
+      },
+      {
+        "details": {
+          "name": "Bakersbane Duo"
+        }
+      },
+      {
+        "details": {
+          "name": "Balefire Dragon"
+        }
+      },
+      {
+        "details": {
+          "name": "Bandit's Talent"
+        }
+      },
+      {
+        "details": {
+          "name": "Banewasp Affliction"
+        }
+      },
+      {
+        "details": {
+          "name": "Banishing Light"
+        }
+      },
+      {
+        "details": {
+          "name": "Bant Battlemage"
+        }
+      },
+      {
+        "details": {
+          "name": "Bant Charm"
+        }
+      },
+      {
+        "details": {
+          "name": "Bant Panorama"
+        }
+      },
+      {
+        "details": {
+          "name": "Bant Sojourners"
+        }
+      },
+      {
+        "details": {
+          "name": "Bant Sureblade"
+        }
+      },
+      {
+        "details": {
+          "name": "Bark-Knuckle Boxer"
+        }
+      },
+      {
+        "details": {
+          "name": "Barkform Harvester"
+        }
+      },
+      {
+        "details": {
+          "name": "Battlegrace Angel"
+        }
+      },
+      {
+        "details": {
+          "name": "Battleground Geist"
+        }
+      },
+      {
+        "details": {
+          "name": "Baylen, the Haymaker"
+        }
+      },
+      {
+        "details": {
+          "name": "Behemoth Sledge"
+        }
+      },
+      {
+        "details": {
+          "name": "Behemoth's Herald"
+        }
+      },
+      {
+        "details": {
+          "name": "Bellowing Crier"
+        }
+      },
+      {
+        "details": {
+          "name": "Beza, the Bounding Spring"
+        }
+      },
+      {
+        "details": {
+          "name": "Bitterheart Witch"
+        }
+      },
+      {
+        "details": {
+          "name": "Bituminous Blast"
+        }
+      },
+      {
+        "details": {
+          "name": "Blacksmith's Talent"
+        }
+      },
+      {
+        "details": {
+          "name": "Blasphemous Act"
+        }
+      },
+      {
+        "details": {
+          "name": "Blazing Torch"
+        }
+      },
+      {
+        "details": {
+          "name": "Blightning"
+        }
+      },
+      {
+        "details": {
+          "name": "Blister Beetle"
+        }
+      },
+      {
+        "details": {
+          "name": "Blitz Hellion"
+        }
+      },
+      {
+        "details": {
+          "name": "Blood Cultist"
+        }
+      },
+      {
+        "details": {
+          "name": "Bloodbraid Elf"
+        }
+      },
+      {
+        "details": {
+          "name": "Bloodcrazed Neonate"
+        }
+      },
+      {
+        "details": {
+          "name": "Bloodgift Demon"
+        }
+      },
+      {
+        "details": {
+          "name": "Bloodpyre Elemental"
+        }
+      },
+      {
+        "details": {
+          "name": "Bloodthorn Taunter"
+        }
+      },
+      {
+        "details": {
+          "name": "Blooming Blast"
+        }
+      },
+      {
+        "details": {
+          "name": "Blossoming Sands"
+        }
+      },
+      {
+        "details": {
+          "name": "Bonds of Faith"
+        }
+      },
+      {
+        "details": {
+          "name": "Bone Splinters"
+        }
+      },
+      {
+        "details": {
+          "name": "Bonebind Orator"
+        }
+      },
+      {
+        "details": {
+          "name": "Bonecache Overseer"
+        }
+      },
+      {
+        "details": {
+          "name": "Boneyard Wurm"
+        }
+      },
+      {
+        "details": {
+          "name": "Brain Weevil"
+        }
+      },
+      {
+        "details": {
+          "name": "Brainbite"
+        }
+      },
+      {
+        "details": {
+          "name": "Bramblecrush"
+        }
+      },
+      {
+        "details": {
+          "name": "Brambleguard Captain"
+        }
+      },
+      {
+        "details": {
+          "name": "Brambleguard Veteran"
+        }
+      },
+      {
+        "details": {
+          "name": "Branching Bolt"
+        }
+      },
+      {
+        "details": {
+          "name": "Brave-Kin Duo"
+        }
+      },
+      {
+        "details": {
+          "name": "Brazen Collector"
+        }
+      },
+      {
+        "details": {
+          "name": "Breath of Malfegor"
+        }
+      },
+      {
+        "details": {
+          "name": "Bria, Riptide Rogue"
+        }
+      },
+      {
+        "details": {
+          "name": "Brightblade Stoat"
+        }
+      },
+      {
+        "details": {
+          "name": "Brilliant Ultimatum"
+        }
+      },
+      {
+        "details": {
+          "name": "Brimstone Volley"
+        }
+      },
+      {
+        "details": {
+          "name": "Broodmate Dragon"
+        }
+      },
+      {
+        "details": {
+          "name": "Builder's Talent"
+        }
+      },
+      {
+        "details": {
+          "name": "Bull Cerodon"
+        }
+      },
+      {
+        "details": {
+          "name": "Bumbleflower's Sharepot"
+        }
+      },
+      {
+        "details": {
+          "name": "Bump in the Night"
+        }
+      },
+      {
+        "details": {
+          "name": "Burning Vengeance"
+        }
+      },
+      {
+        "details": {
+          "name": "Burrowguard Mentor"
+        }
+      },
+      {
+        "details": {
+          "name": "Bushy Bodyguard"
+        }
+      },
+      {
+        "details": {
+          "name": "Butcher's Cleaver"
+        }
+      },
+      {
+        "details": {
+          "name": "Byrke, Long Ear of the Law"
+        }
+      },
+      {
+        "details": {
+          "name": "Byway Barterer"
+        }
+      },
+      {
+        "details": {
+          "name": "Cache Grab"
+        }
+      },
+      {
+        "details": {
+          "name": "Cackling Counterpart"
+        }
+      },
+      {
+        "details": {
+          "name": "Calamitous Tide"
+        }
+      },
+      {
+        "details": {
+          "name": "Caldera Hellion"
+        }
+      },
+      {
+        "details": {
+          "name": "Call to Heel"
+        }
+      },
+      {
+        "details": {
+          "name": "Camellia, the Seedmiser"
+        }
+      },
+      {
+        "details": {
+          "name": "Canal Dredger"
+        }
+      },
+      {
+        "details": {
+          "name": "Cancel"
+        }
+      },
+      {
+        "details": {
+          "name": "Captured Sunlight"
+        }
+      },
+      {
+        "details": {
+          "name": "Caravan Vigil"
+        }
+      },
+      {
+        "details": {
+          "name": "Caretaker's Talent"
+        }
+      },
+      {
+        "details": {
+          "name": "Carrion Thrash"
+        }
+      },
+      {
+        "details": {
+          "name": "Carrot Cake"
+        }
+      },
+      {
+        "details": {
+          "name": "Cathartic Adept"
+        }
+      },
+      {
+        "details": {
+          "name": "Cavern Thoctar"
+        }
+      },
+      {
+        "details": {
+          "name": "Cellar Door"
+        }
+      },
+      {
+        "details": {
+          "name": "Cerodon Yearling"
+        }
+      },
+      {
+        "details": {
+          "name": "Champion of the Parish"
+        }
+      },
+      {
+        "details": {
+          "name": "Chapel Geist"
+        }
+      },
+      {
+        "details": {
+          "name": "Charmbreaker Devils"
+        }
+      },
+      {
+        "details": {
+          "name": "Charmed Sleep"
+        }
+      },
+      {
+        "details": {
+          "name": "Cindering Cutthroat"
+        }
+      },
+      {
+        "details": {
+          "name": "Clarion Ultimatum"
+        }
+      },
+      {
+        "details": {
+          "name": "Claustrophobia"
+        }
+      },
+      {
+        "details": {
+          "name": "Clement, the Worrywort"
+        }
+      },
+      {
+        "details": {
+          "name": "Clifftop Lookout"
+        }
+      },
+      {
+        "details": {
+          "name": "Clifftop Retreat"
+        }
+      },
+      {
+        "details": {
+          "name": "Cloudheath Drake"
+        }
+      },
+      {
+        "details": {
+          "name": "Cloven Casting"
+        }
+      },
+      {
+        "details": {
+          "name": "Cobbled Wings"
+        }
+      },
+      {
+        "details": {
+          "name": "Cogwork Grinder"
+        }
+      },
+      {
+        "details": {
+          "name": "Cogwork Librarian"
+        }
+      },
+      {
+        "details": {
+          "name": "Cogwork Spy"
+        }
+      },
+      {
+        "details": {
+          "name": "Cogwork Tracker"
+        }
+      },
+      {
+        "details": {
+          "name": "Coiling Rebirth"
+        }
+      },
+      {
+        "details": {
+          "name": "Colossal Might"
+        }
+      },
+      {
+        "details": {
+          "name": "Colossification"
+        }
+      },
+      {
+        "details": {
+          "name": "Coma Veil"
+        }
+      },
+      {
+        "details": {
+          "name": "Conduct Electricity"
+        }
+      },
+      {
+        "details": {
+          "name": "Consumed by Greed"
+        }
+      },
+      {
+        "details": {
+          "name": "Corpse Connoisseur"
+        }
+      },
+      {
+        "details": {
+          "name": "Corpse Lunge"
+        }
+      },
+      {
+        "details": {
+          "name": "Corpseberry Cultivator"
+        }
+      },
+      {
+        "details": {
+          "name": "Coruscation Mage"
+        }
+      },
+      {
+        "details": {
+          "name": "Courier's Capsule"
+        }
+      },
+      {
+        "details": {
+          "name": "Court Archers"
+        }
+      },
+      {
+        "details": {
+          "name": "Covenant of Minds"
+        }
+      },
+      {
+        "details": {
+          "name": "Cradle of Vitality"
+        }
+      },
+      {
+        "details": {
+          "name": "Creeping Renaissance"
+        }
+      },
+      {
+        "details": {
+          "name": "Creepy Doll"
+        }
+      },
+      {
+        "details": {
+          "name": "Crossway Vampire"
+        }
+      },
+      {
+        "details": {
+          "name": "Crucible of Fire"
+        }
+      },
+      {
+        "details": {
+          "name": "Cruel Ultimatum"
+        }
+      },
+      {
+        "details": {
+          "name": "Cruelclaw's Heist"
+        }
+      },
+      {
+        "details": {
+          "name": "Crumb and Get It"
+        }
+      },
+      {
+        "details": {
+          "name": "Crumbling Necropolis"
+        }
+      },
+      {
+        "details": {
+          "name": "Crystallization"
+        }
+      },
+      {
+        "details": {
+          "name": "Cunning Lethemancer"
+        }
+      }
+    ],
+    "maybeboard": []
+  },
+  "formats": [
+    {
+      "title": "4-8 Player Draft",
+      "defaultSeats": 8,
+      "multiples": false,
+      "markdown": "",
+      "packs": [
+        {
+          "slots": [
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            }
+          ],
+          "steps": null
+        },
+        {
+          "slots": [
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            }
+          ],
+          "steps": null
+        },
+        {
+          "slots": [
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            }
+          ],
+          "steps": null
+        }
+      ]
+    },
+    {
+      "title": "2-Player Draft",
+      "defaultSeats": 2,
+      "multiples": false,
+      "markdown": "",
+      "packs": [
+        {
+          "slots": [
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            }
+          ],
+          "steps": [
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trash",
+              "amount": 1
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 2
+            },
+            {
+              "action": "trash",
+              "amount": 2
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trashrandom",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "slots": [
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            }
+          ],
+          "steps": [
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trash",
+              "amount": 1
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 2
+            },
+            {
+              "action": "trash",
+              "amount": 2
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trashrandom",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "slots": [
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            }
+          ],
+          "steps": [
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trash",
+              "amount": 1
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 2
+            },
+            {
+              "action": "trash",
+              "amount": 2
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trashrandom",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "slots": [
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            }
+          ],
+          "steps": [
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trash",
+              "amount": 1
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 2
+            },
+            {
+              "action": "trash",
+              "amount": 2
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trashrandom",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "slots": [
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            }
+          ],
+          "steps": [
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trash",
+              "amount": 1
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 2
+            },
+            {
+              "action": "trash",
+              "amount": 2
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trashrandom",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "slots": [
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            }
+          ],
+          "steps": [
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trash",
+              "amount": 1
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 2
+            },
+            {
+              "action": "trash",
+              "amount": 2
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trashrandom",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "slots": [
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            }
+          ],
+          "steps": [
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trash",
+              "amount": 1
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 2
+            },
+            {
+              "action": "trash",
+              "amount": 2
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trashrandom",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "slots": [
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            },
+            {
+              "filter": ""
+            }
+          ],
+          "steps": [
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trash",
+              "amount": 1
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 2
+            },
+            {
+              "action": "trash",
+              "amount": 2
+            },
+            {
+              "action": "pass",
+              "amount": null
+            },
+            {
+              "action": "pick",
+              "amount": 1
+            },
+            {
+              "action": "trashrandom",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "primerTabs": [
+    {
+      "title": "Rules",
+      "content": "## House rules\n- Every player's starting life total is 3.\n- A minimum deck size is 25.\n\nDraft as the format says."
+    }
+  ]
+}
