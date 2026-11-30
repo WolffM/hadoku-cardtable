@@ -1,7 +1,7 @@
 /**
  * What is kept of `CARDTABLE_RECORDINGS_DIR` and for how long
- * (`docs/planning/wave77-2026-10-27.md` §C): the public stream for 7 days, the
- * action log for 90, and the whole directory capped at 2 GB — the oldest
+ * (`docs/planning/wave77-2026-10-27.md` §C): the public stream for a year, the
+ * action log for two, and the whole directory capped at 2 GB — the oldest
  * PUBLIC streams go first under the cap, because they are the rebuildable
  * half (`recording/rebuild.ts`, lane D) and the action logs are a few KB each
  * either way. Age is the file's own mtime: both files are written exactly
@@ -19,8 +19,14 @@ import { join } from 'node:path';
 import type { JsonLog } from '@hadoku/service-kernel/log';
 import { recordingChanged } from './changes.js';
 
-export const PUBLIC_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-export const ACTIONS_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+/**
+ * A year, not wave 77's 7 days (the operator, 2026-11-30: stats should link every replay we keep and show
+ * your past games). A stream is ~60 KB, so a year of play is tens of MB, far under the cap. Rebuilding an
+ * expired stream instead works only on the Forge jar the game was played on, so a pin bump would lose it.
+ */
+export const PUBLIC_RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
+/** Twice the public stream's, so a stream that expires can still be rebuilt from its log. */
+export const ACTIONS_RETENTION_MS = 2 * PUBLIC_RETENTION_MS;
 /** See the module header: the oldest public streams are dropped first when the directory is over this. */
 export const RECORDINGS_CAP_BYTES = 2 * 1024 * 1024 * 1024;
 

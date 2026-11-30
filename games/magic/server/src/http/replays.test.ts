@@ -27,9 +27,13 @@ let edgeMod: typeof import('@hadoku/game-server/edge-auth');
 let personOf: typeof import('@hadoku/game-server/erase/index').personOf;
 let recordingsStep: typeof import('@hadoku/game-server/erase/recordings').recordingsStep;
 let sweepRecordings: typeof import('@hadoku/game-server/play/recording/retention').sweepRecordings;
+let PUBLIC_RETENTION_MS: number;
+let ACTIONS_RETENTION_MS: number;
 let createMatchRecordingWriter: typeof import('@hadoku/game-server/play/recording/writer').createMatchRecordingWriter;
 let keepEarlierEpoch: typeof import('@hadoku/game-server/play/recording/writer').keepEarlierEpoch;
 let writePublicStream: typeof import('../play/recording/rebuild.ts').writePublicStream;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 beforeAll(async () => {
 	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
@@ -39,7 +43,7 @@ beforeAll(async () => {
 	edgeMod = await import('@hadoku/game-server/edge-auth');
 	({ personOf } = await import('@hadoku/game-server/erase/index'));
 	({ recordingsStep } = await import('@hadoku/game-server/erase/recordings'));
-	({ sweepRecordings } = await import('@hadoku/game-server/play/recording/retention'));
+	({ sweepRecordings, PUBLIC_RETENTION_MS, ACTIONS_RETENTION_MS } = await import('@hadoku/game-server/play/recording/retention'));
 	({ createMatchRecordingWriter, keepEarlierEpoch } = await import('@hadoku/game-server/play/recording/writer'));
 	({ writePublicStream } = await import('../play/recording/rebuild.ts'));
 });
@@ -250,10 +254,10 @@ describe('the list follows every writer of the recordings directory', () => {
 		await finished(dir, 'm-1', 1);
 		const base = await openApp(dir, { canRebuild: () => true });
 		expect(await ids(base)).toEqual([['m-1', ['Ari', 'Bo'], 1]]);
-		// Eight days on, the public stream has aged out and the action log is all that is left.
-		sweepRecordings(dir, Date.now() + 8 * 24 * 60 * 60 * 1000);
+		// A day past its retention, the public stream has aged out and the action log is all that is left.
+		sweepRecordings(dir, Date.now() + PUBLIC_RETENTION_MS + DAY_MS);
 		await expect.poll(() => ids(base)).toEqual([['m-1', ['Player 1', 'Player 2'], null]]);
-		sweepRecordings(dir, Date.now() + 91 * 24 * 60 * 60 * 1000);
+		sweepRecordings(dir, Date.now() + ACTIONS_RETENTION_MS + DAY_MS);
 		await expect.poll(() => ids(base)).toEqual([]);
 	});
 

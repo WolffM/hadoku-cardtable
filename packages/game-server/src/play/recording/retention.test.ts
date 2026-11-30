@@ -28,7 +28,7 @@ describe('sweepRecordings', () => {
 		expect(readdirSync(dir).sort()).toEqual(['m-1.actions.jsonl.gz', 'm-1.public.jsonl.gz']);
 	});
 
-	it('expires a public stream past 7 days but keeps its action log, which is good for 90', () => {
+	it('expires a public stream past a year but keeps its action log, which is good for two', () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
 		write('m-1.actions.jsonl.gz', 100, PUBLIC_RETENTION_MS + 1000);
 		write('m-1.public.jsonl.gz', 100, PUBLIC_RETENTION_MS + 1000);
@@ -38,7 +38,7 @@ describe('sweepRecordings', () => {
 		expect(readdirSync(dir)).toEqual(['m-1.actions.jsonl.gz']);
 	});
 
-	it('expires an action log past 90 days', () => {
+	it('expires an action log past two years', () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
 		write('m-1.actions.jsonl.gz', 100, ACTIONS_RETENTION_MS + 1000);
 		const result = sweepRecordings(dir);
