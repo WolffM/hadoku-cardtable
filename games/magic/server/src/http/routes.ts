@@ -184,7 +184,7 @@ import { prepareJson, sendPrepared, type PreparedJson } from '@hadoku/game-serve
 import { isAdmin } from '@hadoku/game-server/edge-auth';
 import { draftIdOfPool, draftPoolId, type Lobby } from '../room/lobby.js';
 import { magicView } from '../room/magic-view.js';
-import { aiEntrantSeat, isAiEntrant, SEATS_SHUT, type BotDeckSource, type GameHooks } from '../room/pods.js';
+import { aiEntrantSeat, isAiEntrant, podOfDraftId, SEATS_SHUT, type BotDeckSource, type GameHooks } from '../room/pods.js';
 import { playUntilResult, type BotGameInput, type BotGameOutcome } from '../play/botgames.js';
 import { roundNamesOf } from '../room/plan.js';
 import { drawRandomDeck, drawRandomDecks } from '../room/random-decks.js';
@@ -880,7 +880,10 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			res.status(400).json({ error: parsed.error });
 			return;
 		}
-		const verdict = checkSeat(parsed.value, context(req));
+		// A drafted deck the request names no rules for is checked by its pod's room ruleset, as its table will check it.
+		const { rules } = parsed.value;
+		const seat = rules.kind === 'draft' && rules.deck === undefined ? { ...parsed.value, rules: draftRulesOf(rules.draftId) } : parsed.value;
+		const verdict = checkSeat(seat, context(req));
 		if ('error' in verdict) {
 			res.status(400).json({ error: verdict.error });
 			return;
@@ -954,17 +957,25 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * drafted-pool check in this file uses) — "C's store plus the gate's
 	 * draft check" (wave 72 §P). `null` for no saved deck, or one that fails
 	 * the check — `GameHooks.built`/`.seatState` both read it the same way.
+	 * Checked by the pod's room ruleset (`draftRulesOf`), as its table will be.
 	 */
-	function builtDeckVerdict(podId: string, memberId: string): { text: string; verdict: SeatVerdict } | null {
+	function builtDeckVerdict(podId: string, memberId: string): { text: string; verdict: SeatVerdict; rules: DeckRules } | null {
 		const draftRooms = deps.draftRooms;
 		if (draftRooms === null) return null;
 		const room = draftRooms.find(podId);
 		if (room === undefined) return null;
 		const dck = builtDeckOf(room, memberId);
 		if (dck === null) return null;
-		const verdict = checkSeat({ deck: { dck }, rules: { kind: 'draft', draftId: podId } }, contextFor(memberId));
+		const rules = draftRulesOf(podId);
+		const verdict = checkSeat({ deck: { dck }, rules }, contextFor(memberId));
 		if ('error' in verdict || !verdict.legal) return null;
-		return { text: verdict.text, verdict };
+		return { text: verdict.text, verdict, rules };
+	}
+
+	/** A pod's drafted-pool rules, with its room ruleset's deck part laid over Limited's (`rulesetDeckOf`). */
+	function draftRulesOf(draftId: string): DeckRules {
+		const room = magicView(rooms?.get(podOfDraftId(draftId).roomId));
+		return { kind: 'draft', draftId, ...(room === undefined ? {} : rulesetDeckOf(room)) };
 	}
 
 	/** `GameHooks.currentTournamentDeck`'s own doc: this entrant's deck right now, for a lock's snapshot or a bot game's deal. */
@@ -1042,11 +1053,11 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		seatState(podId, memberId) {
 			const built = builtDeckVerdict(podId, memberId);
 			if (built === null) return null;
-			const { text, verdict } = built;
+			const { text, verdict, rules } = built;
 			const { text: _text, ...verdictWithoutText } = verdict;
 			const state: TablePlayerState = {
 				v: 1,
-				deck: { choice: { deck: { dck: text }, rules: { kind: 'draft', draftId: podId } }, verdict: verdictWithoutText, text },
+				deck: { choice: { deck: { dck: text }, rules }, verdict: verdictWithoutText, text },
 				seriesDeck: null,
 			};
 			return state;
@@ -2517,8 +2528,8 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		const podId = draftIdOfPool(pool);
 		if (podId !== null) return draftedDeckId(podId);
 		if (pool !== FREE_PICK || text === null) return undefined;
-		const room = deps.draftRooms?.all().find((r) => builtDeckOf(r, owner) === text);
-		return room === undefined ? undefined : draftedDeckId(room.roomId);
+		const draftId = deps.draftRooms?.draftOfBuild(owner, text);
+		return draftId === undefined ? undefined : draftedDeckId(draftId);
 	};
 
 	/**
