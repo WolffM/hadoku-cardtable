@@ -8,7 +8,8 @@
  * timer and bots alike (the operator, 2026-11-07: "unify room settings to properly use the same UI
  * modal regardless of room type"). It holds the switches (`ActionButton` + `.ct-toggle`) and the
  * choices (`RadioCards`: a tournament's deck policy, the pick timer's speed, the bots). A rule that
- * does not apply to the room is not drawn. The leader edits; everybody else opens the same popover
+ * does not apply to the room is not drawn: a room shows one rule for its decks between matches, a
+ * draft room's Deck edits between matches or a Constructed tournament's Tournament decks. The leader edits; everybody else opens the same popover
  * and reads it, disabled.
  *
  * ## Built from the platform's panel (`@hadoku/game-ui/components/RoomSettings.tsx`)
@@ -62,6 +63,7 @@ export function MatchRules({
   pickTimer,
   draftBots,
   botsPlay,
+  deckEdits,
 }: {
   /** Only the leader moves a rule; everybody else reads them. */
   leader: boolean;
@@ -84,9 +86,11 @@ export function MatchRules({
   draftBots?: RuleChoice<DraftBots>;
   /** Whether a draft room's bots play its Swiss, or only draft and leave an odd human the bye (`settings.botsPlay`). */
   botsPlay?: RuleSwitch;
+  /** A draft room's: whether a drafter may edit and resubmit their deck before each of their matches (`settings.deckEdits`). */
+  deckEdits?: RuleSwitch;
 }) {
   const off = !leader || disabled;
-  if ([handSmoothing, freePick, lockDecks, tournamentDecks, clock, pickTimer, draftBots, botsPlay].every((rule) => rule === undefined)) return null;
+  if ([handSmoothing, freePick, lockDecks, tournamentDecks, clock, pickTimer, draftBots, botsPlay, deckEdits].every((rule) => rule === undefined)) return null;
   const speed = pickTimer === undefined ? null : (SPEEDS.find((s) => Number(s.value) === pickTimer.value.speed)?.value ?? null);
   const { fields } = ROOM_SETTINGS;
   return (
@@ -158,6 +162,19 @@ export function MatchRules({
             disabled={off || botsPlay.locked === true}
             onChange={botsPlay.onToggle}
             testId="bots-play"
+            toggleClassName="ct-toggle"
+          />
+        </SettingRow>
+      )}
+      {deckEdits !== undefined && (
+        <SettingRow label={fields.deckEdits.label}>
+          <SettingControl
+            field={fields.deckEdits}
+            name="deck-edits"
+            value={deckEdits.on}
+            disabled={off || deckEdits.locked === true}
+            onChange={deckEdits.onToggle}
+            testId="deck-edits"
             toggleClassName="ct-toggle"
           />
         </SettingRow>

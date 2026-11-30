@@ -1562,6 +1562,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const eventLocked = locks.event !== null || underway;
   /** A draft room's bots play its Swiss beside the humans (`settings.botsPlay`), or only draft. */
   const botsPlay = view?.settings.botsPlay ?? DEFAULT_ROOM_SETTINGS.botsPlay;
+  const deckEdits = view?.settings.deckEdits ?? DEFAULT_ROOM_SETTINGS.deckEdits;
   /** A room past one pod's seats drafts as several, whose bots never play (`draftEntrants`): Bots play has nothing to switch. */
   const severalPods = (game?.pod?.seats.length ?? 0) > POD_SEATS;
   /** The pool, and the match rules: frozen by a game or a dealt pod. */
@@ -2965,6 +2966,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
               pickTimer={{ value: view?.settings.pickTimer ?? DEFAULT_ROOM_SETTINGS.pickTimer, onChange: (pickTimer) => writeRoom(() => rooms.setSettings(roomId, { pickTimer })) }}
               draftBots={{ value: view?.settings.draftBots ?? DEFAULT_ROOM_SETTINGS.draftBots, onChange: (draftBots) => writeRoom(() => rooms.setSettings(roomId, { draftBots })) }}
               botsPlay={severalPods ? undefined : { on: botsPlay, locked: eventLocked, onToggle: () => writeRoom(() => rooms.setSettings(roomId, { botsPlay: !botsPlay })) }}
+              deckEdits={{ on: deckEdits, locked: eventLocked, onToggle: () => writeRoom(() => rooms.setSettings(roomId, { deckEdits: !deckEdits })) }}
             />
           )}
           {!streamed && resolved && !draftRoom && table !== null && mode !== null && (

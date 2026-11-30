@@ -45,7 +45,7 @@ import {
 import { pairRound, roundsFor, roundsOf, structureOk, type MatchResult, type PodPlayer, type PodStructure } from '@hadoku/draft';
 import { DEFAULT_PLAN, type PodDeal } from './draftRooms.ts';
 import { gauntletHoldsTable, type GauntletState } from './gauntlet.ts';
-import { seriesUnderway } from '@hadoku/shared';
+import { deckEditsClosed, deckTakesSeat } from '@hadoku/shared';
 import { leaveSeat, readySeat, seatList, seatOrder, sitAt, type TableSeat } from '@hadoku/game-server/room/seats';
 import { magicViewPart, type MagicRoomFields, type MagicRoomKeys, type MagicViewPart } from './magic-view.ts';
 import { convertToBo3, newSeries, recordGame, seriesFormatOf, seriesWinner, type SeriesRecord } from './series.ts';
@@ -385,7 +385,7 @@ export type SetPodPlanResult =
 
 type PlayPodResult =
 	| { ok: true; room: MagicRoomView }
-	| { ok: false; reason: 'no-room' | 'not-drafter' | 'not-built' | 'game-started' };
+	| { ok: false; reason: 'no-room' | 'not-drafter' | 'not-built' | 'game-started' | 'deck-edits-off' };
 
 
 /**
@@ -791,6 +791,11 @@ export interface Lobby
 	 * state and `deck` a deck alone, each in its game's own shape. Null for a non-member, or nothing.
 	 */
 	nextDeck(roomId: string, memberId: string): { state: unknown } | { deck: unknown } | null;
+	/**
+	 * Whether `memberId`'s deck in this draft room is fixed for the event: the room's `deckEdits` is off
+	 * and they have played a game (`@hadoku/shared`'s `deckEditsClosed`). False for any other room.
+	 */
+	deckEditsClosed(roomId: string, memberId: string): boolean;
 }
 
 interface OpenLobbyOptions {
@@ -2156,6 +2161,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 			if (id === null) continue;
 			const member = room.members.find((m) => m.id === id);
 			if (member === undefined) continue;
+			// `deckEdits` off: whoever has played keeps the deck they played (their series' registered one, put back as it ended).
+			if (member.state !== undefined && this.#deckClosed(room, id)) continue;
 			const state = this.#hooksFor(room.gameType).seatState(memberDraftId(room, id), id);
 			if (state !== null && state !== undefined) member.state = state;
 			// Not built yet: no deck from an earlier pod in this room rides in, so Ready waits for their Play.
@@ -2775,10 +2782,12 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		const drafters = room.game.pod?.humans ?? seatedHumans(room);
 		if ((phase !== 'building' && phase !== 'rounds') || !drafters.includes(memberId)) return { ok: false, reason: 'not-drafter' };
 		if (!hooks.built(memberDraftId(room, memberId), memberId)) return { ok: false, reason: 'not-built' };
-		// Refused, not a silent 200: the build is saved, and plays from the next round's table.
+		// Refused, not a silent 200: with `deckEdits` off the deck played first is the event's; on, a build
+		// saved while a series is under way plays from the next round's table.
 		if (phase === 'rounds') {
+			if (this.#deckClosed(room, memberId)) return { ok: false, reason: 'deck-edits-off' };
 			const table = this.#currentPodTable(room, memberId);
-			if (table !== undefined && seriesUnderway(table)) return { ok: false, reason: 'game-started' };
+			if (table !== undefined && !deckTakesSeat(table)) return { ok: false, reason: 'game-started' };
 		}
 		if (!room.game.podPlaying.includes(memberId)) room.game.podPlaying = [...room.game.podPlaying, memberId];
 		this.log({ event: 'pod-play', roomId, memberId });
@@ -2793,12 +2802,24 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		const member = room?.members.find((m) => m.id === memberId);
 		if (room === undefined || member === undefined) return null;
 		if (isDraftRoom(room)) {
+			if (member.state !== undefined && this.#deckClosed(room, memberId)) return { state: member.state };
 			const built = this.#hooksFor(room.gameType).seatState(memberDraftId(room, memberId), memberId);
 			return built === null || built === undefined ? null : { state: built };
 		}
 		const locked = isTournamentRoom(room) && tournamentDecksOf(room) === 'locked' ? (room.game.lockedDecks[memberId] ?? null) : null;
 		if (locked !== null) return { deck: locked };
 		return member.state === undefined ? null : { state: member.state };
+	}
+
+	deckEditsClosed(roomId: string, memberId: string): boolean {
+		const room = this.#room(roomId);
+		return room !== undefined && this.#deckClosed(room, memberId);
+	}
+
+	/** A draft room's own `deckEditsClosed`: `deckEdits` off, and `memberId` has played here. */
+	#deckClosed(room: RoomRecord, memberId: string): boolean {
+		if (!isDraftRoom(room)) return false;
+		return deckEditsClosed(memberId, { deckEdits: room.game.settings.deckEdits, results: room.game.pod?.results ?? [], table: this.#currentPodTable(room, memberId) });
 	}
 
 	/** `memberId`'s table in the round in play. */
@@ -2813,7 +2834,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	 */
 	#seatBuiltDeck(room: RoomRecord, memberId: string): void {
 		const table = this.#currentPodTable(room, memberId);
-		if (table === undefined || table.matchId !== null || table.series.games.length > 0) return;
+		// A finished series' table is last round's: the next round's table seats the build (`#newPodTable`).
+		if (table === undefined || !deckTakesSeat(table) || table.series.phase === 'done') return;
 		const member = room.members.find((m) => m.id === memberId);
 		const state = this.#hooksFor(room.gameType).seatState(memberDraftId(room, memberId), memberId);
 		if (member === undefined || state === null || state === undefined) return;

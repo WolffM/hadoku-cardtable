@@ -254,11 +254,18 @@ export function seatHistoricalField(room: RoomRecord, size: number): void {
 	}
 }
 
-/** Open seats past one pod's 8 taken away from the end. */
+/**
+ * A room grown past one pod's 8 holds no open seat: each one past the eighth exists because somebody
+ * sat in it, so an empty one is taken away, the last empty first, and whoever sat after it moves up one,
+ * order kept. Without this, a stand-up anywhere but the last seat (Draft Major #1, 22:44Z: nine sat,
+ * the first stood) left an open seat `dealGate` waited on, though eight seats were full.
+ */
 export function trimmedSeats(room: RoomRecord): void {
-	while (room.seats.length > POD_SEATS && room.seats.at(-1) === null) {
-		room.seats = room.seats.slice(0, -1);
-		room.game.podAi = room.game.podAi.slice(0, -1);
+	while (room.seats.length > POD_SEATS) {
+		const open = room.seats.lastIndexOf(null);
+		if (open === -1) return;
+		room.seats = room.seats.filter((_, i) => i !== open);
+		room.game.podAi = room.game.podAi.filter((_, i) => i !== open);
 	}
 }
 

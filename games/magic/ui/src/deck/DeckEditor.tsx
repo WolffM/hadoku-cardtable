@@ -70,6 +70,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { CardRequest, DeckEntry } from '@hadoku/carddata/dck';
+import { DECK_EDITS_BETWEEN_GAMES } from '@hadoku/shared';
 import {
   BASIC_LAND_NAMES,
   BASIC_LAND_OF,
@@ -132,6 +133,12 @@ export interface DeckEditorProps {
   /** `sideboard`'s way onward: submit THIS split. Offered once the deck reaches its floor. */
   onReady?: (deck: Deck) => void;
   readyState?: ReadyState;
+  /**
+   * `sideboard`: whether the split may still change once Ready is pressed, and be readied again
+   * (`@hadoku/shared`'s `DECK_EDITS_BETWEEN_GAMES`, by default). Not allowed, a readied split is
+   * fixed where it stands, so the editor never shows a deck other than the one that was sent.
+   */
+  resubmit?: boolean;
   /** The basics counters and Auto. Defaults to `mode === 'limited'`; a sideboard step on a drafted pool sets it. */
   allowBasics?: boolean;
   /** The main deck's floor: 40 for a drafted pool, the format's for a constructed 75. */
@@ -246,6 +253,7 @@ export function DeckEditor({
   onPlay,
   onReady,
   readyState = 'idle',
+  resubmit = DECK_EDITS_BETWEEN_GAMES,
   allowBasics = mode !== 'sideboard',
   minMain = LIMITED_MIN_MAIN_DECK_SIZE,
   seatOf,
@@ -254,7 +262,26 @@ export function DeckEditor({
   onChange,
 }: DeckEditorProps) {
   const build = mode === 'build';
-  const [deck, setDeck] = useState<Deck>(() => openDeck(savedDeck, mode, draftId, pool, allowBasics));
+  const [deck, setDeckState] = useState<Deck>(() => openDeck(savedDeck, mode, draftId, pool, allowBasics));
+  /** A sideboard step's readied split stays what the editor shows, unless `resubmit`. */
+  const fixed = mode === 'sideboard' && readyState === 'ready' && !resubmit;
+  // Every move goes through here: a readied split that may not change does not.
+  const setDeck = useCallback(
+    (next: Deck | ((d: Deck) => Deck)): void => {
+      if (!fixed) setDeckState(next);
+    },
+    [fixed],
+  );
+  /** The split as it stood when Ready came back: a later change (`resubmit`) offers Ready again, to send that one. */
+  const deckNow = useRef(deck);
+  useEffect(() => {
+    deckNow.current = deck;
+  }, [deck]);
+  const [readied, setReadied] = useState<Deck | null>(null);
+  useEffect(() => {
+    setReadied(mode === 'sideboard' && readyState === 'ready' ? deckNow.current : null);
+  }, [mode, readyState]);
+  const onwardState: ReadyState = readyState === 'ready' && readied !== null && readied !== deck ? 'idle' : readyState;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const opened = useRef(deck);
@@ -507,6 +534,8 @@ export function DeckEditor({
       data-testid="deck-editor"
       data-mode={mode}
       data-save={saveState}
+      data-fixed={fixed ? 'true' : undefined}
+      aria-disabled={fixed ? true : undefined}
       ref={host}
       data-fit={fit === null ? undefined : ''}
       style={fit === null ? undefined : ({ '--cw-raw': `${fit.cardW}px` } as CSSProperties)}
@@ -627,7 +656,7 @@ export function DeckEditor({
             count={count}
             min={minMain}
             mode={mode}
-            readyState={readyState}
+            readyState={onwardState}
             verdict={verdict === null ? 'pending' : verdict.legal ? 'legal' : 'illegal'}
             onAct={
               mode === 'limited'

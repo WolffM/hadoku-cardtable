@@ -30,8 +30,37 @@ export type RoomTable = z.infer<typeof RoomTableSchema>;
  * them), so a new build can no longer take a seat here; before the first game, and once the series
  * is done, it can.
  */
-export function seriesUnderway(table: { matchId: string | null; series: { games: readonly unknown[]; phase: SeriesPhase } }): boolean {
+export function seriesUnderway(table: TableAtSeries): boolean {
   return table.matchId !== null || (table.series.games.length > 0 && table.series.phase !== 'done');
+}
+
+type TableAtSeries = { matchId: string | null; series: { games: readonly unknown[]; phase: SeriesPhase } };
+
+/**
+ * Whether a resubmitted deck also takes its seat between the games of one series, not only between
+ * matches. The operator's open question (2026-11-29): until it is ruled, false, and a rebuild made
+ * while a series is under way plays from the player's next match.
+ */
+export const DECK_EDITS_BETWEEN_GAMES = false;
+
+/** Whether a resubmitted deck takes its seat at `table` now: no game is live, and its series has not started (or, behind {@link DECK_EDITS_BETWEEN_GAMES}, sits between two games). */
+export function deckTakesSeat(table: TableAtSeries): boolean {
+  if (table.matchId !== null) return false;
+  return DECK_EDITS_BETWEEN_GAMES || !seriesUnderway(table);
+}
+
+/** A finished pairing as a pod's results hold it: a bye names no second player. */
+type PodResultRow = { playerA: string; playerB: string | null; gamesA: number; gamesB: number };
+
+/**
+ * Whether `memberId`'s deck is fixed for the event: the room's `deckEdits` is off and they have played
+ * a game here, a finished match of theirs (never a bye) or a game at their table now. Before their
+ * first game the deck they bring is still theirs to change, as it is with `deckEdits` on.
+ */
+export function deckEditsClosed(memberId: string, room: { deckEdits: boolean; results: readonly PodResultRow[]; table: TableAtSeries | undefined }): boolean {
+  if (room.deckEdits) return false;
+  const finished = room.results.some((r) => r.playerB !== null && (r.playerA === memberId || r.playerB === memberId) && r.gamesA + r.gamesB > 0);
+  return finished || (room.table !== undefined && seriesUnderway(room.table));
 }
 
 /*

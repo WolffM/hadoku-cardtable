@@ -58,7 +58,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { planDisplayName, seriesUnderway, type PodPhase } from '@hadoku/shared';
+import { deckEditsClosed, planDisplayName, seriesUnderway, type PodPhase } from '@hadoku/shared';
 
 import {
   applyPick as socketPick,
@@ -228,9 +228,16 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
   const stillBuilding = (phase === 'building' || phase === 'rounds') && ctx?.pod != null && ctx.pod.drafters.some((id) => !ctx.pod!.built.includes(id));
   const myTableId = myMemberId === null ? undefined : ctx?.pod?.pairings.find((p) => p.players.includes(myMemberId))?.tableId;
   const myTable = ctx?.tables.find((t) => t.id === myTableId);
-  /** My seat still takes a new build: I drafted here, and my table's series has not started (`playPod`'s own rule). */
+  /** My deck is fixed for the event: the room's deck edits are off and I have played (`playPod`'s own rule). */
+  const deckClosed =
+    myMemberId !== null && ctx?.pod != null && deckEditsClosed(myMemberId, { deckEdits: ctx.deckEdits !== false, results: ctx.pod.results, table: myTable });
+  /** My seat still takes a new build: I drafted here, my deck is not fixed, and my table's series has not started (`playPod`'s own rule). */
   const canEditDeck =
-    (phase === 'building' || phase === 'rounds') && myMemberId !== null && ctx?.pod?.drafters.includes(myMemberId) === true && !(myTable !== undefined && seriesUnderway(myTable));
+    (phase === 'building' || phase === 'rounds') &&
+    myMemberId !== null &&
+    ctx?.pod?.drafters.includes(myMemberId) === true &&
+    !deckClosed &&
+    !(myTable !== undefined && seriesUnderway(myTable));
   const editDeck = (): void => navigate({ kind: 'deck', draftId });
   useEffect(() => {
     if (toBuilder) navigate({ kind: 'deck', draftId }, { replace: true });
@@ -272,7 +279,7 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
       {drafting && ctx?.leader === true && (ctx.pod?.drafters.length ?? 0) > 0 && (
         <DrafterTools roomId={draftId} drafters={ctx.pod!.drafters} nameOf={nameOf} dropped={ctx.pod!.dropped} />
       )}
-      {ready && <RoomDeck roomId={draftId} onEdit={editDeck} />}
+      {ready && <RoomDeck roomId={draftId} onEdit={deckClosed ? undefined : editDeck} />}
       {ctx?.leader === true && <CloseRoom roomId={draftId} rooms={closeClient} resettable={false} />}
       <SettingsGear />
     </>

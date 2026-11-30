@@ -78,6 +78,8 @@ export interface PodContext {
   leader: boolean;
   /** The server no longer has the room — closed by its owner, or never mine to see. */
   gone: boolean;
+  /** The room's `deckEdits` setting: may a drafter resubmit their deck between matches. Absent reads as on, its default. */
+  deckEdits?: boolean;
 }
 
 /**
@@ -102,6 +104,7 @@ export function podContextOf(room: RoomView): PodContext {
     me: room.you.id === '' ? null : room.you.id,
     leader: room.you.leader,
     gone: false,
+    deckEdits: room.settings.deckEdits,
   };
 }
 

@@ -53,6 +53,7 @@ import { callerOf, parseBody } from '@hadoku/game-server/http/request';
 import {
 	ChallengeCreateBodySchema,
 	CreateRoomBodySchema,
+	DECK_EDITS_OFF,
 	EmptyBodySchema,
 	JoinRoomBodySchema,
 	PatchRoomBodySchema,
@@ -479,6 +480,7 @@ export function attachRooms(api: Router, deps: RoomsDeps): void {
 			if (result.reason === 'no-room') return noMatch(res);
 			if (result.reason === 'not-drafter') return res.status(403).json({ error: 'you did not draft in this pod' });
 			if (result.reason === 'game-started') return res.status(409).json({ error: 'your match has already started: this deck plays from your next round' });
+			if (result.reason === 'deck-edits-off') return res.status(409).json({ error: DECK_EDITS_OFF });
 			return res.status(409).json({ error: 'your deck is not saved and legal yet' });
 		}
 		res.json(roomBody(result.room, caller.id));

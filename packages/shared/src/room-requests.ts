@@ -81,9 +81,23 @@ export const DEFAULT_CLIENT_MODE: ClientMode = 'builtin';
  * automatically turned into a bye … it needs to be a room setting"*). A room of
  * several pods pairs its humans alone either way.
  *
+ * `deckEdits` (on by default; the operator, 2026-11-29: *"between rounds before entering your next
+ * match you are able to edit and resubmit your deck"*): a draft room's rule for the deck you build
+ * there. On, you may edit and resubmit it before each of your matches; it takes your seat un-readied
+ * until that match's first game, and while a series is under way it waits for your next match
+ * (`@hadoku/shared`'s `deckTakesSeat`; between the games of one series only behind
+ * `DECK_EDITS_BETWEEN_GAMES`). Off, the deck you play your first game with is your deck for the
+ * event, and a resubmission is refused with {@link DECK_EDITS_OFF}. It is the same rule
+ * `tournamentDecks` already is for a Constructed tournament's decks (`'per-round'` is on, `'locked'`
+ * off), kept as its own field because the two default differently and a room shows exactly one of
+ * them: a draft room this one, a Constructed tournament that one.
+ *
  * How long a series runs is not a setting: it is the room's game type, mode
  * and `tournament` flag (`room/series.ts`'s `seriesFormatOf`).
  */
+/** What a resubmitted deck is told in a room whose `deckEdits` is off, once its player has played a game. */
+export const DECK_EDITS_OFF = 'deck edits between matches are off in this room: you play the deck you started with';
+
 export const TOURNAMENT_DECK_POLICIES = ['locked', 'per-round'] as const;
 export const TournamentDecksSchema = z.enum(TOURNAMENT_DECK_POLICIES);
 export type TournamentDecks = z.infer<typeof TournamentDecksSchema>;
@@ -130,6 +144,7 @@ export const ROOM_SETTINGS = defineRoomSettings(
 		pickTimer: custom(PickTimerSchema, { on: false, speed: 1 }, { label: 'Pick timer', lock: 'rules', must: `must be { on: boolean, speed: ${PICK_TIMER_SPEED_MIN}–${PICK_TIMER_SPEED_MAX} }` }),
 		draftBots: choice(DRAFT_BOTS, 'model', { label: 'Bots', lock: 'rules', labels: { model: 'Model', 'pick-order': 'Pick order', split: 'Split' } }),
 		botsPlay: toggle(true, { label: 'Bots play', lock: 'event' }),
+		deckEdits: toggle(true, { label: 'Deck edits between matches', lock: 'event' }),
 	},
 	{ retired: ['matchLength', 'sideboarding'] },
 );

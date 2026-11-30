@@ -174,7 +174,7 @@ import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/d
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, DEFAULT_ROOM_SETTINGS, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, RandomOptionsSchema, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, WAITING_ON_SEAT } from '@hadoku/shared';
+import { clockOn, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, RandomOptionsSchema, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, WAITING_ON_SEAT } from '@hadoku/shared';
 
 import type { DraftRooms, PodDeal } from '../room/draftRooms.js';
 import { botPoolAt, botSeatAcrossFrom, builtDeckOf, notesAt, notesForParticipant, stateOf, viewForParticipant } from '../room/draftRooms.js';
@@ -297,6 +297,8 @@ export interface TablesRooms {
 	seatsShutUntil?: Lobby['seatsShutUntil'];
 	/** The deck a member sits down with next (`room/lobby.ts`). Optional: without it nobody's deck is shown in the room. */
 	nextDeck?: Lobby['nextDeck'];
+	/** Whether a draft room's `deckEdits` has fixed a member's deck. Optional: without it no deck is fixed here. */
+	deckEditsClosed?: Lobby['deckEditsClosed'];
 	/** Each member's account, for the art pins a start resolves (`play/art-pins.ts`). Optional: without it no seat is pinned. */
 	usersOf?: Lobby['usersOf'];
 	stand: Lobby['stand'];
@@ -1734,6 +1736,11 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		// only by sideboarding it, in the era it was dealt — and a Gauntlet never sideboards.
 		if (dealsDecks(room) && (gauntlets?.isGauntlet(room) === true || table.series.phase !== 'sideboarding')) {
 			res.status(409).json({ error: "this table's decks are dealt" });
+			return;
+		}
+		// A draft room with `deckEdits` off: a player who has played keeps that deck, and only re-splits it while sideboarding.
+		if (table.series.phase !== 'sideboarding' && rooms.deckEditsClosed?.(room.id, me) === true) {
+			res.status(409).json({ error: DECK_EDITS_OFF });
 			return;
 		}
 		const players = playersOf(rooms, room, table.id);

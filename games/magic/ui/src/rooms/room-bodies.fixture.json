@@ -24,7 +24,8 @@
         "speed": 1
       },
       "draftBots": "model",
-      "botsPlay": true
+      "botsPlay": true,
+      "deckEdits": true
     },
     "locks": {
       "gameType": null,
@@ -152,7 +153,8 @@
         "speed": 1
       },
       "draftBots": "model",
-      "botsPlay": true
+      "botsPlay": true,
+      "deckEdits": true
     },
     "locks": {
       "gameType": null,
