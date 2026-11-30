@@ -28,7 +28,7 @@ import { moveToMain } from '@hadoku/deck';
 import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
 import type { MatchReport } from '@wolffm/prefs-client/games';
 import type { ClientFrame } from '@hadoku/forge-wire';
-import { GAME_CLOCK_MS, WAITING_ON_SEAT, type ClockSetting, type ClockStart } from '@hadoku/shared';
+import { DEFAULT_RULESET, GAME_CLOCK_MS, WAITING_ON_SEAT, type ClockSetting, type ClockStart, type Ruleset } from '@hadoku/shared';
 import type { MatchRecord, MatchHostFactory } from '@hadoku/game-server/play/host';
 import type { BridgeCommand, BridgeLine } from '../play/bridge-protocol.js';
 import type { ForgeMatchSpec } from '../play/forge-spec.js';
@@ -301,7 +301,7 @@ interface FakeRoom {
 	id: string;
 	name: string;
 	gameType: string;
-	settings: { handSmoothing: boolean; clock?: ClockSetting; clockStart?: ClockStart };
+	settings: { handSmoothing: boolean; clock?: ClockSetting; clockStart?: ClockStart; ruleset?: Ruleset | null };
 	leader: string;
 	/** `avatarId` optional and never blank, exactly as `RoomViewLike` states it. */
 	members: { id: string; name: string; avatarId?: string }[];
@@ -1285,6 +1285,56 @@ describe('a room table', () => {
 		expect((await putDeck(h, 'alice', deckBody(UG_POLYMORPH))).status).toBe(200);
 		expect((await start(h, { room: ROOM, bot: true }, '/api/play/matches', 'application/json', edgeHeaders('alice'))).status).toBe(201);
 		expect(h.specs[0]?.handSmoothing).toBe(false);
+	});
+
+	/** A room ruleset with only the parts given, the rest the default (no rules). */
+	const ruleset = (parts: Partial<Pick<Ruleset, 'deck' | 'game'>>): Ruleset => ({ ...DEFAULT_RULESET, ...parts });
+
+	it("checks a loaded deck by the room ruleset's deck part, laid over the room's pool", async () => {
+		const h = await boot();
+		openRoom(h).settings.ruleset = ruleset({ deck: { maxCopies: 1 } });
+		const res = await putDeck(h, 'alice', deckBody(UG_POLYMORPH));
+		expect(res.status).toBe(200);
+		expect(myDeck(res.body)).toMatchObject({ name: 'UG Polymorph (Antoine Ruel)', legal: false });
+		expect(myDeck(res.body)?.issueCount).toBeGreaterThan(0);
+	});
+
+	it("refuses to start a table whose decks break the room ruleset's deck part, set after they loaded", async () => {
+		const h = await boot();
+		const room = openRoom(h);
+		await bothLoaded(h);
+		await setReady(h, 'alice');
+		await setReady(h, 'bob');
+		room.settings.ruleset = ruleset({ deck: { maxCopies: 1 } });
+		const res = await startRoom(h, 'alice');
+		expect(res.status).not.toBe(201);
+		expect(String(res.body.error)).toMatch(/^user-alice's deck is not legal in /);
+		expect(h.specs).toHaveLength(0);
+	});
+
+	it("starts a match against a person at the room ruleset's starting life", async () => {
+		const h = await boot();
+		openRoom(h).settings.ruleset = ruleset({ game: { startingLife: 3 } });
+		await bothLoaded(h);
+		await setReady(h, 'alice');
+		await setReady(h, 'bob');
+		expect((await startRoom(h, 'alice')).status).toBe(201);
+		expect(h.specs[0]?.startingLife).toBe(3);
+	});
+
+	it("starts a match against the AI at the room ruleset's starting life, and at Forge's own without one", async () => {
+		const h = await boot();
+		const room = h.lobby.open(ROOM, [{ id: ALICE, name: 'user-alice' }]);
+		room.settings.ruleset = ruleset({ game: { startingLife: 7 } });
+		expect((await putDeck(h, 'alice', deckBody(UG_POLYMORPH))).status).toBe(200);
+		expect((await start(h, { room: ROOM, bot: true }, '/api/play/matches', 'application/json', edgeHeaders('alice'))).status).toBe(201);
+		expect(h.specs[0]?.startingLife).toBe(7);
+
+		const plain = await boot();
+		plain.lobby.open(ROOM, [{ id: ALICE, name: 'user-alice' }]);
+		expect((await putDeck(plain, 'alice', deckBody(UG_POLYMORPH))).status).toBe(200);
+		expect((await start(plain, { room: ROOM, bot: true }, '/api/play/matches', 'application/json', edgeHeaders('alice'))).status).toBe(201);
+		expect(plain.specs[0]).not.toHaveProperty('startingLife');
 	});
 
 	// Lane testing-states, 2026-10-23: a board-state testing room's own

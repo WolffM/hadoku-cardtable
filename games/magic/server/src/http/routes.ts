@@ -174,7 +174,7 @@ import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/d
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, MATCH_FORMAT, podOfDeckId, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, WAITING_ON_SEAT } from '@hadoku/shared';
+import { clockOn, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, MATCH_FORMAT, podOfDeckId, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, type Ruleset, type RulesetDeck, WAITING_ON_SEAT } from '@hadoku/shared';
 
 import type { DraftRooms, PodDeal } from '../room/draftRooms.js';
 import { botPoolAt, botSeatAcrossFrom, builtDeckOf, notesAt, notesForParticipant, stateOf, viewForParticipant } from '../room/draftRooms.js';
@@ -254,7 +254,7 @@ export interface RoomViewLike {
 		ai?: { name: string; avatarId: string };
 	};
 	/** How the room's matches are dealt (`room/lobby.ts`'s `RoomSettings`). */
-	settings: { handSmoothing: boolean; tournament?: boolean; tournamentDecks?: string; clock?: ClockSetting; clockStart?: ClockStart };
+	settings: { handSmoothing: boolean; tournament?: boolean; tournamentDecks?: string; clock?: ClockSetting; clockStart?: ClockStart; ruleset?: Ruleset | null };
 	/** A historical replay room's entrant deck assignments (`RoomRecord.aiDeckAssignments`). Absent for every other room. */
 	aiDeckAssignments?: Record<string, string>;
 	/** The one member who may change the room's settings. `you.leader` is this, per caller. */
@@ -1195,7 +1195,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * runs no clock.
 	 */
 	function clockOf(room: RoomViewLike): { clockMs?: [number, number]; clockStart?: ClockStart } {
-		if (rooms === null || !clockOn({ clock: room.settings.clock ?? 'auto', tournament: room.settings.tournament === true }, room.gameType)) return {};
+		if (rooms === null || !clockOn({ clock: room.settings.clock ?? DEFAULT_ROOM_SETTINGS.clock, tournament: room.settings.tournament === true }, room.gameType)) return {};
 		return { clockMs: [GAME_CLOCK_MS, GAME_CLOCK_MS], clockStart: room.settings.clockStart ?? DEFAULT_ROOM_SETTINGS.clockStart };
 	}
 
@@ -1454,6 +1454,18 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * the cards: nobody at this table can be checked against a pod they did not
 	 * draft in, and nobody can be checked against another player's 45.
 	 */
+	/** The room ruleset's deck part, for the gate's rules (`DeckRules.deck`): laid over the pool's own rules. Nothing when the room has none. */
+	function rulesetDeckOf(room: RoomViewLike): { deck?: RulesetDeck } {
+		const deck = room.settings.ruleset?.deck;
+		return deck === undefined ? {} : { deck };
+	}
+
+	/** The room ruleset's starting life for play's start body (`StartMatchBody.startingLife`). Nothing when the room sets none. */
+	function startingLifeOf(room: RoomViewLike): { startingLife?: number } {
+		const startingLife = room.settings.ruleset?.game.startingLife;
+		return startingLife === undefined ? {} : { startingLife };
+	}
+
 	function rulesOf(pool: string): DeckRules {
 		if (pool === FREE_PICK) return { kind: 'free' };
 		const draftId = draftIdOfPool(pool);
@@ -1740,7 +1752,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			return;
 		}
 		const players = playersOf(rooms, room, table.id);
-		const seat: SeatRequest = { deck: parsed.deck, rules: rulesOf(tablePoolOf(room, players)) };
+		const seat: SeatRequest = { deck: parsed.deck, rules: { ...rulesOf(tablePoolOf(room, players)), ...rulesetDeckOf(room) } };
 		const mine = players.find((p) => p.member.id === me);
 		if (mine === undefined && players.length >= tableSeatCount(room)) {
 			res.status(409).json({ error: 'this table already has two players' });
@@ -2213,7 +2225,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		const pool = tablePoolOf(room, players);
 		for (const player of loaded) {
 			const verdict = checkSeat(
-				{ deck: { dck: player.deck.text }, rules: rulesOf(pool) },
+				{ deck: { dck: player.deck.text }, rules: { ...rulesOf(pool), ...rulesetDeckOf(room) } },
 				contextFor(player.member.id),
 			);
 			if ('error' in verdict) {
@@ -2387,6 +2399,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 				names: [loaded[0]!.member.name, tableAi(rooms, room, table.id)?.name],
 				format: pool,
 				handSmoothing: room.settings.handSmoothing,
+				...startingLifeOf(room),
 				...clockOf(room),
 				...(chooser === undefined ? {} : { chooser }),
 				...(scenario === undefined ? {} : { scenario }),
@@ -2404,6 +2417,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			// own drafted pool for a draft room, never `room.format` unmodified.
 			format: pool,
 			handSmoothing: room.settings.handSmoothing,
+			...startingLifeOf(room),
 			...clockOf(room),
 			...(chooser === undefined ? {} : { chooser }),
 			...(scenario === undefined ? {} : { scenario }),
