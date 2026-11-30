@@ -207,7 +207,9 @@ function askNeed(body: HTMLElement): number {
  * grid, leaving the picks' row at least what the pod's column beside them
  * needs at its smallest fit, but never less than a whole card above it (a
  * question's, when one is open): past that the column scrolls. The pod's skeleton (`PodScreen.tsx`) wears it
- * too, so the draft lands on the same lines.
+ * too, so the draft lands on the same lines. Where the player has dragged the
+ * divider between the rows (`PackDivider`), the pack's row is their share of
+ * the height instead, inside the same floors.
  */
 export function fitToWindow(
   el: HTMLDivElement | null,
@@ -250,17 +252,19 @@ export function fitToWindow(
       POOL_MIN_H * unit,
       rows && aside !== null ? smallestFitHeight(aside) : 0,
     );
-    const packRow = packRowHeight(
-      inner,
-      unit,
-      keep,
-      Math.max(PACK_ROW_MIN * unit, rows ? askNeed(el) : 0),
-    );
+    const least = Math.max(PACK_ROW_MIN * unit, rows ? askNeed(el) : 0);
+    const share = rows ? packShare() : null;
+    innerOf.set(el, inner);
+    const packRow =
+      share === null
+        ? packRowHeight(inner, unit, keep, least)
+        : Math.max(0, Math.min(share * inner, inner - keep), Math.min(least, inner - POOL_MIN_H * unit));
     el.style.setProperty("--pack-row", `${packRow.toFixed(1)}px`);
     el.style.setProperty("--picks-row", `${(inner - packRow).toFixed(1)}px`);
   };
   fit();
   window.addEventListener("resize", fit);
+  window.addEventListener(PACK_SHARE_EVENT, fit);
   const observer =
     typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
   observer?.observe(document.body);
@@ -288,11 +292,129 @@ export function fitToWindow(
   if (main !== null) asks?.observe(main, { childList: true });
   return () => {
     window.removeEventListener("resize", fit);
+    window.removeEventListener(PACK_SHARE_EVENT, fit);
     observer?.disconnect();
     parts?.disconnect();
     asks?.disconnect();
     stop?.();
   };
+}
+
+/**
+ * Where the player put the divider between the pack and the picks: the pack row's share of the draft's
+ * height, kept in this browser beside the pack's layout (a convenience of the screen in front of them,
+ * not a preference to follow them to another). Absent, or storage refused: the row `packRowHeight`
+ * gives, today's split.
+ */
+export const PACK_SHARE_KEY = "cardtable.draft.pack-share";
+/** Sent when the share changes, so every draft body fits again at once. */
+const PACK_SHARE_EVENT = "cardtable:pack-share";
+/** This page's share: read from storage once, then whatever the divider set (undefined: not read yet). */
+let sharedShare: number | null | undefined;
+/** Each draft body's height for its two rows, as its fit last measured it: what a share is a share of. */
+const innerOf = new WeakMap<Element, number>();
+
+function packShare(): number | null {
+  if (sharedShare !== undefined) return sharedShare;
+  sharedShare = null;
+  try {
+    const n = Number(globalThis.localStorage?.getItem(PACK_SHARE_KEY) ?? "");
+    if (n > 0 && n < 1) sharedShare = n;
+  } catch (error) {
+    // Storage refused (a private window, blocked site data): today's split, for this page.
+    console.warn("[draft] pack share unreadable", error);
+  }
+  return sharedShare;
+}
+
+/** Sets the share (null: today's split again) and fits every draft body to it; `keep` also stores it. */
+function choosePackShare(share: number | null, keep: boolean): void {
+  sharedShare = share;
+  window.dispatchEvent(new Event(PACK_SHARE_EVENT));
+  if (!keep) return;
+  try {
+    if (share === null) globalThis.localStorage?.removeItem(PACK_SHARE_KEY);
+    else globalThis.localStorage?.setItem(PACK_SHARE_KEY, String(share));
+  } catch (error) {
+    // Not kept past this page: the divider still stands where it was put.
+    console.warn("[draft] pack share not stored", error);
+  }
+}
+
+/** One arrow key's move of the divider: a share of the draft's height. */
+const PACK_SHARE_STEP = 0.03;
+
+/**
+ * The line between the pack and the picks: dragged, or moved with the arrow keys once focused, it gives
+ * the pack the height above it and the picks the rest (the pack's cards scale to their row, as they do
+ * to the window). A double-click puts it back where the screen would have it.
+ */
+export function PackDivider() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [now, setNow] = useState<number | null>(null);
+  const drag = useRef<{ y: number; row: number; inner: number } | null>(null);
+  /** The body's pack row and the height it is a share of, as last fitted. */
+  const measured = (): { row: number; inner: number } | null => {
+    const body = ref.current?.closest(".draft__body");
+    const inner = body == null ? undefined : innerOf.get(body);
+    if (body == null || inner === undefined || inner <= 0) return null;
+    return { row: parseFloat((body as HTMLElement).style.getPropertyValue("--pack-row")) || 0, inner };
+  };
+  /** Moves it to `share`, then reads back where the floors let it go, so a move past one does not pile up. */
+  const move = (share: number | null, keep: boolean): void => {
+    choosePackShare(share, false);
+    const at = measured();
+    const stood = share === null || at === null ? share : at.row / at.inner;
+    choosePackShare(stood, keep);
+    setNow(at === null ? null : at.row / at.inner);
+  };
+  useEffect(() => {
+    const at = measured();
+    setNow(at === null ? null : at.row / at.inner);
+  }, []);
+  return (
+    <div
+      ref={ref}
+      className="draft__divider"
+      data-testid="pack-divider"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Pack and picks"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={now === null ? undefined : Math.round(now * 100)}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        const at = measured();
+        if (at === null) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        drag.current = { y: e.clientY, ...at };
+      }}
+      onPointerMove={(e) => {
+        const from = drag.current;
+        if (from === null) return;
+        move((from.row + e.clientY - from.y) / from.inner, false);
+      }}
+      onPointerUp={() => {
+        if (drag.current === null) return;
+        drag.current = null;
+        move(packShare(), true);
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+      }}
+      onDoubleClick={() => move(null, true)}
+      onKeyDown={(e) => {
+        const by = e.key === "ArrowUp" ? -PACK_SHARE_STEP : e.key === "ArrowDown" ? PACK_SHARE_STEP : 0;
+        if (by === 0) return;
+        e.preventDefault();
+        const at = measured();
+        if (at !== null) move(at.row / at.inner + by, true);
+      }}
+    />
+  );
 }
 
 /** The pack's layout: the player's own, wherever they draft next (`play/live/prefs.ts`). */
@@ -702,6 +824,7 @@ export function DraftScreen({
                 emptyNote={emptyNote}
                 chosen={first}
               />
+              {!spectating && <PackDivider />}
               {!spectating && (
                 <PoolView
                   cards={pool}

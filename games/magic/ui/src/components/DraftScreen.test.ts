@@ -53,7 +53,7 @@ vi.mock('../play/live/prefs.ts', async (importOriginal) => ({
 import { FIXTURES, loadFixtures } from '../draft/fixtures.ts';
 import { applyPayload, initialState, type TableState } from '../draft/table.ts';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
-import { DraftScreen, DraftSkeleton, PackTools } from './DraftScreen.tsx';
+import { DraftScreen, DraftSkeleton, PACK_SHARE_KEY, PackTools } from './DraftScreen.tsx';
 import { POOL_ENTER_MS } from './PoolView.tsx';
 import { packRowHeight } from './PackView.tsx';
 
@@ -507,6 +507,70 @@ describe('the draft screen, on committed fixtures', () => {
     fireEvent.click(screen.getByRole('button', { name: 'grid' }));
     expect(screen.getByTestId('pack').dataset.layout).toBe('grid');
     expect(drawn(), 'the grid draws in the fan\'s page').toEqual(fan);
+  });
+
+  // Draft Major #1: the pack and the picks share the height where the player puts the line between them.
+  it('the divider gives the pack the height above it: dragged, or moved with the arrows; kept in this browser; a double-click puts it back', () => {
+    // The body's rows as the stylesheet lays them out (this DOM reads no stylesheet of its own).
+    const sheet = document.createElement('style');
+    sheet.textContent = '.draft__body { display: grid; }';
+    document.head.append(sheet);
+    localStorage.clear();
+    try {
+      const { container } = mount();
+      const body = container.querySelector<HTMLElement>('.draft__body')!;
+      const row = (): number => parseFloat(body.style.getPropertyValue('--pack-row'));
+      const picks = (): number => parseFloat(body.style.getPropertyValue('--picks-row'));
+      const stored = (): string | null => localStorage.getItem(PACK_SHARE_KEY);
+      const at = row();
+      const divider = screen.getByTestId('pack-divider');
+      expect(divider.getAttribute('role')).toBe('separator');
+      expect(divider.tabIndex).toBe(0);
+      expect(stored(), 'nothing kept until it is moved').toBeNull();
+
+      fireEvent.keyDown(divider, { key: 'ArrowUp' });
+      const up = row();
+      expect(up).toBeLessThan(at);
+      // The two rows share the one height: the pack's share of it is what is kept.
+      const inner = up + picks();
+      expect(Number(stored())).toBeCloseTo(up / inner, 3);
+
+      // Dragged 40 px down from there: the pack's row is 40 px taller, and kept when let go.
+      const press = (type: string, y: number): void => {
+        const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientY: y, button: 0 });
+        Object.defineProperty(e, 'pointerId', { value: 1 });
+        act(() => {
+          divider.dispatchEvent(e);
+        });
+      };
+      press('pointerdown', 300);
+      press('pointermove', 320);
+      press('pointermove', 340);
+      press('pointerup', 340);
+      expect(row()).toBeCloseTo(up + 40, 1);
+      expect(Number(stored())).toBeCloseTo((up + 40) / inner, 3);
+      expect(row() + picks(), 'the picks take what the pack gave up').toBeCloseTo(inner, 1);
+
+      // Never past the picks' floor, however far it is pushed.
+      for (let i = 0; i < 60; i++) fireEvent.keyDown(divider, { key: 'ArrowDown' });
+      const most = row();
+      expect(Number(stored()), 'what is kept is where it stands, not where it was pushed').toBeCloseTo(most / inner, 3);
+      fireEvent.keyDown(divider, { key: 'ArrowUp' });
+      expect(row(), 'one press back moves it at once: the pushes past the floor did not pile up').toBeLessThan(most);
+
+      // The next draft screen opens where it was left.
+      const left = row();
+      cleanup();
+      const again = mount().container.querySelector<HTMLElement>('.draft__body')!;
+      expect(parseFloat(again.style.getPropertyValue('--pack-row'))).toBeCloseTo(left, 1);
+
+      fireEvent.doubleClick(screen.getByTestId('pack-divider'));
+      expect(parseFloat(again.style.getPropertyValue('--pack-row')), 'today\'s split again').toBeCloseTo(at, 1);
+      expect(stored()).toBeNull();
+    } finally {
+      sheet.remove();
+      localStorage.clear();
+    }
   });
 
   it('the stylesheet puts the pack across the top and the pod beside the picks, with no second layout', () => {
