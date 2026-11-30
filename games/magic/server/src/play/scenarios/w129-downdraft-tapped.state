@@ -1,0 +1,15 @@
+# W129 §1: seat 0's own main phase, three Islands, Dire Downdraft in hand, and the other seat's
+# Grizzly Bears tapped: the reduction's other half ("or tapped creature").
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Dire Downdraft
+humanbattlefield=Island;Island;Island
+humanlibrary=Island;Island;Island;Island;Island;Island
+humangraveyard=
+aihand=
+aibattlefield=Grizzly Bears|Tapped
+ailibrary=Forest;Forest;Forest;Forest;Forest;Forest
+aigraveyard=

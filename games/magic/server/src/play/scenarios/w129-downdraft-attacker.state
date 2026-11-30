@@ -1,0 +1,17 @@
+# W129 §1, Draft Major #1 R3 G3: the other seat attacks with a Grizzly Bears, and seat 0 holds Dire
+# Downdraft ({3}{U}, {1} less if it targets an attacking or tapped creature) with exactly three
+# Islands open. The attack is declared by the scenario, so seat 1 holds the first priority of
+# Declare Attackers Step; once it passes, seat 0's window is the one the Major's player was refused.
+turn=2
+activeplayer=ai
+activephase=COMBAT_DECLARE_ATTACKERS
+humanlife=20
+ailife=20
+humanhand=Dire Downdraft
+humanbattlefield=Island;Island;Island
+humanlibrary=Island;Island;Island;Island;Island;Island
+humangraveyard=
+aihand=
+aibattlefield=Grizzly Bears|Attacking
+ailibrary=Forest;Forest;Forest;Forest;Forest;Forest
+aigraveyard=
