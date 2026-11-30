@@ -145,15 +145,14 @@
  */
 
 import type { Server as SocketIOServer } from 'socket.io';
-import { MultiRateLimiter, PresenceTracker, emitPerRecipient, type EmitPolicy, type RateLimitConfig } from '@wolffm/rooms-server';
+import { MultiRateLimiter, PresenceTracker, emitPerRecipient, type RateLimitConfig } from '@wolffm/rooms-server';
 import { seatOf, type ParticipantId } from '@wolffm/rooms-protocol';
-import { answer as engineAnswer, asksOf, botTurn, botsOwe, decisionKey, decisionSize, isBotSeat, packOf, pick as enginePick, pickTimeMs, runBots, timeoutPick, useNow } from '@hadoku/draft';
+import { answer as engineAnswer, asksOf, botTurn, botsOwe, decisionKey, decisionSize, isBotSeat, packOf, pick as enginePick, pickTimeMs, runBots, timeoutPick, useNow, type DraftState, type PickResult } from '@hadoku/draft';
 import {
 	DRAFT_CHANNEL,
 	errorMessage,
 	safeParseClientMessage,
 	stateMessage,
-	updateMessage,
 	type ClientMessage,
 	type DraftView,
 	type ServerMessage,
@@ -293,25 +292,6 @@ const NO_HEARTBEAT_IDLE_MS = 24 * 60 * 60 * 1000;
  */
 type SeatTimerHandle = { cancelled: boolean; timer: ReturnType<typeof setTimeout> | null };
 
-/**
- * The step after a pick, to everyone in the room, one payload per recipient.
- *
- * `emitDraftUpdate`'s shape exactly — built per recipient by
- * `viewForClient`, never one payload for the room — with the one
- * difference that this envelope declares itself self-contained. See the module
- * header for why a pick's step, and not a join's or a leave's, is where a seq
- * jump is routine.
- */
-function emitPickStep(io: SocketIOServer, room: DraftRoom, policy: EmitPolicy): number {
-	return emitPerRecipient<DraftApp, DraftClient, ServerMessage>(
-		io,
-		room,
-		DRAFT_CHANNEL.serverToClient,
-		(client) => updateMessage(viewForClient(room, client), 'full-state'),
-		policy,
-	);
-}
-
 /** Why a `join` was refused. Logged verbatim; `e2e/draft.spec.ts` may read it. */
 type JoinRefusal = 'no-room' | 'not-draft' | 'not-started';
 
@@ -400,8 +380,13 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 	const settingsOf = (draftId: string) => magicView(deps.lobby.get(podOfDraftId(draftId).roomId))?.settings;
 	/** A pick's step to everyone; the pick that finishes the draft deals the room's round 1 (`Lobby.podDraftDone`). */
 	const stepped = (room: DraftRoom): void => {
-		emitPickStep(io, room, policy);
-		if (stateOf(room).status === 'complete') deps.lobby.podDraftDone(room.roomId);
+		// A pick's step declares itself self-contained: see the module header for why a seq jump is routine here.
+		emitDraftUpdate(io, room, policy, 'full-state');
+		if (stateOf(room).status === 'complete') {
+			deps.lobby.podDraftDone(room.roomId);
+			// A finished draft has no seat left to pick for.
+			proxied.delete(room.roomId);
+		}
 		recordDraftDone(room, deps);
 	};
 	const limiter = new MultiRateLimiter<ParticipantId>(deps.rateLimit ?? PICK_RATE_LIMIT);
@@ -548,6 +533,13 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 
 	/** Per draft, the drafters whose seat the draft bot picks for on a leader's word (`pickFor`) until they come back. */
 	const proxied = new Map<string, Set<string>>();
+	/** Take `id` off a draft's pick-for set, and the set off the map once it is empty; true when they were on it. */
+	const unproxy = (draftId: string, id: string): boolean => {
+		const set = proxied.get(draftId);
+		if (set?.delete(id) !== true) return false;
+		if (set.size === 0) proxied.delete(draftId);
+		return true;
+	};
 
 	/** Every deadline as it stands, so a change that moved no card (a timer turned on, a seat picked for) still reaches the screens. */
 	const ropeSig = (room: DraftRoom): string => [...room.app.rope].map(([seat, d]) => `${seat}:${d.key}:${d.endsAt}`).join(',');
@@ -675,11 +667,8 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 		if (drafts.length === 0) return 'not-drafting';
 		const room = drafts.find((r) => seatOfDrafter(r, memberId) !== null);
 		if (room === undefined) return 'not-a-drafter';
-		const set = proxied.get(room.roomId) ?? new Set<string>();
-		if (on) set.add(memberId);
-		else set.delete(memberId);
-		if (set.size === 0) proxied.delete(room.roomId);
-		else proxied.set(room.roomId, set);
+		if (on) proxied.set(room.roomId, (proxied.get(room.roomId) ?? new Set<string>()).add(memberId));
+		else unproxy(room.roomId, memberId);
 		log({ evt: 'pick-for', draftId: room.roomId, memberId, on, seat: seatOfDrafter(room, memberId) });
 		resync(room);
 		return 'ok';
@@ -767,6 +756,34 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 			sendTo(socket, errorMessage(room === null ? NO_DRAFT_CURSOR : cursorFor(room), code, detail), policy);
 		}
 
+		/** A seat's own act on its draft (`pick`, `answer`, `use`): its pod, the rate limit, its seat, the engine's verdict, then the step. */
+		function seatAct(rooms: DraftRooms, draftId: string, act: ClientMessage['type'], apply: (state: DraftState, seat: number) => PickResult): void {
+			const room = rooms.findFor(draftId, participantId);
+			if (room === undefined) return reject(null, 'unknown-draft');
+			if (!limiter.allow(participantId)) {
+				log({ evt: 'rate-limited', participantId, draftId: room.roomId });
+				return reject(room, 'rate-limited');
+			}
+			const seat = seatOf(room.seats, participantId);
+			if (seat === null) return reject(room, 'not-seated');
+			const result = apply(stateOf(room), seat);
+			if (!result.ok) {
+				// The engine's own reason, verbatim. Flattening it into a string here is how a client loses the
+				// ability to branch on why it was refused.
+				log({ evt: `${act}-rejected`, participantId, seat, reason: result.reason });
+				return reject(room, result.reason);
+			}
+			// No re-alias of `room.seats`: the registry was seeded with a seat-table FACTORY returning this
+			// draft's table (`draftRooms.ts` `open`), and the engine spreads its state rather than copying the
+			// table, so the room already holds the one this act advanced. Assigning it "defensively" would be the
+			// second owner of the field the factory exists to remove, and would paper over a real bug.
+			room.app.state = result.state;
+			log({ evt: act, participantId, seat, draftId: room.roomId, seq: result.state.seq });
+			// The pack a pick passed may be a bot's next, and the seat's next pick starts its own time.
+			settle(room);
+			stepped(room);
+		}
+
 		function handle(msg: ClientMessage): void {
 			const rooms = deps.rooms;
 			if (rooms === null) {
@@ -793,7 +810,7 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 					const room = rooms.open(rooms.routeFor(msg.draftId, participantId));
 					const outcome = joinDraftRoom(room, socket.id, participantId, tier, rooms.drafters(room.roomId));
 					// Back: a seat the draft bot was picking for (`pickFor`) is theirs again.
-					if (proxied.get(room.roomId)?.delete(participantId) === true) log({ evt: 'pick-for-ended', draftId: room.roomId, memberId: participantId });
+					if (unproxy(room.roomId, participantId)) log({ evt: 'pick-for-ended', draftId: room.roomId, memberId: participantId });
 					log({
 						evt: 'join',
 						participantId,
@@ -887,85 +904,16 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 					return;
 				}
 
-				case 'pick': {
-					const room = rooms.findFor(msg.draftId, participantId);
-					if (room === undefined) {
-						reject(null, 'unknown-draft');
-						return;
-					}
-					if (!limiter.allow(participantId)) {
-						log({ evt: 'rate-limited', participantId, draftId: room.roomId });
-						reject(room, 'rate-limited');
-						return;
-					}
-					const seat = seatOf(room.seats, participantId);
-					if (seat === null) {
-						reject(room, 'not-seated');
-						return;
-					}
-					const before = stateOf(room);
-					const result = enginePick(before, seat, msg.cardId, { ...(msg.use === undefined ? {} : { use: msg.use }), ...(msg.extra === undefined ? {} : { extra: msg.extra }) });
-					if (!result.ok) {
-						// The engine's own reason, verbatim. Flattening it into
-						// a string here is how a client loses the ability to
-						// branch on why it was refused.
-						log({ evt: 'pick-rejected', participantId, seat, reason: result.reason });
-						reject(room, result.reason);
-						return;
-					}
-					// No re-alias of `room.seats`. The registry was seeded with
-					// a seat-table FACTORY returning this draft's table
-					// (`draftRooms.ts` `open`), and the engine spreads its
-					// state rather than copying the table, so the room already
-					// holds the one the pick advanced. Assigning here
-					// "defensively" is the second owner of the field that the
-					// factory exists to remove — and if the engine ever did
-					// start copying the table it would paper over a real bug
-					// instead of letting it fail.
-					room.app.state = result.state;
-					log({
-						evt: 'pick',
-						participantId,
-						seat,
-						draftId: room.roomId,
-						seq: result.state.seq,
-					});
-					// The pack this pick passed may be a bot's next, and the
-					// seat's next pick starts its own time.
-					settle(room);
-					stepped(room);
-					return;
-				}
+				case 'pick':
+					return seatAct(rooms, msg.draftId, msg.type, (state, seat) =>
+						enginePick(state, seat, msg.cardId, { ...(msg.use === undefined ? {} : { use: msg.use }), ...(msg.extra === undefined ? {} : { extra: msg.extra }) }),
+					);
 
 				case 'answer':
-				case 'use': {
-					const room = rooms.findFor(msg.draftId, participantId);
-					if (room === undefined) {
-						reject(null, 'unknown-draft');
-						return;
-					}
-					if (!limiter.allow(participantId)) {
-						log({ evt: 'rate-limited', participantId, draftId: room.roomId });
-						reject(room, 'rate-limited');
-						return;
-					}
-					const seat = seatOf(room.seats, participantId);
-					if (seat === null) {
-						reject(room, 'not-seated');
-						return;
-					}
-					const result = msg.type === 'answer' ? engineAnswer(stateOf(room), seat, msg.askId, msg.choice) : useNow(stateOf(room), seat, msg.with, msg.target);
-					if (!result.ok) {
-						log({ evt: `${msg.type}-rejected`, participantId, seat, reason: result.reason });
-						reject(room, result.reason);
-						return;
-					}
-					room.app.state = result.state;
-					log({ evt: msg.type, participantId, seat, draftId: room.roomId, seq: result.state.seq });
-					settle(room);
-					stepped(room);
-					return;
-				}
+					return seatAct(rooms, msg.draftId, msg.type, (state, seat) => engineAnswer(state, seat, msg.askId, msg.choice));
+
+				case 'use':
+					return seatAct(rooms, msg.draftId, msg.type, (state, seat) => useNow(state, seat, msg.with, msg.target));
 			}
 		}
 	});

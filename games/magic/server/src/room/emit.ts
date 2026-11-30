@@ -60,13 +60,13 @@ export function sendTo(socket: Socket, message: ServerMessage, policy: EmitPolic
 	safeEmit(socket, DRAFT_CHANNEL.serverToClient, message, policy);
 }
 
-/** One step of the stream to everyone in the room. */
-export function emitDraftUpdate(io: SocketIOServer, room: DraftRoom, policy: EmitPolicy): number {
+/** One step of the stream to everyone in the room, built per recipient; `carries: 'full-state'` for a step that may jump `seq` (a pick's). */
+export function emitDraftUpdate(io: SocketIOServer, room: DraftRoom, policy: EmitPolicy, carries?: Parameters<typeof updateMessage>[1]): number {
 	return emitPerRecipient<DraftApp, DraftClient, ServerMessage>(
 		io,
 		room,
 		DRAFT_CHANNEL.serverToClient,
-		(client) => updateMessage(viewForClient(room, client)),
+		(client) => updateMessage(viewForClient(room, client), carries),
 		policy,
 	);
 }

@@ -79,6 +79,16 @@ function noSeat(res: Response, podId: string): void {
 	res.status(404).json({ error: `you have no seat in draft ${JSON.stringify(podId)}` });
 }
 
+/** `:podId`'s draft for the caller (their own pod's in a room of several: `DraftRooms.findFor`) and what they are in it; null once a 404 is answered. */
+function podFor(req: Request, res: Response, draftRooms: DraftRooms | null) {
+	const podId = String(req.params.podId);
+	const caller = httpCaller(req);
+	const room = draftRooms?.findFor(podId, caller);
+	if (draftRooms !== null && room !== undefined) return { draftRooms, room, podId, caller, viewer: viewForParticipant(room, caller).viewer };
+	noSuchPod(res, podId);
+	return null;
+}
+
 /** `{ dck: string }`, and nothing else. The PUT body is never `{ library }` — this route has no catalogue to look one up in. */
 export function attachDrafts(api: Router, deps: DraftsDeps): void {
 	const log = deps.log ?? jsonLogger('cardtable-drafts');
@@ -89,28 +99,17 @@ export function attachDrafts(api: Router, deps: DraftsDeps): void {
 	drafts.use(express.json({ limit: '256kb' }));
 
 	drafts.get('/:podId/mine', (req: Request, res: Response) => {
-		const draftRooms = deps.draftRooms;
-		const podId = String(req.params.podId);
-		if (draftRooms === null) return noSuchPod(res, podId);
-		const caller = httpCaller(req);
-		// A room of several pods: the caller's own pod's draft (`DraftRooms.findFor`).
-		const room = draftRooms.findFor(podId, caller);
-		if (room === undefined) return noSuchPod(res, podId);
-
-		const view = viewForParticipant(room, caller);
-		if (view.viewer.kind !== 'seat') return noSeat(res, podId);
-
-		res.json({ pool: view.viewer.pool, deck: builtDeckOf(room, caller) });
+		const pod = podFor(req, res, deps.draftRooms);
+		if (pod === null) return;
+		if (pod.viewer.kind !== 'seat') return noSeat(res, pod.podId);
+		res.json({ pool: pod.viewer.pool, deck: builtDeckOf(pod.room, pod.caller) });
 	});
 
 	drafts.get('/:podId/seats/:seat/deck', (req: Request, res: Response) => {
-		const draftRooms = deps.draftRooms;
-		const podId = String(req.params.podId);
-		if (draftRooms === null) return noSuchPod(res, podId);
-		const caller = httpCaller(req);
-		const room = draftRooms.findFor(podId, caller);
-		if (room === undefined) return noSuchPod(res, podId);
-		if (!watchesDraft(room, caller)) {
+		const pod = podFor(req, res, deps.draftRooms);
+		if (pod === null) return;
+		const { room, podId } = pod;
+		if (!watchesDraft(room, pod.caller)) {
 			res.status(403).json({ error: `you are not watching draft ${JSON.stringify(podId)}` });
 			return;
 		}
@@ -124,16 +123,10 @@ export function attachDrafts(api: Router, deps: DraftsDeps): void {
 	});
 
 	drafts.put('/:podId/deck', (req: Request, res: Response) => {
-		const draftRooms = deps.draftRooms;
-		const podId = String(req.params.podId);
-		if (draftRooms === null) return noSuchPod(res, podId);
-		const caller = httpCaller(req);
-		// A room of several pods: the caller's own pod's draft (`DraftRooms.findFor`).
-		const room = draftRooms.findFor(podId, caller);
-		if (room === undefined) return noSuchPod(res, podId);
-
-		const view = viewForParticipant(room, caller);
-		if (view.viewer.kind !== 'seat') return noSeat(res, podId);
+		const pod = podFor(req, res, deps.draftRooms);
+		if (pod === null) return;
+		const { draftRooms, room, podId, caller } = pod;
+		if (pod.viewer.kind !== 'seat') return noSeat(res, podId);
 
 		const body = SaveDraftDeckBodySchema.safeParse(req.body);
 		if (!body.success) {
