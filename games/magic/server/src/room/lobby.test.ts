@@ -3012,6 +3012,27 @@ describe('Lobby.playPod', () => {
 		expect(lobby.get(id)?.game!.pod?.pairings).toEqual(dealt?.pairings);
 	});
 
+	// The operator, 2026-11-29 (Lilsuc readied their unbuilt pool, then rebuilt it mid-game): a new build
+	// takes the seat, un-readied, until the table's series starts; after that Play says so instead of a 200.
+	it('re-seats a new build un-readied before the first game, and refuses once the series is under way', async () => {
+		const { lobby, id } = await buildingPod();
+		wireChecks(lobby, fakeChecks({ draftComplete: true, built: new Set([ALICE.id, BOB.id, CAROL.id]) }));
+		lobby.podDraftDone(id);
+		const tableId = lobby.get(id)!.game!.pod!.pairings.find((p) => p.players.includes(BOB.id))!.tableId;
+		const bobReady = (): boolean | undefined => lobby.seats(id, tableId).find((s) => s.memberId === BOB.id)?.ready;
+		expect(lobby.playPod(id, BOB.id).ok).toBe(true);
+		expect(lobby.setSeatReady(id, tableId, BOB.id, true)).toBe(true);
+		expect(bobReady()).toBe(true);
+		expect(lobby.playPod(id, BOB.id).ok).toBe(true);
+		expect(bobReady(), 'what he readied is not what he holds').toBe(false);
+
+		expect(lobby.setTableMatch(id, tableId, 'm-000000000001')).toBe(true);
+		expect(lobby.playPod(id, BOB.id)).toEqual({ ok: false, reason: 'game-started' });
+		expect(lobby.recordGameResult(id, tableId, { matchId: 'm-000000000001', winner: 0 }).ok).toBe(true);
+		expect(magicView(lobby.get(id))!.tables.find((t) => t.id === tableId)!.series.phase).not.toBe('done');
+		expect(lobby.playPod(id, BOB.id), 'between games too').toEqual({ ok: false, reason: 'game-started' });
+	});
+
 	it('deals nothing while the draft is still on', async () => {
 		const { lobby, id } = await buildingPod();
 		wireChecks(lobby, fakeChecks({ draftComplete: false }));

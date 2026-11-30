@@ -24,6 +24,16 @@ export type SeriesPhase = z.infer<typeof SeriesPhaseSchema>;
 export type RoomTableSeries = z.infer<typeof RoomTableSeriesSchema>;
 export type RoomTable = z.infer<typeof RoomTableSchema>;
 
+/**
+ * The table's series has started and is not over: a game is live, or one has been played and the
+ * series goes on. Its decks are the series' own until it ends (between games only sideboarding moves
+ * them), so a new build can no longer take a seat here; before the first game, and once the series
+ * is done, it can.
+ */
+export function seriesUnderway(table: { matchId: string | null; series: { games: readonly unknown[]; phase: SeriesPhase } }): boolean {
+  return table.matchId !== null || (table.series.games.length > 0 && table.series.phase !== 'done');
+}
+
 /*
  * A table's game, as the table card draws it (`docs/planning/table-card-plan.md`): each seat's deck,
  * and while a game runs, where it stands. Not part of `RoomTable`, which is the room's own ledger:

@@ -58,7 +58,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { planDisplayName, type PodPhase } from '@hadoku/shared';
+import { planDisplayName, seriesUnderway, type PodPhase } from '@hadoku/shared';
 
 import {
   applyPick as socketPick,
@@ -224,8 +224,14 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
   const ready = myMemberId !== null && ctx?.pod?.built.includes(myMemberId) === true;
   /** The header's own rule: a finished draft goes to the builder until I am done building, or the pod is over. */
   const toBuilder = done && ctx !== null && phase !== 'done' && !ready;
-  /** Somebody's deck is not in yet: the hub says who, and offers the builder back. */
+  /** Somebody's deck is not in yet: the hub says who. */
   const stillBuilding = (phase === 'building' || phase === 'rounds') && ctx?.pod != null && ctx.pod.drafters.some((id) => !ctx.pod!.built.includes(id));
+  const myTableId = myMemberId === null ? undefined : ctx?.pod?.pairings.find((p) => p.players.includes(myMemberId))?.tableId;
+  const myTable = ctx?.tables.find((t) => t.id === myTableId);
+  /** My seat still takes a new build: I drafted here, and my table's series has not started (`playPod`'s own rule). */
+  const canEditDeck =
+    (phase === 'building' || phase === 'rounds') && myMemberId !== null && ctx?.pod?.drafters.includes(myMemberId) === true && !(myTable !== undefined && seriesUnderway(myTable));
+  const editDeck = (): void => navigate({ kind: 'deck', draftId });
   useEffect(() => {
     if (toBuilder) navigate({ kind: 'deck', draftId }, { replace: true });
   }, [toBuilder, draftId]);
@@ -266,7 +272,7 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
       {drafting && ctx?.leader === true && (ctx.pod?.drafters.length ?? 0) > 0 && (
         <DrafterTools roomId={draftId} drafters={ctx.pod!.drafters} nameOf={nameOf} dropped={ctx.pod!.dropped} />
       )}
-      {ready && <RoomDeck roomId={draftId} />}
+      {ready && <RoomDeck roomId={draftId} onEdit={editDeck} />}
       {ctx?.leader === true && <CloseRoom roomId={draftId} rooms={closeClient} resettable={false} />}
       <SettingsGear />
     </>
@@ -311,21 +317,19 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
           avatarOf={avatarOf}
           leaderId={ctx!.leaderId}
         >
-          {stillBuilding && (
-            <>
-              <PodBuilding pod={ctx!.pod!} nameOf={nameOf} />
-              <a
-                className="shell__link"
-                href={routeHash({ kind: 'deck', draftId })}
-                data-testid="pod-edit-deck"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigate({ kind: 'deck', draftId });
-                }}
-              >
-                Edit deck
-              </a>
-            </>
+          {stillBuilding && <PodBuilding pod={ctx!.pod!} nameOf={nameOf} />}
+          {canEditDeck && (
+            <a
+              className="shell__link"
+              href={routeHash({ kind: 'deck', draftId })}
+              data-testid="pod-edit-deck"
+              onClick={(e) => {
+                e.preventDefault();
+                editDeck();
+              }}
+            >
+              Edit deck
+            </a>
           )}
         </RoomHub>
       ) : done || inRounds ? null : table === null ? (

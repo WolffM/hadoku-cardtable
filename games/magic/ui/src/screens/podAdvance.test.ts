@@ -104,6 +104,21 @@ function pod(over: Partial<PodView>): PodView {
   };
 }
 
+const MY_PAIRING = { tableId: 't-1', players: ['u-alice', 'u-bob'] as [string, string] };
+
+function myTable(over: Partial<PodContext['tables'][number]> = {}): PodContext['tables'][number] {
+  return {
+    id: 't-1',
+    players: [
+      { memberId: 'u-alice', name: 'Alice' },
+      { memberId: 'u-bob', name: 'Bob' },
+    ],
+    matchId: null,
+    series: { length: 3, wins: [0, 0], games: [], phase: 'seating' },
+    ...over,
+  };
+}
+
 const ctxOf = (p: PodView | null, tables: PodContext['tables'] = []): PodContext => ({
   pod: p,
   tables,
@@ -227,23 +242,32 @@ describe('a finished draft goes straight to the builder', () => {
     expect(screen.queryByTestId('pod-building')).toBeNull();
   });
 
-  // The operator's playtest, 2026-11-28: no way to see your own deck in the lobby.
-  it('has Deck in the room’s bar once my deck is in, opening the list the room’s next table seats me with', async () => {
-    const asked: string[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      asked.push(String(input));
-      return new Response(JSON.stringify({ name: 'Abzan', main: [{ name: 'Qarsi Revenant', count: 1, cost: '{1}{B}{B}' }], sideboard: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
-    });
+  // The operator's playtest, 2026-11-28: no way to see your own deck in the lobby; 2026-11-29: "should just be the deck editor".
+  it('has Deck in the room’s bar once my deck is in, opening the builder even while my game is under way', () => {
     const { draft, room } = mountPod();
     draft.send(complete());
     room.read(ctxOf(pod({ phase: 'rounds', round: 1, drafters: ['u-alice', 'u-bob'], built: ['u-bob'] })));
     expect(screen.queryByTestId('room-my-deck'), 'not before my Play').toBeNull();
-    room.read(ctxOf(pod({ phase: 'rounds', round: 1, drafters: ['u-alice', 'u-bob'], built: ['u-alice', 'u-bob'] })));
-    await act(async () => {
-      screen.getByTestId('room-my-deck').click();
-    });
-    expect(asked.filter((u) => u.endsWith(`tables/rooms/${ROOM}/my-deck`))).toHaveLength(1);
-    expect(screen.getByTestId('deck-peek').textContent).toContain('Qarsi Revenant');
+    room.read(ctxOf(pod({ phase: 'rounds', round: 1, drafters: ['u-alice', 'u-bob'], built: ['u-alice', 'u-bob'], pairings: [MY_PAIRING] }), [myTable({ matchId: 'm-000000000001' })]));
+    act(() => screen.getByTestId('room-my-deck').click());
+    expect(route()).toEqual(BUILDER);
+    expect(screen.queryByTestId('deck-peek')).toBeNull();
+  });
+
+  // The operator, 2026-11-29 (Lilsuc readied their unbuilt pool): decks editable in the lobby until the game starts.
+  it('offers Edit deck in the hub until my table starts its series, and not after', () => {
+    const { draft, room } = mountPod();
+    draft.send(complete());
+    const rounds = pod({ phase: 'rounds', round: 1, drafters: ['u-alice', 'u-bob', 'u-carol'], built: ['u-alice', 'u-bob'], pairings: [MY_PAIRING] });
+    room.read(ctxOf(rounds, [myTable()]));
+    expect(screen.getByTestId('pod-edit-deck').getAttribute('href')).toBe('#/deck/' + ROOM);
+    // Carol is still building, but my game has started: no way into a builder whose Play would change nothing.
+    room.read(ctxOf(rounds, [myTable({ matchId: 'm-000000000001' })]));
+    expect(screen.queryByTestId('pod-edit-deck')).toBeNull();
+    expect(screen.getByTestId('pod-building')).toBeTruthy();
+    // Between games of the series as well: only sideboarding moves its decks.
+    room.read(ctxOf(rounds, [myTable({ series: { length: 3, wins: [1, 0], games: [{ matchId: 'm-000000000001', winner: 0 }], phase: 'sideboarding' } })]));
+    expect(screen.queryByTestId('pod-edit-deck')).toBeNull();
   });
 
   it('does not move a drafter who still has picks to make', () => {

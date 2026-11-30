@@ -45,6 +45,7 @@ import {
 import { pairRound, roundsFor, roundsOf, structureOk, type MatchResult, type PodPlayer, type PodStructure } from '@hadoku/draft';
 import { DEFAULT_PLAN, type PodDeal } from './draftRooms.ts';
 import { gauntletHoldsTable, type GauntletState } from './gauntlet.ts';
+import { seriesUnderway } from '@hadoku/shared';
 import { leaveSeat, readySeat, seatList, seatOrder, sitAt, type TableSeat } from '@hadoku/game-server/room/seats';
 import { magicViewPart, type MagicRoomFields, type MagicRoomKeys, type MagicViewPart } from './magic-view.ts';
 import { convertToBo3, newSeries, recordGame, seriesFormatOf, seriesWinner, type SeriesRecord } from './series.ts';
@@ -384,7 +385,7 @@ export type SetPodPlanResult =
 
 type PlayPodResult =
 	| { ok: true; room: MagicRoomView }
-	| { ok: false; reason: 'no-room' | 'not-drafter' | 'not-built' };
+	| { ok: false; reason: 'no-room' | 'not-drafter' | 'not-built' | 'game-started' };
 
 
 /**
@@ -2774,6 +2775,11 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		const drafters = room.game.pod?.humans ?? seatedHumans(room);
 		if ((phase !== 'building' && phase !== 'rounds') || !drafters.includes(memberId)) return { ok: false, reason: 'not-drafter' };
 		if (!hooks.built(memberDraftId(room, memberId), memberId)) return { ok: false, reason: 'not-built' };
+		// Refused, not a silent 200: the build is saved, and plays from the next round's table.
+		if (phase === 'rounds') {
+			const table = this.#currentPodTable(room, memberId);
+			if (table !== undefined && seriesUnderway(table)) return { ok: false, reason: 'game-started' };
+		}
 		if (!room.game.podPlaying.includes(memberId)) room.game.podPlaying = [...room.game.podPlaying, memberId];
 		this.log({ event: 'pod-play', roomId, memberId });
 		if (phase === 'building') this.#dealPodRounds(room, draftEntrants(room, drafters));
@@ -2795,14 +2801,24 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return member.state === undefined ? null : { state: member.state };
 	}
 
-	/** `memberId`'s saved build at this round's table, unless its series has already started a game. */
-	#seatBuiltDeck(room: RoomRecord, memberId: string): void {
+	/** `memberId`'s table in the round in play. */
+	#currentPodTable(room: RoomRecord, memberId: string): TableRecord | undefined {
 		const tableId = room.game.pod?.pairings.find((p) => p.players.includes(memberId))?.tableId;
-		const table = room.game.tables.find((t) => t.id === tableId);
+		return room.game.tables.find((t) => t.id === tableId);
+	}
+
+	/**
+	 * `memberId`'s saved build at this round's table, unless its series has already started a game. A
+	 * new deck un-readies the seat, as the table's own deck route does: what was readied is not what it holds.
+	 */
+	#seatBuiltDeck(room: RoomRecord, memberId: string): void {
+		const table = this.#currentPodTable(room, memberId);
 		if (table === undefined || table.matchId !== null || table.series.games.length > 0) return;
 		const member = room.members.find((m) => m.id === memberId);
 		const state = this.#hooksFor(room.gameType).seatState(memberDraftId(room, memberId), memberId);
-		if (member !== undefined && state !== null && state !== undefined) member.state = state;
+		if (member === undefined || state === null || state === undefined) return;
+		member.state = state;
+		readySeat(table, memberId, false);
 	}
 
 	/**

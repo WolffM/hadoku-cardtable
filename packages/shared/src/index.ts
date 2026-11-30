@@ -399,6 +399,7 @@ export {
   TableGameLiveSchema,
   TableGameSchema,
   TableGamesSchema,
+  seriesUnderway,
   type SeriesPhase,
   type RoomTableSeries,
   type RoomTable,

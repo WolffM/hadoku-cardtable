@@ -478,6 +478,7 @@ export function attachRooms(api: Router, deps: RoomsDeps): void {
 		if (!result.ok) {
 			if (result.reason === 'no-room') return noMatch(res);
 			if (result.reason === 'not-drafter') return res.status(403).json({ error: 'you did not draft in this pod' });
+			if (result.reason === 'game-started') return res.status(409).json({ error: 'your match has already started: this deck plays from your next round' });
 			return res.status(409).json({ error: 'your deck is not saved and legal yet' });
 		}
 		res.json(roomBody(result.room, caller.id));

@@ -188,10 +188,10 @@ async function finishDraft(pod: Pod): Promise<void> {
 	pod.entrants = [...podOf(pod).drafters];
 }
 
-/** Every drafter still in the room saves a build and presses Play. */
+/** Every drafter still in the room whose deck is not in yet saves a build and presses Play (a Play mid-series is refused). */
 function buildAll(pod: Pod): void {
 	for (const id of podOf(pod).drafters) {
-		if (isAiEntrant(id) || !isMember(pod, id)) continue;
+		if (isAiEntrant(id) || !isMember(pod, id) || podOf(pod).built.includes(id)) continue;
 		pod.side.built.add(id);
 		expect(pod.lobby.playPod(pod.id, id).ok, `${id} plays`).toBe(true);
 	}
