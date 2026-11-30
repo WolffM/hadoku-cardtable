@@ -261,14 +261,18 @@ export async function expectNoDesync(h: DesyncSource): Promise<void> {
     const { whole, served } = snapshotAt(h, s.seat, cursor);
     expect(stats).toMatchObject({ gaps: 0, epochChanges: 0, resyncsRequested: 0, invalid: 0 });
     expect(lastError).toBeNull();
-    const { hits = [], faceHits = [], ...board } = view ?? {};
+    // A live seat's view `seq` is the frame that last changed what it draws (`adapter.ts`'s
+    // `keepUnchangedCards` keeps the view through a frame that moves nothing), while a fresh fold draws
+    // once, at its last frame. So the two seqs differ by design: the live one may only trail.
+    const { hits = [], faceHits = [], seq: liveSeq, ...board } = view ?? {};
     for (const snapshot of served === null ? [whole] : [whole, served]) {
       const fresh = await freshFold(snapshot);
       const which = `seat ${s.seat}, ${snapshot === whole ? 'every state frame sent' : 'the snapshot served'}`;
       expect(fresh.lastError, which).toBeNull();
       expect(Object.fromEntries(state), which).toEqual(Object.fromEntries(fresh.state));
-      const { hits: freshHits = [], faceHits: freshFaceHits = [], ...freshBoard } = fresh.view ?? {};
+      const { hits: freshHits = [], faceHits: freshFaceHits = [], seq: freshSeq, ...freshBoard } = fresh.view ?? {};
       expect(view === null ? null : board, which).toEqual(fresh.view === null ? null : freshBoard);
+      if (liveSeq !== undefined && freshSeq !== undefined) expect(liveSeq, `${which}: the seat's view is never ahead of its history`).toBeLessThanOrEqual(freshSeq);
       expect({ hits: freshHits, faceHits: freshFaceHits }, `${which}: a fresh fold owes no hit, its history's damage is not news`).toEqual({ hits: [], faceHits: [] });
       closeMatch(fresh);
     }
