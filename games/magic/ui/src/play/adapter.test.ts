@@ -22,7 +22,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { ALLOWED_ART_HOSTS, resolveArtUrl } from '@hadoku/carddata/art';
+import { CDN_BASE, resolveArtUrl, SCRYFALL_IMAGE_BASE } from '@hadoku/carddata/art';
 
 import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
@@ -116,7 +116,7 @@ describe('§D #9 — a card the cube pool never held still has art', () => {
 
       const url = artUrlOf(land);
       expect(url, 'Mountain has art').not.toBeNull();
-      expect(ALLOWED_ART_HOSTS).toContain(new URL(url!).origin);
+      expect([CDN_BASE, SCRYFALL_IMAGE_BASE]).toContain(new URL(url!).origin);
       expect(url).toContain(land.card.scryfallId!);
     }
   });
@@ -133,7 +133,7 @@ describe('§D #9 — a card the cube pool never held still has art', () => {
 
     const url = artUrlOf(card!);
     expect(url, 'Delver of Secrets has art').not.toBeNull();
-    expect(ALLOWED_ART_HOSTS).toContain(new URL(url!).origin);
+    expect([CDN_BASE, SCRYFALL_IMAGE_BASE]).toContain(new URL(url!).origin);
   });
 
   it('falls back to another printing rather than going blank', () => {
@@ -228,7 +228,7 @@ describe('§D #10 — the stack carries its source card', () => {
 
     const url = resolveArtUrl(renamed.sourceCard!.scryfallId, MANIFEST);
     expect(url, 'the stack item has art').not.toBeNull();
-    expect(ALLOWED_ART_HOSTS).toContain(new URL(url!).origin);
+    expect([CDN_BASE, SCRYFALL_IMAGE_BASE]).toContain(new URL(url!).origin);
 
     // And it is the same card the battlefield/hand copy carries.
     const onBoard = allCards(adapt(state)).find((c) => c.id === renamed.sourceCardId);
@@ -733,6 +733,44 @@ describe('a face-down card exiled with a permanent is drawn under it', () => {
   });
 });
 
+describe('what a permanent holds', () => {
+  /*
+   * Draft Major #1: a player asked to see what Agatha's Soul Cauldron and Mimic Vat hold. Card 2 (Ral's
+   * Staticaster, seat 0's graveyard) put in exile, exiled with Fire Urchin (21) on the battlefield.
+   */
+  const exileWith = (state: Map<string, WireObject>, keeper: number, faceDown = false) => {
+    setZone(state, 0, 'Graveyard', [20, 11]);
+    setZone(state, 0, 'Exile', [2]);
+    setCard(state, 2, 'Zone', { t: 'enum', v: 'Exile' });
+    setCard(state, 2, 'ExiledWith', { t: 'int', v: keeper });
+    if (faceDown) setCard(state, 2, 'Facedown', { t: 'bool', v: true });
+  };
+
+  it('a face-up card exiled with a permanent is held by it, with its face', () => {
+    const state = baseState();
+    exileWith(state, 21);
+    const by = cardsById(adapt(state));
+    expect(by.get(21)!.holds?.map((h) => [h.id, h.card?.name])).toEqual([[2, "Ral's Staticaster"]]);
+    expect(by.get(2), 'and it stays in exile').toBeDefined();
+  });
+
+  it('an imprinted card is held too, once, after what is exiled with it', () => {
+    const state = baseState();
+    exileWith(state, 21);
+    setCard(state, 21, 'ImprintedCards', { t: 'list', v: [{ t: 'int', v: 2 }, { t: 'int', v: 20 }] });
+    expect(cardsById(adapt(state)).get(21)!.holds?.map((h) => h.id)).toEqual([2, 20]);
+  });
+
+  it('holds nothing face down (that one is tucked under it), nor for a keeper that is gone', () => {
+    const tucked = baseState();
+    exileWith(tucked, 21, true);
+    expect(cardsById(adapt(tucked)).get(21)!.holds).toBeUndefined();
+    const stale = baseState();
+    exileWith(stale, 9999);
+    expect(allCards(adapt(stale)).filter((c) => c.holds !== undefined)).toEqual([]);
+  });
+});
+
 describe('relations, generically', () => {
   /*
    * The committed capture has no haunt, encode, imprint or must-block
@@ -770,12 +808,10 @@ describe('relations, generically', () => {
   it('every other relation kind, read off its own property', () => {
     const state = baseState();
     setCard(state, 21, 'EncodedCards', { t: 'list', v: [{ t: 'int', v: 2 }] });
-    setCard(state, 20, 'ImprintedCards', { t: 'list', v: [{ t: 'int', v: 2 }] });
     setCard(state, 25, 'MustBlockCards', { t: 'list', v: [{ t: 'int', v: 2 }] });
 
     const by = cardsById(adapt(state));
     expect(by.get(21)!.relations).toEqual([{ kind: 'encoded', ids: [2], names: ["Ral's Staticaster"] }]);
-    expect(by.get(20)!.relations).toEqual([{ kind: 'imprinted', ids: [2], names: ["Ral's Staticaster"] }]);
     expect(by.get(25)!.relations).toEqual([{ kind: 'mustBlock', ids: [2], names: ["Ral's Staticaster"] }]);
   });
 

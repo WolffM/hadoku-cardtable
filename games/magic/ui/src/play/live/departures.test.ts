@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { BoardCard, BoardPlayer, BoardView } from '../adapter.ts';
 import { claimParticles, PARTICLE_BUDGET } from '@hadoku/ui-shell/motion';
-import { closeUp, departureCause, departuresOf, DISSOLVE_SWEEP, dissolveSweep, withLeaving, EXIT_MOTIONS, shards, exitMotionFor, installDepartures, LANDING_ATTR, LEAVING_GAP_ATTR, specks, type Departure, type DepartureCause } from './departures.ts';
+import { closeUp, departureCause, placeOver, departuresOf, DISSOLVE_SWEEP, dissolveSweep, withLeaving, EXIT_MOTIONS, shards, exitMotionFor, installDepartures, LANDING_ATTR, LEAVING_GAP_ATTR, specks, type Departure, type DepartureCause } from './departures.ts';
 
 const rect = (left: number, top: number, width: number, height: number): DOMRect =>
   ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
@@ -567,4 +567,14 @@ describe('dissolveSweep: the window that eats a dissolving card moves on the com
         }
     });
   }
+});
+
+describe('placeOver', () => {
+  it('places a stand-in over a client box in the overlay\'s own coordinates, its height and --card-w only when asked', () => {
+    const el = document.createElement('div');
+    placeOver(el, { left: 130, top: 90, width: 70, height: 98 }, { left: 100, top: 40 });
+    expect([el.style.left, el.style.top, el.style.width, el.style.height, el.style.getPropertyValue('--card-w')]).toEqual(['30px', '50px', '70px', '', '']);
+    placeOver(el, { left: 130, top: 90, width: 70, height: 98 }, { left: 100, top: 40 }, { sized: true, card: true });
+    expect([el.style.height, el.style.getPropertyValue('--card-w')]).toEqual(['98px', '70px']);
+  });
 });

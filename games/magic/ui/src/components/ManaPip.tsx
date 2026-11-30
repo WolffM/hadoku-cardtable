@@ -79,7 +79,7 @@
  * delete this style object with it.**
  */
 
-import { memo } from 'react';
+import { memo, type CSSProperties } from 'react';
 
 import { COLOR_NAMES } from '@hadoku/shared';
 
@@ -293,9 +293,17 @@ export function ManaCost({ cost, label }: { cost: readonly string[]; label?: str
  * glyph, and rarity is already a letter next to this in `CardTile`. Adding it
  * here would make colour the only signal for it.
  */
+/**
+ * Glyph and code on one line, centred on each other, a small gap apart. Keyrune's `.ss` alone is
+ * `vertical-align: middle` beside baseline text, which sat the glyph a pixel and a half under the
+ * code's middle and touching it (the operator, after Draft Major #1). Inline, so every screen that
+ * draws a set symbol (a card tile, the pool picker, a format line) gets it without its own sheet.
+ */
+const SETSYM_LINE: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '0.25em', whiteSpace: 'nowrap', verticalAlign: 'bottom' };
+
 export function SetSymbol({ code, label }: { code: string; label?: string }) {
   return (
-    <span className="setsym" data-set={code} aria-label={label ?? `set ${code}`}>
+    <span className="setsym" data-set={code} aria-label={label ?? `set ${code}`} style={SETSYM_LINE}>
       <i className={`ss ss-${code.toLowerCase()}`} aria-hidden="true" />
       <span className="setsym__code">{code}</span>
     </span>

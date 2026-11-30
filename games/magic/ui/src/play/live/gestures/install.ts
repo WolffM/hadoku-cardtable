@@ -494,7 +494,7 @@ function onBattlefield(match: LiveMatch, id: number): boolean {
  * (`rammed`), as the attack arrow does. The lone blocker of a menace attacker
  * draws brittle (`insufficientBlockers`), on both screens, until a second joins it.
  */
-function blockArrows(canvas: ParentNode, match: LiveMatch, rammed: ReadonlySet<number>): AutoTargetArrow[] {
+export function blockArrows(canvas: ParentNode, match: LiveMatch, rammed: ReadonlySet<number>): AutoTargetArrow[] {
   const out: AutoTargetArrow[] = [];
   const short = match.view === null ? new Set<number>() : insufficientBlockers(match.view);
   for (const band of match.view?.combat ?? []) {

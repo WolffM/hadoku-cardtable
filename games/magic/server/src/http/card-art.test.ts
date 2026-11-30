@@ -2,7 +2,7 @@
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import express from 'express';
-import { ALLOWED_ART_HOSTS } from '@hadoku/carddata/art';
+import { CDN_BASE, SCRYFALL_IMAGE_BASE } from '@hadoku/carddata/art';
 import { describe, expect, it } from 'vitest';
 
 import { loadCardCatalog } from '../pools/catalog.js';
@@ -60,8 +60,8 @@ describe('GET /api/art/<id>: where every card image comes from', () => {
 		expect((await get(`/api/art/${ID}?size=small`)).headers.get('location')).toBe(`https://cards.scryfall.io/small/front/5/9/${ID}.jpg`);
 	});
 
-	it('only ever sends a browser to an allowed art host, never to our own origin', async () => {
-		const allowed = new Set(ALLOWED_ART_HOSTS.map((h) => (h.includes('://') ? new URL(h).origin : `https://${h}`)));
+	it('only ever sends a browser to our CDN or Scryfall, never to our own origin', async () => {
+		const allowed = new Set([CDN_BASE, SCRYFALL_IMAGE_BASE]);
 		for (const path of [`/api/art/${ID}`, `/api/art/${ID}/back`, `/api/art/${ID}?size=large`, '/api/art/7bf864db-4754-433d-9d77-6695f78f6c09']) {
 			const location = (await get(path)).headers.get('location') as string;
 			expect(allowed.has(new URL(location).origin), location).toBe(true);

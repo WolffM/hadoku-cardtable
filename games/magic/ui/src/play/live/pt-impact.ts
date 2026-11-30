@@ -21,6 +21,7 @@
 import type { BoardCard, BoardView } from '../adapter.ts';
 import './pt-impact.css';
 import { markTempo } from '@hadoku/ui-shell/motion';
+import { placeOver } from './departures.ts';
 
 /** A creature's two numbers, as Forge has them now (damage not taken off). */
 export interface PT {
@@ -142,10 +143,7 @@ export function glintCard(overlay: HTMLElement, face: Element, change: PTChange,
   el.setAttribute('aria-hidden', 'true');
   el.dataset.ptGlint = ptDirection(change);
   if (reduced) el.dataset.ptGlintReduced = '';
-  el.style.left = `${r.left - box.left}px`;
-  el.style.top = `${r.top - box.top}px`;
-  el.style.width = `${r.width}px`;
-  el.style.height = `${r.height}px`;
+  placeOver(el, r, box, { sized: true });
   const card = face.querySelector('.card') ?? face;
   el.style.borderRadius = getComputedStyle(card).borderRadius;
   // The rim is a still window; only the comet inside it moves (`pt-impact.css`), so the browser composites it.

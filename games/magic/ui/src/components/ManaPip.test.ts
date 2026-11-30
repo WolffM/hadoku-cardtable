@@ -253,6 +253,13 @@ describe('a set symbol', () => {
     const { container } = render(createElement(SetSymbol, { code: 'ZEN', label: 'Zendikar' }));
     expect(container.querySelector('.setsym')?.getAttribute('aria-label')).toBe('Zendikar');
   });
+
+  it('lays its glyph and code out on one line, centred on each other, a gap apart', () => {
+    const { container } = render(createElement(SetSymbol, { code: 'ZEN' }));
+    const line = container.querySelector<HTMLElement>('.setsym')!.style;
+    expect([line.display, line.alignItems, line.whiteSpace]).toEqual(['inline-flex', 'center', 'nowrap']);
+    expect(line.gap, 'the glyph never touches the code').not.toBe('');
+  });
 });
 
 const TAP_CARD: DraftCard = {

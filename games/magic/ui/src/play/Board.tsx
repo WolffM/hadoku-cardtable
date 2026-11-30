@@ -431,7 +431,7 @@ import type { PT } from './live/pt-impact.ts';
 import { addWork } from './live/work-meter.ts';
 import { pinFlight } from './flight.ts';
 import { installPlaced } from './live/placed.ts';
-import { closeUp, DEPARTURE_MAX_MS, departuresOf, installDepartures, LEAVING_GAP_ATTR, withLeaving, type Departure } from './live/departures.ts';
+import { closeUp, DEPARTURE_MAX_MS, departuresOf, installDepartures, LEAVING_GAP_ATTR, placeOver, withLeaving, type Departure } from './live/departures.ts';
 import { AbilityChip } from './live/AbilityChip.tsx';
 import { MatchClock } from './live/Clock.tsx';
 import { HiddenCard } from './HiddenCard.tsx';
@@ -1464,22 +1464,12 @@ export function snapTo(slots: readonly SlotGeometry[], x: number, y: number, dra
   if (best === null || bestDistance > SNAP_RADIUS) return null;
   const { slot, box, piles } = best;
   const stacking = slot !== 'hand';
-  if (piles.length === 0) {
-    // A row with no column at all (its pitch unknown): the start.
+  /** The row's start, its bar at the row's left: a row with no column at all (its pitch unknown), or one that is the dragged card's alone. */
+  const endOfRow = (): Snap => {
     const height = Math.min(box.bottom - box.top, 96);
-    return {
-      slot,
-      target: { kind: 'end' },
-      kind: 'end',
-      card: null,
-      bar: {
-        left: box.left + 4,
-        top: (box.top + box.bottom - height) / 2,
-        width: BAR,
-        height,
-      },
-    };
-  }
+    return { slot, target: { kind: 'end' }, kind: 'end', card: null, bar: { left: box.left + 4, top: (box.top + box.bottom - height) / 2, width: BAR, height } };
+  };
+  if (piles.length === 0) return endOfRow();
   // The dragged card's own column (a pile of just itself, or the pile it heads when `whole` carries all of it) is never the target.
   const own = (p: { readonly id: number | null; readonly size?: number }): boolean => dragging !== null && p.id === dragging && (whole || (p.size ?? 1) <= 1);
   let at = -1;
@@ -1492,11 +1482,8 @@ export function snapTo(slots: readonly SlotGeometry[], x: number, y: number, dra
       nearest = d;
     }
   });
-  if (at === -1) {
-    // Every column is the dragged card's own: the row is its alone, and it stays.
-    const height = Math.min(box.bottom - box.top, 96);
-    return { slot, target: { kind: 'end' }, kind: 'end', card: null, bar: { left: box.left + 4, top: (box.top + box.bottom - height) / 2, width: BAR, height } };
-  }
+  // Every column is the dragged card's own: the row is its alone, and it stays.
+  if (at === -1) return endOfRow();
   const ownBox = dragging === null ? null : (piles.find((p) => own(p))?.box ?? null);
   if (stacking && ownBox !== null && distanceTo(ownBox, x, y) === 0) {
     // On its own box: it stays — a self target `withMove` leaves in place.
@@ -1657,13 +1644,6 @@ export function forgetPendingPlacements(): void {
 }
 
 /**
- * Every slot of the viewer's own battlefield, read straight from the live DOM
- * — the same shape `useArrangeDrag`'s own `geometry()` reads (and the same
- * selector), but callable from OUTSIDE an active drag, which is what
- * `notePlayedTo`/`previewPlayedTo` need: a cast's release is not an arrange
- * gesture and has no `Press` of its own to read it from.
- */
-/**
  * A battlefield row's column pitch — a card's width plus the gap after it —
  * read off any two neighbouring columns on the same battlefield, or one card
  * and the row's own gap. Null with no card drawn on that battlefield at all.
@@ -1700,18 +1680,21 @@ function columnPitch(slotEl: HTMLElement): number | null {
   return estimate;
 }
 
-function liveViewerGeometry(): SlotGeometry[] {
-  const out: SlotGeometry[] = [];
-  for (const el of documentScope().querySelectorAll<HTMLElement>('.board .seat[data-viewer] [data-arrange-slot]')) {
-    const named = el.getAttribute('data-arrange-slot') as ArrangeSlot;
+/**
+ * Every slot of the viewer's seat under `root`, read straight from the live DOM — all zones, so the snap can tell which
+ * one the pointer is really over. `root` is the board for an arrange drag, the page for a cast's release
+ * (`notePlayedTo`/`previewPlayedTo`), which is not an arrange gesture and has no board of its own to read it from.
+ */
+function viewerGeometry(root: ParentNode): SlotGeometry[] {
+  return [...root.querySelectorAll<HTMLElement>('.seat[data-viewer] [data-arrange-slot]')].map((el) => {
     const list = el.matches('.zone__cards') ? el : el.querySelector<HTMLElement>(':scope > .zone__cards');
     const piles = [...(list?.querySelectorAll<HTMLElement>(':scope > li.board-card, :scope > li.zone__gap:not([data-virtual])') ?? [])].map((li) => ({
       id: li.classList.contains('zone__gap') ? null : Number(li.dataset.cardId),
       box: li.getBoundingClientRect(),
+      size: li.dataset.pileSize === undefined ? 1 : Number(li.dataset.pileSize),
     }));
-    out.push(withColumnsToWidth({ slot: named, box: el.getBoundingClientRect(), piles, step: columnPitch(el) }));
-  }
-  return out;
+    return withColumnsToWidth({ slot: el.getAttribute('data-arrange-slot') as ArrangeSlot, box: el.getBoundingClientRect(), piles, step: columnPitch(el) });
+  });
 }
 
 /**
@@ -1744,7 +1727,7 @@ export function notePlayedTo(cardId: number, point: { x: number; y: number } | n
  * avaliable board space."
  */
 export function placementAt(point: { x: number; y: number } | null, typeLine: string | null = null): { slot: BoardRow; target: DropTarget } | null {
-  const snap = point === null ? null : snapTo(liveViewerGeometry(), point.x, point.y);
+  const snap = point === null ? null : snapTo(viewerGeometry(documentScope()), point.x, point.y);
   // A cast lands ON THE BATTLEFIELD by definition — 'hand' is in the same
   // geometry list (the hand is arrangeable too) but is never a meaningful
   // target for "where a newly played permanent goes".
@@ -1975,10 +1958,7 @@ function drawSnap(board: HTMLElement, bar: HTMLElement, snap: Snap | null, marke
   bar.removeAttribute('hidden');
   bar.setAttribute('data-arrange-kind', snap.kind);
   bar.setAttribute('data-arrange-slot', snap.slot);
-  bar.style.width = `${snap.bar.width}px`;
-  bar.style.height = `${snap.bar.height}px`;
-  bar.style.left = `${snap.bar.left - box.left}px`;
-  bar.style.top = `${snap.bar.top - box.top}px`;
+  placeOver(bar, snap.bar, box, { sized: true });
   const column = snapColumn(board, snap);
   if (column === null) return [];
   column.setAttribute('data-arrange-target', snap.kind);
@@ -2004,7 +1984,7 @@ export function previewPlayedTo(point: { x: number; y: number } | null): void {
     previewEl.setAttribute('hidden', '');
   }
   if (!board.contains(previewEl)) board.append(previewEl);
-  previewMarked = drawSnap(board, previewEl, point === null ? null : snapTo(liveViewerGeometry(), point.x, point.y), previewMarked);
+  previewMarked = drawSnap(board, previewEl, point === null ? null : snapTo(viewerGeometry(documentScope()), point.x, point.y), previewMarked);
 }
 
 /**
@@ -2154,7 +2134,7 @@ export function commitHandMove(orderedIds: readonly number[], cardId: number, ta
  * only says WHICH cards are pick-up-able (`data-arrange-card`, never a hand
  * card — see `CardOnBoard`'s `arrangeable`) and which boxes are slots
  * (`data-arrange-slot`, the hand's own included: a cast's placement preview,
- * `liveViewerGeometry`, still needs it to know a point is OVER the hand, not a
+ * `viewerGeometry`, still needs it to know a point is OVER the hand, not a
  * legal drop).
  */
 interface Arranging {
@@ -2347,7 +2327,7 @@ function CreaturePT({ entry: forge }: { entry: BoardCard }) {
  * | tapped, attacking | a quarter turn (`card.css`) | the convention, and Forge's own. An attacker reads as tapped because that is what the operator asked for in item 6 and because Forge taps it a moment later anyway |
  * | attacking, blocking | an outline in the theme's danger or success (`card.css`) and the combat arrow from it (`live/gestures/install.ts`), nothing in the corner (the operator, 2026-11-18: "just remove the extra attacking and blocking chips. we'll just use the arrows for now") | the arrow already says what it attacks or blocks, which a chip never could |
  * | damage | the P/T badge's own ink (`PowerToughness`) | the number that matters is what is LEFT, and the badge already holds it |
- * | counters | a numbered badge, bottom-left | `+1/+1` is the common case and gets the compact `+3`; anything else falls back to its name |
+ * | counters | a numbered badge, bottom-left | `+1/+1` reads as what it adds, `+3/+3`; anything else falls back to its name |
  * | summoning sick | a corner mark, a drawn crescent, and nothing over the art (the operator, 2026-10-15: "let's drop the dashed summoning sickness on the art, not needed") | a mark is a shape, so it cannot be confused with any outline |
  *
  * **The three outlines already on a card are not ours to add a fourth to.** The
@@ -2364,6 +2344,27 @@ function CreaturePT({ entry: forge }: { entry: BoardCard }) {
  * opaque capsules on the card's own chrome rather than relying on the tile's
  * background.
  */
+
+/**
+ * What a permanent holds (`adapter.ts`'s `holds`: a card exiled with it, an imprint), as chips down
+ * its left edge, each the held card's own face, small (Draft Major #1: "show what Agatha's Soul
+ * Cauldron and Mimic Vat hold"). A chip is a tile like any other, so hovering it enlarges that card in
+ * the one inspector (`inspect/index.ts`); a card this seat may not see is a back. Inside the face, so
+ * it turns with a tapped card and a press on it is a press on the card.
+ */
+function HeldCards({ entry }: { entry: BoardCard }) {
+  const holds = entry.holds ?? [];
+  if (holds.length === 0) return null;
+  return (
+    <span className="board-card__held" aria-label={`${entry.card.name} holds`}>
+      {holds.map((h) => (
+        <span key={h.id} className="board-card__held-card" data-held={h.id}>
+          {h.card === null ? <span className="card-back" data-card-back="" aria-hidden="true" /> : <CardTile card={h.card} />}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /** A state that draws as a corner mark. The rest of them draw as themselves. */
 type StateMark = 'sick' | 'cantBlock';
@@ -2421,15 +2422,14 @@ function StateMarks({ entry }: { entry: BoardCard }) {
 /**
  * What one counter says on a 70px card.
  *
- * The operator: *"Counters are a badge with a number, not `1 +1/+1`. `+1/+1` is
- * the common case and deserves the compact form; a named counter falls back to
- * its name."* So the two P/T counters are a signed number and everything else is
- * its count and its name, clipped by the stylesheet with the whole thing in the
- * list's accessible name.
+ * The operator: *"Counters are a badge with a number, not `1 +1/+1`."* A player at Draft Major #1
+ * asked for a `+1/+1` counter to read as `+1/+1` rather than `+1`, so the two P/T counters read as
+ * what they add to the card, both halves (`+3/+3`, `−1/−1`), and everything else is its count and
+ * its name, clipped by the stylesheet with the whole thing in the list's accessible name.
  */
 function counterFace(counter: { name: string; count: number }): string {
-  if (counter.name === '+1/+1') return `+${counter.count}`;
-  if (counter.name === '-1/-1') return `−${counter.count}`;
+  if (counter.name === '+1/+1') return `+${counter.count}/+${counter.count}`;
+  if (counter.name === '-1/-1') return `−${counter.count}/−${counter.count}`;
   return `${counter.count} ${counter.name}`;
 }
 
@@ -3056,6 +3056,7 @@ const CardOnBoard = memo(function CardOnBoard({
         )}
         {/* Over the art, inside the face so it turns with a tapped card (`card.css`). */}
         {protection !== undefined && <span className="board-card__protection" aria-hidden="true" />}
+        {onBattlefield && <HeldCards entry={entry} />}
       </button>
       {picked && (
         <span className="board-card__picked" aria-hidden="true" data-tip="Picked">
@@ -4532,6 +4533,9 @@ function useArrangeDrag(
   /** Always the latest `commit`: the listeners are installed once and must not go stale. */
   const latest = useRef(commit);
   latest.current = commit;
+  /** Counts the board's commits: a drag's slots, measured once, are measured again after the board draws anything new. */
+  const drawn = useRef(0);
+  useLayoutEffect(() => void (drawn.current += 1));
 
   useEffect(() => {
     const board = root.current;
@@ -4553,29 +4557,21 @@ function useArrangeDrag(
       indicator: HTMLElement | null;
       snap: Snap | null;
       marked: Element[];
+      /** The viewer's slots as measured for this drag, at commit `at` (`drawn`): a move reads boxes only when the board has moved. */
+      slots: { readonly at: number; readonly all: SlotGeometry[] } | null;
     }
     let press: Press | null = null;
+    /** A scroll or a resize under a drag moves every box it measured. */
+    const remeasure = (): void => {
+      if (press !== null) press.slots = null;
+    };
     const clicks = clickLatch();
 
-    /** Every slot of the viewer's seat — all zones, so the snap can tell which one the pointer is really over. */
-    const geometry = (): SlotGeometry[] => {
-      const out: SlotGeometry[] = [];
-      for (const el of board.querySelectorAll<HTMLElement>('.seat[data-viewer] [data-arrange-slot]')) {
-        const named = el.getAttribute('data-arrange-slot') as ArrangeSlot;
-        const list = el.matches('.zone__cards') ? el : el.querySelector<HTMLElement>(':scope > .zone__cards');
-        const piles = [...(list?.querySelectorAll<HTMLElement>(':scope > li.board-card, :scope > li.zone__gap:not([data-virtual])') ?? [])].map((li) => ({
-          id: li.classList.contains('zone__gap') ? null : Number(li.dataset.cardId),
-          box: li.getBoundingClientRect(),
-          size: li.dataset.pileSize === undefined ? 1 : Number(li.dataset.pileSize),
-        }));
-        out.push(withColumnsToWidth({ slot: named, box: el.getBoundingClientRect(), piles, step: columnPitch(el) }));
-      }
-      return out;
-    };
 
     const draw = (p: Press, x: number, y: number): void => {
       p.ghost?.move({ x, y });
-      const found = snapTo(geometry(), x, y, p.cardId, p.pile !== null);
+      if (p.slots?.at !== drawn.current) p.slots = { at: drawn.current, all: viewerGeometry(board) };
+      const found = snapTo(p.slots.all, x, y, p.cardId, p.pile !== null);
       /*
        * `p.slot` is never `'hand'` (no hand card is ever arrangeable, so this
        * drag never starts from one) — a permanent dropped over the hand is
@@ -4662,6 +4658,7 @@ function useArrangeDrag(
         indicator: null,
         snap: null,
         marked: [],
+        slots: null,
       };
       press = p;
       // The pile this card is in: its bottom card is the row's own `<li>`, the rest are in that card's `.board-card__pile`.
@@ -4721,12 +4718,16 @@ function useArrangeDrag(
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
     window.addEventListener('click', clicks.swallow, true);
+    window.addEventListener('scroll', remeasure, true);
+    window.addEventListener('resize', remeasure);
     return () => {
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('click', clicks.swallow, true);
+      window.removeEventListener('scroll', remeasure, true);
+      window.removeEventListener('resize', remeasure);
       end();
     };
   }, [root, enabled]);

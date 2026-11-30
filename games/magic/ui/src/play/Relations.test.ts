@@ -44,7 +44,7 @@ describe('relationLabel — the pill’s own text', () => {
   });
 
   it('joins more than one resolved name', () => {
-    expect(relationLabel({ kind: 'imprinted', ids: [1, 2], names: ['Lightning Bolt', 'Shock'] })).toBe('Imprinted: Lightning Bolt, Shock');
+    expect(relationLabel({ kind: 'encoded', ids: [1, 2], names: ['Lightning Bolt', 'Shock'] })).toBe('Encoded: Lightning Bolt, Shock');
   });
 
   it('names a card this seat may not see as the adapter resolved it — "Hidden card"', () => {

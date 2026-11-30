@@ -139,6 +139,18 @@ export interface ZoomStepDetail {
   readonly by: number;
 }
 
+/** Asks the board for 1× (`ZOOM_RESET_EVENT`). */
+export function dispatchZoomReset(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(ZOOM_RESET_EVENT));
+}
+
+/** Asks the board to step its zoom by `by` (`ZOOM_STEP_EVENT`). */
+export function dispatchZoomStep(by: number): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<ZoomStepDetail>(ZOOM_STEP_EVENT, { detail: { by } }));
+}
+
 /**
  * A count drawn in a chip's zone button: exact below 1000, then whole thousands, rounded down
  * (`1k`, `12k`), so a four-digit count is two glyphs and three buttons fit a 360px phone's chip. The

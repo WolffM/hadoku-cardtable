@@ -1118,6 +1118,36 @@
 }
 
 /*
+ * What a permanent holds (`Board.tsx`'s `HeldCards`): each held card's own face, a third of the card's
+ * width, down its left edge from under the name, overlapping a little so two or three still fit. Out of
+ * flow and inside the card's face, so nothing about the row's layout moves and it turns with the card;
+ * each chip takes the pointer for its hover (the inspector's), and its press is the face's own.
+ */
+.board-card__held {
+  position: absolute;
+  z-index: var(--z-card-badge, 1);
+  top: 16%;
+  left: 3px;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.board-card__held-card {
+  display: block;
+  --card-back-w: calc((var(--card-w) - var(--pile-fan)) * 0.34);
+  width: var(--card-back-w);
+  border-radius: calc(var(--radius) * 0.4);
+  box-shadow: 0 1px 4px var(--shadow);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.board-card__held-card + .board-card__held-card {
+  margin-top: calc(var(--card-back-w) * -0.6);
+}
+
+/*
  * ── selectable: Forge said this card may be chosen ────────────────────
  *
  * R10 (wave 35): `.board-card__face` is always a `<button>` now (it used to

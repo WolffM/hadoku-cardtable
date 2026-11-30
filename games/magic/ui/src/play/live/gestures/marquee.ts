@@ -7,6 +7,7 @@
  * arrow it lives in lane A's overlay, in the overlay's own coordinates, and it
  * never takes the pointer.
  */
+import { placeOver } from '../departures.ts';
 import type { Rect } from './commit.ts';
 
 export function drawMarquee(overlay: HTMLElement, rect: Rect): void {
@@ -19,10 +20,7 @@ export function drawMarquee(overlay: HTMLElement, rect: Rect): void {
     el.setAttribute('aria-hidden', 'true');
     overlay.append(el);
   }
-  el.style.left = `${rect.left - box.left}px`;
-  el.style.top = `${rect.top - box.top}px`;
-  el.style.width = `${rect.right - rect.left}px`;
-  el.style.height = `${rect.bottom - rect.top}px`;
+  placeOver(el, { left: rect.left, top: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top }, box, { sized: true });
 }
 
 export function clearMarquee(overlay: HTMLElement | null): void {

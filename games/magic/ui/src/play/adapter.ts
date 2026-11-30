@@ -159,6 +159,7 @@ import {
   DELTA_TYPE,
   deltaKey,
   enumOf,
+  gameOf,
   idsOf,
   strOf,
   type KeywordSources,
@@ -220,6 +221,12 @@ export interface BoardCard {
    * the exile pile, until it is played ({@link tuckHidden}). Absent for every other card.
    */
   tuckedUnder?: number;
+  /**
+   * The cards this permanent holds, in Forge's order: each exiled with it face up (`ExiledWith`:
+   * Agatha's Soul Cauldron, an Oblivion Ring) and each imprinted on it (`ImprintedCards`: Mimic Vat).
+   * Drawn as chips on it, each the held card's own face ({@link holdCards}). Absent for a card holding none.
+   */
+  holds?: BoardHeldCard[];
   /**
    * `EntityAttachedTo`: what this card is attached to, as the bare int the
    * server flattens a `GameEntityView` to. A CARD or a PLAYER — the id spaces
@@ -322,6 +329,12 @@ export interface BoardCard {
   doors?: readonly [BoardDoor, BoardDoor];
 }
 
+/** A card a permanent holds ({@link BoardCard.holds}): its face, or null for one this seat may not see. */
+export interface BoardHeldCard {
+  id: number;
+  card: TileCard | null;
+}
+
 /** One door of a Room: its face's name, and whether Forge has it unlocked. */
 export interface BoardDoor {
   name: string;
@@ -330,7 +343,7 @@ export interface BoardDoor {
 
 /**
  * A relation Forge's own wire says this card has to another — haunt, encode,
- * imprint, a must-block list, and whatever the wire
+ * a must-block list, and whatever the wire
  * adds next. `ids` is the other side's forge id(s), in Forge's own order;
  * `names` is each one resolved to a name (`nameOfCard`), `HIDDEN_CARD_NAME`
  * for one this seat may not see.
@@ -342,7 +355,7 @@ export interface BoardCardRelation {
 }
 
 /** Every relation kind the board draws a pill for. See `RELATION_PROPS`. */
-export type RelationKind = 'hauntedBy' | 'haunting' | 'encoded' | 'imprinted' | 'mustBlock';
+export type RelationKind = 'hauntedBy' | 'haunting' | 'encoded' | 'mustBlock';
 
 /** What a choice a permanent carries is OF — one per row of `CHOICE_PROPS`' kinds. */
 export type ChoiceKind =
@@ -1367,6 +1380,34 @@ function tuckHidden(state: WireState, players: BoardPlayer[]): void {
   }
 }
 
+/**
+ * Every battlefield permanent that holds cards gets them as {@link BoardCard.holds} (Draft Major #1: a
+ * player asked to see what Agatha's Soul Cauldron and Mimic Vat hold): each face-up card in any exile
+ * that Forge says is exiled with it (`ExiledWith`; a face-down one is tucked under it instead,
+ * {@link tuckHidden}), then each card imprinted on it (`ImprintedCards`). A keeper no longer on a
+ * battlefield holds nothing: Forge leaves `ExiledWith` behind (`tuckHidden`'s own note).
+ */
+function holdCards(state: WireState, players: BoardPlayer[], printedPT: PrintedPTIndex): void {
+  const held = new Map<number, number[]>();
+  const hold = (keeper: number, id: number): void => {
+    const ids = held.get(keeper) ?? [];
+    if (!ids.includes(id)) held.set(keeper, [...ids, id]);
+  };
+  for (const p of players)
+    for (const card of p.exile) {
+      const view = state.get(deltaKey(DELTA_TYPE.card, card.id));
+      const keeper = boolOf(view, 'Facedown') ? null : readEntityId(view, 'ExiledWith');
+      if (keeper !== null) hold(keeper, card.id);
+    }
+  for (const p of players) for (const card of p.battlefield) for (const id of idsOf(state.get(deltaKey(DELTA_TYPE.card, card.id)), 'ImprintedCards')) hold(card.id, id);
+  if (held.size === 0) return;
+  for (const p of players)
+    p.battlefield = p.battlefield.map((card) => {
+      const ids = held.get(card.id);
+      return ids === undefined ? card : { ...card, holds: ids.map((id) => ({ id, card: known(toBoardCard(state, id, printedPT))?.card ?? null })) };
+    });
+}
+
 // ── relations ────────────────────────────────────────────────────────────
 
 /**
@@ -1379,7 +1420,6 @@ const RELATION_PROPS: readonly { key: string; kind: RelationKind; single?: true 
   { key: 'HauntedBy', kind: 'hauntedBy' },
   { key: 'Haunting', kind: 'haunting', single: true },
   { key: 'EncodedCards', kind: 'encoded' },
-  { key: 'ImprintedCards', kind: 'imprinted' },
   { key: 'MustBlockCards', kind: 'mustBlock' },
 ];
 
@@ -2031,7 +2071,7 @@ export function toBoardView(
     attackLocked = false,
   }: AdaptOptions,
 ): BoardView {
-  const game = [...state.values()].find((o) => o._type === DELTA_TYPE.game);
+  const game = gameOf(state);
   const missing: number[] = [];
   /** The seat's own name when the room gave one (defensive: only a non-blank string wins), else Forge's. */
   const playerName = (pid: number): string => {
@@ -2133,6 +2173,7 @@ export function toBoardView(
     };
   });
   tuckHidden(state, players);
+  holdCards(state, players, printedPT);
   players.sort((a, b) => Number(b.isViewer) - Number(a.isViewer));
 
   // T8: the stack names a target, and whose an item is, by the same seat-identity-aware

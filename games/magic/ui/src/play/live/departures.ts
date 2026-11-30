@@ -52,6 +52,15 @@ import { seedOf } from './projectile.ts';
 import { claimParticles, markTempo, particleShare, prefersReducedMotion, shared, Stage, timerSet } from '@hadoku/ui-shell/motion';
 import { overlayOf } from './board-dom.ts';
 
+/** An overlay stand-in over `at` (client box) relative to the overlay's `box`; `card`: a copy sizes by `--card-w`, which the overlay is outside of. */
+export function placeOver(el: HTMLElement, at: { readonly left: number; readonly top: number; readonly width: number; readonly height: number }, box: { readonly left: number; readonly top: number }, { sized = false, card = false } = {}): void {
+  el.style.left = `${at.left - box.left}px`;
+  el.style.top = `${at.top - box.top}px`;
+  el.style.width = `${at.width}px`;
+  if (sized) el.style.height = `${at.height}px`;
+  if (card) el.style.setProperty('--card-w', `${at.width}px`);
+}
+
 /**
  * Why a permanent died. Forge's `GameEventCardDied` says it (`DeathCause`, folded here); before a Forge
  * that does, `numbers.ts` marks only `damage` — a hit it drew killed it — and nothing for the rest.
@@ -521,11 +530,7 @@ export function installDepartures(canvas: HTMLElement, host: DeparturesHost): De
     wrap.className = 'board-departure';
     wrap.setAttribute('data-exit', motion);
     wrap.setAttribute('aria-hidden', 'true');
-    wrap.style.left = `${at.left - box.left}px`;
-    wrap.style.top = `${at.top - box.top}px`;
-    wrap.style.width = `${at.width}px`;
-    // The copy is sized by the zone's own `--card-w`, which the overlay is outside of.
-    wrap.style.setProperty('--card-w', `${at.width}px`);
+    placeOver(wrap, at, box, { card: true });
     const pieces = count.pieces;
     wrap.style.setProperty('--exit-ms', `${EXIT_MOTIONS[motion].ms}ms`);
     markTempo(wrap, tempo);

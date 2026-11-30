@@ -115,24 +115,6 @@ export const CDN_BASE = 'https://cdn.hadoku.me';
 export const SCRYFALL_IMAGE_BASE = 'https://cards.scryfall.io';
 
 /**
- * Every origin an art URL may legally carry, and nothing else.
- *
- * Same-origin is deliberately absent: we serve the app, not the bytes. A
- * relative or same-origin image URL means our server is the host, which is the
- * one thing the whole arrangement is built to avoid. Tests assert against this
- * list rather than against a single hardcoded host, so adding a source means
- * adding it here on purpose.
- *
- * `options.cdnBase` can of course produce an origin outside this list — that
- * override exists for tests and for the hostname move. The list names what the
- * defaults produce.
- */
-export const ALLOWED_ART_HOSTS: readonly string[] = Object.freeze([
-  CDN_BASE,
-  SCRYFALL_IMAGE_BASE,
-]);
-
-/**
  * A CDN key: the SHA-256 of the object's bytes, plus an extension.
  *
  * Copied from `@wolffm/cdn-client`'s own `KEY_PATTERN`

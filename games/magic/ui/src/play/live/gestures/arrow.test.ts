@@ -1,7 +1,11 @@
+// @vitest-environment jsdom
 /*
  * The arrow's curve (`arrowShape`): every arrow on the table is one quadratic
  * curve with its head along the tangent at the tip, drawn as a tapered ribbon.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 import { ADJACENT_PX, ARC_MIN, GHOST, HOP_MIN, ORIGIN_DOWN, SOLID, SPREAD, TIP_INSET, aimAt, aimBetween, arrowShape, bendToward, type Side } from './arrow.ts';
 
@@ -245,5 +249,26 @@ describe('bendToward: the side an arrow bows to', () => {
 
   it('a tip on the middle itself points there either way, and keeps side 1', () => {
     expect(bendToward({ x: 100, y: 100 }, { x: 300, y: 180 }, { x: 300, y: 180 })).toBe(1);
+  });
+});
+
+describe('the other seat\'s aim (`.arrow--theirs`)', () => {
+  it('is drawn in the theme\'s plain ink, no colour of its own', () => {
+    const sheet = document.createElement('style');
+    sheet.textContent = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live/gestures', 'arrow.css'), 'utf8');
+    const ink = document.createElement('p');
+    ink.style.color = 'var(--ink)';
+    const svg = (cls: string) => {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      el.setAttribute('class', cls);
+      return el;
+    };
+    const theirs = svg('arrow arrow--theirs');
+    const mine = svg('arrow');
+    document.body.append(sheet, ink, theirs, mine);
+    const arrowInk = (el: Element) => getComputedStyle(el).getPropertyValue('--arrow-ink').trim();
+    expect(arrowInk(theirs), 'the other seat\'s aim wears the text\'s own ink').toBe(ink.style.color);
+    expect(arrowInk(mine), 'the seat\'s own aim keeps its colour').not.toBe(arrowInk(theirs));
+    for (const el of [sheet, ink, theirs, mine]) el.remove();
   });
 });

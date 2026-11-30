@@ -209,10 +209,10 @@
   animation: none;
 }
 
-/* The other seat's aim, in the "theirs" colour, under this seat's own arrow. */
+/* The other seat's aim, under this seat's own arrow, in the theme's plain ink: no colour of its own (Draft Major #1: a player asked for the incoming arrow uncoloured). */
 .arrow--theirs {
   z-index: 1;
-  --arrow-ink: var(--warn);
+  --arrow-ink: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

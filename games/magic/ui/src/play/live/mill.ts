@@ -54,7 +54,7 @@ import type { BoardView } from '../adapter.ts';
 import { artReady, cardImageUrl } from '../../draft/cardImage.ts';
 import { markTempo, prefersReducedMotion, timerSet } from '@hadoku/ui-shell/motion';
 import { faceBox, overlayOf } from './board-dom.ts';
-import { copyOfCard, LANDING_ATTR } from './departures.ts';
+import { copyOfCard, LANDING_ATTR, placeOver } from './departures.ts';
 import './mill.css';
 
 /** One card milled: out of `fromPlayerId`'s library (`index` from its top) into `toPlayerId`'s graveyard. */
@@ -242,10 +242,7 @@ export function installMill(
       wrap.className = 'board-departure board-mill';
       wrap.setAttribute(MILL_ATTR, String(mill.cardId));
       wrap.setAttribute('aria-hidden', 'true');
-      wrap.style.left = `${at.left - box.left}px`;
-      wrap.style.top = `${at.top - box.top}px`;
-      wrap.style.width = `${at.width}px`;
-      wrap.style.setProperty('--card-w', `${at.width}px`);
+      placeOver(wrap, at, box, { card: true });
       wrap.style.setProperty('--mill-ms', `${timing.flightMs}ms`);
       markTempo(wrap, tempo);
       wrap.style.setProperty('--from-x', `${from!.left + from!.width / 2 - (at.left + at.width / 2)}px`);

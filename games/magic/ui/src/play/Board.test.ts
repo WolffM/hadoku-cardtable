@@ -2651,6 +2651,25 @@ describe('drag to stack (#1, #19)', () => {
     });
   });
 
+  describe('what a permanent holds is drawn on it (Draft Major #1)', () => {
+    // Fire Urchin (21) holding a card exiled with it, and one this seat may not see.
+    function holding(): BoardView {
+      const base = boardFromFixture(fixture);
+      const seed = base.players.find((p) => p.isViewer)!.battlefield[0]!;
+      const held = { id: 902, card: { ...seed.card, cardId: 'w902', name: 'Lightning Bolt' } };
+      return { ...base, players: base.players.map((p) => (p.isViewer ? { ...p, battlefield: p.battlefield.map((c) => (c.id === 21 ? { ...c, holds: [held, { id: 903, card: null }] } : c)) } : p)) };
+    }
+
+    it('as chips inside its face, each the held card\'s own tile, a back for one this seat may not see', () => {
+      const { container } = renderBoard(holding());
+      const chips = [...container.querySelectorAll<HTMLElement>('[data-card-id="21"] > .board-card__face .board-card__held-card')];
+      expect(chips.map((c) => c.dataset.held)).toEqual(['902', '903']);
+      expect(chips[0]!.querySelector('.card')?.getAttribute('data-card-id'), 'a tile the inspector enlarges').toBe('w902');
+      expect(chips[1]!.querySelector('[data-card-back]'), 'a back, no face').not.toBeNull();
+      expect(chips[1]!.querySelector('.card')).toBeNull();
+    });
+  });
+
   describe('an equipped creature and its gear are one stack (#11)', () => {
     /** The fixture, with an Equipment attached to the viewer's Fire Urchin (21). */
     function equipped(): BoardView {
@@ -4150,12 +4169,12 @@ describe('§A.15 — a card’s state is drawn', () => {
     expect(card(container).querySelector('.board-card__type-pill')?.textContent).toBe('Creature — Elemental (All)');
   });
 
-  it('counters are a badge with a number: +1/+1 is compact, a named counter falls back to its name', () => {
+  it('counters are a badge with a number: +1/+1 reads as both halves, a named counter falls back to its name', () => {
     const { container } = renderBoard(
       withState({ counters: [{ name: '+1/+1', count: 3 }, { name: '-1/-1', count: 1 }, { name: 'charge', count: 2 }] }),
     );
     const badges = [...card(container).querySelectorAll<HTMLElement>('.board-card__counter')];
-    expect(badges.map((b) => b.textContent)).toEqual(['+3', '−1', '2 charge']);
+    expect(badges.map((b) => b.textContent)).toEqual(['+3/+3', '−1/−1', '2 charge']);
     expect(badges.map((b) => b.dataset.counter)).toEqual(['plus', 'minus', 'named']);
     expect(
       card(container).querySelector('.board-card__counters')!.getAttribute('aria-label'),
