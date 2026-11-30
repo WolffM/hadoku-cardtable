@@ -105,7 +105,7 @@ import { uiPx } from '@hadoku/ui-shell/settings';
 import { transformOf, usePanZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from './pan.ts';
 import { cardHeightOf, cssPx, gridAt, largestCard, pilesAt, useBox } from '../components/cardFit.ts';
 import { MV_CAP, groupCards, mvLabel, isCreatureFace, isLandFace, passesColors, sortCards, type SortKey } from './cardOrder.ts';
-import { addCopy, cardIndex, copiesOf, draftedSeat, emptyBuild, mainSummary, namedCardPool, removeCopy, withSuggestedBasics } from './build.ts';
+import { addCopy, cardIndex, draftedSeat, emptyBuild, mainSummary, namedCardPool, removeCopy, withSuggestedBasics } from './build.ts';
 import { useNamedArt } from '../screens/libraryPeek.ts';
 import type { SeatChoice, TablesClient, Verdict } from '../screens/tables.ts';
 import './deckEditor.css';
@@ -389,6 +389,12 @@ export function DeckEditor({
     const arrived = sort === 'pick' ? [...kept].sort((a, b) => (pickRank.get(a.key) ?? Infinity) - (pickRank.get(b.key) ?? Infinity)) : kept;
     return sortCards(arrived, sort, faceOf);
   }, [sideTiles, filter, sort, pickRank]);
+  /** How many of each name the deck holds, counted once a render rather than once a result (a search's `×n`). */
+  const copies = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const e of [...deck.main, ...deck.basics]) n.set(e.card.name, (n.get(e.card.name) ?? 0) + e.count);
+    return n;
+  }, [deck]);
   /** The bar's counts: the deck's own cards, the basics a counter adds left out. */
   const played = useMemo(() => mainTiles.filter((t) => !t.basic).map(faceOf), [mainTiles]);
 
@@ -605,9 +611,9 @@ export function DeckEditor({
               build ? (
                 <div key={t.key} className="deck-editor__result" data-testid="search-result" data-name={t.face.name}>
                   <EditorCard tile={t} from="pool" onMove={toMain} flash={0} />
-                  {copiesOf(deck, t.face.name) > 0 && (
+                  {(copies.get(t.face.name) ?? 0) > 0 && (
                     <span className="deck-editor__badge" data-testid="result-count">
-                      ×{copiesOf(deck, t.face.name)}
+                      ×{copies.get(t.face.name)}
                     </span>
                   )}
                 </div>

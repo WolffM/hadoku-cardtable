@@ -14,8 +14,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serveNamedArt } from '../play/art.testing.ts';
-import { createElement, useEffect, useRef, type ReactNode } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createElement, Profiler, useEffect, useRef, type ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { DraftCard } from '@hadoku/shared';
 import { parseDck } from '@hadoku/carddata/dck';
 import { basicLand, type Deck, deckFromDeckFile, moveToMain, moveToSideboard, setBasicLand, cardRequestOf, cardKey } from '@hadoku/deck';
@@ -23,6 +23,7 @@ import { basicLand, type Deck, deckFromDeckFile, moveToMain, moveToSideboard, se
 import poolData from '../draft/pool.json';
 import { deckFromPool, dckTextOf, draftBuild } from '../draft/deckFromPool.ts';
 import { DeckEditor, type SaveOutcome } from './DeckEditor.tsx';
+import { transformOf } from './pan.ts';
 import { DeckScreen } from '../screens/DeckScreen.tsx';
 import { mountInspector } from '../play/inspect/index.ts';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
@@ -524,6 +525,54 @@ describe('DeckEditor — limited', () => {
     const creature = cardsIn('side-grid').find((t) => /\bCreature\b/.test(t.querySelector('.card__type')!.textContent!))!;
     fireEvent.click(creature);
     expect(screen.getByTestId('card-sort-count-Creature').textContent!.trim()).toBe('1');
+  });
+
+  // MU-13: a pan of the pool redraws no card. Measured with React's Profiler over a 45-card pool.
+  it('panning the pool moves its surface without a render per move, and one render when the pan ends', () => {
+    let commits = 0;
+    let ms = 0;
+    render(
+      createElement(
+        Profiler,
+        {
+          id: 'editor',
+          onRender: (_id, _phase, actual) => {
+            commits += 1;
+            ms += actual;
+          },
+        },
+        createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, savedDeck: ALL_SIDEBOARDED }),
+      ),
+    );
+    // This DOM lays nothing out: the pool's viewport is given a box, and its surface a taller one, so there is somewhere to pan.
+    const viewport = screen.getByTestId('side-grid');
+    const surface = viewport.firstElementChild as HTMLElement;
+    for (const [el, w, h, client] of [
+      [viewport, 600, 300, true],
+      [surface, 600, 900, false],
+    ] as const) {
+      Object.defineProperty(el, client ? 'clientWidth' : 'offsetWidth', { configurable: true, value: w });
+      Object.defineProperty(el, client ? 'clientHeight' : 'offsetHeight', { configurable: true, value: h });
+    }
+    const press = (type: string, y: number): void => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 300, clientY: y, button: 0 });
+      Object.defineProperty(e, 'pointerId', { value: 1 });
+      Object.defineProperty(e, 'pointerType', { value: 'mouse' });
+      act(() => {
+        viewport.dispatchEvent(e);
+      });
+    };
+    press('pointerdown', 280);
+    commits = 0;
+    ms = 0;
+    // A second of a 60 Hz pointer, 4 px a frame upward.
+    for (let i = 1; i <= 60; i++) press('pointermove', 280 - 4 * i);
+    console.log(`[MU-13] 60 pan moves over a 45-card pool: ${commits} commits, ${ms.toFixed(1)} ms rendering`);
+    expect(commits, 'no render while the pan is under way (it was one a move)').toBe(0);
+    expect(surface.style.transform, 'the surface moved with the pointer').toBe(transformOf(1, { x: 0, y: -(60 * 4) }));
+    press('pointerup', 40);
+    expect(commits, 'one render when it ends').toBe(1);
+    expect(surface.style.transform, 'and stays where the pan left it').toBe(transformOf(1, { x: 0, y: -(60 * 4) }));
   });
 
   it('Auto sets the basics Forge would suggest, and the deck reaches 40', () => {

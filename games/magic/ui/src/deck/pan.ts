@@ -27,6 +27,14 @@
  * whose content barely fills it pulls the content back down to its edge, so
  * the point under the pointer moves up the content (CI's four "the zoom kept
  * the card under the pointer" reds, 11-20..22, were that).
+ *
+ * ## A pan renders nothing
+ *
+ * A pan moves its surface by writing the transform straight onto it, and the
+ * editor renders once, when the pan ends (MU-13: through React, every pointer
+ * move re-rendered the whole editor and its cards, 59 commits for 60 moves over
+ * a 45-card pool). The view the hook holds is the live one throughout, so a
+ * render that falls inside a pan draws the surface where the pan has it.
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -180,9 +188,13 @@ function extentOf(el: HTMLElement): Extent {
  * would never move. A press that did pan swallows the `click` it would otherwise end in.
  */
 export function usePanZoom(): PanZoomHandle {
-  const [view, setView] = useState<EditorView>(IDENTITY_VIEW);
+  const [view, setViewState] = useState<EditorView>(IDENTITY_VIEW);
+  /** The live view: ahead of `view` while a pan is under way, the same once it ends. */
   const viewRef = useRef(view);
-  viewRef.current = view;
+  const setView = useCallback((next: (v: EditorView) => EditorView): void => {
+    viewRef.current = next(viewRef.current);
+    setViewState(viewRef.current);
+  }, []);
   const els = useRef<Partial<Record<Surface, HTMLElement>>>({});
   const cleanups = useRef<Partial<Record<Surface, () => void>>>({});
 
@@ -195,13 +207,13 @@ export function usePanZoom(): PanZoomHandle {
     return out;
   };
 
-  const reset = useCallback((): void => setView(IDENTITY_VIEW), []);
+  const reset = useCallback((): void => setView(() => IDENTITY_VIEW), [setView]);
 
   const step = useCallback((factor: number): void => {
     const ex = extents();
     const centre = (s: Surface): { x: number; y: number } => ({ x: (ex[s]?.viewW ?? 0) / 2, y: (ex[s]?.viewH ?? 0) / 2 });
     setView((v) => zoomAt(v, v.zoom * factor, { pool: centre('pool'), deck: centre('deck') }, ex));
-  }, []);
+  }, [setView]);
 
   const bind = useCallback(
     (surface: Surface) =>
@@ -269,14 +281,21 @@ export function usePanZoom(): PanZoomHandle {
           const dx = e.clientX - pan.last.x;
           const dy = e.clientY - pan.last.y;
           pan.last = { x: e.clientX, y: e.clientY };
-          const ex = extentOf(el);
-          setView((v) => panBy(v, surface, dx, dy, ex));
+          const next = panBy(viewRef.current, surface, dx, dy, extentOf(el));
+          if (next === viewRef.current) return;
+          viewRef.current = next;
+          const content = el.firstElementChild as HTMLElement | null;
+          if (content !== null) content.style.transform = transformOf(next.zoom, next[surface]);
         };
 
         const onPointerEnd = (e: PointerEvent): void => {
           pointers.delete(e.pointerId);
           if (pointers.size < 2) pinchStart = null;
-          if (pan?.id === e.pointerId) pan = null;
+          if (pan?.id !== e.pointerId) return;
+          const panned = pan.moving;
+          pan = null;
+          // The one render a pan costs: the editor's view catches up with where its surface already is.
+          if (panned) setView((v) => v);
         };
 
         const onClick = (e: MouseEvent): void => {
@@ -307,11 +326,12 @@ export function usePanZoom(): PanZoomHandle {
           el.removeEventListener('wheel', onWheel);
         };
       },
-    [],
+    [setView],
   );
 
   const bindPool = useMemo(() => bind('pool'), [bind]);
   const bindDeck = useMemo(() => bind('deck'), [bind]);
 
-  return { view, reset, step, bindPool, bindDeck };
+  // Not `view`: a render inside a pan draws the surface where the pan has it, not where the last render did.
+  return { view: viewRef.current, reset, step, bindPool, bindDeck };
 }
