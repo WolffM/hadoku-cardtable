@@ -42,6 +42,7 @@
     "GET /api/replays/",
     "GET /api/replays/:matchId",
     "GET /api/replays/:matchId/people",
+    "GET /api/replays/stored",
     "GET /api/rooms/",
     "GET /api/rooms/:id",
     "GET /api/rooms/:roomId/admin/live",
