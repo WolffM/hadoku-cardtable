@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { DraftCard, DraftPlan, PoolSource } from '@hadoku/shared';
-import { deal, poolShortfall, type RealisticPacks } from './deal.ts';
+import { deal, dealSpares, poolShortfall, type DealRound, type RealisticPacks } from './deal.ts';
 import { createDraft, packOf, pick, waitingOn } from './engine.ts';
 import { runBots } from './bot.ts';
 
@@ -92,6 +92,56 @@ describe('deal — same seed, same packs', () => {
       expect(round.length).toBe(8);
       for (const pack of round) expect(pack.length).toBe(15);
     }
+  });
+});
+
+describe('deal — a format’s rounds: each its own source and size, as many as it has', () => {
+  const vintage: PoolSource = { kind: 'cube', cubeId: 'vintage' };
+  const legacy: PoolSource = { kind: 'cube', cubeId: 'legacy' };
+  const eightOfEight: DealRound[] = Array.from({ length: 8 }, (_, r) => ({ source: r % 2 === 0 ? vintage : legacy, size: 8 }));
+
+  it('a number is every plan round’s size: the rounds spelled out deal byte for byte the same', () => {
+    const spelled = VINTAGE_X3.rounds.map((source) => ({ source, size: 15 }));
+    expect(JSON.stringify(deal(VINTAGE_X3, sources, 'same', 8, spelled))).toBe(JSON.stringify(deal(VINTAGE_X3, sources, 'same', 8, 15)));
+    expect(JSON.stringify(dealSpares(VINTAGE_X3, sources, 'same', 8, spelled))).toBe(JSON.stringify(dealSpares(VINTAGE_X3, sources, 'same', 8, 15)));
+    expect(poolShortfall(VINTAGE_X3, sources, 8, spelled)).toBe(poolShortfall(VINTAGE_X3, sources, 8, 15));
+  });
+
+  it('deals every round at its own size, past the plan’s three', () => {
+    const packs = deal(VINTAGE_X3, sources, 'bolt', 2, eightOfEight);
+    expect(packs).toHaveLength(8);
+    for (const round of packs) {
+      expect(round).toHaveLength(2);
+      for (const pack of round) expect(pack).toHaveLength(8);
+    }
+    const mixed = deal(VINTAGE_X3, sources, 'mixed', 3, [
+      { source: vintage, size: 11 },
+      { source: vintage, size: 5 },
+    ]);
+    expect(mixed.map((round) => round.map((pack) => pack.length))).toEqual([
+      [11, 11, 11],
+      [5, 5, 5],
+    ]);
+  });
+
+  it('rounds of one source share one shuffled copy: no card twice until the cube runs out', () => {
+    const packs = deal(VINTAGE_X3, sources, 'bolt', 2, eightOfEight);
+    const names = packs.flat(2).map((c) => c.name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names.filter((n) => n.startsWith('vintage')).length).toBe(64);
+    expect(names.filter((n) => n.startsWith('legacy')).length).toBe(64);
+  });
+
+  it('spares are cut at the size of the first round dealt from their source', () => {
+    const { spares, roundSources } = dealSpares(VINTAGE_X3, sources, 'bolt', 2, eightOfEight);
+    expect(roundSources).toEqual(['cube:vintage', 'cube:legacy', 'cube:vintage', 'cube:legacy', 'cube:vintage', 'cube:legacy', 'cube:vintage', 'cube:legacy']);
+    for (const packs of Object.values(spares)) for (const pack of packs) expect(pack).toHaveLength(8);
+  });
+
+  it('counts the shortfall against every round’s own size', () => {
+    // 2 seats × 8 rounds × 8 cards = 128 from a 20-card cube.
+    const tiny: DealRound[] = Array.from({ length: 8 }, () => ({ source: { kind: 'cube', cubeId: 'tiny' }, size: 8 }));
+    expect(poolShortfall(VINTAGE_X3, sources, 2, tiny)).toBe(128 - 20);
   });
 });
 

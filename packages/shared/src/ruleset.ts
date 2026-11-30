@@ -8,7 +8,7 @@
  * format that has one.
  *
  * The draft part stores a cube's own formats (Cube Cobra's `formats[]`, mapped by
- * {@link mapCubeCobraFormats}); dealing them is Rulesets II. Not carried, on purpose: seeded slots
+ * {@link mapCubeCobraFormats}); `@hadoku/draft`'s `format.ts` picks one for a deal. Not carried, on purpose: seeded slots
  * (packs are plain counts) and how a bot burns (the server's policy, not data).
  */
 import { z } from 'zod';
@@ -69,7 +69,7 @@ export type DraftFormat = z.infer<typeof DraftFormatSchema>;
 
 export const RulesetDraftSchema = z
   .strictObject({
-    /** Empty: the room's ordinary 3-pack draft. */
+    /** Empty: the room's ordinary draft, its plan's rounds of 15. */
     formats: z.array(DraftFormatSchema).max(DRAFT_FORMATS_MAX),
     /** An index into `formats` that overrides the seat-count rule; `null` lets the seats at the deal choose. */
     choice: z.int().min(0).nullable(),

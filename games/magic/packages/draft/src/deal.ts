@@ -4,13 +4,13 @@
  * `docs/planning/draft-pools-plan.md`'s Design: "the engine stops shuffling
  * and slicing; it passes what it is given" — this is where the shuffling and
  * slicing moved TO, out of `engine.ts`'s private `deal()` (which only ever
- * saw one pool) and into a function that can see a whole plan's three rounds,
- * each with its own source.
+ * saw one pool) and into a function that can see a whole plan's rounds, each
+ * with its own source and, for a cube's format (`format.ts`), its own size.
  *
  * ## One shuffled copy per source, not per round
  *
  * "Rounds that share a cube share one shuffled copy, so no card repeats" —
- * `docs/planning/wave73-2026-10-21.md` §A step 2. A plan's three rounds are
+ * `docs/planning/wave73-2026-10-21.md` §A step 2. A deal's rounds are
  * grouped by source identity (`sourceKey`); the first round to use a source
  * shuffles it once, and every later round sharing that source keeps slicing
  * the SAME shuffled array forward from where the previous round left off. Two
@@ -54,6 +54,20 @@
 import type { DraftCard, DraftPlan, PoolSource } from '@hadoku/shared';
 import { derive, shuffle } from './rng.ts';
 
+/**
+ * One round as the deal makes it: its source and its packs' size. A format's rounds
+ * (`format.ts`'s `formatRoundsOf`) may outnumber the plan's three and differ in size.
+ */
+export interface DealRound {
+  source: PoolSource;
+  size: number;
+}
+
+/** A plan's own rounds at one size, or the rounds given: what a deal's `packSize` argument means. */
+function roundsToDeal(plan: DraftPlan, packSize: number | readonly DealRound[]): readonly DealRound[] {
+  return typeof packSize === 'number' ? plan.rounds.map((source) => ({ source, size: packSize })) : packSize;
+}
+
 /** Every card a source could deal from — the plan's own say in where cards come from. Never called for a `realistic` round (see `RealisticPacks`). */
 export type SourceCards = (src: PoolSource) => readonly DraftCard[];
 
@@ -87,6 +101,8 @@ function sourceKey(src: PoolSource): string {
 interface Cursor {
   pool: readonly DraftCard[];
   key: string;
+  /** The pack size of the first round dealt from it: what its unopened packs are cut to. */
+  size: number;
   /** This pass's order; a pack's pick may swap within what is left of it. */
   shuffled: DraftCard[];
   pos: number;
@@ -151,21 +167,25 @@ function opened(src: PoolSource, pack: readonly DraftCard[]): readonly DraftCard
  * byte-identical packs back. `seed` is usually the draft id, exactly as
  * `engine.ts`'s own dealing used to key off it — a bug report carries the
  * same three strings that reproduce it.
+ *
+ * `packSize` is every round's size for the plan's own rounds, or the rounds
+ * themselves (`DealRound`): each its source and its size, as many as a format has.
  */
 function dealAll(
   plan: DraftPlan,
   sources: SourceCards,
   seed: string,
   seatCount: number,
-  packSize: number,
+  packSize: number | readonly DealRound[],
   realistic?: RealisticPacks,
 ): { rounds: DraftCard[][][]; cursors: Map<string, Cursor>; keys: (string | null)[] } {
   const cursors = new Map<string, Cursor>();
   const rounds: DraftCard[][][] = [];
   const keys: (string | null)[] = [];
+  const toDeal = roundsToDeal(plan, packSize);
 
-  for (let r = 0; r < plan.rounds.length; r++) {
-    const src = plan.rounds[r] as PoolSource;
+  for (let r = 0; r < toDeal.length; r++) {
+    const { source: src, size } = toDeal[r]!;
 
     if (isRealistic(src)) {
       const packs = realistic?.(r);
@@ -186,14 +206,14 @@ function dealAll(
     if (cursor === undefined) {
       const pool = planPool(plan, sources, src);
       if (pool.length === 0) throw new Error(`deal: source ${key} has no cards`);
-      cursor = { pool, key, shuffled: shuffle(pool, derive(seed, 'deal', key)), pos: 0, pass: 0 };
+      cursor = { pool, key, size, shuffled: shuffle(pool, derive(seed, 'deal', key)), pos: 0, pass: 0 };
       cursors.set(key, cursor);
     }
     const round: DraftCard[][] = [];
     for (let s = 0; s < seatCount; s++) {
       const pack: DraftCard[] = [];
       const held = new Set<string>();
-      for (let i = 0; i < packSize; i++) {
+      for (let i = 0; i < size; i++) {
         const card = nextCard(cursor, seed, held);
         pack.push(card);
         held.add(card.name);
@@ -211,7 +231,7 @@ export function deal(
   sources: SourceCards,
   seed: string,
   seatCount: number,
-  packSize: number,
+  packSize: number | readonly DealRound[],
   realistic?: RealisticPacks,
 ): DraftCard[][][] {
   return dealAll(plan, sources, seed, seatCount, packSize, realistic).rounds;
@@ -239,7 +259,7 @@ export function dealSpares(
   sources: SourceCards,
   seed: string,
   seatCount: number,
-  packSize: number,
+  packSize: number | readonly DealRound[],
   realistic?: RealisticPacks,
 ): Spares {
   const { cursors, keys } = dealAll(plan, sources, seed, seatCount, packSize, realistic);
@@ -249,7 +269,7 @@ export function dealSpares(
     const left = cursor.shuffled.slice(cursor.pos);
     const packs: DraftCard[][] = [];
     for (let n = 0; n < MAX_SPARES && left.length > 0; n++) {
-      packs.push(left.splice(0, packSize).map((card, i) => ({ ...card, cardId: `${card.cardId}#spare:${n}:${i}` })));
+      packs.push(left.splice(0, cursor.size).map((card, i) => ({ ...card, cardId: `${card.cardId}#spare:${n}:${i}` })));
     }
     if (packs.length > 0) spares[key] = packs;
   }
@@ -265,13 +285,13 @@ export function dealSpares(
  * counts the shortfall against that combined demand, not against each round
  * on its own.
  */
-export function poolShortfall(plan: DraftPlan, sources: SourceCards, seatCount: number, packSize: number): number {
+export function poolShortfall(plan: DraftPlan, sources: SourceCards, seatCount: number, packSize: number | readonly DealRound[]): number {
   const demand = new Map<string, number>();
   const size = new Map<string, number>();
-  for (const src of plan.rounds) {
+  for (const { source: src, size: round } of roundsToDeal(plan, packSize)) {
     if (isRealistic(src)) continue; // Forge always hands back exactly seatCount boosters — never short.
     const key = sourceKey(src);
-    demand.set(key, (demand.get(key) ?? 0) + seatCount * packSize);
+    demand.set(key, (demand.get(key) ?? 0) + seatCount * round);
     if (!size.has(key)) size.set(key, planPool(plan, sources, src).length);
   }
   let total = 0;

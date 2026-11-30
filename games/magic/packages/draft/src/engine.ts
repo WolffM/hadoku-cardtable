@@ -44,7 +44,7 @@ import {
   type SeatId,
   type SeatTable,
 } from '@wolffm/rooms-protocol';
-import type { DraftCard, PassDirection } from '@hadoku/shared';
+import type { DraftCard, DraftStep, PassDirection } from '@hadoku/shared';
 import { meetsNeed, type DraftLogEntry, type DraftSeen, type DraftUse } from '@hadoku/shared';
 import { actionsOf, HOOKS } from './actions/index.ts';
 import { putPackLast, type Draft, type DraftAsk, type PackMark, type PickedEvent, type SeatEffect } from './actions/kit.ts';
@@ -89,10 +89,15 @@ export interface DraftConfig {
   packs: readonly (readonly DraftCard[])[][];
   /** `NumPlayers` from the recipe. */
   seatCount: number;
-  /** `NumPacks`. */
+  /** How many rounds: `NumPacks`, or a format's packs. */
   packCount: number;
-  /** `Booster: N Any`. */
+  /** `Booster: N Any`: every round's pack size, unless `rounds` says otherwise. */
   packSize: number;
+  /**
+   * Each round's pack size and its steps (a cube's format, `format.ts`), round by round. Absent, or
+   * a round past its end: `packSize`, and `steps: null`, which is pick 1, pass.
+   */
+  rounds?: readonly { size: number; steps: readonly DraftStep[] | null }[];
   /** Humans, each in their `seat`, else in the first free seat. Remaining seats are filled with bots. */
   humans: readonly HumanSeat[];
   /** The bots as players, the first bot seat first: a name, and a character when it has one. A seat past the list is `Bot <seat>`. */
@@ -171,6 +176,10 @@ export interface DraftState {
   finishing: boolean;
   /** Packs not yet opened, by round then seat. */
   rounds: DraftCard[][][];
+  /** Each round's fresh pack size, by round. */
+  roundSizes: number[];
+  /** Each round's steps, by round; `null` is pick 1, pass. */
+  roundSteps: (DraftStep[] | null)[];
   status: DraftStatus;
 }
 
@@ -182,7 +191,8 @@ export type PickRejection =
   | 'use-refused'
   | 'ask-open'
   | 'unknown-ask'
-  | 'bad-answer';
+  | 'bad-answer'
+  | 'wrong-step';
 
 /** What a pick may carry beside its card: the seat's own face-up cards used with it, and a second card for a use that grants one. */
 export interface PickOptions {
@@ -202,7 +212,7 @@ export type PickResult =
   | { ok: true; state: DraftState; events: DraftEvent[] }
   | { ok: false; reason: PickRejection; state: DraftState };
 
-/** Pack 1 passes left, pack 2 right, pack 3 left. */
+/** Odd rounds pass left, even rounds right. */
 export function directionFor(packNumber: number): PassDirection {
   return packNumber % 2 === 1 ? 'left' : 'right';
 }
@@ -261,22 +271,41 @@ export function createDraft(config: DraftConfig): DraftState {
     status: 'drafting' as const,
     spares: Object.fromEntries(Object.entries(config.spares ?? {}).map(([key, packs]) => [key, packs.map((pack) => pack.slice())])),
     roundSources: [...(config.roundSources ?? [])],
+    roundSizes: Array.from({ length: config.packCount }, (_, r) => config.rounds?.[r]?.size ?? config.packSize),
+    roundSteps: Array.from({ length: config.packCount }, (_, r) => {
+      const steps = config.rounds?.[r]?.steps ?? null;
+      return steps === null ? null : steps.map((step) => ({ ...step }));
+    }),
   });
 }
 
 type ActionFields = Pick<
   DraftState,
-  'faceUp' | 'packMeta' | 'nextId' | 'notes' | 'log' | 'seen' | 'asks' | 'effects' | 'packMarks' | 'spares' | 'roundSources' | 'finishing' | 'roundCards'
+  | 'faceUp'
+  | 'packMeta'
+  | 'nextId'
+  | 'notes'
+  | 'log'
+  | 'seen'
+  | 'asks'
+  | 'effects'
+  | 'packMarks'
+  | 'spares'
+  | 'roundSources'
+  | 'finishing'
+  | 'roundCards'
+  | 'roundSizes'
+  | 'roundSteps'
 >;
 
 /**
- * The fields cards' draft actions keep, for a state that has none of them yet:
- * a draft being built, or one saved before they existed. A field the state
- * already has is kept.
+ * The fields cards' draft actions and formats keep, for a state that has none
+ * of them yet: a draft being built, or one saved before they existed. A field
+ * the state already has is kept.
  */
-export function withDraftDefaults<S extends { seatCount: number; queues: DraftCard[][][]; roundPicks?: number[] } & Partial<ActionFields>>(
-  state: S,
-): S & ActionFields {
+export function withDraftDefaults<
+  S extends { seatCount: number; packCount: number; packSize: number; queues: DraftCard[][][]; roundPicks?: number[] } & Partial<ActionFields>,
+>(state: S): S & ActionFields {
   const perSeat = <T>(make: () => T): T[] => Array.from({ length: state.seatCount }, make);
   let nextId = state.nextId ?? 1;
   const packMeta = state.packMeta ?? state.queues.map((q) => q.map(() => ({ id: nextId++, from: null })));
@@ -296,6 +325,9 @@ export function withDraftDefaults<S extends { seatCount: number; queues: DraftCa
     finishing: state.finishing ?? false,
     // A draft saved before cards were counted took one card a pick.
     roundCards: state.roundCards ?? state.roundPicks?.slice() ?? perSeat(() => 0),
+    // A draft saved before formats dealt every round at one size, pick 1, pass.
+    roundSizes: state.roundSizes ?? Array.from({ length: state.packCount }, () => state.packSize),
+    roundSteps: state.roundSteps ?? Array.from({ length: state.packCount }, () => null),
   };
 }
 
@@ -317,9 +349,14 @@ export function queueDepth(state: DraftState, seatId: SeatId): number {
   return Math.max(0, (state.queues[seatId]?.length ?? 0) - 1);
 }
 
+/** A round's fresh pack size (1-based round; the current one by default). */
+export function roundSize(state: DraftState, packNumber: number = state.packNumber): number {
+  return state.roundSizes[packNumber - 1] ?? state.packSize;
+}
+
 /** The seat's pick within the current round, 1-based: the one it makes next. */
 export function pickNumberOf(state: DraftState, seatId: SeatId): number {
-  return Math.min(state.packSize, (state.roundPicks[seatId] ?? 0) + 1);
+  return Math.min(roundSize(state), (state.roundPicks[seatId] ?? 0) + 1);
 }
 
 /** The pod's pick: the slowest seat's, which is how far the whole table has got. */
@@ -351,7 +388,7 @@ export function isBlind(state: DraftState, seatId: SeatId): boolean {
  * pack in front of it, or a whole pack's worth while a question is open.
  */
 export function decisionSize(state: DraftState, seatId: SeatId): number {
-  return asksOf(state, seatId).length > 0 ? state.packSize : packOf(state, seatId).length;
+  return asksOf(state, seatId).length > 0 ? roundSize(state) : packOf(state, seatId).length;
 }
 
 /** What tells one of a seat's decisions from its next: its pick, and the question open in front of it. */
@@ -514,7 +551,7 @@ function settle(d: Draft, events: DraftEvent[]): void {
     Array.from({ length: d.seatCount }, (_, s) => s).find(
       (s) => (d.queues[s]?.[0]?.length ?? 0) > 0 && !d.asks.some((a) => a.seatId === s) && HOOKS.some((h) => h.skips?.(d, s) === true),
     );
-  const bound = d.seatCount * d.packSize * 4;
+  const bound = d.seatCount * roundSize(d) * 4;
   for (let passes = 0; ; passes++) {
     const seat = stopped();
     if (seat === undefined) break;

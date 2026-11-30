@@ -33,7 +33,7 @@ import { seatRows, type SeatId, type SeatOccupant } from '@wolffm/rooms-protocol
 import type { DraftCard, DraftSeatView, DraftView } from '@hadoku/shared';
 import type { ViewerView } from '@hadoku/shared';
 import { actionsOf } from './actions/index.ts';
-import { asksOf, directionFor, isBlind, packOf, pickNumberOf, podPickNumber, queueDepth, usesOf, waitingOn, type DraftState } from './engine.ts';
+import { asksOf, directionFor, isBlind, packOf, pickNumberOf, podPickNumber, queueDepth, roundSize, usesOf, waitingOn, type DraftState } from './engine.ts';
 
 /** One row as `seatRows` hands it over: a seat that exists, occupied or not. */
 type SeatRow = { id: SeatId; occupant: SeatOccupant | null };
@@ -117,7 +117,7 @@ function common(state: DraftState, seatId: SeatId | null): Omit<DraftView, 'view
     packNumber: state.packNumber,
     pickNumber: seatId !== null && seatId < state.seatCount ? pickNumberOf(state, seatId) : podPickNumber(state),
     packCount: state.packCount,
-    packSize: state.packSize,
+    packSize: roundSize(state),
     passDirection: directionFor(state.packNumber),
     capacity: state.table.capacity,
     // `seatRows` and not `Array.from({ length: ... })`. A seat table GROWS with

@@ -17,7 +17,9 @@ import {
   pick,
   pickNumberOf,
   queueDepth,
+  roundSize,
   waitingOn,
+  withDraftDefaults,
   type LockstepState,
   type DraftConfig,
   type DraftEvent,
@@ -534,5 +536,72 @@ describe('packs queue: each seat picks at its own pace', () => {
     expect(state.queues[2]?.[1]).toEqual(packs[1]);
     expect(state.roundPicks).toEqual([0, 1, 0, 0]);
     expect(fromLockstep(state)).toBe(state);
+  });
+});
+
+describe('rounds of their own size (a format’s packs)', () => {
+  /** Four seats, 2 rounds of 5 then 1 of 3, from one cube: the sizes of a format that is not 3 × 15. */
+  function sized(seed = 'sized'): DraftState {
+    const src: PoolSource = { kind: 'cube', cubeId: 'test-pool' };
+    const rounds = [
+      { source: src, size: 5, steps: null },
+      { source: src, size: 5, steps: null },
+      { source: src, size: 3, steps: null },
+    ];
+    const packs = deal(planOf('test-pool'), () => makePool(200), seed, 4, rounds);
+    return createDraft({ draftId: 'draft:sized', seed, packs, seatCount: 4, packCount: 3, packSize: 15, rounds, humans: [] });
+  }
+
+  it('keeps each round’s size and steps, and the counter reads the current round’s size', () => {
+    let state = sized();
+    expect(state.roundSizes).toEqual([5, 5, 3]);
+    expect(state.roundSteps).toEqual([null, null, null]);
+    expect(roundSize(state)).toBe(5);
+    while (state.packNumber < 3) for (const seat of waitingOn(state)) state = takeFirst(state, seat);
+    expect(roundSize(state)).toBe(3);
+    expect(viewFor(state, 0).packSize).toBe(3);
+    for (let pass = 0; pass < 2; pass++) for (const seat of waitingOn(state)) state = takeFirst(state, seat);
+    // The last pick of a 3-card round is pick 3 of 3.
+    expect(pickNumberOf(state, 0)).toBe(3);
+    expect(viewFor(state, 0).pickNumber).toBe(3);
+    // A seat through its round while the table is not still reads pick 3 of 3, never 4.
+    state = takeFirst(state, 0);
+    expect(state.packNumber).toBe(3);
+    expect(pickNumberOf(state, 0)).toBe(3);
+    for (const seat of waitingOn(state)) state = takeFirst(state, seat);
+    expect(state.status).toBe('complete');
+  });
+
+  it('runs to the end: every seat holds the sum of the round sizes', () => {
+    const done = runBots(sized()).state;
+    expect(done.status).toBe('complete');
+    for (const pool of done.pools) expect(pool).toHaveLength(13);
+  });
+
+  it('no rounds given: every round is packSize, pick 1, pass', () => {
+    const state = newDraft('plain');
+    expect(state.roundSizes).toEqual([15, 15, 15]);
+    expect(state.roundSteps).toEqual([null, null, null]);
+  });
+});
+
+describe('a draft saved before formats', () => {
+  it('restores unchanged and picks as it would have', () => {
+    const fresh = takeFirst(newDraft('before-formats'), 0);
+    const saved = JSON.parse(JSON.stringify({ ...fresh, table: null })) as Record<string, unknown>;
+    // What a snapshot written before rounds had their own sizes holds: none of the fields.
+    delete saved.roundSizes;
+    delete saved.roundSteps;
+    const restored = withDraftDefaults({ ...(saved as unknown as DraftState), table: fresh.table });
+    expect(restored.roundSizes).toEqual([15, 15, 15]);
+    expect(restored.roundSteps).toEqual([null, null, null]);
+    expect({ ...restored, table: null }).toEqual({ ...fresh, table: null });
+
+    const card = packOf(restored, 1)[0]!;
+    const fromRestored = pick(restored, 1, card.cardId);
+    const fromFresh = pick(fresh, 1, card.cardId);
+    expect(fromRestored.ok && fromFresh.ok).toBe(true);
+    expect({ ...fromRestored.state, table: null }).toEqual({ ...fromFresh.state, table: null });
+    expect(viewFor(fromRestored.state, 1)).toEqual(viewFor(fromFresh.state, 1));
   });
 });

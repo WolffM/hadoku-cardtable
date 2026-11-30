@@ -134,6 +134,10 @@ export const LeaveDraftSchema = z.strictObject({
  * `use` names the seat's own face-up cards used with this pick, by `cardId`
  * (each one the seat's view listed under `uses` with `when: 'pick'`). `extra`
  * is a second card taken from the same pack, for a use that grants one.
+ *
+ * `burn` says the press means a burn (a format's burn step), absent a keep. The
+ * step is the server's: a press that does not match the pack's step is refused
+ * `wrong-step`, so a stale screen never burns a card it meant to keep.
  */
 export const PickActionSchema = z.strictObject({
   type: z.literal('pick'),
@@ -141,6 +145,7 @@ export const PickActionSchema = z.strictObject({
   cardId: z.string().min(1),
   use: z.array(z.string().min(1)).max(8).optional(),
   extra: z.string().min(1).optional(),
+  burn: z.literal(true).optional(),
 });
 
 /** Answer a question a card asked this seat (`DraftAskView`): an option's `key`, or a card's `cardId`. */
@@ -242,6 +247,7 @@ export const PICK_REJECTION_CODES = [
   'ask-open',
   'unknown-ask',
   'bad-answer',
+  'wrong-step',
 ] as const;
 
 /**
@@ -409,13 +415,14 @@ export function leaveDraft(draftId: string): LeaveDraft {
   return { type: 'leave', draftId };
 }
 
-export function pickCard(draftId: string, cardId: string, options: { use?: string[]; extra?: string } = {}): PickAction {
+export function pickCard(draftId: string, cardId: string, options: { use?: string[]; extra?: string; burn?: boolean } = {}): PickAction {
   return {
     type: 'pick',
     draftId,
     cardId,
     ...(options.use === undefined || options.use.length === 0 ? {} : { use: options.use }),
     ...(options.extra === undefined ? {} : { extra: options.extra }),
+    ...(options.burn === true ? { burn: true as const } : {}),
   };
 }
 

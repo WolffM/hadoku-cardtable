@@ -115,6 +115,14 @@ describe('client → server', () => {
     expect(parsed.success).toBe(false);
   });
 
+  it('a burn press says so, and a keep press carries no burn field', () => {
+    expect(pickCard('d1', 'c2', { burn: true })).toEqual({ type: 'pick', draftId: 'd1', cardId: 'c2', burn: true });
+    expect(parseClientMessage(pickCard('d1', 'c2', { burn: true }))).toMatchObject({ type: 'pick', burn: true });
+    expect(pickCard('d1', 'c2', { burn: false })).not.toHaveProperty('burn');
+    expect(pickCard('d1', 'c2')).not.toHaveProperty('burn');
+    expect(safeParseClientMessage({ type: 'pick', draftId: 'd1', cardId: 'c2', burn: false }).ok).toBe(false);
+  });
+
   it('rejects an empty draft id and an empty card id', () => {
     expect(safeParseClientMessage({ type: 'join', draftId: '' }).ok).toBe(false);
     expect(safeParseClientMessage({ type: 'pick', draftId: 'd1', cardId: '' }).ok).toBe(false);
@@ -265,6 +273,53 @@ describe('server → client', () => {
     expect(result.errors.map((e) => e.path)).toContain('$.view.seats[1].picked');
   });
 
+  it('carries a seat’s burns as its own count and its own cards, never another seat’s cards', () => {
+    const burned = view({
+      seats: [
+        { id: 0, occupant: { kind: 'human', participantId: 'dev:you' }, displayName: 'Drafter', pickedCount: 1, queueDepth: 0, burnedCount: 1 },
+        { id: 1, occupant: { kind: 'bot', botId: 'bot:1' }, displayName: 'Bot 1', pickedCount: 1, queueDepth: 0, burnedCount: 2 },
+      ],
+      picksPerRound: 4,
+      complete: false,
+      viewer: {
+        kind: 'seat',
+        seatId: 0,
+        pack: [card('c2', 'Counterspell')],
+        pool: [card('c1', 'Brainstorm')],
+        step: { kind: 'burn', n: 1, done: 0 },
+        burned: [card('c3', 'Ponder')],
+      },
+    });
+    expect(safeParseServerMessage(updateMessage(burned)).ok).toBe(true);
+
+    const leaky = structuredClone(burned);
+    (leaky.seats[1] as unknown as Record<string, unknown>).burned = [card('x1', 'Ancestral Recall'), card('x2', 'Time Walk')];
+    const leaked = safeParseServerMessage(updateMessage(leaky));
+    expect(leaked.ok).toBe(false);
+    if (!leaked.ok) expect(leaked.errors.map((e) => e.path)).toContain('$.view.seats[1].burned');
+
+    // The viewer's burn pile is its own seat's: its length is that seat's count, not another's.
+    const another = structuredClone(burned);
+    if (another.viewer.kind === 'seat') another.viewer.burned = [card('x1', 'Ancestral Recall'), card('x2', 'Time Walk')];
+    const mismatch = safeParseServerMessage(updateMessage(another));
+    expect(mismatch.ok).toBe(false);
+    if (!mismatch.ok) expect(mismatch.errors.map((e) => e.path)).toContain('$.view.viewer.burned');
+
+    // A burned card is in no pool: the same card in both is one card in two places.
+    const twice = structuredClone(burned);
+    if (twice.viewer.kind === 'seat') twice.viewer.burned = [card('c1', 'Brainstorm')];
+    const doubled = safeParseServerMessage(updateMessage(twice));
+    expect(doubled.ok).toBe(false);
+    if (!doubled.ok) expect(doubled.errors.map((e) => e.message).join('\n')).toMatch(/duplicate cardId "c1"/);
+
+    // The spectator arm stays cardless: a burn pile on it is refused like a pack.
+    const spectator = view({ viewer: { kind: 'spectator' } });
+    (spectator.viewer as unknown as Record<string, unknown>).burned = [card('c3', 'Ponder')];
+    const watched = safeParseServerMessage(updateMessage(spectator));
+    expect(watched.ok).toBe(false);
+    if (!watched.ok) expect(watched.errors.map((e) => e.path)).toContain('$.view.viewer.burned');
+  });
+
   it('carries a full-state response, optionally naming the cube', () => {
     const snap = stateMessage(view(), { name: 'Vintage Cube', size: 540 });
     expect(parseServerMessage(snap).type).toBe('state');
@@ -294,6 +349,7 @@ describe('errors are values', () => {
       'ask-open',
       'unknown-ask',
       'bad-answer',
+      'wrong-step',
     ]);
     for (const code of PICK_REJECTION_CODES) {
       const msg = errorMessage({ epoch: 'e1', seq: 7 }, code);

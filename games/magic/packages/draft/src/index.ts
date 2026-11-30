@@ -25,6 +25,7 @@ export {
   packOf,
   queueDepth,
   pickNumberOf,
+  roundSize,
   podPickNumber,
   usesOf,
   asksOf,
@@ -56,7 +57,9 @@ export {
 
 export { actionsOf, draftActionCards, type CardActions, type DraftAsk } from './actions/index.ts';
 
-export { deal, dealSpares, planPool, poolShortfall, type Spares, type RealisticPacks, type SourceCards } from './deal.ts';
+export { deal, dealSpares, planPool, poolShortfall, type DealRound, type Spares, type RealisticPacks, type SourceCards } from './deal.ts';
+
+export { formatFor, formatRoundsOf, type FormatRound } from './format.ts';
 
 export {
   runBots,

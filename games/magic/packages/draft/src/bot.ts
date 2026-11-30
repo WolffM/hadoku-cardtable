@@ -210,7 +210,7 @@ export function botsOwe(state: DraftState): boolean {
 export function runBots(state: DraftState, log: BotLog = defaultBotLog): { state: DraftState; picks: number } {
   let current = state;
   let picks = 0;
-  const limit = state.seatCount * state.packCount * state.packSize + 1;
+  const limit = state.seatCount * state.roundSizes.reduce((sum, size) => sum + size, 0) + 1;
   while (picks < limit && botsOwe(current)) {
     const turn = botTurn(current, log);
     current = turn.state;

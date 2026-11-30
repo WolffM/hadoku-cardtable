@@ -172,6 +172,11 @@ export const DraftSeatViewSchema = z.object({
    * At most `seats.length − 1` — a round deals one pack per seat.
    */
   queueDepth: z.number().int().nonnegative(),
+  /**
+   * How many cards this seat has burned (a format's burn step): a count, public like `pickedCount`, and
+   * never the cards, which travel only on the seat's own and its watcher's `viewer.burned`. Absent for none.
+   */
+  burnedCount: z.number().int().nonnegative().optional(),
   /** The cards this seat drafted face up and still holds face up, in pick order. Absent for none. */
   faceUp: z.array(DraftCardSchema).optional(),
   /**
@@ -246,6 +251,18 @@ export const DraftSeenSchema = z.object({
   cards: z.array(DraftCardSchema),
 });
 
+/**
+ * The step the pack in front of the viewed seat is at (a format's steps, `RulesetDraft`): keep `n` cards
+ * or burn `n`, one act each, `done` of them made. `n` is what the pack can still give: a step asking for
+ * more than the pack holds takes what is left. Absent on a round with no steps (pick 1, pass), and when
+ * the seat holds no pack.
+ */
+export const DraftStepViewSchema = z.object({
+  kind: z.enum(['pick', 'burn']),
+  n: z.number().int().positive(),
+  done: z.number().int().nonnegative(),
+});
+
 const PickTimerViewSchema = z.object({
   totalMs: z.number().int().positive(),
   msLeft: z.number().int().nonnegative(),
@@ -269,6 +286,9 @@ export const ViewerViewSchema = z.discriminatedUnion('kind', [
      * Paliano): `pack` is empty and this is how many cards it holds.
      */
     packHidden: z.number().int().positive().optional(),
+    step: DraftStepViewSchema.optional(),
+    /** The cards this seat burned, in order: in no pool. Absent for none. */
+    burned: z.array(DraftCardSchema).optional(),
   }),
   z.object({
     kind: z.literal('watcher'),
@@ -276,6 +296,9 @@ export const ViewerViewSchema = z.discriminatedUnion('kind', [
     pack: z.array(DraftCardSchema),
     pool: z.array(DraftCardSchema),
     timer: PickTimerViewSchema.optional(),
+    step: DraftStepViewSchema.optional(),
+    /** The watched seat's burned cards, in order. Absent for none. */
+    burned: z.array(DraftCardSchema).optional(),
   }),
   z.object({ kind: z.literal('spectator') }),
 ]);
@@ -302,13 +325,18 @@ export const DraftViewSchema = z.object({
   /** 1-based. */
   packNumber: z.number().int().positive(),
   /**
-   * 1-based, within the current pack round. Seats pick at their own pace, so
-   * this is the viewed seat's own pick; a spectator's is the slowest seat's.
+   * 1-based, within the current pack round: the viewed seat's keeps this round + 1. Seats pick at their
+   * own pace, so this is the viewed seat's own; a spectator's is the slowest seat's.
    */
   pickNumber: z.number().int().positive(),
   packCount: z.number().int().positive(),
-  /** Cards in a fresh pack, per the recipe. */
+  /** Cards in a fresh pack of the current round: a format may size each round's packs differently. */
   packSize: z.number().int().positive(),
+  /**
+   * The cards each seat keeps this round, the "of" of `pickNumber`: fewer than `packSize` when the
+   * round's steps burn some. Absent, `packSize`.
+   */
+  picksPerRound: z.number().int().positive().optional(),
   passDirection: PassDirectionSchema,
   /** Pod size, or null for unbounded. Mirrors `SeatTable.capacity`. */
   capacity: z.number().int().positive().nullable(),
@@ -322,10 +350,9 @@ export const DraftViewSchema = z.object({
   /** What cards have done to the draft in public, oldest first; the latest lines only. Absent for none. */
   log: z.array(DraftLogEntrySchema).optional(),
   /**
-   * Whether the draft is over, sent only for a draft holding a card that
-   * changes the draft: there a seat's pool size no longer says (a card may add
-   * picks, take cards away, or ask a seat something after its last pick).
-   * Absent, a seat is done when its pool holds every pick.
+   * Whether the draft is over. A seat's pool size does not say: a card may add picks, take cards away
+   * or ask a seat something after its last pick, and a format's burns keep cards out of every pool.
+   * Optional only so a payload from an older server still parses.
    */
   complete: z.boolean().optional(),
   viewer: ViewerViewSchema,
@@ -348,6 +375,7 @@ export type DraftUse = z.infer<typeof DraftUseSchema>;
 export type PickNeed = NonNullable<DraftUse['needs']>;
 export type DraftAskView = z.infer<typeof DraftAskViewSchema>;
 export type DraftSeen = z.infer<typeof DraftSeenSchema>;
+export type DraftStepView = z.infer<typeof DraftStepViewSchema>;
 
 /** Whether a card is what a use needs its pick to be. The server and the seat's own screen ask the same question. */
 export function meetsNeed(card: Pick<DraftCard, 'typeLine'>, need: PickNeed | undefined): boolean {

@@ -81,9 +81,11 @@ const IMAGE_URL_HINT = /https?:\/\/\S*(\.(jpe?g|png|webp|gif)|scryfall\.io)/i;
  * seat — the pile everyone at a table sees, never what is in it. `faceUp` is
  * the cards the seat drafted face up: public because the card says so.
  * `heldFor` is the participant id the table holds an empty seat for, the
- * same id `occupant` carried while they sat there.
+ * same id `occupant` carried while they sat there. `burnedCount` is how many
+ * cards the seat burned: public for the same reason as `pickedCount`, and the
+ * cards themselves travel only on the viewer's own `burned`.
  */
-const SEAT_FIELDS = new Set(['id', 'occupant', 'displayName', 'avatarId', 'pickedCount', 'queueDepth', 'faceUp', 'heldFor']);
+const SEAT_FIELDS = new Set(['id', 'occupant', 'displayName', 'avatarId', 'pickedCount', 'burnedCount', 'queueDepth', 'faceUp', 'heldFor']);
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -219,21 +221,29 @@ export function semanticIssues(raw: unknown): ValidationFailure[] {
         });
       }
     } else if (viewer.kind === 'seat' || viewer.kind === 'watcher') {
-      // One `seen` map across pack and pool: a card in both at once is the same
-      // physical card in two places, which is exactly the bug worth catching.
+      // One `seen` map across pack, pool and burn pile: a card in two at once is
+      // the same physical card in two places, which is exactly the bug worth catching.
       const seen = new Map<string, string>();
       checkCards(viewer.pack, ['viewer', 'pack'], out, seen);
       checkCards(viewer.pool, ['viewer', 'pool'], out, seen);
+      checkCards(viewer.burned, ['viewer', 'burned'], out, seen);
 
       const seatId = viewer.seatId;
-      if (typeof seatId === 'number' && Array.isArray(viewer.pool) && Array.isArray(seats)) {
-        const own = seats[seatId];
-        if (isRecord(own) && typeof own.pickedCount === 'number' && own.pickedCount !== viewer.pool.length) {
-          out.push({
-            path: formatPath(['viewer', 'pool']),
-            message: `pool has ${viewer.pool.length} cards but seats[${seatId}].pickedCount is ${own.pickedCount}`,
-          });
-        }
+      const own = typeof seatId === 'number' && Array.isArray(seats) ? seats[seatId] : undefined;
+      if (isRecord(own) && Array.isArray(viewer.pool) && typeof own.pickedCount === 'number' && own.pickedCount !== viewer.pool.length) {
+        out.push({
+          path: formatPath(['viewer', 'pool']),
+          message: `pool has ${viewer.pool.length} cards but seats[${seatId}].pickedCount is ${own.pickedCount}`,
+        });
+      }
+      // The burn pile is the viewed seat's own: as long as that seat's public count, never another seat's.
+      const burnedCount = isRecord(own) && typeof own.burnedCount === 'number' ? own.burnedCount : 0;
+      const burned = Array.isArray(viewer.burned) ? viewer.burned.length : 0;
+      if (burned !== burnedCount) {
+        out.push({
+          path: formatPath(['viewer', 'burned']),
+          message: `burned has ${burned} cards but seats[${String(seatId)}].burnedCount is ${burnedCount}`,
+        });
       }
     }
   }
