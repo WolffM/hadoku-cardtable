@@ -38,8 +38,15 @@ test(titled('#32: a +1/+1 counter reads "+1/+1" on both screens, inside its card
       ['alice', alice.page],
       ['bob', bob.page],
     ] as const) {
-      await expect.poll(async () => (await plusBadges(page)).length, { timeout: 60_000, message: `${who}: both counters drawn` }).toBe(2);
+      // The Bears fly in on entry, narrow and stacked: a badge is read only once both have settled on their cards.
+      await expect
+        .poll(async () => (await plusBadges(page)).map((b) => `${b.text} ${b.inside ? 'inside' : 'outside'}`).join(', '), {
+          timeout: 60_000,
+          message: `${who}: both counters drawn, settled inside their cards`,
+        })
+        .toBe('+1/+1 inside, +1/+1 inside');
       const badges = await plusBadges(page);
+      expect(badges, `${who}: both counters drawn`).toHaveLength(2);
       console.log(`[w131b-counter] ${who} ${JSON.stringify(badges)}`);
       for (const b of badges) {
         expect(b.text, `${who}: the badge says what the counter adds`).toBe('+1/+1');
