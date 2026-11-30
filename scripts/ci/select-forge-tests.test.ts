@@ -445,15 +445,15 @@ describe('history: the specs that landed with earlier edits', () => {
     expect(sel.specs).toEqual([...SMOKE].sort());
   });
 
+  /** A commit as `Repo.lands` reads it from `git log`: its sha, its committer time, the files it changed. */
+  const sha = (c: string): string => c.repeat(40);
+  const at = (c: string, time: number, ...lines: string[]): string => `\0${sha(c)} ${time}\n\n${lines.join('\n')}\n`;
+
   it("follows a file back through its moves: a land before a rename counts under the file's name today", () => {
-    const sha = (c: string): string => c.repeat(40);
-    const commit = (c: string, subject: string, ...lines: string[]): string => `\0${sha(c)} ${subject}\n\n${lines.join('\n')}\n`;
     const log = [
-      commit('e', 'ui 0.1.2'),
-      commit('d', 'the second move', 'R100\tpackages/b/x.css\tpackages/c/x.css', 'M\tapps/ui/src/y.ts'),
-      commit('c', 'ui 0.1.1'),
-      commit('b', 'the move', 'R097\tapps/ui/src/x.css\tpackages/b/x.css'),
-      commit('a', 'a fix', 'M\tapps/ui/src/x.css', 'A\te2e/pile.spec.ts'),
+      at('d', 2_000, 'R100\tpackages/b/x.css\tpackages/c/x.css', 'M\tapps/ui/src/y.ts'),
+      at('b', 1_000, 'R097\tapps/ui/src/x.css\tpackages/b/x.css'),
+      at('a', 1_000, 'M\tapps/ui/src/x.css', 'A\te2e/pile.spec.ts'),
     ].join('');
     const { lands, pathAt } = landsFromLog(log);
     expect(lands.map((l) => l.commits.map((c) => [c.sha[0], ...c.files]))).toEqual([
@@ -463,6 +463,31 @@ describe('history: the specs that landed with earlier edits', () => {
     expect(pathAt.get(`${sha('a')}:packages/c/x.css`)).toBe('apps/ui/src/x.css');
     expect(pathAt.get(`${sha('b')}:packages/c/x.css`)).toBe('packages/b/x.css');
     expect(pathAt.has(`${sha('d')}:packages/c/x.css`)).toBe(false);
+  });
+
+  it('a land is the commits one push brought, read off their committer times: no commit marks it', () => {
+    const log = [
+      at('f', 10_004, 'M\tgames/magic/server/src/play/art-manifest.json'),
+      at('e', 10_000, 'M\tapps/ui/src/x.css'),
+      at('d', 10_000, 'A\te2e/pile.spec.ts'),
+      at('c', 9_000, 'M\tdocs/planning/notes.md'),
+      at('b', 5_001, 'M\tapps/ui/src/y.ts'),
+      at('a', 5_000, 'M\te2e/coin.spec.ts'),
+    ].join('');
+    expect(landsFromLog(log).lands.map((l) => l.commits.map((c) => c.sha[0]))).toEqual([['f', 'e', 'd'], ['c'], ['b', 'a']]);
+  });
+
+  it("a fix's land names its spec even when a whole wave landed earlier the same day", () => {
+    const wave = ['bars.spec.ts', ...Array.from({ length: 7 }, (_, i) => `other-${i}.spec.ts`)];
+    const log = [
+      at('f', 20_000, 'M\tapps/ui/src/play/live/coin.css'),
+      at('e', 20_000, 'M\te2e/pile.spec.ts'),
+      ...wave.map((s, i) => at(String(i), 16_000, `M\te2e/${s}`)),
+    ].join('');
+    const history: History = { lands: landsFromLog(log).lands, touched: { [`${sha('f')}:apps/ui/src/play/live/coin.css`]: ['.other'] } };
+    const sel = select(fixtureRepo({ 'apps/ui/src/play/live/coin.css': css }, history), [edit], { deferFull: true });
+    expect(sel.specs).toEqual(['pile.spec.ts', ...SMOKE].sort());
+    expect(sel.reasons.some((r) => r.startsWith(`e2e: pile.spec.ts — apps/ui/src/play/live/coin.css: landed with an edit to .other (${sha('f').slice(0, 8)})`))).toBe(true);
   });
 
   it('a land carrying a whole wave of specs says nothing about any one', () => {
