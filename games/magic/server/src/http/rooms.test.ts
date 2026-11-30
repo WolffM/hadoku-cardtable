@@ -1613,7 +1613,7 @@ describe('POST /api/rooms/:id/leave', () => {
 		expect(forfeits, 'the pod is over: nothing more to forfeit').toHaveLength(1);
 	});
 
-	it('hands leadership to whoever remains and joined earliest when the leader leaves', async () => {
+	it('keeps the leader leading when they leave, and when they are back; nobody else is handed it', async () => {
 		const h = await openApp(await tempDir());
 		const room = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Cube night' } })).json() as
 			import('../room/lobby.ts').MagicRoomView;
@@ -1623,14 +1623,18 @@ describe('POST /api/rooms/:id/leave', () => {
 		const left = await call(h, 'POST', `/api/rooms/${room.id}/leave`, { as: 'alice' });
 		expect(left.status).toBe(200);
 		const after = left.json() as import('../room/lobby.ts').MagicRoomView;
-		// Carol joined before Bob, so Carol leads.
-		expect(after.leader).toBe(after.members.find((m) => m.name === 'user-carol')?.id);
+		expect(after.leader).toBe(room.leader);
 		expect(after.members.map((m) => m.name)).toEqual(['user-carol', 'user-bob']);
 
 		const asCarol = (await call(h, 'GET', `/api/rooms/${room.id}`, { as: 'carol' })).json() as {
 			you: { leader: boolean };
 		};
-		expect(asCarol.you.leader).toBe(true);
+		expect(asCarol.you.leader).toBe(false);
+		expect((await call(h, 'POST', `/api/rooms/${room.id}/join`, { as: 'alice' })).status).toBe(200);
+		const asAlice = (await call(h, 'GET', `/api/rooms/${room.id}`, { as: 'alice' })).json() as {
+			you: { leader: boolean };
+		};
+		expect(asAlice.you.leader).toBe(true);
 	});
 
 	it('answers a non-member with the SAME 404 as a missing room and a malformed id', async () => {

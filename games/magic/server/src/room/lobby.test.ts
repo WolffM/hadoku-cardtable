@@ -2465,16 +2465,13 @@ describe('Lobby.leave', () => {
 		expect(lobby.get(id)?.members).toHaveLength(1);
 	});
 
-	it('hands leadership to whoever remains and joined EARLIEST, not to array order', async () => {
+	it('keeps the lead with the leader who leaves: nobody who remains is handed it, earliest or not', async () => {
 		let clock = 1_900_000_000_000;
 		const lobby = await openLobby({ dir: await tempDir(), now: () => clock });
 		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		expect(made.ok).toBe(true);
 		if (!made.ok) return;
 		const id = made.room.id;
-		// CAROL joins before BOB, so if ALICE leaves, CAROL leads — even though a
-		// "next in the array" rule and a "joined earliest" rule agree here only
-		// because join order and array order are the same thing today.
 		clock += 1000;
 		expect(lobby.join(id, CAROL).ok).toBe(true);
 		clock += 1000;
@@ -2483,14 +2480,14 @@ describe('Lobby.leave', () => {
 		const left = lobby.leave(id, ALICE.id);
 		expect(left.ok).toBe(true);
 		if (!left.ok) return;
-		expect(left.room.leader).toBe(CAROL.id);
-		expect(lobby.get(id)?.leader).toBe(CAROL.id);
+		expect(left.room.leader).toBe(ALICE.id);
+		expect(lobby.get(id)?.leader).toBe(ALICE.id);
 
-		// A non-leader leaving changes nothing about who leads.
+		// A non-leader leaving changes nothing about who leads either.
 		const second = lobby.leave(id, BOB.id);
 		expect(second.ok).toBe(true);
 		if (!second.ok) return;
-		expect(second.room.leader).toBe(CAROL.id);
+		expect(second.room.leader).toBe(ALICE.id);
 	});
 
 	it('is hidden from offered() the instant the last member leaves — no stale wait, no deletion', async () => {

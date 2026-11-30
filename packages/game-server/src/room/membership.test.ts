@@ -57,26 +57,37 @@ describe('removeRoomMember', () => {
 		expect(room.members.map((m) => m.id)).toEqual(['alice']);
 	});
 
-	it('hands leadership to whoever remains and joined EARLIEST, not to array order', () => {
+	it('never hands the lead on: the leader who leaves still leads, and so does a leader who was the last one out', () => {
 		const room = roomOf('nobody-yet');
 		addRoomMember(room, { id: 'alice' }, 1000);
 		addRoomMember(room, { id: 'carol' }, 2000);
 		addRoomMember(room, { id: 'bob' }, 3000);
-		// alice leads (first in); carol joined before bob.
 		expect(room.leader).toBe('alice');
 		removeRoomMember(room, 'alice');
-		expect(room.leader).toBe('carol');
-		// A non-leader leaving changes nothing about who leads.
+		expect(room.leader).toBe('alice');
+		expect(room.ledger.leaderId).toBe('alice');
 		removeRoomMember(room, 'bob');
-		expect(room.leader).toBe('carol');
-	});
-
-	it('leaves `leader` stale when the last member goes — the caller\'s sweep owns reaping the room', () => {
-		const room = roomOf('nobody-yet');
-		addRoomMember(room, { id: 'alice' }, 1000);
-		removeRoomMember(room, 'alice');
+		removeRoomMember(room, 'carol');
 		expect(room.members).toEqual([]);
 		expect(room.leader).toBe('alice');
+		// An emptied room's new arrival is a member, not its leader; the leader is back leading.
+		addRoomMember(room, { id: 'dave' }, 4000);
+		expect(room.leader).toBe('alice');
+		addRoomMember(room, { id: 'alice' }, 5000);
+		expect(room.leader).toBe('alice');
+	});
+
+	it('handOn (a room no person owns): the lead passes to whoever joined earliest, and an emptied room\'s first arrival leads it', () => {
+		const room = roomOf('nobody-yet');
+		addRoomMember(room, { id: 'seed' }, 1000);
+		addRoomMember(room, { id: 'carol' }, 2000);
+		addRoomMember(room, { id: 'bob' }, 3000);
+		removeRoomMember(room, 'seed', true);
+		expect(room.leader).toBe('carol');
+		removeRoomMember(room, 'carol', true);
+		removeRoomMember(room, 'bob', true);
+		addRoomMember(room, { id: 'dave' }, 4000);
+		expect(room.leader).toBe('dave');
 	});
 });
 

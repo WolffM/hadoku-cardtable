@@ -32,8 +32,12 @@ export interface PlatformMember extends MemberRow {
 export interface PlatformRoomRecord<G, M extends PlatformMember = PlatformMember> {
 	id: string;
 	name: string;
+	/**
+	 * Whoever made the room, never changed after. Not who leads it: an event a service caller made
+	 * can name that service's account here, and the lead moves by `passLeader` without it. Read `leader`.
+	 */
 	creator: string;
-	/** Mirrors `ledger.leaderId`, kept non-null; it moves when the leader leaves or hands it on (`membership.ts`). */
+	/** Mirrors `ledger.leaderId`, kept non-null; it moves only when the leader hands it on (`membership.ts`), never on a leave. */
 	leader: string;
 	gameType: string;
 	/** A seeded, admin-only room: never swept (`room-list.ts`). */

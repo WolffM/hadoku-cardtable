@@ -298,13 +298,13 @@ describe('dropping out: a self-drop versus leaving the room mid-round', () => {
 });
 
 describe('the leader leaving mid-tournament', () => {
-	it('an entrant leader leaves: leadership passes to the earliest remaining member, and the tournament plays on', async () => {
+	it('an entrant leader leaves: they still lead (the lead is permanent), and the tournament plays on', async () => {
 		const pod = await tournament(4);
 		const before = view(pod).game!.pod!;
 		const leaderTable = before.pairings.find((p) => p.players.includes(pod.leader.id))!;
 		game(pod, leaderTable.tableId, 0);
 		expect(pod.lobby.leave(pod.id, pod.leader.id).ok).toBe(true);
-		expect(view(pod).leader, 'the second to join leads now').toBe(pod.players[1]!.id);
+		expect(view(pod).leader, 'the leader who left still leads').toBe(pod.leader.id);
 		for (const { tableId } of view(pod).game!.pod!.pairings.filter((p) => p.tableId !== leaderTable.tableId)) {
 			game(pod, tableId, 0);
 			game(pod, tableId, 0);
@@ -312,12 +312,12 @@ describe('the leader leaving mid-tournament', () => {
 		expect(view(pod).game!.pod!.round, 'the departed leader does not strand round 1').toBe(2);
 	});
 
-	it('a watching leader leaves mid-round: leadership passes, pairings and standings are untouched', async () => {
+	it('a watching leader leaves mid-round: they still lead, pairings and standings are untouched', async () => {
 		const pod = await tournament(4, { watchingLeader: true });
 		const before = view(pod).game!.pod!;
 		expect(pod.lobby.leave(pod.id, pod.leader.id).ok).toBe(true);
 		const after = view(pod);
-		expect(after.leader, 'the first entrant to join leads now').toBe(pod.players[0]!.id);
+		expect(after.leader, 'the leader who left still leads').toBe(pod.leader.id);
 		expect(after.game!.pod!.pairings).toEqual(before.pairings);
 		playOut(pod);
 		expect(view(pod).game!.pod!.phase).toBe('done');

@@ -52,8 +52,11 @@ describe("account erase in the person's rooms and games", () => {
 		expect(forfeits).toEqual([[seated, ALICE.id]]);
 		expect(closed).toEqual([alone]);
 		expect(lobby.get(alone)).toBeUndefined();
-		// Leadership of the room she made passed to Bob; the room itself now credits nobody.
-		expect(lobby.get(theirs)?.leader).toBe(BOB.id);
+		// Her leave kept her the lead (the lead is permanent), so the room she led is led by her
+		// placeholder: nobody, until an operator takes it. The room itself credits nobody either.
+		expect(lobby.get(theirs)?.leader).toMatch(/^erased:/);
+		expect(lobby.passLeader(theirs, BOB.id, BOB.id)).toEqual({ ok: false, reason: 'not-leader' });
+		expect(lobby.passLeader(theirs, BOB.id, BOB.id, true)).toMatchObject({ ok: true, room: { leader: BOB.id } });
 		expect(lobby.get(theirs)?.members.map((m) => m.id)).toEqual([BOB.id]);
 		expect(lobby.get(bobs)?.members.map((m) => m.id)).toEqual([BOB.id]);
 
@@ -99,7 +102,9 @@ describe("account merge in the person's rooms and games", () => {
 			forfeited: () => {},
 		})) erase.register(step);
 
-		expect(await erase.merge(ALICE_USER, KEPT_USER)).toEqual({ matchesForfeited: 1, roomsMoved: 2 });
+		// Two rooms move; the room both sat in stays for the erase sweep, but its lead is the kept account's now.
+		expect(await erase.merge(ALICE_USER, KEPT_USER)).toEqual({ matchesForfeited: 1, roomsMoved: 3 });
+		expect(lobby.get(both)?.leader).toBe(KEPT.id);
 		expect(forfeits).toEqual([[seated, ALICE.id]]);
 		// Nothing closed: the room she was alone in is the kept account's now, led by it.
 		expect(closed).toEqual([]);

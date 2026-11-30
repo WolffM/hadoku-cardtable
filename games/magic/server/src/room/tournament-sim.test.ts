@@ -529,22 +529,23 @@ describe('a draft tournament past one pod, simulated end to end over real socket
 		}
 	}, 120_000);
 
-	it('the leader leaving mid-tournament hands the room on, and the new leader can still disqualify', async () => {
+	it('the leader leaving mid-tournament keeps the room: nobody else may disqualify, and back, the leader can', async () => {
 		const sim = await boot({ n: 16, draftBots: 'pick-order', seed: 1616 });
 		try {
 			const pods = await draft(sim, 1616);
 			build(sim);
-			const leader = sim.drafters[0]!.id;
-			let newLeader = '';
+			const leader = sim.drafters[0]!;
+			const other = sim.drafters[1]!.id;
 			const played = await playRounds(sim, 5, pods, (round) => {
 				if (round === 2) {
-					expect(sim.lobby.leave(sim.roomId, leader).ok).toBe(true);
-					newLeader = sim.lobby.get(sim.roomId)!.leader;
-					expect(newLeader).not.toBe(leader);
+					expect(sim.lobby.leave(sim.roomId, leader.id).ok).toBe(true);
+					expect(sim.lobby.get(sim.roomId)!.leader).toBe(leader.id);
 				}
 				if (round === 3) {
-					const target = pod(sim).drafters.find((id) => id !== newLeader && !(pod(sim).dropped ?? []).includes(id))!;
-					expect(sim.lobby.dqPlayer(sim.roomId, newLeader, target).ok).toBe(true);
+					const target = pod(sim).drafters.find((id) => id !== leader.id && id !== other && !(pod(sim).dropped ?? []).includes(id))!;
+					expect(sim.lobby.dqPlayer(sim.roomId, other, target)).toEqual({ ok: false, reason: 'not-leader' });
+					expect(sim.lobby.join(sim.roomId, { id: leader.id, name: leader.name, userId: null }).ok).toBe(true);
+					expect(sim.lobby.dqPlayer(sim.roomId, leader.id, target).ok).toBe(true);
 				}
 			});
 			expect(played.problems).toEqual([]);

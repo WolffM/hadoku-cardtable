@@ -180,7 +180,7 @@ test(titled('Rematch toggles: alice presses, takes it back, presses again; bob p
   }
 });
 
-test(titled("alice presses Rematch, then Main menu: her checkmark and bob's highlight go, and bob leads the room"), async ({ browser }) => {
+test(titled("alice presses Rematch, then Main menu: her checkmark and bob's highlight go, and the room stays alice's"), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
   if (!forge.ok) return;
   test.setTimeout(5 * 60_000);
@@ -205,10 +205,11 @@ test(titled("alice presses Rematch, then Main menu: her checkmark and bob's high
     expect(matchesStarted(stack), 'nothing started').toBe(started);
     expect(MATCH_URL.exec(bob.page.url())?.[1], 'bob is still on the result screen').toBe(matchId);
 
-    // The leader left, so the room is bob's now (R16's handoff).
+    // The leader left, and still leads (the lead is permanent): bob has no leader's format picker.
     await bob.page.goto(roomUrl);
     await expect(bob.page.getByTestId('constructed')).toBeVisible({ timeout: 15_000 });
-    await expect(bob.page.getByTestId('format'), 'bob has the leader\'s format picker').toBeVisible({ timeout: 15_000 });
+    await expect(bob.page.getByTestId('room-leave'), 'bob is in the room').toBeVisible({ timeout: 15_000 });
+    await expect(bob.page.getByTestId('format'), 'bob is not handed the leader\'s format picker').toHaveCount(0);
   } finally {
     await stack.stop();
   }

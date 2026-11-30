@@ -743,8 +743,9 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	}
 
 	/**
-	 * A member steps out. Removed from `members`; their state and Ready go with their row. If they
-	 * led the room, leadership passes to whichever remaining member joined EARLIEST (R16). What it
+	 * A member steps out. Removed from `members`; their state and Ready go with their row. A leader
+	 * who leaves still leads (`membership.ts`): only `passLeader` moves the lead, except in a testing
+	 * room, which its seed leaves at once for whoever comes in (`removeRoomMember`'s `handOn`). What it
 	 * costs their game is the type's (`RoomTypeHooks.leaving`). A room left by its last member is not
 	 * deleted here (the idle sweep owns deletion) but leaves `offered()` the instant it empties.
 	 * `no-room` and `not-member` are both answered the same 404 by the HTTP layer.
@@ -754,10 +755,9 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 		if (room === undefined) return { ok: false, reason: 'no-room' };
 		if (!isRoomMember(room, memberId)) return { ok: false, reason: 'not-member' };
 		const cost = this.hooksOf(room).leaving?.(room, memberId) ?? {};
-		// R16: leadership (whoever remains joined earliest) passes on here if `memberId` held it.
-		removeRoomMember(room, memberId);
+		removeRoomMember(room, memberId, room.testing);
 		this.persist(room);
-		this.log({ event: 'room-left', roomId, members: room.members.length, newLeader: room.leader });
+		this.log({ event: 'room-left', roomId, members: room.members.length, leader: room.leader });
 		return { ok: true, room: this.view(room), ...cost };
 	}
 
@@ -855,7 +855,6 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 			return { ok: true, room: this.view(room), alreadyMember: false };
 		}
 		const now = this.now();
-		// An empty ledger's first member becomes its leader (an emptied room's new arrival leads it).
 		addRoomMember(room, { id: caller.id, userId: caller.userId, name: caller.name, joinedAt: now, state: undefined }, now);
 		this.#autoSeat(room, caller.id);
 		this.persist(room);
@@ -1267,7 +1266,8 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 
 	/**
 	 * Account erase: every room that still names one of `ids` names `to` instead, and is saved. Answers
-	 * how many rooms changed. The person leaves first (`leave`), so leadership has passed on.
+	 * how many rooms changed. The person leaves first (`leave`), which keeps their lead, so a room they
+	 * led is led by `to` afterwards: nobody, until an operator takes it (`passLeader`'s `override`).
 	 */
 	anonymise(ids: ReadonlySet<string>, to: string): number {
 		let changed = 0;
@@ -1283,17 +1283,24 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	/**
 	 * Account merge: every room that names the merged-away account names the kept one instead, by
 	 * `moveIds` — so a room that already names the kept account is a conflict it wins, left for the
-	 * erase sweep that follows (`erase/rooms.ts` has the person leave it first). Each room changed is
-	 * saved. Answers how many changed.
+	 * erase sweep that follows (`erase/rooms.ts` has the person leave it first). A leave keeps the
+	 * lead, so a conflict room the merged-away account led is handed to the kept account here, the
+	 * same person, when it is a member. Each room changed is saved. Answers how many changed.
 	 */
 	merge(move: IdMove): number {
 		let changed = 0;
 		for (const room of this.#rooms.values()) {
-			if (moveIds(room, move) === 0) continue;
+			if (moveIds(room, move) === 0 && !this.#leadToKept(room, move)) continue;
 			changed++;
 			this.persist(room);
 		}
 		return changed;
+	}
+
+	/** A conflict room's lead, held by the merged-away account, to the kept account's member. False when it is not that. */
+	#leadToKept(room: LobbyRoom, move: IdMove): boolean {
+		const kept = move.renames.get(room.leader);
+		return kept !== undefined && passRoomLeader(room, kept);
 	}
 
 	/** Does the room's record name any of `ids` anywhere (a member, a seat, a result)? False for no such room. */

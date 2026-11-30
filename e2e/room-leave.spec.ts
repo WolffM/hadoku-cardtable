@@ -8,8 +8,8 @@
  * read from the other player's page (`data-members`) and from the room record itself.
  *
  * Alice makes a room, Bob joins. Bob presses Leave; Bob comes back and clicks the top bar; Bob
- * comes back once more and Alice, the leader, presses Leave, which hands the room to Bob (the
- * kit's leader hand-over: Bob is now the one offered Close).
+ * comes back once more and Alice, the leader, presses Leave. The lead is permanent (the operator,
+ * 2026-11-29), so Bob is never offered Close, and Alice is offered it again when she is back.
  */
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -44,7 +44,7 @@ async function onFrontPage(f: Friend, how: string): Promise<void> {
   await expect(f.page.getByTestId('constructed'), `${f.name}: the room is no longer drawn`).toHaveCount(0);
 }
 
-test(titled("a room's Leave and the top bar's title both leave the room, and the leader's Leave hands it on"), async ({ browser }) => {
+test(titled("a room's Leave and the top bar's title both leave the room, and the leader's Leave keeps her the lead"), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
   if (!forge.ok) return;
   test.setTimeout(4 * 60_000);
@@ -81,15 +81,18 @@ test(titled("a room's Leave and the top bar's title both leave the room, and the
     await expect(aliceRoom, 'alice sees bob go: the top bar ended his membership').toHaveAttribute('data-members', '1', { timeout: UI_TIMEOUT });
     expect(await memberNames(alice.page, roomId), 'the server holds alice alone again').toEqual(['e2e-alice']);
 
-    // The leader's Leave: the room passes to whoever remains, who is now offered Close.
+    // The leader's Leave: she is gone from the room but still leads it, and leads it again when back.
     await enterRoom(bob, stack.origin, roomId);
     await expect(aliceRoom).toHaveAttribute('data-members', '2', { timeout: UI_TIMEOUT });
-    await expect(bob.page.getByTestId('room-close'), 'bob is not the leader yet').toHaveCount(0);
+    await expect(bob.page.getByTestId('room-close'), 'bob is not the leader').toHaveCount(0);
     await alice.page.getByTestId('room-leave').click();
     await onFrontPage(alice, 'Leave');
     await expect(bob.page.getByTestId('constructed'), 'bob sees alice go').toHaveAttribute('data-members', '1', { timeout: UI_TIMEOUT });
-    await expect(bob.page.getByTestId('room-close'), 'the room passed to bob').toBeVisible({ timeout: UI_TIMEOUT });
     expect(await memberNames(bob.page, roomId)).toEqual(['e2e-bob']);
+    await expect(bob.page.getByTestId('room-close'), 'the room did not pass to bob').toHaveCount(0);
+    await enterRoom(alice, stack.origin, roomId);
+    await expect(alice.page.getByTestId('room-close'), 'alice is back leading').toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(bob.page.getByTestId('room-close'), 'bob is still not the leader').toHaveCount(0);
   } finally {
     await stack.stop();
   }

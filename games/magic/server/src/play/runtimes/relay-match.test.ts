@@ -495,7 +495,7 @@ describe("room/lobby.ts's own hook (the ≤30-line start call site)", () => {
 		expect(match.roleOf(ALICE_MEMBER.id)).toBe(0);
 	});
 
-	it("the leader leaves mid-match: leadership passes on (ruling 6); the NEW leader's over ends it, and so does the round's HOST — the old leader's seat, which started this round and never stopped being able to end it (§G.3)", async () => {
+	it("the leader hands the room on mid-match (`passLeader`; a leave never does); the NEW leader's over ends it, and so does the round's HOST — the old leader's seat, which started this round and never stopped being able to end it (§G.3)", async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		wireRelay(lobby);
 		const bob = { id: 'fk:2222222222222222', name: 'bob', userId: 'uid-bob' };
@@ -514,7 +514,7 @@ describe("room/lobby.ts's own hook (the ≤30-line start call site)", () => {
 		session.fromSeat(1, { t: 'over', winners: [1] });
 		expect(match.status).toBe('running');
 
-		expect(lobby.leave(roomId, ALICE_MEMBER.id).ok).toBe(true);
+		expect(lobby.passLeader(roomId, ALICE_MEMBER.id, bob.id).ok).toBe(true);
 		expect(lobby.get(roomId)?.leader).toBe(bob.id);
 		// Bob is now the leader: his own over ends it.
 		session.fromSeat(1, { t: 'over', winners: [1] });
@@ -536,7 +536,7 @@ describe("room/lobby.ts's own hook (the ≤30-line start call site)", () => {
 		expect(match.roleOf(bob.id)).toBe(1);
 		const session = match.attach(sink(), () => {});
 
-		expect(lobby.leave(roomId, ALICE_MEMBER.id).ok).toBe(true);
+		expect(lobby.passLeader(roomId, ALICE_MEMBER.id, bob.id).ok).toBe(true);
 		expect(lobby.get(roomId)?.leader).toBe(bob.id);
 		// Alice is no longer the room's leader, but her seat started this round, so it still ends
 		// it — the exact gap bm1-BR found (a non-leader host's `over` was refused before this fix).

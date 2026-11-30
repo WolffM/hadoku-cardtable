@@ -8,10 +8,10 @@
  *
  * Split out of `room/lobby.ts`'s `join`/`leave`/`setReady`/`viewOf`/`#persist`.
  * These wrap `@wolffm/rooms-server`'s `MembershipLedger` functions, which
- * already did the real work (leadership succession, readiness) — what moved
- * here is the GLUE: adding a member also means maybe inheriting the room's
- * leadership (an emptied room's new arrival leads it); removing one also
- * means maybe passing it on (whoever remains joined EARLIEST, R16).
+ * do the bookkeeping (who is in, readiness). The lead is permanent (the
+ * operator, 2026-11-29): whoever leads a room keeps it until they pass it
+ * (`passRoomLeader`). Leaving never hands it on, not even out of an emptied
+ * room, so the ledger's own succession on a leave is undone here.
  *
  * Every mutator mutates in place and returns nothing but what the caller
  * cannot otherwise observe — the same discipline `lobby.ts`'s own mutators
@@ -41,9 +41,9 @@ export function isRoomMember<M extends MemberRow>(room: Pick<MembershipRoom<M>, 
 }
 
 /**
- * Add `member`, and give them the room's leadership exactly when the ledger
- * says the room was empty before they joined (`ledger.leaderId`'s own rule —
- * an emptied room's new arrival leads it). Mutates `room.members`,
+ * Add `member`. They lead only a room whose ledger names no leader (one being
+ * made, or a `handOn` room emptied); a leader who left keeps the lead, so an
+ * arrival in their absence is a member like any other. Mutates `room.members`,
  * `room.leader` and `room.ledger`. The caller still owns auto-seating them
  * and persisting the room.
  */
@@ -55,20 +55,24 @@ export function addRoomMember<M extends MemberRow>(room: MembershipRoom<M>, memb
 
 /**
  * Remove the member `id` — answers the removed row, or `undefined` when they
- * were never a member. If they held the room's leadership, it passes to
- * whoever remains joined EARLIEST (`memberLeft`'s own rule, R16); the last
- * member out leaves `room.leader` stale, for the caller's sweep to read.
- * Mutates `room.members`, `room.leader` and `room.ledger`. The caller still
- * owns anything about the leaving member's GAME state (a pod drop, a table
- * seat, a series) and persisting the room.
+ * were never a member. The room's lead does not move, even when `id` held it
+ * or was the last one out: a leader away from the room is still its leader,
+ * and leads again the moment they are back. Mutates `room.members` and
+ * `room.ledger`. The caller still owns anything about the leaving member's
+ * GAME state (a pod drop, a table seat, a series) and persisting the room.
+ *
+ * `handOn` is for a room no person owns (a seeded testing room, made by a seed
+ * that leaves at once): its lead passes to whoever remains joined EARLIEST, and
+ * an emptied one's first arrival leads it.
  */
-export function removeRoomMember<M extends MemberRow>(room: MembershipRoom<M>, id: string): M | undefined {
+export function removeRoomMember<M extends MemberRow>(room: MembershipRoom<M>, id: string, handOn = false): M | undefined {
 	const index = room.members.findIndex((m) => m.id === id);
 	if (index === -1) return undefined;
 	const removed = room.members[index]!;
 	room.members.splice(index, 1);
-	const newLeader = memberLeft(room.ledger, id);
-	if (newLeader !== null) room.leader = newLeader;
+	const next = memberLeft(room.ledger, id);
+	if (!handOn) room.ledger.leaderId = room.leader;
+	else if (next !== null) room.leader = next;
 	return removed;
 }
 

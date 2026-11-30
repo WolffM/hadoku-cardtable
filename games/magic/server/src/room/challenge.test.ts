@@ -108,7 +108,7 @@ describe('a Challenge room', () => {
 		expect(again.aiSeat(after.id, ALICE.id, seatIds(again, after.id).indexOf(POD_AI), false)).toEqual({ ok: false, reason: 'historical' });
 	});
 
-	it('a standing Challenge waits empty, its one open seat for whoever comes in first, and is made once', async () => {
+	it('a standing Challenge waits empty, its one open seat for whoever comes in first, and is made once; its seed keeps the lead', async () => {
 		const { lobby } = await lobbyIn();
 		const list = challenges(lobby, REPO_ROOT);
 		const opts = { collection: LEGACY, player: 'Ozymandias17', field: 'top8' } as const;
@@ -122,6 +122,7 @@ describe('a Challenge room', () => {
 		expect(seatIds(lobby, id).filter((s) => s === null)).toHaveLength(1);
 		expect(lobby.join(id, BOB).ok).toBe(true);
 		expect(seatIds(lobby, id).filter((s) => s === BOB.id)).toHaveLength(1);
-		expect(lobby.get(id)!.leader).toBe(BOB.id);
+		// The lead is permanent: the seed that made it and left still leads it, not the first one in.
+		expect(lobby.get(id)!.leader).toBe('dev:challenge-seed');
 	});
 });
