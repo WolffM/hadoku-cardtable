@@ -27,6 +27,13 @@ async function openAs(browser: Browser, name: string): Promise<Page> {
   return context.newPage();
 }
 
+/**
+ * In room is who has the room open now (the room view's `here`), and the list re-reads when that
+ * changes: a list opened as someone arrives draws them a round trip later. Well under the events
+ * store's own 60 s re-read, so a list that only that re-read would correct still fails.
+ */
+const PRESENCE = { timeout: 10_000 };
+
 async function names(page: Page): Promise<{ name: string; inRoom: boolean }[]> {
   const rows = page.getByTestId('event-signups-person');
   return Promise.all(
@@ -59,7 +66,7 @@ test('the calendar and the room open the same sign-up list, and its Sign up join
     await expect(roomChip).toContainText('1 signed up');
     await roomChip.click();
     await expect(alice.getByTestId('event-signups-modal')).toContainText('Signed up · 1');
-    expect(await names(alice)).toEqual([{ name: aliceName, inRoom: true }]);
+    await expect.poll(() => names(alice), PRESENCE).toEqual([{ name: aliceName, inRoom: true }]);
     // In the room there is no room to view and nothing to sign up for.
     await expect(alice.getByTestId('event-signups-view')).toHaveCount(0);
     await expect(alice.getByTestId('event-signups-signup')).toHaveCount(0);
@@ -74,7 +81,7 @@ test('the calendar and the room open the same sign-up list, and its Sign up join
     const modal = bob.getByTestId('event-signups-modal');
     await expect(modal).toContainText('Signed up · 1');
     await expect(modal).toContainText(title);
-    expect(await names(bob)).toEqual([{ name: aliceName, inRoom: true }]);
+    await expect.poll(() => names(bob), PRESENCE).toEqual([{ name: aliceName, inRoom: true }]);
     await expect(bob.getByTestId('event-signups-view')).toBeVisible();
     await bob.getByTestId('event-signups-signup').click();
     await expect(bob).toHaveURL(/\/room\/r-[0-9a-f]{12}/);
@@ -85,7 +92,7 @@ test('the calendar and the room open the same sign-up list, and its Sign up join
     await expect(bobChip).toContainText('2 signed up');
     await expect(roomChip).toContainText('2 signed up');
     await bobChip.click();
-    expect(await names(bob)).toEqual([
+    await expect.poll(() => names(bob), PRESENCE).toEqual([
       { name: aliceName, inRoom: true },
       { name: bobName, inRoom: true },
     ]);
@@ -101,7 +108,7 @@ test('the calendar and the room open the same sign-up list, and its Sign up join
     await aliceRows.nth(1).getByTestId('event-signups-remove').click();
     await aliceRows.nth(1).getByTestId('event-signups-remove-confirm').click();
     await expect(alice.getByTestId('event-signups-modal')).toContainText('Signed up · 1');
-    expect(await names(alice)).toEqual([{ name: aliceName, inRoom: true }]);
+    await expect.poll(() => names(alice), PRESENCE).toEqual([{ name: aliceName, inRoom: true }]);
     await alice.keyboard.press('Escape');
     await expect(roomChip).toContainText('1 signed up');
     const members = await alice.evaluate(async (path) => {

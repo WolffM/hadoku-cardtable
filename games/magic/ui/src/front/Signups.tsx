@@ -135,17 +135,20 @@ function RemoveSignup({ eventId, signupId }: { eventId: string; signupId: string
 
 /**
  * The chip beside an event room's title, from the calendar's own store: nothing until the events
- * read names this room. `members` is the room's head count: a join or a leave re-reads the list.
+ * read names this room. `members` is the room's head count and `here` who has it open now (the
+ * room view's `here`, which In room is): a change in either re-reads the list. The organizer of a
+ * new event is a member before their screen opens the room, so only `here` moves when they arrive.
  */
-export function RoomSignups({ roomId, members }: { roomId: string; members: number }) {
+export function RoomSignups({ roomId, members, here }: { roomId: string; members: number; here?: readonly string[] | undefined }) {
   const { events } = useEvents();
-  // The store reads on mount; a change of head count after that reads again.
-  const seen = useRef(members);
+  // The store reads on mount; a change of who is in the room after that reads again.
+  const who = `${String(members)}|${[...(here ?? [])].sort().join(',')}`;
+  const seen = useRef(who);
   useEffect(() => {
-    if (seen.current === members) return;
-    seen.current = members;
+    if (seen.current === who) return;
+    seen.current = who;
     void refreshEvents();
-  }, [members]);
+  }, [who]);
   const event = events?.find((e) => e.roomId === roomId);
   return event === undefined ? null : <SignupsChip event={event} />;
 }

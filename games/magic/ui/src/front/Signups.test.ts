@@ -119,4 +119,20 @@ describe('RoomSignups', () => {
     await act(async () => {});
     expect(screen.queryByTestId('event-signups')).toBeNull();
   });
+
+  it('reads the list again when someone opens or leaves the room, the head count unchanged, so In room is current', async () => {
+    const list = vi.fn(async () => [event()]);
+    setEventsClient({ ...eventsClient(), list });
+    // The organizer arrives from the event they made: a member already, not yet here.
+    const { rerender } = render(createElement(RoomSignups, { roomId: 'r-1', members: 1, here: [] }));
+    await screen.findByTestId('event-signups');
+    expect(list).toHaveBeenCalledTimes(1);
+    await act(async () => rerender(createElement(RoomSignups, { roomId: 'r-1', members: 1, here: ['m-alice'] })));
+    expect(list).toHaveBeenCalledTimes(2);
+    // The same people here, drawn again, is no change.
+    await act(async () => rerender(createElement(RoomSignups, { roomId: 'r-1', members: 1, here: ['m-alice'] })));
+    expect(list).toHaveBeenCalledTimes(2);
+    await act(async () => rerender(createElement(RoomSignups, { roomId: 'r-1', members: 1, here: [] })));
+    expect(list).toHaveBeenCalledTimes(3);
+  });
 });

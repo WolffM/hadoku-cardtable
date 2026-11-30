@@ -2936,7 +2936,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
       shellRef={shellRef}
       dataMembers={view?.members.length ?? undefined}
       roomTitle={roomTitle}
-      titleAside={!streamed && view?.scheduledFor != null && <RoomSignups roomId={roomId} members={view.members.length} />}
+      titleAside={!streamed && view?.scheduledFor != null && <RoomSignups roomId={roomId} members={view.members.length} here={view.here} />}
       settled={settled}
       // Leaving a running event drops me from it: Leave says so and asks once more, and only that press drops.
       leave={() => rooms.leave(roomId, { drop: leavingDrops(pod, view?.you.id ?? null) })}
