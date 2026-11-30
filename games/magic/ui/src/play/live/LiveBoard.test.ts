@@ -6730,7 +6730,7 @@ describe('Restart turn (docs/planning/restart-turn-plan.md)', () => {
   const button = (getByTestId: (id: string) => HTMLElement) => getByTestId('live-restart-turn') as HTMLButtonElement;
   const open = { ask: null, declined: false, restorable: true, undoable: [] as number[] };
 
-  it('waits for the server’s word, then on my own turn asks, and pressed again takes the ask back', async () => {
+  it('waits for the server’s word, then on my own turn asks; pressed again while my ask is open it sends nothing', async () => {
     const { s, m, getByTestId } = await liveBoard();
     expect(button(getByTestId).disabled, 'no word from the server yet').toBe(true);
     s.sendRestartState({ turn: m.view!.turn, ...open });
@@ -6740,8 +6740,12 @@ describe('Restart turn (docs/planning/restart-turn-plan.md)', () => {
     s.sendRestartState({ turn: m.view!.turn, ...open, ask: { from: 0, kind: 'restart' as const } });
     await waitFor(() => expect(button(getByTestId).getAttribute('aria-pressed')).toBe('true'));
     expect(button(getByTestId).textContent).toBe('Restart turn');
+    // Pressing again to be sure took the ask back, and the turn was never restarted (2026-11-29).
     fireEvent.click(button(getByTestId));
-    await waitFor(() => expect(restartSent(s)).toEqual(['ask', 'cancel']));
+    fireEvent.click(button(getByTestId));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(restartSent(s), 'my open ask stands').toEqual(['ask']);
+    expect(button(getByTestId).getAttribute('aria-pressed')).toBe('true');
     expect(await s.framesFrom(m), 'nothing of it is an answer to Forge').toEqual([]);
   });
 

@@ -1223,6 +1223,116 @@ describe('routing, against a scripted launcher', () => {
 });
 
 /**
+ * A restored match keeps its id (`MatchRegistry.restore`): it is placed the moment its old copy is
+ * asked to stop, while that copy still runs. A claw runs one JVM, so the only JVM with room can be
+ * the one still holding the old copy (a tournament's Restart turn, 23:45:25Z and 01:48:01Z: "every
+ * Forge JVM is full (1 of 1, 25 matches each)" 23 ms after the restore, with 24 slots free in it).
+ */
+describe('a restored match beside its old copy, against a scripted launcher', () => {
+	const ID = 'm-0000000000f1';
+	const one = (perJvm = 25) => {
+		const { launcher, jvms } = scriptedLauncher();
+		const workDir = mkdtempSync(join(scratch, 'scripted-'));
+		const poolLog: Record<string, unknown>[] = [];
+		const pool = jvmHostFactory({ ...config, workDir, perJvm }, { warm: false, maxJvms: 1, launcher, log: (e) => poolLog.push(e) });
+		const old = recorder();
+		const oldHost = pool(ID, SPEC, old);
+		const [hostId] = [...jvms.keys()];
+		const jvm = jvms.get(hostId!)!;
+		jvm.say({ t: 'warm', bootMs: 1, match: hostId });
+		jvm.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: ID });
+		const starts = (): string[] => jvm.sent.map((s) => JSON.parse(s) as { t: string; config?: { matchId: string } }).filter((c) => c.t === 'start').map((c) => c.config!.matchId);
+		return { pool, poolLog, old, oldHost, hostId: hostId!, jvm, workDir, starts };
+	};
+
+	it('waits in the one JVM for the old copy to stop, then starts there: no refusal, no line crossed between the two', () => {
+		const t = one();
+		t.oldHost.stop();
+		const fresh = recorder();
+		const host = t.pool(ID, SPEC, fresh);
+		expect(t.starts(), 'not started beside its old copy: the JVM routes by id').toEqual([ID]);
+		expect(fresh.logs.find((l) => l.evt === 'match-placed')).toMatchObject({ hostId: t.hostId, behind: 'its old copy, being stopped' });
+		// A command for the new match before it starts would reach the old copy: it waits with the start.
+		host.send({ t: 'act', seat: 0, frame: { kind: 'act', method: 'selectButtonOk' } as never });
+		expect(t.jvm.sent.filter((s) => s.includes('"t":"act"'))).toEqual([]);
+		// The old copy's last lines are its own.
+		t.jvm.say({ t: 'frame', seat: 0, frame: {}, match: ID });
+		expect(t.old.lines.map((l) => l.t)).toEqual(['ready', 'frame']);
+		expect(fresh.lines).toEqual([]);
+		expect(t.pool.jvms()).toMatchObject([{ hostId: t.hostId, matches: [ID], waiting: [ID] }]);
+
+		t.jvm.say({ t: 'stopped', match: ID });
+		expect(t.old.exits).toEqual(['stopped']);
+		expect(t.starts(), 'started once the old copy is gone').toEqual([ID, ID]);
+		const sent = t.jvm.sent.map((s) => JSON.parse(s) as { t: string });
+		expect(sent.slice(-2).map((c) => c.t), 'its held command goes after its start').toEqual(['start', 'act']);
+		t.jvm.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: ID });
+		expect(fresh.lines.map((l) => l.t)).toEqual(['ready']);
+		expect(fresh.exits).toEqual([]);
+		expect(readJvmRecord(join(t.workDir, t.hostId))!.matches.map((m) => m.matchId)).toEqual([ID]);
+		expect(t.pool.jvms()).toMatchObject([{ hostId: t.hostId, matches: [ID], waiting: [] }]);
+		expect(fresh.logs.find((l) => l.evt === 'match-start-released')).toMatchObject({ matchId: ID, hostId: t.hostId });
+	});
+
+	it('twice in a row: each restore waits for the copy before it, and the last one plays', () => {
+		const t = one();
+		t.oldHost.stop();
+		const second = recorder();
+		const secondHost = t.pool(ID, SPEC, second);
+		t.jvm.say({ t: 'stopped', match: ID });
+		t.jvm.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: ID });
+		secondHost.stop();
+		const third = recorder();
+		t.pool(ID, SPEC, third);
+		expect(t.starts()).toEqual([ID, ID]);
+		t.jvm.say({ t: 'stopped', match: ID });
+		expect(second.exits).toEqual(['stopped']);
+		expect(t.starts()).toEqual([ID, ID, ID]);
+		t.jvm.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: ID });
+		expect(third.lines.map((l) => l.t)).toEqual(['ready']);
+	});
+
+	it('a waiting start stopped before it began ends alone: the old copy is not told twice, and nothing starts', () => {
+		const t = one();
+		t.oldHost.stop();
+		const fresh = recorder();
+		const host = t.pool(ID, SPEC, fresh);
+		const stops = (): number => t.jvm.sent.filter((s) => s.includes('"t":"stop"')).length;
+		expect(stops()).toBe(1);
+		host.stop();
+		expect(fresh.exits).toEqual(['stopped']);
+		expect(stops(), 'its stop is not sent: the JVM would read it as the old copy\'s').toBe(1);
+		expect(host.handOver?.()).toBe(false);
+		t.jvm.say({ t: 'stopped', match: ID });
+		expect(t.old.exits).toEqual(['stopped']);
+		expect(t.starts()).toEqual([ID]);
+	});
+
+	it('a JVM that dies under both fails both, each once', () => {
+		const t = one();
+		t.oldHost.stop();
+		const fresh = recorder();
+		t.pool(ID, SPEC, fresh);
+		t.jvm.die('the claw went away');
+		expect(t.old.exits).toEqual(['stopped']);
+		expect(fresh.exits).toEqual(['the claw went away']);
+	});
+
+	it('an old copy still running (not being stopped) is refused in words that name the JVM, never "full"', () => {
+		const t = one();
+		expect(() => t.pool(ID, SPEC, recorder())).toThrow(
+			new RegExp(`^no Forge JVM here can take ${ID}: ${t.hostId} still runs its old copy, which was not asked to stop; 1 of 1 JVMs running$`),
+		);
+	});
+
+	it('a JVM that is genuinely full is still "full"', () => {
+		const t = one(1);
+		t.oldHost.stop();
+		expect(() => t.pool('m-0000000000f2', SPEC, recorder())).toThrow(/^every Forge JVM is full \(1 of 1, 1 matches each\)$/);
+	});
+});
+
+/**
  * hosting-test-plan C6, H4 and H5, on a filesystem that is really full: a small tmpfs mounted
  * in a user + mount namespace of its own (`unshare -rm`, no root), held open by a `sleep` and
  * reached from here through `/proc/<that pid>/root`. Nothing outside the namespace sees it.

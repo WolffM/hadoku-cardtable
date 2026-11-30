@@ -1291,6 +1291,24 @@ describe('what Forge sends that forge-wire refuses', () => {
 
 });
 
+describe('the live view of a finished game (`GET …/admin/live`)', () => {
+	// The leader's ⋯ rows showed a seat "waiting" for ten minutes after its game ended: the ask Forge
+	// had open at the end stays in the seat's asks until the match is let go.
+	it('names no seat as waiting once the game is over: no waitingOn, no asks', () => {
+		const h = harness();
+		h.host.push(...OPENING, PROBE_ASK);
+		const waiting = h.match.inspect().seats.find((x) => x.seat === PROBE_ASK.seat)!;
+		expect(waiting.asks.map((a) => a.method), 'while it plays, the open ask is named').toEqual([(PROBE_ASK.frame as { method: string }).method]);
+		expect(waiting.waitingOn).not.toBeNull();
+		h.host.push({ t: 'gameover', winner: 'Seat 1', losers: [1], lost: [{ player: 1, reason: 'Conceded' }] });
+		expect(h.match.status).toBe('over');
+		expect(h.match.inspect().seats.map((s) => ({ seat: s.seat, waitingOn: s.waitingOn, asks: s.asks }))).toEqual([
+			{ seat: 0, waitingOn: null, asks: [] },
+			{ seat: 1, waitingOn: null, asks: [] },
+		]);
+	});
+});
+
 describe('unstick: an operator re-sends what Forge waits on (a restart left an ask no screen shows)', () => {
 	const ask = PROBE_ASK.frame as { callId: string; method: string };
 	const askFramesTo = (h: Harness, seat: number, from: number) =>
@@ -4077,54 +4095,55 @@ describe('hold-decide-forward', () => {
 		});
 
 		describe('a notice — one live button, nothing to pick — is passed through too (the operator, 2026-11-17)', () => {
-			/** Turn 5, its active player `active` (seat 1 is player 1; the other seat is player 0). */
-			function activeFrame(turn: number, active: number) {
+			/** Turn 5, its active player `active` (seat 1 is player 1; the other seat is player 0), and its step when given. */
+			function activeFrame(turn: number, active: number, phase?: string) {
 				const frame = turnFrame(turn);
 				const key = String(deltaKeyOf(DELTA_TYPE.game, 1));
-				return { ...frame, payload: { packet: { ...frame.payload.packet, objectDeltas: { [key]: { ...frame.payload.packet.objectDeltas[key]!, PlayerTurn: { t: 'int', v: active } } } } } };
+				const delta = { ...frame.payload.packet.objectDeltas[key]!, PlayerTurn: { t: 'int', v: active }, ...(phase === undefined ? {} : { Phase: { t: 'enum', c: 'forge.game.phase.PhaseType', v: phase } }) };
+				return { ...frame, payload: { packet: { ...frame.payload.packet, objectDeltas: { [key]: delta } } } };
 			}
-			// `InputBlock.showMessage`: OK live (done blocking), Cancel dead.
-			const blocks = 'Select another attacker to declare blockers for.';
-			const blockWindow = (h: Harness) =>
+			// A notice on the other player's turn (a resolving effect's word to the seat): OK live, Cancel dead, nothing to pick.
+			const notice = 'Seat 1 looks at the top card of your library.';
+			const noticeWindow = (h: Harness, message = notice) =>
 				h.host.push(
-					{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, blocks) },
+					{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, message) },
 					{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label1: 'OK', label2: 'Cancel', enable1: true, enable2: false }) },
 				);
 			const okPresses = (h: Harness) => h.host.commands.filter((c) => c.t === 'act' && c.frame.method === 'selectButtonOk').length;
 			const notices = (h: Harness) => h.logs.filter((l) => l.evt === 'auto-passed' && l.phase === 'notice').map((l) => l.message);
 
-			it('Auto Yield pressed on the open Declare Blockers window presses its OK, and the log names the notice', () => {
+			it('Auto Yield pressed on an open notice presses its OK, and the log names the notice', () => {
 				const h = openedHarness();
 				closeDanglingBar(h, SEAT1_ID);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: activeFrame(5, 0) });
 				const before = envelopesFor(h, SEAT1_ID).length;
 				const presses = okPresses(h);
-				blockWindow(h);
+				noticeWindow(h);
 				expect(methodsSent(h, SEAT1_ID, before), 'without the yield the window is the seat’s').toEqual(['showPromptMessage', 'updateButtons']);
 				expect(okPresses(h)).toBe(presses);
 				const logsBefore = h.logs.length;
 				h.match.setAutoYield(SEAT1_ID, true);
 				expect(okPresses(h), 'answered at once').toBe(presses + 1);
 				expect(h.logs.slice(logsBefore).filter((l) => l.evt === 'auto-passed')).toEqual([
-					{ evt: 'auto-passed', matchId: h.match.id, seat: SEAT1_ID, phase: 'notice', rule: 'auto-yield', why: 'auto-yield', message: blocks },
+					{ evt: 'auto-passed', matchId: h.match.id, seat: SEAT1_ID, phase: 'notice', rule: 'auto-yield', why: 'auto-yield', message: notice },
 				]);
 			});
 
-			it('with the yield already on, a later block window is answered before its live OK reaches the seat', () => {
+			it('with the yield already on, a later notice is answered before its live OK reaches the seat', () => {
 				const h = openedHarness();
 				closeDanglingBar(h, SEAT1_ID);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: activeFrame(5, 0) });
 				h.match.setAutoYield(SEAT1_ID, true);
 				const before = envelopesFor(h, SEAT1_ID).length;
 				const presses = okPresses(h);
-				blockWindow(h);
+				noticeWindow(h);
 				// A prompt of no window shape goes out as it comes (`holdPromptWindow`); its bar is the decision.
 				expect(methodsSent(h, SEAT1_ID, before)).toEqual(['showPromptMessage']);
 				expect(okPresses(h)).toBe(presses + 1);
 			});
 
-			it('in Forge’s own order — InputBlock sends its bar BEFORE its prompt — the block is answered as its prompt lands, and the bar left on the seat is dead', () => {
-				// Run 44156821118: "Waiting for A..." with a dead bar, then the block's live bar, then its prompt.
+			it('in the order Forge can send them — a notice’s bar BEFORE its prompt — the notice is answered as its prompt lands, and the bar left on the seat is dead', () => {
+				// Run 44156821118 (a block window, under the ruling before 2026-11-29): "Waiting for A..." with a dead bar, then the live bar, then its prompt.
 				const h = openedHarness();
 				closeDanglingBar(h, SEAT1_ID);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: activeFrame(5, 0) });
@@ -4137,29 +4156,29 @@ describe('hold-decide-forward', () => {
 				const presses = okPresses(h);
 				h.host.push(
 					{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label1: 'OK', label2: 'Cancel', enable1: true, enable2: false }) },
-					{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, blocks) },
+					{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, notice) },
 				);
-				expect(okPresses(h), 'the block answered for the seat').toBe(presses + 1);
+				expect(okPresses(h), 'the notice answered for the seat').toBe(presses + 1);
 				const bars = envelopesFor(h, SEAT1_ID)
 					.slice(before)
 					.flatMap((e) => (e.frame.method === 'updateButtons' ? [e.frame.enable1 || e.frame.enable2] : []));
 				expect(bars.at(-1), `the last bar the seat holds is dead: ${JSON.stringify(bars)}`).toBe(false);
-				expect(notices(h)).toEqual([blocks]);
+				expect(notices(h)).toEqual([notice]);
 			});
 
-			it('the wait Forge shows after the block’s OK is not a notice: its prompt comes before its dead bar, beside the block’s live one', () => {
-				// Run 45174848553, reproduced against real Forge: "Waiting for A..." (no input) arrived while
-				// the bar on record was still the block's (input 11, OK live), and the yield pressed OK on it.
+			it('the wait Forge shows after a notice’s OK is not a notice: its prompt comes before its dead bar, beside the notice’s live one', () => {
+				// Run 45174848553, reproduced against real Forge on a block window: "Waiting for A..." (no input)
+				// arrived while the bar on record was still the window's (input 11, OK live), and the yield pressed OK on it.
 				const h = openedHarness();
 				closeDanglingBar(h, SEAT1_ID);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: activeFrame(5, 0) });
 				h.host.push(
 					{ t: 'frame', seat: SEAT1_ID, input: 11, frame: buttonsFrame(1, { label1: 'OK', label2: 'Cancel', enable1: true, enable2: false }) },
-					{ t: 'frame', seat: SEAT1_ID, input: 11, frame: promptFrame(1, blocks) },
+					{ t: 'frame', seat: SEAT1_ID, input: 11, frame: promptFrame(1, notice) },
 				);
 				const presses = okPresses(h);
 				h.match.setAutoYield(SEAT1_ID, true);
-				expect(okPresses(h), 'the block answered').toBe(presses + 1);
+				expect(okPresses(h), 'the notice answered').toBe(presses + 1);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, 'Waiting for Seat 0...') });
 				expect(okPresses(h), 'no press on the wait').toBe(presses + 1);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { enable1: false, enable2: false }) });
@@ -4191,8 +4210,28 @@ describe('hold-decide-forward', () => {
 					);
 				expect(asked(theirs, yesNo), 'a Yes/No').toBe(true);
 				expect(asked(theirs, pick), 'a pick').toBe(true);
-				expect(asked((h) => h.host.push({ t: 'frame', seat: SEAT1_ID, frame: activeFrame(5, 1) }), blockWindow), 'the seat’s own turn').toBe(true);
-				expect(asked(theirs, blockWindow, false), 'no yield').toBe(true);
+				expect(asked((h) => h.host.push({ t: 'frame', seat: SEAT1_ID, frame: activeFrame(5, 1) }), noticeWindow), 'the seat’s own turn').toBe(true);
+				expect(asked(theirs, noticeWindow, false), 'no yield').toBe(true);
+			});
+
+			// The operator, 2026-11-29: auto-yield never passes declare blockers. Forge's block window
+			// (`InputBlock.showMessage`: OK live, done blocking; Cancel dead) has a notice's shape, and its
+			// OK declares no blocks; the step is the projector's phase.
+			it('the Declare Blockers window is never a notice: neither a yield already on nor one pressed on it presses its OK', () => {
+				const blocks = 'Select another attacker to declare blockers for.';
+				for (const when of ['yield on first', 'pressed on the open window'] as const) {
+					const h = openedHarness();
+					closeDanglingBar(h, SEAT1_ID);
+					h.host.push({ t: 'frame', seat: SEAT1_ID, frame: activeFrame(5, 0, 'COMBAT_DECLARE_BLOCKERS') });
+					if (when === 'yield on first') h.match.setAutoYield(SEAT1_ID, true);
+					const before = envelopesFor(h, SEAT1_ID).length;
+					const presses = okPresses(h);
+					noticeWindow(h, blocks);
+					if (when === 'pressed on the open window') h.match.setAutoYield(SEAT1_ID, true);
+					expect(okPresses(h), `${when}: the blocks are the seat's to declare`).toBe(presses);
+					expect(notices(h), when).toEqual([]);
+					expect(methodsSent(h, SEAT1_ID, before), `${when}: the window reaches the seat`).toEqual(['showPromptMessage', 'updateButtons']);
+				}
 			});
 		});
 

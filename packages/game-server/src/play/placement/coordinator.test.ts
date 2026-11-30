@@ -1,0 +1,179 @@
+/**
+ * The coordinator in front of one claw that runs one JVM: a Restart turn's restore, which keeps the
+ * match's id, is placed while its old copy still runs on that claw. A scripted launcher stands in for
+ * the claw's JVM, a fake link for its agent, a fake fleet for fleet-manager.
+ */
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import type { HostEvents, JvmHostConfig, MatchHost, MatchSpec } from '../host.js';
+import type { JvmLauncher, JvmTransport } from '../jvm-transport.js';
+import { Alerts } from './alerts.js';
+import { CONTRACT } from './contract.js';
+import { placement, type AgentLink, type DraftbotPlacement, type Placement } from './coordinator.js';
+import type { FleetDemand, FleetNode, FleetSource, FleetStatus } from './fleet.js';
+
+type Line = { t: string } & Record<string, unknown>;
+type Command = { t: string } & Record<string, unknown>;
+
+const scratch = mkdtempSync(join(tmpdir(), 'cardtable-coordinator-test-'));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+const ID = 'm-0000000000a1';
+const SPEC: MatchSpec = { seats: [{ name: 'Seat 1', ai: false }, { name: 'Seat 2', ai: true }] };
+const SLICE = { cgroup: null, delegated: false, memoryMaxMb: 4096, memoryCurrentMb: null, memoryEvents: {}, cpuStat: {}, cpus: 4 };
+
+interface Jvm {
+	hostId: string;
+	sent: { t: string; match?: string; config?: { matchId: string } }[];
+	say(line: object): void;
+}
+
+interface Rec extends HostEvents<Line, Command> {
+	lines: Line[];
+	exits: string[];
+	logs: Record<string, unknown>[];
+}
+
+function rec(): Rec {
+	const r: Rec = { lines: [], exits: [], logs: [], line: (l) => r.lines.push(l), exit: (why) => r.exits.push(why), log: (e) => r.logs.push(e) };
+	return r;
+}
+
+/** One claw, `claw-9`, whose slice holds one JVM; hokon's backstop launcher is never asked for one. */
+async function oneClaw(): Promise<{ p: Placement<Line, Command>; jvms: Jvm[]; backstop: Jvm[]; logs: Record<string, unknown>[] }> {
+	const jvms: Jvm[] = [];
+	const backstop: Jvm[] = [];
+	const launcherOf = (into: Jvm[]): JvmLauncher => ({
+		launch(hostId) {
+			let onLine: (line: string) => void = () => undefined;
+			const jvm: Jvm = { hostId, sent: [], say: (line) => onLine(JSON.stringify(line)) };
+			into.push(jvm);
+			const transport: JvmTransport = {
+				hostId,
+				send: (line) => jvm.sent.push(JSON.parse(line) as Jvm['sent'][number]),
+				onLine: (l) => (onLine = l),
+				onExit: () => undefined,
+				kill: () => undefined,
+				release: () => undefined,
+			};
+			return transport;
+		},
+		running: () => Promise.resolve([]),
+		attach: () => {
+			throw new Error('nothing to attach');
+		},
+	});
+	const link: AgentLink = {
+		lost: null,
+		health: { at: 0, jvms: [], slice: SLICE, draftbot: null },
+		onLost: () => undefined,
+		hold: () => undefined,
+		close: () => undefined,
+		silentMs: () => 0,
+		send: () => undefined,
+		call: () => Promise.reject(new Error('no agent behind a fake link')),
+	};
+	const node: FleetNode = {
+		node: 'claw-9',
+		reachable: true,
+		ok: true,
+		findings: [],
+		notices: [],
+		hosting: { state: 'guaranteed', declared: { memoryMb: 4096, cores: 4, port: 7621 }, observed: { agent: 'listening' }, until: null },
+	};
+	const fleet: FleetSource = {
+		status: () => Promise.resolve({ at: Date.now(), nodes: [node] } satisfies FleetStatus),
+		demand: (slices) =>
+			Promise.resolve({
+				auto: true,
+				live: true,
+				declared: ['claw-9'],
+				ending: [],
+				actions: [],
+				blocked: [],
+				demanded: slices,
+				serving: ['claw-9'],
+				unplaceable: [],
+				declaredMb: { 'claw-9': 4096 },
+				minNodes: null,
+				servingUnits: null,
+			} satisfies FleetDemand),
+	};
+	const draftbots: DraftbotPlacement = {
+		batchDraft: () => Promise.reject(new Error('no draft bot here')),
+		runsOn: () => false,
+		view: () => ({ chosen: [], failing: [] }),
+		step: () => undefined,
+	};
+	const logs: Record<string, unknown>[] = [];
+	const config: JvmHostConfig = {
+		java: 'unused',
+		jar: 'unused.jar',
+		res: join(scratch, 'res'),
+		workDir: mkdtempSync(join(scratch, 'runs-')),
+		jvmOpts: [],
+		bridgeSource: 'BRIDGE',
+		bridgeCache: join(scratch, 'bridge-cache'),
+		stopGraceMs: 1000,
+		warmJvm: true,
+		perJvm: 25,
+		// (4096 - agent reserve) fits one JVM of 2500 MB and its overhead, not two: one JVM on the claw, as on prod's.
+		xmxMb: 2500,
+	};
+	const p = placement<Line, Command>({
+		config,
+		contract: { ...CONTRACT, min: 1 },
+		draftbots: () => draftbots,
+		fleet,
+		connect: () => Promise.resolve({ client: link, launcher: launcherOf(jvms) }),
+		alerts: new Alerts({ sink: { post: () => Promise.resolve() }, log: (e) => logs.push(e) }),
+		backstopLauncher: launcherOf(backstop),
+		canary: () => Promise.resolve(null),
+		timers: false,
+		log: (e) => logs.push(e),
+	});
+	await p.ready;
+	for (const j of jvms) j.say({ t: 'warm', bootMs: 1, match: j.hostId });
+	return { p, jvms, backstop, logs };
+}
+
+const starts = (jvm: Jvm): string[] => jvm.sent.filter((c) => c.t === 'start').map((c) => c.config!.matchId);
+
+describe('a Restart turn on a claw that runs one JVM', () => {
+	it('is placed on the claw still stopping its old copy, waits for it, and comes back there; twice in a row', async () => {
+		const { p, jvms, backstop } = await oneClaw();
+		expect(p.hosts().hosts.find((h) => h.name === 'claw-9')).toMatchObject({ eligible: true, maxJvms: 1 });
+		let face: MatchHost<Command> = p(ID, SPEC, rec());
+		const [jvm] = jvms;
+		jvm!.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: ID });
+		for (const round of [1, 2]) {
+			// `MatchRegistry.restore`: the old copy is told to stop, and the new one, same id, is started at once.
+			face.stop();
+			const next = rec();
+			face = p(ID, SPEC, next);
+			expect(starts(jvm!), `round ${round}: waits for the old copy`).toHaveLength(round);
+			jvm!.say({ t: 'stopped', match: ID });
+			expect(starts(jvm!), `round ${round}: started once it is gone`).toHaveLength(round + 1);
+			jvm!.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: ID });
+			expect(next.lines.map((l) => l.t), `round ${round}`).toEqual(['ready']);
+			expect(next.exits).toEqual([]);
+		}
+		expect(jvms, 'no second JVM, and no JVM on hokon').toHaveLength(1);
+		expect(backstop).toEqual([]);
+		expect(p.hosts().hosts.find((h) => h.name === 'claw-9')?.quarantine).toBeNull();
+	});
+
+	it('a refusal names the host it tried, and says what holds it rather than "full"', async () => {
+		const { p, jvms } = await oneClaw();
+		p(ID, SPEC, rec());
+		const hostId = jvms[0]!.hostId;
+		expect(() => p(ID, SPEC, rec())).toThrow(
+			`claw-9 could not take ${ID}: no Forge JVM here can take ${ID}: ${hostId} still runs its old copy, which was not asked to stop; 1 of 1 JVMs running`,
+		);
+	});
+});
