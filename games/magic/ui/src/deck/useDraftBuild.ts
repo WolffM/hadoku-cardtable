@@ -11,6 +11,10 @@
  * it (dragged there straight out of the pack) is the one move that names such
  * a pick: its save waits until the pool is `settled`, or until the screen goes
  * (the draft's last pick, whose confirmation is the draft's end).
+ *
+ * A watcher looking at a seat (`watched`) reads that seat's build instead
+ * (`GET …/seats/:seat/deck`), again with each pick it sees, and never moves or
+ * saves one: the sideboard is the drafter's.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -36,7 +40,7 @@ export interface DraftBuild {
   save: BuildSave;
 }
 
-export function useDraftBuild(draftId: string, pool: readonly DraftCard[], store: DraftBuildStore | null, settled = true): DraftBuild {
+export function useDraftBuild(draftId: string, pool: readonly DraftCard[], store: DraftBuildStore | null, settled = true, watched: number | null = null): DraftBuild {
   const [saved, setSaved] = useState<Deck | null>(null);
   const [save, setSave] = useState<BuildSave>('idle');
   /** A move made before the stored build arrived wins over it. */
@@ -44,10 +48,14 @@ export function useDraftBuild(draftId: string, pool: readonly DraftCard[], store
 
   const podId = store?.podId ?? null;
   const client = store?.client ?? null;
+  // A watched seat's build is read again as its picks arrive: a move the drafter made since is in it.
+  const picks = watched === null ? 0 : pool.length;
   useEffect(() => {
     if (podId === null || client === null) return;
+    const reading = watched === null ? client.mine(podId) : client.seatDeck?.(podId, watched);
+    if (reading === undefined) return;
     let live = true;
-    client.mine(podId).then(
+    reading.then(
       (mine) => {
         if (live && !moved.current && mine !== null) setSaved(savedBuild(mine.deck, true));
       },
@@ -58,7 +66,9 @@ export function useDraftBuild(draftId: string, pool: readonly DraftCard[], store
     return () => {
       live = false;
     };
-  }, [podId, client]);
+  }, [podId, client, watched, picks]);
+  // Another seat watched: nothing of the last one's build is shown while its own is read.
+  useEffect(() => setSaved(null), [watched]);
 
   const build = useMemo(() => draftBuild(podId ?? draftId, pool, saved), [podId, draftId, pool, saved]);
   const sideboard = useMemo(() => splitPicks(pool, build).side, [pool, build]);
@@ -84,6 +94,7 @@ export function useDraftBuild(draftId: string, pool: readonly DraftCard[], store
   const owed = useRef(false);
   const move = useCallback(
     (cardId: string, to: Area): void => {
+      if (watched !== null) return;
       const card = poolRef.current.find((c) => c.cardId === cardId);
       if (card === undefined) return;
       const request = cardRequestOf(card);
@@ -95,7 +106,7 @@ export function useDraftBuild(draftId: string, pool: readonly DraftCard[], store
       if (settledRef.current) send(next);
       else owed.current = true;
     },
-    [send],
+    [send, watched],
   );
   // The build as the settled pool leaves it: a pick the server refused is in neither pile.
   useEffect(() => {

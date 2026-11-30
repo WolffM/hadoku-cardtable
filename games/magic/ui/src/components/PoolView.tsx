@@ -110,7 +110,7 @@ export interface PoolViewProps {
    * `DraftScreen.tsx`).
    */
   recentlyAdded: { cardId: string; from: PoolEnterRect } | null;
-  /** The picks in the sideboard, when the viewer's own picks are split; absent draws every pick as one pool. */
+  /** The picks in the sideboard, when the picks are split (a watcher's look at a drafter's split moves nothing); absent draws every pick as one pool. */
   sideboard?: readonly DraftCard[];
   /** Move a pick to the deck or the sideboard, by its `cardId`. Absent: nothing drags. */
   onMove?: (cardId: string, to: Area) => void;
@@ -194,7 +194,7 @@ export function PoolView({ cards, recentlyAdded, owner = null, sideboard, onMove
         <p className="pool__note">Nothing picked yet.</p>
       ) : (
         <div className="pool__curve" ref={measure} style={style}>
-          {onMove === undefined ? (
+          {sideboard === undefined ? (
             groups.map(([id, bucket], at) => pile(id, bucket, at, 'deck'))
           ) : (
             <>

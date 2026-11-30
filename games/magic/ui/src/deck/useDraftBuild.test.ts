@@ -74,3 +74,23 @@ describe('the last pick, dragged to the sideboard', () => {
     expect(order).toEqual(['PUT /deck', 'GET /mine']);
   });
 });
+
+describe('a watched seat’s build', () => {
+  it('is read from the seat’s own route, and none is what a refusal or a missing seat answers', async () => {
+    const asked: string[] = [];
+    const answer = new Map<string, Response>([
+      ['/api/drafts/pod/seats/2/deck', new Response(JSON.stringify({ pool: [], deck: null }), { status: 200, headers: { 'content-type': 'application/json' } })],
+      ['/api/drafts/pod/seats/3/deck', new Response('{"error":"you are not watching"}', { status: 403, headers: { 'content-type': 'application/json' } })],
+      ['/api/drafts/pod/seats/9/deck', new Response('{"error":"no seat"}', { status: 404, headers: { 'content-type': 'application/json' } })],
+    ]);
+    const fetchImpl = vi.fn((input: RequestInfo | URL) => {
+      asked.push(String(input));
+      return Promise.resolve(answer.get(String(input))!);
+    });
+    const client = deckStoreClient(fetchImpl, '/api/');
+    expect(await client.seatDeck!('pod', 2)).toEqual({ pool: [], deck: null });
+    expect(await client.seatDeck!('pod', 3)).toBeNull();
+    expect(await client.seatDeck!('pod', 9)).toBeNull();
+    expect(asked).toEqual(['/api/drafts/pod/seats/2/deck', '/api/drafts/pod/seats/3/deck', '/api/drafts/pod/seats/9/deck']);
+  });
+});

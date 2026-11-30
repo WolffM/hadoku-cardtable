@@ -9,7 +9,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement, useMemo } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
+import { cardRequestOf } from '@hadoku/deck';
+
 import poolData from '../draft/pool.json';
+import { dckTextOf } from '../draft/deckFromPool.ts';
 import type { DraftCard } from '../draft/types.ts';
 import { DeckEditor } from '../deck/DeckEditor.tsx';
 import type { DeckStoreClient } from '../deck/deckStore.ts';
@@ -174,6 +177,29 @@ describe('the picks: the deck in progress and its sideboard', () => {
     render(createElement(PoolView, { cards: PICKS, recentlyAdded: null, owner: 'bob' }));
     expect(document.querySelector('[draggable="true"]')).toBeNull();
     expect(screen.queryByTestId('pool-sideboard')).toBeNull();
+  });
+
+  // Draft Major #1: a draft spectator saw every pick as the deck, the drafter's sideboard in it.
+  it('a watcher sees the watched seat’s saved sideboard, read with each pick, and moves nothing', async () => {
+    const side = PICKS[4]!;
+    const store: DeckStoreClient = {
+      mine: vi.fn(async () => null),
+      seatDeck: vi.fn(async () => ({ pool: PICKS, deck: dckTextOf({ name: 'bob', main: [], sideboard: [{ count: 1, card: cardRequestOf(side) }], basics: [] }) })),
+      save: vi.fn(async (_pod: string, dck: string) => ({ ok: true as const, deck: dck })),
+    };
+    function Watched({ picks }: { picks: readonly DraftCard[] }) {
+      const build = useDraftBuild('pod', picks, useMemo(() => ({ podId: 'r-pod', client: store }), []), true, 2);
+      return createElement(PoolView, { cards: picks, recentlyAdded: null, owner: 'bob', sideboard: build.sideboard, onMove: undefined });
+    }
+    const { rerender } = render(createElement(Watched, { picks: PICKS.slice(0, 10) }));
+    await waitFor(() => expect(names(screen.getByTestId('pool-side'))).toEqual([side.name]));
+    expect(names(screen.getByTestId('pool-main'))).not.toContain(side.name);
+    expect(store.seatDeck).toHaveBeenCalledWith('r-pod', 2);
+    expect(store.mine).not.toHaveBeenCalled();
+    expect(document.querySelector('[draggable="true"]')).toBeNull();
+    rerender(createElement(Watched, { picks: PICKS.slice(0, 11) }));
+    await waitFor(() => expect(store.seatDeck).toHaveBeenCalledTimes(2));
+    expect(store.save).not.toHaveBeenCalled();
   });
 });
 

@@ -444,13 +444,14 @@ export function DraftScreen({
       ? undefined
       : view.viewer.timer;
 
-  // The viewer's own picks are their build; a watched drafter's are only looked at.
+  // The viewer's own picks are their build; a watched drafter's, sideboard and all, are only looked at.
   const pool = useMemo(() => visiblePool(state), [state]);
   const build = useDraftBuild(
     view.draftId,
     pool,
-    watching ? null : buildStore,
+    buildStore,
     !awaiting,
+    view.viewer.kind === "watcher" ? view.viewer.seatId : null,
   );
 
   // Referentially stable, because `CardTile` is memoised and this is the prop
@@ -706,7 +707,7 @@ export function DraftScreen({
                   cards={pool}
                   recentlyAdded={recentlyAdded}
                   {...(watching
-                    ? {}
+                    ? { sideboard: build.sideboard }
                     : {
                         sideboard: build.sideboard,
                         onMove: build.move,
