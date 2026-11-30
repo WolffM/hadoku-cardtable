@@ -1,0 +1,17 @@
+# W129 §2, Draft Major #1 R2 G2: seat 0 casts Valley Rotcaller ({1}{B}) with three Plains, two Swamps
+# and Mudflat Village ({T}: Add {C}, or {B} spendable only on a creature spell) untapped, and holds
+# Consumed by Greed ({1}{B}{B}, an instant) and Wick's Patrol. Auto paid with a Swamp and a Plains,
+# which left one black source Greed can spend; the Village's {B} and a Plains leave both Swamps.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Valley Rotcaller;Consumed by Greed;Wick's Patrol;Plains
+humanbattlefield=Plains;Plains;Plains;Swamp;Swamp;Mudflat Village
+humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+humangraveyard=
+aihand=
+aibattlefield=Grizzly Bears
+ailibrary=Forest;Forest;Forest;Forest;Forest;Forest
+aigraveyard=

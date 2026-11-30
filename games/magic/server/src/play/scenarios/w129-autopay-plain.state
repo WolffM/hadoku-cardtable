@@ -1,0 +1,15 @@
+# W129 §2, the fallback: the Major's board without Consumed by Greed. Nothing in hand is castable after
+# the Rotcaller whichever lands pay, so Auto pays as it always has (a Swamp and a Plains).
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Valley Rotcaller;Wick's Patrol;Plains
+humanbattlefield=Plains;Plains;Plains;Swamp;Swamp;Mudflat Village
+humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+humangraveyard=
+aihand=
+aibattlefield=Grizzly Bears
+ailibrary=Forest;Forest;Forest;Forest;Forest;Forest
+aigraveyard=
