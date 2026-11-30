@@ -255,12 +255,14 @@ describe('rebuild: where it settles', () => {
 	}, 20_000);
 
 	it.each([
-		{ live: 'never showed', liveGameOver: false, sends: 0 },
-		{ live: 'showed', liveGameOver: true, sends: 1 },
+		{ live: 'never showed', liveGameOver: [false, false], sends: 0 },
+		{ live: 'showed', liveGameOver: [true, true], sends: 1 },
+		// The JVM ended between the two seats' screens: one got the concede's board, the other never did.
+		{ live: "showed on seat 0's screen alone", liveGameOver: [true, false], sends: 1 },
 	])('a trailing concede the live board $live is sent $sends time(s): stopping a match concedes, then ends the JVM', async ({ liveGameOver, sends }) => {
-		const dir = join(recordingsDir, `teardown-concede-${sends}`);
+		const matchId = `teardown-concede-${liveGameOver.join('-')}`;
+		const dir = join(recordingsDir, matchId);
 		mkdirSync(dir, { recursive: true });
-		const matchId = `teardown-concede-${sends}`;
 		const view = (seat: number, gameOver: boolean): BridgeLine => ({
 			t: 'frame',
 			seat,
@@ -275,7 +277,7 @@ describe('rebuild: where it settles', () => {
 		});
 		// Forge applied the stop's concede, and the log kept it; the board it led to reached the live run, or the JVM ended first.
 		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: { kind: 'act', method: 'concede' } } });
-		const boards: [string, string] = [boardDigest([view(0, liveGameOver)], 0), boardDigest([view(1, liveGameOver)], 1)];
+		const boards: [string, string] = [boardDigest([view(0, liveGameOver[0]!)], 0), boardDigest([view(1, liveGameOver[1]!)], 1)];
 		await writer.finish({ endedAt: new Date().toISOString(), reason: 'stopped', boards }, { endedAt: new Date().toISOString(), winner: null });
 		rmSync(publicStreamPath(dir, matchId));
 
