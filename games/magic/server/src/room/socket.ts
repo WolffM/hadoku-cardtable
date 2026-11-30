@@ -377,7 +377,22 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 	const log = deps.log ?? defaultLog;
 	const policy = draftEmitPolicy(log);
 	/** The settings of the room a draft is dealt in: a room that drafts as several pods names each pod's draft `<roomId>~<k>` (`podDraftId`). */
-	const settingsOf = (draftId: string) => magicView(deps.lobby.get(podOfDraftId(draftId).roomId))?.settings;
+	/**
+	 * The lobby's view of a room, built once per turn of the loop: a pick's settle reads it for the bots, the rope
+	 * and the seats out of the event, and `lobby.get` builds the whole view each time. Dropped when the room changes
+	 * (every lobby mutation ends in `onChange`, and this listener is registered before any that reads it) and when
+	 * the turn ends.
+	 */
+	const lobbyViews = new Map<string, ReturnType<DraftSocketDeps['lobby']['get']>>();
+	const roomView = (roomId: string): ReturnType<DraftSocketDeps['lobby']['get']> => {
+		if (!lobbyViews.has(roomId)) {
+			if (lobbyViews.size === 0) queueMicrotask(() => lobbyViews.clear());
+			lobbyViews.set(roomId, deps.lobby.get(roomId));
+		}
+		return lobbyViews.get(roomId);
+	};
+	const stopForgettingViews = deps.lobby.onChange((roomId) => lobbyViews.delete(roomId));
+	const settingsOf = (draftId: string) => magicView(roomView(podOfDraftId(draftId).roomId))?.settings;
 	/** A pick's step to everyone; the pick that finishes the draft deals the room's round 1 (`Lobby.podDraftDone`). */
 	const stepped = (room: DraftRoom): void => {
 		// A pick's step declares itself self-contained: see the module header for why a seq jump is routine here.
@@ -508,7 +523,7 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 	/** The drafters of `room`'s pod who are out of its event: dropped (left on their word, or disqualified), or no longer members. */
 	const outDrafters = (room: DraftRoom): string[] => {
 		const { roomId } = podOfDraftId(room.roomId);
-		const pod = magicView(deps.lobby.get(roomId))?.game?.pod;
+		const pod = magicView(roomView(roomId))?.game?.pod;
 		const dropped = new Set(pod?.dropped ?? []);
 		return (pod?.drafters ?? []).filter((id) => dropped.has(id) || !deps.lobby.isMember(roomId, id));
 	};
@@ -651,7 +666,7 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 
 	/** Each pod's draft of a room that is drafting. */
 	const draftsOf = (roomId: string): DraftRoom[] => {
-		const pod = magicView(deps.lobby.get(roomId))?.game?.pod;
+		const pod = magicView(roomView(roomId))?.game?.pod;
 		if (pod?.phase !== 'drafting') return [];
 		return Array.from({ length: Math.max(1, pod.pods?.length ?? 0) }, (_, k) => deps.rooms?.find(podDraftId(roomId, k))).filter((r): r is DraftRoom => r !== undefined);
 	};
@@ -921,6 +936,7 @@ export function attachDraftSocket(io: SocketIOServer, deps: DraftSocketDeps): Dr
 	return {
 		close(): void {
 			stopWatchingRooms();
+			stopForgettingViews();
 			limiter.deregister();
 			leanLimiter.deregister();
 			for (const timer of [...botTimers.values(), ...ropeTimers.values()]) clearTimeout(timer);
