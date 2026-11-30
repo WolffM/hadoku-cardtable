@@ -82,6 +82,10 @@ const TOY_ROOM: RoomTypeHooks<ToyGame, RoomCreateInput> = {
 const TOY_FRIENDS = 'toy-friends';
 const TOY_FRIENDS_ROOM: RoomTypeHooks<ToyGame, RoomCreateInput> = { ...TOY_ROOM, minTier: 'friend' };
 
+/** The same toy with sixteen seats: a draft pod's size, so a leader can fill a dozen open seats in one room. */
+const TOY_POD = 'toy-pod';
+const TOY_POD_ROOM: RoomTypeHooks<ToyGame, RoomCreateInput> = { ...TOY_ROOM, seatCeiling: () => 16 };
+
 function body<T>(check: (v: unknown) => v is T): RoomCoreWire<T, never>['createRoomBody'] {
 	return { safeParse: (v) => (check(v) ? { success: true, data: v } : { success: false, error: { issues: [{ code: 'invalid_type', path: [], message: 'bad body' }] } }) };
 }
@@ -141,7 +145,10 @@ async function boot(opts: { seatRoutes?: boolean; away?: (memberId: string) => n
 		store: new FileRoomStore(dir),
 		now: () => Date.now(),
 		log: () => undefined,
-		typeOf: (t) => (t === TOY ? (TOY_ROOM as unknown as RoomTypeHooks<unknown, RoomCreateInput>) : t === TOY_FRIENDS ? (TOY_FRIENDS_ROOM as unknown as RoomTypeHooks<unknown, RoomCreateInput>) : undefined),
+		typeOf: (t) => {
+			const hooks = t === TOY ? TOY_ROOM : t === TOY_FRIENDS ? TOY_FRIENDS_ROOM : t === TOY_POD ? TOY_POD_ROOM : undefined;
+			return hooks as unknown as RoomTypeHooks<unknown, RoomCreateInput> | undefined;
+		},
 		watchpartyRoom: { name: 'wp', gameType: TOY },
 	});
 	await lobby.open();
@@ -273,13 +280,19 @@ describe('the leader’s seat-op routes', () => {
 		}
 	});
 
-	it('is rate-limited per caller', async () => {
+	it.each([
+		['remove', (bob: string) => ({ memberId: bob })],
+		['capacity', () => ({ count: 2 })],
+		['bot', () => ({ seat: 3 })],
+	] as const)('POST /:id/seats/%s is rate-limited per caller: a burst of ten, then 429', async (op, bodyFor) => {
 		const h = await boot();
 		try {
+			const burst = roomCoreMod.SEAT_OP_RATE_LIMIT.capacity;
 			const { id, bob } = await fourSeatRoom(h);
-			let last: { status: number } = { status: 200 };
-			for (let i = 0; i < 11; i++) last = await post(h, `/${id}/seats/remove`, edgeHeaders('alice'), { memberId: bob });
-			expect(last.status).toBe(429);
+			const statuses: number[] = [];
+			for (let i = 0; i < burst + 1; i++) statuses.push((await post(h, `/${id}/seats/${op}`, edgeHeaders('alice'), bodyFor(bob))).status);
+			expect(statuses.slice(0, burst)).not.toContain(429);
+			expect(statuses[burst]).toBe(429);
 		} finally {
 			await h.close();
 		}
@@ -382,6 +395,39 @@ describe('the opt-in seat routes (`seatRoutes`)', () => {
 			const off = await post(h, `/${id}/seats/bot-off`, edgeHeaders('alice'), { seat: 1 });
 			expect(off.status).toBe(200);
 			expect(off.json.seats).toEqual([alice, null, bob]);
+		} finally {
+			await h.close();
+		}
+	});
+});
+
+describe('the leader setting up open seats', () => {
+	it('bot-on, bot-off and close/open never spend the seat-op limit: a dozen AI seats and more, every one 200, and the burst is still whole', async () => {
+		const h = await boot({ seatRoutes: true });
+		try {
+			const alice = participantIdFor('alice');
+			const bob = participantIdFor('bob');
+			const made = h.lobby.create({ id: alice, name: 'alice', userId: 'u-alice' }, { name: 'pod', gameType: TOY_POD });
+			if (!made.ok) throw new Error('not made');
+			const id = made.room.id;
+			const statuses: number[] = [];
+			const setup = async (path: string, bodyJson: unknown): Promise<void> => {
+				statuses.push((await post(h, `/${id}/seats/${path}`, edgeHeaders('alice'), bodyJson)).status);
+			};
+			for (let seat = 1; seat <= 12; seat++) await setup('bot-on', { seat });
+			for (let seat = 1; seat <= 4; seat++) await setup('bot-off', { seat });
+			for (let seat = 1; seat <= 4; seat++) await setup('close', { seat, closed: true });
+			for (let seat = 1; seat <= 4; seat++) await setup('close', { seat, closed: false });
+			expect(statuses).toEqual(Array.from({ length: 24 }, () => 200));
+			expect(h.lobby.get(id)?.seats).toEqual([alice, null, null, null, null, ...Array.from({ length: 8 }, () => 'ai')]);
+
+			// None of that spent a token: the ops that act on another person still get exactly the burst.
+			h.lobby.join(id, { id: bob, name: 'bob', userId: 'u-bob' });
+			const burst = roomCoreMod.SEAT_OP_RATE_LIMIT.capacity;
+			const removes: number[] = [];
+			for (let i = 0; i < burst + 1; i++) removes.push((await post(h, `/${id}/seats/remove`, edgeHeaders('alice'), { memberId: bob })).status);
+			expect(removes.slice(0, burst)).not.toContain(429);
+			expect(removes[burst]).toBe(429);
 		} finally {
 			await h.close();
 		}
