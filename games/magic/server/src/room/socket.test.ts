@@ -795,6 +795,21 @@ describe('the step after a pick', () => {
 	});
 });
 
+/* ── The room's draft format ─────────────────────────────────────────── */
+
+describe("the room's ruleset reaches the deal", () => {
+	it('a started room whose ruleset holds a format for its eight seats is dealt that format', async () => {
+		await harness?.close();
+		const ruleset = { deck: {}, game: {}, draft: { formats: [{ title: 'Eight', seats: [8, 8] as [number, number], packs: [11, 11, 11].map((size) => ({ size, steps: null })) }], choice: null } };
+		harness = await boot({ settings: { ruleset } });
+		const alice = await connect(live().port, edgeHeaders('alice'));
+		await joinAndSettle(alice);
+		const state = roomsMod.stateOf(room());
+		expect(state.packCount).toBe(3);
+		expect(state.rounds.map((round) => round.map((pack) => pack.length))).toEqual([0, 1, 2].map(() => Array.from({ length: 8 }, () => 11)));
+	});
+});
+
 /* ── Bots on the clock ───────────────────────────────────────────────── */
 
 describe('bots on the clock', () => {
