@@ -70,6 +70,8 @@ import {
 import { libraryPoolMismatch, type LibraryDeck } from '@hadoku/deck/library';
 import { FREE_PICK, MAX_DCK_BYTES, RulesetDeckSchema, type DraftCard, type RulesetDeck } from '@hadoku/shared';
 
+import { poolLabel } from '../pools/pool-label.js';
+import { draftPoolId } from '../room/lobby.js';
 import type { TablesLibrary } from './library.js';
 
 export type DeckRef = { library: string } | { dck: string };
@@ -392,7 +394,7 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 		const issues = [...shape, ...formatIssues(deck, rulesetPool(format.pool, seat.rules.deck)).map(wireIssue)];
 		return {
 			deckName,
-			rulesName: format.pool.name,
+			rulesName: poolLabel(seat.rules.format, ctx.library, 'your'),
 			legal: issues.length === 0,
 			issues,
 			note: libraryDeck === null ? null : libraryPoolMismatch(libraryDeck, format.pool),
@@ -403,7 +405,7 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 	if (seat.rules.kind === 'free') {
 		// Free pick's own rules are none, so without a ruleset this is the shape alone.
 		const issues = [...shape, ...formatIssues(deck, rulesetPool(FREE_FORMAT, seat.rules.deck)).map(wireIssue)];
-		return { deckName, rulesName: FREE_FORMAT.name, legal: issues.length === 0, issues, note: null, text };
+		return { deckName, rulesName: poolLabel(FREE_PICK, ctx.library, 'your'), legal: issues.length === 0, issues, note: null, text };
 	}
 
 	if (ctx.draftPool === null) return { error: 'this server has no draft rooms' };
@@ -422,7 +424,7 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 	const issues = [...shape, ...found.map(wireIssue)];
 	return {
 		deckName,
-		rulesName: `your pool from ${seat.rules.draftId}`,
+		rulesName: poolLabel(draftPoolId(seat.rules.draftId), ctx.library, 'your'),
 		legal: issues.length === 0,
 		issues,
 		note: null,

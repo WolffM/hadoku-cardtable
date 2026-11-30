@@ -15,9 +15,12 @@
 import { describe, expect, it } from 'vitest';
 import { parseDck, type CardRequest } from '@hadoku/carddata/dck';
 import { BASIC_LAND_NAMES, basicLand, deckFromDeckFile, deckIssues, isBasicLand, poolEntries } from '@hadoku/deck';
+import { FREE_PICK } from '@hadoku/shared';
 
 import { DRAFT, POOL, POWER_2012, UW_DELVER, ctx, drafted, draftedDeckText, library } from './gate-fixture.js';
 import { checkSeat, refusalLine, splitBasicLands, type SeatVerdict } from './gate.js';
+import { poolLabel } from '../pools/pool-label.js';
+import { draftPoolId } from '../room/lobby.js';
 
 /** Put `line` at the top of the main section, as a hand-edited file would. */
 function withMain(text: string, line: string): string {
@@ -147,5 +150,27 @@ describe("a room ruleset's deck part, on each arm", () => {
 		const first = parseDck(base).sections.get('main')?.find((e) => !isBasicLand(e.card))?.card.name ?? '';
 		const v = checkSeat({ deck: { dck: base }, rules: { kind: 'standard', format: POWER_2012, deck: { banned: [first] } } }, ctx) as SeatVerdict;
 		expect(v.issues.map((i) => [i.kind, i.cardName])).toEqual([['banned', first]]);
+	});
+});
+
+describe('the rules a verdict names, in the one pool namer\'s words', () => {
+	const base = () => library.deck(UW_DELVER)?.text ?? '';
+
+	it('the standard arm names the era', () => {
+		const v = checkSeat({ deck: { dck: base() }, rules: { kind: 'standard', format: POWER_2012 } }, ctx) as SeatVerdict;
+		expect(v.rulesName).toBe('Standard (M13)');
+		expect(v.rulesName).toBe(poolLabel(POWER_2012, library, 'your'));
+	});
+
+	it('the free arm names Free pick', () => {
+		const v = checkSeat({ deck: { dck: base() }, rules: { kind: 'free' } }, ctx) as SeatVerdict;
+		expect(v.rulesName).toBe('Free pick');
+		expect(v.rulesName).toBe(poolLabel(FREE_PICK, library, 'your'));
+	});
+
+	it('the draft arm addresses the drafter\'s own pool', () => {
+		const v = checkSeat(drafted(draftedDeckText()), ctx) as SeatVerdict;
+		expect(v.rulesName).toBe(`your pool from ${DRAFT}`);
+		expect(v.rulesName).toBe(poolLabel(draftPoolId(DRAFT), library, 'your'));
 	});
 });
