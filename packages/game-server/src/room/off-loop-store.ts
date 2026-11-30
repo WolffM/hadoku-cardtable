@@ -5,7 +5,9 @@
  * `list`, `quarantine`) happen at boot and stay the base class's.
  *
  * `saveSync` keeps its name because the lobby calls it from every mutation and must not await; it
- * returns once the snapshot is queued. A save then a remove of one room land in that order.
+ * returns once the snapshot is queued, and the snapshot is serialised only when its write starts (a
+ * newer save of the room before then replaces it unserialised). A save then a remove of one room land
+ * in that order.
  */
 
 import { join } from 'node:path';
@@ -30,7 +32,8 @@ export class OffLoopRoomStore extends FileRoomStore {
 	}
 
 	override saveSync(snapshot: RoomSnapshot): void {
-		this.#writer.write(this.fileOf(snapshot.roomId), JSON.stringify(snapshot));
+		// Serialised when its write starts: a burst of mutations to one room costs one stringify, not one each.
+		this.#writer.write(this.fileOf(snapshot.roomId), () => JSON.stringify(snapshot));
 	}
 
 	override save(snapshot: RoomSnapshot): Promise<void> {
