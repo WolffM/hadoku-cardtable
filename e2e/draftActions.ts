@@ -22,7 +22,7 @@ import { resolve } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { pickRadio } from './click-trail.ts';
-import { fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
+import { fillWithAi, readyPod, sitPodAt, spectate } from './podSeats.ts';
 import { PREFIX } from './identities.ts';
 import { resizeWindow, roomIdFromAddress } from './play/board.ts';
 import type { Friend as Player } from './play/browser.ts';
@@ -122,8 +122,11 @@ export const pickNamed = (page: Page, name: string) => pickFromPack(page, name);
 export const useOf = (page: Page, name: string) => page.locator(`[data-testid="draft-use"][data-card="${name}"]`);
 export const logLines = (page: Page) => page.getByTestId('draft-log').locator('li');
 
-/** A draft room on the seeded cube, dealt: alice at seat 0, bob at seat 1, AI in the rest, both on the pack grid. */
-export async function dealPod(alice: Player, bob: Player, origin: string): Promise<void> {
+/**
+ * A draft room on the seeded cube, dealt: alice at seat 0, bob at `bobSeat` (1 unless told; `'watch'`
+ * gives his seat back and watches), AI in the rest, both on the pack grid.
+ */
+export async function dealPod(alice: Player, bob: Player, origin: string, bobSeat: number | 'watch' = 1): Promise<void> {
   const players = [alice, bob];
   await alice.page.goto(`${origin}${PREFIX}/`);
   await submitCreateRoom(alice.page, { name: `e2e draft-actions ${Date.now()}`, gameType: 'draft' });
@@ -163,11 +166,13 @@ export async function dealPod(alice: Player, bob: Player, origin: string): Promi
   await expect(alice.page.getByTestId('pool-picker-verdict'), 'Forge plays every card in it').toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
 
   await sitPodAt(alice.page, 0);
-  await sitPodAt(bob.page, 1);
-  for (const p of players) await readyPod(p.page);
+  if (bobSeat === 'watch') await spectate(bob.page, UI_TIMEOUT);
+  else await sitPodAt(bob.page, bobSeat);
+  for (const p of bobSeat === 'watch' ? [alice] : players) await readyPod(p.page);
   await fillWithAi(alice.page, UI_TIMEOUT);
   for (const p of players) {
     await expect(p.page.getByTestId('pod'), `${p.name}: the pod is dealt`).toBeVisible({ timeout: UI_TIMEOUT });
+    if (p === bob && bobSeat === 'watch') continue;
     // The grid: every card is a tile a click lands on (`podSeats.ts`'s `draftUntilDone`).
     const grid = p.page.getByRole('group', { name: 'Pack layout' }).getByRole('button', { name: 'grid' });
     if ((await grid.getAttribute('aria-pressed')) !== 'true') await grid.click();
