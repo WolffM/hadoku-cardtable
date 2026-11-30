@@ -23,11 +23,14 @@
  *    than the long frames the page reported in between and a small allowance: a pacer that waits too long fails on
  *    any machine, and the machine's own jank does not;
  *  - "never together" stays on the drawn gaps;
- *  - "never drags" is the screen's own share of each gap: from the later of the last fireball and the frame that
- *    carries this one's resolution reaching the seat. On a loaded claw Forge itself sends a trigger 400–800 ms after the
- *    last, and the killing one's frame 0.3–1.1 s after its word of the damage (it comes with the game's end): drawn
- *    gaps of 900–1700 ms with the screen adding a normal ~100 ms (CI 43221810562 … 43501072162). A pacer holding the
- *    chain for the board's beats, two seconds a trigger, still fails it.
+ *  - "never drags" is the screen's own share of each gap: from the later of the frame that drew the last fireball (the
+ *    pacer's anchor) and the frame that carries this one's resolution reaching the seat, less the long frames the page
+ *    reported in between. On a loaded claw Forge itself sends a trigger 400–800 ms after the last, and the killing one's
+ *    frame 0.3–1.1 s after its word of the damage (it comes with the game's end): drawn gaps of 900–1700 ms with the
+ *    screen adding a normal ~100 ms (CI 43221810562 … 43501072162). And the page itself can draw nothing for a second:
+ *    in 46461377122 alice's frame after the fourth fireball came 1262 ms after it, then 693 ms of long frames — the
+ *    pacer set the fifth off 99 ms past those. A pacer holding the chain for the board's beats, two seconds a trigger,
+ *    still fails it.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -210,10 +213,14 @@ test(titled('promo-valakut, bob on Auto Yield: the triggers resolve one at a tim
           : [],
       );
       expect.soft(arrivals.length, `${who}: Forge's word of each trigger's damage is in the server log`).toBeGreaterThanOrEqual(times.length);
-      // What the screen added to each gap, past the last fireball and this one's frame reaching it: Forge's own pace is not the chain's drag.
-      const added = times.slice(1).map((t, k) => Math.round(t - Math.max(times[k]!, arrivals[k + 1] ?? -Infinity)));
+      // What the screen added to each gap, past the frame that drew the last fireball and this one's frame reaching the
+      // seat (Forge's own pace is not the chain's drag), less the page's own long frames in between.
+      const added = times.slice(1).map((t, k) => {
+        const from = Math.max(frames[k] ?? times[k]!, arrivals[k + 1] ?? -Infinity);
+        return Math.round(t - from - jankIn(longs, from, t));
+      });
       console.log(`[wresolve] ${who}: frames arrived ${gapsOf(arrivals.slice(0, times.length)).join(',')} ms apart; the screen added ${added.join(',')} ms`);
-      expect.soft(added.filter((a) => a > SLOWEST_MS), `${who}: the chain does not drag (each ≤ ${SLOWEST_MS} ms after the last and its frame)`).toEqual([]);
+      expect.soft(added.filter((a) => a > SLOWEST_MS), `${who}: the chain does not drag (each ≤ ${SLOWEST_MS} ms after the last one's frame and its own, past the page's long frames)`).toEqual([]);
       // The last fireball kills: Forge's word that the game is over can come ahead of its frame, so that gap is not the chain's.
       const links = times.slice(1, -1).map((t, k) => {
         const anchor = frames[k] ?? times[k]!;

@@ -339,17 +339,49 @@ export type OkPress = 'pressed' | 'pressed-before' | 'changed' | 'no-button';
 export const askingNow = async (page: Page): Promise<string> => (await page.evaluate(readAsking, { buttonOne: BUTTON_ONE, press: null })).now;
 
 /**
- * Press button one once (`clickOnce`'s rule: never twice for one board line), only if the page is still
- * asking exactly `seen` (`askingNow`, read before the caller judged whether to press at all). A pump that
- * reads its condition and then presses whatever bar is up passes a stop that opened during the read — the
- * very stop it was waiting for (w81-replay, run 42360824342: bob's Main 2 opened mid-read and was passed).
+ * The bar `pressOkWhileAsking` last pressed on a page: everything the page was asking (`askingNow`), when it
+ * was pressed, and whether a read since has found the page asking anything else.
+ */
+const okPressed = new WeakMap<Page, { seen: string; at: number; left: boolean }>();
+
+/**
+ * How long a press may stand under the very bar it was made on, OK still live, before it is taken as lost:
+ * well past a round trip, since a press the server takes greys the bar at once (`disableStaleButtons`).
+ */
+const OK_RETRY_MS = 1_000;
+
+/** The `lastClicked` key of what `seen` says on the board. */
+const okKey = (seen: string): string => `ok:${(JSON.parse(seen) as string[])[0]}`;
+
+/**
+ * Whether a bar in words already pressed is pressed again: it is another prompt in those words (its button, its
+ * ask, its step or its turn differ), or the same one that greyed and came back, or the same one still standing
+ * with OK live long after the press. A press the server refuses (`press-refused`: a card click greyed the bar and
+ * Forge had not re-armed it) changes nothing on the board once Forge re-arms it — watcher.spec, run 46462054832:
+ * Done Attacking pressed 1 ms after the attacker's click, refused, and never pressed again in 686 reads.
+ * Words `clickOnce` pressed are never pressed twice, as before.
+ */
+function pressAgain(page: Page, seen: string): boolean {
+  const last = okPressed.get(page);
+  if (last === undefined || okKey(last.seen) !== okKey(seen)) return false;
+  return last.seen !== seen || last.left || Date.now() - last.at >= OK_RETRY_MS;
+}
+
+/**
+ * Press button one, only if the page is still asking exactly `seen` (`askingNow`, read before the caller
+ * judged whether to press at all), and once per prompt (`pressAgain`). A pump that reads its condition and
+ * then presses whatever bar is up passes a stop that opened during the read — the very stop it was waiting
+ * for (w81-replay, run 42360824342: bob's Main 2 opened mid-read and was passed).
  */
 export async function pressOkWhileAsking(page: Page, seen: string): Promise<OkPress> {
-  const key = `ok:${(JSON.parse(seen) as string[])[0]}`;
-  if (lastClicked.get(page) === key) return 'pressed-before';
+  const key = okKey(seen);
+  const last = okPressed.get(page);
+  if (last !== undefined && last.seen !== seen) last.left = true;
+  if (lastClicked.get(page) === key && !pressAgain(page, seen)) return 'pressed-before';
   const { pressed, button } = await page.evaluate(readAsking, { buttonOne: BUTTON_ONE, press: seen });
   if (!pressed) return button ? 'changed' : 'no-button';
   lastClicked.set(page, key);
+  okPressed.set(page, { seen, at: Date.now(), left: false });
   return 'pressed';
 }
 

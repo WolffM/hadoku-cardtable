@@ -58,6 +58,12 @@ interface Drawn {
 }
 
 interface Frame {
+  /**
+   * The frame's own time (the time `requestAnimationFrame` hands its callbacks), which every animation in it is
+   * drawn at — not when the callback ran. After a long frame the two part: the reanimate run of 46461377122 ran a
+   * frame 1.38 s late (a 1378 ms long animation frame with no script in it) still at the hang, then the next 21 ms
+   * later with the card at rest. On the clock the drop played on, the two were 1.38 s apart, and it fell in between.
+   */
   t: number;
   drawn: Drawn[];
 }
@@ -88,7 +94,7 @@ async function record(page: Page, name: string): Promise<void> {
       }
       return null;
     };
-    const tick = (): void => {
+    const tick = (at: number): void => {
       if (w.__arrStop) return;
       const drawn: unknown[] = [];
       const add = (kind: string, els: Iterable<Element>): void => {
@@ -102,7 +108,7 @@ async function record(page: Page, name: string): Promise<void> {
       add('entry', document.querySelectorAll('.board-entry:not(.board-entry--shoved)'));
       // The card's own stack card; never a chip, which draws an ability of it (its cast trigger's) and stays its dwell.
       add('stack', document.querySelectorAll('[data-placed-spell]:not(:has([data-ability-chip]))'));
-      w.__arr.push({ t: Math.round(performance.now() - t0), drawn });
+      w.__arr.push({ t: Math.round(at - t0), drawn });
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);

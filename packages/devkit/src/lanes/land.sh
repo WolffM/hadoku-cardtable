@@ -10,7 +10,7 @@
 # the first one already pushed), numbers any `| AF??? |` ledger rows they add (re-adding them
 # on main's ledger when the ledger is a commit's only conflict), runs the app's hooks (cardtable:
 # the art rows for any card they add), runs typecheck, lint and the unit suites the change reaches (by import, or by
-# an `@reads` declaration), and pushes with an explicit refspec. It edits no version: a build's
+# an `@reads` declaration) with every ratchet (land-tests.sh), and pushes with an explicit refspec. It edits no version: a build's
 # version is derived from the tree (packages/devkit/src/release/build-version.ts). One land at a time: the
 # lock is held from fetch to push, so two waves never number the same ledger row.
 #
@@ -158,55 +158,9 @@ done <<<"$DK_HOOKS_BEFORE_CHECK"
 
 CHANGED=$(git diff --name-only origin/main..HEAD)
 
-# Typecheck and lint run whole. The unit suites run only where the change reaches
-# (`vitest related`: the test files whose import graph holds a changed file) — CI's `check` on
-# the pushed commit runs every suite anyway. Whole when the change is to what every suite
-# runs on — `land.tests.whole` (cardtable: a package, the test setup) or a line of the
-# `land.tests.runAllList` file (cardtable: `scripts/ci/run-all.txt`'s config and dependencies) —
-# or a deleted module, which `related` cannot follow to the suites that still import it. Paths
-# matching `land.tests.relatedOnly` are the exception (cardtable: the platform's server and UI
-# packages' source, which `related` follows through its `@hadoku/game-server/*` and
-# `@hadoku/game-ui/*` imports as it did when it lived in apps/server and apps/ui).
-TESTS="pnpm run test"
-GONE=$({ grep -E '\.tsx?$' <<<"$CHANGED" || true; } | while read -r f; do [ -f "$f" ] || echo "$f"; done)
-RUN_ALL=$(rel "$DK_TESTS_RUN_ALL" || true)
-whole() {   # reads paths on stdin: true when one runs every suite
-  local paths; paths=$(cat)
-  { [ -n "$DK_TESTS_WHOLE" ] && grep -qE -e "$DK_TESTS_WHOLE" <<<"$paths"; } && return 0
-  [ -n "$RUN_ALL" ] && grep -qE -f <(grep -v '^#' "$RUN_ALL") <<<"$paths"
-}
-relatedOnly() { if [ -n "$DK_TESTS_RELATED_ONLY" ]; then grep -vE "$DK_TESTS_RELATED_ONLY" || true; else cat; fi; }
-if [ -z "$GONE" ] && ! relatedOnly <<<"$CHANGED" | whole; then
-  mapfile -t RELATED < <(grep -E '\.(tsx?|css|json)$' <<<"$CHANGED" | while read -r f; do [ -f "$f" ] && echo "$f"; done)
-  # Suites that read the tree from disk, not through an import, are out of `related`'s reach, so
-  # they say what they read: a `// @reads <path>…` line (repo paths; `*` spans directories, a
-  # trailing `/` is everything under it). A changed path matching one runs the suite.
-  while IFS= read -r hit; do
-    read -ra pats <<<"${hit#*@reads}"
-    for pat in "${pats[@]}"; do
-      [[ $pat == */ ]] && pat+='*'
-      while IFS= read -r f; do
-        # shellcheck disable=SC2053 # the declared path is a pattern on purpose
-        [[ $f == $pat ]] && { RELATED+=("${hit%%:*}"); continue 3; }
-      done <<<"$CHANGED"
-    done
-  done < <(git grep -E '^\s*(//|\*)\s*@reads\s' -- '*.test.ts' '*.test.tsx' || true)
-  # A suite that reads a file by name (`readFileSync(resolve(dir, 'board.css'))`) runs when that
-  # file changes, with or without an `@reads` line: a1b97799 changed board.css and reddened
-  # zone-box.test.ts, which names it and never imports it. Only non-code files, whose readers
-  # `related` cannot see; the name must stand as a whole string or its last path segment. Not
-  # markdown: a `README.md` is named by fixtures all over, and no suite reads prose by name.
-  while IFS= read -r f; do
-    [ -f "$f" ] || continue
-    name=$(basename "$f" | sed 's/[.[\*^$]/\\&/g')
-    mapfile -t -O "${#RELATED[@]}" RELATED < <(git grep -lE "[\"'\`/]${name}[\"'\`]" -- '*.test.ts' '*.test.tsx' || true)
-  done < <(grep -vE '\.(tsx?|md)$' <<<"$CHANGED" || true)
-  if [ ${#RELATED[@]} = 0 ]; then
-    TESTS="echo 'land: no source file changed — no unit suite to run'"
-  else
-    TESTS="pnpm exec vitest related --run --passWithNoTests ${RELATED[*]}"
-  fi
-fi
+# Typecheck and lint run whole; the unit suites are land-tests.sh's choice for these paths.
+TESTS=$(DK_TESTS_WHOLE=$DK_TESTS_WHOLE DK_TESTS_RELATED_ONLY=$DK_TESTS_RELATED_ONLY \
+  bash "$(dirname "${BASH_SOURCE[0]}")/land-tests.sh" "$(rel "$DK_TESTS_RUN_ALL" || true)" <<<"$CHANGED")
 echo "land: typecheck, lint, $TESTS $(date -u +%T)"
 # Without `land.unsetEnv` (cardtable: the jar env, with which check runs every jvm suite —
 # memory: check-with-jar-env-runs-all-jvm).
