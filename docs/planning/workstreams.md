@@ -187,7 +187,7 @@ it. PR-5 is new and exists to serve it.
 | **PR-3** | **Room module** — our P3–P6 contributions to `@wolffm/rooms-protocol` / `-server` (**renamed**: `@wolffm/rooms` never shipped) | **implemented Wave 5, locally.** Designs W1, delivered to watchparty W2/W3, built here W5. Upstream still ships **none** of P4–P6, so ours are our own packages consuming their primitives — `@wolffm/rooms-server@0.38.111` is `RoomRegistry` + seating + emit + rate limiting + `collectGC` and nothing else. The socket wiring is ours |
 | **PR-4** | **Play** — WS/JSON bridge at `IToClient`, headless Forge, the embedded client | **spiked and de-risked** (D). Forge runs headless; 38 of 60 protocol methods required; jUPnP is a config flag. Not greenfield — a 3,919-line headless net harness already exists in-tree |
 
-## Draft Major #1 follow-up programme (2026-11-29/30): 52 items, waves 128–133
+## Draft Major #1 follow-up programme (2026-11-29/30): 52 items + 3 asks, waves 128–136
 
 The first many-player event (room r-f7a9fa976da4, 8 drafters, 3 Swiss rounds, 28 matches) ran 3 h 18 min;
 the host held (peak 4 matches, 0 edge 5xx, no failover). 52 items came out of the logs, the players'
@@ -198,14 +198,23 @@ had moved since the deployed tree the findings read).
 
 | wave | what | items | status |
 | --- | --- | --- | --- |
-| **w128** | restart placement · auto-yield keeps blocks · deck edits between matches (setting, on) + empty-slot start · permanent leader | #1 #7 #8 · #4 · #12 #11 · #10 | scaffolded 2026-11-30 |
+| **w128** | restart placement · auto-yield keeps blocks · deck edits between matches (setting, on) + empty-slot start · permanent leader | #1 #7 #8 · #4 · #12 #11 · #10 | all four lanes landed 2026-11-30 (B 8882e10ce, D 9b2dacac4 on PPE; A 496d4e086, C 87b60a496 on main, PPE pending); awaiting operator ✅ |
 | **w129** (single session) | Forge: target-dependent cost reductions (Dire Downdraft) · auto-pay keeps hand castable | #2 · #3 | scaffolded 2026-11-30 |
 | w130 | rooms and flow: match opens before players are at it · result-screen Menu leaves mid-tournament · room-join bell · held indicator · room cards count drafters · Dungeon bot games · "Most played" sort · issue #116 | #13 #14 #15 #16 #17 #18 #20 #19 | planned, after w128 C/D land |
 | w131 | board UI: prompt visibility · confirm hotkey · incoming-arrow colour · stack hover · petal regression · set-symbol alignment · Firefox 140 · "+1/+1" | #21 #22 #25 #27 #29 #30 #31 #32 | planned, after w128 A (LiveBoard) |
 | w132 | spectators and front page: combat arrows · draft-spectator sideboard · Back lands on front page · featured-match hover · spectator telemetry · imprint chips · non-mana land choices · pop-out log · fan-mode edges | #33–#37 #23 #24 #26 #28 | planned |
 | w133 | draft and deckbuilding: one sort/filter (type, MV, colour identity, pick order; re-sort now, new picks land sorted, free drag) · double-click pick · draggable divider · type counts · pool usable while waiting · cube's chosen art | #38–#43 | planned, after w128 C (DeckEditor) |
-| — | measure: clicks swallowed while blocking/targeting (#9) · Kawakimi's draft connection churn (#51) · Season of Loss (#5) and Heirloom Epic (#6) prompts · Canadian Highlander (#44) | | unplaced |
+| w134 | stats and replays: a drafted deck's row shows the room's name, not `Cube draft <roomId>`, and the row names the draft's format (set symbol and style, or the cube) for past records too (a lookup by the `draft:<roomId>` pool attr) and new ones (written at match start) · a Watch link on every row with a stored stream, and your past games on your profile (needs a per-row action slot in hadoku_site's `@hadoku/game-stats-ui`: its own lane in that repo) · optional: rebuild an expired stream on the Forge jar it was played on (all 12 recorded pins still have jars) | #53 #54 #55 | planned (asked 2026-11-30); retention raised to a year first (see below) |
+| w135 | Rulesets I: ruleset schema + room settings, deck rules with points (Canadian Highlander from Forge's format file), starting life (our bridge), cube import/edit with primer suggestions | #44 #56 | planned; `docs/planning/rulesets-plan.md` |
+| w136 | Rulesets II: draft engine with N packs, per-pack sizes, pick/burn steps, bot burns; Bolt Cube's 2-player burn draft end to end | #57 | planned, after w133 (draft screen) and w135 |
+| — | measure: clicks swallowed while blocking/targeting (#9) · Kawakimi's draft connection churn (#51) · Season of Loss (#5) and Heirloom Epic (#6) prompts | | unplaced |
 | — | operator: account merges (#45–#47), guest fragility before events (#48); watches: RSS growth (#49), the 11-29 daily-run failure and 12:05Z 502 burst (#50); no-money line in chat (#52) | | operator / watch |
+
+Asks after the event (2026-11-30): #53 stats rows name the room and the format; #54 stats link every kept replay and
+show your past games; #55 older replays rebuilt on their own jar; #56/#57 custom rulesets (operator: *"editable when the
+cube is imported and then when its selected the rules are changable in a room as well"*). Replay retention went from
+7 days to a year (action logs 90 days → two years) on 2026-11-30, ahead of w134, so no more replays expire meanwhile.
+Kawakimi's stats row (3–13) was checked and is right: it counts games, R2 was an award with no games played.
 
 Operator rulings from the event (settled): leader is permanent; auto-yield never passes declare blockers;
 deck edits between matches are a room setting, on by default; auto-pay quietly keeps hand cards castable;
