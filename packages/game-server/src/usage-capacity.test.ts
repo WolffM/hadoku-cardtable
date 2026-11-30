@@ -10,7 +10,8 @@ import { ART_REDIRECTS } from './capacity.js';
 
 /** The sampler as cardtable's server builds it: card art counted as `artRedirects`. */
 const capacitySampler = (deps: CapacityDeps) => kernelCapacitySampler({ ...deps, uncountedPath: ART_REDIRECTS.path, uncountedField: ART_REDIRECTS.field });
-import { attachUsage, MAX_BATCHES_PER_MINUTE } from './http/usage.js';
+import { MAX_BATCHES_PER_MINUTE } from '@hadoku/service-kernel/relays';
+import { attachUsage } from './http/usage.js';
 import type { TelemetryContext } from './telemetry.js';
 
 const servers: Server[] = [];

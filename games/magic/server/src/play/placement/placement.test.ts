@@ -9,7 +9,8 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
-import type { HostEvents, JvmHostConfig, MatchSpec } from '@hadoku/game-server/play/host';
+import type { HostEvents, MatchSpec } from '@hadoku/game-server/play/host';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import { PLAYED_OUT } from '@hadoku/game-server/play/host';
 import type { JvmLauncher, JvmTransport } from '@hadoku/game-server/play/jvm-transport';
@@ -1151,6 +1152,30 @@ describe('failover', () => {
 		expect(r.posted.at(-1)).toMatch(/^🚨 Match lost: m-1 on claw-\d: a match failed on it: .*it failed again after a move/);
 	});
 
+	it('a lost match is said once and holds no incident open; a match that failed once and then ended is forgotten', async () => {
+		const r = await rig([fleetNode('claw-9'), fleetNode('claw-8')]);
+		start(r, 'm-1');
+		ready(r, 'm-1');
+		jvmOf(r, 'm-1').jvm.say({ t: 'fatal', message: 'boom', match: 'm-1' });
+		ready(r, 'm-1');
+		jvmOf(r, 'm-1').jvm.say({ t: 'fatal', message: 'boom', match: 'm-1' });
+		expect(r.posted.at(-1)).toMatch(/^🚨 Match lost: m-1 on claw-\d/);
+		expect(r.p.hosts().alerts.map((a) => a.key)).not.toContain('lost:m-1');
+
+		// Its game was over when it failed: ended there, not moved.
+		r.restorer.ended.add('m-2');
+		const once = start(r, 'm-2');
+		ready(r, 'm-2');
+		jvmOf(r, 'm-2').jvm.say({ t: 'fatal', message: 'boom', match: 'm-2' });
+		expect(once.exits).toEqual(['its game was over, and its host failed: a match failed on it: boom']);
+		r.restorer.ended.delete('m-2');
+		// The same id again (a later match): its first failure is a first failure, not the match's second.
+		start(r, 'm-2');
+		ready(r, 'm-2');
+		jvmOf(r, 'm-2').jvm.say({ t: 'fatal', message: 'boom', match: 'm-2' });
+		expect(r.logs.filter((e) => e.evt === 'match-fatal-again').map((e) => e.matchId)).toEqual(['m-1']);
+	});
+
 	it('restore unavailable or impossible: the match ends with a plain reason', async () => {
 		const r = await rig([fleetNode('claw-9'), fleetNode('claw-8')]);
 		r.restorer.outcome = null;
@@ -1268,7 +1293,9 @@ describe('failover', () => {
 		const [old] = readdirSync(join(claws, 'claw-9'));
 		r.claws.get('claw-9')!.link.lose('agent heartbeat lost for 11 s (window 10 s)');
 		// Not renamed in the loss's own turn: on hokon's btrfs that rename alone held the loop 1.6 s.
-		expect(readdirSync(join(claws, 'claw-9'))).toEqual([old]);
+		// The lost JVM's own mirror went with its exit: nothing re-attaches a JVM that is gone.
+		expect(readdirSync(claws).filter((d) => d.startsWith('claw-9'))).toEqual(['claw-9']);
+		expect(readdirSync(join(claws, 'claw-9'))).toEqual([]);
 		r.claws.set('claw-9', fakeClaw('claw-9'));
 		r.clock.t += 1000;
 		await r.p.poll();
@@ -1276,7 +1303,7 @@ describe('failover', () => {
 		const [fresh] = readdirSync(join(claws, 'claw-9'));
 		expect(fresh).not.toBe(old);
 		const aside = readdirSync(claws).filter((d) => d.startsWith('claw-9.failed-'));
-		expect(aside.map((d) => readdirSync(join(claws, d)))).toEqual([[old]]);
+		expect(aside.map((d) => readdirSync(join(claws, d)))).toEqual([[]]);
 	});
 
 	it('an agent silent past the window with no match on it: a heartbeat-lost alert and quarantine, then back after a healthy status and a canary', async () => {

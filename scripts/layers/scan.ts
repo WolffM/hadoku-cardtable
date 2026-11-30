@@ -113,8 +113,8 @@ export function moduleSpecifiers(relPath: string, src: string): { fileName: stri
 
 /**
  * The repo-relative file an `@hadoku/<pkg>[/<sub>]` specifier names: the package's own `exports`
- * entry for that subpath (`@hadoku/shared/platform` is `packages/shared/src/platform.ts`, `@hadoku/shared`
- * its `.` barrel), or null when the package or the entry is not found.
+ * entry for that subpath (`@hadoku/game-server/room/session` is `packages/game-server/src/room/session.ts`,
+ * `@hadoku/shared` its `.` barrel), or null when the package or the entry is not found.
  */
 export function resolvePackageImport(spec: string, allFiles: string[]): string | null {
 	const sub = hadokuSubpath(spec);

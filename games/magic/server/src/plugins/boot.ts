@@ -4,8 +4,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { jsonLogger } from '@hadoku/service-kernel/log';
-import { moveLegacyState } from '@hadoku/service-kernel/state';
-import { CONFIG, LEGACY_STATE } from '@hadoku/game-server/config';
+import { CONFIG } from '@hadoku/game-server/config';
 import { fleetCli, primeFleet } from '@hadoku/game-server/play/placement/index';
 import { reportingAlerts } from '@hadoku/game-server/telemetry';
 import { MAGIC_CONFIG } from '../config.js';
@@ -15,8 +14,6 @@ export const stateDirPlugin: CardtablePlugin = {
 	name: 'state-dir',
 	phase: 'config',
 	setup(ctx) {
-		// Before any store opens: a first boot with a state dir moves the in-clone one into it.
-		moveLegacyState(CONFIG, LEGACY_STATE, jsonLogger('cardtable'));
 		mkdirSync(CONFIG.logDir, { recursive: true });
 		ctx.bootPhase('imports');
 	},

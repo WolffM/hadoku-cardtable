@@ -32,7 +32,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { bridgeLaunch, jvmHostConfig, stageRunDir } from '@hadoku/game-server/play/host';
+import { bridgeLaunch, jvmHostConfig, stageRunDir } from '@hadoku/game-server/play/local-jvm';
 import { BRIDGE_SOURCE } from '../root.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);

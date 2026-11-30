@@ -17,10 +17,7 @@ import { delimiter, join, sep } from 'node:path';
 
 /**
  * A process `EngineRuntime.spawn` handed back: just the pid and the two edges `local-jvm.ts`'s
- * `LocalJvm` needs to watch — nothing of `node:child_process`'s own shape leaks past this, so an
- * engine that is not a `child_process` at all (a streamed desktop's "process" is a docker
- * container `scripts/stream/container.sh` starts, not a pid this server forks) can still describe
- * itself this way without pretending to BE a `ChildProcess`.
+ * `LocalJvm` needs to watch — nothing of `node:child_process`'s own shape leaks past this.
  */
 export interface EngineProcess {
 	readonly pid: number;
@@ -33,33 +30,20 @@ export interface EngineProcess {
 }
 
 /**
- * What the host asks of any engine it runs matches through: the process it spawns and what that
- * process costs. `local-jvm.ts`'s `LocalJvm` launches through `forgeEngineRuntime`'s `spawn`
- * (the actual `child_process.spawn` call lives there, not in `LocalJvm`, which only builds the
- * argv and hands it over) instead of building the child process itself. The coordinator itself
- * (`host.ts`) still places matches through `localJvmLauncher`'s `JvmLauncher`, never through
- * `EngineRuntime` directly — lifting the POOL onto this seam, so a non-JVM engine shares the same
- * coordinator, is still ahead of this.
+ * How the host launches an engine process: its argv and its spawn. `local-jvm.ts`'s `LocalJvm`
+ * launches through `forgeEngineRuntime` (the actual `child_process.spawn` call lives there, not in
+ * `LocalJvm`, which only builds the argv and hands it over). The coordinator itself (`host.ts`)
+ * still places matches through `localJvmLauncher`'s `JvmLauncher`, never through this directly.
  */
 export interface EngineRuntime {
-	/** Paths (or other identifiers) of what the process needs, keyed for logging. */
-	artifacts: Record<string, string>;
 	/** The full argv (after the executable) to launch one process in run directory `dir`, sized to `size`. */
 	argv(dir: string, size: { memoryMb: number }): string[];
-	/** RAM one idle process costs beyond what it hosts. */
-	overheadMb: number;
-	/** Matches (or jobs) one process hosts at most. */
-	perProcess: number;
-	/** Is the process in `dir` still healthy, or due for a recycle? */
-	health?(dir: string): { recycle: boolean };
 	/**
 	 * Launch `argv` (after the executable) with `cwd` and these three stdio fds — never a Node
 	 * pipe; `local-jvm.ts`'s header says why a JVM's stdio has to be fds on named pipes, not
-	 * something that dies with this process. Optional: an engine whose "process" is not one this
-	 * server forks at all (a container another script starts) leaves it unset and is launched some
-	 * other way.
+	 * something that dies with this process.
 	 */
-	spawn?(argv: string[], cwd: string, io: { stdin: number; stdout: number; stderr: number }): EngineProcess;
+	spawn(argv: string[], cwd: string, io: { stdin: number; stdout: number; stderr: number }): EngineProcess;
 }
 
 /** An `EngineProcess` over a real `child_process` — what every `spawn` implementation here wraps. */
@@ -300,15 +284,6 @@ export function sleepSync(ms: number): void {
 	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-/** SIGKILL a pid we own, or say nothing: it may have gone between the check and here. */
-export function killPid(pid: number): void {
-	try {
-		process.kill(pid, 'SIGKILL');
-	} catch {
-		// ESRCH — already gone, which is the outcome we wanted.
-	}
-}
-
 /* ── Run directories and crash records ───────────────────────────────── */
 
 /** One run directory under a `workDir`, as a real path. */
@@ -415,11 +390,6 @@ export interface SweepResult {
 	 * A subset of `live`, oldest first.
 	 */
 	running: { hostId: string; pid: number; run: string; startedAt: string }[];
-	/**
-	 * Live directories the sweep ENDED: a legacy one-process-per-run-dir layout nothing re-attaches
-	 * any more, named by its own record's pid.
-	 */
-	killed: string[];
 	/** Set when the sweep did nothing, and why. */
 	skipped?: string;
 }

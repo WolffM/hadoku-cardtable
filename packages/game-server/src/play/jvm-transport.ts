@@ -33,4 +33,9 @@ export interface JvmLauncher {
 	 * claw held the event loop past every other claw's fencing window.
 	 */
 	unavailable?(): string | null;
+	/**
+	 * The launcher settles each JVM's directory itself once it ends (the local one: removed, or kept
+	 * as a crash record). Absent, the pool removes it at the JVM's exit (a claw's mirror).
+	 */
+	readonly settlesRunDirs?: boolean;
 }

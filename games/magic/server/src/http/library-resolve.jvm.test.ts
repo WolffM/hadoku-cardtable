@@ -38,7 +38,7 @@ import { describe, expect, it } from 'vitest';
 import { parseDck } from '@hadoku/carddata/dck';
 import { LIBRARY, deckPath } from '@hadoku/deck/library';
 
-import { jvmHostConfig } from '@hadoku/game-server/play/host';
+import { jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { BRIDGE_SOURCE } from '../root.js';
 import { REPO_ROOT } from '../root.js';
 

@@ -7,7 +7,8 @@
  *
  * - **Hosts.** One `jvmHostFactory` pool per claw, over that claw's agent (`remote/`), with its
  *   records and streams under `<workDir>-claws/<node>`, so the local boot sweep of `workDir` never
- *   reads them. One local pool on hokon, the backstop, with no warm JVM. The claws are the nodes
+ *   reads them (the pool removes each JVM's there itself; a failed claw's, set aside, go at a boot
+ *   past `ORPHAN_MAX_MS`). One local pool on hokon, the backstop, with no warm JVM. The claws are the nodes
  *   fleet-manager reports with a hosting slice (`fleet.ts`), read every `FLEET_POLL_MS`.
  * - **Placement<L, C>** is `rules.ts`: the six bars, then the slices we asked for (`inUse`: the first
  *   `demand` usable claws, in `HOST_ORDER`), spread by free room with the faster core breaking
@@ -44,6 +45,7 @@
  *   death sends no hold, and the agents fence at the window.
  */
 
+import { readdirSync, rmSync } from 'node:fs';
 import { rename } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
@@ -53,7 +55,6 @@ import {
 	jvmHostFactory,
 	type AiCutoff,
 	type HostEvents,
-	type JvmHostConfig,
 	type JvmHostFactory,
 	type MatchHost,
 	type MatchHostFactory,
@@ -61,9 +62,10 @@ import {
 	type MatchSpec,
 	type ReapResult,
 	MAX_CONCURRENT_MATCHES,
+	ORPHAN_MAX_MS,
 	PLAYED_OUT,
 } from '../host.js';
-import { MATCHES_PER_JVM, JVM_HEAP_MB } from '../local-jvm.js';
+import { MATCHES_PER_JVM, JVM_HEAP_MB, type JvmHostConfig } from '../local-jvm.js';
 import type { JvmLauncher } from '../jvm-transport.js';
 import { allSilent, type AgentClient } from '../remote/client.js';
 import { FENCE_MS, HEARTBEAT_MS, sliceNeedMb } from '@hadoku/host-wire';
@@ -359,6 +361,31 @@ export function frameCanary<L extends { t: string }, C extends { t: string }>(ti
 		});
 }
 
+/**
+ * A failed claw's records (`setAside`) are only kept out of its next pool's way; once older than a
+ * JVM may be orphaned, nothing could take any of them back. Removed at boot: they sit in tmpfs.
+ */
+function sweepSetAside(clawsDir: string, at: number, log: (e: Record<string, unknown>) => void): void {
+	let names: string[];
+	try {
+		names = readdirSync(clawsDir);
+	} catch {
+		return;
+	}
+	const removed: string[] = [];
+	for (const name of names) {
+		const asideAt = Number(/\.failed-(\d+)$/.exec(name)?.[1]);
+		if (!(at - asideAt > ORPHAN_MAX_MS)) continue;
+		try {
+			rmSync(join(clawsDir, name), { recursive: true, force: true });
+			removed.push(name);
+		} catch (err) {
+			log({ evt: 'claw-records-remove-failed', dir: name, error: (err as Error).message });
+		}
+	}
+	if (removed.length > 0) log({ evt: 'claw-records-swept', removed });
+}
+
 export function placement<L extends { t: string }, C extends { t: string }>(opts: PlacementOptions<L, C>): Placement<L, C> {
 	const now = opts.now ?? Date.now;
 	const log = opts.log ?? (() => {});
@@ -370,11 +397,13 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 	const alerts = opts.alerts;
 	const contract = opts.contract ?? CONTRACT;
 	const clawsDir = `${config.workDir}-claws`;
+	sweepSetAside(clawsDir, now(), log);
 
 	const hosts = new Map<string, Host<L, C>>();
 	const placed = new Map<string, Placed<L, C>>();
 	const orphanHost = new Map<string, Host<L, C>>();
 	const roomWatchers: (() => void)[] = [];
+	/** Matches that failed once with a match-level `fatal` and still play, moved: a second one is the match's fault. */
 	const fatalBefore = new Set<string>();
 	let restorer: Restorer | null = null;
 	let backstop: BackstopState = BACKSTOP_IDLE;
@@ -698,7 +727,11 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 			exit: (reason) => {
 				if (p.moved) return;
 				if (closing || reason === 'stopped' || reason === PLAYED_OUT) {
-					if (placed.get(p.id) === p) placed.delete(p.id);
+					// No copy of it placed since (a restore keeps the id): the match is over.
+					if (placed.get(p.id) === p) {
+						placed.delete(p.id);
+						fatalBefore.delete(p.id);
+					}
 					p.events.exit(reason);
 					return;
 				}
@@ -734,7 +767,8 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 			// It failed the same way on the host it was moved to: the match is the common factor.
 			log({ evt: 'match-fatal-again', matchId: p.id, host: p.host.name, cause });
 			const lost = move(p, cause, p.host, 'it failed again after a move, so the match, not the host, is the likely fault');
-			alerts.fire(`lost:${p.id}`, `🚨 Match lost: ${p.id} on ${p.host.name}: ${cause}; ${lost.how}.`);
+			// Already over: said once, with no incident to hold open for it.
+			alerts.note(`lost:${p.id}`, `🚨 Match lost: ${p.id} on ${p.host.name}: ${cause}; ${lost.how}.`);
 			return;
 		}
 		if (fatal) fatalBefore.add(p.id);
@@ -797,6 +831,7 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 			const ms = now() - t0;
 			how = 'ended: its game was already over';
 			p.events.log({ evt: 'match-ended', matchId: p.id, from: from.name, cause, how, ms });
+			fatalBefore.delete(p.id);
 			p.events.exit(`its game was over, and its host failed: ${cause}`);
 			return { matchId: p.id, to: null, how, ms, ended: true };
 		}
@@ -829,6 +864,7 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 			}
 		}
 		const ms = now() - t0;
+		if (why !== null) fatalBefore.delete(p.id);
 		const to = why === null ? (placed.get(p.id)?.host.name ?? 'the start queue') : null;
 		p.events.log({ evt: why === null ? 'match-moved' : 'match-lost', matchId: p.id, from: from.name, to, cause, ...(why === null ? { how } : { why }), ms });
 		// Placed<L, C> again, the same `Match` goes on through its swapped face; restored, the old one ends.

@@ -38,7 +38,6 @@ import {
 	ReplayGuard,
 	checkRequest,
 	openFrame,
-	runtimeOf,
 	sha256Hex,
 	sliceNeedMb,
 	type ArtifactKind,
@@ -454,7 +453,7 @@ export class Agent {
 	private launchRefusal(spec: LaunchSpec): string | null {
 		if (!HOST_ID.test(spec.hostId)) return 'bad host id';
 		if (this.jvms.has(spec.hostId)) return `host id ${spec.hostId} is already on this claw`;
-		const runtime = runtimeOf(spec);
+		const runtime = spec.runtime;
 		if (!Number.isInteger(runtime.xmxMb) || runtime.xmxMb < 256) return 'xmxMb: an integer ≥ 256';
 		if (!Array.isArray(runtime.jvmFlags) || runtime.jvmFlags.some((f) => typeof f !== 'string' || !f.startsWith('-'))) return 'jvmFlags: flags only';
 		const max = this.cgroups.slice().memoryMaxMb ?? this.opts.memoryMaxMb ?? null;

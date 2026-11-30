@@ -15,7 +15,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { allReleases, announceRelease, creditsBody, creditsIn, EARLIER_CREDITS_FILE, latestRelease, parseNotes, releaseEmbeds, forDiscord } from './announce.ts';
+import { allReleases, creditsBody, creditsIn, forDiscord, latestRelease, parseNotes, releaseEmbeds } from '@hadoku/service-kernel/lifecycle';
+import { announceRelease, EARLIER_CREDITS_FILE, RELEASE_ORDERING } from './announce.ts';
 
 const RELEASES = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docs/releases');
 const SECRET = 'test-secret';
@@ -58,7 +59,7 @@ function logs(): { entries: Record<string, unknown>[]; log: (e: Record<string, u
 
 describe('release notes against this repo\'s real docs/releases', () => {
 	it('reads the newest notes in the repo, titled by their heading', async () => {
-		const notes = await latestRelease(RELEASES);
+		const notes = await latestRelease(RELEASES, RELEASE_ORDERING);
 		expect(notes?.version).toMatch(/^v\d+\.\d+\.\d+$/);
 		expect(notes?.title).not.toMatch(/^#/);
 		expect(notes?.body).not.toContain(`# ${notes?.title}`);
@@ -70,7 +71,7 @@ describe('release notes against this repo\'s real docs/releases', () => {
 			await writeFile(resolve(dir, 'v0.9.0.md'), '# v0.9.0 — older\n\nold');
 			await writeFile(resolve(dir, 'v0.10.0.md'), '# v0.10.0 — newer\n\nnew');
 			await writeFile(resolve(dir, 'README.md'), 'not a release');
-			expect((await latestRelease(dir))?.title).toBe('v0.10.0 — newer');
+			expect((await latestRelease(dir, RELEASE_ORDERING))?.title).toBe('v0.10.0 — newer');
 		} finally {
 			await rm(dir, { recursive: true });
 		}
@@ -94,7 +95,7 @@ describe('release notes against this repo\'s real docs/releases', () => {
 	});
 
 	it('fits the credits post, every release and the earlier-credits file counted, in one Discord message', async () => {
-		const body = creditsBody(await allReleases(RELEASES), creditsIn(await readFile(resolve(RELEASES, EARLIER_CREDITS_FILE), 'utf8')));
+		const body = creditsBody(await allReleases(RELEASES, RELEASE_ORDERING), creditsIn(await readFile(resolve(RELEASES, EARLIER_CREDITS_FILE), 'utf8')));
 		expect((body ?? '').length).toBeLessThanOrEqual(6000 - 'Credits & attribution'.length);
 	});
 
@@ -121,7 +122,7 @@ describe('announceRelease: cardtable\'s own frozen literals', () => {
 		const bot = await archivebot(() => [200, { success: true, messageId: '1' }]);
 		const { entries, log } = logs();
 		await announceRelease({ releasesDir: RELEASES, secret: SECRET, archivebotUrl: bot.url, appUrl: 'https://hadoku.me/cardtable/', log });
-		const notes = (await latestRelease(RELEASES))!;
+		const notes = (await latestRelease(RELEASES, RELEASE_ORDERING))!;
 		const sends = bot.received.filter((r) => r.url === '/api/messages/send').map((r) => JSON.parse(r.raw));
 		expect(sends.map((s) => [s.idempotencyKey, s.source])).toEqual([
 			[`cardtable-release-${notes.version}`, 'cardtable'],

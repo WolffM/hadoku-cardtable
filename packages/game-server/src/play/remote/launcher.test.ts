@@ -39,7 +39,8 @@ describe('RemoteJvmLauncher over a lost link', () => {
 		}
 		expect(client.lost).not.toBeNull();
 
-		expect(readdirSync(workDir).sort()).toEqual(staged);
+		// Nothing new staged, and the lost JVM's own mirror gone with it.
+		expect(readdirSync(workDir).sort()).toEqual(staged.filter((d) => d !== first!.hostId));
 		expect(logs.filter((l) => l.evt === 'jvm-launched')).toHaveLength(1);
 		expect(logs.filter((l) => l.evt === 'jvm-boot-failed' || l.evt === 'jvm-launch-failed')).toEqual([]);
 		expect(pool.room()).toBe('none');

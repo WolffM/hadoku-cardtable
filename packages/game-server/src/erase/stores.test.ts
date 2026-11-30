@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import { openEvents } from '../room/events.ts';
 import { placeholderId, replaceIds } from './anonymise.ts';
 import { mergedAccountsOf, personOf } from './index.ts';
-import { legacyIdsStep } from './legacy-ids.ts';
 import { recordingsStep } from './recordings.ts';
 import { UNNAMED } from '../room/constants.ts';
 
@@ -81,21 +80,6 @@ describe('account erase in the events', () => {
 		const events = await openEvents(join(dir, 'blocked', 'events.json'), () => {}, () => now);
 		events.create({ roomId: 'r-1', startsAt: now + 60_000, organizerId: 'fk:alice', organizerName: 'Alice' }, now);
 		await expect(events.anonymise(IDS, TO)).rejects.toThrow(/not saved/);
-	});
-});
-
-describe('account erase in the R12 remap record', () => {
-	it("removes the person's entries, keeps everyone else's, and is fine with no file", async () => {
-		const file = join(temp(), 'legacy-ids.done.json');
-		const step = legacyIdsStep(file);
-		const person = personOf('uid-alice');
-		expect(await step.erase(person)).toBe(0);
-		expect(existsSync(file)).toBe(false);
-
-		writeFileSync(file, JSON.stringify({ 'fk:old1': 'uid-alice', 'fk:old2': 'uid-bob', 'fk:old3': 'uid-alice' }));
-		expect(await step.erase(person)).toBe(2);
-		expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ 'fk:old2': 'uid-bob' });
-		expect(await step.erase(person)).toBe(0);
 	});
 });
 
@@ -184,21 +168,6 @@ describe('account merge in the events', () => {
 		expect(parsed.events.find((e) => e.roomId === 'r-2')).toMatchObject({ organizerId: 'fk:bob', organizerUserId: 'uid-bob' });
 		expect(parsed.forms).toEqual([expect.objectContaining({ attachedById: 'fk:kept', attachedByUserId: 'uid-kept' })]);
 		expect(await events.merge(move)).toEqual({ events: 0, forms: 0 });
-	});
-});
-
-describe('account merge in the R12 remap record', () => {
-	it("points the merged-away account's entries at the kept account, and is fine with no file", async () => {
-		const file = join(temp(), 'legacy-ids.done.json');
-		const step = legacyIdsStep(file);
-		const m = mergedAccountsOf('uid-alice', 'uid-kept');
-		expect(await step.merge(m)).toBe(0);
-		expect(existsSync(file)).toBe(false);
-
-		writeFileSync(file, JSON.stringify({ 'fk:old1': 'uid-alice', 'fk:old2': 'uid-bob', 'fk:old3': 'uid-kept' }));
-		expect(await step.merge(m)).toBe(1);
-		expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ 'fk:old1': 'uid-kept', 'fk:old2': 'uid-bob', 'fk:old3': 'uid-kept' });
-		expect(await step.merge(m)).toBe(0);
 	});
 });
 

@@ -1,8 +1,9 @@
 /**
  * Edge provenance and the tier floor — cardtable's binding of the platform
  * kernel (`@hadoku/service-kernel/auth`). The shared `createEdgeAuth`/`createGate`
- * instances live in `kernel.ts` (w93-Z); this file keeps every export's old
- * name and signature, so the rest of the app needs no edit.
+ * instances live in `kernel.ts` (w93-Z). The plain re-exports stay: some thirty
+ * files here and bomberman's server (`accountIdOf`, through the published
+ * `@wolffm/game-server/edge-auth`) import them from this path.
  *
  * edge-router resolves the caller's tier once and stamps every request it
  * proxies with X-Edge-Auth: <EDGE_AUTH_SECRET> plus X-Hadoku-Tier / X-User-Id /

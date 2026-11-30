@@ -15,7 +15,8 @@
 import type { RateLimitConfig } from '@wolffm/rooms-server';
 import type { Express, NextFunction, Request, Response } from 'express';
 
-import { diagnosticPage, sendIndex, type BasePathVerdict } from '../base-path.js';
+import { sendIndex, type BasePathVerdict } from '@hadoku/service-kernel/http';
+import { diagnosticPage } from '../base-path.js';
 import { perCallerLimit } from './request.js';
 
 export const PAGE_LOAD_RATE_LIMIT: RateLimitConfig = {

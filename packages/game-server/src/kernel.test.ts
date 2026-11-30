@@ -1,20 +1,17 @@
 /*
  * Tests for cardtable's own bindings in `kernel.ts`, plus the real-integration and
  * cardtable-pin coverage carried over from the pure re-export stubs this wave deleted
- * (`flush-sockets.ts`, `state-dir.ts` — w93-Z). The generic behaviour each stub re-exported
+ * (`flush-sockets.ts` — w93-Z). The generic behaviour each stub re-exported
  * is proved in `@hadoku/service-kernel`'s own suite now; what stays here is coverage this
  * app's own dependencies or env names made specific.
  */
 import { Agent, createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Server } from 'socket.io';
 import { io as ioClient } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeConnections, sendThenFlush } from '@hadoku/service-kernel/lifecycle';
-import { moveLegacyState } from '@hadoku/service-kernel/state';
 
 /**
  * Real socket.io/socket.io-client integration (the regression this guards — `io.close()`
@@ -112,25 +109,6 @@ describe('closeConnections (real http.Server)', () => {
 	});
 });
 
-describe('moveLegacyState (adapter smoke test)', () => {
-	let root: string;
-	beforeEach(() => {
-		root = mkdtempSync(join(tmpdir(), 'cardtable-state-'));
-	});
-	afterEach(() => rmSync(root, { recursive: true, force: true }));
-
-	it('moves the in-clone data/ into a state dir through cardtable\'s own import path', () => {
-		const legacy = { dataDir: join(root, 'clone/data'), logDir: join(root, 'clone/logs') };
-		mkdirSync(legacy.dataDir, { recursive: true });
-		writeFileSync(join(legacy.dataDir, 'tournaments.json'), '[]');
-		mkdirSync(legacy.logDir, { recursive: true });
-		const state = join(root, 'state');
-		const log = vi.fn();
-		const moves = moveLegacyState({ stateDir: state, dataDir: state, logDir: join(state, 'logs') }, legacy, log);
-		expect(moves.map((m) => m.moved)).toEqual([['tournaments.json'], []]);
-	});
-});
-
 describe('CONFIG with CARDTABLE_STATE_DIR', () => {
 	const KEYS = ['CARDTABLE_STATE_DIR', 'CARDTABLE_LOG_DIR', 'CARDTABLE_ROOMS_DIR'] as const;
 	const saved: Partial<Record<(typeof KEYS)[number], string>> = {};
@@ -160,10 +138,10 @@ describe('CONFIG with CARDTABLE_STATE_DIR', () => {
 
 	it('keeps the in-clone layout when unset, and a per-path env still wins', async () => {
 		process.env.CARDTABLE_ROOMS_DIR = '/elsewhere/rooms';
-		const { CONFIG, LEGACY_STATE } = await import('./config.ts');
+		const { APP_ROOT, CONFIG } = await import('./config.ts');
 		expect(CONFIG.stateDir).toBe('');
-		expect(CONFIG.dataDir).toBe(LEGACY_STATE.dataDir);
-		expect(CONFIG.logDir).toBe(LEGACY_STATE.logDir);
+		expect(CONFIG.dataDir).toBe(join(APP_ROOT, 'data'));
+		expect(CONFIG.logDir).toBe(join(APP_ROOT, 'logs'));
 		expect(CONFIG.roomsDir).toBe('/elsewhere/rooms');
 	});
 

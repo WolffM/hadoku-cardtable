@@ -16,7 +16,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, realpathSync, re
 import pin from '../../../../../draftbot.json' with { type: 'json' };
 import { basename, dirname, join } from 'node:path';
 
-import { bridgeLaunch, type JvmHostConfig } from '../host.js';
+import { bridgeLaunch, type JvmHostConfig } from '../local-jvm.js';
 import type { AgentClient } from './client.js';
 import type { RemoteRuntime } from './launcher.js';
 import { JVM_ARTIFACT_KINDS, sha256Hex, type ArtifactKind, type ArtifactSet, type JvmArtifactKind } from '@hadoku/host-wire';

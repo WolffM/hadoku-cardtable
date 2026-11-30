@@ -6,8 +6,7 @@
   "license": "GPL-3.0-or-later",
   "description": "Zod wire schemas for the draft envelope and its socket transport. The contract both the engine and the UI bind to.",
   "exports": {
-    ".": "./src/index.ts",
-    "./platform": "./src/platform.ts"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

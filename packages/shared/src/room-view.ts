@@ -19,8 +19,8 @@
 import { z } from 'zod';
 import { AVATAR_ID_MAX } from '@hadoku/platform-wire/look';
 
-import { LookSchema } from './look.ts';
-import { ROOM_ID_RE } from './room-feed.ts';
+import { LookSchema } from '@hadoku/platform-wire/look';
+import { ROOM_ID_RE } from '@hadoku/platform-wire/room-feed';
 
 export { SEATS_OPEN_BEFORE_MS, seatsOpenAt } from '@hadoku/platform-wire/events';
 

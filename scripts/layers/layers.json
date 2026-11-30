@@ -9,12 +9,9 @@
     "packages/game-ui/**",
     "packages/devkit/**",
     "apps/agent/src/*.ts",
-    "packages/shared/src/look.ts",
     "packages/shared/src/room-view.ts",
-    "packages/shared/src/room-feed.ts",
     "packages/shared/src/game-type-spec.ts",
-    "packages/shared/src/external-game-spec.ts",
-    "packages/shared/src/platform.ts"
+    "packages/shared/src/external-game-spec.ts"
   ],
   "magic": [
     "games/magic/packages/forge-wire/**",

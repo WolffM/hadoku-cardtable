@@ -21,7 +21,8 @@ import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 
 import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { jvmHostConfig, jvmHostFactory } from '@hadoku/game-server/play/host';
+import { jvmHostFactory } from '@hadoku/game-server/play/host';
+import { jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { deck, scenarioText } from './scenario.js';
 import { foldFrames } from './visibility.js';
 import { BRIDGE_SOURCE } from '../root.js';

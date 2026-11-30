@@ -30,9 +30,8 @@
  *   process left, and spares a directory some process is standing in (`/proc/<pid>/cwd` — so
  *   another server's live JVM survives), one changed in the last `RUN_DIR_FRESH_MS`, and crash
  *   records within the bound. A live directory whose `launch.json` pid IS the process standing in
- *   it is one of ours, and `running()` offers it back. A live one-match JVM from before many
- *   matches per JVM (`m-…`, `spare-…`) is ended: nothing re-attaches one any more. Where `/proc`
- *   cannot be read the sweep does nothing and says so.
+ *   it is one of ours, and `running()` offers it back. Where `/proc` cannot be read the sweep
+ *   does nothing and says so.
  *
  * ## A JVM outlives its server (Wave 22, §E)
  *
@@ -106,7 +105,6 @@ import {
 	REAP_CONFIRM_MS,
 	cwdIsUnder,
 	defaultJava,
-	killPid,
 	makeFifos,
 	openJvmIo,
 	pidIsRunning,
@@ -573,13 +571,8 @@ function runDirDiagnostics(run: string): { line: string; count: number }[] {
 		closeSync(fd);
 	}
 }
-/**
- * JVM host ids (`h-…`), and the one-match JVMs (`m-…`, `spare-…`) of the servers before many
- * matches per JVM, which a boot still ends and removes. Nothing else under `workDir` is ours.
- */
-const RUN_DIR_NAME = /^(h|m|spare)-[0-9a-f]{12}$/;
-/** A run directory from before many matches per JVM: one match each, re-attached by nothing now. */
-const LEGACY_RUN_DIR = /^(m|spare)-/;
+/** A JVM's host id (`h-…`, `host.ts`'s `launch`), which names its run directory. Nothing else under `workDir` is ours. */
+export const RUN_DIR_NAME = /^h-[0-9a-f]{12}$/;
 
 /** Why a JVM that did not end cleanly ended — written as `crash.json`. */
 export interface CrashRecord {
@@ -610,26 +603,13 @@ export function readLaunchRecord(run: string): { hostId: string; pid: number; st
 	}
 }
 
-/** The pid a one-match JVM's own record named (`jvm.json`, or `jvm.degraded.json` once its stream broke). */
-function legacyPid(run: string): number | null {
-	for (const file of ['jvm.json', 'jvm.degraded.json']) {
-		try {
-			const pid = (JSON.parse(readFileSync(join(run, file), 'utf8')) as { pid?: unknown }).pid;
-			if (typeof pid === 'number') return pid;
-		} catch {
-			// Not this one; the other, or none.
-		}
-	}
-	return null;
-}
-
 /**
  * Remove the run directories an earlier process left behind, and hand back the JVMs that are
  * still running. See "The run directory" and "A JVM outlives its server" in the module header for
  * what it spares and why.
  */
 export function sweepRunDirs(workDir: string, now = Date.now()): SweepResult {
-	const result: SweepResult = { removed: [], live: [], fresh: [], crashes: { kept: [], removed: [] }, running: [], killed: [] };
+	const result: SweepResult = { removed: [], live: [], fresh: [], crashes: { kept: [], removed: [] }, running: [] };
 	const cwds = processCwds();
 	if (cwds === null) return { ...result, skipped: '/proc is not readable, so a live run directory cannot be told from a dead one' };
 	for (const { name, dir, mtimeMs } of runDirs(workDir, RUN_DIR_NAME)) {
@@ -639,19 +619,9 @@ export function sweepRunDirs(workDir: string, now = Date.now()): SweepResult {
 			// whose it is, answered by the directory's own record: a pid that IS the process
 			// standing here. Its `run` string is deliberately not compared — `runDirs` resolves
 			// `workDir` through `realpath` and the writer did not.
-			if (LEGACY_RUN_DIR.test(name)) {
-				const pid = legacyPid(dir);
-				if (pid !== null && pidIsStandingIn(pid, dir) === true) {
-					killPid(pid);
-					rmSync(dir, { recursive: true, force: true });
-					result.killed.push(name);
-					continue;
-				}
-			} else {
-				const launch = readLaunchRecord(dir);
-				if (launch !== null && launch.hostId === name && pidIsStandingIn(launch.pid, dir) === true) {
-					result.running.push({ hostId: name, pid: launch.pid, run: dir, startedAt: launch.startedAt });
-				}
+			const launch = readLaunchRecord(dir);
+			if (launch !== null && launch.hostId === name && pidIsStandingIn(launch.pid, dir) === true) {
+				result.running.push({ hostId: name, pid: launch.pid, run: dir, startedAt: launch.startedAt });
 			}
 			result.live.push(name);
 			continue;
@@ -916,7 +886,6 @@ export function localJvmLauncher(config: JvmHostConfig, options: LocalLauncherOp
 				removed: swept.removed.length,
 				live: swept.live,
 				fresh: swept.fresh,
-				killed: swept.killed,
 				running: [...found.keys()],
 				crashRecords: swept.crashes.kept.length,
 				crashRecordsRemoved: swept.crashes.removed.length,
@@ -929,6 +898,7 @@ export function localJvmLauncher(config: JvmHostConfig, options: LocalLauncherOp
 	}
 	return {
 		swept,
+		settlesRunDirs: true,
 		launch(hostId: string, opts: { xmxMb: number }): JvmTransport {
 			const run = join(config.workDir, hostId);
 			try {
@@ -966,9 +936,8 @@ export function localJvmLauncher(config: JvmHostConfig, options: LocalLauncherOp
 export function forgeEngineRuntime(
 	config: JvmHostConfig,
 	log: (entry: Record<string, unknown>) => void,
-): EngineRuntime & { spawn: NonNullable<EngineRuntime['spawn']> } {
+): EngineRuntime {
 	return {
-		artifacts: { jar: config.jar, res: config.res, bridgeSource: config.bridgeSource },
 		argv: (dir, size) => {
 			const bridge = bridgeLaunch(config, log);
 			return [
@@ -980,10 +949,6 @@ export function forgeEngineRuntime(
 				...bridge.args,
 			];
 		},
-		// ~172 MB live idle (JVM_HEAP_MB's doc, above: Wave 9 lane D; 4–9 MB in hosting-test-plan B3).
-		overheadMb: 172,
-		perProcess: config.perJvm ?? MATCHES_PER_JVM,
-		health: () => ({ recycle: false }),
 		// `detached` puts it in its own process group, so a signal aimed at ours never reaches it;
 		// `unref` keeps it off our event loop — the same two reasons `LocalJvm`'s own spawn call
 		// used to carry, now exercised here instead of at the call site.

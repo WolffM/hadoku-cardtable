@@ -5,7 +5,8 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { jvmHostConfig, jvmHostFactory as jvmHostFactoryGeneric, type JvmHostFactory } from '@hadoku/game-server/play/host';
+import { jvmHostFactory as jvmHostFactoryGeneric, type JvmHostFactory } from '@hadoku/game-server/play/host';
+import { jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
 import { frameCanary } from '@hadoku/game-server/play/placement/coordinator';

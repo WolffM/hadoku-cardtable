@@ -6,27 +6,16 @@
  * with their own ordered trail. The tier reported is the edge's (`edgeTierOf`), so a member reads
  * as a member, not as the friend cardtable's gates treat them as. Nothing is answered but 204.
  *
- * Every export and signature below is unchanged from before this moved into the kernel:
- * `index.ts` imports this path exactly as it did. The cardtable-specific bits are
- * `@hadoku/platform-wire/telemetry`'s schema and path, bound here — the kernel itself never imports it.
+ * The cardtable-specific bits are `@hadoku/platform-wire/telemetry`'s schema and path, bound here —
+ * the kernel itself never imports it.
  */
 import type { Router } from 'express';
 
 import { USAGE_PATH, UsageBatchSchema } from '@hadoku/platform-wire/telemetry';
-import {
-	attachUsage as kernelAttachUsage,
-	MAX_BATCHES_PER_MINUTE,
-	USAGE_TOP,
-	USAGE_TRAIL_MAX,
-	USAGE_WINDOW_MS,
-	type UsageCounter,
-} from '@hadoku/service-kernel/relays';
+import { attachUsage as kernelAttachUsage, type UsageCounter } from '@hadoku/service-kernel/relays';
 
 import { edgeTierOf, userIdOf, userNameOf } from '../edge-auth.js';
 import { report as defaultReport, type Report } from '../telemetry.js';
-
-export { MAX_BATCHES_PER_MINUTE, USAGE_TOP, USAGE_TRAIL_MAX, USAGE_WINDOW_MS };
-export type { UsageCounter };
 
 export interface UsageDeps {
 	report?: Report;

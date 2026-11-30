@@ -16,7 +16,8 @@
 import { describe, expect, it } from 'vitest';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 
-import { jvmHostConfig, jvmHostFactory, liveJvmCount } from '@hadoku/game-server/play/host';
+import { jvmHostFactory } from '@hadoku/game-server/play/host';
+import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import { createMatchRegistry } from './match.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { BRIDGE_SOURCE } from '../root.js';

@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import type { BasePathVerdict } from '../base-path.js';
+import type { BasePathVerdict } from '@hadoku/service-kernel/http';
 import { attachPage, PAGE_LOAD_RATE_LIMIT } from './page.js';
 
 const SERVABLE: BasePathVerdict = { ok: true, reason: 'ok', offenders: [], detail: '' };

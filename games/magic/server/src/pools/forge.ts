@@ -55,7 +55,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 import { pidWork } from '@hadoku/game-server/play/engine-runtime';
-import { bridgeLaunch, FORGE_JVM_FLAGS, type JvmHostConfig } from '@hadoku/game-server/play/host';
+import { bridgeLaunch, FORGE_JVM_FLAGS, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { POOL_SERVICE_SOURCE } from '../root.js';
 
 export interface SetSummary {

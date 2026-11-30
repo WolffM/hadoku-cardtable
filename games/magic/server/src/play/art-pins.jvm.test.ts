@@ -23,7 +23,8 @@ import { cardIdOfState, deltaKey, DELTA_TYPE, intOf, strOf } from '@hadoku/forge
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import type { ServerEnvelope } from '@hadoku/shared';
 
-import { jvmHostFactory as jvmHostFactoryGeneric, liveJvmCount } from '@hadoku/game-server/play/host';
+import { jvmHostFactory as jvmHostFactoryGeneric } from '@hadoku/game-server/play/host';
+import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from '@hadoku/game-server/play/recording/retention';
 import { loadCardCatalog } from '../pools/catalog.js';
 import { createMagicUserStore } from '../users/index.js';

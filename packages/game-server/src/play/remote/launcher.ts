@@ -3,7 +3,7 @@
  * `../jvm-transport.ts`. Placement chooses the claw; this only talks to it.
  */
 
-import { BRIDGE_JVM_FLAGS, FORGE_PREFERENCES } from '../host.js';
+import { BRIDGE_JVM_FLAGS, FORGE_PREFERENCES } from '../local-jvm.js';
 import type { JvmLauncher, JvmTransport } from '../jvm-transport.js';
 import type { AgentClient, FrameSink } from './client.js';
 import type { ArtifactSet } from '@hadoku/host-wire';

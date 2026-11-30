@@ -214,7 +214,7 @@ import {
 import { attachGauntlet, type GauntletHandle } from './gauntlet.js';
 import { deckLines, type TablesLibrary } from './library.js';
 import type { GauntletState } from '../room/gauntlet.js';
-import { jsonLogger } from '@hadoku/game-server/log';
+import { jsonLogger } from '@hadoku/service-kernel/log';
 
 export type TablesLog = (entry: Record<string, unknown>) => void;
 

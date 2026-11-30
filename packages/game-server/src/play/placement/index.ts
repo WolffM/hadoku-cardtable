@@ -9,7 +9,7 @@
  *   restore.ts      `MatchRegistry.restore` behind the `Restorer` seam
  */
 
-import type { JvmHostConfig } from '../host.js';
+import type { JvmHostConfig } from '../local-jvm.js';
 import { hostPressureFile, readHostPressure } from '@hadoku/service-kernel/capacity';
 
 import { report } from '../../telemetry.js';

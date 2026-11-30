@@ -25,7 +25,8 @@ import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 
-import { jvmHostConfig, jvmHostFactory, liveJvmCount } from '@hadoku/game-server/play/host';
+import { jvmHostFactory } from '@hadoku/game-server/play/host';
+import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import { BRIDGE_SOURCE } from '../root.js';
 
 const EDGE_SECRET = 'test-edge-auth-secret';

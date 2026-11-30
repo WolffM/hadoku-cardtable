@@ -25,7 +25,8 @@ import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import type { ServerEnvelope } from '@hadoku/shared';
 
 import type { DeckCosts } from '../deck-colors.js';
-import { jvmHostConfig, jvmHostFactory as jvmHostFactoryGeneric, liveJvmCount, type MatchSpec } from '@hadoku/game-server/play/host';
+import { jvmHostFactory as jvmHostFactoryGeneric, type MatchSpec } from '@hadoku/game-server/play/host';
+import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);

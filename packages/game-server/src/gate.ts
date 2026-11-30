@@ -9,18 +9,6 @@
 
 import { gate } from './kernel.js';
 
-/** HTTP gates itself via `requireMinTier` (`edge-auth.ts`), which calls {@link floor} directly. */
-export type GateSurface = 'draft-socket' | 'play-socket' | 'stream';
-
-/** `minTier`: `CONFIG.minTier` in production. `surface`: the `reportSealRefused` label. */
-export interface GateOptions {
-	minTier: string;
-	surface: GateSurface;
-}
-
-/** Sanitize `headers` in place against edge provenance, then rank the result against `minTier`. */
-export const floor = gate.floor;
-
 /** Provenance + the floor on a socket.io handshake. `next(new Error('not found'))` is the client's `connect_error`. */
 export const gateSocketIo = gate.gateSocketIo;
 

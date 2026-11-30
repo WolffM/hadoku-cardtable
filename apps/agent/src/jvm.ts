@@ -25,7 +25,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, ren
 import { join } from 'node:path';
 
 import { bridgeDiagnostics } from '@hadoku/game-server/play/diagnostics';
-import { RECYCLE_HEAP_SHARE, runtimeOf, type ArtifactSet, type FromAgent, type JvmHealth, type LaunchSpec } from '@hadoku/host-wire';
+import { RECYCLE_HEAP_SHARE, type ArtifactSet, type FromAgent, type JvmHealth, type LaunchSpec } from '@hadoku/host-wire';
 import type { Cgroups } from './cgroups.ts';
 
 /** How much of a dead JVM's stderr is read for its exit reason, and how many lines of it are kept. */
@@ -90,7 +90,7 @@ function stageRun(dir: string, spec: LaunchSpec, at: Installed): void {
 	);
 	writeFileSync(
 		join(dir, 'user', 'preferences', 'forge.preferences'),
-		`${Object.entries(runtimeOf(spec).forgePreferences)
+		`${Object.entries(spec.runtime.forgePreferences)
 			.map(([k, v]) => `${k}=${v}`)
 			.join('\n')}\n`,
 	);
@@ -98,7 +98,7 @@ function stageRun(dir: string, spec: LaunchSpec, at: Installed): void {
 
 /** Everything after the bridge's own flags: heap, OOM, CPUs, GC log, classpath, main. */
 export function jvmArgs(dir: string, spec: LaunchSpec, at: Installed, cpus: number | null): string[] {
-	const runtime = runtimeOf(spec);
+	const runtime = spec.runtime;
 	const own = [
 		`-Xms${runtime.xmxMb}m`,
 		`-Xmx${runtime.xmxMb}m`,
@@ -170,7 +170,7 @@ export class Jvm {
 	}
 
 	static launch(dir: string, spec: LaunchSpec, at: Installed, cgroups: Cgroups, log: Log, now: () => number = Date.now): Jvm {
-		const runtime = runtimeOf(spec);
+		const runtime = spec.runtime;
 		stageRun(dir, spec, at);
 		const stdinFd = openSync(join(dir, 'in.fifo'), 'r+');
 		const outFd = openSync(join(dir, 'out.jsonl'), 'a');

@@ -1,8 +1,6 @@
 /**
- * The streamed desktop (Forge's own GUI, in a container — `../../stream/**`), described in the same
- * vocabulary every other engine this host runs is: an `EngineRuntime` (`../engine-runtime.ts`), and
- * the "start it, track it, a failed start is the match's fatal, tear it down" shape any engine's
- * host needs. `stream/alloc.ts` already provisions and reclaims a room's containers; this file is
+ * The streamed desktop (Forge's own GUI, in a container — `../../stream/**`), in the "start it,
+ * track it, a failed start is the match's fatal, tear it down" shape any engine's host needs. `stream/alloc.ts` already provisions and reclaims a room's containers; this file is
  * what turns that into the same start/track/stop vocabulary, and `plugins/stream.ts` (the one
  * caller, in `ensureRoomStreams`) is wired through it rather than calling `RoomStreams.allocate`
  * directly.
@@ -20,15 +18,6 @@
  * `stream/alloc.ts` and `stream/index.ts` — the platform allocator — import neither this file's
  * env names nor any Forge path; only this file and `plugins/stream.ts` (the composition point) do.
  *
- * ## Not a `child_process.spawn`
- *
- * A streamed desktop's "process" is a docker container `scripts/stream/container.sh` starts; this
- * server never forks it directly, so {@link streamedEngineRuntime}'s `argv` returns nothing and it
- * leaves `spawn` unset — `EngineRuntime.spawn` is optional for exactly this case (see
- * `engine-runtime.ts`'s own doc). `perProcess` is 1: one container is one seat, with none of the
- * Forge JVM pool's sharing (a streamed room gets one container per seat; a shared screen is
- * cheaper and is not a game).
- *
  * ## Tracked, not pooled through `host.ts`
  *
  * `host.ts`/`match.ts` still place every Forge match through `localJvmLauncher`'s `JvmLauncher`;
@@ -44,11 +33,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import type { EngineRuntime } from '../engine-runtime.js';
 import type { RoomStreams } from '../../stream/alloc.js';
-
-/** Measured 2026-09-19, `docs/spikes/streaming.md`, "the host" section: "Budget 1.3 GiB per streamed desktop." */
-export const STREAMED_CONTAINER_MB = 1331;
 
 /** The two Magic-specific paths a streamed desktop's container mounts. See the module header. */
 export interface StreamedMagicConfig {
@@ -86,29 +71,6 @@ export function streamedEngineConfig(env: NodeJS.ProcessEnv = process.env): Stre
  */
 export function streamedContainerEnv(config: StreamedMagicConfig): Record<string, string> {
 	return { CARDTABLE_STREAM_FORGE_JAR: config.forgeJar, CARDTABLE_STREAM_FORGE_RES: config.forgeRes };
-}
-
-/**
- * `EngineRuntime` (`../engine-runtime.ts`) for the streamed desktop: what it costs, in the same
- * vocabulary the JVM pool's `forgeEngineRuntime` (`../local-jvm.ts`) uses, so a reader comparing
- * the two engines this host runs sees one shape, not two. `argv`/`spawn` are left as the
- * interface's own no-op/unset for an engine whose process is a container, not something this
- * server forks — see the module header, "Not a `child_process.spawn`".
- */
-export function streamedEngineRuntime(config: StreamedMagicConfig): EngineRuntime {
-	return {
-		artifacts: { jar: config.forgeJar, res: config.forgeRes },
-		// Nothing here builds a java command line: the container's own entrypoint launches Forge's
-		// desktop itself from the jar/res it was handed as a mount, not an argv this process picks.
-		argv: () => [],
-		overheadMb: STREAMED_CONTAINER_MB,
-		// One seat, one container, always — unlike the JVM pool's `MATCHES_PER_JVM`, nothing shares.
-		perProcess: 1,
-		// `stream/alloc.ts`'s own idle/room-gone sweep is this engine's recycle policy; a crashed
-		// container looks the same as a reclaimed one to the allocator (both just stop answering
-		// `portOf`), so this hook has nothing further to add.
-		health: () => ({ recycle: false }),
-	};
 }
 
 /**

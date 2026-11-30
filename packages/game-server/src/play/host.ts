@@ -60,7 +60,9 @@
  *   comes back identical. A line is kept as the bridge wrote it, `match` stamp and all, through
  *   a descriptor held open for the match's life; each append is synchronous, so the file is
  *   whole for any reader the moment `persist` returns — this process's own `attach`, or the next
- *   server's after a crash.
+ *   server's after a crash. A match that ends takes its stream with it; a JVM whose launcher
+ *   does not settle its directory (a claw's mirror) takes that directory at its exit, and one left
+ *   by a JVM that ended under no server goes once discovery has answered (`sweepMirrors`).
  * - **One record per JVM**, `<dir>/jvm.json` (`JvmRecord`): its host id, when it started, when it
  *   was handed over, and every match on it with its epoch, its seats' owners and its spec. A
  *   client therefore resyncs on the cursor it already held, and seat 2 cannot come back as seat 1.
@@ -119,36 +121,16 @@
  * is a bug and is logged, not parsed.
  */
 
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 
 import { jsonLogger } from '@hadoku/service-kernel/log';
-export { bridgeDiagnostics } from './diagnostics.js';
 import type { JvmLauncher, JvmTransport } from './jvm-transport.js';
-import { JVM_HEAP_MB, MATCHES_PER_JVM, localJvmLauncher, writeFileAtomic, type AiFlatMc, type JvmHostConfig } from './local-jvm.js';
+import { JVM_HEAP_MB, MATCHES_PER_JVM, RUN_DIR_NAME, localJvmLauncher, writeFileAtomic, type AiFlatMc, type JvmHostConfig } from './local-jvm.js';
 
-export {
-	BRIDGE_CACHE_MAX_AGE_MS,
-	BRIDGE_JVM_FLAGS,
-	CRASH_RECORD_FILES,
-	CRASH_RECORD_MAX_AGE_MS,
-	CRASH_RECORDS_KEPT,
-	FORGE_HEARTBEAT_TIMEOUT_S,
-	FORGE_JVM_FLAGS,
-	FORGE_PREFERENCES,
-	JVM_HEAP_MB,
-	MATCHES_PER_JVM,
-	bridgeLaunch,
-	bridgeVersion,
-	jvmHostConfig,
-	liveJvmCount,
-	stageRunDir,
-	sweepRunDirs,
-	writeFileAtomic,
-	type JvmAvailability,
-	type JvmHostConfig,
-} from './local-jvm.js';
+// Until auto.test.ts, draftRooms.jvm.test.ts and scripts/agent/{claw-acceptance,local-e2e}.ts import these from local-jvm.
+export { FORGE_PREFERENCES, jvmHostConfig } from './local-jvm.js';
 
 /* ── What a host is ──────────────────────────────────────────────────── */
 
@@ -312,9 +294,9 @@ export interface MatchHost<C extends { t: string }> {
  * its epoch, so a re-attached client resyncs on the cursor it holds, and which participant owns
  * each seat, so a re-attach cannot seat someone at the wrong hand. `checkpoint` is w105's: a
  * per-engine mid-game save, opaque to the host — whatever `GameAdapter.classify`'s `{ t:
- * 'checkpoint' }` line carried last (`match/shell.ts`'s `latestCheckpoint`), written down beside
- * Forge's own {@link TurnSnapshot} (`MatchRecord.snapshot`, kept unchanged this wave) rather than
- * replacing it. Absent before a match's first checkpoint. `readJvmRecord`/`hostFace`'s `remember`
+ * 'checkpoint' }` line carried last (`match/shell.ts`'s `latestCheckpoint`), beside Forge's own
+ * {@link TurnSnapshot} (`MatchRecord.snapshot`); when the two are the same value, `jvm.json` holds
+ * it once (`recordEntry`). Absent before a match's first checkpoint. `readJvmRecord`/`hostFace`'s `remember`
  * pass through whatever the caller sent, never forcing it to `null` themselves.
  */
 export interface Durable {
@@ -465,9 +447,7 @@ export function readJvmRecord(dir: string): JvmRecord | null {
 	if (typeof parsed !== 'object' || parsed === null) return null;
 	const r = parsed as Partial<JvmRecord>;
 	if (typeof r.hostId !== 'string' || !Array.isArray(r.matches)) return null;
-	const matches = r.matches.filter(
-		(m) => typeof m === 'object' && m !== null && typeof m.matchId === 'string' && Array.isArray(m.spec?.seats) && m.spec.seats.length === 2,
-	);
+	const matches = r.matches.filter((m) => typeof m === 'object' && m !== null && typeof m.matchId === 'string' && Array.isArray(m.spec?.seats));
 	return {
 		hostId: r.hostId,
 		startedAt: typeof r.startedAt === 'string' ? r.startedAt : new Date(0).toISOString(),
@@ -481,15 +461,22 @@ export function readJvmRecord(dir: string): JvmRecord | null {
 			// record holds — absent on a record written before checkpoints existed decodes as
 			// null, never dropped.
 			checkpoint: m.checkpoint ?? null,
-			// `remember` has written this since e308cdf9b, but nothing read it back until now — an
-			// orphan re-attached after a restart lost its turn-start snapshot.
-			...(isTurnSnapshot(m.snapshot) ? { snapshot: m.snapshot } : {}),
+			// Written beside the checkpoint only when it is a different value (`recordEntry`); Forge's
+			// checkpoint IS its turn-start snapshot.
+			...(isTurnSnapshot(m.snapshot) ? { snapshot: m.snapshot } : isTurnSnapshot(m.checkpoint) ? { snapshot: m.checkpoint } : {}),
 			spec: m.spec,
 			...(isClockMs(m.clockMs) ? { clockMs: m.clockMs } : {}),
 			...(m.clockPaused === true ? { clockPaused: true as const } : {}),
 			...(m.clockSeated === true ? { clockSeated: true as const } : {}),
 		})),
 	};
+}
+
+/** A match's entry as `jvm.json` holds it: a snapshot that is its checkpoint is written once, as the checkpoint (`readJvmRecord`). */
+function recordEntry(entry: JvmRecord['matches'][number]): JvmRecord['matches'][number] {
+	if (entry.snapshot !== entry.checkpoint) return entry;
+	const { snapshot: _same, ...once } = entry;
+	return once;
 }
 
 /** The config object the bridge reads from a `start` line. `matchId` first: a refusal quotes the line's first 200 characters. */
@@ -512,8 +499,8 @@ interface Hosted<L extends { t: string }, C extends { t: string }> {
 	/** Null while it is an orphan nobody has claimed: its lines are kept, not delivered. */
 	events: HostEvents<L, C> | null;
 	entry: JvmRecord['matches'][number];
-	/** The entry as `jvm.json` last held it, so a failed rewrite knows whose change it lost. */
-	onDisk: string | null;
+	/** Its entry changed since `jvm.json` last held it, so a failed rewrite knows whose change it lost. */
+	changed: boolean;
 	stopping: boolean;
 	ended: boolean;
 	handed: boolean;
@@ -654,16 +641,16 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 			hostId: jvm.hostId,
 			startedAt: jvm.startedAt,
 			...(jvm.orphanedAt === null ? {} : { orphanedAt: jvm.orphanedAt }),
-			matches: hosted.map((h) => h.entry),
+			matches: hosted.map((h) => recordEntry(h.entry)),
 		};
 		try {
 			writeFileAtomic(join(jvm.dir, JVM_RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`);
-			for (const h of hosted) h.onDisk = JSON.stringify(h.entry);
+			for (const h of hosted) h.changed = false;
 		} catch (err) {
 			// The old record is whole (`writeFileAtomic`), so it names each match as it was. One whose
 			// entry changed since cannot be re-attached as it is now, and must not be handed over.
 			poolLog({ evt: 'jvm-record-failed', id: jvm.hostId, error: (err as Error).message });
-			for (const h of hosted) if (h.onDisk !== JSON.stringify(h.entry)) degrade(h, `its record could not be written (${(err as Error).message})`);
+			for (const h of hosted) if (h.changed) degrade(h, `its record could not be written (${(err as Error).message})`);
 		}
 	}
 
@@ -690,6 +677,20 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 			closeSync(fd);
 		} catch (err) {
 			(h.events?.log ?? poolLog)({ evt: 'match-stream-close-failed', matchId: h.id, error: (err as Error).message });
+		}
+	}
+
+	/**
+	 * Remove an ended match's stream: nothing replays a match that is over. Not a handed-over match's
+	 * (the next server replays it), not a degraded one's (moved aside for a reader), and not one that
+	 * never started (`held`): the file at its path is still its old copy's.
+	 */
+	function dropStream(h: Hosted<L, C>): void {
+		if (h.held !== null || h.handed || h.degraded !== null) return;
+		try {
+			rmSync(streamFile(h.jvm.dir, h.id), { force: true });
+		} catch (err) {
+			(h.events?.log ?? poolLog)({ evt: 'match-stream-remove-failed', matchId: h.id, error: (err as Error).message });
 		}
 	}
 
@@ -904,6 +905,8 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 		h.ended = true;
 		if (h.stopTimer !== null) clearTimeout(h.stopTimer);
 		closeStream(h);
+		// Before a restore waiting behind it starts: that one's stream has the same path.
+		dropStream(h);
 		if (pending.get(h.id) === h) pending.delete(h.id);
 		const jvm = h.jvm;
 		// By identity: a restore of this id may be waiting beside it (`held`), or be it.
@@ -945,6 +948,14 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 		}
 		jvm.matches.clear();
 		jvm.waiting.clear();
+		// A claw's mirror of its record and streams: nothing re-attaches a JVM that is gone.
+		if (launcher.settlesRunDirs !== true && !lost.some((h) => h.handed)) {
+			try {
+				rmSync(jvm.dir, { recursive: true, force: true });
+			} catch (err) {
+				poolLog({ evt: 'jvm-dir-remove-failed', id: jvm.hostId, dir: jvm.dir, error: (err as Error).message });
+			}
+		}
 		if (reaping) return;
 		if (lost.some((h) => !h.stopping)) {
 			poolLog({ evt: 'jvm-lost', level: 'error', id: jvm.hostId, reason: why, matches: lost.map((h) => h.id) });
@@ -1103,6 +1114,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 					...(state.clockPaused === true ? { clockPaused: true as const } : {}),
 					...(state.clockSeated === true ? { clockSeated: true as const } : {}),
 				};
+				h.changed = true;
 				writeRecord(h.jvm);
 			},
 			handOver: () => {
@@ -1186,7 +1198,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 			jvm,
 			events,
 			entry: { matchId, startedAt: new Date().toISOString(), epoch: null, owners: [], checkpoint: null, spec },
-			onDisk: null,
+			changed: true,
 			stopping: false,
 			ended: false,
 			handed: false,
@@ -1275,7 +1287,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 				jvm,
 				events: null,
 				entry,
-				onDisk: JSON.stringify(entry),
+				changed: false,
 				stopping: false,
 				ended: false,
 				handed: false,
@@ -1298,6 +1310,33 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 		if (jvm.matches.size === 0) idle(jvm);
 	}
 
+	/**
+	 * A launcher that does not settle its JVMs' directories (a claw's mirror) leaves one behind for
+	 * every JVM that ended while no server held it. Once discovery has answered, a directory no
+	 * running JVM and no JVM of this pool claims is nobody's: removed.
+	 */
+	function sweepMirrors(running: readonly string[]): void {
+		if (launcher.settlesRunDirs === true) return;
+		const claimed = new Set([...running, ...[...jvms].map((j) => j.hostId)]);
+		const removed: string[] = [];
+		let entries: string[];
+		try {
+			entries = readdirSync(config.workDir);
+		} catch {
+			return;
+		}
+		for (const name of entries.sort()) {
+			if (!RUN_DIR_NAME.test(name) || claimed.has(name)) continue;
+			try {
+				rmSync(join(config.workDir, name), { recursive: true, force: true });
+				removed.push(name);
+			} catch (err) {
+				poolLog({ evt: 'jvm-dir-remove-failed', id: name, error: (err as Error).message });
+			}
+		}
+		if (removed.length > 0) poolLog({ evt: 'jvm-mirrors-swept', workDir: config.workDir, removed });
+	}
+
 	/** Nobody came back for these. See "A match outlives its server". */
 	function dropUnclaimed(): void {
 		for (const h of [...pending.values()]) {
@@ -1314,6 +1353,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 	const found: Promise<void> = launcher
 		.running()
 		.then((hostIds) => {
+			sweepMirrors(hostIds);
 			for (const hostId of hostIds) {
 				try {
 					adopt(hostId);

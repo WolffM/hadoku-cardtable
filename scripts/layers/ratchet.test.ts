@@ -132,10 +132,8 @@ describe('layer fence — imports', () => {
 });
 
 describe('layer fence — an @hadoku import lands in the file its package exports there', () => {
-	it("a platform file may import a mixed package's platform entry, and not its Magic barrel", () => {
-		expect(resolvePackageImport('@hadoku/shared/platform', allFiles)).toBe('packages/shared/src/platform.ts');
+	it("a platform file may not import a mixed package's Magic barrel", () => {
 		expect(resolvePackageImport('@hadoku/shared', allFiles)).toBe('packages/shared/src/index.ts');
-		expect(packageImportLayer('@hadoku/shared/platform', resolver, allFiles)).toBe('platform');
 		expect(packageImportLayer('@hadoku/shared', resolver, allFiles)).toBe('magic');
 		expect(isViolation('platform', 'platform')).toBe(false);
 		expect(isViolation('platform', 'magic')).toBe(true);

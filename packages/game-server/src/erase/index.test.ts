@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +10,6 @@ import { identityFromHeaders } from '../room/identity.ts';
 import { firstSeen } from '@hadoku/service-kernel/telemetry';
 import { createAccountErase } from '@hadoku/service-kernel/erase';
 import { ERASE_PATH, fkOf, MERGE_PATH, mergedAccountsOf, personOf, type AccountErase } from './index.ts';
-import { legacyIdsStep } from './legacy-ids.ts';
 
 const SECRET = 'edge-secret-for-the-erase-test';
 const USER = 'c41f9e2a-7b3d-4a8e-9c56-2f0d1b8e6a03';
@@ -23,7 +22,8 @@ interface Served {
 	post(headers: Record<string, string>, path?: string): Promise<{ status: number; body: unknown }>;
 	erase: AccountErase;
 	seenFile: string;
-	legacyFile: string;
+	/** A store with something to move: old id → the userId it names. */
+	remap: Map<string, string>;
 	close(): Promise<void>;
 }
 
@@ -31,9 +31,20 @@ interface Served {
 async function serve(): Promise<Served> {
 	const dir = mkdtempSync(join(tmpdir(), 'erase-'));
 	const seenFile = join(dir, 'callers-seen.json');
-	// A real store with something to move: the R12 remap record, naming USER twice and OTHER once.
-	const legacyFile = join(dir, 'legacy-ids.done.json');
-	writeFileSync(legacyFile, JSON.stringify({ 'fk:old1': USER, 'fk:old2': OTHER, 'fk:old3': USER }));
+	// A store with something to move, naming USER twice and OTHER once.
+	const remap = new Map([
+		['fk:old1', USER],
+		['fk:old2', OTHER],
+		['fk:old3', USER],
+	]);
+	const rewrite = (userId: string, to: string | undefined): number => {
+		const theirs = [...remap].filter(([, id]) => id === userId).map(([old]) => old);
+		for (const old of theirs) {
+			if (to === undefined) remap.delete(old);
+			else remap.set(old, to);
+		}
+		return theirs.length;
+	};
 	const erase = createAccountErase({ log: () => {}, edgeSealed, deriveParticipantId: fkOf });
 	const app = express();
 	app.use(edgeProvenance);
@@ -43,7 +54,7 @@ async function serve(): Promise<Served> {
 	app.use(seen);
 	app.get('/api/whoami', (_req, res) => void res.json({}));
 	erase.register({ what: 'callersSeen', erase: (p) => seen.forget(p.userId), merge: () => 0 });
-	erase.register(legacyIdsStep(legacyFile));
+	erase.register({ what: 'remap', erase: ({ userId }) => rewrite(userId, undefined), merge: ({ from, into }) => rewrite(from.userId, into.userId) });
 	const server = app.listen(0, '127.0.0.1');
 	await new Promise((r) => server.once('listening', r));
 	const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -52,7 +63,7 @@ async function serve(): Promise<Served> {
 	return {
 		erase,
 		seenFile,
-		legacyFile,
+		remap,
 		async post(headers, path = ERASE_PATH) {
 			const res = await fetch(`${base}${path}`, { method: 'POST', headers });
 			return { status: res.status, body: await res.json() };
@@ -80,10 +91,10 @@ describe('POST /api/_account/erase', () => {
 	it("erases the person's records under the seal, and answers zeros the second time", async () => {
 		expect(seenIn(s.seenFile).sort()).toEqual([OTHER, USER].sort());
 
-		expect(await s.post(sealed())).toEqual({ status: 200, body: { erased: { callersSeen: 1, legacyIds: 2 } } });
+		expect(await s.post(sealed())).toEqual({ status: 200, body: { erased: { callersSeen: 1, remap: 2 } } });
 		expect(seenIn(s.seenFile)).toEqual([OTHER]);
 
-		expect(await s.post(sealed())).toEqual({ status: 200, body: { erased: { callersSeen: 0, legacyIds: 0 } } });
+		expect(await s.post(sealed())).toEqual({ status: 200, body: { erased: { callersSeen: 0, remap: 0 } } });
 		expect(seenIn(s.seenFile)).toEqual([OTHER]);
 	});
 
@@ -126,7 +137,7 @@ describe('POST /api/_account/erase', () => {
 describe('POST /api/_account/merge', () => {
 	let s: Served;
 	const merging = (into = OTHER) => ({ ...sealed(USER), 'x-merge-into': into });
-	const legacyIn = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8'));
+	const remapOf = (m: Map<string, string>): Record<string, string> => Object.fromEntries(m);
 	beforeEach(async () => {
 		config.edgeAuthSecret = SECRET;
 		config.allowUnverifiedEdge = false;
@@ -139,11 +150,11 @@ describe('POST /api/_account/merge', () => {
 	});
 
 	it("moves the merged-away account's records to the kept one under the seal, and answers zeros the second time", async () => {
-		expect(await s.post(merging(), MERGE_PATH)).toEqual({ status: 200, body: { merged: { callersSeen: 0, legacyIds: 2 } } });
-		expect(legacyIn(s.legacyFile)).toEqual({ 'fk:old1': OTHER, 'fk:old2': OTHER, 'fk:old3': OTHER });
+		expect(await s.post(merging(), MERGE_PATH)).toEqual({ status: 200, body: { merged: { callersSeen: 0, remap: 2 } } });
+		expect(remapOf(s.remap)).toEqual({ 'fk:old1': OTHER, 'fk:old2': OTHER, 'fk:old3': OTHER });
 		// First-seen is per account: the merge leaves both entries, and the erase sweep takes USER's.
 		expect(seenIn(s.seenFile).sort()).toEqual([OTHER, USER].sort());
-		expect(await s.post(merging(), MERGE_PATH)).toEqual({ status: 200, body: { merged: { callersSeen: 0, legacyIds: 0 } } });
+		expect(await s.post(merging(), MERGE_PATH)).toEqual({ status: 200, body: { merged: { callersSeen: 0, remap: 0 } } });
 	});
 
 	it('refuses a forged call with no edge seal, and under the bare-local hatch, and moves nothing', async () => {
@@ -154,14 +165,14 @@ describe('POST /api/_account/merge', () => {
 		config.allowUnverifiedEdge = true;
 		expect((await s.post(merging(), MERGE_PATH)).status).toBe(401);
 		expect((await s.post({ 'x-hadoku-tier': 'admin', 'x-user-id': USER, 'x-merge-into': OTHER }, MERGE_PATH)).status).toBe(401);
-		expect(legacyIn(s.legacyFile)).toEqual({ 'fk:old1': USER, 'fk:old2': OTHER, 'fk:old3': USER });
+		expect(remapOf(s.remap)).toEqual({ 'fk:old1': USER, 'fk:old2': OTHER, 'fk:old3': USER });
 	});
 
 	it('needs the kept account, and one that is not the account going away', async () => {
 		expect((await s.post(sealed(), MERGE_PATH)).status).toBe(400);
 		expect((await s.post(merging(''), MERGE_PATH)).status).toBe(400);
 		expect((await s.post(merging(USER), MERGE_PATH)).status).toBe(400);
-		expect(legacyIn(s.legacyFile)).toEqual({ 'fk:old1': USER, 'fk:old2': OTHER, 'fk:old3': USER });
+		expect(remapOf(s.remap)).toEqual({ 'fk:old1': USER, 'fk:old2': OTHER, 'fk:old3': USER });
 	});
 });
 

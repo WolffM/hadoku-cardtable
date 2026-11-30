@@ -47,9 +47,6 @@ export const APP_ROOT = basename(HERE) === 'dist' ? dirname(HERE) : resolve(HERE
 
 /** Resolve a configured path against the package root unless it is absolute. */
 
-/** The in-clone paths a state dir replaces, for the boot move (`state-dir.ts`). */
-export const LEGACY_STATE = { dataDir: resolve(APP_ROOT, 'data'), logDir: resolve(APP_ROOT, 'logs') } as const;
-
 export interface CreateConfigOptions {
 	/** Every env var this factory reads is `<envPrefix>_<NAME>`. Default `'CARDTABLE'`. */
 	envPrefix?: string;

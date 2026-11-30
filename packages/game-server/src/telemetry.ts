@@ -1,9 +1,9 @@
 /**
  * Adapter: cardtable's binding of `@hadoku/service-kernel/telemetry` (w93-K3).
  *
- * Every export and signature below is unchanged from before this moved into the kernel:
- * `index.ts`, `gate.ts`, `edge-auth.ts`, `erase/index.ts`, `play/match.ts` and `play/socket.ts`
- * import this path exactly as they did. The cardtable-specific bits are the service id
+ * The plain re-exports stay because the published `@wolffm/game-server/telemetry` is a contract:
+ * bomberman's server imports `callerContext`, `report`, `installTelemetry` and `Report` from it.
+ * The cardtable-specific bits are the service id
  * (`cardtable`, stamped on every event's `context.service` and in the posting User-Agent), the
  * env var named in the disabled-reason log line (`CARDTABLE_SERVICE_KEY`), and the closed set of
  * surfaces a seal refusal ever names — the kernel's own `reportSealRefused` takes an open string,
@@ -20,15 +20,13 @@ import {
 	reportingAlerts,
 	reportSealRefused as kernelReportSealRefused,
 	siteOf as kernelSiteOf,
-	userAgentOf,
 	type Level,
 	type Report,
 	type TelemetryContext,
-	type TelemetryValue,
 } from '@hadoku/service-kernel/telemetry';
 
-export { callerContext, installTelemetry, report, reportingAlerts, userAgentOf };
-export type { Level, Report, TelemetryContext, TelemetryValue };
+export { callerContext, installTelemetry, report, reportingAlerts };
+export type { Level, Report, TelemetryContext };
 
 /**
  * Which deployment a base path is: `/cardtable` is prod, `/cardtable-<site>` that site

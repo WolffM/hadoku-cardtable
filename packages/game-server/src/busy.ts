@@ -23,8 +23,6 @@
  */
 import type { BusyReport, BusyRun } from '@hadoku/service-kernel/lifecycle';
 
-export { isLocalProbe, type BusyReport, type BusyRun } from '@hadoku/service-kernel/lifecycle';
-
 export interface BusySources {
 	matches(): ReadonlyArray<{ id: string; status: string; seats: ReadonlyArray<unknown>; anyoneHere?: () => boolean }>;
 	drafts(): ReadonlyArray<{

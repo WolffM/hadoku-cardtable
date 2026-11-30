@@ -1,7 +1,6 @@
 /**
  * `LaunchSpec` (`wire.ts`) carries only `hostId`, `artifacts` and `runtime` now — the flat
- * `xmxMb`/`main`/`jvmFlags`/`forgePreferences` fields it once also carried, and `runtimeOf`'s
- * fallback onto them, are both gone. That is safe with no install ordering between server and
+ * `xmxMb`/`main`/`jvmFlags`/`forgePreferences` fields it once also carried are gone. That is safe with no install ordering between server and
  * agent: `runtime` was additive for one rollout first, so every agent already in the fleet read
  * `spec.runtime` in preference to the flat fields whenever one was sent, flat fields present or
  * not — dropping the flat fields from what a new server sends changes nothing those agents do. A

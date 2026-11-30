@@ -17,10 +17,7 @@
  * So: compare them here, once, at boot, and say precisely what to change.
  */
 
-import { type BasePathVerdict, diagnosticPage as kernelDiagnosticPage, sendIndex } from '@hadoku/service-kernel/http';
-
-export type { BasePathVerdict };
-export { sendIndex };
+import { type BasePathVerdict, diagnosticPage as kernelDiagnosticPage } from '@hadoku/service-kernel/http';
 
 /**
  * The embed bundle's two fixed-name files (D21): `apps/ui/vite.embed.config.ts`

@@ -14,7 +14,7 @@
 import { join } from 'node:path';
 
 import { jsonLogger } from '@hadoku/service-kernel/log';
-import type { JvmHostConfig } from '../host.js';
+import type { JvmHostConfig } from '../local-jvm.js';
 import { packDraftbot, packRuntime, pushDraftbot, pushRuntime } from './artifacts.js';
 import { AgentClient, type LinkGroup } from './client.js';
 import { RemoteJvmLauncher, type RemoteRuntime } from './launcher.js';

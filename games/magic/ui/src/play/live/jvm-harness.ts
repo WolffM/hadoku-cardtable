@@ -39,7 +39,8 @@ import { expect } from 'vitest';
 import { isTierC, safeParseClientFrame, type ClientFrame, type ServerFrame } from '@hadoku/forge-wire';
 import { ARRANGEMENT_EVENT, CLIENT_EVENT, OFFERED_EVENT, PLACED_EVENT, PRESENCE_EVENT } from '@hadoku/shared';
 
-import { jvmHostConfig, jvmHostFactory, liveJvmCount, matchStderrPath, type MatchSpec, type SeatSpec } from '@hadoku/game-server/play/host';
+import { jvmHostFactory, matchStderrPath, type MatchSpec, type SeatSpec } from '@hadoku/game-server/play/host';
+import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 
 /**
  * `.dck` text, puzzle scenarios and coin-toss rigging moved off the platform's generic

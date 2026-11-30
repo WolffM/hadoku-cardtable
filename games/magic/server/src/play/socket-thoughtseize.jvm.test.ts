@@ -26,7 +26,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 
-import { jvmHostConfig, jvmHostFactory } from '@hadoku/game-server/play/host';
+import { jvmHostFactory } from '@hadoku/game-server/play/host';
+import { jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { deck, scenarioText } from './scenario.js';
 import { BRIDGE_SOURCE } from '../root.js';
 

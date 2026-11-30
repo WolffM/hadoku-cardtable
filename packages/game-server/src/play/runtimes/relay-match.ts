@@ -313,6 +313,8 @@ export interface RelayMatchRegistry {
 	 */
 	register(id: string, seatCount: number, deps: RelayMatchDeps): RelayMatch;
 	get(id: string): RelayMatch | undefined;
+	/** The room is gone: its match is not looked up again, and its end registers no next one. */
+	forget(id: string): void;
 }
 
 /**
@@ -354,6 +356,9 @@ export function createRelayMatchRegistry(): RelayMatchRegistry {
 		register: (id, seatCount, deps) => register(id, seatCount, deps),
 		get(id) {
 			return matches.get(id);
+		},
+		forget(id) {
+			matches.delete(id);
 		},
 	};
 }

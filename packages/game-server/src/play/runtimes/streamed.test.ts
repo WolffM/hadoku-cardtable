@@ -12,10 +12,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createRoomStreams, type ContainerScript } from '../../stream/alloc.js';
 import {
-	STREAMED_CONTAINER_MB,
 	streamedContainerEnv,
 	streamedEngineConfig,
-	streamedEngineRuntime,
 	streamedHost,
 	type StreamedHostEvents,
 } from './streamed.js';
@@ -159,17 +157,6 @@ describe('streamedHost, against a fake allocator (no docker)', () => {
 		expect(events.exits).toEqual(['provisioning failed: Error: docker run failed for cardtable-room-room-fail-1']);
 		// Half a room is not a room: the allocator rolled seat 0's container back too.
 		expect(script.calls.filter((c) => c.startsWith('down '))).toHaveLength(1);
-	});
-});
-
-describe('streamedEngineRuntime', () => {
-	it('costs what the streaming spike measured, one container per seat, nothing shared', () => {
-		const runtime = streamedEngineRuntime({ forgeJar: '/jar', forgeRes: '/res' });
-		expect(runtime.overheadMb).toBe(STREAMED_CONTAINER_MB);
-		expect(runtime.perProcess).toBe(1);
-		expect(runtime.artifacts).toEqual({ jar: '/jar', res: '/res' });
-		expect(runtime.argv('/any/dir', { memoryMb: 1 })).toEqual([]);
-		expect(runtime.health?.('/any/dir')).toEqual({ recycle: false });
 	});
 });
 

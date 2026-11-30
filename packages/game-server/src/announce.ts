@@ -14,48 +14,27 @@
 import { join } from 'node:path';
 import { newestReleaseFile, releaseFilesNewestFirst } from '../../devkit/src/release/build-version.js';
 import {
-	allReleases as kernelAllReleases,
 	announceRelease as kernelAnnounceRelease,
-	creditsBody,
-	creditsIn,
-	forDiscord,
-	latestRelease as kernelLatestRelease,
-	parseNotes,
-	releaseEmbeds,
-	splitBody,
 	type AnnounceOptions as KernelAnnounceOptions,
-	type Embed,
-	type ReleaseNotes,
 	type ReleaseOrdering,
 } from '@hadoku/service-kernel/lifecycle';
 
-export { creditsBody, creditsIn, forDiscord, parseNotes, releaseEmbeds, splitBody, type Embed, type ReleaseNotes };
-
 const SERVICE = 'cardtable';
 const SECRET_ENV_NAME = 'ARCHIVEBOT_CARDTABLE_WEBHOOK_SECRET';
-const ORDERING: ReleaseOrdering = { newest: newestReleaseFile, newestFirst: releaseFilesNewestFirst };
+/** Releases by semver, through the same ordering the build's version is derived from. */
+export const RELEASE_ORDERING: ReleaseOrdering = { newest: newestReleaseFile, newestFirst: releaseFilesNewestFirst };
 
 /** People credited before there were release notes, as `@name`s, in the releases directory. */
 export const EARLIER_CREDITS_FILE = 'before-releases.md';
 
 export type AnnounceOptions = Omit<KernelAnnounceOptions, 'service' | 'ordering' | 'secretEnvName' | 'earlierCreditsFile'>;
 
-/** The newest release notes in `dir`, by semver, or null when there are none. */
-export async function latestRelease(dir: string): Promise<ReleaseNotes | null> {
-	return kernelLatestRelease(dir, ORDERING);
-}
-
-/** Every release's notes in `dir`, newest first. */
-export async function allReleases(dir: string): Promise<ReleaseNotes[]> {
-	return kernelAllReleases(dir, ORDERING);
-}
-
 /** cardtable's release announce: service `cardtable`, `ARCHIVEBOT_CARDTABLE_WEBHOOK_SECRET`. */
 export async function announceRelease(options: AnnounceOptions): Promise<void> {
 	return kernelAnnounceRelease({
 		...options,
 		service: SERVICE,
-		ordering: ORDERING,
+		ordering: RELEASE_ORDERING,
 		secretEnvName: SECRET_ENV_NAME,
 		earlierCreditsFile: join(options.releasesDir, EARLIER_CREDITS_FILE),
 	});

@@ -265,22 +265,10 @@ export interface LaunchSpec {
 	 * What the JVM needs to launch, named by `kind` rather than flattened onto `LaunchSpec` itself —
 	 * the only shape a `launch` carries. It was additive for one rollout: a server sent both this
 	 * and four flat fields (`xmxMb`, `main`, `jvmFlags`, `forgePreferences`) so an agent built before
-	 * `runtime` existed could still launch off the flat ones, with `runtimeOf` picking between them.
-	 * Every agent in the fleet reads `runtime` now (confirmed per-claw before this dropped), so the
-	 * flat fields and `runtimeOf`'s fallback both went with them — in either order, safely: the old
-	 * agent's own `runtimeOf` already preferred `runtime` whenever one was sent, flat fields or not,
-	 * and a new agent (built after the drop) only ever meets a server that still sends `runtime`.
+	 * `runtime` existed could still launch off the flat ones. Every agent in the fleet reads `runtime`
+	 * now (confirmed per-claw before this dropped), so the flat fields went.
 	 */
 	runtime: JvmRuntimeSpec;
-}
-
-/**
- * `spec.runtime`, named for the callers that read a JVM's shape through a `LaunchSpec` rather than
- * holding a `JvmRuntimeSpec` directly (`jvm.ts`, `agent.ts`). No fallback any more — the flat fields
- * it used to fall back to no longer exist on `LaunchSpec` at all.
- */
-export function runtimeOf(spec: LaunchSpec): JvmRuntimeSpec {
-	return spec.runtime;
 }
 
 export type ToAgent =

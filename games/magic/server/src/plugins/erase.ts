@@ -9,9 +9,6 @@
  * merged-away account after the rooms' merge is one the kept account conflicts in, and its pods
  * stay with it for the erase sweep.
  */
-import { join } from 'node:path';
-import { CONFIG } from '@hadoku/game-server/config';
-import { legacyIdsStep } from '@hadoku/game-server/erase/legacy-ids';
 import { recordingsStep } from '@hadoku/game-server/erase/recordings';
 import { roomsEraseSteps } from '@hadoku/game-server/erase/rooms';
 import { draftsEraseStep } from '@hadoku/game-server/erase/drafts';
@@ -46,7 +43,6 @@ export const erasePlugin: CardtablePlugin = {
 				{ what: 'parked', erase: (p) => state.parked.forget(p.participantId), merge: (m) => state.parked.merge(m) },
 				{ what: 'presets', erase: (p) => state.presetStore.anonymise(p.ids, p.placeholder), merge: (m) => state.presetStore.merge(m.renames) },
 				{ what: 'cubes', erase: (p) => state.cubeStore.anonymise(p.ids, p.placeholder), merge: (m) => state.cubeStore.merge(m.renames) },
-				legacyIdsStep(join(CONFIG.dataDir, 'legacy-ids.done.json')),
 				// A finished draft's record keeps the person's seat, anonymised; a merge moves it to the kept account.
 				draftsEraseStep(draftRecordStore()),
 			],

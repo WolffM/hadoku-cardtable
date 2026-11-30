@@ -7,9 +7,8 @@
  * as `client` events, under `svc: 'cardtable-client'`, keyed by page and user. Nothing is stored
  * and nothing is answered but 204; `perf` lines are also rolled up into the 5-minute `frames` event.
  *
- * Every export and signature below is unchanged from before this moved into the kernel:
- * `index.ts` and `play/socket.ts` import this path exactly as they did. The cardtable-specific
- * bits are `@hadoku/platform-wire/telemetry`'s schema, path and per-second cap, bound here — the kernel itself
+ * `malformedFacts` is re-exported only until `play/socket.ts` imports it from the kernel. The
+ * cardtable-specific bits are `@hadoku/platform-wire/telemetry`'s schema, path and per-second cap, bound here — the kernel itself
  * never imports it.
  *
  * Read them with `grep -a '"svc":"cardtable-client"' ~/.pm2/logs/cardtable-ppe-out.log` (PPE) or

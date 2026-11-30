@@ -89,7 +89,10 @@ export interface RelayGameState {
 	lobby: RelayLobby;
 	people: People;
 	starts: Starts;
-	/** Each `/room` connection's friend key, by participant id: the key its round results are reported under. */
+	/**
+	 * Each `/room` connection's friend key, by participant id: the key its round results are reported
+	 * under. A credential, so held only while its participant is connected there or in a room.
+	 */
 	userKeys: Map<string, string>;
 }
 
@@ -217,7 +220,9 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 			ctx.state.lobby = lobby;
 			ctx.gauge('rooms', () => lobby.list().length);
 			lobby.onChange((roomId) => {
-				if (lobby.get(roomId) === undefined) starts.forget(roomId);
+				if (lobby.get(roomId) !== undefined) return;
+				starts.forget(roomId);
+				relayMatches.forget(roomId);
 			});
 			// A room IS its match: one relay match per room, opened as the room is.
 			lobby.onRelayRoomOpened((roomId, seatCount) => {
@@ -388,11 +393,21 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 			});
 			// Each connection's own friend key, from ITS handshake (sanitized by the relay's provenance
 			// check above): the key its round results are reported under.
-			ctx.io.of('/room').on('connection', (socket) => {
+			const roomSockets = ctx.io.of('/room');
+			const forgetGoneKeys = (): void => {
+				const connected = new Set([...roomSockets.sockets.values()].map((s) => identityFromHeaders(s.request.headers, s.id)));
+				const rooms = lobby.list();
+				for (const participantId of ctx.state.userKeys.keys()) {
+					if (!connected.has(participantId) && !rooms.some((r) => lobby.isMember(r.id, participantId))) ctx.state.userKeys.delete(participantId);
+				}
+			};
+			roomSockets.on('connection', (socket) => {
+				socket.on('disconnect', forgetGoneKeys);
 				const key = socket.request.headers['x-user-key'];
 				if (typeof key !== 'string' || key === '') return;
 				ctx.state.userKeys.set(identityFromHeaders(socket.request.headers, socket.id), key);
 			});
+			lobby.onChange(forgetGoneKeys);
 			const feed = attachRoomFeed(ctx.io, { lobby, log: jsonLogger(`${id}-feed`) });
 			feedChanged = (roomId) => feed.changed(roomId);
 			roomHere = served.here;

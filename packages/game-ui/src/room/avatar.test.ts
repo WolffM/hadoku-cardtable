@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { AVATAR_ID_MAX } from '@hadoku/shared/platform';
+import { AVATAR_ID_MAX } from '@hadoku/platform-wire/look';
 import { avatarSquareUrl, normalizeAvatarId } from './avatar.ts';
 
 const ORIGIN = 'http://127.0.0.1:19008/watchparty';

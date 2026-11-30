@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { JvmHostConfig } from '@hadoku/game-server/play/host';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { POOL_SERVICE_SOURCE } from '../root.js';
 import { createForgePools, type ForgePools, POOL_JVM_HEAP_MB, type PoolTiming } from './forge.js';
 

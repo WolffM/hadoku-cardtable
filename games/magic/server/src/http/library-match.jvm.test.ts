@@ -29,7 +29,8 @@ import { describe, it } from 'vitest';
 
 import { LIBRARY, deckPath } from '@hadoku/deck/library';
 
-import { jvmHostConfig, jvmHostFactory, liveJvmCount } from '@hadoku/game-server/play/host';
+import { jvmHostFactory } from '@hadoku/game-server/play/host';
+import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { ForgeMatchSpec } from '../play/forge-spec.js';
 import { createMatchRegistry, type Match } from '../play/match.js';
 import { nightly } from '../play/scenario.js';
