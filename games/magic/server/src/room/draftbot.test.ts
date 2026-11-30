@@ -67,6 +67,19 @@ describe('askDraftbot', () => {
 		expect([chosen.size, held.size, outcomes]).toEqual([0, 0, []]);
 	});
 
+	it('at a burn step a seat burns its lowest-rated card, and keeps its highest at a pick step', async () => {
+		const batchDraft = vi.fn<Draftbot['batchDraft']>(async (inputs) => inputs.map((i) => i.pack.map((oracle, k) => ({ oracle, rating: k }))));
+		const packs = [[0, 1, 2].map((seat) => [0, 1, 2].map((k) => card(`p${seat}-${k}`, seat === 2 ? undefined : `o${seat}-${k}`)))];
+		const rounds = [{ size: 3, steps: [{ kind: 'burn' as const, n: 1 }, { kind: 'pick' as const, n: 1 }, { kind: 'pass' as const }] }];
+		const burning = createDraft({ draftId: 'd', seed: 'd', packs, seatCount: 3, packCount: 1, packSize: 3, rounds, humans: [] });
+		const { chosen, outcomes } = chooseByRatings(burning, await askDraftbot({ batchDraft }, burning, never));
+		expect([...chosen]).toEqual([
+			[0, 'p0-0'],
+			[1, 'p1-0'],
+		]);
+		expect(outcomes).toEqual(['served', 'served', 'unrated']);
+	});
+
 	it('a rejection is an error and an abort a timeout, for every seat', async () => {
 		const state = draft();
 		const error = await askDraftbot({ batchDraft: async () => Promise.reject(new Error('boom')) }, state, never);

@@ -62,7 +62,7 @@ import {
 	type RoomSettings,
 	type ServerMessage,
 } from '@hadoku/shared';
-import { isBotSeat, packOf, pick as enginePick, pickTimeMs, runBots, timeoutPick } from '@hadoku/draft';
+import { isBotSeat, packOf, pick as enginePick, pickTimeMs, runBots, stepOf, timeoutPick } from '@hadoku/draft';
 
 import type { Draftbot, DraftbotInput } from './draftbot.js';
 import type { DraftRoom, DraftRooms } from './draftRooms.js';
@@ -807,6 +807,68 @@ describe("the room's ruleset reaches the deal", () => {
 		const state = roomsMod.stateOf(room());
 		expect(state.packCount).toBe(3);
 		expect(state.rounds.map((round) => round.map((pack) => pack.length))).toEqual([0, 1, 2].map(() => Array.from({ length: 8 }, () => 11)));
+	});
+});
+
+/* ── A stepped burn draft ────────────────────────────────────────────── */
+
+describe('a stepped burn draft over the socket', () => {
+	/** Bolt Cube's 2-player pass: each drafter keeps 4 a round and every pack loses 4 to burns. */
+	const STEPS = [
+		{ kind: 'pick', n: 1 },
+		{ kind: 'burn', n: 1 },
+		{ kind: 'pass' },
+		{ kind: 'pick', n: 2 },
+		{ kind: 'burn', n: 2 },
+		{ kind: 'pass' },
+		{ kind: 'pick', n: 1 },
+		{ kind: 'burn-random', n: 1 },
+	] as const;
+	const ruleset = { deck: {}, game: {}, draft: { formats: [{ title: 'Two', seats: [2, 2] as [number, number], packs: Array.from({ length: 8 }, () => ({ size: 8, steps: [...STEPS] })) }], choice: null } };
+
+	/** Send one message and wait for the answer to it. */
+	async function press(peer: Peer, message: unknown): Promise<ServerMessage[]> {
+		const before = peer.received.length;
+		peer.send(message);
+		await waitUntil(() => peer.received.length > before, 'the answer to a press');
+		return peer.received.slice(before);
+	}
+
+	const refused = (answer: ServerMessage[]): string[] => answer.flatMap((m) => (m.type === 'error' ? [m.error.code] : []));
+
+	it('one person and one bot draft it to the end: 32 keeps each, 64 burns, and a press that is not the step is refused wrong-step', async () => {
+		await harness?.close();
+		// Sixty-odd presses in a row: the pick limiter is not what this is about.
+		harness = await boot({ settings: { ruleset }, rateLimit: { capacity: 1000, refillAmount: 1000, refillIntervalMs: 1000 } });
+		live().rooms.setPodLookup(() => ({ seats: 2, humans: [], bots: [], plan: singlePoolResolver(pool).defaultPlan }));
+		const alice = await connect(live().port, edgeHeaders('alice'));
+		await joinAndSettle(alice);
+		const dealt = roomsMod.stateOf(room());
+		expect([dealt.seatCount, dealt.packCount]).toEqual([2, 8]);
+		const seat = dealt.table.seats.findIndex((s) => s.occupant?.kind === 'human');
+		const tried = { keep: false, burn: false };
+		for (let presses = 0; roomsMod.stateOf(room()).status !== 'complete'; presses++) {
+			if (presses > 100) throw new Error('the draft did not finish');
+			const state = roomsMod.stateOf(room());
+			const card = packOf(state, seat)[0];
+			if (card === undefined) throw new Error(`seat ${seat} has no pack and the draft is not done`);
+			const burn = stepOf(state, seat)?.kind === 'burn';
+			// Once each way: a keep pressed on a burn step, and a burn pressed on a keep step.
+			if (burn && !tried.keep) {
+				tried.keep = true;
+				expect(refused(await press(alice, pickCard(startedRoomId, card.cardId)))).toEqual(['wrong-step']);
+			}
+			if (!burn && !tried.burn) {
+				tried.burn = true;
+				expect(refused(await press(alice, pickCard(startedRoomId, card.cardId, { burn: true })))).toEqual(['wrong-step']);
+			}
+			expect(refused(await press(alice, pickCard(startedRoomId, card.cardId, burn ? { burn: true } : {})))).toEqual([]);
+		}
+		expect(tried).toEqual({ keep: true, burn: true });
+		const done = roomsMod.stateOf(room());
+		expect(done.pools.map((p) => p.length)).toEqual([32, 32]);
+		expect(done.burned.flat()).toHaveLength(64);
+		expect(done.queues.flat()).toEqual([]);
 	});
 });
 

@@ -17,6 +17,8 @@ import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { DRAFT_CHANNEL, joinDraft, pickCard, safeParseServerMessage, type DraftCard, type DraftPlan, type DraftView, type PoolSource } from '@hadoku/shared';
 
+import { runBots } from '@hadoku/draft';
+
 import type { DraftRecord } from './drafts.ts';
 
 const EDGE_SECRET = 'test-edge-auth-secret';
@@ -309,3 +311,28 @@ describe('a room closed mid-draft', () => {
 		expect(store.countBySource().size).toBe(0);
 	});
 });
+
+describe("a format's draft, recorded", () => {
+	it('names every round it dealt, the plan\'s sources in turn, and each seat by its keeps (burns are nobody\'s)', async () => {
+		const presence = socketMod.createSeatPresence({ seatReleaseMs: socketMod.SEAT_RELEASE_MS, draftGraceOf: () => 0 });
+		const rooms = roomsMod.createDraftRooms({ resolver: resolver(fixtureCube(400)), defaultPlan: PLAN, presence });
+		rooms.setPodLookup(() => ({ seats: 2, humans: [], bots: [], plan: PLAN }));
+		const steps = [{ kind: 'pick', n: 1 }, { kind: 'burn', n: 1 }, { kind: 'pass' }, { kind: 'pick', n: 2 }, { kind: 'burn', n: 2 }, { kind: 'pass' }, { kind: 'pick', n: 1 }, { kind: 'burn-random', n: 1 }] as const;
+		const draft = { formats: [{ title: 'Two', seats: [2, 2] as [number, number], packs: Array.from({ length: 8 }, () => ({ size: 8, steps: [...steps] })) }], choice: null };
+		const room = rooms.open('r-w134bformat', draft);
+		room.app.state = runBots(roomsMod.stateOf(room), () => {}).state;
+		expect(roomsMod.stateOf(room).status).toBe('complete');
+		const dir = await freshDir();
+		const store = history.createDraftRecordStore(dir, () => {});
+		const lobby = { get: () => undefined, podDraft: () => ({ seats: 2, humans: [], bots: [], plan: PLAN }), usersOf: () => [], departedOf: () => [] };
+
+		history.recordDraftDone(room, { lobby, rooms }, store, room.createdAt + 1_000);
+		await waitUntil(async () => (await recordLines(dir)).length > 0, 'the record');
+		presence.dispose();
+
+		const [record] = await recordLines(dir);
+		expect(record!.rounds).toEqual(Array.from({ length: 8 }, () => ({ kind: 'cube', cubeId: CUBE_ID, name: CUBE_NAME, origin: 'shortlist' })));
+		expect(record!.seats.map((seat) => seat.picks)).toEqual([32, 32]);
+	});
+});
+
