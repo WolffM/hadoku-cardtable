@@ -11,14 +11,10 @@ import { Colours } from './Colours.tsx';
 import { renderAvatar } from './renderAvatar.ts';
 import { COUNTER_LABELS, MATCH_META, renderName, SEAT_ATTRS } from './magic.tsx';
 import { everyone, FEED_PAGE, STATS_MODE, type StatsSource } from './source.ts';
-import { matchFormats, NO_STATS_FILTER, renderAttr, WinningDecks, type StatsRoom } from './StatsDecks.tsx';
+import { matchFormats, NO_STATS_FILTER, renderAttr, ROOMS, WinningDecks, type StatsRoom } from './StatsDecks.tsx';
 
 type Shown = 'all' | StatsRoom;
-const SHOW: readonly { value: Shown; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'constructed', label: 'Constructed' },
-  { value: 'draft', label: 'Draft pod' },
-];
+const SHOW: readonly { value: Shown; label: string }[] = [{ value: 'all', label: 'All' }, ...ROOMS.map(({ id, label }) => ({ value: id, label }))];
 
 export function Leaderboard({ source }: { source: StatsSource }) {
   const { client, cache } = source;

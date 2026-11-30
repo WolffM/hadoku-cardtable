@@ -32,7 +32,7 @@ import { myDecksClient, type MyDecksClient } from '../deck/myDecks.ts';
 import type { PeekedDeck } from '../screens/ConstructedScreen.tsx';
 import { ChipFilterBar, toggled } from '../screens/DeckFilterBar.tsx';
 import { DeckPeek, usePeekHover } from '../screens/DeckPeek.tsx';
-import { FREE_PICK } from '@hadoku/shared';
+import { FREE_PICK, MATCH_FORMAT, ROOM_KIND_LABELS } from '@hadoku/shared';
 import { FORMAT_TABS, tablesClient, type FormatFamily, type TablesClient } from '../screens/tables.ts';
 import { uiLength } from '@hadoku/ui-shell/settings';
 import { matchAttr, Pips } from './magic.tsx';
@@ -50,20 +50,16 @@ export interface DeckStatsFilter {
 export const NO_STATS_FILTER: DeckStatsFilter = { formats: new Set(), rooms: new Set(), text: '' };
 
 /** The room's format tabs and Free pick: every format a constructed room plays. */
-const FORMATS: readonly { id: StatsFormat; label: string }[] = [...FORMAT_TABS, { id: FREE_PICK, label: 'Free pick' }];
-/** The format a match reports when its pool is none of those (`routes.ts`'s matchStart): a constructed room's too. */
-const UNKNOWN_FORMAT = 'unknown';
+const FORMATS: readonly { id: StatsFormat; label: string }[] = [...FORMAT_TABS, { id: FREE_PICK, label: ROOM_KIND_LABELS.free }];
 
-const ROOMS: readonly { id: StatsRoom; label: string }[] = [
-  { id: 'constructed', label: 'Constructed' },
-  { id: 'draft', label: 'Draft pod' },
-];
+export const ROOMS: readonly { id: StatsRoom; label: string }[] = (['constructed', 'draft'] as const).map((id) => ({ id, label: ROOM_KIND_LABELS[id] }));
 
 /** The `format` match attr values a filter keeps; undefined keeps every match. */
 export function matchFormats(filter: DeckStatsFilter): string[] | undefined {
   if (filter.formats.size > 0) return [...filter.formats];
   if (filter.rooms.size === 0) return undefined;
-  return [...filter.rooms].flatMap((room) => (room === 'draft' ? ['draft'] : [...FORMATS.map((f) => f.id), UNKNOWN_FORMAT]));
+  // A match whose pool is none of a constructed room's formats reports `unknown` (`routes.ts`'s matchStart): a constructed room's too.
+  return [...filter.rooms].flatMap((room) => (room === 'draft' ? [MATCH_FORMAT.draft] : [...FORMATS.map((f) => f.id), MATCH_FORMAT.unknown]));
 }
 
 /** The rows whose deck name holds the search, ignoring case. */

@@ -7,7 +7,7 @@
 
 import type { MatchMeta, RenderName } from '@wolffm/game-stats-ui';
 import type { StatAttr } from '@wolffm/prefs-client/games';
-import { FREE_PICK } from '@hadoku/shared';
+import { MATCH_FORMAT, ROOM_KIND_LABELS } from '@hadoku/shared';
 
 import { ManaPip } from '../components/ManaPip.tsx';
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
@@ -48,8 +48,8 @@ const ENDED: Readonly<Record<string, string>> = { life: 'Life', poison: 'Poison'
 export function matchAttr(key: string, value: StatAttr): string | null {
   if (typeof value !== 'string') return null;
   if (key === 'format') {
-    if (value === 'draft') return 'Draft pod';
-    if (value === FREE_PICK) return 'Free pick';
+    if (value === MATCH_FORMAT.draft) return ROOM_KIND_LABELS.draft;
+    if (value === MATCH_FORMAT.free) return ROOM_KIND_LABELS.free;
     return FORMAT_TABS.find((f) => f.id === value)?.label ?? null;
   }
   if (key === 'pool') return /^(\d{4})-\d{2}-\d{2}$/.exec(value)?.[1] ?? null;

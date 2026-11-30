@@ -174,7 +174,7 @@ import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/d
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, RandomOptionsSchema, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, WAITING_ON_SEAT } from '@hadoku/shared';
+import { clockOn, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, MATCH_FORMAT, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, WAITING_ON_SEAT } from '@hadoku/shared';
 
 import type { DraftRooms, PodDeal } from '../room/draftRooms.js';
 import { botPoolAt, botSeatAcrossFrom, builtDeckOf, notesAt, notesForParticipant, stateOf, viewForParticipant } from '../room/draftRooms.js';
@@ -213,6 +213,7 @@ import {
 } from './gate.js';
 import { attachGauntlet, type GauntletHandle } from './gauntlet.js';
 import { deckLines, type TablesLibrary } from './library.js';
+import { poolLabel } from '../pools/pool-label.js';
 import type { GauntletState } from '../room/gauntlet.js';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 
@@ -803,7 +804,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 				// no sets and no cards of its own — the whole library is its list.
 				{
 					id: FREE_PICK,
-					name: 'Free pick',
+					name: ROOM_KIND_LABELS.free,
 					effective: '',
 					sets: [],
 					banned: [],
@@ -1305,12 +1306,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		return room.gameType === 'draft' ? draftPoolId(room.id) : gameOf(room).format;
 	}
 
-	function poolName(pool: string): string {
-		const draftId = draftIdOfPool(pool);
-		if (draftId !== null) return `their own pool from ${draftId}`;
-		if (pool === FREE_PICK) return 'Free pick';
-		return library.format(pool)?.pool.name ?? pool;
-	}
+	const poolName = (pool: string): string => poolLabel(pool, library, 'their');
 
 	/**
 	 * Both seats ready, a match live, or a Gauntlet drawn and not yet decided:
@@ -2573,12 +2569,12 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			// match this reports on is Forge's, so it is really a `ForgeMatchSpec` (w120 §K).
 			const spec = match.spec as ForgeMatchSpec;
 			// The pool the match was dealt in, from its own spec: the room's can move on after it.
-			const pool = spec.format ?? 'unknown';
+			const pool = spec.format ?? MATCH_FORMAT.unknown;
 			// The series this game was played in, as it stood when the game ended.
 			const bestOf = room.tables.find((t) => t.matchId === match.id)?.series.length;
 			const format = library.format(pool);
 			const costs = format === undefined ? LIBRARY_CARD_COSTS : { ...LIBRARY_CARD_COSTS, ...format.fixture.manaCost };
-			const family = draftIdOfPool(pool) !== null ? 'draft' : pool === FREE_PICK ? 'free' : (format?.family ?? 'unknown');
+			const family = draftIdOfPool(pool) !== null ? MATCH_FORMAT.draft : pool === FREE_PICK ? MATCH_FORMAT.free : (format?.family ?? MATCH_FORMAT.unknown);
 			const deckOf = (text: string | null, id = text === null ? undefined : libraryIdByText.get(text)) =>
 				text === null ? null : summarizeDeck(text, costs, id);
 			const seats: MatchStartInput['seats'] = spec.seats.map((s, i) => {
