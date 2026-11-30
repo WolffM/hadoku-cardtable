@@ -252,7 +252,7 @@ export interface DraftApp {
  * was given; `lean` is the card the seat last pointed at in this pick (the
  * client's `lean`), which the timeout takes if it is still in the pack.
  */
-export interface PickDeadline {
+interface PickDeadline {
 	key: string;
 	endsAt: number;
 	totalMs: number;
@@ -341,23 +341,6 @@ export interface PoolSourceResolver {
 	cards(src: PoolSource): readonly DraftCard[];
 	/** Its bare name — a cube's or a set's own, without a set's style: `PodView.roundNames`, and `CubeMeta.name` once labelled (`sourceLabel`). */
 	name(src: PoolSource): string;
-}
-
-/**
- * A resolver (and the matching default plan) for a server with exactly one
- * cube, under one id — the shape every draft room used before per-room plans
- * existed. For tests, and for `apps/ui/src/draft/live.ts`'s bundled pool,
- * which never grows a second source.
- */
-export function singlePoolResolver(cube: { meta: { name: string }; cards: readonly DraftCard[] }): {
-	resolver: PoolSourceResolver;
-	defaultPlan: DraftPlan;
-} {
-	const source: PoolSource = { kind: 'cube', cubeId: 'default' };
-	return {
-		resolver: { cards: () => cube.cards, name: () => cube.meta.name },
-		defaultPlan: { rounds: [source, source, source] },
-	};
 }
 
 interface DraftRoomsOptions {

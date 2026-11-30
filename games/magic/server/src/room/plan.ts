@@ -58,7 +58,7 @@ export interface SetLookup {
 	setVerdict(code: string, verdict: PoolVerdict): void;
 }
 
-export interface PlanCheckDeps {
+interface PlanCheckDeps {
 	cubes: CubeLookup;
 	/** `undefined` wherever a test does not care about `kind: 'set'` sources — see `checkSource`'s own refusal when it is missing. */
 	sets?: SetLookup;

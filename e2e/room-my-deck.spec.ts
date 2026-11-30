@@ -32,8 +32,8 @@ test('a locked tournament in its rounds: Deck in the room’s bar opens the list
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const roomId = created.body.id;
     expect((await api('PATCH', `/rooms/${roomId}`, { settings: { tournament: true, tournamentDecks: 'locked' } })).status).toBe(200);
-    expect((await api('POST', `/rooms/${roomId}/pod/sit`, { seat: 0 })).status).toBe(200);
-    expect((await api('POST', `/rooms/${roomId}/pod/ai`, { seat: 1, on: true })).status).toBe(200);
+    expect((await api('POST', `/rooms/${roomId}/seats/sit`, { seat: 0 })).status).toBe(200);
+    expect((await api('POST', `/rooms/${roomId}/seats/bot-on`, { seat: 1 })).status).toBe(200);
 
     await page.goto(`${EDGE_ORIGIN}${PREFIX}/#/room/${roomId}`);
     const pick = page.getByTestId('deck-mine').getByTestId('deck-option').first();

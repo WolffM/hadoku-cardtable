@@ -182,14 +182,14 @@ import { LIBRARY_CARD_COSTS, LIBRARY_DECK_STYLES, type DeckStyle } from '@hadoku
  * name if both were imported bare into this file.
  */
 import { DEFAULT_ROOM_SETTINGS, isMagicGameType, magicGame, OPEN_ROOM_LOCKS, POD_SEATS, roomAiOf } from '@hadoku/shared';
-import { clockOn, FREE_PICK, type ClockStart, type ConstructedMode, type GauntletView, type PodView, type RoomMode, type RoomTable as SharedRoomTable, type TournamentDecks } from '@hadoku/shared';
+import { clockOn, FREE_PICK, roomLiveFeedKey, type ClockStart, type ConstructedMode, type GauntletView, type PodView, type RoomMode, type RoomTable as SharedRoomTable, type TournamentDecks } from '@hadoku/shared';
 
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
 import { myDecksClient, type MyDeck, type MyDecksClient } from '../deck/myDecks.ts';
 import { listBuiltDecks, type BuiltDeck } from '../deck/builtDecks.ts';
 import { followMatchOnce, openNewMatch } from '../play/live/matchStart.ts';
 import { PodScreen } from './PodScreen.tsx';
-import { DraftLobby, podDealable } from './DraftLobby.tsx';
+import { DraftLobby } from './DraftLobby.tsx';
 import { ActionButton } from '@hadoku/game-ui/components/ActionButton.tsx';
 import { Avatar, faceOf, NO_FACE, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
@@ -241,7 +241,7 @@ import { useRoomSounds } from './roomSounds.ts';
 import { PodLobby } from './pod/PodLobby.tsx';
 import { SeatsOpenNote, useSeatsShutUntil } from '@hadoku/game-ui/room/seatsOpen.tsx';
 import { RoomHub } from './pod/RoomHub.tsx';
-import { POD_AI } from './pod/wire.ts';
+import { POD_AI, podDealable } from './pod/wire.ts';
 import { TableCard } from './TableCard.tsx';
 import { resolveTable } from './tableActions.ts';
 import {
@@ -1498,7 +1498,8 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
         },
       );
     };
-    const stopFollowing = feed.follow({ room: roomId }, read);
+    // The live key: a table's turn or a life total moves its card, and nothing else on this screen.
+    const stopFollowing = feed.follow({ room: roomLiveFeedKey(roomId) }, read);
     return () => {
       live = false;
       stopFollowing();

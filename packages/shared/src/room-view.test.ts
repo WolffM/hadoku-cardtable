@@ -38,7 +38,7 @@ const FIXTURE_VIEW = {
   scheduledFor: null,
 } as const;
 
-const FIXTURE_BODY = { ...FIXTURE_VIEW, you: { id: 'alice-id', leader: true, ready: true }, ai: { name: 'Lia', avatarId: 'npc-lia' } };
+const FIXTURE_BODY = { ...FIXTURE_VIEW, you: { id: 'alice-id', leader: true, ready: true } };
 
 /**
  * Captured from the pre-split, monolithic `RoomViewSchema.parse(FIXTURE_VIEW)` — byte for byte, but for Magic's fields, which
@@ -62,7 +62,7 @@ const EXPECTED_VIEW = {
 };
 
 /** Captured the same way from `RoomBodySchema.parse(FIXTURE_BODY)`. */
-const EXPECTED_BODY = { ...EXPECTED_VIEW, you: { id: 'alice-id', leader: true, ready: true }, ai: { name: 'Lia', avatarId: 'npc-lia' } };
+const EXPECTED_BODY = { ...EXPECTED_VIEW, you: { id: 'alice-id', leader: true, ready: true } };
 
 describe('RoomView/RoomBody: platform base + magic composition parse to the same room', () => {
   it('RoomViewSchema (now composed in magic-room.ts) matches the pre-split output', () => {
@@ -80,8 +80,7 @@ describe('RoomView/RoomBody: platform base + magic composition parse to the same
     for (const schema of [RoomViewSchema, RoomBodySchema]) {
       const parsed = schema.parse(body) as Record<string, unknown> & { gameType: string };
       const game = magicGame(parsed) as Record<string, unknown>;
-      // `ai` is the one field a body carries at both levels for now: `roomAiOf`'s own test, below.
-      for (const key of Object.keys(magicRoomFields).filter((k) => k !== 'ai')) expect([game[key], parsed[key]], key).toStrictEqual([magic[key as keyof typeof magic], undefined]);
+      for (const key of Object.keys(magicRoomFields)) expect([game[key], parsed[key]], key).toStrictEqual([magic[key as keyof typeof magic], undefined]);
     }
     // And a draft room's, its pod and its draft's start with it.
     const draft = RoomViewSchema.parse({ ...FIXTURE_VIEW, game: { ...FIXTURE_VIEW.game, draftStartedAt: '2026-11-01T00:10:00.000Z' } });
@@ -105,16 +104,13 @@ describe('RoomView/RoomBody: platform base + magic composition parse to the same
     expect(magicKeys).toContain('pod');
   });
 
-  it("reads the room's AI from `game` first, else from the top level a server built before 2026-11-13 sent", () => {
+  it("reads the room's AI from `game` only, and never another game's", () => {
     const lia = { name: 'Lia', avatarId: 'npc-lia' };
-    const sage = { name: 'Sage', avatarId: 'npc-sage' };
-    const older = RoomBodySchema.parse(FIXTURE_BODY);
-    expect(roomAiOf(older)).toStrictEqual(lia);
-    const both = RoomBodySchema.parse({ ...FIXTURE_BODY, ai: lia, game: { ...FIXTURE_BODY.game, ai: sage } });
-    expect(roomAiOf(both)).toStrictEqual(sage);
-    const { ai: _gone, ...newest } = FIXTURE_BODY;
-    expect(roomAiOf(RoomBodySchema.parse({ ...newest, game: { ...FIXTURE_BODY.game, ai: sage } }))).toStrictEqual(sage);
-    // Another game's blob is never read as Magic's: its `ai`, if any, is not the room's.
-    expect(roomAiOf(RoomBodySchema.parse({ ...newest, gameType: 'bomberman', game: { ai: sage } }))).toBeUndefined();
+    expect(roomAiOf(RoomBodySchema.parse({ ...FIXTURE_BODY, game: { ...FIXTURE_BODY.game, ai: lia } }))).toStrictEqual(lia);
+    // A top-level `ai` is not a field of the body: the server sends the room's AI as `game.ai` alone.
+    const topLevel = RoomBodySchema.parse({ ...FIXTURE_BODY, ai: lia });
+    expect(Object.keys(topLevel)).not.toContain('ai');
+    expect(roomAiOf(topLevel)).toBeUndefined();
+    expect(roomAiOf(RoomBodySchema.parse({ ...FIXTURE_BODY, gameType: 'bomberman', game: { ai: lia } }))).toBeUndefined();
   });
 });

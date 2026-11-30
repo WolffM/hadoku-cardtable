@@ -155,7 +155,7 @@ test('a nine-seat draft pod, eight humans ready: the ring never spills past the 
     await submitCreateRoom(alice.page, { name: `e2e w90b ready ring ${Date.now()}`, gameType: 'draft' });
     const roomId = await roomIdFromAddress(alice.page);
 
-    await postJson(alice.context, `/rooms/${roomId}/pod/sit`, { seat: 0 });
+    await postJson(alice.context, `/rooms/${roomId}/seats/sit`, { seat: 0 });
     await postJson(alice.context, `/rooms/${roomId}/ready`, { ready: true });
     const others = ['bob', 'drafter3', 'drafter4', 'drafter5', 'drafter6', 'drafter7', 'drafter8'];
     for (let i = 0; i < others.length; i++) {
@@ -163,7 +163,7 @@ test('a nine-seat draft pod, eight humans ready: the ring never spills past the 
       extra.push(context);
       await context.addCookies([{ name: SESSION_COOKIE, value: others[i]!, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
       await postJson(context, `/rooms/${roomId}/join`, {});
-      await postJson(context, `/rooms/${roomId}/pod/sit`, { seat: i + 1 });
+      await postJson(context, `/rooms/${roomId}/seats/sit`, { seat: i + 1 });
       // drafter8 (the last seat) stays seated but NOT ready — see the header: readying every
       // seated member fires `ConstructedScreen.tsx`'s own auto-deal effect from ANY open tab.
       if (others[i] !== 'drafter8') await postJson(context, `/rooms/${roomId}/ready`, { ready: true });

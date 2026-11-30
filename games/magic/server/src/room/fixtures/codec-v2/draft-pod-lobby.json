@@ -64,6 +64,16 @@
 		"matches": [],
 		"testing": true,
 		"secret": null,
+		"seats": [
+			null,
+			null,
+			null,
+			null,
+			null,
+			null,
+			null,
+			null
+		],
 		"game": {
 			"format": "legacy-2020-08-03",
 			"mode": null,
@@ -113,7 +123,49 @@
 			"podPlaying": [],
 			"lockedDecks": {},
 			"gauntlets": {},
-			"pod": null
+			"pod": null,
+			"settings": {
+				"handSmoothing": true,
+				"tournament": false,
+				"tournamentDecks": "locked",
+				"clock": "auto",
+				"pickTimer": {
+					"on": false,
+					"speed": 1
+				},
+				"draftBots": "model"
+			},
+			"tables": [
+				{
+					"id": "t-972ac117",
+					"seats": [
+						null,
+						null
+					],
+					"ready": [
+						false,
+						false
+					],
+					"matchId": null,
+					"series": {
+						"length": 3,
+						"wins": [
+							0,
+							0
+						],
+						"games": [],
+						"phase": "seating",
+						"played": [
+							null,
+							null
+						],
+						"mode": "draft",
+						"settled": false,
+						"gameStartedAt": null
+					}
+				}
+			],
+			"matches": []
 		}
 	},
 	"appVersion": 2

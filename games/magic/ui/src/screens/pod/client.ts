@@ -204,28 +204,8 @@ async function postRoom(roomId: string, path: string, body: Record<string, unkno
   }
 }
 
-function postPod(roomId: string, action: 'sit' | 'stand' | 'play' | 'ai' | 'close' | 'split', body: Record<string, unknown>): Promise<PodActionOutcome> {
+function postPod(roomId: string, action: 'play' | 'split', body: Record<string, unknown>): Promise<PodActionOutcome> {
   return postRoom(roomId, `pod/${action}`, body);
-}
-
-/** Claims a pod seat — the leader's choice of `seat`, or the server's own pick when omitted. */
-export function sitPod(roomId: string, seat?: number): Promise<PodActionOutcome> {
-  return postPod(roomId, 'sit', seat === undefined ? {} : { seat });
-}
-
-/** The AI button on an open pod seat (`on`), or taking the AI back out of it. */
-export function aiPod(roomId: string, seat: number, on: boolean): Promise<PodActionOutcome> {
-  return postPod(roomId, 'ai', { seat, on });
-}
-
-/** The owner closes an empty pod seat (`closed`), or opens a closed one. */
-export function closePod(roomId: string, seat: number, closed: boolean): Promise<PodActionOutcome> {
-  return postPod(roomId, 'close', { seat, closed });
-}
-
-/** Gives my own seat back. A no-op (refused, not thrown) once drafting has started. */
-export function standPod(roomId: string): Promise<PodActionOutcome> {
-  return postPod(roomId, 'stand', {});
 }
 
 /** Split & randomize: the leader splits a ready room of more than 8 into random pods (`room/lobby.ts`'s `splitPod`). */
@@ -234,12 +214,32 @@ export function splitPod(roomId: string): Promise<PodActionOutcome> {
 }
 
 /*
- * The leader's atomic seat ops (wave 119 §S, wave 120 §S2) are `game-server`'s GENERIC
- * `/api/rooms/:id/seats/*` routes, through game-ui's one client for them
- * (`@hadoku/game-ui/rooms/room-core-client.ts`), never Magic's own `pod/<action>` ones `postPod` sends.
+ * A pod's seats are `game-server`'s GENERIC `/api/rooms/:id/seats/*` routes (Magic has none of its own).
+ * The leader's remove, lead and bot-replaces-human go through game-ui's one client for them
+ * (`@hadoku/game-ui/rooms/room-core-client.ts`).
  */
 const core = roomCoreClient({ parse: parseRoomView });
 const podOutcome = (outcome: RoomEndOutcome): PodActionOutcome => (outcome.ok ? { ok: true, message: null } : { ok: false, message: outcome.message });
+
+/** Claims a pod seat — the leader's choice of `seat`, or the server's own pick when omitted. */
+export function sitPod(roomId: string, seat?: number): Promise<PodActionOutcome> {
+  return postRoom(roomId, 'seats/sit', seat === undefined ? {} : { seat });
+}
+
+/** The AI button on an open pod seat (`on`), or taking the AI back out of it. */
+export function aiPod(roomId: string, seat: number, on: boolean): Promise<PodActionOutcome> {
+  return postRoom(roomId, on ? 'seats/bot-on' : 'seats/bot-off', { seat });
+}
+
+/** The owner closes an empty pod seat (`closed`), or opens a closed one. */
+export function closePod(roomId: string, seat: number, closed: boolean): Promise<PodActionOutcome> {
+  return postRoom(roomId, 'seats/close', { seat, closed });
+}
+
+/** Gives my own seat back. A no-op (refused, not thrown) once drafting has started. */
+export function standPod(roomId: string): Promise<PodActionOutcome> {
+  return postRoom(roomId, 'seats/stand', {});
+}
 
 /** The leader removes a seated member to the spectator row, still a member. */
 export async function removeFromPodSeat(roomId: string, memberId: string): Promise<PodActionOutcome> {

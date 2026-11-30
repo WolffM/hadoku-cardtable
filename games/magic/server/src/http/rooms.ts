@@ -1,6 +1,6 @@
 /**
  * `/api/rooms`'s MAGIC surface: Challenge rooms (the catalogued real events),
- * a draft pod's own lobby (`/pod/*`), starting a draft (`/start`), and the
+ * a draft pod's own lobby (`/pod/*`; its seats are core's `/seats/*`), starting a draft (`/start`), and the
  * `format`/`settings`/`mode` arms of `PATCH /:id` — everything about `/api/rooms`
  * that is Magic's own, never another game's. The generic routes (list, create,
  * join, ready, leave, close, reset, watchparty, of-match, and `PATCH { gameType
@@ -13,10 +13,6 @@
  *   POST  /api/rooms/challenge             { collection, player } → 201 RoomBody | 400 | 403
  *   POST  /api/rooms/:id/start             {} or no body         → 200 RoomBody | 404 | 409
  *   POST  /api/rooms/:id/pod/split         {} or no body         → 200 RoomBody | 404 | 409
- *   POST  /api/rooms/:id/pod/sit           {} or { seat }        → 200 RoomBody | 404 | 409
- *   POST  /api/rooms/:id/pod/stand         {} or no body         → 200 RoomBody | 404 | 409
- *   POST  /api/rooms/:id/pod/ai            { seat, on }          → 200 RoomBody | 404 | 409
- *   POST  /api/rooms/:id/pod/close         { seat, closed }      → 200 RoomBody | 403 | 404 | 409
  *   POST  /api/rooms/:id/pod/play          {} or no body         → 200 RoomBody | 403 | 404 | 409
  *   PUT   /api/rooms/:id/pod/plan          { plan }               → 200 RoomBody | 400 | 403 | 404 | 409 { verdict }
  *   PATCH /api/rooms/:id { format } | { settings } | { mode, modeOptions? } → 200 RoomBody | 403 | 404 | 409
@@ -57,13 +53,10 @@ import {
 	EmptyBodySchema,
 	JoinRoomBodySchema,
 	PatchRoomBodySchema,
-	PodAiBodySchema,
-	PodCloseBodySchema,
 	POD_SEATS,
 	ReadyBodySchema,
 	ROOM_ID_RE,
 	SetDraftPlanBodySchema,
-	SitBodySchema,
 	WatchpartyBindBodySchema,
 	type CreateRoomBody,
 	type DraftCard,
@@ -72,7 +65,7 @@ import {
 	type PoolVerdict,
 	type TableGame,
 } from '@hadoku/shared';
-import { POD_MIN_OPEN, SEATS_SHUT } from '../room/pods.js';
+import { SEATS_SHUT } from '../room/pods.js';
 import type { Challenges } from '../room/challenge.js';
 import type { DraftRooms } from '../room/draftRooms.js';
 import type { Lobby, RoomView } from '../room/lobby.js';
@@ -235,7 +228,7 @@ export function attachRooms(api: Router, deps: RoomsDeps): void {
 	// `.param('id', …)` guard on), not a second one at the same prefix.
 	// `{ settings }` is room-core's generic arm, answered with Magic's own words for its locks.
 	// An operator (the edge's wife or admin, the operator's 2026-11-27 ruling) has the leader's seat ops in every room.
-	const core = attachRoomCore(api, { ...deps, wire, operator: isOperator, settings: { refusal: (reason) => refusal('settings', reason) } }, {
+	const core = attachRoomCore(api, { ...deps, wire, seatRoutes: deps.lobby, operator: isOperator, settings: { refusal: (reason) => refusal('settings', reason) } }, {
 		beforeWildcard: (router) => {
 			// Challenge rooms (`room/challenge.ts`): the catalogued real events, and a room
 			// replaying one with the caller in the seat of the player they chose.
@@ -356,109 +349,6 @@ export function attachRooms(api: Router, deps: RoomsDeps): void {
 							: result.reason === 'plan-not-ready'
 								? 'the draft pool is still being checked, or was refused — pick a different one, or wait'
 								: 'every seat needs a player or the AI, and every player ready, before the split';
-			return res.status(409).json({ error });
-		}
-		res.json(roomBody(result.room, caller.id));
-	});
-
-	/**
-	 * Take a pod seat (wave 72 §P), lobby phase only. `seat` absent takes the
-	 * first free one. Leader and non-leader alike — the pod lobby reuses the
-	 * 1v1 table's own seat UI, and sitting is not a leader act there either.
-	 */
-	rooms.post('/:id/pod/sit', (req: Request, res: Response) => {
-		const body = parseBody(SitBodySchema, req, res);
-		if (body === null) return;
-		const caller = callerOf(req);
-		if (!isDurableParticipantId(caller.id)) return notDurable(res, 'take part in');
-		const id = String(req.params.id);
-		if (!ROOM_ID_RE.test(id)) return noMatch(res);
-		const result = lobby.sitSeat(id, caller.id, body.seat);
-		if (!result.ok) {
-			if (result.reason === 'no-room' || result.reason === 'not-member') return noMatch(res);
-			const error =
-				result.reason === 'not-draft'
-					? 'this room does not have a pod'
-					: result.reason === 'not-lobby'
-						? 'seats are fixed once the room is split or its draft has started'
-						: result.reason === 'not-open'
-							? SEATS_SHUT
-							: result.reason === 'bad-seat'
-								? 'that seat is past the last one'
-								: result.reason === 'seat-taken'
-									? 'that seat is already taken'
-									: 'the pod is full';
-			return res.status(409).json({ error });
-		}
-		res.json(roomBody(result.room, caller.id));
-	});
-
-	/** Give up a pod seat, lobby phase only. Idempotent: not seated answers `ok` and changes nothing. */
-	rooms.post('/:id/pod/stand', (req: Request, res: Response) => {
-		if (parseBody(EmptyBodySchema, req, res) === null) return;
-		const caller = callerOf(req);
-		if (!isDurableParticipantId(caller.id)) return notDurable(res, 'take part in');
-		const id = String(req.params.id);
-		if (!ROOM_ID_RE.test(id)) return noMatch(res);
-		const result = lobby.standSeat(id, caller.id);
-		if (!result.ok) {
-			if (result.reason === 'no-room' || result.reason === 'not-member') return noMatch(res);
-			return res.status(409).json({
-				error: result.reason === 'not-draft' ? 'this room does not have a pod' : 'seats are fixed once the room is split or its draft has started',
-			});
-		}
-		res.json(roomBody(result.room, caller.id));
-	});
-
-	/**
-	 * The AI button on an open pod seat (`{ seat, on: true }`), or taking it
-	 * back out (`on: false`), lobby phase only, the leader's. The draft deals
-	 * only once no seat is open (`room/lobby.ts`'s `startDraft`).
-	 */
-	rooms.post('/:id/pod/ai', (req: Request, res: Response) => {
-		const body = parseBody(PodAiBodySchema, req, res);
-		if (body === null) return;
-		const caller = callerOf(req);
-		if (!isDurableParticipantId(caller.id)) return notDurable(res, 'take part in');
-		const id = String(req.params.id);
-		if (!ROOM_ID_RE.test(id)) return noMatch(res);
-		const result = lobby.aiSeat(id, caller.id, body.seat, body.on, isOperator(req));
-		if (!result.ok) {
-			if (result.reason === 'no-room' || result.reason === 'not-member') return noMatch(res);
-			if (result.reason === 'not-leader') return res.status(403).json({ error: 'only the room leader can do that' });
-			const error =
-				result.reason === 'not-draft'
-					? 'this room does not have a pod'
-					: result.reason === 'not-lobby'
-						? 'seats are fixed once the room is split or its draft has started'
-						: result.reason === 'not-open'
-							? SEATS_SHUT
-							: 'that seat is already taken';
-			return res.status(409).json({ error });
-		}
-		res.json(roomBody(result.room, caller.id));
-	});
-
-	/** Close an empty pod seat, or open a closed one: the owner's, before the draft (`Lobby.closeSeat`). */
-	rooms.post('/:id/pod/close', (req: Request, res: Response) => {
-		const body = parseBody(PodCloseBodySchema, req, res);
-		if (body === null) return;
-		const caller = callerOf(req);
-		if (!isDurableParticipantId(caller.id)) return notDurable(res, 'take part in');
-		const id = String(req.params.id);
-		if (!ROOM_ID_RE.test(id)) return noMatch(res);
-		const result = lobby.closeSeat(id, caller.id, body.seat, body.closed, isOperator(req));
-		if (!result.ok) {
-			if (result.reason === 'no-room' || result.reason === 'not-member') return noMatch(res);
-			if (result.reason === 'not-leader') return res.status(403).json({ error: 'only the room owner closes seats' });
-			const error =
-				result.reason === 'not-draft'
-					? 'this room does not have a pod'
-					: result.reason === 'not-lobby'
-						? 'seats are fixed once the room is split or its draft has started'
-						: result.reason === 'too-few'
-							? `a pod keeps at least ${POD_MIN_OPEN} seats`
-							: 'that seat is taken';
 			return res.status(409).json({ error });
 		}
 		res.json(roomBody(result.room, caller.id));

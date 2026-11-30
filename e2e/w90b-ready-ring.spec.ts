@@ -103,7 +103,7 @@ test('a nine-seat draft pod, seven of eight humans ready: the ring is not clippe
     await submitCreateRoom(alice.page, { name: `e2e w90b ready ring 1440 ${Date.now()}`, gameType: 'draft' });
     const roomId = await roomIdFromAddress(alice.page);
 
-    await postJson(alice.context, `/rooms/${roomId}/pod/sit`, { seat: 0 });
+    await postJson(alice.context, `/rooms/${roomId}/seats/sit`, { seat: 0 });
     await postJson(alice.context, `/rooms/${roomId}/ready`, { ready: true });
     const others = ['bob', 'drafter3', 'drafter4', 'drafter5', 'drafter6', 'drafter7', 'drafter8'];
     for (let i = 0; i < others.length; i++) {
@@ -111,7 +111,7 @@ test('a nine-seat draft pod, seven of eight humans ready: the ring is not clippe
       extra.push(context);
       await context.addCookies([{ name: SESSION_COOKIE, value: others[i]!, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
       await postJson(context, `/rooms/${roomId}/join`, {});
-      await postJson(context, `/rooms/${roomId}/pod/sit`, { seat: i + 1 });
+      await postJson(context, `/rooms/${roomId}/seats/sit`, { seat: i + 1 });
       // drafter8 stays seated but not ready: readying every base seat makes the room deal the draft
       // (`ConstructedScreen`'s all-ready effect), and the seat strip is gone before it is measured.
       if (others[i] !== 'drafter8') await postJson(context, `/rooms/${roomId}/ready`, { ready: true });

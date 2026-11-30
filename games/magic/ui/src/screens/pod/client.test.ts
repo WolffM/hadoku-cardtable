@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { parseRoomView, type RoomView } from '../../rooms/api.ts';
-import { fetchPodContext, heldFor, leavingDrops, nextGameStarts, playPod, relayedPodSource, sitPod, standPod, startTableMatch } from './client.ts';
+import { aiPod, closePod, fetchPodContext, heldFor, leavingDrops, nextGameStarts, playPod, relayedPodSource, sitPod, standPod, startTableMatch } from './client.ts';
 import { POD_SEATS, type PodView } from './wire.ts';
 import { withMagicGame } from '../../rooms/room-body.testing.ts';
 
@@ -112,7 +112,9 @@ describe('relayedPodSource', () => {
 describe('sitPod / standPod', () => {
   it('posts the chosen seat, or an empty body when none is chosen', async () => {
     const bodies: unknown[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+    const urls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      urls.push(String(input));
       bodies.push(init?.body === undefined ? undefined : JSON.parse(String(init.body)));
       return Promise.resolve(new Response('{}', { status: 200 }));
     });
@@ -120,10 +122,29 @@ describe('sitPod / standPod', () => {
     const withSeat = await sitPod('r-cube', 3);
     expect(withSeat.ok).toBe(true);
     expect(bodies[0]).toEqual({ seat: 3 });
+    expect(urls[0]).toContain('/rooms/r-cube/seats/sit');
 
     const withoutSeat = await sitPod('r-cube');
     expect(withoutSeat.ok).toBe(true);
     expect(bodies[1]).toEqual({});
+  });
+
+  it('sends every seat op to the generic seats routes', async () => {
+    const calls: [string, unknown][] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      calls.push([String(input).replace(/^.*\/rooms\/r-cube\//, ''), JSON.parse(String(init?.body))]);
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+    await standPod('r-cube');
+    await aiPod('r-cube', 2, true);
+    await aiPod('r-cube', 2, false);
+    await closePod('r-cube', 5, true);
+    expect(calls).toEqual([
+      ['seats/stand', {}],
+      ['seats/bot-on', { seat: 2 }],
+      ['seats/bot-off', { seat: 2 }],
+      ['seats/close', { seat: 5, closed: true }],
+    ]);
   });
 
   it('surfaces the server’s own refusal message rather than guessing', async () => {

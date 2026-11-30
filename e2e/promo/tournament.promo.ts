@@ -68,11 +68,11 @@ test('tournament: eight entrants, the field pairs', async ({ browser }) => {
     film.mark('seats');
     for (const f of friends) {
       if (MOVES[f.name] === undefined) continue;
-      await call(f, 'POST', `/rooms/${roomId}/pod/sit`, { seat: MOVES[f.name]! });
+      await call(f, 'POST', `/rooms/${roomId}/seats/sit`, { seat: MOVES[f.name]! });
       await film.beat(600);
     }
     for (const seat of AI_SEATS) {
-      await call(leader, 'POST', `/rooms/${roomId}/pod/ai`, { seat, on: true });
+      await call(leader, 'POST', `/rooms/${roomId}/seats/bot-on`, { seat });
       await film.beat(300);
     }
     await film.beat(1_000);

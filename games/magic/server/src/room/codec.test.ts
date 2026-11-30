@@ -1,28 +1,38 @@
 /**
- * The saved-room codec against real rooms. `fixtures/codec-v1/` holds rooms
- * copied from the prod and PPE state dirs as app version 1 wrote them, with
- * every account and participant id replaced by a stable fake, every room name
- * by a placeholder, and the timestamps kept.
+ * Saved rooms as prod and PPE hold them, read and written through the lobby's own codec (`openLobby`).
+ * `fixtures/codec-v1/` holds rooms app version 1 wrote (before 2026-11-13: a testing room is never
+ * swept, so both state dirs still hold some); `fixtures/codec-v2/` rooms as the build before this one
+ * wrote them (version 2, with copies of the version-1 places beside it that this build neither reads
+ * nor writes). Each is copied from the prod and PPE state dirs with every account and participant id
+ * replaced by a stable fake, every room name by a placeholder, and the timestamps kept.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
-import { decodeSnapshot, FileRoomStore, type RoomSnapshot } from '@wolffm/rooms-server/store';
-import { MAGIC_ROOM_STORED_KEYS } from '@hadoku/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FileRoomStore, type RoomSnapshot } from '@wolffm/rooms-server/store';
+import { externalGameSpec, MAGIC_ROOM_STORED_KEYS, registerGameType } from '@hadoku/shared';
+import { EXTERNAL_GAMES } from '@hadoku/game-ui/rooms/external-games-config.ts';
 
 import { openLobby } from './lobby.ts';
-import { roomCodec } from './lobby-codec.ts';
 
-const FIXTURES = join(import.meta.dirname, 'fixtures', 'codec-v1');
-const fixtures = readdirSync(FIXTURES)
-	.filter((f) => f.endsWith('.json'))
-	.sort()
-	.map((file) => ({ file, snapshot: JSON.parse(readFileSync(join(FIXTURES, file), 'utf8')) as RoomSnapshot }));
+const fixturesOf = (version: string) => {
+	const dir = join(import.meta.dirname, 'fixtures', `codec-${version}`);
+	return readdirSync(dir)
+		.filter((f) => f.endsWith('.json'))
+		.sort()
+		.map((file) => ({ file: `${version}/${file}`, snapshot: JSON.parse(readFileSync(join(dir, file), 'utf8')) as RoomSnapshot }));
+};
+const v1 = fixturesOf('v1');
+const v2 = fixturesOf('v2');
 
-const ctx = (roomId: string) => ({ roomId, restoreId: 'test', restoredAt: 0 });
-const isMagicKey = (k: string): boolean => (MAGIC_ROOM_STORED_KEYS as readonly string[]).includes(k);
+/** Bomberman's room type, built the way the site builds every external game (`externalGameSpec`). */
+const bomberman = EXTERNAL_GAMES.find((g) => g.id === 'bomberman')!;
+beforeAll(() => registerGameType(externalGameSpec(bomberman, { label: 'Bomberman', seats: { min: 2, max: 10 }, seatRejoinGraceMs: 120_000 })));
+
+const CAROL = { id: 'fk:cccccccccccccccc', name: 'carol', userId: 'uid-carol' };
+type Raw = Record<string, unknown> & { game: Record<string, unknown> };
 
 const dirs: string[] = [];
 async function storeOf(snapshots: readonly RoomSnapshot[]): Promise<string> {
@@ -36,79 +46,122 @@ afterAll(async () => {
 	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
 
-/** `snapshot` re-encoded as this build writes it: app version 2. */
-function asV2(snapshot: RoomSnapshot): RoomSnapshot {
-	const { app } = decodeSnapshot(snapshot, roomCodec, ctx(snapshot.roomId));
-	return { ...snapshot, app: roomCodec.app.serialize(app), appVersion: roomCodec.app.version };
-}
-
 async function restore(snapshots: readonly RoomSnapshot[]) {
+	const dir = await storeOf(snapshots);
 	const events: Record<string, unknown>[] = [];
-	const lobby = await openLobby({ dir: await storeOf(snapshots), log: (e) => events.push(e), defaultFormat: 'fixed-format' });
-	return { lobby, events };
+	const lobby = await openLobby({ dir, log: (e) => events.push(e), defaultFormat: 'fixed-format', now: () => 1_800_000_000_000 });
+	expect(events.filter((e) => e.event === 'room-quarantined')).toEqual([]);
+	return { lobby, dir, events };
 }
 
-describe('app codec v2 reads v1 rooms from disk', () => {
-	it('has a fixture for every game type and mode, a pod, a tournament and a scenario', () => {
-		const apps = fixtures.map(({ snapshot }) => snapshot.app as Record<string, unknown>);
-		expect(fixtures.every(({ snapshot }) => snapshot.appVersion === 1)).toBe(true);
+/** `snapshot` restored, a member joined (any change writes the room), and the file this build wrote for it. */
+async function rewritten(snapshot: RoomSnapshot) {
+	const { lobby, dir } = await restore([snapshot]);
+	expect(lobby.join(snapshot.roomId, CAROL).ok).toBe(true);
+	await lobby.flushed();
+	return { view: lobby.get(snapshot.roomId), written: (await new FileRoomStore(dir).load(snapshot.roomId))! };
+}
+
+describe('the fixtures', () => {
+	it('hold every game type and mode, a pod, a tournament, a scenario and a bomberman room, in both versions prod holds', () => {
+		const apps = v1.map(({ snapshot }) => snapshot.app as Record<string, unknown>);
+		expect(v1.every(({ snapshot }) => snapshot.appVersion === 1)).toBe(true);
 		expect(new Set(apps.map((a) => `${String(a.gameType)}/${String(a.mode)}`))).toEqual(new Set(['draft/null', 'constructed-1v1/classic', 'constructed-1v1/gauntlet']));
 		expect(apps.some((a) => a.pod !== null && a.gameType === 'draft')).toBe(true);
 		expect(apps.some((a) => a.pod !== null && a.gameType === 'constructed-1v1')).toBe(true);
 		expect(apps.some((a) => typeof a.scenario === 'string')).toBe(true);
+		expect(v2.every(({ snapshot }) => snapshot.appVersion === 2 && Array.isArray((snapshot.app as Raw).seats))).toBe(true);
+		expect(v2.map(({ snapshot }) => (snapshot.app as Raw).gameType).sort()).toEqual(['bomberman', 'constructed-1v1', 'constructed-1v1', 'draft']);
+	});
+});
+
+describe.each([...v1, ...v2])('$file', ({ snapshot }) => {
+	it('restores, and the version-2 file this build writes for it restores to the same room', async () => {
+		const { view, written } = await rewritten(snapshot);
+		expect(view).toBeDefined();
+		expect(written.appVersion).toBe(2);
+		const again = await restore([written]);
+		// A name is never stored (R12): Carol's next request names her again.
+		again.lobby.rename(CAROL);
+		expect(again.lobby.get(snapshot.roomId)).toEqual(view);
 	});
 
-	describe.each(fixtures)('$file', ({ snapshot }) => {
-		it('decodes, re-encodes as v2, and decodes again to the same record', () => {
-			const first = decodeSnapshot(snapshot, roomCodec, ctx(snapshot.roomId));
-			const v2 = asV2(snapshot);
-			expect(v2.appVersion).toBe(2);
-			expect(decodeSnapshot(v2, roomCodec, ctx(snapshot.roomId))).toEqual(first);
-		});
+	it('is written with nothing beside the version-2 shape', async () => {
+		const { written } = await rewritten(snapshot);
+		const app = written.app as Raw;
+		expect(Object.keys(app).filter((k) => ['settings', 'tables', 'matches', 'matchId'].includes(k))).toEqual([]);
+		expect(Object.keys(app.game)).not.toContain('podSeats');
+		expect(Array.isArray(app.seats)).toBe(true);
+	});
+});
 
-		it("nests v1's Magic fields under game, unchanged, and keeps every other v1 value at the top", () => {
-			const raw = snapshot.app as Record<string, unknown>;
-			const written = asV2(snapshot).app as Record<string, unknown>;
-			const magic = Object.fromEntries(Object.entries(raw).filter(([k]) => isMagicKey(k)));
-			const rest = Object.fromEntries(Object.entries(raw).filter(([k]) => !isMagicKey(k)));
-			expect(Object.keys(magic).length).toBeGreaterThan(0);
-			// `game` also gains the fields the generic room record moved under it (`settings`, `tables`,
-			// `matches`), and the game seats are `seats` too (`codec-generic.test.ts`).
-			expect(written.game).toMatchObject(magic);
-			expect(written.seats).toEqual((written.game as Record<string, unknown>).podSeats);
-			expect(Object.keys(written).filter(isMagicKey)).toEqual([]);
-			// The rest only gains the defaults the decoder fills in for an older table.
-			expect(written).toMatchObject(rest);
-		});
+/** `podSeats` is the seats now; a restored room's plan verdict is judged again (`restored`), so it is written null. */
+const SET_ASIDE = ['podSeats', 'planVerdict'];
 
-		it('restores the same room from the v1 file as from its v2 re-encoding', async () => {
-			const fromV1 = await restore([snapshot]);
-			const fromV2 = await restore([asV2(snapshot)]);
-			expect(fromV1.events.filter((e) => e.event === 'room-quarantined')).toEqual([]);
-			expect(fromV2.events.filter((e) => e.event === 'room-quarantined')).toEqual([]);
-			const view = fromV1.lobby.get(snapshot.roomId);
-			expect(view).toBeDefined();
-			expect(fromV2.lobby.get(snapshot.roomId)).toEqual(view);
-			// The view's `game` is Magic's blob, and the top level carries none of it but `ai`, the copy a UI
-			// built before 2026-11-13 reads (`magic-view.ts`'s `MagicViewPart.ai`).
-			expect(Object.keys(view!).filter((key) => key in view!.game!)).toEqual(['ai']);
-		});
+describe.each(v1)('$file', ({ snapshot }) => {
+	it("is written with version 1's Magic fields, settings, tables and matches under game, and its podSeats as the seats", async () => {
+		const raw = snapshot.app as Record<string, unknown>;
+		const { written } = await rewritten(snapshot);
+		const app = written.app as Raw;
+		const magic = Object.fromEntries(Object.entries(raw).filter(([k]) => (MAGIC_ROOM_STORED_KEYS as readonly string[]).includes(k) && !SET_ASIDE.includes(k)));
+		expect(Object.keys(magic).length).toBeGreaterThan(0);
+		expect(app.game).toMatchObject(magic);
+		expect((app.game.tables as { id: string }[]).map((t) => t.id)).toEqual((raw.tables as { id: string }[]).map((t) => t.id));
+		expect(app.game.matches).toEqual(raw.matches);
+		// Carol's join may have sat her on an open seat.
+		expect((app.seats as (string | null)[]).map((seat) => (seat === CAROL.id ? null : seat))).toEqual(raw.podSeats);
+		expect(Object.keys(app).filter((k) => (MAGIC_ROOM_STORED_KEYS as readonly string[]).includes(k))).toEqual([]);
+	});
+});
+
+describe('a restored room', () => {
+	it("carries Magic's fields only under game", async () => {
+		const { lobby } = await restore([v1[0]!.snapshot]);
+		const view = lobby.get(v1[0]!.snapshot.roomId)!;
+		expect(Object.keys(view).filter((key) => key in view.game!)).toEqual([]);
+	});
+
+	it("seats a bomberman room through the platform's game seats", async () => {
+		const { snapshot } = v2.find((f) => f.file === 'v2/bomberman.json')!;
+		const seats = (snapshot.app as Raw).seats as (string | null)[];
+		const { lobby } = await restore([snapshot]);
+		const [alice, bob] = seats as [string, string];
+		const carol = snapshot.members.map((m) => m.participantId).find((id) => !seats.includes(id))!;
+		expect(lobby.gameSeatOf(snapshot.roomId, alice)).toBe(0);
+		expect(lobby.gameSeatOf(snapshot.roomId, bob)).toBe(1);
+		// The member who stood is watching; the AI's seat is nobody's.
+		expect(lobby.gameSeatOf(snapshot.roomId, carol)).toBeNull();
+		expect(lobby.get(snapshot.roomId)!.seats).toEqual(seats.map((s) => (s === 'ai' ? null : s)));
+		// Sitting takes the platform's first open seat.
+		expect(lobby.sitSeat(snapshot.roomId, carol).ok).toBe(true);
+		expect(lobby.gameSeatOf(snapshot.roomId, carol)).toBe(2);
 	});
 });
 
 describe('app codec versions it does not read', () => {
-	const [{ snapshot }] = fixtures as [(typeof fixtures)[number]];
+	const { snapshot } = v1[0]!;
 
 	it.each([0, 3])('quarantines a room saved under app version %i', async (appVersion) => {
-		const { lobby, events } = await restore([{ ...snapshot, appVersion }]);
+		const events: Record<string, unknown>[] = [];
+		const lobby = await openLobby({ dir: await storeOf([{ ...snapshot, appVersion }]), log: (e) => events.push(e) });
 		expect(lobby.get(snapshot.roomId)).toBeUndefined();
 		expect(events).toContainEqual({ event: 'room-quarantined', roomId: snapshot.roomId, reason: expect.stringContaining('app version is not one this build reads') });
 	});
 
-	it('quarantines a v2 room with no game blob', async () => {
-		const { game: _game, ...flat } = asV2(snapshot).app as Record<string, unknown>;
-		const { lobby, events } = await restore([{ ...snapshot, app: flat, appVersion: 2 }]);
-		expect(lobby.get(snapshot.roomId)).toBeUndefined();
-		expect(events).toContainEqual({ event: 'room-quarantined', roomId: snapshot.roomId, reason: expect.stringContaining('app.game is not an object') });
+	it('quarantines a version-2 room with no game blob, and one missing a field this build always writes', async () => {
+		const { written } = await rewritten(snapshot);
+		const { game, ...flat } = written.app as Raw;
+		const { plan: _plan, ...noPlan } = game;
+		const events: Record<string, unknown>[] = [];
+		const lobby = await openLobby({
+			dir: await storeOf([
+				{ ...written, roomId: 'r-nogame00001', roomKey: 'r-nogame00001', app: flat },
+				{ ...written, roomId: 'r-noplan00001', roomKey: 'r-noplan00001', app: { ...flat, game: noPlan } },
+			]),
+			log: (e) => events.push(e),
+		});
+		expect(lobby.list()).toEqual([]);
+		expect(events).toContainEqual({ event: 'room-quarantined', roomId: 'r-nogame00001', reason: expect.stringContaining('app.game is not an object') });
+		expect(events).toContainEqual({ event: 'room-quarantined', roomId: 'r-noplan00001', reason: expect.stringContaining('app.game.plan') });
 	});
 });

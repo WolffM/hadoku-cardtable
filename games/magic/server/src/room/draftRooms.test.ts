@@ -61,7 +61,6 @@ import {
 	releaseSeat,
 	saveBuiltDeck,
 	setDeckMeta,
-	singlePoolResolver,
 	stateOf,
 	viewForClient,
 	viewForParticipant,
@@ -70,6 +69,7 @@ import {
 	type PodDeal,
 	type PoolSourceResolver,
 } from './draftRooms.js';
+import { singlePoolResolver } from './draftRooms.testing.ts';
 import { loadPool, type CubePool } from './pool.js';
 
 /**

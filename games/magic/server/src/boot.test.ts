@@ -25,7 +25,8 @@ import { packOf, pick, runBots } from '@hadoku/draft';
 import { GAUNTLET_SNAKE, type DraftCard, type GauntletSeatIndex } from '@hadoku/shared';
 
 import { restoreRooms, sweepRooms, type RestoredRooms, type SweptMatch } from './boot.ts';
-import { DEFAULT_PLAN, joinDraftRoom, leaveDraftRoom, singlePoolResolver, stateOf } from './room/draftRooms.ts';
+import { DEFAULT_PLAN, joinDraftRoom, leaveDraftRoom, stateOf } from './room/draftRooms.ts';
+import { singlePoolResolver } from './room/draftRooms.testing.ts';
 import { act, drawGauntlet, newGauntlet, startBanpick, type GauntletEraPool, type GauntletState } from './room/gauntlet.ts';
 import { GAME_DRAWN_AFTER_MS, openLobby, type Lobby } from './room/lobby.ts';
 import { UNNAMED } from '@hadoku/game-server/room/constants';

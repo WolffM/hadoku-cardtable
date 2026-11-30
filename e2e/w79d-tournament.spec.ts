@@ -112,9 +112,9 @@ test(titled('a tournament draws every entrant’s character, its face-off spans 
     const { id: roomId } = await api<{ id: string }>(alice, 'POST', '/rooms', { name: `e2e w79d tournament ${Date.now()}`, gameType: 'constructed-1v1', mode: 'gauntlet', modeOptions: { family: 'modern' } });
     await api(alice, 'PATCH', `/rooms/${roomId}`, { settings: { tournament: true, tournamentDecks: 'per-round' } });
     await api(bob, 'POST', `/rooms/${roomId}/join`);
-    await api(alice, 'POST', `/rooms/${roomId}/pod/sit`, { seat: 0 });
-    await api(bob, 'POST', `/rooms/${roomId}/pod/sit`, { seat: 1 });
-    for (const seat of [2, 3]) await api(alice, 'POST', `/rooms/${roomId}/pod/ai`, { seat, on: true });
+    await api(alice, 'POST', `/rooms/${roomId}/seats/sit`, { seat: 0 });
+    await api(bob, 'POST', `/rooms/${roomId}/seats/sit`, { seat: 1 });
+    for (const seat of [2, 3]) await api(alice, 'POST', `/rooms/${roomId}/seats/bot-on`, { seat });
     await api(bob, 'POST', `/rooms/${roomId}/ready`, { ready: true });
 
     const failures: string[] = [];

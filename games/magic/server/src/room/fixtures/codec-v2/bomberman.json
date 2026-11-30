@@ -87,29 +87,17 @@
 		"matches": [],
 		"testing": false,
 		"secret": null,
+		"seats": [
+			"fk:alice0000000000",
+			"fk:bob00000000000",
+			null,
+			"ai",
+			null,
+			null,
+			null,
+			null
+		],
 		"game": {
-			"format": "fixed-fmt",
-			"mode": null,
-			"modeOptions": null,
-			"clientMode": "builtin",
-			"draftStartedAt": null,
-			"plan": {
-				"rounds": [
-					{
-						"kind": "cube",
-						"cubeId": "mtgo-vintage-cube-2025-04"
-					},
-					{
-						"kind": "cube",
-						"cubeId": "mtgo-vintage-cube-2025-04"
-					},
-					{
-						"kind": "cube",
-						"cubeId": "mtgo-vintage-cube-2025-04"
-					}
-				]
-			},
-			"planVerdict": null,
 			"podSeats": [
 				"fk:alice0000000000",
 				"fk:bob00000000000",
@@ -119,21 +107,7 @@
 				null,
 				null,
 				null
-			],
-			"podAi": [
-				null,
-				null,
-				null,
-				"imp",
-				null,
-				null,
-				null,
-				null
-			],
-			"podPlaying": [],
-			"lockedDecks": {},
-			"gauntlets": {},
-			"pod": null
+			]
 		}
 	},
 	"appVersion": 2

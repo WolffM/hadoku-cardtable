@@ -40,8 +40,8 @@ test(titled('a tournament table page names its AI, heads with its round, the bac
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const roomId = created.body.id;
     expect((await api('PATCH', `/rooms/${roomId}`, { settings: { tournament: true, tournamentDecks: 'per-round' } })).status).toBe(200);
-    expect((await api('POST', `/rooms/${roomId}/pod/sit`, { seat: 0 })).status).toBe(200);
-    expect((await api('POST', `/rooms/${roomId}/pod/ai`, { seat: 1, on: true })).status).toBe(200);
+    expect((await api('POST', `/rooms/${roomId}/seats/sit`, { seat: 0 })).status).toBe(200);
+    expect((await api('POST', `/rooms/${roomId}/seats/bot-on`, { seat: 1 })).status).toBe(200);
 
     // The lobby's own AI seat: its name, as the lobby draws it.
     await alice.page.goto(`${stack.origin}${PREFIX}/#/room/${roomId}`);

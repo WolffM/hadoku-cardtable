@@ -173,7 +173,7 @@ test('a leader’s tournament in its rounds offers no control the server would r
     expect((await api('PATCH', `/rooms/${roomId}`, { settings: { tournament: true } })).status).toBe(200);
     // Three AI entrants: round 1 pairs me against one, live, and settles the other two at once, their card
     // drawn in my group just under mine.
-    for (const seat of [1, 2, 3]) expect((await api('POST', `/rooms/${roomId}/pod/ai`, { seat, on: true })).status).toBe(200);
+    for (const seat of [1, 2, 3]) expect((await api('POST', `/rooms/${roomId}/seats/bot-on`, { seat })).status).toBe(200);
     expect((await api('POST', `/rooms/${roomId}/ready`, { ready: true })).status).toBe(200);
 
     await alice.page.goto(`${EDGE_ORIGIN}${PREFIX}/#/room/${roomId}`);
@@ -227,7 +227,7 @@ test('end after this round: the leader’s press, confirmed, makes the round in 
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const roomId = created.body.id;
     expect((await api('PATCH', `/rooms/${roomId}`, { settings: { tournament: true } })).status).toBe(200);
-    for (const seat of [1, 2, 3]) expect((await api('POST', `/rooms/${roomId}/pod/ai`, { seat, on: true })).status).toBe(200);
+    for (const seat of [1, 2, 3]) expect((await api('POST', `/rooms/${roomId}/seats/bot-on`, { seat })).status).toBe(200);
     expect((await api('POST', `/rooms/${roomId}/ready`, { ready: true })).status).toBe(200);
 
     await alice.page.goto(`${EDGE_ORIGIN}${PREFIX}/#/room/${roomId}`);

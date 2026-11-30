@@ -11,7 +11,11 @@
       "modeOptions": {},
       "clientMode": "builtin",
       "draftStartedAt": null,
-      "pod": null
+      "pod": null,
+      "ai": {
+        "name": "Cleric",
+        "avatarId": "cleric"
+      }
     },
     "settings": {
       "handSmoothing": true,
@@ -72,10 +76,6 @@
       }
     ],
     "matchId": null,
-    "ai": {
-      "name": "Cleric",
-      "avatarId": "cleric"
-    },
     "createdAt": "2026-10-22T05:15:19.473Z",
     "testing": false,
     "you": {
@@ -140,6 +140,10 @@
           "mtgo-vintage-cube-2025-12"
         ],
         "verdict": null
+      },
+      "ai": {
+        "name": "Herald",
+        "avatarId": "herald"
       }
     },
     "settings": {
@@ -200,10 +204,6 @@
       }
     ],
     "matchId": null,
-    "ai": {
-      "name": "Herald",
-      "avatarId": "herald"
-    },
     "createdAt": "2026-10-22T05:15:19.502Z",
     "testing": false,
     "you": {

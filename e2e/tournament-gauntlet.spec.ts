@@ -91,10 +91,10 @@ test(
       // `swissRound`): the humans pair among themselves by `round1`'s across-the-table formula
       // (alice-vs-carol), and bob, the one human left over, takes the AI. Two REAL tables, one of
       // each shape.
-      expect((await aliceApi('POST', `/rooms/${roomId}/pod/sit`, { seat: 0 })).status).toBe(200);
-      expect((await bobApi('POST', `/rooms/${roomId}/pod/sit`, { seat: 1 })).status).toBe(200);
-      expect((await carolApi('POST', `/rooms/${roomId}/pod/sit`, { seat: 2 })).status).toBe(200);
-      expect((await aliceApi('POST', `/rooms/${roomId}/pod/ai`, { seat: 3, on: true })).status).toBe(200);
+      expect((await aliceApi('POST', `/rooms/${roomId}/seats/sit`, { seat: 0 })).status).toBe(200);
+      expect((await bobApi('POST', `/rooms/${roomId}/seats/sit`, { seat: 1 })).status).toBe(200);
+      expect((await carolApi('POST', `/rooms/${roomId}/seats/sit`, { seat: 2 })).status).toBe(200);
+      expect((await aliceApi('POST', `/rooms/${roomId}/seats/bot-on`, { seat: 3 })).status).toBe(200);
 
       // Ready, for Gauntlet, is the room-level member ready — no deck to pick pre-lock (ruling 4).
       // Carol's own Ready is the last thing the field needs: it locks by itself (ruling 7).

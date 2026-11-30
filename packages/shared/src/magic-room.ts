@@ -29,6 +29,18 @@ export function isMagicGameType(gameType: string): gameType is GameType {
   return (GAME_TYPES as readonly string[]).includes(gameType);
 }
 
+const LIVE_FACET = ':live';
+
+/**
+ * The room feed's key for a room's games as they run (a turn, whose it is, a life total): what the
+ * screen that draws them (`tableGames`) follows, instead of the room itself. It hears every change
+ * of the room as well; a follower of the room alone (a board, a deck screen) does not hear a turn.
+ */
+export const roomLiveFeedKey = (roomId: string): string => `${roomId}${LIVE_FACET}`;
+
+/** The room a feed key names (`@hadoku/game-server/room/watching`'s `roomOf`): itself, or the room of a live key. */
+export const roomOfFeedKey = (key: string): string => (key.endsWith(LIVE_FACET) ? key.slice(0, -LIVE_FACET.length) : key);
+
 /** Every field a saved Magic room keeps under `game`. */
 export const MAGIC_ROOM_STORED_KEYS = [
   'format',
@@ -82,11 +94,7 @@ export const magicRoomFields = {
    * already see the room it belongs to.
    */
   scenario: z.string().optional(),
-  /**
-   * The room's AI, the character an AI seat plays as (`room/pods.ts`'s `roomAi`). Absent from a
-   * server built before 2026-11-13, which sent it only as the body's top-level `ai`: read it
-   * through `roomAiOf`, which falls back to that.
-   */
+  /** The room's AI, the character an AI seat plays as (`room/pods.ts`'s `roomAi`). */
   ai: AiPersonaSchema.optional().catch(undefined),
 };
 
@@ -151,19 +159,11 @@ export const RoomBodySchema = z
     away: z.record(z.string(), z.string().nullable()).optional().catch(undefined),
     /** The members in the room now (a screen open on it or a game of it), by id; absent where the server cannot say. */
     here: z.array(z.string()).optional().catch(undefined),
-    /**
-     * The room's AI as a server built before 2026-11-13 sent it, beside `game`. Read
-     * `roomAiOf`, never this: a newer server sends it as `game.ai`, and stops sending this copy.
-     */
-    ai: AiPersonaSchema.optional().catch(undefined),
   })
   .transform(withGame);
 export type RoomBody = z.infer<typeof RoomBodySchema>;
 
-/**
- * The room's AI: Magic's `game.ai`, or the top-level copy a server built before 2026-11-13 sent
- * instead. Undefined for a room of another game, and for a body that carries neither.
- */
-export function roomAiOf(room: { gameType: string; game?: unknown; ai?: { name: string; avatarId: string } }): { name: string; avatarId: string } | undefined {
-  return magicGame(room).ai ?? room.ai;
+/** The room's AI: Magic's `game.ai`. Undefined for a room of another game, and for a body that carries none. */
+export function roomAiOf(room: { gameType: string; game?: unknown }): { name: string; avatarId: string } | undefined {
+  return magicGame(room).ai;
 }

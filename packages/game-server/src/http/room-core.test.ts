@@ -388,6 +388,35 @@ describe('the opt-in seat routes (`seatRoutes`)', () => {
 	});
 });
 
+describe('the seat routes’ refusals and the AI on an open seat', () => {
+	it('a taken seat is 409 with its reason; a stand with no body stands; bot-on seats the AI only on an open seat, the leader’s', async () => {
+		const h = await boot({ seatRoutes: true });
+		try {
+			const alice = participantIdFor('alice');
+			const bob = participantIdFor('bob');
+			const made = h.lobby.create({ id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY });
+			if (!made.ok) throw new Error('not made');
+			const id = made.room.id;
+			h.lobby.join(id, { id: bob, name: 'bob', userId: 'u-bob' });
+
+			const taken = await post(h, `/${id}/seats/sit`, edgeHeaders('bob'), { seat: 0 });
+			expect(taken.status).toBe(409);
+			expect(taken.json.error).toBe('that seat is already taken');
+			const res = await fetch(`http://127.0.0.1:${h.port}/api/rooms/${id}/seats/stand`, { method: 'POST', headers: edgeHeaders('bob') });
+			expect(res.status).toBe(200);
+			expect(h.lobby.get(id)?.seats).toEqual([alice, null]);
+
+			expect((await post(h, `/${id}/seats/bot-on`, edgeHeaders('bob'), { seat: 1 })).status).toBe(403);
+			const on = await post(h, `/${id}/seats/bot-on`, edgeHeaders('alice'), { seat: 1 });
+			expect(on.status).toBe(200);
+			expect(on.json.seats).toEqual([alice, 'ai']);
+			expect((await post(h, `/${id}/seats/bot-on`, edgeHeaders('alice'), { seat: 0 })).status).toBe(409);
+		} finally {
+			await h.close();
+		}
+	});
+});
+
 describe('a friends-only room (`minTier`)', () => {
 	const listed = async (h: Harness, headers: Record<string, string>): Promise<string[]> => ((await get(h, '/', headers)).json.rooms as { id: string }[]).map((r) => r.id);
 

@@ -137,6 +137,16 @@
 		"matches": [],
 		"testing": true,
 		"secret": null,
+		"seats": [
+			"dev:testing-seed",
+			"ai",
+			"ai",
+			null,
+			null,
+			null,
+			null,
+			null
+		],
 		"game": {
 			"format": "legacy-2020-08-03",
 			"mode": "classic",
@@ -225,7 +235,114 @@
 					}
 				],
 				"bye": "ai:2"
-			}
+			},
+			"settings": {
+				"handSmoothing": true,
+				"tournament": true,
+				"tournamentDecks": "per-round",
+				"clock": "auto",
+				"pickTimer": {
+					"on": false,
+					"speed": 1
+				},
+				"draftBots": "model"
+			},
+			"tables": [
+				{
+					"id": "t-07e88ba2",
+					"seats": [
+						null,
+						null
+					],
+					"ready": [
+						false,
+						false
+					],
+					"matchId": null,
+					"series": {
+						"length": 1,
+						"wins": [
+							0,
+							0
+						],
+						"games": [],
+						"phase": "seating",
+						"played": [
+							null,
+							null
+						],
+						"mode": "classic",
+						"settled": false,
+						"gameStartedAt": null
+					}
+				},
+				{
+					"id": "t-26f92a1b",
+					"seats": [
+						null,
+						null
+					],
+					"ready": [
+						false,
+						false
+					],
+					"matchId": null,
+					"series": {
+						"length": 3,
+						"wins": [
+							2,
+							0
+						],
+						"games": [
+							{
+								"matchId": "r-23663e7621ce-r1-g1",
+								"winner": 0
+							},
+							{
+								"matchId": "r-23663e7621ce-r1-g2",
+								"winner": 0
+							}
+						],
+						"phase": "done",
+						"played": [
+							"dev:testing-seed",
+							null
+						],
+						"mode": "classic",
+						"settled": true,
+						"gameStartedAt": null
+					}
+				},
+				{
+					"id": "t-e0dfa05b",
+					"seats": [
+						null,
+						null
+					],
+					"ready": [
+						false,
+						false
+					],
+					"matchId": null,
+					"series": {
+						"length": 3,
+						"wins": [
+							0,
+							0
+						],
+						"games": [],
+						"phase": "seating",
+						"played": [
+							"dev:testing-seed",
+							null
+						],
+						"mode": "classic",
+						"settled": false,
+						"gameStartedAt": null
+					}
+				}
+			],
+			"matches": []
 		}
 	},
 	"appVersion": 2

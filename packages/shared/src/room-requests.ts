@@ -13,7 +13,6 @@ import { AVATAR_ID_MAX } from '@hadoku/platform-wire/look';
 import { choice, custom, defineRoomSettings, toggle, type SettingsOf } from '@hadoku/platform-wire/room-settings';
 
 import { isRegisteredGameType } from './game-type-spec.ts';
-import { POD_MAX_SEATS } from './pod.ts';
 import { CONSTRUCTED_MODES, DEFAULT_GAME_TYPE, GAME_TYPES, GameTypeSchema, RoomModeSchema, type RoomMode } from './room-modes.ts';
 
 export { AVATAR_ID_MAX };
@@ -193,7 +192,6 @@ const gameTypeField = z.string({ error: 'gameType must be a string' }).refine(is
  * `z.enum(GAME_TYPES)` behaviour and its old message, unchanged.
  */
 const patchGameTypeField = z.enum(GAME_TYPES, { error: oneOf('gameType', GAME_TYPES) });
-const seatField = z.int({ error: `seat must be an integer 0..${POD_MAX_SEATS - 1}` }).min(0).max(POD_MAX_SEATS - 1);
 
 /**
  * `undefined`, `null` and `""` all mean "no password": a blank form field is
@@ -261,15 +259,6 @@ export const ReadyBodySchema = body({ ready: z.boolean({ error: 'ready must be a
 
 /** A request that carries nothing: leave, close, start, stand, play. No body at all is the same as `{}`. */
 export const EmptyBodySchema = body({}).prefault({});
-
-/** `POST /api/rooms/:id/pod/sit`: `{}` takes the first free seat, `{ seat }` that one. */
-export const SitBodySchema = body({ seat: seatField.optional() }).prefault({});
-
-/** `POST /api/rooms/:id/pod/ai`: an AI in this seat, or not. */
-export const PodAiBodySchema = body({ seat: seatField, on: z.boolean({ error: 'on must be true or false' }) });
-
-/** `POST /api/rooms/:id/pod/close`: close an empty seat, or open a closed one. */
-export const PodCloseBodySchema = body({ seat: seatField, closed: z.boolean({ error: 'closed must be true or false' }) });
 
 /**
  * A format id is any non-blank string; whether it names a pool the server has

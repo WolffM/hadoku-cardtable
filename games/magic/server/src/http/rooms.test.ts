@@ -357,7 +357,6 @@ describe('POST /api/rooms', () => {
 		expect(Date.parse(room.createdAt)).not.toBeNaN();
 		// The whole public shape, so a field added without a decision fails here.
 		expect(Object.keys(room).sort()).toEqual([
-			'ai',
 			'createdAt',
 			'creator',
 			'game',
@@ -382,8 +381,6 @@ describe('POST /api/rooms', () => {
 		expect(Object.keys(room.members[0]).sort()).toEqual(['id', 'joinedAt', 'name', 'ready']);
 		// Magic's blob: the only place the view carries its fields, the room's AI among them.
 		expect(Object.keys(room.game!).sort()).toEqual(['ai', 'clientMode', 'draftStartedAt', 'format', 'mode', 'modeOptions', 'pod']);
-		// The top-level `ai` is the same character, restated for a UI built before it moved into `game`.
-		expect(room.game!.ai).toEqual(room.ai);
 
 		// The verbatim body, for the lanes coding against it.
 		if (process.env.CARDTABLE_ROOMVIEW_OUT) {
@@ -593,7 +590,7 @@ describe('GET /api/rooms', () => {
 		const draft = (await call(h, 'POST', '/api/rooms', { body: { name: 'Cube night', gameType: 'draft', password: PASSWORD } })).json() as { id: string };
 		for (const id of [constructed.id, draft.id]) {
 			const body = (await call(h, 'GET', `/api/rooms/${id}`)).json() as Record<string, unknown>;
-			expect(body.ai).toEqual({ name: expect.any(String), avatarId: expect.any(String) });
+			expect((body.game as Record<string, unknown>).ai).toEqual({ name: expect.any(String), avatarId: expect.any(String) });
 			// A table card draws the room's AI (`TableCard.tsx`); a harness with no games sends no `tableGames`.
 			const { tableGames: _none, ...parsed } = RoomBodySchema.parse(body) as Record<string, unknown>;
 			expect(parsed, id).toStrictEqual(body);
@@ -997,7 +994,7 @@ describe('PATCH /api/rooms/:id { format }', () => {
 		const room = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Cube night', gameType: 'draft' } }))
 			.json() as import('../room/lobby.ts').MagicRoomView;
 		await call(h, 'POST', `/api/rooms/${room.id}/ready`, { as: 'alice', body: { ready: true } });
-		for (let seat = 1; seat < 8; seat++) await call(h, 'POST', `/api/rooms/${room.id}/pod/ai`, { as: 'alice', body: { seat, on: true } });
+		for (let seat = 1; seat < 8; seat++) await call(h, 'POST', `/api/rooms/${room.id}/seats/bot-on`, { as: 'alice', body: { seat } });
 		await approvePlan(h, room.id);
 		expect((await call(h, 'POST', `/api/rooms/${room.id}/start`, { as: 'alice' })).status).toBe(200);
 
@@ -1084,7 +1081,7 @@ describe('PUT /api/rooms/:id/pod/plan', () => {
 		const room = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Cube night', gameType: 'draft' } }))
 			.json() as import('../room/lobby.ts').MagicRoomView;
 		await call(h, 'POST', `/api/rooms/${room.id}/ready`, { as: 'alice', body: { ready: true } });
-		for (let seat = 1; seat < 8; seat++) await call(h, 'POST', `/api/rooms/${room.id}/pod/ai`, { as: 'alice', body: { seat, on: true } });
+		for (let seat = 1; seat < 8; seat++) await call(h, 'POST', `/api/rooms/${room.id}/seats/bot-on`, { as: 'alice', body: { seat } });
 		await approvePlan(h, room.id);
 		expect((await call(h, 'POST', `/api/rooms/${room.id}/start`, { as: 'alice' })).status).toBe(200);
 
@@ -1170,13 +1167,45 @@ describe('PUT /api/rooms/:id/pod/plan — a set source, through the REAL verdict
 
 /* ── closed pod seats ───────────────────────────────────────────────── */
 
-describe('POST /api/rooms/:id/pod/close', () => {
+describe('the seat routes: core’s `/seats/*`, the only ones', () => {
+	it('sit, stand (no body), bot-on, bot-off and close/open, with a taken seat 409 and the leader’s ops 403 to anyone else', async () => {
+		const h = await openApp(await tempDir());
+		const room = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Cube night', gameType: 'draft' } })).json() as import('../room/lobby.ts').MagicRoomView;
+		await call(h, 'POST', `/api/rooms/${room.id}/join`, { as: 'bob' });
+		const seats = (as: string, op: string, body?: unknown) => call(h, 'POST', `/api/rooms/${room.id}/seats/${op}`, { as, ...(body === undefined ? {} : { body }) });
+		const seatsOf = (r: Reply) => (r.json() as import('../room/lobby.ts').MagicRoomView).game!.pod!.seats.map((s) => s?.memberId ?? null);
+
+		const taken = await seats('bob', 'sit', { seat: 0 });
+		expect(taken.status).toBe(409);
+		expect((taken.json() as { error: string }).error).toBe('that seat is already taken');
+		const stood = await seats('bob', 'stand');
+		expect(stood.status).toBe(200);
+		expect(seatsOf(stood)[1]).toBeNull();
+		expect((await seats('bob', 'sit', { seat: 3 })).status).toBe(200);
+
+		expect((await seats('bob', 'bot-on', { seat: 1 })).status).toBe(403);
+		const ai = await seats('alice', 'bot-on', { seat: 1 });
+		expect(ai.status).toBe(200);
+		expect(seatsOf(ai)[1]).toMatch(/^ai/);
+		expect((await seats('alice', 'bot-on', { seat: 3 })).status).toBe(409);
+		expect(seatsOf(await seats('alice', 'bot-off', { seat: 1 }))[1]).toBeNull();
+
+		expect((await seats('bob', 'close', { seat: 7, closed: true })).status).toBe(403);
+		expect(seatsOf(await seats('alice', 'close', { seat: 7, closed: true }))[7]).toBe('closed');
+		expect(seatsOf(await seats('alice', 'close', { seat: 7, closed: false }))[7]).toBeNull();
+
+		// Magic's own copies of these four are gone.
+		for (const op of ['sit', 'stand', 'ai', 'close']) expect((await call(h, 'POST', `/api/rooms/${room.id}/pod/${op}`, { as: 'alice', body: {} })).status).toBe(404);
+	});
+});
+
+describe('POST /api/rooms/:id/seats/close', () => {
 	it('is the owner’s, before the draft: a member who is not gets 403, a stranger 404, a bad body 400, and the seat reads closed', async () => {
 		const h = await openApp(await tempDir());
 		const room = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Cube night', gameType: 'draft' } }))
 			.json() as import('../room/lobby.ts').MagicRoomView;
 		await call(h, 'POST', `/api/rooms/${room.id}/join`, { as: 'bob' });
-		const close = (as: string, body: unknown) => call(h, 'POST', `/api/rooms/${room.id}/pod/close`, { as, body });
+		const close = (as: string, body: unknown) => call(h, 'POST', `/api/rooms/${room.id}/seats/close`, { as, body });
 
 		expect((await close('carol', { seat: 7, closed: true })).status).toBe(404);
 		expect((await close('bob', { seat: 7, closed: true })).status).toBe(403);
@@ -1699,7 +1728,7 @@ describe('POST /api/rooms/:id/pod/split', () => {
 			.json() as import('../room/lobby.ts').MagicRoomView;
 		const people = ['alice', 'bob', 'carol', 'dan', 'erin', 'finn', 'gus', 'hal', 'ivy'];
 		for (const p of people.slice(1)) expect((await call(h, 'POST', `/api/rooms/${room.id}/join`, { as: p })).status).toBe(200);
-		for (const p of people) expect((await call(h, 'POST', `/api/rooms/${room.id}/pod/sit`, { as: p })).status).toBe(200);
+		for (const p of people) expect((await call(h, 'POST', `/api/rooms/${room.id}/seats/sit`, { as: p })).status).toBe(200);
 		await approvePlan(h, room.id);
 		for (const p of people.slice(0, -1)) await call(h, 'POST', `/api/rooms/${room.id}/ready`, { as: p, body: { ready: true } });
 
@@ -1720,7 +1749,7 @@ describe('POST /api/rooms/:id/pod/split', () => {
 		expect(pods?.map((p) => p.length)).toEqual([5, 4]);
 		expect(((await call(h, 'GET', `/api/rooms/${room.id}`, { as: 'ivy' })).json() as import('../room/lobby.ts').MagicRoomView).game!.pod?.pods).toEqual(pods);
 		// Locked: Bob cannot stand, and only Alice's Start draft deals.
-		expect((await call(h, 'POST', `/api/rooms/${room.id}/pod/stand`, { as: 'bob' })).status).toBe(409);
+		expect((await call(h, 'POST', `/api/rooms/${room.id}/seats/stand`, { as: 'bob' })).status).toBe(409);
 		const bobStarts = await call(h, 'POST', `/api/rooms/${room.id}/start`, { as: 'bob' });
 		expect(bobStarts.status).toBe(409);
 		expect((bobStarts.json() as { error: string }).error).toContain('room owner');
@@ -1744,10 +1773,10 @@ describe('POST /api/rooms/:id/start', () => {
 		expect(((await call(h, 'GET', `/api/rooms/${room.id}`)).json() as import('../room/lobby.ts').MagicRoomView).game!.draftStartedAt).toBeNull();
 
 		// The AI button, on every open seat: the leader's alone.
-		expect(await call(h, 'POST', `/api/rooms/${room.id}/pod/ai`, { as: 'bob', body: { seat: 2, on: true } })).toMatchObject({ status: 403 });
-		for (let seat = 2; seat < 8; seat++) expect((await call(h, 'POST', `/api/rooms/${room.id}/pod/ai`, { as: 'alice', body: { seat, on: true } })).status).toBe(200);
-		expect((await call(h, 'POST', `/api/rooms/${room.id}/pod/ai`, { as: 'alice', body: { seat: 2, on: 'yes' } })).status).toBe(400);
-		expect((await call(h, 'POST', `/api/rooms/${room.id}/pod/ai`, { as: 'alice', body: { seat: 0, on: true } })).status).toBe(409);
+		expect(await call(h, 'POST', `/api/rooms/${room.id}/seats/bot-on`, { as: 'bob', body: { seat: 2 } })).toMatchObject({ status: 403 });
+		for (let seat = 2; seat < 8; seat++) expect((await call(h, 'POST', `/api/rooms/${room.id}/seats/bot-on`, { as: 'alice', body: { seat } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${room.id}/seats/bot-on`, { as: 'alice', body: { seat: 'two' } })).status).toBe(400);
+		expect((await call(h, 'POST', `/api/rooms/${room.id}/seats/bot-on`, { as: 'alice', body: { seat: 0 } })).status).toBe(409);
 		await approvePlan(h, room.id);
 		// Bob is not the leader, and starts it anyway: any member may ask.
 		const started = await call(h, 'POST', `/api/rooms/${room.id}/start`, { as: 'bob' });
@@ -1797,7 +1826,7 @@ describe('POST /api/rooms/:id/start', () => {
 			const room = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Realistic night', gameType: 'draft' } }))
 				.json() as import('../room/lobby.ts').MagicRoomView;
 			await call(h, 'POST', `/api/rooms/${room.id}/ready`, { as: 'alice', body: { ready: true } });
-			for (let seat = 1; seat < 8; seat++) await call(h, 'POST', `/api/rooms/${room.id}/pod/ai`, { as: 'alice', body: { seat, on: true } });
+			for (let seat = 1; seat < 8; seat++) await call(h, 'POST', `/api/rooms/${room.id}/seats/bot-on`, { as: 'alice', body: { seat } });
 			expect((await call(h, 'PUT', `/api/rooms/${room.id}/pod/plan`, { as: 'alice', body: { plan } })).status).toBe(200);
 			return room.id;
 		}
@@ -2009,7 +2038,7 @@ describe('POST /api/rooms/:id/start', () => {
 				const room = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Mixed night', gameType: 'draft' } }))
 					.json() as import('../room/lobby.ts').MagicRoomView;
 				await call(h, 'POST', `/api/rooms/${room.id}/ready`, { as: 'alice', body: { ready: true } });
-				for (let seat = 1; seat < 8; seat++) await call(h, 'POST', `/api/rooms/${room.id}/pod/ai`, { as: 'alice', body: { seat, on: true } });
+				for (let seat = 1; seat < 8; seat++) await call(h, 'POST', `/api/rooms/${room.id}/seats/bot-on`, { as: 'alice', body: { seat } });
 				expect((await call(h, 'PUT', `/api/rooms/${room.id}/pod/plan`, { as: 'alice', body: { plan: MIXED_PLAN } })).status).toBe(200);
 
 				const started = await call(h, 'POST', `/api/rooms/${room.id}/start`, { as: 'alice' });
@@ -2042,7 +2071,7 @@ describe('PATCH /api/rooms/:id while a draft is running', () => {
 		const room = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Cube night', gameType: 'draft' } }))
 			.json() as import('../room/lobby.ts').MagicRoomView;
 		await call(h, 'POST', `/api/rooms/${room.id}/ready`, { as: 'alice', body: { ready: true } });
-		for (let seat = 1; seat < 8; seat++) await call(h, 'POST', `/api/rooms/${room.id}/pod/ai`, { as: 'alice', body: { seat, on: true } });
+		for (let seat = 1; seat < 8; seat++) await call(h, 'POST', `/api/rooms/${room.id}/seats/bot-on`, { as: 'alice', body: { seat } });
 		await approvePlan(h, room.id);
 		expect((await call(h, 'POST', `/api/rooms/${room.id}/start`, { as: 'alice' })).status).toBe(200);
 
@@ -2331,14 +2360,14 @@ describe('a tournament locks over HTTP, with real GameHooks (regression: the loc
 		expect((await call(h, 'POST', `/api/rooms/${id}/join`, { as: 'bob' })).status).toBe(200);
 		expect((await call(h, 'PATCH', `/api/rooms/${id}`, { as: 'alice', body: { settings: { tournament: true } } })).status).toBe(200);
 		// Both carried into the pod's seats from the table; they sit again below, after their decks, as the regression needs.
-		for (const who of ['alice', 'bob']) expect((await call(h, 'POST', `/api/rooms/${id}/pod/stand`, { as: who })).status).toBe(200);
+		for (const who of ['alice', 'bob']) expect((await call(h, 'POST', `/api/rooms/${id}/seats/stand`, { as: who })).status).toBe(200);
 
 		const [aliceDeck, bobDeck] = legalDeckPair();
 		expect((await call(h, 'PUT', `/api/tables/rooms/${id}/deck`, { as: 'alice', body: { deck: { library: aliceDeck } } })).status).toBe(200);
 		expect((await call(h, 'PUT', `/api/tables/rooms/${id}/deck`, { as: 'bob', body: { deck: { library: bobDeck } } })).status).toBe(200);
 
-		expect((await call(h, 'POST', `/api/rooms/${id}/pod/sit`, { as: 'alice', body: { seat: 0 } })).status).toBe(200);
-		expect((await call(h, 'POST', `/api/rooms/${id}/pod/sit`, { as: 'bob', body: { seat: 1 } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${id}/seats/sit`, { as: 'alice', body: { seat: 0 } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${id}/seats/sit`, { as: 'bob', body: { seat: 1 } })).status).toBe(200);
 
 		// THE CRASH: before the fix this 500s (`TypeError: Cannot read
 		// properties of null (reading 'results') at podViewOf`), not the 200
@@ -2431,8 +2460,8 @@ describe('a tournament locks over HTTP, with real GameHooks (regression: the loc
 		const id = created.id;
 		expect((await call(h, 'POST', `/api/rooms/${id}/join`, { as: 'bob' })).status).toBe(200);
 		expect((await call(h, 'PATCH', `/api/rooms/${id}`, { as: 'alice', body: { settings: { tournament: true } } })).status).toBe(200);
-		expect((await call(h, 'POST', `/api/rooms/${id}/pod/sit`, { as: 'alice', body: { seat: 0 } })).status).toBe(200);
-		expect((await call(h, 'POST', `/api/rooms/${id}/pod/sit`, { as: 'bob', body: { seat: 1 } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${id}/seats/sit`, { as: 'alice', body: { seat: 0 } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${id}/seats/sit`, { as: 'bob', body: { seat: 1 } })).status).toBe(200);
 		for (const who of ['alice', 'bob']) expect((await call(h, 'POST', `/api/rooms/${id}/ready`, { as: who, body: { ready: true } })).status).toBe(200);
 		const started = await call(h, 'POST', `/api/rooms/${id}/start`, { as: 'alice' });
 		expect(started.status, started.text).toBe(200);
@@ -2457,8 +2486,8 @@ describe('a tournament locks over HTTP, with real GameHooks (regression: the loc
 		const id = created.id;
 		expect((await call(h, 'POST', `/api/rooms/${id}/join`, { as: 'bob' })).status).toBe(200);
 		expect((await call(h, 'PATCH', `/api/rooms/${id}`, { as: 'alice', body: { settings: { tournament: true } } })).status).toBe(200);
-		expect((await call(h, 'POST', `/api/rooms/${id}/pod/sit`, { as: 'alice', body: { seat: 0 } })).status).toBe(200);
-		expect((await call(h, 'POST', `/api/rooms/${id}/pod/sit`, { as: 'bob', body: { seat: 1 } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${id}/seats/sit`, { as: 'alice', body: { seat: 0 } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${id}/seats/sit`, { as: 'bob', body: { seat: 1 } })).status).toBe(200);
 		for (const who of ['alice', 'bob']) expect((await call(h, 'POST', `/api/rooms/${id}/ready`, { as: who, body: { ready: true } })).status).toBe(200);
 		const started = await call(h, 'POST', `/api/rooms/${id}/start`, { as: 'alice' });
 		expect(started.status, started.text).toBe(200);
@@ -2480,8 +2509,8 @@ describe('a tournament locks over HTTP, with real GameHooks (regression: the loc
 		).json() as { id: string };
 		const id = created.id;
 		expect((await call(h, 'PATCH', `/api/rooms/${id}`, { as: 'alice', body: { settings: { tournament: true } } })).status).toBe(200);
-		expect((await call(h, 'POST', `/api/rooms/${id}/pod/sit`, { as: 'alice', body: { seat: 0 } })).status).toBe(200);
-		expect((await call(h, 'POST', `/api/rooms/${id}/pod/ai`, { as: 'alice', body: { seat: 1, on: true } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${id}/seats/sit`, { as: 'alice', body: { seat: 0 } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${id}/seats/bot-on`, { as: 'alice', body: { seat: 1 } })).status).toBe(200);
 		expect((await call(h, 'POST', `/api/rooms/${id}/ready`, { as: 'alice', body: { ready: true } })).status).toBe(200);
 
 		const started = await call(h, 'POST', `/api/rooms/${id}/start`, { as: 'alice' });
@@ -2539,10 +2568,10 @@ describe('Gauntlet tournaments over HTTP, with the real routes.ts adapter', () =
 		// third (bob, the odd one with no human left) against the lone AI —
 		// still two REAL tables, one of each shape, never a bye for a human
 		// while a bot is free.
-		expect((await call(h, 'POST', `/api/rooms/${id}/pod/sit`, { as: 'alice', body: { seat: 0 } })).status).toBe(200);
-		expect((await call(h, 'POST', `/api/rooms/${id}/pod/sit`, { as: 'bob', body: { seat: 1 } })).status).toBe(200);
-		expect((await call(h, 'POST', `/api/rooms/${id}/pod/sit`, { as: 'carol', body: { seat: 2 } })).status).toBe(200);
-		expect((await call(h, 'POST', `/api/rooms/${id}/pod/ai`, { as: 'alice', body: { seat: 3, on: true } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${id}/seats/sit`, { as: 'alice', body: { seat: 0 } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${id}/seats/sit`, { as: 'bob', body: { seat: 1 } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${id}/seats/sit`, { as: 'carol', body: { seat: 2 } })).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${id}/seats/bot-on`, { as: 'alice', body: { seat: 3 } })).status).toBe(200);
 
 		// Ready, for Gauntlet, is the room-level member ready (ruling 4): no
 		// deck to pick pre-lock. Carol's own Ready is the last thing the field
@@ -3206,9 +3235,9 @@ describe("an event's room before its seats open", () => {
 		expect(h.lobby.get(pod.room.id)?.game!.pod?.seats.every((s) => s === null), 'coming in seats nobody').toBe(true);
 		expect(magicView(h.lobby.get(table.room.id))?.tables[0]?.players, 'at a table either').toEqual([]);
 
-		const sat = await call(h, 'POST', `/api/rooms/${pod.room.id}/pod/sit`, { body: { seat: 0 } });
+		const sat = await call(h, 'POST', `/api/rooms/${pod.room.id}/seats/sit`, { body: { seat: 0 } });
 		expect([sat.status, sat.json()]).toEqual([409, shut]);
-		const ai = await call(h, 'POST', `/api/rooms/${pod.room.id}/pod/ai`, { body: { seat: 1, on: true } });
+		const ai = await call(h, 'POST', `/api/rooms/${pod.room.id}/seats/bot-on`, { body: { seat: 1 } });
 		expect([ai.status, ai.json()]).toEqual([403, { error: 'only the room leader can do that' }]);
 		expect(h.lobby.aiSeat(pod.room.id, organizer.id, 1, true), "the organizer's AI waits too").toEqual({ ok: false, reason: 'not-open' });
 

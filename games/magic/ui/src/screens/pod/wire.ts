@@ -13,7 +13,7 @@
  * `@hadoku/shared`'s own naming and this screen's.
  */
 
-import { isPodAi, POD_MAX_SEATS, POD_SEATS, RoomPodSchema, type PodMember, type PodSeats, type PodStandingsRow, type PodView } from '@hadoku/shared';
+import { isPodAi, POD_MAX_SEATS, POD_SEATS, type PodMember, type PodSeats, type PodStandingsRow, type PodView } from '@hadoku/shared';
 
 export { isPodAi, POD_MAX_SEATS, POD_SEATS };
 export type { PodMember, PodSeats, PodStandingsRow, PodView };
@@ -57,17 +57,4 @@ export function podDealable(seats: PodSeats | undefined, members: readonly { id:
 export function podPlayers(pod: PodView): Set<string> {
   if (pod.phase !== 'lobby') return new Set(pod.drafters.filter((id) => !isPodAi(id)));
   return new Set(seatedDrafters(pod.seats));
-}
-
-/**
- * `RoomView.pod`, narrowed. `null` for a constructed room, for a body this
- * cannot parse (an old server), and for a draft room genuinely in no pod
- * yet. Anything unparseable reads as `null` rather than a half-filled
- * guess: a pod screen with no pod data shows its own "waiting for the
- * table" state (already there from the drafting phase), never a misdrawn
- * one.
- */
-export function parsePodView(v: unknown): PodView | null {
-  const parsed = RoomPodSchema.safeParse(v);
-  return parsed.success ? parsed.data : null;
 }

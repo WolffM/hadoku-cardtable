@@ -29,7 +29,8 @@ import { SaveDraftDeckBodySchema, type DraftCard } from '@hadoku/shared';
 
 import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
 import { loadPool, type CubePool } from '../room/pool.ts';
-import { createDraftRooms, DEFAULT_PLAN, joinDraftRoom, releaseSeat, singlePoolResolver, stateOf, type DraftRoom, type DraftRooms } from '../room/draftRooms.ts';
+import { createDraftRooms, DEFAULT_PLAN, joinDraftRoom, releaseSeat, stateOf, type DraftRoom, type DraftRooms } from '../room/draftRooms.ts';
+import { singlePoolResolver } from '../room/draftRooms.testing.ts';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { loadTablesLibrary } from './library.ts';
 import { createSeatPresence, SEAT_RELEASE_MS } from '../room/socket.js';

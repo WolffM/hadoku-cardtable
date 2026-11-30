@@ -40,8 +40,8 @@ test(titled('a table page at 390px: the face-off keeps both avatars whole, and t
     // Classic: a deck in the lobby to ready, and one on the table page, whose Ready makes the match at once.
     const { id: roomId } = await api('POST', '/rooms', { name: `e2e face-off fit ${Date.now()}`, gameType: 'constructed-1v1', mode: 'classic' });
     await api('PATCH', `/rooms/${roomId}`, { settings: { tournament: true, tournamentDecks: 'per-round' } });
-    await api('POST', `/rooms/${roomId}/pod/sit`, { seat: 0 });
-    await api('POST', `/rooms/${roomId}/pod/ai`, { seat: 1, on: true });
+    await api('POST', `/rooms/${roomId}/seats/sit`, { seat: 0 });
+    await api('POST', `/rooms/${roomId}/seats/bot-on`, { seat: 1 });
     await page.goto(`${stack.origin}${PREFIX}/#/room/${roomId}`);
     await page.getByTestId('deck-mine').getByTestId('deck-option').first().click({ timeout: UI_TIMEOUT });
     await page.locator('[data-testid="ready-toggle"]:enabled').click({ timeout: UI_TIMEOUT });

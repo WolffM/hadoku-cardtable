@@ -127,7 +127,7 @@ async function deckEditsCell(browser: Browser, jar: { jar: string; res: string }
       [alice.page, 0],
       [bob.page, 1],
     ]);
-    expect((await api(alice, origin, 'POST', `/rooms/${roomId}/pod/ai`, { seat: 2, on: true })).status, 'the AI takes seat 2').toBe(200);
+    expect((await api(alice, origin, 'POST', `/rooms/${roomId}/seats/bot-on`, { seat: 2 })).status, 'the AI takes seat 2').toBe(200);
     for (let seat = 3; seat < 8; seat++) await alice.page.locator(`[data-testid="pod-seat-close"][data-seat="${seat}"]`).click();
     await expect(alice.page.locator('[data-testid^="pod-seat-"][data-closed]')).toHaveCount(5);
     if (!deckEdits) await adjustDeckEdits(alice.page, false);

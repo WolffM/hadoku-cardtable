@@ -36,8 +36,8 @@ const pod = (over: Partial<PodView> & { phase: PodView['phase'] }): PodView => (
   ...over,
 });
 
-const room = ({ format = '2026-01-01', mode = 'classic', modeOptions = {}, clientMode = 'builtin', draftStartedAt = null, pod = null, ...over }: Partial<RoomView> & Partial<MagicRoomGame> = {}): RoomView => {
-  const game = { format, mode, modeOptions, clientMode, draftStartedAt, pod };
+const room = ({ format = '2026-01-01', mode = 'classic', modeOptions = {}, clientMode = 'builtin', draftStartedAt = null, pod = null, ai, ...over }: Partial<RoomView> & Partial<MagicRoomGame> = {}): RoomView => {
+  const game = { format, mode, modeOptions, clientMode, draftStartedAt, pod, ...(ai === undefined ? {} : { ai }) };
   return {
     id: 'r-1',
     name: 'Table',
@@ -260,9 +260,8 @@ describe('roomCardView — the seats it draws', () => {
   });
 
   describe('the room’s AI, read from the wire', () => {
-    // A body as `/api/rooms` answers it, a 1v1 table with alice against the AI. A server built before
-    // 2026-11-13 sends the room's AI only at the top level; a newer one sends it inside `game`, and for
-    // one release at the top level too. Parsed exactly as the room screen parses it (`parseRoomView`).
+    // A body as `/api/rooms` answers it, a 1v1 table with alice against the AI: the room's AI inside
+    // `game`. Parsed exactly as the room screen parses it (`parseRoomView`).
     const body = (ai: { top?: boolean; game?: boolean }) => ({
       id: 'r-0123456789ab',
       name: 'Table',
@@ -285,9 +284,8 @@ describe('roomCardView — the seats it draws', () => {
     });
 
     it.each([
-      ['an older server: the top level only', { top: true }],
-      ['a newer server: game.ai, and the top-level copy', { top: true, game: true }],
-      ['a server past the copy: game.ai only', { game: true }],
+      ['game.ai', { game: true }],
+      ['game.ai, a stray top-level copy beside it unread', { top: true, game: true }],
     ])('%s', (_, ai) => {
       const view = parseRoomView(body(ai));
       expect(view).not.toBeNull();

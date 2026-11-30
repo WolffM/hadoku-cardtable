@@ -166,7 +166,7 @@ async function runPod(drafters: Account[]): Promise<string | null> {
   for (const d of rest) {
     await call(d, 'POST', `/rooms/${roomId}/join`, {});
     const room = (await call(d, 'GET', `/rooms/${roomId}`)).json as { seats?: (string | null)[]; you?: { id?: string } } | null;
-    if (!(room?.seats ?? []).includes(room?.you?.id ?? '?')) await call(d, 'POST', `/rooms/${roomId}/pod/sit`, {});
+    if (!(room?.seats ?? []).includes(room?.you?.id ?? '?')) await call(d, 'POST', `/rooms/${roomId}/seats/sit`, {});
   }
   for (const d of drafters) await call(d, 'POST', `/rooms/${roomId}/ready`, { ready: true });
   const started = await call(leader, 'POST', `/rooms/${roomId}/start`, {});

@@ -76,7 +76,7 @@ export interface RallyDeps {
 	fetch?: RallyFetch;
 }
 
-export interface EventsDeps {
+interface EventsDeps {
 	events: Events;
 	lobby: Lobby;
 	/** A draft tournament's pool verdict (`room/plan.ts`'s `checkPlan`), run before its room is made. */
@@ -113,7 +113,7 @@ export const EVENT_CREATE_RATE_LIMIT: RateLimitConfig = {
 const STARTS_AT_GRACE_MS = 5 * 60_000;
 
 /** A closed form stays creatable this long after it closed (or, closed with no close time, after it was attached). */
-export const CLOSED_FORM_KEPT_MS = 14 * 24 * 60 * 60_000;
+const CLOSED_FORM_KEPT_MS = 14 * 24 * 60 * 60_000;
 
 /** How long Rally's answer about a form is trusted before the next caller reads behind it: the polls card re-reads every minute. */
 const RALLY_SUMMARY_TTL_MS = 5 * 60_000;
@@ -205,7 +205,7 @@ function roomState(room: MagicRoomView): EventRoom {
 }
 
 /** A sign-up's id: a room member's id, a form answer's account as the room would name it, or an anonymous answer's place among the anonymous ones. */
-export const signupIdOf = (userId: string): string => deriveParticipantId({ accountId: userId, socketId: '' });
+const signupIdOf = (userId: string): string => deriveParticipantId({ accountId: userId, socketId: '' });
 
 /**
  * Who has signed up for an event: everyone who submitted its form (`respondents`, earliest first),
@@ -217,7 +217,7 @@ export const signupIdOf = (userId: string): string => deriveParticipantId({ acco
  * *"i'm the only one in the room at the moment but many other people seem to have the label"*).
  * Exported for its test.
  */
-export function signupsOf(
+function signupsOf(
 	respondents: NonNullable<RallyFormSummary['respondents']>,
 	room: Pick<MagicRoomView, 'members'>,
 	users: readonly { memberId: string; userId: string }[],

@@ -43,7 +43,7 @@ async function drafterOverHttp(browser: import('@playwright/test').Browser, orig
   const context = await browser.newContext();
   await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
   const api = `${origin}${PREFIX}/api/rooms/${roomId}`;
-  for (const [path, data] of [['join', {}], ['pod/sit', {}], ['ready', { ready: true }]] as const) {
+  for (const [path, data] of [['join', {}], ['seats/sit', {}], ['ready', { ready: true }]] as const) {
     const res = await context.request.post(`${api}/${path}`, { data });
     expect(res.status(), `${name}: ${path}`).toBe(200);
   }

@@ -49,7 +49,7 @@ import { SessionClaims, type SessionClaimDecision } from '@wolffm/rooms-server';
 import { SESSION_EVENTS, parseSessionClaim, type SessionClaimAnswer, type SessionTaken } from '@wolffm/rooms-protocol';
 
 import { identityFromHeaders } from './identity.js';
-import { jsonLogger, type JsonLog } from '../log.js';
+import { jsonLogger, type JsonLog } from '@hadoku/service-kernel/log';
 import { callerContext, report } from '../telemetry.js';
 
 /** How often a holding session socket is asked whether it is alive. */

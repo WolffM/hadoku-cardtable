@@ -225,7 +225,7 @@ export function pickEra(eras: readonly GauntletEraPool[], options: GauntletOptio
 }
 
 /** The year an era's id names: its date's (`2012-07-13`, `modern-2012-07-13`). */
-export function eraYear(id: string): number | null {
+function eraYear(id: string): number | null {
 	const m = /(\d{4})-\d{2}-\d{2}$/.exec(id);
 	return m === null ? null : Number(m[1]);
 }

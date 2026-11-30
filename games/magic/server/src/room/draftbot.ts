@@ -63,7 +63,7 @@ export function httpDraftbot(baseUrl: string, token?: string): Draftbot {
 
 /** Where one bot pick came from: the draftbot, the heuristic and why, or held for the next turn's ask. */
 export type DraftbotOutcome = 'served' | 'held' | 'unset' | 'timeout' | 'error' | 'unrated' | 'stale';
-export const DRAFTBOT_OUTCOMES: readonly DraftbotOutcome[] = ['served', 'held', 'unset', 'timeout', 'error', 'unrated', 'stale'];
+const DRAFTBOT_OUTCOMES: readonly DraftbotOutcome[] = ['served', 'held', 'unset', 'timeout', 'error', 'unrated', 'stale'];
 
 /** The answer for one bot turn: ratings per bot seat asked, or why there are none. */
 export type DraftbotAnswer =
@@ -75,10 +75,10 @@ function oracles(cards: readonly DraftCard[]): string[] {
 }
 
 /** Which bot seats the draftbot picks for (`RoomSettings.draftBots`): every one, none, or the odd seats of a `'split'` room. */
-export type ModelSeats = (seat: SeatId) => boolean;
-export const EVERY_SEAT: ModelSeats = () => true;
-export const NO_SEAT: ModelSeats = () => false;
-export const ODD_SEATS: ModelSeats = (seat) => seat % 2 === 1;
+type ModelSeats = (seat: SeatId) => boolean;
+const EVERY_SEAT: ModelSeats = () => true;
+const NO_SEAT: ModelSeats = () => false;
+const ODD_SEATS: ModelSeats = (seat) => seat % 2 === 1;
 const MODEL_SEATS: Readonly<Record<DraftBots, ModelSeats>> = { model: EVERY_SEAT, 'pick-order': NO_SEAT, split: ODD_SEATS };
 export const modelSeatsOf = (draftBots: DraftBots = 'model'): ModelSeats => MODEL_SEATS[draftBots];
 

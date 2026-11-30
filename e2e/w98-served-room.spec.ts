@@ -121,7 +121,7 @@ test('one person in two tabs is one person: aliceâ€™s Ready counts once at bobâ€
     await second.goto(roomUrl);
     await expect(second.locator('.room-shell').or(second.getByTestId('session-ask')).first()).toBeVisible({ timeout: UI_TIMEOUT });
 
-    await api(alice, `/rooms/${roomId}/pod/sit`, { seat: 0 });
+    await api(alice, `/rooms/${roomId}/seats/sit`, { seat: 0 });
     await api(alice, `/rooms/${roomId}/ready`, { ready: true });
     const rings = bob.page.locator('.pod-seats__avatar[data-ready="true"]');
     await expect(rings, 'one ready ring for alice, however many tabs she has').toHaveCount(1, { timeout: UI_TIMEOUT });

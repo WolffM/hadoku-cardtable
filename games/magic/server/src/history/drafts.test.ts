@@ -1,8 +1,7 @@
 /**
  * The draft record (wave 127): a draft completed through the real socket and engine is written
  * once, with its cube, its seats' picks and its duration; the store counts it; an erase
- * anonymises a seat; a closed room's unfinished pod is kept as abandoned; and the backfill decides
- * a finished pod's source the way its header says, over cards reduced from prod's drafts.
+ * anonymises a seat; and a closed room's unfinished pod is kept as abandoned.
  *
  * `config.ts` reads the environment once, at module load, so the state dir and the edge secret are
  * set before the modules under test are imported (as `room/socket.test.ts` does).
@@ -17,9 +16,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { DRAFT_CHANNEL, joinDraft, pickCard, safeParseServerMessage, type DraftCard, type DraftPlan, type DraftView, type PoolSource } from '@hadoku/shared';
-import type { DraftState } from '@hadoku/draft';
 
-import type { DraftFile, SourceList } from '../cli/backfill-draft-records.ts';
 import type { DraftRecord } from './drafts.ts';
 
 const EDGE_SECRET = 'test-edge-auth-secret';
@@ -33,7 +30,6 @@ let lobbyMod: typeof import('../room/lobby.ts');
 let history: typeof import('./index.ts');
 let eraseMod: typeof import('@hadoku/game-server/erase/index');
 let eraseDrafts: typeof import('@hadoku/game-server/erase/drafts');
-let backfill: typeof import('../cli/backfill-draft-records.ts');
 
 let stateDir = '';
 const dirs: string[] = [];
@@ -52,7 +48,6 @@ beforeAll(async () => {
 	history = await import('./index.ts');
 	eraseMod = await import('@hadoku/game-server/erase/index');
 	eraseDrafts = await import('@hadoku/game-server/erase/drafts');
-	backfill = await import('../cli/backfill-draft-records.ts');
 }, 60_000);
 
 afterAll(async () => {
@@ -312,122 +307,5 @@ describe('a room closed mid-draft', () => {
 		expect(records[0]!.seats.every((seat) => seat.kind === 'bot' && seat.picks === 0)).toBe(true);
 		// Abandoned is kept, never counted.
 		expect(store.countBySource().size).toBe(0);
-	});
-});
-
-/* ── The backfill ────────────────────────────────────────────────────── */
-
-/** A dealt card as a pod file keeps it: `[cardId, name, rarity, setCode]`. */
-type Row = [string, string, DraftCard['rarity'], string];
-const card = ([cardId, name, rarity, setCode]: Row): DraftCard => ({ cardId, name, manaCost: [], manaValue: 0, colors: [], typeLine: '', oracleText: '', setCode, collectorNumber: '0', rarity });
-
-// Reduced from prod's drafts dir on 2026-11-23 (`docs/handoff/snapshot/drafts/`): one seat's first pack each.
-/** r-39dded1c935a: Powered Vintage Cube, imported from Cube Cobra. */
-const CUBE_COBRA_PACK: Row[] = [
-	['cc-2plnt-398#0:0:11', 'Mox Emerald', 'rare', 'LEA'],
-	['cc-2plnt-99#0:7:8', 'Flash', 'rare', 'MIR'],
-	['cc-2plnt-257#0:6:8', 'Birds of Paradise', 'rare', 'LEA'],
-	['cc-2plnt-379#0:5:2', 'Phyrexian Metamorph', 'rare', 'PNPH'],
-];
-/** r-93d9930e0214: Bloomburrow realistic boosters, one mythic in the pack. */
-const BLB_REALISTIC_PACK: Row[] = [
-	["alania's pathmaker#0:3:14", "Alania's Pathmaker", 'common', 'BLB'],
-	["bandit's talent#0:3:3", "Bandit's Talent", 'uncommon', 'BLB'],
-	['banishing light#0:3:5', 'Banishing Light', 'common', 'BLB'],
-	['brambleguard captain#0:3:1', 'Brambleguard Captain', 'uncommon', 'BLB'],
-	['cindering cutthroat#0:3:7', 'Cindering Cutthroat', 'common', 'BLB'],
-	['fell#0:3:2', 'Fell', 'uncommon', 'BLB'],
-	['finch formation#0:3:12', 'Finch Formation', 'common', 'BLB'],
-	['hidden grotto#0:3:9', 'Hidden Grotto', 'common', 'BLB'],
-	['lightshell duo#0:3:13', 'Lightshell Duo', 'common', 'BLB'],
-	['mind spiral#0:3:11', 'Mind Spiral', 'common', 'BLB'],
-	['moonrise cleric#0:3:8', 'Moonrise Cleric', 'common', 'BLB'],
-	['rust-shield rampager#0:3:10', 'Rust-Shield Rampager', 'common', 'BLB'],
-	["sazacap's brew#0:3:4", "Sazacap's Brew", 'common', 'BLB'],
-	['season of weaving#0:3:0', 'Season of Weaving', 'mythic', 'BLB'],
-	['tempest angler#0:3:6', 'Tempest Angler', 'common', 'BLB'],
-];
-/** r-1001cf0cb04a: Bloomburrow as a set-cube, four rares in the pack. */
-const BLB_SET_CUBE_PACK: Row[] = [
-	['kastral, the windcrested#0:3:0', 'Kastral, the Windcrested', 'rare', 'BLB'],
-	['lilypad village#0:3:5', 'Lilypad Village', 'uncommon', 'BLB'],
-	['barkform harvester#0:3:13', 'Barkform Harvester', 'common', 'BLB'],
-	['conduct electricity#0:3:9', 'Conduct Electricity', 'common', 'BLB'],
-	["long river's pull#0:3:8", "Long River's Pull", 'uncommon', 'BLB'],
-	['fecund greenshell#0:3:2', 'Fecund Greenshell', 'rare', 'BLB'],
-	['thought shucker#0:3:11', 'Thought Shucker', 'common', 'BLB'],
-	['mockingbird#0:3:3', 'Mockingbird', 'rare', 'BLB'],
-	['agate assault#0:3:12', 'Agate Assault', 'common', 'BLB'],
-	['seedglaive mentor#0:3:4', 'Seedglaive Mentor', 'uncommon', 'BLB'],
-	["sazacap's brew#0:3:10", "Sazacap's Brew", 'common', 'BLB'],
-	['rust-shield rampager#0:3:14', 'Rust-Shield Rampager', 'common', 'BLB'],
-	['calamitous tide#0:3:7', 'Calamitous Tide', 'uncommon', 'BLB'],
-	['feed the cycle#0:3:6', 'Feed the Cycle', 'uncommon', 'BLB'],
-	['festival of embers#0:3:1', 'Festival of Embers', 'rare', 'BLB'],
-];
-
-const names = (rows: readonly Row[], extra: string[] = []): Set<string> => new Set([...rows.map((r) => r[1]), ...extra].map((n) => backfill.nameKey(n)));
-
-describe('the backfill', () => {
-	const blb = (): SourceList => ({ kind: 'set', code: 'BLB', names: names([...BLB_REALISTIC_PACK, ...BLB_SET_CUBE_PACK]) });
-	const lists = (): SourceList[] => [{ kind: 'cube', id: 'cc-2plnt', name: 'Powered Vintage Cube', names: names(CUBE_COBRA_PACK) }, blb()];
-
-	it("decides an imported cube by its card ids, and a set by name overlap, realistic or set-cube by its rarity mix", () => {
-		expect(backfill.decideRoundFromCards(CUBE_COBRA_PACK.map(card), lists())).toEqual({ source: { kind: 'cube', cubeId: 'cc-2plnt', name: 'Powered Vintage Cube', origin: 'cubecobra' }, how: 'card-id prefix' });
-		expect(backfill.decideRoundFromCards(BLB_REALISTIC_PACK.map(card), lists())).toMatchObject({ source: { kind: 'set', code: 'BLB', style: 'realistic' } });
-		expect(backfill.decideRoundFromCards(BLB_SET_CUBE_PACK.map(card), lists())).toMatchObject({ source: { kind: 'set', code: 'BLB', style: 'set-cube' } });
-	});
-
-	it('leaves a round undecided when no list holds 90% of its names, or more than one does', () => {
-		const shortOf = BLB_REALISTIC_PACK.slice(0, 13).map((r) => r[1]);
-		const thin: SourceList = { kind: 'set', code: 'BLB', names: names([], shortOf) };
-		expect(backfill.decideRoundFromCards(BLB_REALISTIC_PACK.map(card), [thin])).toEqual({ source: null, why: 'no list holds 90% of its 15 names (best: set BLB at 87%)' });
-		const twin: SourceList = { kind: 'cube', id: 'blb-cube', name: 'A Bloomburrow cube', names: names(BLB_REALISTIC_PACK) };
-		expect(backfill.decideRoundFromCards(BLB_REALISTIC_PACK.map(card), [blb(), twin])).toEqual({ source: null, why: '2 lists hold 90% of its names: set BLB 100%, cube blb-cube 100%' });
-	});
-
-	it('reads roundSources first, then the room plan, then the cards; and writes a finished pod only, marked backfilled', () => {
-		const file = (status: DraftState['status'], roundSources: (string | null)[]): DraftFile => ({
-			roomId: 'r-w127back',
-			createdAt: 1_000,
-			updatedAt: 4_000,
-			app: {
-				state: {
-					draftId: 'r-w127back',
-					packCount: 3,
-					seatCount: 1,
-					status,
-					roundSources,
-					table: { capacity: 1, seats: [{ id: 0, occupant: { kind: 'human', participantId: 'fk:w127' } }], remembered: {}, reservations: {}, reservationTtlMs: 0 },
-					displayNames: { 0: 'Alice' },
-					pools: [[...CUBE_COBRA_PACK, ...BLB_SET_CUBE_PACK.map((r): Row => [r[0].replace('#0:', '#2:'), r[1], r[2], r[3]])].map(card)],
-					queues: [[]],
-					rounds: [],
-				} as unknown as DraftState,
-			},
-		});
-		const finished = file('complete', ['cube:mtgo-vintage-cube-2025-04', null, null]);
-		const decision = backfill.decideDraft(finished, lists(), () => [CUBE, CUBE, CUBE]);
-		expect(decision.rounds.map((r) => (r.source === null ? r.why : r.how))).toEqual(['roundSources', 'room plan', 'room plan']);
-		const fromCards = backfill.decideDraft(finished, lists(), () => null);
-		expect(fromCards.rounds.map((r) => (r.source === null ? 'undecided' : r.how))).toEqual(['roundSources', 'undecided', expect.stringMatching(/^name overlap 100%/)]);
-		expect(backfill.decisionLine(fromCards)).toContain('undecided — round 2: no card dealt in this round is left');
-
-		const written = backfill.backfilledRecord(finished, decision, null, 'r-w127back-900', (pid) => (pid === 'fk:w127' ? 'u-alice' : null));
-		expect(written).toMatchObject({ eventId: 'r-w127back-900', backfilled: true, outcome: 'complete', startedAt: 1_000, endedAt: 4_000, durationMs: 3_000, seats: [{ kind: 'user', userId: 'u-alice', displayName: 'Alice', picks: 19 }] });
-		expect(written?.rounds[0]).toEqual({ kind: 'cube', cubeId: 'mtgo-vintage-cube-2025-04', name: 'mtgo-vintage-cube-2025-04', origin: 'shortlist' });
-		expect(backfill.backfilledRecord(finished, fromCards, null, null, () => null)).toBeNull();
-		expect(backfill.backfilledRecord(file('drafting', ['cube:x', 'cube:x', 'cube:x']), decision, null, null, () => null)).toBeNull();
-	});
-
-	it("names the pod tournament the room played after the deal's start, as a live record does", () => {
-		const played = [
-			{ id: 'r-w127back-500', startedAt: 500 },
-			{ id: 'r-w127back-900', startedAt: 900 },
-			{ id: 'r-w127back-5000', startedAt: 5_000 },
-			{ id: 'r-other-950', startedAt: 950 },
-		];
-		expect(backfill.eventOf('r-w127back', 1_000, played)).toBe('r-w127back-900');
-		expect(backfill.eventOf('r-w127back', 400, played)).toBeNull();
 	});
 });

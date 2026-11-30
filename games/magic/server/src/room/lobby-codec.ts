@@ -2,7 +2,7 @@
  * The saved-room codec: `RoomRecord`/`TableRecord` (the shape a
  * `FileLobby` instance holds in memory) and `StoredApp`/`StoredMagicGame` (the
  * shape `@wolffm/rooms-server/store` persists them as), with the codec that
- * reads one back into the other — `decodeMagicGame`, `decodeMagicApp`, `roomCodec`.
+ * reads one back into the other — `decodeMagicGame`, `decodeMagicApp`.
  * An unreadable or future-format record is QUARANTINED (`room/lobby.ts`'s own
  * doc), never half-applied.
  *
@@ -11,15 +11,10 @@
  * and encodes the record those mutations act on.
  */
 
-import { createHash } from 'node:crypto';
-import type { RoomCodec } from '@wolffm/rooms-server/store';
 import {
 	ClientModeSchema,
-	DEFAULT_CLIENT_MODE,
-	DRAFT_POOL_PREFIX,
 	DraftPlanSchema,
 	gameTypeSpec,
-	isMagicGameType,
 	MAGIC_ROOM_STORED_KEYS,
 	PoolVerdictSchema,
 	RoomModeSchema,
@@ -34,25 +29,22 @@ import {
 	type RoomSettings,
 } from '@hadoku/shared';
 import type { PodStructure } from '@hadoku/draft';
-import { isGauntletState, type GauntletState } from './gauntlet.ts';
+import type { GauntletState } from './gauntlet.ts';
 import type { TableSeats } from '@hadoku/game-server/room/seats';
-import { newSeries, statsModeOf, type SeriesGame, type SeriesRecord, type SeriesRoom } from './series.ts';
-import { DEFAULT_PLAN } from './draftRooms.ts';
+import type { SeriesGame, SeriesRecord } from './series.ts';
 import {
 	copySplit,
 	isStoredGauntlets,
 	isStoredLockedDecks,
 	isStoredPodRecord,
 	initialPodSize,
-	isConstructedType,
-	isDraftType,
 	isStoredPodSeats,
 	isStoredPodSplit,
 	type PodRecord,
 	type PodSplit,
 } from './pods.ts';
 import type { GameSeats, PlatformRoomRecord } from '@hadoku/game-server/room/record';
-import { plainRoomType, roomAppCodec, type LobbyMember, type PlainGame, type RoomCreateInput, type RoomTypeHooks, type StoredRoomApp } from '@hadoku/game-server/room/lobby';
+import { plainRoomType, type LobbyMember, type PlainGame, type RoomCreateInput, type RoomTypeHooks, type StoredRoomApp } from '@hadoku/game-server/room/lobby';
 import type { FormatId } from './lobby.ts';
 
 // ── the stored record ────────────────────────────────────────────────────────
@@ -164,7 +156,7 @@ export interface MagicRoomGame {
 }
 
 /** An entrant who has left the room, as a screen draws them. */
-export interface DepartedEntrant {
+interface DepartedEntrant {
 	name: string;
 	avatarId?: string;
 }
@@ -180,24 +172,12 @@ export interface RoomRecord extends PlatformRoomRecord<MagicRoomGame, LobbyMembe
 }
 
 /**
- * Magic's part of the room-level `app` blob, nested under `game` on disk since
- * app version 2 (`MAGIC_ROOM_STORED_KEYS`). Version 1 kept these fields flat
- * beside the rest, and `decodeMagicApp` lifts them.
+ * Magic's part of the room-level `app` blob, nested under `game` on disk: what `storedMagicGame`
+ * writes. Version 1 kept these fields flat beside the rest, and `liftV1` lifts them.
  */
 interface StoredMagicGame {
-	/**
-	 * Null ONLY on the way out of `deserialize`, and only for a record written
-	 * before the field existed: `openLobby` turns that into the default. Never
-	 * null on the way in — `storedMagicGame` always writes the room's concrete id — so a
-	 * record that stores an explicit `null` is a record this build did not write
-	 * and does not understand, and the codec quarantines it like any other.
-	 */
-	format: FormatId | null;
-	/**
-	 * Undefined ONLY on the way out of `deserialize`, for a record written before
-	 * modes existed: `openLobby` restores that room as Classic, which it was.
-	 */
-	mode: ConstructedMode | null | undefined;
+	format: FormatId;
+	mode: ConstructedMode | null;
 	modeOptions: ModeOptions | null;
 	clientMode: ClientMode;
 	/**
@@ -206,44 +186,28 @@ interface StoredMagicGame {
 	 * did NOT come back is put back in its lobby (`releaseLostDrafts`).
 	 */
 	draftStartedAt: number | null;
-	/** Absent for a room written before wave 73 §A: the Settled default (Vintage Cube 2025-04 × 3), same as every pod drafted before a plan existed. */
-	plan?: DraftPlan;
-	/** Absent for a room written before wave 73 §A, or whose plan has never been checked. */
-	planVerdict?: PoolVerdict | null;
-	/**
-	 * Each setting has a default (`SETTING_KEYS`). Read from `app.game.settings`, else the top-level
-	 * `app.settings` every record before the generic room record kept (and the rollback copy still holds).
-	 */
+	plan: DraftPlan;
+	/** Null while a check is in flight, or before the first one ever ran. */
+	planVerdict: PoolVerdict | null;
+	/** Each setting has a default (`SETTING_KEYS`). */
 	settings: RoomSettings;
-	/**
-	 * Always resolved by `deserialize`: from `app.game.tables`, else the top-level `app.tables`, else (a
-	 * record written before wave 71, which plays exactly one table) a one-table list holding `app.matchId`.
-	 * `ready` is absent only for a table stored before the lobby held its seats, which `openLobby` seats
-	 * from its members (`seatsFromMembers`).
-	 */
-	tables: StoredTable[];
-	/** A finished match's result screen still asks which room it was. From `app.game.matches`, else `app.matches`. */
+	tables: TableRecord[];
+	/** A finished match's result screen still asks which room it was. */
 	matches: string[];
-	/** Absent for a room written before AI seats had characters: none has one. */
-	podAi?: (string | null)[];
+	podAi: (string | null)[];
 	/** Absent for a room that drafts as one pod (`RoomRecord.podDrafts`). */
 	podDrafts?: string[][];
 	/** Absent for a room with no split standing (`RoomRecord.podSplit`). */
 	podSplit?: PodSplit;
-	/** Absent for a room written before wave 72 §P, or whose rounds have never started. */
 	pod: PodRecord | null;
-	/** Absent for a room written before it was persisted: nobody has pressed Play. */
-	podPlaying?: string[];
+	podPlaying: string[];
 	/** Absent for a room written before it was kept, or that nobody left mid-draft. */
 	podDropped?: string[];
 	/** Absent before the tournament begins, and for a room that began before it was kept (`RoomRecord.entrants`'s doc). */
 	entrants?: Record<string, string>;
-	/** Absent for a room written before tournament mode: nothing was ever locked. */
-	lockedDecks?: Record<string, unknown>;
-	/** Absent for a room written before Gauntlets, or whose Gauntlet has never moved. The pre-per-table shape, kept ONLY so `decodeMagicGame` can migrate it onto `tables[0].id` (`gauntlets`'s own doc) — never written again. */
-	gauntlet?: GauntletState | null;
-	/** Absent for a room written before Gauntlet tournaments: one per table, keyed by table id (`RoomRecord.gauntlets`'s own doc). */
-	gauntlets?: Record<string, GauntletState>;
+	lockedDecks: Record<string, unknown>;
+	/** One per table, keyed by table id (`RoomRecord.gauntlets`'s own doc). */
+	gauntlets: Record<string, GauntletState>;
 	/** Absent for a room written before board-state testing rooms existed, or that is not one: every such room has no scenario. */
 	scenario?: string;
 	/** Absent for every room not seeded with it (`RoomRecord.aiConcedes`'s doc). */
@@ -267,45 +231,13 @@ export interface StoredApp extends StoredRoomApp {
 	game: StoredMagicGame;
 }
 
-/**
- * The copies of the old shape `serialize` writes beside the new one, so a rollback to a build that
- * reads only the old shape (v0.68.0 and before) loads every room this build wrote, nothing lost.
- * **Dated 2026-11-13: drop these, and `deserialize`'s fallback reads of them, in the first release
- * after the one that ships the generic room record.** `matchId` is `tables[0].matchId`, the
- * pre-wave-71 field, which that rollback reader still falls back to.
- */
-interface RollbackCopies {
-	settings: RoomSettings;
-	tables: StoredTable[];
-	matchId: string | null;
-	matches: string[];
-	game: StoredMagicGame & { podSeats: GameSeats };
-}
-
-/** `app` as written: the new shape plus `RollbackCopies`. */
-export function withRollbackCopies(app: StoredRoomApp): StoredApp & RollbackCopies {
-	const game = app.game as StoredMagicGame;
-	return {
-		...(app as StoredApp),
-		settings: game.settings,
-		tables: game.tables,
-		matchId: game.tables[0]?.matchId ?? null,
-		matches: game.matches,
-		game: { ...game, podSeats: app.seats },
-	};
-}
-
 /** Any non-blank string. Whether it names a pool THIS server has is not this file's question. */
 function isFormatId(v: unknown): v is FormatId {
 	return typeof v === 'string' && v.trim() !== '';
 }
 
-/**
- * A stored mode and its options: both null (unchosen), or a pair `RoomModeSchema`
- * accepts. Undefined when the record predates modes.
- */
+/** A stored mode and its options: both null (unchosen), or a pair `RoomModeSchema` accepts. */
 function storedMode(a: Record<string, unknown>): Pick<StoredMagicGame, 'mode' | 'modeOptions'> {
-	if (a.mode === undefined && a.modeOptions === undefined) return { mode: undefined, modeOptions: null };
 	if (a.mode === null && a.modeOptions === null) return { mode: null, modeOptions: null };
 	const parsed = RoomModeSchema.safeParse({ mode: a.mode, modeOptions: a.modeOptions });
 	if (!parsed.success) throw new Error('app.game.mode is not a known mode with its options');
@@ -319,121 +251,82 @@ function isStoredGame(v: unknown): v is SeriesGame {
 }
 
 const isSeat = (s: unknown): s is string | null => s === null || typeof s === 'string';
+const isSeatPair = (v: unknown): v is [string | null, string | null] => Array.isArray(v) && v.length === 2 && v.every(isSeat);
 
-export type StoredTable = Omit<TableRecord, 'ready'> & Partial<Pick<TableRecord, 'ready'>>;
+/** `gameStartedAt` may be absent: a series written before it, with no game running (`storedTable`). */
+type StoredSeries = Omit<SeriesRecord, 'gameStartedAt'> & Partial<Pick<SeriesRecord, 'gameStartedAt'>>;
 
-type StoredSeries = Omit<SeriesRecord, 'played' | 'mode' | 'settled'> & Partial<SeriesRecord>;
-
-/** `played`, `mode` and `settled` may be absent: a record written before them (see `storedTable`). */
 function isStoredSeries(v: unknown): v is StoredSeries {
 	if (typeof v !== 'object' || v === null) return false;
 	const s = v as Record<string, unknown>;
 	if (s.length !== 1 && s.length !== 3) return false;
 	if (!Array.isArray(s.wins) || s.wins.length !== 2 || !s.wins.every((n) => typeof n === 'number')) return false;
 	if (!Array.isArray(s.games) || !s.games.every(isStoredGame)) return false;
-	if (s.played !== undefined && !(Array.isArray(s.played) && s.played.length === 2 && s.played.every(isSeat))) return false;
-	if (s.settled !== undefined && typeof s.settled !== 'boolean') return false;
-	if (s.mode !== undefined && typeof s.mode !== 'string') return false;
+	if (!isSeatPair(s.played) || typeof s.settled !== 'boolean' || typeof s.mode !== 'string') return false;
 	if (s.gameStartedAt !== undefined && s.gameStartedAt !== null && typeof s.gameStartedAt !== 'number') return false;
 	return SeriesPhaseSchema.safeParse(s.phase).success;
 }
 
-function isStoredTable(v: unknown): v is Omit<StoredTable, 'series'> & { series: unknown } {
+function isStoredTable(v: unknown): v is Omit<TableRecord, 'series'> & { series: StoredSeries } {
 	if (typeof v !== 'object' || v === null) return false;
 	const t = v as Record<string, unknown>;
-	if (typeof t.id !== 'string') return false;
-	if (!Array.isArray(t.seats) || t.seats.length !== 2 || !t.seats.every(isSeat)) return false;
-	if (t.ready !== undefined && !(Array.isArray(t.ready) && t.ready.length === 2 && t.ready.every((r) => typeof r === 'boolean'))) return false;
+	if (typeof t.id !== 'string' || !isSeatPair(t.seats)) return false;
+	if (!(Array.isArray(t.ready) && t.ready.length === 2 && t.ready.every((r) => typeof r === 'boolean'))) return false;
 	if (t.matchId !== null && typeof t.matchId !== 'string') return false;
 	return isStoredSeries(t.series);
 }
 
-/**
- * A stored table as this build holds it. A series written before `played`
- * existed was played by the table's seats, and one before `mode` in the mode
- * its room is in now (Classic for every room restored without one); one written before `settled`
- * existed is settled once finished, so a result from before is never recorded
- * now. A retired field (`rematchOf`) is dropped.
- */
-function storedTable(t: Omit<StoredTable, 'series'> & { series: StoredSeries }, room: SeriesRoom): StoredTable {
+/** A stored table as this build holds it. A series written before `gameStartedAt` existed has no game running. */
+function storedTable(t: Omit<TableRecord, 'series'> & { series: StoredSeries }): TableRecord {
 	const { length, wins, games, phase, played, mode, settled, gameStartedAt } = t.series;
 	return {
 		id: t.id,
 		seats: [...t.seats],
-		...(t.ready === undefined ? {} : { ready: [...t.ready] }),
+		ready: [...t.ready],
 		matchId: t.matchId,
-		series: {
-			length,
-			wins: [...wins],
-			games: games.map((g) => ({ ...g })),
-			phase,
-			played: played ?? [...t.seats],
-			mode: mode ?? statsModeOf(room),
-			settled: settled ?? phase === 'done',
-			gameStartedAt: gameStartedAt ?? null,
-		},
+		series: { length, wins: [...wins], games: games.map((g) => ({ ...g })), phase, played: [...played], mode, settled, gameStartedAt: gameStartedAt ?? null },
 	};
 }
 
-/** A version-1 app, which kept Magic's fields flat, with them lifted under `game` as version 2 stores them. */
+/** Where version 1 kept what version 2 keeps under `game`: Magic's fields, and the room's settings, tables and matches. */
+const V1_GAME_KEYS: ReadonlySet<string> = new Set([...MAGIC_ROOM_STORED_KEYS, 'settings', 'tables', 'matches']);
+
+/**
+ * A version-1 app (written before 2026-11-13; a testing room is never swept, so prod and PPE still
+ * hold some): Magic's fields, settings, tables and matches flat beside the rest and the game seats in
+ * `podSeats`, lifted into the version-2 shape. Its `matchId` (`tables[0].matchId`) is dropped.
+ */
 function liftV1(a: Record<string, unknown>): Record<string, unknown> {
 	const app: Record<string, unknown> = {};
 	const game: Record<string, unknown> = {};
-	for (const [k, v] of Object.entries(a)) ((MAGIC_ROOM_STORED_KEYS as readonly string[]).includes(k) ? game : app)[k] = v;
-	return { ...app, game };
+	for (const [k, v] of Object.entries(a)) if (k !== 'matchId') (V1_GAME_KEYS.has(k) ? game : app)[k] = v;
+	const { podSeats, ...rest } = game;
+	return { ...app, seats: podSeats, game: rest };
 }
 
-/**
- * Magic's half of the app codec: its `game` blob, each field read with its own
- * default when absent. A pre-tournament `gauntlet` comes back as it was stored;
- * `deserialize` moves it onto the room's first table.
- */
+/** Magic's half of the app codec: its `game` blob, every field as `storedMagicGame` writes it. */
 function decodeMagicGame(g: Record<string, unknown>, gameType: string): Omit<StoredMagicGame, 'settings' | 'tables' | 'matches'> {
-	// Written before wave 18: absent means `builtin`, which is what those rooms
-	// are. A field that is PRESENT and unknown is not defaulted away — that is
-	// a record this build does not understand, so it quarantines like any other.
-	const clientMode = ClientModeSchema.default(DEFAULT_CLIENT_MODE).safeParse(g.clientMode);
+	// A field that is absent or unknown is a record this build did not write: it quarantines.
+	const clientMode = ClientModeSchema.safeParse(g.clientMode);
 	if (!clientMode.success) throw new Error('app.game.clientMode is not a known client mode');
-	// Absent is a room written before wave 25, which starts on the newest
-	// frozen pool (`openLobby`). Present and not a format id is a record this
-	// build does not understand — including an explicit `null`, which this
-	// build never writes.
-	if (g.format !== undefined && !isFormatId(g.format)) throw new Error('app.game.format is not a format id');
-	// Absent is a room written before wave 23, which is every room that
-	// existed then and no room that was mid-draft. Present and not a number
-	// is a record this build does not understand.
-	if (g.draftStartedAt !== undefined && g.draftStartedAt !== null && typeof g.draftStartedAt !== 'number') {
-		throw new Error('app.game.draftStartedAt is not a number');
-	}
-	// Absent is a room written before wave 73 §A, which drafted the server's one global cube.
-	if (g.plan !== undefined && !DraftPlanSchema.safeParse(g.plan).success) throw new Error('app.game.plan is invalid');
-	if (g.planVerdict !== undefined && g.planVerdict !== null && !PoolVerdictSchema.safeParse(g.planVerdict).success) {
-		throw new Error('app.game.planVerdict is invalid');
-	}
-	if (g.podAi !== undefined && !isStoredPodSeats(g.podAi, gameType)) throw new Error('app.game.podAi is invalid');
+	if (!isFormatId(g.format)) throw new Error('app.game.format is not a format id');
+	if (g.draftStartedAt !== null && typeof g.draftStartedAt !== 'number') throw new Error('app.game.draftStartedAt is not a number');
+	if (!DraftPlanSchema.safeParse(g.plan).success) throw new Error('app.game.plan is invalid');
+	if (g.planVerdict !== null && !PoolVerdictSchema.safeParse(g.planVerdict).success) throw new Error('app.game.planVerdict is invalid');
+	if (!isStoredPodSeats(g.podAi, gameType)) throw new Error('app.game.podAi is invalid');
 	if (g.podDrafts !== undefined && !(Array.isArray(g.podDrafts) && g.podDrafts.every((p) => Array.isArray(p) && p.every((m) => typeof m === 'string')))) {
 		throw new Error('app.game.podDrafts is invalid');
 	}
 	if (g.podSplit !== undefined && !isStoredPodSplit(g.podSplit)) throw new Error('app.game.podSplit is invalid');
-	// Absent is a room written before wave 72 §P, or whose rounds never started.
-	if (g.pod !== null && g.pod !== undefined && !isStoredPodRecord(g.pod)) throw new Error('app.game.pod is invalid');
-	if (g.podPlaying !== undefined && !(Array.isArray(g.podPlaying) && g.podPlaying.every((m) => typeof m === 'string'))) {
-		throw new Error('app.game.podPlaying is not a list of member ids');
-	}
+	if (g.pod !== null && !isStoredPodRecord(g.pod)) throw new Error('app.game.pod is invalid');
+	if (!(Array.isArray(g.podPlaying) && g.podPlaying.every((m) => typeof m === 'string'))) throw new Error('app.game.podPlaying is not a list of member ids');
 	if (g.podDropped !== undefined && !(Array.isArray(g.podDropped) && g.podDropped.every((m) => typeof m === 'string'))) {
 		throw new Error('app.game.podDropped is not a list of member ids');
 	}
-	// Absent is a room written before tournament mode. Each value's own shape
-	// (a Classic/Random deck) is opaque here, the same discipline
+	// Each locked deck's own shape (a Classic/Random deck) is opaque here, the same discipline
 	// `LobbyMember.state` already keeps.
-	if (g.lockedDecks !== undefined && !isStoredLockedDecks(g.lockedDecks)) throw new Error('app.game.lockedDecks is invalid');
-	// `gauntlets` (per-table) is the current shape; `gauntlet` (per-room) is
-	// the pre-tournament one, read ONLY when `gauntlets` is absent (a record
-	// this build never writes both for — see `deserialize`'s migration).
-	if (g.gauntlets !== undefined && !isStoredGauntlets(g.gauntlets)) throw new Error('app.game.gauntlets is invalid');
-	if (g.gauntlets === undefined && g.gauntlet !== undefined && g.gauntlet !== null && !isGauntletState(g.gauntlet)) {
-		throw new Error('app.game.gauntlet is invalid');
-	}
+	if (!isStoredLockedDecks(g.lockedDecks)) throw new Error('app.game.lockedDecks is invalid');
+	if (!isStoredGauntlets(g.gauntlets)) throw new Error('app.game.gauntlets is invalid');
 	if (g.scenario !== undefined && typeof g.scenario !== 'string') throw new Error('app.game.scenario is invalid');
 	if (g.aiConcedes !== undefined && typeof g.aiConcedes !== 'boolean') throw new Error('app.game.aiConcedes is invalid');
 	if (g.historical !== undefined && typeof g.historical !== 'boolean') throw new Error('app.game.historical is invalid');
@@ -462,22 +355,21 @@ function decodeMagicGame(g: Record<string, unknown>, gameType: string): Omit<Sto
 		throw new Error('app.game.entrants is not a map of member id to userId');
 	}
 	return {
-		format: g.format === undefined ? null : (g.format as FormatId),
+		format: g.format,
 		...storedMode(g),
 		clientMode: clientMode.data,
-		draftStartedAt: g.draftStartedAt === undefined ? null : (g.draftStartedAt as number | null),
-		plan: g.plan === undefined ? DEFAULT_PLAN : (g.plan as DraftPlan),
-		planVerdict: g.planVerdict === undefined ? null : (g.planVerdict as PoolVerdict | null),
-		podAi: g.podAi === undefined ? new Array<string | null>(initialPodSize(gameType)).fill(null) : [...(g.podAi as (string | null)[])],
+		draftStartedAt: g.draftStartedAt as number | null,
+		plan: g.plan as DraftPlan,
+		planVerdict: g.planVerdict as PoolVerdict | null,
+		podAi: [...(g.podAi as (string | null)[])],
 		...(g.podDrafts === undefined ? {} : { podDrafts: (g.podDrafts as string[][]).map((p) => [...p]) }),
 		...(g.podSplit === undefined ? {} : { podSplit: copySplit(g.podSplit as PodSplit) }),
-		pod: g.pod === undefined || g.pod === null ? null : (g.pod as PodRecord),
-		podPlaying: g.podPlaying === undefined ? [] : [...(g.podPlaying as string[])],
+		pod: g.pod as PodRecord | null,
+		podPlaying: [...(g.podPlaying as string[])],
 		...(g.podDropped === undefined ? {} : { podDropped: [...(g.podDropped as string[])] }),
 		...(g.entrants === undefined ? {} : { entrants: { ...(g.entrants as Record<string, string>) } }),
-		lockedDecks: g.lockedDecks === undefined ? {} : { ...(g.lockedDecks as Record<string, unknown>) },
-		...(g.gauntlets !== undefined ? { gauntlets: { ...(g.gauntlets as Record<string, GauntletState>) } } : {}),
-		...(g.gauntlets === undefined && g.gauntlet !== undefined && g.gauntlet !== null ? { gauntlet: g.gauntlet as GauntletState } : {}),
+		lockedDecks: { ...(g.lockedDecks as Record<string, unknown>) },
+		gauntlets: { ...(g.gauntlets as Record<string, GauntletState>) },
 		...(g.scenario === undefined ? {} : { scenario: g.scenario as string }),
 		...(g.aiConcedes === true ? { aiConcedes: true } : {}),
 		...(g.historical === true ? { historical: true } : {}),
@@ -491,97 +383,27 @@ function decodeMagicGame(g: Record<string, unknown>, gameType: string): Omit<Sto
  * Magic's half of the room-level codec (`RoomTypeHooks.decode`): the game seats and Magic's `game`,
  * the platform's fields being the core's (`roomAppCodec`). Its errors name the FIELD, never a value.
  */
-export function decodeMagicApp(raw: Record<string, unknown>, version: number, ctx: { roomId: string }): Pick<StoredApp, 'seats' | 'game'> {
-		const a = version === 1 ? liftV1(raw) : raw;
-		const gameType = a.gameType as GameType;
-		if (typeof a.game !== 'object' || a.game === null || Array.isArray(a.game)) throw new Error('app.game is not an object');
-		const g = a.game as Record<string, unknown>;
-		// Each of these reads the new place first and falls back to where a record
-		// before the generic room record kept it (`StoredMagicGame`'s and
-		// `StoredApp.seats`' docs). A record holding both reads the new one.
-		const settingsRaw = g.settings !== undefined ? g.settings : a.settings;
-		const tablesRaw = g.tables !== undefined ? g.tables : a.tables;
-		const matchesRaw = g.matches !== undefined ? g.matches : a.matches;
-		const seatsRaw = a.seats !== undefined ? a.seats : g.podSeats;
-		// Absent is a room written before settings existed, and so is a single
-		// setting that is absent: each reads back on its default. A value of the
-		// wrong type, or a setting this build does not know, quarantines; a
-		// retired one is dropped (`ROOM_SETTINGS`).
-		const settings = ROOM_SETTINGS.readStored(settingsRaw);
-		if (settings === null) throw new Error('app.settings is invalid');
-		if (a.matchId !== undefined && a.matchId !== null && typeof a.matchId !== 'string') throw new Error('app.matchId is invalid');
-		// Absent is a room written before the field, which remembers no match.
-		if (matchesRaw !== undefined && !(Array.isArray(matchesRaw) && matchesRaw.every((m) => typeof m === 'string'))) {
-			throw new Error('app.matches is not a list of match ids');
-		}
-		// Absent is a room written before wave 71, which plays exactly one table —
-		// migrated below from `matchId`. Present and not a list of tables is a
-		// record this build does not understand.
-		if (tablesRaw !== undefined && !(Array.isArray(tablesRaw) && tablesRaw.every(isStoredTable))) {
-			throw new Error('app.tables is not a list of tables');
-		}
-		// Absent is a room written before wave 72 §P, which has nobody seated.
-		if (seatsRaw !== undefined && !isStoredPodSeats(seatsRaw, gameType)) throw new Error('app.seats is invalid');
-		const { gauntlet, gauntlets, ...game } = decodeMagicGame(g, gameType);
-		const matchId = (a.matchId ?? null) as string | null;
-		// Migrated from the pre-wave-71 shape: one table, holding the room's old
-		// `matchId`, sized by `seriesFormatOf` from the `gameType` already read
-		// above. The id is DERIVED from the room id (`migratedTableId`),
-		// not minted randomly: nothing here persists the migration (a read must
-		// not write), so re-deserializing the same pre-wave-71 record on every
-		// boot has to land on the SAME id each time for "stable for the room's
-		// life" to hold — a format id (`newestFormat()`) and `clientMode`
-		// (`'builtin'`) are migrated the same deterministic way already.
-		const seriesRoom: SeriesRoom = { gameType, mode: game.mode };
-		const tables: StoredTable[] =
-			tablesRaw === undefined
-				? [
-						{
-							id: migratedTableId(ctx.roomId),
-							seats: [null, null],
-							matchId,
-							series: newSeries(seriesRoom, [null, null], matchId !== null ? 'playing' : 'seating'),
-						},
-					]
-				: (tablesRaw as Parameters<typeof storedTable>[0][]).map((t) => storedTable(t, seriesRoom));
-		return {
-			seats: seatsRaw === undefined ? new Array<string | null>(initialPodSize(gameType)).fill(null) : [...(seatsRaw as GameSeats)],
-			game: {
-				...game,
-				settings,
-				tables,
-				matches: matchesRaw === undefined ? [] : [...(matchesRaw as string[])],
-				// Migrated from the pre-tournament one-per-room shape (`gauntlets`'s own
-				// doc): a record with the old field and no new one lands its single
-				// Gauntlet on `tables[0]`, the only table such a record could ever have
-				// had. Never both — `storedMagicGame` only ever writes `gauntlets` from here on.
-				gauntlets: gauntlets ?? (gauntlet !== undefined && gauntlet !== null && tables.length > 0 ? { [tables[0]!.id]: gauntlet } : {}),
-			},
-		};
-}
-
-/**
- * What a room restored from disk needs from Magic before it becomes a record: whether it is a
- * constructed room a leader put on a draft pool's format before 2026-10-20 (`offPod`: it comes back on
- * the newest era with every deck hold and ready flag dropped, exactly what a format change does), and
- * whether it is a constructed room stored before modes existed (`restoredAsClassic`: it was Classic).
- */
-export function magicRestoreRules(app: StoredApp): { offPod: boolean; restoredAsClassic: boolean } {
-	const constructed = isConstructedType(app.gameType);
+export function decodeMagicApp(raw: Record<string, unknown>, version: number): Pick<StoredApp, 'seats' | 'game'> {
+	const a = version === 1 ? liftV1(raw) : raw;
+	const gameType = a.gameType as GameType;
+	if (typeof a.game !== 'object' || a.game === null || Array.isArray(a.game)) throw new Error('app.game is not an object');
+	const g = a.game as Record<string, unknown>;
+	// A single setting that is absent reads back on its default; a value of the wrong type, or a
+	// setting this build does not know, quarantines; a retired one is dropped (`ROOM_SETTINGS`).
+	const settings = typeof g.settings === 'object' && g.settings !== null ? ROOM_SETTINGS.readStored(g.settings) : null;
+	if (settings === null) throw new Error('app.settings is invalid');
+	if (!(Array.isArray(g.matches) && g.matches.every((m) => typeof m === 'string'))) throw new Error('app.matches is not a list of match ids');
+	if (!(Array.isArray(g.tables) && g.tables.length > 0 && g.tables.every(isStoredTable))) throw new Error('app.tables is not a list of tables');
+	if (!isStoredPodSeats(a.seats, gameType)) throw new Error('app.seats is invalid');
 	return {
-		offPod: !isDraftType(app.gameType) && app.game.format !== null && app.game.format.startsWith(DRAFT_POOL_PREFIX),
-		restoredAsClassic: app.game.mode === undefined && constructed,
+		seats: [...(a.seats as GameSeats)],
+		game: { ...decodeMagicGame(g, gameType), settings, tables: g.tables.map(storedTable), matches: [...g.matches] },
 	};
 }
 
-/** How a Magic room's `app` blob is read and written: Magic's `game`, and the copies a rollback reads. */
-export const MAGIC_STORED: Pick<RoomTypeHooks<MagicRoomGame>, 'decode' | 'writes'> = { decode: decodeMagicApp, writes: withRollbackCopies };
-
 /**
  * A registered game type Magic does not play (bomberman): the platform's `plainRoomType`, sized by its
- * spec, which keeps nothing of its own. Its rooms were hosted by Magic's lobby before, so a record from
- * then holds its seats under `game.podSeats`, and one written now copies them there for a rollback.
- * **Both go at the dated drop, 2026-11-13, with `RollbackCopies`.** Undefined for a type nobody registered.
+ * spec, which keeps nothing of its own. Undefined for a type nobody registered.
  */
 export function hostedRoomType<I extends RoomCreateInput>(gameType: string): RoomTypeHooks<PlainGame, I> | undefined {
 	const spec = gameTypeSpec(gameType);
@@ -591,24 +413,5 @@ export function hostedRoomType<I extends RoomCreateInput>(gameType: string): Roo
 		max: spec.seats.max,
 		...(spec.runtime === 'relay' ? { relaySeats: spec.table?.seats ?? spec.seats.max } : {}),
 	});
-	return {
-		...plain,
-		...(spec.minTier === undefined ? {} : { minTier: spec.minTier }),
-		decode: (app, version, ctx) => plain.decode(app.seats === undefined ? { ...app, seats: (app.game as { podSeats?: unknown } | undefined)?.podSeats } : app, version, ctx),
-		writes: (app) => ({ ...app, game: { podSeats: app.seats } }),
-	};
-}
-
-/** A saved room's codec: what the lobby restores every room file through. */
-export const roomCodec: RoomCodec<StoredRoomApp, unknown> = roomAppCodec((gameType) => (isMagicGameType(gameType) ? MAGIC_STORED : hostedRoomType(gameType)));
-
-/**
- * The first table's id for a room migrated from before wave 71 — DETERMINISTIC,
- * unlike `mintTableId`: nothing persists the migration on its own (a read must
- * not write, and `decodeMagicApp` runs on every boot until something
- * else touches the room), so the same room id has to land on the same table
- * id every time for "stable for the room's life" to hold.
- */
-function migratedTableId(roomId: string): string {
-	return `t-${createHash('sha256').update(roomId).digest('hex').slice(0, 8)}`;
+	return spec.minTier === undefined ? plain : { ...plain, minTier: spec.minTier };
 }

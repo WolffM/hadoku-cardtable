@@ -529,7 +529,7 @@ describe('the room’s seat routes take an operator as the leader (before the lo
 		expect(seats().slice(0, 2)).toEqual([BOB, null]);
 		expect((await post('seats/bot', { seat: 0 }, as(OUTSIDER, 'admin'))).status).toBe(200);
 		expect(seats()[0]).toBe('ai');
-		expect((await post('pod/close', { seat: 1, closed: true }, as(OUTSIDER, 'wife'))).status).toBe(200);
+		expect((await post('seats/close', { seat: 1, closed: true }, as(OUTSIDER, 'wife'))).status).toBe(200);
 		expect(lobby.get(roomId)!.members.map((m) => m.id), 'evicted to the spectator row, still in the room').toContain(BOB);
 	});
 });

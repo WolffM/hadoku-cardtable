@@ -66,6 +66,7 @@ import { isBotSeat, packOf, pick as enginePick, pickTimeMs, runBots, timeoutPick
 
 import type { Draftbot, DraftbotInput } from './draftbot.js';
 import type { DraftRoom, DraftRooms } from './draftRooms.js';
+import { singlePoolResolver } from './draftRooms.testing.ts';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { attachSessions, playsIn } from '@hadoku/game-server/room/session';
 import type { Lobby } from './lobby.js';
@@ -204,7 +205,7 @@ async function boot(
 		draftGraceOf: (id) => rooms.find(id)?.app.disconnectGraceMs ?? 0,
 		schedule: deps.schedule,
 	});
-	rooms = roomsMod.createDraftRooms({ ...roomsMod.singlePoolResolver(pool), presence });
+	rooms = roomsMod.createDraftRooms({ ...singlePoolResolver(pool), presence });
 	const lobby = await bootLobby(deps.settings);
 	const http = createServer();
 	const io = new SocketIOServer(http, { serveClient: false });

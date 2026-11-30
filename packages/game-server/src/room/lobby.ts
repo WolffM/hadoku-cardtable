@@ -156,8 +156,6 @@ export interface RoomTypeHooks<G, I extends RoomCreateInput = RoomCreateInput> {
 	newGame(input: I, id: string): { seats: GameSeats; game: G };
 	/** The game part as stored. */
 	encode(room: LobbyRoom<G>): unknown;
-	/** The stored `app` as written: anything the type writes beside it (a copy an older build reads). Default: as it is. */
-	writes?(app: StoredRoomApp): object;
 	/**
 	 * The stored `app` read back: its game seats and its game part, as stored. Throws to quarantine the room;
 	 * the message names the field, never a value. `version` is the app blob's own (`ROOM_APP_VERSION` or older).
@@ -404,10 +402,11 @@ function isSecret(v: unknown): v is Secret {
  * type. Its errors name the FIELD, never a value: the message reaches the quarantine reason and the
  * log, and a value here could be the hash.
  */
-export function roomAppCodec(typeOf: (gameType: string) => Pick<RoomTypeHooks<unknown>, 'decode' | 'writes'> | undefined): RoomCodec<StoredRoomApp, unknown> {
+export function roomAppCodec(typeOf: (gameType: string) => Pick<RoomTypeHooks<unknown>, 'decode'> | undefined): RoomCodec<StoredRoomApp, unknown> {
 	const app: AppCodec<StoredRoomApp> = {
 		version: ROOM_APP_VERSION,
-		serialize: (value) => structuredClone(typeOf(value.gameType)?.writes?.(value) ?? value),
+		// No copy: the store stringifies the snapshot in the call (`OffLoopRoomStore.saveSync`).
+		serialize: (value) => value,
 		deserialize(raw, version, ctx) {
 			if (typeof raw !== 'object' || raw === null) throw new Error('app is not an object');
 			if (version < 1 || version > ROOM_APP_VERSION) throw new Error('app version is not one this build reads');
@@ -533,7 +532,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 				lastSeen: m.joinedAt,
 				// Boxed, so a state of `null` survives a restart as `null`, and `ready` rides the same
 				// blob. A member with neither writes `null`.
-				app: m.state === undefined && !ready ? null : { state: structuredClone(m.state), ready },
+				app: m.state === undefined && !ready ? null : { state: m.state, ready },
 			};
 		});
 		const app: StoredRoomApp = {
@@ -578,8 +577,8 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	}
 
 	/**
-	 * Be told every time a room is written, created or forgotten. Every mutation goes through one
-	 * persist, so this is every change a read could see and nothing else: a read (`touch`, `get`,
+	 * Be told every time a room is written, created or forgotten, or a member's name, avatar or look
+	 * changes (none of which is written), so this is every change a read could see and nothing else: a read (`touch`, `get`,
 	 * `list`) never fires it. Returns the unsubscribe.
 	 */
 	onChange(listener: (roomId: string) => void): () => void {
@@ -885,14 +884,15 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	/**
 	 * Call `caller.id` by `caller.name` in every room they are a member of. The name was copied once, at
 	 * join, so a key renamed in the registry kept its first name in every room it had joined
-	 * (2026-10-26). Writes only the rooms whose copy moved.
+	 * (2026-10-26). Tells only the rooms whose copy moved, and writes none: a name is never stored (R12),
+	 * so a rename is not a change to the room and leaves its age alone.
 	 */
 	rename(caller: Pick<Caller, 'id' | 'name'>): void {
 		for (const room of this.#rooms.values()) {
 			const member = room.members.find((m) => m.id === caller.id);
 			if (member === undefined || member.name === caller.name) continue;
 			member.name = caller.name;
-			this.persist(room);
+			this.changed(room.id);
 		}
 	}
 
@@ -913,19 +913,19 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	 * The member's OWN avatar, and nobody else's: `memberId` is always a derived participant id, so a
 	 * browser cannot name a row that is not its own. Three states in, two stored: a non-blank string
 	 * sets it; `null`, `''`, whitespace, an over-long value and a non-string clear it (`avatarIdOf`).
-	 * `false` only when there is no such room or member. Written only when it changed.
+	 * `false` only when there is no such room or member. Never written (R12): told to the room when it changed.
 	 */
 	setAvatar(roomId: string, memberId: string, avatarId: string | null): boolean {
 		const room = this.#rooms.get(roomId);
 		const member = room?.members.find((m) => m.id === memberId);
 		if (room === undefined || member === undefined) return false;
 		const next = avatarIdOf(avatarId);
-		// Idempotent, and no write when nothing changed: a member's account is written onto the room
+		// Idempotent, and nothing told when nothing changed: a member's account is set on the room
 		// on every arrival and every change to it. `true` either way: the room is in the asked state.
 		if (next === member.avatarId) return true;
 		if (next === undefined) delete member.avatarId;
 		else member.avatarId = next;
-		this.persist(room);
+		this.changed(roomId);
 		this.#announceAvatar(roomId, member.id, member.avatarId ?? null);
 		return true;
 	}

@@ -19,7 +19,8 @@ import { MyDecksSchema, type DraftCard, type DraftPlan, type PodView } from '@ha
 import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
 
 import { loadPool, type CubePool } from '../room/pool.ts';
-import { createDraftRooms, joinDraftRoom, singlePoolResolver, stateOf, type DraftRooms } from '../room/draftRooms.ts';
+import { createDraftRooms, joinDraftRoom, stateOf, type DraftRooms } from '../room/draftRooms.ts';
+import { singlePoolResolver } from '../room/draftRooms.testing.ts';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { createSeatPresence, SEAT_RELEASE_MS } from '../room/socket.js';
 import { createMagicUserStore, type MagicUserStore } from '../users/index.ts';

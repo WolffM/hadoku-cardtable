@@ -190,6 +190,16 @@
 		"matches": [],
 		"testing": true,
 		"secret": null,
+		"seats": [
+			"dev:testing-seed",
+			"ai",
+			"ai",
+			"ai",
+			"ai",
+			"ai",
+			"ai",
+			"ai"
+		],
 		"game": {
 			"format": "modern-2014-07-18",
 			"mode": "gauntlet",
@@ -337,7 +347,168 @@
 				],
 				"pairings": [],
 				"bye": null
-			}
+			},
+			"settings": {
+				"handSmoothing": true,
+				"tournament": true,
+				"tournamentDecks": "locked",
+				"clock": "auto",
+				"pickTimer": {
+					"on": false,
+					"speed": 1
+				},
+				"draftBots": "model"
+			},
+			"tables": [
+				{
+					"id": "t-3be8d3d2",
+					"seats": [
+						null,
+						null
+					],
+					"ready": [
+						false,
+						false
+					],
+					"matchId": null,
+					"series": {
+						"length": 3,
+						"wins": [
+							0,
+							0
+						],
+						"games": [],
+						"phase": "seating",
+						"played": [
+							null,
+							null
+						],
+						"mode": "gauntlet",
+						"settled": false,
+						"gameStartedAt": null
+					}
+				},
+				{
+					"id": "t-5ea633c6",
+					"seats": [
+						"dev:testing-seed",
+						null
+					],
+					"ready": [
+						false,
+						false
+					],
+					"matchId": null,
+					"series": {
+						"length": 3,
+						"wins": [
+							2,
+							1
+						],
+						"games": [
+							{
+								"matchId": "r-8c2100f37a5a-r1-g1",
+								"winner": 0
+							},
+							{
+								"matchId": "r-8c2100f37a5a-r1-g2",
+								"winner": 1
+							},
+							{
+								"matchId": "r-8c2100f37a5a-r1-g3",
+								"winner": 0
+							}
+						],
+						"phase": "done",
+						"played": [
+							"dev:testing-seed",
+							null
+						],
+						"mode": "gauntlet",
+						"settled": true,
+						"gameStartedAt": null
+					}
+				},
+				{
+					"id": "t-25da750a",
+					"seats": [
+						"dev:testing-seed",
+						null
+					],
+					"ready": [
+						false,
+						false
+					],
+					"matchId": null,
+					"series": {
+						"length": 3,
+						"wins": [
+							1,
+							2
+						],
+						"games": [
+							{
+								"matchId": "r-8c2100f37a5a-r2-g1",
+								"winner": 1
+							},
+							{
+								"matchId": "r-8c2100f37a5a-r2-g2",
+								"winner": 0
+							},
+							{
+								"matchId": "r-8c2100f37a5a-r2-g3",
+								"winner": 1
+							}
+						],
+						"phase": "done",
+						"played": [
+							"dev:testing-seed",
+							null
+						],
+						"mode": "gauntlet",
+						"settled": true,
+						"gameStartedAt": null
+					}
+				},
+				{
+					"id": "t-77df93a1",
+					"seats": [
+						"dev:testing-seed",
+						null
+					],
+					"ready": [
+						false,
+						false
+					],
+					"matchId": null,
+					"series": {
+						"length": 3,
+						"wins": [
+							2,
+							0
+						],
+						"games": [
+							{
+								"matchId": "r-8c2100f37a5a-r3-g1",
+								"winner": 0
+							},
+							{
+								"matchId": "r-8c2100f37a5a-r3-g2",
+								"winner": 0
+							}
+						],
+						"phase": "done",
+						"played": [
+							"dev:testing-seed",
+							null
+						],
+						"mode": "gauntlet",
+						"settled": true,
+						"gameStartedAt": null
+					}
+				}
+			],
+			"matches": []
 		}
 	},
 	"appVersion": 2

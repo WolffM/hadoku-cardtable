@@ -12,6 +12,7 @@ import { ClawDraftbots } from '../play/placement/draftbot.js';
 import { reportingAlerts } from '@hadoku/game-server/telemetry';
 import { httpDraftbot, type Draftbot } from '../room/draftbot.js';
 import { attachRoomFeed } from '@hadoku/game-server/room/watching';
+import { roomLiveFeedKey, roomOfFeedKey } from '@hadoku/shared';
 import { attachSessions, playsIn } from '@hadoku/game-server/room/session';
 import { attachDraftSocket } from '../room/socket.js';
 import { concedeForTestingRoom } from '../play/ai-concedes.js';
@@ -65,7 +66,8 @@ export const playPlugin: CardtablePlugin = {
 		ctx.counts(() => ({ draftbotPicks: state.draftSocket.draftbotPicks() }));
 		// Every room write, pushed to the screens that have the room (or the list) open, so none of
 		// them reads it on a timer. Behind the gate attachDraftSocket installed.
-		state.roomFeed = attachRoomFeed(io, { lobby });
+		// A room's live key (`roomLiveFeedKey`) is its tables' turns, for the screen that draws them.
+		state.roomFeed = attachRoomFeed(io, { lobby, roomOf: roomOfFeedKey });
 		// Someone opening or closing their last screen changes who their rooms show as away (`roomBody`'s `away`).
 		const { roomFeed } = state;
 		state.seatPresence.on((event) => {
@@ -127,11 +129,12 @@ export const playPlugin: CardtablePlugin = {
 			seatLook: tables.seatLook,
 			// A seat's deck colours pick the match's music (`play/deck-colors.ts`).
 			deckCosts: state.deckCosts,
-			// A table's game moved on: its room's screens read the room again for the table card.
+			// A table's game moved on: the screens drawing its table card read the room again, and
+			// nothing else following the room does (a board, a deck screen).
 			liveChanged: (match) => {
 				concedeForTestingRoom(match, lobby);
 				const room = lobby.roomOfMatch(match.id);
-				if (room !== undefined) state.roomFeed.changed(room.id);
+				if (room !== undefined) state.roomFeed.changed(roomLiveFeedKey(room.id));
 				state.featured.refresh();
 			},
 		});

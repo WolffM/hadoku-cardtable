@@ -96,8 +96,8 @@ test(titled('an operator who neither leads nor plays replaces a no-show, restart
     // Bob, Carol, a third member and Erin (a member who will not show) take the four seats; the leader watches.
     const entrants = [bob, carol, third, erin];
     for (const m of [bob, carol, third, erin, admin]) expect((await call(m, origin, 'POST', `/rooms/${roomId}/join`)).status).toBe(200);
-    for (const m of [alice, bob, carol, third, erin, admin]) expect((await call(m, origin, 'POST', `/rooms/${roomId}/pod/stand`)).status).toBe(200);
-    for (const [seat, e] of entrants.entries()) expect((await call(e, origin, 'POST', `/rooms/${roomId}/pod/sit`, { seat })).status).toBe(200);
+    for (const m of [alice, bob, carol, third, erin, admin]) expect((await call(m, origin, 'POST', `/rooms/${roomId}/seats/stand`)).status).toBe(200);
+    for (const [seat, e] of entrants.entries()) expect((await call(e, origin, 'POST', `/rooms/${roomId}/seats/sit`, { seat })).status).toBe(200);
     const room = async () => (await call<RoomBody>(alice, origin, 'GET', `/rooms/${roomId}`)).body;
     let r = await room();
     const id = (f: Friend) => r.members.find((m) => m.name === `e2e-${f.name}`)!.id;

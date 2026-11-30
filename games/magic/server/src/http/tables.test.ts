@@ -40,7 +40,8 @@ import {
 	type RoomTable,
 } from '@hadoku/shared';
 import { loadTranscript, replayFactory, type ReplayHost } from '../play/fixtures/transcript.js';
-import { botPoolAt, botSeatAcrossFrom, createDraftRooms, joinDraftRoom, singlePoolResolver, stateOf, type DraftRooms } from '../room/draftRooms.js';
+import { botPoolAt, botSeatAcrossFrom, createDraftRooms, joinDraftRoom, stateOf, type DraftRooms } from '../room/draftRooms.js';
+import { singlePoolResolver } from '../room/draftRooms.testing.ts';
 import { botDeckText } from '../room/botDeck.js';
 import { isBotSeat } from '@hadoku/draft';
 import { draftPoolId } from '../room/lobby.js';

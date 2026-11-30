@@ -111,16 +111,7 @@ import {
 	type TournamentPairing,
 } from './pods.ts';
 // The saved-room codec — split out, wave 99 §L.
-import {
-	hostedRoomType,
-	MAGIC_STORED,
-	magicRestoreRules,
-	type MagicRoomGame,
-	type RoomRecord,
-	type StoredApp,
-	type StoredTable,
-	type TableRecord,
-} from './lobby-codec.ts';
+import { decodeMagicApp, hostedRoomType, type MagicRoomGame, type RoomRecord, type StoredApp, type TableRecord } from './lobby-codec.ts';
 
 /* ── the room's format ───────────────────────────────────────────────────── */
 
@@ -254,7 +245,7 @@ export type MagicRoomView = RoomView & MagicRoomFields;
 type MagicGameType = (typeof GAME_TYPES)[number];
 
 /** A game type's own part of a room's view: every key it answers is spread over the room's platform view. */
-export type GameViewPart = (room: RoomRecord, checks: GameHooks) => Partial<MagicViewPart>;
+type GameViewPart = (room: RoomRecord, checks: GameHooks) => Partial<MagicViewPart>;
 
 interface CreateRoomInput extends RoomCreateInput {
 	gameType: GameType;
@@ -378,7 +369,7 @@ type SplitPodResult =
 	| { ok: false; reason: 'no-room' | 'not-member' | 'not-leader' | 'not-draft' | 'one-pod' | 'not-ready' | 'plan-not-ready' };
 
 
-export type SetPodPlanResult =
+type SetPodPlanResult =
 	| { ok: true; room: MagicRoomView }
 	| { ok: false; reason: 'no-room' | 'not-member' | 'not-draft' | 'not-lobby' | 'not-leader' }
 	| { ok: false; reason: 'refused'; verdict: PoolVerdict };
@@ -805,9 +796,8 @@ interface OpenLobbyOptions {
 	/** Injected for tests. */
 	now?: () => number;
 	/**
-	 * One era every new room starts on, in place of a random one, and what a
-	 * record written before the field reads back as. Absent, a new room draws its
-	 * own (`randomFormat`) and such a record reads back on `newestFormat(formats)`.
+	 * One era every new room starts on, in place of a random one. Absent, a new
+	 * room draws its own (`randomFormat`).
 	 * For tests and the e2e harnesses, whose specs read a fresh room's pool.
 	 */
 	defaultFormat?: FormatId;
@@ -953,6 +943,59 @@ function storedMagicGame(room: LobbyRoom<MagicRoomGame>): StoredApp['game'] {
 	};
 }
 
+/** A stored room's Magic part made a record's: `storedMagicGame` read back. */
+function restoredGame(game: StoredApp['game']): MagicRoomGame {
+	return {
+		// **Restored, like the match and unlike the draft.** A room that came
+		// back on a different pool from the one its players loaded their
+		// decks against is exactly the bug this field exists to prevent:
+		// the decks are restored too (the per-member blob), so the pool
+		// they were checked in has to come back with them.
+		format: game.format,
+		settings: game.settings,
+		mode: game.mode,
+		modeOptions: game.modeOptions,
+		clientMode: game.clientMode,
+		// **Restored, tables and all.** Each table's `matchId`: a match's JVM
+		// outlives the process that started it and play adopts it at boot, so the
+		// room is still playing it. Whether it came back is play's registry's
+		// answer: once adoption is done, `http/routes.ts`'s `releaseGoneMatches`
+		// lets go of every match that did not — a room must never advertise
+		// "playing" a game that died with the old process.
+		tables: game.tables,
+		matches: game.matches,
+		// **Restored, the draft with it.** `room/draftRooms.ts` writes every
+		// pod to disk and restores them all at boot, so a deploy mid-pod
+		// resumes it. `releaseLostDrafts`, called once the draft registry
+		// exists, puts back in its lobby only a room whose draft did not
+		// come back — `open` would deal a brand new one over the top.
+		draftStartedAt: game.draftStartedAt,
+		// Restored, same as any other lobby setting: the leader's pool
+		// choice (and its last verdict) outlive a restart same as `format`.
+		plan: game.plan,
+		planVerdict: game.planVerdict,
+		podAi: game.podAi,
+		podDrafts: game.podDrafts ?? null,
+		podSplit: game.podSplit ?? null,
+		// Restored with `draftStartedAt`, and released with it.
+		pod: game.pod,
+		podPlaying: game.podPlaying,
+		podDropped: game.podDropped ?? [],
+		...(game.entrants === undefined ? {} : { entrants: game.entrants }),
+		// Read again from each account (`usersOf`, `nameDeparted`): a saved room keeps no names (R12).
+		departed: {},
+		// Restored, like `podPlaying`: a tournament's locked deck(s) survive a restart with it.
+		lockedDecks: game.lockedDecks,
+		gauntlets: game.gauntlets,
+		...(game.scenario === undefined ? {} : { scenario: game.scenario }),
+		...(game.aiConcedes === true ? { aiConcedes: true } : {}),
+		...(game.historical === true ? { historical: true } : {}),
+		...(game.historicalStructure === undefined ? {} : { historicalStructure: game.historicalStructure }),
+		...(game.aiDeckAssignments === undefined ? {} : { aiDeckAssignments: game.aiDeckAssignments }),
+		...(game.seatDecks === undefined ? {} : { seatDecks: game.seatDecks }),
+	};
+}
+
 /**
  * Every readiness flag and deck hold — what a change to the table's pool or
  * mode costs everybody. The per-member blob `http/routes.ts` owns — the
@@ -1075,26 +1118,6 @@ function gauntletUnderWay(gauntlets: Record<string, GauntletState>): boolean {
 	return Object.values(gauntlets).some((g) => g.phase !== 'options' && g.phase !== 'done');
 }
 
-/**
- * A table stored before this file held its seats. Its `seats` were a copy,
- * refreshed only when the table was read, of what each member's
- * `http/routes.ts` blob said: the table it sat at (none meant the first), when
- * it sat (`seatedAt`, the seat order) and its Ready. So the seats are rebuilt
- * from the blobs, which were the record; the blobs' own copies are then
- * ignored.
- */
-function seatsFromMembers(table: StoredTable, first: boolean, members: readonly LobbyMember[]): TableRecord {
-	const held = members.flatMap((m) => {
-		const s = m.state as { v?: unknown; table?: unknown; seatedAt?: unknown; ready?: unknown } | undefined;
-		if (typeof s !== 'object' || s === null || s.v !== 1 || typeof s.seatedAt !== 'number') return [];
-		if (typeof s.table === 'string' ? s.table !== table.id : !first) return [];
-		return [{ memberId: m.id, seatedAt: s.seatedAt, ready: s.ready === true }];
-	});
-	held.sort((a, b) => a.seatedAt - b.seatedAt);
-	const [one, two] = held;
-	return { ...table, seats: [one?.memberId ?? null, two?.memberId ?? null], ready: [one?.ready ?? false, two?.ready ?? false] };
-}
-
 // ── the lobby ────────────────────────────────────────────────────────────────
 
 class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
@@ -1104,8 +1127,6 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 
 	/** The pool a room minted here starts on, asked once per room. Resolved by `openLobby`. */
 	readonly #newRoomFormat: () => FormatId;
-	/** What a room stored before `format` existed reads back as (`OpenLobbyOptions.defaultFormat`). */
-	readonly #restoredFormat: FormatId;
 
 	/**
 	 * Wave 72 §P. Every game type `useGameType` has wired its own `GameHooks`
@@ -1145,7 +1166,6 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		const random = opts.random ?? Math.random;
 		const formats = opts.formats ?? [];
 		this.#newRoomFormat = fixed === undefined ? () => randomFormat(random, formats) : () => fixed;
-		this.#restoredFormat = fixed ?? newestFormat(formats);
 		this.#onTournament = opts.onTournament ?? (() => {});
 		this.#onSeriesEnd = opts.onSeriesEnd ?? (() => {});
 		this.#checkPlan = opts.checkPlan ?? null;
@@ -1190,18 +1210,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 				return { seats: room.seats, game: room.game };
 			},
 			encode: storedMagicGame,
-			...MAGIC_STORED,
-			restore: (stored, roomId) => {
-				const app = stored as StoredApp;
-				const game = app.game;
-				// Magic's two restore rules (`magicRestoreRules`): a constructed room on a
-				// pre-2026-10-20 `draft:<podId>` format comes back on the newest era with
-				// every deck hold and ready flag dropped, and one stored before modes is Classic.
-				const { offPod, restoredAsClassic } = magicRestoreRules(app);
-				if (offPod) this.log({ event: 'room-format-off-pod', roomId, format: game.format });
-				if (restoredAsClassic) this.log({ event: 'room-mode-restored', roomId, mode: 'classic' });
-				return { dropHolds: offPod, game: (members) => this.#restoredGame(game, offPod, restoredAsClassic, members) };
-			},
+			decode: decodeMagicApp,
+			restore: (stored) => ({ dropHolds: false, game: () => restoredGame((stored as StoredApp).game) }),
 			restored: (room) => {
 				// A saved verdict judged the previous process's cubes, catalog and Forge
 				// pin. Any of them can be gone now (a shortlist swap, an importer's
@@ -1410,61 +1420,6 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 				: {}),
 			...(input.aiDeckAssignments === undefined ? {} : { aiDeckAssignments: { ...input.aiDeckAssignments } }),
 			...(input.historical === true && input.seatDecks !== undefined ? { seatDecks: { ...input.seatDecks } } : {}),
-		};
-	}
-
-	/** A stored room's Magic part made a record's, with its members (the seats of a table stored before the lobby held them). */
-	#restoredGame(game: StoredApp['game'], offPod: boolean, restoredAsClassic: boolean, members: readonly LobbyMember[]): MagicRoomGame {
-		return {
-			// **Restored, like the match and unlike the draft.** A room that came
-			// back on a different pool from the one its players loaded their
-			// decks against is exactly the bug this field exists to prevent:
-			// the decks are restored too (the per-member blob), so the pool
-			// they were checked in has to come back with them.
-			format: (offPod ? null : game.format) ?? this.#restoredFormat,
-			settings: game.settings,
-			...(restoredAsClassic ? { mode: 'classic' as const, modeOptions: {} } : { mode: game.mode ?? null, modeOptions: game.modeOptions }),
-			clientMode: game.clientMode,
-			// **Restored, tables and all** — already migrated into the one-table
-			// shape by `decodeMagicApp` for a pre-wave-71 record. Each
-			// table's `matchId`: a match's JVM outlives the process that started
-			// it and play adopts it at boot, so the room is still playing it.
-			// Whether it came back is play's registry's answer: once adoption is
-			// done, `http/routes.ts`'s `releaseGoneMatches` lets go of every
-			// match that did not — a room must never advertise "playing" a game
-			// that died with the old process.
-			tables: game.tables.map((t, i) => (t.ready === undefined ? seatsFromMembers(t, i === 0, members) : { ...t, ready: t.ready })),
-			matches: game.matches,
-			// **Restored, the draft with it.** `room/draftRooms.ts` writes every
-			// pod to disk and restores them all at boot, so a deploy mid-pod
-			// resumes it. `releaseLostDrafts`, called once the draft registry
-			// exists, puts back in its lobby only a room whose draft did not
-			// come back — `open` would deal a brand new one over the top.
-			draftStartedAt: game.draftStartedAt,
-			// Restored, same as any other lobby setting: the leader's pool
-			// choice (and its last verdict) outlive a restart same as `format`.
-			// `?? ` covers a record written before wave 73 §A, same as `podAi` below.
-			plan: game.plan ?? DEFAULT_PLAN,
-			planVerdict: game.planVerdict ?? null,
-			podAi: game.podAi ?? new Array<string | null>(POD_SEATS).fill(null),
-			podDrafts: game.podDrafts ?? null,
-			podSplit: game.podSplit ?? null,
-			// Restored with `draftStartedAt`, and released with it.
-			pod: game.pod,
-			podPlaying: game.podPlaying ?? [],
-			podDropped: game.podDropped ?? [],
-			...(game.entrants === undefined ? {} : { entrants: { ...game.entrants } }),
-			// Read again from each account (`usersOf`, `nameDeparted`): a saved room keeps no names (R12).
-			departed: {},
-			// Restored, like `podPlaying`: a tournament's locked deck(s) survive a restart with it.
-			lockedDecks: game.lockedDecks ?? {},
-			gauntlets: game.gauntlets ?? {},
-			...(game.scenario === undefined ? {} : { scenario: game.scenario }),
-			...(game.aiConcedes === true ? { aiConcedes: true } : {}),
-			...(game.historical === true ? { historical: true } : {}),
-			...(game.historicalStructure === undefined ? {} : { historicalStructure: { ...game.historicalStructure } }),
-			...(game.aiDeckAssignments === undefined ? {} : { aiDeckAssignments: { ...game.aiDeckAssignments } }),
-			...(game.seatDecks === undefined ? {} : { seatDecks: { ...game.seatDecks } }),
 		};
 	}
 

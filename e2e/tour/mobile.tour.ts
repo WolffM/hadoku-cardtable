@@ -712,9 +712,9 @@ test('tournament: lobby, face-off, hub and bracket, standings', async ({ browser
     const { id: roomId } = await api<{ id: string }>(stack, alice, 'POST', '/rooms', { name: `Sunday cup ${Date.now() % 1000}`, gameType: 'constructed-1v1', mode: 'gauntlet', modeOptions: { family: 'modern' } });
     await api(stack, alice, 'PATCH', `/rooms/${roomId}`, { settings: { tournament: true, tournamentDecks: 'per-round' } });
     await api(stack, bob, 'POST', `/rooms/${roomId}/join`);
-    await api(stack, alice, 'POST', `/rooms/${roomId}/pod/sit`, { seat: 0 });
-    await api(stack, bob, 'POST', `/rooms/${roomId}/pod/sit`, { seat: 1 });
-    for (const seat of [2, 3]) await api(stack, alice, 'POST', `/rooms/${roomId}/pod/ai`, { seat, on: true });
+    await api(stack, alice, 'POST', `/rooms/${roomId}/seats/sit`, { seat: 0 });
+    await api(stack, bob, 'POST', `/rooms/${roomId}/seats/sit`, { seat: 1 });
+    for (const seat of [2, 3]) await api(stack, alice, 'POST', `/rooms/${roomId}/seats/bot-on`, { seat });
     await go(alice.page, at(stack, `#/room/${roomId}`), 2_500);
     await shotSizes(alice.page, 'tourney-lobby', T('#/room/<id>', 'tournament lobby: four seats, two AI'), { small: true, landscape: true, full: true });
     await attempt('match rules popover', async () => {
@@ -839,7 +839,7 @@ test('draft: nine-seat lobby, split, the draft, deck building, decks', async ({ 
       const name = `drafter${i}`;
       const ctx = await browser.newContext();
       await ctx.addCookies([{ name: 'cardtable_e2e_session', value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
-      for (const [path, data] of [['join', {}], ['pod/sit', {}], ['ready', { ready: true }]] as const) {
+      for (const [path, data] of [['join', {}], ['seats/sit', {}], ['ready', { ready: true }]] as const) {
         const res = await ctx.request.post(`${stack.origin}${PREFIX}/api/rooms/${roomId}/${path}`, { data });
         if (!res.ok()) throw new Error(`${name} ${path}: ${res.status()}`);
       }

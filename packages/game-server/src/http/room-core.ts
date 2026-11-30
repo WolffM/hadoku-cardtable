@@ -24,11 +24,12 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { MultiRateLimiter, type RateLimitConfig } from '@wolffm/rooms-server';
 import { isDurableParticipantId } from '@wolffm/rooms-protocol';
+import { SEATS_OPEN_BEFORE_MS } from '@hadoku/platform-wire/events';
 import { edgeTierOf, isAdmin } from '../edge-auth.js';
 import { tierAdmits } from '../room/tier-floor.js';
-import { bodyErrors, callerOf, parseBody, perCallerLimit, type BodySchema } from './request.js';
+import { bodyErrors, callerOf, parseBody, perCallerLimit, readBody, type BodySchema } from './request.js';
 import { isWatchpartyRoomId, watchpartyRoomId } from '../room/watchparty-link.js';
-import { jsonLogger } from '../log.js';
+import { jsonLogger } from '@hadoku/service-kernel/log';
 
 /** Who is asking — exactly what `callerOf` returns, never a redeclared shape. */
 type CallerLike = ReturnType<typeof callerOf>;
@@ -105,21 +106,17 @@ function field<T>(check: (v: unknown) => v is T, message: string): { safeParse(b
 	};
 }
 
-const removeFromSeatBody = field((v): v is { memberId: string } => typeof v === 'object' && v !== null && typeof (v as { memberId?: unknown }).memberId === 'string', 'memberId must be a string');
-const lowerCapacityBody = field((v): v is { count: number } => typeof v === 'object' && v !== null && Number.isInteger((v as { count?: unknown }).count), 'count must be an integer');
-const sitSeatBody = field(
-	(v): v is { seat?: number } => typeof v === 'object' && v !== null && ((v as { seat?: unknown }).seat === undefined || (Number.isInteger((v as { seat?: unknown }).seat) && ((v as { seat: number }).seat >= 0))),
-	'seat must be a non-negative integer, or absent',
-);
-const emptyBody = field((v): v is Record<string, never> => typeof v === 'object' && v !== null && Object.keys(v).length === 0, 'expected an empty body');
-const closeSeatBody = field(
-	(v): v is { seat: number; closed: boolean } =>
-		typeof v === 'object' && v !== null && Number.isInteger((v as { seat?: unknown }).seat) && (v as { seat: number }).seat >= 0 && typeof (v as { closed?: unknown }).closed === 'boolean',
-	'seat must be a non-negative integer and closed a boolean',
-);
-const botReplacesHumanBody = field((v): v is { seat: number } => typeof v === 'object' && v !== null && Number.isInteger((v as { seat?: unknown }).seat), 'seat must be an integer');
+/** A JSON object body, never an array. */
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isSeat = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+const removeFromSeatBody = field((v): v is { memberId: string } => isObject(v) && typeof v.memberId === 'string', 'memberId must be a string');
+const lowerCapacityBody = field((v): v is { count: number } => isObject(v) && Number.isInteger(v.count), 'count must be an integer');
+const sitSeatBody = field((v): v is { seat?: number } => isObject(v) && (v.seat === undefined || isSeat(v.seat)), 'seat must be a non-negative integer, or absent');
+const emptyBody = field((v): v is Record<string, never> => isObject(v) && Object.keys(v).length === 0, 'expected an empty body');
+const closeSeatBody = field((v): v is { seat: number; closed: boolean } => isObject(v) && isSeat(v.seat) && typeof v.closed === 'boolean', 'seat must be a non-negative integer and closed a boolean');
+const botReplacesHumanBody = field((v): v is { seat: number } => isObject(v) && Number.isInteger(v.seat), 'seat must be an integer');
 
-/** Every one of the leader's three seat ops' own refusal, mapped to a status. `'no-room'`/`no such room` reuses the create/join answer on purpose: never telling a non-member whether a room id exists. */
+/** Every seat op's own refusal, mapped to a status. `'no-room'`/`no such room` reuses the create/join answer on purpose: never telling a non-member whether a room id exists. */
 function seatOpStatus(res: Response, reason: string): void {
 	if (reason === 'no-room') return noMatch(res);
 	if (reason === 'not-member' || reason === 'target-not-member') return noMatch(res);
@@ -145,6 +142,18 @@ function seatOpStatus(res: Response, reason: string): void {
 	}
 	if (reason === 'no-bot-seat') {
 		res.status(409).json({ error: 'this room has no seat the bot can take' });
+		return;
+	}
+	if (reason === 'seat-taken') {
+		res.status(409).json({ error: 'that seat is already taken' });
+		return;
+	}
+	if (reason === 'pod-full') {
+		res.status(409).json({ error: 'every seat is taken' });
+		return;
+	}
+	if (reason === 'not-open') {
+		res.status(409).json({ error: `seats open ${String(SEATS_OPEN_BEFORE_MS / 60_000)} minutes before the event starts` });
 		return;
 	}
 	res.status(400).json({ error: reason });
@@ -187,9 +196,8 @@ export const ROOM_CREATE_RATE_LIMIT: RateLimitConfig = {
 
 /**
  * The seat ops every member and the leader take on a room's own game seats (`room/lobby.ts`'s
- * `RoomLobby`): sit, stand, close or open an empty seat, give the AI one or take it back. A game whose
- * room IS its seats (`plainRoomType`) hands its lobby to `RoomCoreDeps.seatRoutes`; Magic seats its
- * pods through routes of its own and does not.
+ * `RoomLobby`): sit, stand, close or open an empty seat, give the AI one or take it back. Every game
+ * hands its lobby to `RoomCoreDeps.seatRoutes`: Magic's pods and a plain room sit through the same routes.
  */
 export interface SeatRouteLobby<V> {
 	sitSeat(roomId: string, callerId: string, seat?: number): { ok: true; room: V } | { ok: false; reason: string };
@@ -201,8 +209,9 @@ export interface SeatRouteLobby<V> {
 export interface RoomCoreDeps<V extends RoomViewCore, C, P extends object, G = never> {
 	/**
 	 * Serve the seat routes on this lobby: `/:id/seats/sit` `{ seat? }`, `/:id/seats/stand` `{}`,
-	 * `/:id/seats/close` `{ seat, closed }` (the leader's) and `/:id/seats/bot-off` `{ seat }` (the
-	 * leader's; `/seats/bot` puts one in). Absent: none of the four is registered.
+	 * `/:id/seats/close` `{ seat, closed }`, `/:id/seats/bot-on` `{ seat }` (an open seat only) and
+	 * `/:id/seats/bot-off` `{ seat }` (the last three the leader's; `/seats/bot` also takes a human's
+	 * seat). No body at all is `{}`. Absent: none of the five is registered.
 	 */
 	seatRoutes?: SeatRouteLobby<V>;
 	/**
@@ -544,7 +553,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 
 	const seats = deps.seatRoutes;
 	if (seats !== undefined) {
-		// Opted in (`RoomCoreDeps.seatRoutes`): a member sits and stands; the leader closes, opens and takes the AI back out.
+		// Opted in (`RoomCoreDeps.seatRoutes`): a member sits and stands; the leader closes, opens, and puts the AI in an open seat or takes it back out.
 		const seatRoute = (
 			path: string,
 			schema: typeof sitSeatBody | typeof emptyBody | typeof closeSeatBody | typeof botReplacesHumanBody,
@@ -552,9 +561,12 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 			run: (id: string, callerId: string, body: never, override: boolean) => { ok: true; room: V } | { ok: false; reason: string },
 		): void => {
 			rooms.post(`/:id/seats/${path}`, (req: Request, res: Response) => {
-				const body = parseBody(schema, req, res);
+				// No body at all is `{}`, as it is for every other room route.
+				const read = readBody(schema, req.body ?? {});
+				if (!read.ok) return void res.status(400).json({ error: read.error });
+				const body = read.value;
 				// The leader's ops spend the seat-op limit, as `remove`/`capacity`/`bot` do; a member's own sit and stand do not.
-				if (body === null || (leaders && !seatOpLimit(req, res))) return;
+				if (leaders && !seatOpLimit(req, res)) return;
 				const caller = callerOf(req);
 				const id = String(req.params.id);
 				if (!wire.roomIdRe.test(id)) return noMatch(res);
@@ -566,6 +578,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 		seatRoute('sit', sitSeatBody, false, (id, callerId, body: { seat?: number }) => seats.sitSeat(id, callerId, body.seat));
 		seatRoute('stand', emptyBody, false, (id, callerId) => seats.standSeat(id, callerId));
 		seatRoute('close', closeSeatBody, true, (id, callerId, body: { seat: number; closed: boolean }, override) => seats.closeSeat(id, callerId, body.seat, body.closed, override));
+		seatRoute('bot-on', botReplacesHumanBody, true, (id, callerId, body: { seat: number }, override) => seats.aiSeat(id, callerId, body.seat, true, override));
 		seatRoute('bot-off', botReplacesHumanBody, true, (id, callerId, body: { seat: number }, override) => seats.aiSeat(id, callerId, body.seat, false, override));
 	}
 

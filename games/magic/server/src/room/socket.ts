@@ -211,7 +211,7 @@ export const PICK_RATE_LIMIT: RateLimitConfig = {
 };
 
 /** A drafter's leans: the client sends one at most every `LEAN_DEBOUNCE_MS` (150 ms); a burst past this is dropped. */
-export const LEAN_RATE_LIMIT: RateLimitConfig = {
+const LEAN_RATE_LIMIT: RateLimitConfig = {
 	capacity: 30,
 	refillAmount: 1,
 	refillIntervalMs: 100,
@@ -326,7 +326,7 @@ const REFUSAL_DETAIL: Record<JoinRefusal, string> = {
 	'not-started': 'that draft has not started yet',
 };
 
-export interface SeatPresenceOptions {
+interface SeatPresenceOptions {
 	/** The LOBBY grace (ruled 2026-10-26: 30 s) — `SEAT_RELEASE_MS` in production. */
 	seatReleaseMs: number;
 	/** A draft key's grace: that pod's own `disconnectGraceMs`, or 0 for a pod the caller cannot resolve

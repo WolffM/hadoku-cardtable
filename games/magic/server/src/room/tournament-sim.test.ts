@@ -31,6 +31,7 @@ import { choosePick, waitingOn } from '@hadoku/draft';
 import { deriveParticipantId } from '@hadoku/game-server/room/identity';
 import type { Draftbot } from './draftbot.js';
 import type { DraftRooms } from './draftRooms.js';
+import { singlePoolResolver } from './draftRooms.testing.ts';
 import type { Lobby } from './lobby.js';
 import type { CubePool } from './pool.js';
 import type { GameHooks } from './pods.js';
@@ -172,7 +173,7 @@ async function boot(opts: { n: number; draftBots: DraftBots; seed: number; pickT
 	const events: Record<string, unknown>[] = [];
 	let rooms: DraftRooms;
 	const presence = socketMod.createSeatPresence({ seatReleaseMs: socketMod.SEAT_RELEASE_MS, draftGraceOf: (id) => rooms.find(id)?.app.disconnectGraceMs ?? 0 });
-	rooms = roomsMod.createDraftRooms({ ...roomsMod.singlePoolResolver(pool), presence, params: { disconnectGraceMs: 5_000 } });
+	rooms = roomsMod.createDraftRooms({ ...singlePoolResolver(pool), presence, params: { disconnectGraceMs: 5_000 } });
 	const lobby = await lobbyMod.openLobby({ dir, log: (e) => events.push(e) });
 	rooms.setPodLookup((podId) => lobby.podDraft(podId));
 	const next = rng(opts.seed ^ 0xb07);

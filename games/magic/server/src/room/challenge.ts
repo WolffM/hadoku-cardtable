@@ -40,7 +40,7 @@ const DECK_RANK = /-\d{4}-\d{2}-\d{2}-(\d+)-[^-].*$/;
 /** The synthetic creator of a Challenge the operator keeps standing: a `dev:` id no browser can present. */
 const STANDING_CREATOR: Caller = { id: 'dev:challenge-seed', name: 'Challenge', userId: null };
 
-export type ChallengeRefusal = 'no-challenge' | 'no-player' | 'not-durable';
+type ChallengeRefusal = 'no-challenge' | 'no-player' | 'not-durable';
 
 export interface Challenges {
 	/** Every catalogued Challenge, newest first. */

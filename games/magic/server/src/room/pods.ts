@@ -32,7 +32,7 @@ import { AI_SEAT, CLOSED_SEAT, memberSeats } from '@hadoku/game-server/room/reco
 import type { MagicRoomGame, RoomRecord } from './lobby-codec.ts';
 
 /** A room as a predicate here reads it: its game type and the named fields of Magic's part. */
-export type MagicRoomShape<K extends keyof MagicRoomGame> = Pick<RoomRecord, 'gameType'> & { game: Pick<MagicRoomGame, K> };
+type MagicRoomShape<K extends keyof MagicRoomGame> = Pick<RoomRecord, 'gameType'> & { game: Pick<MagicRoomGame, K> };
 
 type Face = string | null | undefined;
 
@@ -91,12 +91,12 @@ export function settledBotGame(round: number, a: string, b: string): MatchResult
 }
 
 /** Magic's draft type: a room whose pod drafts before it plays. Every other game type answers false. */
-export function isDraftType(gameType: string): boolean {
+function isDraftType(gameType: string): boolean {
 	return gameType === 'draft';
 }
 
 /** Magic's constructed type: a 1v1 table, or a Swiss pod with Tournament on. Every other game type answers false. */
-export function isConstructedType(gameType: string): boolean {
+function isConstructedType(gameType: string): boolean {
 	return gameType === 'constructed-1v1';
 }
 

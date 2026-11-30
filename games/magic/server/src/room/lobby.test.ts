@@ -31,7 +31,8 @@ import { poolFixturePath, type LibraryCollection } from '@hadoku/deck/library';
 import { loadTablesLibrary } from '../http/library.ts';
 import { createPrefsRowsStandIn, standInFetch } from '../http/prefsRowsStandIn.ts';
 import { attachPeople, createPeople } from '@hadoku/game-server/people';
-import { createDraftRooms, DEFAULT_PLAN, singlePoolResolver, stateOf } from './draftRooms.ts';
+import { createDraftRooms, DEFAULT_PLAN, stateOf } from './draftRooms.ts';
+import { singlePoolResolver } from './draftRooms.testing.ts';
 import { loadPool } from './pool.ts';
 import { roundNamesOf } from './plan.ts';
 import { AVATAR_ID_MAX, clockOn, CLIENT_MODES, DEFAULT_CLIENT_MODE, POD_SEATS, ROOM_CONTROLS, SEATS_OPEN_BEFORE_MS, type ClientMode, type RoomLocks, type GauntletPlayer, type PoolVerdict, type Tournament } from '@hadoku/shared';
@@ -143,13 +144,7 @@ afterAll(async () => {
 	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
 
-/**
- * Write one room snapshot into `dir` the way a previous process would have.
- *
- * `app` is passed through verbatim, so a caller can leave `clientMode` out
- * entirely — which is the whole point: a room from before the field existed
- * cannot be produced by calling today's `create`.
- */
+/** Write one room snapshot into `dir` the way a previous process would have, `app` verbatim at app version 1. */
 function writeFixtureRoom(dir: string, roomId: string, app: Record<string, unknown>, updatedAt = 1_700_000_000_000): void {
 	const snapshot: RoomSnapshot = {
 		storeVersion: STORE_VERSION,
@@ -167,14 +162,42 @@ function writeFixtureRoom(dir: string, roomId: string, app: Record<string, unkno
 	new FileRoomStore(dir).saveSync(snapshot);
 }
 
-/** Exactly the room-level blob the pre-wave-18 build wrote: no `clientMode` key at all. */
-function legacyApp(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+/**
+ * The room-level blob app version 1 wrote (before 2026-11-13): Magic's fields flat beside the rest,
+ * the oldest shape prod and PPE still hold (testing rooms are never swept). `matchId` is the one
+ * table's live match.
+ */
+function legacyApp({ matchId = null, ...overrides }: Record<string, unknown> = {}): Record<string, unknown> {
 	return {
 		name: 'Kitchen table',
 		creator: ALICE.id,
 		leader: ALICE.id,
 		gameType: 'constructed-1v1',
-		matchId: null,
+		format: POOLS[POOLS.length - 1],
+		settings: { handSmoothing: true },
+		mode: 'classic',
+		modeOptions: {},
+		clientMode: 'builtin',
+		tables: [
+			{
+				id: 't-c7440857',
+				seats: [null, null],
+				ready: [false, false],
+				matchId,
+				series: { length: 1, wins: [0, 0], games: [], phase: matchId === null ? 'seating' : 'playing', played: [null, null], mode: 'classic', settled: false },
+			},
+		],
+		matchId,
+		matches: [],
+		draftStartedAt: null,
+		plan: DEFAULT_PLAN,
+		planVerdict: null,
+		podSeats: new Array(POD_SEATS).fill(null),
+		podAi: new Array(POD_SEATS).fill(null),
+		podPlaying: [],
+		lockedDecks: {},
+		gauntlets: {},
+		pod: null,
 		secret: null,
 		...overrides,
 	};
@@ -224,12 +247,10 @@ describe('Lobby.create', () => {
 
 /* ── the room that predates the field ────────────────────────────────── */
 
-describe('a room stored before clientMode existed', () => {
-	it('reads back as builtin, from a fixture snapshot with no such key', async () => {
+describe('a room stored at app version 1', () => {
+	it('reads back as it was stored', async () => {
 		const dir = await tempDir();
 		writeFixtureRoom(dir, 'r-aaaaaaaaaaaa', legacyApp());
-		// The fixture really is missing the field — otherwise this test proves nothing.
-		expect(Object.keys(legacyApp())).not.toContain('clientMode');
 
 		const lobby = await openLobby({ dir });
 		expect(lobby.list()).toHaveLength(1);
@@ -240,14 +261,12 @@ describe('a room stored before clientMode existed', () => {
 		expect(lobby.get('r-aaaaaaaaaaaa')?.gameType).toBe('constructed-1v1');
 		// The member came back as who they are; their name returns with their next request (R12).
 		expect(lobby.get('r-aaaaaaaaaaaa')?.members.map((m) => [m.id, m.name])).toEqual([[ALICE.id, UNNAMED]]);
-		// The wave-23 fields are additive too: a member blob of `null` is not
-		// ready, and a room-level blob with no `draftStartedAt` is in its lobby.
-		expect(Object.keys(legacyApp())).not.toContain('draftStartedAt');
+		// A member blob of `null` is not ready.
 		expect(lobby.get('r-aaaaaaaaaaaa')?.members.map((m) => m.ready)).toEqual([false]);
 		expect(lobby.get('r-aaaaaaaaaaaa')?.game!.draftStartedAt).toBeNull();
 	});
 
-	it('is rewritten WITH the field once anything touches it, and still reads builtin', async () => {
+	it('is rewritten at version 2 once anything touches it, and still reads the same', async () => {
 		const dir = await tempDir();
 		writeFixtureRoom(dir, 'r-bbbbbbbbbbbb', legacyApp());
 		const first = await openLobby({ dir });
@@ -404,7 +423,7 @@ describe('a room’s format', () => {
 	 * one of its `formats` — and the lobby draws from those same `formats`, so no
 	 * room ever opens on, or restores onto, an era the tables routes cannot serve.
 	 */
-	it('never opens or restores a room on an era whose pool fixture failed to parse', async () => {
+	it('never opens a room on an era whose pool fixture failed to parse', async () => {
 		const root = await tempDir();
 		mkdirSync(join(root, 'decks', 'pools'), { recursive: true });
 		const fixture = (date: string) => ({ date, name: `Test (${date})`, effective: date, source: 'test', sets: ['AAA'], banned: [], cards: ['Test Card'], manaCost: {}, colors: {} });
@@ -415,14 +434,11 @@ describe('a room’s format', () => {
 		expect(library.faults).toHaveLength(1);
 		expect(library.faults[0]).toContain('2014-07-18');
 
-		const dir = await tempDir();
-		writeFixtureRoom(dir, 'before-format', legacyApp());
 		// The top of [0, 1) is the catalog's last era — the broken one, were it offered.
-		const lobby = await openLobby({ dir, random: () => 0.999999, formats: library.formats });
+		const lobby = await openLobby({ dir: await tempDir(), random: () => 0.999999, formats: library.formats });
 		const made = lobby.create(ALICE, { name: 'Fresh', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		if (!made.ok) throw new Error(made.reason);
 		expect(made.room.game!.format).toBe('2012-07-13');
-		expect(lobby.get('before-format')?.game!.format).toBe('2012-07-13');
 	});
 
 	it('answers NO_FORMAT for a catalog with no Standard era at all', () => {
@@ -445,40 +461,6 @@ describe('a room’s format', () => {
 		const second = await openLobby({ dir, defaultFormat: POOLS[POOLS.length - 1] });
 		expect(second.get(made.room.id)?.game!.format).toBe(POOLS[0]);
 		expect(second.playerState(made.room.id, ALICE.id)).toEqual({ deck: 'held-under-the-old-pool' });
-	});
-
-	/*
-	 * Before 2026-10-20 a leader could put a constructed room on a pod; such a room
-	 * waited forever on a pod socket that no longer answered (prod r-763d04bedb4a).
-	 */
-	it('brings a constructed room left on a pod back on the newest era, its deck holds dropped', async () => {
-		const dir = await tempDir();
-		const first = await openLobby({ dir, defaultFormat: POOLS[POOLS.length - 1] });
-		const made = first.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		expect(made.ok).toBe(true);
-		if (!made.ok) return;
-		expect(first.setFormat(made.room.id, ALICE.id, 'draft:r-6a708794c832').ok).toBe(true);
-		first.setPlayerState(made.room.id, ALICE.id, { deck: 'held-under-the-pod' });
-
-		const logged: Record<string, unknown>[] = [];
-		const second = await openLobby({ dir, defaultFormat: POOLS[0], log: (e) => void logged.push(e) });
-		expect(second.get(made.room.id)?.game!.format).toBe(POOLS[0]);
-		expect(second.playerState(made.room.id, ALICE.id)).toBeUndefined();
-		expect(logged).toContainEqual({ event: 'room-format-off-pod', roomId: made.room.id, format: 'draft:r-6a708794c832' });
-	});
-
-	it('reads back on the newest pool for a record written before the field', async () => {
-		const dir = await tempDir();
-		writeFixtureRoom(dir, 'r-preformat0001', legacyApp());
-		// The fixture really is missing the field — otherwise this proves nothing.
-		expect(Object.keys(legacyApp())).not.toContain('format');
-
-		const lobby = await openLobby({ dir, defaultFormat: POOLS[POOLS.length - 1] });
-		expect(lobby.get('r-preformat0001')?.game!.format).toBe(POOLS[POOLS.length - 1]);
-		// And it is written WITH the field once anything touches the room.
-		expect(lobby.setTableMatch('r-preformat0001', magicView(lobby.get('r-preformat0001'))!.tables[0]!.id, 'm-1')).toBe(true);
-		const second = await openLobby({ dir, defaultFormat: 'a-different-default' });
-		expect(second.get('r-preformat0001')?.game!.format).toBe(POOLS[POOLS.length - 1]);
 	});
 
 	it('quarantines a record whose format is present and not a format id', async () => {
@@ -673,10 +655,9 @@ describe('Lobby.setSettings', () => {
 		expect(magicView(second.get(made.room.id))?.settings).toEqual({ handSmoothing: false, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true });
 	});
 
-	it('reads a record written before settings existed back on the defaults', async () => {
+	it('reads each setting a record does not hold back on its default', async () => {
 		const dir = await tempDir();
-		writeFixtureRoom(dir, 'r-presettings01', legacyApp());
-		expect(Object.keys(legacyApp())).not.toContain('settings');
+		writeFixtureRoom(dir, 'r-presettings01', legacyApp({ settings: {} }));
 		const lobby = await openLobby({ dir });
 		expect(magicView(lobby.get('r-presettings01'))?.settings).toEqual({ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true });
 	});
@@ -1422,10 +1403,38 @@ describe('a member\'s avatar', () => {
 		// Alice's next request names her; the next save still writes no name, and keeps her userId.
 		lobby.rename({ id: ALICE.id, name: ALICE.name });
 		expect(lobby.get('r-restored')?.members[0]?.name).toBe(ALICE.name);
+		expect(lobby.setReady('r-restored', ALICE.id, false)).toBe(true);
 		await lobby.flushed();
 		const saved = (await new FileRoomStore(dir).load('r-restored'))!;
 		expect(saved.members[0]).toEqual({ participantId: ALICE.id, accountId: ALICE.userId, joinedAt: 1, lastSeen: 1, app: null });
 		expect(JSON.stringify(saved)).not.toContain(`"${ALICE.name}"`);
+	});
+});
+
+describe('a rename or an avatar change', () => {
+	it('is told to the room and writes nothing: neither is stored, and the room keeps its age', async () => {
+		const dir = await tempDir();
+		let now = 1_000;
+		const lobby = await openLobby({ dir, now: () => now });
+		const made = lobby.create(ALICE, { name: 'Ageing', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		if (!made.ok) throw new Error('not made');
+		const id = made.room.id;
+		expect(lobby.join(id, BOB).ok).toBe(true);
+		await lobby.flushed();
+		const before = (await new FileRoomStore(dir).load(id))!;
+		const told: string[] = [];
+		lobby.onChange((roomId) => told.push(roomId));
+
+		now = 9_000;
+		lobby.rename({ id: ALICE.id, name: 'alice, renamed' });
+		expect(lobby.setAvatar(id, BOB.id, 'wanderer')).toBe(true);
+		await lobby.flushed();
+
+		expect(told).toEqual([id, id]);
+		expect(lobby.get(id)?.members.find((m) => m.id === ALICE.id)?.name).toBe('alice, renamed');
+		const after = (await new FileRoomStore(dir).load(id))!;
+		expect(after.updatedAt).toBe(before.updatedAt);
+		expect(after).toEqual(before);
 	});
 });
 
@@ -1902,14 +1911,9 @@ describe('a Constructed series — Bo1, a Rematch converts it to Bo3, and its re
 			await lobby.flushed();
 			const store = new FileRoomStore(dir);
 			const saved = (await store.load(id))!;
-			const app = saved.app as { tables: { seats: (string | null)[] }[]; seats?: unknown; game: { gauntlets: Record<string, unknown>; tables?: unknown; settings?: unknown; matches?: unknown } };
-			// That build wrote only the old shape: no generic room record fields.
-			delete app.seats;
-			delete app.game.tables;
-			delete app.game.settings;
-			delete app.game.matches;
+			const app = saved.app as { game: { tables: { seats: (string | null)[] }[]; gauntlets: Record<string, unknown> } };
 			saved.members = saved.members.filter((m) => m.participantId !== BOB.id);
-			app.tables[0]!.seats = [ALICE.id, null];
+			app.game.tables[0]!.seats = [ALICE.id, null];
 			app.game.gauntlets = { [tableId]: choosing };
 			store.saveSync(saved);
 			const restored = await openLobby({ dir });
@@ -2406,33 +2410,6 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 			expect(lobby.seats(first.room.id, t1)).toEqual([{ memberId: BOB.id, ready: false, seat: 1 }]);
 			expect(lobby.seats(second.room.id, t2)).toEqual([]);
 		});
-	});
-});
-
-describe('the codec migrates a stored room with no tables', () => {
-	it('synthesizes one table holding the old matchId, with a stable id across a restart', async () => {
-		const dir = await tempDir();
-		writeFixtureRoom(dir, 'r-notables0001', legacyApp({ matchId: 'm-legacy0001' }));
-		expect(Object.keys(legacyApp())).not.toContain('tables');
-
-		const lobby = await openLobby({ dir });
-		const view = magicView(lobby.get('r-notables0001'));
-		expect(view?.tables).toHaveLength(1);
-		expect(view?.tables[0]).toMatchObject({ matchId: 'm-legacy0001', players: [], series: { length: 1, phase: 'playing' } });
-		expect(view?.matchId).toBe('m-legacy0001');
-
-		const tableId = view!.tables[0]!.id;
-		const second = await openLobby({ dir });
-		// Stable across a restart that touches nothing: the SAME id comes back,
-		// not a freshly minted one each boot.
-		expect(magicView(second.get('r-notables0001'))?.tables[0]?.id).toBe(tableId);
-	});
-
-	it('synthesizes an empty, seating table for a legacy room with no live match', async () => {
-		const dir = await tempDir();
-		writeFixtureRoom(dir, 'r-notables0002', legacyApp());
-		const lobby = await openLobby({ dir });
-		expect(magicView(lobby.get('r-notables0002'))?.tables[0]).toMatchObject({ matchId: null, series: { phase: 'seating' } });
 	});
 });
 
@@ -3641,7 +3618,7 @@ describe('the AI seats play as the room’s characters', () => {
 
 		const reopened = await openLobby({ dir });
 		expect(reopened.get(id)!.game!.pod!.seats.slice(1).map((s) => s!.name), 'kept through a restart').toEqual(again);
-		expect(reopened.get(id)!.ai).toEqual(lobby.get(id)!.ai);
+		expect(reopened.get(id)!.game!.ai).toEqual(lobby.get(id)!.game!.ai);
 	});
 
 	it('draws its AI seats from watchparty’s whole character order, all 23, in its order', () => {
@@ -3963,21 +3940,6 @@ describe('a constructed room’s mode', () => {
 		expect(back.ok && [back.room.gameType, back.room.game!.mode]).toEqual(['constructed-1v1', null]);
 	});
 
-	it('restores a constructed room stored before modes existed as classic, and logs it', async () => {
-		const dir = await tempDir();
-		writeFixtureRoom(dir, 'r-mmmmmmmmmmm1', legacyApp());
-		writeFixtureRoom(dir, 'r-mmmmmmmmmmm2', legacyApp({ gameType: 'draft' }));
-		expect(Object.keys(legacyApp())).not.toContain('mode');
-		const logged: Record<string, unknown>[] = [];
-		const lobby = await openLobby({ dir, log: (e) => void logged.push(e) });
-
-		expect([lobby.get('r-mmmmmmmmmmm1')?.game!.mode, lobby.get('r-mmmmmmmmmmm1')?.game!.modeOptions]).toEqual(['classic', {}]);
-		expect([lobby.get('r-mmmmmmmmmmm2')?.game!.mode, lobby.get('r-mmmmmmmmmmm2')?.game!.modeOptions]).toEqual([null, null]);
-		expect(logged.filter((e) => e.event === 'room-mode-restored')).toEqual([
-			{ event: 'room-mode-restored', roomId: 'r-mmmmmmmmmmm1', mode: 'classic' },
-		]);
-	});
-
 	it('restores a stored unchosen mode as unchosen, and quarantines a mode it does not know', async () => {
 		const dir = await tempDir();
 		writeFixtureRoom(dir, 'r-mmmmmmmmmmm3', legacyApp({ mode: null, modeOptions: null }));
@@ -3987,7 +3949,6 @@ describe('a constructed room’s mode', () => {
 		const lobby = await openLobby({ dir, log: (e) => void logged.push(e) });
 
 		expect(lobby.get('r-mmmmmmmmmmm3')?.game!.mode).toBeNull();
-		expect(logged.filter((e) => e.event === 'room-mode-restored')).toEqual([]);
 		expect(lobby.get('r-mmmmmmmmmmm4')).toBeUndefined();
 		expect(lobby.get('r-mmmmmmmmmmm5')).toBeUndefined();
 		const quarantined = logged.filter((e) => e.event === 'room-quarantined');

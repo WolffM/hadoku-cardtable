@@ -13,6 +13,11 @@
  * - **Presence.** A hidden screen reads nothing, so the watch itself keeps a room offered on the
  *   front page: every watched room is touched for its member when the watch arrives and every
  *   `FEED_TOUCH_MS` after, for as long as the socket stays.
+ * - **A room's other keys.** A watch key that is not a room id names one of the room's facets
+ *   (`roomOf` says which room): its watcher hears every change of the room, and also what is told
+ *   for that key alone (`changed(key)`), which the room's own watchers never hear. A game's turn is
+ *   one: the screen that draws it follows that key, and a screen that only needs the room does not
+ *   read it again on every turn. Membership and presence are the room's.
  *
  * No gate of its own: `attachDraftSocket` and `attachPlay` already put the edge's provenance and the
  * tier floor in front of every handshake on the default namespace (`room/socket.ts`'s header).
@@ -39,6 +44,8 @@ interface RoomFeedLobby {
 interface RoomFeedDeps {
 	lobby: RoomFeedLobby;
 	log?: (line: Record<string, unknown>) => void;
+	/** The room a watch key names (this file's header). Default: every key is a room id. */
+	roomOf?: (key: string) => string;
 	/** Injected for tests. */
 	touchEveryMs?: number;
 }
@@ -47,10 +54,22 @@ const participantOf = (socket: Socket): string => identityFromHeaders(socket.req
 
 export function attachRoomFeed(io: SocketIOServer, deps: RoomFeedDeps): RoomFeedHandle {
 	const { lobby } = deps;
-	/** Each watching socket's participant and rooms, for the touch. */
+	const roomOf = deps.roomOf ?? ((key: string) => key);
+	/** Each watching socket's participant and keys, for the touch and a room's other keys. */
 	const watching = new Map<string, { participantId: string; rooms: readonly string[] }>();
 	const touch = ({ participantId, rooms }: { participantId: string; rooms: readonly string[] }): void => {
-		for (const room of rooms) lobby.touch(room, participantId);
+		for (const key of rooms) lobby.touch(roomOf(key), participantId);
+	};
+	/** Every watched key of `roomId`'s other than its id. */
+	const otherKeysOf = (roomId: string): Set<string> => {
+		const keys = new Set<string>();
+		for (const { rooms } of watching.values()) for (const key of rooms) if (key !== roomId && roomOf(key) === roomId) keys.add(key);
+		return keys;
+	};
+	/** `roomId`'s change, said to its own key and every other key of it. */
+	const withOtherKeys = (say: (key: string) => void) => (roomId: string) => {
+		say(roomId);
+		for (const key of otherKeysOf(roomId)) say(key);
 	};
 	const touching = setInterval(() => {
 		for (const watcher of watching.values()) touch(watcher);
@@ -75,13 +94,14 @@ export function attachRoomFeed(io: SocketIOServer, deps: RoomFeedDeps): RoomFeed
 
 	const feed = attachRoomBookFeed(io, {
 		wire: { channel: ROOM_FEED_CHANNEL, parseWatch: parseRoomWatch },
-		onChange: (listener) => lobby.onChange(listener),
-		isMember: (room, participantId) => lobby.isMember(room, participantId),
+		onChange: (listener) => lobby.onChange(withOtherKeys(listener)),
+		isMember: (key, participantId) => lobby.isMember(roomOf(key), participantId),
 		participantId: participantOf,
 		log: deps.log ?? jsonLogger('cardtable-feed'),
 	});
+	const changedRoom = withOtherKeys(feed.changed);
 	return {
-		changed: feed.changed,
+		changed: (key) => (roomOf(key) === key ? changedRoom(key) : feed.changed(key)),
 		close(): void {
 			feed.close();
 			clearInterval(touching);
