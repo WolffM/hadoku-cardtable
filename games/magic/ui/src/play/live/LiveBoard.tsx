@@ -455,15 +455,15 @@ function stackCardsOf(view: BoardView, side: Side): number[] {
  */
 function watchCombat(canvas: HTMLElement, match: LiveMatch): () => void {
   const rammed = new Set<number>();
-  let frame = 0;
+  let owed: (() => void) | null = null;
   const paint = (): void => {
-    frame = 0;
+    owed = null;
     const overlay = overlayOf(canvas);
     if ((match.view?.combat ?? []).length === 0) rammed.clear();
     if (overlay !== null) drawAutoTargetArrows(overlay, [...combatArrows(canvas, match, rammed), ...blockArrows(canvas, match, rammed)]);
   };
   const soon = (): void => {
-    if (frame === 0) frame = requestAnimationFrame(paint);
+    owed ??= nextFrame(paint);
   };
   const unsubscribe = subscribe(match, soon);
   const rams = new MutationObserver((records) => {
@@ -475,7 +475,7 @@ function watchCombat(canvas: HTMLElement, match: LiveMatch): () => void {
   return () => {
     unsubscribe();
     rams.disconnect();
-    cancelAnimationFrame(frame);
+    owed?.();
     clearAutoTargetArrows(overlayOf(canvas));
   };
 }
