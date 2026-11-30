@@ -25,6 +25,7 @@ import { deckFromPool, dckTextOf, draftBuild } from '../draft/deckFromPool.ts';
 import { DeckEditor, type SaveOutcome } from './DeckEditor.tsx';
 import { transformOf } from './pan.ts';
 import { DeckScreen } from '../screens/DeckScreen.tsx';
+import { DeckView } from '../components/DeckView.tsx';
 import { mountInspector } from '../play/inspect/index.ts';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
 import { currentRoute } from '@hadoku/game-ui/screens/route.ts';
@@ -573,6 +574,46 @@ describe('DeckEditor — limited', () => {
     press('pointerup', 40);
     expect(commits, 'one render when it ends').toBe(1);
     expect(surface.style.transform, 'and stays where the pan left it').toBe(transformOf(1, { x: 0, y: -(60 * 4) }));
+  });
+
+  // A room's own rules (rulesets): the floor, what they refuse, and the points against the cap. As the room's
+  // gate counts them (Forge's own), points and bans are over the whole deck, sideboard included.
+  it("checks the deck by the room's rules: their floor is the meter's, what they refuse is named, and the points show against the cap", () => {
+    const points = { 'Mother of Runes': 2, 'Ocelot Pride': 1 };
+    render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, savedDeck: ALL_SIDEBOARDED, rules: { minMain: 20, points, maxPoints: 5 } }));
+    expect(screen.getByTestId('deck-meter').getAttribute('aria-valuemax'), 'the room’s floor').toBe('20');
+    expect(screen.getByTestId('deck-points').textContent).toBe('3/5');
+    expect(screen.getByTestId('deck-points').hasAttribute('data-over')).toBe(false);
+    expect(screen.queryByTestId('deck-rules'), 'an unfinished deck is not an error').toBeNull();
+    cleanup();
+
+    render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, savedDeck: ALL_SIDEBOARDED, rules: { banned: ['Giver of Runes'], points, maxPoints: 2 } }));
+    expect(screen.getByTestId('deck-meter').getAttribute('aria-valuemax'), 'rules without a floor: Limited’s').toBe('40');
+    expect(screen.getByTestId('deck-points').textContent).toBe('3/2');
+    expect(screen.getByTestId('deck-points').hasAttribute('data-over')).toBe(true);
+    const refused = screen.getByTestId('deck-rules').textContent!;
+    expect(refused).toContain('Giver of Runes');
+    expect(refused).toContain('3 points, the limit is 2');
+    cleanup();
+
+    render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, savedDeck: ALL_SIDEBOARDED }));
+    expect(screen.getByTestId('deck-meter').getAttribute('aria-valuemax'), 'no rules: Limited’s 40').toBe('40');
+    expect(screen.queryByTestId('deck-points')).toBeNull();
+    expect(screen.queryByTestId('deck-rules')).toBeNull();
+  });
+
+  it("the finished draft's deck view checks by the room's rules too", () => {
+    const rules = { minMain: 20, banned: ['Giver of Runes'], points: { 'Mother of Runes': 3 }, maxPoints: 2 };
+    render(createElement(DeckView, { draftId: DRAFT_ID, pool: POOL, onDownload: () => {}, rules }));
+    expect(screen.getByText('maindeck, 20 minimum')).toBeTruthy();
+    expect(screen.getByTestId('deck-points').textContent).toBe('3/2');
+    const problems = within(screen.getByTestId('deck-problems'))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent!);
+    expect(problems).toContain('3 points, the limit is 2');
+    expect(problems.some((p) => p.includes('Giver of Runes'))).toBe(true);
+    expect(problems.some((p) => p.includes('at least 20')), 'the room’s floor, not Limited’s').toBe(true);
+    expect(problems.some((p) => p.includes('at least 40'))).toBe(false);
   });
 
   it('Auto sets the basics Forge would suggest, and the deck reaches 40', () => {

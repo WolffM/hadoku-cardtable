@@ -34,6 +34,15 @@
  * to know, and only a real failure — a save that failed, a check that could
  * not be asked — shows, as one quiet `deck-fault` line.
  *
+ * ## A room's own rules
+ *
+ * A room whose cube carries a ruleset hands its deck part in (`rules`). Its
+ * floor is the meter's, and what else it refuses (a banned card, too many
+ * copies, too many points) shows on one `deck-rules` line, as the room's gate
+ * words it (`DeckView.tsx`'s `deckRuleIssues`); a points list adds the deck's
+ * total against its cap. Play still waits on the server's verdict, which
+ * applies the same rules.
+ *
  * ## Basics
  *
  * `allowBasics` (a drafted pool, in either mode) gives the per-colour
@@ -71,7 +80,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { CardRequest, DeckEntry } from '@hadoku/carddata/dck';
-import { DECK_EDITS_BETWEEN_GAMES } from '@hadoku/shared';
+import { DECK_EDITS_BETWEEN_GAMES, type RulesetDeck } from '@hadoku/shared';
 import {
   BASIC_LAND_NAMES,
   BASIC_LAND_OF,
@@ -91,7 +100,7 @@ import {
 } from '@hadoku/deck';
 
 import { CardTile } from '../components/CardTile.tsx';
-import { mainDeckColors } from '../components/DeckView.tsx';
+import { DeckPoints, deckRuleIssues, mainDeckColors, rulePoints } from '../components/DeckView.tsx';
 import { ManaPip } from '../components/ManaPip.tsx';
 import { CardSortBar } from '../components/CardSortBar.tsx';
 import type { ColorSymbolId } from '../components/ColorSymbol.tsx';
@@ -142,8 +151,10 @@ export interface DeckEditorProps {
   resubmit?: boolean;
   /** The basics counters and Auto. Defaults to `mode === 'limited'`; a sideboard step on a drafted pool sets it. */
   allowBasics?: boolean;
-  /** The main deck's floor: 40 for a drafted pool, the format's for a constructed 75. */
+  /** The main deck's floor: 40 for a drafted pool, the format's for a constructed 75. A room's `rules` that state one replace it. */
   minMain?: number;
+  /** The room's own deck rules (its ruleset's deck part). Absent: the mode's own. */
+  rules?: RulesetDeck | undefined;
   /** The seat the server's check is asked about. Defaults to the drafted seat (`draftedSeat`); `build` passes its format's, null for none to ask about. */
   seatOf?: (deck: Deck) => SeatChoice | null;
   /** `build`: what heads the top area in place of its count, the screen's search. */
@@ -254,13 +265,15 @@ export function DeckEditor({
   readyState = 'idle',
   resubmit = DECK_EDITS_BETWEEN_GAMES,
   allowBasics = mode !== 'sideboard',
-  minMain = LIMITED_MIN_MAIN_DECK_SIZE,
+  minMain: modeMin = LIMITED_MIN_MAIN_DECK_SIZE,
+  rules,
   seatOf,
   poolHead,
   deckFaces = NO_FACES,
   onChange,
 }: DeckEditorProps) {
   const build = mode === 'build';
+  const minMain = rules?.minMain ?? modeMin;
   const [deck, setDeckState] = useState<Deck>(() => openDeck(savedDeck, mode, draftId, pool, allowBasics));
   /** A sideboard step's readied split stays what the editor shows, unless `resubmit`. */
   const fixed = mode === 'sideboard' && readyState === 'ready' && !resubmit;
@@ -539,6 +552,9 @@ export function DeckEditor({
   }
   // A save that failed, or a check that could not be asked. Never a verdict.
   const fault = saveState === 'error' ? saveIssues.join(', ') : checkError;
+  // The room's rules: what they refuse beyond the floor, which is the meter's.
+  const ruleIssues = rules === undefined ? [] : deckRuleIssues(deck, rules).filter((issue) => issue.kind !== 'under-minimum-size');
+  const points = rulePoints(deck, rules);
   const flash = (t: Tile, area: Area): boolean => landed !== null && landed.to === area && landed.key === t.key;
 
   return (
@@ -640,7 +656,13 @@ export function DeckEditor({
             </span>
           </span>
           <ColourBar colors={colors} pips={summary.pips} />
+          {points !== null && <DeckPoints total={points} max={rules?.maxPoints} className="deck-editor__points" />}
           <span className="deck-editor__spacer" />
+          {ruleIssues.length > 0 && (
+            <p className="deck-editor__fault" data-testid="deck-rules">
+              {ruleIssues.map((issue) => issue.message).join(', ')}
+            </p>
+          )}
           {fault !== null && (
             <p className="deck-editor__fault" data-testid="deck-fault">
               {fault}

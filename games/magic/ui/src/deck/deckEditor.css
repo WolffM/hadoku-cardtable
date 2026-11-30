@@ -313,6 +313,17 @@
   gap: 4px;
 }
 
+/* The deck's points against the room's cap (`DeckPoints`): the danger ink once it is over. */
+.deck-editor__points {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+}
+
+.deck-editor__points[data-over] {
+  color: var(--danger-ink);
+}
+
 .deck-editor__colours {
   display: inline-flex;
   flex-direction: column;

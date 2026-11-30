@@ -30,6 +30,15 @@
  * list by {@link mainDeckColors} — not stored anywhere, because a deck that
  * remembered its colours could disagree with the cards in it.
  *
+ * ## A room's own rules
+ *
+ * A room whose cube carries a ruleset hands its deck part in (`rules`). The
+ * deck is then checked as the room's gate checks it (`deckRuleIssues`: the
+ * rules laid over Limited by `@hadoku/deck`'s `rulesetPool`, and the drafted
+ * pool's own two checks), so the floor shown is the room's, and a points list
+ * shows the deck's total against its cap (`DeckPoints`). Without rules it is
+ * Limited's, as before.
+ *
  * The fold is `@hadoku/deck`'s (`colors.ts`), shared with the room screen and
  * the server's match stats; the pips are exported, and `deck/DeckEditor.tsx`
  * draws the same ones over the same model.
@@ -70,8 +79,13 @@ import {
   basicLand,
   cardKey,
   COLOR_OF_BASIC_LAND,
+  deckPoints,
   deckProblems,
+  formatIssues,
+  LIMITED_FORMAT,
   mainDeckSize,
+  poolIssues,
+  rulesetPool,
   moveToMain,
   moveToSideboard,
   poolOf,
@@ -80,8 +94,10 @@ import {
   foldDeckColors,
   type Deck,
   type DeckColor,
+  type DeckIssue,
   cardRequestOf,
 } from '@hadoku/deck';
+import type { RulesetDeck } from '@hadoku/shared';
 // The `/dck` subpath, never the barrel — see `draft/deckFromPool.ts`.
 import type { DeckEntry } from '@hadoku/carddata/dck';
 
@@ -100,6 +116,35 @@ export interface DeckViewProps {
   pool: readonly DraftCard[];
   /** Overridden in tests; the default writes a file through the browser. */
   onDownload?: (filename: string, text: string) => void;
+  /** The room's own deck rules (its ruleset's deck part). Absent: Limited's. */
+  rules?: RulesetDeck | undefined;
+}
+
+/* ── a room's own rules ──────────────────────────────────────────────── */
+
+/**
+ * What a room's deck rules say of a drafted deck, exactly as the room's gate asks it
+ * (`http/gate.ts`): the rules over Limited, then the pool's checks, which hold whatever the rules say.
+ */
+export function deckRuleIssues(deck: Deck, rules: RulesetDeck, pool?: Parameters<typeof poolIssues>[1]): DeckIssue[] {
+  return [...formatIssues(deck, rulesetPool(LIMITED_FORMAT, rules)), ...poolIssues(deck, pool)];
+}
+
+/** The deck's points under the rules' list, or null when the rules list none. */
+export function rulePoints(deck: Deck, rules: RulesetDeck | undefined): number | null {
+  if (rules?.points === undefined) return null;
+  return deckPoints(deck, new Map(Object.entries(rules.points)));
+}
+
+/** A deck's points against the rules' cap (none: the total alone), marked when it is over. */
+export function DeckPoints({ total, max, className }: { total: number; max: number | null | undefined; className: string }) {
+  const over = typeof max === 'number' && total > max;
+  return (
+    <span className={className} data-testid="deck-points" data-over={over ? '' : undefined} title="points">
+      <strong>{total}</strong>
+      {typeof max === 'number' && `/${max}`}
+    </span>
+  );
 }
 
 /* ── a deck's colours ────────────────────────────────────────────────── */
@@ -200,7 +245,7 @@ function Row({
   );
 }
 
-export function DeckView({ draftId, pool, onDownload = downloadFile }: DeckViewProps) {
+export function DeckView({ draftId, pool, onDownload = downloadFile, rules }: DeckViewProps) {
   const [deck, setDeck] = useState<Deck>(() => deckFromPool(draftId, pool));
 
   // Rows carry a `CardRequest`, which has a name and a printing and no mana
@@ -213,7 +258,9 @@ export function DeckView({ draftId, pool, onDownload = downloadFile }: DeckViewP
   }, [pool]);
 
   const colors = mainDeckColors(deck, byKey);
-  const problems = deckProblems(deck, poolOf(deck));
+  const problems = rules === undefined ? deckProblems(deck, poolOf(deck)) : deckRuleIssues(deck, rules, poolOf(deck)).map((issue) => issue.message);
+  const floor = rules?.minMain ?? LIMITED_MIN_MAIN_DECK_SIZE;
+  const points = rulePoints(deck, rules);
   const main = mainDeckSize(deck);
   const side = sideboardSize(deck);
   const playable = problems.length === 0;
@@ -231,8 +278,9 @@ export function DeckView({ draftId, pool, onDownload = downloadFile }: DeckViewP
             {main}
           </span>
           <span className="deck__of">
-            maindeck, {LIMITED_MIN_MAIN_DECK_SIZE} minimum
+            maindeck, {floor} minimum
           </span>
+          {points !== null && <DeckPoints total={points} max={rules?.maxPoints} className="deck__count deck__count--quiet" />}
           <span className="deck__count deck__count--quiet" data-testid="side-count">
             {side}
           </span>
