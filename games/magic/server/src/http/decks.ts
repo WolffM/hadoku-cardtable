@@ -153,9 +153,13 @@ export function attachDecks(api: Router, deps: DecksDeps): void {
 		}
 		const caller = httpCaller(req);
 		void factsFor(req).then((facts) => {
+			// Only the drafts that name the caller (the rooms' index), never every draft.
 			const mine = draftRooms
-				.all()
-				.flatMap((room) => deckIn(room, caller, deps, draftRooms, facts) ?? [])
+				.naming(new Set([caller]))
+				.flatMap((podId) => {
+					const room = draftRooms.find(podId);
+					return (room === undefined ? null : deckIn(room, caller, deps, draftRooms, facts)) ?? [];
+				})
 				.sort((a, b) => b.createdAt - a.createdAt);
 			res.json({ decks: mine });
 		});

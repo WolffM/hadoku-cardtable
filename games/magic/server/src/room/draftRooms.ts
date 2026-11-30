@@ -411,6 +411,13 @@ export interface DraftRooms {
 	/** The room for a draft that already exists, or undefined. */
 	find(draftId: string): DraftRoom | undefined;
 	/**
+	 * The drafts that name any of `ids`, by the index (PF-9), never by reading every draft: a seat, a seat the
+	 * table remembers or holds for one of them, or a build or deck page edit of theirs.
+	 */
+	naming(ids: ReadonlySet<string>): string[];
+	/** The draft in which `owner` saved exactly this build (`.dck` text), by the index; undefined when none did. */
+	draftOfBuild(owner: string, text: string): string | undefined;
+	/**
 	 * The draft `memberId` sits in when a seam knows only the room's id (`room/socket.ts`'s messages, the deck
 	 * routes, the drafted-deck check at Ready): their own pod's, in a room that drafts as several pods
 	 * (`PodDeal.podOf`), else `draftId` itself.
@@ -418,6 +425,7 @@ export interface DraftRooms {
 	routeFor(draftId: string, memberId: string): string;
 	/** `find` of `routeFor`. */
 	findFor(draftId: string, memberId: string): DraftRoom | undefined;
+	/** The drafts in memory now: every draft until `setUnloadable` lets finished ones go. A reader that needs every draft reads the index (`naming`, `draftOfBuild`). */
 	all(): DraftRoom[];
 	/**
 	 * Forget a room and everything it owns.
@@ -432,6 +440,16 @@ export interface DraftRooms {
 	delete(draftId: string): void;
 	/** Resolves once every snapshot written or deleted so far is on disk. */
 	flushed(): Promise<void>;
+	/**
+	 * PF-9's switch: which drafts may leave memory once finished, written and with nobody connected (a pod past
+	 * deck building). Null, the default, keeps every draft loaded. An unloaded draft keeps its file and its
+	 * index entry; `find` and `open` read it back. Needs persistence: with no `storeDir` nothing unloads.
+	 */
+	setUnloadable(unloadable: ((draftId: string) => boolean) | null): void;
+	/** Unload every loaded draft `setUnloadable` allows; resolves with how many went. */
+	unloadIdle(): Promise<number>;
+	/** `unloadIdle`, for these drafts only. */
+	unloadIdleOf(draftIds: readonly string[]): Promise<number>;
 	/**
 	 * The members a pod was dealt to, with their names — `joinDraftRoom`'s say in
 	 * who sits and what their seat is called. Empty for a draft nobody sat in,
@@ -534,12 +552,13 @@ export interface PodDeal {
  * own paths. `persist` queues and returns; reads happen at boot only, which is
  * what makes that safe.
  *
- * Restoring is therefore EAGER, at the end of this function, not lazy on first
- * `open`/`find`: a pod nobody has touched since the restart still has to answer
- * `GET …/mine` and show up in `draftedPoolsFor`'s `all()` sweep, and both are
- * synchronous reads with nothing to trigger a load on. Picking up every
- * snapshot in `storeDir` before this function returns is what makes that true
- * without an `await` anywhere in this file.
+ * Restoring is EAGER, at the end of this function: every snapshot in
+ * `storeDir` is read and indexed before this function returns, with no `await`
+ * anywhere in this file. The index (PF-9: each draft's names and builds) is
+ * what the readers that need every draft use (`naming`, `draftOfBuild`, the
+ * Decks page, the account erase and merge), so a finished pod past deck
+ * building can leave memory (`setUnloadable`, `unload`) and keep answering:
+ * `find` and `open` read it back from its file, synchronously.
  *
  * Write-through happens on every mutation this file can see: the end of every
  * mutator it owns (`open`'s initial deal, `joinDraftRoom`, `releaseSeat`,
@@ -642,6 +661,29 @@ interface PersistedDraftApp {
 
 type PersistedFields = Required<Pick<PersistedDraftApp, 'state' | 'builtDecks' | 'deckMeta'>>;
 
+/**
+ * What a reader that needs every draft knows of one without its state (PF-9): `DraftRooms.naming`,
+ * `draftOfBuild`, the Decks page, the account erase and merge. Kept for every draft on every write.
+ */
+interface DraftIndexEntry {
+	/** Every participant id the pod names: its seats, the ids its table remembers or holds a seat for, and the owners of its builds and deck page edits. */
+	names: ReadonlySet<string>;
+	/** Each drafter's last saved build: the app's own record, shared, not a copy. */
+	builds: Readonly<Record<ParticipantId, string>>;
+}
+
+function indexEntryOf(room: DraftRoom): DraftIndexEntry {
+	const table = room.seats;
+	const names = new Set<string>([
+		...Object.keys(table.remembered),
+		...Object.values(table.reservations).map((held) => held.participantId),
+		...Object.keys(room.app.builtDecks),
+		...Object.keys(room.app.deckMeta),
+	]);
+	for (const seat of table.seats) if (seat.occupant?.kind === 'human') names.add(seat.occupant.participantId);
+	return { names, builds: room.app.builtDecks };
+}
+
 export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 	const params: DraftParams = { ...DEFAULT_PARAMS, ...options.params };
 	const now = options.now ?? Date.now;
@@ -653,9 +695,30 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 	/** `cacheRealisticRound`'s own stash — see `DraftRooms.cacheRealisticRound`'s doc. */
 	const realisticByDraft = new Map<string, Map<number, readonly (readonly DraftCard[])[]>>();
 
-	/** Write-through. A no-op while persistence is off or before `open()` has dealt the draft. */
+	/** Every draft's names and builds (`DraftIndexEntry`), by draft id. */
+	const index = new Map<string, DraftIndexEntry>();
+	/** Writes per draft id: an unload that a write overtook while it waited for the disk leaves the room loaded. */
+	const writes = new Map<string, number>();
+
+	/** Write-through, and the index kept. A no-op before `open()` has dealt the draft; the disk half, while persistence is off. */
 	function persistRoom(room: DraftRoom): void {
-		if (store !== null && room.app.state !== null) store.saveSync(snapshotRoom(room, codec));
+		if (room.app.state === null) return;
+		index.set(room.roomId, indexEntryOf(room));
+		writes.set(room.roomId, (writes.get(room.roomId) ?? 0) + 1);
+		if (store !== null) store.saveSync(snapshotRoom(room, codec));
+	}
+
+	/** The rooms a sweep for `ids` touches: the drafts the index says name them, and any loaded room one of them is connected to. */
+	function roomsNaming(ids: ReadonlySet<string>): DraftRoom[] {
+		const found = new Set(naming(ids));
+		for (const room of registry.all()) if ([...room.clientNames.keys()].some((id) => ids.has(id))) found.add(room.roomId);
+		return [...found].flatMap((id) => find(id) ?? []);
+	}
+
+	function naming(ids: ReadonlySet<string>): string[] {
+		const out: string[] = [];
+		for (const [draftId, entry] of index) if ([...ids].some((id) => entry.names.has(id))) out.push(draftId);
+		return out;
 	}
 
 	/**
@@ -770,41 +833,90 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 		for (const { participantId } of humanSeatsOf(room.app.state)) options.presence.forget(draftPresenceKey(roomId, participantId));
 	});
 
+	/** Read one pod back from its file into the registry, and index it; a file this build cannot read is quarantined. */
+	function restoreOne(draftId: string): DraftRoom | undefined {
+		if (store === null) return undefined;
+		const snapshot = readSnapshotSync(store, draftId);
+		if (snapshot === null) return undefined;
+		const restoredAt = now();
+		const ctx: RestoreContext = { roomId: draftId, restoreId: `restore:${draftId}:${restoredAt}`, restoredAt };
+		try {
+			const decoded = decodeSnapshot(snapshot, codec, ctx);
+			const room = registry.seed(draftId, draftId);
+			applySnapshot(room, decoded, restoredAt);
+			// AFTER `applySnapshot`, which just replaced `room.app` with the
+			// object `codec.app.deserialize` built — binding the room BEFORE
+			// that swap would point `state`'s setter at the stub `createApp`
+			// built and discarded.
+			roomOf.set(room.app, room);
+			// `applySnapshot` wrote `room.seats` from its OWN decode of the
+			// snapshot's `seats` field — a different object than the seat table
+			// inside the `DraftState` the same decode just put in `room.app`.
+			// `open()` keeps the two aliased from birth (this module's header,
+			// "One seat table, not two"); a restore has to restore THAT
+			// invariant, not just the data it carries.
+			if (room.app.state !== null) room.seats = room.app.state.table;
+			if (room.app.state !== null) index.set(draftId, indexEntryOf(room));
+			// A hold the snapshot carried still runs out, and the pod is told when it does.
+			armHoldExpiry(room);
+			logDraft({ evt: 'draft-restored', draftId, seq: room.app.state?.seq ?? 0 });
+			return room;
+		} catch (err) {
+			const reason = err instanceof SnapshotUnreadableError ? `${err.reason}: ${err.message}` : String(err);
+			quarantineSnapshotSync(store, draftId, reason);
+			index.delete(draftId);
+			logDraft({ evt: 'draft-snapshot-quarantined', draftId, reason });
+			return undefined;
+		}
+	}
+
 	// The eager restore. Synchronous and run to completion before this function
-	// returns, so a pod nobody has `open`ed or `find`-ed since the restart is
-	// already live in the registry — see this section's header.
+	// returns, so every pod is indexed, and live in the registry until an unload
+	// takes a finished one out (`unload`) — see this section's header.
 	if (store !== null) {
 		for (const draftId of listSnapshotIdsSync(store)) {
-			if (registry.get(draftId) !== undefined) continue;
-			const snapshot = readSnapshotSync(store, draftId);
-			if (snapshot === null) continue;
-			const restoredAt = now();
-			const ctx: RestoreContext = { roomId: draftId, restoreId: `restore:${draftId}:${restoredAt}`, restoredAt };
-			try {
-				const decoded = decodeSnapshot(snapshot, codec, ctx);
-				const room = registry.seed(draftId, draftId);
-				applySnapshot(room, decoded, restoredAt);
-				// AFTER `applySnapshot`, which just replaced `room.app` with the
-				// object `codec.app.deserialize` built — binding the room BEFORE
-				// that swap would point `state`'s setter at the stub `createApp`
-				// built and discarded.
-				roomOf.set(room.app, room);
-				// `applySnapshot` wrote `room.seats` from its OWN decode of the
-				// snapshot's `seats` field — a different object than the seat table
-				// inside the `DraftState` the same decode just put in `room.app`.
-				// `open()` keeps the two aliased from birth (this module's header,
-				// "One seat table, not two"); a restore has to restore THAT
-				// invariant, not just the data it carries.
-				if (room.app.state !== null) room.seats = room.app.state.table;
-				// A hold the snapshot carried still runs out, and the pod is told when it does.
-				armHoldExpiry(room);
-				logDraft({ evt: 'draft-restored', draftId, seq: room.app.state?.seq ?? 0 });
-			} catch (err) {
-				const reason = err instanceof SnapshotUnreadableError ? `${err.reason}: ${err.message}` : String(err);
-				quarantineSnapshotSync(store, draftId, reason);
-				logDraft({ evt: 'draft-snapshot-quarantined', draftId, reason });
-			}
+			if (registry.get(draftId) === undefined) restoreOne(draftId);
 		}
+	}
+
+	/**
+	 * PF-9: which drafts may leave memory (`setUnloadable`); null keeps every draft loaded. An unloaded draft
+	 * keeps its file and its index entry, and `find` (or `open`) reads it back.
+	 */
+	let unloadable: ((draftId: string) => boolean) | null = null;
+
+	/** A draft no one is in that `unloadable` names, finished, its file written: out of memory. How many went. */
+	async function unload(draftIds: readonly string[]): Promise<number> {
+		const may = unloadable;
+		if (store === null || may === null) return 0;
+		const idle = (room: DraftRoom | undefined): room is DraftRoom =>
+			room !== undefined && room.app.state?.status === 'complete' && room.clients.size === 0 && may(room.roomId);
+		const candidates = draftIds.map((id) => registry.get(id)).filter(idle);
+		if (candidates.length === 0) return 0;
+		const marks = new Map(candidates.map((room) => [room, writes.get(room.roomId) ?? 0]));
+		await writer.idle();
+		let gone = 0;
+		for (const [room, mark] of marks) {
+			if (registry.get(room.roomId) !== room || !idle(room) || (writes.get(room.roomId) ?? 0) !== mark) continue;
+			registry.delete(room.roomId);
+			gone++;
+			logDraft({ evt: 'draft-unloaded', draftId: room.roomId });
+		}
+		return gone;
+	}
+
+	/** How long a draft read back by `find` stays before an unload looks at it again. */
+	const RELOADED_MS = 60_000;
+
+	/** A draft the index knows and memory does not: read back from its file. */
+	function load(draftId: string): DraftRoom | undefined {
+		if (!index.has(draftId)) return undefined;
+		const room = restoreOne(draftId);
+		if (room !== undefined) {
+			logDraft({ evt: 'draft-loaded', draftId });
+			setTimeout(() => void unload([draftId]), RELOADED_MS).unref();
+		}
+		return room;
 	}
 
 	/** The plan a draft id's pod is set to right now — its own, or the server's default for a room nobody has planned yet. */
@@ -850,7 +962,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 	};
 
 	const find = (draftId: string): DraftRoom | undefined => {
-		const room = registry.get(draftId);
+		const room = registry.get(draftId) ?? load(draftId);
 		return room?.app.state === null ? undefined : room;
 	};
 	const routeFor = (draftId: string, memberId: string): string => podLookup(draftId)?.podOf?.[memberId] ?? draftId;
@@ -862,7 +974,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 			// particular its draft is NOT re-dealt. `seed` would do the same,
 			// but asking first is what lets the draft be built BEFORE the room
 			// exists — which is what makes the seat table single-sourced.
-			const existing = registry.get(draftId);
+			const existing = registry.get(draftId) ?? load(draftId);
 			if (existing !== undefined) return existing;
 
 			const state = build(draftId, draft);
@@ -878,17 +990,29 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 			return room;
 		},
 		find,
+		naming,
+		draftOfBuild(owner, text) {
+			for (const [draftId, entry] of index) if (entry.builds[owner] === text) return draftId;
+			return undefined;
+		},
 		routeFor,
 		findFor: (draftId, memberId) => find(routeFor(draftId, memberId)),
 		all: () => registry.all().filter((r) => r.app.state !== null),
 		delete: (draftId) => {
 			registry.delete(draftId);
+			index.delete(draftId);
+			writes.delete(draftId);
 			// `delete` is unreachable in production today (this module's header,
 			// "No GC") — this exists so the on-disk half is not left behind the
 			// one time something does call it. §4.6: both halves, always together.
 			store?.removeSync(draftId);
 		},
 		flushed: () => writer.idle(),
+		setUnloadable(may) {
+			unloadable = may;
+		},
+		unloadIdle: () => unload(registry.all().map((room) => room.roomId)),
+		unloadIdleOf: (draftIds) => unload(draftIds),
 		drafters(draftId) {
 			return podLookup(draftId)?.humans ?? [];
 		},
@@ -916,7 +1040,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 		async erase(participantId, ids, to) {
 			let decks = 0;
 			let pods = 0;
-			for (const room of registry.all()) {
+			for (const room of roomsNaming(new Set([...ids, participantId]))) {
 				const app = room.app;
 				const hadDeck = participantId in app.builtDecks || participantId in app.deckMeta;
 				delete app.builtDecks[participantId];
@@ -936,7 +1060,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 		async merge(move, roomKeptByFrom) {
 			let decks = 0;
 			let pods = 0;
-			for (const room of registry.all()) {
+			for (const room of roomsNaming(new Set(move.renames.keys()))) {
 				const app = room.app;
 				// The draft and the seats, as `reseat` walks them; the builds are keyed by the same ids.
 				if (namesAny([room.seats, app.state, app.builtDecks, app.deckMeta, room.clientNames], move.into.ids)) continue;
