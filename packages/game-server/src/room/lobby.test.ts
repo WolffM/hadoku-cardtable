@@ -175,10 +175,9 @@ describe('a room of a game the platform alone hosts', () => {
 			[CAROL.id, false],
 		]);
 
-		// 2. The leader leaves: leadership passes to the earliest joiner still here (ruling 6), Bob, not
-		// Carol, and her seat reads as nobody's.
+		// 2. The leader leaves: she still leads (the lead is permanent), and her seat reads as nobody's.
 		const left = lobby.leave(id, ALICE.id);
-		expect(left.ok && left.room.leader).toBe(BOB.id);
+		expect(left.ok && left.room.leader).toBe(ALICE.id);
 		expect(lobby.get(id)?.seats).toEqual([null, BOB.id]);
 		expect(lobby.gameSeatOf(id, ALICE.id)).toBeNull();
 
@@ -228,7 +227,7 @@ describe('a room of a game the platform alone hosts', () => {
  * a redesign of the callers (`http/room-core.ts`'s HTTP routes, `room/lobby.ts`'s doc comment).
  */
 describe('a passed leadership', () => {
-	it('is saved: a restart keeps the new leader, and when they leave it passes to whoever joined earliest', async () => {
+	it('is saved: a restart keeps the new leader, and they keep it when they leave', async () => {
 		const dir = await mkdtemp(join(tmpdir(), 'cardtable-toy-leader-'));
 		dirs.push(dir);
 		const now = () => 1_800_000_000_000;
@@ -243,7 +242,68 @@ describe('a passed leadership', () => {
 		const restored = await openToyLobby(dir, now, (e) => log.push(e));
 		expect(log).toEqual([]);
 		expect(restored.get(id)?.leader).toBe(CAROL.id);
-		expect(restored.leave(id, CAROL.id)).toMatchObject({ ok: true, room: { leader: ALICE.id } });
+		expect(restored.leave(id, CAROL.id)).toMatchObject({ ok: true, room: { leader: CAROL.id } });
+	});
+});
+
+/**
+ * The leader is permanent (the operator, 2026-11-29): whoever leads a room keeps it until they pass it.
+ * The page's Home sends the room's leave (`rooms/screen/room-exit.tsx`), so a leader who goes home and
+ * a leader who leaves are the same call here; both come back to the lead, and nobody took it meanwhile.
+ */
+describe('the leader is permanent: a leave never hands the lead on', () => {
+	async function roomOfThree(): Promise<{ dir: string; lobby: RoomLobby<ToyView, ToyInput>; id: string; tick: () => void; now: () => number }> {
+		const dir = await mkdtemp(join(tmpdir(), 'cardtable-toy-permanent-'));
+		dirs.push(dir);
+		let clock = 1_800_000_000_000;
+		const now = (): number => clock;
+		const lobby = await openToyLobby(dir, now);
+		const made = lobby.create(ALICE, { name: 'Major', gameType: TOY });
+		if (!made.ok) throw new Error(made.reason);
+		const tick = (): void => {
+			clock += 1_000;
+		};
+		tick();
+		lobby.join(made.room.id, BOB);
+		tick();
+		lobby.join(made.room.id, CAROL);
+		return { dir, lobby, id: made.room.id, tick, now };
+	}
+
+	it('the leader leaves and comes back still leading; the longest member never got it', async () => {
+		const { lobby, id, tick } = await roomOfThree();
+		const left = lobby.leave(id, ALICE.id);
+		expect(left.ok && left.room.leader).toBe(ALICE.id);
+		expect(lobby.isMember(id, ALICE.id)).toBe(false);
+		// While they are away nobody else may act as leader.
+		expect(lobby.passLeader(id, BOB.id, CAROL.id)).toEqual({ ok: false, reason: 'not-leader' });
+		expect(lobby.removeFromSeat(id, BOB.id, CAROL.id)).toEqual({ ok: false, reason: 'not-leader' });
+		// Someone new arriving while the leader is away does not take it either.
+		tick();
+		lobby.join(id, DAVE);
+		expect(lobby.get(id)!.leader).toBe(ALICE.id);
+		tick();
+		expect(lobby.join(id, ALICE)).toMatchObject({ ok: true, alreadyMember: false, room: { leader: ALICE.id } });
+		expect(lobby.passLeader(id, ALICE.id, BOB.id)).toMatchObject({ ok: true, room: { leader: BOB.id } });
+	});
+
+	it('the leader presses Home (the same leave) as the last one out, a stranger arrives, a restart comes between, and the leader is back leading', async () => {
+		const { dir, lobby, id, tick, now } = await roomOfThree();
+		lobby.leave(id, BOB.id);
+		lobby.leave(id, CAROL.id);
+		expect(lobby.get(id)!.leader).toBe(ALICE.id);
+		const home = lobby.leave(id, ALICE.id);
+		expect(home.ok && home.room.members).toEqual([]);
+		expect(home.ok && home.room.leader).toBe(ALICE.id);
+		// An emptied room's new arrival is a member, not its leader.
+		tick();
+		expect(lobby.join(id, DAVE)).toMatchObject({ ok: true, room: { leader: ALICE.id } });
+		const restored = await openToyLobby(dir, now);
+		expect(restored.get(id)!.leader).toBe(ALICE.id);
+		tick();
+		expect(restored.join(id, ALICE)).toMatchObject({ ok: true, room: { leader: ALICE.id } });
+		expect(restored.setReady(id, ALICE.id, true)).toBe(true);
+		expect(restored.removeFromSeat(id, ALICE.id, DAVE.id)).toMatchObject({ ok: true });
 	});
 });
 
