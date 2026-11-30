@@ -80,7 +80,8 @@ import { Modal } from '@hadoku/game-ui/components/Modal.tsx';
 import { Popover, usePopover } from '@hadoku/game-ui/components/Popover.tsx';
 import { RadioCards, type RadioCard } from '@hadoku/game-ui/components/RadioCards.tsx';
 import { CubeArt } from './CubeArt.tsx';
-import { ImportCube } from './ImportCube.tsx';
+import type { CubeImport } from '../rooms/api.ts';
+import { ImportCube, type SaveCubeRules } from './ImportCube.tsx';
 import { usePoolFavourites, type PoolFavourites } from './poolFavourites.ts';
 import { DEFAULT_POOL_SORT, sortPools, type PoolSort } from './poolSort.ts';
 import { PoolSortBar, PoolStar } from './PoolSortBar.tsx';
@@ -160,7 +161,9 @@ export interface PoolPickerProps {
   onPickCube: (cubeId: string) => void;
   onPickSet: (code: string, style: SourceStyle) => void;
   onPickCustomRound: (round: 0 | 1 | 2, source: PoolSource) => void;
-  onImport: (source: ImportCubeBody) => void;
+  onImport: (source: ImportCubeBody) => Promise<CubeImport>;
+  /** A Cube Cobra import's confirm step: the cube's rules, saved on the cube (`ImportCube`). */
+  onSaveRules: SaveCubeRules;
   onSavePreset: (name: string) => void;
   onLoadPreset: (preset: DraftPreset) => void;
   onDeletePreset: (id: string) => void;
@@ -562,6 +565,7 @@ export function PoolPicker({
   onPickSet,
   onPickCustomRound,
   onImport,
+  onSaveRules,
   onSavePreset,
   onLoadPreset,
   onDeletePreset,
@@ -645,7 +649,7 @@ export function PoolPicker({
             disabled={disabled}
             verdictState={verdictState}
             seats={seats}
-            after={leader ? <ImportCube busy={busy} onImport={onImport} /> : undefined}
+            after={leader ? <ImportCube busy={busy} onImport={onImport} onSaveRules={onSaveRules} /> : undefined}
             onChange={onPickCube}
           />
           {cubesError !== null && (

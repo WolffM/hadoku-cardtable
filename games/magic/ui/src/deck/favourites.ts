@@ -6,8 +6,9 @@
  * A deck id is the stats one: `draft:<podId>` for a drafted deck, `built:<uuid>` for a built one.
  */
 
-import { apiBase, bodyOf, getJson, isRecord, pageFetch, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
+import { apiBase, bodyOf, isRecord, pageFetch, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
 
+import { meLibrary, starredOf } from '../rooms/api.ts';
 import { builtDecksOf, type BuiltDeck } from './builtDecks.ts';
 
 export interface MyLibrary {
@@ -15,6 +16,7 @@ export interface MyLibrary {
   /** Deck id → when its owner last finished a game with it. */
   lastPlayed: Map<string, number>;
   built: BuiltDeck[];
+  poolFavourites?: Set<string>;
 }
 
 export type FavouriteChange = { ok: true } | { ok: false; message: string };
@@ -42,21 +44,14 @@ export function libraryOf(body: unknown): MyLibrary {
     favourites: new Set(numbersOf(doc.favourites, num).keys()),
     lastPlayed: numbersOf(doc.decks, (v) => (isRecord(v) ? num(v.lastPlayedAt) : null)),
     built: builtDecksOf(doc.built),
+    poolFavourites: starredOf(doc.poolFavourites),
   };
 }
 
 export function favouritesClient(fetchImpl: Fetch = pageFetch, base: string = apiBase()): FavouritesClient {
   return {
     async library() {
-      let res: Response;
-      try {
-        res = await getJson(`${base}me/library`, fetchImpl);
-      } catch {
-        throw new Error('Could not reach the server.');
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) throw new Error(`Could not load your library: ${serverMessage(body, res.status)}.`);
-      return libraryOf(body);
+      return libraryOf(await meLibrary('your library', fetchImpl, base));
     },
     async setFavourite(deckId, on) {
       let res: Response;

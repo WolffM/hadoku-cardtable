@@ -18,14 +18,20 @@
  * settings the declaration can draw (`ROOM_SETTINGS`: hand smoothing, the bots, the tournament's
  * decks) are its `SettingControl`s; the rows it cannot are Magic's own, from the same pieces: Free
  * pick and Lock decks (not settings at all), the clock (`auto` reads as a switch) and the pick timer
- * (a switch with its speed beside it). Every switch keeps the app's own pressed fill (`.ct-toggle`).
+ * (a switch with its speed beside it, the speeds the field declares). Every switch keeps the app's own
+ * pressed fill (`.ct-toggle`).
+ *
+ * The room's rules (`settings.ruleset`) are a row with one button that opens the ruleset editor
+ * (`RulesetFields.tsx`): the leader's to change until the event starts, everybody else's to read.
  */
 
-import type { ClockStart, DraftBots, PickTimer, TournamentDecks } from '@hadoku/shared';
+import { useState } from 'react';
+import type { ClockStart, DraftBots, PickTimer, Ruleset, TournamentDecks } from '@hadoku/shared';
 import { ROOM_SETTINGS } from '@hadoku/shared';
 
 import { RadioCards, type RadioCard } from '@hadoku/game-ui/components/RadioCards.tsx';
 import { RoomSettingsPopover, SettingControl, SettingRow, SettingToggle } from '@hadoku/game-ui/components/RoomSettings.tsx';
+import { RulesetDialog } from './RulesetFields.tsx';
 import './CloseRoom.css';
 
 /** A rule that is on or off. */
@@ -36,14 +42,8 @@ export interface RuleSwitch {
   locked?: boolean;
 }
 
-/** The draft rope's speed over MTR Appendix B's times. */
-type Speed = '0.5' | '1' | '2' | '4';
-const SPEEDS: readonly RadioCard<Speed>[] = [
-  { value: '0.5', label: '½×' },
-  { value: '1', label: '1×' },
-  { value: '2', label: '2×' },
-  { value: '4', label: '4×' },
-];
+/** The draft rope's speeds over MTR Appendix B's times, as the field declares them. */
+export const SPEED_CARDS: readonly RadioCard<string>[] = ROOM_SETTINGS.fields.pickTimer.speeds.map((s) => ({ value: String(s), label: s === 0.5 ? '½×' : `${s}×` }));
 
 /** A rule with a value of its own rather than on/off. */
 export interface RuleChoice<T> {
@@ -64,6 +64,7 @@ export function MatchRules({
   draftBots,
   botsPlay,
   deckEdits,
+  ruleset,
 }: {
   /** Only the leader moves a rule; everybody else reads them. */
   leader: boolean;
@@ -88,10 +89,13 @@ export function MatchRules({
   botsPlay?: RuleSwitch;
   /** A draft room's: whether a drafter may edit and resubmit their deck before each of their matches (`settings.deckEdits`). */
   deckEdits?: RuleSwitch;
+  /** The room's own rules (`settings.ruleset`); `locked` once the event has started. */
+  ruleset?: RuleChoice<Ruleset | null> & { locked: boolean };
 }) {
+  const [editing, setEditing] = useState(false);
   const off = !leader || disabled;
-  if ([handSmoothing, freePick, lockDecks, tournamentDecks, clock, pickTimer, draftBots, botsPlay, deckEdits].every((rule) => rule === undefined)) return null;
-  const speed = pickTimer === undefined ? null : (SPEEDS.find((s) => Number(s.value) === pickTimer.value.speed)?.value ?? null);
+  if ([handSmoothing, freePick, lockDecks, tournamentDecks, clock, pickTimer, draftBots, botsPlay, deckEdits, ruleset].every((rule) => rule === undefined)) return null;
+  const speed = pickTimer === undefined ? null : (SPEED_CARDS.find((s) => Number(s.value) === pickTimer.value.speed)?.value ?? null);
   const { fields } = ROOM_SETTINGS;
   return (
     <RoomSettingsPopover testId="match-rules" triggerClassName="room-close ct-action">
@@ -138,7 +142,7 @@ export function MatchRules({
               <RadioCards
                 name="pick-timer-speed"
                 label="Pick timer speed"
-                options={SPEEDS}
+                options={SPEED_CARDS}
                 value={speed}
                 disabled={off}
                 onChange={(value) => pickTimer.onChange({ ...pickTimer.value, speed: Number(value) })}
@@ -177,6 +181,26 @@ export function MatchRules({
             testId="deck-edits"
             toggleClassName="ct-toggle"
           />
+        </SettingRow>
+      )}
+      {ruleset !== undefined && (
+        <SettingRow label={fields.ruleset.label} locked={ruleset.locked}>
+          <button type="button" className="room-settings__switch ct-action" data-testid="room-ruleset" onClick={() => setEditing(true)}>
+            <span className="ct-action__label">{off || ruleset.locked ? 'View' : 'Edit'}</span>
+          </button>
+          {editing && (
+            <RulesetDialog
+              title={fields.ruleset.label}
+              testId="room-rules"
+              initial={ruleset.value}
+              disabled={off || ruleset.locked}
+              onSave={(next) => {
+                ruleset.onChange(next);
+                setEditing(false);
+              }}
+              onClose={() => setEditing(false)}
+            />
+          )}
         </SettingRow>
       )}
       {tournamentDecks !== undefined && (

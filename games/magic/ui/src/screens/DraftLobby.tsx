@@ -67,6 +67,13 @@
  * gates Ready off the real `PUT …/pod/plan` round trip for the combined plan,
  * same as every tab.
  *
+ * ## The plan's rules
+ *
+ * A plan the server accepts copies its cube's rules into the room (`settings.ruleset`): all three
+ * rounds one cube give that cube's ruleset, any other plan none. A copy, written here because the
+ * plan route is the room's: editing the cube later never changes a room that copied it. A refused
+ * copy shows its reason and leaves the plan picked.
+ *
  * ## Pre-deal art, from the plan's own cube (wave 73 §B follow-up)
  *
  * `GET /api/pools/cubes/:id/cards` (lane C's follow-up, landed `de2f79e3`)
@@ -80,7 +87,7 @@
 
 import { useEffect, useState } from 'react';
 
-import type { CubeSummary, DraftPlan, DraftPreset, ImportCubeBody, PoolSource, SetSummary } from '@hadoku/shared';
+import type { CubeSummary, DraftPlan, DraftPreset, ImportCubeBody, PoolSource, Ruleset, SetSummary } from '@hadoku/shared';
 
 import { poolsClient, roomsClient, type PoolsClient, type RoomsClient, type RoomMember } from '../rooms/api.ts';
 import { latestReads } from '../rooms/latest.ts';
@@ -164,7 +171,7 @@ export function DraftLobby({
   onRetry: () => void;
   /** Tests inject a stub. Production leaves it undefined. */
   pools?: PoolsClient;
-  rooms?: Pick<RoomsClient, 'setPlan'>;
+  rooms?: Pick<RoomsClient, 'setPlan' | 'setSettings'>;
 }) {
   const myMemberId = myId === '' ? null : myId;
   const amLeader = myId !== '' && myId === leaderId;
@@ -189,6 +196,7 @@ export function DraftLobby({
 
   const [cubes, setCubes] = useState<CubeSummary[]>([]);
   const [cubesError, setCubesError] = useState<string | null>(null);
+  const [rulesError, setRulesError] = useState<string | null>(null);
   /** The cube and preset lists' reads, latest-wins (`../rooms/latest.ts`): every write is followed by a fresh read, so a read is kept or dropped. */
   const [cubeReads] = useState(latestReads);
   const loadCubes = (): void => {
@@ -276,11 +284,33 @@ export function DraftLobby({
     customDraft[2] === null ? (planNames?.[2] ?? null) : null,
   ];
 
-  const writeSource = (source: PoolSource): void => {
+  /** The cube every round of `plan` drafts, or null for a plan of sets or of several cubes. */
+  const planCube = (plan: DraftPlan): string | null => {
+    const ids = new Set(plan.rounds.map((r) => (r.kind === 'cube' ? r.cubeId : null)));
+    const [only] = ids;
+    return ids.size === 1 && only !== undefined ? only : null;
+  };
+  /** The plan's rules into the room (see the header); `fresh` is a cube the list may not hold yet. */
+  const copyRules = (plan: DraftPlan, fresh?: CubeSummary): void => {
+    const id = planCube(plan);
+    const ruleset: Ruleset | null = id === null ? null : ([fresh, ...cubes].find((c) => c?.id === id)?.ruleset ?? null);
+    setRulesError(null);
+    void rooms.setSettings(roomId, { ruleset }).then((r) => {
+      if (!r.ok) setRulesError(r.message);
+    });
+  };
+  /** `PUT …/pod/plan`; an accepted plan copies its rules. */
+  const writePlan = (plan: DraftPlan, fresh?: CubeSummary) =>
+    rooms.setPlan(roomId, plan).then((r) => {
+      if (r.ok) copyRules(plan, fresh);
+      return r;
+    });
+
+  const writeSource = (source: PoolSource, fresh?: CubeSummary): void => {
     setPlanBusy(true);
     setAttempt(null);
     const plan: DraftPlan = { rounds: [source, source, source] };
-    rooms.setPlan(roomId, plan).then((r) => {
+    writePlan(plan, fresh).then((r) => {
       setPlanBusy(false);
       if (!r.ok) setAttempt({ source, refusal: refusalOf(r.verdict, r.message) });
     });
@@ -318,7 +348,7 @@ export function DraftLobby({
     if (merged[0] === null || merged[1] === null || merged[2] === null) return;
     const plan: DraftPlan = { rounds: [merged[0], merged[1], merged[2]] };
     setPlanBusy(true);
-    rooms.setPlan(roomId, plan).then((r) => {
+    writePlan(plan).then((r) => {
       setPlanBusy(false);
       if (!r.ok) setCustomAttempt(refusalOf(r.verdict, r.message));
     });
@@ -340,7 +370,7 @@ export function DraftLobby({
     setCustomDraft([...preset.plan.rounds]);
     setCustomAttempt(null);
     setPlanBusy(true);
-    rooms.setPlan(roomId, preset.plan).then((r) => {
+    writePlan(preset.plan).then((r) => {
       setPlanBusy(false);
       if (!r.ok) setCustomAttempt(refusalOf(r.verdict, r.message));
     });
@@ -360,19 +390,29 @@ export function DraftLobby({
   // refresh state of the cube"), so this is the only cube write left here. An imported cube is the
   // room's pick at once (the operator, 2026-11-19: "ideally it lets you draft right away"): the
   // same write as pressing its tile, so cards Forge cannot play are named in the same modal.
-  const importCube = (source: ImportCubeBody): void => {
+  const importCube = (source: ImportCubeBody) => {
     setPlanBusy(true);
     setCubesError(null);
-    pools.importCube(source).then((r) => {
+    return pools.importCube(source).then((r) => {
       if (!r.ok) {
         setPlanBusy(false);
         setCubesError(r.message);
-        return;
+        return r;
       }
       loadCubes();
-      writeSource({ kind: 'cube', cubeId: r.cube.id });
+      writeSource({ kind: 'cube', cubeId: r.cube.id }, r.cube);
+      return r;
     });
   };
+  /** An import's confirmed rules: saved on the cube, and copied again while the room's plan is that cube. */
+  const saveRules = (id: string, ruleset: Ruleset) =>
+    pools.setCubeRuleset(id, ruleset).then((r) => {
+      if (r.ok) {
+        loadCubes();
+        if (pod?.plan !== undefined && pod.plan !== null && planCube(pod.plan) === id) copyRules(pod.plan, r.cube);
+      }
+      return r;
+    });
 
   /** Whether a LOCAL attempt (Cube/Set, or a full Custom round set) is still unresolved or refused, for whichever tab is active. */
   const pendingLocalAttempt = tab === 'custom' ? customAttempt !== null : attempt !== null;
@@ -410,7 +450,7 @@ export function DraftLobby({
     if (refusal === null || refusedPlan === null) return;
     const without = [...new Set([...(refusedPlan.without ?? []), ...refusal.unplayable, ...refusal.missingText])];
     setPlanBusy(true);
-    rooms.setPlan(roomId, { rounds: refusedPlan.rounds, without }).then((r) => {
+    writePlan({ rounds: refusedPlan.rounds, without }).then((r) => {
       setPlanBusy(false);
       const next = r.ok ? null : refusalOf(r.verdict, r.message);
       if (tab === 'custom') setCustomAttempt(next);
@@ -467,10 +507,16 @@ export function DraftLobby({
             onPickSet={pickSet}
             onPickCustomRound={pickCustomRound}
             onImport={importCube}
+            onSaveRules={saveRules}
             onSavePreset={savePreset}
             onLoadPreset={loadPreset}
             onDeletePreset={deletePreset}
           />
+          {rulesError !== null && (
+            <p className="lobby__error" role="alert" data-testid="lobby-rules-error">
+              {rulesError}
+            </p>
+          )}
         </>
       )}
 

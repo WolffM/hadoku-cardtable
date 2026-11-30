@@ -8,21 +8,19 @@
  *   this bar (imported cubes newest first, then the shortlist in file order; sets newest first),
  *   so the gallery looks the same until someone picks another sort.
  * - `drafted`: most recorded drafts first (`usage.drafts`).
- * - `played`: most matches played first (`usage.matches`).
  * - `name`: by name.
  *
- * Equal counts break by name. A pool the server sent no `usage` for counts as never drafted or played.
+ * Equal counts break by name. A pool the server sent no `usage` for counts as never drafted.
  * The query keeps a pool whose name holds it, or a set whose code does, ignoring case.
  */
 import type { PoolUsage } from '@hadoku/shared';
 
-export type PoolSort = 'newest' | 'drafted' | 'played' | 'name';
+export type PoolSort = 'newest' | 'drafted' | 'name';
 
 /** The Sort select's entries, in the order it lists them; the first is the default. */
 export const POOL_SORTS: readonly { sort: PoolSort; label: string }[] = [
   { sort: 'newest', label: 'Newest' },
   { sort: 'drafted', label: 'Most drafted' },
-  { sort: 'played', label: 'Most played' },
   { sort: 'name', label: 'Name' },
 ];
 
@@ -59,11 +57,10 @@ export function sortPools<T extends { name: string; usage?: PoolUsage | undefine
           return code !== null && code.toLowerCase().includes(q);
         });
 
-  const count = (t: T): number => (opts.sort === 'drafted' ? (t.usage?.drafts ?? 0) : opts.sort === 'played' ? (t.usage?.matches ?? 0) : 0);
   const order = (a: T, b: T): number => {
     if (opts.sort === 'newest') return 0;
     if (opts.sort === 'name') return byName(a, b);
-    return count(b) - count(a) || byName(a, b);
+    return (b.usage?.drafts ?? 0) - (a.usage?.drafts ?? 0) || byName(a, b);
   };
 
   // `Array.prototype.sort` is stable, so `newest` keeps the server's order inside each group.

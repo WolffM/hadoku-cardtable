@@ -3,16 +3,19 @@
  * Create room (`RoomList.tsx`) and Create event's tournament (`CreateEventDialog.tsx`), so the two
  * forms make the same room. The name is each form's own: an event's room is named after the event.
  * A tournament also sets the room's settings up front (`TournamentFields`): format or cube, deck
- * rule, clock, pick timer, hand smoothing — the same ones the room's leader changes later.
+ * rule, clock, pick timer, hand smoothing — the same ones the room's leader changes later, drawn
+ * from the same declaration (`ROOM_SETTINGS`): their names, their choices and the pick timer's speeds.
  */
 
-import { DEFAULT_ROOM_SETTINGS, ROOM_PASSWORD_MAX, type ClockSetting, type ConstructedMode, type CubeSummary, type DraftPreset, type PickTimer, type TournamentDecks } from '@hadoku/shared';
+import { DEFAULT_ROOM_SETTINGS, ROOM_PASSWORD_MAX, ROOM_SETTINGS, type ClockSetting, type ConstructedMode, type CubeSummary, type DraftPreset, type PickTimer, type TournamentDecks } from '@hadoku/shared';
 
 import { RadioCards, type RadioCard } from '@hadoku/game-ui/components/RadioCards.tsx';
+import { SettingControl } from '@hadoku/game-ui/components/RoomSettings.tsx';
 import { freshRoomMode, MODE_CARDS } from '../screens/constructed-mode/ModeRow.tsx';
 import type { TableFormat } from '../screens/tables.ts';
 import { createRoomFields, type CreateRequest, type GameType } from './api.ts';
 import { GameTypeRow } from './GameTypeRow.tsx';
+import { SPEED_CARDS } from './MatchRules.tsx';
 
 export interface RoomFieldValues {
   gameType: GameType;
@@ -147,24 +150,11 @@ export function tournamentRoom(fields: RoomFieldValues, t: TournamentValues): Re
   return { ...room, ...(t.format === null ? {} : { format: t.format }), settings: { tournamentDecks: t.tournamentDecks, clock: t.clock, handSmoothing: t.handSmoothing } };
 }
 
-const DECKS_CARDS: readonly RadioCard<TournamentDecks>[] = [
-  { value: 'locked', label: 'Locked for the event' },
-  { value: 'per-round', label: 'Re-pick each round' },
-];
-const CLOCK_CARDS: readonly RadioCard<ClockSetting>[] = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'on', label: 'On' },
-  { value: 'off', label: 'Off' },
-];
-type PickPace = 'off' | 'normal' | 'fast';
-const PACE_CARDS: readonly RadioCard<PickPace>[] = [
-  { value: 'off', label: 'Off' },
-  { value: 'normal', label: 'Normal' },
-  { value: 'fast', label: 'Fast' },
-];
-const PACE: Readonly<Record<PickPace, PickTimer>> = { off: { on: false, speed: 1 }, normal: { on: true, speed: 1 }, fast: { on: true, speed: 2 } };
-const paceOf = (t: PickTimer): PickPace => (!t.on ? 'off' : t.speed >= 2 ? 'fast' : 'normal');
-
+const { fields } = ROOM_SETTINGS;
+/** The pick timer in one row: off, or on at one of the speeds its field declares. */
+const PACE_CARDS: readonly RadioCard<string>[] = [{ value: 'off', label: 'Off' }, ...SPEED_CARDS];
+const paceOf = (t: PickTimer): string => (t.on ? String(t.speed) : 'off');
+const timerOf = (pace: string): PickTimer => (pace === 'off' ? { ...DEFAULT_ROOM_SETTINGS.pickTimer, on: false } : { on: true, speed: Number(pace) });
 
 /** A preset's value in the pool select, beside the cubes' bare ids. */
 const PRESET_VALUE = 'preset:';
@@ -217,8 +207,8 @@ export function TournamentFields({
             </optgroup>
           </select>
 
-          <span className="rooms__caption">Pick timer</span>
-          <RadioCards name={`${idPrefix}-pick-timer`} label="Pick timer" options={PACE_CARDS} value={paceOf(value.pickTimer)} onChange={(pace) => set({ pickTimer: PACE[pace] })} testId={`${idPrefix}-pick-timer`} />
+          <span className="rooms__caption">{fields.pickTimer.label}</span>
+          <RadioCards name={`${idPrefix}-pick-timer`} label={fields.pickTimer.label} options={PACE_CARDS} value={paceOf(value.pickTimer)} onChange={(pace) => set({ pickTimer: timerOf(pace) })} testId={`${idPrefix}-pick-timer`} />
         </>
       ) : (
         <>
@@ -232,18 +222,18 @@ export function TournamentFields({
             ))}
           </select>
 
-          <span className="rooms__caption">Decks</span>
-          <RadioCards name={`${idPrefix}-decks`} label="Decks" options={DECKS_CARDS} value={value.tournamentDecks} onChange={(tournamentDecks) => set({ tournamentDecks })} testId={`${idPrefix}-decks`} />
+          <span className="rooms__caption">{fields.tournamentDecks.label}</span>
+          <SettingControl field={fields.tournamentDecks} name={`${idPrefix}-decks`} value={value.tournamentDecks} disabled={false} onChange={(v) => set({ tournamentDecks: v as TournamentDecks })} testId={`${idPrefix}-decks`} />
         </>
       )}
 
-      <span className="rooms__caption">Chess clock</span>
-      <RadioCards name={`${idPrefix}-clock`} label="Chess clock" options={CLOCK_CARDS} value={value.clock} onChange={(clock) => set({ clock })} testId={`${idPrefix}-clock`} />
+      <span className="rooms__caption">{fields.clock.label}</span>
+      <SettingControl field={fields.clock} name={`${idPrefix}-clock`} value={value.clock} disabled={false} onChange={(v) => set({ clock: v as ClockSetting })} testId={`${idPrefix}-clock`} />
 
-      <span className="rooms__caption">Hand smoothing</span>
+      <span className="rooms__caption">{fields.handSmoothing.label}</span>
       <RadioCards
         name={`${idPrefix}-smoothing`}
-        label="Hand smoothing"
+        label={fields.handSmoothing.label}
         options={ON_OFF}
         value={value.handSmoothing ? 'on' : 'off'}
         onChange={(v) => set({ handSmoothing: v === 'on' })}

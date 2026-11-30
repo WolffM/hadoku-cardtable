@@ -97,6 +97,30 @@ describe('MatchRules', () => {
     expect((screen.getByTestId('hand-smoothing') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  describe('the room’s rules', () => {
+    const rules = { deck: { minMain: 30 }, game: {}, draft: { formats: [], choice: null } };
+
+    it('the leader edits them in the ruleset editor, and Save is the caller’s to apply', () => {
+      const onChange = vi.fn();
+      render(createElement(MatchRules, props({ ruleset: { value: rules, locked: false, onChange } })));
+      open();
+      fireEvent.click(screen.getByTestId('room-ruleset'));
+      fireEvent.change(screen.getByTestId('ruleset-startingLife'), { target: { value: '25' } });
+      fireEvent.click(screen.getByTestId('room-rules-save'));
+      expect(onChange).toHaveBeenCalledWith({ ...rules, game: { startingLife: 25 } });
+      expect(screen.queryByTestId('room-rules')).toBeNull();
+    });
+
+    it('once the event starts the row is locked: everybody reads the rules, nobody saves them', () => {
+      render(createElement(MatchRules, props({ ruleset: { value: rules, locked: true, onChange: vi.fn() } })));
+      open();
+      expect(screen.getByText('Rules').getAttribute('data-locked')).toBe('true');
+      fireEvent.click(screen.getByTestId('room-ruleset'));
+      expect((screen.getByTestId('ruleset-minMain') as HTMLInputElement).disabled).toBe(true);
+      expect(screen.queryByTestId('room-rules-save')).toBeNull();
+    });
+  });
+
   // Every room type opens the same popover: a draft room's rope, clock and bots sit beside its hand smoothing.
   describe('a draft room', () => {
     const draft = (over: Partial<Parameters<typeof MatchRules>[0]> = {}) => ({

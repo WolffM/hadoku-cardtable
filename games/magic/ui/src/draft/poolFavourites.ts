@@ -24,12 +24,13 @@ export interface PoolFavourites {
 
 const defaultClient = poolsClient();
 
-/** The caller's starred pools, read once when the gallery mounts. */
-export function usePoolFavourites(client: PoolFavouritesClient = defaultClient): PoolFavourites {
-  const [favourites, setFavourites] = useState<ReadonlySet<string>>(() => new Set());
+/** The caller's starred pools, read once on mount, or taken from `read` (the caller's library, null while read). */
+export function usePoolFavourites(client: PoolFavouritesClient = defaultClient, read?: ReadonlySet<string> | null): PoolFavourites {
+  const [favourites, setFavourites] = useState<ReadonlySet<string>>(() => read ?? new Set());
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (read !== undefined) return void (read !== null && setFavourites(read));
     let live = true;
     // `async` so a client that throws at once is read as one that could not answer.
     (async () => client.poolFavourites())().then(
@@ -44,7 +45,7 @@ export function usePoolFavourites(client: PoolFavouritesClient = defaultClient):
     return () => {
       live = false;
     };
-  }, [client]);
+  }, [client, read]);
 
   const toggle = useCallback(
     (poolKey: PoolKey): void => {

@@ -45,12 +45,13 @@ const noop = (): void => undefined;
 
 /** A pool picker that never touches the network: every test supplies its own answers. */
 let pools: PoolsClient;
-let rooms: Pick<RoomsClient, 'setPlan'>;
+let rooms: Pick<RoomsClient, 'setPlan' | 'setSettings'>;
 beforeEach(() => {
   pools = {
     listCubes: vi.fn().mockResolvedValue([]),
     importCube: vi.fn(),
     refreshCube: vi.fn(),
+    setCubeRuleset: vi.fn(),
     deleteCube: vi.fn(),
     cubeCards: vi.fn().mockResolvedValue(null),
     cubeArts: vi.fn().mockResolvedValue(null),
@@ -66,6 +67,7 @@ beforeEach(() => {
   // not crash on an unresolved mock; a test that DOES care overrides it.
   rooms = {
     setPlan: vi.fn().mockResolvedValue({ ok: true, room: {} as unknown as never }),
+    setSettings: vi.fn().mockResolvedValue({ ok: true, room: {} as unknown as never }),
   };
 });
 
@@ -743,3 +745,47 @@ describe('a list read a newer one overtook', () => {
     expect(screen.queryByTestId(`pool-picker-preset-${second.id}`), 'the older list lands nothing').toBeNull();
   });
 });
+
+describe('the plan’s rules', () => {
+  afterEach(() => cleanup());
+  const alice = member('u-alice', 'Alice', true);
+  const bob = member('u-bob', 'Bob', true);
+
+  const ruled = cubeFixture({ id: 'ruled', name: 'Ruled Cube', ruleset: { deck: { minMain: 30 }, game: { startingLife: 7 }, draft: { formats: [], choice: null } } });
+  const plain = cubeFixture({ id: 'plain', name: 'Plain Cube' });
+
+  it('a cube the server accepts copies its rules into the room', async () => {
+    vi.mocked(pools.listCubes).mockResolvedValue([plain, ruled]);
+    render(createElement(DraftLobby, { ...baseProps, pod: plannedPod(cubePlan(plain.id), plain.name, { ok: true, cards: 540 }), members: [alice, bob] }));
+    fireEvent.click(await screen.findByTestId(`pool-picker-cubes-${ruled.id}`));
+    await waitFor(() => expect(rooms.setSettings).toHaveBeenCalledWith('r-cube', { ruleset: ruled.ruleset }));
+  });
+
+  it('a plan of several cubes, or of sets, clears the room’s rules', async () => {
+    vi.mocked(pools.listCubes).mockResolvedValue([plain, ruled]);
+    render(createElement(DraftLobby, { ...baseProps, pod: plannedPod(cubePlan(ruled.id), ruled.name, { ok: true, cards: 540 }), members: [alice, bob] }));
+    fireEvent.click(screen.getByTestId('pool-picker-tab-custom'));
+    fireEvent.click(await screen.findByTestId(`pool-picker-custom-round-0-cubes-${plain.id}`));
+    await waitFor(() => expect(rooms.setSettings).toHaveBeenCalledWith('r-cube', { ruleset: null }));
+  });
+
+  it('a refused pick copies nothing', async () => {
+    vi.mocked(pools.listCubes).mockResolvedValue([plain, ruled]);
+    vi.mocked(rooms.setPlan).mockResolvedValue({ ok: false, message: 'refused', verdict: { ok: false, unplayable: ['X'], missingText: [] } });
+    render(createElement(DraftLobby, { ...baseProps, pod: plannedPod(cubePlan(plain.id), plain.name, { ok: true, cards: 540 }), members: [alice, bob] }));
+    fireEvent.click(await screen.findByTestId(`pool-picker-cubes-${ruled.id}`));
+    await waitFor(() => expect(rooms.setPlan).toHaveBeenCalled());
+    expect(rooms.setSettings).not.toHaveBeenCalled();
+  });
+
+  it('a refused copy shows its reason and leaves the plan picked', async () => {
+    vi.mocked(pools.listCubes).mockResolvedValue([plain, ruled]);
+    vi.mocked(rooms.setSettings).mockResolvedValue({ ok: false, message: 'draft-started' });
+    render(createElement(DraftLobby, { ...baseProps, pod: plannedPod(cubePlan(plain.id), plain.name, { ok: true, cards: 540 }), members: [alice, bob] }));
+    fireEvent.click(await screen.findByTestId(`pool-picker-cubes-${ruled.id}`));
+    await waitFor(() => expect(screen.getByTestId('lobby-rules-error').textContent).toBe('draft-started'));
+    expect(rooms.setPlan, 'the plan is not written back').toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('pool-picker-refusal')).toBeNull();
+  });
+});
+

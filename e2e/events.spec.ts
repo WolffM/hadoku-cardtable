@@ -64,7 +64,7 @@ test('a draft tournament opens its room with the pick timer and clock the form c
   const title = `Cube night ${Date.now()}`;
   await startTournament(page, title);
   await pick(page, 'event-create-type-draft');
-  await pick(page, 'event-create-pick-timer-fast');
+  await pick(page, 'event-create-pick-timer-2');
   await pick(page, 'event-create-clock-on');
   await page.getByTestId('event-create-submit').click();
   await expect(page).toHaveURL(/\/room\/r-[0-9a-f]{12}/);

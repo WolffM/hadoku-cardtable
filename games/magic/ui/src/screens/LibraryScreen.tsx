@@ -22,8 +22,8 @@
  * ## Cubes
  *
  * Every cube (`#/inventory` before), each with how many of your decks were drafted from it, which
- * opens the Decks tab with the cube's name in its text box. An imported cube is refreshed, deleted (its importer only)
- * and imported here, never in a room (AF305 §B, the operator 2026-10-22: "when i'm in a room i
+ * opens the Decks tab with the cube's name in its text box. An imported cube is refreshed, deleted (its importer only),
+ * has its rules edited (its importer and admins: `canEdit`) and is imported here, never in a room (AF305 §B, the operator 2026-10-22: "when i'm in a room i
  * wouldn't want to mess with the refresh state of the cube").
  *
  * ## Cards
@@ -37,7 +37,7 @@ import { Icon } from '@wolffm/themes';
 import { parseDck } from '@hadoku/carddata/dck';
 import { deckColorsByName } from '@hadoku/deck';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
-import { cubePoolKey, type CubeListing, type ImportCubeBody } from '@hadoku/shared';
+import { cubePoolKey, type CubeListing, type ImportCubeBody, type Ruleset } from '@hadoku/shared';
 import { navigate, routeHash, type LibraryTab } from '@hadoku/game-ui/screens/route.ts';
 import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
 import { uiLength } from '@hadoku/ui-shell/settings';
@@ -54,6 +54,7 @@ import { usePoolFavourites, type PoolFavourites } from '../draft/poolFavourites.
 import { DEFAULT_POOL_SORT, sortPools, type PoolSort } from '../draft/poolSort.ts';
 import { PoolSortBar, PoolStar } from '../draft/PoolSortBar.tsx';
 import { poolsClient, type PoolsClient } from '../rooms/api.ts';
+import { RulesetDialog } from '../rooms/RulesetFields.tsx';
 import { latestReads } from '../rooms/latest.ts';
 import type { DeckRecords } from '../stats/deckOrder.ts';
 import { fetchDeckRecords } from '../stats/source.ts';
@@ -186,6 +187,7 @@ function useArtDrawable(artIds: readonly (string | undefined)[] | null): boolean
 }
 
 const defaultPools = poolsClient();
+const NO_STARS: ReadonlySet<string> = new Set();
 
 export function LibraryScreen({ tab, cube, decks: givenDecks, deckRecords = fetchDeckRecords, library: givenLibrary, pools = defaultPools }: LibraryScreenProps) {
   const shellRef = useChromeShell('fit');
@@ -265,7 +267,7 @@ export function LibraryScreen({ tab, cube, decks: givenDecks, deckRecords = fetc
             onFault={setError}
           />
         )}
-        {tab === 'cubes' && <CubesTab pools={pools} decks={decks} />}
+        {tab === 'cubes' && <CubesTab pools={pools} decks={decks} stars={library === null ? null : (library.poolFavourites ?? NO_STARS)} />}
         {tab === 'cards' && <LibraryCards />}
       </main>
     </div>
@@ -428,6 +430,7 @@ function CubeCard({
   stars,
   onRefresh,
   onDelete,
+  onRules,
 }: {
   cube: CubeListing;
   decks: number | undefined;
@@ -435,6 +438,7 @@ function CubeCard({
   stars: PoolFavourites;
   onRefresh: (id: string) => void;
   onDelete: (id: string) => void;
+  onRules: (cube: CubeListing) => void;
 }) {
   const key = cubePoolKey(cube.id);
   return (
@@ -458,6 +462,11 @@ function CubeCard({
               <span className="ct-action__label">Refresh</span>
             </button>
           )}
+          {cube.canEdit === true && (
+            <button type="button" className="inventory__action ct-action" data-testid={`inventory-rules-${cube.id}`} disabled={busy} onClick={() => onRules(cube)}>
+              <span className="ct-action__label">Rules</span>
+            </button>
+          )}
           {cube.mine && (
             <button type="button" className="inventory__action ct-action" data-testid={`inventory-delete-${cube.id}`} disabled={busy} onClick={() => onDelete(cube.id)}>
               <span className="ct-action__label">Delete</span>
@@ -475,11 +484,13 @@ function CubeCard({
  * imported ones, managed. The room picker's bar is over them (`PoolSortBar`, wave 127 §D): one
  * search box and one Sort select, the caller's starred cubes first; Newest keeps the server's order.
  */
-function CubesTab({ pools, decks }: { pools: PoolsClient; decks: MyDeck[] | null }) {
+function CubesTab({ pools, decks, stars: starred }: { pools: PoolsClient; decks: MyDeck[] | null; stars: ReadonlySet<string> | null }) {
   const [cubes, setCubes] = useState<CubeListing[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const stars = usePoolFavourites(pools);
+  const [editing, setEditing] = useState<CubeListing | null>(null);
+  const [rulesError, setRulesError] = useState<string | null>(null);
+  const stars = usePoolFavourites(pools, starred);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<PoolSort>(DEFAULT_POOL_SORT);
 
@@ -500,14 +511,16 @@ function CubesTab({ pools, decks }: { pools: PoolsClient; decks: MyDeck[] | null
   };
   useEffect(() => void load(), []);
 
-  const withWrite = (call: () => Promise<{ ok: true } | { ok: false; message: string }>): void => {
+  const withWrite = <R extends { ok: true } | { ok: false; message: string }>(call: () => Promise<R>): Promise<R> => {
     setBusy(true);
-    void call().then((r) => {
+    return call().then((r) => {
       setBusy(false);
       if (r.ok) load();
       else setError(r.message);
+      return r;
     });
   };
+  const saveRules = (id: string, ruleset: Ruleset) => withWrite(() => pools.setCubeRuleset(id, ruleset));
   const deckCount = (name: string): number | undefined => decks?.filter((d) => d.cube === name).length;
   // A shortlist cube has nothing to manage: it is listed only for the decks drafted from it.
   const listed = cubes?.filter((c) => c.origin !== 'shortlist' || (deckCount(c.name) ?? 0) > 0);
@@ -530,12 +543,33 @@ function CubesTab({ pools, decks }: { pools: PoolsClient; decks: MyDeck[] | null
             decks={deckCount(cube.name)}
             busy={busy}
             stars={stars}
-            onRefresh={(id) => withWrite(() => pools.refreshCube(id))}
-            onDelete={(id) => withWrite(() => pools.deleteCube(id))}
+            onRefresh={(id) => void withWrite(() => pools.refreshCube(id))}
+            onDelete={(id) => void withWrite(() => pools.deleteCube(id))}
+            onRules={(c) => {
+              setRulesError(null);
+              setEditing(c);
+            }}
           />
         ))}
-        <ImportCube busy={busy} onImport={(source: ImportCubeBody) => withWrite(() => pools.importCube(source))} />
+        <ImportCube busy={busy} onImport={(source: ImportCubeBody) => withWrite(() => pools.importCube(source))} onSaveRules={saveRules} />
       </div>
+      {editing !== null && (
+        <RulesetDialog
+          title={editing.name}
+          testId="cube-rules"
+          initial={editing.ruleset ?? null}
+          busy={busy}
+          error={rulesError}
+          onSave={(ruleset) =>
+            void pools.setCubeRuleset(editing.id, ruleset).then((r) => {
+              if (!r.ok) return setRulesError(r.message);
+              setEditing(null);
+              load();
+            })
+          }
+          onClose={() => setEditing(null)}
+        />
+      )}
     </section>
   );
 }

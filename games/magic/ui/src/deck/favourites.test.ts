@@ -16,7 +16,7 @@ describe('libraryOf', () => {
     expect([...lib.favourites]).toEqual(['draft:a', 'built:b']);
     expect([...lib.lastPlayed]).toEqual([['draft:a', 5]]);
     expect(lib.built.map((b) => b.id)).toEqual(['built:b']);
-    expect(libraryOf(null)).toEqual({ favourites: new Set(), lastPlayed: new Map(), built: [] });
+    expect(libraryOf(null)).toEqual({ favourites: new Set(), lastPlayed: new Map(), built: [], poolFavourites: new Set() });
   });
 });
 

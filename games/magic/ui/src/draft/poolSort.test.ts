@@ -37,8 +37,8 @@ describe('sortPools', () => {
     expect(names('drafted')).toEqual(['bravo', 'Charlie', 'Alpha', 'Delta']);
   });
 
-  it('Most played: most matches first', () => {
-    expect(names('played')).toEqual(['Charlie', 'bravo', 'Alpha', 'Delta']);
+  it('offers Newest, Most drafted and Name, and no Most played', () => {
+    expect(POOL_SORTS.map((s) => s.label)).toEqual(['Newest', 'Most drafted', 'Name']);
   });
 
   it('Name: by name, ignoring case', () => {

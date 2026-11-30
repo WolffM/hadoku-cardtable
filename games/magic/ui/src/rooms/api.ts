@@ -37,6 +37,7 @@ import {
   RoomBodySchema,
   CubeArtsSchema,
   CubeListingSchema,
+  CubePrimerSchema,
   DraftCardSchema,
   DraftPresetSchema,
   PoolVerdictSchema,
@@ -45,6 +46,7 @@ import {
   type ChallengeEvent,
   type ClientMode,
   type CubeListing,
+  type CubePrimer,
   type ImportCubeBody,
   type DraftCard,
   type DraftPlan,
@@ -55,6 +57,7 @@ import {
   type RoomBody,
   type RoomMode,
   type RoomSettings,
+  type Ruleset,
   type SetSummary,
 } from '@hadoku/shared';
 
@@ -457,9 +460,11 @@ export function roomsClient(
 export interface PoolsClient {
   /** Imported first (newest first), then the shortlist, in file order — the server's own order, kept. */
   listCubes(): Promise<CubeListing[]>;
-  /** A Cube Cobra link, or a named card list. */
-  importCube(source: ImportCubeBody): Promise<{ ok: true; cube: CubeListing } | { ok: false; message: string }>;
-  refreshCube(id: string): Promise<{ ok: true; cube: CubeListing } | { ok: false; message: string }>;
+  /** A Cube Cobra link, or a named card list; a Cube Cobra cube's answer carries its primer, never stored. */
+  importCube(source: ImportCubeBody): Promise<CubeImport>;
+  refreshCube(id: string): Promise<CubeImport>;
+  /** `PUT /api/pools/cubes/:id/ruleset`: the importer's or an admin's; anyone else's is refused. */
+  setCubeRuleset(id: string, ruleset: Ruleset | null): Promise<{ ok: true; cube: CubeListing } | { ok: false; message: string }>;
   /** 403 (not the importer) and 400 (a shortlist cube) both read as a plain refusal — the picker never offers the control to anyone else. */
   deleteCube(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
   /**
@@ -491,8 +496,26 @@ export interface PoolsClient {
   setPoolFavourite(poolKey: PoolKey, on: boolean): Promise<{ ok: true; poolFavourites: Set<string> } | { ok: false; message: string }>;
 }
 
+/** An import's or a refresh's answer: the cube, and its primer when it has one. */
+export type CubeImport = { ok: true; cube: CubeListing; primer?: CubePrimer | null } | { ok: false; message: string };
+const ImportedCubeSchema = CubeListingSchema.extend({ primer: CubePrimerSchema.nullable().optional() });
+
+/** `GET /api/me/library`, the caller's own document: its one reader (stars, built decks, starred pools). Throws when it cannot answer. */
+export async function meLibrary(what: string, fetchImpl: Fetch = pageFetch, base: string = apiBase()): Promise<Record<string, unknown>> {
+  let res: Response;
+  try {
+    res = await getJson(`${base}me/library`, fetchImpl);
+  } catch {
+    throw new Error('Could not reach the server.');
+  }
+  const body = await bodyOf(res);
+  if (!res.ok) throw new Error(`Could not load ${what}: ${serverMessage(body, res.status)}.`);
+  if (!isRecord(body)) throw new Error(`The server sent something this app cannot read as ${what}.`);
+  return body;
+}
+
 /** A `poolFavourites` answer's keys (pool key → when starred); an entry without a time is left out. */
-const starredOf = (raw: unknown): Set<string> => new Set(isRecord(raw) ? Object.entries(raw).flatMap(([key, at]) => (typeof at === 'number' ? [key] : [])) : []);
+export const starredOf = (raw: unknown): Set<string> => new Set(isRecord(raw) ? Object.entries(raw).flatMap(([key, at]) => (typeof at === 'number' ? [key] : [])) : []);
 
 export function poolsClient(fetchImpl: Fetch = pageFetch, base: string = apiBase()): PoolsClient {
   const url = (path: string): string => `${base}pools/cubes${path}`;
@@ -524,11 +547,12 @@ export function poolsClient(fetchImpl: Fetch = pageFetch, base: string = apiBase
       }
       const body = await bodyOf(res);
       if (!res.ok) return { ok: false, message: `Could not import that cube: ${serverMessage(body, res.status)}.` };
-      const parsed = CubeListingSchema.safeParse(body);
+      const parsed = ImportedCubeSchema.safeParse(body);
       if (!parsed.success) return { ok: false, message: 'The server imported something that is not a cube.' };
       // A link imported again is the same cube, its cards read anew.
       forgetRead(fetchImpl, cardsUrl(parsed.data.id));
-      return { ok: true, cube: parsed.data };
+      const { primer = null, ...cube } = parsed.data;
+      return { ok: true, cube, primer };
     },
 
     async refreshCube(id) {
@@ -540,10 +564,24 @@ export function poolsClient(fetchImpl: Fetch = pageFetch, base: string = apiBase
       }
       const body = await bodyOf(res);
       if (!res.ok) return { ok: false, message: `Could not refresh that cube: ${serverMessage(body, res.status)}.` };
-      const parsed = CubeListingSchema.safeParse(body);
+      const parsed = ImportedCubeSchema.safeParse(body);
       if (!parsed.success) return { ok: false, message: 'The server refreshed something that is not a cube.' };
       forgetRead(fetchImpl, cardsUrl(id));
-      return { ok: true, cube: parsed.data };
+      const { primer = null, ...cube } = parsed.data;
+      return { ok: true, cube, primer };
+    },
+
+    async setCubeRuleset(id, ruleset) {
+      let res: Response;
+      try {
+        res = await sendJson(url(`/${encodeURIComponent(id)}/ruleset`), 'PUT', { ruleset }, fetchImpl);
+      } catch {
+        return { ok: false, message: 'Could not reach the server.' };
+      }
+      const body = await bodyOf(res);
+      if (!res.ok) return { ok: false, message: `Could not save the cube's rules: ${serverMessage(body, res.status)}.` };
+      const parsed = CubeListingSchema.safeParse(body);
+      return parsed.success ? { ok: true, cube: parsed.data } : { ok: false, message: 'The server saved something that is not a cube.' };
     },
 
     async deleteCube(id) {
@@ -642,15 +680,7 @@ export function poolsClient(fetchImpl: Fetch = pageFetch, base: string = apiBase
     },
 
     async poolFavourites() {
-      let res: Response;
-      try {
-        res = await getJson(`${base}me/library`, fetchImpl);
-      } catch {
-        throw new Error('Could not reach the server.');
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) throw new Error(`Could not load your favourites: ${serverMessage(body, res.status)}.`);
-      return starredOf(isRecord(body) ? body.poolFavourites : null);
+      return starredOf((await meLibrary('your favourites', fetchImpl, base)).poolFavourites);
     },
 
     async setPoolFavourite(poolKey, on) {

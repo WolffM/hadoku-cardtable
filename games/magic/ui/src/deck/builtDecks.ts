@@ -23,6 +23,8 @@ import { DraftCardSchema, type DraftCard } from '@hadoku/shared';
 
 import { apiBase, bodyOf, getJson, isRecord, pageFetch, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
 
+import { meLibrary } from '../rooms/api.ts';
+
 /** The prefix every built deck's id carries. */
 export const BUILT_PREFIX = 'built:';
 
@@ -87,16 +89,7 @@ export function builtDecksClient(fetchImpl: Fetch = pageFetch, base: string = ap
 
   return {
     async list() {
-      let res: Response;
-      try {
-        res = await getJson(`${base}me/library`, fetchImpl);
-      } catch {
-        throw new Error('Could not reach the server.');
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) throw new Error(`Could not load your decks: ${serverMessage(body, res.status)}.`);
-      if (!isRecord(body)) throw new Error('The server sent something this app cannot read as your decks.');
-      return builtDecksOf(body.built);
+      return builtDecksOf((await meLibrary('your decks', fetchImpl, base)).built);
     },
 
     async save({ id = newBuiltDeckId(), name, format, dck }) {

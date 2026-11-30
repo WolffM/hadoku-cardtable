@@ -60,6 +60,7 @@ function stubPools(over: Partial<PoolsClient> = {}): PoolsClient {
     listCubes: vi.fn().mockResolvedValue([]),
     importCube: vi.fn(),
     refreshCube: vi.fn(),
+    setCubeRuleset: vi.fn(),
     deleteCube: vi.fn(),
     cubeCards: vi.fn().mockResolvedValue(null),
     cubeArts: vi.fn().mockResolvedValue(null),
@@ -256,5 +257,63 @@ describe('the Library’s Cubes tab', () => {
     await waitFor(() => expect(screen.getByTestId('inventory-cube-list-1')).not.toBeNull());
     expect(screen.queryByTestId('inventory-refresh-list-1')).toBeNull();
     expect(screen.getByTestId('inventory-delete-list-1')).not.toBeNull();
+  });
+
+  it('reads the caller’s library once: the stars come with it, never from a second read', async () => {
+    const mine = cube();
+    const poolFavourites = vi.fn().mockResolvedValue(new Set());
+    const read = vi.fn(async () => ({ favourites: new Set<string>(), lastPlayed: new Map(), built: [], poolFavourites: new Set([`cube:${mine.id}`]) }));
+    const client: MyDecksClient = { list: async () => [], rename: () => Promise.reject(new Error('unused')), remove: () => Promise.reject(new Error('unused')) };
+    render(createElement(LibraryScreen, { tab: 'cubes', pools: stubPools({ listCubes: vi.fn().mockResolvedValue([mine]), poolFavourites }), decks: client, library: { library: read, setFavourite: async () => ({ ok: true as const }) }, deckRecords: async () => new Map() }));
+    await waitFor(() => expect(screen.getByTestId(`inventory-cube-${mine.id}`).querySelector('[aria-pressed="true"]')).not.toBeNull());
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(poolFavourites).not.toHaveBeenCalled();
+  });
+
+  it('offers a cube’s rules to whoever may edit them, and saves what the editor holds', async () => {
+    const mine = cube({ canEdit: true, ruleset: { deck: { minMain: 25 }, game: {}, draft: { formats: [{ title: 'Two seats', seats: [2, 2], packs: [{ size: 8, steps: [{ kind: 'pick', n: 1 }, { kind: 'burn', n: 1 }, { kind: 'pass' }] }] }], choice: null } } });
+    const theirs = cube({ id: 'cc-theirs', mine: false, canEdit: false });
+    const setCubeRuleset = vi.fn().mockResolvedValue({ ok: true, cube: mine });
+    render(cubesTab(stubPools({ listCubes: vi.fn().mockResolvedValue([mine, theirs]), setCubeRuleset })));
+    await waitFor(() => expect(screen.getByTestId(`inventory-rules-${mine.id}`)).not.toBeNull());
+    expect(screen.queryByTestId(`inventory-rules-${theirs.id}`)).toBeNull();
+
+    fireEvent.click(screen.getByTestId(`inventory-rules-${mine.id}`));
+    expect((screen.getByTestId('ruleset-minMain') as HTMLInputElement).value).toBe('25');
+    expect(screen.getByTestId('ruleset-format-0').textContent).toContain('Pick 1 · Burn 1 · Pass');
+    fireEvent.change(screen.getByTestId('ruleset-startingLife'), { target: { value: 'x' } });
+    expect((screen.getByTestId('cube-rules-save') as HTMLButtonElement).disabled, 'a field the schema refuses holds Save').toBe(true);
+    fireEvent.change(screen.getByTestId('ruleset-startingLife'), { target: { value: '3' } });
+    fireEvent.click(screen.getByTestId('cube-rules-save'));
+    await waitFor(() => expect(setCubeRuleset).toHaveBeenCalledWith(mine.id, { deck: { minMain: 25 }, game: { startingLife: 3 }, draft: mine.ruleset!.draft }));
+    await waitFor(() => expect(screen.queryByTestId('cube-rules')).toBeNull());
+  });
+
+  it('confirms a Cube Cobra import’s rules, the primer’s suggestions filled in, and Save keeps them on the cube', async () => {
+    const mine = cube({ canEdit: true, ruleset: null });
+    const importCube = vi.fn().mockResolvedValue({ ok: true, cube: mine, primer: { text: 'House rules: life 7, deck 30.', startingLife: 7, minMain: 30 } });
+    const setCubeRuleset = vi.fn().mockResolvedValue({ ok: true, cube: mine });
+    render(cubesTab(stubPools({ listCubes: vi.fn().mockResolvedValue([]), importCube, setCubeRuleset })));
+    await waitFor(() => expect(screen.getByTestId('pool-picker-import-link')).not.toBeNull());
+    fireEvent.change(screen.getByTestId('pool-picker-import-link'), { target: { value: 'cubecobra.com/cube/x' } });
+    fireEvent.click(screen.getByTestId('pool-picker-import-go'));
+
+    await waitFor(() => expect(screen.getByTestId('import-rules')).not.toBeNull());
+    expect((screen.getByTestId('ruleset-startingLife') as HTMLInputElement).value).toBe('7');
+    expect((screen.getByTestId('ruleset-minMain') as HTMLInputElement).value).toBe('30');
+    expect(screen.getByTestId('import-rules-primer').textContent).toContain('House rules');
+    fireEvent.click(screen.getByTestId('import-rules-save'));
+    await waitFor(() => expect(setCubeRuleset).toHaveBeenCalledWith(mine.id, { deck: { minMain: 30 }, game: { startingLife: 7 }, draft: { formats: [], choice: null } }));
+  });
+
+  it('asks nothing after a pasted list: it brings no rules', async () => {
+    const importCube = vi.fn().mockResolvedValue({ ok: true, cube: cube({ id: 'list-1', origin: 'list', cubeCobraId: null }) });
+    render(cubesTab(stubPools({ listCubes: vi.fn().mockResolvedValue([]), importCube })));
+    await waitFor(() => expect(screen.getByTestId('pool-picker-import-link')).not.toBeNull());
+    fireEvent.change(screen.getByTestId('pool-picker-import-link'), { target: { value: 'Forest\nIsland' } });
+    fireEvent.change(screen.getByTestId('pool-picker-import-name'), { target: { value: 'Lands' } });
+    fireEvent.click(screen.getByTestId('pool-picker-import-go'));
+    await waitFor(() => expect(importCube).toHaveBeenCalled());
+    expect(screen.queryByTestId('import-rules')).toBeNull();
   });
 });
