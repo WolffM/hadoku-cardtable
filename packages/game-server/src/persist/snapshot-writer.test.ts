@@ -184,4 +184,37 @@ describe('OffLoopRoomStore', () => {
 		await store.remove('r-0123456789ab');
 		expect(await reader.list()).toEqual([]);
 	});
+
+	it('serialises a burst of saves to one room once, when its write starts', async () => {
+		const dir = await tempDir();
+		const writer = new SnapshotWriter({ log: () => {} });
+		const store = new OffLoopRoomStore(dir, { writer });
+		let stringified = 0;
+		const app = (n: number) => ({
+			toJSON: () => {
+				stringified += 1;
+				return { n };
+			},
+		});
+		const snapshot = (n: number): RoomSnapshot => ({
+			storeVersion: STORE_VERSION,
+			roomId: 'r-0123456789ab',
+			roomKey: 'r-0123456789ab',
+			lastEventSeq: n,
+			createdAt: 1,
+			updatedAt: n,
+			members: [],
+			usedAvatars: [],
+			seats: createSeatTable(null),
+			app: app(n),
+			appVersion: 1,
+		});
+		// Another file in flight first, so the room's saves queue behind it the way a busy disk queues them.
+		writer.write(join(dir, 'busy.json'), 'busy');
+		for (const n of [1, 2, 3]) store.saveSync(snapshot(n));
+		expect(stringified, 'nothing serialised on the call').toBe(0);
+		await store.flushed();
+		expect(stringified).toBe(1);
+		expect((await new FileRoomStore(dir).load('r-0123456789ab'))?.app).toEqual({ n: 3 });
+	});
 });
