@@ -120,6 +120,17 @@
   animation: mana-ring-bloom calc(260ms / var(--tempo, 1)) cubic-bezier(0.2, 0.9, 0.3, 1.25) both calc((var(--d) + 60ms) / var(--tempo, 1));
 }
 
+/* An ability the source cannot take now: greyed, its label still on hover, never a pick. */
+.mana-ring__chip--dim {
+  opacity: 0.38;
+  filter: grayscale(0.7);
+  cursor: default;
+}
+
+.mana-ring__chip--dim:hover {
+  box-shadow: none;
+}
+
 .mana-ring__mark {
   position: absolute;
   display: flex;

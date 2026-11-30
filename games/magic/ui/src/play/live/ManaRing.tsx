@@ -321,11 +321,15 @@ export function ManaRing({ ring, kind, ask, titles, onPick, onCancel, still = fa
           <button
             key={chip.key}
             type="button"
-            className="mana-ring__chip"
+            className={chip.dim === true ? 'mana-ring__chip mana-ring__chip--dim' : 'mana-ring__chip'}
             data-testid="mana-ring-chip"
+            data-dim={chip.dim === true ? '' : undefined}
+            aria-disabled={chip.dim === true ? true : undefined}
             title={chip.label}
             style={{ left: `${chips[j]!.dx}px`, top: `${chips[j]!.dy}px`, ['--i' as string]: ring.options.length + j, ['--dx' as string]: `${chips[j]!.dx}px`, ['--dy' as string]: `${chips[j]!.dy}px` }}
-            onClick={() => pick(chip.answer)}
+            onClick={() => {
+              if (chip.dim !== true) pick(chip.answer);
+            }}
           >
             <i className="ms ms-ability-activated" aria-hidden />
           </button>

@@ -23,6 +23,7 @@ import { CardTile } from '../../components/CardTile.tsx';
 
 import { OptionButton, PickChoice, PromptShell, promptTileFor, usePicks } from './PromptShell.tsx';
 import { isZoneDividerLabel, plainRulesText, promptText, refName, translateTargetWords, type PromptLookup } from './lookup.ts';
+import { ModesPrompt } from './ModesPrompt.tsx';
 import { nameIndex, searchNames } from './name-search.ts';
 import { RulesText } from './RulesText.tsx';
 import { SlotBadges, SlotChips, slotRuleOf } from './SlotKinds.tsx';
@@ -215,6 +216,7 @@ function NumberChoiceSlider({
 }
 
 export function GetChoicesPrompt(props: PromptProps<'getChoices'>) {
+  if (props.ask.modes?.repeat === true) return <ModesPrompt {...props} />;
   const piles = pileChoiceOf(props.ask);
   if (piles !== null) return <PileChoicePrompt {...props} piles={piles} />;
   return props.ask.names !== undefined ? <NamePickPrompt {...props} /> : <ListChoicesPrompt {...props} />;
@@ -597,9 +599,9 @@ export function GetAbilityToPlayPrompt({ ask, onAnswer, lookup }: PromptProps<'g
 }
 
 /**
- * The offer's abilities with a planeswalker's `withheld` ones (`PlayBridge.java`'s `withheld`) put back
- * at their places among its loyalty abilities, so the picker lists them all in card order and greys
- * the ones Forge cannot take now. Never offered, so never an answer.
+ * The offer's abilities with its `withheld` ones (`PlayBridge.java`'s `withheld`: a planeswalker's loyalty
+ * abilities, a land's abilities it cannot take now) put back at their places, so the picker lists them all
+ * in card order and greys the ones Forge cannot take now. Never offered, so never an answer.
  */
 export function listedAbilities(
   ask: PromptProps<'getAbilityToPlay'>['ask'],

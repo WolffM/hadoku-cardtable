@@ -18,7 +18,7 @@
  * whose single ability the server takes itself) draws its own ring.
  */
 
-import type { ManaFacts, OfferedAbility } from '@hadoku/forge-wire';
+import type { ManaFacts, OfferedAbility, WithheldAbility } from '@hadoku/forge-wire';
 
 import type { AskOf, ReplyOf } from '../prompts/types.ts';
 
@@ -75,6 +75,8 @@ export interface RingChip {
   readonly key: string;
   readonly label: string;
   readonly answer: RingAnswer;
+  /** An ability the source cannot take now (`withheld`): drawn greyed, never picked. */
+  readonly dim?: boolean;
 }
 
 /** A combination to build one pip at a time (`assignGenericAmount` over colours). */
@@ -150,15 +152,22 @@ function optionsOfFacts(ability: OfferedAbility, f: ManaFacts): RingOption[] {
  * (`../prompts/ChoicePrompts.tsx`, each ability in its own rules text): none of them makes mana, or
  * more than one makes none. A chip is one glyph, so two chips are two abilities nothing tells apart
  * (the operator, 2026-11-19: "there's no way to distinguish which special ability is which").
+ *
+ * An ability the source cannot take now is in it too, greyed: the offer's `withheld`, or one a press's
+ * ring marks so (`manaRings`). A land with a non-mana ability always shows its choices.
  */
-export function abilityRing(ask: Pick<AskOf<'getAbilityToPlay'>, 'abilities'>): Ring | null {
-  const others = ask.abilities.filter((a) => a.mana === undefined).length;
-  if (others === ask.abilities.length || others > 1) return null;
+export function abilityRing(ask: { readonly abilities: readonly OfferedAbility[]; readonly withheld?: readonly WithheldAbility[] }): Ring | null {
+  const listed: OfferedAbility[] = [...ask.abilities, ...(ask.withheld ?? []).map(({ at: _at, ...ability }) => ({ ...ability, withheld: true as const }))];
+  const others = listed.filter((a) => a.mana === undefined).length;
+  if (others === listed.length || others > 1) return null;
   const options: RingOption[] = [];
   const chips: RingChip[] = [];
-  for (const ability of ask.abilities) {
+  for (const ability of listed) {
     if (ability.mana !== undefined) options.push(...optionsOf(ability, ability.mana));
-    else chips.push({ key: `a${ability.id}`, label: ability.label ?? `Ability ${ability.id}`, answer: { to: 'ability', ability, then: null } });
+    else {
+      const chip = { key: `a${ability.id}`, label: ability.label ?? `Ability ${ability.id}`, answer: { to: 'ability', ability, then: null } as const };
+      chips.push(ability.withheld === true ? { ...chip, dim: true } : chip);
+    }
   }
   return { options, chips, cancellable: true };
 }
@@ -168,7 +177,7 @@ export function abilityRing(ask: Pick<AskOf<'getAbilityToPlay'>, 'abilities'>): 
  * when it gives no choice. A pick then sends the click, and {@link intentReply} answers Forge's questions.
  */
 export function pressRing(abilities: readonly OfferedAbility[]): Ring | null {
-  const ring = abilityRing({ abilities: [...abilities] });
+  const ring = abilityRing({ abilities });
   return ring === null || ring.options.length + ring.chips.length < 2 ? null : ring;
 }
 

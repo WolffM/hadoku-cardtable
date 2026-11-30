@@ -63,17 +63,22 @@ export async function expectCardViewBesideRing(page: Page, what: string): Promis
   expect(covered, `${what}: the expanded card view covers no disc of the ring`).toEqual([]);
 }
 
+/** The ring's live discs and chips: one drawn greyed (an ability the source cannot take now) is no choice. */
+const ringChoices = (page: Page): Locator => ring(page).locator('[data-testid="mana-ring-chip"]:not([data-dim]), [data-testid="mana-ring-option"]:not([data-dim])');
+/** The list's live abilities: a greyed one (a walker's ability it cannot pay) is no choice. */
+const listChoices = (page: Page): Locator => page.getByTestId('live-prompt').locator('[data-testid="prompt-choice"]:not([disabled])');
+
 /**
  * What a click on a permanent asks "which ability?" with, by Forge's words; [] when nothing is open. A
  * source with a mana ability is asked on the mana ring (its other abilities are chips named by their
  * title, its mana abilities discs); anything else on the generic picker.
  */
 export async function abilityChoices(page: Page): Promise<string[]> {
-  const chips = ring(page).locator('[data-testid="mana-ring-chip"], [data-testid="mana-ring-option"]');
+  const chips = ringChoices(page);
   if (await chips.first().isVisible({ timeout: 300 }).catch(() => false)) {
     return chips.evaluateAll((els) => els.map((e) => e.getAttribute('title') ?? e.getAttribute('data-mana') ?? ''));
   }
-  const options = page.getByTestId('live-prompt').locator('[data-testid="prompt-choice"]');
+  const options = listChoices(page);
   if (!(await options.first().isVisible({ timeout: 300 }).catch(() => false))) return [];
   return options.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? e.textContent ?? ''));
 }
@@ -82,9 +87,9 @@ export async function abilityChoices(page: Page): Promise<string[]> {
 export async function chooseAbility(page: Page, want: RegExp): Promise<void> {
   const labels = await abilityChoices(page);
   const i = Math.max(0, labels.findIndex((l) => want.test(l)));
-  const chips = ring(page).locator('[data-testid="mana-ring-chip"], [data-testid="mana-ring-option"]');
+  const chips = ringChoices(page);
   if ((await chips.count()) > 0) await chips.nth(i).click();
-  else await page.getByTestId('live-prompt').locator('[data-testid="prompt-choice"]').nth(i).click();
+  else await listChoices(page).nth(i).click();
 }
 
 /**

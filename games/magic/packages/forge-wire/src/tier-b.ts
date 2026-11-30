@@ -502,9 +502,11 @@ export const SetWeaklySelectableSchema = z.strictObject({
    */
   attackers: z.number().int().nonnegative().optional(),
   /**
-   * Ours: each offered permanent of this seat's whose mana abilities give a choice, with those
-   * abilities as a click's `getAbilityToPlay` carries them (`PlayBridge.java`'s `manaRings`). The
-   * seat draws the source's ring on the press, before anything is sent.
+   * Ours: each offered permanent of this seat's whose abilities give a choice (a colour, two mana
+   * abilities, or at priority a non-mana ability beside its mana), with those abilities as a click's
+   * `getAbilityToPlay` carries them (`PlayBridge.java`'s `manaRings`); a non-mana one the source
+   * cannot take now is marked `withheld`. The seat draws the source's ring on the press, before
+   * anything is sent.
    */
   manaRings: z.array(z.strictObject({ card: CardRefSchema, abilities: z.array(z.lazy(() => OfferedAbilitySchema)) })).optional(),
   /**
@@ -676,14 +678,21 @@ export const OfferedAbilitySchema = z.strictObject({
    */
   cost: z.string().min(1).optional(),
   mana: ManaFactsSchema.optional(),
+  /**
+   * Ours, and only on a `manaRings` entry's abilities: a non-mana ability the source cannot take now,
+   * which the click's own offer will name as `withheld`. Drawn greyed; never a reply.
+   */
+  withheld: z.literal(true).optional(),
 });
 
 export type OfferedAbility = z.infer<typeof OfferedAbilitySchema>;
 
 /**
- * Ours, never Forge's: a planeswalker loyalty ability Forge left off an offer, because it cannot be paid
- * or activated now (`PlayBridge.java`'s `withheld`), with `at`, its place among the card's loyalty
- * abilities. Drawn greyed beside the offered ones; never a reply.
+ * Ours, never Forge's: an ability of the clicked permanent Forge left off an offer, because it cannot be
+ * paid or activated now (`PlayBridge.java`'s `withheld`): a planeswalker's loyalty ability, with `at` its
+ * place among the card's loyalty abilities, or a land's or another mana source's non-mana ability at
+ * priority, with `at` its place among the card's abilities on the battlefield. Drawn greyed beside the
+ * offered ones; never a reply.
  */
 export const WithheldAbilitySchema = z.strictObject({
   ...SpellAbilityRefSchema.shape,
@@ -841,9 +850,12 @@ export const OrderDestinationSchema = z.strictObject({
  * spell's mode questions (`PlayBridge.java`'s `ModeCounts`). Forge asks one
  * mode per `getChoices` (`PlayerControllerHuman.chooseModeForAbility`); `min`
  * and `max` are the modes it will take in all, as `CharmEffect.makeChoices`
- * counted them, and `card` is the spell's own card. The server shows the seat
- * one question picking `min`..`max` and answers Forge's later mode questions
- * from that reply (`games/magic/server/src/play/modes.ts`).
+ * counted them, and `card` is the spell's own card. `repeat`: a mode may be
+ * picked more than once (`CanRepeatModes`). `costs`: each choice's pawprints,
+ * in `choices`' order (Season of Loss), and `max` is then the pawprints to
+ * spend. The server shows the seat one question picking `min`..`max` (in
+ * pawprints when costed) and answers Forge's later mode questions from that
+ * reply (`games/magic/server/src/play/modes.ts`).
  *
  * `eachType` is ours too: the bridge sets it on the first card-type question of
  * a `RepeatEach` over card types whose every turn is one optional `ChooseCard`
@@ -884,7 +896,15 @@ export const GetChoicesSchema = z.strictObject({
   choices: z.array(ChoiceOptionSchema),
   selected: z.array(z.string()),
   names: z.array(z.string()).optional(),
-  modes: z.strictObject({ min: z.number().int(), max: z.number().int(), card: CardRefSchema }).optional(),
+  modes: z
+    .strictObject({
+      min: z.number().int(),
+      max: z.number().int(),
+      card: CardRefSchema,
+      repeat: z.literal(true).optional(),
+      costs: z.array(z.number().int().positive()).optional(),
+    })
+    .optional(),
   eachType: z
     .strictObject({
       cards: z.array(z.strictObject({ card: CardRefSchema, name: z.string(), types: z.array(z.string().min(1)).min(1) })).min(1),

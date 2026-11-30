@@ -474,13 +474,11 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 
 	it('pawprints: Season of Loss with the sacrifice mode twice and the life loss once spends exactly five', { timeout: T }, async () => {
 		const modes = [/sacrifices a creature/, /sacrifices a creature/, /loses X life/];
-		let picked = 0;
+		// One question for the whole budget: the reply names a mode once per pick.
 		const season: Answer = (f) => {
 			if (f.method !== 'getChoices' || !/Choose a mode/.test(String(f.message))) return undefined;
-			const want = modes[picked];
-			if (want === undefined) return [];
-			picked++;
-			return choose(want)(f);
+			const choices = f.choices as { key: string; label: string }[];
+			return modes.map((want) => choices.find((c) => want.test(c.label))?.key);
 		};
 		await withBoard(
 			2921,
@@ -493,8 +491,8 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 				expect(cards(s, 'ai', 'Battlefield').filter((c) => c.creature)).toHaveLength(0);
 				expect(life(s, 'ai'), 'two creature cards in the graveyard').toBe(18);
 				const modeAsks = asked.filter((f) => f.method === 'getChoices' && /Choose a mode/.test(String(f.message)));
-				expect(modeAsks.length, 'five pawprints spent in three picks: no fourth question').toBe(3);
-				expect((modeAsks[2]!.choices as unknown[]).length, 'with three pawprints left, only the modes that fit are offered').toBeLessThanOrEqual(3);
+				expect(modeAsks.length, 'five pawprints spent in three picks, asked once').toBe(1);
+				expect(modeAsks[0], 'up to five pawprints, a mode picked again').toMatchObject({ min: 0, max: 5, modes: { repeat: true, costs: [1, 2, 3] } });
 			},
 		);
 	});

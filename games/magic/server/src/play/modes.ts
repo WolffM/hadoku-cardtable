@@ -14,6 +14,13 @@
  * mode question is answered here from the same reply, never shown. A later
  * question that does not offer the mode next in line (Forge took modes away
  * the reply could not foresee) is shown to the seat like any other.
+ *
+ * A spell that may pick a mode again (`modes.repeat`: Mystic Confluence,
+ * Season of Loss) is the same one question: its reply names a mode once per
+ * time it is picked. When its modes cost pawprints (`modes.costs`), `max` is
+ * the pawprints to spend, and the reply's pawprints are at most that: Forge
+ * offers each later question only the modes the pawprints left still pay
+ * for, so any order of a reply within the budget is one Forge takes.
  */
 
 import type { ServerFrame } from '@hadoku/forge-wire';
@@ -29,8 +36,9 @@ export interface ModesLeft {
 /** The seat's question for a modal spell's first mode question: every mode it picks, at once. Null for any other ask. */
 export function modesAsk(frame: Extract<ServerFrame, { kind: 'ask' }>): ChoicesAsk | null {
 	if (frame.method !== 'getChoices' || frame.modes === undefined || frame.max !== 1) return null;
-	const { min, max } = frame.modes;
-	if (max < 2 || max > frame.choices.length || min > max) return null;
+	const { min, max, repeat, costs } = frame.modes;
+	if (max < 2 || min > max || (repeat !== true && max > frame.choices.length)) return null;
+	if (costs !== undefined && costs.length !== frame.choices.length) return null;
 	return { ...frame, min, max };
 }
 

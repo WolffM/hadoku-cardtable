@@ -297,3 +297,68 @@ describe('a press’s ring taken over by Forge’s question', () => {
     expect(shown(inOrderOf(asked, ['W#0', 'U#0', 'B#0', 'R#0']))).toEqual(['W', 'U', 'B', 'R', 'G']);
   });
 });
+
+/*
+ * A land with a non-mana ability always shows its choices: one it cannot take now is in its ring,
+ * greyed, both on the press (the offer's `manaRings` marks it `withheld`) and on Forge's question
+ * (the offer names it in `withheld`, which the bridge sends with the mana alone).
+ */
+describe('a land’s ability it cannot take now', () => {
+  const castle = (withheld: boolean) =>
+    parseServerFrame({
+      kind: 'ask',
+      callId: 'c-9',
+      method: 'getAbilityToPlay',
+      hostCard: { kind: 'card', id: 87 },
+      abilities: [{ kind: 'spellAbility', id: 41, label: '{T}: Add {B}.', mana: { makes: 'B', amount: 1 } }],
+      triggerEvent: null,
+      ...(withheld ? { withheld: [{ kind: 'spellAbility', id: 42, label: '{1}{B}{B}, {T}: Draw a card.', at: 1 }] } : {}),
+    }) as AskOf<'getAbilityToPlay'>;
+
+  it("Forge's question for its mana alone draws the other ability greyed beside it", () => {
+    const ring = ringFor(castle(true));
+    expect(shown(ring!.ring)).toEqual(['B']);
+    expect(ring!.ring.chips).toEqual([{ key: 'a42', label: expect.stringContaining('Draw a card'), dim: true, answer: expect.objectContaining({ to: 'ability' }) }]);
+    expect(ring!.ring.chips[0]!.answer, 'the chip carries the ability, never sent').toMatchObject({ ability: { id: 42, withheld: true } });
+  });
+
+  it('with nothing withheld its one mana ability is still one ring disc, as before', () => {
+    expect(ringFor(castle(false))!.ring.chips).toEqual([]);
+  });
+
+  it('the press draws it greyed too, so a land of one mana ability has a ring', () => {
+    const marked = parseServerFrame({
+      kind: 'notify',
+      method: 'setWeaklySelectable',
+      cards: [{ kind: 'card', id: 87 }],
+      manaRings: [
+        {
+          card: { kind: 'card', id: 87 },
+          abilities: [
+            { kind: 'spellAbility', id: 41, label: '{T}: Add {B}.', mana: { makes: 'B', amount: 1 } },
+            { kind: 'spellAbility', id: 42, label: '{1}{B}{B}, {T}: Draw a card.', withheld: true },
+          ],
+        },
+      ],
+    }) as { manaRings: { abilities: Parameters<typeof pressRing>[0] }[] };
+    const ring = pressRing(marked.manaRings[0]!.abilities)!;
+    expect(shown(ring)).toEqual(['B']);
+    expect(ring.chips.map((c) => [c.key, c.dim])).toEqual([['a42', true]]);
+    // A live one is a pick like any chip.
+    const live = pressRing(marked.manaRings[0]!.abilities.map(({ withheld: _w, ...a }) => a))!;
+    expect(live.chips.map((c) => [c.key, c.dim])).toEqual([['a42', undefined]]);
+  });
+
+  it('a walker’s withheld abilities are no ring: the list of abilities asks', () => {
+    const karn = parseServerFrame({
+      kind: 'ask',
+      callId: 'c-10',
+      method: 'getAbilityToPlay',
+      hostCard: { kind: 'card', id: 90 },
+      abilities: [{ kind: 'spellAbility', id: 51, label: '+4: Target player exiles a card from their hand.' }],
+      triggerEvent: null,
+      withheld: [{ kind: 'spellAbility', id: 52, label: '-3: Exile target permanent.', at: 1 }],
+    }) as AskOf<'getAbilityToPlay'>;
+    expect(ringFor(karn)).toBeNull();
+  });
+});

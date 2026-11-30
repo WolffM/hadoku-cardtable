@@ -1,0 +1,59 @@
+/* `ModesPrompt.tsx`: modes counted against a budget. Each row is the list's own (`prompts.css`). */
+
+.prompt__modes > li {
+  flex-wrap: nowrap;
+}
+
+.prompt__modes > li:not([data-count='0']) {
+  border-color: var(--accent);
+}
+
+.prompt__mode-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.prompt__mode-text:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.prompt__mode-count {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.prompt__mode-count output {
+  min-width: 1.2em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.prompt__mode-count button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.prompt__paws {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+}
+
+/* A pawprint not spent yet, in the budget: drawn faint; spent, in full ink. */
+.prompt__paw {
+  color: var(--ink-faint);
+}
+
+.prompt__paw[data-lit] {
+  color: var(--ink);
+}

@@ -1,0 +1,19 @@
+# A land with a non-mana ability shows every choice it has (`ManaRing.tsx`, `PlayBridge.java`'s
+# `withheld` and `manaRings`). Alice's own Main 1 with two lands and nothing else, so neither land's
+# other ability can be paid:
+#   Castle Locthwain  {T}: Add {B} | {1}{B}{B},{T}: draw — one mana ability, its draw greyed
+#   Raging Ravine     {T}: Add {R} or {G} | {2}{R}{G}: becomes a creature — greyed
+# Nothing in hand: every tap only adds to the pool.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Castle Locthwain;Raging Ravine
+humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+humangraveyard=
+aihand=
+aibattlefield=Plains
+ailibrary=Plains;Plains;Plains;Plains;Plains;Plains
+aigraveyard=

@@ -4816,18 +4816,27 @@ public final class PlayBridge {
         }
 
         /**
-         * {@code manaRings}: each offered permanent of this seat's whose mana abilities give a choice,
-         * with those abilities as a click's {@code getAbilityToPlay} would carry them (refs, labels and
-         * {@link #manaFacts}). The seat draws a source's ring on the PRESS from it, before anything is
-         * sent (the operator, 2026-11-06: press, drag to a disc, release), and sends the click only for
-         * the pick, which then answers Forge's questions by the ability's id and its colour. Mana
-         * abilities only: a non-mana ability Forge may still leave off its offer, and a ring that named
-         * one would pick what the click is never asked. Omitted when nothing has a choice or on failure.
+         * {@code manaRings}: each offered permanent of this seat's whose abilities give a choice, with
+         * those abilities as a click's {@code getAbilityToPlay} would carry them (refs, labels and
+         * {@link #manaFacts}). The seat draws a source's ring on the press from it, before anything is
+         * sent, and sends the click only for the pick, which then answers Forge's questions by the
+         * ability's id and its colour. A choice is a colour, two mana abilities, or, at priority, a
+         * non-mana ability beside the mana: every one the source can activate from the battlefield, each
+         * marked {@code withheld} when the source has no play now (the fork's
+         * {@code AvailableActions.Scan#plays}), which the ring draws greyed and never picks, as the
+         * click's own offer then names it {@link #withheld}. Omitted when nothing has a choice or on failure.
          */
         private void manaRings(final JsonObject f, final Iterable<CardView> cards) {
             final Game game = liveGame();
             final forge.game.player.Player mine = liveSelf(game);
             if (mine == null || cards == null) { return; }
+            // At priority only: a payment offers mana abilities alone.
+            final forge.ai.AvailableActions.Scan scan = myInput() instanceof forge.gamemodes.match.input.InputPassPriority
+                    && match.humanOf(mine) instanceof forge.player.PlayerControllerHuman human ? human.getActionableScan() : null;
+            final java.util.Set<Integer> plays = new java.util.HashSet<>();
+            if (scan != null) {
+                for (final CardView p : scan.plays()) { plays.add(p.getId()); }
+            }
             try {
                 final JsonArray rings = new JsonArray();
                 final java.util.Set<Integer> seen = new java.util.HashSet<>();
@@ -4840,11 +4849,20 @@ public final class PlayBridge {
                         if (sa.isManaAbility() && sa.getManaPart() != null) { sas.add(sa); }
                     }
                     if (sas.isEmpty()) { continue; }
+                    final int mana = sas.size();
+                    if (scan != null) {
+                        for (final SpellAbility sa : c.getSpellAbilities()) {
+                            if (onBattlefield(sa) && !sa.isManaAbility()) { sas.add(sa); }
+                        }
+                    }
                     final List<SpellAbilityView> views = new ArrayList<>();
                     for (final SpellAbility sa : sas) { views.add(sa.getView()); }
                     final JsonArray offered = labelledAbilities(views);
                     manaFactsOf(sas, offered);
                     if (sas.size() == 1 && !choosesColour(offered.get(0).getAsJsonObject())) { continue; }
+                    if (!plays.contains(cv.getId())) {
+                        for (int i = mana; i < offered.size(); i++) { offered.get(i).getAsJsonObject().addProperty("withheld", true); }
+                    }
                     final JsonObject ring = new JsonObject();
                     ring.add("card", ref("card", cv.getId()));
                     ring.add("abilities", offered);
@@ -5340,7 +5358,12 @@ public final class PlayBridge {
          * The first of a modal spell's mode questions, as Forge counts them: how many
          * modes this seat picks in all and whose spell they are, or null for any other
          * list. {@link ModeCounts} recorded the count on the game thread just before
-         * Forge asked; the spell's card is the abilities' own host.
+         * Forge asked; the spell's card is the abilities' own host. A spell that may pick
+         * a mode again ({@code CanRepeatModes}) says so ({@code repeat}), and one whose modes
+         * cost pawprints ({@code Pawprint}: Season of Loss) carries each mode's cost
+         * ({@code costs}, in the list's order): its count is then the pawprints to spend,
+         * which Forge itself spends that way ({@code PlayerControllerHuman.chooseModeForAbility}
+         * offers only the modes the pawprints left still pay for).
          */
         private <T> JsonObject modesOf(final List<T> choices) {
             if (choices == null || choices.isEmpty() || !(choices.get(0) instanceof SpellAbilityView sa)) { return null; }
@@ -5351,7 +5374,38 @@ public final class PlayBridge {
             o.addProperty("min", count[0]);
             o.addProperty("max", count[1]);
             o.add("card", ref("card", sa.getHostCard().getId()));
+            if (count[2] == 1) { o.addProperty("repeat", true); }
+            final JsonArray costs = pawprintsOf(choices, sa.getHostCard().getId());
+            if (costs != null) { o.add("costs", costs); }
             return o;
+        }
+
+        /**
+         * Each mode's pawprints, in the order of {@code choices}, read off the spell's own modes
+         * ({@code Choices} of the host's abilities, by id); null when any mode has none or is not found.
+         */
+        private <T> JsonArray pawprintsOf(final List<T> choices, final int hostId) {
+            final Game game = liveGame();
+            final forge.game.card.Card host = game == null ? null : game.findById(hostId);
+            if (host == null) { return null; }
+            try {
+                final Map<Integer, String> paw = new HashMap<>();
+                for (final SpellAbility root : host.getSpellAbilities()) {
+                    for (final forge.game.spellability.AbilitySub mode : root.getAdditionalAbilityList("Choices")) {
+                        if (mode.hasParam("Pawprint")) { paw.put(mode.getId(), mode.getParam("Pawprint")); }
+                    }
+                }
+                final JsonArray out = new JsonArray();
+                for (final T c : choices) {
+                    final String n = c instanceof SpellAbilityView v ? paw.get(v.getId()) : null;
+                    if (n == null) { return null; }
+                    out.add(Integer.parseInt(n));
+                }
+                return out;
+            } catch (final RuntimeException ex) {
+                System.err.println("[bridge] modes: could not read the modes' pawprints (" + ex + ")");
+                return null;
+            }
         }
 
         @Override
@@ -6238,37 +6292,71 @@ public final class PlayBridge {
         }
 
         /**
-         * A planeswalker's loyalty abilities Forge left off this offer — the ones it cannot pay or may
-         * not activate now (Karn Liberated's −3 at 1 loyalty) — as {@code withheld}, each with its label
-         * and {@code at}, its place among the card's loyalty abilities. The seat draws them greyed in the
-         * picker, which then always opens (the operator, 2026-11-27: "for karn, and all planeswalkers …
-         * show all abilities every time but only make the ones that are payable clickable"). Never an
-         * answer: the reply is read off {@code abilities} alone. Left out when nothing is withheld.
+         * The abilities of a permanent Forge left off this offer, as {@code withheld}, each with its label
+         * and {@code at}, its place among the abilities the picker lists for that card. Never an answer:
+         * the reply is read off {@code abilities} alone. Left out when nothing is withheld.
+         * <ul>
+         * <li>A planeswalker: the loyalty abilities it cannot pay or may not activate now (Karn
+         * Liberated's −3 at 1 loyalty). The operator, 2026-11-27: "for karn, and all planeswalkers …
+         * show all abilities every time but only make the ones that are payable clickable."</li>
+         * <li>A land or another mana source, clicked at priority: its non-mana abilities Forge cannot
+         * take now (Raging Ravine's animation with two lands out), among its abilities on the
+         * battlefield. A click that offered its mana alone was answered with no question and tapped it;
+         * withheld, the click is a question, so the seat sees every choice the source has, the ones it
+         * cannot take greyed. Never inside a payment, which offers mana abilities only.</li>
+         * </ul>
          */
         private void withheld(final CardView hostCard, final List<SpellAbilityView> abilities, final JsonObject f) {
             final Game game = liveGame();
             if (game == null) { return; }
             try {
                 final forge.game.card.Card host = game.findById(hostCard.getId());
-                if (host == null || !host.isPlaneswalker() || !host.isInPlay()) { return; }
+                if (host == null || !host.isInPlay()) { return; }
                 final java.util.Set<Integer> offered = new java.util.HashSet<>();
                 for (final SpellAbilityView v : abilities) { offered.add(v.getId()); }
-                final JsonArray out = new JsonArray();
-                int at = 0;
-                for (final SpellAbility sa : host.getSpellAbilities()) {
-                    if (!sa.isPwAbility()) { continue; }
-                    if (!offered.contains(sa.getId())) {
-                        final JsonObject r = ref("spellAbility", sa.getId());
-                        r.addProperty("label", str(sa.getView().toString()));
-                        r.addProperty("at", at);
-                        out.add(r);
-                    }
-                    at += 1;
-                }
+                final JsonArray out = host.isPlaneswalker() ? withheldOf(host, offered, SpellAbility::isPwAbility, sa -> true)
+                    : myInput() instanceof forge.gamemodes.match.input.InputPassPriority && isManaSource(host)
+                        ? withheldOf(host, offered, SeatGui::onBattlefield, sa -> !sa.isManaAbility())
+                    : new JsonArray();
                 if (!out.isEmpty()) { f.add("withheld", out); }
             } catch (final RuntimeException ex) {
-                System.err.println("[bridge] withheld: could not read the walker's abilities (" + ex + ")");
+                System.err.println("[bridge] withheld: could not read the card's abilities (" + ex + ")");
             }
+        }
+
+        /**
+         * Each of {@code host}'s {@code listed} abilities that {@code may} name and the offer left out, as a
+         * ref with its label and {@code at}, its place among the listed ones in card order.
+         */
+        private static JsonArray withheldOf(final forge.game.card.Card host, final java.util.Set<Integer> offered,
+                                            final java.util.function.Predicate<SpellAbility> listed, final java.util.function.Predicate<SpellAbility> may) {
+            final JsonArray out = new JsonArray();
+            int at = 0;
+            for (final SpellAbility sa : host.getSpellAbilities()) {
+                if (!listed.test(sa)) { continue; }
+                if (!offered.contains(sa.getId()) && may.test(sa)) {
+                    final JsonObject r = ref("spellAbility", sa.getId());
+                    r.addProperty("label", str(sa.getView().toString()));
+                    r.addProperty("at", at);
+                    out.add(r);
+                }
+                at += 1;
+            }
+            return out;
+        }
+
+        /** An ability activated from the battlefield: what a click on the permanent can play (a cycling or channel land's own is played from the hand). */
+        static boolean onBattlefield(final SpellAbility sa) {
+            return sa.isActivatedAbility() && (sa.getRestrictions() == null || sa.getRestrictions().getZone() == ZoneType.Battlefield);
+        }
+
+        /** A land, or a permanent with a mana ability: a click on it may tap it for mana. */
+        private static boolean isManaSource(final forge.game.card.Card host) {
+            if (host.isLand()) { return true; }
+            for (final SpellAbility sa : host.getSpellAbilities()) {
+                if (sa.isManaAbility() && onBattlefield(sa)) { return true; }
+            }
+            return false;
         }
 
         /**
@@ -9138,9 +9226,10 @@ public final class PlayBridge {
          * (Forge's own {@code RecordActionsMacroSystem} kept underneath, every call passed
          * through) so that call also leaves {@code {min, num}} under the chooser's player
          * id; the seat's next {@code getChoices} — Forge's first mode question — carries it
-         * as {@code modes} ({@link SeatGui#modesOf}), and the server asks the seat once.
-         * A spell that may pick one mode twice ({@code CanRepeatModes}) is still asked a
-         * mode at a time: one list of checkboxes cannot pick an entry twice. The private {@code macros} field is set by reflection, as
+         * as {@code modes} ({@link SeatGui#modesOf}), and the server asks the seat once,
+         * a spell that may pick one mode again ({@code CanRepeatModes}) included: it is
+         * recorded with {@code allowRepeat}, and the seat counts each mode rather than ticks it.
+         * The private {@code macros} field is set by reflection, as
          * {@link #refreshActionable} does; no Forge file changes.
          */
         static final class ModeCounts implements forge.interfaces.IMacroSystem {
@@ -9169,7 +9258,7 @@ public final class PlayBridge {
 
             @Override public List<String> consumeRememberedModeChoice(final List<String> choices, final int min, final int num, final boolean allowRepeat) {
                 final List<String> remembered = forge.consumeRememberedModeChoice(choices, min, num, allowRepeat);
-                if (remembered == null && num > 1 && !allowRepeat) { pending.put(playerId, new int[] { min, num }); }
+                if (remembered == null && num > 1) { pending.put(playerId, new int[] { min, num, allowRepeat ? 1 : 0 }); }
                 return remembered;
             }
 

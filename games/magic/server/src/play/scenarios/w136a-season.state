@@ -1,0 +1,16 @@
+# Season of Loss (`ModesPrompt.tsx`): up to five pawprints of modes worth 1, 2 and 3, a mode picked
+# again. Alice's own Main 1 with its {3}{B}{B} in Swamps and two creatures; bob has none, so only
+# alice is asked what to sacrifice.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Season of Loss
+humanbattlefield=Swamp;Swamp;Swamp;Swamp;Swamp;Grizzly Bears;Savannah Lions
+humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+humangraveyard=
+aihand=
+aibattlefield=Plains
+ailibrary=Plains;Plains;Plains;Plains;Plains;Plains
+aigraveyard=
