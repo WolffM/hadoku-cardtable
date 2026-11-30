@@ -17,9 +17,11 @@
 
 import express from 'express';
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient } from 'socket.io-client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -40,12 +42,13 @@ import {
 	type RoomTable,
 } from '@hadoku/shared';
 import { loadTranscript, replayFactory, type ReplayHost } from '../play/fixtures/transcript.js';
-import { botPoolAt, botSeatAcrossFrom, createDraftRooms, joinDraftRoom, saveBuiltDeck, stateOf, type DraftRooms } from '../room/draftRooms.js';
+import { botPoolAt, botSeatAcrossFrom, createDraftRooms, DEFAULT_PLAN, joinDraftRoom, saveBuiltDeck, stateOf, type DraftRooms } from '../room/draftRooms.js';
 import type { GameHooks } from '../room/pods.js';
 import { singlePoolResolver } from '../room/draftRooms.testing.ts';
 import { botDeckText } from '../room/botDeck.js';
 import { isBotSeat } from '@hadoku/draft';
-import { draftPoolId } from '../room/lobby.js';
+import { draftPoolId, openLobby } from '../room/lobby.js';
+import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 import { convertToBo3, newSeries, recordGame, seriesFormatOf, type SeriesRoom } from '../room/series.js';
 import { leaveSeat, readySeat, seatList, sitAt, type TableSeats } from '@hadoku/game-server/room/seats';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
@@ -3316,6 +3319,42 @@ describe('a pod table plays each drafter’s own pool', () => {
 			expect(res.status).toBe(200);
 			expect(res.body).toMatchObject({ legal: true, issues: [] });
 		});
+	});
+
+	/**
+	 * The real lobby builds a pod room's view by asking these routes whether each drafter has built
+	 * (`podViewOf` → `GameHooks.built`), and that answer judges the build by the room's ruleset. It
+	 * reads the ruleset off the stored room, so answering never builds the room's view again: Play
+	 * with a saved build is a pod table, not a recursion that runs the server out of stack.
+	 */
+	it('builds a pod room’s view once a drafter who pressed Play holds a saved build', async () => {
+		const h = await boot();
+		const dir = await mkdtemp(join(tmpdir(), 'cardtable-pod-view-'));
+		try {
+			const lobby = await openLobby({ dir });
+			routesMod.attachTables(express.Router(), { library, draftRooms: h.rooms, log: () => {}, rooms: lobby });
+			const made = lobby.create({ id: ALICE, name: 'user-alice', userId: null }, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
+			if (!made.ok) throw new Error(made.reason);
+			const id = made.room.id;
+			expect(lobby.join(id, { id: BOB, name: 'user-bob', userId: null }).ok).toBe(true);
+			for (const member of [ALICE, BOB]) expect(lobby.sitSeat(id, member).ok).toBe(true);
+			lobby.get(id)!.game!.pod!.seats.forEach((s, seat) => {
+				if (s === null) expect(lobby.aiSeat(id, ALICE, seat, true).ok).toBe(true);
+			});
+			lobby.setPodPlan(id, ALICE, DEFAULT_PLAN, { ok: true, cards: 1 });
+			for (const member of [ALICE, BOB]) expect(lobby.setReady(id, member, true)).toBe(true);
+			expect(lobby.startDraft(id, ALICE).ok).toBe(true);
+			const pools = pod(h, id);
+			const draft = h.rooms.find(id)!;
+			stateOf(draft).status = 'complete';
+			saveBuiltDeck(draft, ALICE, built(pools.alice, id));
+
+			expect(lobby.playPod(id, ALICE).ok).toBe(true);
+			expect(lobby.get(id)!.game!.pod!.built).toContain(ALICE);
+		} finally {
+			await snapshotWriter().idle();
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 
 	/**
