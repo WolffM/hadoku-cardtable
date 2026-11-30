@@ -25,7 +25,7 @@ import { currentFace, DELTA_TYPE, deltaKey, intOf, strOf, type ServerFrame } fro
 import { LIFE_PAYMENT_LINE } from '@hadoku/shared';
 import type { TileCard } from '../../components/faceCrop.ts';
 
-import { cardFaces } from '../adapter.ts';
+import { cardFaces, copyOfCard, type BoardCopy } from '../adapter.ts';
 import type { WireState } from '../fold.ts';
 
 export interface PromptCardFacts {
@@ -40,6 +40,8 @@ export interface PromptCardFacts {
   setCode: string;
   /** The face's art id, as the server stamped it (`ScryfallId`): the board's own, so a prompt draws what the board draws. */
   scryfallId?: string;
+  /** It is a copy of another card (`../adapter.ts`'s `copyOfCard`), the fact the board draws as its copy mark. */
+  copyOf?: BoardCopy;
 }
 
 export interface PromptPlayerFacts {
@@ -74,10 +76,12 @@ export function lookupFromState(state: WireState): PromptLookup {
       if (view === undefined) return undefined;
       const face = currentFace(state, id);
       const scryfallId = strOf(face, 'ScryfallId');
+      const copyOf = copyOfCard(state, id);
       return {
         name: strOf(face, 'Name') ?? strOf(view, 'Name'),
         setCode: strOf(face, 'SetCode') ?? '',
         ...(scryfallId === null ? {} : { scryfallId }),
+        ...(copyOf === undefined ? {} : { copyOf }),
       };
     },
     player(id) {

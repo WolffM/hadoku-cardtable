@@ -327,6 +327,45 @@ export interface BoardCard {
    * {@link readDoors}. Absent for every other card, and for a Room anywhere else.
    */
   doors?: readonly [BoardDoor, BoardDoor];
+  /**
+   * It became a copy of another card (Forge's `Cloned`: a Clone, a Mockingbird that entered as one of
+   * your creatures), so it wears that card's name and art and nothing on its face tells it from the
+   * original (Draft Major #1, Heirloom Epic's tap choice) — see {@link copyOfCard}. Absent for every
+   * other card, a token made as a copy included: it has no clone state to tell.
+   */
+  copyOf?: BoardCopy;
+}
+
+/** What a copy is ({@link BoardCard.copyOf}). */
+export interface BoardCopy {
+  /** The card it copies: the name it wears now. */
+  name: string;
+  /** Its own printed card (`PaperCardBackup`), when the wire names it: Mockingbird, under the creature it copies. */
+  printed: string | null;
+  /** The other card that made it a copy (`Cloner`), when it is not the copy itself: a Cytoshape, never a Mockingbird. */
+  by: string | null;
+}
+
+/** Forge's `CardView.toString()`, `<name> (<id>)`: how `Cloner` names its card. */
+const NAME_AND_ID = /^(.*) \((\d+)\)$/;
+
+/**
+ * Card `id` as a copy ({@link BoardCard.copyOf}), or undefined when it is not one. `Cloned` is Forge's
+ * `Card.isCloned()` (`CardView.updateState`): a clone state that is neither a mutate nor a prototype.
+ * `Cloner` is that state's host, named as `CardView.toString()` names a card, and is the copy itself
+ * when it copied on its own (a Mockingbird, a Clone) — measured on a recorded Mockingbird copying Beza,
+ * which named itself. Read by the board and by a prompt's lookup (`prompts/lookup.ts`), so a prompt
+ * tile can say the same thing the board does.
+ */
+export function copyOfCard(state: WireState, id: number): BoardCopy | undefined {
+  const view = state.get(deltaKey(DELTA_TYPE.card, id));
+  if (!boolOf(view, 'Cloned')) return undefined;
+  const name = wireName(view, currentFace(state, id));
+  if (name === null) return undefined;
+  const cloner = NAME_AND_ID.exec(strOf(view, 'Cloner') ?? '');
+  const paper = prop(view, 'PaperCardBackup');
+  const printed = paper?.t === 'papercard' && typeof paper.n === 'string' && paper.n !== name ? paper.n : null;
+  return { name, printed, by: cloner === null || Number(cloner[2]) === id ? null : cloner[1]! };
 }
 
 /** A card a permanent holds ({@link BoardCard.holds}): its face, or null for one this seat may not see. */
@@ -1816,6 +1855,37 @@ function drawnFace(
   return { doors, face, name: wireName(view, face) };
 }
 
+/** One `toBoardCard` build: what it was asked, every wire object it read and every seat name it used, and the card. */
+interface CardBuild {
+  readonly printedPT: PrintedPTIndex;
+  readonly onBattlefield: boolean;
+  readonly printedCard: PrintedCard | undefined;
+  readonly reads: readonly (readonly [string, WireObject | undefined])[];
+  readonly names: readonly (readonly [number, string])[];
+  readonly card: BoardCard;
+}
+
+/**
+ * The last builds of each card, by its `CardView` object. A fold keeps every object a packet does not
+ * name (`fold.ts`'s `applyPacket`), so a card nothing touched is the same object in the next state, and
+ * its build stands while every other object it read (its faces, a related card's name) and every seat
+ * name it used are too: the next view draws the same `BoardCard` without building or comparing it. A
+ * changed card is a new object and builds afresh; weak, so a card's builds go with its object.
+ */
+const BUILDS = new WeakMap<WireObject, readonly CardBuild[]>();
+/** Builds kept per card object: one per way a view asks for it (the battlefield's, a stack chip's, a held card's). */
+const BUILDS_KEPT = 4;
+
+/** `state`, writing down every key read through it and what it held: `buildBoardCard` reads nothing else. */
+function readLog(state: WireState, reads: (readonly [string, WireObject | undefined])[]): WireState {
+  const get = (key: string): WireObject | undefined => {
+    const obj = state.get(key);
+    reads.push([key, obj]);
+    return obj;
+  };
+  return new Proxy(state, { get: (target, p) => (p === 'get' ? get : Reflect.get(target, p, target)) });
+}
+
 function toBoardCard(
   state: WireState,
   id: number,
@@ -1826,6 +1896,36 @@ function toBoardCard(
 ): BoardCard | null {
   const view = state.get(deltaKey(DELTA_TYPE.card, id));
   if (view === undefined) return null;
+  const builds = BUILDS.get(view) ?? [];
+  const built = builds.find(
+    (b) =>
+      b.printedPT === printedPT &&
+      b.onBattlefield === onBattlefield &&
+      sameValue(b.printedCard, printedCard) &&
+      b.reads.every(([key, obj]) => state.get(key) === obj) &&
+      b.names.every(([pid, name]) => playerName(pid) === name),
+  );
+  if (built !== undefined) return built.card;
+  const reads: (readonly [string, WireObject | undefined])[] = [];
+  const names: (readonly [number, string])[] = [];
+  const card = buildBoardCard(readLog(state, reads), id, view, printedPT, onBattlefield, printedCard, (pid) => {
+    const name = playerName(pid);
+    names.push([pid, name]);
+    return name;
+  });
+  BUILDS.set(view, [{ printedPT, onBattlefield, printedCard, reads, names, card }, ...builds].slice(0, BUILDS_KEPT));
+  return card;
+}
+
+function buildBoardCard(
+  state: WireState,
+  id: number,
+  view: WireObject,
+  printedPT: PrintedPTIndex,
+  onBattlefield: boolean,
+  printedCard: PrintedCard | undefined,
+  playerName: (pid: number) => string,
+): BoardCard {
   const { doors, face, name: known } = drawnFace(state, id, view, onBattlefield);
   const hidden = known === null;
   const name = known ?? HIDDEN_CARD_NAME;
@@ -1852,6 +1952,7 @@ function toBoardCard(
   const states = readStates(view, face, keywords);
   const relations = readRelations(state, view);
   const abilityText = readAbilityText(face);
+  const copyOf = hidden ? undefined : copyOfCard(state, id);
 
   return {
     id,
@@ -1877,6 +1978,7 @@ function toBoardCard(
     relations,
     abilityText,
     ...(doors !== null && { doors }),
+    ...(copyOf !== undefined && { copyOf }),
   };
 }
 
@@ -1994,10 +2096,16 @@ function knownTop(
 }
 
 
-/** Two plain values (what the adapter builds: primitives, arrays and plain objects) say the same thing. */
-function sameValue(a: unknown, b: unknown): boolean {
+/**
+ * Two values of plain data (primitives, arrays, plain objects, `Map`s and `Set`s: a view, a board's interaction)
+ * say the same thing. A function, or a `Set`'s object member, is the same only as itself.
+ */
+export function sameValue(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (a instanceof Map) return b instanceof Map && a.size === b.size && [...a].every(([k, v]) => b.has(k) && sameValue(v, b.get(k)));
+  if (a instanceof Set) return b instanceof Set && a.size === b.size && [...a].every((x) => b.has(x));
+  if (b instanceof Map || b instanceof Set) return false;
   if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameValue(x, b[i]));
   if (Array.isArray(b)) return false;
   const ka = Object.keys(a);
@@ -2006,10 +2114,14 @@ function sameValue(a: unknown, b: unknown): boolean {
 }
 
 /**
- * `next` with every card that says what it said in `before` drawn from `before`'s own object. The adapter builds
- * every card afresh on every view, so without this a memoised card (`Board.tsx`'s `CardOnBoard`) would see a new
- * `entry` on every message and draw again; with it, a message that changes one life total redraws no card. Values
- * are unchanged, so nothing that diffs two views (`live/numbers.ts`, `live/departures.ts`) can tell the difference.
+ * `next` with every card that says what it said in `before` drawn from `before`'s own object, and `before` itself
+ * when the whole view does. A card a view asks for again is usually the same object already (`toBoardCard`'s
+ * builds); one that is not (a stack chip's, one with a side fact spread onto it) is compared here, so a memoised
+ * card (`Board.tsx`'s `CardOnBoard`) sees a new `entry` only when it says something new, and a message that
+ * changes one life total redraws no card. A view that says what `before` said in every field but `seq` (a frame
+ * that moved nothing this seat sees, a redraw for an ask or a seat) IS `before`: nothing that holds it draws again,
+ * and its `seq` stays the frame that last changed what it draws. Values are unchanged, so nothing that diffs two
+ * views (`live/numbers.ts`, `live/departures.ts`) can tell the difference.
  */
 export function keepUnchangedCards(before: BoardView | null, next: BoardView): BoardView {
   if (before === null) return next;
@@ -2021,7 +2133,7 @@ export function keepUnchangedCards(before: BoardView | null, next: BoardView): B
     const old = was.get(c.id);
     return old !== undefined && sameValue(old, c) ? old : c;
   };
-  return {
+  const kept: BoardView = {
     ...next,
     players: next.players.map((p) => ({
       ...p,
@@ -2034,6 +2146,7 @@ export function keepUnchangedCards(before: BoardView | null, next: BoardView): B
       ...(p.command !== undefined && { command: p.command.map(keep) }),
     })),
   };
+  return sameValue({ ...kept, seq: before.seq }, before) ? before : kept;
 }
 /** The PlayerView lists a card can be drawn in; a spell whose card one of them holds has left the stack (header). */
 const ZONE_LISTS = ['Hand', 'Library', 'Battlefield', 'Graveyard', 'Exile'] as const;

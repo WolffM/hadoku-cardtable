@@ -6594,3 +6594,98 @@ describe('AF397: doomed cards — data-doomed from an open choice and where the 
     expect(withoutComments(CARD_CSS)).toMatch(/prefers-reduced-motion: reduce\) \{[^@]*\[data-doomed\][^}]*\{\s*animation: none;/);
   });
 });
+
+describe('portrait lanes let go of what they listened to', () => {
+  /** A phone's media query, switchable mid-test as a rotation would switch it. */
+  const phone = (): { rotate: (portrait: boolean) => void } => {
+    let matches = true;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', vi.fn(() => ({
+      get matches() {
+        return matches;
+      },
+      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+    })));
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    return {
+      rotate: (portrait) => {
+        matches = portrait;
+        act(() => listeners.forEach((fn) => fn()));
+      },
+    };
+  };
+  /** The scroll listeners added on lane scrollers still attached: every add less its remove. */
+  const laneScrollListeners = () => {
+    const live = new Map<EventTarget, Set<unknown>>();
+    const isLane = (t: unknown): t is HTMLElement => t instanceof HTMLElement && (t.dataset.testid ?? '').startsWith('lane-');
+    const { addEventListener, removeEventListener } = EventTarget.prototype;
+    const add = vi.spyOn(EventTarget.prototype, 'addEventListener').mockImplementation(function (this: EventTarget, type, fn, options) {
+      if (type === 'scroll' && isLane(this)) live.set(this, (live.get(this) ?? new Set()).add(fn));
+      addEventListener.call(this, type, fn, options);
+    });
+    const remove = vi.spyOn(EventTarget.prototype, 'removeEventListener').mockImplementation(function (this: EventTarget, type, fn, options) {
+      // A lane may already have lost its testid: landscape draws the same list as a row.
+      if (type === 'scroll') live.get(this)?.delete(fn);
+      removeEventListener.call(this, type, fn, options);
+    });
+    onTestFinished(() => {
+      add.mockRestore();
+      remove.mockRestore();
+    });
+    return () => [...live.values()].reduce((n, fns) => n + fns.size, 0);
+  };
+
+  it('a board that leaves the table removes every lane scroll listener it added', () => {
+    phone();
+    const attached = laneScrollListeners();
+    const { unmount, container } = renderBoard(undefined, undefined, 'single');
+    const lanes = container.querySelectorAll('[data-testid^="lane-"]').length;
+    expect(lanes, 'portrait draws its lanes').toBeGreaterThan(0);
+    expect(attached(), 'one listener per lane').toBe(lanes);
+    unmount();
+    expect(attached(), 'none left behind').toBe(0);
+  });
+
+  it('a phone turned to landscape removes them too, and turned back adds one per lane again', () => {
+    const { rotate } = phone();
+    const attached = laneScrollListeners();
+    const { container } = renderBoard(undefined, undefined, 'single');
+    const lanes = container.querySelectorAll('[data-testid^="lane-"]').length;
+    rotate(false);
+    expect(attached(), 'landscape listens to no lane').toBe(0);
+    rotate(true);
+    expect(attached(), 'each lane once, never twice').toBe(container.querySelectorAll('[data-testid^="lane-"]').length);
+    expect(lanes).toBeGreaterThan(0);
+  });
+});
+
+describe('a copy wears a mark the card it copies does not (Draft Major #1, Heirloom Epic)', () => {
+  /** The capture's two Izzet Guildgates (8, 6), 6 made a copy as a recorded game carried a Mockingbird's. */
+  const withCopy = (): BoardView => {
+    const state = new Map(foldPackets(loadPackets(fixture)).state);
+    const key = deltaKey(DELTA_TYPE.card, 6);
+    state.set(key, {
+      ...state.get(key)!,
+      Cloned: { t: 'bool', v: true },
+      Cloner: { t: 'str', v: 'Izzet Guildgate (6)' },
+      PaperCardBackup: { t: 'papercard', n: 'Mockingbird', e: 'BLB', a: 1, f: false },
+    } as WireObject);
+    return toBoardView(state, 27, { viewerPlayerId: fixture.viewerPlayerId });
+  };
+  const copyMark = (root: ParentNode, id: number) => root.querySelector<HTMLElement>(`[data-board-card="${id}"] > .board-card__marks > [data-mark="copy"]`);
+
+  it('the copy wears a drawn corner mark, its tip says what it really is; the original wears none', () => {
+    const view = withCopy();
+    const cards = view.players.flatMap((p) => p.battlefield);
+    expect(cards.filter((c) => c.card.name === 'Izzet Guildgate').map((c) => c.id), 'both on the battlefield, one name').toEqual([8, 6]);
+    const { container } = renderBoard(view);
+    const mark = copyMark(container, 6);
+    expect(mark, 'the copy').not.toBeNull();
+    expect(mark!.querySelector('svg.board-card__mark-art path')?.getAttribute('d'), 'a drawn mark').toBeTruthy();
+    expect(mark!.dataset.tip).toBe('Mockingbird, copying Izzet Guildgate');
+    expect(copyMark(container, 8), 'the original').toBeNull();
+  });
+});

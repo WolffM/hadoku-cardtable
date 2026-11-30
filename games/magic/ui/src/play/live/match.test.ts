@@ -204,21 +204,26 @@ describe('a live delta stream', () => {
    * A priority window is a prompt, a bar and an offer, none of them state: each used to rebuild the
    * whole view, so everything keyed on it ran again three times per window for nothing.
    */
-  it('a window’s prompt, bar and offer leave the view as it was; the next state frame rebuilds it', async () => {
+  it('a window’s prompt, bar and offer leave the view as it was; a state frame that changes what it draws rebuilds it', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const view = m.view;
     await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable(mine), mark([mine[0]!]), mark([mine[0]!], false), clearActionable()]);
     expect(m.view, 'no state frame: the same view').toBe(view);
     await sendAndApply(s, m, [stateDelta({})]);
+    expect(m.view, 'a state frame that moves nothing this seat sees: the same view').toBe(view);
+    const me = viewerOf(m.view)!;
+    await sendAndApply(s, m, [stateDelta({ [deltaKey(DELTA_TYPE.player, me.id)]: { _type: DELTA_TYPE.player, _id: me.id, Life: { t: 'int', v: me.life - 1 } } })]);
     expect(m.view).not.toBe(view);
   });
 
   it('the game’s end and the server’s ending notice still redraw (they drop the prompt card the view reads)', async () => {
     const { s, m } = await fullGame();
+    await sendAndApply(s, m, [prompt('Priority')]);
     const view = m.view;
     await sendAndApply(s, m, [parseServerFrame({ kind: 'notify', method: 'finishGame' })]);
-    expect(m.view).not.toBe(view);
+    expect(m.promptCard, 'the prompt card is dropped').toBeNull();
+    expect(m.view, 'and the board redrawn without it: nothing else it draws changed').toEqual(view);
   });
 });
 

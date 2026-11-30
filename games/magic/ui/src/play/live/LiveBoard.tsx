@@ -265,7 +265,7 @@ import { usePrefs } from '@wolffm/prefs-client/react';
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
 import { ActionButton } from '@hadoku/game-ui/components/ActionButton.tsx';
 import { NO_FACE, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
-import { opponentOf, PHASE_LABEL, seatOfCard, viewerOf, type BoardPlayer, type BoardView, type StackEntry } from '../adapter.ts';
+import { opponentOf, PHASE_LABEL, sameValue, seatOfCard, viewerOf, type BoardPlayer, type BoardView, type PoolColor, type StackEntry } from '../adapter.ts';
 import { Board, type BoardInteraction, type BoardLayout, type HeldTags } from '../Board.tsx';
 import { lookupFromState, offeredAbilityLabel, plainRulesText, promptLines, promptText, selectionText, withAbilityLabels } from '../prompts/lookup.ts';
 import { RulesText } from '../prompts/RulesText.tsx';
@@ -1354,6 +1354,13 @@ export function useIdleNudge(on: boolean, state: readonly unknown[], after: numb
     return () => clearTimeout(id);
   }, [on, n, after]);
   return on && nudgedSpan === n;
+}
+
+/** `value`, or the one this hook last returned while `value` says the same (`../adapter.ts`'s `sameValue`). */
+function useSame<T>(value: T): T {
+  const last = useRef(value);
+  if (!sameValue(last.current, value)) last.current = value;
+  return last.current;
 }
 
 /**
@@ -2566,7 +2573,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const halts = match.othersHalted;
   useEffect(() => setChainHalted(chainHalted, halts), [chainHalted, halts]);
   useEffect(() => () => setChainHalted(null), []);
-  const visualView = match.view === null ? null : withGatedPriority(match.view, viewerOpen, opponentOpen);
+  const view = match.view;
+  // One object while the view and its gating are: a new one every commit would have the board draw it again.
+  const visualView = useMemo(() => (view === null ? null : withGatedPriority(view, viewerOpen, opponentOpen)), [view, viewerOpen, opponentOpen]);
   const theirName = opponentOf(match.view)?.name ?? null;
   /** R11: the turn counter moved off the rail and into the logbook. */
   const whoseTurnNow = match.view === null ? 'nobody' : whoseTurn(match.view);
@@ -2587,7 +2596,24 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     },
     [match, spectator],
   );
-  const interaction: BoardInteraction = {
+  const onSelectPlayer = useCallback(
+    (playerId: number) => {
+      if (!spectator) selectPlayer(match, playerId);
+    },
+    [match, spectator],
+  );
+  const onPayFromPool = useCallback(
+    (color: PoolColor) => {
+      if (!spectator) payFromPool(match, color);
+    },
+    [match, spectator],
+  );
+  /*
+   * The last commit's own object while this one says the same: most envelopes change nothing in it (a bar, a
+   * prompt line, a clock), and a new one would tell the board's placed-cards layer the whole view again and have
+   * every card compare its facts (`Board.tsx`'s `sameCardProps`).
+   */
+  const interaction = useSame<BoardInteraction>({
     /*
      * `selectionOpen` rides in with the spread: `LiveClickables` already
      * carries it (`boardInteraction` sets it to `match.selectables !== null`),
@@ -2665,15 +2691,11 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     stagedCardId: stagedHandCardId(match, offered, askOpen || paying || playOrDraw || confirmPrompt || selectionPopup || pregameWait),
     onSelectCard,
     onRefusedCard,
-    onSelectPlayer: (playerId) => {
-      if (!spectator) selectPlayer(match, playerId);
-    },
+    onSelectPlayer,
     poolPays: spectator ? undefined : poolPays(match),
     poolChoice: !spectator && poolChoice(match),
-    onPayFromPool: (color) => {
-      if (!spectator) payFromPool(match, color);
-    },
-  };
+    onPayFromPool,
+  });
 
   const rootRef = useRef<HTMLDivElement>(null);
   // Every render: the root is a new element when the match comes back from gone.

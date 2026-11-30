@@ -34,6 +34,7 @@ import {
   cardFaces,
   drawsFaceUp,
   HIDDEN_CARD_NAME,
+  keepUnchangedCards,
   keywordTags,
   POOL_PRINTED_PT,
   printedPTIndex,
@@ -44,6 +45,7 @@ import {
 import { serverArtId, withServerArt } from './art.testing.ts';
 import { loadPackets, PLAY_FIXTURES } from './fixtures.ts';
 import { foldPackets, type WireState } from './fold.ts';
+import { lookupFromState } from './prompts/lookup.ts';
 import { type Tagged, type WireObject } from './wire.ts';
 
 const fixture = PLAY_FIXTURES[0]!;
@@ -2124,5 +2126,96 @@ describe('abilityTextOf substitutes CARDNAME for the source’s own name, for ev
 
   it('with no source name to substitute with (the source itself unseen), CARDNAME is left rather than guessed', () => {
     expect(abilityTextOf(KEY, DESCRIPTION, null)).toBe('When CARDNAME enters, ABILITY');
+  });
+});
+
+describe('a copy is told from the card it copies (Draft Major #1, Heirloom Epic)', () => {
+  /*
+   * The capture holds two Fire Urchins (20 and 21) and no copy: Forge's `Cloned`, `Cloner` and
+   * `PaperCardBackup` are written in as a recorded game carried them for a Mockingbird that entered
+   * as Beza, the Bounding Spring — `Cloner` naming the copy itself, `PaperCardBackup` its own card.
+   */
+  const asCopy = (state: Map<string, WireObject>, id: number, cloner: string): void => {
+    setCard(state, id, 'Cloned', { t: 'bool', v: true });
+    setCard(state, id, 'Cloner', { t: 'str', v: cloner });
+    setCard(state, id, 'PaperCardBackup', { t: 'papercard', n: 'Mockingbird', e: 'BLB', a: 1, f: false });
+  };
+
+  it('the copy says what it is and what it copies; the original says nothing', () => {
+    const state = baseState();
+    asCopy(state, 21, 'Fire Urchin (21)');
+    const by = cardsById(adapt(state));
+    expect(by.get(21)!.copyOf).toEqual({ name: 'Fire Urchin', printed: 'Mockingbird', by: null });
+    expect(by.get(20)!.card.name, 'the original wears the same name').toBe('Fire Urchin');
+    expect(by.get(20)!.copyOf, 'and is no copy').toBeUndefined();
+  });
+
+  it('names the other card that made it a copy, and nothing for a card Forge says is no longer one', () => {
+    const state = baseState();
+    asCopy(state, 21, 'Cytoshape (404)');
+    expect(cardsById(adapt(state)).get(21)!.copyOf).toEqual({ name: 'Fire Urchin', printed: 'Mockingbird', by: 'Cytoshape' });
+    setCard(state, 21, 'Cloned', { t: 'bool', v: false });
+    expect(cardsById(adapt(state)).get(21)!.copyOf).toBeUndefined();
+  });
+
+  it('a prompt’s lookup carries the same fact, so a decision window’s tile can tell the two apart', () => {
+    const state = baseState();
+    asCopy(state, 21, 'Fire Urchin (21)');
+    const lookup = lookupFromState(state);
+    expect(lookup.card(21)?.copyOf).toEqual({ name: 'Fire Urchin', printed: 'Mockingbird', by: null });
+    expect(lookup.card(20)?.copyOf).toBeUndefined();
+  });
+});
+
+describe('a card nothing touched is not built again, and a view that says nothing new is the last one', () => {
+  /*
+   * The fold keeps every object a packet does not name (`fold.ts`), so the next view's card is the last
+   * one's object while the card, its faces, every card it names and every seat name it uses are. Each
+   * change below is one a frame makes: a new object for what it touched, the rest kept.
+   */
+  const view = (state: WireState, names?: ReadonlyMap<number, string>, seq = 27) =>
+    toBoardView(state, seq, { viewerPlayerId: fixture.viewerPlayerId, ...(names === undefined ? {} : { nameByPlayerId: names }) });
+  const renameFace = (state: Map<string, WireObject>, id: number, to: string): void => {
+    const key = cardStateKey(id, 0);
+    state.set(key, { ...state.get(key)!, Name: { t: 'str', v: to } } as WireObject);
+  };
+
+  it('the same state draws every card as the same object; a card whose face changed is a new one, alone', () => {
+    const state = baseState();
+    const first = cardsById(view(state));
+    expect(first.size).toBeGreaterThan(5);
+    const again = cardsById(view(new Map(state)));
+    expect([...first].filter(([id, c]) => again.get(id) !== c).map(([id]) => id), 'built again').toEqual([]);
+    renameFace(state, 25, 'Volcanic Island');
+    const renamed = cardsById(view(state));
+    expect(renamed.get(25)!.card.name).toBe('Volcanic Island');
+    expect([...first].filter(([id, c]) => renamed.get(id) !== c).map(([id]) => id), 'only the renamed card').toEqual([25]);
+  });
+
+  it('a card is built again when another card it names, or a seat it names, changes name', () => {
+    const state = baseState();
+    setCard(state, 21, 'HauntedBy', { t: 'list', v: [{ t: 'int', v: 2 }] });
+    const other = fixture.viewerPlayerId === 0 ? 1 : 0;
+    setCard(state, 25, 'ChosenPlayer', { t: 'int', v: other });
+    expect(cardsById(view(state, new Map([[other, 'Bob']]))).get(21)!.relations).toEqual([{ kind: 'hauntedBy', ids: [2], names: ["Ral's Staticaster"] }]);
+    renameFace(state, 2, 'Ghostly Pilferer');
+    const by = cardsById(view(state, new Map([[other, 'Ann']])));
+    expect(by.get(21)!.relations, 'the haunting card’s new name').toEqual([{ kind: 'hauntedBy', ids: [2], names: ['Ghostly Pilferer'] }]);
+    expect(by.get(25)!.choices, 'the seat’s new name').toEqual([{ kind: 'player', values: ['Ann'] }]);
+  });
+
+  it('keepUnchangedCards hands back the last view when the next says the same in all but its seq, and a new one when not', () => {
+    const state = baseState();
+    const before = view(state);
+    const same = keepUnchangedCards(before, view(new Map(state), undefined, 28));
+    expect(same, 'a frame that moved nothing this seat sees').toBe(before);
+    expect(same.seq, 'the frame that last changed it').toBe(27);
+    const lifeKey = deltaKey(DELTA_TYPE.player, fixture.viewerPlayerId);
+    state.set(lifeKey, { ...state.get(lifeKey)!, Life: { t: 'int', v: 3 } } as WireObject);
+    const hurt = keepUnchangedCards(before, view(state, undefined, 29));
+    expect(hurt, 'a life total moved').not.toBe(before);
+    expect(hurt.seq).toBe(29);
+    expect(hurt.players.find((p) => p.isViewer)!.battlefield, 'its cards are the last view’s').toEqual(before.players.find((p) => p.isViewer)!.battlefield);
+    expect(hurt.players.find((p) => p.isViewer)!.battlefield.every((c, i) => c === before.players.find((p) => p.isViewer)!.battlefield[i])).toBe(true);
   });
 });

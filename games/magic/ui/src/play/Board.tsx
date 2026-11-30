@@ -408,6 +408,7 @@ import {
   type BoardCardChoice,
   type BoardCardState,
   type BoardCardWaiting,
+  type BoardCopy,
   type BoardDoor,
   type BoardEmblem,
   type BoardPlayer,
@@ -2367,7 +2368,7 @@ function HeldCards({ entry }: { entry: BoardCard }) {
 }
 
 /** A state that draws as a corner mark. The rest of them draw as themselves. */
-type StateMark = 'sick' | 'cantBlock';
+type StateMark = 'sick' | 'cantBlock' | 'copy';
 
 /**
  * The marks, as geometry we drew rather than a typeface that might not have the
@@ -2380,12 +2381,20 @@ const MARK_ART: Readonly<Record<StateMark, string>> = {
   /* The shield, hollow and struck through: this one can't be in the way. */
   cantBlock:
     'M8 1.6l5.4 2v4.3c0 3.2-2.3 5.6-5.4 6.5-3.1-.9-5.4-3.3-5.4-6.5V3.6Z M8 3.3L4.2 4.7V7.9c0 2.3 1.6 4.1 3.8 4.8 2.2-.7 3.8-2.5 3.8-4.8V4.7Z M1.4 13.5L13.5 1.4l1.1 1.1L2.5 14.6Z',
+  /* Two cards, one over the other: this one is a copy of another. */
+  copy: 'M2.5 1H9a1 1 0 0 1 1 1v1.5H4V12H2.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1Z M6 4.5h7.5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z',
 };
 
 const MARK_WORD: Readonly<Record<StateMark, string>> = {
   sick: 'summoning sick',
   cantBlock: "can't block",
+  copy: 'a copy',
 };
+
+/** A copy mark's tip: what the card really is, and what it copies (`BoardCard.copyOf`). */
+function copyTip({ name, printed, by }: BoardCopy): string {
+  return `${printed ?? 'A copy'}, copying ${name}${by === null ? '' : ` (${by})`}`;
+}
 
 /**
  * The marks a card wears, in a fixed order so two cards in a row read the same
@@ -2404,11 +2413,12 @@ function StateMarks({ entry }: { entry: BoardCard }) {
   const marks: StateMark[] = [];
   if (entry.summoningSick) marks.push('sick');
   if (entry.cantBlock === true) marks.push('cantBlock');
+  if (entry.copyOf !== undefined) marks.push('copy');
   if (marks.length === 0) return null;
   return (
     <ul className="board-card__marks" aria-label={`${entry.card.name} status`}>
       {marks.map((mark) => (
-        <li key={mark} className="board-card__mark" data-mark={mark} data-tip={MARK_TIP[mark]}>
+        <li key={mark} className="board-card__mark" data-mark={mark} data-tip={mark === 'copy' ? copyTip(entry.copyOf!) : MARK_TIP[mark]}>
           <svg className="board-card__mark-art" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
             <path d={MARK_ART[mark]} />
           </svg>
@@ -2816,7 +2826,8 @@ const sameFacts = (a: readonly unknown[], b: readonly unknown[]): boolean => a.l
 /**
  * `CardOnBoard`'s memo: a card draws again only when something it draws changed. Its card objects are kept across
  * views when unchanged (`adapter.ts`'s `keepUnchangedCards`), so the cards compare by identity; a pile is a new array
- * every render, so it compares card by card.
+ * every render, so it compares card by card. The interaction is the live board's same object while it says the same
+ * (`LiveBoard.tsx`'s `useSame`), and then no card reads its facts at all.
  */
 function sameCardProps(a: CardOnBoardProps, b: CardOnBoardProps): boolean {
   const pa = a.pile ?? [a.entry];
@@ -2831,7 +2842,8 @@ function sameCardProps(a: CardOnBoardProps, b: CardOnBoardProps): boolean {
     a.libraryTop === b.libraryTop &&
     (a.pile === undefined) === (b.pile === undefined) &&
     pa.length === pb.length &&
-    pa.every((c, i) => c === pb[i] && sameFacts(cardFacts(a.interaction, c.id), cardFacts(b.interaction, c.id)))
+    pa.every((c, i) => c === pb[i]) &&
+    (a.interaction === b.interaction || pa.every((c) => sameFacts(cardFacts(a.interaction, c.id), cardFacts(b.interaction, c.id))))
   );
 }
 
@@ -4326,22 +4338,38 @@ function portraitLanesIn(root: HTMLElement): HTMLUListElement[] {
   return [...root.querySelectorAll<HTMLUListElement>('[data-testid^="lane-"]')];
 }
 
+/** Removes the scroll listener of every lane in `listened` that is not one of `kept`. */
+function letGoOfLanes(listened: Map<HTMLUListElement, () => void>, kept: ReadonlySet<HTMLUListElement>): void {
+  for (const [lane, onScroll] of listened) {
+    if (kept.has(lane)) continue;
+    lane.removeEventListener('scroll', onScroll);
+    listened.delete(lane);
+  }
+}
+
 function usePortraitLanes(root: { readonly current: HTMLElement | null }, enabled: boolean): void {
-  const attached = useRef<Set<HTMLUListElement>>(new Set());
+  /** Each lane listened to, with its scroll listener: a lane that left the board, or every lane once portrait is off, is let go. */
+  const attached = useRef(new Map<HTMLUListElement, () => void>());
   // Re-measured after every commit the board makes while portrait is on — a card arriving or
   // leaving changes a lane's own scrollWidth without resizing the lane's own box, so nothing a
   // ResizeObserver watches fires for it on its own.
   useLayoutEffect(() => {
     const el = root.current;
-    if (el === null || !enabled) return;
-    for (const lane of portraitLanesIn(el)) {
+    const lanes = el === null || !enabled ? [] : portraitLanesIn(el);
+    letGoOfLanes(attached.current, new Set(lanes));
+    for (const lane of lanes) {
       if (!attached.current.has(lane)) {
-        attached.current.add(lane);
-        lane.addEventListener('scroll', () => measurePortraitLane(lane), { passive: true });
+        const onScroll = (): void => measurePortraitLane(lane);
+        attached.current.set(lane, onScroll);
+        lane.addEventListener('scroll', onScroll, { passive: true });
       }
       measurePortraitLane(lane);
     }
   });
+  useLayoutEffect(() => {
+    const listened = attached.current;
+    return () => letGoOfLanes(listened, new Set());
+  }, []);
   useEffect(() => {
     if (!enabled) return undefined;
     const onResize = (): void => {
@@ -5172,7 +5200,10 @@ export function Board({
     },
     [selectCard],
   );
-  const pileInteraction: BoardInteraction | undefined = interaction === undefined ? undefined : { ...interaction, onSelectCard: selectFromPile };
+  const pileInteraction: BoardInteraction | undefined = useMemo(
+    () => (interaction === undefined ? undefined : { ...interaction, onSelectCard: selectFromPile }),
+    [interaction, selectFromPile],
+  );
 
   /*
    * The inspector, booted and nothing more: it attaches its own listeners by
