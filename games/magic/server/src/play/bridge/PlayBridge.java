@@ -7773,10 +7773,14 @@ public final class PlayBridge {
          */
         private void applied(final Object inputBeforeCall, final JsonObject act) {
             if (inputBeforeCall == null) { return; }
+            echoApplied(inputBeforeCall.getClass().getSimpleName(), act);
+        }
+
+        private void echoApplied(final String input, final JsonObject act) {
             final JsonObject o = line("applied");
             o.addProperty("seat", seat);
             o.addProperty("seq", match.appliedSeq.incrementAndGet());
-            o.addProperty("input", inputBeforeCall.getClass().getSimpleName());
+            o.addProperty("input", input);
             o.add("act", act);
             emit(match.matchId, o);
         }
@@ -7826,10 +7830,18 @@ public final class PlayBridge {
             });
         }
 
+        /**
+         * A concede needs no input: Forge runs it whether or not the seat has one open, so it is echoed
+         * whenever it runs, tagged {@code none} when the seat had none. Echoed only on an open input, a
+         * concede from a seat waiting on its opponent was applied and never logged, and its game's
+         * rebuild stopped on the board before it. One into a game already over never gets here
+         * ({@code ActGate.settleThenRun} drops it), so it is never echoed.
+         */
         @Override
         public void concede() {
             acting("concede", () -> {
-                applied(liveInput(), act("concede"));
+                final Object before = liveInput();
+                echoApplied(before == null ? "none" : before.getClass().getSimpleName(), act("concede"));
                 super.concede();
             });
         }

@@ -34,7 +34,7 @@ import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import { createMatchRegistry } from './match.js';
 import { WATCHER_SEAT } from './match/forge-session.js';
-import { normalisedBoard } from './recording/position.js';
+import { boardDiff, normalisedBoard } from './recording/position.js';
 import { bridgeDigest, createRecorder, forgePin } from './recording/recorder.js';
 import { publicStreamPath, rebuild } from './recording/rebuild.js';
 import { available, deck } from './scenario.js';
@@ -102,26 +102,6 @@ function boltsByOwner(envelopes: readonly unknown[]): Record<number, string[]> {
 }
 
 const hasArt = (env: ServerEnvelope): boolean => JSON.stringify(env.frame).includes('"ScryfallId"');
-
-/** What differs between two `normalisedBoard`s: each object only one side has, and each property whose value differs. */
-function boardDiff(live: string, rebuilt: string): string {
-	const objects = (board: string) => new Map(JSON.parse(board) as [string, Record<string, unknown>][]);
-	const a = objects(live);
-	const b = objects(rebuilt);
-	const out: string[] = [];
-	for (const key of new Set([...a.keys(), ...b.keys()])) {
-		const x = a.get(key);
-		const y = b.get(key);
-		if (x === undefined || y === undefined) {
-			out.push(`${key} only ${x === undefined ? 'rebuilt' : 'live'}`);
-			continue;
-		}
-		for (const prop of new Set([...Object.keys(x), ...Object.keys(y)])) {
-			if (JSON.stringify(x[prop]) !== JSON.stringify(y[prop])) out.push(`${key}.${prop}: live ${JSON.stringify(x[prop])} rebuilt ${JSON.stringify(y[prop])}`);
-		}
-	}
-	return out.length === 0 ? 'same' : out.slice(0, 20).join('; ') + (out.length > 20 ? `; …${out.length - 20} more` : '');
-}
 
 function linesOf(path: string): { t: string; [k: string]: unknown }[] {
 	return gunzipSync(readFileSync(path))

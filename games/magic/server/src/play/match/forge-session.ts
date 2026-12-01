@@ -108,6 +108,7 @@ import {
 	sameCardSet,
 	SAYS_KEPT,
 	showsAWindow,
+	shownCards,
 	stackTopHostCardId,
 	STUCK_WINDOW_MS,
 	type StuckWindow,
@@ -2037,7 +2038,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			// only delay on cards that never fold).
 			const reveal = asReveal(frame, (ref) => (ref.kind === 'card' ? cardName(s.history.board, ref.id) : null) ?? `${ref.kind} #${ref.id}`);
 			// What Forge shows this seat it keeps knowing (`visibility.ts`, "What a seat was shown").
-			const shown = reveal !== null ? choiceCardIds(reveal.choices) : 'delayedReveal' in frame ? (frame.delayedReveal?.cards ?? []).map((c) => c.id) : [];
+			const shown = shownCards(frame);
 			if (shown.length > 0) this.learnShown(s, shown);
 			if (reveal !== null) {
 				const ids = choiceCardIds(reveal.choices);

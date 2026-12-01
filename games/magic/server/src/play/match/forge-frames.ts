@@ -351,3 +351,14 @@ export function asReveal(frame: Extract<ServerFrame, { kind: 'ask' }>, nameOf: (
 		selected: [],
 	};
 }
+
+/**
+ * The cards a blocking ask shows its seat, which that seat keeps knowing (`visibility.ts`, "What a
+ * seat was shown"): a reveal's ({@link asReveal}), or the `delayedReveal` beside a choice. The live
+ * watcher channel learns them as they are asked (`ForgeSession.learnShown`), and a rebuilt one does too.
+ */
+export function shownCards(frame: Extract<ServerFrame, { kind: 'ask' }>): number[] {
+	const reveal = asReveal(frame, () => '');
+	if (reveal !== null) return choiceCardIds(reveal.choices);
+	return 'delayedReveal' in frame ? (frame.delayedReveal?.cards ?? []).map((c) => c.id) : [];
+}

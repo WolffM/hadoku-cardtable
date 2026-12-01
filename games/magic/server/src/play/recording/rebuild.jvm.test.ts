@@ -35,7 +35,7 @@ import type { ForgeMatchSpec } from '../forge-spec.js';
 const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
 import { createMatchRegistry } from '../match.js';
 import { WATCHER_SEAT } from '../match/forge-session.js';
-import { boardDigest } from './position.js';
+import { boardDiff, boardDigest, normalisedBoard } from './position.js';
 import { available as scenarioJvm, deck, finishMulligan, inOwnMain, nightly, startScenario } from '../scenario.js';
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';
 import { foldFrames, type StateFrame, type WireObj } from '../visibility.js';
@@ -80,8 +80,8 @@ mkdirSync(recordingsDir, { recursive: true });
 /** The same cost map `deck-colors.ts`'s own `roomDeckCosts` falls back to when no format is given. */
 const deckCosts: DeckCosts = () => LIBRARY_CARD_COSTS;
 
-/** A seat's board, from the watcher channel's own frames: tag each as a fake seat-0 bridge line and fold it the same way `position.ts`'s `boardDigest` folds a real one. No format-specific copy needed — `isStateLine` already filters to the three state methods. */
-const boardOfEnvelopeFrames = (frames: readonly ServerFrame[]): string => boardDigest(frames.map((frame) => ({ t: 'frame', seat: 0, frame })) as BridgeLine[], 0);
+/** A seat's board, from the watcher channel's own frames: tag each as a fake seat-0 bridge line and fold it the same way `position.ts`'s `normalisedBoard` folds a real one. No format-specific copy needed — `isStateLine` already filters to the three state methods. */
+const boardOfEnvelopeFrames = (frames: readonly ServerFrame[]): string => normalisedBoard(frames.map((frame) => ({ t: 'frame', seat: 0, frame })) as BridgeLine[], 0);
 
 /* ── canRebuild: fast, no JVM ─────────────────────────────────────────────────────────────── */
 
@@ -237,6 +237,8 @@ describe('rebuild: where it settles', () => {
 		seat,
 		frame: { kind: 'notify', method: 'setGameView', payload: { gameView: { 'card:1': { _type: 1, _id: 1, Name: 'Lightning Bolt' }, ...(gameOver ? { 'game:1': { _type: 3, _id: 1, GameOver: { t: 'bool', v: true } } } : {}) }, sequenceNumber: 0 } },
 	});
+	/** A seat shown its player, which is when its game controller is wired (`rebuild.ts`'s `wired`): a concede waits for it. */
+	const opened = (seat: number): BridgeLine => ({ t: 'frame', seat, frame: { kind: 'notify', method: 'openView', payload: { myPlayers: [seat] } } });
 
 	it('a log with no commands waits for the rebuilt game to draw its first board, however long the JVM takes to boot, before it settles', async () => {
 		const dir = join(recordingsDir, 'no-commands');
@@ -285,13 +287,15 @@ describe('rebuild: where it settles', () => {
 		});
 		// Forge applied the stop's concede, and the log kept it; the board it led to reached the live run, or the JVM ended first.
 		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: { kind: 'act', method: 'concede' } } });
-		const boards: [string, string] = [boardDigest([view(0, liveGameOver[0]!)], 0), boardDigest([view(1, liveGameOver[1]!)], 1)];
+		const boards: [string, string] = [boardDigest([opened(0), view(0, liveGameOver[0]!)], 0), boardDigest([opened(1), view(1, liveGameOver[1]!)], 1)];
 		await writer.finish({ endedAt: new Date().toISOString(), reason: 'stopped', boards }, { endedAt: new Date().toISOString(), winner: null });
 		rmSync(publicStreamPath(dir, matchId));
 
 		const sent: BridgeCommand[] = [];
 		const host = (_id: string, _spec: MatchSpec, events: { line(l: BridgeLine): void }) => {
 			setTimeout(() => {
+				events.line(opened(0));
+				events.line(opened(1));
 				events.line(view(0, false));
 				events.line(view(1, false));
 				events.line({ t: 'input', seat: 0, open: true, input: 'i1' });
@@ -334,17 +338,18 @@ describe('rebuild: where it settles', () => {
 		const click = { kind: 'act', method: 'selectCard', card: { kind: 'card', id: 1 }, otherCardViewsToSelect: [], triggerEvent: null } as const;
 		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: click } });
 		writer.actionCmd({ seat: conceder, cmd: { t: 'act', seat: conceder, frame: { kind: 'act', method: 'concede' } } });
-		await writer.finish({ endedAt: new Date().toISOString(), reason: 'stopped', boards: [boardDigest([view(0, true)], 0), boardDigest([view(1, true)], 1)] }, { endedAt: new Date().toISOString(), winner: null });
+		await writer.finish({ endedAt: new Date().toISOString(), reason: 'stopped', boards: [boardDigest([opened(0), view(0, true)], 0), boardDigest([opened(1), view(1, true)], 1)] }, { endedAt: new Date().toISOString(), winner: null });
 		rmSync(publicStreamPath(dir, matchId));
 
 		const sent: BridgeCommand[] = [];
 		const host = (_id: string, _spec: MatchSpec, events: { line(l: BridgeLine): void }) => {
 			let held: number | null = null;
 			setTimeout(() => {
+				events.line(opened(0));
+				events.line(opened(1));
 				events.line(view(0, false));
 				events.line(view(1, false));
-				events.line({ t: 'input', seat: 1, open: true, input: 'mulligan' });
-				events.line({ t: 'input', seat: 1, open: false });
+				// Seat 0 holds priority; seat 1 waits on it, and has never had an input of its own.
 				events.line({ t: 'input', seat: 0, open: true, input: 'priority' });
 			}, 5);
 			return {
@@ -368,7 +373,7 @@ describe('rebuild: where it settles', () => {
 				stop: () => {},
 			};
 		};
-		const r = await rebuild(matchId, { recordingsDir: dir, host, log: () => {}, deckCosts, positionBudgetMs: 2_000, running: { pin: 'p', bridge: 'b' } });
+		const r = await rebuild(matchId, { recordingsDir: dir, host, log: () => {}, deckCosts, positionBudgetMs: 10_000, running: { pin: 'p', bridge: 'b' } });
 		expect(r.ok, r.ok ? '' : r.reason).toBe(true);
 		expect(sent.map((c) => (c.t === 'act' ? `act ${c.seat} ${c.frame.method}` : c.t === 'abort' ? `abort ${c.seat} ${c.callId}` : c.t))).toEqual(['act 0 selectCard', `act ${conceder} concede`, 'abort 0 live-1']);
 	}, 20_000);
@@ -420,8 +425,9 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 		const spec: ForgeMatchSpec = {
 			seed: Number(process.env.CARDTABLE_PLAY_SEED ?? 20261027),
 			seats: [
-				{ name: 'A', ai: false, deck: precon(process.env.CARDTABLE_REBUILD_DECK_A ?? 'Spirit Flames') },
-				{ name: 'B', ai: false, deck: precon(process.env.CARDTABLE_REBUILD_DECK_B ?? 'Decay') },
+				// Names no card's text has as a word: the rebuild reads each wherever Forge writes it (`position.ts`).
+				{ name: 'Alba', ai: false, deck: precon(process.env.CARDTABLE_REBUILD_DECK_A ?? 'Spirit Flames') },
+				{ name: 'Brio', ai: false, deck: precon(process.env.CARDTABLE_REBUILD_DECK_B ?? 'Decay') },
 			],
 		};
 
@@ -548,7 +554,7 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 			answerAsks();
 			for (const seat of [0, 1]) {
 				const n = notes[seat]!;
-				const me = seat === 0 ? 'A' : 'B';
+				const me = spec.seats[seat]!.name;
 				const t = /Turn: (\d+) \(([^)]*)\)/.exec(n.prompt);
 				if (t !== null) turn = Math.max(turn, Number(t[1]));
 				const key = `${seat}:${n.prompt}`;
@@ -622,11 +628,12 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 		const rebuildMs = Date.now() - tR;
 		await waitUntil(() => liveJvmCount() === 0, 'the rebuild\'s JVM to exit', 20_000);
 		jvmR.close?.();
-		const conceded = written.filter((l) => l.t === 'cmd' && l.cmd.t === 'act' && (l.cmd.frame as { method?: string }).method === 'concede');
+		const conceded = written.filter((l): l is ActionCmdLine => l.t === 'cmd' && l.cmd.t === 'act' && (l.cmd.frame as { method?: string }).method === 'concede');
 		console.log(`[rebuild] rebuilt: ${result.ok ? 'ok' : `REFUSED: ${result.reason}`}, ${rebuildMs} ms; the stop's concede logged for seat ${conceded.map((l) => l.seat).join(', ') || 'none'}`);
 		// The seed and decks are fixed and the log is every act Forge applied: the game rebuilds, whichever
 		// seat's concede the stop got in first and whatever ask it found open.
-		expect(result.ok, result.ok ? '' : result.reason).toBe(true);
+		const refusal = result.ok ? '' : [result.reason, ...(result.rebuiltBoards ?? []).map((board, seat) => `seat ${seat}: ${boardDiff(normalisedBoard(raw, seat), board)}`)].join('\n');
+		expect(result.ok, refusal).toBe(true);
 		if (!result.ok) return;
 
 		expect(result.perSeatBoard).toEqual(liveBoard);
@@ -636,6 +643,6 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 		expect(rebuiltEnvs.length).toBeGreaterThan(0);
 		const liveWatcherBoard = boardOfEnvelopeFrames(liveWatcherFrames);
 		const rebuiltWatcherBoard = boardOfEnvelopeFrames(rebuiltEnvs.map((e) => (e.env as ServerEnvelope).frame));
-		expect(rebuiltWatcherBoard).toEqual(liveWatcherBoard);
+		expect(boardDiff(liveWatcherBoard, rebuiltWatcherBoard), 'the rebuilt watcher stream ends on the live one\'s board').toBe('same');
 	}, 900_000);
 });

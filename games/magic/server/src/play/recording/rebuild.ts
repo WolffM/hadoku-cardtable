@@ -51,6 +51,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { isBlocking, type ServerFrame } from '@hadoku/forge-wire';
 import type { ServerEnvelope } from '@hadoku/shared';
 
 import { artOf } from '../art.js';
@@ -63,6 +64,7 @@ import { playWorkDir } from '../../config.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 import { createProjector, EVERY_PLAYER, type StateFrame } from '../visibility.js';
 import { createWatcherGate, isWatcherState } from '../match/watcher-gate.js';
+import { shownCards } from '../match/forge-frames.js';
 import { createArtIds, type ArtCatalog, type ArtIds } from '../art-ids.js';
 import { bridgeDigest, forgePin } from './recorder.js';
 import { recordingChanged } from '@hadoku/game-server/play/recording/changes';
@@ -176,7 +178,10 @@ function playerIdOf(lines: readonly BridgeLine[], seat: number): number | null {
 	return null;
 }
 
-/** The watcher channel's frames from a RAW bridge-line timeline (this file's header says why no `Match`): seat 0's, as the live channel's source is the first human seat. */
+/**
+ * The watcher channel's frames from a RAW bridge-line timeline (this file's header says why no `Match`): seat 0's, as
+ * the live channel's source is the first human seat, and what every seat is shown by an ask, as the live channel learns it.
+ */
 function watcherFramesFrom(matchId: string, timeline: readonly { line: BridgeLine; at: number }[], art: ArtIds): { env: ServerEnvelope; at: number }[] {
 	const out: { env: ServerEnvelope; at: number }[] = [];
 	const projector = createProjector(EVERY_PLAYER, art);
@@ -188,7 +193,16 @@ function watcherFramesFrom(matchId: string, timeline: readonly { line: BridgeLin
 		seq += 1;
 		return { matchId, cursor: { epoch: `rebuild:${matchId}`, seq }, frame: frame as ServerEnvelope['frame'] };
 	};
+	const learners = [0, 1].map((seat) => playerIdOf(timeline.map((x) => x.line), seat));
 	for (const { line: l, at } of timeline) {
+		const ask = l.t === 'frame' ? (l.frame as ServerFrame) : null;
+		if (l.t === 'frame' && ask?.kind === 'ask' && isBlocking(ask.method)) {
+			const learner = learners[l.seat] ?? null;
+			const shown = shownCards(ask);
+			const learned = learner === null || shown.length === 0 ? null : projector.learn(shown, learner);
+			if (learned !== null) out.push({ env: envelope(learned), at });
+			continue;
+		}
 		const frame = isStateLine(l, 0)
 			? (l.frame as StateFrame)
 			: l.t === 'gameover'
@@ -233,6 +247,8 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	// correspondence holds.
 	const replyOrdinal: number[] = [];
 	const actOrdinal: number[] = [];
+	// How many of each seat's asks the log answers: the rebuilt run's asks past these, it lets go itself.
+	const answered: [number, number] = [0, 0];
 	{
 		const seenReply = new Map<number, number>();
 		const seenAct = new Map<number, number>();
@@ -253,6 +269,8 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 				actOrdinal.push(-1);
 			}
 		}
+		answered[0] = seenReply.get(0) ?? 0;
+		answered[1] = seenReply.get(1) ?? 0;
 	}
 
 	const raw: BridgeLine[] = [];
@@ -275,6 +293,10 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	// at all. Waiting for this instead of sending into the gap means `ActGate` never has anything
 	// to hold or drop for an act this file sends.
 	const seatOpen: [boolean, boolean] = [false, false];
+	// Is this seat's game controller wired: Forge's client wires it on `openView` before the bridge's seat is shown it
+	// (`GameClientHandler.beforeCall`). A concede needs no input of its own (`PlayBridge.java`'s `actOnUi` sends it at
+	// once, and Forge runs it whatever the seat is waiting on, even with no input of the seat's ever open), only that.
+	const wired: [boolean, boolean] = [false, false];
 	// Each seat's last `undo` line and how many rewinds Forge has done for it: a logged rewind is sent at the
 	// rebuilt run's own history (its `version` is the live run's), once the seat can take an action back.
 	const undoAt: [{ can: boolean; version: number } | null, { can: boolean; version: number } | null] = [null, null];
@@ -294,6 +316,7 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 				const ask = l.t === 'frame' ? (l.frame as { kind?: string; callId?: string }) : null;
 				if (l.t === 'frame' && ask?.kind === 'ask' && ask.callId !== undefined) asks[l.seat]!.push(ask.callId);
 				if (l.t === 'input') seatOpen[l.seat] = l.open;
+				if (l.t === 'frame' && (l.frame as { method?: string }).method === 'openView') wired[l.seat] = true;
 				if (l.t === 'undo') undoAt[l.seat] = { can: l.can, version: l.version };
 				if (l.t === 'rewind' && l.ok) rewound[l.seat]!++;
 				positions[0].push(l);
@@ -333,9 +356,12 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 			const k = actOrdinal[i]!;
 			const deadline = Date.now() + budget;
 			// Never send into the gap: wait for this seat's own open input first, so `ActGate` has
-			// nothing to hold or drop for this act at all.
-			while (exited === null && Date.now() < deadline && !seatOpen[seat]!) await sleep(10);
-			if (exited !== null || !seatOpen[seat]!) {
+			// nothing to hold or drop for this act at all. A concede waits for none: one from a seat
+			// waiting on its opponent, or parked on an ask, is the live run's too.
+			const concede = (cmd.frame as { method?: string }).method === 'concede';
+			const ready = () => (concede ? wired : seatOpen)[seat]!;
+			while (exited === null && Date.now() < deadline && !ready()) await sleep(10);
+			if (exited !== null || !ready()) {
 				diverged = exited !== null
 					? `the rebuild's JVM exited before seat ${seat} ever had an open input for act #${k} (command ${i}): ${exited}`
 					: `command ${i}: seat ${seat} never had an open input within the budget (its game controller never wired, or nothing ever opened for it)`;
@@ -349,6 +375,15 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 				if (reachedRecorded()) break;
 			}
 			host.send(cmd);
+			// Stopping a match concedes, then lets go of every ask a seat is parked on, inside the JVM and
+			// unlogged (`PlayBridge.java`'s `endGame`): an ask the log never answers is let go here too, in
+			// that order, or the concede waits for good behind the seat's own act that opened it.
+			if (concede && trailingConcede(i)) {
+				for (const s of [0, 1] as const) {
+					for (const callId of asks[s].slice(answered[s])) host.send({ t: 'abort', seat: s, callId, reason: 'cancelled' });
+					answered[s] = Math.max(answered[s], asks[s].length);
+				}
+			}
 			// Then wait for THIS act's own applied echo — never the next command blind. An act
 			// Forge drops is never echoed, so a missing echo now (the input WAS open the instant
 			// this was sent) is a genuine divergence, not a slow Forge.

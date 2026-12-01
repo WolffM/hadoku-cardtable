@@ -42,8 +42,24 @@ describe('normalisedBoard / boardDigest', () => {
 		const rebuilt = [setGameView(0, { [player]: { _type: 1, _id: 0, Name: { t: 'str', v: 'Player 1' }, LobbyPlayerName: { t: 'str', v: 'Player 1' }, Life: { t: 'int', v: 20 } } })];
 		expect(boardDigest(rebuilt, 0)).toBe(boardDigest(live, 0));
 		const game = deltaKey(DELTA_TYPE.game, 1);
-		const titled = (title: string, winner: string) => [setGameView(0, { [game]: { _type: 3, _id: 1, Title: { t: 'str', v: title }, WinningPlayerName: { t: 'str', v: winner }, Turn: { t: 'int', v: 1 } } })];
-		expect(boardDigest(titled('Player 1 vs Player 2 (0-0)', 'Player 2'), 0)).toBe(boardDigest(titled('Ada vs Bo (0-0)', 'Bo'), 0));
+		const opponent = deltaKey(DELTA_TYPE.player, 1);
+		const stack = deltaKey(DELTA_TYPE.stackItem, 2);
+		// Forge writes the names into its own text too: the game's title and winner, a spell on the stack.
+		const named = ([me, them]: [string, string], title: string, winner: string, duress: string) => [
+			setGameView(0, {
+				[player]: { _type: 1, _id: 0, Name: { t: 'str', v: me } },
+				[opponent]: { _type: 1, _id: 1, Name: { t: 'str', v: them } },
+				[game]: { _type: 3, _id: 1, Title: { t: 'str', v: title }, WinningPlayerName: { t: 'str', v: winner }, Turn: { t: 'int', v: 1 } },
+				[stack]: { _type: 2, _id: 2, Description: { t: 'str', v: duress } },
+			}),
+		];
+		const duress = (a: string, b: string) => `Duress (61) - ${a} reveals their hand. ${b} chooses a Card.nonCreature+nonLand card from it. ${a} discards that card.`;
+		const asLive = named(['A', 'B'], 'A vs B (0-0)', 'B', duress('A', 'B'));
+		expect(boardDigest(named(['Player 1', 'Player 2'], 'Player 1 vs Player 2 (0-0)', 'Player 2', duress('Player 1', 'Player 2')), 0)).toBe(boardDigest(asLive, 0));
+		// Who is named still counts, and a name is a whole word: "A" in "A vs B" is the player, in "Card.nonCreature" it is not.
+		expect(boardDigest(named(['A', 'B'], 'A vs B (0-0)', 'B', duress('B', 'A')), 0)).not.toBe(boardDigest(asLive, 0));
+		expect(normalisedBoard(asLive, 0)).toContain('Card.nonCreature+nonLand');
+		expect(normalisedBoard(named(['Player 1', 'Player 12'], '', '', 'Player 12 wins'), 0)).toContain(`"<player ${opponent}> wins"`);
 		const lifeLost = [setGameView(0, { [player]: { _type: 1, _id: 0, Name: { t: 'str', v: 'Ada' }, Life: { t: 'int', v: 17 } } })];
 		expect(boardDigest(lifeLost, 0)).not.toBe(boardDigest(live, 0));
 		const bolt = [setGameView(0, { [card]: { _type: 0, _id: 81, Name: { t: 'str', v: 'Lightning Bolt' } } })];

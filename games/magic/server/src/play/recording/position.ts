@@ -53,21 +53,48 @@ function isDefault(x: unknown): boolean {
 /**
  * A player's name is who sat there, not the game: the action log keeps each human as `Player N` (R12,
  * `recorder.ts`'s `anonymousSpec`), so a game rebuilt from it names its players differently from the live
- * one on the very same board. Every property that spells a player's name is left out before anything is
- * compared: a player's own two, and the game's title ("A vs B (0-0)") and winner.
+ * one on the very same board. A player's own two name properties are left out, and the name anywhere else
+ * Forge writes it, as a whole word in any text (the game's title and winner, a spell's "A reveals their
+ * hand"), reads as that player's key before anything is compared.
  */
-const NAMES_BY_TYPE: ReadonlyMap<number, ReadonlySet<string>> = new Map([
-	[DELTA_TYPE.player, new Set(['Name', 'LobbyPlayerName'])],
-	[DELTA_TYPE.game, new Set(['Title', 'WinningPlayerName'])],
-]);
+const NAME_PROPS: ReadonlySet<string> = new Set(['Name', 'LobbyPlayerName']);
 
-const kept = (key: string, prop: string, x: unknown): boolean => !isDefault(x) && NAMES_BY_TYPE.get(deltaKeyType(Number(key)))?.has(prop) !== true;
+const isPlayer = (key: string): boolean => deltaKeyType(Number(key)) === DELTA_TYPE.player;
 
-/** `state`, with every default-valued property and every player's name dropped and both levels sorted — a stable string for the same board. */
+/** Every player's names in `state`, each with what it reads as: the player's own key. */
+function playerNames(state: ReadonlyMap<string, WireObj>): Map<string, string> {
+	const names = new Map<string, string>();
+	for (const [key, o] of state) {
+		if (!isPlayer(key)) continue;
+		for (const prop of NAME_PROPS) {
+			const v = (o[prop] as { v?: unknown } | undefined)?.v;
+			if (typeof v === 'string' && v !== '') names.set(v, `<player ${key}>`);
+		}
+	}
+	return names;
+}
+
+/** Each name as a whole word in any text, never inside a longer one; the longest first, so "Player 12" is never read as "Player 1". */
+function unnamer(names: ReadonlyMap<string, string>): (x: unknown) => unknown {
+	if (names.size === 0) return (x) => x;
+	const alternatives = [...names.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+	const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives.join('|')})(?![\\p{L}\\p{N}])`, 'gu');
+	const unnamed = (x: unknown): unknown => {
+		if (typeof x === 'string') return x.replace(pattern, (name) => names.get(name)!);
+		if (Array.isArray(x)) return x.map(unnamed);
+		if (typeof x === 'object' && x !== null) return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, unnamed(y)]));
+		return x;
+	};
+	return unnamed;
+}
+
+/** `state`, with every default-valued property and every player's name dropped or read as its key, and both levels sorted — a stable string for the same board. */
 function normalise(state: ReadonlyMap<string, WireObj>): string {
-	const normal = [...state.entries()].map(
-		([k, o]) => [k, Object.fromEntries(Object.entries(o).filter(([p, x]) => kept(k, p, x)).sort(([a], [b]) => a.localeCompare(b)))] as const,
-	);
+	const unnamed = unnamer(playerNames(state));
+	const normal = [...state.entries()].map(([k, o]) => {
+		const props = Object.entries(o).filter(([p, x]) => !isDefault(x) && !(isPlayer(k) && NAME_PROPS.has(p)));
+		return [k, Object.fromEntries(props.map(([p, x]) => [p, unnamed(x)] as const).sort(([a], [b]) => a.localeCompare(b)))] as const;
+	});
 	return JSON.stringify(normal.sort(([a], [b]) => a.localeCompare(b)));
 }
 
@@ -79,6 +106,26 @@ function sha256(text: string): string {
 export function normalisedBoard(lines: readonly BridgeLine[], seat: number): string {
 	const frames = lines.filter((l) => isStateLine(l, seat)).map((l) => l.frame as StateFrame);
 	return normalise(foldFrames(frames));
+}
+
+/** What differs between two {@link normalisedBoard}s, for a refused rebuild's message: each object only one side has, and each property whose value differs. */
+export function boardDiff(live: string, rebuilt: string): string {
+	const objects = (board: string) => new Map(JSON.parse(board) as [string, Record<string, unknown>][]);
+	const a = objects(live);
+	const b = objects(rebuilt);
+	const out: string[] = [];
+	for (const key of new Set([...a.keys(), ...b.keys()])) {
+		const x = a.get(key);
+		const y = b.get(key);
+		if (x === undefined || y === undefined) {
+			out.push(`${key} only ${x === undefined ? 'rebuilt' : 'live'}`);
+			continue;
+		}
+		for (const prop of new Set([...Object.keys(x), ...Object.keys(y)])) {
+			if (JSON.stringify(x[prop]) !== JSON.stringify(y[prop])) out.push(`${key}.${prop}: live ${JSON.stringify(x[prop])} rebuilt ${JSON.stringify(y[prop])}`);
+		}
+	}
+	return out.length === 0 ? 'same' : out.slice(0, 20).join('; ') + (out.length > 20 ? `; …${out.length - 20} more` : '');
 }
 
 /** The seat's board, folded from scratch over every line so far, as a sha-256. See the module header for why this is a hash. */
