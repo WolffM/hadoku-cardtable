@@ -36,6 +36,7 @@ import type { BridgeCommand, BridgeLine } from '../play/bridge-protocol.js';
 import type { ForgeMatchSpec } from '../play/forge-spec.js';
 import type { MatchRegistry } from '../play/match.js';
 import {
+	FORMAT_FAMILIES,
 	MATCH_EVENTS,
 	type DraftCard,
 	type RoomModeState,
@@ -796,11 +797,11 @@ describe('the catalog routes', () => {
 		expect(rows).toContainEqual([POWER_2010, []]);
 		expect(rows).toContainEqual([POWER_2011, ['Jace, the Mind Sculptor', 'Stoneforge Mystic']]);
 		expect(rows).toContainEqual([POWER_2012, []]);
-		// The era's ruleset family (w48 §U) — every era on main today is Standard,
+		// The era's ruleset family (w48 §U), one of the four the library holds,
 		// and the UI groups its tabs on this, never on a parsed `name`.
 		const families = (formats.body.formats as { family: string }[]).map((f) => f.family);
 		expect(families.length).toBeGreaterThan(0);
-		expect(families.every((f) => f === 'standard' || f === 'modern' || f === 'legacy')).toBe(true);
+		expect(families.every((f) => (FORMAT_FAMILIES as readonly string[]).includes(f))).toBe(true);
 		const decks = await call(h, 'GET', '/api/tables/decks');
 		const list = decks.body.decks as { id: string; name: string; main: { count: number }[] }[];
 		expect(list).toHaveLength(LIBRARY.flatMap((c: LibraryCollection) => c.decks).length);

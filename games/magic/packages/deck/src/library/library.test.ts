@@ -106,7 +106,7 @@ function archetypeOf(deck: LibraryDeck): string {
   return matched[1] as string;
 }
 
-const CITATION = /^https:\/\/www\.mtgtop8\.com\/event\?e=\d+&d=\d+&f=(ST|MO|LE)$/;
+const CITATION = /^https:\/\/www\.mtgtop8\.com\/event\?e=\d+&d=\d+&f=(ST|MO|LE|VI)$/;
 
 /**
  * Two provenance classes in the library, and the assertions that name a source

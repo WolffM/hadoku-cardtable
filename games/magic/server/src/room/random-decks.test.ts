@@ -5,6 +5,7 @@
  * against a small fixture where it is about the draw itself.
  */
 
+import { FORMAT_FAMILIES } from '@hadoku/shared';
 import { describe, expect, it } from 'vitest';
 
 import { loadTablesLibrary } from '../http/library.js';
@@ -50,7 +51,7 @@ describe('drawRandomDecks', () => {
 
 	it('draws two different decks from one era of the chosen family, on the real catalog', () => {
 		expect(library.faults).toEqual([]);
-		for (const pool of ['standard', 'modern', 'legacy'] as const) {
+		for (const pool of FORMAT_FAMILIES) {
 			for (let seed = 0; seed < 40; seed++) {
 				const draw = drawRandomDecks(seeded(seed), pool, library);
 				expect(draw, `${pool} seed ${seed}`).not.toBeNull();
@@ -93,7 +94,7 @@ describe('drawRandomDeck', () => {
 	const library = loadTablesLibrary(REPO_ROOT);
 
 	it('draws one deck from an era of the chosen family, on the real catalog', () => {
-		for (const pool of ['standard', 'modern', 'legacy'] as const) {
+		for (const pool of FORMAT_FAMILIES) {
 			for (let seed = 0; seed < 20; seed++) {
 				const draw = drawRandomDeck(seeded(seed), pool, library);
 				expect(draw, `${pool} seed ${seed}`).not.toBeNull();

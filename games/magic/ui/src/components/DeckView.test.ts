@@ -278,7 +278,10 @@ describe("a deck's colours are a fold over its own card list", () => {
   // Running the library forward to 2025 brought eleven more, every one a
   // colourless archetype by name and by fold: Modern's Eldrazi Tron (five
   // summers of it) and Urzatron, Legacy's Steel Stompy, 12-Post, Eldrazi
-  // Post, Karn and Mystic Forge.
+  // Post, Karn and Mystic Forge. Vintage (2026-11-30) brought twenty-four, the
+  // Mishra's Workshop and Eldrazi decks it has played every year since 2007 —
+  // MUD, Shops, Stax, Golos, Powerless Eldrazi — every one folding to zero the
+  // same way (a Phyrexian Metamorph's {U/P} is no colour, as the fold says).
   // Genuinely colourless decks are real, competitive
   // Legacy archetypes, so this is a named exception, not a loosened floor —
   // a fold that broke (like the Modern GR Tron bug this same wave found,
@@ -301,6 +304,30 @@ describe("a deck's colours are a fold over its own card list", () => {
     'power-modern-2021-1-dreamsofashiok-eldra-tron',
     'power-modern-2022-1-brady-munroe-urzatron',
     'power-modern-2022-1-damian-del-nero-eldra-tron',
+    'power-vintage-2007-2-pablo-ambrojo-stax-iii',
+    'power-vintage-2010-1-fabian-moyschewitz-aggro-mud',
+    'power-vintage-2011-1-edu-castro-mud',
+    'power-vintage-2012-1-adri-romero-mud',
+    'power-vintage-2013-1-will-magrann-mud',
+    'power-vintage-2014-1-niels-thiim-stax',
+    'power-vintage-2014-3-gabriele-fattorini-mud',
+    'power-vintage-2015-1-daniel-del-rio-mud',
+    'power-vintage-2016-3-luca-meregalli-mud',
+    'power-vintage-2016-5-graham-king-terror-nova',
+    'power-vintage-2016-5-jake-wachtler-uba-stax',
+    'power-vintage-2017-1-julian-knab-mud',
+    'power-vintage-2018-1-elfkid-mud',
+    'power-vintage-2019-1-uemura-kazuhiro-mud',
+    'power-vintage-2019-3-ross-holley-powerless-eldrazi',
+    'power-vintage-2020-1-unicornparadise-mud',
+    'power-vintage-2021-1-oosunq-golos-mud',
+    'power-vintage-2022-1-nerdkneereape-mud',
+    'power-vintage-2023-1-mark-hollaar-shops',
+    'power-vintage-2023-2-ben-kendrick-golos-stax',
+    'power-vintage-2024-1-sommertroll-golos-mud',
+    'power-vintage-2024-5-duane-haddix-smelting-vat',
+    'power-vintage-2025-1-erik157751-mud',
+    'power-vintage-2025-2-stefan-vastek-prison-shops',
   ]);
 
   it('gives every deck in the library at least one colour, except the real colourless ones', () => {

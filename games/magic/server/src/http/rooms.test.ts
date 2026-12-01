@@ -2264,7 +2264,7 @@ describe('a constructed room’s mode over HTTP', () => {
 		for (const body of [
 			{ name: 'x', mode: 'sealed' },
 			{ name: 'x', mode: 'random' },
-			{ name: 'x', mode: 'random', modeOptions: { pool: 'vintage' } },
+			{ name: 'x', mode: 'random', modeOptions: { pool: 'pauper' } },
 			{ name: 'x', mode: 'gauntlet', modeOptions: { pool: 'full' } },
 			{ name: 'x', modeOptions: { pool: 'full' } },
 			{ name: 'x', gameType: 'draft', mode: 'classic' },

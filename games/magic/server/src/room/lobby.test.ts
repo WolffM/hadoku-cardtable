@@ -350,7 +350,7 @@ describe('a room’s format', () => {
 	 */
 	it('a new room opens on a family drawn uniformly, then an era of it drawn uniformly', async () => {
 		const families = [...new Set(CATALOG.map((f) => f.family))];
-		expect(families.sort()).toEqual(['legacy', 'modern', 'standard']);
+		expect(families.sort()).toEqual(['legacy', 'modern', 'standard', 'vintage']);
 		/** Each room makes two draws, family then era: the ends of [0, 1) reach the first and the last of each. */
 		const draws = [0, 0, 0.999999, 0.999999];
 		const lobby = await openLobby({ dir: await tempDir(), random: () => draws.shift()!, formats: CATALOG });
