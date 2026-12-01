@@ -17,7 +17,7 @@
 
 import { z } from 'zod';
 
-import { apiBase, bodyOf, getJson, pageFetch, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
+import { apiBase, pageFetch, readJson, replyAs, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
 
 const ArtRulesSchema = z.object({ oldest: z.boolean(), picks: z.record(z.string(), z.string()) });
 export type ArtRules = z.infer<typeof ArtRulesSchema>;
@@ -49,39 +49,17 @@ export function withPick(rules: ArtRules, name: string, scryfallId: string | nul
   return { ...rules, picks: scryfallId === null ? picks : { ...picks, [pickKey(name)]: scryfallId } };
 }
 
-async function read<T>(url: string, schema: z.ZodType<T>, what: string, fetchImpl: Fetch): Promise<T> {
-  let res: Response;
-  try {
-    res = await getJson(url, fetchImpl);
-  } catch {
-    throw new Error('Could not reach the server.');
-  }
-  const body = await bodyOf(res);
-  if (!res.ok) throw new Error(`Could not load ${what}: ${serverMessage(body, res.status)}.`);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) throw new Error(`The server sent something this app cannot read as ${what}.`);
-  return parsed.data;
-}
-
 export function artClient(fetchImpl: Fetch = pageFetch, base: string = apiBase()): ArtClient {
   return {
-    getArt: () => read(`${base}me/art`, ArtRulesSchema, 'your card art', fetchImpl),
+    getArt: () => readJson(`${base}me/art`, ArtRulesSchema, 'your card art', fetchImpl),
 
     async putArt(rules) {
-      let res: Response;
-      try {
-        res = await sendJson(`${base}me/art`, 'PUT', rules, fetchImpl);
-      } catch {
-        return { ok: false, message: 'Could not reach the server.' };
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) return { ok: false, message: serverMessage(body, res.status) };
-      const stored = ArtRulesSchema.safeParse(body);
-      return stored.success ? { ok: true, rules: stored.data } : { ok: false, message: 'The server sent something this app cannot read as your card art.' };
+      const stored = replyAs(await writeJson(`${base}me/art`, 'PUT', rules, null, fetchImpl), ArtRulesSchema, 'The server sent something this app cannot read as your card art.');
+      return stored.ok ? { ok: true, rules: stored.data } : stored;
     },
 
     async printings(name) {
-      const found = await read(`${base}cards/printings?${new URLSearchParams({ name }).toString()}`, z.object({ printings: z.array(PrintingSchema) }), 'its printings', fetchImpl);
+      const found = await readJson(`${base}cards/printings?${new URLSearchParams({ name }).toString()}`, z.object({ printings: z.array(PrintingSchema) }), 'its printings', fetchImpl);
       return found.printings;
     },
   };

@@ -6,7 +6,7 @@
  * A deck id is the stats one: `draft:<podId>` for a drafted deck, `built:<uuid>` for a built one.
  */
 
-import { apiBase, bodyOf, isRecord, pageFetch, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
+import { apiBase, isRecord, pageFetch, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
 
 import { meLibrary, starredOf } from '../rooms/api.ts';
 import { builtDecksOf, type BuiltDeck } from './builtDecks.ts';
@@ -54,13 +54,8 @@ export function favouritesClient(fetchImpl: Fetch = pageFetch, base: string = ap
       return libraryOf(await meLibrary('your library', fetchImpl, base));
     },
     async setFavourite(deckId, on) {
-      let res: Response;
-      try {
-        res = await sendJson(`${base}me/favourites/${encodeURIComponent(deckId)}`, 'PUT', { on }, fetchImpl);
-      } catch {
-        return { ok: false, message: 'Could not reach the server.' };
-      }
-      return res.ok ? { ok: true } : { ok: false, message: serverMessage(await bodyOf(res), res.status) };
+      const sent = await writeJson(`${base}me/favourites/${encodeURIComponent(deckId)}`, 'PUT', { on }, null, fetchImpl);
+      return sent.ok ? { ok: true } : sent;
     },
   };
 }

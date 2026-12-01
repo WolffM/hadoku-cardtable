@@ -61,7 +61,9 @@ import {
   type SetSummary,
 } from '@hadoku/shared';
 
-import { apiBase, appBase, bodyOf, forgetRead, getJson, isRecord, pageFetch, readOnce, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
+import { z } from 'zod';
+
+import { apiBase, appBase, bodyOf, forgetRead, isRecord, pageFetch, readJson, readOnce, replyAs, sendJson, serverMessage, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
 import { roomCoreClient } from '@hadoku/game-ui/rooms/room-core-client.ts';
 import { clearJoined, markJoined } from './joined.ts';
 
@@ -373,32 +375,13 @@ export function roomsClient(
     },
 
     async challenges() {
-      let res: Response;
-      try {
-        res = await getJson(`${base}rooms/challenges`, fetchImpl);
-      } catch {
-        throw new Error('Could not reach the server.');
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) throw new Error(`Could not load the Challenges: ${serverMessage(body, res.status)}.`);
-      if (!isRecord(body) || !Array.isArray(body.challenges)) throw new Error('Could not load the Challenges: the server sent something that is not a list.');
-      return body.challenges as ChallengeEvent[];
+      const what = { failed: 'Could not load the Challenges', miss: 'Could not load the Challenges: the server sent something that is not a list.' };
+      return (await readJson(`${base}rooms/challenges`, z.object({ challenges: z.array(z.unknown()) }), what, fetchImpl)).challenges as ChallengeEvent[];
     },
 
     async externalGames() {
-      let res: Response;
-      try {
-        res = await getJson(`${base}external-games`, fetchImpl);
-      } catch {
-        throw new Error('Could not reach the server.');
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) throw new Error(`Could not load the games: ${serverMessage(body, res.status)}.`);
-      const games = isRecord(body) && Array.isArray(body.games) ? body.games : null;
-      if (games === null || !games.every((g) => isRecord(g) && typeof g.id === 'string' && typeof g.label === 'string')) {
-        throw new Error('Could not load the games: the server sent something that is not a list of games.');
-      }
-      return games.map((g) => ({ id: g.id as string, label: g.label as string }));
+      const what = { failed: 'Could not load the games', miss: 'Could not load the games: the server sent something that is not a list of games.' };
+      return (await readJson(`${base}external-games`, z.object({ games: z.array(z.object({ id: z.string(), label: z.string() })) }), what, fetchImpl)).games;
     },
 
     async createChallenge(req) {
@@ -501,17 +484,8 @@ export type CubeImport = { ok: true; cube: CubeListing; primer?: CubePrimer | nu
 const ImportedCubeSchema = CubeListingSchema.extend({ primer: CubePrimerSchema.nullable().optional() });
 
 /** `GET /api/me/library`, the caller's own document: its one reader (stars, built decks, starred pools). Throws when it cannot answer. */
-export async function meLibrary(what: string, fetchImpl: Fetch = pageFetch, base: string = apiBase()): Promise<Record<string, unknown>> {
-  let res: Response;
-  try {
-    res = await getJson(`${base}me/library`, fetchImpl);
-  } catch {
-    throw new Error('Could not reach the server.');
-  }
-  const body = await bodyOf(res);
-  if (!res.ok) throw new Error(`Could not load ${what}: ${serverMessage(body, res.status)}.`);
-  if (!isRecord(body)) throw new Error(`The server sent something this app cannot read as ${what}.`);
-  return body;
+export function meLibrary(what: string, fetchImpl: Fetch = pageFetch, base: string = apiBase()): Promise<Record<string, unknown>> {
+  return readJson(`${base}me/library`, z.record(z.string(), z.unknown()), what, fetchImpl);
 }
 
 /** A `poolFavourites` answer's keys (pool key → when starred); an entry without a time is left out. */
@@ -524,159 +498,53 @@ export function poolsClient(fetchImpl: Fetch = pageFetch, base: string = apiBase
   const poolsUrl = (path: string): string => `${base}pools${path}`;
 
   return {
-    async listCubes() {
-      let res: Response;
-      try {
-        res = await getJson(url(''), fetchImpl);
-      } catch {
-        throw new Error('Could not reach the server.');
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) throw new Error(`Could not load the cube list: ${serverMessage(body, res.status)}.`);
-      const parsed = CubeListingSchema.array().safeParse(body);
-      if (!parsed.success) throw new Error('The server sent something that is not a cube list.');
-      return parsed.data;
-    },
+    listCubes: () => readJson(url(''), CubeListingSchema.array(), { failed: 'Could not load the cube list', miss: 'The server sent something that is not a cube list.' }, fetchImpl),
 
     async importCube(source) {
-      let res: Response;
-      try {
-        res = await sendJson(url('/import'), 'POST', source, fetchImpl);
-      } catch {
-        return { ok: false, message: 'Could not reach the server.' };
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) return { ok: false, message: `Could not import that cube: ${serverMessage(body, res.status)}.` };
-      const parsed = ImportedCubeSchema.safeParse(body);
-      if (!parsed.success) return { ok: false, message: 'The server imported something that is not a cube.' };
+      const sent = replyAs(await writeJson(url('/import'), 'POST', source, 'Could not import that cube', fetchImpl), ImportedCubeSchema, 'The server imported something that is not a cube.');
+      if (!sent.ok) return sent;
       // A link imported again is the same cube, its cards read anew.
-      forgetRead(fetchImpl, cardsUrl(parsed.data.id));
-      const { primer = null, ...cube } = parsed.data;
+      forgetRead(fetchImpl, cardsUrl(sent.data.id));
+      const { primer = null, ...cube } = sent.data;
       return { ok: true, cube, primer };
     },
 
     async refreshCube(id) {
-      let res: Response;
-      try {
-        res = await sendJson(url(`/${encodeURIComponent(id)}/refresh`), 'POST', {}, fetchImpl);
-      } catch {
-        return { ok: false, message: 'Could not reach the server.' };
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) return { ok: false, message: `Could not refresh that cube: ${serverMessage(body, res.status)}.` };
-      const parsed = ImportedCubeSchema.safeParse(body);
-      if (!parsed.success) return { ok: false, message: 'The server refreshed something that is not a cube.' };
+      const sent = replyAs(await writeJson(url(`/${encodeURIComponent(id)}/refresh`), 'POST', {}, 'Could not refresh that cube', fetchImpl), ImportedCubeSchema, 'The server refreshed something that is not a cube.');
+      if (!sent.ok) return sent;
       forgetRead(fetchImpl, cardsUrl(id));
-      const { primer = null, ...cube } = parsed.data;
+      const { primer = null, ...cube } = sent.data;
       return { ok: true, cube, primer };
     },
 
     async setCubeRuleset(id, ruleset) {
-      let res: Response;
-      try {
-        res = await sendJson(url(`/${encodeURIComponent(id)}/ruleset`), 'PUT', { ruleset }, fetchImpl);
-      } catch {
-        return { ok: false, message: 'Could not reach the server.' };
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) return { ok: false, message: `Could not save the cube's rules: ${serverMessage(body, res.status)}.` };
-      const parsed = CubeListingSchema.safeParse(body);
-      return parsed.success ? { ok: true, cube: parsed.data } : { ok: false, message: 'The server saved something that is not a cube.' };
+      const sent = replyAs(await writeJson(url(`/${encodeURIComponent(id)}/ruleset`), 'PUT', { ruleset }, "Could not save the cube's rules", fetchImpl), CubeListingSchema, 'The server saved something that is not a cube.');
+      return sent.ok ? { ok: true, cube: sent.data } : sent;
     },
 
     async deleteCube(id) {
-      let res: Response;
-      try {
-        res = await fetchImpl(url(`/${encodeURIComponent(id)}`), { method: 'DELETE', credentials: 'same-origin' });
-      } catch {
-        return { ok: false, message: 'Could not reach the server.' };
-      }
-      if (res.ok) {
-        forgetRead(fetchImpl, cardsUrl(id));
-        return { ok: true };
-      }
-      const body = await bodyOf(res);
-      return { ok: false, message: `Could not delete that cube: ${serverMessage(body, res.status)}.` };
+      const sent = await writeJson(url(`/${encodeURIComponent(id)}`), 'DELETE', undefined, 'Could not delete that cube', fetchImpl);
+      if (!sent.ok) return sent;
+      forgetRead(fetchImpl, cardsUrl(id));
+      return { ok: true };
     },
 
-    async cubeArts(id, n) {
-      try {
-        const res = await getJson(url(`/${encodeURIComponent(id)}/arts?n=${String(n)}`), fetchImpl);
-        if (!res.ok) return null;
-        const parsed = CubeArtsSchema.safeParse(await bodyOf(res));
-        return parsed.success ? parsed.data.arts : null;
-      } catch {
-        return null;
-      }
-    },
+    cubeArts: (id, n) => readJson(url(`/${encodeURIComponent(id)}/arts?n=${String(n)}`), CubeArtsSchema, 'its art', fetchImpl).then((found) => found.arts, () => null),
 
-    cubeCards(id) {
-      return readOnce(fetchImpl, cardsUrl(id), async () => {
-        let res: Response;
-        try {
-          res = await getJson(cardsUrl(id), fetchImpl);
-        } catch {
-          return null;
-        }
-        if (!res.ok) return null;
-        const body = await bodyOf(res);
-        const parsed = DraftCardSchema.array().safeParse(body);
-        return parsed.success ? parsed.data : null;
-      });
-    },
+    cubeCards: (id) => readOnce(fetchImpl, cardsUrl(id), () => readJson(cardsUrl(id), DraftCardSchema.array(), 'its cards', fetchImpl).catch(() => null)),
 
-    async listSets() {
-      let res: Response;
-      try {
-        res = await getJson(poolsUrl('/sets'), fetchImpl);
-      } catch {
-        throw new Error('Could not reach the server.');
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) throw new Error(`Could not load the set list: ${serverMessage(body, res.status)}.`);
-      const parsed = SetSummarySchema.array().safeParse(body);
-      if (!parsed.success) throw new Error('The server sent something that is not a set list.');
-      return parsed.data;
-    },
+    listSets: () => readJson(poolsUrl('/sets'), SetSummarySchema.array(), { failed: 'Could not load the set list', miss: 'The server sent something that is not a set list.' }, fetchImpl),
 
-    async listPresets() {
-      let res: Response;
-      try {
-        res = await getJson(poolsUrl('/presets'), fetchImpl);
-      } catch {
-        throw new Error('Could not reach the server.');
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) throw new Error(`Could not load the presets: ${serverMessage(body, res.status)}.`);
-      const parsed = DraftPresetSchema.array().safeParse(body);
-      if (!parsed.success) throw new Error('The server sent something that is not a preset list.');
-      return parsed.data;
-    },
+    listPresets: () => readJson(poolsUrl('/presets'), DraftPresetSchema.array(), { failed: 'Could not load the presets', miss: 'The server sent something that is not a preset list.' }, fetchImpl),
 
     async savePreset(name, plan) {
-      let res: Response;
-      try {
-        res = await sendJson(poolsUrl('/presets'), 'POST', { name, plan }, fetchImpl);
-      } catch {
-        return { ok: false, message: 'Could not reach the server.' };
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) return { ok: false, message: `Could not save that preset: ${serverMessage(body, res.status)}.` };
-      const parsed = DraftPresetSchema.safeParse(body);
-      if (!parsed.success) return { ok: false, message: 'The server saved something that is not a preset.' };
-      return { ok: true, preset: parsed.data };
+      const sent = replyAs(await writeJson(poolsUrl('/presets'), 'POST', { name, plan }, 'Could not save that preset', fetchImpl), DraftPresetSchema, 'The server saved something that is not a preset.');
+      return sent.ok ? { ok: true, preset: sent.data } : sent;
     },
 
     async deletePreset(id) {
-      let res: Response;
-      try {
-        res = await fetchImpl(poolsUrl(`/presets/${encodeURIComponent(id)}`), { method: 'DELETE', credentials: 'same-origin' });
-      } catch {
-        return { ok: false, message: 'Could not reach the server.' };
-      }
-      if (res.ok) return { ok: true };
-      const body = await bodyOf(res);
-      return { ok: false, message: `Could not delete that preset: ${serverMessage(body, res.status)}.` };
+      const sent = await writeJson(poolsUrl(`/presets/${encodeURIComponent(id)}`), 'DELETE', undefined, 'Could not delete that preset', fetchImpl);
+      return sent.ok ? { ok: true } : sent;
     },
 
     async poolFavourites() {
@@ -684,15 +552,8 @@ export function poolsClient(fetchImpl: Fetch = pageFetch, base: string = apiBase
     },
 
     async setPoolFavourite(poolKey, on) {
-      let res: Response;
-      try {
-        res = await sendJson(`${base}me/pool-favourites/${encodeURIComponent(poolKey)}`, 'PUT', { on }, fetchImpl);
-      } catch {
-        return { ok: false, message: 'Could not reach the server.' };
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) return { ok: false, message: serverMessage(body, res.status) };
-      return { ok: true, poolFavourites: starredOf(isRecord(body) ? body.poolFavourites : null) };
+      const sent = await writeJson(`${base}me/pool-favourites/${encodeURIComponent(poolKey)}`, 'PUT', { on }, null, fetchImpl);
+      return sent.ok ? { ok: true, poolFavourites: starredOf(isRecord(sent.data) ? sent.data.poolFavourites : null) } : sent;
     },
   };
 }

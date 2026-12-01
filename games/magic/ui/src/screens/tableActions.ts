@@ -5,7 +5,7 @@
  * `POST /api/rooms/:roomId/tables/:tableId/clock/{add,pause}`,
  * and `GET /api/rooms/:roomId/admin/live` (`games/magic/server/src/http/table-actions.ts`).
  */
-import { apiBase, bodyOf, getJson, isRecord, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
+import { apiBase, bodyOf, getJson, isRecord, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
 
 /**
  * Resolve a game at this table — concede it, abandon its series, drop its match, or (the leader or an
@@ -84,11 +84,6 @@ export async function liveTables(roomId: string, fetchImpl?: Fetch): Promise<{ n
 }
 
 async function post(path: string, body: unknown, fetchImpl?: Fetch): Promise<string | null> {
-  let res: Response;
-  try {
-    res = await sendJson(`${apiBase()}${path}`, 'POST', body, fetchImpl);
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
-  return res.ok ? null : serverMessage(await bodyOf(res), res.status);
+  const sent = await writeJson(`${apiBase()}${path}`, 'POST', body, null, fetchImpl);
+  return sent.ok ? null : sent.message;
 }

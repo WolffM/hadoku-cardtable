@@ -83,6 +83,6 @@ describe('TablesClient — the table id every call takes', () => {
       expect(await start(tablesClient(unavailable, '/api/'))).toEqual({ ok: false, error: words, seats: null });
     }
     const htmlPage: Fetch = async () => new Response('<!DOCTYPE html><pre>Error: ENOSPC</pre>', { status: 500, headers: { 'content-type': 'text/html' } });
-    expect(await tablesClient(htmlPage, '/api/').startRoom('r-1')).toEqual({ ok: false, error: 'the server answered 500 without a JSON body', seats: null });
+    expect(await tablesClient(htmlPage, '/api/').startRoom('r-1')).toEqual({ ok: false, error: 'the server answered HTTP 500', seats: null });
   });
 });

@@ -21,7 +21,7 @@
 import { z } from 'zod';
 import { DraftCardSchema, type DraftCard } from '@hadoku/shared';
 
-import { apiBase, bodyOf, getJson, isRecord, pageFetch, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
+import { apiBase, pageFetch, readJson, replyAs, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
 
 import { meLibrary } from '../rooms/api.ts';
 
@@ -94,27 +94,13 @@ export function builtDecksClient(fetchImpl: Fetch = pageFetch, base: string = ap
 
     async save({ id = newBuiltDeckId(), name, format, dck }) {
       if (!isBuiltDeckId(id)) return { ok: false, message: `${JSON.stringify(id)} is not a built deck.` };
-      let res: Response;
-      try {
-        res = await sendJson(builtUrl(id), 'PUT', { name, format, dck }, fetchImpl);
-      } catch {
-        return { ok: false, message: 'Could not reach the server.' };
-      }
-      const body = await bodyOf(res);
-      if (!res.ok) return { ok: false, message: serverMessage(body, res.status) };
-      const stored = BuiltDeckSchema.safeParse(isRecord(body) ? body.built : null);
-      if (!stored.success) return { ok: false, message: 'The server sent something this app cannot read as your deck.' };
-      return { ok: true, deck: stored.data };
+      const stored = replyAs(await writeJson(builtUrl(id), 'PUT', { name, format, dck }, null, fetchImpl), z.object({ built: BuiltDeckSchema }), 'The server sent something this app cannot read as your deck.');
+      return stored.ok ? { ok: true, deck: stored.data.built } : stored;
     },
 
     async remove(id) {
-      let res: Response;
-      try {
-        res = await fetchImpl(builtUrl(id), { method: 'DELETE', credentials: 'same-origin', headers: { accept: 'application/json' } });
-      } catch {
-        return { ok: false, message: 'Could not reach the server.' };
-      }
-      return res.ok ? { ok: true } : { ok: false, message: serverMessage(await bodyOf(res), res.status) };
+      const sent = await writeJson(builtUrl(id), 'DELETE', undefined, null, fetchImpl);
+      return sent.ok ? { ok: true } : sent;
     },
   };
 }
@@ -147,17 +133,8 @@ export function cardSearch(fetchImpl: Fetch = pageFetch, base: string = apiBase(
   return async (q, sets, limit = SEARCH_LIMIT) => {
     const params = new URLSearchParams({ q, limit: String(limit) });
     if (sets.length > 0) params.set('sets', sets.join(','));
-    let res: Response;
-    try {
-      res = await getJson(`${base}cards/search?${params.toString()}`, fetchImpl);
-    } catch {
-      throw new Error('Could not reach the server.');
-    }
-    const body = await bodyOf(res);
-    if (!res.ok) throw new Error(serverMessage(body, res.status));
-    const cards = z.object({ cards: z.array(DraftCardSchema) }).safeParse(body);
-    if (!cards.success) throw new Error('The server sent something this app cannot read as cards.');
-    return cards.data.cards;
+    const what = { failed: null, miss: 'The server sent something this app cannot read as cards.' };
+    return (await readJson(`${base}cards/search?${params.toString()}`, z.object({ cards: z.array(DraftCardSchema) }), what, fetchImpl)).cards;
   };
 }
 

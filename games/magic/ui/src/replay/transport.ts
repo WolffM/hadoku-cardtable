@@ -27,7 +27,7 @@ import { safeParseServerFrame } from '@hadoku/forge-wire';
 import { z } from 'zod';
 import { ArtIdSchema, REPLAY_BODY_VERSION, isRelayedEvent, PersonFaceSchema, PresenceSchema, RELAYED_ECHO_SCHEMAS, type PersonFace, type PresenceMessage, type RelayedEvent } from '@hadoku/shared';
 
-import { apiUrl, bodyOf, getJson, isRecord, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
+import { apiUrl, bodyOf, getJson, isRecord, readJson, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
 import { parseServerEnvelope, type ServerEnvelope } from '../play/live/transport.ts';
 
 /** The recorded public stream's header line (contract 1), as contract 2 serves it back. */
@@ -112,17 +112,10 @@ const ReplayPeopleSchema = z.object({ people: z.record(z.string(), PersonFaceSch
  * and who someone is now is not. Any failure is no people, never a replay that will not load.
  */
 export async function fetchReplayPeople(matchId: string, fetchImpl: Fetch = defaultFetch): Promise<Record<number, ReplayPerson>> {
-  try {
-    const res = await getJson(apiUrl(`replays/${encodeURIComponent(matchId)}/people`), fetchImpl);
-    if (!res.ok) return {};
-    const parsed = ReplayPeopleSchema.safeParse(await bodyOf(res));
-    if (!parsed.success) return {};
-    const out: Record<number, ReplayPerson> = {};
-    for (const [seat, person] of Object.entries(parsed.data.people)) if (person !== null && /^\d+$/.test(seat)) out[Number(seat)] = person;
-    return out;
-  } catch {
-    return {};
-  }
+  const found = await readJson(apiUrl(`replays/${encodeURIComponent(matchId)}/people`), ReplayPeopleSchema, 'its people', fetchImpl).catch(() => null);
+  const out: Record<number, ReplayPerson> = {};
+  for (const [seat, person] of Object.entries(found?.people ?? {})) if (person !== null && /^\d+$/.test(seat)) out[Number(seat)] = person;
+  return out;
 }
 
 /** One row of `GET /api/replays`'s list — enough to link a replay, never its frames. */
@@ -272,18 +265,9 @@ const defaultFetch: Fetch = (i, init) => fetch(i, init);
 
 /** `GET /api/replays?limit=N`, newest first — whatever the server sent, in its own order. */
 export async function fetchReplays(limit: number, fetchImpl: Fetch = defaultFetch, opts: { humansOnly?: boolean } = {}): Promise<ReplayListing[]> {
-  let res: Response;
-  try {
-    res = await getJson(apiUrl(`replays?limit=${encodeURIComponent(String(limit))}${opts.humansOnly === true ? '&humans=only' : ''}`), fetchImpl);
-  } catch {
-    throw new Error('Could not reach the server.');
-  }
-  const body = await bodyOf(res);
-  if (!res.ok) throw new Error(`Could not load the replays: ${serverMessage(body, res.status)}.`);
-  if (!isRecord(body) || !Array.isArray(body.replays)) {
-    throw new Error('Could not load the replays: the server sent something that is not a replay list.');
-  }
-  return body.replays.map(parseListing).filter((r): r is ReplayListing => r !== null);
+  const what = { failed: 'Could not load the replays', miss: 'Could not load the replays: the server sent something that is not a replay list.' };
+  const { replays } = await readJson(apiUrl(`replays?limit=${encodeURIComponent(String(limit))}${opts.humansOnly === true ? '&humans=only' : ''}`), z.object({ replays: z.array(z.unknown()) }), what, fetchImpl);
+  return replays.map(parseListing).filter((r): r is ReplayListing => r !== null);
 }
 
 /** The most the server lists (`MAX_LIST_LIMIT` in the server's `http/replays.ts`). */

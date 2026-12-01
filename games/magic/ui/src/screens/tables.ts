@@ -41,7 +41,7 @@
 
 import { GauntletViewSchema, newestStandardEra, type GauntletAct, type GauntletView, type RulesetDeck } from '@hadoku/shared';
 
-import { apiBase, getJson, pageFetch, readOnce, sendJson, type Fetch } from '@hadoku/game-ui/http.ts';
+import { apiBase, bodyOf, getJson, isRecord, pageFetch, readOnce, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
 
 /**
  * Which ruleset family an era belongs to (wave 48). Mirrors the server's own
@@ -294,22 +294,10 @@ export interface TablesClient {
   queuePlace(): Promise<number | null>;
 }
 
-async function readJson(res: Response): Promise<Record<string, unknown>> {
-  const text = await res.text();
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    // Not JSON: the 404 below the friend floor is `text/plain`, and a proxy
-    // error page is HTML. Both are reported by status, below.
-  }
-  return { error: `the server answered ${res.status} without a JSON body` };
-}
-
-function errorOf(body: Record<string, unknown>, status: number): string {
-  return typeof body.error === 'string' ? body.error : `the server answered ${status}`;
+/** The reply's body as a record: none (a proxy's error page, a 204) reads as empty, and its refusal by status (`serverMessage`). */
+async function recordOf(res: Response): Promise<Record<string, unknown>> {
+  const body = await bodyOf(res);
+  return isRecord(body) ? body : {};
 }
 
 /** The refusal's own word, when the server sent one. Absent from a server (or a tab) that predates it. */
@@ -330,8 +318,8 @@ function withTable<T extends Record<string, unknown>>(payload: T, tableId: strin
 export function tablesClient(fetchImpl: Fetch = pageFetch, base = apiBase()): TablesClient {
   const get = async (path: string): Promise<Record<string, unknown>> => {
     const res = await getJson(`${base}${path}`, fetchImpl);
-    const body = await readJson(res);
-    if (!res.ok) throw new Error(errorOf(body, res.status));
+    const body = await recordOf(res);
+    if (!res.ok) throw new Error(serverMessage(body, res.status));
     return body;
   };
   /** The catalogue changes only with a deploy: read once for the page, however many rooms it visits (`readOnce`). */
@@ -342,13 +330,13 @@ export function tablesClient(fetchImpl: Fetch = pageFetch, base = apiBase()): Ta
     payload: unknown,
   ): Promise<{ status: number; body: Record<string, unknown> }> => {
     const res = await sendJson(`${base}${path}`, method, payload, fetchImpl);
-    return { status: res.status, body: await readJson(res) };
+    return { status: res.status, body: await recordOf(res) };
   };
   const post = (path: string, payload: unknown) => send('POST', path, payload);
   /** A Gauntlet move: the view as it now stands, or the server's refusal in its words. */
   const gauntletWrite = async (roomId: string, move: 'ready' | 'act' | 'choose', payload: unknown): Promise<GauntletOutcome> => {
     const { status, body } = await post(`tables/rooms/${encodeURIComponent(roomId)}/gauntlet/${move}`, payload);
-    if (status !== 200) return { ok: false, error: errorOf(body, status) };
+    if (status !== 200) return { ok: false, error: serverMessage(body, status) };
     const view = GauntletViewSchema.safeParse(body);
     return view.success ? { ok: true, view: view.data } : { ok: false, error: 'the server answered with something that is not a Gauntlet' };
   };
@@ -356,7 +344,7 @@ export function tablesClient(fetchImpl: Fetch = pageFetch, base = apiBase()): Ta
   /** A table call's answer: the whole table, or the server's sentence. */
   const table = ({ status, body }: { status: number; body: Record<string, unknown> }): TableOutcome => {
     if (status === 200) return { ok: true, table: body as unknown as RoomTable };
-    return { ok: false, error: errorOf(body, status), status };
+    return { ok: false, error: serverMessage(body, status), status };
   };
 
   return {
@@ -364,13 +352,13 @@ export function tablesClient(fetchImpl: Fetch = pageFetch, base = apiBase()): Ta
     decks: async () => ((await catalogue('tables/decks')).decks ?? []) as TableDeck[],
     check: async (seat) => {
       const { status, body } = await post('tables/check', seat);
-      if (status !== 200) throw new Error(errorOf(body, status));
+      if (status !== 200) throw new Error(serverMessage(body, status));
       return body as unknown as Verdict;
     },
     legal: async (formatId) => {
       const res = await getJson(`${base}tables/legal/${encodeURIComponent(formatId)}`, fetchImpl);
-      const body = await readJson(res);
-      if (res.status !== 200) throw new Error(errorOf(body, res.status));
+      const body = await recordOf(res);
+      if (res.status !== 200) throw new Error(serverMessage(body, res.status));
       return Array.isArray(body.legal) ? body.legal.filter((id): id is string => typeof id === 'string') : [];
     },
     gauntletEras: async () => {
@@ -386,12 +374,12 @@ export function tablesClient(fetchImpl: Fetch = pageFetch, base = apiBase()): Ta
       const { status, body } = await post('play/matches', { opponent, seats });
       if (status === 201 && typeof body.matchId === 'string') return { ok: true, matchId: body.matchId };
       const verdicts = Array.isArray(body.seats) ? (body.seats as Verdict[]) : null;
-      return { ok: false, error: errorOf(body, status), seats: verdicts };
+      return { ok: false, error: serverMessage(body, status), seats: verdicts };
     },
     table: async (roomId, tableId) => {
       const query = tableId === undefined ? '' : `?table=${encodeURIComponent(tableId)}`;
       const res = await getJson(`${base}tables/rooms/${encodeURIComponent(roomId)}${query}`, fetchImpl);
-      return table({ status: res.status, body: await readJson(res) });
+      return table({ status: res.status, body: await recordOf(res) });
     },
     loadDeck: async (roomId, deck, tableId) =>
       table(await send('PUT', `tables/rooms/${encodeURIComponent(roomId)}/deck`, withTable({ deck }, tableId))),
@@ -403,13 +391,13 @@ export function tablesClient(fetchImpl: Fetch = pageFetch, base = apiBase()): Ta
       // 201 started it; 200 is the match the other player already started.
       const { status, body } = await post('play/matches', withTable({ room: roomId }, tableId));
       if ((status === 201 || status === 200) && typeof body.matchId === 'string') return { ok: true, matchId: body.matchId };
-      return { ok: false, error: errorOf(body, status), seats: null, ...reasonOf(body) };
+      return { ok: false, error: serverMessage(body, status), seats: null, ...reasonOf(body) };
     },
     startVsBot: async (roomId, tableId, opts) => {
       // 201 started it; 200 is the match already running at this table.
       const { status, body } = await post('play/matches', withTable({ room: roomId, bot: true, ...(opts?.rematch === true ? { rematch: true } : {}) }, tableId));
       if ((status === 201 || status === 200) && typeof body.matchId === 'string') return { ok: true, matchId: body.matchId };
-      return { ok: false, error: errorOf(body, status), seats: null, ...reasonOf(body) };
+      return { ok: false, error: serverMessage(body, status), seats: null, ...reasonOf(body) };
     },
     queuePlace: async () => {
       const { place } = await get('play/queue');

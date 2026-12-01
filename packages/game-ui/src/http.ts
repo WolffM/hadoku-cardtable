@@ -4,6 +4,8 @@
  * 'same-origin'`), because every `/api` route is friend-gated at the edge.
  */
 
+import type { ZodType } from 'zod';
+
 /** `fetch`, narrowed to what the clients call, so a test can pass a stub. */
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -90,4 +92,63 @@ export function sendJson(url: string, method: string, body: unknown, fetchImpl: 
     headers: { 'content-type': 'application/json', accept: 'application/json', ...init.headers },
     body: JSON.stringify(body),
   });
+}
+
+/** What every call says when the request never got an answer. */
+const UNREACHABLE = 'Could not reach the server.';
+
+/** A write's answer: the reply's body, or the sentence a person reads instead. */
+export type Written<T> = { ok: true; data: T } | { ok: false; message: string };
+
+/**
+ * How a read's failures read: a refusal is "<failed>: <the server's sentence>." (the sentence alone
+ * when `failed` is null), and a reply its schema refuses is `miss`, whole.
+ */
+export interface Wording {
+  failed: string | null;
+  miss: string;
+}
+
+/** The request, then its body; a refusal led by `failed` (null: the server's sentence alone). */
+async function answer(request: () => Promise<Response>, failed: string | null): Promise<Written<unknown>> {
+  let res: Response;
+  try {
+    res = await request();
+  } catch {
+    return { ok: false, message: UNREACHABLE };
+  }
+  const body = await bodyOf(res);
+  if (res.ok) return { ok: true, data: body };
+  return { ok: false, message: failed === null ? serverMessage(body, res.status) : `${failed}: ${serverMessage(body, res.status)}.` };
+}
+
+/**
+ * A write to an `/api` URL: `payload` as JSON (`undefined`: no body, as a DELETE sends), answered with
+ * its reply's body unread, or the sentence to show — unreachable, or the server's refusal led by
+ * `failed` (null: its sentence alone). `replyAs` reads the body.
+ */
+export function writeJson(url: string, method: string, payload: unknown, failed: string | null, fetchImpl: Fetch = pageFetch): Promise<Written<unknown>> {
+  return answer(
+    () => (payload === undefined ? fetchImpl(url, { method, credentials: 'same-origin', headers: { accept: 'application/json' } }) : sendJson(url, method, payload, fetchImpl)),
+    failed,
+  );
+}
+
+/** A write's answer as `schema` reads its body: a body it refuses is `miss`. */
+export function replyAs<T>(written: Written<unknown>, schema: ZodType<T>, miss: string): Written<T> {
+  if (!written.ok) return written;
+  const parsed = schema.safeParse(written.data);
+  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, message: miss };
+}
+
+/**
+ * A GET of an `/api` URL, its body as `schema` reads it; throws the sentence a person reads. A string
+ * `what` names what is read: "Could not load <what>: <the server's sentence>." and "The server sent
+ * something this app cannot read as <what>.".
+ */
+export async function readJson<T>(url: string, schema: ZodType<T>, what: string | Wording, fetchImpl: Fetch = pageFetch): Promise<T> {
+  const { failed, miss } = typeof what === 'string' ? { failed: `Could not load ${what}`, miss: `The server sent something this app cannot read as ${what}.` } : what;
+  const read = replyAs(await answer(() => getJson(url, fetchImpl), failed), schema, miss);
+  if (!read.ok) throw new Error(read.message);
+  return read.data;
 }
