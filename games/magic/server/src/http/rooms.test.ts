@@ -1808,6 +1808,19 @@ describe('POST /api/rooms/:id/start', () => {
 		const withBody = await call(h, 'POST', `/api/rooms/${table.id}/start`, { as: 'alice', body: { gameType: 'draft' } });
 		expect(withBody.status).toBe(400);
 		expect(withBody.json()).toEqual({ error: 'unknown field(s): gameType' });
+
+		// Each pod route answers by its own words, and a non-member and an unnamed caller as every room route does.
+		const refused = async (method: string, path: string, as: string, body?: unknown): Promise<[number, unknown]> => {
+			const res = await call(h, method, `/api/rooms/${table.id}/${path}`, { as, ...(body === undefined ? {} : { body }) });
+			return [res.status, res.json()];
+		};
+		expect(await refused('POST', 'pod/split', 'alice')).toEqual([409, { error: 'this room is not drafting from its lobby' }]);
+		expect(await refused('POST', 'pod/play', 'alice')).toEqual([403, { error: 'you did not draft in this pod' }]);
+		expect(await refused('PUT', 'pod/plan', 'alice', { plan: APPROVABLE_PLAN })).toEqual([409, { error: 'this room does not have a pod' }]);
+		expect(await refused('POST', 'pod/split', 'carol')).toEqual([404, roomsMod.NO_MATCH]);
+		expect(await refused('PUT', 'pod/plan', 'carol', { plan: APPROVABLE_PLAN })).toEqual([404, roomsMod.NO_MATCH]);
+		const unnamed = await call(h, 'POST', `/api/rooms/${table.id}/pod/split`, { headers: anonymousHeaders() });
+		expect([unnamed.status, unnamed.json()]).toEqual([403, { error: 'the edge did not name you, so you cannot take part in a room' }]);
 	});
 
 	/*
