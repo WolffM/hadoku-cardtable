@@ -1987,9 +1987,9 @@ describe('the table’s pool', () => {
     expect(slider.getAttribute('aria-label')).toBe('Standard year');
     expect(sliderStops('format')).toEqual(['2010-07-16', '2011-07-15']);
     // No date and no set: the ruleset's name ("Standard (M11)") is nowhere on the row, and the
-    // ruler labels its tens (2010) and fives alone.
+    // ruler labels its ends, tens and fives alone.
     expect(row.textContent).not.toMatch(/\d{4}-\d{2}|\(M1\d\)|—/);
-    expect([...screen.getByTestId('format').querySelectorAll('.year-slider__label')].map((l) => l.textContent)).toEqual(['2010']);
+    expect([...screen.getByTestId('format').querySelectorAll('.year-slider__label')].map((l) => l.textContent)).toEqual(['2010', '2011']);
 
     // Laid out as a browser would: 2010 and 2011 at either end of the pill's travel.
     const box = { left: 0, width: 252, pill: 52 };

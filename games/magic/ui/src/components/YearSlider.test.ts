@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
-import { closest, lineFraction, nudged, SETTLE_MS, snapped, yearLine, YearSlider, type YearStop } from './YearSlider.tsx';
+import { closest, lineFraction, nudged, SETTLE_MS, snapped, yearLine, YearSlider, type Tick, type YearLine, type YearStop } from './YearSlider.tsx';
 import { dragYearSlider, layOutYearSlider, pressYearSlider, yearSliderX } from './YearSlider.testing.ts';
 
 afterEach(() => {
@@ -44,6 +44,21 @@ const thumb = (): string => screen.getByTestId('years').querySelector('.year-sli
 const ticks = (): HTMLElement[] => [...screen.getByTestId('years').querySelectorAll<HTMLElement>('.year-slider__tick')];
 
 describe('yearLine', () => {
+  /** The labels a line `rail` ch long draws: each one it is long enough for. */
+  const drawn = (line: YearLine, rail: number): Tick[] => line.ticks.filter((t) => t.label !== null && !(t.clear > rail));
+  /** How wide a browser draws a label, in its `ch`: a figure is one (they are tabular), a letter at most 1.2. */
+  const width = (label: string): number => (/^\d+$/.test(label) ? label.length : label.length * 1.2);
+  const RANDOM: YearStop = { id: '', label: 'Random', year: null };
+  const span = (from: number, to: number): YearStop[] => Array.from({ length: to - from + 1 }, (_, i) => year(from + i));
+  const LINES: Record<string, YearStop[]> = {
+    'Classic Vintage': span(2002, 2025),
+    'Classic Standard': span(1995, 2025),
+    "Gauntlet's Vintage": [RANDOM, ...span(2003, 2025)],
+    "Gauntlet's Random": [RANDOM, ...span(1993, 2025)],
+    'a few years': [year(2009), year(2010), year(2013)],
+    'two years': [year(2010), year(2011)],
+  };
+
   it('ticks every year, taller every five and tallest every ten, labelling the fives and tens', () => {
     const line = yearLine([year(1995), year(1996), year(2003), year(2010), year(2011)]);
     expect([line.min, line.max]).toEqual([1995, 2011]);
@@ -60,23 +75,56 @@ describe('yearLine', () => {
     expect(line.ticks.find((t) => t.at === 2003)?.stop).toBe(2);
   });
 
-  it('labels an end that has no label within two years of it, and no other plain year', () => {
+  it('labels both ends, the tens and the fives, and no other plain year', () => {
     const modern = yearLine(Array.from({ length: 15 }, (_, i) => year(2011 + i)));
     expect(modern.ticks.filter((t) => t.label !== null).map((t) => t.label)).toEqual(['2011', '2015', '2020', '2025']);
     expect(modern.ticks[0]!.rank).toBe('year');
-    // 2009 sits a year from 2010's label, so it goes without one of its own.
-    expect(yearLine([year(2009), year(2010), year(2013)]).ticks.filter((t) => t.label !== null).map((t) => t.label)).toEqual(['2010', '2013']);
+    // 2010 is a year from the end, 2009: on a line too short for both, the ten gives way.
+    const crowded = yearLine([year(2009), year(2010), year(2013)]).ticks.filter((t) => t.label !== null);
+    expect(crowded.map((t) => [t.label, t.clear])).toEqual([
+      ['2009', 0],
+      ['2010', 18],
+      ['2013', 4.5],
+    ]);
   });
 
   it('puts the stop that is not a year one place left of the oldest', () => {
     const line = yearLine([{ id: '', label: 'All', year: null }, year(2012), year(2013)]);
     expect(line.places).toEqual([2011, 2012, 2013]);
-    expect(line.ticks[0]).toEqual({ at: 2011, stop: 0, rank: 'other', label: 'All' });
+    expect(line.ticks[0]).toMatchObject({ at: 2011, stop: 0, rank: 'other', label: 'All' });
   });
 
-  it('keeps a year label from crowding the stop that is not a year: within two years of it, the year goes unlabelled', () => {
-    const line = yearLine([{ id: '', label: 'Random', year: null }, year(2010), year(2015), year(2024)]);
-    expect(line.ticks.filter((t) => t.label !== null).map((t) => t.label)).toEqual(['Random', '2015', '2020', '2024']);
+  it('gives the word of the stop that is not a year way to the ends and the tens, and the fives way to it', () => {
+    expect(drawn(yearLine([RANDOM, year(2010), year(2015), year(2024)]), 40).map((t) => t.label)).toEqual(['2010', '2015', '2020', '2024']);
+    const fives = yearLine([RANDOM, year(2004), year(2010)]);
+    expect(drawn(fives, 15).map((t) => t.label)).toEqual(['Random', '2010']);
+    expect(drawn(fives, 25).map((t) => t.label)).toEqual(['Random', '2005', '2010']);
+  });
+
+  it('draws no label touching another at any length of line, always draws the ends, and draws every label on a long one', () => {
+    for (const [name, stops] of Object.entries(LINES)) {
+      const line = yearLine(stops);
+      const ends = [line.ticks[0]!, line.ticks.at(-1)!].filter((t) => t.rank !== 'other');
+      const touching: string[] = [];
+      for (let rail = 8; rail <= 120; rail += 0.5) {
+        const shown = drawn(line, rail);
+        for (const end of ends) if (!shown.includes(end)) touching.push(`${rail}ch leaves out the end ${end.label}`);
+        shown.forEach((a, i) => {
+          for (const b of shown.slice(i + 1)) {
+            const apart = (Math.abs(a.at - b.at) / (line.max - line.min)) * rail;
+            if (apart < (width(a.label!) + width(b.label!)) / 2) touching.push(`${rail}ch: ${a.label} touches ${b.label}`);
+          }
+        });
+      }
+      expect(touching, name).toEqual([]);
+      expect(drawn(line, 120), `${name} on a long line`).toEqual(line.ticks.filter((t) => t.label !== null));
+    }
+  });
+
+  it("labels Gauntlet's Vintage line at the length a Tournament's top bar gives it at 1280: its tens that clear the ends, and the ends", () => {
+    // 2020 is five years from the end, 2025: at 15ch they would run together.
+    expect(drawn(yearLine(LINES["Gauntlet's Vintage"]!), 15).map((t) => t.label)).toEqual(['2010', '2025']);
+    expect(drawn(yearLine(LINES['Classic Vintage']!), 28).map((t) => t.label)).toEqual(['2002', '2010', '2015', '2020', '2025']);
   });
 
   it('spreads the places end to end, and a lone place sits in the middle', () => {
@@ -125,8 +173,8 @@ describe('YearSlider', () => {
     expect(thumb()).toBe('2015');
     expect(ticks().map((t) => t.dataset.rank)).toEqual(['decade', 'year', 'year', 'year', 'year', 'half', 'year', 'year', 'year', 'year', 'decade', 'year']);
     expect(ticks().filter((t) => t.hasAttribute('data-on')).map((t) => t.dataset.at)).toEqual(['2015']);
-    // Its words are the year, the ruler's tens and fives, and the two arrows: no dates, no names.
-    expect(screen.getByTestId('years').textContent).toBe('‹201020152020' + '2015›');
+    // Its words are the year, the ruler's ends, tens and fives, and the two arrows: no dates, no names.
+    expect(screen.getByTestId('years').textContent).toBe('‹2010201520202021' + '2015›');
   });
 
   it('mutes a year with no stop, and a key past it carries on to the next year that has one', () => {

@@ -109,12 +109,13 @@ test('‹ and › nudge one year, a press on the line jumps to it, and the arrow
     const at = eras.indexOf(await poolValue(page));
     const slider = poolSlider(page).getByRole('slider');
     await expect(slider).toHaveAttribute('aria-valuetext', yearOf(eras[at]!));
-    // The year, the ruler's tens and fives, and the two arrows are all it draws: no date, no set, no ruleset name.
+    // The year, the ruler's ends, tens and fives, and the two arrows are all it draws: no date, no set, no ruleset name.
     await expect(poolSlider(page).locator('.year-slider__thumb')).toHaveText(yearOf(eras[at]!));
     expect(await poolSlider(page).textContent()).toMatch(/^‹(\d{4})+›$/);
     const labels = await poolSlider(page).locator('.year-slider__label').allTextContents();
-    expect(labels.length, 'the ruler labels its fives and tens').toBeGreaterThan(0);
-    for (const label of labels) expect(Number(label) % 5, label).toBe(0);
+    expect(labels.length, 'the ruler labels its ends, fives and tens').toBeGreaterThan(0);
+    const ends = [yearOf(eras[0]!), yearOf(eras.at(-1)!)];
+    for (const label of labels) expect(Number(label) % 5 === 0 || ends.includes(label), label).toBe(true);
     const seen = watchRequests(page);
 
     // Three quick presses of ‹: one write, three years back.
