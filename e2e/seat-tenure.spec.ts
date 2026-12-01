@@ -8,87 +8,35 @@
  * picks. Carol is disqualified by the leader mid-draft: her seat is picked for at once, without her.
  */
 
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { envelopesOf, type RawCapture } from './frames.ts';
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
-import { draftEnvelopes, draftSent } from './isolation.ts';
-import { keepPrefsLocal } from './prefsLocal.ts';
+import { envelopesOf } from './frames.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
+import { draftSent } from './isolation.ts';
+import { openFriend, type Friend } from './play/browser.ts';
 import { roomIdFromAddress } from './play/board.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
-import { arrangePod, fillWithAi, readyPod } from './podSeats.ts';
+import { arrangePod, fillWithAi, lastView, pickedAt, pickOne, readyPod, seatOf } from './podSeats.ts';
 import { pickFromPack } from './draftActions.ts';
 
 const UI_TIMEOUT = 30_000;
 /** Past the draft seat's 120 s hold (`draftRooms.ts` `reservationTtlMs`), with room to spare. */
 const AWAY_MS = 130_000;
 
-interface SeatRow {
-  id: number;
-  pickedCount: number;
-}
-
-interface View {
-  seats: SeatRow[];
-  viewer: { kind: string; seatId?: number };
-}
-
-interface Player {
-  name: string;
-  page: Page;
-  captures: RawCapture[];
-}
-
-async function open(browser: Browser, name: string): Promise<Player> {
-  const context = await browser.newContext();
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
-  await keepPrefsLocal(context, EDGE_ORIGIN);
-  const page = await context.newPage();
-  const player: Player = { name, page, captures: [] };
-  page.on('websocket', (ws) => {
-    ws.on('framereceived', (f) => player.captures.push({ t: Date.now(), dir: 'in', via: 'ws', text: String(f.payload) }));
-    ws.on('framesent', (f) => player.captures.push({ t: Date.now(), dir: 'out', via: 'ws', text: String(f.payload) }));
-  });
-  return player;
-}
-
-const received = (p: Player) => draftEnvelopes({ name: p.name, seat: -1, envelopes: envelopesOf(p.captures.filter((c) => c.dir === 'in')) });
-const views = (p: Player): View[] =>
-  received(p)
-    .map((e) => (e.msg as { view?: View }).view)
-    .filter((v): v is View => v !== undefined);
-const lastView = (p: Player): View | undefined => views(p).at(-1);
-/** The seat `p` drafts from, by their own screen. */
-const seatOf = (p: Player): number | undefined => views(p).findLast((v) => v.viewer.kind === 'seat')?.viewer.seatId;
-/** How many cards `seat` has drafted, as `watcher`'s screen last showed the table. */
-const pickedAt = (watcher: Player, seat: number): number => lastView(watcher)?.seats.find((s) => s.id === seat)?.pickedCount ?? 0;
-/** How many picks `p`'s page has sent. */
-const picksSent = (p: Player): number => draftSent(envelopesOf(p.captures), 'pick');
-/** How many cards `p` has drafted, by their own screen. */
-const ownPool = (p: Player): number => {
-  const v = views(p).findLast((x) => x.viewer.kind === 'seat');
-  return v?.viewer.seatId === undefined ? 0 : (v.seats.find((s) => s.id === v.viewer.seatId)?.pickedCount ?? 0);
-};
-
-async function pickOne(p: Player): Promise<void> {
-  const card = p.page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first();
-  await card.waitFor({ timeout: UI_TIMEOUT });
-  const before = ownPool(p);
-  await pickFromPack(p.page, card);
-  await expect.poll(() => ownPool(p), { timeout: UI_TIMEOUT }).toBe(before + 1);
-}
+/** How many picks `f`'s page has sent. */
+const picksSent = (f: Friend): number => draftSent(envelopesOf(f.captures), 'pick');
 
 test('an absent drafter keeps their seat past every hold and picks on return; a disqualified drafter’s seat is the bot’s at once', async ({ browser }) => {
   test.setTimeout(AWAY_MS + 180_000);
-  const alice = await open(browser, 'alice');
-  const bob = await open(browser, 'bob');
-  const carol = await open(browser, 'carol');
+  const alice = await openFriend(browser, 'alice', { origin: EDGE_ORIGIN });
+  const bob = await openFriend(browser, 'bob', { origin: EDGE_ORIGIN });
+  const carol = await openFriend(browser, 'carol', { origin: EDGE_ORIGIN });
   await alice.page.goto(`${EDGE_ORIGIN}${PREFIX}/`);
   await openCreateRoom(alice.page);
   await submitCreateRoom(alice.page, { name: `e2e seat tenure ${Date.now()}`, gameType: 'draft' });
   const roomId = await roomIdFromAddress(alice.page);
   const api = (path: string): string => `${EDGE_ORIGIN}${PREFIX}/api/rooms/${roomId}${path}`;
-  let back: Player | null = null;
+  let back: Friend | null = null;
   try {
     for (const p of [bob, carol]) await p.page.goto(`${EDGE_ORIGIN}${PREFIX}/#/room/${roomId}`);
     // Entering seats each of them wherever the room had room, in whatever order the two joins
@@ -98,7 +46,7 @@ test('an absent drafter keeps their seat past every hold and picks on return; a 
     await fillWithAi(alice.page, UI_TIMEOUT);
 
     // Everyone takes their first card: the draft is under way, each seat on one.
-    for (const p of [alice, bob, carol]) await pickOne(p);
+    for (const p of [alice, bob, carol]) await pickOne(p, UI_TIMEOUT);
     const bobSeat = seatOf(bob);
     const carolSeat = seatOf(carol);
     if (bobSeat === undefined || carolSeat === undefined) throw new Error('bob and carol are seated');
@@ -139,10 +87,10 @@ test('an absent drafter keeps their seat past every hold and picks on return; a 
     expect(pickedAt(alice, bobSeat), 'nothing was picked for bob while he was away').toBe(1);
 
     // Bob opens the room again: his own seat, his packs waiting, and the next pick is his.
-    back = await open(browser, 'bob');
+    back = await openFriend(browser, 'bob', { origin: EDGE_ORIGIN });
     await back.page.goto(`${EDGE_ORIGIN}${PREFIX}/#/room/${roomId}`);
     await expect.poll(() => seatOf(back!), { message: 'bob is back in his own seat', timeout: UI_TIMEOUT }).toBe(bobSeat);
-    await pickOne(back);
+    await pickOne(back, UI_TIMEOUT);
     await expect.poll(() => pickedAt(alice, bobSeat), { message: 'bob’s own pick lands', timeout: UI_TIMEOUT }).toBe(2);
   } finally {
     const closed = await alice.page.request.post(api('/close'), { data: {} });

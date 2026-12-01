@@ -56,10 +56,10 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
-import { keepPrefsLocal } from './prefsLocal.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
+import { openFriend } from './play/browser.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -134,11 +134,6 @@ test.beforeAll(async () => {
   await writeFile(resolve(SOUNDS_DIR, 'assignments.json'), JSON.stringify({ cells: { [MUSIC_CELL]: [MUSIC_WEB] }, gains: {} }));
 });
 
-interface Friend {
-  context: BrowserContext;
-  page: Page;
-}
-
 /** A person's music-review row, as the edge's stand-in prefs-api holds it (`harness.ts`); null for none. */
 async function reviewRow(userId: string): Promise<{ blob: Record<string, unknown>; version: number } | null> {
   const res = await fetch(`${EDGE_ORIGIN}/prefs/api/v1/_service/cardtable/rows/cardtable-music-review/read`, {
@@ -151,19 +146,9 @@ async function reviewRow(userId: string): Promise<{ blob: Record<string, unknown
   return rows[0] ?? null;
 }
 
-async function open(browser: Browser, name: string): Promise<Friend> {
-  const context = await browser.newContext();
-  await context.addCookies([
-    { name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' },
-  ]);
-  await keepPrefsLocal(context, EDGE_ORIGIN);
-  const page = await context.newPage();
-  return { context, page };
-}
-
 test('admin can place a take and reload to find it saved; a guest listens and edits nothing', async ({ browser }) => {
-  const admin = await open(browser, 'admin');
-  const guest = await open(browser, 'bob');
+  const admin = await openFriend(browser, 'admin', { origin: EDGE_ORIGIN });
+  const guest = await openFriend(browser, 'bob', { origin: EDGE_ORIGIN });
 
   // Nothing on this page should ever throw as an uncaught page-level error —
   // in particular, clicking a pill whose bytes are not real audio must stay
@@ -249,8 +234,8 @@ test('admin can place a take and reload to find it saved; a guest listens and ed
 });
 
 test('a friend reviews the match music: picks both lanes, submits, finds it restored and in their prefs row, then resets to a blank round', async ({ browser }) => {
-  const friend = await open(browser, 'dana');
-  const guest = await open(browser, 'bob');
+  const friend = await openFriend(browser, 'dana', { origin: EDGE_ORIGIN });
+  const guest = await openFriend(browser, 'bob', { origin: EDGE_ORIGIN });
   const pageErrors: Error[] = [];
   friend.page.on('pageerror', (err) => pageErrors.push(err));
   try {
@@ -316,7 +301,7 @@ test('a friend reviews the match music: picks both lanes, submits, finds it rest
 });
 
 test('a member (a guest the operator verified) opens the match-music review exactly as a friend does', async ({ browser }) => {
-  const member = await open(browser, 'erin');
+  const member = await openFriend(browser, 'erin', { origin: EDGE_ORIGIN });
   try {
     expect((await member.page.request.get(`${PREFIX}/api/sounds/music-review/mine`)).status(), 'the server lets her review').toBe(200);
     await member.page.goto(`${PREFIX}/#/sounds`);

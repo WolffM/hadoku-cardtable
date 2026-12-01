@@ -12,31 +12,19 @@
  *    ready the row is disabled, and the server refuses a change with
  *    `mode-locked`.
  */
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { roomIdFromAddress } from './play/board.ts';
 import { submitCreateRoom } from './play/rooms.ts';
-import { keepPrefsLocal } from './prefsLocal.ts';
+import { openFriend } from './play/browser.ts';
 
 test.describe.configure({ mode: 'serial' });
-
-interface Friend {
-  context: BrowserContext;
-  page: Page;
-}
-
-async function open(browser: Browser, name: string): Promise<Friend> {
-  const context = await browser.newContext();
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
-  await keepPrefsLocal(context, EDGE_ORIGIN);
-  return { context, page: await context.newPage() };
-}
 
 const modeRadio = (page: Page, mode: 'classic' | 'freeplay' | 'gauntlet' | 'random') => page.getByTestId(`constructed-mode-${mode}`);
 
 test('created as Classic, the room opens on the deck picker', async ({ browser }) => {
-  const alice = await open(browser, 'alice');
+  const alice = await openFriend(browser, 'alice', { origin: EDGE_ORIGIN });
   try {
     await alice.page.goto(`${PREFIX}/`);
     await submitCreateRoom(alice.page, { name: `e2e classic ${Date.now()}`, mode: 'classic' });
@@ -51,8 +39,8 @@ test('created as Classic, the room opens on the deck picker', async ({ browser }
 });
 
 test('created with no mode, only the mode row shows; the leader picks Classic and the deck picker appears', async ({ browser }) => {
-  const alice = await open(browser, 'alice');
-  const bob = await open(browser, 'bob');
+  const alice = await openFriend(browser, 'alice', { origin: EDGE_ORIGIN });
+  const bob = await openFriend(browser, 'bob', { origin: EDGE_ORIGIN });
   try {
     await alice.page.goto(`${PREFIX}/`);
     await submitCreateRoom(alice.page, { name: `e2e no mode ${Date.now()}`, mode: null });
@@ -80,7 +68,7 @@ test('created with no mode, only the mode row shows; the leader picks Classic an
 });
 
 test('the mode is fixed once somebody is ready: the row is disabled and the server answers mode-locked', async ({ browser }) => {
-  const alice = await open(browser, 'alice');
+  const alice = await openFriend(browser, 'alice', { origin: EDGE_ORIGIN });
   try {
     await alice.page.goto(`${PREFIX}/`);
     await submitCreateRoom(alice.page, { name: `e2e mode lock ${Date.now()}`, mode: 'classic' });

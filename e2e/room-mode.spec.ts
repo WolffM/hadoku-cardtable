@@ -47,56 +47,36 @@
  * branch against a stubbed stream; a live one is the stream lane's ground.
  */
 
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { createRoom } from './play/board.ts';
 import { openCreateRoom } from './play/rooms.ts';
-import { keepPrefsLocal } from './prefsLocal.ts';
-import { isArtRequest, isProductImage } from './art.ts';
+import { openFriend, type Friend as PlayFriend } from './play/browser.ts';
+import { isProductImage } from './art.ts';
 
 test.describe.configure({ mode: 'serial' });
 
-interface Friend {
-  name: string;
-  context: BrowserContext;
-  page: Page;
+interface Friend extends PlayFriend {
   /** Every `POST /api/rooms` body this browser sent, in order. */
   creates: Record<string, unknown>[];
-  /** Requests that tried to leave 127.0.0.1 — blocked, and asserted on. */
-  blocked: string[];
   /** Stream paths the page asked for — aborted, and asserted on. See the header. */
   streamProbes: string[];
 }
 
-/** Hosts card art may come from (CLAUDE.md, D15; unrestricted since D18) — the same set `draft.spec.ts` excuses. */
-
 async function open(browser: Browser, name: string): Promise<Friend> {
-  const context = await browser.newContext();
-  await context.addCookies([
-    { name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' },
-  ]);
-  await keepPrefsLocal(context, EDGE_ORIGIN);
-  const page = await context.newPage();
-  const friend: Friend = { name, context, page, creates: [], blocked: [], streamProbes: [] };
-
-  // Nothing leaves the machine — including anything a stream frame might pull.
-  await context.route('**/*', (route) => {
+  // Nothing leaves the machine (`openFriend`'s own guard), including anything a stream frame might pull.
+  const friend: Friend = Object.assign(await openFriend(browser, name, { origin: EDGE_ORIGIN }), { creates: [], streamProbes: [] });
+  // The seat's stream probe. Answering it would make the server provision
+  // this room's containers for real; see the header.
+  await friend.context.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (url.hostname !== '127.0.0.1' || isArtRequest(url)) {
-      friend.blocked.push(url.href);
-      return route.abort('blockedbyclient');
-    }
-    // The seat's stream probe. Answering it would make the server provision
-    // this room's containers for real; see the header.
-    if (url.pathname.startsWith(`${PREFIX}/stream/`)) {
-      friend.streamProbes.push(url.pathname);
-      return route.abort('blockedbyclient');
-    }
-    return route.continue();
+    if (url.hostname !== '127.0.0.1' || !url.pathname.startsWith(`${PREFIX}/stream/`)) return route.fallback();
+    friend.streamProbes.push(url.pathname);
+    return route.abort('blockedbyclient');
   });
 
-  page.on('request', (req) => {
+  friend.page.on('request', (req) => {
     if (req.method() !== 'POST' || !req.url().endsWith('/api/rooms')) return;
     const body = req.postData();
     if (body !== null) friend.creates.push(JSON.parse(body) as Record<string, unknown>);

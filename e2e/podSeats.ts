@@ -24,6 +24,9 @@
 
 import { expect, type Page } from '@playwright/test';
 import { pickFromPack } from './draftActions.ts';
+import { envelopesOf } from './frames.ts';
+import { draftEnvelopes } from './isolation.ts';
+import type { Friend } from './play/browser.ts';
 
 /**
  * Selects a Custom pack slot (AF305 §B, "the draft room redesign, option
@@ -126,4 +129,44 @@ export async function draftUntilDone(page: Page): Promise<void> {
     // 250 ms — `PICK_RATE_LIMIT`).
     await page.waitForTimeout(400);
   }
+}
+
+/** A draft table as one page received it: every seat's pick count, and what this page's viewer holds. */
+export interface DraftView {
+  seats: { id: number; pickedCount: number }[];
+  viewer: { kind: string; seatId?: number; pack?: { cardId: string }[]; pool?: unknown[]; timer?: { totalMs: number; msLeft: number } };
+}
+
+/** Every draft message the server sent `f`'s page, oldest first. `M` is the shape the reader expects. */
+export function received<M = { view?: DraftView }>(f: Friend): M[] {
+  return draftEnvelopes({ name: f.name, seat: -1, envelopes: envelopesOf(f.captures.filter((c) => c.dir === 'in')) }).map((e) => e.msg as M);
+}
+
+/** Every draft view `f`'s page received, oldest first. */
+export function views<V = DraftView>(f: Friend): V[] {
+  return received<{ view?: V }>(f).flatMap((m) => (m.view === undefined ? [] : [m.view]));
+}
+
+export const lastView = <V = DraftView>(f: Friend): V | undefined => views<V>(f).at(-1);
+/** What `f`'s own seat held at each view, oldest first. */
+export const seatViews = (f: Friend): DraftView['viewer'][] => views(f).map((v) => v.viewer).filter((v) => v.kind === 'seat');
+/** The seat `f` drafts from, by their own screen. */
+export const seatOf = (f: Friend): number | undefined => seatViews(f).at(-1)?.seatId;
+/** How many cards `seat` has drafted, as `watcher`'s screen last showed the table. */
+export const pickedAt = (watcher: Friend, seat: number): number => lastView(watcher)?.seats.find((s) => s.id === seat)?.pickedCount ?? 0;
+/** How many cards `f` holds, by their own screen's last seat view. */
+export const poolSize = (f: Friend): number => seatViews(f).at(-1)?.pool?.length ?? 0;
+/** How many cards `f` has drafted, by the table as their own screen last showed their seat. */
+export const ownPool = (f: Friend): number => {
+  const v = views(f).findLast((x) => x.viewer.kind === 'seat');
+  return v?.viewer.seatId === undefined ? 0 : (v.seats.find((s) => s.id === v.viewer.seatId)?.pickedCount ?? 0);
+};
+
+/** `f` picks the first card their pack offers, and the server confirms it. */
+export async function pickOne(f: Friend, timeout = 30_000): Promise<void> {
+  const card = f.page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first();
+  await card.waitFor({ timeout });
+  const before = ownPool(f);
+  await pickFromPack(f.page, card);
+  await expect.poll(() => ownPool(f), { timeout }).toBe(before + 1);
 }

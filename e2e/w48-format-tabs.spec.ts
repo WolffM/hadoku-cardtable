@@ -16,44 +16,18 @@
  * second friend.
  */
 
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { createRoom } from './play/board.ts';
 import { choosePool, expectPoolOn, poolEras, poolValue } from './play/pool.ts';
-import { keepPrefsLocal } from './prefsLocal.ts';
-import { isArtRequest, isProductImage } from './art.ts';
+import { openFriend } from './play/browser.ts';
+import { isProductImage } from './art.ts';
 
 test.describe.configure({ mode: 'serial' });
 
-/** Hosts card art may come from (CLAUDE.md, D15; unrestricted since D18) — the deck list's own art, excused the same way every other spec does. */
-
-interface Friend {
-  context: BrowserContext;
-  page: Page;
-  /** Requests that tried to leave 127.0.0.1 — blocked, and asserted on at the end. */
-  blocked: string[];
-}
-
-async function open(browser: Browser, name: string): Promise<Friend> {
-  const context = await browser.newContext();
-  await context.addCookies([
-    { name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' },
-  ]);
-  await keepPrefsLocal(context, EDGE_ORIGIN);
-  const page = await context.newPage();
-  const friend: Friend = { context, page, blocked: [] };
-  await context.route('**/*', (route) => {
-    const url = new URL(route.request().url());
-    if (url.hostname === '127.0.0.1' && !isArtRequest(url)) return route.continue();
-    friend.blocked.push(url.href);
-    return route.abort('blockedbyclient');
-  });
-  return friend;
-}
-
 test('the leader switches Standard → Modern → Vintage → Legacy and picking a Legacy era moves the room', async ({ browser }) => {
-  const alice = await open(browser, 'alice');
+  const alice = await openFriend(browser, 'alice', { origin: EDGE_ORIGIN });
   await alice.page.goto(`${PREFIX}/`);
   await expect(alice.page.getByTestId('room-create-open')).toBeVisible();
   const roomId = await createRoom(alice, `w48 tabs ${Date.now()}`);
@@ -127,7 +101,7 @@ test('the leader switches Standard → Modern → Vintage → Legacy and picking
 test('a reload on a Legacy room opens the Legacy tab with its era chosen when the room answers before the catalogue', async ({
   browser,
 }) => {
-  const alice = await open(browser, 'alice');
+  const alice = await openFriend(browser, 'alice', { origin: EDGE_ORIGIN });
   await alice.page.goto(`${PREFIX}/`);
   await expect(alice.page.getByTestId('room-create-open')).toBeVisible();
   const roomId = await createRoom(alice, `w48 reload ${Date.now()}`);
@@ -159,7 +133,7 @@ test('a reload on a Legacy room opens the Legacy tab with its era chosen when th
 // possible." Type 2's 1995 summer is the earliest Standard era Forge's archive and mtgtop8 both
 // reach; it is offered, it moves the room, and its decks load into the chooser.
 test('the Standard tab reaches back to Type 2’s 1995 summer and its decks load', async ({ browser }) => {
-  const alice = await open(browser, 'alice');
+  const alice = await openFriend(browser, 'alice', { origin: EDGE_ORIGIN });
   await alice.page.goto(`${PREFIX}/`);
   await expect(alice.page.getByTestId('room-create-open')).toBeVisible();
   await createRoom(alice, `af41 oldest ${Date.now()}`);

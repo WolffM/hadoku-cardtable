@@ -81,8 +81,16 @@ function isPolling(url: string): boolean {
   return url.includes('/socket.io/') && url.includes('transport=polling');
 }
 
-/** `options` shapes the context (a phone's, `play/phone.ts`'s `PHONE`, for one watcher in a desktop spec); the rest is every friend's. */
-export async function openFriend(browser: Browser, name: string, options: BrowserContextOptions = {}): Promise<Friend> {
+/**
+ * `options` shapes the context (a phone's, `play/phone.ts`'s `PHONE`, for one watcher in a desktop spec); the rest is every friend's.
+ * `origin` is the edge preference traffic stays on (the play stack's by default); `fastMode: false` leaves the
+ * live board's own pacing default in place of Fast Mode.
+ */
+export async function openFriend(
+  browser: Browser,
+  name: string,
+  { origin = PLAY_EDGE_ORIGIN, fastMode, ...options }: BrowserContextOptions & { origin?: string; fastMode?: false } = {},
+): Promise<Friend> {
   // AE20, the operator's own acceptance gate: "a recorded video of the thing
   // working must be shown to me before it passes." Off by default — a plain
   // config flag, no behaviour change when it is unset.
@@ -96,12 +104,12 @@ export async function openFriend(browser: Browser, name: string, options: Browse
   await context.addCookies([
     { name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' },
   ]);
-  await keepPrefsLocal(context, PLAY_EDGE_ORIGIN);
+  await keepPrefsLocal(context, origin);
   // Wave 47, "e2e runs in Fast Mode" — every play spec but the one that
   // tests pacing (`e2e/w47-pace.spec.ts`) needs frames to land without the
   // artificial delay `pace.ts` would otherwise add; that one spec turns it
   // back off for the seat it measures, through the real settings checkbox.
-  await setPlayFastModeDefault(context, true);
+  if (fastMode !== false) await setPlayFastModeDefault(context, true);
   await passWithManaUnasked(context);
   const page = await context.newPage();
   registerFriendContext(context, videoDir === null ? undefined : { page, dir: videoDir, name });

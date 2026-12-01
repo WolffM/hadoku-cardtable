@@ -4,66 +4,17 @@
  * a component, since the derivation is pure (`./roomCard.ts`)).
  */
 import { describe, expect, it } from 'vitest';
-import type { PodView, RoomTable } from '@hadoku/shared';
-import type { MagicRoomGame } from '@hadoku/shared';
-import { AI_SEAT, CLOSED_SEAT, OPEN_ROOM_LOCKS } from '@hadoku/shared';
+import type { PodView } from '@hadoku/shared';
+import { AI_SEAT, CLOSED_SEAT, DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS } from '@hadoku/shared';
 
 import { parseRoomView, type RoomView } from '../rooms/api.ts';
 import { roomCardView, roomFamily } from './roomCard.ts';
-
-const table = (over: Partial<RoomTable> = {}): RoomTable => ({
-  id: 't-1',
-  players: [],
-  matchId: null,
-  series: { length: 1, wins: [0, 0], games: [], phase: 'seating' },
-  ...over,
-});
-
-const pod = (over: Partial<PodView> & { phase: PodView['phase'] }): PodView => ({
-  seats: new Array(8).fill(null) as PodView['seats'],
-  round: 0,
-  rounds: 0,
-  results: [],
-  standings: [],
-  pairings: [],
-  bye: null,
-  drafters: [],
-  built: [],
-  personas: {},
-  plan: null,
-  roundNames: null,
-  verdict: null,
-  ...over,
-});
+import { pod, room, table } from './rooms.testing.ts';
 
 /** A member, and the 1v1 table or the pod lobby seats those members sit at. */
 const person = (id: string, name = id) => ({ id, name, joinedAt: '', ready: false });
 const atTable = (...ids: string[]) => table({ players: ids.map((id) => ({ memberId: id, name: id })) });
 const podSeats = (...ids: string[]): PodView['seats'] => Array.from({ length: Math.max(8, Math.ceil(ids.length / 8) * 8) }, (_, i) => (ids[i] === undefined ? null : { memberId: ids[i]!, name: ids[i]! }));
-
-const room = ({ format = '2026-01-01', mode = 'classic', modeOptions = {}, clientMode = 'builtin', draftStartedAt = null, pod = null, ai, ...over }: Partial<RoomView> & Partial<MagicRoomGame> = {}): RoomView => {
-  const game = { format, mode, modeOptions, clientMode, draftStartedAt, pod, ...(ai === undefined ? {} : { ai }) };
-  return {
-    id: 'r-1',
-    name: 'Table',
-    creator: '',
-    leader: '',
-    gameType: 'constructed-1v1',
-    settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto' as const, clockStart: 'seated' as const, pickTimer: { on: false, speed: 1 }, draftBots: 'model' as const, botsPlay: true, deckEdits: true },
-    locks: { ...OPEN_ROOM_LOCKS },
-    locked: false,
-    members: [{ id: 'm1', name: 'alice', joinedAt: '', ready: false }],
-    seats: [],
-    tables: [table()],
-    matchId: null,
-    createdAt: '',
-    testing: false,
-    scheduledFor: null,
-    you: { id: 'm1', leader: true, ready: false },
-    game,
-    ...over,
-  };
-};
 
 describe('roomCardView — Constructed modes', () => {
   it('reads Classic as a chip with the room’s own era label (ruling 5), and Free play by its name', () => {
@@ -109,7 +60,7 @@ describe('roomCardView — a room made for an event', () => {
 describe('roomCardView — tournament and seats', () => {
   it('is a tournament for every draft, and for a constructed room with settings.tournament on', () => {
     expect(roomCardView(room({ gameType: 'draft', pod: pod({ phase: 'lobby' }) }), false).tournament).toBe(true);
-    expect(roomCardView(room({ settings: { handSmoothing: true, tournament: true, tournamentDecks: 'locked', clock: 'auto' as const, clockStart: 'seated' as const, pickTimer: { on: false, speed: 1 }, draftBots: 'model' as const, botsPlay: true, deckEdits: true }, pod: pod({ phase: 'lobby' }) }), false).tournament).toBe(true);
+    expect(roomCardView(room({ settings: { ...DEFAULT_ROOM_SETTINGS, tournament: true }, pod: pod({ phase: 'lobby' }) }), false).tournament).toBe(true);
     expect(roomCardView(room(), false).tournament).toBe(false);
   });
 
@@ -277,7 +228,7 @@ describe('roomCardView — the seats it draws', () => {
       leader: 'm1',
       gameType: 'constructed-1v1',
       game: { format: '2026-01-01', mode: 'classic', modeOptions: {}, clientMode: 'builtin', draftStartedAt: null, pod: null, ...(ai.game === true ? { ai: { name: 'Cleric', avatarId: 'cleric' } } : {}) },
-      settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true },
+      settings: { ...DEFAULT_ROOM_SETTINGS },
       locks: { ...OPEN_ROOM_LOCKS },
       locked: false,
       members: [{ id: 'm1', name: 'alice', joinedAt: '', ready: false }],

@@ -12,7 +12,7 @@
  *     claw run (`e2e/front-scroll-perf.spec.ts`) once caught it dropped entirely.
  */
 
-import { OPEN_ROOM_LOCKS } from '@hadoku/shared';
+import { DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS } from '@hadoku/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -78,7 +78,7 @@ const room = (over: Partial<RoomView> & { id: string; name: string }): RoomView 
   creator: 'http-a',
   leader: 'http-a',
   gameType: 'constructed-1v1',
-  settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto' as const, clockStart: 'seated' as const, pickTimer: { on: false, speed: 1 }, draftBots: 'model' as const, botsPlay: true, deckEdits: true },
+  settings: { ...DEFAULT_ROOM_SETTINGS },
   locks: { ...OPEN_ROOM_LOCKS },
   you: { id: 'http-a', leader: true, ready: false },
   locked: false,

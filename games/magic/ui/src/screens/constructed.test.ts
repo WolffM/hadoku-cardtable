@@ -93,7 +93,7 @@ vi.mock('./constructed-mode/freePlaySearch.ts', async (importOriginal) => {
 });
 
 import type { DraftCard, GauntletView, RoomMode } from '@hadoku/shared';
-import { OPEN_ROOM_LOCKS, roomLiveFeedKey } from '@hadoku/shared';
+import { DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS, roomLiveFeedKey } from '@hadoku/shared';
 import { parseDck } from '@hadoku/carddata/dck';
 import { BASIC_LAND_NAMES, deckColorsByName, mainDeckSize, manaValueOf } from '@hadoku/deck';
 import {
@@ -434,7 +434,7 @@ function stubServer(table: Table) {
     leader: 'p-alice',
     gameType: gameType(),
     format: table.format,
-    settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto' as const, clockStart: 'seated' as const, pickTimer: { on: false, speed: 1 }, draftBots: 'model' as const, botsPlay: true, deckEdits: true, ...table.settings },
+    settings: { ...DEFAULT_ROOM_SETTINGS, ...table.settings },
     locks: locksOf(),
     ...(table.mode === undefined ? { mode: 'classic', modeOptions: {} } : table.mode === null ? { mode: null, modeOptions: null } : table.mode),
     // Caller-scoped, as `http/rooms.ts` serialises it: whether the leader is
@@ -543,7 +543,7 @@ function stubServer(table: Table) {
         }
         // A setting is not a deck question: nobody's readiness or verdict moves.
         if (asked.settings !== undefined) {
-          table.settings = { handSmoothing: true, tournament: false, tournamentDecks: 'locked', ...table.settings, ...asked.settings };
+          table.settings = { ...table.settings, ...asked.settings };
           return json(200, roomRecord());
         }
         if (typeof asked.format !== 'string') return json(400, { error: 'format must be a string' });
@@ -1413,7 +1413,7 @@ describe('a room’s table', () => {
                   leader: 'p-alice',
                   gameType: 'constructed-1v1' as const,
                   format: '2010-07-16',
-                  settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked' as const, clock: 'auto' as const, clockStart: 'seated' as const, pickTimer: { on: false, speed: 1 }, draftBots: 'model' as const, botsPlay: true, deckEdits: true },
+                  settings: { ...DEFAULT_ROOM_SETTINGS },
                   locks: { ...OPEN_ROOM_LOCKS },
                   mode: null,
                   modeOptions: null,

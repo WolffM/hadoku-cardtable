@@ -31,13 +31,12 @@
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
-import { keepPrefsLocal } from './prefsLocal.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
+import { openFriend, type Friend } from './play/browser.ts';
 import { STREAM_NAME_PREFIX } from './streamNamespace.ts';
 import { createStreamedRoomByApi, submitCreateRoom } from './play/rooms.ts';
-import { isArtRequest } from './art.ts';
 import { roomIdFromAddress } from './play/board.ts';
 
 const run = promisify(execFile);
@@ -112,34 +111,11 @@ async function computeDockerUsable(): Promise<string | null> {
   return null;
 }
 
-interface Friend {
-  name: string;
-  context: BrowserContext;
-  page: Page;
-  blocked: string[];
-}
-
-async function open(browser: Browser, name: string): Promise<Friend> {
-  const context = await browser.newContext();
-  await context.addCookies([
-    { name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' },
-  ]);
-  await keepPrefsLocal(context, EDGE_ORIGIN);
-  const page = await context.newPage();
-  const friend: Friend = { name, context, page, blocked: [] };
-
-  // Nothing leaves the machine. Note what is NOT blocked here, unlike
-  // room-mode.spec.ts: `/stream/**` is allowed through, which is the point.
-  await context.route('**/*', (route) => {
-    const url = new URL(route.request().url());
-    if (url.hostname !== '127.0.0.1' || isArtRequest(url)) {
-      friend.blocked.push(url.href);
-      return route.abort('blockedbyclient');
-    }
-    return route.continue();
-  });
-  return friend;
-}
+/**
+ * Each browser is `openFriend`'s: nothing leaves the machine. Note what is NOT blocked here, unlike
+ * room-mode.spec.ts: `/stream/**` is allowed through, which is the point.
+ */
+const open = (browser: Browser, name: string): Promise<Friend> => openFriend(browser, name, { origin: EDGE_ORIGIN });
 
 async function createStreamedRoom(f: Friend, name: string): Promise<string> {
   await f.page.goto(`${PREFIX}/`);

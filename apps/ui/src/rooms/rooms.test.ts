@@ -13,7 +13,7 @@
  * `screens/lobby.test.ts` gives.
  */
 
-import { magicGame, OPEN_ROOM_LOCKS } from '@hadoku/shared';
+import { DEFAULT_ROOM_SETTINGS, magicGame, OPEN_ROOM_LOCKS } from '@hadoku/shared';
 import type { MagicRoomGame } from '@hadoku/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
@@ -57,7 +57,7 @@ const room = ({ format = '2011-02-13', mode = null, modeOptions = null, clientMo
     // The table's pool, and what the caller is in this room (w25). Both are
     // always on the wire; `parseRoomView`'s defaults for a body that lost them
     // are asserted in "the pool and the caller" below.
-    settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto' as const, clockStart: 'seated' as const, pickTimer: { on: false, speed: 1 }, draftBots: 'model' as const, botsPlay: true, deckEdits: true, ruleset: null },
+    settings: { ...DEFAULT_ROOM_SETTINGS },
     locks: { ...OPEN_ROOM_LOCKS },
     you: { id: 'http-a', leader: true, ready: false },
     locked: false,

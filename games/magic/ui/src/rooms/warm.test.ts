@@ -7,7 +7,7 @@
  * `games/magic/ui/src/screens/constructed.test.ts`, is Constructed's own and not this lane's to touch).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OPEN_ROOM_LOCKS } from '@hadoku/shared';
+import { DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS } from '@hadoku/shared';
 
 import type { TablesClient, RoomTable, TableFormat, TableDeck } from '../screens/tables.ts';
 import type { RoomView } from './api.ts';
@@ -19,7 +19,7 @@ const view = (gameType: string): RoomView => ({
   creator: '',
   leader: '',
   gameType,
-  settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true },
+  settings: { ...DEFAULT_ROOM_SETTINGS },
   locks: { ...OPEN_ROOM_LOCKS },
   locked: false,
   members: [{ id: 'm1', name: 'alice', joinedAt: '', ready: false }],

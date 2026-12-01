@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PodView, RoomTable } from '@hadoku/shared';
 import type { MagicRoomGame } from '@hadoku/shared';
-import { OPEN_ROOM_LOCKS } from '@hadoku/shared';
+import { DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS } from '@hadoku/shared';
 
 import type { RoomView } from '../rooms/api.ts';
 import { roomCardView } from './roomCard.ts';
@@ -27,7 +27,7 @@ const room = ({ format = '2026-01-01', mode = 'classic', modeOptions = {}, clien
     creator: 'm1',
     leader: 'm1',
     gameType: 'constructed-1v1',
-    settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto' as const, clockStart: 'seated' as const, pickTimer: { on: false, speed: 1 }, draftBots: 'model' as const, botsPlay: true, deckEdits: true },
+    settings: { ...DEFAULT_ROOM_SETTINGS },
     locks: { ...OPEN_ROOM_LOCKS },
     locked: false,
     members: [{ id: 'm1', name: 'alice', joinedAt: '', ready: false }],

@@ -16,15 +16,13 @@
  * switch has settled.
  */
 
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { createRoom } from './play/board.ts';
-import { keepPrefsLocal } from './prefsLocal.ts';
+import { openFriend, type Friend } from './play/browser.ts';
 import { choosePool, poolEras, poolValue } from './play/pool.ts';
 import { isArtRequest } from './art.ts';
-
-/** Hosts card art may come from (CLAUDE.md, D15; unrestricted since D18). */
 
 /** A stand-in card face, drawn rather than shipped: no image bytes enter the repo. */
 function face(url: string): string {
@@ -32,14 +30,13 @@ function face(url: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="hsl(${hue} 50% 40%)"/></svg>`;
 }
 
-async function open(browser: Browser, name: string): Promise<{ context: BrowserContext; page: Page }> {
-  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
-  await keepPrefsLocal(context, EDGE_ORIGIN);
+async function open(browser: Browser, name: string): Promise<Friend> {
+  const friend = await openFriend(browser, name, { viewport: { width: 1920, height: 1080 }, origin: EDGE_ORIGIN });
+  const { context } = friend;
   let n = 0;
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
-    if (!isArtRequest(url)) return url.hostname === '127.0.0.1' ? route.continue() : route.abort('blockedbyclient');
+    if (!isArtRequest(url)) return route.fallback();
     // Slow, and unevenly so: some faces land after the grid has stopped waiting for them (`ART_WAIT_MS`).
     await new Promise((r) => setTimeout(r, 150 + ((n++ * 337) % 2600)));
     return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: face(url.href) }).catch(() => undefined);
@@ -72,7 +69,7 @@ async function open(browser: Browser, name: string): Promise<{ context: BrowserC
     };
     requestAnimationFrame(tick);
   });
-  return { context, page: await context.newPage() };
+  return friend;
 }
 
 type Seen = { frames: number; paintedArt: number; leaving: number; violations: string[]; minHeight: number; outlined: number; bare: string[] };

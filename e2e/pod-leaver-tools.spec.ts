@@ -11,70 +11,16 @@
  * again. Then she DQs carol: carol's seat is the bot's from that moment and carol only watches.
  */
 
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-import { envelopesOf, type RawCapture } from './frames.ts';
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
-import { draftEnvelopes } from './isolation.ts';
-import { keepPrefsLocal } from './prefsLocal.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
+import { openFriend } from './play/browser.ts';
 import { roomIdFromAddress } from './play/board.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
-import { arrangePod, fillWithAi, readyPod } from './podSeats.ts';
+import { arrangePod, fillWithAi, lastView, pickedAt, pickOne, readyPod, seatOf } from './podSeats.ts';
 import { pickFromPack } from './draftActions.ts';
 
 const UI_TIMEOUT = 30_000;
-
-interface SeatRow {
-  id: number;
-  pickedCount: number;
-}
-
-interface View {
-  seats: SeatRow[];
-  viewer: { kind: string; seatId?: number };
-}
-
-interface Player {
-  name: string;
-  page: Page;
-  captures: RawCapture[];
-}
-
-async function open(browser: Browser, name: string): Promise<Player> {
-  const context = await browser.newContext();
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
-  await keepPrefsLocal(context, EDGE_ORIGIN);
-  const page = await context.newPage();
-  const player: Player = { name, page, captures: [] };
-  page.on('websocket', (ws) => {
-    ws.on('framereceived', (f) => player.captures.push({ t: Date.now(), dir: 'in', via: 'ws', text: String(f.payload) }));
-    ws.on('framesent', (f) => player.captures.push({ t: Date.now(), dir: 'out', via: 'ws', text: String(f.payload) }));
-  });
-  return player;
-}
-
-const views = (p: Player): View[] =>
-  draftEnvelopes({ name: p.name, seat: -1, envelopes: envelopesOf(p.captures.filter((c) => c.dir === 'in')) })
-    .map((e) => (e.msg as { view?: View }).view)
-    .filter((v): v is View => v !== undefined);
-const lastView = (p: Player): View | undefined => views(p).at(-1);
-/** The seat `p` drafts from, by their own screen. */
-const seatOf = (p: Player): number | undefined => views(p).findLast((v) => v.viewer.kind === 'seat')?.viewer.seatId;
-/** How many cards `seat` has drafted, as `watcher`'s screen last showed the table. */
-const pickedAt = (watcher: Player, seat: number): number => lastView(watcher)?.seats.find((s) => s.id === seat)?.pickedCount ?? 0;
-/** How many cards `p` has drafted, by their own screen. */
-const ownPool = (p: Player): number => {
-  const v = views(p).findLast((x) => x.viewer.kind === 'seat');
-  return v?.viewer.seatId === undefined ? 0 : (v.seats.find((s) => s.id === v.viewer.seatId)?.pickedCount ?? 0);
-};
-
-async function pickOne(p: Player): Promise<void> {
-  const card = p.page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first();
-  await card.waitFor({ timeout: UI_TIMEOUT });
-  const before = ownPool(p);
-  await pickFromPack(p.page, card);
-  await expect.poll(() => ownPool(p), { timeout: UI_TIMEOUT }).toBe(before + 1);
-}
 
 /** Press `act` on `memberId`, through the leader's ⋯ in the room bar and its confirm. */
 async function seatAct(leader: Page, memberId: string, act: 'pick-for-on' | 'pick-for-off' | 'dq'): Promise<void> {
@@ -89,9 +35,9 @@ async function seatAct(leader: Page, memberId: string, act: 'pick-for-on' | 'pic
 
 test('the leader hands an absent drafter’s seat to the bot and takes it back, and DQs a drafter, from the room bar’s own ⋯', async ({ browser }) => {
   test.setTimeout(240_000);
-  const alice = await open(browser, 'fiona'); // the leader
-  const bob = await open(browser, 'gus');
-  const carol = await open(browser, 'hana');
+  const alice = await openFriend(browser, 'fiona', { origin: EDGE_ORIGIN }); // the leader
+  const bob = await openFriend(browser, 'gus', { origin: EDGE_ORIGIN });
+  const carol = await openFriend(browser, 'hana', { origin: EDGE_ORIGIN });
   await alice.page.goto(`${EDGE_ORIGIN}${PREFIX}/`);
   await openCreateRoom(alice.page);
   await submitCreateRoom(alice.page, { name: `e2e drafter tools ${Date.now()}`, gameType: 'draft' });
@@ -108,7 +54,7 @@ test('the leader hands an absent drafter’s seat to the bot and takes it back, 
     await fillWithAi(alice.page, UI_TIMEOUT);
 
     // Everyone takes their first card: the draft is under way, each seat on one.
-    for (const p of [alice, bob, carol]) await pickOne(p);
+    for (const p of [alice, bob, carol]) await pickOne(p, UI_TIMEOUT);
     const bobSeat = seatOf(bob);
     const carolSeat = seatOf(carol);
     if (bobSeat === undefined || carolSeat === undefined) throw new Error('bob and carol are seated');

@@ -8,15 +8,15 @@
  * Alice picks, bob never does, the leader turns the timer on, and bob's rope is there before his time is up.
  */
 
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { envelopesOf, type RawCapture } from './frames.ts';
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
-import { draftEnvelopes, draftSent } from './isolation.ts';
-import { keepPrefsLocal } from './prefsLocal.ts';
+import { envelopesOf } from './frames.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
+import { draftSent } from './isolation.ts';
+import { openFriend } from './play/browser.ts';
 import { roomIdFromAddress } from './play/board.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
-import { fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
+import { fillWithAi, poolSize, readyPod, seatViews, sitPodAt } from './podSeats.ts';
 import { pickFromPack } from './draftActions.ts';
 
 const UI_TIMEOUT = 30_000;
@@ -24,42 +24,10 @@ const UI_TIMEOUT = 30_000;
 const SPEED = 4;
 const FIRST_PICK_MS = 10_000;
 
-interface Viewer {
-  kind: string;
-  pool?: unknown[];
-  timer?: { totalMs: number; msLeft: number };
-}
-
-interface Player {
-  name: string;
-  page: Page;
-  captures: RawCapture[];
-}
-
-async function join(browser: Browser, name: string): Promise<Player> {
-  const context = await browser.newContext();
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
-  await keepPrefsLocal(context, EDGE_ORIGIN);
-  const page = await context.newPage();
-  const player: Player = { name, page, captures: [] };
-  page.on('websocket', (ws) => {
-    ws.on('framereceived', (f) => player.captures.push({ t: Date.now(), dir: 'in', via: 'ws', text: String(f.payload) }));
-    ws.on('framesent', (f) => player.captures.push({ t: Date.now(), dir: 'out', via: 'ws', text: String(f.payload) }));
-  });
-  return player;
-}
-
-const received = (p: Player) => draftEnvelopes({ name: p.name, seat: -1, envelopes: envelopesOf(p.captures.filter((c) => c.dir === 'in')) });
-const seatViews = (p: Player): Viewer[] =>
-  received(p)
-    .map((e) => (e.msg as { view?: { viewer: Viewer } }).view?.viewer)
-    .filter((v): v is Viewer => v?.kind === 'seat');
-const poolSize = (p: Player): number => seatViews(p).at(-1)?.pool?.length ?? 0;
-
 test('a pick timer turned on mid-draft reaches the stalled drafter\'s screen at once', async ({ browser }) => {
   test.setTimeout(150_000);
-  const alice = await join(browser, 'alice');
-  const bob = await join(browser, 'bob');
+  const alice = await openFriend(browser, 'alice', { origin: EDGE_ORIGIN });
+  const bob = await openFriend(browser, 'bob', { origin: EDGE_ORIGIN });
   await alice.page.goto(`${EDGE_ORIGIN}${PREFIX}/`);
   await openCreateRoom(alice.page);
   await submitCreateRoom(alice.page, { name: `e2e timer midway ${Date.now()}`, gameType: 'draft' });

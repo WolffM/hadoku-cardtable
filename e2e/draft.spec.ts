@@ -56,24 +56,23 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { trimMainDeck } from './deckBuilder.ts';
-import { arrangePod, fillWithAi, readyPod, spectate } from './podSeats.ts';
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { arrangePod, fillWithAi, lastView, readyPod, received, spectate, views } from './podSeats.ts';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { envelopesOf, type RawCapture } from './frames.ts';
+import { envelopesOf } from './frames.ts';
 import { EDGE_ORIGIN, FRIENDS, PREFIX, SERVER_PORT, SESSION_COOKIE } from './identities.ts';
 import { checkIsolation, draftEnvelopes, type SeatLog } from './isolation.ts';
-import { keepPrefsLocal } from './prefsLocal.ts';
 import { enterMyGame, enterMyGames, litCard, makeTitled, ROOM_PAGE, resizeWindow, roomIdFromAddress, serverLog as readServerLog } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
-import { specVideoSlug } from './play/browser.ts';
+import { openFriend, specVideoSlug, type Friend } from './play/browser.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
 import { turnNumber } from './play/turn.ts';
-import { isArtRequest, isProductImage } from './art.ts';
+import { isProductImage } from './art.ts';
 import { pickFromPack } from './draftActions.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -99,11 +98,8 @@ const SEATS = 8;
 const REFRESH_AFTER = 20;
 /** Per-participant pacing: the limiter refills one pick per 250 ms (`PICK_RATE_LIMIT`). */
 const PICK_INTERVAL_MS = 400;
-/** Hosts a card image may come from (CLAUDE.md, D15). Blocked in the test. */
 /** A room poll or a socket handshake sits between a click and the next screen. */
 const UI_TIMEOUT = 30_000;
-/** The context's own default (no `use.viewport` override in `playwright.config.ts`). Same as `play/browser.ts`'s. */
-const VIDEO_SIZE = { width: 1280, height: 720 };
 
 /* ── the shapes read off the wire ────────────────────────────────────── */
 
@@ -148,88 +144,12 @@ interface RoomWire {
 
 /* ── one person at the table ─────────────────────────────────────────── */
 
-interface Player {
-  name: string;
-  context: BrowserContext;
-  page: Page;
-  captures: RawCapture[];
-  /** Polling bodies still being read. Awaited before any capture is judged. */
-  pending: Promise<void>[];
-  captureErrors: string[];
-  blocked: string[];
-  picks: string[];
-}
+/** `openFriend`'s browser (every byte its sockets carry, off-host requests blocked) and the cards it picked, in order. */
+type Player = Friend & { picks: string[] };
 
-function isPolling(url: string): boolean {
-  return url.includes('/socket.io/') && url.includes('transport=polling');
-}
-
+/** Fast Mode stays the product's default: two tests here reach a match. */
 async function join(browser: Browser, name: string): Promise<Player> {
-  // AE20, the operator's own acceptance gate: "a recorded video of the thing
-  // working must be shown to me before it passes." Off by default; the same
-  // `CARDTABLE_E2E_VIDEO=1` flag `play/browser.ts` reads.
-  const recording = process.env.CARDTABLE_E2E_VIDEO === '1';
-  const videoDir = recording ? resolve(RUN_DIR, 'videos', specVideoSlug()) : null;
-  if (videoDir !== null) mkdirSync(videoDir, { recursive: true });
-  // For the operator's eyes: their game is the dark theme, so the clip is too.
-  const context = await browser.newContext(
-    videoDir === null ? {} : { recordVideo: { dir: videoDir, size: VIDEO_SIZE }, colorScheme: 'dark' },
-  );
-  await context.addCookies([
-    { name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' },
-  ]);
-  await keepPrefsLocal(context, EDGE_ORIGIN);
-  const page = await context.newPage();
-  const player: Player = {
-    name,
-    context,
-    page,
-    captures: [],
-    pending: [],
-    captureErrors: [],
-    blocked: [],
-    picks: [],
-  };
-
-  // Nothing leaves the machine. Card art is the only thing that would try,
-  // and where it tries to go is itself asserted below.
-  await context.route('**/*', (route) => {
-    const url = new URL(route.request().url());
-    if (url.hostname === '127.0.0.1' && !isArtRequest(url)) return route.continue();
-    player.blocked.push(url.href);
-    return route.abort('blockedbyclient');
-  });
-
-  page.on('websocket', (ws) => {
-    ws.on('framereceived', (f) => {
-      player.captures.push({ t: Date.now(), dir: 'in', via: 'ws', text: String(f.payload) });
-    });
-    ws.on('framesent', (f) => {
-      player.captures.push({ t: Date.now(), dir: 'out', via: 'ws', text: String(f.payload) });
-    });
-  });
-  page.on('request', (req) => {
-    if (!isPolling(req.url()) || req.method() !== 'POST') return;
-    player.captures.push({ t: Date.now(), dir: 'out', via: 'polling', text: req.postData() ?? '' });
-  });
-  page.on('response', (res) => {
-    if (!isPolling(res.url()) || res.request().method() !== 'GET') return;
-    // Reserve the slot NOW so capture order is arrival order, then fill it.
-    const slot: RawCapture = { t: Date.now(), dir: 'in', via: 'polling', text: '' };
-    player.captures.push(slot);
-    player.pending.push(
-      res.text().then(
-        (text) => {
-          slot.text = text;
-        },
-        (err: unknown) => {
-          player.captureErrors.push(`${res.url()}: ${String(err)}`);
-        },
-      ),
-    );
-  });
-
-  return player;
+  return Object.assign(await openFriend(browser, name, { origin: EDGE_ORIGIN, fastMode: false }), { picks: [] });
 }
 
 /**
@@ -255,22 +175,6 @@ async function finalizeVideo(p: Player): Promise<void> {
   }
 }
 
-/** Every server→client draft message this context has received so far. */
-function received(p: Player): Msg[] {
-  return draftEnvelopes({ name: p.name, seat: -1, envelopes: envelopesOf(p.captures) }).map(
-    (e) => e.msg as Msg,
-  );
-}
-
-function views(p: Player): View[] {
-  return received(p).flatMap((m) => (m.view === undefined ? [] : [m.view]));
-}
-
-function latestView(p: Player): View | null {
-  const all = views(p);
-  return all.length === 0 ? null : all[all.length - 1];
-}
-
 function seatViewer(view: View) {
   if (view.viewer.kind !== 'seat') throw new Error(`expected a seat view, got ${view.viewer.kind}`);
   return view.viewer;
@@ -293,14 +197,14 @@ async function seatFromWire(p: Player): Promise<number> {
   await expect
     .poll(
       () => {
-        const v = latestView(p);
-        return v !== null && v.viewer.kind === 'seat';
+        const v = lastView<View>(p);
+        return v !== undefined && v.viewer.kind === 'seat';
       },
       { message: `${p.name}: the server names a seat for them`, timeout: UI_TIMEOUT },
     )
     .toBe(true);
-  const v = latestView(p);
-  if (v === null) throw new Error(`${p.name}: no view after the seat poll`);
+  const v = lastView<View>(p);
+  if (v === undefined) throw new Error(`${p.name}: no view after the seat poll`);
   return seatViewer(v).seatId;
 }
 
@@ -410,8 +314,8 @@ async function draftAll(p: Player, hooks: { afterPick?: (n: number) => Promise<v
 
     // What the page offers is exactly what the server sent THIS seat.
     const offered = await domPackIds(p.page);
-    const latest = latestView(p);
-    if (latest === null) throw new Error(`${p.name}: a pack is on screen before any envelope arrived`);
+    const latest = lastView<View>(p);
+    if (latest === undefined) throw new Error(`${p.name}: a pack is on screen before any envelope arrived`);
     expect(offered, `${p.name}: the pack on screen is the pack in the latest envelope`).toEqual(
       seatViewer(latest).pack.map((c) => c.cardId).sort(byCardId),
     );
@@ -434,8 +338,8 @@ async function draftAll(p: Player, hooks: { afterPick?: (n: number) => Promise<v
     await expect
       .poll(
         () => {
-          const v = latestView(p);
-          return v !== null && v.viewer.kind === 'seat' && v.viewer.pool.some((c) => c.cardId === choice);
+          const v = lastView<View>(p);
+          return v !== undefined && v.viewer.kind === 'seat' && v.viewer.pool.some((c) => c.cardId === choice);
         },
         { message: `${p.name}: the server confirms pick ${p.picks.length} (${choice})`, timeout: 20_000 },
       )
@@ -454,7 +358,7 @@ async function draftAll(p: Player, hooks: { afterPick?: (n: number) => Promise<v
  */
 function offers(p: Player): string[][] {
   const out: string[][] = [];
-  for (const v of views(p)) {
+  for (const v of views<View>(p)) {
     if (v.viewer.kind !== 'seat') continue;
     const { seatId, pack, pool } = v.viewer;
     if (!v.waitingOn.includes(seatId) || pack.length === 0) continue;
@@ -619,15 +523,15 @@ test('two friends draft a whole pod from the room list: ready, pick, pass, wheel
   await expect
     .poll(
       () => {
-        const v = latestView(alice);
-        return v === null ? -1 : v.seats.filter((s) => s.occupant?.kind === 'human').length;
+        const v = lastView<View>(alice);
+        return v === undefined ? -1 : v.seats.filter((s) => s.occupant?.kind === 'human').length;
       },
       { message: 'alice sees both humans seated', timeout: UI_TIMEOUT },
     )
     .toBe(2);
 
-  const opening = latestView(alice);
-  if (opening === null) throw new Error('alice has no view after the draft started');
+  const opening = lastView<View>(alice);
+  if (opening === undefined) throw new Error('alice has no view after the draft started');
   expect(opening.seats).toHaveLength(SEATS);
 
   // Ready seats each player in the first open pod seat, and a player drafts
@@ -694,10 +598,10 @@ test('two friends draft a whole pod from the room list: ready, pick, pass, wheel
         }
         if (n === 4) await resizeWindow(alice.page, { width: 1280, height: 720 });
         if (n !== REFRESH_AFTER) return;
-        const before = latestView(alice);
-        if (before === null) throw new Error('no view before refresh');
+        const before = lastView<View>(alice);
+        if (before === undefined) throw new Error('no view before refresh');
         refresh.before = { seat: seatViewer(before).seatId, pool: seatViewer(before).pool.map((c) => c.cardId) };
-        const mark = received(alice).length;
+        const mark = received<Msg>(alice).length;
 
         await alice.page.reload();
 
@@ -705,12 +609,12 @@ test('two friends draft a whole pod from the room list: ready, pick, pass, wheel
         // after a room poll now — the pod is inside the room screen — so this
         // waits longer than it used to.
         await expect
-          .poll(() => received(alice).slice(mark).some((m) => m.type === 'state'), {
+          .poll(() => received<Msg>(alice).slice(mark).some((m) => m.type === 'state'), {
             message: 'alice gets a snapshot after the refresh',
             timeout: UI_TIMEOUT,
           })
           .toBe(true);
-        const snap = received(alice)
+        const snap = received<Msg>(alice)
           .slice(mark)
           .find((m) => m.type === 'state');
         const v = snap?.view;
@@ -742,8 +646,8 @@ test('two friends draft a whole pod from the room list: ready, pick, pass, wheel
     await Promise.all(p.pending);
     expect(p.captureErrors, `${p.name}: every polling body was readable`).toEqual([]);
 
-    const final = latestView(p);
-    if (final === null) throw new Error(`${p.name}: no final view`);
+    const final = lastView<View>(p);
+    if (final === undefined) throw new Error(`${p.name}: no final view`);
     const pool = seatViewer(final).pool;
     expect(pool).toHaveLength(PICKS);
     // The server's pool is exactly what this browser clicked, in click order.
@@ -755,7 +659,7 @@ test('two friends draft a whole pod from the room list: ready, pick, pass, wheel
     await expect(p.page.getByTestId('side-count')).toHaveText('0');
 
     // No pick was refused — not rate-limited, not stale, not out of turn.
-    const errors = received(p).filter((m) => m.type === 'error');
+    const errors = received<Msg>(p).filter((m) => m.type === 'error');
     expect(errors, `${p.name}: the server refused nothing`).toEqual([]);
   }
 
@@ -899,22 +803,22 @@ test("a member who spectates watches the draft: a drafter's pack and picks, read
     await expect(screen).toHaveAttribute('data-viewer', 'watcher', { timeout: UI_TIMEOUT });
     await expect(alice.page.getByTestId('pod-tally')).toHaveText('1 person · 7 bots', { timeout: UI_TIMEOUT });
     await expect(bob.page.getByTestId(`seat-${aliceSeat}`)).toHaveAttribute('data-watched', '');
-    const alicePack = seatViewer(latestView(alice)!).pack.map((c) => c.cardId).sort(byCardId);
+    const alicePack = seatViewer(lastView<View>(alice)!).pack.map((c) => c.cardId).sort(byCardId);
     await expect
       .poll(async () => (await bob.page.$$eval('[data-testid="pack"] [data-testid="card"]', (cs) => cs.map((c) => c.getAttribute('data-card-id') ?? ''))).sort(byCardId), {
         message: "bob sees alice's pack",
         timeout: UI_TIMEOUT,
       })
       .toEqual(alicePack);
-    expect(views(bob).every((v) => v.viewer.kind !== 'seat'), 'bob is never seated').toBe(true);
+    expect(views<View>(bob).every((v) => v.viewer.kind !== 'seat'), 'bob is never seated').toBe(true);
 
     // Bob's Enter sends nothing; alice's picks; the card reaches bob's view of her picks.
     await bob.page.keyboard.press('Enter');
     await alice.page.keyboard.press('Enter');
-    await expect.poll(() => seatViewer(latestView(alice)!).pool.length, { message: 'alice picked', timeout: UI_TIMEOUT }).toBe(1);
-    const taken = seatViewer(latestView(alice)!).pool[0]!.cardId;
+    await expect.poll(() => seatViewer(lastView<View>(alice)!).pool.length, { message: 'alice picked', timeout: UI_TIMEOUT }).toBe(1);
+    const taken = seatViewer(lastView<View>(alice)!).pool[0]!.cardId;
     await expect(bob.page.locator(`[data-testid="pool"] [data-testid="card"][data-card-id="${taken}"]`)).toHaveCount(1, { timeout: UI_TIMEOUT });
-    expect(received(bob).filter((m) => m.type === 'error'), 'bob sent no pick to refuse').toEqual([]);
+    expect(received<Msg>(bob).filter((m) => m.type === 'error'), 'bob sent no pick to refuse').toEqual([]);
 
     // Pressing a bot's seat watches that seat instead.
     const bot = (aliceSeat + 1) % SEATS;
@@ -923,7 +827,7 @@ test("a member who spectates watches the draft: a drafter's pack and picks, read
     await expect(bob.page.getByTestId(`seat-${aliceSeat}`)).not.toHaveAttribute('data-watched', '');
     await expect
       .poll(() => {
-        const v = latestView(bob)?.viewer as { kind: string; seatId?: number } | undefined;
+        const v = lastView<View>(bob)?.viewer as { kind: string; seatId?: number } | undefined;
         return v?.kind === 'watcher' ? v.seatId : null;
       }, { message: 'the wire follows the press', timeout: UI_TIMEOUT })
       .toBe(bot);

@@ -2,12 +2,9 @@
 // jsdom, for `localStorage` alone — `loadRoomFilters`/`saveRoomFilters` round-trip through it, and the
 // default `node` environment (`vitest.config.ts`) has none.
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { PodView, RoomTable } from '@hadoku/shared';
-import type { MagicRoomGame } from '@hadoku/shared';
-import { OPEN_ROOM_LOCKS } from '@hadoku/shared';
 
-import type { RoomView } from '../rooms/api.ts';
 import { roomCardView } from './roomCard.ts';
+import { pod, room, table } from './rooms.testing.ts';
 import {
   DEFAULT_ROOM_FILTERS,
   loadRoomFilters,
@@ -15,55 +12,6 @@ import {
   saveRoomFilters,
   type RoomFilters,
 } from './roomFilters.ts';
-
-const table = (over: Partial<RoomTable> = {}): RoomTable => ({
-  id: 't-1',
-  players: [],
-  matchId: null,
-  series: { length: 1, wins: [0, 0], games: [], phase: 'seating' },
-  ...over,
-});
-
-const pod = (over: Partial<PodView> & { phase: PodView['phase'] }): PodView => ({
-  seats: new Array(8).fill(null) as PodView['seats'],
-  round: 0,
-  rounds: 0,
-  results: [],
-  standings: [],
-  pairings: [],
-  bye: null,
-  drafters: [],
-  built: [],
-  personas: {},
-  plan: null,
-  roundNames: null,
-  verdict: null,
-  ...over,
-});
-
-const room = ({ format = '2026-01-01', mode = 'classic', modeOptions = {}, clientMode = 'builtin', draftStartedAt = null, pod = null, ...over }: Partial<RoomView> & Partial<MagicRoomGame> = {}): RoomView => {
-  const game = { format, mode, modeOptions, clientMode, draftStartedAt, pod };
-  return {
-    id: 'r-1',
-    name: 'Table',
-    creator: '',
-    leader: '',
-    gameType: 'constructed-1v1',
-    settings: { handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto' as const, clockStart: 'seated' as const, pickTimer: { on: false, speed: 1 }, draftBots: 'model' as const, botsPlay: true, deckEdits: true },
-    locks: { ...OPEN_ROOM_LOCKS },
-    locked: false,
-    members: [{ id: 'm1', name: 'alice', joinedAt: '', ready: false }],
-    seats: [],
-    tables: [table()],
-    matchId: null,
-    createdAt: '',
-    testing: false,
-    scheduledFor: null,
-    you: { id: 'm1', leader: true, ready: false },
-    game,
-    ...over,
-  };
-};
 
 describe('matchesRoomFilters', () => {
   it('an unset filter never excludes a room', () => {

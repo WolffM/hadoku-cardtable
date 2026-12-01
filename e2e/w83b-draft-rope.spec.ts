@@ -16,16 +16,16 @@
  */
 
 import { resolve } from 'node:path';
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { envelopesOf, type RawCapture } from './frames.ts';
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { envelopesOf } from './frames.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { draftEnvelopes, draftSent } from './isolation.ts';
-import { keepPrefsLocal } from './prefsLocal.ts';
+import { openFriend, type Friend as Player } from './play/browser.ts';
 import { roomIdFromAddress, serverLog } from './play/board.ts';
 import { PHONE } from './play/phone.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
-import { fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
+import { fillWithAi, poolSize, readyPod, seatViews, sitPodAt, type DraftView } from './podSeats.ts';
 import { pickFromPack } from './draftActions.ts';
 
 const UI_TIMEOUT = 30_000;
@@ -36,75 +36,32 @@ const SPEED = 4;
 const MTR: Record<number, number> = { 15: 40, 14: 40, 13: 35, 12: 30, 11: 25, 10: 25, 9: 20, 8: 20, 7: 15, 6: 10, 5: 10, 4: 5, 3: 5, 2: 5 };
 const expectedMs = (cardsLeft: number): number => Math.round((MTR[cardsLeft]! * 1000) / SPEED);
 
-interface Card {
-  cardId: string;
-}
-interface Viewer {
-  kind: 'seat' | 'watcher' | 'spectator';
-  seatId?: number;
-  pack?: Card[];
-  pool?: Card[];
-  timer?: { totalMs: number; msLeft: number };
-}
-interface View {
-  draftId: string;
-  waitingOn: number[];
-  viewer: Viewer;
-}
-
-interface Player {
-  name: string;
-  context: BrowserContext;
-  page: Page;
-  captures: RawCapture[];
-}
-
 async function join(browser: Browser, name: string, phone = false): Promise<Player> {
-  const context = await browser.newContext(phone ? PHONE : {});
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
-  await keepPrefsLocal(context, EDGE_ORIGIN);
-  await context.addInitScript(watchRope);
-  const page = await context.newPage();
-  const player: Player = { name, context, page, captures: [] };
-  page.on('websocket', (ws) => {
-    ws.on('framereceived', (f) => player.captures.push({ t: Date.now(), dir: 'in', via: 'ws', text: String(f.payload) }));
-    ws.on('framesent', (f) => player.captures.push({ t: Date.now(), dir: 'out', via: 'ws', text: String(f.payload) }));
-  });
-  page.on('request', (req) => {
-    if (req.url().includes('/socket.io/') && req.url().includes('transport=polling') && req.method() === 'POST') {
-      player.captures.push({ t: Date.now(), dir: 'out', via: 'polling', text: req.postData() ?? '' });
-    }
-  });
+  const player = await openFriend(browser, name, { ...(phone ? PHONE : {}), origin: EDGE_ORIGIN });
+  await player.context.addInitScript(watchRope);
   return player;
 }
 
-/** Every seat view this player received, oldest first. */
-function views(p: Player): View[] {
-  return draftEnvelopes({ name: p.name, seat: -1, envelopes: envelopesOf(p.captures.filter((c) => c.dir === 'in')) })
-    .map((e) => (e.msg as { view?: View }).view)
-    .filter((v): v is View => v !== undefined && v.viewer.kind === 'seat');
-}
+type Timer = DraftView['viewer']['timer'];
 
 /** The pack this seat was offered at each pick, with the timer it came with: the first envelope per pool size. */
-function offers(p: Player): { left: number; timer: Viewer['timer'] }[] {
-  const out: { left: number; timer: Viewer['timer'] }[] = [];
-  for (const v of views(p)) {
-    const pack = v.viewer.pack ?? [];
-    const pool = v.viewer.pool ?? [];
+function offers(p: Player): { left: number; timer: Timer }[] {
+  const out: { left: number; timer: Timer }[] = [];
+  for (const v of seatViews(p)) {
+    const pack = v.pack ?? [];
+    const pool = v.pool ?? [];
     if (pack.length === 0 || out[pool.length] !== undefined) continue;
-    out[pool.length] = { left: pack.length, timer: v.viewer.timer };
+    out[pool.length] = { left: pack.length, timer: v.timer };
   }
   return out;
 }
-
-const poolSize = (p: Player): number => views(p).at(-1)?.viewer.pool?.length ?? 0;
 
 /** When each of this seat's picks landed on its page: the first envelope whose pool reached each size, with the card it added. */
 function picksLanded(p: Player): { at: number; cardId: string }[] {
   const out: { at: number; cardId: string }[] = [];
   const envelopes = draftEnvelopes({ name: p.name, seat: -1, envelopes: envelopesOf(p.captures.filter((c) => c.dir === 'in')) });
   for (const e of envelopes) {
-    const v = (e.msg as { view?: View }).view;
+    const v = (e.msg as { view?: { viewer: { kind: string; pool?: { cardId: string }[] } } }).view;
     const pool = v?.viewer.kind === 'seat' ? (v.viewer.pool ?? []) : [];
     if (pool.length > out.length) out.push({ at: e.t, cardId: pool.at(-1)!.cardId });
   }
@@ -284,7 +241,7 @@ test('the rope runs out when the timeout pick lands, however many envelopes arri
     const landed = picksLanded(bob).slice(0, 2);
     const emptied = await ropeEmptied(bob.page);
     const timeouts = serverLog({ serverLogFile: resolve(RUN_DIR, 'server.jsonl') }).filter((l) => l.evt === 'pick-timeout' && l.draftId === roomId && l.seat === 1);
-    const midPick = views(bob).length;
+    const midPick = seatViews(bob).length;
     const ropeSet = serverLog({ serverLogFile: resolve(RUN_DIR, 'server.jsonl') })
       .filter((l) => (l.evt === 'rope-set' || l.evt === 'rope-dropped') && l.draftId === roomId && l.seat === 1)
       .map((l) => ({ evt: l.evt, key: l.key, was: l.was, left: l.left, endsAt: l.endsAt, seq: l.seq, t: l.t }));

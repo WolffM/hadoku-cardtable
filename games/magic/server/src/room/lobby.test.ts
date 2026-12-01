@@ -35,7 +35,7 @@ import { createDraftRooms, DEFAULT_PLAN, stateOf } from './draftRooms.ts';
 import { singlePoolResolver } from './draftRooms.testing.ts';
 import { loadPool } from './pool.ts';
 import { roundNamesOf } from './plan.ts';
-import { AVATAR_ID_MAX, clockOn, CLIENT_MODES, DEFAULT_CLIENT_MODE, FREE_PICK, POD_SEATS, ROOM_CONTROLS, SEATS_OPEN_BEFORE_MS, type ClientMode, type RoomLocks, type GauntletPlayer, type PoolVerdict, type Tournament } from '@hadoku/shared';
+import { AVATAR_ID_MAX, clockOn, CLIENT_MODES, DEFAULT_CLIENT_MODE, DEFAULT_ROOM_SETTINGS, FREE_PICK, POD_SEATS, ROOM_CONTROLS, SEATS_OPEN_BEFORE_MS, type ClientMode, type RoomLocks, type GauntletPlayer, type PoolVerdict, type Tournament } from '@hadoku/shared';
 import {
 	draftIdOfPool,
 	draftPoolId,
@@ -617,8 +617,8 @@ describe('Lobby.setSettings', () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		if (!made.ok) throw new Error(made.reason);
-		expect(made.room.settings).toEqual({ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true, ruleset: null });
-		expect(lobby.list().map((r) => r.settings)).toEqual([{ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true, ruleset: null }]);
+		expect(made.room.settings).toEqual({ ...DEFAULT_ROOM_SETTINGS });
+		expect(lobby.list().map((r) => r.settings)).toEqual([{ ...DEFAULT_ROOM_SETTINGS }]);
 	});
 
 	it('lets only the leader change it, and leaves every readiness flag and deck hold alone', async () => {
@@ -697,7 +697,7 @@ describe('Lobby.setSettings', () => {
 		const dir = await tempDir();
 		writeFixtureRoom(dir, 'r-presettings01', legacyApp({ settings: {} }));
 		const lobby = await openLobby({ dir });
-		expect(magicView(lobby.get('r-presettings01'))?.settings).toEqual({ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true, ruleset: null });
+		expect(magicView(lobby.get('r-presettings01'))?.settings).toEqual({ ...DEFAULT_ROOM_SETTINGS });
 	});
 
 	it('quarantines a record whose settings hold a value this build does not understand', async () => {
