@@ -144,7 +144,7 @@ describe('the game’s settings are in the header’s popout', () => {
     expect(tabs, 'no catch-all App tab').not.toContain('App');
     expect(screen.getByRole('tab', { name: 'Gameplay' }).getAttribute('aria-selected'), 'nothing remembered: the game’s first tab').toBe('true');
     for (const [tab, sections] of [
-      ['Gameplay', ['settings-game', 'settings-experimental']],
+      ['Gameplay', ['settings-game', 'settings-experimental', 'settings-keys']],
       ['Display', ['settings-display', 'settings-motion']],
       ['Sound', ['settings-sound']],
     ] as const) {

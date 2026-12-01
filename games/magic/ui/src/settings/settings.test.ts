@@ -42,12 +42,23 @@ describe('the gear outside a match', () => {
     fireEvent.click(screen.getByTestId('settings-gear'));
     const dialog = screen.getByTestId('settings');
     expect(dialog.querySelector('[data-testid="settings-sound"]')).not.toBeNull();
-    expect([...dialog.querySelectorAll('legend')].map((l) => l.textContent)).toEqual(['Gameplay', 'Experimental', 'Display', 'Motion', 'Sound']);
+    expect([...dialog.querySelectorAll('legend')].map((l) => l.textContent)).toEqual(['Gameplay', 'Experimental', 'Keys', 'Display', 'Motion', 'Sound']);
     expect(['normal', 'fast', 'instant'].map((speed) => (screen.getByTestId(`live-settings-speed-${speed}`) as HTMLInputElement).checked)).toEqual([false, true, false]);
     expect((screen.getByTestId('live-settings-stop-end-step') as HTMLInputElement).checked).toBe(false);
     expect((dialog.querySelector('input[name="board-layout"][value="type-separated"]') as HTMLInputElement).checked).toBe(true);
     // A match's remembered triggers are its own: none outside one.
     expect(screen.queryByTestId('live-settings-trigger')).toBeNull();
+  });
+
+  it('lists the board’s keys at their defaults, and a key pressed on a row is saved as that action’s', () => {
+    render(createElement(SettingsGear));
+    fireEvent.click(screen.getByTestId('settings-gear'));
+    const rows = ['confirm', 'ok', 'cancel', 'undo', 'yield'];
+    expect(rows.map((id) => screen.getByTestId(`settings-key-${id}`).textContent)).toEqual(['Space · Enter', '—', '—', 'Ctrl+Z', 'Ctrl+E']);
+    const confirm = screen.getByTestId('settings-key-confirm');
+    fireEvent.click(confirm);
+    fireEvent.keyDown(confirm, { key: 'k' });
+    expect(store.saved).toEqual([{ keys: { confirm: ['K'], ok: [], cancel: [], undo: ['Ctrl+Z'], yield: ['Ctrl+E'] } }]);
   });
 
   it('saves each choice, for the next match to apply on join', () => {
@@ -78,7 +89,7 @@ describe('the gear outside a match', () => {
     store.prefs = { uiScale: 1.1 };
     render(createElement(SettingsGear));
     fireEvent.click(screen.getByTestId('settings-gear'));
-    expect([...screen.getByTestId('settings').querySelectorAll('legend')].map((l) => l.textContent)).toEqual(['Gameplay', 'Experimental', 'Display', 'Motion', 'Sound']);
+    expect([...screen.getByTestId('settings').querySelectorAll('legend')].map((l) => l.textContent)).toEqual(['Gameplay', 'Experimental', 'Keys', 'Display', 'Motion', 'Sound']);
     const slider = screen.getByTestId('settings-ui-scale') as HTMLInputElement;
     expect(slider.type).toBe('range');
     expect([slider.min, slider.max, slider.value]).toEqual([String(UI_SCALE.min * 100), String(UI_SCALE.max * 100), '110']);

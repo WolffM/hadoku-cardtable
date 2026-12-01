@@ -10,8 +10,12 @@
  * burn pile and not her picks; bob's seat bar shows her burn as a flame; carol, watching her, sees the
  * same pack treatment and the burned card in her pile.
  *
- * Once at a desktop window, once at a phone's, each in a room of its own. `[w134c]` lines are the
- * evidence.
+ * The pile is SEEN, not only there (wave 135 B1): for alice on her burn step and after it, and for carol,
+ * its box is inside the window and the point at its middle is the pile's, so no scrolling column holds it
+ * out of sight or clips it. On a phone that is the first screen: the page at its top.
+ *
+ * Once at a desktop window (1280×800), once at a phone's, each in a room of its own. `[w134c]` lines are
+ * the evidence.
  */
 
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
@@ -76,6 +80,43 @@ function picksSent(p: Player): { cardId: string; burn?: true }[] {
 const step = (page: Page) => page.getByTestId('draft-step');
 const burned = (page: Page, cardId: string) => page.locator(`[data-testid="draft-burned"] [data-testid="card"][data-card-id="${cardId}"]`);
 const inPool = (page: Page, cardId: string) => page.locator(`[data-testid="pool"] [data-testid="card"][data-card-id="${cardId}"]`);
+
+/**
+ * `p`'s burn pile is seen: its box inside the window, and what is drawn at its middle is the pile (a column
+ * that scrolls it away or clips it draws something else there). On a phone, the first screen: every
+ * scrolled box back at its top, as a player who has not scrolled sees it.
+ */
+async function expectPileSeen(p: Player, phone: boolean, when: string): Promise<void> {
+  const pile = p.page.getByTestId('draft-burned');
+  await expect(pile, `${p.name}: the burn pile is drawn ${when}`).toHaveCount(1, { timeout: UI_TIMEOUT });
+  let last = '';
+  await expect
+    .poll(
+      async () => {
+        const seen = await pile.evaluate((el, top) => {
+          if (top) {
+            for (let box: Element | null = el.parentElement; box !== null; box = box.parentElement) box.scrollTop = 0;
+            window.scrollTo(0, 0);
+          }
+          const r = el.getBoundingClientRect();
+          const inside = r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight;
+          const root = el.getRootNode() as Document | ShadowRoot;
+          const hit = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const ours = hit !== null && el.contains(hit);
+          return { inside, ours, box: [r.left, r.top, r.right, r.bottom].map(Math.round), view: [window.innerWidth, window.innerHeight], hit: hit === null ? null : `${hit.tagName.toLowerCase()}.${String(hit.className)}` };
+        }, phone);
+        last = JSON.stringify(seen);
+        return seen.inside && seen.ours;
+      },
+      { timeout: UI_TIMEOUT, message: `${p.name}: the burn pile is in the window and nothing covers or clips it ${when}` },
+    )
+    .toBe(true)
+    .catch((error: unknown) => {
+      say(`${p.name}: pile not seen ${when}: ${last}`);
+      throw error;
+    });
+  say(`${p.name}: pile seen ${when}: ${last}`);
+}
 
 /** A two-seat room on the burn format: alice leads at seat 0, bob at seat 1, carol among the spectators, seats 2–7 closed, dealt. */
 async function dealBurnPod(alice: Player, bob: Player, carol: Player, phone: boolean): Promise<string> {
@@ -161,11 +202,13 @@ for (const phone of [false, true]) {
       if ((await carol.page.getByTestId('seat-0').getAttribute('data-watched')) === null) await carol.page.getByTestId('seat-0-watch').click();
       await expect(carol.page.getByTestId('seat-0'), 'carol watches alice').toHaveAttribute('data-watched', '', { timeout: UI_TIMEOUT });
       await expect(carol.page.locator('[data-testid="pack"] [data-testid="card"][data-burn]'), 'carol sees alice’s pack in the burn treatment').toHaveCount(7, { timeout: UI_TIMEOUT });
+      await expectPileSeen(alice, phone, 'on her burn step');
 
       const burnt = (await packCards(alice.page).first().getAttribute('data-card-id'))!;
       await pickFromPack(alice.page, 0, { timeout: PACK_TIMEOUT });
       await expect(burned(alice.page, burnt), 'the burn is in alice’s burn pile').toHaveCount(1, { timeout: UI_TIMEOUT });
       await expect(inPool(alice.page, burnt), 'and not in her picks').toHaveCount(0);
+      await expectPileSeen(alice, phone, 'after her burn');
       expect(picksSent(alice).find((m) => m.cardId === burnt), 'the press went out as a burn').toMatchObject({ cardId: burnt, burn: true });
       expect(picksSent(alice).find((m) => m.cardId === kept)?.burn, 'the keep went out with no burn').toBeUndefined();
       say(`${where}: alice burned ${burnt}`);
@@ -180,6 +223,7 @@ for (const phone of [false, true]) {
       await expect(burned(carol.page, burnt), 'carol sees the burn in alice’s pile').toHaveCount(1, { timeout: UI_TIMEOUT });
       await expect(inPool(carol.page, burnt), 'and not in her picks').toHaveCount(0);
       await expect(carol.page.getByTestId('seat-0-burned')).toHaveAttribute('data-count', '1');
+      await expectPileSeen(carol, phone, 'watching alice');
       say(`${where}: bob reads 1 burned at seat 0; carol sees the card in alice's pile`);
     } finally {
       for (const p of [alice, bob, carol]) await p.context.close();

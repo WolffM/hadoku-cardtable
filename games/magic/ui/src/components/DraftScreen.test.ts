@@ -708,10 +708,21 @@ describe('a burn step', () => {
     expect(screen.getByTestId('pick-number').nextElementSibling?.textContent).toBe('of 4');
   });
 
+  it('draws the burn pile in a row of its own over the pack, never in the pod’s column, which scrolls and clips', () => {
+    const { container } = render(createElement(Live, { view: burnView(), onPick: () => undefined }));
+    const pile = screen.getByTestId('draft-burned');
+    expect(pile.closest('.draft__aside'), 'not in the pod’s column').toBeNull();
+    expect(pile.parentElement?.classList.contains('draft__main'), 'a row of the draft’s own').toBe(true);
+    expect(pile.nextElementSibling?.getAttribute('data-testid'), 'right over the pack').toBe('pack');
+    expect(container.querySelector('.draft__body')?.classList.contains('draft__body--burns'), 'the body makes a row for it').toBe(true);
+    expect(container.querySelectorAll('[data-testid="draft-burned"]'), 'drawn once').toHaveLength(1);
+  });
+
   it('draws no step mark and no burn pile in an ordinary draft', () => {
-    mount();
+    const { container } = mount();
     expect(screen.queryByTestId('draft-step')).toBeNull();
     expect(screen.queryByTestId('draft-burned')).toBeNull();
+    expect(container.querySelector('.draft__body--burns'), 'and no row for one').toBeNull();
     expect(screen.queryAllByTestId('card-burn')).toHaveLength(0);
   });
 });

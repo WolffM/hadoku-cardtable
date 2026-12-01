@@ -68,6 +68,14 @@ describe('PlayPrefsSchema', () => {
     expect(PlayPrefsSchema.safeParse({ packLayout: 'list' }).success).toBe(false);
   });
 
+  it('holds the board’s keys the player chose, by action, and keeps their other prefs beside them', () => {
+    // Strict: before the schema knew `keys`, a saved key choice failed the whole parse and every pref went back to its default.
+    const saved = { gameSpeed: 'instant', boardLayout: 'single', packLayout: 'grid', keys: { confirm: ['K'], ok: [] } };
+    expect(PlayPrefsSchema.safeParse(saved)).toEqual({ success: true, data: saved });
+    expect(PlayPrefsSchema.safeParse({ keys: { confirm: [''] } }).success, 'an empty key is no key').toBe(false);
+    expect(PlayPrefsSchema.safeParse({ keys: { confirm: 'K' } }).success, 'a list of keys, never one bare').toBe(false);
+  });
+
   it('holds Game speed as one of its three, and nothing else', () => {
     for (const gameSpeed of ['normal', 'fast', 'instant']) expect(PlayPrefsSchema.safeParse({ gameSpeed }).success).toBe(true);
     expect(PlayPrefsSchema.safeParse({ gameSpeed: 'turbo' }).success).toBe(false);
