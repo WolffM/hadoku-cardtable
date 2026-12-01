@@ -259,7 +259,7 @@
 import { Component, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { CLIENT_EVENT, selfAnswer, type ClientEvent, type RestartState, type TakeBackKind } from '@hadoku/shared';
-import { YIELDING } from '@hadoku/forge-wire';
+import { isPriorityPrompt, YIELDING } from '@hadoku/forge-wire';
 import { usePrefs } from '@wolffm/prefs-client/react';
 
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
@@ -546,9 +546,6 @@ function reportSound(match: LiveMatch, why: 'view' | 'phase' | 'decision' | 'pri
   });
 }
 
-/** Forge's priority status block, which opens every ordinary priority window's prompt. */
-const PRIORITY_PROMPT = /^Priority: /;
-
 /** Forge's priority status block with something on the stack: "Priority: … / Turn: … / Phase: … / Stack: N to Resolve." */
 const PRIORITY_OVER_STACK = /^Priority: [^\n]*\nTurn: [^\n]*\nPhase: [^\n]*\nStack: \d+ to Resolve\.?$/;
 
@@ -570,7 +567,7 @@ const MULLIGAN_BOTTOM_PICK = /^Return \d+ card\(s\) to the bottom of your librar
  * prompt is Forge's own words, made readable.
  */
 export function decisionMessage(prompt: string, topStack: StackEntry | null, next: string | null): string {
-  if (PRIORITY_PROMPT.test(prompt) && !PRIORITY_OVER_STACK.test(prompt) && next !== null) return `Proceed to ${next}?`;
+  if (isPriorityPrompt(prompt) && !PRIORITY_OVER_STACK.test(prompt) && next !== null) return `Proceed to ${next}?`;
   if (!PRIORITY_OVER_STACK.test(prompt)) return promptText(prompt);
   if (topStack === null) return 'Resolve?';
   const name = topStack.sourceName ?? 'unknown source';
@@ -2354,7 +2351,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const priorityCue = useRef<PriorityCue>(NO_PRIORITY_CUE);
   const priorityTurn = match.view?.turn ?? -1;
   const priorityMine = match.view !== null && whoseTurn(match.view) === 'yours';
-  const priorityLive = !spectator && !askOpen && PRIORITY_PROMPT.test(match.prompt ?? '') && bar !== null && bar.enable1;
+  const priorityLive = !spectator && !askOpen && isPriorityPrompt(match.prompt ?? '') && bar !== null && bar.enable1;
   useEffect(() => {
     const next = nextPriorityCue(priorityCue.current, { turn: priorityTurn, mine: priorityMine, live: priorityLive });
     priorityCue.current = next.cue;

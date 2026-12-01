@@ -3,7 +3,8 @@
  * Forge's client-side tracker.
  *
  * The rules are Forge's own, read from `NetworkGuiGame.applyDelta`
- * (`forge-gui/.../gamemodes/net/NetworkGuiGame.java`), not invented here:
+ * (`forge-gui/.../gamemodes/net/NetworkGuiGame.java`), and applied by forge-wire's
+ * `applyPacket`, as the server's projector applies them:
  *
  *   1. **`newObjects` REPLACE.** An entry for an object that already exists
  *      clears its property bag and starts again — a `CardView` is replaced by
@@ -24,7 +25,7 @@
  * Nothing here knows what a battlefield is — that is `adapter.ts`.
  */
 
-import type { KeywordSources, PendingTriggers, PrintedTypes, StateSiblings, WaitingEffects } from '@hadoku/forge-wire';
+import { applyPacket as applyWirePacket, type KeywordSources, type PendingTriggers, type PrintedTypes, type StateSiblings, type WaitingEffects } from '@hadoku/forge-wire';
 
 import { isAnnotationKey, type WireObject, type WirePacket } from './wire.ts';
 
@@ -129,25 +130,12 @@ export function applyPacket(fold: Fold, packet: FoldablePacket): void {
   if (packet.printedPT !== undefined) fold.printedPT = new Map(packet.printedPT.map(([id, power, toughness]) => [id, { power, toughness }]));
   if (packet.lifePaying !== undefined) fold.lifePaying = new Map(packet.lifePaying);
   if (packet.conditionMet !== undefined) fold.conditionMet = new Set(packet.conditionMet);
-  for (const [key, obj] of Object.entries(packet.newObjects)) {
-    if (isAnnotationKey(key)) continue;
-    fold.state.set(key, withoutNulls(obj));
-  }
-  for (const [key, delta] of Object.entries(packet.objectDeltas)) {
-    if (isAnnotationKey(key)) continue;
-    const existing = fold.state.get(key);
-    if (existing === undefined) {
+  applyWirePacket(fold.state, packet, {
+    skipKey: isAnnotationKey,
+    onUnknownDelta: () => {
       fold.skippedDeltas += 1;
-      continue;
-    }
-    const next: WireObject = { ...existing };
-    for (const [prop, value] of Object.entries(delta)) {
-      if (prop === '_type' || prop === '_id') continue;
-      if (value === null) delete next[prop];
-      else next[prop] = value;
-    }
-    fold.state.set(key, next);
-  }
+    },
+  });
   fold.seq = packet.seq;
 }
 
@@ -155,12 +143,4 @@ export function foldPackets(packets: readonly FoldablePacket[]): FoldResult {
   const fold = emptyFold();
   for (const packet of packets) applyPacket(fold, packet);
   return fold;
-}
-
-function withoutNulls(obj: WireObject): WireObject {
-  const out: WireObject = { _type: obj._type, _id: obj._id };
-  for (const [prop, value] of Object.entries(obj)) {
-    if (value !== null) out[prop] = value;
-  }
-  return out;
 }

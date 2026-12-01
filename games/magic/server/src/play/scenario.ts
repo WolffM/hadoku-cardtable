@@ -15,7 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { ClientFrameSchema, coreTypes, currentFace, deltaKey, deltaKeyId, deltaKeyType, DELTA_TYPE, idsOf, strOf, type ServerFrame } from '@hadoku/forge-wire';
+import { ClientFrameSchema, coreTypes, currentFace, deltaKey, deltaKeyId, deltaKeyType, DELTA_TYPE, idsOf, isPriorityPrompt, strOf, type ServerFrame } from '@hadoku/forge-wire';
 import { afterEach } from 'vitest';
 
 import { playWorkDir } from '../config.js';
@@ -606,7 +606,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 					.pop();
 				if (at === undefined || handled.has(at)) continue;
 				const msg = (sent[at]?.envelope.frame as unknown as { message: string }).message;
-				if (msg.startsWith('Priority:')) {
+				if (isPriorityPrompt(msg)) {
 					// Not this seat's to press at all — never retried, so mark it now.
 					handled.add(at);
 					continue;
@@ -678,7 +678,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
  */
 export async function finishMulligan(s: Scenario): Promise<void> {
 	const opening = /keep your hand|play or draw/i;
-	const isMulliganish = (msg: string): boolean => !msg.startsWith('Priority:') && opening.test(msg);
+	const isMulliganish = (msg: string): boolean => !isPriorityPrompt(msg) && opening.test(msg);
 	await waitUntil(
 		() => {
 			// Only the opening questions: the first window after them can be a block
@@ -745,7 +745,7 @@ export async function toDeclareAttackers(s: Scenario, seat: number): Promise<voi
 			s.answerAsks();
 			const msg = s.prompt(seat);
 			if (/^Select creatures to attack/.test(msg)) return promptBar(s, seat) !== null;
-			if (!pressedMain1 && /^Priority:/.test(msg) && MAIN1.test(msg) && promptBar(s, seat)?.enable1 === true) {
+			if (!pressedMain1 && isPriorityPrompt(msg) && MAIN1.test(msg) && promptBar(s, seat)?.enable1 === true) {
 				pressedMain1 = true;
 				s.ok(seat);
 			}
@@ -765,7 +765,7 @@ export async function toDeclareAttackers(s: Scenario, seat: number): Promise<voi
  * was kept for one.
  */
 export function isStop(msg: string, seat: number, s: Scenario): boolean {
-	if (!msg.startsWith('Priority:') || !/^Stack: Empty$/m.test(msg)) return false;
+	if (!isPriorityPrompt(msg) || !/^Stack: Empty$/m.test(msg)) return false;
 	const owner = /Turn: \d+ \(([^)]*)\)/.exec(msg)?.[1];
 	const phase = PHASE_BY_UI_NAME[/^Phase: (.+)$/m.exec(msg)?.[1] ?? ''];
 	if (phase === undefined) return false;

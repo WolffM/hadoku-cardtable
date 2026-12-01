@@ -239,6 +239,7 @@ import { POOL_COLORS } from '@hadoku/deck';
 import type { ClientEvent, Look, ManaColor, MatchReportKind, Placement, RememberedTrigger, RestartAct, RestartState, TakeBackKind } from '@hadoku/shared';
 import { ART_EVENT, asSeqCursor, CLIENT_EVENT, DECK_COLORS_EVENT, DeckColorsSchema, LIFE_PAYMENT, LIFE_PER_CLICK, lookOrNone, RestartStateSchema, restartTurnFrame, selfAnswer, ServerBuildSchema } from '@hadoku/shared';
 import {
+  CHECKED_ACTS,
   REPLY_SCHEMAS,
   safeParseServerFrame,
   type BlockingMethod,
@@ -250,6 +251,7 @@ import {
   type Loss,
   type OfferedAbility,
   type ServerFrame,
+  WINDOW_FRAMES,
   YIELDING,
   DELTA_TYPE,
   deltaKey,
@@ -1285,7 +1287,7 @@ function send(match: LiveMatch, frame: ClientEnvelope['frame'], placement?: Plac
   // A reply or an abort settles its ask: one answer per callId leaves this client.
   if (frame.kind !== 'act') match.settled.add(frame.callId);
   // An act names the input of the window it was made on: one Forge has moved past is dropped, never applied to the next (#40).
-  const input = frame.kind === 'act' && INPUT_ACTS.has(frame.method) && match.inputId !== null ? { input: match.inputId } : {};
+  const input = frame.kind === 'act' && CHECKED_ACTS.has(frame.method) && match.inputId !== null ? { input: match.inputId } : {};
   const envelope: ClientEnvelope = { matchId: match.matchId, frame, ...(placement === undefined ? {} : { placement }), ...input };
   if (frame.kind === 'act' && !match.connected) {
     match.heldActs.push(envelope);
@@ -1300,12 +1302,6 @@ function sendHeldActs(match: LiveMatch): void {
   match.heldActs = [];
   for (const envelope of held) match.transport.emit(MATCH_EVENTS.clientToServer, envelope);
 }
-
-/** The frames that show this seat a window: the ones whose input an act made on the window names. */
-const WINDOW_FRAMES: ReadonlySet<string> = new Set(['showPromptMessage', 'updateButtons', 'setSelectables', 'setWeaklySelectable']);
-
-/** The acts an input of Forge's takes: the ones that name the input they were made on. */
-const INPUT_ACTS: ReadonlySet<string> = new Set(['selectCard', 'selectPlayer', 'selectButtonOk', 'selectButtonCancel']);
 
 /** A board with nothing in it yet, on `options`' transport. */
 function newMatch(options: LiveMatchOptions): LiveMatch {

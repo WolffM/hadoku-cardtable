@@ -294,14 +294,14 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 		return write;
 	};
 
-	/** A match that ended without a game over (stopped, crashed, restored past) finished winnerless; `aside` for an earlier epoch. */
-	const finishSession = (matchId: string, session: Session, reason: string, aside: boolean): void => {
+	/** A match's recording finished, for its game over or its end without one (stopped, crashed, restored past: winnerless); `aside` for an earlier epoch. */
+	const finishSession = (matchId: string, session: Session, reason: string, aside: boolean, winner: 0 | 1 | null = null): void => {
 		writeHeldBack(matchId, session, 'received');
 		const endedAt = new Date(now()).toISOString();
 		const boards = finalBoards(session);
 		const ended = endSeats(matchId, session);
 		session.carryArtPins();
-		const done = track(session.writer.finish({ endedAt, reason, ...(boards === undefined ? {} : { boards }), ...usersOfSeats(ended.seats) }, { endedAt, winner: null, ...ended }, { aside }));
+		const done = track(session.writer.finish({ endedAt, reason, ...(boards === undefined ? {} : { boards }), ...usersOfSeats(ended.seats) }, { endedAt, winner, ...ended }, { aside }));
 		finishing.set(matchId, done);
 		void done.finally(() => {
 			if (finishing.get(matchId) === done) finishing.delete(matchId);
@@ -469,13 +469,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 			const session = sessions.get(match.id);
 			if (session === undefined) return;
 			const outcome = gameOutcome(match);
-			writeHeldBack(match.id, session, 'received');
 			sessions.delete(match.id);
-			const endedAt = new Date(now()).toISOString();
-			const boards = finalBoards(session);
-			const ended = endSeats(match.id, session);
-			session.carryArtPins();
-			void track(session.writer.finish({ endedAt, reason: 'game-over', ...(boards === undefined ? {} : { boards }), ...usersOfSeats(ended.seats) }, { endedAt, winner: outcome?.kind === 'won' ? outcome.winner : null, ...ended }));
+			finishSession(match.id, session, 'game-over', false, outcome?.kind === 'won' ? outcome.winner : null);
 		},
 		async idle() {
 			// A finish can queue another (an epoch moved aside once the write before it lands): wait until none is left.

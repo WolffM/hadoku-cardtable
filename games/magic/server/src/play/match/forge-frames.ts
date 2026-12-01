@@ -1,14 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { type ChoiceOption, type ClientFrame, type ServerFrame, currentFace, deltaKey, DELTA_TYPE, gameOf, idsOf, intOf, strOf } from '@hadoku/forge-wire';
+import { type ChoiceOption, type ClientFrame, type ServerFrame, currentFace, deltaKey, DELTA_TYPE, gameOf, idsOf, intOf, isPriorityPrompt, strOf } from '@hadoku/forge-wire';
 
-import { PAY_MANA, PRIORITY, type StopWindow } from '../auto.js';
+import { PAY_MANA, type StopWindow } from '../auto.js';
 import type { SeatState } from './forge-session.js';
 import type { WireObj } from '../visibility.js';
 
-/**
- * The acts that are a game input — a click Forge's game thread must take and
- * answer with something. A yield preference, a concede and a resync are not.
- */
 /**
  * A bridge frame that tells the seat what it may do next — an ask, a prompt,
  * a bar or a selection — as opposed to state that changed on the way there.
@@ -38,15 +34,6 @@ export function opensAnInput(frame: unknown): boolean {
 	const f = frame as { kind?: unknown; method?: unknown } | null;
 	return f?.kind === 'ask' || (f?.kind === 'notify' && f.method === 'setSelectables');
 }
-
-/** The `why` of a bridge `dropped` line for an act made on an input Forge had moved past (`PlayBridge.java`'s `madeOnAnother`). */
-export const STALE_ACT = 'made on an input Forge has moved past';
-
-/** The frames that show a seat its window: the ones whose input an act made on them names. */
-export const WINDOW_FRAMES: ReadonlySet<string> = new Set(['showPromptMessage', 'updateButtons', 'setSelectables', 'setWeaklySelectable']);
-
-/** The acts the bridge checks were made on the input still open (`PlayBridge.java`'s `madeOnAnother`). */
-export const CHECKED_ACTS: ReadonlySet<string> = new Set(['selectCard', 'selectPlayer', 'selectButtonOk', 'selectButtonCancel']);
 
 /** Forge turning the seat's last act away: its input stands, and nothing more is shown for it. */
 export function isRefusal(frame: unknown): boolean {
@@ -78,6 +65,10 @@ export function barForgeKept(s: SeatState, frame: unknown): ButtonsFrame | null 
 
 export type ActFrame = Extract<ClientFrame, { kind: 'act' }>;
 
+/**
+ * The acts that are a game input — a click Forge's game thread must take and
+ * answer with something. A yield preference, a concede and a resync are not.
+ */
 export const INPUT_ACTS: ReadonlySet<string> = new Set(['selectButtonOk', 'selectButtonCancel', 'selectCard', 'selectPlayer', 'selectAbility', 'useMana']);
 
 /** The act as Forge takes it: `sameTarget` is the server's own (`./trigger-targets.ts`), never Forge's. */
@@ -277,7 +268,7 @@ export function promptShape(frame: PromptFrame): WindowShape | null {
 	if (frame.confirmAbility != null) return 'confirm';
 	if (frame.targetAbility !== undefined) return 'target';
 	if (PAY_MANA.test(frame.message)) return 'payment';
-	if (PRIORITY.test(frame.message)) return 'priority';
+	if (isPriorityPrompt(frame.message)) return 'priority';
 	return null;
 }
 

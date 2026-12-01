@@ -8,9 +8,13 @@
 
 import { randomBytes } from 'node:crypto';
 import {
+	CHECKED_ACTS,
 	isBlocking,
+	isPriorityPrompt,
 	isTierC,
 	safeParseServerFrame,
+	STALE_ACT,
+	WINDOW_FRAMES,
 	type ChoiceOption,
 	type ClientFrame,
 	type GameLogLine,
@@ -83,7 +87,6 @@ import {
 	type ButtonsFrame,
 	buttonsShape,
 	cardName,
-	CHECKED_ACTS,
 	choiceCardIds,
 	forgeAct,
 	type FrameLogEntry,
@@ -105,7 +108,6 @@ import {
 	sameCardSet,
 	SAYS_KEPT,
 	showsAWindow,
-	STALE_ACT,
 	stackTopHostCardId,
 	STUCK_WINDOW_MS,
 	type StuckWindow,
@@ -114,11 +116,11 @@ import {
 	windowKey,
 	type WindowMark,
 	windowMark,
-	WINDOW_FRAMES,
 	type WireSend,
 	YIELD_ACCEPT_LABEL,
 	YIELD_DECLINE_LABEL,
 } from './forge-frames.js';
+import { createWatcherGate, endsTheTable, isWatcherState } from './watcher-gate.js';
 
 import { createPlayTally, type PlayTally } from '../../stats/facts.js';
 import { createStateHistory, type StateHistory } from '../history.js';
@@ -825,6 +827,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		/** The reveal last sent to the watchers, until the seat it was shown to moves on ({@link Match.closeWatcherReveal}). */
 		openReveal: ServerFrame & { kind: 'ask' } | null;
 	};
+	private readonly watcherGate = createWatcherGate((frame: ServerFrame) => frame);
 	/** Which Scryfall id each card of this match is: stamped on every face a seat may see, and preloaded (`art.ts`). */
 	readonly art: ArtIds;
 	readonly probes = new Map<string, (r: ProbeResult) => void>();
@@ -1136,7 +1139,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * the caster right before Thirst for Knowledge resolves carries `card:
 	 * null` (an ordinary priority prompt, not an announcement), and
 	 * {@link SeatState.chosenAbility} is already cleared by then — that exact
-	 * prompt's own `startsWith('Priority:')` is what clears it, a few lines
+	 * prompt (an `isPriorityPrompt` one) is what clears it, a few lines
 	 * below. The spell is still ON the stack while its own discard resolves
 	 * (nothing passes priority to remove it mid-resolution), so the stack's
 	 * top is the one fact that survives to read. Resolved through the OTHER
@@ -1158,7 +1161,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		// the pregame bars (coin toss, keep/mulligan: no "Priority:" prompt) are a decision made through
 		// the bar alone.
 		const promptMessage = s.prompt !== null && s.prompt.method === 'showPromptMessage' ? s.prompt.message : '';
-		const ordinaryPriority = /^Priority:/.test(promptMessage);
+		const ordinaryPriority = isPriorityPrompt(promptMessage);
 		// Nor is a seat's own yield after End Turn (its Cancel live, `YIELDING`): it passed priority and
 		// decides nothing. The operator, 2026-10-11, under full control on the other seat: *"i see
 		// 'Waiting for Hadoku to decide…' but on Hadoku's side, there is nothing since they clicked end
@@ -1812,12 +1815,16 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.keep(s, projected);
 		this.send(s, projected);
 		this.releaseLog(s, false);
-		if (s === this.watcherSource()) {
-			this.sendWatcher(this.watcher.projector.project(raw) as unknown as ServerFrame);
-			this.releaseWatcherLog(false);
-			this.shell.noteActivity();
-			this.noteLive();
-		}
+	}
+
+	/** What the watchers are told of a frame the {@link watcherSource} was told, through the gate a rebuilt replay goes through too. */
+	private toWatchers(frame: ServerFrame): void {
+		const frames = this.watcherGate(frame);
+		for (const f of frames) this.sendWatcher(isWatcherState(f) ? (this.watcher.projector.project(f as unknown as StateFrame) as unknown as ServerFrame) : f);
+		if (!frames.some(isWatcherState)) return;
+		this.releaseWatcherLog(false);
+		this.shell.noteActivity();
+		this.noteLive();
 	}
 
 	/**
@@ -1879,11 +1886,9 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	}
 
 	/**
-	 * What the watchers are told of a frame seat `s` was just told. The one gate between a seat's
-	 * stream and the watchers':
+	 * What the watchers are told of a frame seat `s` was just told:
 	 *
-	 * - The {@link watcherSource}'s `openView`, its `finishGame` and the match-ended notice: the
-	 *   state the watchers' board is drawn from, and the game's end, are the table's. Kept.
+	 * - The {@link watcherSource}'s `openView`, `finishGame` and match-ended notice: {@link toWatchers}.
 	 * - The {@link watchedSeat}'s reveal (`mark`), die roll, coin flip and other `message`s, as that
 	 *   seat was told them. Forge's prose mixes the seat's own refusals with announcements, and
 	 *   nothing on the wire tells them apart: the watchers hear both. Forge's log is not here: it
@@ -1893,9 +1898,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 *   nothing.
 	 */
 	private tellWatchers(s: SeatState, frame: ServerFrame, mark: { displayOnly: true; forceNotice?: true } | null = null): void {
-		const table = frame.method === 'openView' || frame.method === 'finishGame' || (frame.kind === 'notify' && frame.method === 'showErrorDialog' && frame.matchEnded === true);
-		if (table) {
-			if (s === this.watcherSource()) this.sendWatcher(frame);
+		if (frame.method === 'openView' || endsTheTable(frame)) {
+			if (s === this.watcherSource()) this.toWatchers(frame);
 			return;
 		}
 		if (s !== this.watchedSeat()) return;
@@ -2005,11 +2009,9 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 				this.openView(s, state);
 				return;
 			}
-			if (s.playerId === null) {
-				s.early.push(state);
-				return;
-			}
-			this.sendState(s, state);
+			if (s.playerId === null) s.early.push(state);
+			else this.sendState(s, state);
+			if (s === this.watcherSource()) this.toWatchers(frame);
 			return;
 		}
 
@@ -2098,7 +2100,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			s.prompt = frame;
 			// A taken sacrifice's bar comes straight after its prompt, never after a later one.
 			s.pickedSacrifice = false;
-			if (frame.message.startsWith('Priority:')) {
+			if (isPriorityPrompt(frame.message)) {
 				this.choose(s, null);
 				s.sameTarget = null;
 			}
@@ -2994,7 +2996,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * case measured this directly (5 of 10 runs stuck at "Stack: 1 to Resolve"
 	 * after one press, every one unstuck by a second). `maybeAutoPass`'s own
 	 * window classification cannot catch this upstream: the suggestion's
-	 * prompt text never matches `^Priority: ` (`auto.ts`'s `PRIORITY` regex),
+	 * prompt text is never forge-wire's `isPriorityPrompt`,
 	 * so `readPromptFacts` already calls it `'other'` and refuses to press
 	 * anything there — this is a DIFFERENT button bar, not a misclassified one.
 	 *
@@ -3492,8 +3494,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		s.projector.setViewer(playerId);
 		this.keep(s, frame as unknown as ServerFrame);
 		this.send(s, frame as unknown as ServerFrame);
-		this.tellWatchers(s, frame as unknown as ServerFrame);
 		for (const early of s.early.splice(0)) this.sendState(s, early);
+		this.tellWatchers(s, frame as unknown as ServerFrame);
 		this.deps.log({ evt: 'seat-opened', matchId: this.id, seat: s.seat, playerId });
 
 		if (this.shell.status === 'starting' && this.seats.every((x) => x.ai || x.playerId !== null)) {

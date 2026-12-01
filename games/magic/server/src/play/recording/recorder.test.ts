@@ -177,6 +177,31 @@ describe('createRecorder', () => {
 		}
 	});
 
+	it('a restore at once after a game over moves the finished game aside only once its write has landed', async () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
+		const inner = fakeFactory();
+		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS });
+		const hosted = recorder.host(inner);
+		const applied = (k: number, method: string) => inner.calls[k]!.events.line({ t: 'applied', seat: 0, seq: 1, input: 'x', act: { kind: 'act', method } } as unknown as BridgeLine);
+		const cmds = (id: string) => linesOf(join(dir, `${id}.actions.jsonl.gz`)).filter((l) => l.t === 'cmd').map((l) => (l.cmd as { frame: { method: string } }).frame.method);
+		hosted('m-6', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
+		applied(0, 'before');
+		recorder.onGameOver({ id: 'm-6', endedAt: Date.now(), winner: 'A', winnerSeat: 0, concededBy: null, spec: spec(1) });
+		// Before the game over's write has landed, `MatchRegistry.restore` starts the same id again.
+		hosted('m-6', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
+		applied(1, 'after');
+		await recorder.idle();
+		expect(existsSync(join(dir, 'm-6-e1.actions.jsonl.gz')), 'the finished game, its own recording while the new one plays').toBe(true);
+		expect(existsSync(join(dir, 'm-6.actions.jsonl.gz')), 'nothing under the match id until the new game ends').toBe(false);
+		expect(cmds('m-6-e1')).toEqual(['before']);
+		expect(linesOf(join(dir, 'm-6-e1.public.jsonl.gz')).at(-1)).toMatchObject({ t: 'end', winner: 0 });
+		recorder.onGameOver({ id: 'm-6', endedAt: Date.now(), winner: null, winnerSeat: null, concededBy: null, spec: spec(1) });
+		await recorder.idle();
+		expect(cmds('m-6')).toEqual(['after']);
+		expect(cmds('m-6-e1')).toEqual(['before']);
+		expect(existsSync(join(dir, 'm-6-e2.actions.jsonl.gz')), 'no third recording').toBe(false);
+	});
+
 	it('logs an act from its applied echo, never from the send, and other command kinds are not logged at all', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();

@@ -67,7 +67,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ClientFrameSchema, type ServerFrame, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
+import { ClientFrameSchema, type ServerFrame, deltaKey, DELTA_TYPE, WINDOW_FRAMES } from '@hadoku/forge-wire';
 
 import {
 	DEFAULT_STOP_POLICY,
@@ -85,7 +85,6 @@ import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm'
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
 import { createMatchRegistry, type Match } from './match.js';
-import { WINDOW_FRAMES } from './match/forge-frames.js';
 import { finishMulligan, scenarioText, startScenario, waitUntil as waitUntilScenario } from './scenario.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';

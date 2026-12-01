@@ -150,7 +150,7 @@
  *   and 41 required, and that file is not this lane's.
  */
 
-import { PHASE_TYPES, REPLY_SCHEMAS, type ClientFrame, type PhaseType, type ServerFrame, type ZoneType } from '@hadoku/forge-wire';
+import { PHASE_TYPES, PRIORITY_PROMPT, REPLY_SCHEMAS, type ClientFrame, type PhaseType, type ServerFrame, type ZoneType } from '@hadoku/forge-wire';
 import { LIFE_PAYMENT, oneAbility, onlyCombatDamage } from '@hadoku/shared';
 import { copyTargets, type SpellCopy } from './spell-copiers.js';
 
@@ -1094,9 +1094,7 @@ export interface PromptFacts {
  *
  * `Turn:` may carry a day/night marker after the bracket (`  [Day]`), so the
  * owner is read out of the brackets rather than to end of line. `Priority:` is
- * anchored at the START of the message, not per line: Forge writes it first and
- * nowhere else, and a stack description that happened to contain the word must
- * not read as one.
+ * forge-wire's `PRIORITY_PROMPT`, which the browser reads too.
  *
  * **This adapter is a stand-in for a bridge that does not yet speak facts.**
  * When `PlayBridge` carries `sendYieldUpdate` and delegates
@@ -1105,8 +1103,6 @@ export interface PromptFacts {
  * field of {@link StopPolicy}.
  */
 
-/** Exported for `match.ts`'s `promptShape`: the same patterns, never a second copy. */
-export const PRIORITY = /^Priority: ([^\n]*)/;
 // Greedy to the line's last `)` before Forge's optional `  [Day]` marker
 // (`InputBase.getTurnPhasePriorityMessage`): a player name may hold parentheses of its own.
 const TURN_OWNER = /^Turn: \d+ \((.*)\)(?: {2}\[[^\]\n]*\])?$/m;
@@ -1222,7 +1218,7 @@ export function readPromptFacts(notes: SeatNotes): PromptFacts {
 	const mine =
 		notes.playerId !== null && prompt.player.id === notes.playerId && buttons.owner.id === notes.playerId;
 
-	const priority = PRIORITY.exec(message)?.[1];
+	const priority = PRIORITY_PROMPT.exec(message)?.[1];
 	const owner = TURN_OWNER.exec(message)?.[1];
 	const phaseLabel = PHASE_LINE.exec(message)?.[1] ?? null;
 	const cost = PAY_MANA.exec(message)?.[1]?.trim() ?? null;

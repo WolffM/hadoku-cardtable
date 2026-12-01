@@ -48,8 +48,8 @@
  * anything about the card: you draw, and the only change on the wire may be
  * your PlayerView's `Hand` list. Its face was redacted while it sat in your
  * library, so a stateless filter would leave you holding a nameless card. The
- * projector therefore folds the raw stream (Forge's own apply rules — see
- * `games/magic/ui/src/play/fold.ts`), recomputes every card's visibility after each
+ * projector therefore folds the raw stream (Forge's own apply rules, forge-wire's
+ * `applyPacket`), recomputes every card's visibility after each
  * packet, and on a change:
  *
  *   upgrade   (hidden → faceOnly → full) — re-sends the card and its faces in
@@ -194,6 +194,7 @@
  */
 
 import {
+	applyPacket,
 	boolOf,
 	cardIdOfState,
 	cardStateKey,
@@ -339,46 +340,18 @@ const FACE_ONLY_KEEP = new Set([
 	'Token',
 ]);
 
-/* ── The raw fold — Forge's apply rules ──────────────────────────────── */
-
-/**
- * `NetworkGuiGame.applyDelta`'s rules, which `games/magic/ui/src/play/fold.ts` also
- * transcribes: `newObjects` replace, `objectDeltas` merge, `null` deletes, and
- * a delta for an unknown object is skipped.
- */
-function foldInto(state: Map<string, WireObj>, packet: DeltaPacketJson): void {
-	for (const [key, obj] of Object.entries(packet.newObjects)) {
-		const clean: WireObj = { _type: obj._type, _id: obj._id };
-		for (const [prop, value] of Object.entries(obj)) {
-			if (prop !== '_type' && prop !== '_id' && value !== null) clean[prop] = value;
-		}
-		state.set(key, clean);
-	}
-	for (const [key, delta] of Object.entries(packet.objectDeltas)) {
-		const existing = state.get(key);
-		if (existing === undefined) continue;
-		const next: WireObj = { ...existing };
-		for (const [prop, value] of Object.entries(delta)) {
-			if (prop === '_type' || prop === '_id') continue;
-			if (value === null) delete next[prop];
-			else next[prop] = value;
-		}
-		state.set(key, next);
-	}
-}
-
 /**
  * One frame of {@link foldFrames}, into `state` in place: `setGameView` resets
- * to its table, `applyDelta` folds by the rules above, `openView` carries no
+ * to its table, `applyDelta` folds by Forge's rules (forge-wire's `applyPacket`), `openView` carries no
  * state. A running fold (a seat's board, kept as its history grows) calls this
  * for each new frame and visits no frame twice.
  */
 export function foldFrame(state: Map<string, WireObj>, frame: StateFrame): void {
 	if (frame.method === 'setGameView') {
 		state.clear();
-		foldInto(state, { seq: 0, checksum: 0, checksumProperties: [], newObjects: frame.payload.gameView, objectDeltas: {}, events: [] });
+		applyPacket(state, { newObjects: frame.payload.gameView, objectDeltas: {} });
 	} else if (frame.method === 'applyDelta') {
-		foldInto(state, frame.payload.packet);
+		applyPacket(state, frame.payload.packet);
 	}
 }
 
@@ -1137,7 +1110,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 
 	function projectPacket(packet: DeltaPacketJson): DeltaPacketJson {
 		const replaced = replacedCards(raw, packet);
-		foldInto(raw, packet);
+		applyPacket(raw, packet);
 		lastSeq = packet.seq;
 		const vis = visibilities(replaced);
 		const newObjects = projectTable(packet.newObjects, vis, true);
@@ -1327,14 +1300,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 					heldSent.clear();
 					grantsBefore = new Map();
 					onTable = new Set();
-					foldInto(raw, {
-						seq: 0,
-						checksum: 0,
-						checksumProperties: [],
-						newObjects: frame.payload.gameView,
-						objectDeltas: {},
-						events: [],
-					});
+					applyPacket(raw, { newObjects: frame.payload.gameView, objectDeltas: {} });
 					const vis = visibilities();
 					for (const [cardId, v] of vis) sent.set(cardId, v);
 					for (const [cardId, v] of vis) if (v === 'full') sentLook.set(cardId, lookKey(lookOf(cardId)));
