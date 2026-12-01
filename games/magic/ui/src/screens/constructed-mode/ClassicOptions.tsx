@@ -10,7 +10,7 @@
  * The year is a slider, not a dropdown of full dates and set names (the
  * operator, 2026-11-02: "lets get rid of the dropdown and just make it a
  * left-to-right slider"). The tabs stay: a year does not name its format, since
- * Standard, Modern and Legacy each have an era in every year from 2011 on.
+ * Standard, Modern, Legacy and Vintage each have an era in most years from 2011 on.
  */
 
 import { useEffect, useState } from 'react';
@@ -72,7 +72,7 @@ export function ClassicOptions({
   return (
     <>
       {/* The table's pool: one pool, both seats, checked against the same
-          list, across Standard, Modern and Legacy alike (wave 48 §U). The
+          list, across every format family alike (wave 48 §U). The
           LEADER gets the tabs and the year; everybody else reads the same
           pool as text and cannot move it. */}
       {leader && (
