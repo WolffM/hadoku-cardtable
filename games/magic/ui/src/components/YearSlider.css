@@ -10,7 +10,8 @@
  */
 .year-slider {
   --ys-h: var(--lobby-control-h, 30px);
-  --ys-thumb: 3.25rem;
+  /* Wide enough for its longest stop's name (`--ys-chars`): a year, or the word "Random". */
+  --ys-thumb: max(3.25rem, calc(var(--ys-chars, 4) * 0.6rem + 0.5rem));
   --ys-thumb-h: 18px;
   --ys-rail: 9px;
   --ys-tick-year: 3px;
@@ -132,24 +133,26 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
   white-space: nowrap;
+  /*
+   * Drawn only on a line at least `--clear` long (`yearLine`), so it never touches a label that ranks
+   * before it: the rail is the track (100cqi) less the pill's width, and otherwise the label closes to nothing.
+   */
+  max-inline-size: clamp(0px, (100cqi - var(--ys-thumb) - var(--clear) * 1ch) * 1000, 10em);
+  overflow-x: clip;
 }
 
-/* A short line labels its tens and its ends: a five's label, or the word's beside its dot, would crowd them. */
-@container (max-width: 12rem) {
-  .year-slider__tick[data-rank='half']:not(:first-child, :last-child) > .year-slider__label,
-  .year-slider__tick[data-rank='other'] > .year-slider__label {
-    display: none;
-  }
-}
-
-/* Every label is one colour, so none reads as unavailable; the tens are told apart by weight. */
-.year-slider__tick[data-rank='decade'] > .year-slider__label {
+/*
+ * Every label is one colour, so none reads as unavailable; the tens, and the year the pill is on, are
+ * told apart by weight. The weight is the text's alone (its first line), so the label's own `ch`, which
+ * its `--clear` is counted in, stays the same for every label.
+ */
+.year-slider__tick[data-rank='decade'] > .year-slider__label::first-line,
+.year-slider__tick[data-on] > .year-slider__label::first-line {
   font-weight: 600;
 }
 
 .year-slider__tick[data-on] > .year-slider__label {
   color: var(--color-text);
-  font-weight: 600;
 }
 
 /* The range lies over the ruler, unseen: the slider for keys and assistive tech, never for a pointer. */

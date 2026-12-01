@@ -45,8 +45,13 @@ export interface Tick {
   /** Which stop it marks, or -1 for a year with none. */
   stop: number;
   rank: TickRank;
-  /** Drawn by it: the tens, the fives, an unlabelled end, and the stop that is not a year. */
+  /** Drawn by it: the tens, the fives, the two ends, and the stop that is not a year. */
   label: string | null;
+  /**
+   * The least length of line, in `ch` of its label, at which its label stands clear of every label
+   * ranked before it; 0 when none ever crowds it. A shorter line leaves it out.
+   */
+  clear: number;
 }
 
 export interface YearLine {
@@ -56,6 +61,12 @@ export interface YearLine {
   places: number[];
   ticks: Tick[];
 }
+
+/** The room kept between two labels, in `ch`: about a space. */
+const LABEL_GAP = 0.5;
+
+/** A label's width in `ch` of its own font: a year's tabular figures are one each, a word's letters a little more. */
+const labelWidth = (label: string): number => (/^\d+$/.test(label) ? label.length : label.length * 1.2);
 
 /** The ruler `stops` lie on: a tick for every year between the first and the last. */
 export function yearLine(stops: readonly YearStop[]): YearLine {
@@ -68,19 +79,27 @@ export function yearLine(stops: readonly YearStop[]): YearLine {
   for (let at = min; at <= max; at += 1) {
     const stop = places.indexOf(at);
     if (stop >= 0 && stops[stop]!.year === null) {
-      ticks.push({ at, stop, rank: 'other', label: stops[stop]!.label });
+      ticks.push({ at, stop, rank: 'other', label: stops[stop]!.label, clear: 0 });
       continue;
     }
     const rank: TickRank = at % 10 === 0 ? 'decade' : at % 5 === 0 ? 'half' : 'year';
-    ticks.push({ at, stop, rank, label: rank === 'year' ? null : String(at) });
+    ticks.push({ at, stop, rank, label: rank === 'year' ? null : String(at), clear: 0 });
   }
-  // The stop that is not a year names itself in a word ("All", "Random"), wider than a year: a year's label within two years of it gives way.
-  const word = ticks.find((t) => t.rank === 'other');
-  if (word !== undefined) for (const t of ticks) if (t !== word && Math.abs(t.at - word.at) <= 2) t.label = null;
-  // Each end says where the line starts and stops, unless a label already stands within two years of it.
-  for (const end of [ticks.at(0), ticks.at(-1)]) {
-    if (end !== undefined && end.label === null && !ticks.some((t) => t.label !== null && Math.abs(t.at - end.at) <= 2)) end.label = String(end.at);
-  }
+  // Each end says where the line starts and stops.
+  const ends = ticks.filter((t, i) => (i === 0 || i === ticks.length - 1) && t.rank !== 'other');
+  for (const end of ends) end.label = String(end.at);
+  // Which label gives way when two would touch on the line at its drawn length: the ends first, then the
+  // tens, then the word ("All", "Random") that names the stop that is not a year, then the fives.
+  const priority = (t: Tick): number => (ends.includes(t) ? 0 : t.rank === 'decade' ? 1 : t.rank === 'other' ? 2 : 3);
+  const labelled = ticks.filter((t) => t.label !== null).sort((a, b) => priority(a) - priority(b) || a.at - b.at);
+  labelled.forEach((t, i) => {
+    for (const before of labelled.slice(0, i)) {
+      // Two labels, each centred on its tick, touch on a line shorter than this; one that is only ever
+      // drawn on a longer line than that never meets this one.
+      const needs = ((labelWidth(t.label!) + labelWidth(before.label!)) / 2 + LABEL_GAP) / (Math.abs(t.at - before.at) / (max - min));
+      if (before.clear < needs) t.clear = Math.max(t.clear, Math.ceil(needs * 100) / 100);
+    }
+  });
   return { min, max, places, ticks };
 }
 
@@ -264,6 +283,7 @@ export function YearSlider({
       data-empty={shown < 0 || undefined}
       data-gliding={glide !== null || undefined}
       aria-busy={busy || undefined}
+      style={{ '--ys-chars': Math.max(...stops.map((s) => s.label.length)) } as CSSProperties}
     >
       <button
         type="button"
@@ -288,7 +308,11 @@ export function YearSlider({
               data-on={(shown >= 0 && tick.stop === at) || undefined}
               style={{ '--i': lineFraction(tick.at, line) } as CSSProperties}
             >
-              {tick.label !== null && <span className="year-slider__label">{tick.label}</span>}
+              {tick.label !== null && (
+                <span className="year-slider__label" style={{ '--clear': tick.clear } as CSSProperties}>
+                  {tick.label}
+                </span>
+              )}
             </span>
           ))}
         </span>
