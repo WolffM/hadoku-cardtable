@@ -33,8 +33,8 @@ export interface SaveCubeRules {
 }
 
 /** Whether an import opens its rules to confirm: a Cube Cobra cube that brings rules or a primer. */
-export function confirmsRules(r: CubeImport): r is Extract<CubeImport, { ok: true }> {
-  return r.ok && r.cube.origin === 'cubecobra' && (r.cube.ruleset != null || r.primer != null);
+export function confirmsRules(r: Extract<CubeImport, { ok: true }>): boolean {
+  return r.cube.origin === 'cubecobra' && (r.cube.ruleset != null || r.primer != null);
 }
 
 export function ImportCube({ busy, onImport, onSaveRules }: { busy: boolean; onImport: (source: ImportCubeBody) => Promise<CubeImport>; onSaveRules: SaveCubeRules }) {
@@ -50,7 +50,7 @@ export function ImportCube({ busy, onImport, onSaveRules }: { busy: boolean; onI
   const submit = (): void => {
     if (!ready) return;
     void onImport(isList ? { name: name.trim(), list: trimmed } : { link: trimmed }).then((r) => {
-      if (confirmsRules(r)) setConfirm({ cube: r.cube, primer: r.primer ?? null });
+      if (r.ok && confirmsRules(r)) setConfirm({ cube: r.cube, primer: r.primer ?? null });
     });
     setText('');
     setName('');

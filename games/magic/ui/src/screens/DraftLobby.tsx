@@ -414,12 +414,12 @@ export function DraftLobby({
         return r;
       }
       loadCubes();
-      const source: PoolSource = { kind: 'cube', cubeId: r.cube.id };
+      const pick: PoolSource = { kind: 'cube', cubeId: r.cube.id };
       if (!confirmsRules(r)) {
-        void writeSource(source, r.cube);
+        void writeSource(pick, r.cube);
         return r;
       }
-      const written = writeSource(source, r.cube, false);
+      const written = writeSource(pick, r.cube, false);
       confirming.current = { id: r.cube.id, written, imported: r.cube.ruleset ?? null };
       return r;
     });
