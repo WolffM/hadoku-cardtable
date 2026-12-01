@@ -1,0 +1,3124 @@
+{
+ "era": {
+  "year": 2008,
+  "season_start": "2007-10-20",
+  "start": "2008-07-25",
+  "end": "2008-10-03",
+  "snapshot_file": "2008-07-25",
+  "format": "Vintage (EVE)",
+  "sets": "LEA, LEB, 2ED, ARN, ATQ, 3ED, LEG, DRC94, DRK, PHPR, FEM, 4ED, ICE, CHR, HML, ALL, MIR, VIS, 5ED, POR, WTH, TMP, STH, EXO, PO2, USG, ATH, ULG, 6ED, UDS, S99, PTK, MMQ, BRB, NMS, S00, PCY, BTD, INV, PLS, 7ED, APC, ODY, DKM, TOR, JUD, ONS, LGN, SCG, 8ED, MRD, DST, 5DN, CHK, BOK, SOK, 9ED, RAV, GPT, DIS, CSP, TSP, TSB, PLC, FUT, 10E, MED, LRW, DD1, MOR, SHM, EVE",
+  "banned": [
+   "Amulet of Quoz",
+   "Bronze Tablet",
+   "Chaos Orb",
+   "Contract from Below",
+   "Darkpact",
+   "Demonic Attorney",
+   "Falling Star",
+   "Jeweled Bird",
+   "Rebirth",
+   "Shahrazad",
+   "Tempest Efreet",
+   "Timmerian Fiends"
+  ],
+  "restricted": [
+   "Ancestral Recall",
+   "Balance",
+   "Black Lotus",
+   "Brainstorm",
+   "Burning Wish",
+   "Channel",
+   "Chrome Mox",
+   "Crop Rotation",
+   "Demonic Consultation",
+   "Demonic Tutor",
+   "Dream Halls",
+   "Enlightened Tutor",
+   "Entomb",
+   "Fact or Fiction",
+   "Fastbond",
+   "Flash",
+   "Frantic Search",
+   "Gifts Ungiven",
+   "Grim Monolith",
+   "Gush",
+   "Imperial Seal",
+   "Library of Alexandria",
+   "Lion's Eye Diamond",
+   "Lotus Petal",
+   "Mana Crypt",
+   "Mana Vault",
+   "Memory Jar",
+   "Merchant Scroll",
+   "Mind's Desire",
+   "Mox Diamond",
+   "Mox Emerald",
+   "Mox Jet",
+   "Mox Pearl",
+   "Mox Ruby",
+   "Mox Sapphire",
+   "Mystical Tutor",
+   "Necropotence",
+   "Personal Tutor",
+   "Ponder",
+   "Regrowth",
+   "Sol Ring",
+   "Strip Mine",
+   "Time Spiral",
+   "Time Walk",
+   "Timetwister",
+   "Tinker",
+   "Tolarian Academy",
+   "Trinisphere",
+   "Vampiric Tutor",
+   "Wheel of Fortune",
+   "Windfall",
+   "Yawgmoth's Bargain",
+   "Yawgmoth's Will"
+  ]
+ },
+ "chosen": [
+  {
+   "deck": 130105,
+   "event": 394,
+   "archetype": "Slaver",
+   "player": "Pablo Diaz Diaz",
+   "event_name": "BoM2 Vintage",
+   "stars": 2,
+   "rank": "1",
+   "date": "2008-09-21",
+   "summer": true,
+   "s": 1.0,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 6,
+    "counters": 8,
+    "sweepers": 0,
+    "draw": 7,
+    "burn": 0,
+    "avg_cmc": 2.33,
+    "pips": {
+     "W": 0,
+     "U": 30.0,
+     "B": 3.0,
+     "R": 5.0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "R"
+    ],
+    "names": {
+     "Force of Will": 4,
+     "Mana Drain": 4,
+     "Thirst for Knowledge": 4,
+     "Goblin Welder": 3,
+     "Mindslaver": 2,
+     "Sensei's Divining Top": 2,
+     "Ancestral Recall": 1,
+     "Sol Ring": 1,
+     "Mana Vault": 1,
+     "Black Lotus": 1,
+     "Tinker": 1,
+     "Tormod's Crypt": 1,
+     "Mana Crypt": 1,
+     "Gifts Ungiven": 1,
+     "Fact or Fiction": 1,
+     "Fire // Ice": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Merchant Scroll": 1,
+     "Demonic Tutor": 1,
+     "Vampiric Tutor": 1,
+     "Mystical Tutor": 1,
+     "Brainstorm": 1,
+     "Gorilla Shaman": 1,
+     "Time Walk": 1,
+     "Sundering Titan": 1,
+     "Triskelavus": 1,
+     "Yawgmoth's Will": 1,
+     "Echoing Truth": 1
+    }
+   },
+   "style": "control",
+   "style_why": "override",
+   "label_count": 4
+  },
+  {
+   "deck": 107007,
+   "event": 80,
+   "archetype": "Stacker",
+   "player": "Serge \"Shaamane\" Metz",
+   "event_name": "Eternal Legend IV - Clichy 19",
+   "stars": 2,
+   "rank": "1",
+   "date": "2007-11-11",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 19,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 4,
+    "burn": 4,
+    "avg_cmc": 2.24,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 0,
+     "R": 10.0,
+     "G": 0
+    },
+    "colors": [
+     "R"
+    ],
+    "names": {
+     "Trinisphere": 1,
+     "Mox Sapphire": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Mana Crypt": 1,
+     "Black Lotus": 1,
+     "Mana Vault": 1,
+     "Sol Ring": 1,
+     "Sphere of Resistance": 2,
+     "Solemn Simulacrum": 2,
+     "Gorilla Shaman": 2,
+     "Magus of the Moon": 2,
+     "Triskelion": 3,
+     "Goblin Welder": 3,
+     "Mogg Fanatic": 3,
+     "Tangle Wire": 3,
+     "Sword of Fire and Ice": 4,
+     "Thorn of Amethyst": 4,
+     "Juggernaut": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 16
+  },
+  {
+   "deck": 106763,
+   "event": 72,
+   "archetype": "MUD w/ Ub",
+   "player": "Tim Steurs",
+   "event_name": "Magic Club Mol",
+   "stars": 2,
+   "rank": "1",
+   "date": "2007-10-21",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 44,
+    "lands": 17,
+    "creatures": 8,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 3,
+    "burn": 0,
+    "avg_cmc": 2.39,
+    "pips": {
+     "W": 0,
+     "U": 2.0,
+     "B": 1.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [],
+    "names": {
+     "Chalice of the Void": 4,
+     "Tangle Wire": 4,
+     "Smokestack": 4,
+     "Metalworker": 4,
+     "Staff of Domination": 3,
+     "Sphere of Resistance": 3,
+     "Crucible of Worlds": 2,
+     "Defense Grid": 2,
+     "Duplicant": 1,
+     "Ancestral Recall": 1,
+     "Sol Ring": 1,
+     "Black Lotus": 1,
+     "Tinker": 1,
+     "Mana Crypt": 1,
+     "Engineered Explosives": 1,
+     "Memory Jar": 1,
+     "Karn, Silver Golem": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Demonic Tutor": 1,
+     "Sundering Titan": 1,
+     "Trinisphere": 1,
+     "Triskelion": 1
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 130107,
+   "event": 394,
+   "archetype": "TPS",
+   "player": "Celien \"Negator\" Berthold",
+   "event_name": "BoM2 Vintage",
+   "stars": 2,
+   "rank": "2",
+   "date": "2008-09-21",
+   "summer": true,
+   "s": 0.6666666666666666,
+   "f": {
+    "spells": 48,
+    "lands": 13,
+    "creatures": 1,
+    "counters": 4,
+    "sweepers": 0,
+    "draw": 9,
+    "burn": 0,
+    "avg_cmc": 2.1,
+    "pips": {
+     "W": 0,
+     "U": 27.0,
+     "B": 23.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "B"
+    ],
+    "names": {
+     "Duress": 4,
+     "Force of Will": 4,
+     "Dark Ritual": 4,
+     "Serum Visions": 4,
+     "Cabal Ritual": 2,
+     "Tendrils of Agony": 2,
+     "Careful Study": 2,
+     "Hurkyl's Recall": 1,
+     "Ancestral Recall": 1,
+     "Sol Ring": 1,
+     "Mana Vault": 1,
+     "Black Lotus": 1,
+     "Tinker": 1,
+     "Chain of Vapor": 1,
+     "Darksteel Colossus": 1,
+     "Ponder": 1,
+     "Mana Crypt": 1,
+     "Gifts Ungiven": 1,
+     "Misdirection": 1,
+     "Imperial Seal": 1,
+     "Yawgmoth's Bargain": 1,
+     "Mox Jet": 1,
+     "Mox Sapphire": 1,
+     "Necropotence": 1,
+     "Merchant Scroll": 1,
+     "Demonic Tutor": 1,
+     "Vampiric Tutor": 1,
+     "Mystical Tutor": 1,
+     "Lotus Petal": 1,
+     "Brainstorm": 1,
+     "Time Walk": 1,
+     "Timetwister": 1,
+     "Yawgmoth's Will": 1
+    }
+   },
+   "style": "combo",
+   "style_why": "override",
+   "label_count": 4
+  },
+  {
+   "deck": 130108,
+   "event": 394,
+   "archetype": "UR Fish",
+   "player": "Serge \"Shamaane\" Metz",
+   "event_name": "BoM2 Vintage",
+   "stars": 2,
+   "rank": "3",
+   "date": "2008-09-21",
+   "summer": true,
+   "s": 0.5578858913022597,
+   "f": {
+    "spells": 44,
+    "lands": 16,
+    "creatures": 10,
+    "counters": 11,
+    "sweepers": 0,
+    "draw": 6,
+    "burn": 0,
+    "avg_cmc": 2.27,
+    "pips": {
+     "W": 0,
+     "U": 37.0,
+     "B": 2.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "U"
+    ],
+    "names": {
+     "Force of Will": 4,
+     "Mana Drain": 4,
+     "Spellstutter Sprite": 3,
+     "Trinket Mage": 3,
+     "Ninja of the Deep Hours": 3,
+     "Thirst for Knowledge": 3,
+     "Tormod's Crypt": 1,
+     "Pithing Needle": 1,
+     "Engineered Explosives": 1,
+     "Ancestral Recall": 1,
+     "Sol Ring": 1,
+     "Black Lotus": 1,
+     "Tinker": 1,
+     "Darksteel Colossus": 1,
+     "Ponder": 1,
+     "Mana Crypt": 1,
+     "Gifts Ungiven": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Merchant Scroll": 1,
+     "Demonic Tutor": 1,
+     "Mystical Tutor": 1,
+     "Brainstorm": 1,
+     "Time Walk": 1,
+     "Sensei's Divining Top": 1,
+     "Yawgmoth's Will": 1,
+     "Echoing Truth": 1
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 121923,
+   "event": 369,
+   "archetype": "Jean Roucas Solution",
+   "player": "Bouveret Benjamin",
+   "event_name": "Les pieds dans l'eau (Annecy, France)",
+   "stars": 1,
+   "rank": "1",
+   "date": "2008-06-21",
+   "summer": false,
+   "s": 0.5538461538461539,
+   "f": {
+    "spells": 43,
+    "lands": 17,
+    "creatures": 14,
+    "counters": 2,
+    "sweepers": 0,
+    "draw": 3,
+    "burn": 0,
+    "avg_cmc": 1.49,
+    "pips": {
+     "W": 9.0,
+     "U": 10.0,
+     "B": 19.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "U",
+     "B"
+    ],
+    "names": {
+     "Dark Confidant": 4,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Black Lotus": 1,
+     "Balance": 1,
+     "Ancestral Recall": 1,
+     "Sensei's Divining Top": 2,
+     "Aven Mindcensor": 2,
+     "Stifle": 2,
+     "Umezawa's Jitte": 2,
+     "Faerie Macabre": 2,
+     "Extirpate": 2,
+     "Shadowmage Infiltrator": 3,
+     "J\u00f6tun Grunt": 3,
+     "Swords to Plowshares": 3,
+     "Thoughtseize": 4,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Demonic Tutor": 1,
+     "Vampiric Tutor": 1,
+     "Mystical Tutor": 1,
+     "Brainstorm": 1,
+     "Time Walk": 1,
+     "Echoing Truth": 1
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 130109,
+   "event": 394,
+   "archetype": "Predator Stompy",
+   "player": "Gael Bailly-Maitre",
+   "event_name": "BoM2 Vintage",
+   "stars": 2,
+   "rank": "4",
+   "date": "2008-09-21",
+   "summer": true,
+   "s": 0.5,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 16,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 1,
+    "burn": 0,
+    "avg_cmc": 1.76,
+    "pips": {
+     "W": 0,
+     "U": 3.0,
+     "B": 13.0,
+     "R": 0,
+     "G": 22.0
+    },
+    "colors": [
+     "B",
+     "G"
+    ],
+    "names": {
+     "Berserk": 4,
+     "Dark Confidant": 4,
+     "Kavu Predator": 4,
+     "Invigorate": 4,
+     "Skyshroud Cutter": 4,
+     "Tarmogoyf": 4,
+     "Thoughtseize": 3,
+     "Duress": 2,
+     "Nameless Inversion": 2,
+     "Worldly Tutor": 2,
+     "Ancestral Recall": 1,
+     "Black Lotus": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Sapphire": 1,
+     "Demonic Tutor": 1,
+     "Vampiric Tutor": 1,
+     "Brainstorm": 1,
+     "Time Walk": 1
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 115939,
+   "event": 255,
+   "archetype": "Ichorid",
+   "player": "Annie-Claude Morin",
+   "event_name": "GP CVQ 2008 #1 Qu\u00e9bec",
+   "stars": 2,
+   "rank": "3-4",
+   "date": "2008-03-22",
+   "summer": false,
+   "s": 0.44630871304180786,
+   "f": {
+    "spells": 49,
+    "lands": 11,
+    "creatures": 25,
+    "counters": 0,
+    "sweepers": 4,
+    "draw": 2,
+    "burn": 0,
+    "avg_cmc": 2.86,
+    "pips": {
+     "W": 2.0,
+     "U": 5.0,
+     "B": 42.0,
+     "R": 4.0,
+     "G": 4.0
+    },
+    "colors": [
+     "B"
+    ],
+    "names": {
+     "Cephalid Sage": 1,
+     "Flame-Kin Zealot": 2,
+     "Darkblast": 2,
+     "Dread Return": 2,
+     "Street Wraith": 2,
+     "Golgari Thug": 4,
+     "Golgari Grave-Troll": 4,
+     "Cabal Therapy": 4,
+     "Serum Powder": 4,
+     "Bridge from Below": 4,
+     "Narcomoeba": 4,
+     "Ichorid": 4,
+     "Unmask": 4,
+     "Stinkweed Imp": 4,
+     "Chalice of the Void": 4
+    }
+   },
+   "style": "combo",
+   "style_why": "override",
+   "label_count": 14
+  },
+  {
+   "deck": 115940,
+   "event": 255,
+   "archetype": "Parfait",
+   "player": "Lany Chabot-Laroche",
+   "event_name": "GP CVQ 2008 #1 Qu\u00e9bec",
+   "stars": 2,
+   "rank": "3-4",
+   "date": "2008-03-22",
+   "summer": false,
+   "s": 0.44630871304180786,
+   "f": {
+    "spells": 46,
+    "lands": 14,
+    "creatures": 6,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 2,
+    "burn": 0,
+    "avg_cmc": 1.24,
+    "pips": {
+     "W": 21.0,
+     "U": 0,
+     "B": 10.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "B"
+    ],
+    "names": {
+     "Mox Emerald": 1,
+     "Tormod's Crypt": 1,
+     "Oblivion Ring": 1,
+     "Black Lotus": 1,
+     "Balance": 1,
+     "Sol Ring": 1,
+     "Abeyance": 1,
+     "Chains of Mephistopheles": 1,
+     "Pithing Needle": 1,
+     "Seal of Cleansing": 1,
+     "Serra Avenger": 2,
+     "Isochron Scepter": 3,
+     "Scroll Rack": 4,
+     "Swords to Plowshares": 4,
+     "Dark Confidant": 4,
+     "Land Tax": 4,
+     "Duress": 4,
+     "Orim's Chant": 4,
+     "Thoughtseize": 1,
+     "Enlightened Tutor": 1,
+     "Mox Diamond": 1,
+     "Mox Sapphire": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 115941,
+   "event": 255,
+   "archetype": "Taiga",
+   "player": "Jonathan Gauvin-Richard",
+   "event_name": "GP CVQ 2008 #1 Qu\u00e9bec",
+   "stars": 2,
+   "rank": "5-8",
+   "date": "2008-03-22",
+   "summer": false,
+   "s": 0.37020514105561475,
+   "f": {
+    "spells": 44,
+    "lands": 16,
+    "creatures": 25,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 3,
+    "burn": 8,
+    "avg_cmc": 1.27,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 0,
+     "R": 25.0,
+     "G": 8.0
+    },
+    "colors": [
+     "R",
+     "G"
+    ],
+    "names": {
+     "Lotus Petal": 1,
+     "Mox Ruby": 1,
+     "Mox Emerald": 1,
+     "Black Lotus": 1,
+     "Stingscourger": 2,
+     "Skullclamp": 3,
+     "Magus of the Moon": 3,
+     "Skyshroud Elite": 4,
+     "Tarmogoyf": 4,
+     "Seal of Fire": 4,
+     "Mogg Fanatic": 4,
+     "Kird Ape": 4,
+     "Aether Vial": 4,
+     "Tarfire": 4,
+     "Tin Street Hooligan": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 3
+  },
+  {
+   "deck": 115944,
+   "event": 255,
+   "archetype": "Landstill",
+   "player": "Maxime Ouellette",
+   "event_name": "GP CVQ 2008 #1 Qu\u00e9bec",
+   "stars": 2,
+   "rank": "5-8",
+   "date": "2008-03-22",
+   "summer": false,
+   "s": 0.37020514105561475,
+   "f": {
+    "spells": 37,
+    "lands": 24,
+    "creatures": 0,
+    "counters": 15,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.49,
+    "pips": {
+     "W": 0,
+     "U": 42.0,
+     "B": 0,
+     "R": 4.0,
+     "G": 0
+    },
+    "colors": [
+     "U"
+    ],
+    "names": {
+     "Stifle": 4,
+     "Fire // Ice": 4,
+     "Force of Will": 4,
+     "Standstill": 4,
+     "Mana Drain": 4,
+     "Null Rod": 3,
+     "Spell Snare": 3,
+     "Misdirection": 3,
+     "Echoing Truth": 3,
+     "Ancestral Recall": 1,
+     "Black Lotus": 1,
+     "Crucible of Worlds": 1,
+     "Mox Sapphire": 1,
+     "Time Walk": 1
+    }
+   },
+   "style": "control",
+   "style_why": "override",
+   "label_count": 3
+  },
+  {
+   "deck": 251264,
+   "event": 8993,
+   "archetype": "Shop Combo - \"The Rules Nightmare\"",
+   "player": "Jeff Carpenter",
+   "event_name": "Salem",
+   "stars": 1,
+   "rank": "2",
+   "date": "2008-07-20",
+   "summer": false,
+   "s": 0.3692307692307692,
+   "f": {
+    "spells": 44,
+    "lands": 16,
+    "creatures": 8,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 8,
+    "burn": 0,
+    "avg_cmc": 2.55,
+    "pips": {
+     "W": 0,
+     "U": 1.0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [],
+    "names": {
+     "Tinker": 1,
+     "Umbral Mantle": 4,
+     "Triskelavus": 1,
+     "Trinisphere": 1,
+     "Time Vault": 3,
+     "Thrumming Stone": 2,
+     "Staff of Domination": 4,
+     "Sol Ring": 1,
+     "Sensei's Divining Top": 4,
+     "Rings of Brighthearth": 4,
+     "Mox Sapphire": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Metalworker": 4,
+     "Memory Jar": 1,
+     "Mana Crypt": 1,
+     "Karn, Silver Golem": 3,
+     "Black Lotus": 1,
+     "Basalt Monolith": 3,
+     "Avarice Totem": 1
+    }
+   },
+   "style": "combo",
+   "style_why": "label",
+   "label_count": 1
+  },
+  {
+   "deck": 121922,
+   "event": 369,
+   "archetype": "Platinium Oath",
+   "player": "Gaillot Thomas",
+   "event_name": "Les pieds dans l'eau (Annecy, France)",
+   "stars": 1,
+   "rank": "2",
+   "date": "2008-06-21",
+   "summer": false,
+   "s": 0.3692307692307692,
+   "f": {
+    "spells": 47,
+    "lands": 13,
+    "creatures": 2,
+    "counters": 9,
+    "sweepers": 1,
+    "draw": 6,
+    "burn": 0,
+    "avg_cmc": 2.0,
+    "pips": {
+     "W": 0,
+     "U": 25.0,
+     "B": 7.0,
+     "R": 1.0,
+     "G": 5.0
+    },
+    "colors": [
+     "U",
+     "B",
+     "G"
+    ],
+    "names": {
+     "Echoing Truth": 1,
+     "Yawgmoth's Will": 1,
+     "Time Walk": 1,
+     "Mystical Tutor": 1,
+     "Oath of Druids": 4,
+     "Pact of Negation": 4,
+     "Force of Will": 4,
+     "Vampiric Tutor": 1,
+     "Demonic Tutor": 1,
+     "Merchant Scroll": 1,
+     "Mox Sapphire": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Mana Drain": 1,
+     "Intuition": 1,
+     "Misdirection": 1,
+     "Gifts Ungiven": 1,
+     "Mana Crypt": 1,
+     "Ponder": 1,
+     "Gaea's Blessing": 1,
+     "Tinker": 1,
+     "Black Lotus": 1,
+     "Ancestral Recall": 1,
+     "Thoughtseize": 1,
+     "Pyroclasm": 1,
+     "Platinum Angel": 2,
+     "Pithing Needle": 2,
+     "Thirst for Knowledge": 3,
+     "Duress": 3,
+     "Brainstorm": 1
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 106769,
+   "event": 72,
+   "archetype": "Stax",
+   "player": "Steve Van den Bulck",
+   "event_name": "Magic Club Mol",
+   "stars": 2,
+   "rank": "6",
+   "date": "2007-10-21",
+   "summer": false,
+   "s": 0.3489668671768505,
+   "f": {
+    "spells": 39,
+    "lands": 21,
+    "creatures": 10,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 3,
+    "burn": 0,
+    "avg_cmc": 2.33,
+    "pips": {
+     "W": 1.0,
+     "U": 2.0,
+     "B": 1.0,
+     "R": 5.0,
+     "G": 0
+    },
+    "colors": [
+     "R"
+    ],
+    "names": {
+     "Chalice of the Void": 4,
+     "Goblin Welder": 4,
+     "Crucible of Worlds": 3,
+     "Smokestack": 3,
+     "Uba Mask": 3,
+     "Sphere of Resistance": 3,
+     "Duplicant": 2,
+     "In the Eye of Chaos": 1,
+     "Platinum Angel": 1,
+     "Sol Ring": 1,
+     "Balance": 1,
+     "Black Lotus": 1,
+     "Tinker": 1,
+     "Mana Crypt": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Demonic Tutor": 1,
+     "Gorilla Shaman": 1,
+     "Sundering Titan": 1,
+     "Trinisphere": 1,
+     "Triskelion": 1
+    }
+   },
+   "style": "control",
+   "style_why": "override",
+   "label_count": 9
+  },
+  {
+   "deck": 106771,
+   "event": 72,
+   "archetype": "Sligh",
+   "player": "Yves Verlaine",
+   "event_name": "Magic Club Mol",
+   "stars": 2,
+   "rank": "8",
+   "date": "2007-10-21",
+   "summer": false,
+   "s": 0.32,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 25,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 10,
+    "avg_cmc": 1.57,
+    "pips": {
+     "W": 5.0,
+     "U": 0,
+     "B": 0,
+     "R": 38.0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "R"
+    ],
+    "names": {
+     "Lightning Bolt": 4,
+     "Goblin Grenade": 4,
+     "Goblin Lackey": 4,
+     "Mogg Fanatic": 4,
+     "Goblin Piledriver": 4,
+     "Price of Progress": 4,
+     "Goblin Vandal": 4,
+     "J\u00f6tun Grunt": 3,
+     "Swords to Plowshares": 2,
+     "Goblin Bombardment": 2,
+     "Mogg Flunkies": 2,
+     "Goblin King": 2,
+     "Goblin Goon": 2,
+     "Lotus Petal": 1
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 2
+  },
+  {
+   "deck": 111545,
+   "event": 147,
+   "archetype": "Le Briseur de R\u00eaves",
+   "player": "Lany Chabot-Laroche",
+   "event_name": "Championnat Vintage Qu\u00e9b\u00e9cois",
+   "stars": 0,
+   "rank": "1",
+   "date": "2008-01-19",
+   "summer": false,
+   "s": 0.3076923076923077,
+   "f": {
+    "spells": 44,
+    "lands": 16,
+    "creatures": 17,
+    "counters": 4,
+    "sweepers": 0,
+    "draw": 2,
+    "burn": 0,
+    "avg_cmc": 1.7,
+    "pips": {
+     "W": 12.0,
+     "U": 0,
+     "B": 19.0,
+     "R": 12.0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "B",
+     "R"
+    ],
+    "names": {
+     "J\u00f6tun Grunt": 1,
+     "Snuff Out": 1,
+     "Demonic Consultation": 1,
+     "Black Lotus": 1,
+     "Sol Ring": 1,
+     "Grim Lavamancer": 2,
+     "Thoughtseize": 2,
+     "Chains of Mephistopheles": 2,
+     "Hide // Seek": 2,
+     "Swords to Plowshares": 3,
+     "Pyroblast": 4,
+     "Dark Confidant": 4,
+     "Magus of the Moon": 4,
+     "Aven Mindcensor": 4,
+     "Demonic Tutor": 1,
+     "Mox Sapphire": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Phyrexian Negator": 2,
+     "Duress": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 2
+  },
+  {
+   "deck": 112987,
+   "event": 178,
+   "archetype": "Faerie Stompy",
+   "player": "Daisuke Ueno",
+   "event_name": "Vintage from Tokyo 7",
+   "stars": 1,
+   "rank": "5-8",
+   "date": "2008-02-09",
+   "summer": false,
+   "s": 0.2562958668846564,
+   "f": {
+    "spells": 40,
+    "lands": 20,
+    "creatures": 14,
+    "counters": 4,
+    "sweepers": 0,
+    "draw": 3,
+    "burn": 0,
+    "avg_cmc": 2.42,
+    "pips": {
+     "W": 0,
+     "U": 24.0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "U"
+    ],
+    "names": {
+     "Chalice of the Void": 4,
+     "Sea Drake": 4,
+     "Force of Will": 4,
+     "Juggernaut": 3,
+     "Looter il-Kor": 3,
+     "Trinket Mage": 3,
+     "Thirst for Knowledge": 3,
+     "Crucible of Worlds": 2,
+     "Umezawa's Jitte": 2,
+     "Pithing Needle": 1,
+     "Ancestral Recall": 1,
+     "Sol Ring": 1,
+     "Black Lotus": 1,
+     "Tinker": 1,
+     "Darksteel Colossus": 1,
+     "Mana Crypt": 1,
+     "Engineered Explosives": 1,
+     "Mox Sapphire": 1,
+     "Chrome Mox": 1,
+     "Mox Diamond": 1,
+     "Time Walk": 1
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 112690,
+   "event": 167,
+   "archetype": "Dawn of the Dead",
+   "player": "Joachim Freitag",
+   "event_name": "Iserlohn Vintage Januar 2008",
+   "stars": 1,
+   "rank": "6",
+   "date": "2008-01-20",
+   "summer": false,
+   "s": 0.24159244650705033,
+   "f": {
+    "spells": 39,
+    "lands": 21,
+    "creatures": 14,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 2,
+    "burn": 0,
+    "avg_cmc": 1.46,
+    "pips": {
+     "W": 7.0,
+     "U": 0,
+     "B": 15.0,
+     "R": 4.0,
+     "G": 9.0
+    },
+    "colors": [
+     "W",
+     "B",
+     "R",
+     "G"
+    ],
+    "names": {
+     "Duress": 4,
+     "Dark Confidant": 4,
+     "Swords to Plowshares": 4,
+     "Squee, Goblin Nabob": 4,
+     "Tarmogoyf": 4,
+     "Thoughtseize": 3,
+     "Gaddock Teeg": 2,
+     "Zombie Infestation": 2,
+     "Life from the Loam": 2,
+     "Crop Rotation": 1,
+     "Balance": 1,
+     "Black Lotus": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Diamond": 1,
+     "Demonic Tutor": 1,
+     "Vampiric Tutor": 1
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 3
+  },
+  {
+   "deck": 112691,
+   "event": 167,
+   "archetype": "Belcher",
+   "player": "Pierre Liebsch",
+   "event_name": "Iserlohn Vintage Januar 2008",
+   "stars": 1,
+   "rank": "7",
+   "date": "2008-01-20",
+   "summer": false,
+   "s": 0.23041616973397977,
+   "f": {
+    "spells": 59,
+    "lands": 1,
+    "creatures": 12,
+    "counters": 4,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.17,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 8.0,
+     "R": 29.0,
+     "G": 4.0
+    },
+    "colors": [
+     "B",
+     "R"
+    ],
+    "names": {
+     "Street Wraith": 4,
+     "Seething Song": 4,
+     "Land Grant": 4,
+     "Simian Spirit Guide": 4,
+     "Pyroblast": 4,
+     "Rite of Flame": 4,
+     "Desperate Ritual": 4,
+     "Goblin Charbelcher": 4,
+     "Goblin Welder": 4,
+     "Serum Powder": 4,
+     "Empty the Warrens": 4,
+     "Sol Ring": 1,
+     "Mana Vault": 1,
+     "Black Lotus": 1,
+     "Mana Crypt": 1,
+     "Lion's Eye Diamond": 1,
+     "Memory Jar": 1,
+     "Grim Monolith": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Chrome Mox": 1,
+     "Lotus Petal": 1,
+     "Wheel of Fortune": 1
+    }
+   },
+   "style": "combo",
+   "style_why": "override",
+   "label_count": 1
+  },
+  {
+   "deck": 112828,
+   "event": 171,
+   "archetype": "Rock White Aggro",
+   "player": "Yann Rosenbaum",
+   "event_name": "Vitry le Fran\u00e7ois 5",
+   "stars": 0,
+   "rank": "2",
+   "date": "2008-02-10",
+   "summer": false,
+   "s": 0.20512820512820512,
+   "f": {
+    "spells": 39,
+    "lands": 21,
+    "creatures": 18,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 1.54,
+    "pips": {
+     "W": 9.0,
+     "U": 0,
+     "B": 16.0,
+     "R": 0,
+     "G": 14.0
+    },
+    "colors": [
+     "W",
+     "B",
+     "G"
+    ],
+    "names": {
+     "Dark Confidant": 4,
+     "Thoughtseize": 4,
+     "Tarmogoyf": 4,
+     "Cabal Therapy": 3,
+     "Aven Mindcensor": 3,
+     "Elves of Deep Shadow": 3,
+     "Gaddock Teeg": 3,
+     "Swords to Plowshares": 3,
+     "Thornscape Apprentice": 2,
+     "Umezawa's Jitte": 2,
+     "Fyndhorn Elves": 2,
+     "Yixlid Jailer": 2,
+     "Demonic Consultation": 1,
+     "Mana Crypt": 1,
+     "Demonic Tutor": 1,
+     "Vampiric Tutor": 1
+    }
+   },
+   "style": "aggro",
+   "style_why": "label",
+   "label_count": 1
+  },
+  {
+   "deck": 118178,
+   "event": 296,
+   "archetype": "Gaddok Deck Wins",
+   "player": "Kyle Guillemette",
+   "event_name": "East Wareham IV",
+   "stars": 0,
+   "rank": "4",
+   "date": "2008-04-26",
+   "summer": false,
+   "s": 0.15384615384615385,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 27,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 1.9,
+    "pips": {
+     "W": 22.0,
+     "U": 0,
+     "B": 0,
+     "R": 6.0,
+     "G": 7.0
+    },
+    "colors": [
+     "W",
+     "R",
+     "G"
+    ],
+    "names": {
+     "Tin Street Hooligan": 4,
+     "Glowrider": 4,
+     "Aven Mindcensor": 4,
+     "Swords to Plowshares": 4,
+     "Tarmogoyf": 4,
+     "Thorn of Amethyst": 4,
+     "Gaddock Teeg": 3,
+     "Ronom Unicorn": 3,
+     "Kami of Ancient Law": 2,
+     "Flametongue Kavu": 2,
+     "Sol Ring": 1,
+     "Black Lotus": 1,
+     "Mana Crypt": 1,
+     "Mox Emerald": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Preacher": 1,
+     "Lotus Petal": 1
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 106781,
+   "event": 73,
+   "archetype": "Elves!",
+   "player": "Jean-Baptiste Aymes",
+   "event_name": "Cercle des Mages - Molsheim (France)",
+   "stars": 0,
+   "rank": "5",
+   "date": "2007-10-28",
+   "summer": false,
+   "s": 0.14238659271369797,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 14,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 1.56,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 12.0,
+     "R": 0,
+     "G": 21.0
+    },
+    "colors": [
+     "B",
+     "G"
+    ],
+    "names": {
+     "Vampiric Tutor": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Mana Crypt": 1,
+     "Black Lotus": 1,
+     "Fyndhorn Elves": 2,
+     "Umezawa's Jitte": 3,
+     "Quirion Ranger": 3,
+     "Llanowar Elves": 3,
+     "Eternal Witness": 3,
+     "Elves of Deep Shadow": 3,
+     "Cabal Therapy": 3,
+     "Thoughtseize": 4,
+     "Thorn of Amethyst": 4,
+     "Tarmogoyf": 4,
+     "Tangle Wire": 4,
+     "Dark Confidant": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "label",
+   "label_count": 1
+  },
+  {
+   "deck": 113220,
+   "event": 183,
+   "archetype": "7/10",
+   "player": "Lukas Kauf",
+   "event_name": "Vintage in Jona - Januar",
+   "stars": 0,
+   "rank": "7",
+   "date": "2008-01-27",
+   "summer": false,
+   "s": 0.12800898318554432,
+   "f": {
+    "spells": 44,
+    "lands": 17,
+    "creatures": 15,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 5,
+    "burn": 0,
+    "avg_cmc": 2.84,
+    "pips": {
+     "W": 0,
+     "U": 6.0,
+     "B": 0,
+     "R": 2.0,
+     "G": 0
+    },
+    "colors": [
+     "U"
+    ],
+    "names": {
+     "Chalice of the Void": 4,
+     "Solemn Simulacrum": 4,
+     "Triskelion": 4,
+     "Bottled Cloister": 3,
+     "Crucible of Worlds": 3,
+     "Platinum Angel": 2,
+     "Juggernaut": 2,
+     "Thirst for Knowledge": 2,
+     "Gorilla Shaman": 1,
+     "Ancestral Recall": 1,
+     "Sol Ring": 1,
+     "Mana Vault": 1,
+     "Black Lotus": 1,
+     "Tinker": 1,
+     "Mana Crypt": 1,
+     "Memory Jar": 1,
+     "Karn, Silver Golem": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Lotus Petal": 1,
+     "Wheel of Fortune": 1,
+     "Time Walk": 1,
+     "Timetwister": 1,
+     "Sundering Titan": 1,
+     "Trinisphere": 1
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 113221,
+   "event": 183,
+   "archetype": "UrPhidian",
+   "player": "Michael Eberhard",
+   "event_name": "Vintage in Jona - Januar",
+   "stars": 0,
+   "rank": "8",
+   "date": "2008-01-27",
+   "summer": false,
+   "s": 0.1230769230769231,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 9,
+    "counters": 8,
+    "sweepers": 0,
+    "draw": 3,
+    "burn": 0,
+    "avg_cmc": 2.33,
+    "pips": {
+     "W": 0,
+     "U": 35.0,
+     "B": 0,
+     "R": 5.0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "R"
+    ],
+    "names": {
+     "Chalice of the Void": 4,
+     "Force of Will": 4,
+     "Magus of the Moon": 4,
+     "Mana Drain": 4,
+     "Ophidian": 4,
+     "Thirst for Knowledge": 3,
+     "Control Magic": 2,
+     "Engineered Explosives": 2,
+     "Echoing Truth": 2,
+     "Ancestral Recall": 1,
+     "Sol Ring": 1,
+     "Black Lotus": 1,
+     "Crucible of Worlds": 1,
+     "Misdirection": 1,
+     "Fact or Fiction": 1,
+     "Fire // Ice": 1,
+     "Razormane Masticore": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Time Walk": 1
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 1
+  }
+ ],
+ "alternates": [
+  {
+   "deck": 119342,
+   "event": 312,
+   "archetype": "The Human Bullet",
+   "player": "Weng Sun Cheong",
+   "event_name": "Vintage down under 1",
+   "stars": 1,
+   "rank": "1",
+   "date": "2008-05-11",
+   "summer": false,
+   "s": 0.5538461538461539,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 21,
+    "counters": 0,
+    "sweepers": 4,
+    "draw": 4,
+    "burn": 0,
+    "avg_cmc": 2.44,
+    "pips": {
+     "W": 3.0,
+     "U": 14.0,
+     "B": 34.0,
+     "R": 2.0,
+     "G": 4.0
+    },
+    "colors": [
+     "U",
+     "B"
+    ],
+    "names": {
+     "Stinkweed Imp": 4,
+     "Breakthrough": 4,
+     "Narcomoeba": 4,
+     "Bridge from Below": 4,
+     "Cabal Therapy": 4,
+     "Golgari Grave-Troll": 4,
+     "Careful Study": 4,
+     "Ichorid": 3,
+     "Dread Return": 3,
+     "Golgari Thug": 3,
+     "Ancestral Recall": 1,
+     "Angel of Despair": 1,
+     "Black Lotus": 1,
+     "Lion's Eye Diamond": 1,
+     "Mox Sapphire": 1,
+     "Lotus Petal": 1,
+     "Cephalid Sage": 1,
+     "Flame-Kin Zealot": 1
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 107016,
+   "event": 80,
+   "archetype": "BG Fish",
+   "player": "Jean-Baptiste Aymes",
+   "event_name": "Eternal Legend IV - Clichy 19",
+   "stars": 2,
+   "rank": "8",
+   "date": "2007-11-11",
+   "summer": false,
+   "s": 0.32,
+   "f": {
+    "spells": 41,
+    "lands": 19,
+    "creatures": 11,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 2,
+    "burn": 0,
+    "avg_cmc": 1.63,
+    "pips": {
+     "W": 0,
+     "U": 2.0,
+     "B": 12.0,
+     "R": 0,
+     "G": 14.0
+    },
+    "colors": [
+     "B",
+     "G"
+    ],
+    "names": {
+     "Time Walk": 1,
+     "Vampiric Tutor": 1,
+     "Demonic Tutor": 1,
+     "Oxidize": 1,
+     "Mox Sapphire": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Black Lotus": 1,
+     "Sol Ring": 1,
+     "Ancestral Recall": 1,
+     "Krosan Grip": 1,
+     "Life from the Loam": 2,
+     "Umezawa's Jitte": 2,
+     "Duress": 2,
+     "Eternal Witness": 3,
+     "Tangle Wire": 3,
+     "Thorn of Amethyst": 4,
+     "Tarmogoyf": 4,
+     "Thoughtseize": 4,
+     "Dark Confidant": 4
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 121925,
+   "event": 369,
+   "archetype": "Ubr Painter",
+   "player": "Gou\u00e9dard Quentin",
+   "event_name": "Les pieds dans l'eau (Annecy, France)",
+   "stars": 1,
+   "rank": "3-4",
+   "date": "2008-06-21",
+   "summer": false,
+   "s": 0.30898295518279,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 9,
+    "counters": 5,
+    "sweepers": 0,
+    "draw": 8,
+    "burn": 0,
+    "avg_cmc": 1.53,
+    "pips": {
+     "W": 0,
+     "U": 8.0,
+     "B": 11.0,
+     "R": 5.0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "B",
+     "R"
+    ],
+    "names": {
+     "Duress": 4,
+     "Dark Confidant": 4,
+     "Painter's Servant": 4,
+     "Thirst for Knowledge": 4,
+     "Sensei's Divining Top": 4,
+     "Grindstone": 3,
+     "Red Elemental Blast": 3,
+     "Pyroblast": 2,
+     "Tormod's Crypt": 1,
+     "Ancestral Recall": 1,
+     "Sol Ring": 1,
+     "Black Lotus": 1,
+     "Tinker": 1,
+     "Darksteel Colossus": 1,
+     "Mana Crypt": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Demonic Tutor": 1,
+     "Vampiric Tutor": 1,
+     "Mystical Tutor": 1,
+     "Time Walk": 1,
+     "Yawgmoth's Will": 1
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 115491,
+   "event": 242,
+   "archetype": "Bulto-Goblins",
+   "player": "Francisco Tom\u00e1s Nicol\u00e1s",
+   "event_name": "XI torneo La Cabala",
+   "stars": 0,
+   "rank": "1",
+   "date": "2008-03-16",
+   "summer": false,
+   "s": 0.3076923076923077,
+   "f": {
+    "spells": 43,
+    "lands": 17,
+    "creatures": 33,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.37,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 9.0,
+     "R": 40.0,
+     "G": 0
+    },
+    "colors": [
+     "B",
+     "R"
+    ],
+    "names": {
+     "Goblin Warchief": 4,
+     "Aether Vial": 4,
+     "Goblin Lackey": 4,
+     "Leyline of the Void": 4,
+     "Goblin Matron": 4,
+     "Mogg Fanatic": 4,
+     "Goblin Piledriver": 4,
+     "Goblin Ringleader": 3,
+     "Tin Street Hooligan": 2,
+     "Stingscourger": 2,
+     "Gempalm Incinerator": 2,
+     "Wort, Boggart Auntie": 1,
+     "Black Lotus": 1,
+     "Siege-Gang Commander": 1,
+     "Goblin Wizard": 1,
+     "Mox Ruby": 1,
+     "Goblin King": 1
+    }
+   },
+   "style": "aggro",
+   "style_why": "label",
+   "label_count": 1
+  },
+  {
+   "deck": 121918,
+   "event": 369,
+   "archetype": "Painter's Affinity",
+   "player": "Thibauld \"Rompeprop\" Kandri",
+   "event_name": "Les pieds dans l'eau (Annecy, France)",
+   "stars": 1,
+   "rank": "5-8",
+   "date": "2008-06-21",
+   "summer": false,
+   "s": 0.2562958668846564,
+   "f": {
+    "spells": 48,
+    "lands": 12,
+    "creatures": 25,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 2,
+    "burn": 0,
+    "avg_cmc": 1.88,
+    "pips": {
+     "W": 0,
+     "U": 6.0,
+     "B": 4.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "B"
+    ],
+    "names": {
+     "Time Walk": 1,
+     "Lotus Petal": 1,
+     "Mox Sapphire": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Grindstone": 1,
+     "Mana Crypt": 1,
+     "Chalice of the Void": 1,
+     "Black Lotus": 1,
+     "Sol Ring": 1,
+     "Ancestral Recall": 1,
+     "Tormod's Crypt": 1,
+     "Painter's Servant": 2,
+     "Skullclamp": 2,
+     "Cranial Plating": 3,
+     "Myr Enforcer": 3,
+     "Thorn of Amethyst": 4,
+     "Arcbound Worker": 4,
+     "Frogmite": 4,
+     "Trinket Mage": 4,
+     "Arcbound Ravager": 4,
+     "Disciple of the Vault": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "label",
+   "label_count": 1
+  },
+  {
+   "deck": 112692,
+   "event": 167,
+   "archetype": "SUI",
+   "player": "Timo Sch\u00fcnemann",
+   "event_name": "Iserlohn Vintage Januar 2008",
+   "stars": 1,
+   "rank": "8",
+   "date": "2008-01-20",
+   "summer": false,
+   "s": 0.22153846153846155,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 12,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 1.64,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 46.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "B"
+    ],
+    "names": {
+     "Hymn to Tourach": 4,
+     "Dark Ritual": 4,
+     "Phyrexian Negator": 4,
+     "Dark Confidant": 4,
+     "Hypnotic Specter": 4,
+     "Mind Twist": 3,
+     "Extirpate": 3,
+     "Null Rod": 3,
+     "Duress": 3,
+     "Thoughtseize": 3,
+     "Sinkhole": 3,
+     "Sol Ring": 1,
+     "Black Lotus": 1,
+     "Mana Crypt": 1,
+     "Mox Jet": 1
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 2
+  },
+  {
+   "deck": 111550,
+   "event": 147,
+   "archetype": "Le 5\u00e8me Element",
+   "player": "Martin Bonneville",
+   "event_name": "Championnat Vintage Qu\u00e9b\u00e9cois",
+   "stars": 0,
+   "rank": "5",
+   "date": "2008-01-19",
+   "summer": false,
+   "s": 0.14238659271369797,
+   "f": {
+    "spells": 44,
+    "lands": 16,
+    "creatures": 24,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.3,
+    "pips": {
+     "W": 1.0,
+     "U": 8.0,
+     "B": 9.0,
+     "R": 18.0,
+     "G": 1.0
+    },
+    "colors": [
+     "U",
+     "B",
+     "R"
+    ],
+    "names": {
+     "Flamekin Harbinger": 4,
+     "Incandescent Soulstoke": 4,
+     "Duress": 4,
+     "Smokebraider": 4,
+     "Mulldrifter": 4,
+     "Thorn of Amethyst": 4,
+     "Nova Chaser": 3,
+     "Thoughtseize": 2,
+     "Ingot Chewer": 1,
+     "Shriekmaw": 1,
+     "Aethersnipe": 1,
+     "Ancestral Recall": 1,
+     "Sol Ring": 1,
+     "Black Lotus": 1,
+     "Mana Crypt": 1,
+     "Deepfire Elemental": 1,
+     "Horde of Notions": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Time Walk": 1
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 107525,
+   "event": 99,
+   "archetype": "Tog",
+   "player": "Adrian Garcia",
+   "event_name": "V Open Vintage Villena",
+   "stars": 0,
+   "rank": "8",
+   "date": "2007-11-18",
+   "summer": false,
+   "s": 0.1230769230769231,
+   "f": {
+    "spells": 38,
+    "lands": 22,
+    "creatures": 3,
+    "counters": 14,
+    "sweepers": 0,
+    "draw": 10,
+    "burn": 0,
+    "avg_cmc": 2.21,
+    "pips": {
+     "W": 0,
+     "U": 37.0,
+     "B": 9.0,
+     "R": 0,
+     "G": 4.0
+    },
+    "colors": [
+     "U",
+     "B"
+    ],
+    "names": {
+     "Accumulated Knowledge": 4,
+     "Counterspell": 4,
+     "Mystic Remora": 4,
+     "Innocent Blood": 4,
+     "Pernicious Deed": 3,
+     "Stifle": 3,
+     "Force of Will": 3,
+     "Cunning Wish": 3,
+     "Force Spike": 2,
+     "Remand": 2,
+     "Psychatog": 2,
+     "Misdirection": 1,
+     "Ancestral Recall": 1,
+     "Masticore": 1,
+     "Regrowth": 1
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 2
+  }
+ ],
+ "pool_size": 32,
+ "rejected_illegal": [
+  {
+   "archetype": "Gush Control",
+   "deck": 119134,
+   "player": "Brian Demars",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Flash",
+   "deck": 115938,
+   "player": "Pascal Maynard",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Flash (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Flash",
+   "deck": 106768,
+   "player": "Joram De Kraker",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Flash (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Flash",
+   "deck": 112980,
+   "player": "Ryosei Kawai",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Flash (restricted)"
+   ]
+  },
+  {
+   "archetype": "Flash",
+   "deck": 107408,
+   "player": "Mikael Lind\u00e9n",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Flash (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Painter Gush ETW",
+   "deck": 120786,
+   "player": "Jose A.Alascio",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Chalice Slaver",
+   "deck": 115937,
+   "player": "Simon Gu\u00e9rette",
+   "why": [
+    "2x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush Combo",
+   "deck": 119135,
+   "player": "A.J. Grasso",
+   "why": [
+    "3x Ponder (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush Combo",
+   "deck": 107518,
+   "player": "David Clavel",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush Combo",
+   "deck": 108134,
+   "player": "Txetxu Herrero",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush Combo",
+   "deck": 106920,
+   "player": "Dan Carp",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Reveillark Flash",
+   "deck": 119136,
+   "player": "Nick Coss",
+   "why": [
+    "2x Ponder (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Flash (restricted)"
+   ]
+  },
+  {
+   "archetype": "Reveillark Flash",
+   "deck": 115943,
+   "player": "Bruno Dumontier",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Flash (restricted)",
+    "4x Ponder (restricted)"
+   ]
+  },
+  {
+   "archetype": "Super Long",
+   "deck": 112684,
+   "player": "Matthias Scheunemann",
+   "why": [
+    "3x Ponder (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Super Long",
+   "deck": 110936,
+   "player": "Juan Rodriguez",
+   "why": [
+    "3x Ponder (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "WTF",
+   "deck": 112979,
+   "player": "Ogasawara Sho",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "TK Deeznought",
+   "deck": 113884,
+   "player": "Ra\u00fal Talavera Mart\u00ednez",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "TK Deeznought",
+   "deck": 116347,
+   "player": "Ra\u00fal Talavera",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "TK Deeznought",
+   "deck": 116348,
+   "player": "Ismael Vicente Alonso",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "MS Paint",
+   "deck": 119137,
+   "player": "Stefan Ellsworth",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "MS Paint",
+   "deck": 119123,
+   "player": "Andy \"Brassman\" Probasco",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "GaT",
+   "deck": 119138,
+   "player": "Stephen Menendian a.k.a. Smemmen",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "GaT",
+   "deck": 107015,
+   "player": "Carsten K\u00f6tter",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "GaT",
+   "deck": 110938,
+   "player": "Rich Shay",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "GaT",
+   "deck": 108142,
+   "player": "Nick Rodrigues",
+   "why": [
+    "3x Ponder (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Spanish tabicator",
+   "deck": 120788,
+   "player": "Cano Garcia Jaime",
+   "why": [
+    "2x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "U/B Mask",
+   "deck": 113885,
+   "player": "Pedro Juan Fajardo",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Flash Rector",
+   "deck": 106765,
+   "player": "Bastiaan Bruinooge",
+   "why": [
+    "2x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Flash (restricted)"
+   ]
+  },
+  {
+   "archetype": "Tidespout Oath",
+   "deck": 119141,
+   "player": "Brian Kowal",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "3x Ponder (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Tidespout Oath",
+   "deck": 118174,
+   "player": "Rich Shay",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Tidespout Oath",
+   "deck": 119124,
+   "player": "Todd Scott",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Tidespout Oath",
+   "deck": 118179,
+   "player": "Chris Browne",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush Tinker",
+   "deck": 120789,
+   "player": "Francesco Giani",
+   "why": [
+    "2x Ponder (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush Tinker",
+   "deck": 116349,
+   "player": "Luis Castillo",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "UW Fish",
+   "deck": 113886,
+   "player": "Jorge Sirvent",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "FEB",
+   "deck": 106766,
+   "player": "Carl Devos",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Control Slaver",
+   "deck": 115942,
+   "player": "Patrick Chabot",
+   "why": [
+    "2x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Control Slaver",
+   "deck": 113891,
+   "player": "David Garz\u00f3n",
+   "why": [
+    "2x Merchant Scroll (restricted)",
+    "6x Unknown Card (over the four-copy limit)",
+    "unknown card: Unknown Card"
+   ]
+  },
+  {
+   "archetype": "Control Slaver",
+   "deck": 112827,
+   "player": "Micka\u00ebl \"rock lee\" Lellouche",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Control Slaver",
+   "deck": 110930,
+   "player": "Willie Milton",
+   "why": [
+    "2x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "TPS 4.2",
+   "deck": 120790,
+   "player": "Celien \"Negator\" Berthold",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Ponder (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush Oath",
+   "deck": 112685,
+   "player": "Max-Wilhelm Bruker",
+   "why": [
+    "2x Merchant Scroll (restricted)",
+    "3x Ponder (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush Oath",
+   "deck": 107890,
+   "player": "Ricardo Jorge Gil",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Ponder Long",
+   "deck": 119343,
+   "player": "Jeremy Neeman",
+   "why": [
+    "3x Ponder (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Fish",
+   "deck": 107014,
+   "player": "St\u00e9phane Tichadou",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Dark Gifts",
+   "deck": 113889,
+   "player": "Thilo Strauss",
+   "why": [
+    "2x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "ki.merchant",
+   "deck": 120792,
+   "player": "Jean-Baptiste \"kLu\" Aymes",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "SS Nought",
+   "deck": 106770,
+   "player": "Wouter Dhondt",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Flash Unpow",
+   "deck": 120793,
+   "player": "Ivan \"Glacius\" Morel",
+   "why": [
+    "2x Merchant Scroll (restricted)",
+    "2x Ponder (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Shay Oath",
+   "deck": 119344,
+   "player": "Kenneth Cheong",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Rogue Fish",
+   "deck": 112981,
+   "player": "Takatoshi Kitano",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Grim Oath",
+   "deck": 112686,
+   "player": "Felix Heptner",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Ponder (restricted)"
+   ]
+  },
+  {
+   "archetype": "Oath",
+   "deck": 106773,
+   "player": "Damien Colomb",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gifts",
+   "deck": 107519,
+   "player": "Luis Castillo",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gifts",
+   "deck": 107522,
+   "player": "David Garzon",
+   "why": [
+    "2x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gifts",
+   "deck": 107889,
+   "player": "David Menor",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Slivers Flash",
+   "deck": 116345,
+   "player": "Emilio Gonzalez",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Flash (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Slivers Flash",
+   "deck": 119133,
+   "player": "Edwin Colleran",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Flash (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "TK 3.0 (Road to Piacenza)",
+   "deck": 116913,
+   "player": "Ra\u00fal Talavera Mart\u00ednez",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Merchant",
+   "deck": 112971,
+   "player": "Florian Faucheux",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Tyrant Oath",
+   "deck": 119346,
+   "player": "Tim Fondum",
+   "why": [
+    "2x Merchant Scroll (restricted)",
+    "3x Ponder (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Tyrant Oath",
+   "deck": 112689,
+   "player": "Sebastian M\u00fccke",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Tyrant Oath",
+   "deck": 116914,
+   "player": "Carlos Santiago",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Tyrant Oath",
+   "deck": 116346,
+   "player": "Hugo Lopez",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Ur Fish",
+   "deck": 112687,
+   "player": "Christian Jung",
+   "why": [
+    "3x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Nought Fish",
+   "deck": 112985,
+   "player": "Junichiro Shiina",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Hulk Flash",
+   "deck": 119348,
+   "player": "Neil Crompton",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "3x Ponder (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Tog",
+   "deck": 119349,
+   "player": "Tim Tai",
+   "why": [
+    "3x Gush (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Fish-Nought",
+   "deck": 107884,
+   "player": "Daniel Garc\u00eda",
+   "why": [
+    "2x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Keeper",
+   "deck": 107411,
+   "player": "Bj\u00f6rn Olsson",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush Long",
+   "deck": 107904,
+   "player": "Maxime Longu\u00e9p\u00e9e",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush Long",
+   "deck": 119127,
+   "player": "Joe Davis",
+   "why": [
+    "3x Ponder (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Dark Illusions",
+   "deck": 119125,
+   "player": "Dustin Buckingham",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gro-a-Goyf (GaG)",
+   "deck": 112829,
+   "player": "Adrien G\u00e9rard",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Grim SS",
+   "deck": 113216,
+   "player": "Jonas Walter",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Fish-SS",
+   "deck": 107886,
+   "player": "Iv\u00e1n Lopez",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "BBS",
+   "deck": 106930,
+   "player": "Owen Turtenwald",
+   "why": [
+    "2x Ponder (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Long",
+   "deck": 106936,
+   "player": "Tommy Kolowith",
+   "why": [
+    "3x Ponder (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Long",
+   "deck": 106939,
+   "player": "Paul Mastriano",
+   "why": [
+    "3x Ponder (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Long",
+   "deck": 106941,
+   "player": "Lou Christopher",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Ponder (restricted)"
+   ]
+  },
+  {
+   "archetype": "Long",
+   "deck": 106926,
+   "player": "Ian Degraff",
+   "why": [
+    "2x Ponder (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Rector Flash",
+   "deck": 107905,
+   "player": "Jean-Philippe Gagn\u00e9",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Flash (restricted)"
+   ]
+  },
+  {
+   "archetype": "Rector Flash",
+   "deck": 107888,
+   "player": "Andr\u00e9s Rodriguez",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Flash (restricted)"
+   ]
+  },
+  {
+   "archetype": "Rector Flash",
+   "deck": 111551,
+   "player": "Jean-Philippe Gagn\u00e9",
+   "why": [
+    "2x Ponder (restricted)",
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Bomberman",
+   "deck": 107419,
+   "player": "Oliver Beaumont",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Bomberman",
+   "deck": 108136,
+   "player": "Miguel Alcoriza",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Bomberman",
+   "deck": 107910,
+   "player": "Nelson Guilbert",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush-Tinker",
+   "deck": 115494,
+   "player": "Luis Castillo",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush-Tinker",
+   "deck": 115499,
+   "player": "Migalo",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "TarmoGush",
+   "deck": 108135,
+   "player": "Xavier Muntada",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "TarmoGush",
+   "deck": 108138,
+   "player": "Rub\u00e9n Gonz\u00e1lez",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Intuitive",
+   "deck": 116916,
+   "player": "\u00c1ngel Gorriana",
+   "why": [
+    "2x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Doomsday",
+   "deck": 111549,
+   "player": "Jonathan Gauvin-Richard",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Dark Mask",
+   "deck": 112974,
+   "player": "Takatoshi KITANO",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "DeezNought",
+   "deck": 106922,
+   "player": "Owen Turtenwald",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "DeezNought",
+   "deck": 106925,
+   "player": "Jake Kempfer",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "TKNought",
+   "deck": 115495,
+   "player": "XINXE",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Tidespout Gushin' Oath",
+   "deck": 114853,
+   "player": "C\u00e9dric Dore",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "Lavamancer's GaT",
+   "deck": 108146,
+   "player": "Ryan Marek",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  },
+  {
+   "archetype": "SS",
+   "deck": 106940,
+   "player": "Marty Koestner",
+   "why": [
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Gush Tendril's",
+   "deck": 116919,
+   "player": "Benito Hern\u00e1ndez",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)"
+   ]
+  },
+  {
+   "archetype": "SSB",
+   "deck": 116352,
+   "player": "David Garz\u00f3n",
+   "why": [
+    "2x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "Slaver \"tout \u00e0 la chatte deck de ouf\"",
+   "deck": 114855,
+   "player": "Romain Claperon",
+   "why": [
+    "3x Merchant Scroll (restricted)",
+    "4x Brainstorm (restricted)"
+   ]
+  },
+  {
+   "archetype": "GaGT",
+   "deck": 116353,
+   "player": "Victor Lopez",
+   "why": [
+    "4x Brainstorm (restricted)",
+    "4x Gush (restricted)",
+    "4x Merchant Scroll (restricted)"
+   ]
+  }
+ ],
+ "duplicates_dropped": [
+  {
+   "dropped": "AggroMUD",
+   "player": "Francisco Jos\u00e9 Garc\u00eda Vizca\u00edno",
+   "kept": "Stacker",
+   "kept_player": "Serge \"Shaamane\" Metz"
+  },
+  {
+   "dropped": "Pitch Long",
+   "player": "Rich Shay",
+   "kept": "TPS",
+   "kept_player": "Celien \"Negator\" Berthold"
+  },
+  {
+   "dropped": "Dark Stacker",
+   "player": "Tristan \"Zmx\" Larouanne",
+   "kept": "Stacker",
+   "kept_player": "Serge \"Shaamane\" Metz"
+  },
+  {
+   "dropped": "Thorn",
+   "player": "David Beduzzi",
+   "kept": "Stacker",
+   "kept_player": "Serge \"Shaamane\" Metz"
+  },
+  {
+   "dropped": "Aggro Shop",
+   "player": "Joris Gontier",
+   "kept": "MUD w/ Ub",
+   "kept_player": "Tim Steurs"
+  },
+  {
+   "dropped": "Painters MUD",
+   "player": "Jerry Yang",
+   "kept": "MUD w/ Ub",
+   "kept_player": "Tim Steurs"
+  },
+  {
+   "dropped": "Shop",
+   "player": "Michel Massue",
+   "kept": "MUD w/ Ub",
+   "kept_player": "Tim Steurs"
+  },
+  {
+   "dropped": "Grim Long",
+   "player": "Sebastien Vicaire",
+   "kept": "TPS",
+   "kept_player": "Celien \"Negator\" Berthold"
+  },
+  {
+   "dropped": "MonoRed WshopAggro",
+   "player": "Gines Valera",
+   "kept": "Stacker",
+   "kept_player": "Serge \"Shaamane\" Metz"
+  },
+  {
+   "dropped": "Harassment.dec",
+   "player": "Lodato Lucio",
+   "kept": "Stacker",
+   "kept_player": "Serge \"Shaamane\" Metz"
+  },
+  {
+   "dropped": "MUD",
+   "player": "Alberto Saval",
+   "kept": "MUD w/ Ub",
+   "kept_player": "Tim Steurs"
+  },
+  {
+   "dropped": "Raymond Domedeck",
+   "player": "Amzil Rachid",
+   "kept": "BG Fish",
+   "kept_player": "Jean-Baptiste Aymes"
+  },
+  {
+   "dropped": "Strategic Slaver",
+   "player": "Jimmy McCarthy",
+   "kept": "Slaver",
+   "kept_player": "Pablo Diaz Diaz"
+  },
+  {
+   "dropped": "Fish",
+   "player": "Sim\u00e9oni Patrick",
+   "kept": "UR Fish",
+   "kept_player": "Serge \"Shamaane\" Metz"
+  },
+  {
+   "dropped": "Oath",
+   "player": "Claperon Romain",
+   "kept": "Platinium Oath",
+   "kept_player": "Gaillot Thomas"
+  },
+  {
+   "dropped": "Goblins",
+   "player": "Patrick Wild",
+   "kept": "Bulto-Goblins",
+   "kept_player": "Francisco Tom\u00e1s Nicol\u00e1s"
+  },
+  {
+   "dropped": "MUD Aggro",
+   "player": "Alexandre Boeuf",
+   "kept": "MUD w/ Ub",
+   "kept_player": "Tim Steurs"
+  },
+  {
+   "dropped": "The Perfect Storm",
+   "player": "Tommy Kolowith",
+   "kept": "TPS",
+   "kept_player": "Celien \"Negator\" Berthold"
+  },
+  {
+   "dropped": "Drain Tendrils",
+   "player": "Mike Solymossy",
+   "kept": "TPS",
+   "kept_player": "Celien \"Negator\" Berthold"
+  },
+  {
+   "dropped": "Speers Control",
+   "player": "Owen Turtenwald",
+   "kept": "Slaver",
+   "kept_player": "Pablo Diaz Diaz"
+  },
+  {
+   "dropped": "MUD Sauce",
+   "player": "Andi Leibundgut",
+   "kept": "MUD w/ Ub",
+   "kept_player": "Tim Steurs"
+  },
+  {
+   "dropped": "Masked MUD w/ r",
+   "player": "Jose Miguel Sanchez",
+   "kept": "MUD w/ Ub",
+   "kept_player": "Tim Steurs"
+  },
+  {
+   "dropped": "White Stacker",
+   "player": "Santiago Hoyas",
+   "kept": "Stacker",
+   "kept_player": "Serge \"Shaamane\" Metz"
+  },
+  {
+   "dropped": "Ravager MUD",
+   "player": "David Harald",
+   "kept": "MUD w/ Ub",
+   "kept_player": "Tim Steurs"
+  },
+  {
+   "dropped": "AggroMud",
+   "player": "Miguel Blaya",
+   "kept": "Stacker",
+   "kept_player": "Serge \"Shaamane\" Metz"
+  },
+  {
+   "dropped": "Manaless Ichorid",
+   "player": "Adri\u00e1n Playa Mu\u00f1oz",
+   "kept": "Ichorid",
+   "kept_player": "Annie-Claude Morin"
+  }
+ ],
+ "objective": 9.417298474416834,
+ "pool_colors": {
+  "U": 14,
+  "R": 13,
+  "B": 19,
+  "W": 7,
+  "G": 8
+ },
+ "pool_styles": {
+  "control": 8,
+  "aggro": 12,
+  "midrange": 8,
+  "combo": 4
+ },
+ "kept_lost": []
+}

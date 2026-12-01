@@ -1,0 +1,54 @@
+[metadata]
+Name=Aluren (Beaudean Mead)
+Archetype=Aluren
+Pilot=Beaudean Mead
+Deck Type=Constructed
+Format=Vintage (EMN)
+Effective=2016-07-22
+Source URL=https://www.mtgtop8.com/event?e=10662&d=260991&f=VI
+Comment=GP Sydney Side Event Vintage: Beaudean Mead, 4th, Aluren. Transcribed from mtgtop8 deck 260991.
+[Main]
+1 Demonic Tutor|A
+1 Vampiric Tutor|VI
+1 Brainstorm|IA
+1 Mox Ruby|A
+1 Sol Ring|A
+1 Null Rod|WL
+2 Cabal Therapy|JU
+2 Abrupt Decay|RTR
+4 Aluren|TE
+4 Thoughtseize|LRW
+1 Cavern Harpy|PS
+1 Dream Stalker|TSP
+1 Reclamation Sage|M15
+1 Eternal Witness|FD
+1 Parasitic Strix|CFX
+1 Containment Priest|C14
+1 Orcish Lumberjack|IA
+2 Baleful Strix|PC2
+2 Gorilla Shaman|AL
+4 Deathrite Shaman|RTR
+4 Imperial Recruiter|P3
+1 Savannah|A
+1 Island|A
+1 Swamp|A
+2 Taiga|A
+2 Tropical Island|A
+2 Bayou|A
+2 Polluted Delta|ON
+2 Forest|A
+2 Underground Sea|A
+4 Misty Rainforest|ZEN
+4 Verdant Catacombs|ZEN
+[Sideboard]
+1 Firespout|SHM
+2 Xantid Swarm|SC
+1 Disenchant|A
+1 Seal of Primordium|PLC
+2 Thalia, Guardian of Thraben|DKA
+1 Golgari Charm|RTR
+1 Dispel|WWK
+1 Flusterstorm|CMD
+2 Toxic Deluge|C13
+2 Yixlid Jailer|FUT
+1 Abrupt Decay|RTR

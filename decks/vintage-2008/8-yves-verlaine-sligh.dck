@@ -1,0 +1,35 @@
+[metadata]
+Name=Sligh (Yves Verlaine)
+Archetype=Sligh
+Pilot=Yves Verlaine
+Deck Type=Constructed
+Format=Vintage (EVE)
+Effective=2008-07-25
+Source URL=https://www.mtgtop8.com/event?e=72&d=106771&f=VI
+Comment=Magic Club Mol: Yves Verlaine, 8th, Sligh. Transcribed from mtgtop8 deck 106771.
+[Main]
+9 Mountain|A
+4 Wooded Foothills|ON
+4 Lightning Bolt|A
+4 Goblin Grenade|FE
+4 Goblin Lackey|US
+4 Mogg Fanatic|TE
+4 Goblin Piledriver|ON
+4 Plateau|A
+4 Price of Progress|EX
+4 Goblin Vandal|WL
+3 Jötun Grunt|CSP
+2 Swords to Plowshares|A
+2 Goblin Bombardment|TE
+2 Mogg Flunkies|SH
+2 Goblin King|A
+2 Goblin Goon|LE
+1 Lotus Petal|TE
+1 Goblin Burrows|ON
+[Sideboard]
+2 Swords to Plowshares|A
+3 Sudden Shock|TSP
+3 Angel's Grace|TSP
+3 Earthquake|A
+2 Word of Seizing|TSP
+2 Red Elemental Blast|A

@@ -1,0 +1,28 @@
+[metadata]
+Name=Goblins (Oliver C. Braun)
+Archetype=Goblins
+Pilot=Oliver C. Braun
+Deck Type=Constructed
+Format=Type 1 (JUD)
+Effective=2002-07-01
+Source URL=https://www.mtgtop8.com/event?e=50776&d=576349&f=VI
+Comment=Event @ Dülmen (Germany): Oliver C. Braun, 7th, Goblins. Transcribed from mtgtop8 deck 576349.
+[Main]
+4 Chain Lightning|LG
+4 Goblin Cadets|US
+4 Goblin Grenade|FE
+4 Goblin Lackey|US
+4 Goblin Patrol|US
+4 Goblin Vandal|WL
+4 Incinerate|IA
+4 Lightning Bolt|A
+4 Mogg Fanatic|TE
+4 Mogg Raider|TE
+4 Price of Progress|EX
+1 Wheel of Fortune|A
+15 Mountain|A
+[Sideboard]
+4 Cursed Scroll|TE
+3 Mogg Salvage|NE
+4 Pyroblast|IA
+4 Red Elemental Blast|A

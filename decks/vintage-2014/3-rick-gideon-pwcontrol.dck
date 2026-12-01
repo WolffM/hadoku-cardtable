@@ -1,0 +1,65 @@
+[metadata]
+Name=PWControl (Rick Gideon)
+Archetype=PWControl
+Pilot=Rick Gideon
+Deck Type=Constructed
+Format=Vintage (M15)
+Effective=2014-07-18
+Source URL=https://www.mtgtop8.com/event?e=6584&d=237832&f=VI
+Comment=Team Serious Open - Columbus - January: Rick Gideon, 3rd, PWControl. Transcribed from mtgtop8 deck 237832.
+[Main]
+1 Time Vault|A
+1 Regrowth|A
+1 Disenchant|A
+1 Demonic Tutor|A
+1 Ancient Grudge|TSP
+1 Voltaic Key|US
+1 Vampiric Tutor|VI
+1 Time Walk|A
+1 Crucible of Worlds|FD
+1 Tinker|UL
+1 Yawgmoth's Will|US
+1 Fact or Fiction|IN
+1 Swords to Plowshares|A
+1 Sol Ring|A
+1 Mystical Tutor|MI
+1 Mox Emerald|A
+1 Mox Jet|A
+1 Mox Pearl|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+1 Ancestral Recall|A
+1 Brainstorm|IA
+1 Enlightened Tutor|MI
+1 Black Lotus|A
+1 Mind Twist|A
+2 Mindbreak Trap|ZEN
+3 Jace, the Mind Sculptor|WWK
+3 Lightning Bolt|A
+4 Force of Will|AL
+4 Mana Drain|LG
+1 Steel Hellkite|SOM
+1 Blightsteel Colossus|MBS
+1 Strip Mine|AQ
+1 Tropical Island|A
+1 Scalding Tarn|ZEN
+1 Polluted Delta|ON
+1 Misty Rainforest|ZEN
+1 Flooded Strand|ON
+1 Library of Alexandria|AN
+1 Tolarian Academy|US
+2 Tundra|A
+2 Volcanic Island|B
+2 Wasteland|TE
+3 City of Brass|AN
+[Sideboard]
+1 Moat|LG
+1 Hurkyl's Recall|AQ
+1 Grafdigger's Cage|DKA
+3 Red Elemental Blast|A
+2 Steel Sabotage|MBS
+1 Balance|A
+1 Echoing Truth|DS
+1 The Abyss|LG
+2 Ancient Grudge|TSP
+2 Mindbreak Trap|ZEN

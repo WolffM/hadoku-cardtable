@@ -1,0 +1,52 @@
+[metadata]
+Name=Oath (Ruben Xicota)
+Archetype=Oath
+Pilot=Ruben Xicota
+Deck Type=Constructed
+Format=Vintage (10E)
+Effective=2007-07-20
+Source URL=https://www.mtgtop8.com/event?e=20&d=101711&f=VI
+Comment=Badalona Catalan Vintage League: Ruben Xicota, 4th, Oath. Transcribed from mtgtop8 deck 101711.
+[Main]
+4 Chalice of the Void|MR
+4 Forbidden Orchard|CHK
+4 Polluted Delta|ON
+4 Force of Will|AL
+4 Brainstorm|IA
+4 Oath of Druids|EX
+3 Duress|US
+3 Mana Leak|SH
+3 Underground Sea|A
+3 Thirst for Knowledge|MR
+2 Misdirection|MM
+2 Island|A
+2 Tropical Island|A
+1 Akroma, Angel of Wrath|LE
+1 Ancestral Recall|A
+1 Sol Ring|A
+1 Black Lotus|A
+1 Gaea's Blessing|WL
+1 Chain of Vapor|ON
+1 Mana Crypt|PHPR
+1 Mox Emerald|A
+1 Mox Jet|A
+1 Mox Pearl|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+1 Merchant Scroll|HL
+1 Demonic Tutor|A
+1 Vampiric Tutor|VI
+1 Mystical Tutor|MI
+1 Razia, Boros Archangel|RAV
+1 Time Walk|A
+1 Echoing Truth|DS
+[Sideboard]
+1 Duress|US
+1 Misdirection|MM
+3 Null Rod|WL
+3 Energy Flux|AQ
+2 Platinum Angel|MR
+2 Krosan Grip|TSP
+1 Tinker|UL
+1 Fire // Ice|AP
+1 Massacre|NE

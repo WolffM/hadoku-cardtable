@@ -1,0 +1,50 @@
+[metadata]
+Name=Junk (Sperling)
+Archetype=Junk
+Pilot=Sperling
+Deck Type=Constructed
+Format=Vintage (M19)
+Effective=2018-07-13
+Source URL=https://www.mtgtop8.com/event?e=17552&d=308724&f=VI
+Comment=MTGO Vintage Challenge: Sperling, 2nd, Junk. Transcribed from mtgtop8 deck 308724.
+[Main]
+1 Fragmentize|KLD
+1 Mox Pearl|A
+1 Mox Jet|A
+1 Chalice of the Void|MR
+1 Thorn of Amethyst|LRW
+1 Black Lotus|A
+1 Mox Emerald|A
+2 Swords to Plowshares|A
+2 Stony Silence|ISD
+2 Green Sun's Zenith|MBS
+4 Abrupt Decay|RTR
+4 Thoughtseize|LRW
+1 Tarmogoyf|FUT
+1 Gaddock Teeg|LRW
+1 Manglehorn|AKH
+2 Ramunap Excavator|HOU
+4 Thalia, Guardian of Thraben|DKA
+4 Spirit of the Labyrinth|BNG
+4 Deathrite Shaman|RTR
+4 Dark Confidant|RAV
+1 Windswept Heath|ON
+1 Verdant Catacombs|ZEN
+1 Swamp|A
+1 Strip Mine|AQ
+1 Scrubland|A
+1 Bayou|A
+1 Horizon Canopy|FUT
+1 Plains|A
+2 Savannah|A
+4 Wasteland|TE
+4 Marsh Flats|ZEN
+[Sideboard]
+2 Sphere of Resistance|EX
+1 Zealous Persecution|ARB
+4 Rest in Peace|RTR
+1 Reclamation Sage|M15
+2 Grafdigger's Cage|DKA
+1 Cabal Therapy|JU
+2 Fragmentize|KLD
+2 Swords to Plowshares|A

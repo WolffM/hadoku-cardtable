@@ -1,4 +1,4 @@
-# `decks/` — real decks from past Standard, Modern and Legacy formats
+# `decks/` — real decks from past Standard, Modern, Legacy and Vintage formats
 
 Decklists as they were actually played, in Forge `.dck` form, each carrying the
 format it is legal in, the date that format was current, and **the URL the list
@@ -9,17 +9,18 @@ The code that reads these lives in `games/magic/packages/deck/src/library/`.
 
 ## What is here
 
-Sixty-seven power-summer eras across three formats, 1459 decks total. Standard:
+Ninety power-summer eras across four formats, 1910 decks total, and two
+tournament fields beside them. Standard:
 1995-2025, each the Standard in force just **before that year's fall
 rotation** (old block and new block legal together) — except Type 2 in 1995
 and 1996, which had no fall rotation and changed its restricted list between
 Worlds and the autumn set, and 2023, when WotC's three-year rotation dropped
 no set, so those three take the format in force on August 1st. Modern
-(2011-2025) and Legacy (2005-2025) do not rotate, so each year's
-era is pinned to the SAME dates that year's Standard era uses (wave 48,
-Settled) — the snapshot is the latest Archived/Modern or Archived/Legacy file
-on or before that date, and Modern/Legacy and Standard eras of the same year
-sit side by side:
+(2011-2025), Legacy (2005-2025) and Vintage (2002-2025, no 2009) do not
+rotate, so each year's era is pinned to the SAME dates that year's Standard
+era uses (wave 48, Settled) — the snapshot is the latest Archived/Modern,
+Archived/Legacy or Archived/Vintage file on or before that date, and every
+family's era of the same year sits side by side:
 
 ```
 standard-1995/   Type 2 (CHR), 1995-07-01     (9 decks — thin season)
@@ -89,18 +90,41 @@ legacy-2022/     Legacy (SNC), 2022-04-29     (24 decks)
 legacy-2023/     Legacy (MAT), 2023-05-29     (24 decks)
 legacy-2024/     Legacy (OTJ), 2024-04-19     (24 decks)
 legacy-2025/     Legacy (FIN), 2025-06-30     (24 decks)
+vintage-2002/    Type 1 (JUD), 2002-07-01     (7 decks — thin season)
+vintage-2003/    Type 1 (8ED), 2003-09-01     (16 decks — thin season)
+vintage-2004/    Type 1 (5DN), 2004-06-20     (5 decks — thin season)
+vintage-2005/    Vintage (9ED), 2005-08-20    (13 decks — thin season)
+vintage-2006/    Vintage (CSP), 2006-08-20    (5 decks — thin season)
+vintage-2007/    Vintage (10E), 2007-07-20    (24 decks)
+vintage-2008/    Vintage (EVE), 2008-07-25    (24 decks)
+vintage-2010/    Vintage (M11), 2010-07-16    (5 decks — thin season)
+vintage-2011/    Vintage (M12), 2011-07-15    (24 decks)
+vintage-2012/    Vintage (M13), 2012-07-13    (24 decks)
+vintage-2013/    Vintage (M14), 2013-07-19    (17 decks — thin season)
+vintage-2014/    Vintage (M15), 2014-07-18    (24 decks)
+vintage-2015/    Vintage (ORI), 2015-07-17    (24 decks)
+vintage-2016/    Vintage (EMN), 2016-07-22    (24 decks)
+vintage-2017/    Vintage (HOU), 2017-07-14    (24 decks)
+vintage-2018/    Vintage (M19), 2018-07-13    (24 decks)
+vintage-2019/    Vintage (2019-08-30), 2019-08-30 (23 decks — thin season)
+vintage-2020/    Vintage (JMP), 2020-08-03    (24 decks)
+vintage-2021/    Vintage (AFR), 2021-07-23    (24 decks)
+vintage-2022/    Vintage (SNC), 2022-04-29    (24 decks)
+vintage-2023/    Vintage (MAT), 2023-05-29    (24 decks)
+vintage-2024/    Vintage (OTJ), 2024-04-19    (24 decks)
+vintage-2025/    Vintage (FIN), 2025-06-30    (24 decks)
 pools/           GENERATED card pools, so the tests need no corpus
 ```
 
 The catalog (`games/magic/packages/deck/src/library/catalog.ts`) carries each era's
 rationale; this file carries the tables. The *selection* — which decks these
 are and why — lives one level up, in `docs/planning/deck-selection/`:
-`eras.json`/`eras-modern.json`/`eras-legacy.json` name the snapshots,
+`eras.json`/`eras-modern.json`/`eras-legacy.json`/`eras-vintage.json` name the snapshots,
 `selections/selection[-<family>]-<year>.json` has the chosen decks and the
 ones rejected (illegal, or a near-duplicate), `review/<year>.md` (and
-`review/modern-<year>.md`, `review/legacy-<year>.md`) is the human-readable
-report per era, and `review/README.md` has the rules the whole selection ran
-on, across all three formats. **Re-selecting is a data edit there and a
+`review/<family>-<year>.md` for the others) is the human-readable report per
+era, and `review/README.md` has the rules the whole selection ran on, across
+all four formats. **Re-selecting is a data edit there and a
 re-run of `select_decks.py`, not a hand edit here.**
 
 ### Wave 34: replaced the old library wholesale; wave 48: three formats
@@ -209,11 +233,47 @@ reaching 2025 took:
 - **PZ2**, MTGO's Treasure Chest, joins the all-digital sets Legacy's pools
   skip: 270 printings, every name printed on paper elsewhere.
 
+### 2026-11-30: Vintage, the fourth family
+
+The operator: *"let's properly support vintage. do it the same way we did the
+other formats."* Same tools, same rules, same dates: `eras.py --format VI`
+pins each year to Standard's own era, the snapshot the latest
+`Archived/Vintage/` file on or before it (Forge has 308, from 1993-08-05, and
+`vintage-history.generated.ts` transcribes them), and mtgtop8's `f=VI` is
+the source. 23 eras, 451 decks. What was different:
+
+- **The restricted list.** Every Vintage snapshot carries one, and both gates
+  read it: the selection refuses a list with two of a restricted card
+  (`analyze.legality`), and each era's pool fixture carries it as
+  `restricted`, so the deck gate refuses a second Black Lotus the way it
+  refuses a fifth copy of anything (`library.test.ts`). Lists from earlier in
+  a season are judged by the summer's list, as every family's are, so a
+  restriction mid-season refuses the lists before it: Gush in 2003, the
+  Brainstorm / Ponder / Merchant Scroll / Flash / Gush restrictions of June
+  2008 (104 lists), Gush and Gitaxian Probe in 2017 (35), and Mental Misstep,
+  Karn, Mystic Forge and Golgari Grave-Troll in August 2019 (158 — most of
+  that summer).
+- **mtgtop8 has little Vintage before 2011.** Its competitive and regular
+  events together hold 8 lists for 2002, 28 for 2003, 8 for 2004, 18 for
+  2005, 8 for 2006, 8 for 2010 and **none at all** from Standard 2009's
+  season (2008-10-03 to 2009-10-02), so there is no Vintage 2009. Every era
+  2002-2014, and 2019, also took the regular events; each is reported, not
+  padded.
+- **Near-duplicates.** Vintage lists share a lot — the restricted Power and
+  the same blue staples — so the 45%-and-same-colours rule folds many lists
+  of one archetype together, which is what it is for: the seasons from 2015
+  on dropped 25 to 84 lists each as near-duplicates and still kept 23 or 24
+  distinct ones.
+- **Style overrides** (`style-overrides-vintage.json`): the format's own
+  archetype names — MUD, Shops, Oath, Paradoxical, Breach, Initiative,
+  Hatebears, Fish, Stax, Landstill — say nothing the heuristic's keywords
+  know.
+
 ### Colour and style, per era, and every deck
 
 `docs/planning/deck-selection/review/README.md` has each era's colour and style
 counts, and `review/<year>.md` (`review/modern-<year>.md`,
-`review/legacy-<year>.md`) has every chosen deck with its finish, event,
+`review/legacy-<year>.md`, `review/vintage-<year>.md`) has every chosen deck with its finish, event,
 colours, style and source. Both are generated by `tools/report.py` from the
 selection. This file used to carry a hand-made copy of both — 31 tables and
 338 rows — which doubling the library would have made 676 rows to keep in step

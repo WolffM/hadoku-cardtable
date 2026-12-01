@@ -1,0 +1,51 @@
+[metadata]
+Name=Noble Fish (ktmr-39)
+Archetype=Noble Fish
+Pilot=ktmr-39
+Deck Type=Constructed
+Format=Vintage (AFR)
+Effective=2021-07-23
+Source URL=https://www.mtgtop8.com/event?e=29250&d=430211&f=VI
+Comment=MTGO Vintage Challenge: ktmr-39, 1st, Noble Fish. Transcribed from mtgtop8 deck 430211.
+[Main]
+1 Narset, Parter of Veils|WAR
+3 Oko, Thief of Crowns|ELD
+4 Archon of Emeria|ZNR
+2 Collector Ouphe|MH1
+2 Lavinia, Azorius Renegade|TSR
+4 Noble Hierarch|CFX
+4 Tarmogoyf|FUT
+1 Uro, Titan of Nature's Wrath|THB
+1 Gitaxian Probe|NPH
+1 Ponder|LRW
+1 Time Walk|A
+1 Ancestral Recall|A
+1 Brainstorm|IA
+1 Daze|NE
+1 Flusterstorm|CMD
+1 Force of Negation|H1R
+4 Force of Will|AL
+1 Mental Misstep|NPH
+3 Swords to Plowshares|A
+1 Black Lotus|A
+1 Mox Emerald|A
+1 Mox Pearl|A
+1 Mox Sapphire|A
+1 Sylvan Library|LG
+1 Forest|A
+4 Misty Rainforest|ZEN
+1 Strip Mine|AQ
+3 Tropical Island|A
+3 Tundra|A
+3 Wasteland|TE
+3 Windswept Heath|ON
+[Sideboard]
+1 Flusterstorm|CMD
+1 Swords to Plowshares|A
+2 Containment Priest|TSR
+1 Display of Dominance|DTK
+2 Energy Flux|AQ
+1 Force of Vigor|H1R
+2 Grafdigger's Cage|DKA
+1 Kataki, War's Wage|SOK
+4 Leyline of the Void|GP

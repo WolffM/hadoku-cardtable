@@ -1,0 +1,44 @@
+[metadata]
+Name=Noble Fish (Wesal)
+Archetype=Noble Fish
+Pilot=Wesal
+Deck Type=Constructed
+Format=Vintage (MAT)
+Effective=2023-05-29
+Source URL=https://www.mtgtop8.com/event?e=45038&d=532456&f=VI
+Comment=MTGO Challenge: Wesal, 5th, Noble Fish. Transcribed from mtgtop8 deck 532456.
+[Main]
+1 Black Lotus|A
+1 Mox Emerald|A
+1 Mox Jet|A
+1 Mox Pearl|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+4 Wasteland|TE
+4 Horizon Canopy|FUT
+1 Mana Crypt|2XM
+1 Snow-Covered Plains|IA
+1 Karakas|LG
+1 Strip Mine|AQ
+1 Mental Misstep|NPH
+4 Thalia, Guardian of Thraben|DKA
+3 Savannah|A
+4 Cavern of Souls|AVR
+4 Noble Hierarch|CFX
+1 Thalia, Heretic Cathar|EMN
+4 Once Upon a Time|ELD
+4 Archon of Emeria|ZNR
+4 Luminarch Aspirant|NCC
+1 Chalice of the Void|MR
+1 Kaldra Compleat|MH2
+4 Force of Vigor|H1R
+4 Outland Liberator|DBL
+3 Stoneforge Mystic|WWK
+[Sideboard]
+2 The Tabernacle at Pendrell Vale|LG
+2 Mindbreak Trap|ZEN
+1 Batterskull|NPH
+4 Collector Ouphe|MH1
+1 Palace Jailer|CN2
+4 Sanctifier en-Vec|MH2
+1 Boseiju, Who Endures|NEO

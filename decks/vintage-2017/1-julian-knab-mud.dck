@@ -1,0 +1,43 @@
+[metadata]
+Name=MUD (Julian Knab)
+Archetype=MUD
+Pilot=Julian Knab
+Deck Type=Constructed
+Format=Vintage (HOU)
+Effective=2017-07-14
+Source URL=https://www.mtgtop8.com/event?e=16944&d=304825&f=VI
+Comment=MKM Series Hamburg 2017 - Main Vintage: Julian Knab, 1st, MUD. Transcribed from mtgtop8 deck 304825.
+[Main]
+3 Precursor Golem|SOM
+1 Lodestone Golem|WWK
+2 Phyrexian Metamorph|NPH
+4 Foundry Inspector|KLD
+4 Walking Ballista|AER
+4 Arcbound Ravager|DS
+2 Steel Overseer|M11
+4 Phyrexian Revoker|MBS
+3 Tangle Wire|NE
+1 Trinisphere|DS
+1 Thorn of Amethyst|LRW
+4 Sphere of Resistance|EX
+1 Chalice of the Void|MR
+1 Mox Ruby|A
+1 Mox Sapphire|A
+1 Mox Pearl|A
+1 Mox Jet|A
+1 Mox Emerald|A
+1 Sol Ring|A
+1 Mana Crypt|MPS_KLD
+1 Black Lotus|A
+4 Mishra's Factory|AQ
+4 Ancient Tomb|TE
+4 Mishra's Workshop|AQ
+4 Wasteland|TE
+1 Strip Mine|AQ
+1 Tolarian Academy|US
+[Sideboard]
+3 Dismember|NPH
+2 Wurmcoil Engine|SOM
+2 Crucible of Worlds|FD
+4 Relic of Progenitus|ALA
+4 Grafdigger's Cage|DKA

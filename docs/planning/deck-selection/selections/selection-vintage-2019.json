@@ -1,0 +1,3003 @@
+{
+ "era": {
+  "year": 2019,
+  "season_start": "2018-10-05",
+  "start": "2019-08-30",
+  "end": "2019-10-04",
+  "snapshot_file": "2019-08-30",
+  "format": "Vintage (2019-08-30)",
+  "sets": "LEA, LEB, 2ED, ARN, ATQ, 3ED, LEG, DRC94, DRK, PHPR, FEM, 4ED, ICE, CHR, HML, ALL, MIR, VIS, 5ED, POR, WTH, TMP, STH, EXO, PO2, USG, ATH, ULG, 6ED, UDS, S99, PTK, MMQ, BRB, NMS, S00, PCY, BTD, INV, PLS, 7ED, APC, ODY, DKM, TOR, JUD, ONS, LGN, SCG, 8ED, MRD, DST, 5DN, CHK, BOK, SOK, 9ED, RAV, GPT, DIS, CSP, TSP, TSB, PLC, FUT, 10E, MED, LRW, DD1, MOR, SHM, EVE, DRB, ME2, ALA, DD2, CFX, DDC, ARB, M10, TD0, FVE, HOP, ME3, ZEN, DDD, PDS, WWK, DDE, ROE, DPA, ARC, M11, FVR, DDF, SOM, TD1, PD2, ME4, MBS, DDG, NPH, TD2, COM, M12, FVL, DDH, ISD, PD3, DKA, DDI, AVR, PC2, M13, V12, DDJ, RTR, CM1, GTC, DDK, DGM, MMA, M14, V13, DDL, THS, C13, BNG, DDM, JOU, MD1, CNS, VMA, M15, V14, DDN, KTK, C14, DVD, EVG, GVL, JVC, FRF, UGF, DDO, DTK, TPR, MM2, ORI, V15, DDP, BFZ, EXP, C15, PZ1, OGW, DDQ, SOI, W16, EMA, EMN, V16, CN2, DDR, KLD, MPS_KLD, C16, PZ2, PCA, AER, MM3, DDS, AKH, MPS_AKH, W17, CMA, E01, HOU, C17, XLN, DDT, IMA, V17, E02, RIX, A25, DDU, DOM, CM2, BBD, SS1, GS1, M19, C18, GRN, MPS_GRN, GK1, G18, GNT, UMA, RNA, MPS_RNA, GK2, WAR, MPS_WAR, MH1, SS2, M20, C19",
+  "banned": [
+   "Adriana's Valor",
+   "Advantageous Proclamation",
+   "Amulet of Quoz",
+   "Assemble the Rank and Vile",
+   "Backup Plan",
+   "Brago's Favor",
+   "Bronze Tablet",
+   "Chaos Orb",
+   "Contract from Below",
+   "Darkpact",
+   "Demonic Attorney",
+   "Double Stroke",
+   "Echoing Boon",
+   "Emissary's Ploy",
+   "Falling Star",
+   "Hired Heist",
+   "Hold the Perimeter",
+   "Hymn of the Wilds",
+   "Immediate Action",
+   "Incendiary Dissent",
+   "Iterative Analysis",
+   "Jeweled Bird",
+   "Muzzio's Preparations",
+   "Natural Unity",
+   "Power Play",
+   "Rebirth",
+   "Secret Summoning",
+   "Secrets of Paradise",
+   "Sentinel Dispatch",
+   "Shahrazad",
+   "Sovereign's Realm",
+   "Summoner's Bond",
+   "Tempest Efreet",
+   "Timmerian Fiends",
+   "Unexpected Potential",
+   "Weight Advantage",
+   "Worldknit"
+  ],
+  "restricted": [
+   "Ancestral Recall",
+   "Balance",
+   "Black Lotus",
+   "Brainstorm",
+   "Chalice of the Void",
+   "Channel",
+   "Demonic Consultation",
+   "Demonic Tutor",
+   "Dig Through Time",
+   "Flash",
+   "Gitaxian Probe",
+   "Golgari Grave-Troll",
+   "Gush",
+   "Imperial Seal",
+   "Karn, the Great Creator",
+   "Library of Alexandria",
+   "Lion's Eye Diamond",
+   "Lodestone Golem",
+   "Lotus Petal",
+   "Mana Crypt",
+   "Mana Vault",
+   "Memory Jar",
+   "Mental Misstep",
+   "Merchant Scroll",
+   "Mind's Desire",
+   "Monastery Mentor",
+   "Mox Emerald",
+   "Mox Jet",
+   "Mox Pearl",
+   "Mox Ruby",
+   "Mox Sapphire",
+   "Mystic Forge",
+   "Mystical Tutor",
+   "Necropotence",
+   "Ponder",
+   "Sol Ring",
+   "Strip Mine",
+   "Thorn of Amethyst",
+   "Time Vault",
+   "Time Walk",
+   "Timetwister",
+   "Tinker",
+   "Tolarian Academy",
+   "Treasure Cruise",
+   "Trinisphere",
+   "Vampiric Tutor",
+   "Wheel of Fortune",
+   "Windfall",
+   "Yawgmoth's Will"
+  ]
+ },
+ "chosen": [
+  {
+   "deck": 358861,
+   "event": 23119,
+   "archetype": "Jeskai Xerox",
+   "player": "Tomizawa Shin",
+   "event_name": "The 14th God of Vintage @ Hareruya (Japan)",
+   "stars": 3,
+   "rank": "1",
+   "date": "2019-09-15",
+   "summer": true,
+   "s": 1.0,
+   "f": {
+    "spells": 44,
+    "lands": 16,
+    "creatures": 9,
+    "counters": 9,
+    "sweepers": 0,
+    "draw": 10,
+    "burn": 2,
+    "avg_cmc": 2.2,
+    "pips": {
+     "W": 8.0,
+     "U": 33.0,
+     "B": 0,
+     "R": 11.0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "U",
+     "R"
+    ],
+    "names": {
+     "Teferi, Time Raveler": 1,
+     "Narset, Parter of Veils": 2,
+     "Dack Fayden": 2,
+     "Treasure Cruise": 1,
+     "Ponder": 1,
+     "Gitaxian Probe": 1,
+     "Fragmentize": 1,
+     "Monastery Mentor": 1,
+     "Snapcaster Mage": 1,
+     "Black Lotus": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Ancestral Recall": 1,
+     "Pyroblast": 3,
+     "Lightning Bolt": 2,
+     "Swords to Plowshares": 2,
+     "Brainstorm": 1,
+     "Mental Misstep": 1,
+     "Force of Negation": 1,
+     "Gush": 1,
+     "Force of Will": 4,
+     "Dig Through Time": 1,
+     "Time Walk": 1,
+     "Preordain": 4,
+     "Lavinia, Azorius Renegade": 3,
+     "Dreadhorde Arcanist": 4
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 26
+  },
+  {
+   "deck": 346904,
+   "event": 21834,
+   "archetype": "MUD",
+   "player": "Uemura Kazuhiro",
+   "event_name": "Emperor of Vintage @ Hareruya (Japan)",
+   "stars": 3,
+   "rank": "1",
+   "date": "2019-05-05",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 23,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.14,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [],
+    "names": {
+     "Mox Ruby": 1,
+     "Black Lotus": 1,
+     "Sol Ring": 1,
+     "Mana Crypt": 1,
+     "Thorn of Amethyst": 1,
+     "Sphere of Resistance": 4,
+     "Trinisphere": 1,
+     "Chalice of the Void": 1,
+     "Fleetwheel Cruiser": 4,
+     "Mox Sapphire": 1,
+     "Mox Emerald": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Walking Ballista": 4,
+     "Precursor Golem": 4,
+     "Lodestone Golem": 1,
+     "Traxos, Scourge of Kroog": 2,
+     "Foundry Inspector": 4,
+     "Phyrexian Revoker": 4,
+     "Arcbound Ravager": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "override",
+   "label_count": 111
+  },
+  {
+   "deck": 358205,
+   "event": 23057,
+   "archetype": "Mentor Paradoxical",
+   "player": "Stefano Venturini",
+   "event_name": "4Seasons @ Bologna (Italy)",
+   "stars": 2,
+   "rank": "1",
+   "date": "2019-08-31",
+   "summer": true,
+   "s": 0.7647058823529412,
+   "f": {
+    "spells": 47,
+    "lands": 13,
+    "creatures": 3,
+    "counters": 5,
+    "sweepers": 0,
+    "draw": 16,
+    "burn": 0,
+    "avg_cmc": 2.21,
+    "pips": {
+     "W": 1.0,
+     "U": 30.0,
+     "B": 0,
+     "R": 0,
+     "G": 2.0
+    },
+    "colors": [
+     "U"
+    ],
+    "names": {
+     "Blightsteel Colossus": 1,
+     "Monastery Mentor": 1,
+     "Snapcaster Mage": 1,
+     "Black Lotus": 1,
+     "Mana Crypt": 1,
+     "Mana Vault": 1,
+     "Manifold Key": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Opal": 3,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Sensei's Divining Top": 2,
+     "Sol Ring": 1,
+     "Time Vault": 1,
+     "Ancestral Recall": 1,
+     "Brainstorm": 1,
+     "Dig Through Time": 1,
+     "Flusterstorm": 1,
+     "Force of Will": 4,
+     "Hurkyl's Recall": 1,
+     "Paradoxical Outcome": 4,
+     "Repeal": 2,
+     "Gitaxian Probe": 1,
+     "Merchant Scroll": 1,
+     "Ponder": 1,
+     "Preordain": 4,
+     "Time Walk": 1,
+     "Tinker": 1,
+     "Treasure Cruise": 1,
+     "Sylvan Library": 2,
+     "Karn, the Great Creator": 1
+    }
+   },
+   "style": "combo",
+   "style_why": "override",
+   "label_count": 63
+  },
+  {
+   "deck": 357765,
+   "event": 23009,
+   "archetype": "Belcher",
+   "player": "winedope",
+   "event_name": "MTGO Vintage Challenge",
+   "stars": 2,
+   "rank": "1",
+   "date": "2019-09-08",
+   "summer": true,
+   "s": 0.7647058823529412,
+   "f": {
+    "spells": 59,
+    "lands": 1,
+    "creatures": 0,
+    "counters": 8,
+    "sweepers": 0,
+    "draw": 8,
+    "burn": 0,
+    "avg_cmc": 1.69,
+    "pips": {
+     "W": 0,
+     "U": 29.0,
+     "B": 3.0,
+     "R": 1.0,
+     "G": 0
+    },
+    "colors": [
+     "U"
+    ],
+    "names": {
+     "Timetwister": 1,
+     "Ponder": 1,
+     "Gitaxian Probe": 1,
+     "Diminishing Returns": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Sol Ring": 1,
+     "Time Vault": 1,
+     "Voltaic Key": 1,
+     "Wheel of Fortune": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Manifold Key": 1,
+     "Mana Vault": 1,
+     "Mana Crypt": 1,
+     "Lotus Petal": 1,
+     "Lion's Eye Diamond": 1,
+     "Bolas's Citadel": 1,
+     "Tezzeret the Seeker": 2,
+     "Grim Monolith": 2,
+     "Flusterstorm": 2,
+     "Force of Will": 4,
+     "Black Lotus": 1,
+     "Paradoxical Outcome": 1,
+     "Echoing Truth": 1,
+     "Dramatic Reversal": 1,
+     "Brainstorm": 1,
+     "Ancestral Recall": 1,
+     "Tinker": 1,
+     "Windfall": 1,
+     "Pact of Negation": 2,
+     "Chrome Mox": 4,
+     "Expedition Map": 4,
+     "Goblin Charbelcher": 4,
+     "Preordain": 4,
+     "Mox Opal": 4
+    }
+   },
+   "style": "combo",
+   "style_why": "override",
+   "label_count": 1
+  },
+  {
+   "deck": 335165,
+   "event": 20554,
+   "archetype": "Survival",
+   "player": "Jeff Lubinski",
+   "event_name": "Romancing The Stones 8 @ Austin, TX",
+   "stars": 2,
+   "rank": "1",
+   "date": "2018-11-17",
+   "summer": false,
+   "s": 0.611764705882353,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 22,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.24,
+    "pips": {
+     "W": 7.0,
+     "U": 4.0,
+     "B": 0,
+     "R": 1.0,
+     "G": 24.0
+    },
+    "colors": [
+     "W",
+     "U",
+     "G"
+    ],
+    "names": {
+     "Noble Hierarch": 4,
+     "Vengevine": 4,
+     "Squee, Goblin Nabob": 1,
+     "Stony Silence": 3,
+     "Thalia, Guardian of Thraben": 3,
+     "Basking Rootwalla": 4,
+     "Thorn of Amethyst": 1,
+     "Hollow One": 4,
+     "Manglehorn": 1,
+     "Spell Queller": 1,
+     "Elvish Spirit Guide": 2,
+     "Time Walk": 1,
+     "Mox Ruby": 1,
+     "Ancestral Recall": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Hooting Mandrills": 1,
+     "Survival of the Fittest": 4,
+     "Mox Sapphire": 1,
+     "Black Lotus": 1,
+     "Wonder": 1
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 27
+  },
+  {
+   "deck": 352430,
+   "event": 22433,
+   "archetype": "Storm",
+   "player": "Mannes",
+   "event_name": "MTGO Vintage Challenge",
+   "stars": 2,
+   "rank": "1",
+   "date": "2019-07-07",
+   "summer": false,
+   "s": 0.611764705882353,
+   "f": {
+    "spells": 47,
+    "lands": 13,
+    "creatures": 0,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 7,
+    "burn": 0,
+    "avg_cmc": 1.64,
+    "pips": {
+     "W": 0,
+     "U": 10.0,
+     "B": 31.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "B"
+    ],
+    "names": {
+     "Mana Crypt": 1,
+     "Lion's Eye Diamond": 1,
+     "Bolas's Citadel": 1,
+     "Black Lotus": 1,
+     "Vampiric Tutor": 1,
+     "Hurkyl's Recall": 1,
+     "Brainstorm": 1,
+     "Ancestral Recall": 1,
+     "Yawgmoth's Will": 1,
+     "Tinker": 1,
+     "Timetwister": 1,
+     "Time Walk": 1,
+     "Tendrils of Agony": 1,
+     "Ponder": 1,
+     "Gitaxian Probe": 1,
+     "Lotus Petal": 1,
+     "Necropotence": 1,
+     "Sol Ring": 1,
+     "Sensei's Divining Top": 1,
+     "Mox Sapphire": 1,
+     "Demonic Tutor": 1,
+     "Mox Emerald": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Mana Vault": 1,
+     "Thoughtseize": 2,
+     "Defense Grid": 2,
+     "Cabal Ritual": 2,
+     "Preordain": 3,
+     "Dark Ritual": 4,
+     "Duress": 4,
+     "Dark Petition": 4
+    }
+   },
+   "style": "combo",
+   "style_why": "label",
+   "label_count": 15
+  },
+  {
+   "deck": 345162,
+   "event": 21620,
+   "archetype": "Dragon Stompy",
+   "player": "Antonio Jos\u00e9 Garc\u00eda",
+   "event_name": "Lliga Catalana de Vintage - April Edition",
+   "stars": 2,
+   "rank": "1",
+   "date": "2019-04-06",
+   "summer": false,
+   "s": 0.611764705882353,
+   "f": {
+    "spells": 41,
+    "lands": 19,
+    "creatures": 16,
+    "counters": 0,
+    "sweepers": 5,
+    "draw": 0,
+    "burn": 3,
+    "avg_cmc": 2.73,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 0,
+     "R": 37.0,
+     "G": 0
+    },
+    "colors": [
+     "R"
+    ],
+    "names": {
+     "Karn, Scion of Urza": 1,
+     "Trinisphere": 1,
+     "Sol Ring": 1,
+     "Mox Ruby": 1,
+     "Chalice of the Void": 1,
+     "Wheel of Fortune": 1,
+     "Black Lotus": 1,
+     "Fiery Confluence": 2,
+     "Pyrostatic Pillar": 2,
+     "Ensnaring Bridge": 3,
+     "Chandra, Torch of Defiance": 3,
+     "Blood Moon": 4,
+     "Null Rod": 4,
+     "Goblin Rabblemaster": 4,
+     "Magus of the Moon": 4,
+     "Scab-Clan Berserker": 4,
+     "Simian Spirit Guide": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "override",
+   "label_count": 1
+  },
+  {
+   "deck": 358187,
+   "event": 23055,
+   "archetype": "Dark Depths",
+   "player": "Dean Harris",
+   "event_name": "Monthly @ Deal Me In Games",
+   "stars": 1,
+   "rank": "1",
+   "date": "2019-09-08",
+   "summer": true,
+   "s": 0.5294117647058824,
+   "f": {
+    "spells": 27,
+    "lands": 34,
+    "creatures": 0,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 5,
+    "burn": 0,
+    "avg_cmc": 1.37,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 2.0,
+     "R": 2.0,
+     "G": 15.0
+    },
+    "colors": [
+     "G"
+    ],
+    "names": {
+     "Black Lotus": 1,
+     "Chalice of the Void": 1,
+     "Mox Emerald": 1,
+     "Mox Diamond": 2,
+     "Null Rod": 4,
+     "Force of Vigor": 1,
+     "Ancient Grudge": 2,
+     "Crop Rotation": 4,
+     "Demonic Tutor": 1,
+     "Life from the Loam": 4,
+     "Chains of Mephistopheles": 1,
+     "Exploration": 1,
+     "Fastbond": 4
+    }
+   },
+   "style": "combo",
+   "style_why": "override",
+   "label_count": 16
+  },
+  {
+   "deck": 358854,
+   "event": 23119,
+   "archetype": "Doomsday",
+   "player": "Suzuki Yuuto",
+   "event_name": "The 14th God of Vintage @ Hareruya (Japan)",
+   "stars": 3,
+   "rank": "5-8",
+   "date": "2019-09-15",
+   "summer": true,
+   "s": 0.46275642631951847,
+   "f": {
+    "spells": 46,
+    "lands": 14,
+    "creatures": 3,
+    "counters": 7,
+    "sweepers": 0,
+    "draw": 9,
+    "burn": 0,
+    "avg_cmc": 2.26,
+    "pips": {
+     "W": 0,
+     "U": 27.0,
+     "B": 34.0,
+     "R": 1.0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "B"
+    ],
+    "names": {
+     "Jace, Wielder of Mysteries": 1,
+     "Necropotence": 1,
+     "Tendrils of Agony": 1,
+     "Yawgmoth's Will": 1,
+     "Doomsday": 4,
+     "Merchant Scroll": 1,
+     "Demonic Tutor": 1,
+     "Ponder": 1,
+     "Gitaxian Probe": 1,
+     "Thoughtseize": 2,
+     "Duress": 2,
+     "Preordain": 4,
+     "Time Walk": 1,
+     "Dig Through Time": 1,
+     "Gush": 1,
+     "Force of Will": 4,
+     "Force of Negation": 1,
+     "Vampiric Tutor": 1,
+     "Pyroblast": 1,
+     "Mystical Tutor": 1,
+     "Mental Misstep": 1,
+     "Chain of Vapor": 1,
+     "Brainstorm": 1,
+     "Dark Ritual": 4,
+     "Ancestral Recall": 1,
+     "Lotus Petal": 1,
+     "Mox Sapphire": 1,
+     "Mox Jet": 1,
+     "Black Lotus": 1,
+     "Street Wraith": 3
+    }
+   },
+   "style": "combo",
+   "style_why": "label",
+   "label_count": 1
+  },
+  {
+   "deck": 357668,
+   "event": 22998,
+   "archetype": "Turbo Depths",
+   "player": "Nate Golia",
+   "event_name": "Romancing the Stones 14 @ Austin, TX",
+   "stars": 2,
+   "rank": "3-4",
+   "date": "2019-09-07",
+   "summer": true,
+   "s": 0.4266186227605516,
+   "f": {
+    "spells": 35,
+    "lands": 25,
+    "creatures": 11,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 1.37,
+    "pips": {
+     "W": 1.0,
+     "U": 0,
+     "B": 20.0,
+     "R": 0,
+     "G": 20.0
+    },
+    "colors": [
+     "B",
+     "G"
+    ],
+    "names": {
+     "Collector Ouphe": 1,
+     "Deathrite Shaman": 2,
+     "Elvish Reclaimer": 1,
+     "Gaddock Teeg": 1,
+     "Plague Engineer": 1,
+     "Ramunap Excavator": 1,
+     "Vampire Hexmage": 4,
+     "Assassin's Trophy": 1,
+     "Crop Rotation": 4,
+     "Demonic Tutor": 1,
+     "Duress": 4,
+     "Green Sun's Zenith": 2,
+     "Vampiric Tutor": 1,
+     "Black Lotus": 1,
+     "Fastbond": 4,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Sylvan Library": 1,
+     "Abrupt Decay": 3
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 353638,
+   "event": 22551,
+   "archetype": "Citadel",
+   "player": "Buneca",
+   "event_name": "MTGO Vintage League",
+   "stars": 1,
+   "rank": "1",
+   "date": "2019-07-21",
+   "summer": false,
+   "s": 0.42352941176470593,
+   "f": {
+    "spells": 44,
+    "lands": 16,
+    "creatures": 1,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 1,
+    "burn": 0,
+    "avg_cmc": 2.59,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 49.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "B"
+    ],
+    "names": {
+     "Paradox Engine": 1,
+     "Mystic Forge": 1,
+     "Mox Sapphire": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Tendrils of Agony": 2,
+     "Grim Tutor": 2,
+     "Bolas's Citadel": 3,
+     "Voltaic Key": 3,
+     "Doomsday": 3,
+     "Shred Memory": 4,
+     "Dark Ritual": 4,
+     "Mox Jet": 1,
+     "Mana Vault": 1,
+     "Mana Crypt": 1,
+     "Helm of Awakening": 1,
+     "Chrome Mox": 1,
+     "Black Lotus": 1,
+     "Vampiric Tutor": 1,
+     "Imperial Seal": 1,
+     "Demonic Tutor": 1,
+     "Mox Emerald": 1,
+     "Tormod's Crypt": 1,
+     "Time Vault": 1,
+     "Sensei's Divining Top": 1,
+     "Beseech the Queen": 4,
+     "Emrakul, the Aeons Torn": 1
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 358200,
+   "event": 23057,
+   "archetype": "PW Control",
+   "player": "David Peretti",
+   "event_name": "4Seasons @ Bologna (Italy)",
+   "stars": 2,
+   "rank": "5-8",
+   "date": "2019-08-31",
+   "summer": true,
+   "s": 0.35387256130316114,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 3,
+    "counters": 11,
+    "sweepers": 1,
+    "draw": 10,
+    "burn": 0,
+    "avg_cmc": 2.52,
+    "pips": {
+     "W": 8.0,
+     "U": 47.0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "U"
+    ],
+    "names": {
+     "Lotus Petal": 1,
+     "Ancestral Recall": 1,
+     "Brainstorm": 1,
+     "Dig Through Time": 1,
+     "Black Lotus": 1,
+     "Gitaxian Probe": 1,
+     "Mental Misstep": 1,
+     "Mindbreak Trap": 1,
+     "Mystical Tutor": 1,
+     "Preordain": 1,
+     "Supreme Verdict": 1,
+     "Time Walk": 1,
+     "Treasure Cruise": 1,
+     "Mox Pearl": 1,
+     "Mox Sapphire": 1,
+     "Jace, the Mind Sculptor": 2,
+     "Disenchant": 2,
+     "Mana Drain": 3,
+     "Swords to Plowshares": 3,
+     "Force of Negation": 3,
+     "Narset, Parter of Veils": 3,
+     "Force of Will": 4,
+     "Accumulated Knowledge": 4,
+     "Monastery Mentor": 1,
+     "Snapcaster Mage": 2
+    }
+   },
+   "style": "control",
+   "style_why": "label",
+   "label_count": 6
+  },
+  {
+   "deck": 358198,
+   "event": 23057,
+   "archetype": "Oath of Druids",
+   "player": "Simone Causser",
+   "event_name": "4Seasons @ Bologna (Italy)",
+   "stars": 2,
+   "rank": "5-8",
+   "date": "2019-08-31",
+   "summer": true,
+   "s": 0.35387256130316114,
+   "f": {
+    "spells": 43,
+    "lands": 17,
+    "creatures": 3,
+    "counters": 9,
+    "sweepers": 0,
+    "draw": 6,
+    "burn": 0,
+    "avg_cmc": 2.72,
+    "pips": {
+     "W": 3.0,
+     "U": 32.0,
+     "B": 6.0,
+     "R": 7.0,
+     "G": 6.0
+    },
+    "colors": [
+     "U",
+     "B",
+     "R",
+     "G"
+    ],
+    "names": {
+     "Gisela, Blade of Goldnight": 1,
+     "Griselbrand": 1,
+     "Sphinx of the Steel Wind": 1,
+     "Black Lotus": 1,
+     "Damping Sphere": 1,
+     "Lotus Petal": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Sorcerous Spyglass": 1,
+     "Ancestral Recall": 1,
+     "Ancient Grudge": 1,
+     "Brainstorm": 1,
+     "Dig Through Time": 1,
+     "Flusterstorm": 1,
+     "Force of Negation": 1,
+     "Force of Will": 4,
+     "Gush": 1,
+     "Mental Misstep": 1,
+     "Mindbreak Trap": 1,
+     "Misdirection": 1,
+     "Pyroblast": 2,
+     "Demonic Tutor": 1,
+     "Preordain": 3,
+     "Time Walk": 1,
+     "Tinker": 1,
+     "Oath of Druids": 4,
+     "Sylvan Library": 1,
+     "Arlinn Kord // Arlinn, Embraced by the Moon": 1,
+     "Dack Fayden": 2,
+     "Jace, the Mind Sculptor": 1,
+     "Narset, Parter of Veils": 1
+    }
+   },
+   "style": "combo",
+   "style_why": "override",
+   "label_count": 29
+  },
+  {
+   "deck": 356588,
+   "event": 22895,
+   "archetype": "Powerless Eldrazi",
+   "player": "Ross Holley",
+   "event_name": "Eternal Weekend Trial @ Denton, TX",
+   "stars": 2,
+   "rank": "3-4",
+   "date": "2019-07-21",
+   "summer": false,
+   "s": 0.34129489820844133,
+   "f": {
+    "spells": 35,
+    "lands": 25,
+    "creatures": 23,
+    "counters": 3,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.91,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [],
+    "names": {
+     "Thought-Knot Seer": 4,
+     "Crucible of Worlds": 1,
+     "Endless One": 4,
+     "Dismember": 3,
+     "Null Rod": 4,
+     "Matter Reshaper": 2,
+     "Reality Smasher": 4,
+     "Endbringer": 3,
+     "Eldrazi Mimic": 4,
+     "Phyrexian Metamorph": 2,
+     "Warping Wail": 3,
+     "Chalice of the Void": 1
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 3
+  },
+  {
+   "deck": 333917,
+   "event": 20437,
+   "archetype": "Stax",
+   "player": "Anthony Michaels",
+   "event_name": "Team Serious Open @ Kidforce Collectibles",
+   "stars": 2,
+   "rank": "3-4",
+   "date": "2018-10-20",
+   "summer": false,
+   "s": 0.34129489820844133,
+   "f": {
+    "spells": 43,
+    "lands": 17,
+    "creatures": 14,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 1,
+    "burn": 0,
+    "avg_cmc": 2.05,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 15.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "B"
+    ],
+    "names": {
+     "Chains of Mephistopheles": 1,
+     "Surgical Extraction": 1,
+     "Trinisphere": 1,
+     "Thorn of Amethyst": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Mana Crypt": 1,
+     "Crucible of Worlds": 3,
+     "Chalice of the Void": 1,
+     "Black Lotus": 1,
+     "Phyrexian Revoker": 3,
+     "Pain Seer": 4,
+     "Dark Confidant": 4,
+     "Braids, Cabal Minion": 3,
+     "Tangle Wire": 4,
+     "Sphere of Resistance": 4,
+     "Sol Ring": 1,
+     "Smokestack": 3,
+     "Null Rod": 2,
+     "Mox Sapphire": 1,
+     "Mox Ruby": 1
+    }
+   },
+   "style": "control",
+   "style_why": "override",
+   "label_count": 3
+  },
+  {
+   "deck": 345155,
+   "event": 21620,
+   "archetype": "W Eldrazi",
+   "player": "Roger Riera",
+   "event_name": "Lliga Catalana de Vintage - April Edition",
+   "stars": 2,
+   "rank": "3-4",
+   "date": "2019-04-06",
+   "summer": false,
+   "s": 0.34129489820844133,
+   "f": {
+    "spells": 37,
+    "lands": 23,
+    "creatures": 26,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.41,
+    "pips": {
+     "W": 18.0,
+     "U": 0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "W"
+    ],
+    "names": {
+     "Black Lotus": 1,
+     "Chalice of the Void": 1,
+     "Mana Crypt": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Thorn of Amethyst": 1,
+     "Trinisphere": 1,
+     "Sol Ring": 1,
+     "Thalia, Heretic Cathar": 3,
+     "Thalia, Guardian of Thraben": 3,
+     "Containment Priest": 4,
+     "Thought-Knot Seer": 4,
+     "Reality Smasher": 4,
+     "Glowrider": 4,
+     "Eldrazi Displacer": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 344216,
+   "event": 21513,
+   "archetype": "Esper Control",
+   "player": "Bryan Hockey",
+   "event_name": "Romancing The Stones 10 @ Austin, TX",
+   "stars": 2,
+   "rank": "3-4",
+   "date": "2019-03-30",
+   "summer": false,
+   "s": 0.34129489820844133,
+   "f": {
+    "spells": 47,
+    "lands": 16,
+    "creatures": 9,
+    "counters": 4,
+    "sweepers": 0,
+    "draw": 11,
+    "burn": 0,
+    "avg_cmc": 1.96,
+    "pips": {
+     "W": 5.0,
+     "U": 24.0,
+     "B": 9.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "U",
+     "B"
+    ],
+    "names": {
+     "Gifts Ungiven": 1,
+     "Sai, Master Thopterist": 1,
+     "Auriok Salvagers": 1,
+     "Brainstorm": 1,
+     "Gitaxian Probe": 1,
+     "Jace, the Mind Sculptor": 1,
+     "Engineered Explosives": 1,
+     "Flusterstorm": 1,
+     "Ponder": 1,
+     "Unearth": 1,
+     "Trinket Mage": 1,
+     "Treasure Cruise": 1,
+     "Mental Misstep": 1,
+     "Force of Will": 1,
+     "Merchant Scroll": 1,
+     "Monastery Mentor": 1,
+     "Jace, Vryn's Prodigy // Jace, Telepath Unbound": 1,
+     "Thoughtseize": 1,
+     "Duress": 1,
+     "Night's Whisper": 1,
+     "Mox Pearl": 1,
+     "Mox Sapphire": 1,
+     "Mox Jet": 1,
+     "Mox Ruby": 1,
+     "Mox Emerald": 1,
+     "Mana Crypt": 1,
+     "Sol Ring": 1,
+     "Black Lotus": 1,
+     "Ancestral Recall": 1,
+     "Time Walk": 1,
+     "Demonic Tutor": 1,
+     "Sensei's Divining Top": 1,
+     "Thirst for Knowledge": 1,
+     "Spell Pierce": 1,
+     "Hurkyl's Recall": 1,
+     "Lavinia, Azorius Renegade": 1,
+     "Snapcaster Mage": 1,
+     "Balance": 1,
+     "Yawgmoth's Will": 1,
+     "Preordain": 1,
+     "Vampiric Tutor": 1,
+     "Dark Confidant": 1,
+     "Time Vault": 1,
+     "Voltaic Key": 1,
+     "Tinker": 1,
+     "Sphinx of the Steel Wind": 1,
+     "Paradoxical Outcome": 1
+    }
+   },
+   "style": "control",
+   "style_why": "label",
+   "label_count": 1
+  },
+  {
+   "deck": 335166,
+   "event": 20554,
+   "archetype": "Two Card Monte",
+   "player": "Sam Craven",
+   "event_name": "Romancing The Stones 8 @ Austin, TX",
+   "stars": 2,
+   "rank": "3-4",
+   "date": "2018-11-17",
+   "summer": false,
+   "s": 0.34129489820844133,
+   "f": {
+    "spells": 46,
+    "lands": 14,
+    "creatures": 7,
+    "counters": 3,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 1.76,
+    "pips": {
+     "W": 1.0,
+     "U": 6.0,
+     "B": 12.0,
+     "R": 8.0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "B",
+     "R"
+    ],
+    "names": {
+     "Chromatic Lantern": 1,
+     "Mox Opal": 4,
+     "Mana Vault": 1,
+     "Mana Crypt": 1,
+     "Mox Sapphire": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Sol Ring": 1,
+     "Black Lotus": 1,
+     "Goblin Welder": 3,
+     "Memory Jar": 1,
+     "Time Walk": 1,
+     "Ancestral Recall": 1,
+     "Vampiric Tutor": 1,
+     "Demonic Tutor": 1,
+     "Demonic Consultation": 1,
+     "Dack Fayden": 2,
+     "Pyroblast": 3,
+     "Sphinx of the Steel Wind": 1,
+     "Tinker": 1,
+     "Voltaic Key": 1,
+     "Time Vault": 1,
+     "Painter's Servant": 3,
+     "Grindstone": 4,
+     "Helm of Obedience": 3,
+     "Leyline of the Void": 4
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 333918,
+   "event": 20437,
+   "archetype": "Hatebear",
+   "player": "Jacob Hilty",
+   "event_name": "Team Serious Open @ Kidforce Collectibles",
+   "stars": 2,
+   "rank": "3-4",
+   "date": "2018-10-20",
+   "summer": false,
+   "s": 0.34129489820844133,
+   "f": {
+    "spells": 40,
+    "lands": 20,
+    "creatures": 23,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 1.5,
+    "pips": {
+     "W": 21.0,
+     "U": 0,
+     "B": 11.0,
+     "R": 0,
+     "G": 2.0
+    },
+    "colors": [
+     "W",
+     "B"
+    ],
+    "names": {
+     "Demonic Tutor": 1,
+     "Demonic Consultation": 1,
+     "Mox Sapphire": 1,
+     "Mox Ruby": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Black Lotus": 1,
+     "Stony Silence": 3,
+     "Swords to Plowshares": 3,
+     "Orim's Chant": 3,
+     "Containment Priest": 2,
+     "Spirit of the Labyrinth": 3,
+     "Phyrexian Revoker": 3,
+     "Kambal, Consul of Allocation": 3,
+     "Thalia, Guardian of Thraben": 4,
+     "Deathrite Shaman": 4,
+     "Dark Confidant": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "override",
+   "label_count": 1
+  },
+  {
+   "deck": 359159,
+   "event": 23158,
+   "archetype": "Esper Fish",
+   "player": "ianmarsh",
+   "event_name": "MTGO Vintage Challenge",
+   "stars": 2,
+   "rank": "8",
+   "date": "2019-09-22",
+   "summer": true,
+   "s": 0.3058823529411765,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 7,
+    "counters": 7,
+    "sweepers": 0,
+    "draw": 12,
+    "burn": 0,
+    "avg_cmc": 2.18,
+    "pips": {
+     "W": 9.0,
+     "U": 40.0,
+     "B": 6.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "U",
+     "B"
+    ],
+    "names": {
+     "Dig Through Time": 1,
+     "Mental Misstep": 1,
+     "Mystical Tutor": 1,
+     "Spell Pierce": 1,
+     "Swords to Plowshares": 1,
+     "Vampiric Tutor": 1,
+     "Black Lotus": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Sapphire": 1,
+     "Sensei's Divining Top": 1,
+     "Flusterstorm": 1,
+     "Demonic Tutor": 1,
+     "Doomsday": 1,
+     "Gitaxian Probe": 1,
+     "Merchant Scroll": 1,
+     "Ponder": 1,
+     "Time Walk": 1,
+     "Timetwister": 1,
+     "Ancestral Recall": 1,
+     "Gush": 1,
+     "Brainstorm": 1,
+     "Dark Ritual": 1,
+     "Teferi, Time Raveler": 3,
+     "Force of Will": 4,
+     "Preordain": 4,
+     "Narset, Parter of Veils": 4,
+     "Containment Priest": 1,
+     "Jace, Vryn's Prodigy // Jace, Telepath Unbound": 1,
+     "Laboratory Maniac": 1,
+     "Monastery Mentor": 1,
+     "Lavinia, Azorius Renegade": 3
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 4
+  },
+  {
+   "deck": 340911,
+   "event": 21141,
+   "archetype": "Humans",
+   "player": "JdPhoenix",
+   "event_name": "MTGO Vintage Challenge",
+   "stars": 2,
+   "rank": "6",
+   "date": "2019-02-17",
+   "summer": false,
+   "s": 0.2668570160764151,
+   "f": {
+    "spells": 43,
+    "lands": 17,
+    "creatures": 34,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 1.88,
+    "pips": {
+     "W": 14.0,
+     "U": 3.0,
+     "B": 8.0,
+     "R": 12.0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "B",
+     "R"
+    ],
+    "names": {
+     "Thorn of Amethyst": 1,
+     "Mox Sapphire": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Mox Emerald": 1,
+     "Lotus Petal": 1,
+     "Chalice of the Void": 1,
+     "Black Lotus": 1,
+     "Mox Jet": 1,
+     "Lavinia, Azorius Renegade": 3,
+     "Thalia, Heretic Cathar": 3,
+     "Thalia, Guardian of Thraben": 4,
+     "Simian Spirit Guide": 4,
+     "Scab-Clan Berserker": 4,
+     "Phyrexian Revoker": 4,
+     "Kitesail Freebooter": 4,
+     "Dark Confidant": 4,
+     "Containment Priest": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "label",
+   "label_count": 1
+  },
+  {
+   "deck": 359874,
+   "event": 23241,
+   "archetype": "Canadian Threshold",
+   "player": "ianmarsh",
+   "event_name": "MTGO Vintage League",
+   "stars": 1,
+   "rank": "5",
+   "date": "2019-09-29",
+   "summer": true,
+   "s": 0.24498869628680386,
+   "f": {
+    "spells": 43,
+    "lands": 17,
+    "creatures": 10,
+    "counters": 7,
+    "sweepers": 0,
+    "draw": 6,
+    "burn": 5,
+    "avg_cmc": 2.02,
+    "pips": {
+     "W": 0,
+     "U": 29.0,
+     "B": 0,
+     "R": 13.0,
+     "G": 8.0
+    },
+    "colors": [
+     "U",
+     "R",
+     "G"
+    ],
+    "names": {
+     "Dack Fayden": 2,
+     "Narset, Parter of Veils": 2,
+     "Wrenn and Six": 2,
+     "Collector Ouphe": 2,
+     "Dreadhorde Arcanist": 3,
+     "Tarmogoyf": 3,
+     "True-Name Nemesis": 2,
+     "Gitaxian Probe": 1,
+     "Merchant Scroll": 1,
+     "Ponder": 1,
+     "Preordain": 3,
+     "Time Walk": 1,
+     "Ancestral Recall": 1,
+     "Ancient Grudge": 1,
+     "Brainstorm": 1,
+     "Crop Rotation": 1,
+     "Dig Through Time": 1,
+     "Force of Will": 4,
+     "Lightning Bolt": 3,
+     "Mental Misstep": 1,
+     "Mystical Tutor": 1,
+     "Pyroblast": 2,
+     "Black Lotus": 1,
+     "Mox Emerald": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1
+    }
+   },
+   "style": "aggro",
+   "style_why": "override",
+   "label_count": 3
+  },
+  {
+   "deck": 353642,
+   "event": 22551,
+   "archetype": "Stoneblade",
+   "player": "andoneko",
+   "event_name": "MTGO Vintage League",
+   "stars": 1,
+   "rank": "12",
+   "date": "2019-07-21",
+   "summer": false,
+   "s": 0.15166777277735272,
+   "f": {
+    "spells": 40,
+    "lands": 20,
+    "creatures": 20,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 2,
+    "burn": 1,
+    "avg_cmc": 1.65,
+    "pips": {
+     "W": 14.0,
+     "U": 0,
+     "B": 20.0,
+     "R": 0,
+     "G": 2.0
+    },
+    "colors": [
+     "W",
+     "B"
+    ],
+    "names": {
+     "Dark Confidant": 4,
+     "Deathrite Shaman": 4,
+     "Kambal, Consul of Allocation": 3,
+     "Phyrexian Revoker": 1,
+     "Stoneforge Mystic": 4,
+     "Thalia, Guardian of Thraben": 4,
+     "Cabal Therapy": 3,
+     "Demonic Tutor": 1,
+     "Thoughtseize": 4,
+     "Vindicate": 1,
+     "Swords to Plowshares": 2,
+     "Batterskull": 1,
+     "Black Lotus": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Skullclamp": 1,
+     "Sword of Fire and Ice": 1,
+     "Bitterblossom": 2
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 2
+  }
+ ],
+ "alternates": [],
+ "pool_size": 23,
+ "rejected_illegal": [
+  {
+   "archetype": "Dredge",
+   "deck": 349482,
+   "player": "Checkmate",
+   "why": [
+    "4x Golgari Grave-Troll (restricted)",
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Dredge",
+   "deck": 355361,
+   "player": "coffeannan",
+   "why": [
+    "4x Golgari Grave-Troll (restricted)",
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Dredge",
+   "deck": 354230,
+   "player": "swiftwarkite2",
+   "why": [
+    "4x Golgari Grave-Troll (restricted)",
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Dredge",
+   "deck": 337718,
+   "player": "Kycoo5000",
+   "why": [
+    "4x Golgari Grave-Troll (restricted)",
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "BUG Midrange",
+   "deck": 354555,
+   "player": "Joe Brennan",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "BUG Midrange",
+   "deck": 356611,
+   "player": "Condescend",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "BUG Midrange",
+   "deck": 355941,
+   "player": "desolutionist",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "BUG Midrange",
+   "deck": 336489,
+   "player": "Kikurek",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "PW Control",
+   "deck": 489511,
+   "player": "Alfonso Zarzoso",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Grixis Control",
+   "deck": 489519,
+   "player": "Luca Bastianelli",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Grixis Control",
+   "deck": 337209,
+   "player": "brianpk80",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Grixis Control",
+   "deck": 354914,
+   "player": "thedeck84",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Urg Pyromancer",
+   "deck": 347179,
+   "player": "Matej Turan",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Urg Pyromancer",
+   "deck": 343322,
+   "player": "Tom Martell",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Snapcaster Control",
+   "deck": 333585,
+   "player": "HJ_Kaiser",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Snapcaster Control",
+   "deck": 332299,
+   "player": "albertoSD",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Snapcaster Control",
+   "deck": 336200,
+   "player": "mell0n",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Snapcaster Control",
+   "deck": 337717,
+   "player": "ReneRandrup",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "UR Pyromancer",
+   "deck": 346438,
+   "player": "diophan",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "UR Pyromancer",
+   "deck": 340903,
+   "player": "TheHamburglar",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "UR Pyromancer",
+   "deck": 338813,
+   "player": "ReneRandrup",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "UR Pyromancer",
+   "deck": 337236,
+   "player": "thelastgnu",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Oath of Druids",
+   "deck": 334105,
+   "player": "ziguyan",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Oath of Druids",
+   "deck": 350286,
+   "player": "Spencerbot15",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Survival",
+   "deck": 352627,
+   "player": "Sergi Hern\u00c3\u00a1ndez",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Ravager Shops",
+   "deck": 356589,
+   "player": "Gregg Allen",
+   "why": [
+    "2x Mystic Forge (restricted)"
+   ]
+  },
+  {
+   "archetype": "Sultai Midrange",
+   "deck": 355103,
+   "player": "lampalot",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Sultai Midrange",
+   "deck": 351824,
+   "player": "shir kahn",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Sultai Midrange",
+   "deck": 355100,
+   "player": "shir kahn",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Sultai Midrange",
+   "deck": 354228,
+   "player": "dancingjesus191",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Jeskai Aggro",
+   "deck": 344775,
+   "player": "Adri\u00e0 Romero",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Jeskai Aggro",
+   "deck": 341645,
+   "player": "Mannes",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Jeskai Aggro",
+   "deck": 343336,
+   "player": "ravidel85",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Jeskai Aggro",
+   "deck": 356604,
+   "player": "geekyjackson",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn MUD",
+   "deck": 349630,
+   "player": "ecobaronen",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn MUD",
+   "deck": 348670,
+   "player": "wordy333",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn MUD",
+   "deck": 347703,
+   "player": "fredmcfred",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn MUD",
+   "deck": 348674,
+   "player": "Team5c",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Jeskai Snapcaster Control",
+   "deck": 355155,
+   "player": "Dank_confidant",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Bant Survival",
+   "deck": 349481,
+   "player": "Epthopper",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Grixis Thief",
+   "deck": 489522,
+   "player": "Alfonso Zarzoso",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Grixis Thief",
+   "deck": 333759,
+   "player": "VCF",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Grixis Thief",
+   "deck": 332564,
+   "player": "moatzu",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Punishing Oath",
+   "deck": 347176,
+   "player": "Joakim Almelund",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Eldrazi Aggro",
+   "deck": 347222,
+   "player": "diophan",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Survival Aggro",
+   "deck": 334131,
+   "player": "kaluma",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Landstill",
+   "deck": 352379,
+   "player": "tattoocek",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Landstill",
+   "deck": 350753,
+   "player": "tattoocek",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Landstill",
+   "deck": 333026,
+   "player": "Mark Arce",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Landstill",
+   "deck": 357636,
+   "player": "Adam Grosse",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Jeskai Fish",
+   "deck": 357637,
+   "player": "Josh Lalo",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Jeskai Fish",
+   "deck": 350322,
+   "player": "Daniel Miller",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Jeskai Fish",
+   "deck": 352620,
+   "player": "Alex Delgado",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Jeskai Fish",
+   "deck": 344771,
+   "player": "Toni S\u00e1nchez",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Eldrazi",
+   "deck": 352578,
+   "player": "Nam Tran",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Eldrazi",
+   "deck": 348901,
+   "player": "Logarythme",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Eldrazi",
+   "deck": 352624,
+   "player": "Oscar Basart",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Eldrazi",
+   "deck": 355150,
+   "player": "Circular",
+   "why": [
+    "3x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Thieves",
+   "deck": 340926,
+   "player": "BraveSirRobin",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Thieves",
+   "deck": 345160,
+   "player": "Rub\u00e9n Gonz\u00e1lez",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Thieves",
+   "deck": 346232,
+   "player": "Andrew Son",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Thieves",
+   "deck": 333851,
+   "player": "moatzu",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "BUG Control",
+   "deck": 333762,
+   "player": "10marce85",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "BUG Control",
+   "deck": 355938,
+   "player": "Svaca",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "BUG Control",
+   "deck": 356660,
+   "player": "brianpk80",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "BUG Control",
+   "deck": 351351,
+   "player": "Svaca",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Oath Of Druids",
+   "deck": 343619,
+   "player": "Brady Iba",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "UR Arcanist",
+   "deck": 351340,
+   "player": "janicestone",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "4c Fish",
+   "deck": 355588,
+   "player": "Jun.I",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "4c Fish",
+   "deck": 354290,
+   "player": "Kinny",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Bug Control",
+   "deck": 356405,
+   "player": "Nick Price",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "UW",
+   "deck": 354908,
+   "player": "Atog_215",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Quadlaser Dredge",
+   "deck": 353879,
+   "player": "Jack Bellingrath",
+   "why": [
+    "4x Golgari Grave-Troll (restricted)",
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Dreadhorde Delver",
+   "deck": 352550,
+   "player": "Michael Braverman",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn Eldrazi",
+   "deck": 352264,
+   "player": "Nam Tran",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Death Survives",
+   "deck": 352199,
+   "player": "Andy Probasco",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Boros Stompy",
+   "deck": 349523,
+   "player": "Troy Sands",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Pitch Dredge Pitch Dredge",
+   "deck": 343317,
+   "player": "Wencheng Yang",
+   "why": [
+    "4x Golgari Grave-Troll (restricted)",
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Bug Gro Control",
+   "deck": 339820,
+   "player": "Ariston Go",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Paradoxical Hydra",
+   "deck": 335309,
+   "player": "Markus Thiel",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "UR Control",
+   "deck": 332567,
+   "player": "sodoyouwearacape",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Canadian Threshold",
+   "deck": 355362,
+   "player": "Call1Me1Dragon",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn Stax",
+   "deck": 355154,
+   "player": "Viperfang4",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn Stax",
+   "deck": 355151,
+   "player": "Colgate",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn Stax",
+   "deck": 355153,
+   "player": "Alfo3",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Ur Pyromancer",
+   "deck": 346265,
+   "player": "Erik Andersson",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Ur Pyromancer",
+   "deck": 343625,
+   "player": "Matthew Gadridge",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Ur Pyromancer",
+   "deck": 335730,
+   "player": "Wilfred Domingo",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Merfolk",
+   "deck": 344214,
+   "player": "Tim Everett",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Merfolk",
+   "deck": 339821,
+   "player": "Joshua Bautista",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Rug Pyromancer",
+   "deck": 345225,
+   "player": "Ryan Eberhart",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Rug Pyromancer",
+   "deck": 345220,
+   "player": "Milan Bhayana",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Nick Boyd",
+   "deck": 356590,
+   "player": "Bug Control",
+   "why": [
+    "5x Mental Misstep (restricted)",
+    "5x Mental Misstep (over the four-copy limit)"
+   ]
+  },
+  {
+   "archetype": "Karn Shops",
+   "deck": 350398,
+   "player": "Nick Lee",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Grixis Pyromancer",
+   "deck": 339908,
+   "player": "Jake Baltz",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Dragon",
+   "deck": 347174,
+   "player": "Niklas Holtman",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Dragon",
+   "deck": 357349,
+   "player": "redlose",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Blazing Infect",
+   "deck": 349476,
+   "player": "T1glistenerelf",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Blazing Infect",
+   "deck": 355149,
+   "player": "T1glistenerelf",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Lands",
+   "deck": 349477,
+   "player": "Colgate",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Lands",
+   "deck": 333245,
+   "player": "Frank Singel",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Pitch Dredge",
+   "deck": 349475,
+   "player": "Aetherbringer",
+   "why": [
+    "4x Golgari Grave-Troll (restricted)",
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Pitch Dredge",
+   "deck": 346262,
+   "player": "Mikael Gyhagen",
+   "why": [
+    "4x Golgari Grave-Troll (restricted)",
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Planeswalker Control",
+   "deck": 489516,
+   "player": "Flavio Pecorone",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Lavinia Landstill",
+   "deck": 349478,
+   "player": "Funpheonix",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "UW Lavinia Fish",
+   "deck": 346900,
+   "player": "Nanamori Kouhei",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Urw Xerox",
+   "deck": 347172,
+   "player": "Tom De Decker",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Esper Fish",
+   "deck": 359877,
+   "player": "brianpk80",
+   "why": [
+    "Deafening Silence (not in legal sets)"
+   ]
+  },
+  {
+   "archetype": "White Eldrazi",
+   "deck": 346692,
+   "player": "Kai Schafroth",
+   "why": [
+    "2x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "White Eldrazi",
+   "deck": 356585,
+   "player": "Larry Thompson",
+   "why": [
+    "2x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn Prison",
+   "deck": 353616,
+   "player": "yamakiller",
+   "why": [
+    "4x Karn, the Great Creator (restricted)",
+    "4x Mystic Forge (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn Prison",
+   "deck": 353615,
+   "player": "JdPhoenix",
+   "why": [
+    "4x Karn, the Great Creator (restricted)",
+    "4x Mystic Forge (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn Prison",
+   "deck": 354285,
+   "player": "J.A.Eliso",
+   "why": [
+    "4x Karn, the Great Creator (restricted)",
+    "4x Mystic Forge (restricted)"
+   ]
+  },
+  {
+   "archetype": "Oath",
+   "deck": 350416,
+   "player": "Jody Keith",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Forge MUD",
+   "deck": 355102,
+   "player": "Saturn",
+   "why": [
+    "4x Karn, the Great Creator (restricted)",
+    "4x Mystic Forge (restricted)"
+   ]
+  },
+  {
+   "archetype": "Forge MUD",
+   "deck": 355099,
+   "player": "Scabs",
+   "why": [
+    "4x Karn, the Great Creator (restricted)",
+    "4x Mystic Forge (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn Control",
+   "deck": 350421,
+   "player": "Cyrus Corman-gill",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Karn Control",
+   "deck": 350317,
+   "player": "Jefferey Krasnozon",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "PW Izzet",
+   "deck": 344596,
+   "player": "geekyjackson",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "PW Izzet",
+   "deck": 344598,
+   "player": "_Shatun_",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Bug Oath",
+   "deck": 339906,
+   "player": "Alex Bosserman",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Chilly Dredge",
+   "deck": 339907,
+   "player": "Peter Gustafson",
+   "why": [
+    "4x Golgari Grave-Troll (restricted)",
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Jeskai PW",
+   "deck": 337713,
+   "player": "Egget",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Survival Bug",
+   "deck": 334845,
+   "player": "GutoCmtt",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Lavinia Fish",
+   "deck": 346441,
+   "player": "Nickmembrez",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Lavinia Fish",
+   "deck": 351367,
+   "player": "littledarwin",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Lavinia Fish",
+   "deck": 350755,
+   "player": "maegwiny",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Lavinia Fish",
+   "deck": 351352,
+   "player": "Johnni",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Sultai Control",
+   "deck": 334108,
+   "player": "shir kahn",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Sultai Control",
+   "deck": 356292,
+   "player": "Ben Illig",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Stoneblade",
+   "deck": 344772,
+   "player": "Ferran Relat",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Jeskai Arcanist",
+   "deck": 352433,
+   "player": "WhiTe TsaR",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Jeskai Arcanist",
+   "deck": 352262,
+   "player": "Steven Mcgrew",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Grixis Thieves",
+   "deck": 346260,
+   "player": "Arvid Hedstr\u00f6m",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Grixis Thieves",
+   "deck": 334838,
+   "player": "Aylett",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Grixis Thieves",
+   "deck": 334423,
+   "player": "Cosmo Kwok",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Painter Karn",
+   "deck": 355152,
+   "player": "Awesomemrj",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Painter Karn",
+   "deck": 349046,
+   "player": "Justin Dordal",
+   "why": [
+    "4x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Painter",
+   "deck": 345156,
+   "player": "Carlos Fern\u00e1ndez",
+   "why": [
+    "2x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Ub Urza Paradoxical Outcome",
+   "deck": 356584,
+   "player": "Mike Ames",
+   "why": [
+    "3x Karn, the Great Creator (restricted)"
+   ]
+  },
+  {
+   "archetype": "Ur Dreadhorde Arcanist",
+   "deck": 350419,
+   "player": "Justin Franks",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Omnioath",
+   "deck": 346261,
+   "player": "Jonas Aaslet",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Monastery",
+   "deck": 345158,
+   "player": "Antoni S\u00e1nchez",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Mystic Forge",
+   "deck": 353878,
+   "player": "Kai Schafroth",
+   "why": [
+    "3x Karn, the Great Creator (restricted)",
+    "3x Mystic Forge (restricted)"
+   ]
+  },
+  {
+   "archetype": "Mystic Forge",
+   "deck": 352383,
+   "player": "aooaaooa",
+   "why": [
+    "4x Karn, the Great Creator (restricted)",
+    "4x Mystic Forge (restricted)"
+   ]
+  },
+  {
+   "archetype": "Mystic Forge",
+   "deck": 359768,
+   "player": "Juumonji Ryo",
+   "why": [
+    "4x Karn, the Great Creator (restricted)",
+    "4x Mystic Forge (restricted)"
+   ]
+  },
+  {
+   "archetype": "UR Aggro",
+   "deck": 350323,
+   "player": "Justin Franks",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "UR Aggro",
+   "deck": 350281,
+   "player": "DrMuggy123",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Uwr Monastery",
+   "deck": 335175,
+   "player": "Smmenen",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Uwr Monastery",
+   "deck": 334110,
+   "player": "Pascal3000",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Mystic Forge Shops",
+   "deck": 356404,
+   "player": "Josh Mccurley",
+   "why": [
+    "4x Karn, the Great Creator (restricted)",
+    "4x Mystic Forge (restricted)"
+   ]
+  },
+  {
+   "archetype": "Dreadhorde",
+   "deck": 356298,
+   "player": "Jason Zaffuto",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Dreadhorde Jeskai",
+   "deck": 354909,
+   "player": "TeferiBokaer",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Hogaak Dredge",
+   "deck": 352551,
+   "player": "Eser Gokalp",
+   "why": [
+    "4x Golgari Grave-Troll (restricted)"
+   ]
+  },
+  {
+   "archetype": "Uw Eldrazi",
+   "deck": 342952,
+   "player": "Chigo Adona",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Prognostic Still",
+   "deck": 335734,
+   "player": "Donovan Babiano",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Pyromancer",
+   "deck": 334429,
+   "player": "Matt Sperling",
+   "why": [
+    "4x Mental Misstep (restricted)"
+   ]
+  },
+  {
+   "archetype": "Ur Trinket",
+   "deck": 334132,
+   "player": "brianpk80",
+   "why": [
+    "3x Mental Misstep (restricted)"
+   ]
+  }
+ ],
+ "duplicates_dropped": [
+  {
+   "dropped": "Paradoxical Outcome",
+   "player": "Bryan Hockey",
+   "kept": "Mentor Paradoxical",
+   "kept_player": "Stefano Venturini"
+  },
+  {
+   "dropped": "Jeskai",
+   "player": "ReneRandrup",
+   "kept": "Jeskai Xerox",
+   "kept_player": "Tomizawa Shin"
+  },
+  {
+   "dropped": "Ravager Shops",
+   "player": "Mikael Lind\u00e9n",
+   "kept": "MUD",
+   "kept_player": "Uemura Kazuhiro"
+  },
+  {
+   "dropped": "Paradoxical Storm",
+   "player": "sandydogmtg",
+   "kept": "Mentor Paradoxical",
+   "kept_player": "Stefano Venturini"
+  },
+  {
+   "dropped": "Mud",
+   "player": "William Dayton",
+   "kept": "MUD",
+   "kept_player": "Uemura Kazuhiro"
+  },
+  {
+   "dropped": "Paradoxical Oath",
+   "player": "Jerry Yang",
+   "kept": "Mentor Paradoxical",
+   "kept_player": "Stefano Venturini"
+  },
+  {
+   "dropped": "Saheeli Paradoxical",
+   "player": "Bryan Hockey",
+   "kept": "Mentor Paradoxical",
+   "kept_player": "Stefano Venturini"
+  },
+  {
+   "dropped": "Paradoxical",
+   "player": "Condescend",
+   "kept": "Mentor Paradoxical",
+   "kept_player": "Stefano Venturini"
+  },
+  {
+   "dropped": "Dark Petition Storm",
+   "player": "Shane Rice",
+   "kept": "Storm",
+   "kept_player": "Mannes"
+  },
+  {
+   "dropped": "4c Survival",
+   "player": "Jeff Lubinski",
+   "kept": "Survival",
+   "kept_player": "Jeff Lubinski"
+  },
+  {
+   "dropped": "Eldrazi Aggro",
+   "player": "pokerswizard",
+   "kept": "MUD",
+   "kept_player": "Uemura Kazuhiro"
+  },
+  {
+   "dropped": "Paradoxical Mentor",
+   "player": "Brian Coval",
+   "kept": "Mentor Paradoxical",
+   "kept_player": "Stefano Venturini"
+  },
+  {
+   "dropped": "Outcome",
+   "player": "Condescend",
+   "kept": "Mentor Paradoxical",
+   "kept_player": "Stefano Venturini"
+  },
+  {
+   "dropped": "Paradox Mentor",
+   "player": "Julio Espina",
+   "kept": "Mentor Paradoxical",
+   "kept_player": "Stefano Venturini"
+  },
+  {
+   "dropped": "Paradoxical Belcher",
+   "player": "Briba20",
+   "kept": "Mentor Paradoxical",
+   "kept_player": "Stefano Venturini"
+  },
+  {
+   "dropped": "Survival Aggro",
+   "player": "Kinny",
+   "kept": "Survival",
+   "kept_player": "Jeff Lubinski"
+  },
+  {
+   "dropped": "Oath Of Druids",
+   "player": "John Hessler",
+   "kept": "Oath of Druids",
+   "kept_player": "Simone Causser"
+  },
+  {
+   "dropped": "Esper Paradoxical Outcome",
+   "player": "Edward Bonar Jr",
+   "kept": "Mentor Paradoxical",
+   "kept_player": "Stefano Venturini"
+  },
+  {
+   "dropped": "Bant Survival",
+   "player": "Jesse Landegger",
+   "kept": "Survival",
+   "kept_player": "Jeff Lubinski"
+  },
+  {
+   "dropped": "Oath",
+   "player": "Matt Mercer",
+   "kept": "Storm",
+   "kept_player": "Mannes"
+  },
+  {
+   "dropped": "Tps (the Perfect Storm)",
+   "player": "Phil Thorson",
+   "kept": "Storm",
+   "kept_player": "Mannes"
+  },
+  {
+   "dropped": "Metalworker MUD",
+   "player": "Javier David",
+   "kept": "MUD",
+   "kept_player": "Uemura Kazuhiro"
+  },
+  {
+   "dropped": "UR Arcanist",
+   "player": "discoverN",
+   "kept": "Jeskai Xerox",
+   "kept_player": "Tomizawa Shin"
+  },
+  {
+   "dropped": "White Eldrazi",
+   "player": "Stuart Ziarnik",
+   "kept": "W Eldrazi",
+   "kept_player": "Roger Riera"
+  },
+  {
+   "dropped": "Painter",
+   "player": "Frank Mann",
+   "kept": "Two Card Monte",
+   "kept_player": "Sam Craven"
+  }
+ ],
+ "objective": 2.846223573154228,
+ "pool_colors": {
+  "W": 9,
+  "U": 12,
+  "R": 6,
+  "G": 5,
+  "B": 12
+ },
+ "pool_styles": {
+  "control": 5,
+  "aggro": 8,
+  "combo": 6,
+  "midrange": 4
+ },
+ "kept_lost": []
+}

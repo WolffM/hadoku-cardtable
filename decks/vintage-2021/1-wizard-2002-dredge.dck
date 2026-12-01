@@ -1,0 +1,36 @@
+[metadata]
+Name=Dredge (Wizard_2002)
+Archetype=Dredge
+Pilot=Wizard_2002
+Deck Type=Constructed
+Format=Vintage (AFR)
+Effective=2021-07-23
+Source URL=https://www.mtgtop8.com/event?e=27895&d=421319&f=VI
+Comment=MTGO Vintage Premier: Wizard_2002, 1st, Dredge. Transcribed from mtgtop8 deck 421319.
+[Main]
+2 Wasteland|TE
+1 Strip Mine|AQ
+4 Bazaar of Baghdad|AN
+4 Bridge from Below|FUT
+4 Serum Powder|DS
+1 Chalice of the Void|MR
+1 Mental Misstep|NPH
+4 Force of Will|AL
+2 Force of Vigor|H1R
+4 Creeping Chill|GRN
+4 Cabal Therapy|JU
+4 Stinkweed Imp|RAV
+4 Shambling Shell|RAV
+4 Prized Amalgam|SOI
+4 Narcomoeba|FUT
+4 Ichorid|TO
+4 Hollow One|HOU
+4 Golgari Thug|RAV
+1 Golgari Grave-Troll|RAV
+[Sideboard]
+1 Tormod's Crypt|DK
+3 Sickening Shoal|BOK
+3 Mindbreak Trap|ZEN
+4 Leyline of the Void|GP
+2 Wasteland|TE
+2 Force of Vigor|H1R

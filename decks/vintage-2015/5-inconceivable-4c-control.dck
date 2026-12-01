@@ -1,0 +1,58 @@
+[metadata]
+Name=4c Control (Inconceivable)
+Archetype=4c Control
+Pilot=Inconceivable
+Deck Type=Constructed
+Format=Vintage (ORI)
+Effective=2015-07-17
+Source URL=https://www.mtgtop8.com/event?e=9037&d=251494&f=VI
+Comment=MTGO Vintage Champs: Inconceivable, 5th-8th, 4c Control. Transcribed from mtgtop8 deck 251494.
+[Main]
+2 Dack Fayden|CNS
+1 Myr Battlesphere|SOM
+2 Snapcaster Mage|ISD
+1 Demonic Tutor|A
+3 Slice and Dice|ON
+1 Time Walk|A
+1 Tinker|UL
+1 Yawgmoth's Will|US
+2 Abrupt Decay|RTR
+1 Ancestral Recall|A
+3 Dig Through Time|KTK
+2 Fact or Fiction|IN
+2 Flusterstorm|CMD
+2 Force of Will|AL
+2 Mana Drain|LG
+4 Mental Misstep|NPH
+1 Pyroblast|IA
+1 Black Lotus|A
+1 Mox Emerald|A
+1 Mox Jet|A
+1 Mox Pearl|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+1 Sol Ring|A
+1 Time Vault|A
+1 Voltaic Key|US
+4 Chains of Mephistopheles|LG
+3 Flooded Strand|ON
+1 Library of Alexandria|AN
+2 Misty Rainforest|ZEN
+1 Polluted Delta|ON
+1 Scalding Tarn|ZEN
+1 Strip Mine|AQ
+1 Tolarian Academy|US
+2 Tropical Island|A
+2 Underground Sea|A
+2 Volcanic Island|B
+[Sideboard]
+2 Force of Will|AL
+1 Ancient Grudge|TSP
+2 Engineered Explosives|FD
+1 Hurkyl's Recall|AQ
+3 Leyline of the Void|GP
+1 Mana Crypt|VMA
+1 Nature's Claim|WWK
+1 Tezzeret the Seeker|ALA
+1 Vampiric Tutor|VI
+2 Yixlid Jailer|FUT

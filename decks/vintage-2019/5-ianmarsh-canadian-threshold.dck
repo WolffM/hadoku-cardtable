@@ -1,0 +1,52 @@
+[metadata]
+Name=Canadian Threshold (ianmarsh)
+Archetype=Canadian Threshold
+Pilot=ianmarsh
+Deck Type=Constructed
+Format=Vintage (2019-08-30)
+Effective=2019-08-30
+Source URL=https://www.mtgtop8.com/event?e=23241&d=359874&f=VI
+Comment=MTGO Vintage League: ianmarsh, 5th, Canadian Threshold. Transcribed from mtgtop8 deck 359874.
+[Main]
+2 Dack Fayden|CNS
+2 Narset, Parter of Veils|WAR
+2 Wrenn and Six|MH1
+2 Collector Ouphe|MH1
+3 Dreadhorde Arcanist|WAR
+3 Tarmogoyf|FUT
+2 True-Name Nemesis|C13
+1 Gitaxian Probe|NPH
+1 Merchant Scroll|HL
+1 Ponder|LRW
+3 Preordain|M11
+1 Time Walk|A
+1 Ancestral Recall|A
+1 Ancient Grudge|TSP
+1 Brainstorm|IA
+1 Crop Rotation|UL
+1 Dig Through Time|KTK
+4 Force of Will|AL
+3 Lightning Bolt|A
+1 Mental Misstep|NPH
+1 Mystical Tutor|MI
+2 Pyroblast|IA
+1 Black Lotus|A
+1 Mox Emerald|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+3 Misty Rainforest|ZEN
+3 Scalding Tarn|ZEN
+1 Strip Mine|AQ
+1 Taiga|A
+1 The Tabernacle at Pendrell Vale|LG
+2 Tropical Island|A
+3 Volcanic Island|B
+3 Wasteland|TE
+[Sideboard]
+2 Collector Ouphe|MH1
+2 Ancient Grudge|TSP
+2 Pyroblast|IA
+1 The Tabernacle at Pendrell Vale|LG
+1 Bojuka Bog|WWK
+4 Leyline of the Void|GP
+3 Mindbreak Trap|ZEN

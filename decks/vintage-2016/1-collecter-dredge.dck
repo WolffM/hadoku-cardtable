@@ -1,0 +1,35 @@
+[metadata]
+Name=Dredge (Collecter)
+Archetype=Dredge
+Pilot=Collecter
+Deck Type=Constructed
+Format=Vintage (EMN)
+Effective=2016-07-22
+Source URL=https://www.mtgtop8.com/event?e=12639&d=273152&f=VI
+Comment=MTGO Vintage Premier: Collecter, 1st, Dredge. Transcribed from mtgtop8 deck 273152.
+[Main]
+3 Bloodghast|ZEN
+1 Flame-Kin Zealot|RAV
+4 Golgari Grave-Troll|RAV
+3 Golgari Thug|RAV
+4 Ichorid|TO
+4 Narcomoeba|FUT
+4 Stinkweed Imp|RAV
+4 Cabal Therapy|JU
+2 Dread Return|TSP
+2 Chain of Vapor|ON
+4 Mental Misstep|NPH
+2 Serum Powder|DS
+4 Bridge from Below|FUT
+4 Leyline of the Void|GP
+4 Bazaar of Baghdad|AN
+4 City of Brass|AN
+1 Dakmor Salvage|FUT
+4 Mana Confluence|JOU
+2 Petrified Field|OD
+[Sideboard]
+1 Chain of Vapor|ON
+4 Ingot Chewer|LRW
+3 Mindbreak Trap|ZEN
+4 Nature's Claim|WWK
+3 Wispmare|LRW

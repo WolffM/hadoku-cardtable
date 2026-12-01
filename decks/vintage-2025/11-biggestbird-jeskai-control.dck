@@ -1,0 +1,55 @@
+[metadata]
+Name=Jeskai Control (BiggestBird)
+Archetype=Jeskai Control
+Pilot=BiggestBird
+Deck Type=Constructed
+Format=Vintage (FIN)
+Effective=2025-06-30
+Source URL=https://www.mtgtop8.com/event?e=63045&d=676040&f=VI
+Comment=MTGO Challenge 32: BiggestBird, 11th, Jeskai Control. Transcribed from mtgtop8 deck 676040.
+[Main]
+1 Sol Ring|A
+1 Narset, Parter of Veils|BLC
+1 Mental Misstep|NPH
+1 Gitaxian Probe|NPH
+1 Wheel of Fortune|A
+1 Timetwister|A
+1 Time Walk|A
+1 Ancestral Recall|A
+1 Lotus Petal|TE
+1 Mox Sapphire|A
+1 Mox Ruby|A
+1 Mox Pearl|A
+1 Black Lotus|A
+1 Mana Crypt|2XM
+1 Forth Eorlingas!|LTC
+1 Lightning Bolt|A
+1 Dack Fayden|CNS
+1 Mystical Tutor|MI
+1 Teferi, Time Raveler|BLC
+1 Consign to Memory|MH3
+1 Lórien Revealed|LTR
+1 Brainstorm|IA
+2 Ponder|LRW
+2 Spell Pierce|ZEN
+3 Force of Negation|2X2
+4 Swords to Plowshares|A
+4 Force of Will|AL
+2 Snapcaster Mage|ISD
+4 Hullbreacher|CMR
+1 Strip Mine|AQ
+1 Meticulous Archive|MKM
+1 Island|A
+1 Thundering Falls|MKM
+3 Polluted Delta|ON
+3 Misty Rainforest|ZEN
+3 Volcanic Island|B
+4 Tundra|A
+[Sideboard]
+1 Archon of Absolution|ELD
+2 Rest in Peace|RTR
+2 Meltdown|US
+1 The Tabernacle at Pendrell Vale|LG
+4 Containment Priest|TSR
+3 Pyroblast|IA
+2 Consign to Memory|MH3

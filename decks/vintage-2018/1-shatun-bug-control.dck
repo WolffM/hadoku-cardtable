@@ -1,0 +1,53 @@
+[metadata]
+Name=BUG Control (_Shatun_)
+Archetype=BUG Control
+Pilot=_Shatun_
+Deck Type=Constructed
+Format=Vintage (M19)
+Effective=2018-07-13
+Source URL=https://www.mtgtop8.com/event?e=19097&d=320514&f=VI
+Comment=MTGO Vintage Challenge: _Shatun_, 1st, BUG Control. Transcribed from mtgtop8 deck 320514.
+[Main]
+3 Underground Sea|A
+2 Volcanic Island|B
+3 Wasteland|TE
+2 Dack Fayden|CNS
+1 Jace, the Mind Sculptor|WWK
+4 Dark Confidant|RAV
+3 Deathrite Shaman|RTR
+3 Jace, Vryn's Prodigy|ORI
+2 Snapcaster Mage|ISD
+1 Demonic Tutor|A
+1 Ponder|LRW
+3 Preordain|M11
+2 Thoughtseize|LRW
+1 Time Walk|A
+1 Treasure Cruise|KTK
+2 Abrupt Decay|RTR
+1 Ancestral Recall|A
+1 Brainstorm|IA
+4 Force of Will|AL
+1 Kolaghan's Command|DTK
+4 Mental Misstep|NPH
+1 Mystical Tutor|MI
+1 Vampiric Tutor|VI
+1 Black Lotus|A
+1 Mox Emerald|A
+1 Mox Jet|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+1 Misty Rainforest|ZEN
+2 Polluted Delta|ON
+3 Scalding Tarn|ZEN
+1 Strip Mine|AQ
+1 Tropical Island|A
+[Sideboard]
+1 Ancient Grudge|TSP
+2 By Force|AKH
+1 Fatal Push|AER
+2 Flusterstorm|CMD
+2 Nature's Claim|WWK
+2 Nihil Spellbomb|SOM
+2 Pyroblast|IA
+1 Red Elemental Blast|A
+2 Tormod's Crypt|DK

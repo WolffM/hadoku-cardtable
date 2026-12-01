@@ -1,0 +1,36 @@
+[metadata]
+Name=Dredge (McWinSauce)
+Archetype=Dredge
+Pilot=McWinSauce
+Deck Type=Constructed
+Format=Vintage (OTJ)
+Effective=2024-04-19
+Source URL=https://www.mtgtop8.com/event?e=55856&d=615758&f=VI
+Comment=MTGO Challenge 32: McWinSauce, 1st, Dredge. Transcribed from mtgtop8 deck 615758.
+[Main]
+4 Bazaar of Baghdad|AN
+3 Bridge from Below|FUT
+3 Cabal Therapy|JU
+4 Creeping Chill|RVR
+1 Force of Negation|2X2
+4 Golgari Thug|RAV
+1 Golgari Grave-Troll|RAV
+4 Force of Will|AL
+4 Hollow One|HOU
+4 Ichorid|TO
+1 Mental Misstep|NPH
+4 Narcomoeba|FUT
+3 Noxious Revival|NPH
+4 Prized Amalgam|SOI
+4 Serum Powder|DS
+4 Shambling Shell|RAV
+4 Stinkweed Imp|RAV
+4 Grief|MH2
+[Sideboard]
+1 Noxious Revival|NPH
+1 Chalice of the Void|MR
+4 Force of Vigor|OTP
+4 Leyline of the Void|GP
+2 Sickening Shoal|BOK
+1 Strip Mine|AQ
+2 Wasteland|TE

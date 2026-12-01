@@ -1,0 +1,55 @@
+[metadata]
+Name=4c Midrange (Threpio)
+Archetype=4c Midrange
+Pilot=Threpio
+Deck Type=Constructed
+Format=Vintage (OTJ)
+Effective=2024-04-19
+Source URL=https://www.mtgtop8.com/event?e=52665&d=591180&f=VI
+Comment=MTGO Challenge 32: Threpio, 2nd, 4c Midrange. Transcribed from mtgtop8 deck 591180.
+[Main]
+1 Mox Sapphire|A
+1 Mox Jet|A
+1 Merchant Scroll|HL
+1 Mental Misstep|NPH
+1 Ponder|LRW
+1 Gitaxian Probe|NPH
+1 Flusterstorm|CMD
+1 Dig Through Time|KTK
+1 Ancestral Recall|A
+1 Mox Pearl|A
+1 Brainstorm|IA
+1 Treasure Cruise|KTK
+1 Time Walk|A
+1 Demonic Tutor|A
+1 Gush|MM
+1 Black Lotus|A
+2 Mishra's Bauble|CSP
+2 Swords to Plowshares|A
+2 Force of Negation|2X2
+3 Lórien Revealed|LTR
+3 Preordain|M11
+4 Force of Will|AL
+1 Cathar Commando|DBL
+3 Lavinia, Azorius Renegade|RVR
+3 Orcish Bowmasters|LTR
+4 Deathrite Shaman|RTR
+1 Strip Mine|AQ
+1 Flooded Strand|ON
+1 Tropical Island|A
+1 Polluted Delta|ON
+2 Misty Rainforest|ZEN
+2 Scalding Tarn|ZEN
+2 Tundra|A
+3 Underground Sea|A
+4 Wasteland|TE
+[Sideboard]
+2 Snuff Out|MM
+1 Surgical Extraction|NPH
+2 Tormod's Crypt|DK
+2 Containment Priest|TSR
+2 March of Otherworldly Light|NEO
+1 Lurrus of the Dream-Den|MUL
+1 The Tabernacle at Pendrell Vale|LG
+2 Swords to Plowshares|A
+2 Force of Negation|2X2

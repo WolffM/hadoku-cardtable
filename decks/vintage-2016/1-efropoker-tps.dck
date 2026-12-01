@@ -1,0 +1,55 @@
+[metadata]
+Name=TPS (EFroPoker)
+Archetype=TPS
+Pilot=EFroPoker
+Deck Type=Constructed
+Format=Vintage (EMN)
+Effective=2016-07-22
+Source URL=https://www.mtgtop8.com/event?e=11033&d=262815&f=VI
+Comment=MTGO Vintage Challenge (#9074481): EFroPoker, 1st, TPS. Transcribed from mtgtop8 deck 262815.
+[Main]
+3 Cabal Therapy|JU
+4 Dark Petition|ORI
+1 Demonic Tutor|A
+4 Duress|US
+4 Gitaxian Probe|NPH
+1 Mind's Desire|SC
+1 Ponder|LRW
+1 Tendrils of Agony|SC
+1 Time Walk|A
+1 Timetwister|A
+1 Wheel of Fortune|A
+1 Yawgmoth's Will|US
+1 Ancestral Recall|A
+1 Brainstorm|IA
+2 Cabal Ritual|TO
+4 Dark Ritual|A
+2 Hurkyl's Recall|AQ
+1 Vampiric Tutor|VI
+1 Black Lotus|A
+1 Lion's Eye Diamond|MI
+1 Lotus Petal|TE
+1 Mana Crypt|EMA
+1 Mana Vault|A
+1 Mox Emerald|A
+1 Mox Jet|A
+1 Mox Pearl|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+1 Sol Ring|A
+1 Necropotence|IA
+1 Yawgmoth's Bargain|UD
+1 Badlands|A
+1 Bloodstained Mire|ON
+1 Library of Alexandria|AN
+4 Polluted Delta|ON
+1 Swamp|A
+1 Tolarian Academy|US
+4 Underground Sea|A
+[Sideboard]
+2 Hurkyl's Recall|AQ
+4 Ancient Tomb|TE
+3 Defense Grid|UL
+1 Empty the Warrens|TSP
+2 Mindbreak Trap|ZEN
+3 Ravenous Trap|ZEN

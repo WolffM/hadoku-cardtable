@@ -67,7 +67,7 @@ function read(repoRelative: string): string {
 }
 
 /**
- * A frozen pool, read once for the file: the 69 fixtures are 51 MB of JSON, and the tests below ask for
+ * A frozen pool, read once for the file: the 92 fixtures are 80 MB of JSON, and the tests below ask for
  * the same ones over and over (one per deck, and three tests each read every one).
  */
 const parsedPools = new Map<string, PoolFixture>();
@@ -82,8 +82,9 @@ function fixture(date: string, family: FormatFamily = 'standard'): PoolFixture {
 }
 
 /**
- * The budget of a test that reads every frozen pool, since whichever runs first parses all 51 MB itself:
- * 1.3 s on a quiet host, past the default 5 s on a busy one, and 9.8 s at 15% of a core. Three times that.
+ * The budget of a test that reads every frozen pool, since whichever runs first parses all of them itself:
+ * 1.3 s on a quiet host for 51 MB, past the default 5 s on a busy one, and 9.8 s at 15% of a core (80 MB
+ * since Vintage joined: about half as long again). Three times the 51 MB figure still covers it.
  */
 const EVERY_POOL_MS = 30_000;
 
@@ -340,6 +341,29 @@ describe('the failure path, named card by card', () => {
     expect(issues.map((i) => [i.kind, i.message])).toEqual([['restricted', `plays 2x ${name}, but Type 2 (CHR) restricts it to 1`]]);
   });
 
+  // Vintage's restricted list is the one rule no other family's eras carry every year: a deck plays
+  // one copy of each restricted card. It rides in every Vintage fixture as `restricted`, so a second
+  // Black Lotus is refused by the same gate that refuses a fifth copy anywhere else.
+  it('holds every Vintage deck playing Black Lotus to one copy of it', () => {
+    const vintage = LIBRARY.filter((c) => c.family === 'vintage');
+    expect(vintage.length).toBeGreaterThan(0);
+    let checked = 0;
+    for (const c of vintage) {
+      const pool = fixture(c.date, 'vintage');
+      expect(pool.restricted, c.id).toContain('Black Lotus');
+      for (const d of c.decks) {
+        const original = read(deckPath(c, d));
+        const tampered = original.replace(/^1 Black Lotus\|/m, '2 Black Lotus|');
+        if (tampered === original) continue;
+        checked++;
+        expect(libraryIssues(loadLibraryDeck(original), poolFromFixture(pool)), d.id).toEqual([]);
+        const issues = libraryIssues(loadLibraryDeck(tampered), poolFromFixture(pool));
+        expect(issues.map((i) => [i.kind, i.message]), d.id).toEqual([['restricted', `plays 2x Black Lotus, but ${c.format} restricts it to 1`]]);
+      }
+    }
+    expect(checked, 'Vintage decks that play Black Lotus').toBeGreaterThan(0);
+  });
+
   it('reports a copy-limit break by card and by number', () => {
     const original = redDeckWinsText();
     const tampered = original
@@ -438,8 +462,13 @@ describe('the library as a whole', () => {
   // all three forward to 2025's summer: 67 eras, 1459 decks, and every one of
   // the 27 new eras has 24. Every other era is 24. 2026-11-08: the first
   // tournament import (a whole MTGO field, not a selection) is the 68th —
-  // 32 decks, the complete Modern Challenge 32 of 2026-02-07.
-  it('is sixty-nine eras across three families and 1523 decks, oldest first within each family', () => {
+  // 32 decks, the complete Modern Challenge 32 of 2026-02-07. 2026-11-30 (the
+  // operator: "let's properly support vintage") added Vintage the same way:
+  // 2002-2025 on Standard's dates, 23 eras and 451 decks — no 2009 (mtgtop8
+  // has no Vintage list from that season at all), and thin 2002 (7), 2003
+  // (16), 2004 (5), 2005 (13), 2006 (5), 2010 (5), 2013 (17) and 2019 (23,
+  // the Mental Misstep / Karn restrictions refused most of that summer).
+  it('is ninety-two eras across four families and 1974 decks, oldest first within each family', () => {
     expect(LIBRARY.map((c) => [c.id, c.family, c.format, c.date, c.decks.length])).toEqual([
       ['power-summer-1995', 'standard', 'Type 2 (CHR)', '1995-07-01', 9],
       ['power-summer-1996', 'standard', 'Type 2 (ALL)', '1996-07-10', 12],
@@ -510,22 +539,48 @@ describe('the library as a whole', () => {
       ['power-summer-legacy-2024', 'legacy', 'Legacy (OTJ)', '2024-04-19', 24],
       ['power-summer-legacy-2025', 'legacy', 'Legacy (FIN)', '2025-06-30', 24],
       ['tournament-legacy-2026-02-07', 'legacy', 'Legacy (2026-01-26)', '2026-02-07', 32],
+      ['power-summer-vintage-2002', 'vintage', 'Type 1 (JUD)', '2002-07-01', 7],
+      ['power-summer-vintage-2003', 'vintage', 'Type 1 (8ED)', '2003-09-01', 16],
+      ['power-summer-vintage-2004', 'vintage', 'Type 1 (5DN)', '2004-06-20', 5],
+      ['power-summer-vintage-2005', 'vintage', 'Vintage (9ED)', '2005-08-20', 13],
+      ['power-summer-vintage-2006', 'vintage', 'Vintage (CSP)', '2006-08-20', 5],
+      ['power-summer-vintage-2007', 'vintage', 'Vintage (10E)', '2007-07-20', 24],
+      ['power-summer-vintage-2008', 'vintage', 'Vintage (EVE)', '2008-07-25', 24],
+      ['power-summer-vintage-2010', 'vintage', 'Vintage (M11)', '2010-07-16', 5],
+      ['power-summer-vintage-2011', 'vintage', 'Vintage (M12)', '2011-07-15', 24],
+      ['power-summer-vintage-2012', 'vintage', 'Vintage (M13)', '2012-07-13', 24],
+      ['power-summer-vintage-2013', 'vintage', 'Vintage (M14)', '2013-07-19', 17],
+      ['power-summer-vintage-2014', 'vintage', 'Vintage (M15)', '2014-07-18', 24],
+      ['power-summer-vintage-2015', 'vintage', 'Vintage (ORI)', '2015-07-17', 24],
+      ['power-summer-vintage-2016', 'vintage', 'Vintage (EMN)', '2016-07-22', 24],
+      ['power-summer-vintage-2017', 'vintage', 'Vintage (HOU)', '2017-07-14', 24],
+      ['power-summer-vintage-2018', 'vintage', 'Vintage (M19)', '2018-07-13', 24],
+      ['power-summer-vintage-2019', 'vintage', 'Vintage (2019-08-30)', '2019-08-30', 23],
+      ['power-summer-vintage-2020', 'vintage', 'Vintage (JMP)', '2020-08-03', 24],
+      ['power-summer-vintage-2021', 'vintage', 'Vintage (AFR)', '2021-07-23', 24],
+      ['power-summer-vintage-2022', 'vintage', 'Vintage (SNC)', '2022-04-29', 24],
+      ['power-summer-vintage-2023', 'vintage', 'Vintage (MAT)', '2023-05-29', 24],
+      ['power-summer-vintage-2024', 'vintage', 'Vintage (OTJ)', '2024-04-19', 24],
+      ['power-summer-vintage-2025', 'vintage', 'Vintage (FIN)', '2025-06-30', 24],
     ]);
-    expect(ALL_DECKS).toHaveLength(1523);
-    expect(libraryDeckPaths()).toHaveLength(1523);
+    expect(ALL_DECKS).toHaveLength(1974);
+    expect(libraryDeckPaths()).toHaveLength(1974);
   });
 
-  it('is oldest-first WITHIN each family, in Standard/Modern/Legacy order', () => {
+  it('is oldest-first WITHIN each family, in Standard/Modern/Legacy/Vintage order', () => {
     // Settled (wave 48 plan): catalog order is oldest-first within a family.
     // Across families, T chose Standard, then Modern, then Legacy — the order
-    // Standard already had, with the two new families appended after it.
+    // Standard already had, with each new family appended after it; Vintage
+    // (2026-11-30) came last.
     const families = LIBRARY.map((c) => c.family);
     const firstModern = families.indexOf('modern');
     const firstLegacy = families.indexOf('legacy');
+    const firstVintage = families.indexOf('vintage');
     expect(families.slice(0, firstModern).every((f) => f === 'standard')).toBe(true);
     expect(families.slice(firstModern, firstLegacy).every((f) => f === 'modern')).toBe(true);
-    expect(families.slice(firstLegacy).every((f) => f === 'legacy')).toBe(true);
-    for (const family of ['standard', 'modern', 'legacy'] as const) {
+    expect(families.slice(firstLegacy, firstVintage).every((f) => f === 'legacy')).toBe(true);
+    expect(families.slice(firstVintage).every((f) => f === 'vintage')).toBe(true);
+    for (const family of ['standard', 'modern', 'legacy', 'vintage'] as const) {
       const dates = LIBRARY.filter((c) => c.family === family).map((c) => c.date);
       expect(dates, family).toEqual([...dates].sort());
     }
@@ -572,6 +627,10 @@ describe('the library as a whole', () => {
       `power-summer-modern-${y}`,
       `power-summer-legacy-${y}`,
     ]),
+    // Vintage's thin early eras and 2023 (no deck of the 24 plays a Mountain) do not.
+    ...[2007, 2008, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2024, 2025].map(
+      (y) => `power-summer-vintage-${y}`,
+    ),
   ]);
 
   /** `Snow-Covered Plains` counts as white the same as `Plains` does — 2008 is the only
@@ -705,10 +764,11 @@ describe('the library cost map a browser is handed', () => {
     // played cards, not the pools themselves — the ratio check is the one
     // that actually matters here. 80KB became 100KB when Standard went back
     // to 1995 and Modern to 2011 (AF41): 2,790 cards, an 87.5KB map; 160KB
-    // when all three ran forward to 2025: 4,576 cards, a 148KB map.
+    // when all three ran forward to 2025: 4,576 cards, a 148KB map; 200KB when
+    // Vintage joined: 4,820 cards, a 156KB map.
     const map = read('games/magic/packages/deck/src/library/deck-costs.generated.ts').length;
     const pools = POOL_FIXTURE_KEYS.reduce((n, { family, date }) => n + read(poolFixturePath(date, family)).length, 0);
-    expect(map).toBeLessThan(160_000);
+    expect(map).toBeLessThan(200_000);
     expect(pools).toBeGreaterThan(20 * map);
   });
 });

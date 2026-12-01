@@ -1,0 +1,53 @@
+[metadata]
+Name=Doomsday (ScreenwriterNY)
+Archetype=Doomsday
+Pilot=ScreenwriterNY
+Deck Type=Constructed
+Format=Vintage (FIN)
+Effective=2025-06-30
+Source URL=https://www.mtgtop8.com/event?e=64633&d=688463&f=VI
+Comment=MTGO Qualifier: ScreenwriterNY, 1st, Doomsday. Transcribed from mtgtop8 deck 688463.
+[Main]
+1 Black Lotus|A
+1 Necropotence|IA
+1 Daze|NE
+4 Force of Will|AL
+1 Demonic Consultation|IA
+1 Demonic Tutor|A
+1 Dig Through Time|KTK
+2 Scalding Tarn|ZEN
+1 Gush|MM
+1 Mental Misstep|NPH
+1 Undercity Sewers|MKM
+1 Mox Jet|A
+1 Mox Sapphire|A
+1 Mystical Tutor|MI
+1 Consider|TDC
+4 Street Wraith|FUT
+1 Gitaxian Probe|NPH
+2 Thassa's Oracle|THB
+1 Time Walk|A
+4 Underground Sea|A
+4 Dark Ritual|A
+1 Vampiric Tutor|VI
+3 Flusterstorm|CMD
+1 Brainstorm|IA
+2 Duress|US
+4 Ponder|LRW
+1 Ancestral Recall|A
+2 Flooded Strand|ON
+4 Doomsday|WL
+2 Misty Rainforest|ZEN
+1 Lórien Revealed|LTR
+1 Treasure Cruise|KTK
+1 Island|A
+2 Polluted Delta|ON
+[Sideboard]
+1 The Tabernacle at Pendrell Vale|LG
+3 Steel Sabotage|MBS
+4 Leyline of the Void|GP
+2 Snuff Out|MM
+1 Dismember|NPH
+1 Mindbreak Trap|ZEN
+1 Force of Negation|2X2
+2 Murktide Regent|MH2

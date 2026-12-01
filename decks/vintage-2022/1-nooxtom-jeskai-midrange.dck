@@ -1,0 +1,52 @@
+[metadata]
+Name=Jeskai Midrange (NooxTom)
+Archetype=Jeskai Midrange
+Pilot=NooxTom
+Deck Type=Constructed
+Format=Vintage (SNC)
+Effective=2022-04-29
+Source URL=https://www.mtgtop8.com/event?e=37907&d=483641&f=VI
+Comment=MTGO Challenge: NooxTom, 1st, Jeskai Midrange. Transcribed from mtgtop8 deck 483641.
+[Main]
+1 Mox Pearl|A
+1 Mental Misstep|NPH
+1 Dig Through Time|KTK
+1 Brainstorm|IA
+1 Ancestral Recall|A
+1 Treasure Cruise|KTK
+1 Time Walk|A
+1 Ponder|LRW
+1 Merchant Scroll|HL
+1 Gitaxian Probe|NPH
+1 Mystical Tutor|MI
+1 Mox Ruby|A
+1 Mox Sapphire|A
+1 Black Lotus|A
+2 Prismatic Ending|MH2
+2 Force of Negation|H1R
+2 Swords to Plowshares|A
+3 Expressive Iteration|STX
+4 Force of Will|AL
+4 Preordain|M11
+4 Mishra's Bauble|CSP
+2 Jace, Vryn's Prodigy|ORI
+3 Dreadhorde Arcanist|TSR
+3 Ragavan, Nimble Pilferer|MH2
+1 Strip Mine|AQ
+1 Polluted Delta|ON
+2 Tundra|A
+2 Misty Rainforest|ZEN
+2 Flooded Strand|ON
+2 Scalding Tarn|ZEN
+3 Wasteland|TE
+4 Volcanic Island|B
+[Sideboard]
+3 Tormod's Crypt|DK
+3 Shattering Spree|GP
+1 Red Elemental Blast|A
+2 Pyroblast|IA
+1 Lurrus of the Dream-Den|Q06
+1 Flusterstorm|CMD
+1 Prismatic Ending|MH2
+2 Swords to Plowshares|A
+1 Wasteland|TE

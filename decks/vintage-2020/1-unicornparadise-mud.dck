@@ -1,0 +1,50 @@
+[metadata]
+Name=MUD (unicornparadise)
+Archetype=MUD
+Pilot=unicornparadise
+Deck Type=Constructed
+Format=Vintage (JMP)
+Effective=2020-08-03
+Source URL=https://www.mtgtop8.com/event?e=27426&d=417771&f=VI
+Comment=MTGO Vintage Champs: unicornparadise, 1st, MUD. Transcribed from mtgtop8 deck 417771.
+[Main]
+1 Strip Mine|AQ
+4 Mishra's Workshop|AQ
+1 Mishra's Factory|AQ
+1 Karakas|LG
+1 Inventors' Fair|KLD
+4 Ghost Quarter|DIS
+4 Ancient Tomb|TE
+1 Trinisphere|DS
+1 Thorn of Amethyst|LRW
+4 Sphere of Resistance|EX
+3 Sorcerous Spyglass|XLN
+1 Sol Ring|A
+1 Mystic Forge|M20
+1 Mox Sapphire|A
+1 Tolarian Academy|US
+1 Mox Ruby|A
+1 Mox Pearl|A
+1 Mox Jet|A
+1 Mox Emerald|A
+1 Mana Crypt|MPS_KLD
+1 God-Pharaoh's Statue|WAR
+3 Crucible of Worlds|FD
+1 Chalice of the Void|MR
+1 Black Lotus|A
+4 Stonecoil Serpent|ELD
+4 Phyrexian Revoker|MBS
+1 Lodestone Golem|WWK
+4 Golos, Tireless Pilgrim|M20
+1 Karn, the Great Creator|WAR
+1 Karn, Scion of Urza|MPS_RNA
+4 Wasteland|TE
+1 The Tabernacle at Pendrell Vale|LG
+[Sideboard]
+2 Defense Grid|UL
+1 Ensnaring Bridge|SH
+3 Grafdigger's Cage|DKA
+4 Null Rod|WL
+2 Surgical Extraction|NPH
+2 Witchbane Orb|ISD
+1 Wurmcoil Engine|SOM

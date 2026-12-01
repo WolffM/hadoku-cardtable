@@ -52,10 +52,11 @@ export interface LibraryEntry {
 }
 
 /**
- * The format families the deck library draws eras from (wave 48) — the one
- * `@hadoku/carddata/formats`' `formatPoolAt` dispatches on. Standard rotates
- * its own sets; Modern and Legacy do not, and their eras are pinned to the same
- * year's Standard era's dates (Settled, wave48 plan).
+ * The format families the deck library draws eras from (wave 48; Vintage
+ * since 2026-11-30) — the one `@hadoku/carddata/formats`' `formatPoolAt`
+ * dispatches on. Standard rotates its own sets; Modern, Legacy and Vintage do
+ * not, and their eras are pinned to the same year's Standard era's dates
+ * (Settled, wave48 plan).
  */
 export type { FormatFamily };
 
@@ -81,9 +82,9 @@ export interface LibraryCollection {
  * The id a collection's era answers to over the wire — `games/magic/server/src/http/
  * library.ts` keys a format by this today for Standard (the bare date, so a
  * stored room or an e2e spec that pins `2016-07-22` keeps working unchanged),
- * and now needs one for Modern and Legacy too, which cannot be the bare date
- * alone: Modern 2012 and Legacy 2012 share Standard 2012's date (Settled) and
- * would collide. Non-standard families are prefixed; Standard is not.
+ * and needs one for every other family too, which cannot be the bare date
+ * alone: Modern, Legacy and Vintage 2012 share Standard 2012's date (Settled)
+ * and would collide. Non-standard families are prefixed; Standard is not.
  */
 export function formatIdOf(c: { readonly family: FormatFamily; readonly date: string }): string {
   return c.family === 'standard' ? c.date : `${c.family}-${c.date}`;
@@ -3097,6 +3098,951 @@ export const TOURNAMENT_2026_02_07_MODERN: LibraryCollection = {
   ],
 };
 
+/**
+ * The 2002 Vintage power summer — `Type 1 (JUD)`, 2002-07-01 to 2002-11-01,
+ * pinned to Standard 2002’s own dates. 7 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2002.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); **Thin season: 7 chosen of 7
+ * candidates.** One per archetype, searched for colour and style spread: W 1,
+ * U 5, B 2, R 3, G 2; aggro 3, midrange 0, control 4, combo 0. Blue dominated
+ * this era’s candidate pool (38% of its colour pips) and was given extra slots
+ * (5 of 7 chosen).
+ */
+export const POWER_SUMMER_2002_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2002',
+  directory: `${DECKS_ROOT}/vintage-2002`,
+  event: "2002 Vintage power summer \u2014 Type 1 (JUD), 2002-07-01 \u2192 2002-11-01",
+  format: "Type 1 (JUD)",
+  date: "2002-07-01",
+  source: 'docs/planning/deck-selection/review/vintage-2002.md',
+  decks: [
+    { id: "power-vintage-2002-1-benjamin-ribbeck-survival", file: "1-benjamin-ribbeck-survival.dck" },
+    { id: "power-vintage-2002-2-jens-jackisch-ub-control", file: "2-jens-jackisch-ub-control.dck" },
+    { id: "power-vintage-2002-4-falk-bernhardt-super-grow", file: "4-falk-bernhardt-super-grow.dck" },
+    { id: "power-vintage-2002-5-carsten-kotter-5cc-the-deck", file: "5-carsten-kotter-5cc-the-deck.dck" },
+    { id: "power-vintage-2002-6-kai-budde-trix-necro-donate", file: "6-kai-budde-trix-necro-donate.dck" },
+    { id: "power-vintage-2002-7-oliver-c-braun-goblins", file: "7-oliver-c-braun-goblins.dck" },
+    { id: "power-vintage-2002-8-carsten-kempkes-burn", file: "8-carsten-kempkes-burn.dck" },
+  ],
+};
+
+/**
+ * The 2003 Vintage power summer — `Type 1 (8ED)`, 2003-09-01 to 2003-10-20,
+ * pinned to Standard 2003’s own dates. 16 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2003.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); **Thin season: 16 chosen of
+ * 16 candidates.** One per archetype, searched for colour and style spread:
+ * W 2, U 12, B 9, R 8, G 6; aggro 7, midrange 3, control 5, combo 1. Blue
+ * dominated this era’s candidate pool (32% of its colour pips) and was given
+ * extra slots (12 of 16 chosen).
+ */
+export const POWER_SUMMER_2003_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2003',
+  directory: `${DECKS_ROOT}/vintage-2003`,
+  event: "2003 Vintage power summer \u2014 Type 1 (8ED), 2003-09-01 \u2192 2003-10-20",
+  format: "Type 1 (8ED)",
+  date: "2003-09-01",
+  source: 'docs/planning/deck-selection/review/vintage-2003.md',
+  decks: [
+    { id: "power-vintage-2003-1-sylvain-lauriol-yes-i-forgot-that-tundra-keeper", file: "1-sylvain-lauriol-yes-i-forgot-that-tundra-keeper.dck" },
+    { id: "power-vintage-2003-1-sebastian-kaul-stax", file: "1-sebastian-kaul-stax.dck" },
+    { id: "power-vintage-2003-2-maxim-barkman-super-grow", file: "2-maxim-barkman-super-grow.dck" },
+    { id: "power-vintage-2003-3-gerhard-swen-weinhold-markus-storm", file: "3-gerhard-swen-weinhold-markus-storm.dck" },
+    { id: "power-vintage-2003-2-carl-devos-mask", file: "2-carl-devos-mask.dck" },
+    { id: "power-vintage-2003-4-matteo-rubini-bazaar-aggro", file: "4-matteo-rubini-bazaar-aggro.dck" },
+    { id: "power-vintage-2003-5-michele-silvestri-tog", file: "5-michele-silvestri-tog.dck" },
+    { id: "power-vintage-2003-3-marco-ardoino-trix-necro-donate", file: "3-marco-ardoino-trix-necro-donate.dck" },
+    { id: "power-vintage-2003-3-marco-cicin-survival-aggro", file: "3-marco-cicin-survival-aggro.dck" },
+    { id: "power-vintage-2003-7-rudy-van-soest-dragon", file: "7-rudy-van-soest-dragon.dck" },
+    { id: "power-vintage-2003-8-benjamin-b-kook-bw-aggro", file: "8-benjamin-b-kook-bw-aggro.dck" },
+    { id: "power-vintage-2003-4-michael-muller-zombie-infestation", file: "4-michael-muller-zombie-infestation.dck" },
+    { id: "power-vintage-2003-6-patrick-squarra-survival-juggernaut", file: "6-patrick-squarra-survival-juggernaut.dck" },
+    { id: "power-vintage-2003-5-andre-kasper-welder-mud", file: "5-andre-kasper-welder-mud.dck" },
+    { id: "power-vintage-2003-5-frank-kucher-bazaar", file: "5-frank-kucher-bazaar.dck" },
+    { id: "power-vintage-2003-5-andreas-aschoff-black-suicide", file: "5-andreas-aschoff-black-suicide.dck" },
+  ],
+};
+
+/**
+ * The 2004 Vintage power summer — `Type 1 (5DN)`, 2004-06-20 to 2004-10-20,
+ * pinned to Standard 2004’s own dates. 5 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2004.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); **Thin season: 5 chosen of 5
+ * candidates.** One per archetype, searched for colour and style spread: W 1,
+ * U 5, B 3, R 0, G 0; aggro 1, midrange 1, control 3, combo 0. Blue dominated
+ * this era’s candidate pool (56% of its colour pips) and was given extra slots
+ * (5 of 5 chosen).
+ */
+export const POWER_SUMMER_2004_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2004',
+  directory: `${DECKS_ROOT}/vintage-2004`,
+  event: "2004 Vintage power summer \u2014 Type 1 (5DN), 2004-06-20 \u2192 2004-10-20",
+  format: "Type 1 (5DN)",
+  date: "2004-06-20",
+  source: 'docs/planning/deck-selection/review/vintage-2004.md',
+  decks: [
+    { id: "power-vintage-2004-1-mike-panas-keeper", file: "1-mike-panas-keeper.dck" },
+    { id: "power-vintage-2004-2-eric-miller-welder-aggro", file: "2-eric-miller-welder-aggro.dck" },
+    { id: "power-vintage-2004-3-marc-perez-ur-wizards", file: "3-marc-perez-ur-wizards.dck" },
+    { id: "power-vintage-2004-5-scott-limoges-gat", file: "5-scott-limoges-gat.dck" },
+    { id: "power-vintage-2004-5-matt-gronke-landstill", file: "5-matt-gronke-landstill.dck" },
+  ],
+};
+
+/**
+ * The 2005 Vintage power summer — `Vintage (9ED)`, 2005-08-20 to 2005-10-20,
+ * pinned to Standard 2005’s own dates. 13 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2005.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); **Thin season: 13 chosen of
+ * 13 candidates.** One per archetype, searched for colour and style spread:
+ * W 2, U 12, B 4, R 7, G 2; aggro 2, midrange 3, control 7, combo 1. Blue
+ * dominated this era’s candidate pool (44% of its colour pips) and was given
+ * extra slots (12 of 13 chosen).
+ */
+export const POWER_SUMMER_2005_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2005',
+  directory: `${DECKS_ROOT}/vintage-2005`,
+  event: "2005 Vintage power summer \u2014 Vintage (9ED), 2005-08-20 \u2192 2005-10-20",
+  format: "Vintage (9ED)",
+  date: "2005-08-20",
+  source: 'docs/planning/deck-selection/review/vintage-2005.md',
+  decks: [
+    { id: "power-vintage-2005-1-mike-zaun-food-chain-goblins", file: "1-mike-zaun-food-chain-goblins.dck" },
+    { id: "power-vintage-2005-1-stephane-tichadou-dragon-ub", file: "1-stephane-tichadou-dragon-ub.dck" },
+    { id: "power-vintage-2005-1-alejandro-escribano-bazaar-infestation", file: "1-alejandro-escribano-bazaar-infestation.dck" },
+    { id: "power-vintage-2005-1-gabriel-nassif-infiltrator", file: "1-gabriel-nassif-infiltrator.dck" },
+    { id: "power-vintage-2005-2-travis-laplante-aggro-workshop", file: "2-travis-laplante-aggro-workshop.dck" },
+    { id: "power-vintage-2005-3-jose-an-alascio-lopez-drain-slaver", file: "3-jose-an-alascio-lopez-drain-slaver.dck" },
+    { id: "power-vintage-2005-3-eric-miller-the-riddler", file: "3-eric-miller-the-riddler.dck" },
+    { id: "power-vintage-2005-3-jesse-pinchot-u-w-fish", file: "3-jesse-pinchot-u-w-fish.dck" },
+    { id: "power-vintage-2005-5-david-allen-stax", file: "5-david-allen-stax.dck" },
+    { id: "power-vintage-2005-5-paul-i-tog", file: "5-paul-i-tog.dck" },
+    { id: "power-vintage-2005-5-jeff-folinus-oath", file: "5-jeff-folinus-oath.dck" },
+    { id: "power-vintage-2005-5-jacob-orlove-worse-than-fish", file: "5-jacob-orlove-worse-than-fish.dck" },
+    { id: "power-vintage-2005-5-tim-bergmann-urphids", file: "5-tim-bergmann-urphids.dck" },
+  ],
+};
+
+/**
+ * The 2006 Vintage power summer — `Vintage (CSP)`, 2006-08-20 to 2006-10-20,
+ * pinned to Standard 2006’s own dates. 5 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2006.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); **Thin season: 5 chosen of 5
+ * candidates.** One per archetype, searched for colour and style spread: W 1,
+ * U 3, B 3, R 2, G 0; aggro 2, midrange 1, control 1, combo 1. Blue dominated
+ * this era’s candidate pool (33% of its colour pips) and was given extra slots
+ * (3 of 5 chosen). Black dominated this era’s candidate pool (33% of its colour
+ * pips) and was given extra slots (3 of 5 chosen).
+ */
+export const POWER_SUMMER_2006_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2006',
+  directory: `${DECKS_ROOT}/vintage-2006`,
+  event: "2006 Vintage power summer \u2014 Vintage (CSP), 2006-08-20 \u2192 2006-10-20",
+  format: "Vintage (CSP)",
+  date: "2006-08-20",
+  source: 'docs/planning/deck-selection/review/vintage-2006.md',
+  decks: [
+    { id: "power-vintage-2006-1-mitchell-talpe-storm", file: "1-mitchell-talpe-storm.dck" },
+    { id: "power-vintage-2006-2-glenn-dielen-erayo-control", file: "2-glenn-dielen-erayo-control.dck" },
+    { id: "power-vintage-2006-3-pieter-thysebaert-shops", file: "3-pieter-thysebaert-shops.dck" },
+    { id: "power-vintage-2006-5-cedric-moulin-welder", file: "5-cedric-moulin-welder.dck" },
+    { id: "power-vintage-2006-5-timothy-robin-fish", file: "5-timothy-robin-fish.dck" },
+  ],
+};
+
+/**
+ * The 2007 Vintage power summer — `Vintage (10E)`, 2007-07-20 to 2007-10-20,
+ * pinned to Standard 2007’s own dates. 36 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2007.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 8, U 12, B 12, R 10, G 7; aggro 8,
+ * midrange 6, control 5, combo 5. Blue dominated this era’s candidate pool (29%
+ * of its colour pips) and was given extra slots (12 of 24 chosen). Black
+ * dominated this era’s candidate pool (30% of its colour pips) and was given
+ * extra slots (12 of 24 chosen).
+ */
+export const POWER_SUMMER_2007_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2007',
+  directory: `${DECKS_ROOT}/vintage-2007`,
+  event: "2007 Vintage power summer \u2014 Vintage (10E), 2007-07-20 \u2192 2007-10-20",
+  format: "Vintage (10E)",
+  date: "2007-07-20",
+  source: 'docs/planning/deck-selection/review/vintage-2007.md',
+  decks: [
+    { id: "power-vintage-2007-1-miguel-alcoriza-bomberman", file: "1-miguel-alcoriza-bomberman.dck" },
+    { id: "power-vintage-2007-1-rich-shay-gat", file: "1-rich-shay-gat.dck" },
+    { id: "power-vintage-2007-2-elias-vaisberg-goblins", file: "2-elias-vaisberg-goblins.dck" },
+    { id: "power-vintage-2007-2-ricard-tuduri-u-w-fish", file: "2-ricard-tuduri-u-w-fish.dck" },
+    { id: "power-vintage-2007-2-pablo-ambrojo-stax-iii", file: "2-pablo-ambrojo-stax-iii.dck" },
+    { id: "power-vintage-2007-4-ruben-xicota-oath", file: "4-ruben-xicota-oath.dck" },
+    { id: "power-vintage-2007-4-narcis-mir-slaver", file: "4-narcis-mir-slaver.dck" },
+    { id: "power-vintage-2007-3-rudie-kunnen-ichorid", file: "3-rudie-kunnen-ichorid.dck" },
+    { id: "power-vintage-2007-6-francesc-balcells-red-sui", file: "6-francesc-balcells-red-sui.dck" },
+    { id: "power-vintage-2007-8-chris-atkinson-flash", file: "8-chris-atkinson-flash.dck" },
+    { id: "power-vintage-2007-4-merrin-hondius-mba", file: "4-merrin-hondius-mba.dck" },
+    { id: "power-vintage-2007-1-takatoshi-kitano-magus-storm", file: "1-takatoshi-kitano-magus-storm.dck" },
+    { id: "power-vintage-2007-1-jim-underwood-ur-stacker", file: "1-jim-underwood-ur-stacker.dck" },
+    { id: "power-vintage-2007-1-philippe-gareau-ur-morph-control", file: "1-philippe-gareau-ur-morph-control.dck" },
+    { id: "power-vintage-2007-3-lany-chabot-laroche-bwr-aggro", file: "3-lany-chabot-laroche-bwr-aggro.dck" },
+    { id: "power-vintage-2007-3-kenji-hiyama-dragon", file: "3-kenji-hiyama-dragon.dck" },
+    { id: "power-vintage-2007-2-lany-chabot-laroche-boros", file: "2-lany-chabot-laroche-boros.dck" },
+    { id: "power-vintage-2007-4-thomas-giovinazzo-madness", file: "4-thomas-giovinazzo-madness.dck" },
+    { id: "power-vintage-2007-4-mark-trogdon-aggro-shop", file: "4-mark-trogdon-aggro-shop.dck" },
+    { id: "power-vintage-2007-3-jonathan-gauvin-richard-pikula", file: "3-jonathan-gauvin-richard-pikula.dck" },
+    { id: "power-vintage-2007-8-sylvain-larochelle-pink", file: "8-sylvain-larochelle-pink.dck" },
+    { id: "power-vintage-2007-6-jonathan-st-martin-elves", file: "6-jonathan-st-martin-elves.dck" },
+    { id: "power-vintage-2007-8-rob-scott-panda", file: "8-rob-scott-panda.dck" },
+    { id: "power-vintage-2007-9-bryan-thibeault-birdsh-t", file: "9-bryan-thibeault-birdsh-t.dck" },
+  ],
+};
+
+/**
+ * The 2008 Vintage power summer — `Vintage (EVE)`, 2008-07-25 to 2008-10-03,
+ * pinned to Standard 2008’s own dates. 32 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2008.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 7, U 9, B 11, R 10, G 7; aggro 8,
+ * midrange 6, control 6, combo 4. Black dominated this era’s candidate pool
+ * (31% of its colour pips) and was given extra slots (11 of 24 chosen).
+ */
+export const POWER_SUMMER_2008_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2008',
+  directory: `${DECKS_ROOT}/vintage-2008`,
+  event: "2008 Vintage power summer \u2014 Vintage (EVE), 2008-07-25 \u2192 2008-10-03",
+  format: "Vintage (EVE)",
+  date: "2008-07-25",
+  source: 'docs/planning/deck-selection/review/vintage-2008.md',
+  decks: [
+    { id: "power-vintage-2008-1-pablo-diaz-diaz-slaver", file: "1-pablo-diaz-diaz-slaver.dck" },
+    { id: "power-vintage-2008-1-serge-shaamane-metz-stacker", file: "1-serge-shaamane-metz-stacker.dck" },
+    { id: "power-vintage-2008-1-tim-steurs-mud-w-ub", file: "1-tim-steurs-mud-w-ub.dck" },
+    { id: "power-vintage-2008-2-celien-negator-berthold-tps", file: "2-celien-negator-berthold-tps.dck" },
+    { id: "power-vintage-2008-3-serge-shamaane-metz-ur-fish", file: "3-serge-shamaane-metz-ur-fish.dck" },
+    { id: "power-vintage-2008-1-bouveret-benjamin-jean-roucas-solution", file: "1-bouveret-benjamin-jean-roucas-solution.dck" },
+    { id: "power-vintage-2008-4-gael-bailly-maitre-predator-stompy", file: "4-gael-bailly-maitre-predator-stompy.dck" },
+    { id: "power-vintage-2008-3-annie-claude-morin-ichorid", file: "3-annie-claude-morin-ichorid.dck" },
+    { id: "power-vintage-2008-3-lany-chabot-laroche-parfait", file: "3-lany-chabot-laroche-parfait.dck" },
+    { id: "power-vintage-2008-5-jonathan-gauvin-richard-taiga", file: "5-jonathan-gauvin-richard-taiga.dck" },
+    { id: "power-vintage-2008-5-maxime-ouellette-landstill", file: "5-maxime-ouellette-landstill.dck" },
+    { id: "power-vintage-2008-2-jeff-carpenter-shop-combo-the-rules-nightmare", file: "2-jeff-carpenter-shop-combo-the-rules-nightmare.dck" },
+    { id: "power-vintage-2008-2-gaillot-thomas-platinium-oath", file: "2-gaillot-thomas-platinium-oath.dck" },
+    { id: "power-vintage-2008-6-steve-van-den-bulck-stax", file: "6-steve-van-den-bulck-stax.dck" },
+    { id: "power-vintage-2008-8-yves-verlaine-sligh", file: "8-yves-verlaine-sligh.dck" },
+    { id: "power-vintage-2008-1-lany-chabot-laroche-le-briseur-de-reves", file: "1-lany-chabot-laroche-le-briseur-de-reves.dck" },
+    { id: "power-vintage-2008-5-daisuke-ueno-faerie-stompy", file: "5-daisuke-ueno-faerie-stompy.dck" },
+    { id: "power-vintage-2008-6-joachim-freitag-dawn-of-the-dead", file: "6-joachim-freitag-dawn-of-the-dead.dck" },
+    { id: "power-vintage-2008-7-pierre-liebsch-belcher", file: "7-pierre-liebsch-belcher.dck" },
+    { id: "power-vintage-2008-2-yann-rosenbaum-rock-white-aggro", file: "2-yann-rosenbaum-rock-white-aggro.dck" },
+    { id: "power-vintage-2008-4-kyle-guillemette-gaddok-deck-wins", file: "4-kyle-guillemette-gaddok-deck-wins.dck" },
+    { id: "power-vintage-2008-5-jean-baptiste-aymes-elves", file: "5-jean-baptiste-aymes-elves.dck" },
+    { id: "power-vintage-2008-7-lukas-kauf-7-10", file: "7-lukas-kauf-7-10.dck" },
+    { id: "power-vintage-2008-8-michael-eberhard-urphidian", file: "8-michael-eberhard-urphidian.dck" },
+  ],
+};
+
+/**
+ * The 2010 Vintage power summer — `Vintage (M11)`, 2010-07-16 to 2010-10-01,
+ * pinned to Standard 2010’s own dates. 5 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2010.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); **Thin season: 5 chosen of 5
+ * candidates.** One per archetype, searched for colour and style spread: W 1,
+ * U 4, B 1, R 1, G 2; aggro 2, midrange 1, control 2, combo 0. Blue dominated
+ * this era’s candidate pool (44% of its colour pips) and was given extra slots
+ * (4 of 5 chosen).
+ */
+export const POWER_SUMMER_2010_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2010',
+  directory: `${DECKS_ROOT}/vintage-2010`,
+  event: "2010 Vintage power summer \u2014 Vintage (M11), 2010-07-16 \u2192 2010-10-01",
+  format: "Vintage (M11)",
+  date: "2010-07-16",
+  source: 'docs/planning/deck-selection/review/vintage-2010.md',
+  decks: [
+    { id: "power-vintage-2010-1-fabian-moyschewitz-aggro-mud", file: "1-fabian-moyschewitz-aggro-mud.dck" },
+    { id: "power-vintage-2010-2-carlos-fernandez-baillo-remora", file: "2-carlos-fernandez-baillo-remora.dck" },
+    { id: "power-vintage-2010-3-michael-lellouche-madness", file: "3-michael-lellouche-madness.dck" },
+    { id: "power-vintage-2010-4-david-harald-noble-fish", file: "4-david-harald-noble-fish.dck" },
+    { id: "power-vintage-2010-7-pedro-j-sanchez-ad-nauseam", file: "7-pedro-j-sanchez-ad-nauseam.dck" },
+  ],
+};
+
+/**
+ * The 2011 Vintage power summer — `Vintage (M12)`, 2011-07-15 to 2011-09-30,
+ * pinned to Standard 2011’s own dates. 31 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2011.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 7, U 14, B 11, R 8, G 8; aggro 8,
+ * midrange 4, control 7, combo 5. Blue dominated this era’s candidate pool (34%
+ * of its colour pips) and was given extra slots (14 of 24 chosen).
+ */
+export const POWER_SUMMER_2011_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2011',
+  directory: `${DECKS_ROOT}/vintage-2011`,
+  event: "2011 Vintage power summer \u2014 Vintage (M12), 2011-07-15 \u2192 2011-09-30",
+  format: "Vintage (M12)",
+  date: "2011-07-15",
+  source: 'docs/planning/deck-selection/review/vintage-2011.md',
+  decks: [
+    { id: "power-vintage-2011-1-edu-castro-mud", file: "1-edu-castro-mud.dck" },
+    { id: "power-vintage-2011-1-adria-romero-dredge", file: "1-adria-romero-dredge.dck" },
+    { id: "power-vintage-2011-1-mario-fortes-gush-storm", file: "1-mario-fortes-gush-storm.dck" },
+    { id: "power-vintage-2011-1-jaime-de-mingo-jacefish", file: "1-jaime-de-mingo-jacefish.dck" },
+    { id: "power-vintage-2011-1-omar-rohner-show-oath", file: "1-omar-rohner-show-oath.dck" },
+    { id: "power-vintage-2011-1-victor-rodriguez-suboptim-ichorid", file: "1-victor-rodriguez-suboptim-ichorid.dck" },
+    { id: "power-vintage-2011-1-joe-brown-painter", file: "1-joe-brown-painter.dck" },
+    { id: "power-vintage-2011-1-ivan-lopez-gat", file: "1-ivan-lopez-gat.dck" },
+    { id: "power-vintage-2011-1-andrei-jay-rodriguez-tps", file: "1-andrei-jay-rodriguez-tps.dck" },
+    { id: "power-vintage-2011-1-anthony-collera-dark-depths", file: "1-anthony-collera-dark-depths.dck" },
+    { id: "power-vintage-2011-1-nat-moes-wizards", file: "1-nat-moes-wizards.dck" },
+    { id: "power-vintage-2011-2-david-carbo-gw-fish", file: "2-david-carbo-gw-fish.dck" },
+    { id: "power-vintage-2011-2-nicolas-petignat-grow-an-entity", file: "2-nicolas-petignat-grow-an-entity.dck" },
+    { id: "power-vintage-2011-5-bruno-segarra-control-slaver", file: "5-bruno-segarra-control-slaver.dck" },
+    { id: "power-vintage-2011-5-dario-moreno-goblins-unpow", file: "5-dario-moreno-goblins-unpow.dck" },
+    { id: "power-vintage-2011-2-vincent-forino-forino-sui-black", file: "2-vincent-forino-forino-sui-black.dck" },
+    { id: "power-vintage-2011-3-miguel-angel-rodriguez-red-aggro-stax", file: "3-miguel-angel-rodriguez-red-aggro-stax.dck" },
+    { id: "power-vintage-2011-5-daniel-huszar-control-welder", file: "5-daniel-huszar-control-welder.dck" },
+    { id: "power-vintage-2011-2-battaglia-paolo-zoo", file: "2-battaglia-paolo-zoo.dck" },
+    { id: "power-vintage-2011-2-bant-fish-bant", file: "2-bant-fish-bant.dck" },
+    { id: "power-vintage-2011-3-francisco-javier-pina-madness", file: "3-francisco-javier-pina-madness.dck" },
+    { id: "power-vintage-2011-3-giarola-stefano-tezzoath", file: "3-giarola-stefano-tezzoath.dck" },
+    { id: "power-vintage-2011-7-hero-t-mannetje-modular", file: "7-hero-t-mannetje-modular.dck" },
+    { id: "power-vintage-2011-8-tobias-egelhof-aggro-br", file: "8-tobias-egelhof-aggro-br.dck" },
+  ],
+};
+
+/**
+ * The 2012 Vintage power summer — `Vintage (M13)`, 2012-07-13 to 2012-10-05,
+ * pinned to Standard 2012’s own dates. 24 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2012.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 10, U 16, B 9, R 3, G 10; aggro 10,
+ * midrange 4, control 5, combo 5. Blue dominated this era’s candidate pool (33%
+ * of its colour pips) and was given extra slots (16 of 24 chosen). Aggro
+ * dominated this era’s candidate pool (42% of its decks) and was given extra
+ * slots (10 of 24 chosen).
+ */
+export const POWER_SUMMER_2012_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2012',
+  directory: `${DECKS_ROOT}/vintage-2012`,
+  event: "2012 Vintage power summer \u2014 Vintage (M13), 2012-07-13 \u2192 2012-10-05",
+  format: "Vintage (M13)",
+  date: "2012-07-13",
+  source: 'docs/planning/deck-selection/review/vintage-2012.md',
+  decks: [
+    { id: "power-vintage-2012-1-marc-lanigra-snapcaster-control", file: "1-marc-lanigra-snapcaster-control.dck" },
+    { id: "power-vintage-2012-1-adri-romero-mud", file: "1-adri-romero-mud.dck" },
+    { id: "power-vintage-2012-1-chris-pikula-landstill", file: "1-chris-pikula-landstill.dck" },
+    { id: "power-vintage-2012-1-richard-lessman-mana-ichorid", file: "1-richard-lessman-mana-ichorid.dck" },
+    { id: "power-vintage-2012-3-justin-kohler-bomberman", file: "3-justin-kohler-bomberman.dck" },
+    { id: "power-vintage-2012-1-sean-robbins-oath", file: "1-sean-robbins-oath.dck" },
+    { id: "power-vintage-2012-1-mike-noble-noble-fish", file: "1-mike-noble-noble-fish.dck" },
+    { id: "power-vintage-2012-1-juri-piazzalunga-canadian-threshold", file: "1-juri-piazzalunga-canadian-threshold.dck" },
+    { id: "power-vintage-2012-1-emanuele-campanini-goblins", file: "1-emanuele-campanini-goblins.dck" },
+    { id: "power-vintage-2012-1-michele-bargiacchi-g-w-haterator", file: "1-michele-bargiacchi-g-w-haterator.dck" },
+    { id: "power-vintage-2012-1-chris-nighbor-titan-dredge", file: "1-chris-nighbor-titan-dredge.dck" },
+    { id: "power-vintage-2012-2-marcelo-merino-bug-fish", file: "2-marcelo-merino-bug-fish.dck" },
+    { id: "power-vintage-2012-2-adria-marti-white-trash", file: "2-adria-marti-white-trash.dck" },
+    { id: "power-vintage-2012-5-pedro-posada-pikula", file: "5-pedro-posada-pikula.dck" },
+    { id: "power-vintage-2012-3-jesse-martin-tps", file: "3-jesse-martin-tps.dck" },
+    { id: "power-vintage-2012-5-rob-edwards-keeper", file: "5-rob-edwards-keeper.dck" },
+    { id: "power-vintage-2012-2-ryan-glackin-jund", file: "2-ryan-glackin-jund.dck" },
+    { id: "power-vintage-2012-2-ruggeri-mattia-aggro-vial", file: "2-ruggeri-mattia-aggro-vial.dck" },
+    { id: "power-vintage-2012-2-ching-parungao-cobra-gush", file: "2-ching-parungao-cobra-gush.dck" },
+    { id: "power-vintage-2012-2-miguel-angel-rodriguez-mono-u-fish", file: "2-miguel-angel-rodriguez-mono-u-fish.dck" },
+    { id: "power-vintage-2012-5-andy-habermehl-neo-academy-12", file: "5-andy-habermehl-neo-academy-12.dck" },
+    { id: "power-vintage-2012-3-omar-nieto-wizards", file: "3-omar-nieto-wizards.dck" },
+    { id: "power-vintage-2012-3-manuel-zanella-maverick", file: "3-manuel-zanella-maverick.dck" },
+    { id: "power-vintage-2012-3-stefano-russo-zenith-bant", file: "3-stefano-russo-zenith-bant.dck" },
+  ],
+};
+
+/**
+ * The 2013 Vintage power summer — `Vintage (M14)`, 2013-07-19 to 2013-09-27,
+ * pinned to Standard 2013’s own dates. 17 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2013.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); **Thin season: 17 chosen of
+ * 17 candidates.** One per archetype, searched for colour and style spread:
+ * W 5, U 12, B 6, R 5, G 2; aggro 8, midrange 1, control 4, combo 4. Blue
+ * dominated this era’s candidate pool (40% of its colour pips) and was given
+ * extra slots (12 of 17 chosen).
+ */
+export const POWER_SUMMER_2013_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2013',
+  directory: `${DECKS_ROOT}/vintage-2013`,
+  event: "2013 Vintage power summer \u2014 Vintage (M14), 2013-07-19 \u2192 2013-09-27",
+  format: "Vintage (M14)",
+  date: "2013-07-19",
+  source: 'docs/planning/deck-selection/review/vintage-2013.md',
+  decks: [
+    { id: "power-vintage-2013-1-jordi-carbonell-dredge", file: "1-jordi-carbonell-dredge.dck" },
+    { id: "power-vintage-2013-1-paul-mastriano-planeswalker-control", file: "1-paul-mastriano-planeswalker-control.dck" },
+    { id: "power-vintage-2013-1-rasmus-bjorklund-oath-of-griselbrand", file: "1-rasmus-bjorklund-oath-of-griselbrand.dck" },
+    { id: "power-vintage-2013-1-will-magrann-mud", file: "1-will-magrann-mud.dck" },
+    { id: "power-vintage-2013-1-matt-klinkhammer-fish", file: "1-matt-klinkhammer-fish.dck" },
+    { id: "power-vintage-2013-1-oscar-basart-dragon", file: "1-oscar-basart-dragon.dck" },
+    { id: "power-vintage-2013-1-piazzalunga-juri-stoneblade", file: "1-piazzalunga-juri-stoneblade.dck" },
+    { id: "power-vintage-2013-1-joe-brown-stax", file: "1-joe-brown-stax.dck" },
+    { id: "power-vintage-2013-1-pau-cantero-gush-storm", file: "1-pau-cantero-gush-storm.dck" },
+    { id: "power-vintage-2013-2-lance-ballester-landstill", file: "2-lance-ballester-landstill.dck" },
+    { id: "power-vintage-2013-2-oliver-beaumont-bomberman", file: "2-oliver-beaumont-bomberman.dck" },
+    { id: "power-vintage-2013-2-sergi-hernandez-bug-fish", file: "2-sergi-hernandez-bug-fish.dck" },
+    { id: "power-vintage-2013-3-eduardo-medrano-noble-fish", file: "3-eduardo-medrano-noble-fish.dck" },
+    { id: "power-vintage-2013-1-joel-lim-merfolk", file: "1-joel-lim-merfolk.dck" },
+    { id: "power-vintage-2013-4-benjamin-crouzet-weenie-white", file: "4-benjamin-crouzet-weenie-white.dck" },
+    { id: "power-vintage-2013-8-jesse-martin-tps", file: "8-jesse-martin-tps.dck" },
+    { id: "power-vintage-2013-4-strazzari-giacomo-ww-fish", file: "4-strazzari-giacomo-ww-fish.dck" },
+  ],
+};
+
+/**
+ * The 2014 Vintage power summer — `Vintage (M15)`, 2014-07-18 to 2014-09-26,
+ * pinned to Standard 2014’s own dates. 24 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2014.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 4, U 19, B 13, R 7, G 7; aggro 9,
+ * midrange 3, control 8, combo 4. Blue dominated this era’s candidate pool (38%
+ * of its colour pips) and was given extra slots (19 of 24 chosen).
+ */
+export const POWER_SUMMER_2014_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2014',
+  directory: `${DECKS_ROOT}/vintage-2014`,
+  event: "2014 Vintage power summer \u2014 Vintage (M15), 2014-07-18 \u2192 2014-09-26",
+  format: "Vintage (M15)",
+  date: "2014-07-18",
+  source: 'docs/planning/deck-selection/review/vintage-2014.md',
+  decks: [
+    { id: "power-vintage-2014-1-niels-thiim-stax", file: "1-niels-thiim-stax.dck" },
+    { id: "power-vintage-2014-1-daniel-scherer-snapcaster-control", file: "1-daniel-scherer-snapcaster-control.dck" },
+    { id: "power-vintage-2014-1-ivan-fusbri-merfolk", file: "1-ivan-fusbri-merfolk.dck" },
+    { id: "power-vintage-2014-1-edu-castro-canadian", file: "1-edu-castro-canadian.dck" },
+    { id: "power-vintage-2014-1-matteo-blasi-bug-fish", file: "1-matteo-blasi-bug-fish.dck" },
+    { id: "power-vintage-2014-1-miguel-angel-di-az-pw-control", file: "1-miguel-angel-di-az-pw-control.dck" },
+    { id: "power-vintage-2014-1-charlie-krug-stoneblade", file: "1-charlie-krug-stoneblade.dck" },
+    { id: "power-vintage-2014-1-brian-kelly-oath-of-bomberman", file: "1-brian-kelly-oath-of-bomberman.dck" },
+    { id: "power-vintage-2014-1-gabriel-rabin-dredge", file: "1-gabriel-rabin-dredge.dck" },
+    { id: "power-vintage-2014-1-ryan-glackin-hatebear", file: "1-ryan-glackin-hatebear.dck" },
+    { id: "power-vintage-2014-1-dmotf-doomsday", file: "1-dmotf-doomsday.dck" },
+    { id: "power-vintage-2014-3-laurent-rippert-welder-red", file: "3-laurent-rippert-welder-red.dck" },
+    { id: "power-vintage-2014-1-bazaar-dark-depths", file: "1-bazaar-dark-depths.dck" },
+    { id: "power-vintage-2014-2-stefano-lari-grixis-aggro", file: "2-stefano-lari-grixis-aggro.dck" },
+    { id: "power-vintage-2014-5-roger-riera-storm", file: "5-roger-riera-storm.dck" },
+    { id: "power-vintage-2014-6-ryan-glackin-noble-fish", file: "6-ryan-glackin-noble-fish.dck" },
+    { id: "power-vintage-2014-3-gabriele-fattorini-mud", file: "3-gabriele-fattorini-mud.dck" },
+    { id: "power-vintage-2014-4-masaya-takei-sneak-show", file: "4-masaya-takei-sneak-show.dck" },
+    { id: "power-vintage-2014-2-dan-proulx-agent-of-bolas-midrange", file: "2-dan-proulx-agent-of-bolas-midrange.dck" },
+    { id: "power-vintage-2014-3-e-mullins-all-my-spells", file: "3-e-mullins-all-my-spells.dck" },
+    { id: "power-vintage-2014-3-robert-gebala-goblins", file: "3-robert-gebala-goblins.dck" },
+    { id: "power-vintage-2014-3-rick-gideon-pwcontrol", file: "3-rick-gideon-pwcontrol.dck" },
+    { id: "power-vintage-2014-3-pau-cantero-almost-blue", file: "3-pau-cantero-almost-blue.dck" },
+    { id: "power-vintage-2014-6-daniel-buzzie-dragon", file: "6-daniel-buzzie-dragon.dck" },
+  ],
+};
+
+/**
+ * The 2015 Vintage power summer — `Vintage (ORI)`, 2015-07-17 to 2015-10-02,
+ * pinned to Standard 2015’s own dates. 29 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2015.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 5, U 16, B 12, R 9, G 7; aggro 9,
+ * midrange 3, control 6, combo 6. Blue dominated this era’s candidate pool (36%
+ * of its colour pips) and was given extra slots (16 of 24 chosen).
+ */
+export const POWER_SUMMER_2015_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2015',
+  directory: `${DECKS_ROOT}/vintage-2015`,
+  event: "2015 Vintage power summer \u2014 Vintage (ORI), 2015-07-17 \u2192 2015-10-02",
+  format: "Vintage (ORI)",
+  date: "2015-07-17",
+  source: 'docs/planning/deck-selection/review/vintage-2015.md',
+  decks: [
+    { id: "power-vintage-2015-1-sam-berse-dredge", file: "1-sam-berse-dredge.dck" },
+    { id: "power-vintage-2015-1-daniel-del-rio-mud", file: "1-daniel-del-rio-mud.dck" },
+    { id: "power-vintage-2015-1-rodrigo-togores-monastery", file: "1-rodrigo-togores-monastery.dck" },
+    { id: "power-vintage-2015-1-tom-daliapes-oath-of-druids", file: "1-tom-daliapes-oath-of-druids.dck" },
+    { id: "power-vintage-2015-1-anton-karlinsky-bug-fish", file: "1-anton-karlinsky-bug-fish.dck" },
+    { id: "power-vintage-2015-1-chris-albino-gush-storm", file: "1-chris-albino-gush-storm.dck" },
+    { id: "power-vintage-2015-1-antoni-s-nchez-gift", file: "1-antoni-s-nchez-gift.dck" },
+    { id: "power-vintage-2015-1-stefano-lari-bant", file: "1-stefano-lari-bant.dck" },
+    { id: "power-vintage-2015-2-graham-king-bomberman", file: "2-graham-king-bomberman.dck" },
+    { id: "power-vintage-2015-2-eduardo-medrano-noble-fish", file: "2-eduardo-medrano-noble-fish.dck" },
+    { id: "power-vintage-2015-5-zacharie-silverstein-ur-control", file: "5-zacharie-silverstein-ur-control.dck" },
+    { id: "power-vintage-2015-5-jeremy-beaver-twin-exarch", file: "5-jeremy-beaver-twin-exarch.dck" },
+    { id: "power-vintage-2015-2-ryan-tigro-esper-stoneblade", file: "2-ryan-tigro-esper-stoneblade.dck" },
+    { id: "power-vintage-2015-4-miguel-angel-rodriguez-the-rock", file: "4-miguel-angel-rodriguez-the-rock.dck" },
+    { id: "power-vintage-2015-5-xshockwavex-landstill", file: "5-xshockwavex-landstill.dck" },
+    { id: "power-vintage-2015-5-dylan-streater-tps", file: "5-dylan-streater-tps.dck" },
+    { id: "power-vintage-2015-5-victor-trejedor-abzan-hatebear", file: "5-victor-trejedor-abzan-hatebear.dck" },
+    { id: "power-vintage-2015-5-inconceivable-4c-control", file: "5-inconceivable-4c-control.dck" },
+    { id: "power-vintage-2015-5-call1me1dragon-red-taxes", file: "5-call1me1dragon-red-taxes.dck" },
+    { id: "power-vintage-2015-3-david-way-survival-mask", file: "3-david-way-survival-mask.dck" },
+    { id: "power-vintage-2015-3-furuyama-yoshiharu-dragon-stompy", file: "3-furuyama-yoshiharu-dragon-stompy.dck" },
+    { id: "power-vintage-2015-4-marcel-mili-bug-midrange", file: "4-marcel-mili-bug-midrange.dck" },
+    { id: "power-vintage-2015-5-dennis-tsao-welder-control", file: "5-dennis-tsao-welder-control.dck" },
+    { id: "power-vintage-2015-9-matthew-deering-aggro-welder", file: "9-matthew-deering-aggro-welder.dck" },
+  ],
+};
+
+/**
+ * The 2016 Vintage power summer — `Vintage (EMN)`, 2016-07-22 to 2016-09-30,
+ * pinned to Standard 2016’s own dates. 40 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2016.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 8, U 15, B 11, R 9, G 8; aggro 7,
+ * midrange 4, control 8, combo 5. Blue dominated this era’s candidate pool (40%
+ * of its colour pips) and was given extra slots (15 of 24 chosen).
+ */
+export const POWER_SUMMER_2016_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2016',
+  directory: `${DECKS_ROOT}/vintage-2016`,
+  event: "2016 Vintage power summer \u2014 Vintage (EMN), 2016-07-22 \u2192 2016-09-30",
+  format: "Vintage (EMN)",
+  date: "2016-07-22",
+  source: 'docs/planning/deck-selection/review/vintage-2016.md',
+  decks: [
+    { id: "power-vintage-2016-1-cageykg-monastery", file: "1-cageykg-monastery.dck" },
+    { id: "power-vintage-2016-1-marco-sgambato-ur-aggro", file: "1-marco-sgambato-ur-aggro.dck" },
+    { id: "power-vintage-2016-1-diophan-grixispyromancer", file: "1-diophan-grixispyromancer.dck" },
+    { id: "power-vintage-2016-1-collecter-dredge", file: "1-collecter-dredge.dck" },
+    { id: "power-vintage-2016-1-efropoker-tps", file: "1-efropoker-tps.dck" },
+    { id: "power-vintage-2016-1-fujii-hidekazu-oath-of-druids", file: "1-fujii-hidekazu-oath-of-druids.dck" },
+    { id: "power-vintage-2016-1-ben-williams-eldrazi-aggro", file: "1-ben-williams-eldrazi-aggro.dck" },
+    { id: "power-vintage-2016-1-ben-perry-painter", file: "1-ben-perry-painter.dck" },
+    { id: "power-vintage-2016-1-lampalot-2-1-control", file: "1-lampalot-2-1-control.dck" },
+    { id: "power-vintage-2016-1-andy-horne-walking-fish", file: "1-andy-horne-walking-fish.dck" },
+    { id: "power-vintage-2016-1-nicolas-pujol-storm-belcher-2k16", file: "1-nicolas-pujol-storm-belcher-2k16.dck" },
+    { id: "power-vintage-2016-1-david-carroll-landstill", file: "1-david-carroll-landstill.dck" },
+    { id: "power-vintage-2016-1-joan-antonio-mateo-mentor", file: "1-joan-antonio-mateo-mentor.dck" },
+    { id: "power-vintage-2016-1-jack-colwell-aggro-stoneblade", file: "1-jack-colwell-aggro-stoneblade.dck" },
+    { id: "power-vintage-2016-3-luca-meregalli-mud", file: "3-luca-meregalli-mud.dck" },
+    { id: "power-vintage-2016-5-graham-king-terror-nova", file: "5-graham-king-terror-nova.dck" },
+    { id: "power-vintage-2016-5-jake-wachtler-uba-stax", file: "5-jake-wachtler-uba-stax.dck" },
+    { id: "power-vintage-2016-2-eric-froehlich-bugstill", file: "2-eric-froehlich-bugstill.dck" },
+    { id: "power-vintage-2016-2-eric-froehlich-enlightened-abzan", file: "2-eric-froehlich-enlightened-abzan.dck" },
+    { id: "power-vintage-2016-16-desolutionist-xwrg", file: "16-desolutionist-xwrg.dck" },
+    { id: "power-vintage-2016-8-deibler-managorger-gush", file: "8-deibler-managorger-gush.dck" },
+    { id: "power-vintage-2016-4-beaudean-mead-aluren", file: "4-beaudean-mead-aluren.dck" },
+    { id: "power-vintage-2016-3-paul-rietzl-welder-red", file: "3-paul-rietzl-welder-red.dck" },
+    { id: "power-vintage-2016-5-stephen-menendian-pyrogrowth", file: "5-stephen-menendian-pyrogrowth.dck" },
+  ],
+};
+
+/**
+ * The 2017 Vintage power summer — `Vintage (HOU)`, 2017-07-14 to 2017-09-29,
+ * pinned to Standard 2017’s own dates. 30 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2017.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 8, U 16, B 12, R 10, G 7; aggro 8,
+ * midrange 4, control 7, combo 5. Blue dominated this era’s candidate pool (35%
+ * of its colour pips) and was given extra slots (16 of 24 chosen).
+ */
+export const POWER_SUMMER_2017_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2017',
+  directory: `${DECKS_ROOT}/vintage-2017`,
+  event: "2017 Vintage power summer \u2014 Vintage (HOU), 2017-07-14 \u2192 2017-09-29",
+  format: "Vintage (HOU)",
+  date: "2017-07-14",
+  source: 'docs/planning/deck-selection/review/vintage-2017.md',
+  decks: [
+    { id: "power-vintage-2017-1-julian-knab-mud", file: "1-julian-knab-mud.dck" },
+    { id: "power-vintage-2017-1-james-easteppe-landstill", file: "1-james-easteppe-landstill.dck" },
+    { id: "power-vintage-2017-1-ruben-perez-team-leovold", file: "1-ruben-perez-team-leovold.dck" },
+    { id: "power-vintage-2017-1-tom-de-decker-paradoxical-mentor", file: "1-tom-de-decker-paradoxical-mentor.dck" },
+    { id: "power-vintage-2017-1-mikael-gyhagen-dredge", file: "1-mikael-gyhagen-dredge.dck" },
+    { id: "power-vintage-2017-1-kurata-yoshihiko-paradoxial-storm", file: "1-kurata-yoshihiko-paradoxial-storm.dck" },
+    { id: "power-vintage-2017-1-diophan-monastery", file: "1-diophan-monastery.dck" },
+    { id: "power-vintage-2017-1-luis-manuel-augusto-eldrazi-aggro", file: "1-luis-manuel-augusto-eldrazi-aggro.dck" },
+    { id: "power-vintage-2017-1-tim-dolphin-odd-oath", file: "1-tim-dolphin-odd-oath.dck" },
+    { id: "power-vintage-2017-2-tom-kauffman-4-color-humans", file: "2-tom-kauffman-4-color-humans.dck" },
+    { id: "power-vintage-2017-2-thelastgnu-stoneblade", file: "2-thelastgnu-stoneblade.dck" },
+    { id: "power-vintage-2017-5-ruben-gonzalez-grixis-thief", file: "5-ruben-gonzalez-grixis-thief.dck" },
+    { id: "power-vintage-2017-3-andrea-mengucci-planeswalker-control", file: "3-andrea-mengucci-planeswalker-control.dck" },
+    { id: "power-vintage-2017-7-jens-gerstenberg-bug-control", file: "7-jens-gerstenberg-bug-control.dck" },
+    { id: "power-vintage-2017-2-marcel-gelissen-belcher", file: "2-marcel-gelissen-belcher.dck" },
+    { id: "power-vintage-2017-8-johannes-heibuch-painter", file: "8-johannes-heibuch-painter.dck" },
+    { id: "power-vintage-2017-4-luke-shumaker-ape-stompy", file: "4-luke-shumaker-ape-stompy.dck" },
+    { id: "power-vintage-2017-5-inoue-yousuke-noble-fish", file: "5-inoue-yousuke-noble-fish.dck" },
+    { id: "power-vintage-2017-6-miguel-ortiz-hatebears", file: "6-miguel-ortiz-hatebears.dck" },
+    { id: "power-vintage-2017-3-ben-perry-2-card-monte", file: "3-ben-perry-2-card-monte.dck" },
+    { id: "power-vintage-2017-3-matthew-lucas-5c-welder-stax", file: "3-matthew-lucas-5c-welder-stax.dck" },
+    { id: "power-vintage-2017-5-keeperx-goblin-stompy", file: "5-keeperx-goblin-stompy.dck" },
+    { id: "power-vintage-2017-7-oscar-rubi-junk-hatebear", file: "7-oscar-rubi-junk-hatebear.dck" },
+    { id: "power-vintage-2017-7-alejandro-escribano-ubgr", file: "7-alejandro-escribano-ubgr.dck" },
+  ],
+};
+
+/**
+ * The 2018 Vintage power summer — `Vintage (M19)`, 2018-07-13 to 2018-10-05,
+ * pinned to Standard 2018’s own dates. 31 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2018.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 8, U 12, B 11, R 8, G 7; aggro 8,
+ * midrange 5, control 6, combo 5. Blue dominated this era’s candidate pool (31%
+ * of its colour pips) and was given extra slots (12 of 24 chosen).
+ */
+export const POWER_SUMMER_2018_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2018',
+  directory: `${DECKS_ROOT}/vintage-2018`,
+  event: "2018 Vintage power summer \u2014 Vintage (M19), 2018-07-13 \u2192 2018-10-05",
+  format: "Vintage (M19)",
+  date: "2018-07-13",
+  source: 'docs/planning/deck-selection/review/vintage-2018.md',
+  decks: [
+    { id: "power-vintage-2018-1-phillip-nicholson-dredge", file: "1-phillip-nicholson-dredge.dck" },
+    { id: "power-vintage-2018-1-justin-gennari-paradoxical-outcome", file: "1-justin-gennari-paradoxical-outcome.dck" },
+    { id: "power-vintage-2018-1-elfkid-mud", file: "1-elfkid-mud.dck" },
+    { id: "power-vintage-2018-1-brian-tweedy-snapcaster-control", file: "1-brian-tweedy-snapcaster-control.dck" },
+    { id: "power-vintage-2018-1-brianpk80-oath-of-druids", file: "1-brianpk80-oath-of-druids.dck" },
+    { id: "power-vintage-2018-1-shatun-bug-control", file: "1-shatun-bug-control.dck" },
+    { id: "power-vintage-2018-1-oscar-basart-dark-depths", file: "1-oscar-basart-dark-depths.dck" },
+    { id: "power-vintage-2018-1-stuart-ziarnik-white-eldrazi", file: "1-stuart-ziarnik-white-eldrazi.dck" },
+    { id: "power-vintage-2018-1-soulshooter518-grixis-control", file: "1-soulshooter518-grixis-control.dck" },
+    { id: "power-vintage-2018-1-juumonji-ryo-survival", file: "1-juumonji-ryo-survival.dck" },
+    { id: "power-vintage-2018-3-fgc-esper-midrange", file: "3-fgc-esper-midrange.dck" },
+    { id: "power-vintage-2018-2-frank-singel-lands", file: "2-frank-singel-lands.dck" },
+    { id: "power-vintage-2018-2-sperling-junk", file: "2-sperling-junk.dck" },
+    { id: "power-vintage-2018-2-lavadrako92-mirage-mirror", file: "2-lavadrako92-mirage-mirror.dck" },
+    { id: "power-vintage-2018-5-claudio-bonanni-ur-landstill", file: "5-claudio-bonanni-ur-landstill.dck" },
+    { id: "power-vintage-2018-3-eric-miller-bw-hex-depths", file: "3-eric-miller-bw-hex-depths.dck" },
+    { id: "power-vintage-2018-3-jake-sims-unpowered-eldrazi", file: "3-jake-sims-unpowered-eldrazi.dck" },
+    { id: "power-vintage-2018-3-per-algander-uw-stoneblade", file: "3-per-algander-uw-stoneblade.dck" },
+    { id: "power-vintage-2018-8-atdawn-theysleep-bug-aggro", file: "8-atdawn-theysleep-bug-aggro.dck" },
+    { id: "power-vintage-2018-5-nam-tran-painter", file: "5-nam-tran-painter.dck" },
+    { id: "power-vintage-2018-5-mcguirecj-dragon-stompy", file: "5-mcguirecj-dragon-stompy.dck" },
+    { id: "power-vintage-2018-6-omar-nieto-wizards", file: "6-omar-nieto-wizards.dck" },
+    { id: "power-vintage-2018-8-oscar-rubi-noble-fish", file: "8-oscar-rubi-noble-fish.dck" },
+    { id: "power-vintage-2018-9-josh-meckes-mardu-planeswalkers", file: "9-josh-meckes-mardu-planeswalkers.dck" },
+  ],
+};
+
+/**
+ * The 2019 Vintage power summer — `Vintage (2019-08-30)`, 2019-08-30 to
+ * 2019-10-04, pinned to Standard 2019’s own dates. 23 legal, distinct candidate
+ * decks (`docs/planning/deck-selection/review/vintage-2019.md` has the full
+ * table and the ones dropped as illegal or near-duplicate); **Thin season: 23
+ * chosen of 23 candidates.** One per archetype, searched for colour and style
+ * spread: W 9, U 12, B 12, R 6, G 5; aggro 8, midrange 4, control 5, combo 6.
+ */
+export const POWER_SUMMER_2019_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2019',
+  directory: `${DECKS_ROOT}/vintage-2019`,
+  event: "2019 Vintage power summer \u2014 Vintage (2019-08-30), 2019-08-30 \u2192 2019-10-04",
+  format: "Vintage (2019-08-30)",
+  date: "2019-08-30",
+  source: 'docs/planning/deck-selection/review/vintage-2019.md',
+  decks: [
+    { id: "power-vintage-2019-1-tomizawa-shin-jeskai-xerox", file: "1-tomizawa-shin-jeskai-xerox.dck" },
+    { id: "power-vintage-2019-1-uemura-kazuhiro-mud", file: "1-uemura-kazuhiro-mud.dck" },
+    { id: "power-vintage-2019-1-stefano-venturini-mentor-paradoxical", file: "1-stefano-venturini-mentor-paradoxical.dck" },
+    { id: "power-vintage-2019-1-winedope-belcher", file: "1-winedope-belcher.dck" },
+    { id: "power-vintage-2019-1-jeff-lubinski-survival", file: "1-jeff-lubinski-survival.dck" },
+    { id: "power-vintage-2019-1-mannes-storm", file: "1-mannes-storm.dck" },
+    { id: "power-vintage-2019-1-antonio-jose-garcia-dragon-stompy", file: "1-antonio-jose-garcia-dragon-stompy.dck" },
+    { id: "power-vintage-2019-1-dean-harris-dark-depths", file: "1-dean-harris-dark-depths.dck" },
+    { id: "power-vintage-2019-5-suzuki-yuuto-doomsday", file: "5-suzuki-yuuto-doomsday.dck" },
+    { id: "power-vintage-2019-3-nate-golia-turbo-depths", file: "3-nate-golia-turbo-depths.dck" },
+    { id: "power-vintage-2019-1-buneca-citadel", file: "1-buneca-citadel.dck" },
+    { id: "power-vintage-2019-5-david-peretti-pw-control", file: "5-david-peretti-pw-control.dck" },
+    { id: "power-vintage-2019-5-simone-causser-oath-of-druids", file: "5-simone-causser-oath-of-druids.dck" },
+    { id: "power-vintage-2019-3-ross-holley-powerless-eldrazi", file: "3-ross-holley-powerless-eldrazi.dck" },
+    { id: "power-vintage-2019-3-anthony-michaels-stax", file: "3-anthony-michaels-stax.dck" },
+    { id: "power-vintage-2019-3-roger-riera-w-eldrazi", file: "3-roger-riera-w-eldrazi.dck" },
+    { id: "power-vintage-2019-3-bryan-hockey-esper-control", file: "3-bryan-hockey-esper-control.dck" },
+    { id: "power-vintage-2019-3-sam-craven-two-card-monte", file: "3-sam-craven-two-card-monte.dck" },
+    { id: "power-vintage-2019-3-jacob-hilty-hatebear", file: "3-jacob-hilty-hatebear.dck" },
+    { id: "power-vintage-2019-8-ianmarsh-esper-fish", file: "8-ianmarsh-esper-fish.dck" },
+    { id: "power-vintage-2019-6-jdphoenix-humans", file: "6-jdphoenix-humans.dck" },
+    { id: "power-vintage-2019-5-ianmarsh-canadian-threshold", file: "5-ianmarsh-canadian-threshold.dck" },
+    { id: "power-vintage-2019-12-andoneko-stoneblade", file: "12-andoneko-stoneblade.dck" },
+  ],
+};
+
+/**
+ * The 2020 Vintage power summer — `Vintage (JMP)`, 2020-08-03 to 2020-09-25,
+ * pinned to Standard 2020’s own dates. 34 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2020.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 8, U 13, B 12, R 9, G 12; aggro 8,
+ * midrange 4, control 7, combo 5. Blue dominated this era’s candidate pool (29%
+ * of its colour pips) and was given extra slots (13 of 24 chosen).
+ */
+export const POWER_SUMMER_2020_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2020',
+  directory: `${DECKS_ROOT}/vintage-2020`,
+  event: "2020 Vintage power summer \u2014 Vintage (JMP), 2020-08-03 \u2192 2020-09-25",
+  format: "Vintage (JMP)",
+  date: "2020-08-03",
+  source: 'docs/planning/deck-selection/review/vintage-2020.md',
+  decks: [
+    { id: "power-vintage-2020-1-unicornparadise-mud", file: "1-unicornparadise-mud.dck" },
+    { id: "power-vintage-2020-1-shriekingleader-jeskai-xerox", file: "1-shriekingleader-jeskai-xerox.dck" },
+    { id: "power-vintage-2020-1-iamactuallylvl1-mentor-paradoxical", file: "1-iamactuallylvl1-mentor-paradoxical.dck" },
+    { id: "power-vintage-2020-1-kawaseki-shouta-temur-pw", file: "1-kawaseki-shouta-temur-pw.dck" },
+    { id: "power-vintage-2020-1-cyrus-corman-gill-dps", file: "1-cyrus-corman-gill-dps.dck" },
+    { id: "power-vintage-2020-1-murkyblack11-oath-of-druids", file: "1-murkyblack11-oath-of-druids.dck" },
+    { id: "power-vintage-2020-1-wizard-2002-bug-midrange", file: "1-wizard-2002-bug-midrange.dck" },
+    { id: "power-vintage-2020-1-bntrusty14-bazaar-aggro", file: "1-bntrusty14-bazaar-aggro.dck" },
+    { id: "power-vintage-2020-1-inamura-naoki-dark-depths", file: "1-inamura-naoki-dark-depths.dck" },
+    { id: "power-vintage-2020-1-discovern-underworld-breach", file: "1-discovern-underworld-breach.dck" },
+    { id: "power-vintage-2020-1-iamactuallylvl1-kci", file: "1-iamactuallylvl1-kci.dck" },
+    { id: "power-vintage-2020-1-felipe-carmona-landstill", file: "1-felipe-carmona-landstill.dck" },
+    { id: "power-vintage-2020-1-iamactuallylvl1-painter", file: "1-iamactuallylvl1-painter.dck" },
+    { id: "power-vintage-2020-1-greg-hughes-bazaar", file: "1-greg-hughes-bazaar.dck" },
+    { id: "power-vintage-2020-1-sean-o-brien-asmadi-planeswalker-control", file: "1-sean-o-brien-asmadi-planeswalker-control.dck" },
+    { id: "power-vintage-2020-1-ethan-klein-white-eldrazi", file: "1-ethan-klein-white-eldrazi.dck" },
+    { id: "power-vintage-2020-2-pablo-sandoval-shino-goblin-stompy", file: "2-pablo-sandoval-shino-goblin-stompy.dck" },
+    { id: "power-vintage-2020-2-michelino-thassa-s-oracle", file: "2-michelino-thassa-s-oracle.dck" },
+    { id: "power-vintage-2020-9-michael-sorrentino-merfolk", file: "9-michael-sorrentino-merfolk.dck" },
+    { id: "power-vintage-2020-5-wakamatsu-takeru-goblin-hatebear", file: "5-wakamatsu-takeru-goblin-hatebear.dck" },
+    { id: "power-vintage-2020-3-james-kohler-golos-stax", file: "3-james-kohler-golos-stax.dck" },
+    { id: "power-vintage-2020-3-jame-easteppe-bug-lands", file: "3-jame-easteppe-bug-lands.dck" },
+    { id: "power-vintage-2020-3-matt-thomas-turbo-depths", file: "3-matt-thomas-turbo-depths.dck" },
+    { id: "power-vintage-2020-4-wappla-noble-fish", file: "4-wappla-noble-fish.dck" },
+  ],
+};
+
+/**
+ * The 2021 Vintage power summer — `Vintage (AFR)`, 2021-07-23 to 2021-09-24,
+ * pinned to Standard 2021’s own dates. 36 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2021.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 9, U 16, B 11, R 9, G 10; aggro 8,
+ * midrange 4, control 7, combo 5. Blue dominated this era’s candidate pool (36%
+ * of its colour pips) and was given extra slots (16 of 24 chosen).
+ */
+export const POWER_SUMMER_2021_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2021',
+  directory: `${DECKS_ROOT}/vintage-2021`,
+  event: "2021 Vintage power summer \u2014 Vintage (AFR), 2021-07-23 \u2192 2021-09-24",
+  format: "Vintage (AFR)",
+  date: "2021-07-23",
+  source: 'docs/planning/deck-selection/review/vintage-2021.md',
+  decks: [
+    { id: "power-vintage-2021-1-ozymandias17-bug-midrange", file: "1-ozymandias17-bug-midrange.dck" },
+    { id: "power-vintage-2021-1-wingedhussar-bazaar-aggro", file: "1-wingedhussar-bazaar-aggro.dck" },
+    { id: "power-vintage-2021-1-wizard-2002-dredge", file: "1-wizard-2002-dredge.dck" },
+    { id: "power-vintage-2021-1-thedeck84-underworld-breach", file: "1-thedeck84-underworld-breach.dck" },
+    { id: "power-vintage-2021-1-ktmr-39-noble-fish", file: "1-ktmr-39-noble-fish.dck" },
+    { id: "power-vintage-2021-1-nathansteuer-paradoxical-storm", file: "1-nathansteuer-paradoxical-storm.dck" },
+    { id: "power-vintage-2021-1-aguanile87-jeskai-xerox", file: "1-aguanile87-jeskai-xerox.dck" },
+    { id: "power-vintage-2021-1-oosunq-golos-mud", file: "1-oosunq-golos-mud.dck" },
+    { id: "power-vintage-2021-1-s063-dark-depths", file: "1-s063-dark-depths.dck" },
+    { id: "power-vintage-2021-1-amiracle-grixis-arcanist", file: "1-amiracle-grixis-arcanist.dck" },
+    { id: "power-vintage-2021-1-wizard-2002-dragon-stompy", file: "1-wizard-2002-dragon-stompy.dck" },
+    { id: "power-vintage-2021-1-revenantkioku-hermit-oracle", file: "1-revenantkioku-hermit-oracle.dck" },
+    { id: "power-vintage-2021-1-jacobisboss-selesnya-hatedrazi", file: "1-jacobisboss-selesnya-hatedrazi.dck" },
+    { id: "power-vintage-2021-1-alex-zavoluk-bg-hogaak", file: "1-alex-zavoluk-bg-hogaak.dck" },
+    { id: "power-vintage-2021-1-yashimoro-4c-pw", file: "1-yashimoro-4c-pw.dck" },
+    { id: "power-vintage-2021-2-jaysismith-azorius-hatebear", file: "2-jaysismith-azorius-hatebear.dck" },
+    { id: "power-vintage-2021-2-nate-golia-jund", file: "2-nate-golia-jund.dck" },
+    { id: "power-vintage-2021-4-sandydogmtg-goblins", file: "4-sandydogmtg-goblins.dck" },
+    { id: "power-vintage-2021-3-justin-gennari-fish-skalds", file: "3-justin-gennari-fish-skalds.dck" },
+    { id: "power-vintage-2021-3-tim-everett-esper-tinker-control", file: "3-tim-everett-esper-tinker-control.dck" },
+    { id: "power-vintage-2021-3-mciahel-debenedetto-plummer-oath-of-druids", file: "3-mciahel-debenedetto-plummer-oath-of-druids.dck" },
+    { id: "power-vintage-2021-8-brianpk80-landstill", file: "8-brianpk80-landstill.dck" },
+    { id: "power-vintage-2021-8-bgv1989-eldrazi-aggro", file: "8-bgv1989-eldrazi-aggro.dck" },
+    { id: "power-vintage-2021-8-aylett-bomberman", file: "8-aylett-bomberman.dck" },
+  ],
+};
+
+/**
+ * The 2022 Vintage power summer — `Vintage (SNC)`, 2022-04-29 to 2022-09-09,
+ * pinned to Standard 2022’s own dates. 36 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2022.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 7, U 13, B 12, R 8, G 9; aggro 7,
+ * midrange 6, control 6, combo 5. Blue dominated this era’s candidate pool (34%
+ * of its colour pips) and was given extra slots (13 of 24 chosen).
+ */
+export const POWER_SUMMER_2022_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2022',
+  directory: `${DECKS_ROOT}/vintage-2022`,
+  event: "2022 Vintage power summer \u2014 Vintage (SNC), 2022-04-29 \u2192 2022-09-09",
+  format: "Vintage (SNC)",
+  date: "2022-04-29",
+  source: 'docs/planning/deck-selection/review/vintage-2022.md',
+  decks: [
+    { id: "power-vintage-2022-1-mentalmisstep-esper-control", file: "1-mentalmisstep-esper-control.dck" },
+    { id: "power-vintage-2022-1-shiina-kento-dredge", file: "1-shiina-kento-dredge.dck" },
+    { id: "power-vintage-2022-1-jaredallsop619-hatebear", file: "1-jaredallsop619-hatebear.dck" },
+    { id: "power-vintage-2022-1-joe-brennan-bug-midrange", file: "1-joe-brennan-bug-midrange.dck" },
+    { id: "power-vintage-2022-1-cookiekid00-underworld-breach", file: "1-cookiekid00-underworld-breach.dck" },
+    { id: "power-vintage-2022-1-discovern-doomsday", file: "1-discovern-doomsday.dck" },
+    { id: "power-vintage-2022-1-nerdkneereape-mud", file: "1-nerdkneereape-mud.dck" },
+    { id: "power-vintage-2022-1-duke12-landstill", file: "1-duke12-landstill.dck" },
+    { id: "power-vintage-2022-1-white-tsar-uw-aggro", file: "1-white-tsar-uw-aggro.dck" },
+    { id: "power-vintage-2022-1-nooxtom-jeskai-midrange", file: "1-nooxtom-jeskai-midrange.dck" },
+    { id: "power-vintage-2022-1-cuikui-belcher-spy", file: "1-cuikui-belcher-spy.dck" },
+    { id: "power-vintage-2022-1-tanaka-seiya-mentor-paradoxical", file: "1-tanaka-seiya-mentor-paradoxical.dck" },
+    { id: "power-vintage-2022-1-inamura-naoki-dark-depths", file: "1-inamura-naoki-dark-depths.dck" },
+    { id: "power-vintage-2022-1-dan-miller-ceta-thieves", file: "1-dan-miller-ceta-thieves.dck" },
+    { id: "power-vintage-2022-1-bennybo-helm-of-obedience", file: "1-bennybo-helm-of-obedience.dck" },
+    { id: "power-vintage-2022-3-jacob-hilty-gsz-depths", file: "3-jacob-hilty-gsz-depths.dck" },
+    { id: "power-vintage-2022-5-robin-mannas-goblins", file: "5-robin-mannas-goblins.dck" },
+    { id: "power-vintage-2022-5-guhstin-dewey-brass-city-vault", file: "5-guhstin-dewey-brass-city-vault.dck" },
+    { id: "power-vintage-2022-3-jackpuddy-jund", file: "3-jackpuddy-jund.dck" },
+    { id: "power-vintage-2022-2-dean-harris-esper-moat-control", file: "2-dean-harris-esper-moat-control.dck" },
+    { id: "power-vintage-2022-5-rob-connolly-moon-stompy", file: "5-rob-connolly-moon-stompy.dck" },
+    { id: "power-vintage-2022-3-servando-turruviartes-hogaak", file: "3-servando-turruviartes-hogaak.dck" },
+    { id: "power-vintage-2022-5-zach-dobbin-jeskai", file: "5-zach-dobbin-jeskai.dck" },
+    { id: "power-vintage-2022-5-aaron-boyce-death-and-taxes", file: "5-aaron-boyce-death-and-taxes.dck" },
+  ],
+};
+
+/**
+ * The 2023 Vintage power summer — `Vintage (MAT)`, 2023-05-29 to 2023-09-08,
+ * pinned to Standard 2023’s own dates. 30 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2023.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 8, U 15, B 12, R 8, G 12; aggro 8,
+ * midrange 4, control 7, combo 5. Blue dominated this era’s candidate pool (30%
+ * of its colour pips) and was given extra slots (15 of 24 chosen).
+ */
+export const POWER_SUMMER_2023_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2023',
+  directory: `${DECKS_ROOT}/vintage-2023`,
+  event: "2023 Vintage power summer \u2014 Vintage (MAT), 2023-05-29 \u2192 2023-09-08",
+  format: "Vintage (MAT)",
+  date: "2023-05-29",
+  source: 'docs/planning/deck-selection/review/vintage-2023.md',
+  decks: [
+    { id: "power-vintage-2023-1-patv-doomsday", file: "1-patv-doomsday.dck" },
+    { id: "power-vintage-2023-1-raffaele-ramagli-meandeck-jeskai-baubles", file: "1-raffaele-ramagli-meandeck-jeskai-baubles.dck" },
+    { id: "power-vintage-2023-1-kobayashi-tatsuumi-esper-control", file: "1-kobayashi-tatsuumi-esper-control.dck" },
+    { id: "power-vintage-2023-1-tomizawa-shin-initiative-hatebear", file: "1-tomizawa-shin-initiative-hatebear.dck" },
+    { id: "power-vintage-2023-1-murase-hiroshi-bazaar-aggro", file: "1-murase-hiroshi-bazaar-aggro.dck" },
+    { id: "power-vintage-2023-1-tsuboi-takato-dredge", file: "1-tsuboi-takato-dredge.dck" },
+    { id: "power-vintage-2023-1-peter-ward-paradoxical-storm", file: "1-peter-ward-paradoxical-storm.dck" },
+    { id: "power-vintage-2023-1-mark-hollaar-shops", file: "1-mark-hollaar-shops.dck" },
+    { id: "power-vintage-2023-1-noprops-oath-of-druids", file: "1-noprops-oath-of-druids.dck" },
+    { id: "power-vintage-2023-1-federicoiimadao-bug-midrange", file: "1-federicoiimadao-bug-midrange.dck" },
+    { id: "power-vintage-2023-1-yoshiwata-planeswalker-control", file: "1-yoshiwata-planeswalker-control.dck" },
+    { id: "power-vintage-2023-1-codeprovider-4c-fish", file: "1-codeprovider-4c-fish.dck" },
+    { id: "power-vintage-2023-1-miquel-alcoriza-lurrus-breach", file: "1-miquel-alcoriza-lurrus-breach.dck" },
+    { id: "power-vintage-2023-3-roger-riera-landless-spy", file: "3-roger-riera-landless-spy.dck" },
+    { id: "power-vintage-2023-2-ben-kendrick-golos-stax", file: "2-ben-kendrick-golos-stax.dck" },
+    { id: "power-vintage-2023-2-wayne-johnston-shoal-infect", file: "2-wayne-johnston-shoal-infect.dck" },
+    { id: "power-vintage-2023-2-mike-o-malley-bg-hogaak", file: "2-mike-o-malley-bg-hogaak.dck" },
+    { id: "power-vintage-2023-5-ryan-fisher-elves", file: "5-ryan-fisher-elves.dck" },
+    { id: "power-vintage-2023-5-ty-thomason-squeevine", file: "5-ty-thomason-squeevine.dck" },
+    { id: "power-vintage-2023-5-wesal-noble-fish", file: "5-wesal-noble-fish.dck" },
+    { id: "power-vintage-2023-3-seth-nowlin-oswald-dreadnaught", file: "3-seth-nowlin-oswald-dreadnaught.dck" },
+    { id: "power-vintage-2023-3-jdphoenix-grixis-aggro", file: "3-jdphoenix-grixis-aggro.dck" },
+    { id: "power-vintage-2023-3-vincent-forino-witherbloom-smog", file: "3-vincent-forino-witherbloom-smog.dck" },
+    { id: "power-vintage-2023-3-fabio-zanasi-cradle-control", file: "3-fabio-zanasi-cradle-control.dck" },
+  ],
+};
+
+/**
+ * The 2024 Vintage power summer — `Vintage (OTJ)`, 2024-04-19 to 2024-08-02,
+ * pinned to Standard 2024’s own dates. 34 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2024.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 7, U 15, B 11, R 8, G 8; aggro 8,
+ * midrange 4, control 7, combo 5. Blue dominated this era’s candidate pool (39%
+ * of its colour pips) and was given extra slots (15 of 24 chosen).
+ */
+export const POWER_SUMMER_2024_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2024',
+  directory: `${DECKS_ROOT}/vintage-2024`,
+  event: "2024 Vintage power summer \u2014 Vintage (OTJ), 2024-04-19 \u2192 2024-08-02",
+  format: "Vintage (OTJ)",
+  date: "2024-04-19",
+  source: 'docs/planning/deck-selection/review/vintage-2024.md',
+  decks: [
+    { id: "power-vintage-2024-1-etoustar-oath-of-druids", file: "1-etoustar-oath-of-druids.dck" },
+    { id: "power-vintage-2024-1-mcwinsauce-dredge", file: "1-mcwinsauce-dredge.dck" },
+    { id: "power-vintage-2024-1-discovern-doomsday", file: "1-discovern-doomsday.dck" },
+    { id: "power-vintage-2024-1-littledarwin-bug-midrange", file: "1-littledarwin-bug-midrange.dck" },
+    { id: "power-vintage-2024-1-sommertroll-golos-mud", file: "1-sommertroll-golos-mud.dck" },
+    { id: "power-vintage-2024-1-unluckymonkey-4c-questing-fish", file: "1-unluckymonkey-4c-questing-fish.dck" },
+    { id: "power-vintage-2024-1-2radmtg-initiative-hatebear", file: "1-2radmtg-initiative-hatebear.dck" },
+    { id: "power-vintage-2024-1-luca-bastianelli-underworld-breach", file: "1-luca-bastianelli-underworld-breach.dck" },
+    { id: "power-vintage-2024-1-adam-wolloch-turbo-vault", file: "1-adam-wolloch-turbo-vault.dck" },
+    { id: "power-vintage-2024-1-ericc-dragon-stompy", file: "1-ericc-dragon-stompy.dck" },
+    { id: "power-vintage-2024-2-matt-brown-bazaar-aggro", file: "2-matt-brown-bazaar-aggro.dck" },
+    { id: "power-vintage-2024-1-kenzaburo-jeskai", file: "1-kenzaburo-jeskai.dck" },
+    { id: "power-vintage-2024-1-dave-kaplan-uw-lurrus", file: "1-dave-kaplan-uw-lurrus.dck" },
+    { id: "power-vintage-2024-1-dylan-carr-lands", file: "1-dylan-carr-lands.dck" },
+    { id: "power-vintage-2024-2-threpio-4c-midrange", file: "2-threpio-4c-midrange.dck" },
+    { id: "power-vintage-2024-5-byvci-crashing-footfalls", file: "5-byvci-crashing-footfalls.dck" },
+    { id: "power-vintage-2024-5-steven-rise-bug-scam", file: "5-steven-rise-bug-scam.dck" },
+    { id: "power-vintage-2024-5-vinny-forino-three-decks-one-box", file: "5-vinny-forino-three-decks-one-box.dck" },
+    { id: "power-vintage-2024-6-noodle-boi-chief-of-the-foundry", file: "6-noodle-boi-chief-of-the-foundry.dck" },
+    { id: "power-vintage-2024-3-vinny-forino-red-deck-wins", file: "3-vinny-forino-red-deck-wins.dck" },
+    { id: "power-vintage-2024-9-yajima-hiromichi-reanimator", file: "9-yajima-hiromichi-reanimator.dck" },
+    { id: "power-vintage-2024-9-iamactuallylvl1-planeswalker-control", file: "9-iamactuallylvl1-planeswalker-control.dck" },
+    { id: "power-vintage-2024-9-molimomaro-pw-control", file: "9-molimomaro-pw-control.dck" },
+    { id: "power-vintage-2024-5-duane-haddix-smelting-vat", file: "5-duane-haddix-smelting-vat.dck" },
+  ],
+};
+
+/**
+ * The 2025 Vintage power summer — `Vintage (FIN)`, 2025-06-30 to 2025-08-01,
+ * pinned to Standard 2025’s own dates. 36 legal, distinct candidate decks
+ * (`docs/planning/deck-selection/review/vintage-2025.md` has the full table and
+ * the ones dropped as illegal or near-duplicate); 24 chosen. One per archetype,
+ * searched for colour and style spread: W 7, U 15, B 9, R 10, G 7; aggro 8,
+ * midrange 3, control 6, combo 7. Blue dominated this era’s candidate pool (39%
+ * of its colour pips) and was given extra slots (15 of 24 chosen).
+ */
+export const POWER_SUMMER_2025_VINTAGE: LibraryCollection = {
+  family: 'vintage',
+  id: 'power-summer-vintage-2025',
+  directory: `${DECKS_ROOT}/vintage-2025`,
+  event: "2025 Vintage power summer \u2014 Vintage (FIN), 2025-06-30 \u2192 2025-08-01",
+  format: "Vintage (FIN)",
+  date: "2025-06-30",
+  source: 'docs/planning/deck-selection/review/vintage-2025.md',
+  decks: [
+    { id: "power-vintage-2025-1-hank-zhong-esper-lurrus", file: "1-hank-zhong-esper-lurrus.dck" },
+    { id: "power-vintage-2025-1-screenwriterny-doomsday", file: "1-screenwriterny-doomsday.dck" },
+    { id: "power-vintage-2025-1-erik157751-mud", file: "1-erik157751-mud.dck" },
+    { id: "power-vintage-2025-1-tonyscapone-beseech-the-storm", file: "1-tonyscapone-beseech-the-storm.dck" },
+    { id: "power-vintage-2025-1-crazymorango-gifts-control", file: "1-crazymorango-gifts-control.dck" },
+    { id: "power-vintage-2025-1-kitano-takatoshi-uw-dreadnought", file: "1-kitano-takatoshi-uw-dreadnought.dck" },
+    { id: "power-vintage-2025-1-bawer-initiative-hatebear", file: "1-bawer-initiative-hatebear.dck" },
+    { id: "power-vintage-2025-1-snoopy-magic-oath-of-druids", file: "1-snoopy-magic-oath-of-druids.dck" },
+    { id: "power-vintage-2025-1-paolo-nobile-grixis-breach", file: "1-paolo-nobile-grixis-breach.dck" },
+    { id: "power-vintage-2025-2-morsaaa-jeskai-xerox", file: "2-morsaaa-jeskai-xerox.dck" },
+    { id: "power-vintage-2025-3-bingo-yoshihiro-bazaar-aggro", file: "3-bingo-yoshihiro-bazaar-aggro.dck" },
+    { id: "power-vintage-2025-3-nicolas-pujol-painter", file: "3-nicolas-pujol-painter.dck" },
+    { id: "power-vintage-2025-3-sprouts-hermit-druid", file: "3-sprouts-hermit-druid.dck" },
+    { id: "power-vintage-2025-3-andrew-webb-kitten-combo", file: "3-andrew-webb-kitten-combo.dck" },
+    { id: "power-vintage-2025-2-etoustar-eldrazi-aggro", file: "2-etoustar-eldrazi-aggro.dck" },
+    { id: "power-vintage-2025-2-michael-batista-lands", file: "2-michael-batista-lands.dck" },
+    { id: "power-vintage-2025-2-stefan-vastek-prison-shops", file: "2-stefan-vastek-prison-shops.dck" },
+    { id: "power-vintage-2025-5-hiroi-genki-esper-initiative", file: "5-hiroi-genki-esper-initiative.dck" },
+    { id: "power-vintage-2025-5-tanaka-hidenori-mono-black-aggro", file: "5-tanaka-hidenori-mono-black-aggro.dck" },
+    { id: "power-vintage-2025-3-mypotatoes-dragon-stompy", file: "3-mypotatoes-dragon-stompy.dck" },
+    { id: "power-vintage-2025-3-mypotatoes-4c-fish", file: "3-mypotatoes-4c-fish.dck" },
+    { id: "power-vintage-2025-3-adamwasmo-grixis-tempo", file: "3-adamwasmo-grixis-tempo.dck" },
+    { id: "power-vintage-2025-11-biggestbird-jeskai-control", file: "11-biggestbird-jeskai-control.dck" },
+    { id: "power-vintage-2025-14-tonyscapone-necrodominance", file: "14-tonyscapone-necrodominance.dck" },
+  ],
+};
+
 /** Every collection in the library, oldest era first. */
 export const LIBRARY: readonly LibraryCollection[] = [
   POWER_SUMMER_1995_STANDARD,
@@ -3168,6 +4114,29 @@ export const LIBRARY: readonly LibraryCollection[] = [
   POWER_SUMMER_2024_LEGACY,
   POWER_SUMMER_2025_LEGACY,
   TOURNAMENT_2026_02_07_LEGACY,
+  POWER_SUMMER_2002_VINTAGE,
+  POWER_SUMMER_2003_VINTAGE,
+  POWER_SUMMER_2004_VINTAGE,
+  POWER_SUMMER_2005_VINTAGE,
+  POWER_SUMMER_2006_VINTAGE,
+  POWER_SUMMER_2007_VINTAGE,
+  POWER_SUMMER_2008_VINTAGE,
+  POWER_SUMMER_2010_VINTAGE,
+  POWER_SUMMER_2011_VINTAGE,
+  POWER_SUMMER_2012_VINTAGE,
+  POWER_SUMMER_2013_VINTAGE,
+  POWER_SUMMER_2014_VINTAGE,
+  POWER_SUMMER_2015_VINTAGE,
+  POWER_SUMMER_2016_VINTAGE,
+  POWER_SUMMER_2017_VINTAGE,
+  POWER_SUMMER_2018_VINTAGE,
+  POWER_SUMMER_2019_VINTAGE,
+  POWER_SUMMER_2020_VINTAGE,
+  POWER_SUMMER_2021_VINTAGE,
+  POWER_SUMMER_2022_VINTAGE,
+  POWER_SUMMER_2023_VINTAGE,
+  POWER_SUMMER_2024_VINTAGE,
+  POWER_SUMMER_2025_VINTAGE,
 ];
 
 /**

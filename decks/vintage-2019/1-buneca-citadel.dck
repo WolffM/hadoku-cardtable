@@ -1,0 +1,47 @@
+[metadata]
+Name=Citadel (Buneca)
+Archetype=Citadel
+Pilot=Buneca
+Deck Type=Constructed
+Format=Vintage (2019-08-30)
+Effective=2019-08-30
+Source URL=https://www.mtgtop8.com/event?e=22551&d=353638&f=VI
+Comment=MTGO Vintage League: Buneca, 1st, Citadel. Transcribed from mtgtop8 deck 353638.
+[Main]
+1 Paradox Engine|AER
+1 Mystic Forge|M20
+1 Mox Sapphire|A
+1 Mox Ruby|A
+1 Mox Pearl|A
+2 Tendrils of Agony|SC
+2 Grim Tutor|ST
+3 Bolas's Citadel|WAR
+3 Voltaic Key|US
+3 Doomsday|WL
+4 Shred Memory|RAV
+4 Dark Ritual|A
+1 Mox Jet|A
+1 Mana Vault|A
+1 Mana Crypt|MPS_KLD
+1 Helm of Awakening|VI
+1 Chrome Mox|MR
+1 Black Lotus|A
+1 Vampiric Tutor|VI
+1 Imperial Seal|P3
+1 Demonic Tutor|A
+1 Mox Emerald|A
+1 Tormod's Crypt|DK
+1 Time Vault|A
+1 Sensei's Divining Top|CHK
+4 Beseech the Queen|SHM
+1 Emrakul, the Aeons Torn|ROE
+16 Swamp|A
+[Sideboard]
+2 Sadistic Sacrament|ZEN
+2 Praetor's Grasp|NPH
+2 Pick the Brain|SOI
+2 Lost Legacy|KLD
+2 Infinite Obliteration|ORI
+1 Extirpate|PLC
+2 Dispossess|AKH
+2 Bitter Ordeal|FUT

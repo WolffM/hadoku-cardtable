@@ -1,0 +1,37 @@
+[metadata]
+Name=Dredge (Mikael Gyhagen)
+Archetype=Dredge
+Pilot=Mikael Gyhagen
+Deck Type=Constructed
+Format=Vintage (HOU)
+Effective=2017-07-14
+Source URL=https://www.mtgtop8.com/event?e=15282&d=292880&f=VI
+Comment=Swedish Vintage Nationals 2017: Mikael Gyhagen, 1st, Dredge. Transcribed from mtgtop8 deck 292880.
+[Main]
+1 Dragonlord Kolaghan|DTK
+1 Elesh Norn, Grand Cenobite|NPH
+4 Serum Powder|DS
+2 Mental Misstep|NPH
+2 Dread Return|TSP
+4 Leyline of the Void|GP
+4 Bridge from Below|FUT
+4 Unmask|MM
+4 Cabal Therapy|JU
+3 Ichorid|TO
+4 Bloodghast|ZEN
+4 Narcomoeba|FUT
+2 Golgari Thug|RAV
+4 Stinkweed Imp|RAV
+4 Golgari Grave-Troll|RAV
+1 Dakmor Salvage|FUT
+4 Undiscovered Paradise|VI
+4 Mana Confluence|JOU
+4 Bazaar of Baghdad|AN
+[Sideboard]
+1 Firestorm|WL
+4 Ingot Chewer|LRW
+2 Barbarian Ring|OD
+2 Chain of Vapor|ON
+2 Wispmare|LRW
+2 Nature's Claim|WWK
+2 Mental Misstep|NPH

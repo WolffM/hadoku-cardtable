@@ -1,0 +1,51 @@
+[metadata]
+Name=Goblins (sandydogmtg)
+Archetype=Goblins
+Pilot=sandydogmtg
+Deck Type=Constructed
+Format=Vintage (AFR)
+Effective=2021-07-23
+Source URL=https://www.mtgtop8.com/event?e=31948&d=446748&f=VI
+Comment=MTGO Vintage Preliminary: sandydogmtg, 4th, Goblins. Transcribed from mtgtop8 deck 446748.
+[Main]
+4 Conspicuous Snoop|M21
+1 Goblin Cratermaker|GRN
+4 Goblin Lackey|US
+4 Goblin Matron|P2
+4 Goblin Recruiter|VI
+1 Goblin Ringleader|AP
+2 Kiki-Jiki, Mirror Breaker|CHK
+1 Mogg Fanatic|TE
+1 Munitions Expert|MH1
+3 Muxus, Goblin Grandee|JMP
+1 Pashalik Mons|MH1
+3 Skirk Prospector|ON
+1 Sling-Gang Lieutenant|MH1
+1 Torch Courier|GRN
+1 Demonic Tutor|A
+1 Gitaxian Probe|NPH
+1 Mental Misstep|NPH
+1 Vampiric Tutor|VI
+1 Black Lotus|A
+1 Chalice of the Void|MR
+4 Chrome Mox|MR
+1 Mox Jet|A
+1 Mox Ruby|A
+1 Thorn of Amethyst|LRW
+1 Arid Mesa|ZEN
+4 Badlands|A
+2 Bloodstained Mire|ON
+4 Cavern of Souls|AVR
+3 Mountain|A
+1 Strip Mine|AQ
+1 Wooded Foothills|ON
+[Sideboard]
+1 Munitions Expert|MH1
+1 Earwig Squad|MOR
+1 Goblin Trashmaster|M19
+4 Leyline of the Void|GP
+2 Mindbreak Trap|ZEN
+1 Null Rod|WL
+2 Pithing Needle|SOK
+1 Red Elemental Blast|A
+2 Shattering Spree|GP

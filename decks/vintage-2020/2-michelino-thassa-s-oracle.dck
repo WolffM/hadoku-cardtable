@@ -1,0 +1,63 @@
+[metadata]
+Name=Thassa's Oracle (Michelino)
+Archetype=Thassa's Oracle
+Pilot=Michelino
+Deck Type=Constructed
+Format=Vintage (JMP)
+Effective=2020-08-03
+Source URL=https://www.mtgtop8.com/event?e=24823&d=373694&f=VI
+Comment=MTGO Vintage Challenge: Michelino, 2nd, Thassa's Oracle. Transcribed from mtgtop8 deck 373694.
+[Main]
+1 Gush|MM
+1 Mindbreak Trap|ZEN
+1 Misdirection|MM
+1 Mystical Tutor|MI
+1 Vampiric Tutor|VI
+1 Black Lotus|A
+1 Mox Jet|A
+1 Mox Pearl|A
+1 Mox Sapphire|A
+1 Nihil Spellbomb|SOM
+1 Mental Misstep|NPH
+1 Demonic Tutor|A
+1 Narset, Parter of Veils|WAR
+1 Gitaxian Probe|NPH
+1 Merchant Scroll|HL
+1 Treasure Cruise|KTK
+1 Balance|A
+1 Ancestral Recall|A
+1 Ponder|LRW
+1 Brainstorm|IA
+1 Demonic Consultation|IA
+1 Dig Through Time|KTK
+1 Time Walk|A
+1 Teferi, Time Raveler|WAR
+1 Yawgmoth's Will|US
+2 Swords to Plowshares|A
+2 Flusterstorm|CMD
+2 Force of Negation|MH1
+4 Preordain|M11
+4 Force of Will|AL
+1 Thassa's Oracle|THB
+1 Snapcaster Mage|ISD
+1 Monastery Mentor|FRF
+2 Lavinia, Azorius Renegade|RNA
+1 Mystic Sanctuary|ELD
+1 Polluted Delta|ON
+2 Scalding Tarn|ZEN
+2 Misty Rainforest|ZEN
+2 Flooded Strand|ON
+2 Island|A
+3 Tundra|A
+3 Underground Sea|A
+[Sideboard]
+1 Containment Priest|C14
+2 Dispel|WWK
+2 Energy Flux|AQ
+2 Fragmentize|KLD
+1 Hurkyl's Recall|AQ
+3 Leyline of the Void|GP
+1 Ravenous Trap|ZEN
+1 The Tabernacle at Pendrell Vale|LG
+1 Nihil Spellbomb|SOM
+1 Swords to Plowshares|A

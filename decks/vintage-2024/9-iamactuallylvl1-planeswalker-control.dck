@@ -1,0 +1,47 @@
+[metadata]
+Name=Planeswalker Control (IamActuallyLvL1)
+Archetype=Planeswalker Control
+Pilot=IamActuallyLvL1
+Deck Type=Constructed
+Format=Vintage (OTJ)
+Effective=2024-04-19
+Source URL=https://www.mtgtop8.com/event?e=51027&d=578265&f=VI
+Comment=MTGO Challenge 32: IamActuallyLvL1, 9th, Planeswalker Control. Transcribed from mtgtop8 deck 578265.
+[Main]
+1 Volcanic Island|B
+3 Tropical Island|A
+1 Time Walk|A
+1 Strip Mine|AQ
+2 Energy Flux|AQ
+4 Fury|MH2
+2 Force of Negation|2X2
+1 Gitaxian Probe|NPH
+3 Fable of the Mirror-Breaker|NEO
+1 Mental Misstep|NPH
+1 Treasure Cruise|KTK
+4 Misty Rainforest|ZEN
+1 Mox Sapphire|A
+1 Mox Ruby|A
+1 Mox Emerald|A
+2 Dack Fayden|CNS
+2 Oko, Thief of Crowns|OTP
+3 Minsc & Boo, Timeless Heroes|CLB
+4 Force of Will|AL
+1 Dress Down|MH2
+3 Taiga|A
+3 Scalding Tarn|ZEN
+1 Mindbreak Trap|ZEN
+4 Orcish Lumberjack|IA
+1 Brainstorm|IA
+1 Black Lotus|A
+1 Ancestral Recall|A
+3 Wrenn and Six|2X2
+4 Wasteland|TE
+[Sideboard]
+1 Mindbreak Trap|ZEN
+1 Boseiju, Who Endures|NEO
+1 Pyroblast|IA
+2 Lightning Bolt|A
+4 Leyline of the Void|GP
+2 The Tabernacle at Pendrell Vale|LG
+4 Collector Ouphe|MH1

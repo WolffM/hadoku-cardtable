@@ -1,0 +1,59 @@
+[metadata]
+Name=Jeskai Xerox (ShriekingLeader)
+Archetype=Jeskai Xerox
+Pilot=ShriekingLeader
+Deck Type=Constructed
+Format=Vintage (JMP)
+Effective=2020-08-03
+Source URL=https://www.mtgtop8.com/event?e=26904&d=409780&f=VI
+Comment=MTGO Vintage Champs: ShriekingLeader, 1st, Jeskai Xerox. Transcribed from mtgtop8 deck 409780.
+[Main]
+3 Volcanic Island|B
+2 Tundra|A
+4 Scalding Tarn|ZEN
+1 Polluted Delta|ON
+1 Mystic Sanctuary|ELD
+2 Misty Rainforest|ZEN
+1 Island|A
+2 Flooded Strand|ON
+1 Underworld Breach|THB
+1 Mox Sapphire|A
+1 Mox Ruby|A
+1 Mox Pearl|A
+1 Black Lotus|A
+2 Swords to Plowshares|A
+4 Pyroblast|IA
+1 Mystical Tutor|MI
+1 Mental Misstep|NPH
+1 Lightning Bolt|A
+1 Gush|MM
+4 Force of Will|AL
+2 Force of Negation|MH1
+1 Flusterstorm|CMD
+1 Dig Through Time|KTK
+1 Daze|NE
+1 Brainstorm|IA
+1 Ancestral Recall|A
+1 Treasure Cruise|KTK
+1 Time Walk|A
+1 Shattering Spree|GP
+4 Preordain|M11
+1 Ponder|LRW
+1 Merchant Scroll|HL
+1 Gitaxian Probe|NPH
+1 Snapcaster Mage|ISD
+1 Monastery Mentor|FRF
+1 Lavinia, Azorius Renegade|RNA
+1 Dreadhorde Arcanist|WAR
+1 Teferi, Time Raveler|WAR
+1 Narset, Parter of Veils|WAR
+2 Dack Fayden|CNS
+[Sideboard]
+2 The Tabernacle at Pendrell Vale|LG
+4 Surgical Extraction|NPH
+1 Stony Silence|ISD
+1 Mountain|A
+1 Mindbreak Trap|ZEN
+2 Swords to Plowshares|A
+1 Flusterstorm|CMD
+3 Shattering Spree|GP

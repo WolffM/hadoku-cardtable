@@ -1,0 +1,35 @@
+[metadata]
+Name=Burn (Carsten Kempkes)
+Archetype=Burn
+Pilot=Carsten Kempkes
+Deck Type=Constructed
+Format=Type 1 (JUD)
+Effective=2002-07-01
+Source URL=https://www.mtgtop8.com/event?e=50776&d=576350&f=VI
+Comment=Event @ Dülmen (Germany): Carsten Kempkes, 8th, Burn. Transcribed from mtgtop8 deck 576350.
+[Main]
+1 Black Vise|A
+1 Wheel of Fortune|A
+1 Memory Jar|UL
+1 Mox Ruby|A
+1 Kaervek's Torch|MI
+1 Sol Ring|A
+1 Hammer of Bogardan|MI
+1 Fork|A
+2 Shattering Pulse|EX
+3 Fireblast|VI
+4 Chain Lightning|LG
+4 Firebolt|OD
+4 Incinerate|IA
+4 Lightning Bolt|A
+4 Price of Progress|EX
+4 Cursed Scroll|TE
+2 Mogg Fanatic|TE
+4 Gorilla Shaman|AL
+17 Mountain|A
+[Sideboard]
+2 Red Elemental Blast|A
+2 Pyroblast|IA
+3 Keldon Vandals|UD
+4 Anarchy|IA
+4 Guerrilla Tactics|AL

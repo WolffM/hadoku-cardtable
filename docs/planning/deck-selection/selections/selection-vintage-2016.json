@@ -1,0 +1,2868 @@
+{
+ "era": {
+  "year": 2016,
+  "season_start": "2015-10-02",
+  "start": "2016-07-22",
+  "end": "2016-09-30",
+  "snapshot_file": "2016-07-22",
+  "format": "Vintage (EMN)",
+  "sets": "LEA, LEB, 2ED, ARN, ATQ, 3ED, LEG, DRC94, DRK, PHPR, FEM, 4ED, ICE, CHR, HML, ALL, MIR, VIS, 5ED, POR, WTH, TMP, STH, EXO, PO2, USG, ATH, ULG, 6ED, UDS, S99, PTK, MMQ, BRB, NMS, S00, PCY, BTD, INV, PLS, 7ED, APC, ODY, DKM, TOR, JUD, ONS, LGN, SCG, 8ED, MRD, DST, 5DN, CHK, BOK, SOK, 9ED, RAV, GPT, DIS, CSP, TSP, TSB, PLC, FUT, 10E, MED, LRW, DD1, MOR, SHM, EVE, DRB, ME2, ALA, DD2, CFX, DDC, ARB, M10, TD0, FVE, HOP, ME3, ZEN, DDD, PDS, WWK, DDE, ROE, DPA, ARC, M11, FVR, DDF, SOM, TD1, PD2, ME4, MBS, DDG, NPH, TD2, COM, M12, FVL, DDH, ISD, PD3, DKA, DDI, AVR, PC2, M13, V12, DDJ, RTR, CM1, GTC, DDK, DGM, MMA, M14, V13, DDL, THS, C13, BNG, DDM, JOU, MD1, CNS, VMA, M15, V14, DDN, KTK, C14, DVD, EVG, GVL, JVC, FRF, UGF, DDO, DTK, TPR, MM2, ORI, V15, DDP, BFZ, EXP, C15, PZ1, OGW, DDQ, SOI, W16, EMA, EMN",
+  "banned": [
+   "Advantageous Proclamation",
+   "Amulet of Quoz",
+   "Backup Plan",
+   "Brago's Favor",
+   "Bronze Tablet",
+   "Chaos Orb",
+   "Contract from Below",
+   "Darkpact",
+   "Demonic Attorney",
+   "Double Stroke",
+   "Falling Star",
+   "Immediate Action",
+   "Iterative Analysis",
+   "Jeweled Bird",
+   "Muzzio's Preparations",
+   "Power Play",
+   "Rebirth",
+   "Secret Summoning",
+   "Secrets of Paradise",
+   "Sentinel Dispatch",
+   "Shahrazad",
+   "Tempest Efreet",
+   "Timmerian Fiends",
+   "Unexpected Potential",
+   "Worldknit"
+  ],
+  "restricted": [
+   "Ancestral Recall",
+   "Balance",
+   "Black Lotus",
+   "Brainstorm",
+   "Chalice of the Void",
+   "Channel",
+   "Demonic Consultation",
+   "Demonic Tutor",
+   "Dig Through Time",
+   "Fastbond",
+   "Flash",
+   "Imperial Seal",
+   "Library of Alexandria",
+   "Lion's Eye Diamond",
+   "Lodestone Golem",
+   "Lotus Petal",
+   "Mana Crypt",
+   "Mana Vault",
+   "Memory Jar",
+   "Merchant Scroll",
+   "Mind's Desire",
+   "Mox Emerald",
+   "Mox Jet",
+   "Mox Pearl",
+   "Mox Ruby",
+   "Mox Sapphire",
+   "Mystical Tutor",
+   "Necropotence",
+   "Ponder",
+   "Sol Ring",
+   "Strip Mine",
+   "Time Vault",
+   "Time Walk",
+   "Timetwister",
+   "Tinker",
+   "Tolarian Academy",
+   "Treasure Cruise",
+   "Trinisphere",
+   "Vampiric Tutor",
+   "Wheel of Fortune",
+   "Windfall",
+   "Yawgmoth's Bargain",
+   "Yawgmoth's Will"
+  ]
+ },
+ "chosen": [
+  {
+   "deck": 280167,
+   "event": 13618,
+   "archetype": "Monastery",
+   "player": "cageykg",
+   "event_name": "MTGO Vintage Premier",
+   "stars": 3,
+   "rank": "1",
+   "date": "2016-09-25",
+   "summer": true,
+   "s": 1.0,
+   "f": {
+    "spells": 50,
+    "lands": 10,
+    "creatures": 6,
+    "counters": 8,
+    "sweepers": 0,
+    "draw": 18,
+    "burn": 0,
+    "avg_cmc": 2.02,
+    "pips": {
+     "W": 7.0,
+     "U": 27.0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "U"
+    ],
+    "names": {
+     "Jace, the Mind Sculptor": 2,
+     "Erayo, Soratami Ascendant // Erayo's Essence": 1,
+     "Monastery Mentor": 4,
+     "Snapcaster Mage": 1,
+     "Balance": 1,
+     "Gitaxian Probe": 4,
+     "Preordain": 4,
+     "Thoughtcast": 4,
+     "Time Walk": 1,
+     "Treasure Cruise": 1,
+     "Ancestral Recall": 1,
+     "Dig Through Time": 1,
+     "Force of Will": 4,
+     "Mental Misstep": 4,
+     "Swords to Plowshares": 2,
+     "Black Lotus": 1,
+     "Mana Crypt": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Opal": 4,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Sensei's Divining Top": 1,
+     "Sol Ring": 1,
+     "Urza's Bauble": 2
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 54
+  },
+  {
+   "deck": 280278,
+   "event": 13640,
+   "archetype": "UR Aggro",
+   "player": "Marco Sgambato",
+   "event_name": "Ovino XI - Vintage main event",
+   "stars": 3,
+   "rank": "1",
+   "date": "2016-09-24",
+   "summer": true,
+   "s": 1.0,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 12,
+    "counters": 11,
+    "sweepers": 0,
+    "draw": 9,
+    "burn": 2,
+    "avg_cmc": 2.13,
+    "pips": {
+     "W": 3.0,
+     "U": 30.0,
+     "B": 0,
+     "R": 10.0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "R"
+    ],
+    "names": {
+     "Treasure Cruise": 1,
+     "Dig Through Time": 1,
+     "Mox Sapphire": 1,
+     "Ancestral Recall": 1,
+     "Brainstorm": 1,
+     "Ponder": 1,
+     "Pyroblast": 1,
+     "Flusterstorm": 2,
+     "Lightning Bolt": 2,
+     "Preordain": 3,
+     "Swords to Plowshares": 3,
+     "Mental Misstep": 4,
+     "Time Walk": 1,
+     "Dack Fayden": 1,
+     "Gush": 3,
+     "Force of Will": 4,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Black Lotus": 1,
+     "Sulfur Elemental": 2,
+     "Young Pyromancer": 4,
+     "Jace, Vryn's Prodigy // Jace, Telepath Unbound": 2,
+     "Delver of Secrets // Insectile Aberration": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "label",
+   "label_count": 2
+  },
+  {
+   "deck": 277043,
+   "event": 13157,
+   "archetype": "GrixisPyromancer",
+   "player": "diophan",
+   "event_name": "MTGO Vintage Premier",
+   "stars": 3,
+   "rank": "1",
+   "date": "2016-07-31",
+   "summer": true,
+   "s": 1.0,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 7,
+    "counters": 9,
+    "sweepers": 0,
+    "draw": 14,
+    "burn": 0,
+    "avg_cmc": 2.29,
+    "pips": {
+     "W": 0,
+     "U": 27.0,
+     "B": 8.0,
+     "R": 6.0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "B",
+     "R"
+    ],
+    "names": {
+     "Dig Through Time": 1,
+     "Brainstorm": 1,
+     "Ancestral Recall": 1,
+     "Treasure Cruise": 1,
+     "Time Walk": 1,
+     "Ponder": 1,
+     "Demonic Tutor": 1,
+     "Jace, the Mind Sculptor": 1,
+     "Pyroblast": 1,
+     "Dack Fayden": 1,
+     "Black Lotus": 1,
+     "Mox Jet": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Snuff Out": 2,
+     "Preordain": 3,
+     "Gush": 3,
+     "Gitaxian Probe": 4,
+     "Mental Misstep": 4,
+     "Force of Will": 4,
+     "Cabal Therapy": 4,
+     "Baleful Strix": 1,
+     "Jace, Vryn's Prodigy // Jace, Telepath Unbound": 2,
+     "Young Pyromancer": 4
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 273152,
+   "event": 12639,
+   "archetype": "Dredge",
+   "player": "Collecter",
+   "event_name": "MTGO Vintage Premier",
+   "stars": 3,
+   "rank": "1",
+   "date": "2016-05-29",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 23,
+    "counters": 4,
+    "sweepers": 4,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.76,
+    "pips": {
+     "W": 1.0,
+     "U": 6.0,
+     "B": 45.0,
+     "R": 2.0,
+     "G": 4.0
+    },
+    "colors": [
+     "U",
+     "B"
+    ],
+    "names": {
+     "Bloodghast": 3,
+     "Flame-Kin Zealot": 1,
+     "Golgari Grave-Troll": 4,
+     "Golgari Thug": 3,
+     "Ichorid": 4,
+     "Narcomoeba": 4,
+     "Stinkweed Imp": 4,
+     "Cabal Therapy": 4,
+     "Dread Return": 2,
+     "Chain of Vapor": 2,
+     "Mental Misstep": 4,
+     "Serum Powder": 2,
+     "Bridge from Below": 4,
+     "Leyline of the Void": 4
+    }
+   },
+   "style": "combo",
+   "style_why": "label",
+   "label_count": 24
+  },
+  {
+   "deck": 262815,
+   "event": 11033,
+   "archetype": "TPS",
+   "player": "EFroPoker",
+   "event_name": "MTGO Vintage Challenge (#9074481)",
+   "stars": 3,
+   "rank": "1",
+   "date": "2015-11-28",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 47,
+    "lands": 13,
+    "creatures": 0,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 7,
+    "burn": 0,
+    "avg_cmc": 1.72,
+    "pips": {
+     "W": 0,
+     "U": 9.0,
+     "B": 31.0,
+     "R": 1.0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "B"
+    ],
+    "names": {
+     "Cabal Therapy": 3,
+     "Dark Petition": 4,
+     "Demonic Tutor": 1,
+     "Duress": 4,
+     "Gitaxian Probe": 4,
+     "Mind's Desire": 1,
+     "Ponder": 1,
+     "Tendrils of Agony": 1,
+     "Time Walk": 1,
+     "Timetwister": 1,
+     "Wheel of Fortune": 1,
+     "Yawgmoth's Will": 1,
+     "Ancestral Recall": 1,
+     "Brainstorm": 1,
+     "Cabal Ritual": 2,
+     "Dark Ritual": 4,
+     "Hurkyl's Recall": 2,
+     "Vampiric Tutor": 1,
+     "Black Lotus": 1,
+     "Lion's Eye Diamond": 1,
+     "Lotus Petal": 1,
+     "Mana Crypt": 1,
+     "Mana Vault": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Sol Ring": 1,
+     "Necropotence": 1,
+     "Yawgmoth's Bargain": 1
+    }
+   },
+   "style": "combo",
+   "style_why": "override",
+   "label_count": 23
+  },
+  {
+   "deck": 270576,
+   "event": 12255,
+   "archetype": "Oath of Druids",
+   "player": "Fujii Hidekazu",
+   "event_name": "Vintage God Chalenge @ Hareruya",
+   "stars": 3,
+   "rank": "1",
+   "date": "2016-04-29",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 3,
+    "counters": 9,
+    "sweepers": 0,
+    "draw": 10,
+    "burn": 0,
+    "avg_cmc": 2.98,
+    "pips": {
+     "W": 0,
+     "U": 34.0,
+     "B": 12.0,
+     "R": 0,
+     "G": 4.0
+    },
+    "colors": [
+     "U",
+     "B"
+    ],
+    "names": {
+     "Mox Sapphire": 1,
+     "Mox Pearl": 1,
+     "Time Walk": 1,
+     "Sensei's Divining Top": 1,
+     "Thoughtseize": 1,
+     "Ponder": 1,
+     "Demonic Tutor": 1,
+     "Vampiric Tutor": 1,
+     "Echoing Decay": 1,
+     "Dig Through Time": 1,
+     "Brainstorm": 1,
+     "Ancestral Recall": 1,
+     "Sol Ring": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Black Lotus": 1,
+     "Treasure Cruise": 1,
+     "Mox Ruby": 1,
+     "Omniscience": 2,
+     "Jace, the Mind Sculptor": 2,
+     "Flusterstorm": 2,
+     "Mental Misstep": 3,
+     "Show and Tell": 3,
+     "Preordain": 4,
+     "Oath of Druids": 4,
+     "Force of Will": 4,
+     "Emrakul, the Aeons Torn": 1,
+     "Griselbrand": 2
+    }
+   },
+   "style": "combo",
+   "style_why": "override",
+   "label_count": 14
+  },
+  {
+   "deck": 274441,
+   "event": 12824,
+   "archetype": "Eldrazi Aggro",
+   "player": "Ben Williams",
+   "event_name": "Eternal Extravagana 4",
+   "stars": 3,
+   "rank": "1",
+   "date": "2016-06-18",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 37,
+    "lands": 23,
+    "creatures": 25,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.32,
+    "pips": {
+     "W": 12.0,
+     "U": 0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "W"
+    ],
+    "names": {
+     "Chalice of the Void": 1,
+     "Sol Ring": 1,
+     "Mana Crypt": 1,
+     "Black Lotus": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Spirit of the Labyrinth": 1,
+     "Lodestone Golem": 1,
+     "Phyrexian Revoker": 4,
+     "Vryn Wingmare": 2,
+     "Containment Priest": 3,
+     "Eldrazi Displacer": 3,
+     "Thalia, Guardian of Thraben": 3,
+     "Thought-Knot Seer": 4,
+     "Reality Smasher": 4,
+     "Thorn of Amethyst": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "label",
+   "label_count": 12
+  },
+  {
+   "deck": 276390,
+   "event": 13078,
+   "archetype": "Painter",
+   "player": "Ben Perry",
+   "event_name": "Team Serious Invitational Results",
+   "stars": 3,
+   "rank": "1",
+   "date": "2016-07-16",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 8,
+    "counters": 3,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 1.79,
+    "pips": {
+     "W": 0,
+     "U": 2.0,
+     "B": 11.0,
+     "R": 9.0,
+     "G": 0
+    },
+    "colors": [
+     "B",
+     "R"
+    ],
+    "names": {
+     "Black Lotus": 1,
+     "Mox Jet": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Mox Emerald": 1,
+     "Mox Sapphire": 1,
+     "Sol Ring": 1,
+     "Mana Crypt": 1,
+     "Mana Vault": 1,
+     "Leyline of the Void": 4,
+     "Helm of Obedience": 4,
+     "Painter's Servant": 4,
+     "Grindstone": 4,
+     "Goblin Welder": 4,
+     "Red Elemental Blast": 2,
+     "Pyroblast": 1,
+     "Ancient Grudge": 1,
+     "Defense Grid": 2,
+     "Memory Jar": 1,
+     "Wheel of Fortune": 1,
+     "Ancestral Recall": 1,
+     "Tinker": 1,
+     "Demonic Tutor": 1,
+     "Demonic Consultation": 1,
+     "Vampiric Tutor": 1
+    }
+   },
+   "style": "combo",
+   "style_why": "override",
+   "label_count": 9
+  },
+  {
+   "deck": 261616,
+   "event": 10769,
+   "archetype": "2/1 Control",
+   "player": "lampalot",
+   "event_name": "MTGO Vintage Challenge (#8922879)",
+   "stars": 3,
+   "rank": "1",
+   "date": "2015-10-24",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 16,
+    "counters": 9,
+    "sweepers": 0,
+    "draw": 1,
+    "burn": 0,
+    "avg_cmc": 1.83,
+    "pips": {
+     "W": 0,
+     "U": 22.0,
+     "B": 12.0,
+     "R": 0,
+     "G": 8.0
+    },
+    "colors": [
+     "U",
+     "B",
+     "G"
+    ],
+    "names": {
+     "Demonic Consultation": 1,
+     "Demonic Tutor": 1,
+     "Mox Sapphire": 1,
+     "Time Walk": 1,
+     "Brainstorm": 1,
+     "Ancestral Recall": 1,
+     "Mox Jet": 1,
+     "Vapor Snag": 1,
+     "Black Lotus": 1,
+     "Mox Emerald": 1,
+     "Flusterstorm": 2,
+     "Mental Misstep": 3,
+     "Null Rod": 3,
+     "Abrupt Decay": 4,
+     "Force of Will": 4,
+     "Trygon Predator": 1,
+     "Scavenging Ooze": 1,
+     "Vendilion Clique": 1,
+     "Jace, Vryn's Prodigy // Jace, Telepath Unbound": 2,
+     "Snapcaster Mage": 3,
+     "Deathrite Shaman": 4,
+     "Dark Confidant": 4
+    }
+   },
+   "style": "control",
+   "style_why": "label",
+   "label_count": 6
+  },
+  {
+   "deck": 273876,
+   "event": 12747,
+   "archetype": "Walking Fish",
+   "player": "Andy Horne",
+   "event_name": "Eternal MASTERS #7 (Melbourne, Australia )",
+   "stars": 3,
+   "rank": "1",
+   "date": "2016-06-11",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 40,
+    "lands": 20,
+    "creatures": 21,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 1.6,
+    "pips": {
+     "W": 21.0,
+     "U": 3.0,
+     "B": 6.0,
+     "R": 0,
+     "G": 13.0
+    },
+    "colors": [
+     "W",
+     "B",
+     "G"
+    ],
+    "names": {
+     "Mox Sapphire": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Emerald": 1,
+     "Black Lotus": 1,
+     "Ancestral Recall": 1,
+     "Time Walk": 1,
+     "Lotus Petal": 1,
+     "Path to Exile": 2,
+     "Abrupt Decay": 2,
+     "Swords to Plowshares": 3,
+     "Trygon Predator": 1,
+     "Kataki, War's Wage": 1,
+     "Aven Mindcensor": 2,
+     "Knight of the Reliquary": 3,
+     "Containment Priest": 3,
+     "Qasali Pridemage": 3,
+     "Thalia, Guardian of Thraben": 4,
+     "Noble Hierarch": 4,
+     "Dark Confidant": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 271532,
+   "event": 12436,
+   "archetype": "STORM BELCHER 2k16",
+   "player": "Nicolas Pujol",
+   "event_name": "GP Tokyo 2016 Vintage side-event",
+   "stars": 3,
+   "rank": "1",
+   "date": "2016-05-08",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 58,
+    "lands": 2,
+    "creatures": 8,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 4,
+    "burn": 3,
+    "avg_cmc": 1.71,
+    "pips": {
+     "W": 0,
+     "U": 5.0,
+     "B": 0,
+     "R": 23.0,
+     "G": 6.0
+    },
+    "colors": [
+     "U",
+     "R",
+     "G"
+    ],
+    "names": {
+     "Mana Crypt": 1,
+     "Lion's Eye Diamond": 1,
+     "Mana Vault": 1,
+     "Sol Ring": 1,
+     "Lotus Petal": 1,
+     "Black Lotus": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Emerald": 1,
+     "Mox Sapphire": 1,
+     "Tinker": 1,
+     "Ancestral Recall": 1,
+     "Time Walk": 1,
+     "Brainstorm": 1,
+     "Memory Jar": 1,
+     "Wheel of Fortune": 1,
+     "Timetwister": 1,
+     "Noxious Revival": 2,
+     "Nature's Claim": 2,
+     "Empty the Warrens": 3,
+     "Chrome Mox": 3,
+     "Lightning Bolt": 3,
+     "Gitaxian Probe": 3,
+     "Land Grant": 4,
+     "Rite of Flame": 4,
+     "Goblin Charbelcher": 4,
+     "Seething Song": 4,
+     "Goblin Welder": 2,
+     "Storm Entity": 3,
+     "Simian Spirit Guide": 3
+    }
+   },
+   "style": "combo",
+   "style_why": "label",
+   "label_count": 1
+  },
+  {
+   "deck": 276917,
+   "event": 13138,
+   "archetype": "Landstill",
+   "player": "David Carroll",
+   "event_name": "Madness Comics (Denton)",
+   "stars": 2,
+   "rank": "1",
+   "date": "2016-07-23",
+   "summer": true,
+   "s": 0.7647058823529412,
+   "f": {
+    "spells": 40,
+    "lands": 20,
+    "creatures": 3,
+    "counters": 13,
+    "sweepers": 1,
+    "draw": 4,
+    "burn": 0,
+    "avg_cmc": 2.58,
+    "pips": {
+     "W": 12.0,
+     "U": 36.0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "U"
+    ],
+    "names": {
+     "Jace, the Mind Sculptor": 2,
+     "Crucible of Worlds": 1,
+     "Black Lotus": 1,
+     "Treasure Cruise": 1,
+     "Time Walk": 1,
+     "Swords to Plowshares": 3,
+     "Supreme Verdict": 1,
+     "Spell Snare": 2,
+     "Mindbreak Trap": 1,
+     "Mental Misstep": 4,
+     "Mana Drain": 2,
+     "Force of Will": 4,
+     "Flusterstorm": 1,
+     "Echoing Truth": 1,
+     "Dig Through Time": 1,
+     "Brainstorm": 1,
+     "Balance": 1,
+     "Ancestral Recall": 1,
+     "Vendilion Clique": 1,
+     "Snapcaster Mage": 1,
+     "Archangel Avacyn // Avacyn, the Purifier": 1,
+     "Moat": 1,
+     "Mox Sapphire": 1,
+     "Standstill": 4,
+     "Stony Silence": 2
+    }
+   },
+   "style": "control",
+   "style_why": "override",
+   "label_count": 8
+  },
+  {
+   "deck": 279536,
+   "event": 13520,
+   "archetype": "Mentor",
+   "player": "Joan Antonio Mateo",
+   "event_name": "TOP Series SCG Barcelona",
+   "stars": 2,
+   "rank": "1",
+   "date": "2016-09-04",
+   "summer": true,
+   "s": 0.7647058823529412,
+   "f": {
+    "spells": 44,
+    "lands": 16,
+    "creatures": 4,
+    "counters": 11,
+    "sweepers": 0,
+    "draw": 14,
+    "burn": 0,
+    "avg_cmc": 2.2,
+    "pips": {
+     "W": 7.0,
+     "U": 27.0,
+     "B": 0,
+     "R": 5.0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "U",
+     "R"
+    ],
+    "names": {
+     "Dack Fayden": 2,
+     "Jace, the Mind Sculptor": 1,
+     "Ponder": 1,
+     "Gitaxian Probe": 3,
+     "Preordain": 3,
+     "Treasure Cruise": 1,
+     "Sensei's Divining Top": 1,
+     "Black Lotus": 1,
+     "Mox Sapphire": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Snapcaster Mage": 1,
+     "Monastery Mentor": 3,
+     "Dig Through Time": 1,
+     "Gush": 3,
+     "Brainstorm": 1,
+     "Ancestral Recall": 1,
+     "Flusterstorm": 1,
+     "Mental Misstep": 4,
+     "Force of Will": 4,
+     "Pyroblast": 2,
+     "Wear // Tear": 1,
+     "Swords to Plowshares": 3,
+     "Time Walk": 1
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 5
+  },
+  {
+   "deck": 264673,
+   "event": 11392,
+   "archetype": "Aggro Stoneblade",
+   "player": "Jack Colwell",
+   "event_name": "Knight Ware PlayTest Vintage",
+   "stars": 2,
+   "rank": "1",
+   "date": "2016-01-17",
+   "summer": false,
+   "s": 0.611764705882353,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 12,
+    "counters": 12,
+    "sweepers": 0,
+    "draw": 4,
+    "burn": 1,
+    "avg_cmc": 2.13,
+    "pips": {
+     "W": 7.0,
+     "U": 30.0,
+     "B": 4.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "U"
+    ],
+    "names": {
+     "Treasure Cruise": 1,
+     "Mox Pearl": 1,
+     "Batterskull": 1,
+     "Black Lotus": 1,
+     "Tinker": 1,
+     "Brainstorm": 1,
+     "Time Walk": 1,
+     "Sword of Fire and Ice": 1,
+     "Sol Ring": 1,
+     "Ponder": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Demonic Tutor": 1,
+     "Mana Crypt": 1,
+     "Vampiric Tutor": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Ancestral Recall": 1,
+     "Mana Leak": 2,
+     "Spell Pierce": 2,
+     "Swords to Plowshares": 3,
+     "Force of Will": 4,
+     "Mental Misstep": 4,
+     "Sphinx of the Steel Wind": 1,
+     "Notion Thief": 1,
+     "Vendilion Clique": 1,
+     "Snapcaster Mage": 2,
+     "True-Name Nemesis": 2,
+     "Jace, Vryn's Prodigy // Jace, Telepath Unbound": 2,
+     "Stoneforge Mystic": 3
+    }
+   },
+   "style": "aggro",
+   "style_why": "label",
+   "label_count": 1
+  },
+  {
+   "deck": 280281,
+   "event": 13640,
+   "archetype": "MUD",
+   "player": "Luca Meregalli",
+   "event_name": "Ovino XI - Vintage main event",
+   "stars": 3,
+   "rank": "3-4",
+   "date": "2016-09-24",
+   "summer": true,
+   "s": 0.5578858913022597,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 20,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.24,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [],
+    "names": {
+     "Chalice of the Void": 1,
+     "Trinisphere": 1,
+     "Umezawa's Jitte": 1,
+     "Mana Crypt": 1,
+     "Sol Ring": 1,
+     "Mox Pearl": 1,
+     "Black Lotus": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Mox Emerald": 1,
+     "Tangle Wire": 4,
+     "Thorn of Amethyst": 4,
+     "Sphere of Resistance": 4,
+     "Lodestone Golem": 1,
+     "Hangarback Walker": 3,
+     "Arcbound Ravager": 4,
+     "Triskelion": 4,
+     "Phyrexian Revoker": 4,
+     "Thought-Knot Seer": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "override",
+   "label_count": 33
+  },
+  {
+   "deck": 273872,
+   "event": 12747,
+   "archetype": "Terror Nova",
+   "player": "Graham King",
+   "event_name": "Eternal MASTERS #7 (Melbourne, Australia )",
+   "stars": 3,
+   "rank": "5-8",
+   "date": "2016-06-11",
+   "summer": false,
+   "s": 0.37020514105561475,
+   "f": {
+    "spells": 37,
+    "lands": 23,
+    "creatures": 13,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.35,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [],
+    "names": {
+     "Mox Ruby": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Sapphire": 1,
+     "Mox Emerald": 1,
+     "Sol Ring": 1,
+     "Dismember": 4,
+     "Thought-Knot Seer": 4,
+     "Phyrexian Revoker": 4,
+     "Phyrexian Metamorph": 4,
+     "Lodestone Golem": 1,
+     "Sphere of Resistance": 4,
+     "Thorn of Amethyst": 4,
+     "Null Rod": 4,
+     "Sculpting Steel": 2
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 279525,
+   "event": 13519,
+   "archetype": "Uba Stax",
+   "player": "Jake Wachtler",
+   "event_name": "Phoenix Vintage League (AZ Season 4)",
+   "stars": 2,
+   "rank": "5-8",
+   "date": "2016-08-19",
+   "summer": true,
+   "s": 0.35387256130316114,
+   "f": {
+    "spells": 38,
+    "lands": 22,
+    "creatures": 5,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 4,
+    "burn": 0,
+    "avg_cmc": 2.74,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [],
+    "names": {
+     "Wurmcoil Engine": 3,
+     "Lodestone Golem": 1,
+     "Sundering Titan": 1,
+     "Black Lotus": 1,
+     "Mox Pearl": 1,
+     "Mox Sapphire": 1,
+     "Mox Jet": 1,
+     "Mox Ruby": 1,
+     "Mox Emerald": 1,
+     "Uba Mask": 4,
+     "Tangle Wire": 4,
+     "Thorn of Amethyst": 4,
+     "Sphere of Resistance": 4,
+     "Crucible of Worlds": 3,
+     "Null Rod": 3,
+     "Smokestack": 3,
+     "Chalice of the Void": 1,
+     "Trinisphere": 1
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 278622,
+   "event": 13403,
+   "archetype": "BUGstill",
+   "player": "Eric Froehlich",
+   "event_name": "Vintage Super League Season 5",
+   "stars": 1,
+   "rank": "2",
+   "date": "2016-08-28",
+   "summer": true,
+   "s": 0.35294117647058826,
+   "f": {
+    "spells": 38,
+    "lands": 22,
+    "creatures": 3,
+    "counters": 10,
+    "sweepers": 0,
+    "draw": 6,
+    "burn": 0,
+    "avg_cmc": 1.92,
+    "pips": {
+     "W": 0,
+     "U": 24.0,
+     "B": 12.0,
+     "R": 0,
+     "G": 4.0
+    },
+    "colors": [
+     "U",
+     "B",
+     "G"
+    ],
+    "names": {
+     "Vampire Hexmage": 3,
+     "Time Walk": 1,
+     "Preordain": 4,
+     "Ponder": 1,
+     "Demonic Tutor": 1,
+     "Ancestral Recall": 1,
+     "Brainstorm": 1,
+     "Dig Through Time": 1,
+     "Flusterstorm": 2,
+     "Force of Will": 4,
+     "Mental Misstep": 4,
+     "Abrupt Decay": 4,
+     "Vampiric Tutor": 1,
+     "Black Lotus": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Sapphire": 1,
+     "Crucible of Worlds": 1,
+     "Null Rod": 1,
+     "Standstill": 4
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 278623,
+   "event": 13403,
+   "archetype": "Enlightened Abzan",
+   "player": "Eric Froehlich",
+   "event_name": "Vintage Super League Season 5",
+   "stars": 1,
+   "rank": "2",
+   "date": "2016-08-28",
+   "summer": true,
+   "s": 0.35294117647058826,
+   "f": {
+    "spells": 37,
+    "lands": 23,
+    "creatures": 5,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 1,
+    "burn": 0,
+    "avg_cmc": 1.89,
+    "pips": {
+     "W": 15.0,
+     "U": 0,
+     "B": 9.0,
+     "R": 0,
+     "G": 7.0
+    },
+    "colors": [
+     "W",
+     "B",
+     "G"
+    ],
+    "names": {
+     "Gideon, Ally of Zendikar": 3,
+     "Containment Priest": 4,
+     "Vampire Hexmage": 1,
+     "Demonic Tutor": 1,
+     "Regrowth": 1,
+     "Vampiric Tutor": 1,
+     "Enlightened Tutor": 3,
+     "Abrupt Decay": 4,
+     "Black Lotus": 1,
+     "Mox Emerald": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Mox Ruby": 1,
+     "Crucible of Worlds": 3,
+     "Grafdigger's Cage": 1,
+     "Trinisphere": 1,
+     "Zuran Orb": 1,
+     "Smokestack": 2,
+     "Sol Ring": 1,
+     "Sylvan Library": 1,
+     "Fastbond": 1,
+     "Chains of Mephistopheles": 1,
+     "Stony Silence": 1,
+     "Oblivion Ring": 1
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 280171,
+   "event": 13618,
+   "archetype": "XWrg",
+   "player": "desolutionist",
+   "event_name": "MTGO Vintage Premier",
+   "stars": 3,
+   "rank": "16",
+   "date": "2016-09-25",
+   "summer": true,
+   "s": 0.3333333333333333,
+   "f": {
+    "spells": 40,
+    "lands": 20,
+    "creatures": 21,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.0,
+    "pips": {
+     "W": 7.0,
+     "U": 0,
+     "B": 0,
+     "R": 6.0,
+     "G": 4.0
+    },
+    "colors": [
+     "W",
+     "R",
+     "G"
+    ],
+    "names": {
+     "Lodestone Golem": 1,
+     "Phyrexian Revoker": 3,
+     "Squee, Goblin Nabob": 1,
+     "Stoneforge Mystic": 2,
+     "Thalia, Guardian of Thraben": 3,
+     "Triskelion": 3,
+     "Vryn Wingmare": 1,
+     "Wurmcoil Engine": 1,
+     "Black Lotus": 1,
+     "Chalice of the Void": 1,
+     "Chromatic Lantern": 1,
+     "Mana Crypt": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Opal": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Sol Ring": 1,
+     "Thorn of Amethyst": 3,
+     "Umezawa's Jitte": 1,
+     "Survival of the Fittest": 4,
+     "Goblin Welder": 4,
+     "Ethersworn Canonist": 1,
+     "Anger": 1
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 268607,
+   "event": 11976,
+   "archetype": "Managorger Gush",
+   "player": "deibler",
+   "event_name": "MTGO Vintage Premier",
+   "stars": 3,
+   "rank": "8",
+   "date": "2016-03-27",
+   "summer": false,
+   "s": 0.32,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 6,
+    "counters": 10,
+    "sweepers": 0,
+    "draw": 14,
+    "burn": 0,
+    "avg_cmc": 2.09,
+    "pips": {
+     "W": 2.0,
+     "U": 32.0,
+     "B": 0,
+     "R": 0,
+     "G": 5.0
+    },
+    "colors": [
+     "U",
+     "G"
+    ],
+    "names": {
+     "Black Lotus": 1,
+     "Spell Pierce": 1,
+     "Ponder": 1,
+     "Time Walk": 1,
+     "Engineered Explosives": 1,
+     "Mana Crypt": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Sol Ring": 1,
+     "Treasure Cruise": 1,
+     "Ancestral Recall": 1,
+     "Mindbreak Trap": 1,
+     "Flusterstorm": 1,
+     "Dig Through Time": 1,
+     "Brainstorm": 1,
+     "Swords to Plowshares": 2,
+     "Gush": 3,
+     "Mental Misstep": 4,
+     "Force of Will": 4,
+     "Preordain": 4,
+     "Mystic Remora": 4,
+     "Jace, Vryn's Prodigy // Jace, Telepath Unbound": 1,
+     "Trygon Predator": 1,
+     "Managorger Hydra": 4
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 260991,
+   "event": 10662,
+   "archetype": "Aluren",
+   "player": "Beaudean Mead",
+   "event_name": "GP Sydney Side Event Vintage",
+   "stars": 2,
+   "rank": "4",
+   "date": "2015-10-11",
+   "summer": false,
+   "s": 0.3058823529411765,
+   "f": {
+    "spells": 37,
+    "lands": 23,
+    "creatures": 19,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 1,
+    "burn": 0,
+    "avg_cmc": 1.92,
+    "pips": {
+     "W": 1.0,
+     "U": 6.0,
+     "B": 15.0,
+     "R": 7.0,
+     "G": 15.0
+    },
+    "colors": [
+     "U",
+     "B",
+     "R",
+     "G"
+    ],
+    "names": {
+     "Demonic Tutor": 1,
+     "Vampiric Tutor": 1,
+     "Brainstorm": 1,
+     "Mox Ruby": 1,
+     "Sol Ring": 1,
+     "Null Rod": 1,
+     "Cabal Therapy": 2,
+     "Abrupt Decay": 2,
+     "Aluren": 4,
+     "Thoughtseize": 4,
+     "Cavern Harpy": 1,
+     "Dream Stalker": 1,
+     "Reclamation Sage": 1,
+     "Eternal Witness": 1,
+     "Parasitic Strix": 1,
+     "Containment Priest": 1,
+     "Orcish Lumberjack": 1,
+     "Baleful Strix": 2,
+     "Gorilla Shaman": 2,
+     "Deathrite Shaman": 4,
+     "Imperial Recruiter": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 278631,
+   "event": 13403,
+   "archetype": "Welder Red",
+   "player": "Paul Rietzl",
+   "event_name": "Vintage Super League Season 5",
+   "stars": 1,
+   "rank": "3-4",
+   "date": "2016-08-28",
+   "summer": true,
+   "s": 0.2953513542188434,
+   "f": {
+    "spells": 37,
+    "lands": 23,
+    "creatures": 9,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.49,
+    "pips": {
+     "W": 0,
+     "U": 0,
+     "B": 0,
+     "R": 4.0,
+     "G": 0
+    },
+    "colors": [
+     "R"
+    ],
+    "names": {
+     "Goblin Welder": 4,
+     "Lodestone Golem": 1,
+     "Karn, Silver Golem": 1,
+     "Sundering Titan": 1,
+     "Triskelion": 1,
+     "Duplicant": 1,
+     "Sphere of Resistance": 4,
+     "Mana Vault": 1,
+     "Crucible of Worlds": 3,
+     "Smokestack": 4,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Black Lotus": 1,
+     "Trinisphere": 1,
+     "Tangle Wire": 4,
+     "Sol Ring": 1,
+     "Mana Crypt": 1,
+     "Ensnaring Bridge": 3
+    }
+   },
+   "style": "midrange",
+   "style_why": "default",
+   "label_count": 1
+  },
+  {
+   "deck": 278637,
+   "event": 13403,
+   "archetype": "Pyrogrowth",
+   "player": "Stephen Menendian",
+   "event_name": "Vintage Super League Season 5",
+   "stars": 1,
+   "rank": "5-8",
+   "date": "2016-08-28",
+   "summer": true,
+   "s": 0.24498869628680386,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 3,
+    "counters": 10,
+    "sweepers": 0,
+    "draw": 11,
+    "burn": 1,
+    "avg_cmc": 2.02,
+    "pips": {
+     "W": 0,
+     "U": 28.0,
+     "B": 7.0,
+     "R": 6.0,
+     "G": 2.0
+    },
+    "colors": [
+     "U",
+     "B",
+     "R"
+    ],
+    "names": {
+     "Jace, the Mind Sculptor": 1,
+     "Dack Fayden": 1,
+     "Young Pyromancer": 3,
+     "Preordain": 4,
+     "Tendrils of Agony": 1,
+     "Time Walk": 1,
+     "Yawgmoth's Will": 1,
+     "Merchant Scroll": 1,
+     "Ponder": 1,
+     "Regrowth": 1,
+     "Demonic Tutor": 1,
+     "Thoughtseize": 2,
+     "Gush": 4,
+     "Force of Will": 4,
+     "Hurkyl's Recall": 1,
+     "Ancient Grudge": 1,
+     "Lightning Bolt": 1,
+     "Ancestral Recall": 1,
+     "Brainstorm": 1,
+     "Flusterstorm": 2,
+     "Mental Misstep": 4,
+     "Mystical Tutor": 1,
+     "Vampiric Tutor": 1,
+     "Black Lotus": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Fastbond": 1
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 1
+  }
+ ],
+ "alternates": [
+  {
+   "deck": 260739,
+   "event": 10616,
+   "archetype": "PW Control",
+   "player": "Rodrigo Togores",
+   "event_name": "Ovino X - Vintage Main Event",
+   "stars": 3,
+   "rank": "1",
+   "date": "2015-10-04",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 46,
+    "lands": 14,
+    "creatures": 1,
+    "counters": 11,
+    "sweepers": 0,
+    "draw": 11,
+    "burn": 0,
+    "avg_cmc": 2.39,
+    "pips": {
+     "W": 0,
+     "U": 31.0,
+     "B": 3.0,
+     "R": 2.0,
+     "G": 0
+    },
+    "colors": [
+     "U"
+    ],
+    "names": {
+     "Vampiric Tutor": 1,
+     "Ancestral Recall": 1,
+     "Time Walk": 1,
+     "Demonic Tutor": 1,
+     "Yawgmoth's Will": 1,
+     "Time Vault": 1,
+     "Mox Jet": 1,
+     "Mox Sapphire": 1,
+     "Mox Emerald": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mana Crypt": 1,
+     "Mana Vault": 1,
+     "Sol Ring": 1,
+     "Black Lotus": 1,
+     "Tinker": 1,
+     "Hurkyl's Recall": 1,
+     "Red Elemental Blast": 1,
+     "Pyroblast": 1,
+     "Negate": 1,
+     "Jace, the Mind Sculptor": 1,
+     "Mental Misstep": 2,
+     "Mox Opal": 2,
+     "Voltaic Key": 2,
+     "Sensei's Divining Top": 2,
+     "Mana Drain": 2,
+     "Tezzeret the Seeker": 2,
+     "Force of Will": 4,
+     "Thoughtcast": 4,
+     "Thirst for Knowledge": 4,
+     "Blightsteel Colossus": 1
+    }
+   },
+   "style": "control",
+   "style_why": "label",
+   "label_count": 14
+  },
+  {
+   "deck": 270590,
+   "event": 12256,
+   "archetype": "Remora Control",
+   "player": "Stefano Viciani",
+   "event_name": "Milano - OvinoSpring Main Event",
+   "stars": 3,
+   "rank": "1",
+   "date": "2016-04-25",
+   "summer": false,
+   "s": 0.8,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 2,
+    "counters": 9,
+    "sweepers": 0,
+    "draw": 10,
+    "burn": 2,
+    "avg_cmc": 1.98,
+    "pips": {
+     "W": 0,
+     "U": 33.0,
+     "B": 5.0,
+     "R": 2.0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "B"
+    ],
+    "names": {
+     "Mox Sapphire": 1,
+     "Ancestral Recall": 1,
+     "Mox Pearl": 1,
+     "Mox Emerald": 1,
+     "Mox Ruby": 1,
+     "Mana Crypt": 1,
+     "Sol Ring": 1,
+     "Black Lotus": 1,
+     "Chain of Vapor": 1,
+     "Hurkyl's Recall": 1,
+     "Tinker": 1,
+     "Time Walk": 1,
+     "Time Vault": 1,
+     "Mystical Tutor": 1,
+     "Tendrils of Agony": 1,
+     "Vampiric Tutor": 1,
+     "Yawgmoth's Will": 1,
+     "Flusterstorm": 1,
+     "Demonic Tutor": 1,
+     "Voltaic Key": 1,
+     "Brainstorm": 1,
+     "Mox Jet": 1,
+     "Sensei's Divining Top": 1,
+     "Mana Drain": 2,
+     "Repeal": 2,
+     "Mindbreak Trap": 2,
+     "Thirst for Knowledge": 2,
+     "Mental Misstep": 2,
+     "Lightning Bolt": 2,
+     "Mystic Remora": 4,
+     "Force of Will": 4,
+     "Snapcaster Mage": 1,
+     "Blightsteel Colossus": 1
+    }
+   },
+   "style": "control",
+   "style_why": "label",
+   "label_count": 2
+  },
+  {
+   "deck": 275046,
+   "event": 12898,
+   "archetype": "Day of the Leyline",
+   "player": "David Y\u00e9pez",
+   "event_name": "LCV 2016 - June",
+   "stars": 2,
+   "rank": "1",
+   "date": "2016-06-25",
+   "summer": false,
+   "s": 0.611764705882353,
+   "f": {
+    "spells": 59,
+    "lands": 1,
+    "creatures": 2,
+    "counters": 6,
+    "sweepers": 0,
+    "draw": 4,
+    "burn": 0,
+    "avg_cmc": 1.9,
+    "pips": {
+     "W": 0,
+     "U": 27.0,
+     "B": 0,
+     "R": 3.0,
+     "G": 0
+    },
+    "colors": [
+     "U"
+    ],
+    "names": {
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Sol Ring": 1,
+     "Time Vault": 1,
+     "Time Walk": 1,
+     "Timetwister": 1,
+     "Tinker": 1,
+     "Voltaic Key": 1,
+     "Wheel of Fortune": 1,
+     "Windfall": 1,
+     "Mox Jet": 1,
+     "Mox Emerald": 1,
+     "Mana Vault": 1,
+     "Mana Crypt": 1,
+     "Lotus Petal": 1,
+     "Lion's Eye Diamond": 1,
+     "Memory Jar": 1,
+     "Black Lotus": 1,
+     "Ancestral Recall": 1,
+     "Tezzeret the Seeker": 1,
+     "Pact of Negation": 2,
+     "Grim Monolith": 2,
+     "Mox Opal": 4,
+     "Leyline of Anticipation": 4,
+     "Goblin Charbelcher": 4,
+     "Gitaxian Probe": 4,
+     "Force of Will": 4,
+     "Day's Undoing": 4,
+     "Chrome Mox": 4,
+     "Expedition Map": 4,
+     "Simian Spirit Guide": 2
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 280280,
+   "event": 13640,
+   "archetype": "UW Fish",
+   "player": "Tiziano Ostigoni",
+   "event_name": "Ovino XI - Vintage main event",
+   "stars": 3,
+   "rank": "3-4",
+   "date": "2016-09-24",
+   "summer": true,
+   "s": 0.5578858913022597,
+   "f": {
+    "spells": 39,
+    "lands": 21,
+    "creatures": 18,
+    "counters": 15,
+    "sweepers": 0,
+    "draw": 1,
+    "burn": 0,
+    "avg_cmc": 1.92,
+    "pips": {
+     "W": 13.5,
+     "U": 23.0,
+     "B": 0,
+     "R": 0,
+     "G": 1.5
+    },
+    "colors": [
+     "W",
+     "U"
+    ],
+    "names": {
+     "Mystical Tutor": 1,
+     "Brainstorm": 1,
+     "Dig Through Time": 1,
+     "Balance": 1,
+     "Chalice of the Void": 1,
+     "Engineered Explosives": 2,
+     "Swords to Plowshares": 3,
+     "Mental Misstep": 3,
+     "Force of Will": 4,
+     "Daze": 4,
+     "Kataki, War's Wage": 2,
+     "Thalia, Guardian of Thraben": 3,
+     "Rattlechains": 3,
+     "Dryad Militant": 3,
+     "Spirit of the Labyrinth": 3,
+     "Mausoleum Wanderer": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "override",
+   "label_count": 1
+  },
+  {
+   "deck": 280164,
+   "event": 13618,
+   "archetype": "Doomsday",
+   "player": "ecobaronen",
+   "event_name": "MTGO Vintage Premier",
+   "stars": 3,
+   "rank": "4",
+   "date": "2016-09-25",
+   "summer": true,
+   "s": 0.5,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 1,
+    "counters": 9,
+    "sweepers": 0,
+    "draw": 13,
+    "burn": 0,
+    "avg_cmc": 2.24,
+    "pips": {
+     "W": 0,
+     "U": 24.0,
+     "B": 26.0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "B"
+    ],
+    "names": {
+     "Mox Sapphire": 1,
+     "Mox Jet": 1,
+     "Lotus Petal": 1,
+     "Black Lotus": 1,
+     "Vampiric Tutor": 1,
+     "Mystical Tutor": 1,
+     "Mental Misstep": 3,
+     "Gush": 3,
+     "Force of Will": 4,
+     "Flusterstorm": 2,
+     "Dig Through Time": 1,
+     "Dark Ritual": 4,
+     "Brainstorm": 1,
+     "Ancestral Recall": 1,
+     "Yawgmoth's Will": 1,
+     "Treasure Cruise": 1,
+     "Tendrils of Agony": 1,
+     "Preordain": 3,
+     "Ponder": 1,
+     "Gitaxian Probe": 4,
+     "Duress": 2,
+     "Doomsday": 4,
+     "Demonic Tutor": 1,
+     "Laboratory Maniac": 1,
+     "Necropotence": 1
+    }
+   },
+   "style": "combo",
+   "style_why": "label",
+   "label_count": 6
+  },
+  {
+   "deck": 276816,
+   "event": 13125,
+   "archetype": "Merfolk",
+   "player": "Simon Slutsky",
+   "event_name": "Knight Ware Sanctioned Vintage - July",
+   "stars": 3,
+   "rank": "3-4",
+   "date": "2016-07-17",
+   "summer": false,
+   "s": 0.4463087130418078,
+   "f": {
+    "spells": 40,
+    "lands": 20,
+    "creatures": 23,
+    "counters": 14,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 2.2,
+    "pips": {
+     "W": 0,
+     "U": 46.0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "U"
+    ],
+    "names": {
+     "Phantasmal Image": 3,
+     "Null Rod": 2,
+     "Lotus Petal": 1,
+     "Chalice of the Void": 1,
+     "Force of Will": 4,
+     "Mental Misstep": 3,
+     "Dismember": 3,
+     "Daze": 3,
+     "True-Name Nemesis": 4,
+     "Silvergill Adept": 4,
+     "Master of the Pearl Trident": 4,
+     "Lord of Atlantis": 4,
+     "Cursecatcher": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "override",
+   "label_count": 7
+  },
+  {
+   "deck": 280170,
+   "event": 13618,
+   "archetype": "UR",
+   "player": "JdPhoenix",
+   "event_name": "MTGO Vintage Premier",
+   "stars": 3,
+   "rank": "9",
+   "date": "2016-09-25",
+   "summer": true,
+   "s": 0.38685280723454163,
+   "f": {
+    "spells": 44,
+    "lands": 16,
+    "creatures": 6,
+    "counters": 11,
+    "sweepers": 1,
+    "draw": 3,
+    "burn": 3,
+    "avg_cmc": 2.64,
+    "pips": {
+     "W": 0,
+     "U": 39.0,
+     "B": 0,
+     "R": 11.0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "R"
+    ],
+    "names": {
+     "Chandra, Flamecaller": 1,
+     "Dack Fayden": 3,
+     "Jace, the Mind Sculptor": 2,
+     "Consecrated Sphinx": 2,
+     "Trinket Mage": 4,
+     "Time Walk": 1,
+     "Treasure Cruise": 1,
+     "Ancestral Recall": 1,
+     "Dig Through Time": 1,
+     "Dismember": 1,
+     "Flusterstorm": 3,
+     "Force of Will": 4,
+     "Mana Drain": 4,
+     "Sudden Shock": 3,
+     "Black Lotus": 1,
+     "Chalice of the Void": 1,
+     "Engineered Explosives": 1,
+     "Mana Crypt": 1,
+     "Mox Emerald": 1,
+     "Mox Jet": 1,
+     "Mox Pearl": 1,
+     "Mox Ruby": 1,
+     "Mox Sapphire": 1,
+     "Sol Ring": 1,
+     "Blood Moon": 3
+    }
+   },
+   "style": "control",
+   "style_why": "cards",
+   "label_count": 1
+  },
+  {
+   "deck": 271029,
+   "event": 12315,
+   "archetype": "Erayo Affinity",
+   "player": "Marco Ardoino",
+   "event_name": "BoM Annecy Main Event",
+   "stars": 3,
+   "rank": "5-8",
+   "date": "2016-05-08",
+   "summer": false,
+   "s": 0.37020514105561475,
+   "f": {
+    "spells": 46,
+    "lands": 14,
+    "creatures": 22,
+    "counters": 3,
+    "sweepers": 0,
+    "draw": 4,
+    "burn": 0,
+    "avg_cmc": 1.65,
+    "pips": {
+     "W": 4.0,
+     "U": 6.0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "U"
+    ],
+    "names": {
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Mox Jet": 1,
+     "Mana Crypt": 1,
+     "Ancestral Recall": 1,
+     "Sol Ring": 1,
+     "Mox Emerald": 1,
+     "Time Walk": 1,
+     "Black Lotus": 1,
+     "Mox Sapphire": 1,
+     "Mental Misstep": 3,
+     "Tangle Wire": 3,
+     "Thorn of Amethyst": 4,
+     "Skullclamp": 4,
+     "Lodestone Golem": 1,
+     "Triskelion": 2,
+     "Hangarback Walker": 3,
+     "Phyrexian Revoker": 4,
+     "Erayo, Soratami Ascendant // Erayo's Essence": 4,
+     "Arcbound Ravager": 4,
+     "Ethersworn Canonist": 4
+    }
+   },
+   "style": "aggro",
+   "style_why": "label",
+   "label_count": 2
+  },
+  {
+   "deck": 270610,
+   "event": 12261,
+   "archetype": "Welder Control",
+   "player": "utley26",
+   "event_name": "MTGO Vintage Premier",
+   "stars": 3,
+   "rank": "5-8",
+   "date": "2016-05-01",
+   "summer": false,
+   "s": 0.37020514105561475,
+   "f": {
+    "spells": 49,
+    "lands": 11,
+    "creatures": 3,
+    "counters": 0,
+    "sweepers": 0,
+    "draw": 13,
+    "burn": 0,
+    "avg_cmc": 1.94,
+    "pips": {
+     "W": 0,
+     "U": 19.0,
+     "B": 0,
+     "R": 5.0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "R"
+    ],
+    "names": {
+     "Ancestral Recall": 1,
+     "Hurkyl's Recall": 1,
+     "Black Lotus": 1,
+     "Chrome Mox": 1,
+     "Defense Grid": 1,
+     "Mana Crypt": 1,
+     "Wheel of Fortune": 1,
+     "Transmute Artifact": 1,
+     "Tinker": 1,
+     "Timetwister": 1,
+     "Time Walk": 1,
+     "Time Spiral": 1,
+     "Tezzeret the Seeker": 1,
+     "Mana Vault": 1,
+     "Memory Jar": 1,
+     "Mox Emerald": 1,
+     "Trinisphere": 1,
+     "Time Vault": 1,
+     "Sol Ring": 1,
+     "Mox Sapphire": 1,
+     "Mox Jet": 1,
+     "Mox Ruby": 1,
+     "Mox Pearl": 1,
+     "Thirst for Knowledge": 2,
+     "Dack Fayden": 2,
+     "Mox Opal": 2,
+     "Voltaic Key": 2,
+     "Sensei's Divining Top": 3,
+     "Gitaxian Probe": 4,
+     "Expedition Map": 4,
+     "Thoughtcast": 4,
+     "Myr Battlesphere": 1,
+     "Goblin Welder": 2
+    }
+   },
+   "style": "control",
+   "style_why": "label",
+   "label_count": 2
+  },
+  {
+   "deck": 271032,
+   "event": 12315,
+   "archetype": "Merfolks",
+   "player": "Camille Brunel",
+   "event_name": "BoM Annecy Main Event",
+   "stars": 3,
+   "rank": "5-8",
+   "date": "2016-05-08",
+   "summer": false,
+   "s": 0.37020514105561475,
+   "f": {
+    "spells": 42,
+    "lands": 18,
+    "creatures": 24,
+    "counters": 11,
+    "sweepers": 0,
+    "draw": 0,
+    "burn": 0,
+    "avg_cmc": 1.98,
+    "pips": {
+     "W": 0,
+     "U": 47.0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "U"
+    ],
+    "names": {
+     "Mox Sapphire": 1,
+     "Black Lotus": 1,
+     "Aether Vial": 4,
+     "Standstill": 3,
+     "Ancestral Recall": 1,
+     "Time Walk": 1,
+     "Force of Will": 4,
+     "Mental Misstep": 3,
+     "Cursecatcher": 4,
+     "Silvergill Adept": 4,
+     "Lord of Atlantis": 4,
+     "Master of the Pearl Trident": 4,
+     "Merrow Reejerey": 3,
+     "Phantasmal Image": 3,
+     "Harbinger of the Tides": 2
+    }
+   },
+   "style": "aggro",
+   "style_why": "override",
+   "label_count": 1
+  },
+  {
+   "deck": 276924,
+   "event": 13138,
+   "archetype": "Lantern Control",
+   "player": "Mike Ames",
+   "event_name": "Madness Comics (Denton)",
+   "stars": 2,
+   "rank": "5-8",
+   "date": "2016-07-23",
+   "summer": true,
+   "s": 0.35387256130316114,
+   "f": {
+    "spells": 44,
+    "lands": 16,
+    "creatures": 0,
+    "counters": 0,
+    "sweepers": 3,
+    "draw": 3,
+    "burn": 0,
+    "avg_cmc": 1.82,
+    "pips": {
+     "W": 14.0,
+     "U": 4.0,
+     "B": 0,
+     "R": 0,
+     "G": 0
+    },
+    "colors": [
+     "W",
+     "U"
+    ],
+    "names": {
+     "Time Walk": 1,
+     "Ancestral Recall": 1,
+     "Balance": 1,
+     "Mox Opal": 1,
+     "Mox Jet": 1,
+     "Mox Sapphire": 1,
+     "Mox Pearl": 1,
+     "Black Lotus": 1,
+     "Energy Field": 2,
+     "Pithing Needle": 2,
+     "Sensei's Divining Top": 3,
+     "Ensnaring Bridge": 3,
+     "Terminus": 3,
+     "Swords to Plowshares": 3,
+     "Lantern of Insight": 4,
+     "Rest in Peace": 4,
+     "Helm of Obedience": 4,
+     "Codex Shredder": 4,
+     "Pyxis of Pandemonium": 4
+    }
+   },
+   "style": "control",
+   "style_why": "label",
+   "label_count": 1
+  },
+  {
+   "deck": 263143,
+   "event": 11096,
+   "archetype": "Gifts Control",
+   "player": "Thilo Strauss",
+   "event_name": "Vintage Tournament @ Card Kingdom",
+   "stars": 2,
+   "rank": "3-4",
+   "date": "2015-12-12",
+   "summer": false,
+   "s": 0.34129489820844133,
+   "f": {
+    "spells": 45,
+    "lands": 15,
+    "creatures": 5,
+    "counters": 12,
+    "sweepers": 0,
+    "draw": 5,
+    "burn": 0,
+    "avg_cmc": 2.13,
+    "pips": {
+     "W": 0,
+     "U": 33.0,
+     "B": 1.0,
+     "R": 5.0,
+     "G": 0
+    },
+    "colors": [
+     "U",
+     "R"
+    ],
+    "names": {
+     "Lotus Petal": 1,
+     "Sol Ring": 1,
+     "Mana Vault": 1,
+     "Mana Crypt": 1,
+     "Brainstorm": 1,
+     "Time Walk": 1,
+     "Demonic Tutor": 1,
+     "Jace, the Mind Sculptor": 1,
+     "Black Lotus": 1,
+     "Mox Ruby": 1,
+     "Mox Emerald": 1,
+     "Flusterstorm": 1,
+     "Ancestral Recall": 1,
+     "Thirst for Knowledge": 1,
+     "Hurkyl's Recall": 1,
+     "Red Elemental Blast": 1,
+     "Mox Jet": 1,
+     "Mox Sapphire": 1,
+     "Merchant Scroll": 1,
+     "Mox Pearl": 1,
+     "Repeal": 2,
+     "Mana Drain": 3,
+     "Mental Misstep": 3,
+     "Force of Will": 4,
+     "Gifts Ungiven": 4,
+     "Burning Wish": 4,
+     "Blightsteel Colossus": 1,
+     "Snapcaster Mage": 2,
+     "Jace, Vryn's Prodigy // Jace, Telepath Unbound": 2
+    }
+   },
+   "style": "control",
+   "style_why": "label",
+   "label_count": 1
+  }
+ ],
+ "pool_size": 40,
+ "rejected_illegal": [
+  {
+   "archetype": "MUD",
+   "deck": 266767,
+   "player": "thediabetical",
+   "why": [
+    "4x Lodestone Golem (restricted)"
+   ]
+  },
+  {
+   "archetype": "MUD",
+   "deck": 264724,
+   "player": "Jeff Neilson",
+   "why": [
+    "4x Lodestone Golem (restricted)"
+   ]
+  },
+  {
+   "archetype": "Stax",
+   "deck": 260988,
+   "player": "Joshua Butler",
+   "why": [
+    "4x Lodestone Golem (restricted)"
+   ]
+  },
+  {
+   "archetype": "Affinity",
+   "deck": 262348,
+   "player": "Duane Haddix",
+   "why": [
+    "4x Lodestone Golem (restricted)"
+   ]
+  },
+  {
+   "archetype": "Affinity",
+   "deck": 261621,
+   "player": "S4mmich",
+   "why": [
+    "4x Lodestone Golem (restricted)"
+   ]
+  },
+  {
+   "archetype": "Bomber Oath",
+   "deck": 266964,
+   "player": "Pierdiluca Matteo",
+   "why": [
+    "2x Dig Through Time (restricted)"
+   ]
+  },
+  {
+   "archetype": "Shops",
+   "deck": 263141,
+   "player": "Rob Van Leuven",
+   "why": [
+    "4x Lodestone Golem (restricted)"
+   ]
+  },
+  {
+   "archetype": "Shops",
+   "deck": 266442,
+   "player": "Matthew Johnson",
+   "why": [
+    "4x Lodestone Golem (restricted)"
+   ]
+  },
+  {
+   "archetype": "Shops",
+   "deck": 263147,
+   "player": "Will Renken",
+   "why": [
+    "4x Lodestone Golem (restricted)"
+   ]
+  },
+  {
+   "archetype": "BUG Oath",
+   "deck": 273869,
+   "player": "Beckett Wolfe",
+   "why": [
+    "2x Time Vault (restricted)"
+   ]
+  },
+  {
+   "archetype": "Dark Depths",
+   "deck": 261620,
+   "player": "Thiim",
+   "why": [
+    "4x Lodestone Golem (restricted)"
+   ]
+  },
+  {
+   "archetype": "TPS Petition",
+   "deck": 264492,
+   "player": "Rinaldi Riccardo",
+   "why": [
+    "2x Mox Sapphire (restricted)"
+   ]
+  },
+  {
+   "archetype": "Stacker",
+   "deck": 264494,
+   "player": "Tombesi Samuele",
+   "why": [
+    "8x Lodestone Golem (restricted)",
+    "8x Lodestone Golem (over the four-copy limit)"
+   ]
+  }
+ ],
+ "duplicates_dropped": [
+  {
+   "dropped": "Storm",
+   "player": "James Baca",
+   "kept": "TPS",
+   "kept_player": "EFroPoker"
+  },
+  {
+   "dropped": "Burning Oath",
+   "player": "Kai Budde",
+   "kept": "Oath of Druids",
+   "kept_player": "Fujii Hidekazu"
+  },
+  {
+   "dropped": "UR Pyromancer",
+   "player": "diophan",
+   "kept": "UR Aggro",
+   "kept_player": "Marco Sgambato"
+  },
+  {
+   "dropped": "5c Fish Hate",
+   "player": "Michael Ruppen",
+   "kept": "Walking Fish",
+   "kept_player": "Andy Horne"
+  },
+  {
+   "dropped": "Noble Fish",
+   "player": "Thiago Fengler",
+   "kept": "Walking Fish",
+   "kept_player": "Andy Horne"
+  },
+  {
+   "dropped": "Grixis Pyro",
+   "player": "Bryan Rockenbach",
+   "kept": "GrixisPyromancer",
+   "kept_player": "diophan"
+  },
+  {
+   "dropped": "U/R Landstill",
+   "player": "Max Gibson",
+   "kept": "UR Aggro",
+   "kept_player": "Marco Sgambato"
+  },
+  {
+   "dropped": "Jace Mentor",
+   "player": "Andrea Giarola",
+   "kept": "UR Aggro",
+   "kept_player": "Marco Sgambato"
+  },
+  {
+   "dropped": "Bug Fish",
+   "player": "Paolo Gaudini",
+   "kept": "2/1 Control",
+   "kept_player": "lampalot"
+  },
+  {
+   "dropped": "UR Delver",
+   "player": "BalloonBrigade",
+   "kept": "UR Aggro",
+   "kept_player": "Marco Sgambato"
+  },
+  {
+   "dropped": "Grixis Pyromancer",
+   "player": "deibler",
+   "kept": "UR Aggro",
+   "kept_player": "Marco Sgambato"
+  },
+  {
+   "dropped": "Gush Storm",
+   "player": "The",
+   "kept": "Monastery",
+   "kept_player": "cageykg"
+  },
+  {
+   "dropped": "Belcher",
+   "player": "Alessandro Fugallo",
+   "kept": "STORM BELCHER 2k16",
+   "kept_player": "Nicolas Pujol"
+  },
+  {
+   "dropped": "DELVER",
+   "player": "Takahiro Ohkura",
+   "kept": "UR Aggro",
+   "kept_player": "Marco Sgambato"
+  },
+  {
+   "dropped": "Oath",
+   "player": "Shuhei Nakamura",
+   "kept": "Oath of Druids",
+   "kept_player": "Fujii Hidekazu"
+  },
+  {
+   "dropped": "Mentor Tendrils",
+   "player": "Ruben Gonzalez Caballero",
+   "kept": "Mentor",
+   "kept_player": "Joan Antonio Mateo"
+  },
+  {
+   "dropped": "Vryn's Mentor",
+   "player": "Daniel Espinoza",
+   "kept": "Mentor",
+   "kept_player": "Joan Antonio Mateo"
+  },
+  {
+   "dropped": "Metalworker MUD",
+   "player": "Juri Piazzalunga",
+   "kept": "MUD",
+   "kept_player": "Luca Meregalli"
+  },
+  {
+   "dropped": "Nahiri Control",
+   "player": "ChubbyRain",
+   "kept": "Mentor",
+   "kept_player": "Joan Antonio Mateo"
+  },
+  {
+   "dropped": "Hatebear",
+   "player": "Jake Hilty",
+   "kept": "Eldrazi Aggro",
+   "kept_player": "Ben Williams"
+  },
+  {
+   "dropped": "Bomberman",
+   "player": "Carlos Fern\u00e1ndez",
+   "kept": "Remora Control",
+   "kept_player": "Stefano Viciani"
+  },
+  {
+   "dropped": "Gift Control",
+   "player": "Miquel Alcoriza",
+   "kept": "PW Control",
+   "kept_player": "Rodrigo Togores"
+  },
+  {
+   "dropped": "MENTOR",
+   "player": "Susumu Morita",
+   "kept": "Monastery",
+   "kept_player": "cageykg"
+  },
+  {
+   "dropped": "Salvagers Oath",
+   "player": "Lachlan Saunders",
+   "kept": "Oath of Druids",
+   "kept_player": "Fujii Hidekazu"
+  },
+  {
+   "dropped": "Dark Petition Storm",
+   "player": "Joshua Butler",
+   "kept": "TPS",
+   "kept_player": "EFroPoker"
+  },
+  {
+   "dropped": "OATH",
+   "player": "Kenta Takahashi",
+   "kept": "Oath of Druids",
+   "kept_player": "Fujii Hidekazu"
+  },
+  {
+   "dropped": "Oath of Bomberman",
+   "player": "Nakajima Chikara",
+   "kept": "Oath of Druids",
+   "kept_player": "Fujii Hidekazu"
+  },
+  {
+   "dropped": "BUG Control",
+   "player": "glick",
+   "kept": "Oath of Druids",
+   "kept_player": "Fujii Hidekazu"
+  },
+  {
+   "dropped": "Mentor Control",
+   "player": "Sergio Cobos",
+   "kept": "Mentor",
+   "kept_player": "Joan Antonio Mateo"
+  },
+  {
+   "dropped": "TurboTezz",
+   "player": "CHaPuZaS",
+   "kept": "PW Control",
+   "kept_player": "Rodrigo Togores"
+  },
+  {
+   "dropped": "Jeskai Delver",
+   "player": "Mike Griffin",
+   "kept": "UR Aggro",
+   "kept_player": "Marco Sgambato"
+  },
+  {
+   "dropped": "Jace Control",
+   "player": "Bastianelli Luca",
+   "kept": "Remora Control",
+   "kept_player": "Stefano Viciani"
+  },
+  {
+   "dropped": "U/W Landstill",
+   "player": "Patrick Green",
+   "kept": "Landstill",
+   "kept_player": "David Carroll"
+  },
+  {
+   "dropped": "Mentor's Jack Drain",
+   "player": "Joan Mateo",
+   "kept": "Mentor",
+   "kept_player": "Joan Antonio Mateo"
+  },
+  {
+   "dropped": "TurboTezzeret",
+   "player": "Lazzari Gabriele",
+   "kept": "PW Control",
+   "kept_player": "Rodrigo Togores"
+  },
+  {
+   "dropped": "EldraHate",
+   "player": "Call1Me1Dragon",
+   "kept": "Eldrazi Aggro",
+   "kept_player": "Ben Williams"
+  },
+  {
+   "dropped": "Stax",
+   "player": "Nam Q. Tran",
+   "kept": "MUD",
+   "kept_player": "Luca Meregalli"
+  },
+  {
+   "dropped": "Tezzerator",
+   "player": "Caleb Durward",
+   "kept": "PW Control",
+   "kept_player": "Rodrigo Togores"
+  },
+  {
+   "dropped": "Sylvan Mentor",
+   "player": "Nick Coss",
+   "kept": "Mentor",
+   "kept_player": "Joan Antonio Mateo"
+  },
+  {
+   "dropped": "Stoneblade",
+   "player": "Tristan De Liege",
+   "kept": "Aggro Stoneblade",
+   "kept_player": "Jack Colwell"
+  },
+  {
+   "dropped": "Robots",
+   "player": "Andy Probasco",
+   "kept": "MUD",
+   "kept_player": "Luca Meregalli"
+  },
+  {
+   "dropped": "Pack Rats Storm",
+   "player": "desolutionist",
+   "kept": "TPS",
+   "kept_player": "EFroPoker"
+  },
+  {
+   "dropped": "Doomsday Oath",
+   "player": "Daniel Unwin",
+   "kept": "TPS",
+   "kept_player": "EFroPoker"
+  },
+  {
+   "dropped": "DREDGE",
+   "player": "Junya Sakoda",
+   "kept": "Dredge",
+   "kept_player": "Collecter"
+  },
+  {
+   "dropped": "Ascendancy Combo",
+   "player": "Kandai Sekimoto",
+   "kept": "Mentor",
+   "kept_player": "Joan Antonio Mateo"
+  },
+  {
+   "dropped": "BUG Fish",
+   "player": "Diego Vidal",
+   "kept": "2/1 Control",
+   "kept_player": "lampalot"
+  },
+  {
+   "dropped": "Burning Gifts",
+   "player": "Jaime Cano",
+   "kept": "PW Control",
+   "kept_player": "Rodrigo Togores"
+  },
+  {
+   "dropped": "Oath and Tell",
+   "player": "Mario Chica Nivas",
+   "kept": "Oath of Druids",
+   "kept_player": "Fujii Hidekazu"
+  },
+  {
+   "dropped": "White Eldrazi",
+   "player": "Roger Riera",
+   "kept": "Eldrazi Aggro",
+   "kept_player": "Ben Williams"
+  },
+  {
+   "dropped": "LandStill",
+   "player": "Miguel Alcoriza",
+   "kept": "Landstill",
+   "kept_player": "David Carroll"
+  },
+  {
+   "dropped": "Greene Oath",
+   "player": "Bobby Greene",
+   "kept": "Oath of Druids",
+   "kept_player": "Fujii Hidekazu"
+  },
+  {
+   "dropped": "Nakamura Oath",
+   "player": "Marc Lunde",
+   "kept": "Oath of Druids",
+   "kept_player": "Fujii Hidekazu"
+  },
+  {
+   "dropped": "Blue Belcher",
+   "player": "Sam Wolloch",
+   "kept": "STORM BELCHER 2k16",
+   "kept_player": "Nicolas Pujol"
+  },
+  {
+   "dropped": "Jeskai Mentor",
+   "player": "Eric Froehlich",
+   "kept": "UR Aggro",
+   "kept_player": "Marco Sgambato"
+  },
+  {
+   "dropped": "2 Card Monte",
+   "player": "Ben Perry",
+   "kept": "Painter",
+   "kept_player": "Ben Perry"
+  },
+  {
+   "dropped": "Gush Mentor",
+   "player": "Mengucci Andrea",
+   "kept": "UR Aggro",
+   "kept_player": "Marco Sgambato"
+  },
+  {
+   "dropped": "Tezzcast",
+   "player": "Mengucci Andrea",
+   "kept": "PW Control",
+   "kept_player": "Rodrigo Togores"
+  },
+  {
+   "dropped": "Gush Midrange",
+   "player": "Jack Colwell",
+   "kept": "BUGstill",
+   "kept_player": "Eric Froehlich"
+  },
+  {
+   "dropped": "Affi Drazi",
+   "player": "bschl",
+   "kept": "MUD",
+   "kept_player": "Luca Meregalli"
+  },
+  {
+   "dropped": "UR Delverless",
+   "player": "Aaron West",
+   "kept": "GrixisPyromancer",
+   "kept_player": "diophan"
+  },
+  {
+   "dropped": "Countertop",
+   "player": "neo_altoid",
+   "kept": "Monastery",
+   "kept_player": "cageykg"
+  },
+  {
+   "dropped": "EmraStill",
+   "player": "Rich Shay",
+   "kept": "Landstill",
+   "kept_player": "David Carroll"
+  },
+  {
+   "dropped": "Ravager MUD",
+   "player": "Rich Shay",
+   "kept": "MUD",
+   "kept_player": "Luca Meregalli"
+  },
+  {
+   "dropped": "UR Welder",
+   "player": "Paul Rietzl",
+   "kept": "Welder Control",
+   "kept_player": "utley26"
+  },
+  {
+   "dropped": "Gifts",
+   "player": "Miquel Alcoriza",
+   "kept": "PW Control",
+   "kept_player": "Rodrigo Togores"
+  },
+  {
+   "dropped": "Gush Aggro",
+   "player": "Tombesi Samuele",
+   "kept": "UR Aggro",
+   "kept_player": "Marco Sgambato"
+  },
+  {
+   "dropped": "OathStill",
+   "player": "Bill Trenary",
+   "kept": "Oath of Druids",
+   "kept_player": "Fujii Hidekazu"
+  },
+  {
+   "dropped": "5 Color Stax",
+   "player": "Nam Tran",
+   "kept": "Uba Stax",
+   "kept_player": "Jake Wachtler"
+  },
+  {
+   "dropped": "Planeswalker Control",
+   "player": "Tim Stone",
+   "kept": "PW Control",
+   "kept_player": "Rodrigo Togores"
+  },
+  {
+   "dropped": "Grixis Thieves",
+   "player": "Matt Sokolowsky",
+   "kept": "Remora Control",
+   "kept_player": "Stefano Viciani"
+  },
+  {
+   "dropped": "Pyro-Gush",
+   "player": "Brian Kelly",
+   "kept": "GrixisPyromancer",
+   "kept_player": "diophan"
+  },
+  {
+   "dropped": "Grixis Painter",
+   "player": "Kai Budde",
+   "kept": "Painter",
+   "kept_player": "Ben Perry"
+  },
+  {
+   "dropped": "Evil Oath",
+   "player": "Brian Kelly",
+   "kept": "Oath of Druids",
+   "kept_player": "Fujii Hidekazu"
+  }
+ ],
+ "objective": 7.058578153970601,
+ "pool_colors": {
+  "W": 12,
+  "U": 31,
+  "R": 13,
+  "B": 13,
+  "G": 9
+ },
+ "pool_styles": {
+  "control": 16,
+  "aggro": 13,
+  "combo": 7,
+  "midrange": 4
+ },
+ "kept_lost": []
+}

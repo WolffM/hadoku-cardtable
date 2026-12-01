@@ -1,0 +1,54 @@
+[metadata]
+Name=Doomsday (Patv)
+Archetype=Doomsday
+Pilot=Patv
+Deck Type=Constructed
+Format=Vintage (MAT)
+Effective=2023-05-29
+Source URL=https://www.mtgtop8.com/event?e=44940&d=531760&f=VI
+Comment=TSI: The Land 4 @ Team Serious: Patv, 1st, Doomsday. Transcribed from mtgtop8 deck 531760.
+[Main]
+2 Thassa's Oracle|THB
+4 Street Wraith|FUT
+1 Mox Sapphire|A
+1 Mox Jet|A
+1 Black Lotus|A
+4 Force of Will|AL
+2 Daze|NE
+3 Flusterstorm|CMD
+1 Dig Through Time|KTK
+1 Mental Misstep|NPH
+1 Force of Negation|2X2
+1 Mystical Tutor|MI
+1 Ancestral Recall|A
+1 Brainstorm|IA
+1 Gush|MM
+1 Vampiric Tutor|VI
+1 Demonic Consultation|IA
+4 Dark Ritual|A
+4 Preordain|M11
+1 Sleight of Hand|P2
+1 Time Walk|A
+1 Gitaxian Probe|NPH
+1 Ponder|LRW
+1 Demonic Tutor|A
+1 Duress|US
+4 Doomsday|WL
+1 Necropotence|IA
+1 Watery Grave|RAV
+4 Underground Sea|A
+1 Island|A
+4 Polluted Delta|ON
+1 Scalding Tarn|ZEN
+1 Misty Rainforest|ZEN
+2 Flooded Strand|ON
+[Sideboard]
+1 Sheoldred, the Apocalypse|DMU
+1 Opposition Agent|CMR
+1 Energy Flux|AQ
+2 Cut Down|DMU
+1 Ray of Enfeeblement|AFR
+1 Murktide Regent|MH2
+1 The Tabernacle at Pendrell Vale|LG
+3 Steel Sabotage|MBS
+4 Leyline of the Void|GP

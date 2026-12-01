@@ -1,0 +1,50 @@
+[metadata]
+Name=Aggro Workshop (Travis Laplante)
+Archetype=Aggro Workshop
+Pilot=Travis Laplante
+Deck Type=Constructed
+Format=Vintage (9ED)
+Effective=2005-08-20
+Source URL=https://www.mtgtop8.com/event?e=10860&d=262042&f=VI
+Comment=StarCityGames Power 9 Tournament: Travis Laplante, 2nd, Aggro Workshop. Transcribed from mtgtop8 deck 262042.
+[Main]
+2 Crucible of Worlds|FD
+1 Darksteel Colossus|DS
+1 Sundering Titan|DS
+4 Thirst for Knowledge|MR
+4 Chalice of the Void|MR
+1 Duplicant|MR
+2 Deep Analysis|TO
+2 Shivan Reef|AP
+2 City of Brass|AN
+1 Fact or Fiction|IN
+1 Tinker|UL
+4 Goblin Welder|UL
+1 Mystical Tutor|MI
+1 Tolarian Academy|US
+1 Mox Jet|A
+1 Sol Ring|A
+1 Mox Pearl|A
+1 Copy Artifact|A
+1 Mana Crypt|PHPR
+4 Juggernaut|A
+1 Mox Emerald|A
+1 Ancestral Recall|A
+1 Black Lotus|A
+1 Mox Sapphire|A
+1 Time Walk|A
+1 Mox Ruby|A
+4 Mishra's Workshop|AQ
+1 Strip Mine|AQ
+4 Force of Will|AL
+4 Gemstone Mine|WL
+2 Null Rod|WL
+2 Wasteland|TE
+1 Mana Vault|A
+[Sideboard]
+2 Eon Hub|FD
+4 Pyrostatic Pillar|SC
+2 Ray of Revelation|JU
+3 Choke|TE
+2 Hydroblast|IA
+2 Blue Elemental Blast|A

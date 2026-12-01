@@ -1,0 +1,35 @@
+[metadata]
+Name=Dredge (Tsuboi Takato)
+Archetype=Dredge
+Pilot=Tsuboi Takato
+Deck Type=Constructed
+Format=Vintage (MAT)
+Effective=2023-05-29
+Source URL=https://www.mtgtop8.com/event?e=44096&d=525492&f=VI
+Comment=Emperor of Vintage Tournament 8th Season @ @ Hareruya (Japan): Tsuboi Takato, 1st, Dredge. Transcribed from mtgtop8 deck 525492.
+[Main]
+4 Hollow One|HOU
+4 Narcomoeba|FUT
+4 Golgari Thug|RAV
+4 Stinkweed Imp|RAV
+1 Golgari Grave-Troll|RAV
+4 Shambling Shell|RAV
+4 Prized Amalgam|SOI
+4 Ichorid|TO
+4 Silversmote Ghoul|C21
+4 Grief|MH2
+4 Serum Powder|DS
+1 Chalice of the Void|MR
+4 Force of Will|AL
+1 Mental Misstep|NPH
+3 Noxious Revival|NPH
+2 Force of Negation|2X2
+4 Creeping Chill|GRN
+4 Bazaar of Baghdad|AN
+[Sideboard]
+1 Noxious Revival|NPH
+1 Strip Mine|AQ
+4 Leyline of the Void|GP
+3 Wasteland|TE
+2 Sickening Shoal|BOK
+4 Force of Vigor|H1R

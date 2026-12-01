@@ -1,0 +1,51 @@
+[metadata]
+Name=Painter (Nam Tran)
+Archetype=Painter
+Pilot=Nam Tran
+Deck Type=Constructed
+Format=Vintage (M19)
+Effective=2018-07-13
+Source URL=https://www.mtgtop8.com/event?e=18535&d=315305&f=VI
+Comment=TSI Hazard 3.0: Nam Tran, 5th-8th, Painter. Transcribed from mtgtop8 deck 315305.
+[Main]
+1 Ancestral Recall|A
+1 Black Lotus|A
+1 Memory Jar|UL
+1 Wheel of Fortune|A
+1 Timetwister|A
+1 Trinisphere|DS
+1 Disenchant|A
+1 Ancient Grudge|TSP
+1 Demonic Tutor|A
+1 Tinker|UL
+1 Demonic Consultation|IA
+1 Vampiric Tutor|VI
+1 Mox Sapphire|A
+1 Mana Crypt|MPS_KLD
+1 Mox Emerald|A
+1 Mox Ruby|A
+1 Mox Pearl|A
+1 Mox Jet|A
+1 Mana Vault|A
+1 Sol Ring|A
+3 Red Elemental Blast|A
+3 Defense Grid|UL
+4 Grindstone|TE
+4 Helm of Obedience|AL
+4 Leyline of the Void|GP
+4 Painter's Servant|SHM
+1 Urborg, Tomb of Yawgmoth|PLC
+1 Tolarian Academy|US
+4 Mana Confluence|JOU
+4 Gemstone Mine|WL
+4 Ancient Tomb|TE
+4 Mishra's Workshop|AQ
+[Sideboard]
+1 City of Brass|AN
+1 Sphinx of the Steel Wind|ARB
+4 Nature's Claim|WWK
+3 Containment Priest|C14
+3 Mindbreak Trap|ZEN
+1 Balance|A
+1 Ancient Grudge|TSP
+1 Red Elemental Blast|A

@@ -1,0 +1,54 @@
+[metadata]
+Name=UW Aggro (WhiTe TsaR)
+Archetype=UW Aggro
+Pilot=WhiTe TsaR
+Deck Type=Constructed
+Format=Vintage (SNC)
+Effective=2022-04-29
+Source URL=https://www.mtgtop8.com/event?e=36526&d=474926&f=VI
+Comment=MTGO Challenge: WhiTe TsaR, 1st, UW Aggro. Transcribed from mtgtop8 deck 474926.
+[Main]
+1 Mox Jet|A
+1 Black Lotus|A
+1 Mental Misstep|NPH
+1 Force of Negation|H1R
+1 Dig Through Time|KTK
+1 Brainstorm|IA
+1 Ancestral Recall|A
+1 Treasure Cruise|KTK
+1 Time Walk|A
+1 Ponder|LRW
+1 Merchant Scroll|HL
+1 Gitaxian Probe|NPH
+1 Kaldra Compleat|MH2
+1 Mox Emerald|A
+1 Mox Pearl|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+1 Sword of Fire and Ice|DS
+2 Swords to Plowshares|A
+3 Flusterstorm|CMD
+4 Preordain|M11
+4 Force of Will|AL
+1 Monastery Mentor|FRF
+2 Hullbreacher|CMR
+4 Stoneforge Mystic|WWK
+4 Ledger Shredder|SNC
+1 Strip Mine|AQ
+1 Scalding Tarn|ZEN
+1 Polluted Delta|ON
+1 Plains|A
+1 Island|A
+1 Misty Rainforest|ZEN
+4 Flooded Strand|ON
+4 Tundra|A
+4 Wasteland|TE
+[Sideboard]
+1 The Tabernacle at Pendrell Vale|LG
+4 Leyline of the Void|GP
+2 Energy Flux|AQ
+2 Dress Down|MH2
+2 Containment Priest|TSR
+1 Force of Negation|H1R
+2 Swords to Plowshares|A
+1 Flusterstorm|CMD

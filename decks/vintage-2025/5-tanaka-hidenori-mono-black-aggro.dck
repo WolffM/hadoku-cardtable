@@ -1,0 +1,43 @@
+[metadata]
+Name=Mono Black Aggro (Tanaka Hidenori)
+Archetype=Mono Black Aggro
+Pilot=Tanaka Hidenori
+Deck Type=Constructed
+Format=Vintage (FIN)
+Effective=2025-06-30
+Source URL=https://www.mtgtop8.com/event?e=70329&d=732963&f=VI
+Comment=Emperor of Vintage Tournament 15th Season @ TC (Osaka, Japan): Tanaka Hidenori, 5th-8th, Mono Black Aggro. Transcribed from mtgtop8 deck 732963.
+[Main]
+1 Mana Crypt|2XM
+1 Vexing Bauble|MH3
+1 Vampiric Tutor|VI
+1 Demonic Tutor|A
+3 Null Rod|WL
+4 Dark Ritual|A
+4 Fell the Profane|MH3
+4 Thoughtseize|LRW
+4 Reanimate|TE
+1 Sheoldred, the Apocalypse|DMU
+1 Lurrus of the Dream-Den|MUL
+2 Troll of Khazad-dûm|LTR
+2 Boggart Trawler|MH3
+3 Unstoppable Slasher|DSK
+4 Grief|H2R
+4 Orcish Bowmasters|LTR
+4 Cecil, Dark Knight|FIN
+4 Dauthi Voidwalker|TDC
+1 Strip Mine|AQ
+1 Wasteland|TE
+1 Urborg, Tomb of Yawgmoth|PLC
+4 Ancient Tomb|TE
+6 Swamp|A
+[Sideboard]
+1 Accursed Marauder|MH3
+1 The Meathook Massacre|INR
+1 Tourach, Dread Cantor|MH2
+1 Opposition Agent|CMR
+2 Feed the Swarm|TDC
+3 Mindbreak Trap|ZEN
+1 Ratchet Bomb|SOM
+4 Leyline of the Void|GP
+1 Helm of Obedience|AL

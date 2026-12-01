@@ -103,9 +103,10 @@ async function loadIndex(cardsPath: string): Promise<PrintingIndex> {
  * from the printing index (which `buildPrintingIndex` does on purpose,
  * `standard.ts`'s own header has the argument) costs nothing: every card they
  * contain already has an earlier, non-digital printing in an earlier legal
- * set. Legacy's set list is "every paper set ever", which inevitably reaches
- * one of these; Standard and Modern's set lists never have, so this allowlist
- * only ever fires for Legacy, in practice.
+ * set. Legacy's and Vintage's set lists are "every paper set ever", which
+ * inevitably reach these; Standard and Modern's set lists never have, so this
+ * allowlist only ever fires for those two, in practice (Vintage's eras reach
+ * the same ten as Legacy's, checked building them).
  *
  * Each one verified directly against the corpus (every printing under the
  * code has `"digital":true`, zero exceptions) before being added here — found
@@ -136,7 +137,7 @@ async function loadIndex(cardsPath: string): Promise<PrintingIndex> {
 const ALL_DIGITAL_SETS = new Set(['ME1', 'ME2', 'ME3', 'ME4', 'VMA', 'TPR', 'TD0', 'TD2', 'PZ1', 'PZ2']);
 
 /**
- * `--family=modern` (or `legacy`) freezes only that family's keys, and
+ * `--family=modern` (or `legacy`, `vintage`) freezes only that family's keys, and
  * `--only=2012,2013` narrows further to those years — handy for a lane
  * re-freezing its own fixtures without recomputing all 31. No flags freezes
  * every catalogued (family, date) pair, which is what CI's committed fixtures

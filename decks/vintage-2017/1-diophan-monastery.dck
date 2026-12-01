@@ -1,0 +1,57 @@
+[metadata]
+Name=Monastery (diophan)
+Archetype=Monastery
+Pilot=diophan
+Deck Type=Constructed
+Format=Vintage (HOU)
+Effective=2017-07-14
+Source URL=https://www.mtgtop8.com/event?e=16164&d=299733&f=VI
+Comment=MTGO Vintage Challenge: diophan, 1st, Monastery. Transcribed from mtgtop8 deck 299733.
+[Main]
+2 Volcanic Island|B
+3 Tundra|A
+1 Strip Mine|AQ
+3 Scalding Tarn|ZEN
+1 Plains|A
+1 Library of Alexandria|AN
+1 Island|A
+4 Flooded Strand|ON
+1 Mox Sapphire|A
+1 Mox Ruby|A
+1 Mox Pearl|A
+1 Mox Jet|A
+1 Mox Emerald|A
+1 Black Lotus|A
+3 Swords to Plowshares|A
+2 Pyroblast|IA
+1 Mystical Tutor|MI
+4 Mental Misstep|NPH
+1 Gush|MM
+4 Force of Will|AL
+1 Dig Through Time|KTK
+1 Brainstorm|IA
+1 Ancestral Recall|A
+1 Treasure Cruise|KTK
+1 Time Walk|A
+4 Preordain|M11
+1 Ponder|LRW
+1 Merchant Scroll|HL
+1 Gitaxian Probe|NPH
+1 By Force|AKH
+1 Snapcaster Mage|ISD
+4 Monastery Mentor|FRF
+3 Jace, Vryn's Prodigy|ORI
+2 Dack Fayden|CNS
+[Sideboard]
+1 Wasteland|TE
+1 Stony Silence|ISD
+1 Rest in Peace|RTR
+1 Mountain|A
+1 Ingot Chewer|LRW
+3 Grafdigger's Cage|DKA
+1 Fragmentize|KLD
+1 Containment Priest|C14
+1 Balance|A
+1 Swords to Plowshares|A
+2 Pyroblast|IA
+1 By Force|AKH

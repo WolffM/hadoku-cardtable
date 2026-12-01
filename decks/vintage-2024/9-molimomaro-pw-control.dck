@@ -1,0 +1,70 @@
+[metadata]
+Name=PW Control (Molimomaro)
+Archetype=PW Control
+Pilot=Molimomaro
+Deck Type=Constructed
+Format=Vintage (OTJ)
+Effective=2024-04-19
+Source URL=https://www.mtgtop8.com/event?e=48281&d=555491&f=VI
+Comment=ManaTraders Series: Molimomaro, 9th-16th, PW Control. Transcribed from mtgtop8 deck 555491.
+[Main]
+1 Mox Sapphire|A
+1 Time Vault|A
+1 Mana Crypt|2XM
+1 Bolas's Citadel|WAR
+1 Manifold Key|CLB
+1 Sol Ring|A
+1 Vampiric Tutor|VI
+1 Mental Misstep|NPH
+1 Ancestral Recall|A
+1 Force of Negation|2X2
+1 Mana Vault|A
+1 Mox Ruby|A
+1 Mox Pearl|A
+1 Mox Jet|A
+1 Mox Emerald|A
+1 Black Lotus|A
+1 Sensei's Divining Top|CHK
+1 Brainstorm|IA
+1 Karn, the Great Creator|RVR
+1 Teferi, Time Raveler|RVR
+1 Oko, Thief of Crowns|OTP
+1 Narset, Parter of Veils|CMM
+1 Dress Down|MH2
+1 Yawgmoth's Will|US
+1 Demonic Tutor|A
+1 Time Walk|A
+1 Tinker|UL
+1 Ponder|LRW
+1 Gitaxian Probe|NPH
+1 Merchant Scroll|HL
+1 Mystical Tutor|MI
+1 Prismatic Ending|MH2
+2 Flusterstorm|CMD
+4 Force of Will|AL
+1 Orcish Bowmasters|LTR
+1 Boromir, Warden of the Tower|LTR
+1 Haywire Mite|BRO
+1 Lavinia, Azorius Renegade|RVR
+1 Monastery Mentor|FRF
+1 Hullbreacher|CMR
+1 Tropical Island|A
+1 Tolarian Academy|US
+1 Misty Rainforest|ZEN
+1 Island|A
+2 Tundra|A
+2 Underground Sea|A
+2 Flooded Strand|ON
+2 Polluted Delta|ON
+4 Urza's Saga|MH2
+[Sideboard]
+1 Portal to Phyrexia|BRO
+2 Opposition Agent|CMR
+1 Pithing Needle|SOK
+2 Virtue's Ruin|PT
+2 The Tabernacle at Pendrell Vale|LG
+2 Swords to Plowshares|A
+1 Balance|A
+1 Sphinx of the Steel Wind|ARB
+2 Hurkyl's Recall|AQ
+1 Mycosynth Lattice|DS

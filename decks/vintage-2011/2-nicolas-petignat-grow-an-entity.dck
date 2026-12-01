@@ -1,0 +1,56 @@
+[metadata]
+Name=Grow an Entity (Nicolas Petignat)
+Archetype=Grow an Entity
+Pilot=Nicolas Petignat
+Deck Type=Constructed
+Format=Vintage (M12)
+Effective=2011-07-15
+Source URL=https://www.mtgtop8.com/event?e=1455&d=211518&f=VI
+Comment=Vintage (Zürich): Nicolas Petignat, 2nd, Grow an Entity. Transcribed from mtgtop8 deck 211518.
+[Main]
+4 Storm Entity|FUT
+1 Ancestral Recall|A
+1 Brainstorm|IA
+1 Fire // Ice|AP
+1 Hurkyl's Recall|AQ
+1 Mystical Tutor|MI
+1 Vampiric Tutor|VI
+2 Dispel|WWK
+2 Lightning Bolt|A
+2 Mana Drain|LG
+3 Gush|MM
+3 Manamorphose|SHM
+3 Repeal|GP
+4 Force of Will|AL
+1 Demonic Tutor|A
+1 Duress|US
+1 Empty the Warrens|TSP
+1 Merchant Scroll|HL
+1 Time Walk|A
+1 Yawgmoth's Will|US
+4 Preordain|M11
+1 Fastbond|A
+1 Black Lotus|A
+1 Lotus Petal|TE
+1 Mana Crypt|ME2
+1 Mox Emerald|A
+1 Mox Jet|A
+1 Mox Pearl|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+1 Island|A
+1 Underground Sea|A
+2 Tropical Island|A
+3 Flooded Strand|ON
+3 Volcanic Island|B
+4 Polluted Delta|ON
+[Sideboard]
+1 Empty the Warrens|TSP
+1 Volcanic Island|B
+2 Ancient Grudge|TSP
+4 Ingot Chewer|LRW
+1 Nature's Claim|WWK
+2 Nihil Spellbomb|SOM
+1 Pyroblast|IA
+2 Ravenous Trap|ZEN
+1 Red Elemental Blast|A

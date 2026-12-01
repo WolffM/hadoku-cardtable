@@ -1,0 +1,51 @@
+[metadata]
+Name=Doomsday (discoverN)
+Archetype=Doomsday
+Pilot=discoverN
+Deck Type=Constructed
+Format=Vintage (SNC)
+Effective=2022-04-29
+Source URL=https://www.mtgtop8.com/event?e=37390&d=480327&f=VI
+Comment=MTGO Challenge: discoverN, 1st, Doomsday. Transcribed from mtgtop8 deck 480327.
+[Main]
+4 Street Wraith|FUT
+2 Thassa's Oracle|THB
+1 Demonic Tutor|A
+4 Doomsday|WL
+1 Gitaxian Probe|NPH
+1 Ponder|LRW
+2 Portent|IA
+4 Preordain|M11
+1 Time Walk|A
+1 Ancestral Recall|A
+1 Brainstorm|IA
+4 Dark Ritual|A
+1 Daze|NE
+1 Demonic Consultation|IA
+1 Dig Through Time|KTK
+4 Flusterstorm|CMD
+1 Force of Negation|H1R
+4 Force of Will|AL
+1 Gush|MM
+1 Mental Misstep|NPH
+1 Mystical Tutor|MI
+1 Vampiric Tutor|VI
+1 Black Lotus|A
+1 Mox Jet|A
+1 Mox Sapphire|A
+1 Necropotence|IA
+2 Flooded Strand|ON
+2 Misty Rainforest|ZEN
+2 Polluted Delta|ON
+3 Scalding Tarn|ZEN
+1 Snow-Covered Island|IA
+4 Underground Sea|A
+[Sideboard]
+1 Force of Negation|H1R
+1 Fatal Push|AER
+1 Island|A
+4 Leyline of the Void|GP
+1 Mindbreak Trap|ZEN
+2 Murktide Regent|MH2
+3 Steel Sabotage|MBS
+2 The Tabernacle at Pendrell Vale|LG

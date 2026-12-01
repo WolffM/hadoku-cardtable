@@ -1,0 +1,40 @@
+[metadata]
+Name=Goblins (Emanuele Campanini)
+Archetype=Goblins
+Pilot=Emanuele Campanini
+Deck Type=Constructed
+Format=Vintage (M13)
+Effective=2012-07-13
+Source URL=https://www.mtgtop8.com/event?e=2677&d=217295&f=VI
+Comment=NVL#9 - Milano: Emanuele Campanini, 1st, Goblins. Transcribed from mtgtop8 deck 217295.
+[Main]
+3 Simian Spirit Guide|PLC
+4 Goblin Warchief|SC
+2 Gempalm Incinerator|LE
+2 Mogg Fanatic|TE
+4 Goblin Lackey|US
+2 Skirk Prospector|ON
+4 Goblin Matron|P2
+2 Goblin Tinkerer|MI
+3 Earwig Squad|MOR
+4 Goblin Piledriver|ON
+2 Stingscourger|PLC
+4 Mental Misstep|NPH
+3 Aether Vial|DS
+1 Black Lotus|A
+3 Grafdigger's Cage|DKA
+4 Mountain|A
+1 Strip Mine|AQ
+4 Scalding Tarn|ZEN
+4 Wasteland|TE
+1 Wooded Foothills|ON
+4 Badlands|A
+[Sideboard]
+1 Earwig Squad|MOR
+1 Grafdigger's Cage|DKA
+1 Goblin Sharpshooter|ON
+3 Crash|MM
+3 Surgical Extraction|NPH
+2 Pyroblast|IA
+1 Red Elemental Blast|A
+3 Pyrokinesis|AL

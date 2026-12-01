@@ -1,0 +1,55 @@
+[metadata]
+Name=Lurrus Breach (Miquel Alcoriza)
+Archetype=Lurrus Breach
+Pilot=Miquel Alcoriza
+Deck Type=Constructed
+Format=Vintage (MAT)
+Effective=2023-05-29
+Source URL=https://www.mtgtop8.com/event?e=40768&d=503298&f=VI
+Comment=Catalan League @ Icarus Jocs (Malgrat de Mar): Miquel Alcoriza, 1st, Lurrus Breach. Transcribed from mtgtop8 deck 503298.
+[Main]
+1 Flooded Strand|ON
+1 Island|A
+1 Misty Rainforest|ZEN
+1 Mystic Sanctuary|TSR
+2 Polluted Delta|ON
+4 Scalding Tarn|ZEN
+2 Underground Sea|A
+4 Volcanic Island|B
+2 Ragavan, Nimble Pilferer|MUL
+4 Sprite Dragon|CLB
+1 Ancestral Recall|A
+1 Black Lotus|A
+1 Brain Freeze|SC
+1 Brainstorm|IA
+1 Demonic Tutor|A
+2 Expressive Iteration|BRC
+2 Flusterstorm|CMD
+1 Force of Negation|2X2
+4 Force of Will|AL
+1 Gitaxian Probe|NPH
+1 Gush|MM
+4 Lightning Bolt|A
+1 Lotus Petal|TE
+1 Mental Misstep|NPH
+1 Merchant Scroll|HL
+2 Mishra's Bauble|CSP
+1 Mox Jet|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+1 Ponder|LRW
+4 Preordain|M11
+1 Time Walk|A
+1 Treasure Cruise|KTK
+2 Underworld Breach|THB
+1 Vampiric Tutor|VI
+[Sideboard]
+1 Mountain|A
+1 The Tabernacle at Pendrell Vale|LG
+1 Lurrus of the Dream-Den|MUL
+1 Mindbreak Trap|ZEN
+2 Pyroblast|IA
+3 Ravenous Trap|ZEN
+1 Red Elemental Blast|A
+3 Shattering Spree|GP
+2 Surgical Extraction|NPH

@@ -1,12 +1,12 @@
-# Deck selection review — "power summers", Standard 1995–2025, Modern and Legacy
+# Deck selection review — "power summers", Standard 1995–2025, Modern, Legacy and Vintage
 
-One era per year per format: for Standard, the format in force **just before the fall rotation**, when the old block and the new one are legal together. Type 2 in 1995 and 1996 had no autumn rotation and changed its restricted list between Worlds and the autumn set, so those two years take the format in force on August 1st; so does 2023, when WotC moved Standard to a three-year rotation and Wilds of Eldraine dropped no set. Modern and Legacy do not rotate, so their eras are pinned to the same year’s Standard era’s own dates (wave 48, Settled) — same season window, snapshot taken from the latest dated Modern/Legacy format file on or before that date.
+One era per year per format: for Standard, the format in force **just before the fall rotation**, when the old block and the new one are legal together. Type 2 in 1995 and 1996 had no autumn rotation and changed its restricted list between Worlds and the autumn set, so those two years take the format in force on August 1st; so does 2023, when WotC moved Standard to a three-year rotation and Wilds of Eldraine dropped no set. Modern, Legacy and Vintage do not rotate, so their eras are pinned to the same year’s Standard era’s own dates (wave 48, Settled) — same season window, snapshot taken from the latest dated Modern/Legacy/Vintage format file on or before that date.
 
 ## How the decks were chosen
 
 1. **Candidates:** every deck from a competitive-level event (Pro Tour, Worlds, Grand Prix, Nationals, SCG Opens, PTQs; not online dailies) in the season before that fall rotation, from [mtgtop8](https://www.mtgtop8.com). Events inside the summer window count more than earlier ones. A season whose competitive events cannot fill the era also takes mtgtop8’s **regular** events (local tournaments); they carry the fewest stars, so they only ever fill gaps.
 2. **One deck per archetype**, the one that went furthest (a bigger event counts more). **No near-duplicates:** two lists count as the same deck when they share 60% of their cards, or 45% and the same colours, or 30% and the same archetype name.
-3. **Legal in that era**, checked card by card against Forge's own format file (legal sets, bans, and Type 2's restricted list and one-of-each-legendary rule) — ST's own dated Standard file, MO/LE's latest dated file on or before the era's snapshot date. **Loadable**, too: every card has a script in Forge at the pinned commit, or the deck could not be played here.
+3. **Legal in that era**, checked card by card against Forge's own format file (legal sets, bans, the restricted list — Vintage's, every year, and Type 2's — and Type 2's one-of-each-legendary rule) — ST's own dated Standard file, MO/LE/VI's latest dated file on or before the era's snapshot date. **Loadable**, too: every card has a script in Forge at the pinned commit, or the deck could not be played here.
 4. **Colour spread:** the chosen decks are searched so each of the five colours is played by about the same number of them (a colour may sit 2 decks off the mean for free). Colours are read from mana costs, not from the archetype name.
 5. **Style spread:** at least 4 decks of each style when the era has them, at most 10 of any one, and the targets lean toward the rarer styles.
 6. **Strength still counts:** within those limits the search maximises how well the decks actually placed. 24 decks per era where the season has them — **thin seasons are reported, not padded** (fewer than 24 legal candidates means a smaller era).
@@ -15,9 +15,9 @@ One era per year per format: for Standard, the format in force **just before the
 
 **Legality is checked in Scryfall’s set codes.** Forge’s format files name sets in Forge’s codes and the card corpus is Scryfall’s; until 2026-10-10 the two were compared as-is, so every Conflux card (`CFX`/`CON`) and every Nemesis card in Legacy (`NMS`/`NEM`) read as illegal, and split cards (`Wear / Tear`) and accented names (`Jötun Grunt`) as unknown. `tools/analyze.py` maps the codes through Forge’s own edition files now.
 
-Tunable in `tools/select_decks.py`; re-run and the review regenerates. **Style is a heuristic** (creature count, average cost, counterspells and sweepers, plus archetype names); each format section’s table shows how every deck was judged. Wrong ones can be fixed in `style-overrides.json` (Standard), `style-overrides-modern.json`, `style-overrides-legacy.json`.
+Tunable in `tools/select_decks.py`; re-run and the review regenerates. **Style is a heuristic** (creature count, average cost, counterspells and sweepers, plus archetype names); each format section’s table shows how every deck was judged. Wrong ones can be fixed in `style-overrides.json` (Standard), `style-overrides-modern.json`, `style-overrides-legacy.json`, `style-overrides-vintage.json`.
 
-**1459 decks across 67 eras.**
+**1910 decks across 90 eras.**
 
 ## Standard eras
 
@@ -1577,3 +1577,488 @@ Tunable in `tools/select_decks.py`; re-run and the review regenerates. **Style i
 | 2025 | Artifacts Prison | midrange | default |
 | 2025 | Rakdos Discard | midrange | default |
 | 2025 | Boros Energy | aggro | cards |
+
+## Vintage eras
+
+| era | format | window | distinct legal decks to choose from | chosen | W | U | B | R | G | aggro | midrange | control | combo |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [2002](vintage-2002.md) | Type 1 (JUD) | 2002-07-01 → 2002-11-01 | 7 | 7 | 1 | 5 | 2 | 3 | 2 | 3 | 0 | 4 | 0 |
+| [2003](vintage-2003.md) | Type 1 (8ED) | 2003-09-01 → 2003-10-20 | 16 | 16 | 2 | 12 | 9 | 8 | 6 | 7 | 3 | 5 | 1 |
+| [2004](vintage-2004.md) | Type 1 (5DN) | 2004-06-20 → 2004-10-20 | 5 | 5 | 1 | 5 | 3 | 0 | 0 | 1 | 1 | 3 | 0 |
+| [2005](vintage-2005.md) | Vintage (9ED) | 2005-08-20 → 2005-10-20 | 13 | 13 | 2 | 12 | 4 | 7 | 2 | 2 | 3 | 7 | 1 |
+| [2006](vintage-2006.md) | Vintage (CSP) | 2006-08-20 → 2006-10-20 | 5 | 5 | 1 | 3 | 3 | 2 | 0 | 2 | 1 | 1 | 1 |
+| [2007](vintage-2007.md) | Vintage (10E) | 2007-07-20 → 2007-10-20 | 36 | 24 | 8 | 12 | 12 | 10 | 7 | 8 | 6 | 5 | 5 |
+| [2008](vintage-2008.md) | Vintage (EVE) | 2008-07-25 → 2008-10-03 | 32 | 24 | 7 | 9 | 11 | 10 | 7 | 8 | 6 | 6 | 4 |
+| [2010](vintage-2010.md) | Vintage (M11) | 2010-07-16 → 2010-10-01 | 5 | 5 | 1 | 4 | 1 | 1 | 2 | 2 | 1 | 2 | 0 |
+| [2011](vintage-2011.md) | Vintage (M12) | 2011-07-15 → 2011-09-30 | 31 | 24 | 7 | 14 | 11 | 8 | 8 | 8 | 4 | 7 | 5 |
+| [2012](vintage-2012.md) | Vintage (M13) | 2012-07-13 → 2012-10-05 | 24 | 24 | 10 | 16 | 9 | 3 | 10 | 10 | 4 | 5 | 5 |
+| [2013](vintage-2013.md) | Vintage (M14) | 2013-07-19 → 2013-09-27 | 17 | 17 | 5 | 12 | 6 | 5 | 2 | 8 | 1 | 4 | 4 |
+| [2014](vintage-2014.md) | Vintage (M15) | 2014-07-18 → 2014-09-26 | 24 | 24 | 4 | 19 | 13 | 7 | 7 | 9 | 3 | 8 | 4 |
+| [2015](vintage-2015.md) | Vintage (ORI) | 2015-07-17 → 2015-10-02 | 29 | 24 | 5 | 16 | 12 | 9 | 7 | 9 | 3 | 6 | 6 |
+| [2016](vintage-2016.md) | Vintage (EMN) | 2016-07-22 → 2016-09-30 | 40 | 24 | 8 | 15 | 11 | 9 | 8 | 7 | 4 | 8 | 5 |
+| [2017](vintage-2017.md) | Vintage (HOU) | 2017-07-14 → 2017-09-29 | 30 | 24 | 8 | 16 | 12 | 10 | 7 | 8 | 4 | 7 | 5 |
+| [2018](vintage-2018.md) | Vintage (M19) | 2018-07-13 → 2018-10-05 | 31 | 24 | 8 | 12 | 11 | 8 | 7 | 8 | 5 | 6 | 5 |
+| [2019](vintage-2019.md) | Vintage (2019-08-30) | 2019-08-30 → 2019-10-04 | 23 | 23 | 9 | 12 | 12 | 6 | 5 | 8 | 4 | 5 | 6 |
+| [2020](vintage-2020.md) | Vintage (JMP) | 2020-08-03 → 2020-09-25 | 34 | 24 | 8 | 13 | 12 | 9 | 12 | 8 | 4 | 7 | 5 |
+| [2021](vintage-2021.md) | Vintage (AFR) | 2021-07-23 → 2021-09-24 | 36 | 24 | 9 | 16 | 11 | 9 | 10 | 8 | 4 | 7 | 5 |
+| [2022](vintage-2022.md) | Vintage (SNC) | 2022-04-29 → 2022-09-09 | 36 | 24 | 7 | 13 | 12 | 8 | 9 | 7 | 6 | 6 | 5 |
+| [2023](vintage-2023.md) | Vintage (MAT) | 2023-05-29 → 2023-09-08 | 30 | 24 | 8 | 15 | 12 | 8 | 12 | 8 | 4 | 7 | 5 |
+| [2024](vintage-2024.md) | Vintage (OTJ) | 2024-04-19 → 2024-08-02 | 34 | 24 | 7 | 15 | 11 | 8 | 8 | 8 | 4 | 7 | 5 |
+| [2025](vintage-2025.md) | Vintage (FIN) | 2025-06-30 → 2025-08-01 | 36 | 24 | 7 | 15 | 9 | 10 | 7 | 8 | 3 | 6 | 7 |
+| **all** | | | | **451** | 133 | 281 | 209 | 158 | 145 | 155 | 78 | 129 | 89 |
+
+### Vintage: how each archetype was judged (style)
+
+| era | deck | style | judged by |
+| --- | --- | --- | --- |
+| 2002 | Survival | aggro | cards |
+| 2002 | UB Control | control | label |
+| 2002 | Super Grow | control | cards |
+| 2002 | 5cc The Deck | control | cards |
+| 2002 | Trix (Necro-Donate) | control | cards |
+| 2002 | Goblins | aggro | label |
+| 2002 | Burn | aggro | label |
+| 2003 | Yes I forgot that Tundra (Keeper) | control | cards |
+| 2003 | Stax | control | override |
+| 2003 | Super Grow | control | cards |
+| 2003 | Storm | combo | label |
+| 2003 | Mask | aggro | cards |
+| 2003 | Bazaar Aggro | aggro | label |
+| 2003 | Tog | control | cards |
+| 2003 | Trix (Necro-donate | control | cards |
+| 2003 | Survival Aggro | aggro | label |
+| 2003 | Dragon | aggro | override |
+| 2003 | BW Aggro | aggro | label |
+| 2003 | Zombie Infestation | aggro | label |
+| 2003 | Survival Juggernaut | aggro | cards |
+| 2003 | Welder MUD | midrange | default |
+| 2003 | Bazaar | midrange | default |
+| 2003 | Black Suicide | midrange | default |
+| 2004 | Keeper | control | override |
+| 2004 | Welder Aggro | aggro | label |
+| 2004 | UR Wizards | midrange | default |
+| 2004 | GAT | control | cards |
+| 2004 | Landstill | control | override |
+| 2005 | Food Chain Goblins | aggro | label |
+| 2005 | Dragon UB | control | cards |
+| 2005 | Bazaar Infestation | control | cards |
+| 2005 | Infiltrator | control | cards |
+| 2005 | Aggro Workshop | aggro | label |
+| 2005 | Drain Slaver | control | cards |
+| 2005 | The Riddler | midrange | default |
+| 2005 | U/W Fish | midrange | default |
+| 2005 | Stax | control | override |
+| 2005 | Tog | control | cards |
+| 2005 | Oath | combo | override |
+| 2005 | Worse Than Fish | midrange | default |
+| 2005 | Urphids | control | cards |
+| 2006 | Storm | combo | label |
+| 2006 | Erayo Control | control | label |
+| 2006 | Shops | aggro | override |
+| 2006 | Welder | midrange | default |
+| 2006 | Fish | aggro | override |
+| 2007 | Bomberman | combo | override |
+| 2007 | Gat | control | cards |
+| 2007 | Goblins | aggro | label |
+| 2007 | U/W Fish | aggro | cards |
+| 2007 | Stax III | midrange | default |
+| 2007 | Oath | combo | override |
+| 2007 | Slaver | control | override |
+| 2007 | Ichorid | combo | override |
+| 2007 | Red SUI | midrange | default |
+| 2007 | Flash | combo | override |
+| 2007 | MBA | midrange | default |
+| 2007 | Magus Storm | combo | label |
+| 2007 | UR Stacker | control | cards |
+| 2007 | Ur Morph-Control | control | label |
+| 2007 | BWR Aggro | aggro | label |
+| 2007 | Dragon | aggro | override |
+| 2007 | Boros | aggro | cards |
+| 2007 | Madness | midrange | default |
+| 2007 | Aggro Shop | aggro | label |
+| 2007 | Pikula | midrange | default |
+| 2007 | Pink! | aggro | cards |
+| 2007 | Elves! | aggro | label |
+| 2007 | Panda | midrange | default |
+| 2007 | BirdSh*t | control | cards |
+| 2008 | Slaver | control | override |
+| 2008 | Stacker | aggro | cards |
+| 2008 | MUD w/ Ub | midrange | default |
+| 2008 | TPS | combo | override |
+| 2008 | UR Fish | control | cards |
+| 2008 | Jean Roucas Solution | midrange | default |
+| 2008 | Predator Stompy | aggro | cards |
+| 2008 | Ichorid | combo | override |
+| 2008 | Parfait | midrange | default |
+| 2008 | Taiga | aggro | cards |
+| 2008 | Landstill | control | override |
+| 2008 | Shop Combo - "The Rules Nightmare" | combo | label |
+| 2008 | Platinium Oath | control | cards |
+| 2008 | Stax | control | override |
+| 2008 | Sligh | aggro | cards |
+| 2008 | Le Briseur de Rêves | aggro | cards |
+| 2008 | Faerie Stompy | midrange | default |
+| 2008 | Dawn of the Dead | midrange | default |
+| 2008 | Belcher | combo | override |
+| 2008 | Rock White Aggro | aggro | label |
+| 2008 | Gaddok Deck Wins | aggro | cards |
+| 2008 | Elves! | aggro | label |
+| 2008 | 7/10 | midrange | default |
+| 2008 | UrPhidian | control | cards |
+| 2010 | Aggro MUD | aggro | label |
+| 2010 | Remora | control | cards |
+| 2010 | Madness | midrange | default |
+| 2010 | Noble Fish | aggro | override |
+| 2010 | Ad Nauseam | control | cards |
+| 2011 | MUD | aggro | override |
+| 2011 | Dredge | combo | label |
+| 2011 | Gush Storm | combo | label |
+| 2011 | Jacefish | midrange | default |
+| 2011 | Show & Oath | control | cards |
+| 2011 | Suboptim Ichorid | midrange | default |
+| 2011 | Painter | combo | override |
+| 2011 | GAT | control | cards |
+| 2011 | TPS | combo | override |
+| 2011 | Dark Depths | combo | override |
+| 2011 | Wizards | aggro | cards |
+| 2011 | GW Fish | aggro | cards |
+| 2011 | Grow an Entity | control | cards |
+| 2011 | Control Slaver | control | label |
+| 2011 | Goblins Unpow | aggro | label |
+| 2011 | Forino Sui Black | midrange | default |
+| 2011 | Red Aggro Stax | aggro | label |
+| 2011 | Control Welder | control | label |
+| 2011 | Zoo | aggro | label |
+| 2011 | Fish Bant | midrange | default |
+| 2011 | Madness | control | cards |
+| 2011 | Tezzoath | control | cards |
+| 2011 | Modular | aggro | cards |
+| 2011 | Aggro BR | aggro | label |
+| 2012 | Snapcaster Control | control | override |
+| 2012 | MUD | aggro | override |
+| 2012 | Landstill | control | override |
+| 2012 | Mana Ichorid | combo | override |
+| 2012 | Bomberman | combo | override |
+| 2012 | Oath | combo | override |
+| 2012 | Noble Fish | aggro | override |
+| 2012 | Canadian Threshold | aggro | override |
+| 2012 | Goblins | aggro | label |
+| 2012 | G/W Haterator | aggro | cards |
+| 2012 | Titan Dredge | combo | label |
+| 2012 | BUG Fish | aggro | override |
+| 2012 | White Trash | aggro | cards |
+| 2012 | Pikula | midrange | default |
+| 2012 | TPS | combo | override |
+| 2012 | Keeper | control | override |
+| 2012 | Jund | midrange | default |
+| 2012 | Aggro Vial | aggro | label |
+| 2012 | Cobra Gush | control | cards |
+| 2012 | Mono U Fish | midrange | default |
+| 2012 | Neo Academy 12 | control | cards |
+| 2012 | Wizards | aggro | cards |
+| 2012 | Maverick | aggro | cards |
+| 2012 | Zenith Bant | midrange | default |
+| 2013 | Dredge | combo | label |
+| 2013 | Planeswalker Control | control | label |
+| 2013 | Oath of Griselbrand | midrange | default |
+| 2013 | MUD | aggro | override |
+| 2013 | Fish | aggro | override |
+| 2013 | Dragon | aggro | override |
+| 2013 | Stoneblade | control | cards |
+| 2013 | Stax | control | override |
+| 2013 | Gush Storm | combo | label |
+| 2013 | Landstill | control | override |
+| 2013 | Bomberman | combo | override |
+| 2013 | BUG Fish | aggro | override |
+| 2013 | Noble Fish | aggro | override |
+| 2013 | Merfolk | aggro | override |
+| 2013 | Weenie White | aggro | label |
+| 2013 | TPS | combo | override |
+| 2013 | WW Fish | aggro | cards |
+| 2014 | Stax | control | override |
+| 2014 | Snapcaster Control | control | override |
+| 2014 | Merfolk | aggro | override |
+| 2014 | Canadian | aggro | override |
+| 2014 | Bug Fish | midrange | default |
+| 2014 | PW Control | control | label |
+| 2014 | Stoneblade | control | cards |
+| 2014 | Oath of Bomberman | control | cards |
+| 2014 | Dredge | combo | label |
+| 2014 | Hatebear | aggro | override |
+| 2014 | Doomsday | combo | label |
+| 2014 | Welder Red | midrange | default |
+| 2014 | Dark Depths | combo | override |
+| 2014 | Grixis Aggro | aggro | label |
+| 2014 | Storm | combo | label |
+| 2014 | Noble Fish | aggro | override |
+| 2014 | Mud | aggro | override |
+| 2014 | Sneak Show | control | cards |
+| 2014 | Agent of Bolas Midrange | midrange | default |
+| 2014 | All my spells | aggro | cards |
+| 2014 | Goblins | aggro | label |
+| 2014 | PWControl | control | label |
+| 2014 | Almost Blue | control | cards |
+| 2014 | Dragon | aggro | override |
+| 2015 | Dredge | combo | label |
+| 2015 | MUD | aggro | override |
+| 2015 | Monastery | control | cards |
+| 2015 | Oath of Druids | combo | override |
+| 2015 | BUG Fish | aggro | override |
+| 2015 | Gush Storm | combo | label |
+| 2015 | Gift | control | cards |
+| 2015 | Bant | midrange | default |
+| 2015 | Bomberman | combo | override |
+| 2015 | Noble Fish | aggro | override |
+| 2015 | UR Control | control | label |
+| 2015 | Twin Exarch | combo | label |
+| 2015 | Esper Stoneblade | midrange | default |
+| 2015 | The Rock | midrange | default |
+| 2015 | Landstill | control | override |
+| 2015 | TPS | combo | override |
+| 2015 | Abzan Hatebear | aggro | cards |
+| 2015 | 4c Control | control | label |
+| 2015 | Red & Taxes | aggro | cards |
+| 2015 | Survival Mask | aggro | cards |
+| 2015 | Dragon Stompy | aggro | override |
+| 2015 | BUG Midrange | aggro | cards |
+| 2015 | Welder Control | control | label |
+| 2015 | Aggro Welder | aggro | label |
+| 2016 | Monastery | control | cards |
+| 2016 | UR Aggro | aggro | label |
+| 2016 | GrixisPyromancer | control | cards |
+| 2016 | Dredge | combo | label |
+| 2016 | TPS | combo | override |
+| 2016 | Oath of Druids | combo | override |
+| 2016 | Eldrazi Aggro | aggro | label |
+| 2016 | Painter | combo | override |
+| 2016 | 2/1 Control | control | label |
+| 2016 | Walking Fish | aggro | cards |
+| 2016 | STORM BELCHER 2k16 | combo | label |
+| 2016 | Landstill | control | override |
+| 2016 | Mentor | control | cards |
+| 2016 | Aggro Stoneblade | aggro | label |
+| 2016 | MUD | aggro | override |
+| 2016 | Terror Nova | midrange | default |
+| 2016 | Uba Stax | midrange | default |
+| 2016 | BUGstill | control | cards |
+| 2016 | Enlightened Abzan | midrange | default |
+| 2016 | XWrg | aggro | cards |
+| 2016 | Managorger Gush | control | cards |
+| 2016 | Aluren | aggro | cards |
+| 2016 | Welder Red | midrange | default |
+| 2016 | Pyrogrowth | control | cards |
+| 2017 | MUD | aggro | override |
+| 2017 | Landstill | control | override |
+| 2017 | Team Leovold | midrange | default |
+| 2017 | Paradoxical Mentor | combo | override |
+| 2017 | Dredge | combo | label |
+| 2017 | Paradoxial Storm | combo | label |
+| 2017 | Monastery | control | cards |
+| 2017 | Eldrazi Aggro | aggro | label |
+| 2017 | Odd Oath | control | cards |
+| 2017 | 4 Color Humans | aggro | label |
+| 2017 | Stoneblade | midrange | default |
+| 2017 | Grixis Thief | control | cards |
+| 2017 | Planeswalker Control | control | label |
+| 2017 | BUG Control | control | label |
+| 2017 | Belcher | combo | override |
+| 2017 | Painter | combo | override |
+| 2017 | Ape Stompy | aggro | cards |
+| 2017 | Noble Fish | aggro | override |
+| 2017 | Hatebears | aggro | cards |
+| 2017 | 2 Card Monte | midrange | default |
+| 2017 | 5C Welder Stax | midrange | default |
+| 2017 | Goblin Stompy | aggro | label |
+| 2017 | Junk Hatebear | aggro | cards |
+| 2017 | UBGR | control | cards |
+| 2018 | Dredge | combo | label |
+| 2018 | Paradoxical Outcome | combo | override |
+| 2018 | MUD | aggro | override |
+| 2018 | Snapcaster Control | control | override |
+| 2018 | Oath of Druids | combo | override |
+| 2018 | BUG Control | control | label |
+| 2018 | Dark Depths | combo | override |
+| 2018 | White Eldrazi | aggro | override |
+| 2018 | Grixis Control | control | label |
+| 2018 | Survival | aggro | cards |
+| 2018 | Esper Midrange | control | cards |
+| 2018 | Lands | midrange | default |
+| 2018 | Junk | aggro | cards |
+| 2018 | Mirage Mirror | midrange | default |
+| 2018 | UR Landstill | control | cards |
+| 2018 | Bw Hex Depths | midrange | default |
+| 2018 | Unpowered Eldrazi | midrange | default |
+| 2018 | Uw Stoneblade | control | cards |
+| 2018 | BUG Aggro | aggro | label |
+| 2018 | Painter | combo | override |
+| 2018 | Dragon Stompy | aggro | override |
+| 2018 | Wizards | aggro | cards |
+| 2018 | Noble Fish | aggro | override |
+| 2018 | Mardu Planeswalkers | midrange | default |
+| 2019 | Jeskai Xerox | control | cards |
+| 2019 | MUD | aggro | override |
+| 2019 | Mentor Paradoxical | combo | override |
+| 2019 | Belcher | combo | override |
+| 2019 | Survival | aggro | cards |
+| 2019 | Storm | combo | label |
+| 2019 | Dragon Stompy | aggro | override |
+| 2019 | Dark Depths | combo | override |
+| 2019 | Doomsday | combo | label |
+| 2019 | Turbo Depths | midrange | default |
+| 2019 | Citadel | midrange | default |
+| 2019 | PW Control | control | label |
+| 2019 | Oath of Druids | combo | override |
+| 2019 | Powerless Eldrazi | midrange | default |
+| 2019 | Stax | control | override |
+| 2019 | W Eldrazi | aggro | cards |
+| 2019 | Esper Control | control | label |
+| 2019 | Two Card Monte | midrange | default |
+| 2019 | Hatebear | aggro | override |
+| 2019 | Esper Fish | control | cards |
+| 2019 | Humans | aggro | label |
+| 2019 | Canadian Threshold | aggro | override |
+| 2019 | Stoneblade | aggro | cards |
+| 2020 | MUD | aggro | override |
+| 2020 | Jeskai Xerox | control | cards |
+| 2020 | Mentor Paradoxical | combo | override |
+| 2020 | Temur PW | control | cards |
+| 2020 | Dps | midrange | default |
+| 2020 | Oath of Druids | combo | override |
+| 2020 | BUG Midrange | midrange | default |
+| 2020 | Bazaar Aggro | aggro | label |
+| 2020 | Dark Depths | combo | override |
+| 2020 | Underworld Breach | combo | override |
+| 2020 | KCI | control | cards |
+| 2020 | Landstill | control | override |
+| 2020 | Painter | combo | override |
+| 2020 | Bazaar | aggro | cards |
+| 2020 | Asmadi Planeswalker Control | control | label |
+| 2020 | White Eldrazi | aggro | override |
+| 2020 | Goblin Stompy | aggro | label |
+| 2020 | Thassa's Oracle | control | cards |
+| 2020 | Merfolk | aggro | override |
+| 2020 | Goblin Hatebear | aggro | label |
+| 2020 | Golos Stax | control | override |
+| 2020 | Bug Lands | midrange | default |
+| 2020 | Turbo Depths | midrange | default |
+| 2020 | Noble Fish | aggro | override |
+| 2021 | BUG Midrange | midrange | default |
+| 2021 | Bazaar Aggro | aggro | label |
+| 2021 | Dredge | combo | label |
+| 2021 | Underworld Breach | combo | override |
+| 2021 | Noble Fish | aggro | override |
+| 2021 | Paradoxical Storm | combo | label |
+| 2021 | Jeskai Xerox | control | cards |
+| 2021 | Golos MUD | aggro | override |
+| 2021 | Dark Depths | combo | override |
+| 2021 | Grixis Arcanist | control | cards |
+| 2021 | Dragon Stompy | aggro | override |
+| 2021 | Hermit Oracle | midrange | default |
+| 2021 | Selesnya Hatedrazi | aggro | cards |
+| 2021 | Bg Hogaak | aggro | cards |
+| 2021 | 4c PW | control | cards |
+| 2021 | Azorius Hatebear | midrange | default |
+| 2021 | Jund | midrange | default |
+| 2021 | Goblins | aggro | label |
+| 2021 | Fish Skalds | control | cards |
+| 2021 | Esper Tinker Control | control | label |
+| 2021 | Oath Of Druids | control | cards |
+| 2021 | Landstill | control | override |
+| 2021 | Eldrazi Aggro | aggro | label |
+| 2021 | Bomberman | combo | override |
+| 2022 | Esper Control | control | label |
+| 2022 | Dredge | combo | label |
+| 2022 | Hatebear | aggro | override |
+| 2022 | Bug Midrange | midrange | default |
+| 2022 | Underworld Breach | combo | override |
+| 2022 | Doomsday | combo | label |
+| 2022 | MUD | aggro | override |
+| 2022 | Landstill | control | override |
+| 2022 | UW Aggro | aggro | label |
+| 2022 | Jeskai Midrange | control | cards |
+| 2022 | Belcher Spy | midrange | default |
+| 2022 | Mentor Paradoxical | combo | override |
+| 2022 | Dark Depths | combo | override |
+| 2022 | Ceta Thieves | control | cards |
+| 2022 | Helm of Obedience | midrange | default |
+| 2022 | Gsz Depths | midrange | default |
+| 2022 | Goblins | aggro | label |
+| 2022 | Brass City Vault | aggro | cards |
+| 2022 | Jund | midrange | default |
+| 2022 | Esper Moat Control | control | label |
+| 2022 | Moon Stompy | aggro | cards |
+| 2022 | Hogaak | midrange | default |
+| 2022 | Jeskai | control | cards |
+| 2022 | Death And Taxes | aggro | cards |
+| 2023 | Doomsday | combo | label |
+| 2023 | Meandeck Jeskai Baubles | control | cards |
+| 2023 | Esper Control | control | label |
+| 2023 | Initiative Hatebear | aggro | override |
+| 2023 | Bazaar Aggro | aggro | label |
+| 2023 | Dredge | combo | label |
+| 2023 | Paradoxical Storm | combo | label |
+| 2023 | Shops | aggro | override |
+| 2023 | Oath of Druids | combo | override |
+| 2023 | BUG Midrange | midrange | default |
+| 2023 | Planeswalker Control | control | label |
+| 2023 | 4c Fish | aggro | override |
+| 2023 | Lurrus Breach | control | cards |
+| 2023 | Landless Spy | combo | override |
+| 2023 | Golos Stax | control | override |
+| 2023 | Shoal Infect | aggro | label |
+| 2023 | Bg Hogaak | midrange | default |
+| 2023 | Elves | aggro | label |
+| 2023 | Squeevine | midrange | default |
+| 2023 | Noble Fish | aggro | override |
+| 2023 | Oswald Dreadnaught | control | cards |
+| 2023 | Grixis Aggro | aggro | label |
+| 2023 | Witherbloom Smog | midrange | default |
+| 2023 | Cradle Control | control | label |
+| 2024 | Oath of Druids | combo | override |
+| 2024 | Dredge | combo | label |
+| 2024 | Doomsday | combo | label |
+| 2024 | BUG Midrange | midrange | default |
+| 2024 | Golos MUD | aggro | override |
+| 2024 | 4c Questing Fish | control | cards |
+| 2024 | Initiative Hatebear | aggro | override |
+| 2024 | Underworld Breach | combo | override |
+| 2024 | Turbo Vault | control | cards |
+| 2024 | Dragon Stompy | aggro | override |
+| 2024 | Bazaar Aggro | aggro | label |
+| 2024 | Jeskai | control | cards |
+| 2024 | Uw Lurrus | control | cards |
+| 2024 | Lands | midrange | default |
+| 2024 | 4c Midrange | midrange | default |
+| 2024 | Crashing Footfalls | midrange | default |
+| 2024 | BUG Scam | aggro | cards |
+| 2024 | Three Decks One Box | aggro | cards |
+| 2024 | Chief of the Foundry | aggro | cards |
+| 2024 | Red Deck Wins | aggro | label |
+| 2024 | Reanimator | combo | label |
+| 2024 | Planeswalker Control | control | label |
+| 2024 | PW Control | control | label |
+| 2024 | Smelting Vat | control | cards |
+| 2025 | Esper Lurrus | control | override |
+| 2025 | Doomsday | combo | label |
+| 2025 | MUD | aggro | override |
+| 2025 | Beseech the Storm | combo | label |
+| 2025 | Gifts Control | control | label |
+| 2025 | UW Dreadnought | midrange | default |
+| 2025 | Initiative Hatebear | aggro | override |
+| 2025 | Oath of Druids | combo | override |
+| 2025 | Grixis Breach | combo | override |
+| 2025 | Jeskai Xerox | control | cards |
+| 2025 | Bazaar Aggro | aggro | label |
+| 2025 | Painter | combo | override |
+| 2025 | Hermit Druid | combo | override |
+| 2025 | Kitten Combo | combo | label |
+| 2025 | Eldrazi Aggro | aggro | label |
+| 2025 | Lands | midrange | default |
+| 2025 | Prison Shops | midrange | default |
+| 2025 | Esper Initiative | aggro | override |
+| 2025 | Mono Black Aggro | aggro | label |
+| 2025 | Dragon Stompy | aggro | override |
+| 2025 | 4c Fish | aggro | override |
+| 2025 | Grixis Tempo | control | cards |
+| 2025 | Jeskai Control | control | label |
+| 2025 | Necrodominance | control | cards |

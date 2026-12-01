@@ -1,0 +1,49 @@
+[metadata]
+Name=Painter (Nicolas Pujol)
+Archetype=Painter
+Pilot=Nicolas Pujol
+Deck Type=Constructed
+Format=Vintage (FIN)
+Effective=2025-06-30
+Source URL=https://www.mtgtop8.com/event?e=68074&d=715103&f=VI
+Comment=The 27th God of Vintage Tournament @ TC (Tokyo, Japan): Nicolas Pujol, 3rd-4th, Painter. Transcribed from mtgtop8 deck 715103.
+[Main]
+4 Simian Spirit Guide|PLC
+4 Painter's Servant|SHM
+3 Stonecoil Serpent|CMM
+4 Broadside Bombardiers|LCC
+4 Scrawling Crawler|FDN
+1 Black Lotus|A
+1 Mox Emerald|A
+1 Mox Jet|A
+1 Mox Pearl|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+1 Sol Ring|A
+1 Chalice of the Void|MR
+2 Grindstone|TE
+1 Mana Crypt|2XM
+4 The One Ring|LTR
+1 Vexing Bauble|MH3
+1 Abrade|HOU
+4 Pyroblast|IA
+1 Ancestral Recall|A
+1 Mental Misstep|NPH
+1 Time Walk|A
+1 Urza's Saga|MH2
+1 Karn, the Great Creator|BLC
+2 Mountain|A
+4 Mishra's Workshop|AQ
+1 Bloodstained Mire|ON
+2 Volcanic Island|B
+1 Arid Mesa|ZEN
+1 Scalding Tarn|ZEN
+4 Ancient Tomb|TE
+[Sideboard]
+2 Abrade|HOU
+2 Hurkyl's Recall|AQ
+2 Grafdigger's Cage|DKA
+3 Red Elemental Blast|A
+3 Mindbreak Trap|ZEN
+2 Ravenous Trap|ZEN
+1 Fury|H2R

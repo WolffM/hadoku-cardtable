@@ -1,0 +1,63 @@
+[metadata]
+Name=Gifts Control (CrazyMorango)
+Archetype=Gifts Control
+Pilot=CrazyMorango
+Deck Type=Constructed
+Format=Vintage (FIN)
+Effective=2025-06-30
+Source URL=https://www.mtgtop8.com/event?e=69027&d=722848&f=VI
+Comment=MTGO Qualifier: CrazyMorango, 1st, Gifts Control. Transcribed from mtgtop8 deck 722848.
+[Main]
+1 Mana Crypt|2XM
+1 Mox Pearl|A
+1 Ancestral Recall|A
+1 Black Lotus|A
+1 Brain Freeze|SC
+1 Sol Ring|A
+1 Pyroblast|IA
+1 Lotus Petal|TE
+1 Gitaxian Probe|NPH
+1 Mental Misstep|NPH
+1 Mox Emerald|A
+1 Mox Jet|A
+1 Mox Ruby|A
+1 Merchant Scroll|HL
+1 Mox Sapphire|A
+1 Red Elemental Blast|A
+1 Demonic Tutor|A
+1 Chain of Vapor|ON
+1 Time Walk|A
+1 Brainstorm|IA
+1 Ancient Grudge|TSP
+2 Flusterstorm|CMD
+2 Force of Negation|2X2
+2 Underworld Breach|THB
+3 Gifts Ungiven|CHK
+3 Lórien Revealed|LTR
+4 Force of Will|AL
+4 Stock Up|DFT
+4 Mana Drain|LG
+1 Thundering Falls|MKM
+1 Tropical Island|A
+1 Urza's Saga|MH2
+1 Tolarian Academy|US
+1 Misty Rainforest|ZEN
+1 Scalding Tarn|ZEN
+1 Flooded Strand|ON
+2 Volcanic Island|B
+2 Island|A
+2 Underground Sea|A
+2 Polluted Delta|ON
+[Sideboard]
+2 Soul-Guide Lantern|DRC
+1 Pithing Needle|SOK
+1 The Tabernacle at Pendrell Vale|LG
+1 Yixlid Jailer|FUT
+1 Nihil Spellbomb|SOM
+1 Momentum Breaker|DFT
+1 Lurrus of the Dream-Den|MUL
+1 Long Goodbye|MKM
+1 Lightning Bolt|A
+2 Consign to Memory|MH3
+1 Pyroblast|IA
+2 Ancient Grudge|TSP

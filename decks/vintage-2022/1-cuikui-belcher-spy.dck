@@ -1,0 +1,49 @@
+[metadata]
+Name=Belcher Spy (Cuikui)
+Archetype=Belcher Spy
+Pilot=Cuikui
+Deck Type=Constructed
+Format=Vintage (SNC)
+Effective=2022-04-29
+Source URL=https://www.mtgtop8.com/event?e=37242&d=479392&f=VI
+Comment=MTGO Challenge: Cuikui, 1st, Belcher Spy. Transcribed from mtgtop8 deck 479392.
+[Main]
+1 Demonic Tutor|A
+1 Dread Return|TSP
+1 Gitaxian Probe|NPH
+1 Tinker|UL
+1 Ancestral Recall|A
+1 Mental Misstep|NPH
+1 Vampiric Tutor|VI
+1 Lotus Petal|TE
+1 Black Lotus|A
+1 Bridge from Below|FUT
+1 Mana Crypt|2XM
+1 Sol Ring|A
+1 Mox Jet|A
+1 Mox Pearl|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+1 Mana Vault|A
+1 Mox Emerald|A
+2 Goblin Charbelcher|MR
+2 Cabal Therapy|JU
+4 Agadeem's Awakening|ZNR
+4 Sea Gate Restoration|ZNR
+4 Dark Ritual|A
+4 Force of Will|AL
+4 Pact of Negation|FUT
+4 Chrome Mox|MR
+1 Sphinx of the Steel Wind|ARB
+1 Thassa's Oracle|THB
+4 Undercity Informer|GTC
+4 Balustrade Spy|GTC
+4 Narcomoeba|FUT
+[Sideboard]
+4 Leyline of the Void|GP
+2 Force of Negation|H1R
+4 Chain of Vapor|ON
+1 Bolas's Citadel|WAR
+1 Slaughter Pact|FUT
+1 Lion's Eye Diamond|MI
+2 Goblin Charbelcher|MR

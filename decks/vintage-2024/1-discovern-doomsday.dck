@@ -1,0 +1,51 @@
+[metadata]
+Name=Doomsday (discoverN)
+Archetype=Doomsday
+Pilot=discoverN
+Deck Type=Constructed
+Format=Vintage (OTJ)
+Effective=2024-04-19
+Source URL=https://www.mtgtop8.com/event?e=56443&d=620979&f=VI
+Comment=MTGO Challenge 32: discoverN, 1st, Doomsday. Transcribed from mtgtop8 deck 620979.
+[Main]
+1 Mox Jet|A
+4 Force of Will|AL
+1 Demonic Tutor|A
+1 Mox Sapphire|A
+4 Doomsday|WL
+1 Snow-Covered Island|IA
+1 Black Lotus|A
+2 Flooded Strand|ON
+1 Gitaxian Probe|NPH
+3 Flusterstorm|CMD
+4 Dark Ritual|A
+1 Brainstorm|IA
+2 Misty Rainforest|ZEN
+1 Ancestral Recall|A
+1 Gush|MM
+4 Ponder|LRW
+1 Time Walk|A
+2 Scalding Tarn|ZEN
+2 Polluted Delta|ON
+1 Necropotence|IA
+1 Mental Misstep|NPH
+1 Demonic Consultation|IA
+1 Dig Through Time|KTK
+4 Preordain|M11
+4 Street Wraith|FUT
+4 Underground Sea|A
+1 Force of Negation|2X2
+1 Undercity Sewers|MKM
+1 Treasure Cruise|KTK
+2 Thassa's Oracle|THB
+1 Mystical Tutor|MI
+1 Dress Down|MH2
+[Sideboard]
+2 Force of Negation|2X2
+4 Leyline of the Void|GP
+1 The Tabernacle at Pendrell Vale|LG
+2 Mindbreak Trap|ZEN
+2 Steel Sabotage|MBS
+1 Sheoldred, the Apocalypse|DMU
+1 Vampiric Tutor|VI
+2 Fatal Push|AER

@@ -1,0 +1,49 @@
+[metadata]
+Name=4c Fish (Codeprovider)
+Archetype=4c Fish
+Pilot=Codeprovider
+Deck Type=Constructed
+Format=Vintage (MAT)
+Effective=2023-05-29
+Source URL=https://www.mtgtop8.com/event?e=43883&d=523880&f=VI
+Comment=MTGO Vintage Challenge #12543446: Codeprovider, 1st, 4c Fish. Transcribed from mtgtop8 deck 523880.
+[Main]
+1 Brainstorm|IA
+1 Black Lotus|A
+1 Mox Emerald|A
+1 Mox Pearl|A
+1 Mox Sapphire|A
+1 Ancestral Recall|A
+1 Mindbreak Trap|ZEN
+1 Mental Misstep|NPH
+1 Gush|MM
+1 Dig Through Time|KTK
+1 Force of Negation|2X2
+1 Ponder|LRW
+1 Sylvan Library|LG
+1 Time Walk|A
+1 Gitaxian Probe|NPH
+3 Swords to Plowshares|A
+4 Preordain|M11
+4 Force of Will|AL
+1 Outland Liberator|DBL
+2 Lavinia, Azorius Renegade|TSR
+4 Deathrite Shaman|RTR
+4 Collector Ouphe|MH1
+4 Mercurial Spelldancer|ONE
+1 Mystic Sanctuary|TSR
+1 Strip Mine|AQ
+1 Underground Sea|A
+2 Tundra|A
+3 Misty Rainforest|ZEN
+3 Tropical Island|A
+4 Flooded Strand|ON
+4 Wasteland|TE
+[Sideboard]
+4 Force of Vigor|H1R
+4 Containment Priest|TSR
+3 Surgical Extraction|NPH
+1 The Tabernacle at Pendrell Vale|LG
+1 Pithing Needle|SOK
+1 Fractured Sanity|CLB
+1 Swords to Plowshares|A

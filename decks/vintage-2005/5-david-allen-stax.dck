@@ -1,0 +1,52 @@
+[metadata]
+Name=Stax (David Allen)
+Archetype=Stax
+Pilot=David Allen
+Deck Type=Constructed
+Format=Vintage (9ED)
+Effective=2005-08-20
+Source URL=https://www.mtgtop8.com/event?e=10860&d=262045&f=VI
+Comment=StarCityGames Power 9 Tournament: David Allen, 5th-8th, Stax. Transcribed from mtgtop8 deck 262045.
+[Main]
+4 Wasteland|TE
+2 Ancient Tomb|TE
+4 Gemstone Mine|WL
+1 Vampiric Tutor|VI
+1 Gorilla Shaman|AL
+1 Triskelion|AQ
+1 Strip Mine|AQ
+4 Mishra's Workshop|AQ
+1 Mox Emerald|A
+1 Sol Ring|A
+1 Mox Jet|A
+1 Demonic Tutor|A
+1 Mox Pearl|A
+1 Mana Crypt|PHPR
+3 Crucible of Worlds|FD
+1 Sundering Titan|DS
+3 Thirst for Knowledge|MR
+3 City of Brass|AN
+3 Tangle Wire|NE
+1 Tinker|UL
+1 Crop Rotation|UL
+1 Memory Jar|UL
+4 Goblin Welder|UL
+1 Tolarian Academy|US
+4 Smokestack|US
+1 Karn, Silver Golem|US
+4 Sphere of Resistance|EX
+1 Ancestral Recall|A
+1 Black Lotus|A
+1 Mox Ruby|A
+1 Mana Vault|A
+1 Mox Sapphire|A
+1 Balance|A
+[Sideboard]
+1 Duplicant|MR
+2 Artifact Mutation|IN
+3 Seal of Cleansing|NE
+1 Rack and Ruin|UL
+2 Tormod's Crypt|DK
+3 Blue Elemental Blast|A
+1 Swords to Plowshares|A
+2 Red Elemental Blast|A

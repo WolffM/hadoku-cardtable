@@ -1,0 +1,46 @@
+[metadata]
+Name=MUD (ElfKid)
+Archetype=MUD
+Pilot=ElfKid
+Deck Type=Constructed
+Format=Vintage (M19)
+Effective=2018-07-13
+Source URL=https://www.mtgtop8.com/event?e=20253&d=332260&f=VI
+Comment=MTGO Vintage Challenge: ElfKid, 1st, MUD. Transcribed from mtgtop8 deck 332260.
+[Main]
+4 Wasteland|TE
+1 Tolarian Academy|US
+1 Strip Mine|AQ
+4 Mishra's Workshop|AQ
+4 Mishra's Factory|AQ
+4 Ancient Tomb|TE
+1 Trinisphere|DS
+1 Thorn of Amethyst|LRW
+4 Sphere of Resistance|EX
+1 Sol Ring|A
+1 Mox Sapphire|A
+1 Mox Ruby|A
+1 Mox Pearl|A
+1 Mox Jet|A
+1 Mox Emerald|A
+1 Mana Crypt|MPS_KLD
+1 Chalice of the Void|MR
+1 Black Lotus|A
+4 Walking Ballista|AER
+3 Steel Overseer|M11
+4 Phyrexian Revoker|MBS
+3 Phyrexian Metamorph|NPH
+1 Lodestone Golem|WWK
+3 Hangarback Walker|ORI
+4 Foundry Inspector|KLD
+1 Chief of the Foundry|ORI
+4 Arcbound Ravager|DS
+[Sideboard]
+1 Wurmcoil Engine|SOM
+2 Tormod's Crypt|DK
+2 Sorcerous Spyglass|XLN
+2 Precursor Golem|SOM
+2 Null Rod|WL
+4 Grafdigger's Cage|DKA
+1 Dismember|NPH
+1 Crucible of Worlds|FD

@@ -13,7 +13,7 @@ import select_decks as S
 from eras import selection_path, review_path
 from report import dominance_notes, CN
 
-CATALOG = os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'packages', 'deck', 'src', 'library', 'catalog.ts')
+CATALOG = os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'games', 'magic', 'packages', 'deck', 'src', 'library', 'catalog.ts')
 FAMILY = {'STANDARD': ('ST', 'standard', ''), 'MODERN': ('MO', 'modern', 'modern-'), 'LEGACY': ('LE', 'legacy', 'legacy-'),
           'VINTAGE': ('VI', 'vintage', 'vintage-')}
 BLOCK = re.compile(r'/\*\*\n(?: \*(?: [^\n]*)?\n)+ \*/\nexport const POWER_SUMMER_(\d{4})_(' + '|'.join(FAMILY) + r'): LibraryCollection = \{\n((?:(?!\n\};)[\s\S])*)\n\};')

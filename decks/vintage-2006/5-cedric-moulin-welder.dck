@@ -1,0 +1,44 @@
+[metadata]
+Name=Welder (Cedric Moulin)
+Archetype=Welder
+Pilot=Cedric Moulin
+Deck Type=Constructed
+Format=Vintage (CSP)
+Effective=2006-08-20
+Source URL=https://www.mtgtop8.com/event?e=18001&d=311701&f=VI
+Comment=Vintage Ghent: Cedric Moulin, 5th-8th, Welder. Transcribed from mtgtop8 deck 311701.
+[Main]
+1 Black Lotus|A
+4 Chalice of the Void|MR
+4 Crucible of Worlds|FD
+1 Duplicant|MR
+3 Jester's Cap|IA
+1 Mana Vault|A
+1 Memory Jar|UL
+2 Metalworker|UD
+1 Mindslaver|MR
+1 Mox Emerald|A
+1 Mox Jet|A
+1 Mox Pearl|A
+1 Mox Ruby|A
+1 Mox Sapphire|A
+4 Smokestack|US
+1 Sol Ring|A
+3 Sundering Titan|DS
+4 Tangle Wire|NE
+1 Trinisphere|DS
+4 Goblin Welder|UL
+1 Wheel of Fortune|A
+2 Barbarian Ring|OD
+5 Mountain|A
+4 Mishra's Workshop|AQ
+2 Bazaar of Baghdad|AN
+1 Strip Mine|AQ
+1 Tolarian Academy|US
+4 Wasteland|TE
+[Sideboard]
+1 Jester's Cap|IA
+3 Gorilla Shaman|AL
+3 Powder Keg|UD
+4 Pyroblast|IA
+4 Pyrostatic Pillar|SC

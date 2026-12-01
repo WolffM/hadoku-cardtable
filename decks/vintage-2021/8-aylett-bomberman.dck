@@ -1,0 +1,61 @@
+[metadata]
+Name=Bomberman (Aylett)
+Archetype=Bomberman
+Pilot=Aylett
+Deck Type=Constructed
+Format=Vintage (AFR)
+Effective=2021-07-23
+Source URL=https://www.mtgtop8.com/event?e=31073&d=441681&f=VI
+Comment=MTGO Vintage Challenge: Aylett, 8th, Bomberman. Transcribed from mtgtop8 deck 441681.
+[Main]
+1 Narset, Parter of Veils|WAR
+2 Teferi, Time Raveler|WAR
+2 Auriok Salvagers|FD
+1 Brazen Borrower|ELD
+1 Monastery Mentor|FRF
+1 Snapcaster Mage|ISD
+1 Solitude|MH2
+2 Fragmentize|KLD
+1 Gitaxian Probe|NPH
+1 Ponder|LRW
+4 Preordain|M11
+1 Supreme Verdict|RTR
+1 Time Walk|A
+1 Treasure Cruise|KTK
+1 Ancestral Recall|A
+1 Brainstorm|IA
+1 Dig Through Time|KTK
+3 Flusterstorm|CMD
+2 Force of Negation|H1R
+4 Force of Will|AL
+1 Mental Misstep|NPH
+2 Swords to Plowshares|A
+1 Black Lotus|A
+1 Mox Pearl|A
+1 Mox Sapphire|A
+1 Pithing Needle|SOK
+3 Soul-Guide Lantern|THB
+4 Flooded Strand|ON
+2 Island|A
+1 Marsh Flats|ZEN
+1 Misty Rainforest|ZEN
+1 Plains|A
+1 Scalding Tarn|ZEN
+1 Strip Mine|AQ
+4 Tundra|A
+3 Urza's Saga|MH2
+[Sideboard]
+1 Solitude|MH2
+1 Fragmentize|KLD
+1 Pithing Needle|SOK
+1 Soul-Guide Lantern|THB
+1 Balance|A
+1 Cavern of Souls|AVR
+1 Containment Priest|TSR
+1 Crucible of Worlds|FD
+1 Disenchant|A
+1 Kataki, War's Wage|SOK
+1 Mindbreak Trap|ZEN
+1 Stony Silence|ISD
+2 The Tabernacle at Pendrell Vale|LG
+1 Wasteland|TE

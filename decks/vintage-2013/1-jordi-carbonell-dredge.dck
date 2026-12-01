@@ -1,0 +1,32 @@
+[metadata]
+Name=Dredge (Jordi Carbonell)
+Archetype=Dredge
+Pilot=Jordi Carbonell
+Deck Type=Constructed
+Format=Vintage (M14)
+Effective=2013-07-19
+Source URL=https://www.mtgtop8.com/event?e=4702&d=227159&f=VI
+Comment=LCV 2013 - March: Jordi Carbonell, 1st, Dredge. Transcribed from mtgtop8 deck 227159.
+[Main]
+2 Darkblast|RAV
+4 Cabal Therapy|JU
+4 Bridge from Below|FUT
+1 Ancient Grudge|TSP
+4 Stinkweed Imp|RAV
+4 Serum Powder|DS
+4 Leyline of the Void|GP
+4 Narcomoeba|FUT
+4 Ingot Chewer|LRW
+3 Ichorid|TO
+2 Golgari Thug|RAV
+4 Golgari Grave-Troll|RAV
+4 Bloodghast|ZEN
+4 Undiscovered Paradise|VI
+4 Petrified Field|OD
+4 City of Brass|AN
+4 Bazaar of Baghdad|AN
+[Sideboard]
+4 Unmask|MM
+4 Nature's Claim|WWK
+4 Chain of Vapor|ON
+3 Wispmare|LRW

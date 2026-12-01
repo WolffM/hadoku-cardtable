@@ -1,0 +1,48 @@
+[metadata]
+Name=2/1 Control (lampalot)
+Archetype=2/1 Control
+Pilot=lampalot
+Deck Type=Constructed
+Format=Vintage (EMN)
+Effective=2016-07-22
+Source URL=https://www.mtgtop8.com/event?e=10769&d=261616&f=VI
+Comment=MTGO Vintage Challenge (#8922879): lampalot, 1st, 2/1 Control. Transcribed from mtgtop8 deck 261616.
+[Main]
+1 Demonic Consultation|IA
+1 Demonic Tutor|A
+1 Mox Sapphire|A
+1 Time Walk|A
+1 Brainstorm|IA
+1 Ancestral Recall|A
+1 Mox Jet|A
+1 Vapor Snag|NPH
+1 Black Lotus|A
+1 Mox Emerald|A
+2 Flusterstorm|CMD
+3 Mental Misstep|NPH
+3 Null Rod|WL
+4 Abrupt Decay|RTR
+4 Force of Will|AL
+1 Trygon Predator|DIS
+1 Scavenging Ooze|M14
+1 Vendilion Clique|MOR
+2 Jace, Vryn's Prodigy|ORI
+3 Snapcaster Mage|ISD
+4 Deathrite Shaman|RTR
+4 Dark Confidant|RAV
+1 Bayou|A
+1 Strip Mine|AQ
+2 Tropical Island|A
+3 Polluted Delta|ON
+3 Underground Sea|A
+4 Wasteland|TE
+4 Misty Rainforest|ZEN
+[Sideboard]
+1 Grafdigger's Cage|DKA
+2 Energy Flux|AQ
+3 Engineered Plague|UL
+2 Nature's Claim|WWK
+2 Snuff Out|MM
+3 Surgical Extraction|NPH
+1 Yixlid Jailer|FUT
+1 Null Rod|WL
