@@ -4,7 +4,7 @@
  * at its default spot: every box read is a layout (cut 3, 2026-11-01: 17–36 ms forced per resize).
  */
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import { createElement, type ComponentProps } from 'react';
+import { createElement, type ComponentProps, type CSSProperties } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { installDialogMover, OffersHandContext, pointerAt, QuestionHost, SPOT_KEY } from './movable.tsx';
@@ -171,6 +171,45 @@ describe('QuestionHost', () => {
       expect(host.style.translate).toBe('-180px 94px');
       grown!();
       expect(host.style.translate, 'still clear once its sheet has grown').toBe('-180px 94px');
+    });
+
+    /*
+     * prompt-bar's Scapeshift at 1280×640: the board shrank, the spell on the stack slid to its new place, and the
+     * question was placed clear of the box read mid-slide; when the slide ended it stepped 30 px up, under the
+     * player's hand as they picked lands in it.
+     */
+    it('keeps clear of where a sliding stack card comes to rest, and does not move again when it gets there', () => {
+      vi.stubGlobal('ResizeObserver', Resizes);
+      // Mid-slide the spell is drawn at 450..550 × 600..740, clear of the centred sheet (420..580 × 300..400); it rests at 450..550 × 350..490, over it.
+      const others: Record<string, DOMRect> = { '[data-board-overlay]': rect(0, 0, 1000, 800), '[data-placed-spell]': rect(450, 600, 100, 140) };
+      stubWith(others);
+      // The spell's own size, which jsdom lays out as none.
+      const spellSize = (px: number) =>
+        function (this: HTMLElement): number {
+          return this.matches('[data-placed-spell]') ? px : 0;
+        };
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(spellSize(100));
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(spellSize(140));
+      const { container } = render(
+        createElement(
+          'div',
+          { className: 'live' },
+          createElement(
+            'div',
+            { 'data-board-overlay': '' },
+            createElement('div', { className: 'placed', 'data-placed-spell': '11', style: { '--placed-x': '500px', '--placed-y': '420px' } as CSSProperties }),
+          ),
+          createElement(QuestionHost, { spot: 'a', children: createElement('div', { className: 'sheet' }, 'Select up to 10 land(s) to sacrifice.') }),
+        ),
+      );
+      const host = container.querySelector<HTMLElement>('.live__prompt')!;
+      const rest = rect(450, 350, 100, 140);
+      expect(overlaps(sheetOf(container), rest), 'clear of where the spell comes to rest').toBe(false);
+      // Nearest: over the spell (54 px up); beside it is 134 px, under it 194.
+      expect(host.style.translate).toBe('-180px -54px');
+      others['[data-placed-spell]'] = rest;
+      grown!();
+      expect(host.style.translate, 'the slide is over and nothing it keeps clear of moved: it stays put').toBe('-180px -54px');
     });
 
     it('steps off a pile view opened while it stands centred', async () => {
