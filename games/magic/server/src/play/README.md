@@ -836,7 +836,7 @@ live:** `showOptionDialog`, `showInputDialog`, `confirm`, `getChoices`, `order`,
 and the acts `selectCard`, `selectPlayer`, `selectAbility`, `useMana`,
 `concede`, `nextGameDecision`, `requestResync`. Every frame is parsed with
 forge-wire on the Node side before it is forwarded; one that fails is dropped,
-counted (`Match.invalidFrames`) and logged. No refused `GameEvent` was needed
+counted (`ForgeSession.invalidFrames`) and logged. No refused `GameEvent` was needed
 (events are not forwarded at all). No sixteenth method.
 
 ## Not verified

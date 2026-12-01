@@ -41,7 +41,7 @@ function registry(live: Record<string, { owners: string[]; status?: string }>): 
 					const i = m.owners.indexOf(who);
 					return i < 0 ? null : i;
 				},
-				seatAvatarChanged: (seat) => void calls.push([id, seat]),
+				session: { seatAvatarChanged: (seat) => void calls.push([id, seat]) },
 				stop: () => undefined,
 				outcome: () => null,
 			};

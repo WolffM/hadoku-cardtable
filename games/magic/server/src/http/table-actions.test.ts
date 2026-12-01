@@ -111,7 +111,7 @@ async function open(opts: { refuse?: string; pod?: boolean; starting?: boolean; 
 			};
 			return {
 				seatOf: (who) => seats.get(who) ?? null,
-				fromClient,
+				session: { fromClient },
 				concedeFor: (seat) => (opts.starting === true ? false : fromClient(seat, { kind: 'act', method: 'concede' }).ok),
 				concedeAi: () => false,
 				unstick: async () => [{ seat: 0, forge: ['declareBlockers'], shown: [] }],

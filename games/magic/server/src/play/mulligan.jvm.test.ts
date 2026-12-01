@@ -136,9 +136,9 @@ describe.skipIf(!available.ok)(title, () => {
 						break;
 					} else if (/keep your hand/i.test(msg) && seat === 0 && !mulliganed.has(seat) && buttons?.enable2 === true) {
 						mulliganed.add(seat);
-						match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }));
+						match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }));
 					} else if (buttons?.enable1 === true) {
-						match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+						match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 					}
 				}
 				if (london !== null) break;
@@ -178,7 +178,7 @@ describe.skipIf(!available.ok)(title, () => {
 			// the operator's report says was reachable — and wait for the game to move
 			// past it (a new distinct prompt for this seat).
 			const promptAtLondon = lastPromptOf(seat)?.message ?? '';
-			match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }));
+			match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }));
 			await waitUntil(
 				() => (lastPromptOf(seat)?.message ?? '') !== '' && lastPromptOf(seat)?.message !== promptAtLondon,
 				'a prompt past the London step',
@@ -275,22 +275,22 @@ describe.skipIf(!available.ok)(title, () => {
 						sequence.push(`seat${String(seat)} keep? (${String(handSize(seat, cursor))} cards)`);
 						if (seat === 0 && mulligansTaken === 0) {
 							mulligansTaken++;
-							match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }));
+							match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }));
 						} else {
-							match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+							match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 						}
 					} else if (/bottom of your library/i.test(msg)) {
 						if (returned[seat]) continue;
 						returned[seat] = true;
 						sequence.push(`seat${String(seat)} return (${String(handSize(seat, cursor))} cards): ${msg.replace(/\s+/g, ' ')}`);
-						match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }));
+						match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }));
 					} else if (!done && !/^Waiting for/.test(msg)) {
 						// The coin toss and anything else with a live OK: answer it, record what follows the return.
 						if (seat === 0 && sequence.some((x) => x.startsWith('seat0 return'))) {
 							sequence.push(`seat0 after: ${msg.split('\n')[0]}`);
 							done = true;
 						} else if (buttons[seat]!.enable1) {
-							match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+							match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 						}
 					}
 				}
@@ -396,12 +396,12 @@ describe.skipIf(!available.ok)(title, () => {
 						changed[seat] = false;
 						const mulligan = seat === 0 && mulligans < 2;
 						if (mulligan) mulligans++;
-						match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: mulligan ? 'selectButtonCancel' : 'selectButtonOk' }));
+						match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: mulligan ? 'selectButtonCancel' : 'selectButtonOk' }));
 					} else if (seat === 0 && /return 2 card/i.test(msg)) {
 						const asked = cursor;
 						bottomed = zone(0, 'Hand').slice(0, 2);
 						for (const id of bottomed) {
-							match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id }, otherCardViewsToSelect: [], triggerEvent: null }));
+							match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id }, otherCardViewsToSelect: [], triggerEvent: null }));
 							await new Promise((r) => setTimeout(r, 300));
 						}
 						// OK only while the bottom pick is still seat 0's prompt with a live bar. Forge asks it
@@ -413,9 +413,9 @@ describe.skipIf(!available.ok)(title, () => {
 						};
 						const live = (): boolean => (sent.findLast((x) => x.seat === 0 && x.envelope.frame.method === 'updateButtons')?.envelope.frame as unknown as { enable1?: boolean } | undefined)?.enable1 === true;
 						await waitUntil(() => !still() || live(), 'the bottom pick to end, or to ask for OK', 10_000);
-						if (still() && live()) match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+						if (still() && live()) match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 					} else if (!/^Waiting for|bottom of your library/i.test(msg) && buttons[seat]!.enable1) {
-						match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+						match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 					}
 				}
 				await new Promise((r) => setTimeout(r, 100));
@@ -449,7 +449,7 @@ describe.skipIf(!available.ok)(title, () => {
 			// Answer against Forge's offer: the second-offered card closest to the top.
 			const keys = ask.sourceChoices!.map((c) => c.key).reverse();
 			const wanted = ask.sourceChoices!.map((c) => c.ref!.id).reverse();
-			match.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'order', result: { ordered: keys, rememberDecision: false } }));
+			match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'order', result: { ordered: keys, rememberDecision: false } }));
 			await waitUntil(() => zone(0, 'Library').slice(-2).join() === wanted.join(), `the library to end ${wanted.join()} (top to bottom)`, 20_000).catch((err: unknown) => {
 				console.log(`[af64] library tail ${JSON.stringify(zone(0, 'Library').slice(-4))}, wanted ${JSON.stringify(wanted)}`);
 				throw err;

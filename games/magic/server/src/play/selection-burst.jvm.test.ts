@@ -45,7 +45,7 @@ describe.skipIf(!available.ok)(title, () => {
 		try {
 			const hand = s.zone(0, 'Hand');
 			const burst = ['Forest', 'Plains', 'Lightning Bolt'].map((n) => hand.find((c) => c.name === n)!);
-			for (const c of burst) expect(s.match.fromClient(0, click(c.id, true))).toEqual({ ok: true });
+			for (const c of burst) expect(s.match.session.fromClient(0, click(c.id, true))).toEqual({ ok: true });
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1) && handNames(s).length === 2; }, 'the pick taken and priority back', 30_000, s);
 			// Long enough for a held click to have reached that window, had it been let through.
 			await new Promise((r) => setTimeout(r, 1_500));
@@ -64,9 +64,9 @@ describe.skipIf(!available.ok)(title, () => {
 		try {
 			const hand = s.zone(0, 'Hand');
 			const [forest, plains, bolt] = ['Forest', 'Plains', 'Lightning Bolt'].map((n) => hand.find((c) => c.name === n)!);
-			expect(s.match.fromClient(0, click(forest!.id, true))).toEqual({ ok: true });
-			expect(s.match.fromClient(0, click(plains!.id, true))).toEqual({ ok: true });
-			expect(s.match.fromClient(0, click(bolt!.id, false))).toEqual({ ok: true });
+			expect(s.match.session.fromClient(0, click(forest!.id, true))).toEqual({ ok: true });
+			expect(s.match.session.fromClient(0, click(plains!.id, true))).toEqual({ ok: true });
+			expect(s.match.session.fromClient(0, click(bolt!.id, false))).toEqual({ ok: true });
 			await waitUntil(() => { s.answerAsks(); return /target/i.test(s.prompt(0)); }, "Bolt's target prompt, the click carried to the window after the pick", 30_000, s);
 			expect(s.logs.filter((l) => l.evt === 'bridge-dropped')).toEqual([]);
 		} finally {

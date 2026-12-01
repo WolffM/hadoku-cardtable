@@ -116,7 +116,7 @@ describe.skipIf(!available.ok)(title, () => {
 				const markAll = s.sent.length;
 				const oppId = s.match.seats[1]?.playerId as number;
 				await castAtOpponent(s, 0, 'Lightning Bolt', () => {
-					s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: oppId }, triggerEvent: null } as never);
+					s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: oppId }, triggerEvent: null } as never);
 				});
 
 				// Let the cast fully resolve (through the stack and beyond), draining

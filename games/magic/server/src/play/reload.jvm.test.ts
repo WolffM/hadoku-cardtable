@@ -5,7 +5,7 @@
  * The operator's second 2026-09-30 play test: the London bottom pick is a
  * decision Forge publishes as `setHighlighted` (`InputLondonMulligan`), and a
  * reload dropped it — the new page held the prompt and the OK/Auto bar but no
- * mark, and Forge was still waiting. `Match.resendAfterSnapshot` now re-sends
+ * mark, and Forge was still waiting. `ForgeSession.resendAfterSnapshot` now re-sends
  * the open selection, the marks and the actionable set; this drives the same
  * thing end to end: reach a step where Forge has an open input the seat has
  * already acted on, drop the socket, rejoin, and assert the new socket is sent

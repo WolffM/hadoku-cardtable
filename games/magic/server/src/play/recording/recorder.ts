@@ -110,7 +110,7 @@ export interface RecorderDeps {
 	deckCosts: DeckCosts;
 	/** What the public header's art ids are decided from (`../art-ids.ts`). */
 	catalog?: ArtCatalog | null;
-	/** The match's roster, as `forge:seats` sends it (`Match.seatIdentities`); undefined once the match is gone. */
+	/** The match's roster, as `forge:seats` sends it (`ForgeSession.seatIdentities`); undefined once the match is gone. */
 	seatsOf?(matchId: string): readonly SeatIdentity[] | undefined;
 	/** Each seat holder's registry userId, by seat (null for the AI and the unheld); undefined once the match is gone. */
 	usersOf?(matchId: string): readonly (string | null)[] | undefined;

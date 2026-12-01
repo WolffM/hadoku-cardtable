@@ -42,7 +42,7 @@
  * would be untested with nothing red to say so.
  *
  * So each seat is given {@link STRICT_PAYMENT_POLICY} the moment the match
- * exists, through `Match.setStopPolicy` — the per-seat `StopPolicy` that
+ * exists, through `ForgeSession.setStopPolicy` — the per-seat `StopPolicy` that
  * `auto.ts`'s own "what the next wave must add" asked for. That value is the
  * default's payment behaviour up to 2026-09-27 and nothing else: one offered
  * source is still settled by Forge's Auto (step 1 asserts exactly that), and a
@@ -153,7 +153,7 @@ const DECLINED_CLICK_LIMIT = 10;
  * click is made again.
  *
  * Wave 21 §B. A click the client SENT is still not a click Forge acted on:
- * `Match.fromClient` forwards an act to whatever input is current, so a
+ * `ForgeSession.fromClient` forwards an act to whatever input is current, so a
  * priority window that closed between the render and the send means Forge takes
  * the act as an answer to something else and the card never moves. Measured, in
  * a whole-suite run with 13 JVMs up: Mountain 62 was latched as played,
@@ -225,8 +225,8 @@ describe.skipIf(!available.ok)(title, () => {
        * single frame is clicked on, so no payment in the run is judged by the
        * `'forgeAuto'` default.
        */
-      for (const s of h.seats) expect(h.match.setStopPolicy(s.seat, STRICT_PAYMENT_POLICY)).toEqual({ ok: true });
-      expect(h.seats.map((s) => h.match.stopPolicy(s.seat).unambiguousPayment)).toEqual(['auto', 'auto']);
+      for (const s of h.seats) expect(h.match.session.setStopPolicy(s.seat, STRICT_PAYMENT_POLICY)).toEqual({ ok: true });
+      expect(h.seats.map((s) => h.match.session.stopPolicy(s.seat).unambiguousPayment)).toEqual(['auto', 'auto']);
 
       const roots = h.seats.map((s) => {
         const root = document.createElement('div');

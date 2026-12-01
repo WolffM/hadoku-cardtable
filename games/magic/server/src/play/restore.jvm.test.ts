@@ -101,7 +101,7 @@ function noAttacks(s: Scenario, goal: () => boolean): () => boolean {
 async function playALand(s: Scenario, turn: number): Promise<number> {
 	await passUntil(s, noAttacks(s, () => inOwnMain(s, 0, turn) || inOwnMain(s, 1, turn)), `turn ${turn}, its first main`, 120_000);
 	const seat = inOwnMain(s, 0, turn) ? 0 : 1;
-	expect(s.match.activeSeat()?.seat, `turn ${turn} is seat ${seat}'s`).toBe(seat);
+	expect(s.match.session.activeSeat()?.seat, `turn ${turn} is seat ${seat}'s`).toBe(seat);
 	const land = s.zone(seat, 'Hand').find((c) => c.land);
 	if (land === undefined) return seat;
 	const was = s.zone(seat, 'Battlefield').filter((c) => c.land).length;

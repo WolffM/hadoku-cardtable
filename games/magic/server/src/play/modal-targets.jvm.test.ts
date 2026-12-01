@@ -89,7 +89,7 @@ describe.skipIf(!available.ok)(title, () => {
 					return /Stack: 1 to Resolve/.test(s.prompt(1)) && s.buttons(1)?.enable1 === true;
 				}, 'seat 1 to be given priority with Ponder on the stack', 30_000, s);
 
-				expect(s.match.setFullControl(1, true).ok).toBe(true);
+				expect(s.match.session.setFullControl(1, true).ok).toBe(true);
 				const charm = s.zone(1, 'Hand').find((c) => c.name === 'Izzet Charm');
 				if (charm === undefined) throw new Error('no Izzet Charm in hand');
 				s.select(1, charm.id);
@@ -131,7 +131,7 @@ describe.skipIf(!available.ok)(title, () => {
 				if (bears === undefined || command === undefined) throw new Error('the scenario did not apply');
 				const oppId = s.match.seats[1]?.playerId as number;
 
-				expect(s.match.setFullControl(0, true).ok).toBe(true);
+				expect(s.match.session.setFullControl(0, true).ok).toBe(true);
 				const since = s.sent.length;
 				s.select(0, command.id);
 				const pay = landPayer(s, 0);
@@ -145,7 +145,7 @@ describe.skipIf(!available.ok)(title, () => {
 						handled = at + 1;
 						const frame = s.sent[at]!.envelope.frame as unknown as { cards: { id: number }[] };
 						if (frame.cards.some((c) => c.id === bears.id)) s.select(0, bears.id);
-						else s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: oppId }, triggerEvent: null } as never);
+						else s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: oppId }, triggerEvent: null } as never);
 					}
 					return /Stack: 1 to Resolve/.test(s.prompt(0));
 				}, "Kolaghan's Command to reach the stack", 30_000, s);

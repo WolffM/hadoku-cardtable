@@ -110,7 +110,7 @@ describe.skipIf(!available.ok)(title, () => {
 				const forest = await forestTapped(s, 'Shock');
 				s.select(0, named(s, 'Hand', 'Shock'));
 				await waitUntil(() => { s.answerAsks(); return targeting(s); }, "Shock's targets asked", 20_000, s);
-				s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: opponent(s) }, triggerEvent: null } as never);
+				s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: opponent(s) }, triggerEvent: null } as never);
 				await waitUntil(() => { s.answerAsks(); return paying(s); }, "Shock's cost asked", 20_000, s);
 				await waitUntil(() => offeredTo(s, 0).includes(forest), 'the tapped Forest offered while paying', 10_000, s);
 				s.select(0, forest);

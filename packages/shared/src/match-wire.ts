@@ -361,7 +361,7 @@ export function phaseStopFrame(matchId: string, phase: StopPhase | null): PhaseS
  * wave 30's unconditional, default-off stop before it). This is that one
  * preference, travelling from the settings panel to the seat's own
  * `StopPolicy` (`games/magic/server/src/play/auto.ts`) through the ALREADY-EXISTING
- * per-seat setter, `Match.setStopPolicy` (wave 26 §E) — nothing here is a
+ * per-seat setter, `ForgeSession.setStopPolicy` (wave 26 §E) — nothing here is a
  * second mechanism.
  *
  * `type` rides on the PAYLOAD even though the event name alone already
@@ -558,7 +558,7 @@ export interface MatchError {
 
 /**
  * `forge:seats`: one entry per seat, the shape the server's
- * `Match.seatIdentities()` builds. `avatarId` is `unknown` rather than a
+ * `ForgeSession.seatIdentities()` builds. `avatarId` is `unknown` rather than a
  * string on purpose: three states can arrive (a string, `null`, absent) even
  * though the server only ever sends a string or omits the key, and a string
  * type would make one stray `null` refuse the WHOLE seat list instead of

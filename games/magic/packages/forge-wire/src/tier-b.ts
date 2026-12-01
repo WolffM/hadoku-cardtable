@@ -95,7 +95,7 @@
  * widened.
  *
  * It is not a BROWSER frame either way: the server builds one, `triggerDecision`
- * arm only, for the bridge (`Match.setTriggerDecision`, the `forge:trigger-decision`
+ * arm only, for the bridge (`ForgeSession.setTriggerDecision`, the `forge:trigger-decision`
  * event), so `SendYieldUpdate` types that command and nothing a seat sends.
  */
 

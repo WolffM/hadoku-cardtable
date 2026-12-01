@@ -8,7 +8,7 @@ function table(aiTurn: number | null, roomConcedes: boolean) {
 	let conceded = 0;
 	const match = {
 		id: 'm-1',
-		aiTurn: () => aiTurn,
+		session: { aiTurn: () => aiTurn },
 		concedeAi: () => {
 			conceded += 1;
 			return true;

@@ -1167,7 +1167,7 @@ describe('two seats over the socket', () => {
 
 /*
  * Item 4's server half (wave 29 §B): *"i noticed you're still not pulling in
- * the watchparty selected avatars. why not?"* — `Match.seatIdentities` asks
+ * the watchparty selected avatars. why not?"* — `ForgeSession.seatIdentities` asks
  * `deps.seatAvatar` for each seat holder's face (the room's, in production) and
  * sends it on `forge:seats`, beside `playerId`, to every socket that joins or
  * resyncs.
@@ -1238,7 +1238,7 @@ describe('forge:seats: item 4’s server half', () => {
 
 	/*
 	 * Wave 32, Q6 — *"watchparty chat and the game are desynced when i change
-	 * avatars"*. `Match.seatAvatarChanged` is what `routes.ts` calls when the identity
+	 * avatars"*. `ForgeSession.seatAvatarChanged` is what `routes.ts` calls when the identity
 	 * route changes a member who holds a seat, and EVERY socket in the match must
 	 * hear the new roster.
 	 */
@@ -1258,7 +1258,7 @@ describe('forge:seats: item 4’s server half', () => {
 		const before = { alice: alice.seatsEvents.length, bob: bob.seatsEvents.length };
 
 		faces.set('alice', 'wanderer');
-		(h.handle.matches.get(matchId) as import('./match.ts').Match).seatAvatarChanged(0);
+		(h.handle.matches.get(matchId) as import('./match.ts').Match).session.seatAvatarChanged(0);
 
 		await waitUntil(() => alice.seatsEvents.length > before.alice && bob.seatsEvents.length > before.bob, 'every socket to hear the change');
 		for (const peer of [alice, bob]) {
@@ -1396,7 +1396,7 @@ describe('full control survives a refresh', () => {
 
 		// The player opens the hatch.
 		alice.setFullControl({ matchId, on: true });
-		await waitUntil(() => h.handle.matches.get(matchId)?.fullControl(0) === true, 'the server to hold full control');
+		await waitUntil(() => h.handle.matches.get(matchId)?.session.fullControl(0) === true, 'the server to hold full control');
 
 		// The refresh, in the order a browser does it: the old socket goes, a new
 		// one joins. It is a NEW page — it starts with the toggle off and nothing
@@ -1411,7 +1411,7 @@ describe('full control survives a refresh', () => {
 		expect(aliceAgain.fullControls).toEqual([{ matchId, on: true }]);
 		// And it is the seat's own state, not the match's: bob is untouched.
 		expect(bob.fullControls).toEqual([{ matchId, on: false }]);
-		expect(h.handle.matches.get(matchId)?.fullControl(1)).toBe(false);
+		expect(h.handle.matches.get(matchId)?.session.fullControl(1)).toBe(false);
 
 		// A resync is told too — the same reason a resync re-sends the prompt.
 		await aliceAgain.request('forge:resync', { matchId });
@@ -1446,7 +1446,7 @@ describe('full control survives a refresh', () => {
 /*
  * The settings' End step checkbox (AF28: *"on by default … and it can be turned
  * off"*). `forge:stop-preference` is the wire half — client → server only, over
- * REAL sockets — of moving the seat's OWN `StopPolicy` (`Match.setStopPolicy`,
+ * REAL sockets — of moving the seat's OWN `StopPolicy` (`ForgeSession.setStopPolicy`,
  * wave 26 §E); the shortcut decision itself is `auto.test.ts`'s "the opponent’s
  * End step stops only for a real play" case.
  */
@@ -1462,21 +1462,21 @@ describe('the End step stop preference', () => {
 		const match = h.handle.matches.get(matchId);
 
 		// The default: on, exactly `DEFAULT_STOP_POLICY`, for both seats.
-		expect(match?.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
-		expect(match?.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
+		expect(match?.session.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
+		expect(match?.session.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
 
 		alice.setStopPreference({ matchId, type: 'stopPreference', stopAtEndStep: false });
-		await waitUntil(() => match?.stopPolicy(0).stopWithPlayOnTheirTurn.includes('END_OF_TURN') === false, 'seat 0 to drop the stop');
-		expect(match?.stopPolicy(0)).toEqual({ ...DEFAULT_STOP_POLICY, stopWithPlayOnTheirTurn: ['COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS'] });
+		await waitUntil(() => match?.session.stopPolicy(0).stopWithPlayOnTheirTurn.includes('END_OF_TURN') === false, 'seat 0 to drop the stop');
+		expect(match?.session.stopPolicy(0)).toEqual({ ...DEFAULT_STOP_POLICY, stopWithPlayOnTheirTurn: ['COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS'] });
 		// Bob never asked for it — a preference of the person in the seat, exactly
 		// like full control.
-		expect(match?.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
+		expect(match?.session.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
 
 		// Flipping it on again restores the default exactly — not a field wiped,
 		// a value re-derived from whatever the seat was already on.
 		alice.setStopPreference({ matchId, type: 'stopPreference', stopAtEndStep: true });
-		await waitUntil(() => match?.stopPolicy(0).stopWithPlayOnTheirTurn.includes('END_OF_TURN') === true, 'seat 0 to hold the stop again');
-		expect(match?.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
+		await waitUntil(() => match?.session.stopPolicy(0).stopWithPlayOnTheirTurn.includes('END_OF_TURN') === true, 'seat 0 to hold the stop again');
+		expect(match?.session.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
 	});
 
 	it('composes with a policy the seat already had, rather than resetting it', async () => {
@@ -1491,14 +1491,14 @@ describe('the End step stop preference', () => {
 			const alice = await connect(h.port, edgeHeaders('alice'));
 			await alice.request('forge:join', { matchId });
 			const match = h.handle.matches.get(matchId);
-			expect(match?.stopPolicy(0)).toEqual(STRICT_PAYMENT_POLICY);
+			expect(match?.session.stopPolicy(0)).toEqual(STRICT_PAYMENT_POLICY);
 
 			alice.setStopPreference({ matchId, type: 'stopPreference', stopAtEndStep: false });
-			await waitUntil(() => match?.stopPolicy(0).stopWithPlayOnTheirTurn.includes('END_OF_TURN') === false, 'the setting to land');
+			await waitUntil(() => match?.session.stopPolicy(0).stopWithPlayOnTheirTurn.includes('END_OF_TURN') === false, 'the setting to land');
 			// Every OTHER field of the seat's starting policy survives —
 			// `unambiguousPayment` stays `'auto'`, not reset to the module default's
 			// `'forgeAuto'`.
-			expect(match?.stopPolicy(0)).toEqual({ ...STRICT_PAYMENT_POLICY, stopWithPlayOnTheirTurn: ['COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS'] });
+			expect(match?.session.stopPolicy(0)).toEqual({ ...STRICT_PAYMENT_POLICY, stopWithPlayOnTheirTurn: ['COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS'] });
 		} finally {
 			if (original === undefined) delete process.env[STOP_POLICY_ENV];
 			else process.env[STOP_POLICY_ENV] = original;
@@ -1515,7 +1515,7 @@ describe('the End step stop preference', () => {
 
 		alice.setStopPreference({ matchId, type: 'somethingElse', stopAtEndStep: true });
 		await waitUntil(() => h.logs.some((l) => l.evt === 'stop-preference-malformed'), 'the refusal to be logged');
-		expect(match?.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
+		expect(match?.session.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
 	});
 
 	it('a socket that never joined this match cannot move a seat it is not in', async () => {
@@ -1525,7 +1525,7 @@ describe('the End step stop preference', () => {
 		const outsider = await connect(h.port, edgeHeaders('outsider'));
 		outsider.setStopPreference({ matchId, type: 'stopPreference', stopAtEndStep: true });
 		await waitUntil(() => h.logs.some((l) => l.evt === 'stop-preference-not-joined'), 'the refusal to be logged');
-		expect(h.handle.matches.get(matchId)?.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
+		expect(h.handle.matches.get(matchId)?.session.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
 	});
 });
 
@@ -1665,7 +1665,7 @@ describe(STOP_POLICY_ENV, () => {
 
 	/*
 	 * S3, wave 64: `fullControl` no longer resolves here. It duplicated the wire
-	 * flag (`forge:full-control` / `Match.setFullControl`, checked ahead of any
+	 * flag (`forge:full-control` / `ForgeSession.setFullControl`, checked ahead of any
 	 * policy on every gate) with no documented reason an operator would reach
 	 * for the env hatch instead — `FULL_CONTROL_POLICY` itself is untouched and
 	 * still directly importable for the suites that pin it.
@@ -1694,8 +1694,8 @@ describe(STOP_POLICY_ENV, () => {
 		const plain = await boot();
 		const { body: plainBody } = await startMatch(plain);
 		const plainMatch = plain.handle.matches.get(plainBody.matchId as string);
-		expect(plainMatch?.stopPolicy(0), 'production must keep DEFAULT_STOP_POLICY').toEqual(DEFAULT_STOP_POLICY);
-		expect(plainMatch?.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
+		expect(plainMatch?.session.stopPolicy(0), 'production must keep DEFAULT_STOP_POLICY').toEqual(DEFAULT_STOP_POLICY);
+		expect(plainMatch?.session.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
 		expect(plain.logs.some((l) => l.evt === 'stop-policy-selected')).toBe(false);
 		await plain.close();
 
@@ -1707,12 +1707,12 @@ describe(STOP_POLICY_ENV, () => {
 		});
 		const { body } = await startMatch(strict);
 		const match = strict.handle.matches.get(body.matchId as string);
-		expect(match?.stopPolicy(0)).toEqual(STRICT_PAYMENT_POLICY);
-		expect(match?.stopPolicy(1)).toEqual(STRICT_PAYMENT_POLICY);
+		expect(match?.session.stopPolicy(0)).toEqual(STRICT_PAYMENT_POLICY);
+		expect(match?.session.stopPolicy(1)).toEqual(STRICT_PAYMENT_POLICY);
 		// The per-seat mechanism is untouched: one seat still moves alone.
-		expect(match?.setStopPolicy(1, DEFAULT_STOP_POLICY)).toEqual({ ok: true });
-		expect(match?.stopPolicy(0)).toEqual(STRICT_PAYMENT_POLICY);
-		expect(match?.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
+		expect(match?.session.setStopPolicy(1, DEFAULT_STOP_POLICY)).toEqual({ ok: true });
+		expect(match?.session.stopPolicy(0)).toEqual(STRICT_PAYMENT_POLICY);
+		expect(match?.session.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
 	});
 
 	it('logs an unknown name at attach and leaves the seats on the default', async () => {
@@ -1720,7 +1720,7 @@ describe(STOP_POLICY_ENV, () => {
 		const h = await boot();
 		expect(h.logs.find((l) => l.evt === 'stop-policy-unknown')).toMatchObject({ name: 'strict-payment' });
 		const { body } = await startMatch(h);
-		expect(h.handle.matches.get(body.matchId as string)?.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
+		expect(h.handle.matches.get(body.matchId as string)?.session.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
 	});
 });
 
@@ -2360,7 +2360,7 @@ describe('parseStartBody: scenario (wave 33 §S, shape 1)', () => {
 /*
  * 2026-10-12: the room's crowd. A third account joining a match whose two seats
  * are held does not get `match-full` any more — it WATCHES: the public channel
- * (`Match.watcherSnapshot`), the role `watcher`, and every input refused.
+ * (`ForgeSession.watcherSnapshot`), the role `watcher`, and every input refused.
  */
 describe('a third account watches a full match', () => {
 	async function crowd(): Promise<{ h: Harness; matchId: string; alice: Peer; bob: Peer; carol: Peer; host: ReplayHost }> {

@@ -159,7 +159,7 @@ describe.skipIf(!available.ok)(title, () => {
 				},
 			});
 			try {
-				s.match.setFullControl(0, true);
+				s.match.session.setFullControl(0, true);
 				await finishMulligan(s);
 				await driveToUpkeepWithBothTriggers(s);
 				const order = seen.find((a) => a.method === 'order');

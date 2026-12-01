@@ -44,7 +44,7 @@
  * arrives while nothing else is parked on an answer. That wait now prints what
  * each seat was last told and every ask that reached a browser, so the deal and
  * the product are told apart from the failure alone. The others cannot turn on
- * the deal: the ask is one this test itself sends (`match.probe`), the opening
+ * the deal: the ask is one this test itself sends (`match.session.probe`), the opening
  * prompt is Forge's coin toss, and the secrets the leak check needs are two
  * intact opening hands. Measured over three consecutive runs: turn 1 reached
  * every time, 133-204 secrets per seat, 103 board objects at the refresh.
@@ -176,11 +176,11 @@ describe.skipIf(!available.ok)(title, () => {
 			);
 
 			// A real showConfirmDialog from Forge's server side, answered by "the browser".
-			const probe = match.probe(0, 'jvm.test: answer yes', 30_000);
+			const probe = match.session.probe(0, 'jvm.test: answer yes', 30_000);
 			await waitUntil(() => sent.some((s) => s.seat === 0 && s.envelope.frame.kind === 'ask'), 'the ask', 30_000);
 			const ask = sent.find((s) => s.seat === 0 && s.envelope.frame.kind === 'ask')?.envelope.frame as { callId: string };
 			const reply = ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'showConfirmDialog', result: true });
-			expect(match.fromClient(0, reply)).toEqual({ ok: true });
+			expect(match.session.fromClient(0, reply)).toEqual({ ok: true });
 			const result = await probe;
 			console.log(`[jvm] probe: ${JSON.stringify(result)}`);
 			// The probe's default is NO, so a yes can only have come from the reply.
@@ -191,7 +191,7 @@ describe.skipIf(!available.ok)(title, () => {
 			const acts = { sent: 0 };
 			for (let i = 0; i < 3; i++) {
 				for (const seat of [0, 1]) {
-					match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+					match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 					acts.sent += 1;
 				}
 				await new Promise((r) => setTimeout(r, 1500));
@@ -218,7 +218,7 @@ describe.skipIf(!available.ok)(title, () => {
 					`seat 0 last told ${lastPrompt(0)}\nseat 1 last told ${lastPrompt(1)}\nasks that reached a browser: ${openAsks()}`,
 			);
 
-			expect(match.invalidFrames).toBe(0);
+			expect(match.session.invalidFrames).toBe(0);
 			for (const seat of [0, 1]) {
 				const { secrets } = secretsFor(rawStatesOf(raw, seat), seat);
 				const rawText = raw.filter((l) => l.t === 'frame' && l.seat === seat).map((l) => JSON.stringify(l)).join('\n');
@@ -280,7 +280,7 @@ describe.skipIf(!available.ok)(title, () => {
 
 		// Refresh. A real showConfirmDialog is parked in Forge's sendAndWait; its
 		// default is NO, so a `true` can only be the answer given after the refresh.
-		const probe = match.probe(0, 'jvm.test: answer after the refresh', 60_000);
+		const probe = match.session.probe(0, 'jvm.test: answer after the refresh', 60_000);
 		const isAsk = (s: { seat: number; envelope: ServerEnvelope }): boolean => s.seat === 0 && s.envelope.frame.kind === 'ask';
 		await waitUntil(() => sent.some(isAsk), 'the ask', 30_000);
 		const callId = (sent.find(isAsk)?.envelope.frame as { callId: string }).callId;
@@ -293,13 +293,13 @@ describe.skipIf(!available.ok)(title, () => {
 		match.seatDisconnected(0);
 		await new Promise((r) => setTimeout(r, 1500));
 		match.seatConnected(0);
-		const snap = match.snapshot(0);
+		const snap = match.session.snapshot(0);
 		if (!('frames' in snap)) throw new Error(`expected a snapshot, got ${JSON.stringify(snap)}`);
 		expect(stateOf(snap.frames)).toEqual(boardBefore);
 		const mark = sent.length;
-		match.resendAfterSnapshot(0);
+		match.session.resendAfterSnapshot(0);
 		expect(sent.slice(mark).some((s) => isAsk(s) && (s.envelope.frame as { callId: string }).callId === callId)).toBe(true);
-		expect(match.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId, method: 'showConfirmDialog', result: true }))).toEqual({ ok: true });
+		expect(match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId, method: 'showConfirmDialog', result: true }))).toEqual({ ok: true });
 		const answered = await probe;
 		console.log(`[jvm] refresh: seat 0 away 1500 ms with the ask open; board ${stateOf(snap.frames).size} objects, equal; Forge got ${JSON.stringify(answered)}`);
 		expect(answered.answer).toBe(true);

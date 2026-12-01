@@ -7,6 +7,7 @@
  */
 import type { Lobby } from '../room/lobby.js';
 import type { Match } from './match.js';
+import type { ForgeSession } from './match/forge-session.js';
 
 /** The AI's own turn it gives up at the start of: it has played one whole turn, and so has the other seat. */
 export const AI_CONCEDES_ON_ITS_TURN = 2;
@@ -16,11 +17,11 @@ export const AI_CONCEDES_ON_ITS_TURN = 2;
  * turn, which the match is still in the middle of reading.
  */
 export function concedeForTestingRoom(
-	match: Pick<Match, 'id' | 'aiTurn' | 'concedeAi'>,
+	match: Pick<Match, 'id' | 'concedeAi'> & { session: Pick<ForgeSession, 'aiTurn'> },
 	lobby: Pick<Lobby, 'aiConcedesIn'>,
 	defer: (run: () => void) => void = setImmediate,
 ): void {
-	const turn = match.aiTurn();
+	const turn = match.session.aiTurn();
 	if (turn === null || turn < AI_CONCEDES_ON_ITS_TURN || !lobby.aiConcedesIn(match.id)) return;
 	defer(() => match.concedeAi());
 }

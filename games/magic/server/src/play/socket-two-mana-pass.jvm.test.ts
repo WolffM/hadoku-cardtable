@@ -1,7 +1,7 @@
 /**
  * Wave 35 §S follow-up, item 1 regression chase, continued — `two-mana-pass.jvm.test.ts`
  * proves a 2-mana Auto-payment window auto-pays and both seats auto-pass over
- * the bare `Match.fromClient` harness. This drives the SAME cast over the
+ * the bare `ForgeSession.fromClient` harness. This drives the SAME cast over the
  * REAL socket path (`attachPlay`, real `socket.io-client` peers, a real jar)
  * instead, the same gap `socket-thoughtseize.jvm.test.ts` found for R4 — to
  * rule in or out a socket-path-only difference as the cause of

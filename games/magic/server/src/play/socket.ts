@@ -605,7 +605,7 @@ export const STOP_POLICY_ENV = 'CARDTABLE_PLAY_STOP_POLICY';
  * and `fullControl` used to resolve here too, and neither had a documented
  * reason to: nothing names a path where an OPERATOR sets
  * `CARDTABLE_PLAY_STOP_POLICY=fullControl` to get what `forge:full-control` /
- * `Match.setFullControl` already give over the wire — that is the shadow this
+ * `ForgeSession.setFullControl` already give over the wire — that is the shadow this
  * item found — and no doc ever gave `everyPriority` a reason to be chosen from
  * an environment rather than imported directly, which is how the suites that
  * still pin it (`auto.test.ts`, and `games/magic/ui/src/play/live/*.jvm.test.ts`) use
@@ -952,7 +952,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 				return;
 			}
 			const message = typeof body.message === 'string' && body.message !== '' ? body.message : 'Probe: answer me';
-			res.json(await match.probe(seat, message, deps.probeTimeoutMs ?? 10 * 60_000));
+			res.json(await match.session.probe(seat, message, deps.probeTimeoutMs ?? 10 * 60_000));
 		});
 
 		// The seat's state as the server holds it, to diff against a browser's.
@@ -963,7 +963,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 				res.status(404).json({ error: 'no such match' });
 				return;
 			}
-			const result = match.seatState(Number(req.params.seat));
+			const result = match.session.seatState(Number(req.params.seat));
 			res.status('error' in result ? 404 : 200).json(result);
 		});
 	}
@@ -1041,7 +1041,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 	/**
 	 * `'elsewhere'` is a seat's socket a newer window of the same player took the seat from.
 	 * `'watcher'` (2026-10-12) is a socket with NO seat — the room's crowd —
-	 * on the shared public channel (`Match.watcherSnapshot`), refused every input.
+	 * on the shared public channel (`ForgeSession.watcherSnapshot`), refused every input.
 	 */
 	const tellRole = (target: { emit: (event: string, payload: unknown) => unknown }, matchId: string, role: MatchRole['role']): void => {
 		target.emit(MATCH_EVENTS.role, { matchId, role } satisfies MatchRole);
@@ -1087,7 +1087,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 				const claim = match.claim(participantId);
 				// Both seats held by other people: this socket WATCHES. The same
 				// room, so it hears the public events (seats, presence, placements);
-				// its own channel is the watcher one (`Match.watcherSnapshot`).
+				// its own channel is the watcher one (`ForgeSession.watcherSnapshot`).
 				if (!claim.ok && claim.error !== 'match-full') return { error: claim.error };
 				seat = claim.ok ? claim.seat : WATCHER_SEAT;
 				// Another live tab of this account holds the room: it is asked there, never taken from here.
@@ -1140,7 +1140,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 				const running = await match.whenRunning(joinWaitMs);
 				if (!running.ok) return { error: running.error };
 			}
-			return seat === WATCHER_SEAT ? match.watcherSnapshot() : match.snapshot(seat);
+			return seat === WATCHER_SEAT ? match.session.watcherSnapshot() : match.session.snapshot(seat);
 		}
 
 		function answer(event: 'join' | 'resync') {
@@ -1162,15 +1162,15 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 						// holds: nothing of that seat's (its asks, its full control, its stop,
 						// its trigger answers) is sent, only what the whole table is told.
 						if (joined.get(result.matchId) === WATCHER_SEAT) {
-							socket.emit(MATCH_EVENTS.seats, { matchId: result.matchId, seats: match.seatIdentities() });
-							socket.emit(ART_EVENT, { matchId: result.matchId, ids: artOf(match.spec as ForgeMatchSpec, match.art) });
+							socket.emit(MATCH_EVENTS.seats, { matchId: result.matchId, seats: match.session.seatIdentities() });
+							socket.emit(ART_EVENT, { matchId: result.matchId, ids: artOf(match.spec as ForgeMatchSpec, match.session.art) });
 							socket.emit(DECK_COLORS_EVENT, { matchId: result.matchId, colors: null });
 							tellRole(socket, result.matchId, 'watcher');
 							return;
 						}
 						// After the ack, so the client has adopted the snapshot's cursor
 						// before the next frame reaches it.
-						match.resendAfterSnapshot(result.seat);
+						match.session.resendAfterSnapshot(result.seat);
 						/*
 						 * And the seat's full-control state, on its own event, to THIS
 						 * socket only — the same "what a fresh page needs that the state
@@ -1188,19 +1188,19 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 						 * does not is corrected too, in the one direction that is the
 						 * server's to settle.
 						 */
-						socket.emit(MATCH_EVENTS.fullControl, fullControlFrame(result.matchId, match.fullControl(result.seat)));
+						socket.emit(MATCH_EVENTS.fullControl, fullControlFrame(result.matchId, match.session.fullControl(result.seat)));
 						// And its stop, for the same reason: the server holds it, so a reload still draws it.
-						socket.emit(MATCH_EVENTS.phaseStop, phaseStopFrame(result.matchId, match.phaseStop(result.seat)));
+						socket.emit(MATCH_EVENTS.phaseStop, phaseStopFrame(result.matchId, match.session.phaseStop(result.seat)));
 						// Where a restart stands, for the same reason: an open ask outlives a refresh.
 						socket.emit(MATCH_EVENTS.restartState, match.restartState());
 						// The seat's remembered trigger answers, for the same reason: Forge still holds them after a refresh.
-						socket.emit(MATCH_EVENTS.triggerDecisions, { matchId: result.matchId, decisions: match.triggerDecisions(result.seat) });
+						socket.emit(MATCH_EVENTS.triggerDecisions, { matchId: result.matchId, decisions: match.session.triggerDecisions(result.seat) });
 						/*
 						 * Item 4's server half (wave 29 §B): every seat's identity, on its
 						 * own event and for the same reason `forge:full-control` is —
 						 * `MatchSnapshotSchema` is `.strict()` and mirrored byte for byte in
 						 * `games/magic/ui/src/play/live/transport.ts`, so folding a new key into it
-						 * is a change to a file no lane owns this wave. `Match.seatIdentities`
+						 * is a change to a file no lane owns this wave. `ForgeSession.seatIdentities`
 						 * has the full argument. Sent on every join and every resync, to
 						 * THIS socket, both seats always (an avatar is not hidden
 						 * information, the same reasoning `routes.ts`'s `tableView` uses).
@@ -1208,9 +1208,9 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 						 * The payload is the shared `MatchSeats`, which the client parses
 						 * with `MatchSeatsSchema`.
 						 */
-						socket.emit(MATCH_EVENTS.seats, { matchId: result.matchId, seats: match.seatIdentities() } satisfies MatchSeats);
+						socket.emit(MATCH_EVENTS.seats, { matchId: result.matchId, seats: match.session.seatIdentities() } satisfies MatchSeats);
 						// Every card either seat could show, so this browser decodes the art before any of it is drawn (`@hadoku/shared`'s `art.ts`).
-						socket.emit(ART_EVENT, { matchId: result.matchId, ids: artOf(match.spec as ForgeMatchSpec, match.art) });
+						socket.emit(ART_EVENT, { matchId: result.matchId, ids: artOf(match.spec as ForgeMatchSpec, match.session.art) });
 						// This seat's deck colours, before its role, for the match's music (`@hadoku/shared`'s `deck-colors.ts`).
 						socket.emit(DECK_COLORS_EVENT, { matchId: result.matchId, colors: seatDeckColors(match.spec as ForgeMatchSpec, result.seat, deckCosts) });
 						// And whether THIS socket holds the seat, every time: a newer window may have taken it since.
@@ -1268,7 +1268,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 				refused: ({ frame }) => ({ kind: frame.kind }),
 			},
 			(match, seat, { frame, input, placement }) => {
-				const outcome = match.fromClient(seat, frame, input);
+				const outcome = match.session.fromClient(seat, frame, input);
 				if (!outcome.ok) {
 					log({ evt: 'c2s-refused', participantId, matchId: match.id, seat, error: outcome.error, kind: frame.kind });
 					return;
@@ -1289,14 +1289,14 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		// seat — it carries nothing about the game, and a seat may only set its
 		// own (the seat is the one `claim` bound, never a payload's).
 		onSeated(MATCH_EVENTS.fullControl, byParser(parseFullControl), { name: 'full-control', input: 'full-control' }, (match, seat, { on }) => {
-			const outcome = match.setFullControl(seat, on);
+			const outcome = match.session.setFullControl(seat, on);
 			if (!outcome.ok) log({ evt: 'full-control-refused', participantId, matchId: match.id, seat, error: outcome.error });
 		});
 
 		// The opponent's-turn yield toggle, same shape as `forge:full-control`
 		// right above it — a seat may only set its own, never a payload's.
 		onSeated(MATCH_EVENTS.autoYield, byParser(parseAutoYield), { name: 'auto-yield', input: 'auto-yield' }, (match, seat, { on }) => {
-			const outcome = match.setAutoYield(seat, on);
+			const outcome = match.session.setAutoYield(seat, on);
 			if (!outcome.ok) log({ evt: 'auto-yield-refused', participantId, matchId: match.id, seat, error: outcome.error });
 		});
 
@@ -1318,16 +1318,16 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 
 		// The seat's one-shot stop at a phase, same shape again: the seat is the claimed one.
 		onSeated(MATCH_EVENTS.phaseStop, byParser(parsePhaseStop), { name: 'phase-stop', input: 'phase-stop' }, (match, seat, { phase }) => {
-			const outcome = match.setPhaseStop(seat, phase);
+			const outcome = match.session.setPhaseStop(seat, phase);
 			if (!outcome.ok) log({ evt: 'phase-stop-refused', participantId, matchId: match.id, seat, error: outcome.error });
 		});
 
 		// An optional trigger's remembered answer, same shape again — the seat is the claimed one,
 		// never a payload's. The list goes back to this socket, so its settings draw what Forge holds.
 		onSeated(MATCH_EVENTS.triggerDecision, byParser(parseTriggerDecision), { name: 'trigger-decision', input: 'trigger-decision' }, (match, seat, { key, decision }) => {
-			const outcome = match.setTriggerDecision(seat, key, decision);
+			const outcome = match.session.setTriggerDecision(seat, key, decision);
 			if (!outcome.ok) log({ evt: 'trigger-decision-refused', participantId, matchId: match.id, seat, error: outcome.error });
-			socket.emit(MATCH_EVENTS.triggerDecisions, { matchId: match.id, decisions: match.triggerDecisions(seat) });
+			socket.emit(MATCH_EVENTS.triggerDecisions, { matchId: match.id, decisions: match.session.triggerDecisions(seat) });
 		});
 
 		/*
@@ -1339,10 +1339,10 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		 * already on the seat (a name from `CARDTABLE_PLAY_STOP_POLICY`) survives.
 		 */
 		onSeated(MATCH_EVENTS.stopPreference, byParser(parseStopPreference), { name: 'stop-preference', input: 'stop-preference' }, (match, seat, value) => {
-			const current = match.stopPolicy(seat);
+			const current = match.session.stopPolicy(seat);
 			const next = withEndStepStop(current, value.stopAtEndStep, value.alwaysAtEndStep === true);
 			if (next === current) return;
-			const outcome = match.setStopPolicy(seat, next);
+			const outcome = match.session.setStopPolicy(seat, next);
 			if (!outcome.ok) log({ evt: 'stop-preference-refused', participantId, matchId: match.id, seat, error: outcome.error });
 		});
 
@@ -1359,7 +1359,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		onSeated(PRESENCE_EVENT, bySchema(PresenceSchema), { name: 'presence' }, (match, seat, value) => {
 			if (!presenceAllowed()) return;
 			socket.to(roomFor(match).roomId).emit(PRESENCE_EVENT, { ...value, seat });
-			const active = match.activeSeat();
+			const active = match.session.activeSeat();
 			if (active !== null && active.seat === seat) deps.onPresence?.(match.id, seat, active.playerId, value);
 		});
 
@@ -1432,13 +1432,13 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		 * Offered (`@hadoku/shared`'s `offered.ts`): the battlefield cards a seat's board draws
 		 * clickable, relayed to the match's other sockets stamped with the seat, so their chips keep
 		 * clear of them too, and kept (last one per seat) for whoever joins next. Only the cards every
-		 * other seat sees face up on a battlefield cross (`Match.offeredToOthers`): a hand card or a
+		 * other seat sees face up on a battlefield cross (`ForgeSession.offeredToOthers`): a hand card or a
 		 * face-down permanent's being clickable would tell them something.
 		 */
 		const offeredAllowed = perSecond(OFFERED_MAX_PER_SECOND);
 		onSeated(OFFERED_EVENT, bySchema(OfferedSchema), { name: 'offered' }, (match, seat, value) => {
 			if (!offeredAllowed()) return;
-			const echo: OfferedEcho = { ...value, cards: match.offeredToOthers(seat, value.cards), seat };
+			const echo: OfferedEcho = { ...value, cards: match.session.offeredToOthers(seat, value.cards), seat };
 			keepLast(offered, seatKey(match.id, seat), echo);
 			socket.to(roomFor(match).roomId).emit(OFFERED_EVENT, echo);
 		});

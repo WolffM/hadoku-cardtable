@@ -113,7 +113,7 @@ async function handsDealt(seed: number, handSmoothing: boolean, mulligans: numbe
 		const hands: [Hand[], Hand[]] = [[], []];
 		const prompts: string[] = [];
 		const press = (seat: number, method: 'selectButtonOk' | 'selectButtonCancel'): void => {
-			expect(match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method }))).toEqual({ ok: true });
+			expect(match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method }))).toEqual({ ok: true });
 		};
 		const handled = new Set<number>();
 		const done = (): boolean => hands[0].length > mulligans && hands[1].length > 0;

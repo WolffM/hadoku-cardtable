@@ -71,7 +71,7 @@ describe.skipIf(!available.ok)(title, () => {
 						if (/target player/i.test(msg) && !targeted) {
 							targeted = true;
 							pressed.add(at);
-							s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: opponent }, triggerEvent: null } as never);
+							s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: opponent }, triggerEvent: null } as never);
 							return false;
 						}
 						if (s.buttons(0)?.enable1 !== true) return false;

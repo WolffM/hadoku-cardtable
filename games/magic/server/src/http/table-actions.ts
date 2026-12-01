@@ -26,7 +26,7 @@
  * awarded one, is conceded for its loser (`endForfeitedGame`), so the other screen ends on its win.
  * Every one of them, done or refused, is reported as an `admin-act` server event naming who did it.
  *
- * A concede here is the board's own (`Match.fromClient`'s `concede` act, Forge's concede): the other seat
+ * A concede here is the board's own (`ForgeSession.fromClient`'s `concede` act, Forge's concede): the other seat
  * wins the game, and the series goes on from it as it does from any game (a Bo3 to its sideboarding).
  * Abandon and Drop are the room's (`Lobby.abandonTable`, `Lobby.dropTableMatch`): the series ends there,
  * and a game in play is stopped after the room has let go of it, so its end records nothing.
@@ -39,6 +39,7 @@ import type { ParticipantId } from '@wolffm/rooms-protocol';
 import type { Lobby } from '../room/lobby.js';
 import { magicView } from '../room/magic-view.js';
 import type { Match } from '../play/match.js';
+import type { ForgeSession } from '../play/match/forge-session.js';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { edgeTierOf, isOperator } from '@hadoku/service-kernel/auth';
 import { httpCaller } from '@hadoku/game-server/http/request';
@@ -47,7 +48,7 @@ import type { MatchInspection } from '../play/match.js';
 import { isAiEntrant } from '../room/pods.js';
 import { GAME_CLOCK_MS, PICK_TIMER_SPEED_MAX, PICK_TIMER_SPEED_MIN, PickTimerSchema } from '@hadoku/shared';
 
-type TableMatch = Pick<Match, 'seatOf' | 'fromClient' | 'stop' | 'concedeFor' | 'concedeAi' | 'inspect' | 'unstick' | 'addClockTime' | 'pauseClock'>;
+type TableMatch = Pick<Match, 'seatOf' | 'stop' | 'concedeFor' | 'concedeAi' | 'inspect' | 'unstick' | 'addClockTime' | 'pauseClock'> & { session: Pick<ForgeSession, 'fromClient'> };
 
 export interface TableActionsDeps {
 	lobby: Pick<
@@ -171,7 +172,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		if (match === undefined) return res.status(409).json({ error: 'there is no game in play at this table' });
 		const seat = match.seatOf(me);
 		if (seat === null) return res.status(403).json({ error: 'only a player at this table can concede its game' });
-		const outcome = match.fromClient(seat, { kind: 'act', method: 'concede' });
+		const outcome = match.session.fromClient(seat, { kind: 'act', method: 'concede' });
 		log({ evt: 'table-concede', room: roomId, table: tableId, matchId: table.matchId, seat, ok: outcome.ok, ...(outcome.ok ? {} : { error: outcome.error }) });
 		if (!outcome.ok) return res.status(409).json({ error: outcome.error });
 		res.json({ ok: true });

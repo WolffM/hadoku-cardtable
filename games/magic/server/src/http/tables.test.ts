@@ -1532,7 +1532,7 @@ describe('a room table', () => {
 			const seats = h.specs[0]!.seats as { deck: string | null; ai: boolean; name?: string }[];
 			expect(seats[0]?.deck).toBe(library.deck(UG_POLYMORPH)?.text);
 			expect(seats[0]?.ai).toBe(false);
-			const identities = h.matches.get(res.body.matchId as string)?.seatIdentities();
+			const identities = h.matches.get(res.body.matchId as string)?.session.seatIdentities();
 			expect(identities?.[0]?.avatarId).toBe('wanderer');
 			expect(identities?.[1], "Forge's AI holds no room member's face").not.toHaveProperty('avatarId');
 			expect(seats[1]?.ai).toBe(true);
@@ -1642,12 +1642,12 @@ describe('a room table', () => {
 		// Alice's deck (`UG_POLYMORPH`) is seat 0 and bob's (`SECOND_DECK`) is seat 1
 		// (`bothLoaded`), so this is also an assertion that the face travels with
 		// the seat its holder's deck is in.
-		expect(match?.seatIdentities()[0]?.avatarId).toBe('wanderer');
+		expect(match?.session.seatIdentities()[0]?.avatarId).toBe('wanderer');
 		// ABSENT, not `undefined`-as-a-value and not `''` (`D-avatar-field.md` §3).
-		expect(match?.seatIdentities()[1]).not.toHaveProperty('avatarId');
+		expect(match?.session.seatIdentities()[1]).not.toHaveProperty('avatarId');
 		// A change in the room is what the seat wears from then on.
 		room.members[1]!.avatarId = 'herald';
-		expect(match?.seatIdentities()[1]?.avatarId).toBe('herald');
+		expect(match?.session.seatIdentities()[1]?.avatarId).toBe('herald');
 	});
 
 	/*
@@ -2373,7 +2373,7 @@ describe('a room table', () => {
 			const h = await boot();
 			const id = await started(h);
 			const match = h.matches.get(id)!;
-			expect(match.fromClient(0, { kind: 'act', method: 'concede' } as ClientFrame)).toEqual({ ok: true });
+			expect(match.session.fromClient(0, { kind: 'act', method: 'concede' } as ClientFrame)).toEqual({ ok: true });
 			(h.hosts.at(-1) as ReplayHost).push({ t: 'gameover', winner: null });
 			await vi.waitFor(() => expect(h.reports).toHaveLength(1));
 			expect(h.reports[0]!.seats.map((s) => s.placement)).toEqual([2, 1]);

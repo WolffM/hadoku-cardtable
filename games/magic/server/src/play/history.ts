@@ -1,5 +1,5 @@
 /**
- * One channel's state history — what {@link Match.snapshot} and {@link Match.watcherSnapshot} send
+ * One channel's state history — what {@link ForgeSession.snapshot} and {@link ForgeSession.watcherSnapshot} send
  * a page that joins, reconnects or resyncs — and the board those frames fold to.
  *
  * ## Why it is compacted

@@ -40,7 +40,7 @@ type Started = Awaited<ReturnType<typeof startScenario>>;
 async function yielding(): Promise<Started> {
 	if (!available.ok) throw new Error(available.reason);
 	const s = await startScenario(available.config, { seed: 41, decks: DECKS, scenario: scenarioText('yield-flood'), skipOpening: true, aiOpponent: true });
-	expect(s.match.setFullControl(0, true)).toEqual({ ok: true });
+	expect(s.match.session.setFullControl(0, true)).toEqual({ ok: true });
 	await waitUntil(
 		() => s.prompt(0).startsWith('Priority: ') && s.buttons(0)?.enable2 === true && s.buttons(0)?.label2 === 'End Turn',
 		"a window of the AI's turn with End Turn live",
@@ -83,7 +83,7 @@ describe.skipIf(!available.ok)(title, () => {
 				expect(presses - 1, presses - 1 === dropped ? undefined : dumpOnTimeout(s, 'yield-cancel presses')).toBe(dropped);
 
 				const conceded = Date.now();
-				expect(s.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'concede' }))).toEqual({ ok: true });
+				expect(s.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'concede' }))).toEqual({ ok: true });
 				await waitUntil(() => s.lines.some((l) => l.t === 'gameover'), 'the game to end after the concede', 20_000, s);
 				const tookMs = Date.now() - conceded;
 				console.log(`[yield] the concede ended the game in ${tookMs} ms`);

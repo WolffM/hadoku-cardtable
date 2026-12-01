@@ -356,7 +356,7 @@ export async function startReplayServer(options: { matchId?: string; playerId?: 
       // The contract: every open ask is re-sent after the snapshot, as a frame.
       for (const ask of [...openAsks.values()]) stamp(ask, true);
       // And, since wave 31 §S, the open selection, its marks and the actionable
-      // set — in `Match.resendAfterSnapshot`'s order, each on the next cursor.
+      // set — in `ForgeSession.resendAfterSnapshot`'s order, each on the next cursor.
       if (input.selection !== null) stamp(input.selection, true);
       if (input.highlighted.size > 0) {
         stamp({ kind: 'notify', method: 'setHighlighted', entities: [...input.highlighted.values()], on: true } as ServerFrame, true);
@@ -387,11 +387,11 @@ export async function startReplayServer(options: { matchId?: string; playerId?: 
     });
     // Same shape as full control and stop-preference above — recorded, no
     // ack, no state held here; the real handler folds it into
-    // `Match.setAutoYield`, this double only has to prove what was sent.
+    // `ForgeSession.setAutoYield`, this double only has to prove what was sent.
     socket.on(MATCH_EVENTS.autoYield, (payload) => {
       server.received.push({ event: MATCH_EVENTS.autoYield, payload });
     });
-    // Recorded only; the real handler (`Match.setPhaseStop`) echoes the seat's stop, which a test sends itself.
+    // Recorded only; the real handler (`ForgeSession.setPhaseStop`) echoes the seat's stop, which a test sends itself.
     socket.on(MATCH_EVENTS.phaseStop, (payload) => {
       server.received.push({ event: MATCH_EVENTS.phaseStop, payload });
     });
@@ -399,7 +399,7 @@ export async function startReplayServer(options: { matchId?: string; playerId?: 
     socket.on(MATCH_EVENTS.restartTurn, (payload) => {
       server.received.push({ event: MATCH_EVENTS.restartTurn, payload });
     });
-    // Recorded only; the real handler (`Match.setTriggerDecision`) answers with the list, which a test sends itself.
+    // Recorded only; the real handler (`ForgeSession.setTriggerDecision`) answers with the list, which a test sends itself.
     socket.on(MATCH_EVENTS.triggerDecision, (payload) => {
       server.received.push({ event: MATCH_EVENTS.triggerDecision, payload });
     });

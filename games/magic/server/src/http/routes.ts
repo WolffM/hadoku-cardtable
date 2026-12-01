@@ -193,7 +193,7 @@ import type { MatchSpec } from '@hadoku/game-server/play/host';
 import type { ForgeMatchSpec } from '../play/forge-spec.js';
 import { deckListOf, type DeckCosts } from '../play/deck-colors.js';
 import type { GameOutcome } from '../play/match.js';
-import { AI_SEAT_OWNER } from '../play/match/forge-session.js';
+import { AI_SEAT_OWNER, type ForgeSession } from '../play/match/forge-session.js';
 import type { ArtPinSeat } from '../play/art-pins.js';
 import { statsPoolOf, summarizeDeck, type MatchStartInput } from '../stats/index.js';
 import {
@@ -366,8 +366,8 @@ export interface TablesMatches {
 				status: string;
 				claim(participantId: string): { ok: true; seat: number } | { ok: false; error: string };
 				seatOf(participantId: string): number | null;
-				/** The seat's holder changed their avatar: re-sends `forge:seats` to every socket. */
-				seatAvatarChanged(seat: number): void;
+				/** `seatAvatarChanged`: the seat's holder changed their avatar, so `forge:seats` goes again to every socket. */
+				session: Pick<ForgeSession, 'seatAvatarChanged'>;
 				stop(): void;
 				/** See `play/match.ts`'s `gameOutcome`. */
 				outcome(): GameOutcome | null;
@@ -770,7 +770,7 @@ export function relayAvatarToMatch(rooms: TablesRooms, registry: TablesMatches |
 		if (match === undefined || (match.status !== 'starting' && match.status !== 'running')) continue;
 		const seat = match.seatOf(change.memberId);
 		if (seat === null) continue;
-		match.seatAvatarChanged(seat);
+		match.session.seatAvatarChanged(seat);
 	}
 }
 

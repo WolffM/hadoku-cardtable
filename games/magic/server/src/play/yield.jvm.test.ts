@@ -64,7 +64,7 @@ async function boltAlice(s: Scenario): Promise<void> {
 			s.answerAsks();
 			if (!targeted && /target/i.test(s.prompt(BOB))) {
 				targeted = true;
-				s.match.fromClient(BOB, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: aliceId }, triggerEvent: null } as never);
+				s.match.session.fromClient(BOB, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: aliceId }, triggerEvent: null } as never);
 			}
 			// Without auto-yield alice gets a REAL window here (the second half of
 			// this test's own claim) and nothing else in this driver ever presses
@@ -159,7 +159,7 @@ describe.skipIf(!available.ok)(title, () => {
 					20_000,
 					s,
 				);
-				expect(s.match.setAutoYield(ALICE, true)).toEqual({ ok: true });
+				expect(s.match.session.setAutoYield(ALICE, true)).toEqual({ ok: true });
 
 				const lineMark = s.lines.length;
 				const sentMark = s.sent.length;
@@ -230,8 +230,8 @@ describe.skipIf(!available.ok)(title, () => {
 					s,
 				);
 				// Both on, same seat, same turn — the order they were set in must not matter.
-				expect(s.match.setAutoYield(ALICE, true)).toEqual({ ok: true });
-				expect(s.match.setFullControl(ALICE, true)).toEqual({ ok: true });
+				expect(s.match.session.setAutoYield(ALICE, true)).toEqual({ ok: true });
+				expect(s.match.session.setFullControl(ALICE, true)).toEqual({ ok: true });
 
 				const lineMark = s.lines.length;
 				const sentMark = s.sent.length;

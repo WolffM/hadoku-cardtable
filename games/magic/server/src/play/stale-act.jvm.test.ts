@@ -31,7 +31,7 @@ describe.skipIf(!available.ok)(title, () => {
 			if (!available.ok) return;
 			const s = await startScenario(available.config, { seed: 40, decks: DECKS, scenario: scenarioText('nf-nomads'), skipOpening: true, aiOpponent: true });
 			try {
-				expect(s.match.setFullControl(0, true)).toEqual({ ok: true });
+				expect(s.match.session.setFullControl(0, true)).toEqual({ ok: true });
 				await waitUntil(() => s.prompt(0).startsWith('Priority: ') && s.buttons(0)?.enable1 === true, 'alice holds priority in her Main 1', 60_000, s);
 				const nomads = s.zone(0, 'Battlefield').find((c) => c.name === 'Nomads en-Kor')?.id;
 				expect(nomads, 'Nomads en-Kor is out').toBeDefined();
@@ -42,13 +42,13 @@ describe.skipIf(!available.ok)(title, () => {
 					s.lines.filter((l) => l.t === 'applied' && (l as { act?: { method?: string; card?: { id?: number } } }).act?.method === 'selectCard' && (l as { act: { card: { id: number } } }).act.card.id === nomads);
 				const dropped = () => s.lines.filter((l) => l.t === 'dropped' && (l as { why?: string }).why === STALE);
 
-				expect(s.match.fromClient(0, click, shown! + 1_000)).toEqual({ ok: true });
+				expect(s.match.session.fromClient(0, click, shown! + 1_000)).toEqual({ ok: true });
 				await waitUntil(() => dropped().length === 1, 'the click on a past input dropped', 15_000, s);
 				expect(dropped()[0]).toMatchObject({ seat: 0, method: 'selectCard', card: nomads });
 				expect(applied(), 'never applied').toEqual([]);
 				expect(s.prompt(0), 'Forge still waits on the same window').toMatch(/^Priority: /);
 
-				expect(s.match.fromClient(0, click, shown!)).toEqual({ ok: true });
+				expect(s.match.session.fromClient(0, click, shown!)).toEqual({ ok: true });
 				await waitUntil(() => applied().length === 1, 'the click on the open input applied', 15_000, s);
 				expect(dropped(), 'and not dropped').toHaveLength(1);
 			} finally {

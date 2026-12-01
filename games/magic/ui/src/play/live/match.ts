@@ -927,7 +927,7 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    * server echo: `forge:stop-preference` is client → server only
    * (`apps/server/src/play/transport.ts`'s own `StopPreferenceSchema` note),
    * because unlike full control nothing about the ANSWER changes server-side
-   * in a way this client needs told back — `Match.setStopPolicy` folds it
+   * in a way this client needs told back — `ForgeSession.setStopPolicy` folds it
    * into the seat's `StopPolicy` and the next stop simply does or does not
    * fire. On by default, which is also the server's own default
    * (`DEFAULT_STOP_POLICY.stopWithPlayOnTheirTurn`).
@@ -1903,7 +1903,7 @@ function adoptFullControl(match: LiveMatch, payload: unknown): void {
  * `forge:seats` arriving FROM the server — item 4, wave 29 §B's own event
  * (see `MATCH_EVENTS.seats`'s note). Sent on every join and every resync, and —
  * since wave 32 (Q6) — to every socket in the match whenever a seat's avatar
- * changes mid-game (`Match.seatAvatarChanged`), so this is the one place
+ * changes mid-game (`ForgeSession.seatAvatarChanged`), so this is the one place
  * `avatarByPlayerId` is ever written and a later event simply replaces the map.
  *
  * A malformed payload or one for another match is recorded and changes

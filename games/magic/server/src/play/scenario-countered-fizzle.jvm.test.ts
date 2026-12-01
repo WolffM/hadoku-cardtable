@@ -57,7 +57,7 @@ describe.skipIf(!available.ok)(title, () => {
 				// Full control BEFORE casting Doom Blade: the default policy auto-passes a seat's own
 				// priority once nothing is left to respond to, which would resolve Doom Blade outright
 				// before Unsummon ever reaches the stack behind it.
-				const outcome = s.match.setFullControl(0, true);
+				const outcome = s.match.session.setFullControl(0, true);
 				expect(outcome.ok).toBe(true);
 
 				const doomBlade = s.zone(0, 'Hand').find((c) => c.name === 'Doom Blade');

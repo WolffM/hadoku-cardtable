@@ -83,7 +83,7 @@ describe.skipIf(!available.ok)(title, () => {
 						if (looked < 0) looked = s.sent.findIndex((x, i) => i >= mark && x.seat === 0 && x.envelope.frame.kind === 'ask' && x.envelope.frame.method === 'order');
 						if (!targeted && /target/i.test(s.prompt(0))) {
 							targeted = true;
-							s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: bob }, triggerEvent: null } as never);
+							s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: bob }, triggerEvent: null } as never);
 						}
 						for (const seat of [0, 1]) if (/^Stack: [1-9]/m.test(s.prompt(seat)) && s.buttons(seat)?.enable1 === true) s.ok(seat);
 						return looked >= 0 && inOwnMain(s, 0, 1) && /^Stack: Empty$/m.test(s.prompt(0));

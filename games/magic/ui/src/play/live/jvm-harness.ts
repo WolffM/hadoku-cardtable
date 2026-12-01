@@ -8,7 +8,7 @@
  * connects one `LiveMatch` per seat to it. Everything on the client side is
  * the product path: `ingest`, the fold, `LiveBoard`, the prompt components,
  * `answerAsk`. Every answer a component gives travels `answerAsk` →
- * `replyFrame` → `forge:c2s` → `Match.fromClient` → the bridge → Forge's
+ * `replyFrame` → `forge:c2s` → `ForgeSession.fromClient` → the bridge → Forge's
  * `sendAndWait`, and every outcome of `fromClient` is recorded so a refused
  * reply fails the test rather than going quiet.
  *
@@ -16,9 +16,9 @@
  *
  * The transport is `MatchTransport` (four methods, `./match.ts`) implemented
  * over the registry in-process instead of over socket.io. The events and
- * payloads are the contract's (`forge:join` → `Match.snapshot` then
+ * payloads are the contract's (`forge:join` → `ForgeSession.snapshot` then
  * `resendAfterSnapshot`, in `socket.ts`'s order; `forge:c2s` →
- * `safeParseClientFrame` → `Match.fromClient`), and delivery is asynchronous
+ * `safeParseClientFrame` → `ForgeSession.fromClient`), and delivery is asynchronous
  * in both directions, one macrotask per message, as a socket's would be. The
  * socket hop itself is proven elsewhere: `./match.test.ts` (client over a real
  * socket.io server) and `games/magic/server/src/play/socket.test.ts` (server over
@@ -60,7 +60,7 @@ export type HarnessMatchSpec = Omit<MatchSpec, 'seats'> & {
 import type { BridgeCommand, BridgeLine } from '../../../../server/src/play/bridge-protocol.ts';
 import { withEndStepStop } from '../../../../server/src/play/auto.ts';
 import { createMatchRegistry, type Match } from '../../../../server/src/play/match.ts';
-import { WATCHER_SEAT } from '../../../../server/src/play/match/forge-session.ts';
+import { WATCHER_SEAT, type ForgeSession } from '../../../../server/src/play/match/forge-session.ts';
 import { dumpTimeoutReport, scenarioText, summarizeFrame } from '../../../../server/src/play/scenario.ts';
 import type { BoardView, DamageHit, FaceHit } from '../adapter.ts';
 import { closeMatch, startMatch, type LiveMatch, type MatchTransport } from './match.ts';
@@ -94,7 +94,7 @@ export interface AskRecord {
   ask: ServerFrame;
   /** The frame this client sent back, when it did. */
   answer: ClientFrame | null;
-  /** `Match.fromClient`'s verdict on that frame. */
+  /** `ForgeSession.fromClient`'s verdict on that frame. */
   outcome: { ok: true } | { ok: false; error: string } | null;
   /** Frames this seat was sent after the answer — "the game moved on". */
   framesAfter: number;
@@ -187,7 +187,7 @@ export { waitUntil };
 
 /** What {@link expectNoDesync} reads: the server's match, every envelope it sent, and each seat's client. */
 export interface DesyncSource {
-  match: Pick<Match, 'id' | 'snapshot'>;
+  match: Pick<Match, 'id'> & { session: Pick<ForgeSession, 'snapshot'> };
   emitted: readonly { seat: number; envelope: ServerEnvelope }[];
   seats: readonly Pick<SeatClient, 'seat' | 'live'>[];
 }
@@ -204,7 +204,7 @@ export interface DesyncSource {
  * frame its history takes (`sendState`, `learnShown`, `openView`) as it takes it.
  */
 function snapshotAt(h: DesyncSource, seat: number, cursor: WireCursor): { whole: MatchSnapshot; served: MatchSnapshot | null } {
-  const now = h.match.snapshot(seat);
+  const now = h.match.session.snapshot(seat);
   if (!('frames' in now)) throw new Error(`no snapshot for seat ${seat}: ${now.error}`);
   const sent = h.emitted.filter((e) => e.seat === seat && e.envelope.cursor.epoch === cursor.epoch && e.envelope.cursor.seq <= cursor.seq);
   if (!sent.some((e) => e.envelope.cursor.seq === cursor.seq)) {
@@ -248,7 +248,7 @@ export async function expectNoDesync(h: DesyncSource): Promise<void> {
   await waitUntil(
     () =>
       h.seats.every((s) => {
-        const now = h.match.snapshot(s.seat);
+        const now = h.match.session.snapshot(s.seat);
         return 'frames' in now && sameCursor(s.live.cursor, now.cursor);
       }),
     'each seat to fold every frame the server sent it',
@@ -399,7 +399,7 @@ export async function startLiveMatch(spec: HarnessMatchSpec): Promise<LiveHarnes
     const parsed = safeParseClientFrame((raw as { frame?: unknown }).frame);
     if (!parsed.ok) throw new Error(`seat ${seat} sent a frame forge-wire refuses: ${JSON.stringify(parsed.errors)}`);
     const frame = parsed.value;
-    const outcome = match.fromClient(seat, frame);
+    const outcome = match.session.fromClient(seat, frame);
     if (frame.kind !== 'act') recordReply(asks, frame, outcome);
     if (!outcome.ok) refused.push({ seat, frame, error: outcome.error });
   }
@@ -419,7 +419,7 @@ export async function startLiveMatch(spec: HarnessMatchSpec): Promise<LiveHarnes
         if (event === MATCH_EVENTS.fullControl) {
           const on = (payload as { on?: unknown }).on === true;
           later(() => {
-            const outcome = match.setFullControl(seat, on);
+            const outcome = match.session.setFullControl(seat, on);
             if (!outcome.ok) throw new Error(`seat ${seat} could not set full control: ${outcome.error}`);
           });
           return;
@@ -437,10 +437,10 @@ export async function startLiveMatch(spec: HarnessMatchSpec): Promise<LiveHarnes
         if (event === MATCH_EVENTS.stopPreference) {
           const { stopAtEndStep, alwaysAtEndStep } = payload as { stopAtEndStep?: unknown; alwaysAtEndStep?: unknown };
           later(() => {
-            const current = match.stopPolicy(seat);
+            const current = match.session.stopPolicy(seat);
             const next = withEndStepStop(current, stopAtEndStep === true, alwaysAtEndStep === true);
             if (next === current) return;
-            const outcome = match.setStopPolicy(seat, next);
+            const outcome = match.session.setStopPolicy(seat, next);
             if (!outcome.ok) throw new Error(`seat ${seat} could not set stop preference: ${outcome.error}`);
           });
           return;
@@ -460,10 +460,10 @@ export async function startLiveMatch(spec: HarnessMatchSpec): Promise<LiveHarnes
       // `forge:join` and `forge:resync` are answered alike once a seat is bound.
       request: (_event, _payload, onAck) => {
         later(() => {
-          const snapshot = match.snapshot(seat);
+          const snapshot = match.session.snapshot(seat);
           onAck(null, snapshot);
           // socket.ts's order: after the ack, so the client holds the cursor first.
-          if ('frames' in snapshot) later(() => match.resendAfterSnapshot(seat));
+          if ('frames' in snapshot) later(() => match.session.resendAfterSnapshot(seat));
         });
       },
       disconnect: () => {

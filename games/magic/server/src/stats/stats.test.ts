@@ -161,7 +161,7 @@ describe('what a finished match is read as', () => {
 		h.host.push({ t: 'gameover', winner: 'Seat 1' });
 		// Turn 3's base and the one frame since: the draws, the land, the ability and the first life loss are not in it.
 		for (const s of h.match.seats) expect(s.history.frames().map((f) => f.method)).toEqual(['openView', 'setGameView', 'applyDelta']);
-		const watched = h.match.watcherSnapshot();
+		const watched = h.match.session.watcherSnapshot();
 		if ('error' in watched) throw new Error(watched.error);
 		expect(watched.frames.map((f) => f.method).filter((m) => m === 'setGameView' || m === 'applyDelta')).toEqual(['setGameView', 'applyDelta']);
 
@@ -186,7 +186,7 @@ describe('what a finished match is read as', () => {
 
 	it('a concede is the end reason, whatever the board says', () => {
 		const h = harness();
-		expect(h.match.fromClient(1, { kind: 'act', method: 'concede' } as ClientFrame)).toEqual({ ok: true });
+		expect(h.match.session.fromClient(1, { kind: 'act', method: 'concede' } as ClientFrame)).toEqual({ ok: true });
 		h.host.push({ t: 'gameover', winner: 'Seat 1' });
 		const facts = matchFacts(h.match)!;
 		expect(facts.endReason).toBe('concede');
@@ -195,7 +195,7 @@ describe('what a finished match is read as', () => {
 
 	it('a concede Forge ends with no winner named is the conceder’s loss, not a draw', () => {
 		const h = harness();
-		expect(h.match.fromClient(1, { kind: 'act', method: 'concede' } as ClientFrame)).toEqual({ ok: true });
+		expect(h.match.session.fromClient(1, { kind: 'act', method: 'concede' } as ClientFrame)).toEqual({ ok: true });
 		h.host.push({ t: 'gameover', winner: null });
 		const facts = matchFacts(h.match)!;
 		expect(facts.seats.map((s) => s.placement)).toEqual([1, 2]);
@@ -238,9 +238,9 @@ describe('what a finished match is read as', () => {
 			frame: { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1, label2, enable1: true, enable2: true, focus1: true },
 		});
 		h.host.push(bar('Keep', 'Mulligan'));
-		h.match.fromClient(0, { kind: 'act', method: 'selectButtonCancel' } as ClientFrame);
+		h.match.session.fromClient(0, { kind: 'act', method: 'selectButtonCancel' } as ClientFrame);
 		h.host.push(bar('OK', 'Cancel'));
-		h.match.fromClient(0, { kind: 'act', method: 'selectButtonCancel' } as ClientFrame);
+		h.match.session.fromClient(0, { kind: 'act', method: 'selectButtonCancel' } as ClientFrame);
 		expect(h.match.seats[0]!.mulligans).toBe(1);
 	});
 });

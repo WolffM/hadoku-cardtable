@@ -39,8 +39,8 @@ describe.skipIf(!available.ok)(title, () => {
 			// The spell, then OK: without the refusal, the OK closes the target prompt with nothing picked and the spell is lost.
 			const swords = s.zone(0, 'Hand').find((c) => c.name === 'Swords to Plowshares')!;
 			const bears = s.zone(1, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
-			expect(s.match.fromClient(0, click(swords.id))).toEqual({ ok: true });
-			const castPress = s.match.fromClient(0, OK);
+			expect(s.match.session.fromClient(0, click(swords.id))).toEqual({ ok: true });
+			const castPress = s.match.session.fromClient(0, OK);
 			await waitUntil(() => { s.answerAsks(); return /Select target creature/.test(s.prompt(0)); }, "Swords' target prompt", 20_000, s);
 			s.select(0, bears.id);
 			await waitUntil(
@@ -59,8 +59,8 @@ describe.skipIf(!available.ok)(title, () => {
 			// Forge's next priority window re-arms the bar.
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "alice's main phase again", 20_000, s);
 			const plains = s.zone(0, 'Hand').find((c) => c.name === 'Plains')!;
-			expect(s.match.fromClient(0, click(plains.id))).toEqual({ ok: true });
-			const landPress = s.match.fromClient(0, OK);
+			expect(s.match.session.fromClient(0, click(plains.id))).toEqual({ ok: true });
+			const landPress = s.match.session.fromClient(0, OK);
 			await waitUntil(
 				() => { s.answerAsks(); return s.zone(0, 'Battlefield').some((c) => c.id === plains.id) && inOwnMain(s, 0, 1); },
 				'the Plains played and the priority bar live again',
@@ -70,7 +70,7 @@ describe.skipIf(!available.ok)(title, () => {
 			expect(landPress).toMatchObject({ ok: false, error: expect.stringMatching(/^press-refused/) });
 			expect(refusals(s)).toBe(2);
 			// The re-armed bar takes the next press.
-			expect(s.match.fromClient(0, OK)).toEqual({ ok: true });
+			expect(s.match.session.fromClient(0, OK)).toEqual({ ok: true });
 			expect(refusals(s)).toBe(2);
 		} catch (err) {
 			console.log(`[stale-press-timeline]\n${timeline(s, 0, lineFrom)}`);

@@ -156,7 +156,7 @@ sent in the same synchronous handling of the `updateButtons` frame that
 precedes it. Two ways around that, neither requiring a scenario change:
 
 - **Full control.** Turn on seat 1's full-control escape hatch
-  (`forge:full-control` / `Match.setFullControl(1, true)`) before casting the
+  (`forge:full-control` / `ForgeSession.setFullControl(1, true)`) before casting the
   first spell. Full control never auto-passes for that seat, so the server
   waits for an explicit click after EACH cast — cast the first 0-cost
   creature, wait for the stack-1 priority window, cast the second, THEN seat

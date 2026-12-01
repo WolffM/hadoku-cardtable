@@ -49,7 +49,7 @@ describe('recordReply: an ask records the reply Forge took', () => {
 
 /**
  * One seat of a server that sends a frame whenever it is told to, keeps the
- * history and cursor `Match.snapshot` keeps (the latest cursor of any kind,
+ * history and cursor `ForgeSession.snapshot` keeps (the latest cursor of any kind,
  * Tier C frames as history), records every envelope the way the harness's
  * `emitted` does, and delivers each one a macrotask later, as the harness does.
  */
@@ -88,7 +88,7 @@ function talkingServer() {
       },
     },
   });
-  const source: DesyncSource & { emitted: typeof emitted } = { match: { id: matchId, snapshot }, seats: [{ seat: 0, live }], emitted };
+  const source: DesyncSource & { emitted: typeof emitted } = { match: { id: matchId, session: { snapshot } }, seats: [{ seat: 0, live }], emitted };
   return {
     source,
     live,

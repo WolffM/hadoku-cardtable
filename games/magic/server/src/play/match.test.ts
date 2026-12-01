@@ -126,7 +126,7 @@ function castOwn(h: Harness, seat: number): void {
 		.map((e) => e.frame)
 		.find((f) => f.kind === 'ask');
 	if (ask === undefined || ask.kind !== 'ask') throw new Error('the ability ask never reached the seat');
-	expect(h.match.fromClient(seat, ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9001 } }))).toEqual({ ok: true });
+	expect(h.match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9001 } }))).toEqual({ ok: true });
 }
 
 function reply(callId: string, result: unknown): ClientFrame {
@@ -247,22 +247,22 @@ describe("item 4: a seat's identity", () => {
 		const { match } = avatarHarness(new Map([[ALICE, 'wanderer']]));
 		match.claim(ALICE);
 		match.claim(BOB);
-		expect(match.seatIdentities()).toEqual([
+		expect(match.session.seatIdentities()).toEqual([
 			{ seat: 0, claimed: true, playerId: null, avatarId: 'wanderer' },
 			{ seat: 1, claimed: true, playerId: null },
 		]);
 		// `toEqual` above would pass just as well for `avatarId: undefined`; the
 		// key itself has to be checked to catch that regression (D-avatar-field.md
 		// §3, "why the key is absent rather than `avatarId: undefined`").
-		expect(match.seatIdentities()[1]).not.toHaveProperty('avatarId');
-		const wire = JSON.stringify(match.seatIdentities());
+		expect(match.session.seatIdentities()[1]).not.toHaveProperty('avatarId');
+		const wire = JSON.stringify(match.session.seatIdentities());
 		expect(wire).toContain('"avatarId":"wanderer"');
 		expect(wire).not.toContain('"avatarId":null');
 	});
 
 	it('has no face for a seat nobody holds yet', () => {
 		const { match } = avatarHarness(new Map([[ALICE, 'wanderer']]));
-		for (const identity of match.seatIdentities()) expect(identity).not.toHaveProperty('avatarId');
+		for (const identity of match.session.seatIdentities()) expect(identity).not.toHaveProperty('avatarId');
 	});
 
 	it('holds once Forge has opened the seat, unaffected by it', () => {
@@ -274,7 +274,7 @@ describe("item 4: a seat's identity", () => {
 		// so `waitingOn` correctly carries that, unaffected by the claim.
 		// …and the coin toss that bar IS (AE17) rides on both rows, the same object.
 		const coinToss = { winner: 1, at: expect.any(Number) as number };
-		expect(match.seatIdentities()).toEqual([
+		expect(match.session.seatIdentities()).toEqual([
 			{ seat: 0, claimed: true, playerId: 0, avatarId: 'wanderer', coinToss },
 			{ seat: 1, claimed: false, playerId: 1, waitingOn: { method: 'confirm', hostCard: null }, holds: true, coinToss },
 		]);
@@ -285,10 +285,10 @@ describe("item 4: a seat's identity", () => {
 		const faces = new Map([[BOB, 'knight']]);
 		const registry = createMatchRegistry({ host: factory, log: () => undefined, overGraceMs: 60_000, emit: () => undefined, seatAvatar: (_m, owner) => faces.get(owner) });
 		const match = registry.create({ seats: [{ ...TWO_HUMANS.seats[0], avatarId: 'mage' }, { ...TWO_HUMANS.seats[1], avatarId: 'herald' }] } as MatchSpecWithIdentity);
-		expect(match.seatIdentities().map((s) => s.avatarId)).toEqual([undefined, undefined]);
+		expect(match.session.seatIdentities().map((s) => s.avatarId)).toEqual([undefined, undefined]);
 		match.claim(ALICE);
 		match.claim(BOB);
-		expect(match.seatIdentities().map((s) => s.avatarId)).toEqual(['mage', 'knight']);
+		expect(match.session.seatIdentities().map((s) => s.avatarId)).toEqual(['mage', 'knight']);
 	});
 
 	/* Q6 (wave 32): an avatar changed mid-match. */
@@ -299,7 +299,7 @@ describe("item 4: a seat's identity", () => {
 		match.claim(ALICE);
 		match.claim(BOB);
 		faces.set(BOB, 'herald');
-		match.seatAvatarChanged(1);
+		match.session.seatAvatarChanged(1);
 		expect(told).toEqual([
 			[
 				{ seat: 0, claimed: true, playerId: null, avatarId: 'sage' },
@@ -308,9 +308,9 @@ describe("item 4: a seat's identity", () => {
 		]);
 		expect(logs).toContainEqual({ evt: 'seat-avatar', matchId: match.id, seat: 1, avatarId: 'herald' });
 		faces.delete(ALICE);
-		match.seatAvatarChanged(0);
+		match.session.seatAvatarChanged(0);
 		expect(told.at(-1)?.[0]).not.toHaveProperty('avatarId');
-		match.seatAvatarChanged(7);
+		match.session.seatAvatarChanged(7);
 		expect(told).toHaveLength(2);
 	});
 
@@ -325,13 +325,13 @@ describe("item 4: a seat's identity", () => {
 			seatLook: (_matchId, owner) => looks.get(owner),
 		});
 		const match = registry.create({ seats: [{ ...TWO_HUMANS.seats[0] }, { ...TWO_HUMANS.seats[1] }] });
-		expect(match.seatIdentities()[0]).not.toHaveProperty('look');
+		expect(match.session.seatIdentities()[0]).not.toHaveProperty('look');
 		match.claim(ALICE);
 		match.claim(BOB);
-		expect(match.seatIdentities()[0]?.look).toEqual(looks.get(ALICE));
-		expect(match.seatIdentities()[1]).not.toHaveProperty('look');
+		expect(match.session.seatIdentities()[0]?.look).toEqual(looks.get(ALICE));
+		expect(match.session.seatIdentities()[1]).not.toHaveProperty('look');
 		looks.delete(ALICE);
-		expect(match.seatIdentities()[0]).not.toHaveProperty('look');
+		expect(match.session.seatIdentities()[0]).not.toHaveProperty('look');
 	});
 });
 
@@ -359,7 +359,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 
 	it('is absent for both seats before anything has been sent', () => {
 		const h = waitingHarness();
-		for (const identity of h.match.seatIdentities()) expect(identity).not.toHaveProperty('waitingOn');
+		for (const identity of h.match.session.seatIdentities()) expect(identity).not.toHaveProperty('waitingOn');
 	});
 
 	it("appears on the ASKING seat's own entry — never the other seat's — once the ask has stayed open past the grace, and clears the instant it is answered", () => {
@@ -369,12 +369,12 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 		// Seat 1's own coin-toss bar, pressed — same as a real browser's click —
 		// so what follows is checked against a seat that has settled past it,
 		// not one `OPENING`'s own replay happens to leave sitting on it.
-		h.match.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+		h.match.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 		vi.advanceTimersByTime(200);
 		const before = h.told.length;
 		h.host.push(PROBE_ASK);
-		expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'showConfirmDialog', hostCard: null } });
-		expect(h.match.seatIdentities()[1]).not.toHaveProperty('waitingOn');
+		expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'showConfirmDialog', hostCard: null } });
+		expect(h.match.session.seatIdentities()[1]).not.toHaveProperty('waitingOn');
 		// The halt is told at once; the sentence waits out its grace.
 		expect(h.told.length, 'the halt is told at once').toBe(before + 1);
 		expect(h.told.at(-1)![0]).toMatchObject({ holds: true });
@@ -384,8 +384,8 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 		expect(h.told.at(-1)![0]).toMatchObject({ waitingOn: { method: 'showConfirmDialog', hostCard: null } });
 		const callId = (PROBE_ASK.frame as { callId: string }).callId;
 		const toldBefore = h.told.length;
-		h.match.fromClient(0, reply(callId, true));
-		expect(h.match.seatIdentities()[0]).not.toHaveProperty('waitingOn');
+		h.match.session.fromClient(0, reply(callId, true));
+		expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 		expect(h.told.length, 'the clear is told at once, no grace').toBe(toldBefore + 1);
 		expect(h.told.at(-1)![0]).not.toHaveProperty('waitingOn');
 	});
@@ -396,17 +396,17 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 		vi.useFakeTimers();
 		const h = waitingHarness();
 		h.host.push(...OPENING);
-		h.match.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+		h.match.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 		vi.advanceTimersByTime(200);
 		const before = h.told.length;
 		h.host.push(PROBE_ASK);
 		vi.advanceTimersByTime(20);
-		h.match.fromClient(0, reply((PROBE_ASK.frame as { callId: string }).callId, true));
+		h.match.session.fromClient(0, reply((PROBE_ASK.frame as { callId: string }).callId, true));
 		vi.advanceTimersByTime(500);
 		// The chain halted and went on — told, both ways, at once — but no sentence ever reached the other seat.
 		expect(h.told.slice(before).map((seats) => seats[0]!.holds === true), 'the halt, then its end').toEqual([true, false]);
 		expect(h.told.slice(before).filter((seats) => seats[0]!.waitingOn !== undefined), 'nothing said: the wait never outlived the grace').toEqual([]);
-		expect(h.match.seatIdentities()[0]).not.toHaveProperty('waitingOn');
+		expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 	});
 
 	describe("the seat's own click's one-ability offer, which its browser answers by itself", () => {
@@ -423,7 +423,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			},
 		});
 		const click = (h: Harness, card: number) =>
-			h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: card }, otherCardViewsToSelect: [], triggerEvent: null }));
+			h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: card }, otherCardViewsToSelect: [], triggerEvent: null }));
 
 		it('is never told to the other seat, however long a loaded browser takes to answer it', () => {
 			// On the CI runners: the browser's reply took 154 and 371 ms, past the grace, and bob read
@@ -431,14 +431,14 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			vi.useFakeTimers();
 			const h = waitingHarness();
 			h.host.push(...OPENING);
-			h.match.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+			h.match.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 			vi.advanceTimersByTime(200);
 			const before = h.told.length;
 			click(h, 121);
 			h.host.push(offer('land-1', 121));
 			expect(h.sent.some((s) => s.envelope.frame.kind === 'ask' && (s.envelope.frame as { callId: string }).callId === 'land-1'), 'the browser is asked').toBe(true);
 			vi.advanceTimersByTime(400);
-			expect(h.match.seatIdentities()[0]).not.toHaveProperty('waitingOn');
+			expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 			expect(h.told.slice(before).some((seats) => seats[0]?.waitingOn !== undefined), 'never told').toBe(false);
 		});
 
@@ -448,7 +448,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			vi.useFakeTimers();
 			const h = waitingHarness();
 			h.host.push(...OPENING);
-			h.match.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+			h.match.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 			vi.advanceTimersByTime(200);
 			const before = h.told.length;
 			h.host.push({
@@ -467,7 +467,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			});
 			expect(h.sent.some((s) => s.envelope.frame.kind === 'ask' && (s.envelope.frame as { callId: string }).callId === 'leak-1'), 'the browser is asked').toBe(true);
 			vi.advanceTimersByTime(400);
-			expect(h.match.seatIdentities()[0]).not.toHaveProperty('waitingOn');
+			expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 			expect(h.told.slice(before).some((seats) => seats[0]?.waitingOn !== undefined), 'never told').toBe(false);
 		});
 
@@ -475,14 +475,14 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			vi.useFakeTimers();
 			const h = waitingHarness();
 			h.host.push(...OPENING);
-			h.match.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
-			h.match.setFullControl(0, true);
+			h.match.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+			h.match.session.setFullControl(0, true);
 			vi.advanceTimersByTime(200);
 			const before = h.told.length;
 			click(h, 121);
 			h.host.push(offer('land-2', 121));
 			vi.advanceTimersByTime(400);
-			expect(h.match.seatIdentities()[0]).not.toHaveProperty('waitingOn');
+			expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 			expect(h.told.slice(before).some((seats) => seats[0]?.waitingOn !== undefined), 'never told').toBe(false);
 		});
 	});
@@ -493,7 +493,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 		vi.useFakeTimers();
 		const h = waitingHarness();
 		h.host.push(...OPENING);
-		h.match.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+		h.match.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 		vi.advanceTimersByTime(200);
 		const before = h.told.length;
 		h.host.push(PROBE_ASK);
@@ -503,17 +503,17 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			recheck();
 		}
 		expect(h.told.length, 'told within the grace of the wait appearing, not after the re-checks stopped').toBeGreaterThan(before);
-		expect(h.match.seatIdentities()[0]).toHaveProperty('waitingOn');
+		expect(h.match.session.seatIdentities()[0]).toHaveProperty('waitingOn');
 	});
 
 	it('stays while the asked seat is away — its ask is still open — and clears on its answer', () => {
 		const h = waitingHarness();
 		h.host.push(...OPENING, PROBE_ASK);
-		expect(h.match.seatIdentities()[0]).toHaveProperty('waitingOn');
+		expect(h.match.session.seatIdentities()[0]).toHaveProperty('waitingOn');
 		h.match.seatDisconnected(0);
-		expect(h.match.seatIdentities()[0]).toHaveProperty('waitingOn');
-		h.match.fromClient(0, reply((PROBE_ASK.frame as { callId: string }).callId, true));
-		expect(h.match.seatIdentities()[0]).not.toHaveProperty('waitingOn');
+		expect(h.match.session.seatIdentities()[0]).toHaveProperty('waitingOn');
+		h.match.session.fromClient(0, reply((PROBE_ASK.frame as { callId: string }).callId, true));
+		expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 	});
 
 	// The rejoin audit, 2026-10-19: the one still at the table read "is choosing…" for a player who was gone.
@@ -521,14 +521,14 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 		const h = waitingHarness();
 		h.host.push(...OPENING);
 		// A seat nobody has left is not away — not before its player ever joined either.
-		expect(h.match.seatIdentities().map((s) => s.away)).toEqual([undefined, undefined]);
+		expect(h.match.session.seatIdentities().map((s) => s.away)).toEqual([undefined, undefined]);
 		const before = h.told.length;
 		h.match.seatDisconnected(0);
-		expect(h.match.seatIdentities()[0]?.away).toBe(true);
+		expect(h.match.session.seatIdentities()[0]?.away).toBe(true);
 		expect(h.told.at(-1)?.[0]?.away, 'told at once, to everyone in the match').toBe(true);
 		expect(h.told.length).toBeGreaterThan(before);
 		h.match.seatConnected(0);
-		expect(h.match.seatIdentities()[0]).not.toHaveProperty('away');
+		expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('away');
 		expect(h.told.at(-1)?.[0]).not.toHaveProperty('away');
 	});
 
@@ -578,7 +578,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			const table = { ...gameView({ Battlefield: list(500) }), ...card(500, 'Public Permanent') };
 			openGame(h, table);
 			askAbout(h, 500);
-			expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'showConfirmDialog', hostCard: 'Public Permanent' } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'showConfirmDialog', hostCard: 'Public Permanent' } });
 		});
 
 		it("never names a card the asking seat's own hand holds, even though the asker's own entry is the one carrying the fact", () => {
@@ -586,7 +586,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			const table = { ...gameView({ Hand: list(501) }), ...card(501, 'Secret In Hand') };
 			openGame(h, table);
 			askAbout(h, 501);
-			expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'showConfirmDialog', hostCard: null } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'showConfirmDialog', hostCard: null } });
 		});
 	});
 
@@ -631,14 +631,14 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			const h = waitingHarness();
 			openGame(h, gameViewWithStack(81, 'Thirst for Knowledge'));
 			openSelection(h, 1, 1, [82]);
-			expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'chooseSingleEntityForEffect', hostCard: 'Thirst for Knowledge' } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'chooseSingleEntityForEffect', hostCard: 'Thirst for Knowledge' } });
 		});
 
 		it('any other min/max reuses getChoices’ own verb slot, and the host card falls back to the stack’s top when the prompt carries none', () => {
 			const h = waitingHarness();
 			openGame(h, gameViewWithStack(81, 'Thirst for Knowledge'));
 			openSelection(h, 2, 2, [82, 83, 84, 85, 86]);
-			expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'getChoices', hostCard: 'Thirst for Knowledge' } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'getChoices', hostCard: 'Thirst for Knowledge' } });
 		});
 
 		// Trailer cut 2 (counterwar.mkv ~30 s): "Waiting for Nightjar to choose cards for Force of Will…"
@@ -647,13 +647,13 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 		it("a spell's target while it is being cast names that spell, and reads as choosing a target", () => {
 			const h = waitingHarness();
 			openGame(h, { ...gameViewWithStack(81, 'Force of Will'), ...card(87, 'Spell Pierce') });
-			h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 87 }, otherCardViewsToSelect: [], triggerEvent: null }));
+			h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 87 }, otherCardViewsToSelect: [], triggerEvent: null }));
 			h.host.push({
 				t: 'frame',
 				seat: 0,
 				frame: { kind: 'ask', callId: 'pierce-1', method: 'getAbilityToPlay', hostCard: { kind: 'card', id: 87 }, abilities: [{ kind: 'spellAbility', id: 301, label: 'Spell Pierce' }], triggerEvent: null },
 			});
-			h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: 'pierce-1', method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 301, label: 'Spell Pierce' } }));
+			h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: 'pierce-1', method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 301, label: 'Spell Pierce' } }));
 			h.host.push({
 				t: 'frame',
 				seat: 0,
@@ -671,7 +671,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 					selected: [],
 				},
 			});
-			expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'target', hostCard: 'Spell Pierce' } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'target', hostCard: 'Spell Pierce' } });
 		});
 
 		it('never names the spell being cast while the other seat cannot see it yet', () => {
@@ -679,19 +679,19 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			const table = gameViewWithStack(81, 'Force of Will');
 			const seat0 = String(deltaKeyOf(DELTA_TYPE.player, 0));
 			openGame(h, { ...table, [seat0]: { ...(table[seat0] as object), Hand: list(87) }, ...card(87, 'Spell Pierce') });
-			h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 87 }, otherCardViewsToSelect: [], triggerEvent: null }));
+			h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 87 }, otherCardViewsToSelect: [], triggerEvent: null }));
 			h.host.push({
 				t: 'frame',
 				seat: 0,
 				frame: { kind: 'ask', callId: 'pierce-1', method: 'getAbilityToPlay', hostCard: { kind: 'card', id: 87 }, abilities: [{ kind: 'spellAbility', id: 301, label: 'Spell Pierce' }], triggerEvent: null },
 			});
-			h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: 'pierce-1', method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 301, label: 'Spell Pierce' } }));
+			h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: 'pierce-1', method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 301, label: 'Spell Pierce' } }));
 			h.host.push({
 				t: 'frame',
 				seat: 0,
 				frame: { kind: 'ask', callId: 'pierce-2', method: 'getChoices', message: 'Select target noncreature spell', min: 1, max: 1, choices: [{ key: 'c0', label: 'Force of Will', ref: { kind: 'stackItem', id: 900 } }, { key: 'c1', label: 'Counterspell', ref: { kind: 'stackItem', id: 901 } }], selected: [] },
 			});
-			expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'target', hostCard: null } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'target', hostCard: null } });
 		});
 
 		it("a trigger's target selection reads as choosing a target too", () => {
@@ -699,16 +699,16 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			openGame(h, gameViewWithStack(81, 'Valakut, the Molten Pinnacle'));
 			h.host.push({ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Valakut, the Molten Pinnacle - Select any target', card: null } });
 			openSelection(h, 1, 1, [82]);
-			expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'target', hostCard: 'Valakut, the Molten Pinnacle' } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'target', hostCard: 'Valakut, the Molten Pinnacle' } });
 		});
 
 		it('clears the instant clearSelectables arrives, with the ask still open', () => {
 			const h = waitingHarness();
 			openGame(h, gameViewWithStack(81, 'Thirst for Knowledge'));
 			openSelection(h, 2, 2, [82, 83, 84, 85, 86]);
-			expect(h.match.seatIdentities()[0]).toHaveProperty('waitingOn');
+			expect(h.match.session.seatIdentities()[0]).toHaveProperty('waitingOn');
 			h.host.push({ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'clearSelectables' } });
-			expect(h.match.seatIdentities()[0]).not.toHaveProperty('waitingOn');
+			expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 		});
 	});
 
@@ -741,25 +741,25 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 		it('the coin toss’s own Play/Draw bar', () => {
 			const h = waitingHarness();
 			h.host.push(barFrame(0, 'Play', 'Draw', true, true));
-			expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'confirm', hostCard: null } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'confirm', hostCard: null } });
 		});
 
 		// A series' next game: the previous loser chooses, and nothing was tossed.
 		it('shows no coin when the match names who chooses — the previous game’s loser', () => {
 			const h = waitingHarness(1);
 			h.host.push(barFrame(1, 'Play', 'Draw', true, true));
-			for (const identity of h.match.seatIdentities()) expect(identity).not.toHaveProperty('coinToss');
-			expect(h.match.seatIdentities()[1]).toMatchObject({ waitingOn: { method: 'confirm', hostCard: null } });
+			for (const identity of h.match.session.seatIdentities()) expect(identity).not.toHaveProperty('coinToss');
+			expect(h.match.session.seatIdentities()[1]).toMatchObject({ waitingOn: { method: 'confirm', hostCard: null } });
 		});
 
 		// AE17 — the operator, three times: "both players should see the coinflip". Forge tells only the
 		// winner; the server tells both, at once (no grace), and withdraws it when the winner answers.
 		it('the coin toss is told to BOTH seats the instant the winner’s Play/Draw bar goes live, and withdrawn when that bar changes', () => {
 			const h = waitingHarness();
-			for (const identity of h.match.seatIdentities()) expect(identity).not.toHaveProperty('coinToss');
+			for (const identity of h.match.session.seatIdentities()) expect(identity).not.toHaveProperty('coinToss');
 			const before = h.told.length;
 			h.host.push(barFrame(1, 'Play', 'Draw', true, true));
-			const ids = h.match.seatIdentities();
+			const ids = h.match.session.seatIdentities();
 			expect(ids[0]).toMatchObject({ coinToss: { winner: 1 } });
 			expect(ids[1]).toMatchObject({ coinToss: { winner: 1 } });
 			expect(typeof (ids[0] as { coinToss?: { at: number } }).coinToss?.at).toBe('number');
@@ -767,18 +767,18 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			expect(h.told.at(-1)![0]).toMatchObject({ coinToss: { winner: 1 } });
 			// The loser's own bar changing is not the answer.
 			h.host.push(barFrame(0, 'OK', 'End Turn', false, false));
-			expect(h.match.seatIdentities()[0]).toMatchObject({ coinToss: { winner: 1 } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ coinToss: { winner: 1 } });
 			// The winner's bar moving on IS the answer: withdrawn, both told.
 			const toldBefore = h.told.length;
 			h.host.push(barFrame(1, 'Keep', 'Mulligan', true, true));
-			for (const identity of h.match.seatIdentities()) expect(identity).not.toHaveProperty('coinToss');
+			for (const identity of h.match.session.seatIdentities()) expect(identity).not.toHaveProperty('coinToss');
 			expect(h.told.length).toBe(toldBefore + 1);
 		});
 
 		it('the opening hand’s own Keep/Mulligan bar', () => {
 			const h = waitingHarness();
 			h.host.push(barFrame(0, 'Keep', 'Mulligan', true, true));
-			expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'confirm', hostCard: null } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'confirm', hostCard: null } });
 		});
 
 		it('an ordinary priority window (a "Priority: …" prompt, OK / End Turn live) counts too — as `priority`, never as a decision', () => {
@@ -790,19 +790,19 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 				{ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Priority: Seat 1\nTurn: 1 (Seat 1)\nPhase: Main phase, precombat\nStack: Empty', card: null } },
 				barFrame(0, 'OK', 'End Turn', true, true),
 			);
-			expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'priority', hostCard: null } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'priority', hostCard: null } });
 		});
 
 		it('a bar alone with no "Priority:" prompt (the pregame shape) stays `confirm`', () => {
 			const h = waitingHarness();
 			h.host.push(barFrame(0, 'OK', 'End Turn', true, true));
-			expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'confirm', hostCard: null } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'confirm', hostCard: null } });
 		});
 
 		it('a disabled bar of any shape carries nothing — Forge has not actually left this seat a live button', () => {
 			const h = waitingHarness();
 			h.host.push(barFrame(0, 'OK', 'End Turn', false, false));
-			expect(h.match.seatIdentities()[0]).not.toHaveProperty('waitingOn');
+			expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 		});
 
 		it('a real payment reports `pay`, not the generic bar fallback, even though its own Auto bar is also live', () => {
@@ -811,7 +811,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 				{ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Pay Mana Cost: {1}', card: null } },
 				barFrame(0, 'Auto', 'Cancel', true, true),
 			);
-			expect(h.match.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'pay', hostCard: null } });
+			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'pay', hostCard: null } });
 		});
 
 		it('a seat\'s own yield after End Turn ("Yielding until …", only Cancel live) carries nothing — it passed priority and decides nothing', () => {
@@ -822,7 +822,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 				{ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Yielding until end of turn.\nYou may cancel this yield to take an action.', card: null } },
 				barFrame(0, 'OK', 'Cancel', false, true),
 			);
-			expect(h.match.seatIdentities()[0]).not.toHaveProperty('waitingOn');
+			expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 		});
 
 		it('clears the instant the seat presses, the same as a real browser click', () => {
@@ -833,9 +833,9 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 				{ t: 'frame', seat: 1, frame: { kind: 'notify', method: 'openView', payload: { myPlayers: [1] } } },
 			);
 			h.host.push(barFrame(0, 'Play', 'Draw', true, true));
-			expect(h.match.seatIdentities()[0]).toHaveProperty('waitingOn');
-			expect(h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }))).toEqual({ ok: true });
-			expect(h.match.seatIdentities()[0]).not.toHaveProperty('waitingOn');
+			expect(h.match.session.seatIdentities()[0]).toHaveProperty('waitingOn');
+			expect(h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }))).toEqual({ ok: true });
+			expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 		});
 	});
 });
@@ -1070,7 +1070,7 @@ describe('the cursor', () => {
 		const h = harness();
 		h.host.push(...OPENING);
 		for (const seat of [0, 1]) {
-			const snap = h.match.snapshot(seat);
+			const snap = h.match.session.snapshot(seat);
 			expect('frames' in snap).toBe(true);
 			if (!('frames' in snap)) continue;
 			expect(MatchSnapshotSchema.safeParse(snap).success).toBe(true);
@@ -1088,7 +1088,7 @@ describe('the cursor', () => {
 	it("folds the seat's own history into the state that seat should hold", () => {
 		const h = harness();
 		h.host.push(...TRANSCRIPT);
-		const state = h.match.seatState(0);
+		const state = h.match.session.seatState(0);
 		if ('error' in state) throw new Error(state.error);
 		expect(state.cursor).toEqual(envelopesFor(h, 0).at(-1)?.cursor);
 		expect(Object.values(state.objects).filter((o) => o._type === 3)).toHaveLength(1);
@@ -1112,7 +1112,7 @@ describe('the cursor', () => {
 
 	it('answers "match-starting", not an empty snapshot, before the seat has a player', () => {
 		const h = harness();
-		expect(h.match.snapshot(0)).toEqual({ error: 'match-starting' });
+		expect(h.match.session.snapshot(0)).toEqual({ error: 'match-starting' });
 	});
 });
 
@@ -1132,16 +1132,16 @@ describe('asks', () => {
 
 	it("routes the seat's answer to Forge by callId, once", () => {
 		const h = opened();
-		expect(h.match.fromClient(0, reply('s0-999', true))).toEqual({ ok: false, error: 'stale-reply' });
-		expect(h.match.fromClient(0, reply(h.callId, true))).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, reply('s0-999', true))).toEqual({ ok: false, error: 'stale-reply' });
+		expect(h.match.session.fromClient(0, reply(h.callId, true))).toEqual({ ok: true });
 		expect(h.host.commands).toEqual([{ t: 'reply', seat: 0, callId: h.callId, result: true }]);
-		expect(h.match.fromClient(0, reply(h.callId, false))).toEqual({ ok: false, error: 'stale-reply' });
+		expect(h.match.session.fromClient(0, reply(h.callId, false))).toEqual({ ok: false, error: 'stale-reply' });
 		expect(h.host.commands).toHaveLength(1);
 	});
 
 	it("does not let the OTHER seat answer it", () => {
 		const h = opened();
-		expect(h.match.fromClient(1, reply(h.callId, true))).toEqual({ ok: false, error: 'stale-reply' });
+		expect(h.match.session.fromClient(1, reply(h.callId, true))).toEqual({ ok: false, error: 'stale-reply' });
 		expect(h.host.commands).toEqual([]);
 	});
 
@@ -1153,16 +1153,16 @@ describe('asks', () => {
 		expect(h.host.commands).toEqual([]);
 		h.match.seatConnected(0);
 		const before = h.sent.length;
-		h.match.resendAfterSnapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		expect(h.sent.slice(before).map((x) => x.envelope.frame)).toContainEqual(PROBE_ASK.frame);
-		expect(h.match.fromClient(0, reply(h.callId, true))).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, reply(h.callId, true))).toEqual({ ok: true });
 		expect(h.host.commands).toEqual([{ t: 'reply', seat: 0, callId: h.callId, result: true }]);
 	});
 
 	it("passes the browser's own abort through for an ask whose aborted answer is Forge's own default", () => {
 		const h = opened();
 		const abort = ClientFrameSchema.parse({ kind: 'abort', callId: h.callId, reason: 'unsupported' });
-		expect(h.match.fromClient(0, abort)).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, abort)).toEqual({ ok: true });
 		expect(h.host.commands).toEqual([{ t: 'abort', seat: 0, callId: h.callId, reason: 'unsupported' }]);
 	});
 
@@ -1184,20 +1184,20 @@ describe('asks', () => {
 		};
 		h.host.push({ t: 'frame', seat: 0, frame: choose });
 		const abort = ClientFrameSchema.parse({ kind: 'abort', callId: 's0-90', reason: 'cancelled' });
-		expect(h.match.fromClient(0, abort)).toMatchObject({ ok: false });
+		expect(h.match.session.fromClient(0, abort)).toMatchObject({ ok: false });
 		expect(h.host.commands).toEqual([]);
 		expect(h.logs.find((l) => l.evt === 'ask-abort-refused')).toMatchObject({ callId: 's0-90', method: 'getChoices' });
 		const answer = ClientFrameSchema.parse({ kind: 'reply', callId: 's0-90', method: 'getChoices', result: ['b'] });
-		expect(h.match.fromClient(0, answer)).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, answer)).toEqual({ ok: true });
 		expect(h.host.commands).toEqual([{ t: 'reply', seat: 0, callId: 's0-90', result: ['b'] }]);
 	});
 
 	it('re-sends the open ask after a snapshot, on the next cursor', () => {
 		const h = opened();
-		const snap = h.match.snapshot(0);
+		const snap = h.match.session.snapshot(0);
 		if (!('frames' in snap)) throw new Error('expected a snapshot');
 		const before = h.sent.length;
-		h.match.resendAfterSnapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		const resent = h.sent.slice(before).map((s) => s.envelope);
 		expect(resent.map((e) => e.cursor.seq)).toEqual(resent.map((_, i) => (snap.cursor?.seq ?? 0) + i + 1));
 		expect(resent.at(-1)?.frame).toEqual(PROBE_ASK.frame);
@@ -1206,13 +1206,13 @@ describe('asks', () => {
 	it('forwards an act to Forge for the seat that sent it', () => {
 		const h = opened();
 		const ok = ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' });
-		expect(h.match.fromClient(1, ok)).toEqual({ ok: true });
+		expect(h.match.session.fromClient(1, ok)).toEqual({ ok: true });
 		expect(h.host.commands).toEqual([{ t: 'act', seat: 1, frame: ok }]);
 	});
 
 	it('the rest of the recorded game still flows after the answer', () => {
 		const h = opened();
-		h.match.fromClient(0, reply(h.callId, true));
+		h.match.session.fromClient(0, reply(h.callId, true));
 		const before = h.sent.length;
 		h.host.push(...AFTER_PROBE);
 		expect(h.sent.length).toBeGreaterThan(before);
@@ -1229,7 +1229,7 @@ describe('what Forge sends that forge-wire refuses', () => {
 		delete broken.card;
 		h.host.push({ t: 'frame', seat: prompt.seat, frame: broken });
 		expect(h.sent.length).toBe(before);
-		expect(h.match.invalidFrames).toBe(1);
+		expect(h.match.session.invalidFrames).toBe(1);
 		expect(h.logs.some((l) => l.evt === 'frame-invalid')).toBe(true);
 	});
 
@@ -1259,7 +1259,7 @@ describe('what Forge sends that forge-wire refuses', () => {
 		expect(shown).toMatchObject({ method: 'getChoices', callId: 's0-77', min: 1, max: 1 });
 		expect(shown.choices.map((c) => c.label)).toEqual(['2 target 1', '1 target 1, 1 target 2', '2 target 2']);
 		const pick = ClientFrameSchema.parse({ kind: 'reply', callId: 's0-77', method: 'getChoices', result: ['1'] });
-		expect(h.match.fromClient(0, pick)).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, pick)).toEqual({ ok: true });
 		expect(h.host.commands).toEqual([
 			{ t: 'reply', seat: 0, callId: 's0-77', result: [{ key, amount: 1 }, { key, amount: 1 }] },
 		]);
@@ -1350,7 +1350,7 @@ describe('unstick: an operator re-sends what Forge waits on (a restart left an a
 		const h = harness();
 		h.host.push(...OPENING, PROBE_ASK);
 		// Answered here (the replay's own answer, in the incident), and that answer never took in Forge.
-		h.match.fromClient(PROBE_ASK.seat, reply(ask.callId, true));
+		h.match.session.fromClient(PROBE_ASK.seat, reply(ask.callId, true));
 		const from = h.sent.length;
 		const done = h.match.unstick();
 		bridgeResends(h, true);
@@ -1363,7 +1363,7 @@ describe('unstick: an operator re-sends what Forge waits on (a restart left an a
 	it('outside an unstick, a seen ask is still a duplicate', () => {
 		const h = harness();
 		h.host.push(...OPENING, PROBE_ASK);
-		h.match.fromClient(PROBE_ASK.seat, reply(ask.callId, true));
+		h.match.session.fromClient(PROBE_ASK.seat, reply(ask.callId, true));
 		h.host.push(PROBE_ASK);
 		expect(h.logs.some((l) => l.evt === 'ask-duplicate' && l.callId === ask.callId)).toBe(true);
 	});
@@ -1386,7 +1386,7 @@ describe('a lost ask: an input act that gets nothing back', () => {
 		vi.useFakeTimers();
 		const h = harness();
 		h.host.push(...OPENING);
-		h.match.fromClient(0, ok);
+		h.match.session.fromClient(0, ok);
 		vi.advanceTimersByTime(ACT_SILENCE_MS - 1);
 		expect(resends(h)).toEqual([]);
 		vi.advanceTimersByTime(1);
@@ -1398,8 +1398,8 @@ describe('a lost ask: an input act that gets nothing back', () => {
 		vi.useFakeTimers();
 		const h = harness();
 		h.host.push(...OPENING);
-		h.match.fromClient(0, ok);
-		h.match.fromClient(1, ok);
+		h.match.session.fromClient(0, ok);
+		h.match.session.fromClient(1, ok);
 		const prompt = OPENING.find((l) => l.t === 'frame' && l.seat === 0 && (l.frame as { method: string }).method === 'showPromptMessage')!;
 		h.host.push(prompt);
 		vi.advanceTimersByTime(ACT_SILENCE_MS);
@@ -1410,7 +1410,7 @@ describe('a lost ask: an input act that gets nothing back', () => {
 		vi.useFakeTimers();
 		const h = harness();
 		h.host.push(...OPENING);
-		h.match.fromClient(0, ok);
+		h.match.session.fromClient(0, ok);
 		const delta = OPENING.find((l) => l.t === 'frame' && l.seat === 0 && (l.frame as { method: string }).method === 'applyDelta')!;
 		h.host.push(delta);
 		vi.advanceTimersByTime(ACT_SILENCE_MS);
@@ -1421,7 +1421,7 @@ describe('a lost ask: an input act that gets nothing back', () => {
 		vi.useFakeTimers();
 		const h = harness();
 		h.host.push(...OPENING);
-		h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'requestResync' }));
+		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'requestResync' }));
 		vi.advanceTimersByTime(ACT_SILENCE_MS * 2);
 		expect(resends(h)).toEqual([]);
 	});
@@ -1438,7 +1438,7 @@ describe('a lost ask: an input act that gets nothing back', () => {
 		const lost = { ...(PROBE_ASK.frame as Record<string, unknown>), callId: 's0-lost' };
 		h.host.push({ t: 'frame', seat: PROBE_ASK.seat, frame: lost });
 		expect(asks()).toHaveLength(2);
-		expect(h.match.fromClient(PROBE_ASK.seat, reply('s0-lost', true))).toEqual({ ok: true });
+		expect(h.match.session.fromClient(PROBE_ASK.seat, reply('s0-lost', true))).toEqual({ ok: true });
 	});
 });
 
@@ -1501,20 +1501,20 @@ describe('crash: the JVM dies mid-match', () => {
 		h.host.push(...OPENING, PROBE_ASK);
 		const callId = (PROBE_ASK.frame as { callId: string }).callId;
 		h.host.exit(KILLED);
-		expect(h.match.fromClient(0, reply(callId, true))).toEqual({ ok: false, error: 'match is failed' });
+		expect(h.match.session.fromClient(0, reply(callId, true))).toEqual({ ok: false, error: 'match is failed' });
 		expect(h.host.commands).toEqual([]);
 	});
 
 	it('a seat that resyncs or refreshes afterwards gets the board it had, then the same notice', () => {
 		const h = harness();
 		h.host.push(...OPENING);
-		const before = h.match.snapshot(0);
+		const before = h.match.session.snapshot(0);
 		h.host.exit(KILLED);
-		const after = h.match.snapshot(0);
+		const after = h.match.session.snapshot(0);
 		if (!('frames' in before) || !('frames' in after)) throw new Error('expected snapshots');
 		expect(after.frames).toEqual(before.frames);
 		const mark = h.sent.length;
-		h.match.resendAfterSnapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		expect(isEndedNotice(h.sent.slice(mark).at(-1)?.envelope)).toBe(true);
 	});
 
@@ -1538,7 +1538,7 @@ describe('crash: the JVM dies mid-match', () => {
 	it('a seat that never opened is answered with the failure, not "match-starting"', () => {
 		const h = harness();
 		h.host.exit(KILLED);
-		expect(h.match.snapshot(0)).toEqual({ error: KILLED });
+		expect(h.match.session.snapshot(0)).toEqual({ error: KILLED });
 	});
 });
 
@@ -1580,15 +1580,15 @@ describe('reconnect: a refresh closes the old socket before the new page joins',
 		// The new page: same participant, so the same seat.
 		expect(h.match.claim(ALICE)).toEqual({ ok: true, seat: 0, fresh: false });
 		h.match.seatConnected(0);
-		const snap = h.match.snapshot(0);
+		const snap = h.match.session.snapshot(0);
 		if (!('frames' in snap)) throw new Error('expected a snapshot');
 		expect(foldFrames(snap.frames as unknown as StateFrame[])).toEqual(heldBefore);
 		expect(snap.cursor?.epoch).toBe(h.match.epoch);
 		const mark = h.sent.length;
-		h.match.resendAfterSnapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		const resentAsk = h.sent.slice(mark).find((s) => s.envelope.frame.kind === 'ask');
 		expect(resentAsk?.envelope.frame).toEqual(PROBE_ASK.frame);
-		expect(h.match.fromClient(0, reply(h.callId, true))).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, reply(h.callId, true))).toEqual({ ok: true });
 		expect(h.host.commands).toEqual([{ t: 'reply', seat: 0, callId: h.callId, result: true }]);
 	});
 
@@ -1600,11 +1600,11 @@ describe('reconnect: a refresh closes the old socket before the new page joins',
 		expect(h.match.anyoneHere()).toBe(false);
 		expect(h.host.commands).toEqual([]);
 		h.match.seatConnected(0);
-		h.match.snapshot(0);
+		h.match.session.snapshot(0);
 		const mark = h.sent.length;
-		h.match.resendAfterSnapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		expect(h.sent.slice(mark).find((s) => s.envelope.frame.kind === 'ask')?.envelope.frame).toEqual(PROBE_ASK.frame);
-		expect(h.match.fromClient(0, reply(h.callId, true))).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, reply(h.callId, true))).toEqual({ ok: true });
 		expect(h.host.commands).toEqual([{ t: 'reply', seat: 0, callId: h.callId, result: true }]);
 	});
 
@@ -1972,12 +1972,12 @@ describe('a match that outlives its server', () => {
 		const written = JSON.parse(JSON.stringify(recordFor(first, state))) as MatchRecord;
 		for (const seat of written.spec?.seats ?? []) Object.assign(seat, { avatarId: 'stale' });
 		const resumed = createMatchRegistry(deps).adopt(written);
-		expect(resumed?.seatIdentities().map((s) => s.avatarId)).toEqual(['sage', 'rogue']);
+		expect(resumed?.session.seatIdentities().map((s) => s.avatarId)).toEqual(['sage', 'rogue']);
 	});
 
 	it('comes back on the same epoch, at the same seats, with a snapshot identical to the one it had', () => {
 		const r = running();
-		const before = [r.first.snapshot(0), r.first.snapshot(1)];
+		const before = [r.first.session.snapshot(0), r.first.session.snapshot(1)];
 		r.first.handOver();
 
 		const { match } = r.next();
@@ -1989,15 +1989,15 @@ describe('a match that outlives its server', () => {
 		// Seat 2 coming back as seat 1 would be handed the other player's hand.
 		expect(resumed.seatOf(ALICE)).toBe(0);
 		expect(resumed.seatOf(BOB)).toBe(1);
-		expect([resumed.snapshot(0), resumed.snapshot(1)]).toEqual(before);
+		expect([resumed.session.snapshot(0), resumed.session.snapshot(1)]).toEqual(before);
 		// And a client that held the old cursor is offered the very same one.
-		expect((resumed.snapshot(0) as MatchSnapshot).cursor).toEqual({ epoch: r.first.epoch, seq: (before[0] as MatchSnapshot).cursor?.seq });
+		expect((resumed.session.snapshot(0) as MatchSnapshot).cursor).toEqual({ epoch: r.first.epoch, seq: (before[0] as MatchSnapshot).cursor?.seq });
 	});
 
 	it('sends Forge nothing while it replays: every command in the stream was already sent once', () => {
 		const r = running();
 		// There has to be something in the stream to re-send, or this proves nothing.
-		r.first.fromClient(PROBE_ASK.seat, reply((PROBE_ASK.frame as { callId: string }).callId, true));
+		r.first.session.fromClient(PROBE_ASK.seat, reply((PROBE_ASK.frame as { callId: string }).callId, true));
 		const already = r.state.commandsSent();
 		expect(already.length).toBeGreaterThan(0);
 		r.first.handOver();
@@ -2043,7 +2043,7 @@ describe('a match that outlives its server', () => {
 		const r = running();
 		const callId = (PROBE_ASK.frame as { callId: string }).callId;
 		expect(r.first.seats[PROBE_ASK.seat]?.asks.has(callId)).toBe(true);
-		expect(r.first.fromClient(PROBE_ASK.seat, reply(callId, true))).toEqual({ ok: true });
+		expect(r.first.session.fromClient(PROBE_ASK.seat, reply(callId, true))).toEqual({ ok: true });
 		r.first.handOver();
 
 		const { match } = r.next();
@@ -2065,8 +2065,8 @@ describe('a match that outlives its server', () => {
 	it('never answers an ask into a replay: one still open at the handover is asked or answered for real', () => {
 		const r = running();
 		const probe = (PROBE_ASK.frame as { callId: string }).callId;
-		expect(r.first.fromClient(PROBE_ASK.seat, reply(probe, true))).toEqual({ ok: true });
-		r.first.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 87 }, otherCardViewsToSelect: [], triggerEvent: null }));
+		expect(r.first.session.fromClient(PROBE_ASK.seat, reply(probe, true))).toEqual({ ok: true });
+		r.first.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 87 }, otherCardViewsToSelect: [], triggerEvent: null }));
 		const offer: BridgeLine = {
 			t: 'frame',
 			seat: 0,
@@ -2137,7 +2137,7 @@ describe('a match that outlives its server', () => {
 			});
 		}
 		// And it is kept, so a page that reloads after the restart is told too.
-		h.match.resendAfterSnapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		expect(h.sent.at(-1)?.envelope.frame).toMatchObject({ method: 'showErrorDialog' });
 	});
 
@@ -2154,11 +2154,11 @@ describe('a match that outlives its server', () => {
 			{ seat: 0, method: 'finishGame' },
 			{ seat: WATCHER_SEAT, method: 'finishGame' },
 		]);
-		h.match.resendAfterSnapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		expect(h.sent.at(-1)?.envelope.frame).toMatchObject({ kind: 'notify', method: 'finishGame' });
 		// The other seat never got one, so it is not re-sent to that seat either.
 		const before = h.sent.length;
-		h.match.resendAfterSnapshot(1);
+		h.match.session.resendAfterSnapshot(1);
 		expect(h.sent.slice(before).map((s) => s.envelope.frame.method)).not.toContain('finishGame');
 	});
 
@@ -2181,7 +2181,7 @@ describe('a match that outlives its server', () => {
 		expect(h.sent.slice(after).map((s) => s.envelope.frame.method)).not.toContain('finishGame');
 		// And a page that reloads, on either seat, is told again.
 		for (const seat of [0, 1]) {
-			h.match.resendAfterSnapshot(seat);
+			h.match.session.resendAfterSnapshot(seat);
 			expect(h.sent.at(-1)).toMatchObject({ seat, envelope: { frame: { kind: 'notify', method: 'finishGame', losers: [1], lost: [{ player: 1, reason: 'Conceded' }] } } });
 		}
 	});
@@ -2198,7 +2198,7 @@ describe('a match that outlives its server', () => {
 			h.match.claim(ALICE);
 			h.match.claim(BOB);
 			h.host.push(...OPENING);
-			expect(h.match.fromClient(1, { kind: 'act', method: 'concede' })).toEqual({ ok: true });
+			expect(h.match.session.fromClient(1, { kind: 'act', method: 'concede' })).toEqual({ ok: true });
 			const concedes = (): number => h.host.commands.filter((c) => c.t === 'act' && c.frame.method === 'concede').length;
 			expect(concedes()).toBe(1);
 			vi.advanceTimersByTime(CONCEDE_ANSWER_MS);
@@ -2227,7 +2227,7 @@ describe('a match that outlives its server', () => {
 			h.match.claim(ALICE);
 			h.match.claim(BOB);
 			h.host.push(...OPENING);
-			h.match.fromClient(1, { kind: 'act', method: 'concede' });
+			h.match.session.fromClient(1, { kind: 'act', method: 'concede' });
 			h.host.push({ t: 'gameover', winner: 'Seat 1', losers: [1], lost: [{ player: 1, reason: 'Conceded' }] });
 			vi.advanceTimersByTime(3 * CONCEDE_ANSWER_MS);
 			expect(h.host.commands.filter((c) => c.t === 'act' && c.frame.method === 'concede')).toHaveLength(1);
@@ -2284,7 +2284,7 @@ describe('a match that outlives its server', () => {
 		expect(h.sent.slice(mark).map((s) => s.envelope.frame.method)).toEqual([]);
 		// A reload is told the result, and nothing to answer under it.
 		const before = h.sent.length;
-		h.match.resendAfterSnapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		expect(h.sent.slice(before).map((s) => s.envelope.frame.method)).toEqual(['finishGame']);
 	});
 
@@ -2342,8 +2342,8 @@ describe('wave 31 §S: the open selection survives a reload (P10)', () => {
 		);
 		const mark = envelopesFor(h, 0).length;
 		const otherMark = envelopesFor(h, 1).length;
-		h.match.snapshot(0);
-		h.match.resendAfterSnapshot(0);
+		h.match.session.snapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		const sent = envelopesFor(h, 0).slice(mark).map((e) => e.frame as Record<string, unknown>);
 		expect(sent.find((f) => f.method === 'setSelectables')).toEqual({
 			kind: 'notify',
@@ -2370,7 +2370,7 @@ describe('wave 31 §S: the open selection survives a reload (P10)', () => {
 			frameLine(0, { kind: 'notify', method: 'setHighlighted', entities: [CARD_A], on: false }),
 		);
 		let mark = envelopesFor(h, 0).length;
-		h.match.resendAfterSnapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		const marks = envelopesFor(h, 0)
 			.slice(mark)
 			.map((e) => e.frame as { method: string; entities?: unknown[] })
@@ -2379,7 +2379,7 @@ describe('wave 31 §S: the open selection survives a reload (P10)', () => {
 
 		h.host.push(frameLine(0, { kind: 'notify', method: 'clearSelectables' }));
 		mark = envelopesFor(h, 0).length;
-		h.match.resendAfterSnapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		expect(methodsSince(h, 0, mark)).not.toContain('setSelectables');
 		expect(methodsSince(h, 0, mark)).not.toContain('setHighlighted');
 	});
@@ -2391,7 +2391,7 @@ describe('wave 31 §S: the open selection survives a reload (P10)', () => {
 			frameLine(0, { kind: 'notify', method: 'clearWeaklySelectable' }),
 		);
 		const mark = envelopesFor(h, 0).length;
-		h.match.resendAfterSnapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		expect(methodsSince(h, 0, mark)).not.toContain('setWeaklySelectable');
 	});
 });
@@ -2403,7 +2403,7 @@ describe('a seat\'s button press is logged', () => {
 		h.match.claim(BOB);
 		h.host.push(...OPENING);
 		h.host.push({ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'OK', label2: 'Cancel', enable1: true, enable2: true, focus1: true } } as BridgeLine);
-		expect(h.match.fromClient(0, { kind: 'act', method: 'selectButtonOk' } as ClientFrame)).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, { kind: 'act', method: 'selectButtonOk' } as ClientFrame)).toEqual({ ok: true });
 		expect(h.logs).toContainEqual(expect.objectContaining({ evt: 'button', seat: 0, method: 'selectButtonOk', label: 'OK' }));
 	});
 });
@@ -2416,12 +2416,12 @@ describe('wave 31 §S: a concede after the game ended (P18)', () => {
 		h.match.claim(ALICE);
 		h.match.claim(BOB);
 		h.host.push(...OPENING);
-		expect(h.match.fromClient(0, concede)).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, concede)).toEqual({ ok: true });
 		expect(h.host.commands).toHaveLength(1);
 
 		h.host.push({ t: 'gameover', winner: null } as BridgeLine);
 		expect(h.match.status).toBe('over');
-		const outcome = h.match.fromClient(0, concede);
+		const outcome = h.match.session.fromClient(0, concede);
 		expect(outcome).toEqual({ ok: false, error: expect.stringContaining('concede-after-game-over') });
 		expect(h.host.commands).toHaveLength(1);
 		expect(h.logs).toContainEqual(expect.objectContaining({ evt: 'concede-refused', seat: 0, status: 'over' }));
@@ -2444,7 +2444,7 @@ describe('wave 31 §S: seat names', () => {
 			],
 		};
 		const match = registry.create(spec);
-		const [a, b] = match.seatIdentities();
+		const [a, b] = match.session.seatIdentities();
 		expect(a).toMatchObject({ seat: 0, name: 'Hadoku' });
 		expect(b).toBeDefined();
 		expect('name' in (b as object)).toBe(false);
@@ -2500,7 +2500,7 @@ describe('wave 35 §S, R4: a reveal the fold does not claim is never swallowed',
 		// Nothing is open for the seat, so nothing could answer it: a reply is
 		// stale, and Forge — already told — is sent nothing further.
 		const reply = ClientFrameSchema.parse({ kind: 'reply', callId: 'x-reveal-1', method: 'getChoices', result: [] });
-		expect(h.match.fromClient(0, reply)).toEqual({ ok: false, error: 'stale-reply' });
+		expect(h.match.session.fromClient(0, reply)).toEqual({ ok: false, error: 'stale-reply' });
 		expect(h.host.commands).toHaveLength(1);
 	});
 
@@ -2550,7 +2550,7 @@ describe('wave 35 §S, R4: a reveal the fold does not claim is never swallowed',
 		h.host.push(...OPENING);
 		h.host.push({ t: 'frame', seat: 0, frame: revealFrame('x-reveal-5', [930]) });
 		vi.advanceTimersByTime(5000);
-		expect(h.match.seatIdentities().find((s) => s.seat === 0)?.waitingOn ?? null).toBeNull();
+		expect(h.match.session.seatIdentities().find((s) => s.seat === 0)?.waitingOn ?? null).toBeNull();
 	});
 
 	it('a disqualifying ask arrives first: the reveal reaches the seat AT ONCE, not after the fold window', () => {
@@ -2781,7 +2781,7 @@ describe('an ask in which nothing may be chosen is a reveal, whatever its shape'
 		expect(h.host.commands).toEqual([{ t: 'reply', seat: 0, callId: 'x-zero-1', result: [] }]);
 		vi.advanceTimersByTime(1000);
 		expect(shownTo0(h, 'x-zero-1')?.envelope).toMatchObject({ frame, displayOnly: true });
-		expect(h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: 'x-zero-1', method: 'getChoices', result: [] }))).toEqual({
+		expect(h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: 'x-zero-1', method: 'getChoices', result: [] }))).toEqual({
 			ok: false,
 			error: 'stale-reply',
 		});
@@ -2833,7 +2833,7 @@ describe("a trigger's one ability is not a question: the server plays it", () =>
 	const onWire = (h: Harness, callId: string) =>
 		h.sent.some((s) => s.envelope.frame.kind === 'ask' && (s.envelope.frame as { callId: string }).callId === callId);
 	const click = (h: Harness, card: number) =>
-		h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: card }, otherCardViewsToSelect: [], triggerEvent: null }));
+		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: card }, otherCardViewsToSelect: [], triggerEvent: null }));
 
 	it('nobody clicked the card: Forge gets the one ability and the offer never reaches the wire', () => {
 		const h = harness();
@@ -2878,7 +2878,7 @@ describe("a trigger's one ability is not a question: the server plays it", () =>
 	it('full control: played all the same — one ability is no choice in any mode', () => {
 		const h = harness();
 		h.host.push(...OPENING);
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		h.host.push({ t: 'frame', seat: 0, frame: offer('t-5', 963, [82]) });
 		expect(onWire(h, 't-5')).toBe(false);
 		h.host.push({ t: 'frame', seat: 0, frame: offer('t-6', 963, [83, 84]) });
@@ -2896,7 +2896,7 @@ describe("a trigger's one ability is not a question: the server plays it", () =>
 			it(`${full ? 'full control' : 'default'}: a cycling land in hand reaches the seat, clicked or not, and its browser does not answer it`, () => {
 				const h = harness();
 				h.host.push(...OPENING);
-				h.match.setFullControl(0, full);
+				h.match.session.setFullControl(0, full);
 				click(h, 964);
 				const clicked = landOffer('l-1', 964, 'Hand', false);
 				h.host.push({ t: 'frame', seat: 0, frame: clicked });
@@ -2930,7 +2930,7 @@ describe("V7: the whole game's log, not just its last few lines", () => {
 	 * asks for — with no fixture and no Forge frame involved.
 	 */
 	function sayLines(h: Harness, count: number): void {
-		for (let i = 0; i < count; i++) h.match.setFullControl(0, i % 2 === 0);
+		for (let i = 0; i < count; i++) h.match.session.setFullControl(0, i % 2 === 0);
 	}
 
 	it('keeps more than the old 8-line cap, and a snapshot carries all of it', () => {
@@ -2939,7 +2939,7 @@ describe("V7: the whole game's log, not just its last few lines", () => {
 		const LINES = 31;
 		sayLines(h, LINES);
 
-		const snap = h.match.snapshot(0);
+		const snap = h.match.session.snapshot(0);
 		if (!('frames' in snap)) throw new Error('expected a snapshot');
 		const messages = snap.frames.filter((f) => f.method === 'message') as { message?: string }[];
 		expect(messages).toHaveLength(LINES);
@@ -2978,7 +2978,7 @@ describe('hold-decide-forward', () => {
 	 * is captured, so a case that wants a CLEAN slate gets one.
 	 */
 	function closeDanglingBar(h: Harness, seat: number): void {
-		h.match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+		h.match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 	}
 
 	function promptFrame(playerId: number, message: string, card: number | null = null) {
@@ -3046,7 +3046,7 @@ describe('hold-decide-forward', () => {
 			triggerEvent: null,
 		});
 		const click = (h: Harness) =>
-			h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: SIGNET }, otherCardViewsToSelect: [], triggerEvent: null }));
+			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: SIGNET }, otherCardViewsToSelect: [], triggerEvent: null }));
 		const payment = (h: Harness) =>
 			h.host.push(
 				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label1: 'Auto', enable1: true, enable2: true }) },
@@ -3057,7 +3057,7 @@ describe('hold-decide-forward', () => {
 		// The first click: the browser answers the offer its click opened, and the payment is auto-paid.
 		click(h);
 		h.host.push({ t: 'frame', seat: SEAT1_ID, frame: offer('s1-1') });
-		expect(h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'reply', callId: 's1-1', method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9100 } }))).toEqual({ ok: true });
+		expect(h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'reply', callId: 's1-1', method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9100 } }))).toEqual({ ok: true });
 		payment(h);
 		h.host.push(
 			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, PRIORITY_MAIN) },
@@ -3128,7 +3128,7 @@ describe('hold-decide-forward', () => {
 
 		it("goes out with a payment the seat is shown, between Forge's bar and prompt, with no wait", () => {
 			const h = openedHarness();
-			h.match.setStopPolicy(SEAT1_ID, STRICT_PAYMENT_POLICY);
+			h.match.session.setStopPolicy(SEAT1_ID, STRICT_PAYMENT_POLICY);
 			const before = envelopesFor(h, SEAT1_ID).length;
 			h.host.push(
 				{ t: 'frame', seat: SEAT1_ID, frame: clear },
@@ -3239,7 +3239,7 @@ describe('hold-decide-forward', () => {
 			closeDanglingBar(h, SEAT1_ID);
 			priority(h, UPKEEP);
 			const before = envelopesFor(h, SEAT1_ID).length;
-			h.match.resendAfterSnapshot(SEAT1_ID);
+			h.match.session.resendAfterSnapshot(SEAT1_ID);
 			expect(methodsSent(h, SEAT1_ID, before)).not.toContain('setWeaklySelectable');
 		});
 	});
@@ -3265,7 +3265,7 @@ describe('hold-decide-forward', () => {
 		// STRICT_PAYMENT_POLICY-shaped: left to the seat regardless of source
 		// count, so the pair is forwarded, never auto-paid — the claim under
 		// test is the ORDER, not the decision.
-		h.match.setStopPolicy(SEAT1_ID, STRICT_PAYMENT_POLICY);
+		h.match.session.setStopPolicy(SEAT1_ID, STRICT_PAYMENT_POLICY);
 		const before = envelopesFor(h, SEAT1_ID).length;
 		h.host.push(
 			// `InputPayMana`'s own documented order: Forge's `Auto` buttons
@@ -3284,7 +3284,7 @@ describe('hold-decide-forward', () => {
 	 */
 	it('a window sent to the seat marks its first half pairsWithNext, in either order, and on the resend after a snapshot', () => {
 		const h = openedHarness();
-		h.match.setStopPolicy(SEAT1_ID, STRICT_PAYMENT_POLICY);
+		h.match.session.setStopPolicy(SEAT1_ID, STRICT_PAYMENT_POLICY);
 		const marks = (from: number) => envelopesFor(h, SEAT1_ID).slice(from).map((e) => [e.frame.method, e.pairsWithNext ?? null]);
 		let before = envelopesFor(h, SEAT1_ID).length;
 		h.host.push(
@@ -3315,7 +3315,7 @@ describe('hold-decide-forward', () => {
 			['showPromptMessage', null],
 		]);
 		before = envelopesFor(h, SEAT1_ID).length;
-		h.match.resendAfterSnapshot(SEAT1_ID);
+		h.match.session.resendAfterSnapshot(SEAT1_ID);
 		expect(marks(before).filter(([method]) => method === 'showPromptMessage' || method === 'updateButtons')).toEqual([
 			['showPromptMessage', true],
 			['updateButtons', null],
@@ -3426,7 +3426,7 @@ describe('hold-decide-forward', () => {
 			closeDanglingBar(h, SEAT1_ID);
 			const before = envelopesFor(h, SEAT1_ID).length;
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: lookAt(libraryTop(), [SEAT1_ID]) });
-			const snap = MatchSnapshotSchema.parse(h.match.snapshot(SEAT1_ID));
+			const snap = MatchSnapshotSchema.parse(h.match.session.snapshot(SEAT1_ID));
 			expect(marks(h, before)).toEqual([['applyDelta', null]]);
 			expect(snap.cursor?.seq).toBe(envelopesFor(h, SEAT1_ID).at(-1)!.cursor.seq);
 		});
@@ -3633,7 +3633,7 @@ describe('hold-decide-forward', () => {
 
 	it('a newer Auto bar replaces a held one: a payment left to the seat goes out with its latest bar only', () => {
 		const h = openedHarness();
-		h.match.setStopPolicy(SEAT1_ID, STRICT_PAYMENT_POLICY);
+		h.match.session.setStopPolicy(SEAT1_ID, STRICT_PAYMENT_POLICY);
 		const before = envelopesFor(h, SEAT1_ID).length;
 		h.host.push(
 			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label1: 'Auto', enable1: false, enable2: true }) },
@@ -3713,13 +3713,13 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: gameFrame(5, 'MAIN1') });
-			expect(h.match.setPhaseStop(SEAT1_ID, 'END_OF_TURN')).toEqual({ ok: true });
-			expect(h.match.phaseStop(SEAT1_ID)).toBe('END_OF_TURN');
+			expect(h.match.session.setPhaseStop(SEAT1_ID, 'END_OF_TURN')).toEqual({ ok: true });
+			expect(h.match.session.phaseStop(SEAT1_ID)).toBe('END_OF_TURN');
 
 			const acts = actsSent(h);
 			windowAt(h, 5, 'Seat 2', 'End step', 'END_OF_TURN');
 			expect(actsSent(h), 'kept').toBe(acts);
-			expect(h.match.phaseStop(SEAT1_ID)).toBeNull();
+			expect(h.match.session.phaseStop(SEAT1_ID)).toBeNull();
 			// A second window in the same end step — after a spell resolved — is kept as well.
 			windowAt(h, 5, 'Seat 2', 'End step', 'END_OF_TURN');
 			expect(actsSent(h), 'still held').toBe(acts);
@@ -3741,7 +3741,7 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: gameFrame(5, 'UPKEEP') });
-			h.match.setPhaseStop(SEAT1_ID, 'UPKEEP');
+			h.match.session.setPhaseStop(SEAT1_ID, 'UPKEEP');
 			const acts = actsSent(h);
 			windowAt(h, 5, 'Seat 2', 'Upkeep step', 'UPKEEP');
 			expect(actsSent(h), 'this upkeep is passed').toBe(acts + 1);
@@ -3757,13 +3757,13 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: gameFrame(6, 'MAIN1') });
-			h.match.setPhaseStop(SEAT1_ID, 'COMBAT');
+			h.match.session.setPhaseStop(SEAT1_ID, 'COMBAT');
 			const acts = actsSent(h);
 			windowAt(h, 6, 'Seat 1', 'Beginning of Combat Step', 'COMBAT_BEGIN');
 			expect(actsSent(h), 'no attackers yet: passed').toBe(acts + 1);
 			windowAt(h, 6, 'Seat 1', 'Declare Attackers Step', 'COMBAT_DECLARE_ATTACKERS');
 			expect(actsSent(h), 'attackers declared: held').toBe(acts + 1);
-			expect(h.match.phaseStop(SEAT1_ID)).toBeNull();
+			expect(h.match.session.phaseStop(SEAT1_ID)).toBeNull();
 			expect(stopLogs(h).map((l) => [l.evt, l.phase, l.at, l.myTurn])).toEqual([
 				['stop-set', 'COMBAT', undefined, undefined],
 				['stop-fired', 'COMBAT', 'COMBAT_DECLARE_ATTACKERS', false],
@@ -3774,7 +3774,7 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: gameFrame(5, 'MAIN1') });
-			h.match.setPhaseStop(SEAT1_ID, 'COMBAT');
+			h.match.session.setPhaseStop(SEAT1_ID, 'COMBAT');
 			const acts = actsSent(h);
 			windowAt(h, 5, 'Seat 2', 'Beginning of Combat Step', 'COMBAT_BEGIN');
 			expect(actsSent(h), 'held').toBe(acts);
@@ -3788,13 +3788,13 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: gameFrame(6, 'MAIN1') });
-			h.match.setPhaseStop(SEAT1_ID, 'COMBAT');
+			h.match.session.setPhaseStop(SEAT1_ID, 'COMBAT');
 			const acts = actsSent(h);
 			windowAt(h, 6, 'Seat 1', 'Beginning of Combat Step', 'COMBAT_BEGIN');
 			// Forge gives no Declare attackers window without attackers; End of combat is the next.
 			windowAt(h, 6, 'Seat 1', 'End of Combat Step', 'COMBAT_END');
 			expect(actsSent(h), 'both passed').toBe(acts + 2);
-			expect(h.match.phaseStop(SEAT1_ID)).toBeNull();
+			expect(h.match.session.phaseStop(SEAT1_ID)).toBeNull();
 			windowAt(h, 7, 'Seat 2', 'Beginning of Combat Step', 'COMBAT_BEGIN');
 			expect(actsSent(h), 'its own next combat is the default’s again').toBe(acts + 3);
 			expect(h.stops.map((c) => c.phase)).toEqual(['COMBAT', null]);
@@ -3808,14 +3808,14 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: gameFrame(6, 'COMBAT_BEGIN') });
-			h.match.setPhaseStop(SEAT1_ID, 'COMBAT');
+			h.match.session.setPhaseStop(SEAT1_ID, 'COMBAT');
 			const acts = actsSent(h);
 			// Nobody attacks in this combat, so its Declare Attackers holds nobody for a play.
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: { kind: 'notify', method: 'setWeaklySelectable', cards: [], manaOnly: [], phaseRestricted: [], attackers: 0 } });
 			windowAt(h, 6, 'Seat 1', 'Declare Attackers Step', 'COMBAT_DECLARE_ATTACKERS');
 			windowAt(h, 6, 'Seat 1', 'End of Combat Step', 'COMBAT_END');
 			expect(actsSent(h), 'this combat is passed').toBe(acts + 2);
-			expect(h.match.phaseStop(SEAT1_ID)).toBe('COMBAT');
+			expect(h.match.session.phaseStop(SEAT1_ID)).toBe('COMBAT');
 			windowAt(h, 7, 'Seat 2', 'Beginning of Combat Step', 'COMBAT_BEGIN');
 			expect(actsSent(h), 'the next combat is held').toBe(acts + 2);
 		});
@@ -3824,8 +3824,8 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: gameFrame(5, 'MAIN1') });
-			h.match.setPhaseStop(SEAT1_ID, 'END_OF_TURN');
-			h.match.setPhaseStop(SEAT1_ID, null);
+			h.match.session.setPhaseStop(SEAT1_ID, 'END_OF_TURN');
+			h.match.session.setPhaseStop(SEAT1_ID, null);
 			const acts = actsSent(h);
 			windowAt(h, 5, 'Seat 2', 'End step', 'END_OF_TURN');
 			expect(actsSent(h)).toBe(acts + 1);
@@ -3840,9 +3840,9 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: gameFrame(6, 'MAIN1') });
-			h.match.setAutoYield(SEAT1_ID, true);
-			h.match.setPhaseStop(SEAT1_ID, 'END_OF_TURN');
-			expect(h.match.phaseStop(0)).toBeNull();
+			h.match.session.setAutoYield(SEAT1_ID, true);
+			h.match.session.setPhaseStop(SEAT1_ID, 'END_OF_TURN');
+			expect(h.match.session.phaseStop(0)).toBeNull();
 			const acts = actsSent(h);
 			windowAt(h, 6, 'Seat 1', 'End step', 'END_OF_TURN');
 			expect(actsSent(h)).toBe(acts);
@@ -3877,7 +3877,7 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: turnFrame(5) });
-			expect(h.match.setAutoYield(SEAT1_ID, true)).toEqual({ ok: true });
+			expect(h.match.session.setAutoYield(SEAT1_ID, true)).toEqual({ ok: true });
 			const before = envelopesFor(h, SEAT1_ID).length;
 			const logsBefore = h.logs.length;
 			const actsBefore = actsSent(h);
@@ -3901,7 +3901,7 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: turnFrame(5) });
-			expect(h.match.setAutoYield(SEAT1_ID, true)).toEqual({ ok: true });
+			expect(h.match.session.setAutoYield(SEAT1_ID, true)).toEqual({ ok: true });
 			const theirEmptyStack = 'Priority: Seat 2\nTurn: 5 (Seat 1)\nPhase: End step\nStack: Empty';
 			const actsBefore = actsSent(h);
 			const logsBefore = h.logs.length;
@@ -3931,14 +3931,14 @@ describe('hold-decide-forward', () => {
 				const h = openedHarness();
 				closeDanglingBar(h, SEAT1_ID);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: turnFrame(5) });
-				h.match.setAutoYield(SEAT1_ID, true);
+				h.match.session.setAutoYield(SEAT1_ID, true);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, theirTurnResponseWindow) }, { t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1) });
 				expect(h.logs.filter((l) => l.evt === 'auto-passed')).toHaveLength(1);
-				expect(h.match.fromClient(SEAT1_ID, click(40))).toEqual({ ok: true });
+				expect(h.match.session.fromClient(SEAT1_ID, click(40))).toEqual({ ok: true });
 				expect(cardActs(h), 'held, not handed to whatever input Forge shows next').toEqual([]);
 				expect(h.logs.find((l) => l.evt === 'click-held')).toMatchObject({ seat: SEAT1_ID, card: 40 });
-				h.match.setAutoYield(SEAT1_ID, false);
-				h.match.setFullControl(SEAT1_ID, true);
+				h.match.session.setAutoYield(SEAT1_ID, false);
+				h.match.session.setFullControl(SEAT1_ID, true);
 				return h;
 			}
 			const show = (h: Harness, message: string, offered: number[]) =>
@@ -3960,7 +3960,7 @@ describe('hold-decide-forward', () => {
 				show(h, sameGame, [41]);
 				expect(cardActs(h)).toEqual([]);
 				expect(stale(h)).toEqual(['not-offered']);
-				expect(h.match.fromClient(SEAT1_ID, click(41))).toEqual({ ok: true });
+				expect(h.match.session.fromClient(SEAT1_ID, click(41))).toEqual({ ok: true });
 				expect(cardActs(h)).toEqual([41]);
 			});
 
@@ -3988,8 +3988,8 @@ describe('hold-decide-forward', () => {
 
 			it('another window is passed before the seat sees one: dropped (passed-again)', () => {
 				const h = heldOverAPass();
-				h.match.setFullControl(SEAT1_ID, false);
-				h.match.setAutoYield(SEAT1_ID, true);
+				h.match.session.setFullControl(SEAT1_ID, false);
+				h.match.session.setAutoYield(SEAT1_ID, true);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, theirTurnResponseWindow.replace('1 card', 'Empty')) }, { t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1) });
 				expect(stale(h)).toEqual(['passed-again']);
 				expect(cardActs(h)).toEqual([]);
@@ -4024,7 +4024,7 @@ describe('hold-decide-forward', () => {
 			expect(methodsSent(h, SEAT1_ID, before - 2)).toEqual(['showPromptMessage', 'updateButtons']);
 			const logsBefore = h.logs.length;
 			const actsBefore = actsSent(h);
-			expect(h.match.setAutoYield(SEAT1_ID, true)).toEqual({ ok: true });
+			expect(h.match.session.setAutoYield(SEAT1_ID, true)).toEqual({ ok: true });
 			expect(actsSent(h)).toBe(actsBefore + 1);
 			expect(h.logs.slice(logsBefore).filter((l) => l.evt === 'auto-passed')).toEqual([
 				{ evt: 'auto-passed', matchId: h.match.id, seat: SEAT1_ID, phase: 'Main phase, precombat', rule: 'auto-yield', why: 'auto-yield' },
@@ -4039,7 +4039,7 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: turnFrame(5) });
-			h.match.setAutoYield(SEAT1_ID, true);
+			h.match.session.setAutoYield(SEAT1_ID, true);
 			// The turn moves on before this window arrives — nothing here ran to
 			// notice it; `maybeAutoPass`'s own compare is what expires it.
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: turnFrame(6) });
@@ -4057,8 +4057,8 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: turnFrame(5) });
-			h.match.setAutoYield(SEAT1_ID, true);
-			h.match.setAutoYield(SEAT1_ID, false);
+			h.match.session.setAutoYield(SEAT1_ID, true);
+			h.match.session.setAutoYield(SEAT1_ID, false);
 			const before = envelopesFor(h, SEAT1_ID).length;
 			h.host.push(
 				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, theirTurnResponseWindow) },
@@ -4071,14 +4071,14 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: turnFrame(5) });
-			h.match.setFullControl(SEAT1_ID, true);
+			h.match.session.setFullControl(SEAT1_ID, true);
 			h.host.push(
 				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, theirTurnResponseWindow) },
 				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1) },
 			);
 			const actsBefore = actsSent(h);
 			const logsBefore = h.logs.length;
-			h.match.setAutoYield(SEAT1_ID, true);
+			h.match.session.setAutoYield(SEAT1_ID, true);
 			expect(actsSent(h)).toBe(actsBefore + 1);
 			const before = envelopesFor(h, SEAT1_ID).length;
 			h.host.push(
@@ -4118,7 +4118,7 @@ describe('hold-decide-forward', () => {
 				expect(methodsSent(h, SEAT1_ID, before), 'without the yield the window is the seat’s').toEqual(['showPromptMessage', 'updateButtons']);
 				expect(okPresses(h)).toBe(presses);
 				const logsBefore = h.logs.length;
-				h.match.setAutoYield(SEAT1_ID, true);
+				h.match.session.setAutoYield(SEAT1_ID, true);
 				expect(okPresses(h), 'answered at once').toBe(presses + 1);
 				expect(h.logs.slice(logsBefore).filter((l) => l.evt === 'auto-passed')).toEqual([
 					{ evt: 'auto-passed', matchId: h.match.id, seat: SEAT1_ID, phase: 'notice', rule: 'auto-yield', why: 'auto-yield', message: notice },
@@ -4129,7 +4129,7 @@ describe('hold-decide-forward', () => {
 				const h = openedHarness();
 				closeDanglingBar(h, SEAT1_ID);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: activeFrame(5, 0) });
-				h.match.setAutoYield(SEAT1_ID, true);
+				h.match.session.setAutoYield(SEAT1_ID, true);
 				const before = envelopesFor(h, SEAT1_ID).length;
 				const presses = okPresses(h);
 				noticeWindow(h);
@@ -4143,7 +4143,7 @@ describe('hold-decide-forward', () => {
 				const h = openedHarness();
 				closeDanglingBar(h, SEAT1_ID);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: activeFrame(5, 0) });
-				h.match.setAutoYield(SEAT1_ID, true);
+				h.match.session.setAutoYield(SEAT1_ID, true);
 				h.host.push(
 					{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(0, 'Waiting for Seat 1...') },
 					{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { enable1: false, enable2: false }) },
@@ -4173,7 +4173,7 @@ describe('hold-decide-forward', () => {
 					{ t: 'frame', seat: SEAT1_ID, input: 11, frame: promptFrame(1, notice) },
 				);
 				const presses = okPresses(h);
-				h.match.setAutoYield(SEAT1_ID, true);
+				h.match.session.setAutoYield(SEAT1_ID, true);
 				expect(okPresses(h), 'the notice answered').toBe(presses + 1);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, 'Waiting for Seat 0...') });
 				expect(okPresses(h), 'no press on the wait').toBe(presses + 1);
@@ -4187,7 +4187,7 @@ describe('hold-decide-forward', () => {
 					const h = openedHarness();
 					closeDanglingBar(h, SEAT1_ID);
 					setup(h);
-					if (yieldOn) h.match.setAutoYield(SEAT1_ID, true);
+					if (yieldOn) h.match.session.setAutoYield(SEAT1_ID, true);
 					const presses = okPresses(h);
 					push(h);
 					return okPresses(h) === presses;
@@ -4219,11 +4219,11 @@ describe('hold-decide-forward', () => {
 					const h = openedHarness();
 					closeDanglingBar(h, SEAT1_ID);
 					h.host.push({ t: 'frame', seat: SEAT1_ID, frame: activeFrame(5, 0, 'COMBAT_DECLARE_BLOCKERS') });
-					if (when === 'yield on first') h.match.setAutoYield(SEAT1_ID, true);
+					if (when === 'yield on first') h.match.session.setAutoYield(SEAT1_ID, true);
 					const before = envelopesFor(h, SEAT1_ID).length;
 					const presses = okPresses(h);
 					noticeWindow(h, blocks);
-					if (when === 'pressed on the open window') h.match.setAutoYield(SEAT1_ID, true);
+					if (when === 'pressed on the open window') h.match.session.setAutoYield(SEAT1_ID, true);
 					expect(okPresses(h), `${when}: the blocks are the seat's to declare`).toBe(presses);
 					expect(notices(h), when).toEqual([]);
 					expect(methodsSent(h, SEAT1_ID, before), `${when}: the window reaches the seat`).toEqual(['showPromptMessage', 'updateButtons']);
@@ -4235,8 +4235,8 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: turnFrame(5) });
-			h.match.setFullControl(SEAT1_ID, true);
-			h.match.setAutoYield(SEAT1_ID, true);
+			h.match.session.setFullControl(SEAT1_ID, true);
+			h.match.session.setAutoYield(SEAT1_ID, true);
 			const before = envelopesFor(h, SEAT1_ID).length;
 			h.host.push(
 				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, theirTurnResponseWindow.replace('Turn: 5 (Seat 1)', 'Turn: 5 (Seat 2)')) },
@@ -4342,7 +4342,7 @@ describe('hold-decide-forward', () => {
 		it('full control takes it too: a pick with one answer is not a choice', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
-			h.match.setFullControl(SEAT1_ID, true);
+			h.match.session.setFullControl(SEAT1_ID, true);
 			pick(h, [77], 1);
 			expect(selects(h)).toHaveLength(1);
 		});
@@ -4390,7 +4390,7 @@ describe('hold-decide-forward', () => {
 			closeDanglingBar(h, SEAT1_ID);
 			ask(h, 101, 2);
 			const shown = envelopesFor(h, SEAT1_ID).length;
-			expect(h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null, sameTarget: true }))).toEqual({ ok: true });
+			expect(h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null, sameTarget: true }))).toEqual({ ok: true });
 			ask(h, 102, 1);
 			ask(h, 103, 0);
 			expect(picks(h)).toEqual([0, 1, 2].map(() => ({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null })));
@@ -4401,7 +4401,7 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			ask(h, 101, 0);
-			h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null }));
+			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null }));
 			h.host.push(
 				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, 'Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: 1 to Resolve.') },
 				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label1: 'OK', label2: 'End Turn', enable1: true, enable2: true }) },
@@ -4432,7 +4432,7 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			ask(h, 101, 1);
-			h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null, sameTarget: true }));
+			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null, sameTarget: true }));
 			const before = envelopesFor(h, SEAT1_ID).length;
 			h.host.push(
 				{ t: 'frame', seat: SEAT1_ID, frame: selectables },
@@ -4447,7 +4447,7 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			ask(h, 101, 1);
-			h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null }));
+			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null }));
 			const before = envelopesFor(h, SEAT1_ID).length;
 			ask(h, 102, 0);
 			expect(picks(h)).toHaveLength(1);
@@ -4458,7 +4458,7 @@ describe('hold-decide-forward', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
 			ask(h, 101, 0);
-			h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null }));
+			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null }));
 			const before = envelopesFor(h, SEAT1_ID).length;
 			const okBefore = oks(h);
 			h.host.push(...dealConfirm(101));
@@ -4473,9 +4473,9 @@ describe('hold-decide-forward', () => {
 		it('full control answers it too: the seat already chose that target', () => {
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
-			h.match.setFullControl(SEAT1_ID, true);
+			h.match.session.setFullControl(SEAT1_ID, true);
 			ask(h, 101, 0);
-			h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null }));
+			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null }));
 			const okBefore = oks(h);
 			h.host.push(...dealConfirm(101));
 			expect(oks(h) - okBefore, 'answered Yes').toBe(1);
@@ -4493,34 +4493,34 @@ describe('hold-decide-forward', () => {
 		it("is sent to Forge as its own triggerDecision, and listed with the trigger's card", () => {
 			const h = openedHarness();
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: triggerConfirm() });
-			expect(h.match.setTriggerDecision(SEAT1_ID, KEY, 'ACCEPT')).toEqual({ ok: true });
+			expect(h.match.session.setTriggerDecision(SEAT1_ID, KEY, 'ACCEPT')).toEqual({ ok: true });
 			expect(yieldActs(h)).toEqual([
 				{ t: 'act', seat: SEAT1_ID, frame: { kind: 'act', method: 'sendYieldUpdate', update: { update: 'triggerDecision', storageKey: KEY, decision: 'ACCEPT' } } },
 			]);
-			expect(h.match.triggerDecisions(SEAT1_ID)).toEqual([{ key: KEY, name: "Soul's Attendant", decision: 'ACCEPT' }]);
-			expect(h.match.triggerDecisions(0)).toEqual([]);
+			expect(h.match.session.triggerDecisions(SEAT1_ID)).toEqual([{ key: KEY, name: "Soul's Attendant", decision: 'ACCEPT' }]);
+			expect(h.match.session.triggerDecisions(0)).toEqual([]);
 		});
 
 		it('ASK clears it — in Forge and in the list — after the confirm is long gone', () => {
 			const h = openedHarness();
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: triggerConfirm() });
-			h.match.setTriggerDecision(SEAT1_ID, KEY, 'DECLINE');
+			h.match.session.setTriggerDecision(SEAT1_ID, KEY, 'DECLINE');
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, 'Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: Empty') });
-			expect(h.match.setTriggerDecision(SEAT1_ID, KEY, 'ASK')).toEqual({ ok: true });
+			expect(h.match.session.setTriggerDecision(SEAT1_ID, KEY, 'ASK')).toEqual({ ok: true });
 			expect(yieldActs(h).map((c) => (c.t === 'act' && c.frame.method === 'sendYieldUpdate' ? c.frame.update : null))).toEqual([
 				{ update: 'triggerDecision', storageKey: KEY, decision: 'DECLINE' },
 				{ update: 'triggerDecision', storageKey: KEY, decision: 'ASK' },
 			]);
-			expect(h.match.triggerDecisions(SEAT1_ID)).toEqual([]);
+			expect(h.match.session.triggerDecisions(SEAT1_ID)).toEqual([]);
 		});
 
 		it('a key the seat was never asked about reaches nothing', () => {
 			const h = openedHarness();
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: triggerConfirm() });
-			expect(h.match.setTriggerDecision(SEAT1_ID, 'some other trigger', 'ACCEPT')).toEqual({ ok: false, error: 'not a trigger this seat was asked about' });
-			expect(h.match.setTriggerDecision(0, KEY, 'ACCEPT')).toMatchObject({ ok: false });
+			expect(h.match.session.setTriggerDecision(SEAT1_ID, 'some other trigger', 'ACCEPT')).toEqual({ ok: false, error: 'not a trigger this seat was asked about' });
+			expect(h.match.session.setTriggerDecision(0, KEY, 'ACCEPT')).toMatchObject({ ok: false });
 			expect(yieldActs(h)).toEqual([]);
-			expect(h.match.triggerDecisions(SEAT1_ID)).toEqual([]);
+			expect(h.match.session.triggerDecisions(SEAT1_ID)).toEqual([]);
 		});
 	});
 
@@ -4546,13 +4546,13 @@ describe('hold-decide-forward', () => {
 			vi.useFakeTimers();
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
-			h.match.setFullControl(SEAT1_ID, true);
+			h.match.session.setFullControl(SEAT1_ID, true);
 			h.host.push(
 				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, PRIORITY) },
 				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label1: 'OK', label2: 'End Turn', enable1: true, enable2: true }) },
 			);
 			const from = envelopesFor(h, SEAT1_ID).length;
-			h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 960 }, otherCardViewsToSelect: [], triggerEvent: null }));
+			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 960 }, otherCardViewsToSelect: [], triggerEvent: null }));
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: offer('s1-22') });
 			return { h, from };
 		}
@@ -4561,7 +4561,7 @@ describe('hold-decide-forward', () => {
 		it('a picker answered None, then nothing from Forge: the live window is back ANSWER_SILENCE_MS later, once', () => {
 			const { h, from } = pickerOpen();
 			expect(bars(h, from)).toEqual(['OK:false/End Turn:false']);
-			expect(h.match.fromClient(SEAT1_ID, none)).toEqual({ ok: true });
+			expect(h.match.session.fromClient(SEAT1_ID, none)).toEqual({ ok: true });
 			vi.advanceTimersByTime(ANSWER_SILENCE_MS - 1);
 			expect(bars(h, from)).toEqual(['OK:false/End Turn:false']);
 			vi.advanceTimersByTime(1);
@@ -4577,7 +4577,7 @@ describe('hold-decide-forward', () => {
 
 		it('a picker answered and Forge shows its next window: nothing is re-sent', () => {
 			const { h, from } = pickerOpen();
-			h.match.fromClient(SEAT1_ID, none);
+			h.match.session.fromClient(SEAT1_ID, none);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label1: 'OK', label2: 'Undo (1)', enable1: true, enable2: true }) });
 			vi.advanceTimersByTime(ACT_SILENCE_MS * 2);
 			expect(bars(h, from)).toEqual(['OK:false/End Turn:false', 'OK:true/Undo (1):true']);
@@ -4588,13 +4588,13 @@ describe('hold-decide-forward', () => {
 			vi.useFakeTimers();
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
-			h.match.setFullControl(SEAT1_ID, true);
+			h.match.session.setFullControl(SEAT1_ID, true);
 			h.host.push(
 				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, PRIORITY) },
 				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label1: 'OK', label2: 'End Turn', enable1: true, enable2: true }) },
 			);
 			const from = envelopesFor(h, SEAT1_ID).length;
-			h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 960 }, otherCardViewsToSelect: [], triggerEvent: null }));
+			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 960 }, otherCardViewsToSelect: [], triggerEvent: null }));
 			vi.advanceTimersByTime(ACT_SILENCE_MS);
 			expect(bars(h, from)).toEqual(['OK:false/End Turn:false', 'OK:true/End Turn:true']);
 			expect(h.logs.find((l) => l.evt === 'window-resent')).toMatchObject({ seat: SEAT1_ID, after: 'act' });
@@ -4606,7 +4606,7 @@ describe('hold-decide-forward', () => {
 				vi.useFakeTimers();
 				const h = openedHarness();
 				closeDanglingBar(h, SEAT1_ID);
-				h.match.setFullControl(SEAT1_ID, true);
+				h.match.session.setFullControl(SEAT1_ID, true);
 				const from = envelopesFor(h, SEAT1_ID).length;
 				h.host.push(
 					{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, PRIORITY), input },
@@ -4627,7 +4627,7 @@ describe('hold-decide-forward', () => {
 
 			it('the bar the seat’s own act disabled is still that input’s: its envelope carries the input', () => {
 				const { h, from } = shownInput(7);
-				h.match.fromClient(SEAT1_ID, click, 7);
+				h.match.session.fromClient(SEAT1_ID, click, 7);
 				const bars = envelopesFor(h, SEAT1_ID).slice(from).filter((e) => e.frame.method === 'updateButtons');
 				expect(bars.map((e) => [(e.frame as { enable1: boolean }).enable1, e.input])).toEqual([
 					[true, 7],
@@ -4638,10 +4638,10 @@ describe('hold-decide-forward', () => {
 			it('a click and a press go to the bridge with their input; a concede names none', () => {
 				const { h } = shownInput(7);
 				const before = h.host.commands.length;
-				h.match.fromClient(SEAT1_ID, click, 7);
+				h.match.session.fromClient(SEAT1_ID, click, 7);
 				h.host.push({ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label1: 'OK', label2: 'End Turn', enable1: true, enable2: true }), input: 7 });
-				h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }), 7);
-				h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'concede' }), 7);
+				h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }), 7);
+				h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'concede' }), 7);
 				const acts = h.host.commands.slice(before).filter((c) => c.t === 'act');
 				expect(acts.map((c) => (c.t === 'act' ? [c.frame.method, c.input] : null))).toEqual([
 					['selectCard', 7],
@@ -4652,7 +4652,7 @@ describe('hold-decide-forward', () => {
 
 			it('an act the bridge dropped as made on a past input: the click says stale, and the bar is back ANSWER_SILENCE_MS later', () => {
 				const { h, from } = shownInput(7);
-				h.match.fromClient(SEAT1_ID, click, 7);
+				h.match.session.fromClient(SEAT1_ID, click, 7);
 				h.host.push({ t: 'dropped', seat: SEAT1_ID, method: 'selectCard', card: 960, why: 'made on an input Forge has moved past' });
 				expect(h.logs.find((l) => l.evt === 'click')).toMatchObject({ seat: SEAT1_ID, card: 960, outcome: 'stale' });
 				vi.advanceTimersByTime(ANSWER_SILENCE_MS);
@@ -4666,13 +4666,13 @@ describe('hold-decide-forward', () => {
 			vi.useFakeTimers();
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
-			h.match.setFullControl(SEAT1_ID, true);
+			h.match.session.setFullControl(SEAT1_ID, true);
 			h.host.push(
 				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, PRIORITY) },
 				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label1: 'OK', label2: 'End Turn', enable1: true, enable2: true }) },
 			);
 			const from = envelopesFor(h, SEAT1_ID).length;
-			h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 960 }, otherCardViewsToSelect: [], triggerEvent: null }));
+			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 960 }, otherCardViewsToSelect: [], triggerEvent: null }));
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: { kind: 'notify', method: 'flashIncorrectAction' } });
 			return { h, from };
 		}
@@ -4689,7 +4689,7 @@ describe('hold-decide-forward', () => {
 				{ evt: 'window-resent', matchId: h.match.id, seat: SEAT1_ID, after: 'refused', label1: 'OK', label2: 'End Turn' },
 			]);
 			const sent = h.host.commands.length;
-			expect(h.match.fromClient(SEAT1_ID, ok)).toEqual({ ok: true });
+			expect(h.match.session.fromClient(SEAT1_ID, ok)).toEqual({ ok: true });
 			expect(h.logs.filter((l) => l.evt === 'press-refused')).toEqual([]);
 			expect(h.host.commands.slice(sent), 'the press reaches Forge').toEqual([{ t: 'act', seat: SEAT1_ID, frame: ok }]);
 		});
@@ -4729,15 +4729,15 @@ describe('hold-decide-forward', () => {
 			vi.useFakeTimers();
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
-			h.match.setFullControl(SEAT1_ID, true);
+			h.match.session.setFullControl(SEAT1_ID, true);
 			h.host.push(
 				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label1: 'Auto', label2: 'Cancel', enable1: false, enable2: true }) },
 				{ t: 'frame', seat: SEAT1_ID, frame: pay('{3}{4}') },
 			);
 			const from = envelopesFor(h, SEAT1_ID).length;
-			h.match.fromClient(SEAT1_ID, tap);
+			h.match.session.fromClient(SEAT1_ID, tap);
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: mana });
-			h.match.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'reply', callId: 's1-40', method: 'getAbilityToPlay', result: mana.abilities[0] }));
+			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'reply', callId: 's1-40', method: 'getAbilityToPlay', result: mana.abilities[0] }));
 			return { h, from };
 		}
 
@@ -4747,7 +4747,7 @@ describe('hold-decide-forward', () => {
 			h.host.push({ t: 'frame', seat: SEAT1_ID, frame: pay('{3}{3}') });
 			expect(bars(h, from)).toEqual(['Auto:false/Cancel:false', 'Auto:false/Cancel:true']);
 			expect(h.logs.filter((l) => l.evt === 'bar-kept')).toEqual([{ evt: 'bar-kept', matchId: h.match.id, seat: SEAT1_ID, label1: 'Auto', label2: 'Cancel' }]);
-			expect(h.match.fromClient(SEAT1_ID, cancel)).toEqual({ ok: true });
+			expect(h.match.session.fromClient(SEAT1_ID, cancel)).toEqual({ ok: true });
 			expect(h.host.commands).toContainEqual({ t: 'act', seat: SEAT1_ID, frame: expect.objectContaining({ method: 'selectButtonCancel' }) });
 			expect(h.logs.filter((l) => l.evt === 'press-refused')).toEqual([]);
 		});
@@ -4782,13 +4782,13 @@ describe('hold-decide-forward', () => {
 			vi.useFakeTimers();
 			const h = openedHarness();
 			closeDanglingBar(h, SEAT1_ID);
-			h.match.setFullControl(SEAT1_ID, true);
+			h.match.session.setFullControl(SEAT1_ID, true);
 			h.host.push(
 				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(1, PRIORITY) },
 				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame(1, { label1: 'OK', label2: 'End Turn', ...bar }) },
 			);
 			h.host.commands.length = 0;
-			expect(h.match.fromClient(SEAT1_ID, click)).toEqual({ ok: true });
+			expect(h.match.session.fromClient(SEAT1_ID, click)).toEqual({ ok: true });
 			return h;
 		}
 		/** Forge's answer to the click: the spell's target prompt and its bar. */
@@ -4800,40 +4800,40 @@ describe('hold-decide-forward', () => {
 
 		it('a card click, then OK before Forge answers: refused, nothing forwarded', () => {
 			const h = clicked();
-			expect(h.match.fromClient(SEAT1_ID, ok)).toMatchObject({ ok: false, error: expect.stringMatching(/^press-refused/) });
+			expect(h.match.session.fromClient(SEAT1_ID, ok)).toMatchObject({ ok: false, error: expect.stringMatching(/^press-refused/) });
 			expect(presses(h)).toEqual([]);
 			expect(h.logs.filter((l) => l.evt === 'press-refused')).toEqual([{ evt: 'press-refused', matchId: h.match.id, seat: SEAT1_ID, method: 'selectButtonOk', label: 'OK' }]);
 		});
 
 		it('the same OK once the target prompt and its bar arrive: forwarded', () => {
 			const h = clicked();
-			h.match.fromClient(SEAT1_ID, ok);
+			h.match.session.fromClient(SEAT1_ID, ok);
 			targetWindow(h);
-			expect(h.match.fromClient(SEAT1_ID, ok)).toEqual({ ok: true });
+			expect(h.match.session.fromClient(SEAT1_ID, ok)).toEqual({ ok: true });
 			expect(presses(h).map((c) => c.t === 'act' && c.frame.method)).toEqual(['selectButtonOk']);
 		});
 
 		it('Cancel the same way: refused before the target window, forwarded after', () => {
 			const h = clicked();
-			expect(h.match.fromClient(SEAT1_ID, cancel)).toMatchObject({ ok: false });
+			expect(h.match.session.fromClient(SEAT1_ID, cancel)).toMatchObject({ ok: false });
 			expect(presses(h)).toEqual([]);
 			targetWindow(h);
-			expect(h.match.fromClient(SEAT1_ID, cancel)).toEqual({ ok: true });
+			expect(h.match.session.fromClient(SEAT1_ID, cancel)).toEqual({ ok: true });
 			expect(presses(h).map((c) => c.t === 'act' && c.frame.method)).toEqual(['selectButtonCancel']);
 		});
 
 		it('Forge silent after the click: the re-sent window re-arms the bar, and OK is accepted', () => {
 			const h = clicked();
-			expect(h.match.fromClient(SEAT1_ID, ok)).toMatchObject({ ok: false });
+			expect(h.match.session.fromClient(SEAT1_ID, ok)).toMatchObject({ ok: false });
 			vi.advanceTimersByTime(ACT_SILENCE_MS);
 			expect(h.logs.find((l) => l.evt === 'window-resent')).toMatchObject({ seat: SEAT1_ID, after: 'act' });
-			expect(h.match.fromClient(SEAT1_ID, ok)).toEqual({ ok: true });
+			expect(h.match.session.fromClient(SEAT1_ID, ok)).toEqual({ ok: true });
 			expect(presses(h).map((c) => c.t === 'act' && c.frame.method)).toEqual(['selectButtonOk']);
 		});
 
 		it('a bar already disabled at the click took nothing off the screen: OK is forwarded', () => {
 			const h = clicked({ enable1: false, enable2: false });
-			expect(h.match.fromClient(SEAT1_ID, ok)).toEqual({ ok: true });
+			expect(h.match.session.fromClient(SEAT1_ID, ok)).toEqual({ ok: true });
 			expect(presses(h).map((c) => c.t === 'act' && c.frame.method)).toEqual(['selectButtonOk']);
 			expect(h.logs.filter((l) => l.evt === 'press-refused')).toEqual([]);
 		});
@@ -4970,13 +4970,13 @@ describe('a card-name ask', () => {
 		const { h, names } = named('legacy-2005');
 		expect(names).toEqual(['Goblin Guide', 'Grizzly Bears', 'Llanowar Elves']);
 		expect(h.logs.find((l) => l.evt === 'name-ask')).toMatchObject({ format: 'legacy-2005', offered: 4, shown: 3 });
-		expect(h.match.fromClient(0, answer('Ach! Hans, Run!'))).toEqual({ ok: false, error: 'reply names a card that was not offered' });
+		expect(h.match.session.fromClient(0, answer('Ach! Hans, Run!'))).toEqual({ ok: false, error: 'reply names a card that was not offered' });
 		expect(h.host.commands).toEqual([]);
 	});
 
 	it('the chosen name reaches Forge as its own key', () => {
 		const { h } = named('legacy-2005');
-		expect(h.match.fromClient(0, answer('Grizzly Bears'))).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, answer('Grizzly Bears'))).toEqual({ ok: true });
 		expect(h.host.commands).toEqual([{ t: 'reply', seat: 0, callId: 'x-name-1', result: ['Grizzly Bears'] }]);
 	});
 
@@ -5022,7 +5022,7 @@ describe('a scry is one prompt', () => {
 		h.host.push({ t: 'frame', seat: 0, frame: bottomAsk('x-scry-1', [700, 701, 702, 703]) });
 		expect(shown(h, 'x-scry-1')[0]?.envelope.frame).toMatchObject({ method: 'order', rest: { zone: 'library', end: 'top', first: 'top' }, top: 'Cards to put on the bottom' });
 
-		expect(h.match.fromClient(0, orderReply('x-scry-1', { ordered: ['b1'], rememberDecision: false, rest: ['b2', 'b0', 'b3'] }))).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, orderReply('x-scry-1', { ordered: ['b1'], rememberDecision: false, rest: ['b2', 'b0', 'b3'] }))).toEqual({ ok: true });
 		expect(h.host.commands).toEqual([{ t: 'reply', seat: 0, callId: 'x-scry-1', result: { ordered: ['b1'], rememberDecision: false } }]);
 
 		h.host.push({ t: 'frame', seat: 0, frame: topAsk('x-scry-2', [700, 702, 703]) });
@@ -5034,12 +5034,12 @@ describe('a scry is one prompt', () => {
 		const h = harness();
 		h.host.push(...OPENING);
 		h.host.push({ t: 'frame', seat: 0, frame: bottomAsk('x-scry-3', [710, 711, 712]) });
-		h.match.fromClient(0, orderReply('x-scry-3', { ordered: [], rememberDecision: false }));
+		h.match.session.fromClient(0, orderReply('x-scry-3', { ordered: [], rememberDecision: false }));
 		h.host.push({ t: 'frame', seat: 0, frame: topAsk('x-scry-4', [710, 711, 712]) });
 		expect(h.host.commands[1]).toEqual({ t: 'reply', seat: 0, callId: 'x-scry-4', result: { ordered: ['t0', 't1', 't2'], rememberDecision: false } });
 
 		h.host.push({ t: 'frame', seat: 0, frame: bottomAsk('x-scry-5', [720, 721]) });
-		h.match.fromClient(0, orderReply('x-scry-5', { ordered: ['b0'], rememberDecision: false, rest: ['b1'] }));
+		h.match.session.fromClient(0, orderReply('x-scry-5', { ordered: ['b0'], rememberDecision: false, rest: ['b1'] }));
 		// Nothing is waiting: the next order is a question of its own and reaches the seat.
 		h.host.push({ t: 'frame', seat: 0, frame: topAsk('x-other', [721, 730]) });
 		expect(shown(h, 'x-other')).toHaveLength(1);
@@ -5083,7 +5083,7 @@ describe('the order cards go into exile is never a question', () => {
 		expect(h.host.commands).toEqual([{ t: 'reply', seat: 0, callId: 'x-exile-1', result: { ordered: ['s0', 's1', 's2'], rememberDecision: false } }]);
 		expect(h.logs.find((l) => l.evt === 'ask-auto-answered' && l.callId === 'x-exile-1')).toMatchObject({ method: 'order', why: 'exile has no order' });
 
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		h.host.push({ t: 'frame', seat: 0, frame: exileAsk('x-exile-2', ['Opt', 'Ponder']) });
 		expect(shown(h, 'x-exile-2'), 'full control does not bring it back').toEqual([]);
 	});
@@ -5130,7 +5130,7 @@ describe('cards entering the battlefield together, every one the same card, are 
 	it('full control answers it all the same: every order of identical cards is one order', () => {
 		const h = harness();
 		h.host.push(...OPENING);
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		h.host.push({ t: 'frame', seat: 0, frame: entryAsk('x-entry-3', MOUNTAINS) });
 		expect(shown(h, 'x-entry-3')).toEqual([]);
 		expect(h.host.commands.filter((c) => c.t === 'reply')).toHaveLength(1);
@@ -5162,7 +5162,7 @@ describe("a modal spell's modes are one prompt", () => {
 		h.host.push({ t: 'frame', seat: 0, frame: modeAsk('x-mode-1', MODES, { modes: { min: 2, max: 2 } }) });
 		expect(shown(h, 'x-mode-1')[0]?.envelope.frame).toMatchObject({ method: 'getChoices', min: 2, max: 2, modes: { min: 2, max: 2, card: { id: 17 } } });
 
-		expect(h.match.fromClient(0, reply('x-mode-1', ['c0', 'c3']))).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, reply('x-mode-1', ['c0', 'c3']))).toEqual({ ok: true });
 		expect(h.host.commands).toEqual([{ t: 'reply', seat: 0, callId: 'x-mode-1', result: ['c0'] }]);
 
 		h.host.push({ t: 'frame', seat: 0, frame: modeAsk('x-mode-2', MODES.slice(1)) });
@@ -5175,7 +5175,7 @@ describe("a modal spell's modes are one prompt", () => {
 		h.host.push(...OPENING);
 		h.host.push({ t: 'frame', seat: 0, frame: modeAsk('x-mode-3', MODES, { modes: { min: 1, max: 4 } }) });
 		expect(shown(h, 'x-mode-3')[0]?.envelope.frame).toMatchObject({ min: 1, max: 4 });
-		h.match.fromClient(0, reply('x-mode-3', ['c1']));
+		h.match.session.fromClient(0, reply('x-mode-3', ['c1']));
 		h.host.push({ t: 'frame', seat: 0, frame: modeAsk('x-mode-4', [MODES[0]!, MODES[2]!, MODES[3]!], { min: 0 }) });
 		expect(shown(h, 'x-mode-4')).toEqual([]);
 		expect(h.host.commands[1]).toEqual({ t: 'reply', seat: 0, callId: 'x-mode-4', result: [] });
@@ -5185,7 +5185,7 @@ describe("a modal spell's modes are one prompt", () => {
 		const h = harness();
 		h.host.push(...OPENING);
 		h.host.push({ t: 'frame', seat: 0, frame: modeAsk('x-mode-5', MODES, { modes: { min: 2, max: 2 } }) });
-		h.match.fromClient(0, reply('x-mode-5', ['c0', 'c3']));
+		h.match.session.fromClient(0, reply('x-mode-5', ['c0', 'c3']));
 		h.host.push({ t: 'frame', seat: 0, frame: modeAsk('x-mode-6', [MODES[1]!, MODES[2]!]) });
 		expect(shown(h, 'x-mode-6')).toHaveLength(1);
 
@@ -5236,7 +5236,7 @@ describe('a per-type pick is one prompt', () => {
 		h.host.push({ t: 'frame', seat: 0, frame: typeAsk('x-type-1', ['Artifact', 'Creature', 'Land'], true) });
 		expect(shown(h, 'x-type-1')[0]?.envelope.frame).toMatchObject({ method: 'order', destination: { zone: 'hand' } });
 		const reply = ClientFrameSchema.parse({ kind: 'reply', callId: 'x-type-1', method: 'order', result: { ordered: ['t1', 't2'], rememberDecision: false } });
-		expect(h.match.fromClient(0, reply)).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, reply)).toEqual({ ok: true });
 
 		const later = [cardAsk('x-type-2', [1, 2]), typeAsk('x-type-3', ['Creature', 'Land']), cardAsk('x-type-4', [1]), cardAsk('x-type-5', [4])];
 		for (const frame of later) h.host.push({ t: 'frame', seat: 0, frame });
@@ -5280,7 +5280,7 @@ describe('telemetry (offered, click)', () => {
 	it('a click Forge answers is logged with the frame that answered it and how long it took', () => {
 		const h = harness();
 		h.host.push(...OPENING);
-		h.match.fromClient(0, click(42));
+		h.match.session.fromClient(0, click(42));
 		expect(clicks(h)).toEqual([]);
 		h.host.push(frameLine(1, { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 1 }, message: PRIORITY_MAIN, card: null }));
 		expect(clicks(h)).toEqual([]);
@@ -5292,10 +5292,10 @@ describe('telemetry (offered, click)', () => {
 		vi.useFakeTimers();
 		const h = harness();
 		h.host.push(...OPENING);
-		h.match.fromClient(0, click(42));
-		h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+		h.match.session.fromClient(0, click(42));
+		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 		expect(clicks(h)).toEqual([expect.objectContaining({ card: 42, outcome: 'next-act' })]);
-		h.match.fromClient(0, click(43));
+		h.match.session.fromClient(0, click(43));
 		vi.advanceTimersByTime(ACT_SILENCE_MS);
 		expect(clicks(h)).toEqual([expect.objectContaining({ card: 42, outcome: 'next-act' }), expect.objectContaining({ card: 43, outcome: 'silence', ms: ACT_SILENCE_MS })]);
 		vi.useRealTimers();
@@ -5346,7 +5346,7 @@ describe('the watcher channel: one projection as every player, on WATCHER_SEAT',
 	});
 
 	it('snapshots as the first human seat, with the channel so far and its cursor', () => {
-		const snapshot = h.match.watcherSnapshot() as MatchSnapshot;
+		const snapshot = h.match.session.watcherSnapshot() as MatchSnapshot;
 		expect(MatchSnapshotSchema.safeParse(snapshot).success).toBe(true);
 		expect(snapshot.seat).toBe(0);
 		expect(snapshot.playerId).toBe(h.match.seats[0]?.playerId);
@@ -5445,22 +5445,22 @@ describe('the AI seat gives the game up', () => {
 		const h = harness();
 		h.host.push(...TRANSCRIPT);
 		expect(h.match.session.aiPlayerId()).toBeNull();
-		expect(h.match.aiTurn()).toBeNull();
+		expect(h.match.session.aiTurn()).toBeNull();
 		expect(h.match.concedeAi()).toBe(false);
 	});
 
 	it('counts the AI’s own turns, on the play or on the draw, and is null on the human’s', () => {
 		const t = vsAi();
 		t.turnTo(1, t.ai);
-		expect(t.match.aiTurn(), 'on the play: turn 1 is its first').toBe(1);
+		expect(t.match.session.aiTurn(), 'on the play: turn 1 is its first').toBe(1);
 		t.turnTo(2, t.human);
-		expect(t.match.aiTurn()).toBeNull();
+		expect(t.match.session.aiTurn()).toBeNull();
 		t.turnTo(3, t.ai);
-		expect(t.match.aiTurn(), 'on the play: turn 3 is its second').toBe(2);
+		expect(t.match.session.aiTurn(), 'on the play: turn 3 is its second').toBe(2);
 		t.turnTo(2, t.ai);
-		expect(t.match.aiTurn(), 'on the draw: turn 2 is its first').toBe(1);
+		expect(t.match.session.aiTurn(), 'on the draw: turn 2 is its first').toBe(1);
 		t.turnTo(4, t.ai);
-		expect(t.match.aiTurn(), 'on the draw: turn 4 is its second').toBe(2);
+		expect(t.match.session.aiTurn(), 'on the draw: turn 4 is its second').toBe(2);
 	});
 
 	it('ends the game at once as a concede does: the human wins, their board is told the AI lost by conceding, and Forge is sent no act', () => {
@@ -5477,13 +5477,13 @@ describe('the AI seat gives the game up', () => {
 		});
 		expect(t.host.commands.slice(commands).filter((c) => c.t === 'act')).toEqual([]);
 		expect(t.logs.find((l) => l.evt === 'ai-conceded')).toMatchObject({ matchId: t.match.id, seat: 1, turn: 4 });
-		expect(t.match.aiTurn(), 'no game runs').toBeNull();
+		expect(t.match.session.aiTurn(), 'no game runs').toBeNull();
 		expect(t.match.concedeAi(), 'a game that is over has nothing to give up').toBe(false);
 	});
 
 	it('not after the human has conceded: that game is theirs to lose', () => {
 		const t = vsAi();
-		expect(t.match.fromClient(0, { kind: 'act', method: 'concede' })).toEqual({ ok: true });
+		expect(t.match.session.fromClient(0, { kind: 'act', method: 'concede' })).toEqual({ ok: true });
 		expect(t.match.concedeAi()).toBe(false);
 		expect(t.match.concededBy).toBe(0);
 	});
@@ -5536,13 +5536,13 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 	/** The opening, seat 1's coin-toss bar pressed, then seat 0 parked on a question of its own. */
 	function waitingOnSeat0(h: Harness): void {
 		h.host.push(...OPENING);
-		h.match.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+		h.match.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 		h.host.push(PROBE_ASK);
 	}
 
 	it('is absent from the roster in a game without one', () => {
 		const h = harness();
-		for (const identity of h.match.seatIdentities()) expect(identity).not.toHaveProperty('clock');
+		for (const identity of h.match.session.seatIdentities()) expect(identity).not.toHaveProperty('clock');
 		expect(h.match.clockLeft()).toBeNull();
 	});
 
@@ -5552,14 +5552,14 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 		// Past the new-game grace (its own describe below): this test is about waitedOn, not the grace.
 		vi.advanceTimersByTime(NEW_GAME_CLOCK_GRACE_MS);
 		waitingOnSeat0(h);
-		const [mine, theirs] = h.match.seatIdentities();
+		const [mine, theirs] = h.match.session.seatIdentities();
 		expect(mine!.clock?.running).toBe(true);
 		expect(theirs!.clock).toEqual({ ms: 60_000, running: false });
 		expect(h.told.at(-1)![0]!.clock?.running, 'the start was told').toBe(true);
 		vi.advanceTimersByTime(10_000);
 		expect(h.match.clockLeft()![1], "seat 1 is not charged for seat 0's question").toBe(60_000);
 		expect(h.match.clockLeft()![0]).toBeLessThanOrEqual(50_000);
-		h.match.fromClient(0, reply((PROBE_ASK.frame as { callId: string }).callId, true));
+		h.match.session.fromClient(0, reply((PROBE_ASK.frame as { callId: string }).callId, true));
 		const answered = h.match.clockLeft()![0];
 		expect(h.told.at(-1)![0]!.clock?.running, 'the stop was told').toBe(false);
 		vi.advanceTimersByTime(30_000);
@@ -5612,7 +5612,7 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 		const h = clocked([20_000, 60_000], now);
 		vi.advanceTimersByTime(NEW_GAME_CLOCK_GRACE_MS);
 		waitingOnSeat0(h);
-		expect(h.match.seatIdentities()[0]!.clock?.running).toBe(true);
+		expect(h.match.session.seatIdentities()[0]!.clock?.running).toBe(true);
 		fireAt = Date.now() + 20_000;
 		vi.advanceTimersByTime(25_000);
 		expect(early, 'the timer read the clock a millisecond early').toBe(false);
@@ -5644,7 +5644,7 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 		first.claim(ALICE);
 		first.claim(BOB);
 		state.push(...OPENING);
-		first.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+		first.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 		state.push(PROBE_ASK);
 		vi.advanceTimersByTime(5_000);
 		expect(first.handOver()).toBe(true);
@@ -5654,7 +5654,7 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 		vi.advanceTimersByTime(60_000);
 		const next = createMatchRegistry(deps).adopt({ ...recordFor(first, state), clockMs: kept })!;
 		expect(next.clockLeft()).toEqual(kept);
-		expect(next.seatIdentities()[0]!.clock?.running, 'still waiting on seat 0').toBe(true);
+		expect(next.session.seatIdentities()[0]!.clock?.running, 'still waiting on seat 0').toBe(true);
 		vi.advanceTimersByTime(2_000);
 		expect(next.clockLeft()![0]).toBe(kept[0] - 2_000);
 	});
@@ -5733,12 +5733,12 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 		first.claim(ALICE);
 		first.claim(BOB);
 		state.push(...OPENING);
-		first.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+		first.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 		state.push(PROBE_ASK);
 		expect(first.handOver()).toBe(true);
 		const next = createMatchRegistry(deps).adopt({ ...recordFor(first, state), clockMs: [55_000, 60_000], clockPaused: true })!;
 		expect(next.clockPaused).toBe(true);
-		expect(next.seatIdentities()[0]!.clock, 'waited on, and still not running').toEqual({ ms: 55_000, running: false, paused: true });
+		expect(next.session.seatIdentities()[0]!.clock, 'waited on, and still not running').toEqual({ ms: 55_000, running: false, paused: true });
 		vi.advanceTimersByTime(10_000);
 		expect(next.clockLeft()).toEqual([55_000, 60_000]);
 	});
@@ -5746,7 +5746,7 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 	it("an ordinary concede is not a timeout", () => {
 		const h = clocked([60_000, 60_000]);
 		waitingOnSeat0(h);
-		h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'concede' }));
+		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'concede' }));
 		h.host.push({ t: 'gameover', winner: 'Seat 2', losers: [0], lost: [{ player: 0, reason: 'Conceded' }] } as BridgeLine);
 		expect(h.match.outcome()).toEqual({ kind: 'won', winner: 1, conceded: true });
 	});
@@ -5763,12 +5763,12 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 			vi.useFakeTimers();
 			const h = clocked([60_000, 60_000]);
 			waitingOnSeat0(h);
-			const [mine] = h.match.seatIdentities();
+			const [mine] = h.match.session.seatIdentities();
 			expect(mine!.clock).toEqual({ ms: 60_000, running: false, grace: true });
 			vi.advanceTimersByTime(NEW_GAME_CLOCK_GRACE_MS - 1_000);
 			expect(h.match.clockLeft()).toEqual([60_000, 60_000]);
-			expect(h.match.seatIdentities()[0]!.clock?.running, 'still not running, 1s short of the grace').toBe(false);
-			expect(h.match.seatIdentities()[0]!.clock?.grace, 'still inside the grace, 1s short of its end').toBe(true);
+			expect(h.match.session.seatIdentities()[0]!.clock?.running, 'still not running, 1s short of the grace').toBe(false);
+			expect(h.match.session.seatIdentities()[0]!.clock?.grace, 'still inside the grace, 1s short of its end').toBe(true);
 		});
 
 		it("rides the roster's clock as `grace: true` for as long as the grace holds, and is absent (not `false`) once it ends", () => {
@@ -5776,21 +5776,21 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 			const h = clocked([60_000, 60_000]);
 			waitingOnSeat0(h);
 			// Nobody has come to the game: both seats are graced.
-			expect(h.match.seatIdentities().map((s) => s.clock?.grace)).toEqual([true, true]);
+			expect(h.match.session.seatIdentities().map((s) => s.clock?.grace)).toEqual([true, true]);
 			vi.advanceTimersByTime(NEW_GAME_CLOCK_GRACE_MS);
-			expect(h.match.seatIdentities().map((s) => s.clock?.grace), 'absent, not `grace: false`, the same shape every other momentary flag here uses').toEqual([undefined, undefined]);
+			expect(h.match.session.seatIdentities().map((s) => s.clock?.grace), 'absent, not `grace: false`, the same shape every other momentary flag here uses').toEqual([undefined, undefined]);
 		});
 
 		it("ends for a seat when its player arrives at the game: its clock runs inside the grace, the seat that has not shown up keeps its own", () => {
 			vi.useFakeTimers();
 			const h = clocked([60_000, 60_000]);
 			waitingOnSeat0(h);
-			expect(h.match.seatIdentities()[0]!.clock, 'seat 0 has not come yet').toEqual({ ms: 60_000, running: false, grace: true });
+			expect(h.match.session.seatIdentities()[0]!.clock, 'seat 0 has not come yet').toEqual({ ms: 60_000, running: false, grace: true });
 			// Seat 0's player opens the game: they are at it now.
 			h.match.seatConnected(0);
-			expect(h.match.seatIdentities()[0]!.clock, 'waited on, inside the minute: its clock runs').toMatchObject({ running: true });
-			expect(h.match.seatIdentities()[1]!.clock, 'seat 1 has not come').toMatchObject({ running: false, grace: true });
-			expect(h.match.seatIdentities()[0]!.clock).not.toHaveProperty('grace');
+			expect(h.match.session.seatIdentities()[0]!.clock, 'waited on, inside the minute: its clock runs').toMatchObject({ running: true });
+			expect(h.match.session.seatIdentities()[1]!.clock, 'seat 1 has not come').toMatchObject({ running: false, grace: true });
+			expect(h.match.session.seatIdentities()[0]!.clock).not.toHaveProperty('grace');
 			vi.advanceTimersByTime(5_000);
 			expect(h.match.clockLeft()![0]).toBeLessThanOrEqual(55_000);
 			expect(h.match.clockLeft()![1]).toBe(60_000);
@@ -5801,7 +5801,7 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 			const h = clocked([60_000, 60_000]);
 			waitingOnSeat0(h);
 			vi.advanceTimersByTime(NEW_GAME_CLOCK_GRACE_MS);
-			expect(h.match.seatIdentities()[0]!.clock?.running, 'the grace ended; the real waitedOn state takes over').toBe(true);
+			expect(h.match.session.seatIdentities()[0]!.clock?.running, 'the grace ended; the real waitedOn state takes over').toBe(true);
 			vi.advanceTimersByTime(5_000);
 			expect(h.match.clockLeft()![0]).toBeLessThanOrEqual(55_000);
 		});
@@ -5825,14 +5825,14 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 			// Well past the grace before the server goes down, so the taken-back match's `startedAt` is old.
 			vi.advanceTimersByTime(NEW_GAME_CLOCK_GRACE_MS + 10_000);
 			state.push(...OPENING);
-			first.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+			first.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 			state.push(PROBE_ASK);
 			expect(first.handOver()).toBe(true);
 			const kept = first.clockLeft()!;
 			vi.advanceTimersByTime(60_000);
 			const next = createMatchRegistry(deps).adopt({ ...recordFor(first, state), clockMs: kept })!;
 			// Taken back past the grace: the clock runs at once, as the pre-existing restart test expects.
-			expect(next.seatIdentities()[0]!.clock?.running).toBe(true);
+			expect(next.session.seatIdentities()[0]!.clock?.running).toBe(true);
 			vi.advanceTimersByTime(2_000);
 			expect(next.clockLeft()![0]).toBe(kept[0] - 2_000);
 		});
@@ -5851,7 +5851,7 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 			waitingOnSeat0(h);
 			vi.advanceTimersByTime(10 * NEW_GAME_CLOCK_GRACE_MS);
 			expect(h.match.clockLeft()).toEqual([60_000, 60_000]);
-			expect(h.match.seatIdentities().map((s) => s.clock)).toEqual([
+			expect(h.match.session.seatIdentities().map((s) => s.clock)).toEqual([
 				{ ms: 60_000, running: false, grace: true },
 				{ ms: 60_000, running: false, grace: true },
 			]);
@@ -5864,7 +5864,7 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 			h.match.seatConnected(0);
 			vi.advanceTimersByTime(5 * NEW_GAME_CLOCK_GRACE_MS);
 			expect(h.match.clockLeft(), 'seat 0 is here and waited on, but seat 1 has not come').toEqual([60_000, 60_000]);
-			expect(h.match.seatIdentities()[0]!.clock).toEqual({ ms: 60_000, running: false, grace: true });
+			expect(h.match.session.seatIdentities()[0]!.clock).toEqual({ ms: 60_000, running: false, grace: true });
 			const toldBefore = h.told.length;
 			h.match.seatConnected(1);
 			expect(h.told.length, 'both screens are told the clock started').toBeGreaterThan(toldBefore);
@@ -5885,7 +5885,7 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 			h.match.seatDisconnected(0);
 			vi.advanceTimersByTime(2_000);
 			h.match.seatConnected(0);
-			expect(h.match.seatIdentities()[0]!.clock, 'a reload holds nothing').toEqual({ ms: 58_000, running: true });
+			expect(h.match.session.seatIdentities()[0]!.clock, 'a reload holds nothing').toEqual({ ms: 58_000, running: true });
 			h.match.seatDisconnected(0);
 			vi.advanceTimersByTime(20_000);
 			expect(h.match.clockLeft()![0], 'being away answers nothing').toBe(38_000);
@@ -5915,9 +5915,9 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 			match.seatDisconnected(0);
 			const r = (registry.restore(match.id) as Restored).match;
 			(hosts[1] as ReplayHost).push(...OPENING);
-			r.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+			r.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 			(hosts[1] as ReplayHost).push(PROBE_ASK);
-			expect(r.seatIdentities()[0]!.clock).toEqual({ ms: 60_000, running: true });
+			expect(r.session.seatIdentities()[0]!.clock).toEqual({ ms: 60_000, running: true });
 		});
 
 		it('remembers it started, so a server restart takes the match back with the clock running', () => {
@@ -5931,12 +5931,12 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 			first.seatConnected(0);
 			first.seatConnected(1);
 			state.push(...OPENING);
-			first.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+			first.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 			state.push(PROBE_ASK);
 			expect(first.handOver()).toBe(true);
 			expect(state.remembered?.clockSeated, 'the record says both were at the table').toBe(true);
 			const next = createMatchRegistry(deps).adopt({ ...recordFor(first, state), spec, clockMs: [55_000, 60_000], clockSeated: true })!;
-			expect(next.seatIdentities()[0]!.clock).toEqual({ ms: 55_000, running: true });
+			expect(next.session.seatIdentities()[0]!.clock).toEqual({ ms: 55_000, running: true });
 		});
 	});
 
@@ -5982,7 +5982,7 @@ describe('take back: restart turn and undo', () => {
 			} as BridgeLine);
 		}
 		const turn = match.restartState().turn;
-		const active = match.activeSeat()?.seat;
+		const active = match.session.activeSeat()?.seat;
 		if (active === undefined) throw new Error('the opening names no active human seat');
 		host.push({
 			t: 'snapshot',
@@ -6167,12 +6167,12 @@ describe('take back: restart turn and undo', () => {
 		h.host.push(...OPENING);
 		const line = (text: string): BridgeLine => ({ t: 'log', type: 'STACK_ADD', meta: {}, players: [0, 1].map((i) => ({ player: h.match.seats[i]!.playerId!, text, cards: [] })) });
 		for (let i = 0; i < 30; i += 1) h.host.push(line(`line ${i}`));
-		const snapshot = h.match.snapshot(0);
+		const snapshot = h.match.session.snapshot(0);
 		if ('error' in snapshot) throw new Error(snapshot.error);
 		const said = (frames: readonly ServerFrame[]): string[] => frames.filter((f) => f.method === 'message' && (f as { log?: unknown }).log !== undefined).map((f) => (f as { message: string }).message);
 		expect(said(snapshot.frames)).toEqual(Array.from({ length: 30 }, (_, i) => `line ${i}`));
 		const before = h.sent.length;
-		h.match.resendAfterSnapshot(0);
+		h.match.session.resendAfterSnapshot(0);
 		expect(said(h.sent.slice(before).map((s) => s.envelope.frame))).toEqual([]);
 	});
 
@@ -6181,7 +6181,7 @@ describe('take back: restart turn and undo', () => {
 		const host = t.hosts[0] as ReplayHost;
 		const line = (text: string): BridgeLine => ({ t: 'log', type: 'STACK_ADD', meta: {}, players: [0, 1].map((i) => ({ player: t.match.seats[i]!.playerId!, text, cards: [] })) });
 		for (let i = 0; i < SAYS_KEPT + 50; i += 1) host.push(line(`line ${i}`));
-		const watched = t.match.watcherSnapshot();
+		const watched = t.match.session.watcherSnapshot();
 		if ('error' in watched) throw new Error(watched.error);
 		const lines = watched.frames.filter((f) => f.method === 'message').map((f) => (f as { message: string }).message);
 		expect(lines).toHaveLength(SAYS_KEPT);

@@ -70,7 +70,7 @@ async function boltAliceLikeTheBoard(s: Scenario, label: string): Promise<void> 
 	const tSel = performance.now() - t0;
 	const sel = s.sent.slice(sentMark).find((x) => x.seat === BOB && x.envelope.frame.method === 'setSelectables')?.envelope.frame as { players?: unknown; cards?: unknown; min?: number; max?: number } | undefined;
 	console.log(`[w65-yield-wire] ${label}: setSelectables players=${JSON.stringify(sel?.players ?? null)} cards=${JSON.stringify(sel?.cards ?? null)} min=${String(sel?.min)} max=${String(sel?.max)}; alice playerId=${aliceId}; bob's wire: ${bobWire(s, sentMark).join(' | ')}`);
-	s.match.fromClient(BOB, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: aliceId }, triggerEvent: null } as never);
+	s.match.session.fromClient(BOB, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: aliceId }, triggerEvent: null } as never);
 	let alicePressed: string | null = null;
 	await waitUntil(
 		() => {
@@ -104,7 +104,7 @@ describe.skipIf(!available.ok)('auto-yield, measured on the wire the board reads
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => s.match.seats[ALICE]?.projector.turnNumber() !== null, "alice's seat to know the turn", 20_000, s);
-				expect(s.match.setAutoYield(ALICE, true)).toEqual({ ok: true });
+				expect(s.match.session.setAutoYield(ALICE, true)).toEqual({ ok: true });
 				await boltAliceLikeTheBoard(s, 'turn 1, yielding');
 				expect(s.logs.some((l) => l.evt === 'auto-passed' && l.seat === ALICE && l.why === 'auto-yield'), 'alice was auto-yielded').toBe(true);
 
@@ -112,7 +112,7 @@ describe.skipIf(!available.ok)('auto-yield, measured on the wire the board reads
 				for (const turn of [3]) {
 					await passUntil(s, () => inOwnMain(s, ALICE, turn - 1), `alice's turn ${turn - 1} main`, 90_000);
 					await passUntil(s, () => inOwnMain(s, BOB, turn), `bob's turn ${turn} main`, 90_000);
-					expect(s.match.setAutoYield(ALICE, true)).toEqual({ ok: true });
+					expect(s.match.session.setAutoYield(ALICE, true)).toEqual({ ok: true });
 					await boltAliceLikeTheBoard(s, `turn ${turn}, yielding`);
 				}
 			} finally {

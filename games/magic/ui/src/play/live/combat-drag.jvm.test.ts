@@ -236,7 +236,7 @@ describe.skipIf(!available.ok)(title, () => {
        * `EVERY_PRIORITY_POLICY`" above. Set before a single frame is clicked on,
        * so no window in the run is timed by the wave-28 default.
        */
-      for (const s of h.seats) expect(h.match.setStopPolicy(s.seat, EVERY_PRIORITY_POLICY)).toEqual({ ok: true });
+      for (const s of h.seats) expect(h.match.session.setStopPolicy(s.seat, EVERY_PRIORITY_POLICY)).toEqual({ ok: true });
       const wires: [Wire, Wire] = [tapWire(h.seats[0]), tapWire(h.seats[1])];
 
       const mount = (s: SeatClient): HTMLElement => {
@@ -510,7 +510,7 @@ describe.skipIf(!available.ok)(title, () => {
 
       /* ── 3. nothing the board sent was refused ── */
       expect(h.refused).toEqual([]);
-      expect(h.match.invalidFrames).toBe(0);
+      expect(h.match.session.invalidFrames).toBe(0);
 
       /* ── 4. X1/W14: the gap is fixed, and this is the proof ── */
       // An attacker dragged onto the defending player's FACE now declares the

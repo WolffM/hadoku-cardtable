@@ -135,7 +135,7 @@ describe('onlyAnswer, over every committed prompt fixture', () => {
 		it('a seat in full control is still asked, end to end through the match', () => {
 			const h = harness();
 			const ask = { ...(fixture('order.json') as unknown as Record<string, unknown>), callId: 'o-1' };
-			h.match.setFullControl(0, true);
+			h.match.session.setFullControl(0, true);
 			push(h, 0, ask);
 			expect(frames(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'o-1')).toHaveLength(1);
 			expect(h.host.commands.filter((c) => c.t === 'reply')).toEqual([]);
@@ -733,7 +733,7 @@ function castOwn(h: Harness, seat: number): void {
 		.find((f) => f.kind === 'ask' && f.method === 'getAbilityToPlay');
 	if (ask === undefined || ask.kind !== 'ask') throw new Error('the ability ask never reached the seat');
 	const reply = ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9001 } });
-	expect(h.match.fromClient(seat, reply)).toEqual({ ok: true });
+	expect(h.match.session.fromClient(seat, reply)).toEqual({ ok: true });
 }
 
 /** A `getChoices` where every option must be taken: exactly one legal reply. */
@@ -864,7 +864,7 @@ describe('Q10: the Declare Blockers stop is skipped when the seat controls no cr
 
 	it('a seat in full control is stopped with no creature, as it is stopped everywhere', () => {
 		const h = harness();
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		const me = playerOf(h, 0);
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
 		push(h, 0, prompt(THEIR_STOP_MESSAGE, me));
@@ -1037,7 +1037,7 @@ describe('Q17: a seat does not hold priority on its own spell', () => {
 
 		// And full control holds its own spell too.
 		const held = harness();
-		held.match.setFullControl(0, true);
+		held.match.session.setFullControl(0, true);
 		putOnStack(held, 0, 5, playerOf(held, 0));
 		push(held, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
 		push(held, 0, prompt(OWN, playerOf(held, 0)));
@@ -1189,7 +1189,7 @@ describe('a Match with the shortcuts on (the default)', () => {
 		const h = harness();
 		// Payment open or not, the ability ask the seat's click opened is the player’s (see `auto.ts`).
 		push(h, 0, prompt('Preordain.\n\nPay Mana Cost: {U}', playerOf(h, 0)));
-		h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 67 }, otherCardViewsToSelect: [], triggerEvent: null }));
+		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 67 }, otherCardViewsToSelect: [], triggerEvent: null }));
 		push(h, 0, oneAbilityAsk('a-1'));
 		expect(frames(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'a-1')).toHaveLength(1);
 		expect(h.host.commands.filter((c) => c.t === 'reply')).toEqual([]);
@@ -1352,14 +1352,14 @@ describe('a Match with the shortcuts on (the default)', () => {
 		// A land the seat taps by hand inside it is the seat paying, not a cast of its own:
 		// what is left is still the seat's to pay or decline.
 		const land = 68;
-		h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: land }, otherCardViewsToSelect: [], triggerEvent: null }));
+		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: land }, otherCardViewsToSelect: [], triggerEvent: null }));
 		const offered = frames(h, 0).length;
 		push(h, 0, { kind: 'ask', callId: 'land-1', method: 'getAbilityToPlay', hostCard: { kind: 'card', id: land }, abilities: [{ kind: 'spellAbility', id: 7001 }], triggerEvent: null });
 		const ask = frames(h, 0)
 			.slice(offered)
 			.find((f) => f.kind === 'ask');
 		if (ask === undefined || ask.kind !== 'ask') throw new Error('the land’s mana ability was not offered to the seat');
-		h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 7001 } }));
+		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 7001 } }));
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Izzet Charm - Counter target noncreature spell unless its controller pays {2}.\n\nPay Mana Cost: {1}', me, IZZET_CHARM));
 		expect(h.logs.filter((l) => l.evt === 'auto-paid')).toEqual([]);
@@ -1447,7 +1447,7 @@ describe('a Match with the shortcuts on (the default)', () => {
 		const [p0, p1] = [playerOf(h, 0), playerOf(h, 1)];
 		h.host.push({ t: 'log', type: 'TURN', players: [p0, p1].map((player) => ({ player, text: 'Turn 2 (Seat 2)', cards: [] })) } as never);
 		expect(says(h, 0)).toEqual(['Turn 2 (Seat 2)']);
-		const snapshot = h.match.snapshot(0);
+		const snapshot = h.match.session.snapshot(0);
 		if ('error' in snapshot) throw new Error(snapshot.error);
 		expect(snapshot.frames.filter((f) => f.method === 'message')).toHaveLength(1);
 	});
@@ -1490,7 +1490,7 @@ describe('the watchers are told what the active player is told', () => {
 			{ type: 'STACK_ADD', cards: [{ id: 4072, name: 'Lightning Bolt' }], n: 0 },
 			{ type: 'TURN', cards: [], n: 1 },
 		]);
-		expect(h.match.watcherSnapshot(), 'a late watcher gets the log too').toMatchObject({ frames: expect.arrayContaining(sent) });
+		expect(h.match.session.watcherSnapshot(), 'a late watcher gets the log too').toMatchObject({ frames: expect.arrayContaining(sent) });
 	});
 
 	it("words a line as the player whose turn it is, and drops a line that player is not told", () => {
@@ -1544,7 +1544,7 @@ describe('the watchers are told what the active player is told', () => {
 		push(h, 1, roll(p1, null, 4));
 		const thrown = watched(h).filter((f) => f.method === 'message');
 		expect(thrown, "one copy of each, the active seat's").toEqual([roll(p0, 4072), flip, roll(p1, null, 4)]);
-		const snapshot = h.match.watcherSnapshot() as { frames: ServerFrame[] };
+		const snapshot = h.match.session.watcherSnapshot() as { frames: ServerFrame[] };
 		expect(snapshot.frames.filter((f) => f.method === 'message'), 'a late watcher is not thrown every die again').toEqual([]);
 	});
 
@@ -1568,8 +1568,8 @@ describe('the watchers are told what the active player is told', () => {
 			vi.advanceTimersByTime(1000);
 			const shown = h.sent.filter((x) => x.seat === WATCHER_SEAT && x.envelope.frame.kind === 'ask');
 			expect(shown.map((x) => [(x.envelope.frame as { callId: string }).callId, x.envelope.displayOnly])).toEqual([['r-active', true]]);
-			expect((h.match.watcherSnapshot() as { frames: ServerFrame[] }).frames.filter((f) => f.kind === 'ask'), 'not replayed to a late watcher').toEqual([]);
-			expect(h.match.fromClient(WATCHER_SEAT, ClientFrameSchema.parse({ kind: 'reply', callId: 'r-active', method: 'getChoices', result: [] })), 'and nobody answers it').toEqual({ ok: false, error: 'no-such-seat' });
+			expect((h.match.session.watcherSnapshot() as { frames: ServerFrame[] }).frames.filter((f) => f.kind === 'ask'), 'not replayed to a late watcher').toEqual([]);
+			expect(h.match.session.fromClient(WATCHER_SEAT, ClientFrameSchema.parse({ kind: 'reply', callId: 'r-active', method: 'getChoices', result: [] })), 'and nobody answers it').toEqual({ ok: false, error: 'no-such-seat' });
 		} finally {
 			vi.useRealTimers();
 		}
@@ -1583,7 +1583,7 @@ describe('the watchers are told what the active player is told', () => {
 		push(h, 0, { kind: 'notify', method: 'flashIncorrectAction' });
 		push(h, 0, { kind: 'notify', method: 'showErrorDialog', message: 'Cost payment invalid', title: 'Error' });
 		push(h, 0, allMustBeChosen('a-9'));
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		expect(says(h, 1)).toContain('There is no card in your hand.');
 		expect(watchedSays(h)).toEqual(['Seat 2 chose Red.']);
 		const methods = watched(h).map((f) => f.method);
@@ -1594,15 +1594,15 @@ describe('the watchers are told what the active player is told', () => {
 describe('full control — the escape hatch, off by default', () => {
 	it('is off until the seat asks for it', () => {
 		const h = harness();
-		expect(h.match.fullControl(0)).toBe(false);
-		expect(h.match.setFullControl(0, true)).toEqual({ ok: true });
-		expect(h.match.fullControl(0)).toBe(true);
-		expect(h.match.setFullControl(9, true)).toEqual({ ok: false, error: 'no-such-seat' });
+		expect(h.match.session.fullControl(0)).toBe(false);
+		expect(h.match.session.setFullControl(0, true)).toEqual({ ok: true });
+		expect(h.match.session.fullControl(0)).toBe(true);
+		expect(h.match.session.setFullControl(9, true)).toEqual({ ok: false, error: 'no-such-seat' });
 	});
 
 	it('keeps the bounds shortcut: an ask with one legal reply is no question in any mode', () => {
 		const h = harness();
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		push(h, 0, allMustBeChosen('a-4'));
 		expect(frames(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'a-4')).toEqual([]);
 		expect(h.host.commands.filter((c) => c.t === 'reply')).toEqual([{ t: 'reply', seat: 0, callId: 'a-4', result: ['k1', 'k2', 'k3', 'k4', 'k5'] }]);
@@ -1611,7 +1611,7 @@ describe('full control — the escape hatch, off by default', () => {
 	it('a pick with fewer options than its minimum is never the seat’s, in any mode: every option goes, logged ask-unanswerable', () => {
 		for (const full of [false, true]) {
 			const h = harness();
-			h.match.setFullControl(0, full);
+			h.match.session.setFullControl(0, full);
 			// Three options for a minimum of five: no pick our UI offers could ever be finished.
 			push(h, 0, parseServerFrame({ kind: 'ask', callId: 'a-5', method: 'getChoices', message: 'Choose', min: 5, max: 5, choices: [1, 2, 3].map((i) => ({ key: `k${i}`, label: `option ${i}`, ref: null })), selected: [] }));
 			expect(frames(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'a-5')).toEqual([]);
@@ -1625,7 +1625,7 @@ describe('full control — the escape hatch, off by default', () => {
 	it('stops at a phase with nothing to do instead of passing it', () => {
 		const h = harness();
 		const me = playerOf(h, 0);
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
 		push(h, 0, prompt(PRIORITY_MESSAGE.replace('Priority: B', 'Priority: A'), me));
 		push(h, 0, buttons(true, me));
@@ -1635,7 +1635,7 @@ describe('full control — the escape hatch, off by default', () => {
 	it('pays nothing for the seat either: Auto is a stop like any other', () => {
 		const h = harness();
 		const me = playerOf(h, 0);
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Pay Mana Cost: {U}', me));
@@ -1644,7 +1644,7 @@ describe('full control — the escape hatch, off by default', () => {
 
 	it('is per seat: the other seat keeps its shortcuts', () => {
 		const h = harness();
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		push(h, 1, allMustBeChosen('a-3'));
 		expect(h.host.commands).toContainEqual({
 			t: 'reply',
@@ -1671,16 +1671,16 @@ describe('full control — the escape hatch, off by default', () => {
 describe('a seat owns its stop policy', () => {
 	it('starts every seat on the default, and says so', () => {
 		const h = harness();
-		expect(h.match.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
-		expect(h.match.stopPolicy(1).unambiguousPayment).toBe('forgeAuto');
-		expect(h.match.setStopPolicy(9, STRICT_PAYMENT_POLICY)).toEqual({ ok: false, error: 'no-such-seat' });
+		expect(h.match.session.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
+		expect(h.match.session.stopPolicy(1).unambiguousPayment).toBe('forgeAuto');
+		expect(h.match.session.setStopPolicy(9, STRICT_PAYMENT_POLICY)).toEqual({ ok: false, error: 'no-such-seat' });
 		expect(h.logs.filter((l) => l.evt === 'stop-policy')).toEqual([]);
 	});
 
 	it('leaves a strict seat’s two-source payment alone, and presses the default seat’s', () => {
 		const h = harness();
-		expect(h.match.setStopPolicy(0, STRICT_PAYMENT_POLICY)).toEqual({ ok: true });
-		expect(h.match.stopPolicy(0).unambiguousPayment).toBe('auto');
+		expect(h.match.session.setStopPolicy(0, STRICT_PAYMENT_POLICY)).toEqual({ ok: true });
+		expect(h.match.session.stopPolicy(0).unambiguousPayment).toBe('auto');
 		expect(h.logs.filter((l) => l.evt === 'stop-policy')).toEqual([
 			{
 				evt: 'stop-policy',
@@ -1715,7 +1715,7 @@ describe('a seat owns its stop policy', () => {
 
 	it('still presses a strict seat’s ONE-source payment — the value, not a bypass', () => {
 		const h = harness();
-		h.match.setStopPolicy(0, STRICT_PAYMENT_POLICY);
+		h.match.session.setStopPolicy(0, STRICT_PAYMENT_POLICY);
 		const me = playerOf(h, 0);
 		castOwn(h, 0);
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
@@ -1732,8 +1732,8 @@ describe('a seat owns its stop policy', () => {
 		const h = harness();
 		// Full control as a POLICY VALUE, without the flag: the same escape, by
 		// the long road, which is what proves the seat's policy is what is read.
-		h.match.setStopPolicy(0, FULL_CONTROL_POLICY);
-		expect(h.match.fullControl(0)).toBe(false);
+		h.match.session.setStopPolicy(0, FULL_CONTROL_POLICY);
+		expect(h.match.session.fullControl(0)).toBe(false);
 		for (const seat of [0, 1]) {
 			const me = playerOf(h, seat);
 			push(h, seat, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
@@ -1748,8 +1748,8 @@ describe('a seat owns its stop policy', () => {
 
 	it('keeps the flag as the escape hatch it was: full control still short-circuits a default policy', () => {
 		const h = harness();
-		h.match.setFullControl(0, true);
-		expect(h.match.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
+		h.match.session.setFullControl(0, true);
+		expect(h.match.session.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
 		const me = playerOf(h, 0);
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
 		push(h, 0, autoBar(true, me));
@@ -1816,8 +1816,8 @@ describe('a stop policy can be named from outside', () => {
 	 */
 	it('starts every seat of a new match on the named policy, so the payment is still the player’s', () => {
 		const h = harness(STRICT_PAYMENT_POLICY);
-		expect(h.match.stopPolicy(0)).toEqual(STRICT_PAYMENT_POLICY);
-		expect(h.match.stopPolicy(1)).toEqual(STRICT_PAYMENT_POLICY);
+		expect(h.match.session.stopPolicy(0)).toEqual(STRICT_PAYMENT_POLICY);
+		expect(h.match.session.stopPolicy(1)).toEqual(STRICT_PAYMENT_POLICY);
 		// Nobody moved a seat, so nothing logged a move.
 		expect(h.logs.filter((l) => l.evt === 'stop-policy')).toEqual([]);
 
@@ -1842,8 +1842,8 @@ describe('a stop policy can be named from outside', () => {
 
 	it('leaves production on DEFAULT_STOP_POLICY when nothing names one', () => {
 		const h = harness();
-		expect(h.match.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
-		expect(h.match.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
+		expect(h.match.session.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
+		expect(h.match.session.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
 		// The same window, and the default presses Forge's Auto on both seats —
 		// which is the behaviour §B could not screenshot and must stay the default.
 		for (const seat of [0, 1]) {
@@ -1861,11 +1861,11 @@ describe('a stop policy can be named from outside', () => {
 
 	it('is a STARTING value, not a second mechanism: one seat still moves alone', () => {
 		const h = harness(STRICT_PAYMENT_POLICY);
-		expect(h.match.setStopPolicy(1, DEFAULT_STOP_POLICY)).toEqual({ ok: true });
-		expect(h.match.stopPolicy(0)).toEqual(STRICT_PAYMENT_POLICY);
-		expect(h.match.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
+		expect(h.match.session.setStopPolicy(1, DEFAULT_STOP_POLICY)).toEqual({ ok: true });
+		expect(h.match.session.stopPolicy(0)).toEqual(STRICT_PAYMENT_POLICY);
+		expect(h.match.session.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
 		// …and the escape hatch is still ahead of whatever was named.
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		const me = playerOf(h, 0);
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
 		push(h, 0, autoBar(true, me));
@@ -2763,7 +2763,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 		push(h, 0, { kind: 'ask', callId: 'ab-own', method: 'getAbilityToPlay', hostCard: { kind: 'card', id: 70 }, abilities: [{ kind: 'spellAbility', id: 9001 }, { kind: 'spellAbility', id: 9002 }], triggerEvent: null });
 		const ask = frames(h, 0).find((f) => f.kind === 'ask' && f.method === 'getAbilityToPlay');
 		if (ask === undefined || ask.kind !== 'ask') throw new Error('the ability ask never reached the seat');
-		expect(h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9001 } }))).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9001 } }))).toEqual({ ok: true });
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] }, 1);
 		push(h, 0, autoBar(false, me), 1);
 		push(h, 0, prompt('Chain Lightning (70) - deals 3 damage.\n\nPay Mana Cost: {R}{R}', me, 70), 1);
@@ -2813,7 +2813,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 		push(h, 0, prompt('Waiting for B...', me));
 		push(h, 0, parseServerFrame({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: me }, label1: 'OK', label2: 'Cancel', enable1: false, enable2: true, focus1: false }));
 		push(h, 0, autoBar(false, me), 58);
-		expect(h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }))).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }))).toEqual({ ok: true });
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 26 }] }, 58);
 		push(h, 0, prompt('Mana Leak (94) - Counter Lotus Petal (35) unless its controller pays {3}.\n\nPay Mana Cost: {3}', me, 94), 58);
 		expect(h.logs.filter((l) => l.evt === 'ask-unclassified')).toEqual([]);
@@ -2832,7 +2832,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 			push(h, 0, autoBar(false, me), 268);
 			vi.advanceTimersByTime(PROMPT_HOLD_FLUSH_MS);
 			expect(frames(h, 0).at(-1)).toMatchObject({ method: 'updateButtons', label2: 'Cancel', enable2: true });
-			expect(h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }), 268)).toEqual({ ok: true });
+			expect(h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }), 268)).toEqual({ ok: true });
 			push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [23, 13].map((id) => ({ kind: 'card', id })) }, 268);
 			push(h, 0, prompt("Crater's Claws (39) - deals 12 damage to Savage Knuckleblade (2). (X=10)\n\nPay Mana Cost: {10}{R}", me, 39), 268);
 			expect(h.logs.filter((l) => l.evt === 'ask-unclassified')).toEqual([]);
@@ -2854,7 +2854,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [109, 110, 111].map((id) => ({ kind: 'card', id })) });
 		push(h, 0, autoBar(false, me));
 		push(h, 0, divination('{2}{U}'));
-		h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 111 }, otherCardViewsToSelect: [], triggerEvent: null }));
+		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 111 }, otherCardViewsToSelect: [], triggerEvent: null }));
 		push(h, 0, prompt('Izzet Signet (111) - {1}, {T}: Add {U}{R}.\n\nPay Mana Cost: {1}', me, 111));
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 110 }] });
 		push(h, 0, autoBar(false, me));
@@ -2901,7 +2901,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 		const me = playerOf(h, 0);
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Pay Mana Cost: {1}{U}', me));
-		h.match.fromClient(0, { kind: 'act', method: 'selectButtonOk' });
+		h.match.session.fromClient(0, { kind: 'act', method: 'selectButtonOk' });
 		push(h, 0, autoBar(false, me));
 		push(h, 0, prompt('Pay Mana Cost: {U}', me));
 		expect(h.host.commands.filter((c) => c.t === 'cancel-payment')).toEqual([]);
@@ -2922,7 +2922,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 
 	it('full control leaves the Cancel to the player', () => {
 		const h = harness();
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		unpayable(h, 0);
 		expect(h.host.commands.filter(pressed)).toEqual([]);
 		expect(h.logs.filter((l) => l.evt === 'auto-cancelled')).toEqual([]);
@@ -2930,7 +2930,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 
 	it('is per seat, like every other shortcut', () => {
 		const h = harness();
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		unpayable(h, 0);
 		unpayable(h, 1);
 		expect(h.host.commands.filter(pressed)).toEqual([{ t: 'cancel-payment', seat: 1 }]);
@@ -3082,7 +3082,7 @@ describe('wave 52 §S — mana sources, the phase-restricted stop, the chosen co
 		const ask = frames(h, 0).find((f) => f.kind === 'ask' && f.method === 'getAbilityToPlay');
 		if (ask === undefined || ask.kind !== 'ask') throw new Error('the ability ask never reached the seat');
 		const reply = ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: chosen } });
-		expect(h.match.fromClient(0, reply)).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, reply)).toEqual({ ok: true });
 	}
 	function confirm(h: Harness, hostCard: number, abilityId: number, message = 'Do you want to sacrifice Augur of Skulls?', input?: number, cost = true): void {
 		const me = playerOf(h, 0);
@@ -3245,7 +3245,7 @@ describe('wave 52 §S — mana sources, the phase-restricted stop, the chosen co
 
 	it('(B) full control answers it too: the seat chose that ability, there is nothing left to ask', () => {
 		const held = harness();
-		held.match.setFullControl(0, true);
+		held.match.session.setFullControl(0, true);
 		choose(held, 9002);
 		confirm(held, 70, 9002);
 		expect(confirmed(held)).toBe(1);
@@ -3379,7 +3379,7 @@ describe("an optional search's \"Search your hand?\" — answered when No gains 
 		searchConfirm(theirs, (me) => ({ origin: ['Hand'], player: { kind: 'player', id: me + 1 }, mayChooseNothing: true }), "Search Bob's hand?");
 		expect(presses(theirs)).toEqual([]);
 		const full = harness();
-		full.match.setFullControl(0, true);
+		full.match.session.setFullControl(0, true);
 		searchConfirm(full, (me) => ({ origin: ['Hand'], player: { kind: 'player', id: me + 1 }, mayChooseNothing: true }), "Search Bob's hand?");
 		expect(presses(full)).toEqual([]);
 	});
@@ -3420,7 +3420,7 @@ describe('full control asks only real questions', () => {
 	const card = (id: number) => ({ kind: 'card' as const, id });
 	function fullControl(): Harness {
 		const h = harness();
-		h.match.setFullControl(0, true);
+		h.match.session.setFullControl(0, true);
 		return h;
 	}
 	const asked = (h: Harness, callId: string) => frames(h, 0).filter((f) => f.kind === 'ask' && f.callId === callId);
@@ -3463,11 +3463,11 @@ describe('full control asks only real questions', () => {
 	it('Black Lotus: the sacrifice confirm for the ability the seat just activated answers Yes', () => {
 		const h = fullControl();
 		const me = playerOf(h, 0);
-		h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: card(70), otherCardViewsToSelect: [], triggerEvent: null }));
+		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: card(70), otherCardViewsToSelect: [], triggerEvent: null }));
 		push(h, 0, { kind: 'ask', callId: 'lotus', method: 'getAbilityToPlay', hostCard: card(70), abilities: [{ kind: 'spellAbility', id: 9002 }], triggerEvent: null });
 		// The seat's own click: its browser answers (and says what it played), the server does not.
 		expect(asked(h, 'lotus')).toHaveLength(1);
-		expect(h.match.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: 'lotus', method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9002 } }))).toEqual({ ok: true });
+		expect(h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: 'lotus', method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9002 } }))).toEqual({ ok: true });
 		const before = frames(h, 0).length;
 		push(h, 0, { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: me }, label1: 'Yes', label2: 'No', enable1: true, enable2: true, focus1: true });
 		push(h, 0, { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: me }, message: 'Sacrifice Black Lotus?', card: null, confirmAbility: { hostCard: card(70), abilityId: 9002, cost: true } });

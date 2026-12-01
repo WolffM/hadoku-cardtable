@@ -114,7 +114,7 @@ describe.skipIf(!available.ok)(title, () => {
 					else if (f.method === 'showOptionDialog') result = 0;
 					else if (f.method === 'getAbilityToPlay') result = (f.abilities as unknown[])[0] ?? null;
 					else if (f.method === 'manipulateCardList') result = f.cards;
-					expect(match.fromClient(seat, ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result })), `${String(f.method)} ${callId}`).toEqual({ ok: true });
+					expect(match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result })), `${String(f.method)} ${callId}`).toEqual({ ok: true });
 				}
 			}
 
@@ -130,7 +130,7 @@ describe.skipIf(!available.ok)(title, () => {
 			const toMain = Date.now() + 60_000;
 			while (!isMyMain(notes[0]!.prompt) && Date.now() < toMain) {
 				answerAsks();
-				for (const seat of [0, 1]) if (notes[seat]!.ok && !isMyMain(notes[seat]!.prompt)) match.fromClient(seat, OK);
+				for (const seat of [0, 1]) if (notes[seat]!.ok && !isMyMain(notes[seat]!.prompt)) match.session.fromClient(seat, OK);
 				await new Promise((r) => setTimeout(r, 100));
 			}
 			expect(isMyMain(notes[0]!.prompt), `never reached seat 0's main phase; last prompt: ${notes[0]!.prompt}`).toBe(true);
@@ -147,7 +147,7 @@ describe.skipIf(!available.ok)(title, () => {
 			const opponent = match.seats[1]!.playerId ?? -1;
 			const me = match.seats[0]!.playerId ?? -1;
 			const before = { life: lifeOf(0), graves: gravesOf(0) };
-			match.fromClient(0, select(probe!));
+			match.session.fromClient(0, select(probe!));
 			let targeted = false;
 			let paid = false;
 			const deadline = Date.now() + 30_000;
@@ -156,12 +156,12 @@ describe.skipIf(!available.ok)(title, () => {
 				const p = notes[0]!.prompt;
 				if (!targeted && p !== '' && !p.startsWith('Priority: ') && !/^Pay Mana Cost: /m.test(p)) {
 					targeted = true;
-					match.fromClient(0, clickPlayer(opponent));
+					match.session.fromClient(0, clickPlayer(opponent));
 				} else if (!paid && /^Pay Mana Cost: /m.test(p)) {
 					paid = true;
 					console.log(`[phyrexian] payment prompt: ${JSON.stringify(p)}`);
 					expect(p).toMatch(/Click on your life total to pay life for/);
-					match.fromClient(0, clickPlayer(me));
+					match.session.fromClient(0, clickPlayer(me));
 				}
 				await new Promise((r) => setTimeout(r, 100));
 			}

@@ -64,7 +64,7 @@ async function start(options: Partial<ScenarioOptions>): Promise<Scenario> {
 	});
 	await finishMulligan(s);
 	await waitUntil(() => inOwnMain(s, 0, 1), 'alice to hold priority in her first main', 30_000, s);
-	expect(s.match.setFullControl(0, true)).toEqual({ ok: true });
+	expect(s.match.session.setFullControl(0, true)).toEqual({ ok: true });
 	return s;
 }
 
@@ -195,7 +195,7 @@ describe.skipIf(!available.ok)(title('the mana combination ask, against real For
 					s.answerAsks();
 					if (!targeted && /target/i.test(s.prompt(0))) {
 						targeted = true;
-						s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: oppId }, triggerEvent: null } as never);
+						s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: oppId }, triggerEvent: null } as never);
 					}
 					if (!paid && s.buttons(0)?.label1 === 'Auto' && s.buttons(0)?.enable1 === true) {
 						paid = true;
@@ -216,15 +216,15 @@ describe.skipIf(!available.ok)(title('the mana combination ask, against real For
 			expect(s.logs.filter((l) => l.evt === 'ask-aborted')).toEqual([]);
 
 			s.match.seatConnected(0);
-			s.match.snapshot(0);
+			s.match.session.snapshot(0);
 			const mark = s.sent.length;
-			s.match.resendAfterSnapshot(0);
+			s.match.session.resendAfterSnapshot(0);
 			const again = s.sent.slice(mark).map((x) => x.envelope.frame as Frame).find((f) => f.kind === 'ask' && f.callId === callId);
 			console.log(`[ee-asks] therapy: ${callId} re-sent after the return: ${again !== undefined}; ${(ask.names as unknown[]).length} names`);
 			expect(again, 'the open card-name ask is re-sent to the returning seat').toBeDefined();
 
 			expect(ask.names as string[], 'Elvish Mystic is among the names').toContain('Elvish Mystic');
-			expect(s.match.fromClient(0, { kind: 'reply', callId, method: 'getChoices', result: ['Elvish Mystic'] } as never)).toEqual({ ok: true });
+			expect(s.match.session.fromClient(0, { kind: 'reply', callId, method: 'getChoices', result: ['Elvish Mystic'] } as never)).toEqual({ ok: true });
 			await waitUntil(
 				() => {
 					s.answerAsks();

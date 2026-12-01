@@ -50,7 +50,7 @@ describe.skipIf(!available.ok)(title, () => {
 						s.answerAsks();
 						if (!targeted && /target/i.test(s.prompt(0))) {
 							targeted = true;
-							s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: bob }, triggerEvent: null } as never);
+							s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: bob }, triggerEvent: null } as never);
 						}
 						if (s.buttons(0)?.label1 === 'Auto' && s.buttons(0)?.enable1 === true) s.ok(0);
 						const ask = s.sent
@@ -60,7 +60,7 @@ describe.skipIf(!available.ok)(title, () => {
 						if (!answered && ask !== undefined) {
 							answered = true;
 							const mystic = s.zone(1, 'Hand').find((c) => c.name === 'Elvish Mystic')!;
-							s.match.fromClient(0, { kind: 'reply', callId: ask.callId, method: 'chooseSingleEntityForEffect', result: { kind: 'card', id: mystic.id } } as never);
+							s.match.session.fromClient(0, { kind: 'reply', callId: ask.callId, method: 'chooseSingleEntityForEffect', result: { kind: 'card', id: mystic.id } } as never);
 						}
 						return answered && s.zone(1, 'Graveyard').length === 1;
 					},

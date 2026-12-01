@@ -260,7 +260,7 @@ describe.skipIf(!available.ok)(exiledTitle, () => {
 						s.sent.forEach((x, i) => {
 							if (i < since || x.seat !== 0 || targeted.has(i) || (x.envelope.frame as { method?: string }).method !== 'setSelectables') return;
 							targeted.add(i);
-							s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: aiId(s) }, triggerEvent: null } as never);
+							s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: aiId(s) }, triggerEvent: null } as never);
 						});
 						if (/target/i.test(s.prompt(0)) && s.buttons(0)?.enable1 === true) s.ok(0);
 						return false;
@@ -322,7 +322,7 @@ describe.skipIf(!available.ok)(exiledTitle, () => {
 						if (!targeted && s.sent.some((x, i) => i >= since && x.seat === 0 && (x.envelope.frame as { method?: string }).method === 'setSelectables')) {
 							targeted = true;
 							if ('card' in target) s.select(0, target.card);
-							else s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: target.player }, triggerEvent: null } as never);
+							else s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: target.player }, triggerEvent: null } as never);
 						}
 						return loyalty(s, karn) === after;
 					},

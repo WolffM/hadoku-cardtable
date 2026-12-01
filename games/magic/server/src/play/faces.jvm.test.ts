@@ -39,7 +39,7 @@ async function offerFor(s: Scenario, name: string): Promise<{ id: number; label?
 		20_000,
 		s,
 	);
-	s.match.fromClient(0, { kind: 'reply', callId: ask!.callId, method: 'getAbilityToPlay', result: null } as never);
+	s.match.session.fromClient(0, { kind: 'reply', callId: ask!.callId, method: 'getAbilityToPlay', result: null } as never);
 	await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, `${name}: back to alice’s main phase`, 20_000, s);
 	return ask!.abilities as { id: number; label?: string; face?: string }[];
 }

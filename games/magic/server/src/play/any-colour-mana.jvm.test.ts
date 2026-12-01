@@ -66,7 +66,7 @@ describe.skipIf(!available.ok)(title('an any-colour mana source asks its colour,
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => inOwnMain(s, 0, 3), 'alice to hold priority in her turn-3 main', 30_000, s);
-				if (mode === 'full control') expect(s.match.setFullControl(0, true)).toEqual({ ok: true });
+				if (mode === 'full control') expect(s.match.session.setFullControl(0, true)).toEqual({ ok: true });
 				const lotus = s.zone(0, 'Battlefield').find((c) => c.name === 'Black Lotus');
 				if (lotus === undefined) throw new Error('no Black Lotus');
 				const sentFrom = s.sent.length;

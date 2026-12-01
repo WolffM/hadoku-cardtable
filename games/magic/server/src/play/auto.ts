@@ -109,7 +109,7 @@
  *
  * - `games/magic/server/src/play/bridge/PlayBridge.java` — `act()`'s `sendYieldUpdate`
  *   case takes the `triggerDecision` arm only (an optional trigger's "Always",
- *   `Match.setTriggerDecision`), so nothing this file computes can reach Forge yet.
+ *   `ForgeSession.setTriggerDecision`), so nothing this file computes can reach Forge yet.
  *   `IGameController.sendYieldUpdate(YieldUpdate)` exists
  *   (`IGameController.java:84-86`) and routes to `applyYieldUpdate`. **No
  *   function here turns a {@link StopPolicy} into those frames any more**
@@ -124,7 +124,7 @@
  *   envelope is inert on our bridge.
  * - **The per-seat `StopPolicy` this list used
  *   to ask for landed in wave 26 §E**: `SeatState.policy`, set through
- *   `Match.setStopPolicy`, and every decision below is asked of THAT seat's
+ *   `ForgeSession.setStopPolicy`, and every decision below is asked of THAT seat's
  *   policy rather than of {@link DEFAULT_STOP_POLICY}. Nothing yet lets a
  *   PLAYER choose one — there is no wire message for it, and that is still
  *   true. What wave 27 §C added is the hatch BESIDE that: a name

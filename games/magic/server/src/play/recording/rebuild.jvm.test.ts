@@ -429,10 +429,10 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 						result = [];
 						break;
 				}
-				match.fromClient(seat, ClientFrameSchema.parse({ kind: 'reply', callId: f.callId, method: f.method, result }));
+				match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'reply', callId: f.callId, method: f.method, result }));
 			}
 		};
-		const act = (seat: number, frame: Record<string, unknown>) => match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', ...frame }));
+		const act = (seat: number, frame: Record<string, unknown>) => match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', ...frame }));
 		const select = (id: number) => ({ method: 'selectCard', card: { kind: 'card', id }, otherCardViewsToSelect: [], triggerEvent: null });
 
 		const maxTurn = Number(process.env.CARDTABLE_REBUILD_TURNS ?? 10);

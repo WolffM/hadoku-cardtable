@@ -56,7 +56,7 @@ describe.skipIf(!available.ok)(title, () => {
 		try {
 			expect(await match.whenRunning(120_000)).toEqual({ ok: true });
 			const press = (seat: number, method: 'selectButtonOk' | 'selectButtonCancel'): void => {
-				expect(match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method }))).toEqual({ ok: true });
+				expect(match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method }))).toEqual({ ok: true });
 			};
 			const keeps: string[] = [];
 			let bottom: string | null = null;

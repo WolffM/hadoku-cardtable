@@ -45,7 +45,7 @@ export const recordingsPlugin: CardtablePlugin = {
 			deckCosts,
 			catalog,
 			// The recorder only asks once a match is running, by which time play is attached.
-			seatsOf: (matchId) => state.play?.matches.get(matchId)?.seatIdentities(),
+			seatsOf: (matchId) => state.play?.matches.get(matchId)?.session.seatIdentities(),
 			usersOf: (matchId) => {
 				const match = state.play?.matches.get(matchId);
 				const roomId = lobby.roomIdOfMatch(matchId);

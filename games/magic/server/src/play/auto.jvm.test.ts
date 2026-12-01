@@ -408,7 +408,7 @@ describe.skipIf(!available.ok)(title, () => {
 							result = null;
 					}
 					const reply = ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result });
-					expect(match.fromClient(seat, reply), `${f.method} ${callId}`).toEqual({ ok: true });
+					expect(match.session.fromClient(seat, reply), `${f.method} ${callId}`).toEqual({ ok: true });
 				}
 			}
 
@@ -442,7 +442,7 @@ describe.skipIf(!available.ok)(title, () => {
 						const land = hand.find((c) => c.land && offered(c.id));
 						if (land !== undefined && !acted.has(`${key}:land`)) {
 							acted.add(`${key}:land`);
-							match.fromClient(seat, select(land.id), n.input);
+							match.session.fromClient(seat, select(land.id), n.input);
 							n.actedOn = n.input;
 							continue;
 						}
@@ -451,13 +451,13 @@ describe.skipIf(!available.ok)(title, () => {
 						if (spell !== undefined && untapped >= 1 && !acted.has(`${key}:cast`)) {
 							acted.add(`${key}:cast`);
 							casts += 1;
-							match.fromClient(seat, select(spell.id), n.input);
+							match.session.fromClient(seat, select(spell.id), n.input);
 							n.actedOn = n.input;
 							continue;
 						}
 					}
 					if (n.ok) {
-						match.fromClient(seat, OK, n.input);
+						match.session.fromClient(seat, OK, n.input);
 						n.actedOn = n.input;
 					}
 				}
@@ -588,7 +588,7 @@ describe.skipIf(!available.ok)(title, () => {
 				expect(refs, `${ask.method} carried ${refs} entries`).toBeLessThanOrEqual(8);
 			}
 
-			expect(match.invalidFrames).toBe(0);
+			expect(match.session.invalidFrames).toBe(0);
 			} finally {
 				match.stop();
 				jvm.reapOnExit();
@@ -740,7 +740,7 @@ describe.skipIf(!available.ok)(title, () => {
 							result = null;
 					}
 					const reply = ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result });
-					expect(match.fromClient(seat, reply), `${f.method} ${callId}`).toEqual({ ok: true });
+					expect(match.session.fromClient(seat, reply), `${f.method} ${callId}`).toEqual({ ok: true });
 				}
 			}
 
@@ -784,7 +784,7 @@ describe.skipIf(!available.ok)(title, () => {
 						const card = zone(seat, 'Hand')[0];
 						if (card !== undefined && !acted.has(`${seat}:discard:${at}`)) {
 							acted.add(`${seat}:discard:${at}`);
-							match.fromClient(seat, select(card.id), n.input);
+							match.session.fromClient(seat, select(card.id), n.input);
 						}
 						continue;
 					}
@@ -804,7 +804,7 @@ describe.skipIf(!available.ok)(title, () => {
 						const mystic = hand.find((c) => c.name === 'Stoneforge Mystic');
 						if (mystic !== undefined && untapped.length >= 2 && twoSourceRows().length === 0 && !acted.has(`${key}:cast`)) {
 							acted.add(`${key}:cast`);
-							match.fromClient(0, select(mystic.id), n.input);
+							match.session.fromClient(0, select(mystic.id), n.input);
 							n.actedOn = n.input;
 							continue;
 						}
@@ -812,7 +812,7 @@ describe.skipIf(!available.ok)(title, () => {
 						const wilds = board.find((c) => c.name === 'Evolving Wilds' && !c.tapped && offered(c.id));
 						if (wilds !== undefined && sacrificeRows().length === 0 && !acted.has(`${key}:wilds`)) {
 							acted.add(`${key}:wilds`);
-							match.fromClient(0, select(wilds.id), n.input);
+							match.session.fromClient(0, select(wilds.id), n.input);
 							n.actedOn = n.input;
 							continue;
 						}
@@ -823,13 +823,13 @@ describe.skipIf(!available.ok)(title, () => {
 							: (hand.find((c) => c.name === 'Plains') ?? hand.find((c) => c.land));
 						if (land !== undefined && !acted.has(`${key}:land`)) {
 							acted.add(`${key}:land`);
-							match.fromClient(0, select(land.id), n.input);
+							match.session.fromClient(0, select(land.id), n.input);
 							n.actedOn = n.input;
 							continue;
 						}
 					}
 					if (n.ok) {
-						match.fromClient(seat, OK, n.input);
+						match.session.fromClient(seat, OK, n.input);
 						n.actedOn = n.input;
 					}
 				}
@@ -972,7 +972,7 @@ describe.skipIf(!available.ok)(title, () => {
 				expect(decidePay(weighted, DEFAULT_STOP_POLICY)).toBe(facts.cost);
 			}
 
-			expect(match.invalidFrames).toBe(0);
+			expect(match.session.invalidFrames).toBe(0);
 			} finally {
 				match.stop();
 				jvm.reapOnExit();
@@ -1125,7 +1125,7 @@ describe.skipIf(!available.ok)(title, () => {
 							result = null;
 					}
 					const reply = ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result });
-					expect(match.fromClient(seat, reply), `${f.method} ${callId}`).toEqual({ ok: true });
+					expect(match.session.fromClient(seat, reply), `${f.method} ${callId}`).toEqual({ ok: true });
 				}
 			}
 
@@ -1158,7 +1158,7 @@ describe.skipIf(!available.ok)(title, () => {
 						const card = zone(seat, 'Hand')[0];
 						if (card !== undefined && !acted.has(`${seat}:discard:${at}`)) {
 							acted.add(`${seat}:discard:${at}`);
-							match.fromClient(seat, select(card.id), n.input);
+							match.session.fromClient(seat, select(card.id), n.input);
 						}
 						continue;
 					}
@@ -1174,7 +1174,7 @@ describe.skipIf(!available.ok)(title, () => {
 						n.prompt !== ''
 					) {
 						targeted = true;
-						match.fromClient(0, target(match.seats[1]!.playerId ?? -1), n.input);
+						match.session.fromClient(0, target(match.seats[1]!.playerId ?? -1), n.input);
 						n.actedOn = n.input;
 						continue;
 					}
@@ -1198,7 +1198,7 @@ describe.skipIf(!available.ok)(title, () => {
 							const land = hand.find((c) => c.name === want);
 							if (land !== undefined && !acted.has(`${key}:land`)) {
 								acted.add(`${key}:land`);
-								match.fromClient(0, select(land.id), n.input);
+								match.session.fromClient(0, select(land.id), n.input);
 								n.actedOn = n.input;
 								continue;
 							}
@@ -1207,14 +1207,14 @@ describe.skipIf(!available.ok)(title, () => {
 							const blast = hand.find((c) => c.name === 'Galvanic Blast');
 							if (blast !== undefined && untapped >= 2 && !acted.has('cast')) {
 								acted.add('cast');
-								match.fromClient(0, select(blast.id), n.input);
+								match.session.fromClient(0, select(blast.id), n.input);
 								n.actedOn = n.input;
 								continue;
 							}
 						}
 					}
 					if (n.ok) {
-						match.fromClient(seat, OK, n.input);
+						match.session.fromClient(seat, OK, n.input);
 						n.actedOn = n.input;
 					}
 				}
@@ -1306,7 +1306,7 @@ describe.skipIf(!available.ok)(title, () => {
 				}
 			}
 
-			expect(match.invalidFrames).toBe(0);
+			expect(match.session.invalidFrames).toBe(0);
 			} finally {
 				match.stop();
 				jvm.reapOnExit();

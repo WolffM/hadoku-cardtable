@@ -62,7 +62,7 @@ describe.skipIf(!available.ok)(title, () => {
 					return /Stack: 1 to Resolve/.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 				}, 'seat 0 to be given priority with Memnite on the stack', 20_000);
 
-				const outcome = s.match.setFullControl(0, true);
+				const outcome = s.match.session.setFullControl(0, true);
 				expect(outcome.ok).toBe(true);
 
 				const counterspell = s.zone(0, 'Hand').find((c) => c.name === 'Counterspell');

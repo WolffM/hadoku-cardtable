@@ -122,14 +122,14 @@ describe.skipIf(!available.ok)(title, () => {
 		console.log(`[jvm] history: match B's game is game ${gameId}`);
 		expect(gameId).not.toBe(1);
 
-		const watched = b.watcherSnapshot();
+		const watched = b.session.watcherSnapshot();
 		if ('error' in watched) throw new Error(watched.error);
 		const seen = { seat: size(seat.history.frames()), watcher: size(watched.frames) };
 		console.log(`[jvm] history: at turn ${turn()} the seat's snapshot is ${JSON.stringify(seen.seat)}, the watcher's ${JSON.stringify(seen.watcher)}`);
 		// One turn's frames on a compacted base: the base `setGameView` leads, and no other one follows it.
 		for (const frames of [seat.history.frames(), watched.frames]) expect(frames.filter((f) => f.method === 'setGameView')).toHaveLength(1);
 
-		expect(b.fromClient(0, { kind: 'act', method: 'concede' })).toEqual({ ok: true });
+		expect(b.session.fromClient(0, { kind: 'act', method: 'concede' })).toEqual({ ok: true });
 		await waitUntil(() => matchFacts(b) !== null, 'match B to be over', 60_000);
 		const facts = matchFacts(b)!;
 		console.log(`[jvm] history: facts ${JSON.stringify({ turns: facts.turns, seats: facts.seats.map((s) => ({ onPlay: s.onPlay, play: s.play })) })}`);

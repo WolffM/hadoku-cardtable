@@ -130,7 +130,7 @@ describe.skipIf(!available.ok)(title, () => {
 				await attack(s, attacker);
 				expect(s.buttons(DEFENDER)?.enable2, 'the block window is a notice: Cancel dead').toBe(false);
 
-				expect(s.match.setAutoYield(DEFENDER, true)).toEqual({ ok: true });
+				expect(s.match.session.setAutoYield(DEFENDER, true)).toEqual({ ok: true });
 				await settle();
 				expect(notices(s), 'nothing pressed for the block window').toEqual([]);
 				expect(blockWindowOpen(s), `the block window is still open: ${JSON.stringify(s.prompt(DEFENDER))}`).toBe(true);
@@ -153,7 +153,7 @@ describe.skipIf(!available.ok)(title, () => {
 				const attacker = await creatureOf(s, ATTACKER);
 				const blocker = await creatureOf(s, DEFENDER);
 				const life = lifeOf(s, DEFENDER);
-				expect(s.match.setAutoYield(DEFENDER, true)).toEqual({ ok: true });
+				expect(s.match.session.setAutoYield(DEFENDER, true)).toEqual({ ok: true });
 				await attack(s, attacker);
 				await settle();
 				expect(notices(s), 'the block window was not passed as a notice').toEqual([]);

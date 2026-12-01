@@ -46,7 +46,7 @@
  * and every row holds that.
  *
  * Each answer is given by clicking the component, and goes back through
- * `answerAsk` → `forge:c2s` → `Match.fromClient` → the bridge → Forge. A method
+ * `answerAsk` → `forge:c2s` → `ForgeSession.fromClient` → the bridge → Forge. A method
  * counts as live only when an ask of it was answered, `fromClient` accepted
  * the reply, and the seat was sent more frames afterwards (the game moved on).
  *
@@ -335,7 +335,7 @@ function reportLabelProbe(run: LabelProbeRun): void {
 function expectCleanBridge(h: LiveHarness): void {
   expect(h.refused).toEqual([]);
   expect(h.raw.filter((l) => l.t === 'rejected' || l.t === 'stale' || l.t === 'fatal' || l.t === 'unsupported')).toEqual([]);
-  expect(h.match.invalidFrames).toBe(0);
+  expect(h.match.session.invalidFrames).toBe(0);
   // Every ask this client answered was accepted.
   for (const a of h.asks.filter((x) => x.answer !== null)) {
     expect(a.answer?.kind, `${a.method} ${a.callId}`).toBe('reply');
@@ -444,10 +444,10 @@ describe.skipIf(!available.ok)(title, () => {
         running.push(h);
         // The stop policy these scenarios were written in — see "These scenarios
         // PIN `EVERY_PRIORITY_POLICY`" above. Set before anything is driven.
-        for (const seat of h.seats) expect(h.match.setStopPolicy(seat.seat, EVERY_PRIORITY_POLICY)).toEqual({ ok: true });
+        for (const seat of h.seats) expect(h.match.session.setStopPolicy(seat.seat, EVERY_PRIORITY_POLICY)).toEqual({ ok: true });
         // Its default is No, and the driver presses the other button, so a
         // `true` can only have come from the click.
-        const probe = row.probe === true ? h.match.probe(0, 'Answer me', 60_000) : null;
+        const probe = row.probe === true ? h.match.session.probe(0, 'Answer me', 60_000) : null;
         const driver = createDriver(h, row.plan);
         const labels = probeLabels(h, driver.roots);
         try {
@@ -507,7 +507,7 @@ describe.skipIf(!available.ok)(title, () => {
       running.push(h);
       // The stop policy these scenarios were written in — see "These scenarios
       // PIN `EVERY_PRIORITY_POLICY`" above. Set before anything is driven.
-      for (const seat of h.seats) expect(h.match.setStopPolicy(seat.seat, EVERY_PRIORITY_POLICY)).toEqual({ ok: true });
+      for (const seat of h.seats) expect(h.match.session.setStopPolicy(seat.seat, EVERY_PRIORITY_POLICY)).toEqual({ ok: true });
       // Nothing to cast: bob passes his turn, and alice's upkeep reveals.
       const driver = createDriver(h, { land: /Mountain|Forest/, casts: [] });
       const probe = probeLabels(h, driver.roots);

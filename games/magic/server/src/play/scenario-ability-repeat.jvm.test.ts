@@ -106,7 +106,7 @@ describe.skipIf(!available.ok)(title, () => {
 					return /Stack: 1 to Resolve/.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 				}, 'seat 0 to be given priority with the spell on the stack', 20_000, s);
 
-				const outcome = s.match.setFullControl(0, true);
+				const outcome = s.match.session.setFullControl(0, true);
 				expect(outcome.ok).toBe(true);
 
 				const leak = s.zone(0, 'Hand').find((c) => c.name === 'Mana Leak');
@@ -150,7 +150,7 @@ describe.skipIf(!available.ok)(title, () => {
 					return /Stack: Empty/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 				}, "seat 0's own uncontested main phase", 20_000, s);
 
-				const outcome = s.match.setFullControl(0, true);
+				const outcome = s.match.session.setFullControl(0, true);
 				expect(outcome.ok).toBe(true);
 
 				const ponder = s.zone(0, 'Hand').find((c) => c.name === 'Ponder');

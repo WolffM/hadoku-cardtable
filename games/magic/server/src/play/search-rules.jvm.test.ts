@@ -145,7 +145,7 @@ describe.skipIf(!available.ok)(title, () => {
 			try {
 				const oppId = s.match.seats[1]?.playerId as number;
 				await castAndResolve(s, 'Gifts Ungiven', () =>
-					s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: oppId }, triggerEvent: null } as never),
+					s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: oppId }, triggerEvent: null } as never),
 				);
 				const mine = asksOf(s, 0, 0);
 				console.log(`[sr-gifts] seat 0 asks ${JSON.stringify(mine.map((a) => [a.method, a.title, a.optionList?.length, a.min, a.max, a.rules?.map((r) => r.kind)]))}`);

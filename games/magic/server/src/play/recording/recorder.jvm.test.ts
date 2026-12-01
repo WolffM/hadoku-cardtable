@@ -133,8 +133,8 @@ describe.skipIf(!available.ok)(title, () => {
 				while (Date.now() < deadline && match.status === 'running') {
 					for (const seat of [0, 1]) {
 						const n = notes[seat]!;
-						if (n.ok) match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
-						else if (n.prompt !== '' && Date.now() - stuckSince > 1000) match.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }));
+						if (n.ok) match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+						else if (n.prompt !== '' && Date.now() - stuckSince > 1000) match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }));
 					}
 					if (notes.map((n) => n.prompt).join('|') !== lastPrompts.join('|')) {
 						lastPrompts = notes.map((n) => n.prompt);

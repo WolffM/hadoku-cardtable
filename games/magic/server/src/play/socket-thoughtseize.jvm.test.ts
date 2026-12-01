@@ -1,7 +1,7 @@
 /**
  * Wave 35 §S follow-up, item 2 — R4 over the REAL socket path, against a real
  * Forge JVM (not the replayed fixture `socket.test.ts` uses, and not the bare
- * `Match.fromClient` harness `scenario-thoughtseize.jvm.test.ts` uses).
+ * `ForgeSession.fromClient` harness `scenario-thoughtseize.jvm.test.ts` uses).
  *
  * Lane E's e2e finding (`docs/planning/wave35-evidence/e-runs.md`): casting
  * Thoughtseize through the browser against `scenarios/thoughtseize.state`, the

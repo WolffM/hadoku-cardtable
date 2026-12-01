@@ -134,7 +134,7 @@ describe.skipIf(!available.ok)(title, () => {
       });
       expect(seen!.slider).toEqual({ min: '0', max: '20', value: '0' });
       expect(seen!.everyValueEnabled, 'OK was never disabled, X=0 through X=20').toBe(true);
-      // The reply round-tripped through match.fromClient without being refused
+      // The reply round-tripped through ForgeSession.fromClient without being refused
       // (answerAsks() would have thrown via s.select/the harness otherwise —
       // asserted structurally here: it is Forge's own key for X=20, never "20").
       expect(seen!.reply).toEqual(['c20']);

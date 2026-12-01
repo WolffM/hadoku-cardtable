@@ -295,7 +295,7 @@ describe("a Match's snapshots", () => {
     for (const [i, line] of LINES.entries()) {
       h.host.push(line);
       for (const seat of [0, 1, WATCHER_SEAT]) {
-        const snap = seat === WATCHER_SEAT ? h.match.watcherSnapshot() : h.match.snapshot(seat);
+        const snap = seat === WATCHER_SEAT ? h.match.session.watcherSnapshot() : h.match.session.snapshot(seat);
         if (!('frames' in snap)) continue;
         const channel = h.sent.filter((s) => s.seat === seat).map((s) => s.envelope.frame);
         // The old snapshot: every state frame the channel was sent, and the watcher's ending.

@@ -104,7 +104,7 @@ describe.skipIf(!available.ok)(title, () => {
 						cleanupDiscard(s, y, discarding);
 						if (!targeted && /target/i.test(s.prompt(x))) {
 							targeted = true;
-							s.match.fromClient(x, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: oppId }, triggerEvent: null } as never);
+							s.match.session.fromClient(x, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: oppId }, triggerEvent: null } as never);
 						}
 						return castResolved(s, x, bolt.id, mark);
 					},

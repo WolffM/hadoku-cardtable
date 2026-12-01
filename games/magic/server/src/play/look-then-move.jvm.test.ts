@@ -149,7 +149,7 @@ describe.skipIf(!available.ok)(title, () => {
 					s.answerAsks();
 					const me = s.match.seats[0]?.playerId;
 					if (/target/i.test(s.prompt(0)) && me !== null && me !== undefined) {
-						s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: me }, triggerEvent: null } as never);
+						s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: me }, triggerEvent: null } as never);
 					}
 					if (s.buttons(1)?.enable1 === true && /Priority/.test(s.prompt(1)) && !/Stack: Empty/.test(s.prompt(1))) s.ok(1);
 					return wire(s, sentFrom).some(isReveal) && inOwnMain(s, 0, 1) && /Stack: Empty/.test(s.prompt(0));

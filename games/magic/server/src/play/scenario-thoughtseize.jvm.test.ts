@@ -112,7 +112,7 @@ async function castThoughtseize(seed: number): Promise<{ s: Scenario; hand: Hand
 			s.answerAsks();
 			if (!targeted && /target/i.test(s.prompt(0))) {
 				targeted = true;
-				s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: oppId }, triggerEvent: null } as never);
+				s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: oppId }, triggerEvent: null } as never);
 			}
 			if (!paid && s.buttons(0)?.label1 === 'Auto' && s.buttons(0)?.enable1 === true) {
 				paid = true;
@@ -180,7 +180,7 @@ describe.skipIf(!available.ok)(title, () => {
 				expect(new Set(revealedIds)).toEqual(new Set([hand.mystic.id, hand.guide.id, hand.mtn.id]));
 
 				// Answer it: pick Elvish Mystic.
-				s.match.fromClient(0, { kind: 'reply', callId: mergedAsk.callId, method: 'chooseSingleEntityForEffect', result: { kind: 'card', id: hand.mystic.id } } as never);
+				s.match.session.fromClient(0, { kind: 'reply', callId: mergedAsk.callId, method: 'chooseSingleEntityForEffect', result: { kind: 'card', id: hand.mystic.id } } as never);
 				await waitUntil(() => s.zone(1, 'Hand').length < 3, 'the discard to land', 20_000, s);
 
 				// The discarder (seat 1) got no ask at all for this whole effect —
@@ -246,7 +246,7 @@ describe.skipIf(!available.ok)(title, () => {
 				// first valid option (`choices[0]`, here Elvish Mystic) — Forge
 				// remains the one authority on what counts as a legal pick, and in
 				// neither case does the land ever reach the graveyard.
-				s.match.fromClient(0, { kind: 'reply', callId: mergedAsk.callId, method: 'chooseSingleEntityForEffect', result: { kind: 'card', id: hand.mtn.id } } as never);
+				s.match.session.fromClient(0, { kind: 'reply', callId: mergedAsk.callId, method: 'chooseSingleEntityForEffect', result: { kind: 'card', id: hand.mtn.id } } as never);
 				await waitUntil(
 					() => {
 						s.answerAsks();
@@ -288,7 +288,7 @@ describe.skipIf(!available.ok)(title, () => {
 					20_000,
 					s,
 				);
-				s.match.fromClient(0, { kind: 'act', method: 'concede' } as never);
+				s.match.session.fromClient(0, { kind: 'act', method: 'concede' } as never);
 				await waitUntil(() => s.lines.some((l) => l.t === 'gameover'), 'Forge ends the game', 30_000, s).catch(() => undefined);
 				const gameover = s.lines.find((l) => l.t === 'gameover') as { losers?: number[]; lost?: unknown[] } | undefined;
 				const died = [...s.stderr().matchAll(/InvocationTargetException in concede[^\n]*/g)].map((m) => m[0]);

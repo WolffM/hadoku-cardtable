@@ -98,21 +98,18 @@
 
 import { randomBytes } from 'node:crypto';
 import { type ParticipantId } from '@wolffm/rooms-protocol';
-import { type ClientFrame, type EndedBy, type ServerFrame, type TriggerDecision } from '@hadoku/forge-wire';
+import { type EndedBy, type ServerFrame } from '@hadoku/forge-wire';
 import {
-	type RememberedTrigger,
 	type RestartState,
 	type StopPhase,
-	type MatchSnapshot,
 	type SeatIdentity,
 	type Look,
 	type ServerEnvelope,
 	type TableGameLive,
-	type WireCursor,
 } from '@hadoku/shared';
 
 import { type StopPolicy } from './auto.js';
-import { type ArtCatalog, type ArtIds } from './art-ids.js';
+import { type ArtCatalog } from './art-ids.js';
 import { MAX_CONCURRENT_MATCHES, type MatchRecord, type TurnSnapshot } from '@hadoku/game-server/play/host';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
@@ -120,10 +117,9 @@ import { runBotGame, type BotGameInput, type BotGameOutcome } from './botgames.j
 import type { SpellCopy } from './spell-copiers.js';
 import { type OutcomeFacts, winnerSeatFromLosers } from '@hadoku/game-server/play/match/outcome';
 import { ForgeSession, type SeatState } from './match/forge-session.js';
-import { type ClientOutcome } from '@hadoku/game-server/play/match/shell';
 import { HostedMatch, type HostedMatchDeps } from '@hadoku/game-server/play/match/hosted';
 import { ENDED_KEPT, EndedMatch, restoredSpec, type RegistryDeps, type Restored, type ResumeFrom } from './match/registry.js';
-import { newMatchId, type ProbeResult } from './match/forge-frames.js';
+import { newMatchId } from './match/forge-frames.js';
 import { MAGIC_CONFIG } from '../config.js';
 
 /**
@@ -152,8 +148,6 @@ export type SeatSpecWithIdentity = ForgeMatchSpec['seats'][number] & {
 export type MatchSpecWithIdentity = Omit<ForgeMatchSpec, 'seats'> & {
 	seats: [SeatSpecWithIdentity & { ai: false }, SeatSpecWithIdentity];
 };
-
-import { type ObjTable } from './visibility.js';
 
 /** The snapshot text in the `turn-snapshot` log line: probe stacks only, a turn's text is tens of kB. */
 const TRACE_SNAPSHOTS = MAGIC_CONFIG.playProbe;
@@ -219,7 +213,7 @@ export interface MatchDeps extends HostedMatchDeps<BridgeLine, BridgeCommand> {
 	 *
 	 * This is the SELECTOR half of wave 26 §E's per-seat policy, and it is
 	 * deliberately a starting value rather than a second mechanism: a seat still
-	 * owns its own policy and {@link Match.setStopPolicy} still moves one seat
+	 * owns its own policy and {@link ForgeSession.setStopPolicy} still moves one seat
 	 * without touching the other. What this changes is only where seat 0 and
 	 * seat 1 begin.
 	 *
@@ -230,7 +224,7 @@ export interface MatchDeps extends HostedMatchDeps<BridgeLine, BridgeCommand> {
 	stopPolicy?: StopPolicy;
 	/**
 	 * The avatar the holder of a seat wears, asked on every roster
-	 * ({@link Match.seatIdentities}) — never copied into the match, so a face
+	 * ({@link ForgeSession.seatIdentities}) — never copied into the match, so a face
 	 * cannot go stale across an avatar change or a restart. `index.ts` answers it
 	 * from the room that started the match (`http/routes.ts`'s `seatAvatar`).
 	 * Undefined for a holder with none; absent (a unit suite, a match no room
@@ -241,12 +235,12 @@ export interface MatchDeps extends HostedMatchDeps<BridgeLine, BridgeCommand> {
 	/** The holder's picture and cosmetics, asked like {@link seatAvatar}: never copied into the match. */
 	seatLook?(matchId: string, owner: ParticipantId): Look | undefined;
 	/**
-	 * Every seat's identity changed — `Match.seatAvatarChanged` (wave 32, Q6). The
+	 * Every seat's identity changed — `ForgeSession.seatAvatarChanged` (wave 32, Q6). The
 	 * socket layer re-sends `forge:seats` to every socket in the match; a deps
 	 * with none (a unit suite) simply never tells anyone.
 	 */
 	seatsChanged?(seats: SeatIdentity[]): void;
-	/** A seat's stop ({@link Match.setPhaseStop}) was set, cleared or spent: the socket layer tells that seat's sockets. */
+	/** A seat's stop ({@link ForgeSession.setPhaseStop}) was set, cleared or spent: the socket layer tells that seat's sockets. */
 	phaseStopChanged?(seat: number, phase: StopPhase | null): void;
 	/**
 	 * Where the game stands, as the table card draws it ({@link Match.live}), moved on: a new turn, the
@@ -411,7 +405,7 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 	inspect(): MatchInspection {
 		const now = this.now();
 		const live = this.live();
-		const told = this.seatIdentities();
+		const told = this.session.seatIdentities();
 		// A game that has ended waits on nobody: the ask Forge had open at its end stays in `asks`
 		// until the match is let go, and the seat read as "waiting" for minutes after (2026-11-29).
 		const playing = this.status === 'starting' || this.status === 'running';
@@ -473,11 +467,6 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 		});
 	}
 
-	/** See {@link ForgeSession.aiTurn}. */
-	aiTurn(): number | null {
-		return this.session.aiTurn();
-	}
-
 	/**
 	 * The AI seat gives the game up (a testing room's `aiConcedes`, `play/ai-concedes.ts`). The bridge
 	 * takes a concede from a human seat's own controller and has none for the AI, so no act is sent:
@@ -499,7 +488,7 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 	concedeFor(seat: number): boolean {
 		const s = this.seats[seat];
 		if (s === undefined || this.status !== 'running' || this.concededBy !== null) return false;
-		if (!s.ai) return this.fromClient(seat, { kind: 'act', method: 'concede' }).ok;
+		if (!s.ai) return this.session.fromClient(seat, { kind: 'act', method: 'concede' }).ok;
 		this.concededBy = seat;
 		this.deps.log({ evt: 'ai-conceded', matchId: this.id, seat, turn: this.session.live()?.turn ?? null });
 		this.forceConcede(seat);
@@ -560,90 +549,10 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 		}
 	}
 
-
-	/* ── The game's own surface, as every importer has always called it ── */
-
-	get art(): ArtIds {
-		return this.session.art;
-	}
-
-	get invalidFrames(): number {
-		return this.session.invalidFrames;
-	}
-
-	fromClient(seat: number, frame: ClientFrame, input?: number): ClientOutcome {
-		return this.session.fromClient(seat, frame, input);
-	}
-
 	/** The seat is at its game: its grace is over, and its clock runs whenever it is waited on. */
 	override seatConnected(seat: number): void {
 		super.seatConnected(seat);
 		this.syncClock();
-	}
-
-	seatIdentities(waitingOnTold = false): SeatIdentity[] {
-		return this.session.seatIdentities(waitingOnTold);
-	}
-
-	setFullControl(seat: number, on: boolean): ClientOutcome {
-		return this.session.setFullControl(seat, on);
-	}
-
-	stopPolicy(seat: number): StopPolicy {
-		return this.session.stopPolicy(seat);
-	}
-
-	/** The heap the game's undo history pins, in bytes (capacity's `undoMb`). */
-	undoBytes(): number {
-		return this.session.undoBytes();
-	}
-
-	resendAfterSnapshot(seat: number): void {
-		this.session.resendAfterSnapshot(seat);
-	}
-
-	snapshot(seat: number): MatchSnapshot | { error: string } {
-		return this.session.snapshot(seat);
-	}
-
-	setAutoYield(seat: number, on: boolean): ClientOutcome {
-		return this.session.setAutoYield(seat, on);
-	}
-
-	setStopPolicy(seat: number, policy: StopPolicy): ClientOutcome {
-		return this.session.setStopPolicy(seat, policy);
-	}
-
-	setPhaseStop(seat: number, phase: StopPhase | null): ClientOutcome {
-		return this.session.setPhaseStop(seat, phase);
-	}
-
-	phaseStop(seat: number): StopPhase | null {
-		return this.session.phaseStop(seat);
-	}
-
-	triggerDecisions(seat: number): RememberedTrigger[] {
-		return this.session.triggerDecisions(seat);
-	}
-
-	setTriggerDecision(seat: number, key: string, decision: TriggerDecision): ClientOutcome {
-		return this.session.setTriggerDecision(seat, key, decision);
-	}
-
-	fullControl(seat: number): boolean {
-		return this.session.fullControl(seat);
-	}
-
-	watcherSnapshot(): MatchSnapshot | { error: string } {
-		return this.session.watcherSnapshot();
-	}
-
-	seatAvatarChanged(seat: number): void {
-		this.session.seatAvatarChanged(seat);
-	}
-
-	probe(seat: number, message: string, timeoutMs: number): Promise<ProbeResult> {
-		return this.session.probe(seat, message, timeoutMs);
 	}
 
 	/**
@@ -664,18 +573,6 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 
 	live(): TableGameLive | null {
 		return this.session.live();
-	}
-
-	activeSeat(): { seat: number; playerId: number } | null {
-		return this.session.activeSeat();
-	}
-
-	seatState(seat: number): { cursor: WireCursor | null; objects: ObjTable } | { error: string } {
-		return this.session.seatState(seat);
-	}
-
-	offeredToOthers(seat: number, cardIds: readonly number[]): number[] {
-		return this.session.offeredToOthers(seat, cardIds);
 	}
 }
 

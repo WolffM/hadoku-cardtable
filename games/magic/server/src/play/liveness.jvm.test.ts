@@ -145,7 +145,7 @@ describe.skipIf(!available.ok)(title, () => {
 		const bar = (): boolean =>
 			r.sent.some((s) => s.seat === 0 && s.envelope.frame.method === 'updateButtons' && (s.envelope.frame as { enable1?: boolean }).enable1 === true);
 		await waitUntil(bar, "seat 0's first live bar", 90_000, status(r));
-		expect(r.match.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }))).toEqual({ ok: true });
+		expect(r.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }))).toEqual({ ok: true });
 		await waitUntil(() => r.match.status === 'failed', 'the match to fail', 30_000, status(r));
 		console.log(`[jvm] act-throw: ${r.match.failure}`);
 		expect(r.match.failure).toBe("seat 0's selectButtonOk failed in Forge: java.lang.IllegalStateException: cardtable.fault=act-throw: a test-only failure in a seat's act");
@@ -199,12 +199,12 @@ describe.skipIf(!available.ok)(title, () => {
 		expect(await r.match.whenRunning(120_000)).toEqual({ ok: true });
 		await new Promise((done) => setTimeout(done, 50_000));
 		expect(r.match.status).toBe('running');
-		const probe = r.match.probe(0, 'liveness.jvm.test: still connected?', 30_000);
+		const probe = r.match.session.probe(0, 'liveness.jvm.test: still connected?', 30_000);
 		const isProbe = (s: { seat: number; envelope: ServerEnvelope }): boolean =>
 			s.seat === 0 && s.envelope.frame.kind === 'ask' && JSON.stringify(s.envelope.frame).includes('still connected?');
 		await waitUntil(() => r.sent.some(isProbe), 'the ask', 30_000);
 		const ask = r.sent.find(isProbe)?.envelope.frame as { callId: string };
-		expect(r.match.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'showConfirmDialog', result: true }))).toEqual({ ok: true });
+		expect(r.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'showConfirmDialog', result: true }))).toEqual({ ok: true });
 		expect((await probe).answer).toBe(true);
 		expect(r.stderr()).not.toMatch(/timed out after \d+ seconds without a network response/);
 	}, 180_000);

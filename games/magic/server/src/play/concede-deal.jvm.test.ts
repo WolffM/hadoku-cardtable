@@ -58,7 +58,7 @@ describe.skipIf(!available.ok)(title, () => {
 			const started = performance.now();
 			let sent = 0;
 			while (!over(s) && sent < MOST && performance.now() - started < FOR_MS) {
-				for (let i = 0; i < BURST; i++) s.match.fromClient(1, concede);
+				for (let i = 0; i < BURST; i++) s.match.session.fromClient(1, concede);
 				sent += BURST;
 				await new Promise((r) => setImmediate(r));
 			}

@@ -447,7 +447,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 	});
 	const current = (): Match => registry.get(first.id) ?? first;
 	function press(seat: number, method: 'selectButtonOk' | 'selectButtonCancel'): void {
-		const outcome = current().fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method }));
+		const outcome = current().session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method }));
 		if (!outcome.ok && outcome.error.startsWith('press-refused')) refused.set(seat, method);
 	}
 	/** What the server sent on the current match's epoch: a restore starts every seat's stream again. */
@@ -533,7 +533,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 		pressed,
 		cancel: (seat) => press(seat, 'selectButtonCancel'),
 		select: (seat, id) =>
-			void current().fromClient(
+			void current().session.fromClient(
 				seat,
 				ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id }, otherCardViewsToSelect: [], triggerEvent: null }),
 			),
@@ -594,7 +594,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 					}
 				}
 				const reply = ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result });
-				current().fromClient(seat, reply);
+				current().session.fromClient(seat, reply);
 			}
 			return now;
 		},
@@ -769,7 +769,7 @@ export function isStop(msg: string, seat: number, s: Scenario): boolean {
 	const owner = /Turn: \d+ \(([^)]*)\)/.exec(msg)?.[1];
 	const phase = PHASE_BY_UI_NAME[/^Phase: (.+)$/m.exec(msg)?.[1] ?? ''];
 	if (phase === undefined) return false;
-	const policy = s.match.stopPolicy(seat);
+	const policy = s.match.session.stopPolicy(seat);
 	if (owner === s.names[seat]) return policy.stopOnMyTurn.includes(phase) || policy.stopWithPlayOnMyTurn.includes(phase);
 	return policy.stopOnTheirTurn.includes(phase) || policy.stopWithPlayOnTheirTurn.includes(phase);
 }

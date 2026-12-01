@@ -54,7 +54,7 @@ describe.skipIf(!available.ok)(title, () => {
 						s.answerAsks();
 						if (!targeted && /target/i.test(s.prompt(0))) {
 							targeted = true;
-							s.match.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: bob }, triggerEvent: null } as never);
+							s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: bob }, triggerEvent: null } as never);
 						}
 						for (const seat of [0, 1]) if (/^Stack: [1-9]/m.test(s.prompt(seat)) && s.buttons(seat)?.enable1 === true) s.ok(seat);
 						const now = library();

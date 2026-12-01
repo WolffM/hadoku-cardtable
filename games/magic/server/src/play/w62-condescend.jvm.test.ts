@@ -22,7 +22,7 @@
  *   `updateButtons`, Auto/Cancel), which this harness's default policy
  *   auto-pays the instant it is affordable (`match.ts`'s `autoPayReason`) —
  *   bob has a spare Forest so it always is. Full control
- *   (`s.match.setFullControl`) is the one thing that turns this into a
+ *   (`s.match.session.setFullControl`) is the one thing that turns this into a
  *   real, un-auto-resolved stop (`autoPayReason`/`trackPayment` both gate
  *   on `s.fullControl`), the same escape hatch `scenario-w46-b-
  *   counterspell.jvm.test.ts` uses for its own single-target ask; both
@@ -115,8 +115,8 @@ describe.skipIf(!available.ok)(title, () => {
         // (`landPayer` drives both below), and bob's own "unless its
         // controller pays {X}" stops for a real, observable decision
         // instead of auto-resolving before this test can look at it.
-        expect(s.match.setFullControl(0, true).ok).toBe(true);
-        expect(s.match.setFullControl(1, true).ok).toBe(true);
+        expect(s.match.session.setFullControl(0, true).ok).toBe(true);
+        expect(s.match.session.setFullControl(1, true).ok).toBe(true);
 
         // Bob casts Grizzly Bears in his own Main Phase 1.
         const bears = await waitUntil(
