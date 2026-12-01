@@ -21,11 +21,11 @@
  */
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { bridgeDiagnostics } from '@hadoku/game-server/play/diagnostics';
-import { RECYCLE_HEAP_SHARE, type ArtifactSet, type FromAgent, type JvmHealth, type LaunchSpec } from '@hadoku/host-wire';
+import { RECYCLE_HEAP_SHARE, writeFileAtomicSync, type ArtifactSet, type FromAgent, type JvmHealth, type LaunchSpec } from '@hadoku/host-wire';
 import type { Cgroups } from './cgroups.ts';
 
 /** How much of a dead JVM's stderr is read for its exit reason, and how many lines of it are kept. */
@@ -68,12 +68,6 @@ export function procStartTicks(pid: number): string | null {
 	} catch {
 		return null;
 	}
-}
-
-function writeJson(file: string, value: unknown): void {
-	const tmp = `${file}.tmp`;
-	writeFileSync(tmp, JSON.stringify(value));
-	renameSync(tmp, file);
 }
 
 function stageRun(dir: string, spec: LaunchSpec, at: Installed): void {
@@ -195,7 +189,7 @@ export class Jvm {
 			acked: 0,
 			sliceOomKills: cgroups.slice().memoryEvents['oom_kill'] ?? 0,
 		};
-		writeJson(join(dir, 'jvm.json'), record);
+		writeFileAtomicSync(join(dir, 'jvm.json'), JSON.stringify(record));
 		const jvm = new Jvm(dir, record, cgroups, log, now);
 		jvm.child = child;
 		child.on('error', (e) => jvm.ended({ error: e.message }));
@@ -275,7 +269,7 @@ export class Jvm {
 	ack(off: number): void {
 		if (off <= this.record.acked) return;
 		this.record = { ...this.record, acked: off };
-		writeJson(join(this.dir, 'jvm.json'), this.record);
+		writeFileAtomicSync(join(this.dir, 'jvm.json'), JSON.stringify(this.record));
 	}
 
 	/** Relay every complete line not yet sent, then the exit once the file is drained. */
@@ -319,7 +313,7 @@ export class Jvm {
 		if (this.exitReason !== null) return;
 		if (this.pidTimer !== null) clearInterval(this.pidTimer);
 		this.exitReason = this.reasonFor(how);
-		writeJson(join(this.dir, 'exit.json'), { reason: this.exitReason, at: this.now() });
+		writeFileAtomicSync(join(this.dir, 'exit.json'), JSON.stringify({ reason: this.exitReason, at: this.now() }));
 		if (this.stdin !== null) {
 			closeSync(this.stdin);
 			this.stdin = null;

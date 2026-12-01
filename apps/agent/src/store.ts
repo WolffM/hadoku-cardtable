@@ -12,26 +12,15 @@
  * (and anything a live JVM or the draft bot still runs on); older ones are deleted.
  */
 
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
-import { ARTIFACT_KINDS, SHA256, type ArtifactKind } from '@hadoku/host-wire';
+import { ARTIFACT_KINDS, SHA256, hashFile, run, writeFileAtomicSync, type ArtifactKind } from '@hadoku/host-wire';
 
 export const KEEP_PER_KIND = 2;
-
-/** sha256 of a file, streamed: a JDK tarball is too big to hold in the slice. */
-export function hashFile(file: string): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const hash = createHash('sha256');
-		createReadStream(file)
-			.on('data', (c) => hash.update(c))
-			.on('error', reject)
-			.on('end', () => resolve(hash.digest('hex')));
-	});
-}
 
 type Manifest = Record<ArtifactKind, { sha: string; at: number }[]>;
 /** What one running thing uses, by kind: a JVM's artifacts, or the draft bot's. */
@@ -50,20 +39,23 @@ export class Store {
 		mkdirSync(this.blobs, { recursive: true });
 	}
 
-	/** Stream a blob in; it is kept only if its bytes hash to `sha`. */
+	/** Stream a blob in; it is kept only if its bytes hash to `sha`. A failed read or write rejects and keeps nothing. */
 	async put(sha: string, body: Readable): Promise<void> {
 		if (!SHA256.test(sha)) throw new Error('blob name is not a sha256');
 		const part = join(this.blobs, `${sha}.part`);
 		const hash = createHash('sha256');
-		const out = createWriteStream(part);
-		await new Promise<void>((resolve, reject) => {
-			body.on('data', (c: Buffer) => {
+		const hashing = async function* (chunks: AsyncIterable<Buffer>): AsyncGenerator<Buffer> {
+			for await (const c of chunks) {
 				hash.update(c);
-				out.write(c);
-			});
-			body.on('error', reject);
-			body.on('end', () => out.end(resolve));
-		});
+				yield c;
+			}
+		};
+		try {
+			await pipeline(body, hashing, createWriteStream(part));
+		} catch (err) {
+			rmSync(part, { recursive: true, force: true });
+			throw err;
+		}
 		const got = hash.digest('hex');
 		if (got !== sha) {
 			rmSync(part, { force: true });
@@ -140,31 +132,22 @@ export class Store {
 	}
 
 	private writeManifest(m: Manifest): void {
-		const tmp = `${this.manifestFile}.tmp`;
-		writeFileSync(tmp, JSON.stringify(m));
-		renameSync(tmp, this.manifestFile);
+		writeFileAtomicSync(this.manifestFile, JSON.stringify(m));
 	}
 
 	/** A gzipped tarball with one top directory, unpacked into `into` whole or not at all. */
-	private unpack(blob: string, into: string): Promise<void> {
+	private async unpack(blob: string, into: string): Promise<void> {
 		const next = `${into}.next`;
 		rmSync(next, { recursive: true, force: true });
 		mkdirSync(next, { recursive: true });
-		return new Promise((resolve, reject) => {
-			const tar = spawn('tar', ['-xzf', blob, '-C', next, '--strip-components=1', '--no-same-owner'], { stdio: ['ignore', 'ignore', 'pipe'] });
-			let err = '';
-			tar.stderr.on('data', (c: Buffer) => (err += c.toString()));
-			tar.on('error', reject);
-			tar.on('exit', (code) => {
-				if (code !== 0) {
-					rmSync(next, { recursive: true, force: true });
-					return reject(new Error(`tar exited ${code}: ${err.trim()}`));
-				}
-				rmSync(into, { recursive: true, force: true });
-				renameSync(next, into);
-				resolve();
-			});
-		});
+		try {
+			await run('tar', ['-xzf', blob, '-C', next, '--strip-components=1', '--no-same-owner']);
+		} catch (err) {
+			rmSync(next, { recursive: true, force: true });
+			throw err;
+		}
+		rmSync(into, { recursive: true, force: true });
+		renameSync(next, into);
 	}
 
 	/** Bytes held, for status. */

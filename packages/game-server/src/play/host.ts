@@ -125,9 +125,10 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 
+import { writeFileAtomicSync } from '@hadoku/host-wire';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import type { JvmLauncher, JvmTransport } from './jvm-transport.js';
-import { JVM_HEAP_MB, MATCHES_PER_JVM, RUN_DIR_NAME, localJvmLauncher, writeFileAtomic, type AiFlatMc, type JvmHostConfig } from './local-jvm.js';
+import { JVM_HEAP_MB, MATCHES_PER_JVM, RUN_DIR_NAME, localJvmLauncher, type AiFlatMc, type JvmHostConfig } from './local-jvm.js';
 
 /* ── What a host is ──────────────────────────────────────────────────── */
 
@@ -641,10 +642,10 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 			matches: hosted.map((h) => recordEntry(h.entry)),
 		};
 		try {
-			writeFileAtomic(join(jvm.dir, JVM_RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`);
+			writeFileAtomicSync(join(jvm.dir, JVM_RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`);
 			for (const h of hosted) h.changed = false;
 		} catch (err) {
-			// The old record is whole (`writeFileAtomic`), so it names each match as it was. One whose
+			// The old record is whole (`writeFileAtomicSync`), so it names each match as it was. One whose
 			// entry changed since cannot be re-attached as it is now, and must not be handed over.
 			poolLog({ evt: 'jvm-record-failed', id: jvm.hostId, error: (err as Error).message });
 			for (const h of hosted) if (h.changed) degrade(h, `its record could not be written (${(err as Error).message})`);

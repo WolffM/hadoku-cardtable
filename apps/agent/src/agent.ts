@@ -16,7 +16,7 @@
  * `@hadoku/host-wire` (`packages/host-wire/src/wire.ts`).
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, watch, type FSWatcher } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { randomBytes, type KeyObject } from 'node:crypto';
@@ -40,6 +40,7 @@ import {
 	openFrame,
 	sha256Hex,
 	sliceNeedMb,
+	writeFileAtomicSync,
 	type ArtifactKind,
 	type DraftbotHealth,
 	type FromAgent,
@@ -244,15 +245,13 @@ export class Agent {
 		this.lastHeard = this.now();
 		if (this.lastHeard - this.heardWritten < 1000) return;
 		this.heardWritten = this.lastHeard;
-		writeFileSync(`${this.heardFile}.tmp`, String(this.lastHeard));
-		renameSync(`${this.heardFile}.tmp`, this.heardFile);
+		writeFileAtomicSync(this.heardFile, String(this.lastHeard));
 	}
 
 	/** A restarting coordinator's hold, kept on disk like the clock it extends. 0 ends it. */
 	private hold(until: number): void {
 		this.holdUntil = until;
-		writeFileSync(`${this.holdFile}.tmp`, String(until));
-		renameSync(`${this.holdFile}.tmp`, this.holdFile);
+		writeFileAtomicSync(this.holdFile, String(until));
 	}
 
 	private heartbeat(): void {

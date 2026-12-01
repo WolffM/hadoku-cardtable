@@ -27,6 +27,7 @@
  */
 
 import { positiveInt } from './engine-runtime.js';
+import { DeferredHost } from './deferred-host.js';
 import type { HostEvents, MatchHost, MatchHostFactory, MatchSpec } from './host.js';
 
 /**
@@ -51,61 +52,14 @@ export interface StartEvents<L extends { t: string }, C extends { t: string }> e
 	unstartable?(err: Error): void;
 }
 
-/** A waiting start's host until its JVM is asked for. */
-class WaitingHost<L extends { t: string }, C extends { t: string }> implements MatchHost<C> {
-	private host: MatchHost<C> | null = null;
-	private readonly held: C[] = [];
-	private remembered: { epoch: string; owners: (string | null)[] } | null = null;
-	private gone = false;
-
-	constructor(private readonly leave: () => void, private readonly events: HostEvents<L, C>) {}
-
-	/** The real host: everything held goes to it, in order. */
-	become(host: MatchHost<C>): void {
-		this.host = host;
-		if (this.remembered !== null) host.remember?.(this.remembered);
-		for (const command of this.held.splice(0)) host.send(command);
-	}
-
-	/** Never booted: the queue was dropped (the server is closing or handing over). */
-	drop(reason: string): void {
-		if (this.gone) return;
-		this.gone = true;
-		this.events.exit(reason);
-	}
-
-	send(command: C): void {
-		if (this.host !== null) this.host.send(command);
-		else this.held.push(command);
-	}
-
-	stop(): void {
-		if (this.host !== null) {
-			this.host.stop();
-			return;
-		}
-		if (this.gone) return;
-		this.leave();
-		// A host's exit always comes after `stop` returns; so does this one.
-		queueMicrotask(() => this.drop('stopped before its JVM started'));
-	}
-
-	remember(state: { epoch: string; owners: (string | null)[] }): void {
-		if (this.host !== null) this.host.remember?.(state);
-		else this.remembered = state;
-	}
-
-	/** A start still waiting has no JVM to leave running. */
-	handOver(): boolean {
-		return this.host?.handOver?.() ?? false;
-	}
-}
-
 interface Waiting<L extends { t: string }, C extends { t: string }> {
 	matchId: string;
 	spec: MatchSpec;
 	events: StartEvents<L, C>;
-	host: WaitingHost<L, C>;
+	/** Its host until its JVM is asked for. */
+	host: DeferredHost<C>;
+	/** Never booted: the queue was dropped, or it was stopped while waiting. Said once. */
+	drop(reason: string): void;
 	place: number;
 	since: number;
 }
@@ -148,7 +102,7 @@ export function queueColdStarts<L extends { t: string }, C extends { t: string }
 					host = begin(next.matchId, next.spec, next.events, Date.now() - next.since);
 				} catch (err) {
 					next.events.unstartable?.(err as Error);
-					next.host.drop(`Forge could not be started: ${(err as Error).message}`);
+					next.drop(`Forge could not be started: ${(err as Error).message}`);
 					continue;
 				}
 				next.host.become(host);
@@ -164,22 +118,32 @@ export function queueColdStarts<L extends { t: string }, C extends { t: string }
 	}
 
 	function dropAll(reason: string): void {
-		for (const w of waiting.splice(0)) w.host.drop(reason);
+		for (const w of waiting.splice(0)) w.drop(reason);
 	}
 
 	const queued = ((matchId: string, spec: MatchSpec, events: StartEvents<L, C>): MatchHost<C> => {
 		if (waiting.length === 0 && free()) return begin(matchId, spec, events, null);
+		let gone = false;
+		const drop = (reason: string): void => {
+			if (gone) return;
+			gone = true;
+			events.exit(reason);
+		};
 		const entry: Waiting<L, C> = {
 			matchId,
 			spec,
 			events,
+			drop,
 			place: 0,
 			since: Date.now(),
-			host: new WaitingHost<L, C>(() => {
+			host: new DeferredHost<C>(null, () => {
+				if (gone) return;
 				const i = waiting.indexOf(entry);
 				if (i >= 0) waiting.splice(i, 1);
 				pump();
-			}, events),
+				// A host's exit always comes after `stop` returns; so does this one.
+				queueMicrotask(() => drop('stopped before its JVM started'));
+			}),
 		};
 		waiting.push(entry);
 		log({ evt: 'start-queued', matchId, place: waiting.length, booting: booting(), limit });

@@ -95,6 +95,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
+import { writeFileAtomicSync } from '@hadoku/host-wire';
 import { bridgeDiagnostics } from './diagnostics.js';
 import {
 	CRASH_MARKER,
@@ -430,23 +431,6 @@ export const LAUNCH_RECORD_FILE = 'launch.json';
 // a clean end, pruned on a crash.
 
 /**
- * Write `file` whole or not at all: into a temporary file beside it, then renamed over
- * it. `writeFileSync` in place truncates first, so a full disk left `jvm.json` empty and
- * its match un-re-attachable (hosting-test-plan C6); here a failed write leaves the old
- * file as it was, and throws.
- */
-export function writeFileAtomic(file: string, text: string): void {
-	const tmp = `${file}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
-	try {
-		writeFileSync(tmp, text);
-		renameSync(tmp, file);
-	} catch (err) {
-		rmSync(tmp, { force: true });
-		throw err;
-	}
-}
-
-/**
  * Forge resolves `res/` against the working directory (`ForgeConstants.RES_DIR`
  * is "res/" when the version string carries no "git"), and reads its user and
  * cache dirs from `forge.profile.properties` there. So each match gets its own
@@ -589,7 +573,7 @@ function keepCrashRecord(run: string, record: CrashRecord): void {
 	for (const entry of readdirSync(run)) {
 		if (!keep.has(entry)) rmSync(join(run, entry), { recursive: true, force: true });
 	}
-	writeFileAtomic(join(run, CRASH_MARKER), `${JSON.stringify(record, null, 2)}\n`);
+	writeFileAtomicSync(join(run, CRASH_MARKER), `${JSON.stringify(record, null, 2)}\n`);
 }
 
 /** `<run>/launch.json`, or null when it is missing, unreadable or not one. */
@@ -725,7 +709,7 @@ class LocalJvm implements JvmTransport {
 		this.pid = engineProcess.pid;
 		live.add(this);
 		log({ evt: 'jvm-spawned', id: hostId, pid: this.pid, run, bridge: bridge.how });
-		writeFileAtomic(join(run, LAUNCH_RECORD_FILE), `${JSON.stringify({ hostId, pid: this.pid, startedAt: new Date().toISOString() })}\n`);
+		writeFileAtomicSync(join(run, LAUNCH_RECORD_FILE), `${JSON.stringify({ hostId, pid: this.pid, startedAt: new Date().toISOString() })}\n`);
 		this.read();
 		engineProcess.onError((err) => this.finish(`the JVM could not be started: ${err.message}`, { code: null, signal: null }));
 		engineProcess.onExit((code, signal) => {

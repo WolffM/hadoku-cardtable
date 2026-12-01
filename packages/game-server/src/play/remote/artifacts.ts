@@ -10,46 +10,23 @@
  * egress, then packed and pushed the same way.
  */
 
-import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import pin from '../../../../../draftbot.json' with { type: 'json' };
 import { basename, dirname, join } from 'node:path';
 
 import { bridgeLaunch, type JvmHostConfig } from '../local-jvm.js';
 import type { AgentClient } from './client.js';
 import type { RemoteRuntime } from './launcher.js';
-import { JVM_ARTIFACT_KINDS, sha256Hex, type ArtifactKind, type ArtifactSet, type JvmArtifactKind } from '@hadoku/host-wire';
+import { JVM_ARTIFACT_KINDS, hashFile, run, sha256Hex, type ArtifactKind, type ArtifactSet, type JvmArtifactKind } from '@hadoku/host-wire';
 
 /** Forge `res` subtrees the bridge never reads (as `scripts/stress/run.sh` trims them). */
 export const RES_EXCLUDES = ['adventure', 'music', 'skins'];
 /** JDK parts a running JVM never reads. */
 export const JDK_EXCLUDES = ['jmods', 'lib/src.zip', 'man', 'demo'];
 
-function hashFile(file: string): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const hash = createHash('sha256');
-		createReadStream(file)
-			.on('data', (c) => hash.update(c))
-			.on('error', reject)
-			.on('end', () => resolve(hash.digest('hex')));
-	});
-}
-
-/** A command, off the event loop; rejects with the tail of its stderr. */
-function exec(cmd: string, args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(cmd, args, { ...opts, stdio: ['ignore', 'ignore', 'pipe'] });
-		let stderr = '';
-		child.stderr.on('data', (c: Buffer) => (stderr = (stderr + c.toString()).slice(-2000)));
-		child.on('error', (err) => reject(new Error(`${cmd}: ${err.message}`)));
-		child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} ${args[0] ?? ''}: ${stderr.trim() || `exit ${String(code)}`}`))));
-	});
-}
-
 /** `tar`, off the event loop: a new pin's `res` takes it ~12 s on hokon. */
 const tarInto = (part: string, dir: string, excludes: string[]): Promise<void> =>
-	exec('tar', ['-czf', part, ...excludes.map((e) => `--exclude=${basename(dir)}/${e}`), '-C', dirname(dir), basename(dir)]).catch((err: unknown) => {
+	run('tar', ['-czf', part, ...excludes.map((e) => `--exclude=${basename(dir)}/${e}`), '-C', dirname(dir), basename(dir)]).catch((err: unknown) => {
 		throw new Error(`tar ${dir}: ${(err as Error).message}`);
 	});
 
@@ -174,10 +151,10 @@ export function prepareDraftbot(cache: string, p: DraftbotPin = DRAFTBOT_PIN, lo
 		mkdirSync(cache, { recursive: true });
 		rmSync(part, { recursive: true, force: true });
 		try {
-			await exec('git', ['clone', '--quiet', '--no-checkout', p.repo, part]);
-			await exec('git', ['-C', part, 'checkout', '--quiet', '--detach', p.commit]);
-			for (const pkg of ['packages/utils', 'packages/recommenderService']) await exec(npm, ['ci', '--omit=dev', '--no-audit', '--no-fund'], { cwd: join(part, pkg), env });
-			await exec('sha256sum', ['--quiet', '-c', 'WEIGHTS.sha256'], { cwd: join(part, 'packages', 'recommenderService') });
+			await run('git', ['clone', '--quiet', '--no-checkout', p.repo, part]);
+			await run('git', ['-C', part, 'checkout', '--quiet', '--detach', p.commit]);
+			for (const pkg of ['packages/utils', 'packages/recommenderService']) await run(npm, ['ci', '--omit=dev', '--no-audit', '--no-fund'], { cwd: join(part, pkg), env });
+			await run('sha256sum', ['--quiet', '-c', 'WEIGHTS.sha256'], { cwd: join(part, 'packages', 'recommenderService') });
 			rmSync(join(part, '.git'), { recursive: true, force: true });
 			if (existsSync(dir)) rmSync(part, { recursive: true, force: true });
 			else renameSync(part, dir);

@@ -34,6 +34,7 @@
  */
 
 import { createHash, createPrivateKey, createPublicKey, sign, verify, type KeyObject } from 'node:crypto';
+export * from './files.ts';
 
 /** The agent's port on a claw (fleet-manager's `CARDTABLE_AGENT_PORT`). */
 export const AGENT_PORT = 7621;

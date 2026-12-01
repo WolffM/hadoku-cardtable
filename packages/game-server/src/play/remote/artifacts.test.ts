@@ -41,7 +41,7 @@ describe('packDir', () => {
 		clearInterval(clock);
 		expect(ticks, 'timers ran while tar did').toBeGreaterThan(3);
 		expect(b).toEqual(a);
-		expect(a.sha).toMatch(/^[0-9a-f]{64}$/);
+		expect(a.sha).toBe(sha256Hex(readFileSync(a.file)));
 		expect(readdirSync(cache).sort()).toEqual([`${a.file.split('/').at(-1)}`, `${a.file.split('/').at(-1)}.sha256`]);
 		// Packed once: the next ask reads the sha file.
 		await expect(packDir(cache, 'res', 'id-1', dir, [])).resolves.toEqual(a);

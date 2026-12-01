@@ -37,6 +37,18 @@ describe('artifact store', () => {
 		expect(store.has(sha256Hex(bytes))).toBe(true);
 	});
 
+	it('a blob that cannot be written rejects, and leaves no part file', async () => {
+		const home = scratch();
+		const store = new Store(home);
+		const bytes = Buffer.from('a jar');
+		const sha = sha256Hex(bytes);
+		// Its part file cannot be opened for writing.
+		mkdirSync(join(home, 'blobs', `${sha}.part`));
+		await expect(store.put(sha, Readable.from([bytes]))).rejects.toThrow(/EISDIR/);
+		expect(readdirSync(join(home, 'blobs'))).toEqual([]);
+		expect(store.has(sha)).toBe(false);
+	});
+
 	it('hashes a blob again before installing it, and deletes one that changed on disk', async () => {
 		const home = scratch();
 		const store = new Store(home);

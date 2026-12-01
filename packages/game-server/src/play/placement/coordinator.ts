@@ -65,6 +65,7 @@ import {
 	ORPHAN_MAX_MS,
 	PLAYED_OUT,
 } from '../host.js';
+import { DeferredHost } from '../deferred-host.js';
 import { MATCHES_PER_JVM, JVM_HEAP_MB, type JvmHostConfig } from '../local-jvm.js';
 import type { JvmLauncher } from '../jvm-transport.js';
 import { allSilent, type AgentClient } from '../remote/client.js';
@@ -211,39 +212,14 @@ interface Host<L extends { t: string }, C extends { t: string }> {
 	memoryMb: number;
 }
 
-/**
- * What `Match` holds: the host it talks to, which a start placed again (it failed before it was
- * `ready`) swaps underneath it.
- */
-class Face<C extends { t: string }> implements MatchHost<C> {
-	private remembered: { epoch: string; owners: (string | null)[] } | null = null;
-	constructor(private target: MatchHost<C>) {}
-	swap(target: MatchHost<C>): void {
-		this.target = target;
-		if (this.remembered !== null) target.remember?.(this.remembered);
-	}
-	send(command: Parameters<MatchHost<C>['send']>[0]): void {
-		this.target.send(command);
-	}
-	stop(): void {
-		this.target.stop();
-	}
-	remember(state: { epoch: string; owners: (string | null)[] }): void {
-		this.remembered = state;
-		this.target.remember?.(state);
-	}
-	handOver(): boolean {
-		return this.target.handOver?.() ?? false;
-	}
-}
-
 /** One match on one host, as this layer knows it. */
 interface Placed<L extends { t: string }, C extends { t: string }> {
 	readonly id: string;
 	readonly spec: MatchSpec;
 	readonly events: HostEvents<L, C>;
 	readonly host: Host<L, C>;
-	face: Face<C> | null;
+	/** What `Match` holds: the host it talks to, which a start placed again (it failed before it was `ready`) swaps underneath it. */
+	face: DeferredHost<C> | null;
 	/** Forge said `ready`: the match has been shown to its seats, so it can only be restored. */
 	ready: boolean;
 	/** Moved elsewhere: everything its old host still says is dropped. */
@@ -743,7 +719,7 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 	}
 
 	/** Throws what the host's pool throws, naming the host: a refusal says where it was tried. */
-	function placeOn(host: Host<L, C>, matchId: string, spec: MatchSpec, events: HostEvents<L, C>, face: Face<C> | null = null): MatchHost<C> {
+	function placeOn(host: Host<L, C>, matchId: string, spec: MatchSpec, events: HostEvents<L, C>, face: DeferredHost<C> | null = null): MatchHost<C> {
 		if (host.pool === null) throw new Error(`${host.name} has no JVM pool`);
 		const p: Placed<L, C> = { id: matchId, spec, events, host, face, ready: false, moved: false, moveAtTurnStart: false };
 		let target: MatchHost<C>;
@@ -752,8 +728,8 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 		} catch (err) {
 			throw new Error(`${host.name} could not take ${matchId}: ${(err as Error).message}`, { cause: err });
 		}
-		if (face === null) p.face = new Face<C>(target);
-		else face.swap(target);
+		if (face === null) p.face = new DeferredHost<C>(target);
+		else face.become(target);
 		placed.set(matchId, p);
 		events.log({ evt: 'match-host', matchId, host: host.name });
 		if (alerts.isOpen('capacity')) alerts.resolve('capacity', 'Capacity: Forge matches are being placed again');
@@ -1233,7 +1209,7 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 		if (host === undefined || host.pool === null) throw new Error(`there is no orphan match ${record.matchId} to attach to`);
 		orphanHost.delete(record.matchId);
 		const p: Placed<L, C> = { id: record.matchId, spec: record.spec, events, host, face: null, ready: true, moved: false, moveAtTurnStart: false };
-		p.face = new Face<C>(host.pool.attach(record, wrap(p)));
+		p.face = new DeferredHost<C>(host.pool.attach(record, wrap(p)));
 		placed.set(record.matchId, p);
 		return p.face;
 	};
