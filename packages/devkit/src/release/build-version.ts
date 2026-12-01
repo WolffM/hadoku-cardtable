@@ -13,32 +13,18 @@
  * reads. Cardtable's apps/ui/build-defines.ts embeds it as `__HADOKU_UI_VERSION__`; its
  * apps/server build writes it to `dist/version.txt` for the recordings' `server` field.
  *
- * It reads those two fields from devkit.config.json itself, as plain JSON: the server bundles
- * this module (announce.ts), and the schema (config.ts) stays out of that bundle.
+ * It reads those two fields from devkit.config.json itself, as plain JSON, so the UI build that
+ * imports it never loads the schema (config.ts). The release files' ordering is the kernel's
+ * (`lifecycle/release-files.ts`), the one the release announce reads the notes by.
  *
  * Throws when it cannot read the commit: a build that cannot say what it is fails rather than
- * shipping a label that lies. Nothing runs at import: the server bundles this module (announce.ts).
+ * shipping a label that lies. Nothing runs at import.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const RELEASE_FILE = /^v(\d+)\.(\d+)\.(\d+)\.md$/;
-
-/** The `vX.Y.Z.md` file names, newest first by semver (the name itself). */
-export function releaseFilesNewestFirst(names: readonly string[]): string[] {
-	const parsed = names.flatMap((name) => {
-		const m = RELEASE_FILE.exec(name);
-		return m === null ? [] : [{ name, parts: [Number(m[1]), Number(m[2]), Number(m[3])] }];
-	});
-	parsed.sort((a, b) => b.parts[0] - a.parts[0] || b.parts[1] - a.parts[1] || b.parts[2] - a.parts[2]);
-	return parsed.map((p) => p.name);
-}
-
-/** The newest `vX.Y.Z.md` among file names, by semver (the name itself); null when there is none. */
-export function newestReleaseFile(names: readonly string[]): string | null {
-	return releaseFilesNewestFirst(names)[0] ?? null;
-}
+import { newestReleaseFile } from '../../../service-kernel/src/lifecycle/release-files.ts';
 
 /** The two fields a build version needs, from `<repoRoot>/devkit.config.json`. */
 export function versionSource(repoRoot: string): { releasesDir: string; versionEnv: string } {

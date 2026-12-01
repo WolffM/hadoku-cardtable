@@ -20,10 +20,7 @@
  * `secret` is the app's webhook secret (empty = skip, never an error); a failed post never blocks
  * boot, and the next boot retries it.
  *
- * `ordering` decides which release files are newest: the kernel does not read a release-notes
- * directory layout itself. The app supplies it (cardtable's adapter injects
- * `packages/devkit/src/release/build-version.ts`'s `newestReleaseFile`/`releaseFilesNewestFirst`, since the
- * kernel cannot import `scripts/`).
+ * Which files are releases, and which is newest, is `release-files.ts`: `vX.Y.Z.md` by semver.
  *
  * Imports only; nothing runs at import.
  */
@@ -31,6 +28,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { JsonLog } from '../log/log.ts';
 import { archivebotPost, type ArchivebotReply } from './archivebot.ts';
+import { newestReleaseFile, releaseFilesNewestFirst } from './release-files.ts';
 
 /** Discord's (and ArchiveBot's) per-embed description cap. */
 const DESCRIPTION_MAX = 4096;
@@ -51,27 +49,16 @@ export interface Embed {
 	color: number;
 }
 
-/**
- * How release-notes file names are ordered: the kernel knows no directory layout of its own, so
- * the app supplies this (cardtable's adapter binds `packages/devkit/src/release/build-version.ts`).
- */
-export interface ReleaseOrdering {
-	/** The newest release file name among `names`, or null when there is none. */
-	newest(names: readonly string[]): string | null;
-	/** Every release file name among `names`, newest first. */
-	newestFirst(names: readonly string[]): string[];
-}
-
-/** The newest release notes in `dir`, by `ordering`, or null when there are none. */
-export async function latestRelease(dir: string, ordering: ReleaseOrdering): Promise<ReleaseNotes | null> {
-	const newest = ordering.newest(await readdir(dir));
+/** The newest release notes in `dir`, or null when there are none. */
+export async function latestRelease(dir: string): Promise<ReleaseNotes | null> {
+	const newest = newestReleaseFile(await readdir(dir));
 	if (newest === null) return null;
 	return parseNotes(newest.slice(0, -'.md'.length), await readFile(join(dir, newest), 'utf8'));
 }
 
-/** Every release's notes in `dir`, newest first, by `ordering`. */
-export async function allReleases(dir: string, ordering: ReleaseOrdering): Promise<ReleaseNotes[]> {
-	const names = ordering.newestFirst(await readdir(dir));
+/** Every release's notes in `dir`, newest first. */
+export async function allReleases(dir: string): Promise<ReleaseNotes[]> {
+	const names = releaseFilesNewestFirst(await readdir(dir));
 	return Promise.all(names.map(async (name) => parseNotes(name.slice(0, -'.md'.length), await readFile(join(dir, name), 'utf8'))));
 }
 
@@ -235,7 +222,6 @@ export function creditsBody(releases: readonly ReleaseNotes[], earlier: readonly
 export interface AnnounceOptions {
 	/** This app's id: the idempotency key and `source` field are `<service>-release-<version>` / `service`. */
 	service: string;
-	ordering: ReleaseOrdering;
 	releasesDir: string;
 	/** The app's webhook secret; empty = skip. */
 	secret: string;
@@ -396,14 +382,14 @@ async function readEarlierCredits(file: string | undefined): Promise<string[]> {
  * logged, never thrown.
  */
 export async function announceRelease(options: AnnounceOptions): Promise<void> {
-	const { log, service, ordering } = options;
+	const { log, service } = options;
 	if (options.secret === '') {
 		log({ event: 'release-announce', outcome: 'skipped', reason: `no ${options.secretEnvName}` });
 		return;
 	}
 	let releases: ReleaseNotes[];
 	try {
-		releases = await allReleases(options.releasesDir, ordering);
+		releases = await allReleases(options.releasesDir);
 	} catch (err) {
 		log({ event: 'release-announce', outcome: 'failed', ...thrown(err) });
 		return;

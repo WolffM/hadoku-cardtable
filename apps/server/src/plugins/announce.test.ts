@@ -4,7 +4,7 @@
  * few checks against this repo's REAL `docs/releases` content (length caps, no mid-sentence
  * breaks, the pending-notes style rule), which a synthetic fixture cannot stand in for. The
  * generic logic (parseNotes, splitBody, forDiscord, creditsIn, the full announceRelease flow)
- * is proved in `@hadoku/service-kernel`'s own suite now (w93-K2).
+ * is proved in `@hadoku/service-kernel`'s own suite.
  */
 import { createHmac } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -16,9 +16,9 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { allReleases, creditsBody, creditsIn, CREDITS_TITLE, forDiscord, latestRelease, parseNotes, postMessages, releaseMessages, showCredits, splitBody, type Embed } from '@hadoku/service-kernel/lifecycle';
-import { announceRelease, EARLIER_CREDITS_FILE, RELEASE_ORDERING } from './announce.ts';
+import { announceRelease, EARLIER_CREDITS_FILE } from './announce.ts';
 
-const RELEASES = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docs/releases');
+const RELEASES = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../docs/releases');
 const SECRET = 'test-secret';
 
 interface Received {
@@ -69,19 +69,19 @@ function logs(): { entries: Record<string, unknown>[]; log: (e: Record<string, u
 
 describe('release notes against this repo\'s real docs/releases', () => {
 	it('reads the newest notes in the repo, titled by their heading', async () => {
-		const notes = await latestRelease(RELEASES, RELEASE_ORDERING);
+		const notes = await latestRelease(RELEASES);
 		expect(notes?.version).toMatch(/^v\d+\.\d+\.\d+$/);
 		expect(notes?.title).not.toMatch(/^#/);
 		expect(notes?.body).not.toContain(`# ${notes?.title}`);
 	});
 
-	it('orders by semver through the real build-version ordering, not by name', async () => {
+	it("orders by semver through the kernel's ordering, not by name", async () => {
 		const dir = await mkdtemp(resolve(tmpdir(), 'cardtable-releases-'));
 		try {
 			await writeFile(resolve(dir, 'v0.9.0.md'), '# v0.9.0 — older\n\nold');
 			await writeFile(resolve(dir, 'v0.10.0.md'), '# v0.10.0 — newer\n\nnew');
 			await writeFile(resolve(dir, 'README.md'), 'not a release');
-			expect((await latestRelease(dir, RELEASE_ORDERING))?.title).toBe('v0.10.0 — newer');
+			expect((await latestRelease(dir))?.title).toBe('v0.10.0 — newer');
 		} finally {
 			await rm(dir, { recursive: true });
 		}
@@ -129,7 +129,7 @@ describe('release notes against this repo\'s real docs/releases', () => {
 	});
 
 	it('posts the credits post, every release and the earlier-credits file counted, within Discord\'s caps', async () => {
-		const body = creditsBody(await allReleases(RELEASES, RELEASE_ORDERING), creditsIn(await readFile(resolve(RELEASES, EARLIER_CREDITS_FILE), 'utf8')));
+		const body = creditsBody(await allReleases(RELEASES), creditsIn(await readFile(resolve(RELEASES, EARLIER_CREDITS_FILE), 'utf8')));
 		for (const message of postMessages(CREDITS_TITLE, body ?? '', APP)) expectWithinCaps(message, CREDITS_TITLE);
 	});
 
@@ -156,8 +156,8 @@ describe('announceRelease: cardtable\'s own frozen literals', () => {
 		const bot = await archivebot(() => [200, { success: true, messageId: '1' }]);
 		const { entries, log } = logs();
 		await announceRelease({ releasesDir: RELEASES, secret: SECRET, archivebotUrl: bot.url, appUrl: 'https://hadoku.me/cardtable/', log });
-		const notes = (await latestRelease(RELEASES, RELEASE_ORDERING))!;
-		const credits = creditsBody(await allReleases(RELEASES, RELEASE_ORDERING), creditsIn(await readFile(resolve(RELEASES, EARLIER_CREDITS_FILE), 'utf8')));
+		const notes = (await latestRelease(RELEASES))!;
+		const credits = creditsBody(await allReleases(RELEASES), creditsIn(await readFile(resolve(RELEASES, EARLIER_CREDITS_FILE), 'utf8')));
 		// A post of n messages: its key for the first, `<key>-part<i>` after it; a log line names its part only when n > 1.
 		const post = (key: string, event: string, n: number) =>
 			Array.from({ length: n }, (_, i) => ({ key: i === 0 ? key : `${key}-part${i + 1}`, line: { event, outcome: 'posted', version: notes.version, ...(n === 1 ? {} : { part: i + 1, parts: n }) } }));

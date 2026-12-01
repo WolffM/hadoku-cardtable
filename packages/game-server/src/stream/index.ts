@@ -37,7 +37,7 @@
  * ## The gate
  *
  * The HTTP half is mounted below `requireMinTier`. The websocket half
- * re-applies the floor itself — `../gate.ts`'s `gateUpgrade` — because an
+ * re-applies the floor itself — the injected `gateUpgrade` — because an
  * `upgrade` event runs no express middleware.
  *
  * **404, never 403.** A different answer for "exists but you may not" tells
@@ -50,19 +50,20 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Request, Response, Router } from 'express';
 import type { Duplex } from 'node:stream';
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { connect, type Socket } from 'node:net';
 import { request as httpRequest } from 'node:http';
 import express from 'express';
 
-import { gateUpgrade } from '../gate.js';
+import type { gateUpgrade } from '../gate.js';
 import { ROOM_ID_RE } from '@hadoku/platform-wire/room-feed';
 import { isStaticIndexLike, type RoomStreams } from './alloc.js';
 
 export interface StreamDeps {
 	/** The tier floor. `CONFIG.minTier` — never lower, never a new tier. */
 	minTier: string;
+	/** The floor at the websocket upgrade: `@hadoku/game-server/gate`'s `gateUpgrade`. */
+	gateUpgrade: typeof gateUpgrade;
 	/** Container n's noVNC port is `streamBasePort + n`. */
 	streamBasePort: number;
 	/** How many STATIC stream containers to expose. 0 → attach none of them. */
@@ -118,30 +119,18 @@ export function roomStreamPathOf(url: string | undefined): RoomStreamPath | null
 }
 
 /**
- * Where `STREAMS` lives, if `streamLayout`'s caller passes nothing: `~/.local/share/cardtable/
- * stream`, same as `CARDTABLE_STREAM_DIR`'s old default. A literal, not a `process.env` read (w119
- * §C, same reasoning as `alloc.ts`'s `ROOM_STREAM_BASE_PORT`/`CONTAINER_NAME_PREFIX`): this
- * platform file reads no `CARDTABLE_*` var itself any more. `games/magic/server/src/plugins/
- * stream.ts` passes `MAGIC_CONFIG.streamDir` (`CARDTABLE_STREAM_DIR`, so a second server on the
- * same machine still stays off this one's containers) as `streamLayout`'s `dir`.
- */
-function streamsFile(dir?: string): string {
-	return join(dir ?? join(homedir(), '.local', 'share', 'cardtable', 'stream'), 'STREAMS');
-}
-
-/**
- * How many containers to expose, read from `STREAMS` on disk.
+ * How many containers to expose, read from `<dir>/STREAMS` on disk.
  *
  * A malformed count is zero containers, not a guess — each container is a
  * proxy to a port, and guessing here is a port scan. Bounded because an
  * unbounded count is the same scan with more steps.
  */
 export function streamLayout(
+	dir: string,
 	exists: (p: string) => boolean = existsSync,
 	read: (p: string) => string = (f) => readFileSync(f, 'utf8'),
-	dir?: string,
 ): { streamCount: number } {
-	const streamsFilePath = streamsFile(dir);
+	const streamsFilePath = join(dir, 'STREAMS');
 	try {
 		const raw = exists(streamsFilePath) ? read(streamsFilePath).trim() : '0';
 		const n = Number(raw);
@@ -275,7 +264,7 @@ export function attachStreamRoutes(app: Router, deps: StreamDeps): boolean {
 /**
  * The websocket half: noVNC talks RFB over a websocket to websockify.
  * express never sees an `upgrade`, so the tier floor is re-applied here by
- * hand, with `../gate.ts`'s `gateUpgrade`.
+ * hand, with the injected `gateUpgrade`.
  */
 export function attachStream(server: Server, deps: StreamDeps): StreamHandle | null {
 	const rooms = deps.rooms ?? null;
@@ -291,7 +280,7 @@ export function attachStream(server: Server, deps: StreamDeps): StreamHandle | n
 			return;
 		}
 
-		const floor = gateUpgrade(req, { minTier: deps.minTier, surface: 'stream' });
+		const floor = deps.gateUpgrade(req, { minTier: deps.minTier, surface: 'stream' });
 		if (!floor.ok) {
 			refuse(socket, 404, 'not found');
 			return;

@@ -5,6 +5,7 @@
  */
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { CONFIG } from '@hadoku/game-server/config';
+import { gateUpgrade } from '@hadoku/game-server/gate';
 import { MAGIC_CONFIG } from '../config.js';
 import { attachStream, attachStreamRoutes, streamLayout } from '@hadoku/game-server/stream/index';
 import { createRoomStreams, findContainerScript, scriptRunner, MAX_ROOM_SEATS } from '@hadoku/game-server/stream/alloc';
@@ -25,7 +26,7 @@ export const streamRoutesPlugin: CardtablePlugin = {
 	phase: 'routes',
 	setup(ctx) {
 		const { state } = ctx;
-		state.streamCount = streamLayout(undefined, undefined, MAGIC_CONFIG.streamDir).streamCount;
+		state.streamCount = streamLayout(MAGIC_CONFIG.streamDir).streamCount;
 		state.streamLog = jsonLogger('cardtable-stream');
 		const script = findContainerScript();
 		if (script === null) {
@@ -95,6 +96,7 @@ export const streamRoutesPlugin: CardtablePlugin = {
 		};
 		attachStreamRoutes(ctx.app, {
 			minTier: CONFIG.minTier,
+			gateUpgrade,
 			streamBasePort: MAGIC_CONFIG.streamBasePort,
 			streamCount: state.streamCount,
 			rooms: state.roomStreams,
@@ -115,6 +117,7 @@ export const streamSocketPlugin: CardtablePlugin = {
 		const { state } = ctx;
 		const handle = attachStream(ctx.httpServer, {
 			minTier: CONFIG.minTier,
+			gateUpgrade,
 			streamBasePort: MAGIC_CONFIG.streamBasePort,
 			streamCount: state.streamCount,
 			rooms: state.roomStreams,

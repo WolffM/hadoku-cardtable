@@ -287,7 +287,7 @@ curl -s -A "Mozilla/5.0 hadoku-agent" -H "X-User-Key: $K" \
   name, the edge's own tier — a member reads `member` — and their ordered trail,
   `06:41:02 click room pick`, `packages/service-kernel/src/relays/usage.ts`) and `capacity` (peak sockets, rooms, drafts, matches,
   JVMs, free Forge slots, request rate and p95, event-loop stall —
-  `packages/game-server/src/capacity.ts`) and `frames` (the browsers' frame rate, rolled up
+  `packages/service-kernel/src/capacity/capacity.ts`) and `frames` (the browsers' frame rate, rolled up
   from every `perf` client line per surface — `match`, `front`, `draft` — as bad stretches,
   freezes and time in dropped motion per watched hour, with the window's worst sessions and
   their machines: `packages/service-kernel/src/relays/frames.ts`); `capacity-refused` when a

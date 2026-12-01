@@ -5,31 +5,10 @@ import { perCallerLimit } from './http/request.js';
 import { Alerts } from './play/placement/alerts.js';
 import {
 	installTelemetry,
-	monitoringSink,
 	reportingAlerts,
-	siteOf,
 	type Level,
 	type TelemetryContext,
 } from './telemetry.js';
-
-type Posted = {
-	url: string;
-	headers: Record<string, string>;
-	body: { level: string; message: string; context: Record<string, unknown> };
-};
-
-function fakeFetch(status = 200): { fetch: typeof fetch; posts: Posted[] } {
-	const posts: Posted[] = [];
-	const f = (async (url: string, init: RequestInit) => {
-		posts.push({
-			url,
-			headers: init.headers as Record<string, string>,
-			body: JSON.parse(String(init.body)),
-		});
-		return new Response(null, { status });
-	}) as unknown as typeof fetch;
-	return { fetch: f, posts };
-}
 
 function recorder(): { events: [string, TelemetryContext][] } {
 	const events: [string, TelemetryContext][] = [];
@@ -42,65 +21,6 @@ function req(headers: Record<string, string>, path = '/api/rooms'): Request {
 }
 
 afterEach(() => installTelemetry(() => {}));
-
-describe('monitoringSink', () => {
-	it('posts one event per caller per window and carries the suppressed count on the next', async () => {
-		let t = 0;
-		const { fetch, posts } = fakeFetch();
-		const sink = monitoringSink({
-			baseUrl: 'https://hadoku.me',
-			serviceKey: 'k',
-			site: 'prod',
-			log: () => {},
-			fetch,
-			now: () => t,
-		});
-		sink('rate-limited', { userId: '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', act: 'room-create' });
-		sink('rate-limited', { userId: '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', act: 'room-create' });
-		sink('rate-limited', { userId: '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', act: 'room-create' });
-		sink('rate-limited', { userId: '8d0e4a7c-2b19-4f63-b8d5-1e9a6c3b7f02', act: 'room-create' });
-		t = 60_000;
-		sink('rate-limited', { userId: '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', act: 'room-create' });
-
-		expect(posts.map((p) => [p.body.context.userId, p.body.context.suppressed])).toEqual([
-			['3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', undefined],
-			['8d0e4a7c-2b19-4f63-b8d5-1e9a6c3b7f02', undefined],
-			['3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', 2],
-		]);
-		expect(posts[0].url).toBe('https://hadoku.me/health/api/telemetry');
-		expect(posts[0].headers['X-User-Key']).toBe('k');
-		expect(posts[0].body).toMatchObject({
-			level: 'warn',
-			message: 'event=rate-limited',
-			context: { service: 'cardtable', site: 'prod', act: 'room-create' },
-		});
-	});
-
-	it('posts nothing without a service key, and says so once', () => {
-		const logged: Record<string, unknown>[] = [];
-		const { fetch, posts } = fakeFetch();
-		const sink = monitoringSink({
-			baseUrl: 'https://hadoku.me',
-			serviceKey: '',
-			site: 'prod',
-			log: (e) => logged.push(e),
-			fetch,
-		});
-		sink('caller-first-seen', { userId: '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01' });
-		expect(posts).toEqual([]);
-		expect(logged).toEqual([{ evt: 'telemetry-disabled', reason: 'CARDTABLE_SERVICE_KEY is not set' }]);
-	});
-
-});
-
-describe('siteOf', () => {
-	it('reads the deployment from the base path the wrapper sets', () => {
-		expect(siteOf('/cardtable')).toBe('prod');
-		expect(siteOf('/cardtable/')).toBe('prod');
-		expect(siteOf('/cardtable-ppe')).toBe('ppe');
-		expect(siteOf('/elsewhere')).toBe('/elsewhere');
-	});
-});
 
 describe('reportingAlerts', () => {
 	it('reports every alert the hosting alerts post, at the level its mark says, and still logs it', () => {

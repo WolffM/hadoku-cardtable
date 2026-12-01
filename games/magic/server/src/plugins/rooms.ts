@@ -11,7 +11,7 @@ import { CONFIG } from '@hadoku/game-server/config';
 import { MAGIC_CONFIG } from '../config.js';
 import { restoreRooms } from '../boot.js';
 import { recordDraftsAbandoned } from '../history/index.js';
-import { busyReport } from '@hadoku/game-server/busy';
+import { busyReport } from './busy.js';
 import { endForfeitedGame } from '../http/table-actions.js';
 import { DEFAULT_PLAN, stateOf, type PoolSourceResolver, type DraftRooms } from '../room/draftRooms.js';
 import { emitDraftUpdate, draftEmitPolicy } from '../room/emit.js';

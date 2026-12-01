@@ -2,9 +2,8 @@
  * Generic behaviour only, against synthetic release notes and a loopback stand-in for ArchiveBot.
  * `service` is a sample value ('myapp'), never cardtable's. The tests that exercise this repo's
  * real `docs/releases` content (length caps, no mid-sentence breaks, the pending-notes style rule)
- * stay next to cardtable's adapter, since they pin THIS repo's own notes, not generic behaviour.
- * `ordering` here is a tiny synthetic stand-in for `packages/devkit/src/release/build-version.ts`'s
- * `newestReleaseFile`/`releaseFilesNewestFirst`, which the kernel cannot import.
+ * stay beside cardtable's binding (`apps/server/src/plugins/announce.ts`), since they pin THIS
+ * repo's own notes, not generic behaviour.
  */
 import { createHmac } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -14,26 +13,10 @@ import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { allReleases, announceRelease, creditCounts, creditMark, creditsBody, creditsIn, forDiscord, latestRelease, parseNotes, releaseMessages, showCredits, splitBody, type Embed, type ReleaseOrdering } from './announce.ts';
+import { allReleases, announceRelease, creditCounts, creditMark, creditsBody, creditsIn, forDiscord, latestRelease, parseNotes, releaseMessages, showCredits, splitBody, type Embed } from './announce.ts';
 
 const SECRET = 'test-secret';
 const SERVICE = 'myapp';
-
-const RELEASE_FILE = /^v(\d+)\.(\d+)\.(\d+)\.md$/;
-/** A minimal semver-by-filename ordering, standing in for `packages/devkit/src/release/build-version.ts`. */
-const ORDERING: ReleaseOrdering = {
-	newestFirst(names) {
-		const parsed = names.flatMap((name) => {
-			const m = RELEASE_FILE.exec(name);
-			return m === null ? [] : [{ name, parts: [Number(m[1]), Number(m[2]), Number(m[3])] }];
-		});
-		parsed.sort((a, b) => b.parts[0] - a.parts[0] || b.parts[1] - a.parts[1] || b.parts[2] - a.parts[2]);
-		return parsed.map((p) => p.name);
-	},
-	newest(names) {
-		return ORDERING.newestFirst(names)[0] ?? null;
-	},
-};
 
 interface Received {
 	url: string | undefined;
@@ -173,7 +156,7 @@ describe('release notes', () => {
 			await writeFile(resolve(dir, 'v0.9.0.md'), '# v0.9.0 — older\n\nold');
 			await writeFile(resolve(dir, 'v0.10.0.md'), '# v0.10.0 — newer\n\nnew');
 			await writeFile(resolve(dir, 'README.md'), 'not a release');
-			const notes = await latestRelease(dir, ORDERING);
+			const notes = await latestRelease(dir);
 			expect(notes?.title).toBe('v0.10.0 — newer');
 		} finally {
 			await rm(dir, { recursive: true, force: true });
@@ -183,7 +166,7 @@ describe('release notes', () => {
 	it('null when there are no release files', async () => {
 		const dir = await mkdtemp(resolve(tmpdir(), 'service-kernel-releases-'));
 		try {
-			expect(await latestRelease(dir, ORDERING)).toBeNull();
+			expect(await latestRelease(dir)).toBeNull();
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}
@@ -194,7 +177,7 @@ describe('release notes', () => {
 		try {
 			for (const v of ['v1.0.0', 'v1.1.0', 'v1.2.0', 'v1.3.0']) await writeFile(resolve(dir, `${v}.md`), `# ${v}\n\nbody`);
 			await writeFile(resolve(dir, 'before-releases.md'), '- @someone');
-			const all = await allReleases(dir, ORDERING);
+			const all = await allReleases(dir);
 			expect(all.map((n) => n.version)).toEqual(['v1.3.0', 'v1.2.0', 'v1.1.0', 'v1.0.0']);
 		} finally {
 			await rm(dir, { recursive: true, force: true });
@@ -325,7 +308,7 @@ describe('announceRelease', () => {
 			await writeFile(resolve(dir, 'v9.9.0.md'), '# v9.9.0 — thanks\n\n## Fixed\n- The grid holds still in Rally. (@ohmusama)\n');
 			const bot = await archivebot(() => [200, { success: true, messageId: '1' }]);
 			const { entries, log } = logs();
-			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
+			await announceRelease({ service: SERVICE, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
 			const sent = JSON.parse(bot.received[0]!.raw);
 			expect(sent).not.toHaveProperty('mentions');
 			expect(sent).not.toHaveProperty('content');
@@ -342,7 +325,7 @@ describe('announceRelease', () => {
 			await writeFile(resolve(dir, 'v2.0.0.md'), '# v2.0.0 — t\n\n## Fixed\n- A fix.\n');
 			const bot = await archivebot(() => [200, { success: true, messageId: '1' }]);
 			const { entries, log } = logs();
-			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
+			await announceRelease({ service: SERVICE, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
 			expect(bot.received.filter((r) => r.url === '/api/messages/send')).toHaveLength(1);
 			const sent = JSON.parse(bot.received[0].raw);
 			expect(sent).toMatchObject({ idempotencyKey: 'myapp-release-v2.0.0', source: 'myapp' });
@@ -364,7 +347,7 @@ describe('announceRelease', () => {
 				(key) => (key === 'myapp-release-v1.0.0' ? [200, { success: true, messageId: '2', edited: true }] : [200, { success: true, messageId: '3', unchanged: true }]),
 			);
 			const { entries, log } = logs();
-			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
+			await announceRelease({ service: SERVICE, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
 			const edits = bot.received.filter((r) => r.url === '/api/messages/edit').map((r) => JSON.parse(r.raw));
 			expect(edits.filter((e) => e.idempotencyKey.startsWith('myapp-release-')).map((e) => [e.idempotencyKey, e.retain, e.find])).toEqual(
 				['v1.3.0', 'v1.2.0', 'v1.1.0', 'v1.0.0'].map((v) => [`myapp-release-${v}`, true, { titlePrefix: `${v} ` }]),
@@ -391,7 +374,7 @@ describe('announceRelease', () => {
 				(key) => (key === 'myapp-credits-v1.0.0' ? [200, { success: true, deleted: true }] : NOT_FOUND),
 			);
 			const { entries, log } = logs();
-			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log, earlierCreditsFile: resolve(dir, 'before-releases.md') });
+			await announceRelease({ service: SERVICE, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log, earlierCreditsFile: resolve(dir, 'before-releases.md') });
 			// Each delete and each edited post ends on a 404 for the message after its last: none was left by a longer text.
 			expect(bot.received.map((r) => `${r.url} ${JSON.parse(r.raw).idempotencyKey}`)).toEqual([
 				'/api/messages/delete myapp-credits-v1.0.0',
@@ -407,7 +390,7 @@ describe('announceRelease', () => {
 			expect(credits).toMatchObject({ retain: true, source: SERVICE });
 			expect(credits).not.toHaveProperty('mentions');
 			expect(credits.embeds).toEqual([
-				{ title: 'Credits & attribution', description: creditsBody(await allReleases(dir, ORDERING), ['early']), url: 'https://example.com/', color: 0x2f855a },
+				{ title: 'Credits & attribution', description: creditsBody(await allReleases(dir), ['early']), url: 'https://example.com/', color: 0x2f855a },
 			]);
 			expect(entries).toEqual([
 				{ event: 'release-credits', outcome: 'deleted', version: 'v1.0.0' },
@@ -428,7 +411,7 @@ describe('announceRelease', () => {
 				(key) => (key === 'myapp-credits-v1.0.0' ? [200, { success: true, edited: true }] : [200, { success: true, unchanged: true }]),
 			);
 			const { entries, log } = logs();
-			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log, earlierCreditsFile: resolve(dir, 'missing.md') });
+			await announceRelease({ service: SERVICE, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log, earlierCreditsFile: resolve(dir, 'missing.md') });
 			expect(bot.received.slice(-2).map((r) => `${r.url} ${JSON.parse(r.raw).idempotencyKey}`)).toEqual(['/api/messages/edit myapp-credits-v1.0.0', '/api/messages/delete myapp-credits-v1.0.0-part2']);
 			expect(entries).toEqual([
 				{ event: 'release-announce', outcome: 'already-posted', version: 'v1.0.0' },
@@ -445,7 +428,7 @@ describe('announceRelease', () => {
 		try {
 			await writeFile(resolve(dir, 'v1.0.0.md'), '# v1.0.0 — t\n\n## Fixed\n- One.\n');
 			const bot = await archivebot(() => [200, { success: true, messageId: '1' }]);
-			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log: logs().log });
+			await announceRelease({ service: SERVICE, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log: logs().log });
 			expect(bot.received.map((r) => JSON.parse(r.raw).idempotencyKey)).not.toContain('myapp-credits-v1.0.0');
 		} finally {
 			await rm(dir, { recursive: true, force: true });
@@ -458,7 +441,7 @@ describe('announceRelease', () => {
 			await writeFile(resolve(dir, 'v1.0.0.md'), '# v1.0.0\n\nbody');
 			const bot = await archivebot(() => [500, { error: 'boom' }], () => [200, { edited: true }]);
 			const { log } = logs();
-			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
+			await announceRelease({ service: SERVICE, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
 			expect(bot.received.map((r) => r.url)).toEqual(['/api/messages/send']);
 		} finally {
 			await rm(dir, { recursive: true, force: true });
@@ -471,7 +454,7 @@ describe('announceRelease', () => {
 			await writeFile(resolve(dir, 'v1.0.0.md'), '# v1.0.0\n\nbody');
 			const bot = await archivebot(() => [200, { success: true, messageId: '1', deduped: true }]);
 			const { entries, log } = logs();
-			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
+			await announceRelease({ service: SERVICE, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
 			expect(entries[0]).toMatchObject({ outcome: 'already-posted' });
 		} finally {
 			await rm(dir, { recursive: true, force: true });
@@ -481,7 +464,7 @@ describe('announceRelease', () => {
 	it('skips, naming secretEnvName, without a secret and sends nothing', async () => {
 		const bot = await archivebot(() => [200, { success: true }]);
 		const { entries, log } = logs();
-		await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: '/does/not/matter', secret: '', secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
+		await announceRelease({ service: SERVICE, releasesDir: '/does/not/matter', secret: '', secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
 		expect(bot.received).toHaveLength(0);
 		expect(entries[0]).toEqual({ event: 'release-announce', outcome: 'skipped', reason: 'no SOME_WEBHOOK_SECRET' });
 	});
@@ -491,7 +474,7 @@ describe('announceRelease', () => {
 		try {
 			const bot = await archivebot(() => [200, { success: true }]);
 			const { entries, log } = logs();
-			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
+			await announceRelease({ service: SERVICE, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
 			expect(bot.received).toHaveLength(0);
 			expect(entries[0]).toMatchObject({ outcome: 'skipped' });
 		} finally {
@@ -505,7 +488,7 @@ describe('announceRelease', () => {
 			await writeFile(resolve(dir, 'v1.0.0.md'), '# v1.0.0\n\nbody');
 			const bot = await archivebot(() => [400, { error: 'invalid_embeds', detail: 'embeds[0].image is not accepted' }]);
 			const { entries, log } = logs();
-			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
+			await announceRelease({ service: SERVICE, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
 			expect(entries[0]).toMatchObject({ outcome: 'failed', status: 400 });
 			expect(String(entries[0].reply)).toContain('invalid_embeds');
 		} finally {
@@ -519,7 +502,7 @@ describe('announceRelease', () => {
 			await writeFile(resolve(dir, 'v1.0.0.md'), '# v1.0.0\n\nbody');
 			const bot = await archivebot(() => [200, { success: true }]);
 			const { entries, log } = logs();
-			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: 'wrong', secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
+			await announceRelease({ service: SERVICE, releasesDir: dir, secret: 'wrong', secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log });
 			expect(entries[0]).toMatchObject({ outcome: 'failed', status: 401 });
 		} finally {
 			await rm(dir, { recursive: true, force: true });
@@ -531,7 +514,7 @@ describe('announceRelease', () => {
 		try {
 			await writeFile(resolve(dir, 'v1.0.0.md'), '# v1.0.0\n\nbody');
 			const { entries, log } = logs();
-			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: 'http://127.0.0.1:1', appUrl: 'https://example.com/', log });
+			await announceRelease({ service: SERVICE, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: 'http://127.0.0.1:1', appUrl: 'https://example.com/', log });
 			expect(entries[0]).toMatchObject({ outcome: 'failed' });
 			expect(entries[0].error).toBeTruthy();
 		} finally {
@@ -543,7 +526,7 @@ describe('announceRelease', () => {
 describe('announceRelease: notes past one Discord message', () => {
 	const APP = 'https://example.com/';
 	async function announceTo(dir: string, url: string, log: (e: Record<string, unknown>) => void = logs().log): Promise<void> {
-		await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: url, appUrl: APP, log });
+		await announceRelease({ service: SERVICE, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: url, appUrl: APP, log });
 	}
 	const partKeys = (key: string, n: number): string[] => Array.from({ length: n }, (_, i) => (i === 0 ? key : `${key}-part${i + 1}`));
 	const shownMessages = (messages: readonly Embed[][]): string[] => messages.map((m) => m.map((e) => e.description).join('\n'));

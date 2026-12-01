@@ -1,6 +1,6 @@
 /*
  * The generic local-probe gating and fail-safe-on-throw plumbing is proved in
- * `@hadoku/service-kernel`'s own suite now (w93-K2). This is cardtable's own: what counts as
+ * `@hadoku/service-kernel`'s own suite. This is Magic's own: what counts as
  * "destroyable work" (a live match, a drafting pod).
  */
 import { describe, expect, it } from 'vitest';

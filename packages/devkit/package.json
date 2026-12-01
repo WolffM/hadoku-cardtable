@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "A game repo's landing and release discipline, parameterised by app id: claims, land, prove-and-land, run watching, release notes, the build version and the telemetry watch. Every app-specific value comes from the repo's devkit.config.json; app-only steps plug in as hooks it names. MIT; imports only node built-ins and zod.",
+  "description": "A game repo's landing and release discipline, parameterised by app id: claims, land, prove-and-land, run watching, release notes, the build version and the telemetry watch. Every app-specific value comes from the repo's devkit.config.json; app-only steps plug in as hooks it names. MIT; imports node built-ins, zod, and two kernel files by path.",
   "exports": {
     "./config": "./src/config.ts",
     "./release/build-version": "./src/release/build-version.ts",

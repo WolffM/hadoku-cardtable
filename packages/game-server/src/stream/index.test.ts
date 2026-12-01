@@ -10,13 +10,20 @@
  */
 import { connect } from 'node:net';
 import { createServer, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import express from 'express';
 
+import { gateUpgrade } from '../gate.js';
 import { createRoomStreams, type RoomStreams } from './alloc.ts';
 import { attachStream, attachStreamRoutes, roomStreamPathOf, streamIndexOf, streamLayout } from './index.ts';
 
-const deps = { minTier: 'friend', streamBasePort: 6080, streamCount: 2 };
+const deps = { minTier: 'friend', gateUpgrade, streamBasePort: 6080, streamCount: 2 };
+/** Where `STREAMS` is read from; the reads themselves are injected, so nothing touches it. */
+const STREAM_DIR = tmpdir();
+/** The first room-stream port and the container prefix production passes (Magic's config defaults). */
+const ROOM_STREAMS = { basePort: 6100, namePrefix: 'cardtable-room' };
 
 // The layout seam is injectable so these assertions do not depend on whether
 // THIS host has containers up — the first run of the bench this route grew
@@ -67,25 +74,31 @@ describe('which container a path names', () => {
 });
 
 describe('how many containers, read off the disk', () => {
-	it('exposes nothing when nothing is named', () => {
-		expect(streamLayout(() => false, () => '0')).toEqual({ streamCount: 0 });
+	it('exposes nothing when nothing is named, and looks for STREAMS in the dir it is given', () => {
+		const asked: string[] = [];
+		const exists = (p: string): boolean => {
+			asked.push(p);
+			return false;
+		};
+		expect(streamLayout(STREAM_DIR, exists, () => '0')).toEqual({ streamCount: 0 });
+		expect(asked).toEqual([join(STREAM_DIR, 'STREAMS')]);
 	});
 
 	it('a malformed container count is ZERO containers, not a guess', () => {
 		// Each container is a proxy to a port. Guessing here is a port scan.
 		for (const bad of ['', 'two', '-1', '1.5', 'NaN', '99']) {
-			expect(streamLayout(() => true, () => bad).streamCount, `STREAMS=${bad}`).toBe(0);
+			expect(streamLayout(STREAM_DIR, () => true, () => bad).streamCount, `STREAMS=${bad}`).toBe(0);
 		}
 	});
 
 	it('is bounded at 8 even if the file says more', () => {
-		expect(streamLayout(() => true, () => '8').streamCount).toBe(8);
-		expect(streamLayout(() => true, () => '9').streamCount).toBe(0);
+		expect(streamLayout(STREAM_DIR, () => true, () => '8').streamCount).toBe(8);
+		expect(streamLayout(STREAM_DIR, () => true, () => '9').streamCount).toBe(0);
 	});
 
 	it('an unreadable STREAMS file exposes no containers', () => {
 		expect(
-			streamLayout(() => true, () => {
+			streamLayout(STREAM_DIR, () => true, () => {
 				throw new Error('EACCES');
 			}).streamCount,
 		).toBe(0);
@@ -382,6 +395,7 @@ describe("a room's HTTP half is honest about containers that are not there", () 
 describe('the allocator and the route agree on what a room key is', () => {
 	it('a key the allocator refuses is a key the route will not route', async () => {
 		const rooms = createRoomStreams({
+			...ROOM_STREAMS,
 			roomExists: () => true,
 			script: {
 				up: () => Promise.resolve(),

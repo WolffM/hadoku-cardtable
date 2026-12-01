@@ -14,12 +14,10 @@ import { basename, join } from 'node:path';
 
 import { allReleases, creditsBody, creditsIn, parseNotes } from '../../../service-kernel/src/lifecycle/announce.ts';
 import { findRoot, loadConfig } from '../config.ts';
-import { releaseFilesNewestFirst } from './build-version.ts';
 
 export async function main(argv: string[], root: string): Promise<void> {
 	const releases = loadConfig(root).releases.dir;
-	const ordering = { newestFirst: releaseFilesNewestFirst, newest: (names: readonly string[]) => releaseFilesNewestFirst(names)[0] ?? null };
-	const released = await allReleases(releases, ordering);
+	const released = await allReleases(releases);
 	const drafts = await Promise.all(argv.map(async (file) => parseNotes(basename(file, '.md'), await readFile(file, 'utf8'))));
 	const earlier = creditsIn(await readFile(join(releases, 'before-releases.md'), 'utf8'));
 	console.log(creditsBody([...drafts, ...released.filter((r) => !drafts.some((d) => d.version === r.version))], earlier) ?? '(nobody is credited yet: no credits post)');

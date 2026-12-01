@@ -7,7 +7,7 @@
  *            ──► 127.0.0.1:9008    ◄── THIS process
  *
  * Because the edge strips the prefix, this server is handed ROOT paths: `/`, `/assets/…`,
- * `/api/…`, `/health`. The browser is not — see src/base-path.ts.
+ * `/api/…`, `/health`. The browser is not — see `@hadoku/service-kernel/http`'s `checkBundle`.
  *
  * An app that owns BOTH its front end and its back end in one repo: the bundle it builds is the
  * bundle it serves. It keeps three promises: `/health` answers unauthenticated, always;
@@ -40,12 +40,10 @@ import { fileURLToPath } from 'node:url';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { createGameServer } from '@hadoku/service-kernel/server';
 import { SERVER_RESTARTING_EVENT } from '@hadoku/shared';
-import { EMBED_ENTRIES } from '@hadoku/game-server/base-path';
-import { ART_REDIRECTS } from '@hadoku/game-server/capacity';
 import { CONFIG, indexHtml } from '@hadoku/game-server/config';
 import { fkOf } from '@hadoku/game-server/erase/index';
 import { edgeAuth, gate } from '@hadoku/game-server/kernel';
-import { monitoringSink, siteOf } from '@hadoku/game-server/telemetry';
+import { ART_REDIRECTS, cardtableSink, EMBED_ENTRIES } from './bindings.js';
 import { PLUGINS } from './plugins/index.js';
 import type { Cardtable, CardtableEvents } from '@hadoku/magic-server/plugins/state';
 
@@ -67,8 +65,7 @@ await createGameServer<CardtableEvents, Cardtable>({
 		bundle: { indexHtml: indexHtml(), webDir: CONFIG.webDir, embedEntries: EMBED_ENTRIES },
 		repoRoot: REPO_ROOT,
 		restartEvent: SERVER_RESTARTING_EVENT,
-		// Prod and PPE both post as `cardtable`; the base path says which one this is.
-		telemetry: () => monitoringSink({ baseUrl: CONFIG.monitoringBaseUrl, serviceKey: CONFIG.serviceKey, site: siteOf(CONFIG.basePrefix), log: jsonLogger('cardtable-telemetry') }),
+		telemetry: () => cardtableSink({ baseUrl: CONFIG.monitoringBaseUrl, serviceKey: CONFIG.serviceKey, basePrefix: CONFIG.basePrefix, log: jsonLogger('cardtable-telemetry') }),
 		firstSeen: { file: CONFIG.callersSeenFile, log: jsonLogger('cardtable-telemetry') },
 		erase: { deriveParticipantId: fkOf },
 		// Card images are counted by `capacity` (`artRedirects`), not logged one line each.

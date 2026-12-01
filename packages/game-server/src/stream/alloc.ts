@@ -46,20 +46,6 @@ import { fileURLToPath } from 'node:url';
 import { ROOM_ID_RE } from '@hadoku/platform-wire/room-feed';
 
 /**
- * The first host port a room's seat may take, when `createRoomStreams`'s caller does not pass its
- * own `basePort`.
- *
- * Deliberately clear of everything else on this host: 6080–6081 are the static
- * bench, and the e2e harness picks its ports from 20000 up (`e2e/ports.ts`). `container.sh` refuses
- * anything below 6100 a second time, in case this constant is ever loosened.
- *
- * A literal, not `CONFIG.roomStreamBasePort` (w119 §C): the room-stream ports are Forge/Magic-only
- * (survey §3), so Magic's `MAGIC_CONFIG.roomStreamBasePort` is what `plugins/stream.ts` passes in
- * as `basePort` — this platform file reads no `CARDTABLE_*` env var itself any more.
- */
-export const ROOM_STREAM_BASE_PORT = 6100;
-
-/**
  * How many streamed seats may exist on this host AT ONCE, across all rooms.
  *
  * The real cap is memory, not ports: 1.3 GiB per desktop measured, ~22 GiB
@@ -74,25 +60,6 @@ export const MAX_ROOM_SEATS = 8;
 
 /** No websocket attached for this long → the containers go. See the header. */
 export const IDLE_RECLAIM_MS = 30 * 60_000;
-
-/**
- * Container names: `<prefix>-<roomKey>-<seat>`. `container.sh` enforces it.
- *
- * **Env-settable because the prefix is this server's OWNERSHIP claim, and a
- * host can run more than one cardtable.** `sweepOrphans()` destroys every
- * container matching the prefix that this process's `live` map does not own —
- * which is right for reclaiming what a restart of THIS server left behind, and
- * catastrophic across two servers sharing one name. A `pnpm e2e` run boots a
- * second server on the machine that runs production: with one prefix its boot
- * sweep would delete a real player's containers mid-match. The e2e harness
- * therefore sets its own prefix, and `container.sh` already reads the same
- * variable, so the script and the server can never disagree about what this
- * server may touch.
- *
- * A literal default, like {@link ROOM_STREAM_BASE_PORT} — `plugins/stream.ts` passes its own
- * `namePrefix` from `MAGIC_CONFIG.streamNamePrefix` (`CARDTABLE_STREAM_NAME_PREFIX`).
- */
-const CONTAINER_NAME_PREFIX = 'cardtable-room';
 
 export interface RoomStreamSeat {
 	seat: number;
@@ -142,10 +109,16 @@ export interface RoomStreamsOptions {
 	script?: ContainerScript;
 	/** Injectable so the idle window is tested with a fake clock, not a wait. */
 	now?: () => number;
-	basePort?: number;
+	/** The first host port a room's seat may take; `container.sh` refuses anything below 6100. */
+	basePort: number;
 	poolSize?: number;
 	idleMs?: number;
-	namePrefix?: string;
+	/**
+	 * Container names are `<namePrefix>-<roomKey>-<seat>`. The prefix is this server's ownership
+	 * claim: `sweepOrphans()` destroys every container with it that this process does not own, so
+	 * two servers on one host (an e2e run beside production) must never share one.
+	 */
+	namePrefix: string;
 	log?: (entry: Record<string, unknown>) => void;
 	/**
 	 * A room's containers actually came down — through `release()`, the idle sweep, or `sweep()`
@@ -245,10 +218,10 @@ export function isStaticIndexLike(roomKey: string): boolean {
 
 export function createRoomStreams(options: RoomStreamsOptions): RoomStreams {
 	const now = options.now ?? Date.now;
-	const basePort = options.basePort ?? ROOM_STREAM_BASE_PORT;
+	const basePort = options.basePort;
 	const poolSize = options.poolSize ?? ROOM_STREAM_POOL;
 	const idleMs = options.idleMs ?? IDLE_RECLAIM_MS;
-	const prefix = options.namePrefix ?? CONTAINER_NAME_PREFIX;
+	const prefix = options.namePrefix;
 	const log = options.log ?? ((): void => {});
 	const script =
 		options.script ??

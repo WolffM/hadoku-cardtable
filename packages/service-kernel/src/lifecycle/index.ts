@@ -21,6 +21,6 @@ export {
 	type CreditCount,
 	type Embed,
 	type ReleaseNotes,
-	type ReleaseOrdering,
 } from './announce.ts';
+export { newestReleaseFile, releaseFilesNewestFirst } from './release-files.ts';
 export { archivebotPost, type ArchivebotReply, type ArchivebotTarget } from './archivebot.ts';

@@ -1,10 +1,8 @@
 /**
  * Once the server answers: the boot clock's `listen`, then everything that may not hold it back,
- * which is the eras' pools, the testing rooms and the release announcement, and the startup lines
- * that say which features are up.
+ * which is the eras' pools and the testing rooms, and the startup lines that say which features
+ * are up. The release announcement is the site's (`apps/server/src/plugins/announce.ts`).
  */
-import { resolve } from 'node:path';
-import { announceRelease } from '@hadoku/game-server/announce';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { CONFIG } from '@hadoku/game-server/config';
 import { MAGIC_CONFIG } from '../config.js';
@@ -60,12 +58,5 @@ export const warmPlugin: CardtablePlugin = {
 		} else {
 			console.log(`[cardtable] ${ctx.bundle.detail}`);
 		}
-		void announceRelease({
-			releasesDir: resolve(state.repoRoot, 'docs/releases'),
-			secret: state.archivebot.secret,
-			archivebotUrl: state.archivebot.url,
-			appUrl: `https://hadoku.me${CONFIG.basePrefix}/`,
-			log: jsonLogger('cardtable-release'),
-		});
 	},
 };

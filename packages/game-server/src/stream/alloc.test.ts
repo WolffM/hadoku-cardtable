@@ -21,8 +21,11 @@ import {
 	scriptRunner,
 	type ContainerScript,
 	IDLE_RECLAIM_MS,
-	ROOM_STREAM_BASE_PORT,
 } from './alloc.ts';
+
+/** The first room-stream port and the container prefix production passes (Magic's config defaults). */
+const ROOM_STREAM_BASE_PORT = 6100;
+const ROOM_STREAMS = { basePort: ROOM_STREAM_BASE_PORT, namePrefix: 'cardtable-room' };
 
 const SCRIPT = findContainerScript();
 
@@ -86,7 +89,7 @@ describe('the script the allocator shells', () => {
 
 describe('allocating a room its containers, against the real script', () => {
 	it('gives a two-seat room two containers and two ports', async () => {
-		const rooms = createRoomStreams({ roomExists: () => true, script: dryRunScript() });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script: dryRunScript() });
 		const got = await rooms.allocate('kitchen-table', 2);
 
 		expect(got.ok).toBe(true);
@@ -102,14 +105,14 @@ describe('allocating a room its containers, against the real script', () => {
 
 	it('is idempotent — asking twice does not double the containers', async () => {
 		const script = recordingScript();
-		const rooms = createRoomStreams({ roomExists: () => true, script });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script });
 		await rooms.allocate('again', 2);
 		await rooms.allocate('again', 2);
 		expect(script.calls.filter((c) => c.startsWith('up '))).toHaveLength(2);
 	});
 
 	it('does not put two rooms on one port', async () => {
-		const rooms = createRoomStreams({ roomExists: () => true, script: recordingScript() });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script: recordingScript() });
 		await rooms.allocate('room-a', 2);
 		await rooms.allocate('room-b', 2);
 		const ports = rooms.list().flatMap((a) => a.seats.map((s) => s.port));
@@ -120,7 +123,7 @@ describe('allocating a room its containers, against the real script', () => {
 		// `/stream/3/` is the bench's third container. A room called `3` would
 		// make `/stream/3/0/` ambiguous, so it never gets containers at all.
 		expect(isStaticIndexLike('3')).toBe(true);
-		const rooms = createRoomStreams({ roomExists: () => true, script: recordingScript() });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script: recordingScript() });
 		const got = await rooms.allocate('3', 2);
 		expect(got.ok).toBe(false);
 		if (got.ok) return;
@@ -128,7 +131,7 @@ describe('allocating a room its containers, against the real script', () => {
 	});
 
 	it('refuses a key the lobby could never mint, and a seat count no room has', async () => {
-		const rooms = createRoomStreams({ roomExists: () => true, script: recordingScript() });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script: recordingScript() });
 		for (const bad of ['Room', 'a b', '../etc', 'x'.repeat(41), '']) {
 			expect((await rooms.allocate(bad, 2)).ok, `key=${bad}`).toBe(false);
 		}
@@ -139,7 +142,7 @@ describe('allocating a room its containers, against the real script', () => {
 
 	it('runs out of ports rather than out of memory', async () => {
 		// The pool IS the cap: 1.3 GiB per desktop, measured. See alloc.ts.
-		const rooms = createRoomStreams({ roomExists: () => true, script: recordingScript(), poolSize: 2 });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script: recordingScript(), poolSize: 2 });
 		expect((await rooms.allocate('first', 2)).ok).toBe(true);
 		const second = await rooms.allocate('second', 2);
 		expect(second.ok).toBe(false);
@@ -150,7 +153,7 @@ describe('allocating a room its containers, against the real script', () => {
 	it('takes back what came up when a later seat fails', async () => {
 		// Half a room is not a room, and a leaked container is 1.3 GiB.
 		const script = recordingScript('cardtable-room-halfway-1');
-		const rooms = createRoomStreams({ roomExists: () => true, script });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script });
 		const got = await rooms.allocate('halfway', 2);
 
 		expect(got.ok).toBe(false);
@@ -166,7 +169,7 @@ describe('reclaim: a room that is gone', () => {
 	it('destroys the containers of a room nobody can join', async () => {
 		const alive = new Set(['still-here', 'going-away']);
 		const script = recordingScript();
-		const rooms = createRoomStreams({ roomExists: (k) => alive.has(k), script });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: (k) => alive.has(k), script });
 		await rooms.allocate('still-here', 1);
 		await rooms.allocate('going-away', 2);
 
@@ -180,7 +183,7 @@ describe('reclaim: a room that is gone', () => {
 	});
 
 	it('says so honestly afterwards, instead of 502ing behind a live link', async () => {
-		const rooms = createRoomStreams({ roomExists: () => false, script: recordingScript() });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => false, script: recordingScript() });
 		await rooms.allocate('was-a-room', 1);
 		await rooms.sweep();
 		expect(rooms.statusOf('was-a-room')).toMatchObject({ state: 'dead', reason: 'room-gone' });
@@ -198,7 +201,7 @@ describe('reclaim: nobody is watching (fake clock, never a real wait)', () => {
 	it('destroys an abandoned room once the idle window passes', async () => {
 		const clock = fakeClock();
 		const script = recordingScript();
-		const rooms = createRoomStreams({ roomExists: () => true, script, now: clock.now });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script, now: clock.now });
 		await rooms.allocate('abandoned', 2);
 
 		rooms.noteAttach('abandoned');
@@ -219,7 +222,7 @@ describe('reclaim: nobody is watching (fake clock, never a real wait)', () => {
 		// Destroying a container destroys the match inside it. An attached
 		// socket is a person at the table, whatever the clock says.
 		const clock = fakeClock();
-		const rooms = createRoomStreams({ roomExists: () => true, script: recordingScript(), now: clock.now });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script: recordingScript(), now: clock.now });
 		await rooms.allocate('in-play', 2);
 		rooms.noteAttach('in-play');
 
@@ -230,7 +233,7 @@ describe('reclaim: nobody is watching (fake clock, never a real wait)', () => {
 
 	it('the window restarts when the last watcher leaves, not when the first arrives', async () => {
 		const clock = fakeClock();
-		const rooms = createRoomStreams({ roomExists: () => true, script: recordingScript(), now: clock.now });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script: recordingScript(), now: clock.now });
 		await rooms.allocate('re-opened', 1);
 
 		clock.advance(IDLE_RECLAIM_MS - 60_000);
@@ -246,7 +249,7 @@ describe('reclaim: nobody is watching (fake clock, never a real wait)', () => {
 
 	it('a reallocation clears the tombstone', async () => {
 		const clock = fakeClock();
-		const rooms = createRoomStreams({ roomExists: () => true, script: recordingScript(), now: clock.now });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script: recordingScript(), now: clock.now });
 		await rooms.allocate('second-life', 1);
 		clock.advance(IDLE_RECLAIM_MS);
 		await rooms.sweep();
@@ -262,7 +265,7 @@ describe('reclaim: what a restart left behind', () => {
 		// Containers outlive this process. Without this, every deploy leaks a
 		// room's worth of RAM until somebody notices with `docker ps`.
 		const script = recordingScript(undefined, ['cardtable-room-ghost-0', 'cardtable-room-live-0']);
-		const rooms = createRoomStreams({ roomExists: () => true, script });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script });
 		await rooms.allocate('live', 1);
 
 		const report = await rooms.sweepOrphans();
@@ -273,7 +276,7 @@ describe('reclaim: what a restart left behind', () => {
 	});
 
 	it('a dry run reports no orphans rather than guessing at some', async () => {
-		const rooms = createRoomStreams({ roomExists: () => true, script: dryRunScript() });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script: dryRunScript() });
 		expect((await rooms.sweepOrphans()).reclaimed).toEqual([]);
 	});
 });

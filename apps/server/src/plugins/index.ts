@@ -3,6 +3,7 @@
  * production boots (`plugins/presence.test.ts`).
  */
 import { fleetPlugin, stateDirPlugin } from '@hadoku/magic-server/plugins/boot';
+import { announcePlugin } from './announce.js';
 import { archivebotPlugin } from './archivebot.js';
 import { externalGamesPlugin, externalGamesRoutesPlugin } from './external-games.js';
 import { erasePlugin } from '@hadoku/magic-server/plugins/erase';
@@ -43,4 +44,5 @@ export const PLUGINS: CardtablePlugin[] = [
 	erasePlugin,
 	listenPlugin,
 	warmPlugin,
+	announcePlugin,
 ];

@@ -18,6 +18,9 @@ import {
 	type StreamedHostEvents,
 } from './streamed.js';
 
+/** The first room-stream port and the container prefix production passes (Magic's config defaults). */
+const ROOM_STREAMS = { basePort: 6100, namePrefix: 'cardtable-room' };
+
 interface Recorder extends StreamedHostEvents {
 	fatals: string[];
 	exits: string[];
@@ -68,7 +71,7 @@ function recordingScript(failOn?: string): Recording {
 describe('streamedHost, against a fake allocator (no docker)', () => {
 	it("starts: every seat's container comes up through RoomStreams.allocate", async () => {
 		const script = recordingScript();
-		const rooms = createRoomStreams({ roomExists: () => true, script });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script });
 		const events = recorder();
 
 		streamedHost(rooms, 'room-start', 2, events);
@@ -82,7 +85,7 @@ describe('streamedHost, against a fake allocator (no docker)', () => {
 
 	it("stop tears every seat's container down", async () => {
 		const script = recordingScript();
-		const rooms = createRoomStreams({ roomExists: () => true, script });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script });
 		const events = recorder();
 
 		const host = streamedHost(rooms, 'room-stop', 2, events);
@@ -101,7 +104,7 @@ describe('streamedHost, against a fake allocator (no docker)', () => {
 
 	it("settled() reports an externally-reclaimed room without releasing it a second time", async () => {
 		const script = recordingScript();
-		const rooms = createRoomStreams({ roomExists: () => true, script });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script });
 		const events = recorder();
 
 		const host = streamedHost(rooms, 'room-settled', 2, events);
@@ -124,6 +127,7 @@ describe('streamedHost, against a fake allocator (no docker)', () => {
 		let now = 0;
 		const ended: Array<{ roomKey: string; reason: string }> = [];
 		const rooms = createRoomStreams({
+			...ROOM_STREAMS,
 			roomExists: () => true,
 			script,
 			now: () => now,
@@ -143,11 +147,11 @@ describe('streamedHost, against a fake allocator (no docker)', () => {
 	});
 
 	it("a failed provision is the match's fatal", async () => {
-		// `prefix-roomKey-seat` is the real naming (`alloc.ts`'s default prefix is 'cardtable-room').
+		// `prefix-roomKey-seat` is the real naming (`ROOM_STREAMS`' prefix is 'cardtable-room').
 		// Fail the SECOND seat, so the allocator's own rollback has already brought seat 0 up and
 		// tears it back down — proving the rollback path, not just "nothing ever came up".
 		const script = recordingScript('cardtable-room-room-fail-1');
-		const rooms = createRoomStreams({ roomExists: () => true, script });
+		const rooms = createRoomStreams({ ...ROOM_STREAMS, roomExists: () => true, script });
 		const events = recorder();
 
 		streamedHost(rooms, 'room-fail', 2, events);

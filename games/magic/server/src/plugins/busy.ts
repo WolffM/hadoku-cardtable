@@ -1,10 +1,10 @@
 /**
- * Adapter: cardtable's binding of `@hadoku/service-kernel/lifecycle`'s busy probe (w93-K2).
+ * Magic's answer to the kernel's busy probe (`@hadoku/service-kernel/lifecycle`), which
+ * `rooms.ts` hands to `ctx.busy`.
  *
  * The kernel knows only the report's shape, `isLocalProbe` and the HTTP plumbing (fail-safe on
- * `report`'s own throw, 404 to anything proxied). What counts as cardtable's "destroyable work" —
- * a live match or a drafting pod, never a warm JVM or an idle lobby — stays here, unchanged from
- * before this moved (`docs` below is the same text as always).
+ * `report`'s own throw, 404 to anything proxied). What counts as Magic's "destroyable work" —
+ * a live match or a drafting pod, never a warm JVM or an idle lobby — is here.
  *
  * ## What counts as busy — destroyable work, not connections
  *
