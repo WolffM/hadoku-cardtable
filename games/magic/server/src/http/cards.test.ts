@@ -1,6 +1,6 @@
 // @reads e2e/fixtures/sets-catalog.json
 /**
- * `/api/cards/search` and `/api/cards/printings` over real HTTP, against a real catalog file: one
+ * `/api/cards/search`, `/api/cards/named` and `/api/cards/printings` over real HTTP, against a real catalog file: one
  * `build-catalog` writes from Scryfall-shaped cards (`buildCatalog`, the same code the nightly
  * refresh runs), loaded by `loadCardCatalog` as the server loads it. Plus the e2e stack's committed
  * catalog, which predates printing dates, to show an older file still answers.
@@ -19,7 +19,7 @@ import { DraftCardSchema } from '@hadoku/shared';
 import { z } from 'zod';
 
 import { loadCardCatalog, printingsOf, searchCatalog, type CardCatalog } from '../pools/catalog.ts';
-import { attachCards, type CardsDeps } from './cards.ts';
+import { attachCards, NAMED_MAX, type CardsDeps } from './cards.ts';
 
 const servers: HttpServer[] = [];
 const dirs: string[] = [];
@@ -86,13 +86,16 @@ async function serve(deps: CardsDeps) {
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 	servers.push(server);
 	const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-	return async (path: string, as = 'alice'): Promise<{ status: number; json: unknown }> => {
-		const res = await fetch(`${base}${path}`, { headers: { 'x-user-id': `dev-${as}`, 'x-user-key': `fk:${as}` } });
+	return async (path: string, as = 'alice', body?: unknown): Promise<{ status: number; json: unknown }> => {
+		const headers = { 'x-user-id': `dev-${as}`, 'x-user-key': `fk:${as}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) };
+		const res = await fetch(`${base}${path}`, body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) });
 		return { status: res.status, json: await res.json() };
 	};
 }
 
 const SearchBody = z.strictObject({ cards: z.array(DraftCardSchema) });
+const NamedBody = z.strictObject({ cards: z.array(DraftCardSchema.nullable()) });
+const FIXTURE_CATALOG = resolve(import.meta.dirname, '../../../../../e2e/fixtures/sets-catalog.json');
 const PrintingsBody = z.strictObject({
 	name: z.string(),
 	printings: z.array(z.strictObject({ scryfallId: z.string(), set: z.string(), collectorNumber: z.string(), releasedAt: z.string().nullable(), artist: z.string().nullable() })),
@@ -121,7 +124,7 @@ describe('GET /api/cards/printings', () => {
 	});
 
 	it('a catalog built before printings carried dates still answers, undated, by set and number', () => {
-		const old = loadCardCatalog(resolve(import.meta.dirname, '../../../../../e2e/fixtures/sets-catalog.json'));
+		const old = loadCardCatalog(FIXTURE_CATALOG);
 		const plains = printingsOf(old, 'Plains');
 		expect(plains?.printings.length).toBeGreaterThan(1);
 		expect(plains?.printings.every((p) => p.releasedAt === null && p.artist === null)).toBe(true);
@@ -174,5 +177,46 @@ describe('GET /api/cards/search', () => {
 		expect((await get('/api/cards/search?q=bolt')).status).toBe(200);
 		expect((await get('/api/cards/search?q=bolt')).status).toBe(429);
 		expect((await get('/api/cards/search?q=bolt', 'bob')).status).toBe(200);
+	});
+});
+
+describe('POST /api/cards/named', () => {
+	const named = (get: Awaited<ReturnType<typeof serve>>, body: unknown, as?: string) => get('/api/cards/named', as, body);
+
+	it('each name its card, in the order asked, any case; null for a name that is no deck card', async () => {
+		const get = await serve({ catalog: await catalogOf(CORPUS), rateLimit: null });
+		const res = await named(get, { names: ['shock', 'Lightning Bolt', 'Not A Card', 'Lightning Plane', 'Lightning Elemental Token'] });
+		expect(res.status).toBe(200);
+		expect(NamedBody.parse(res.json).cards.map((c) => c?.name ?? null)).toEqual(['Shock', 'Lightning Bolt', null, null, null]);
+	});
+
+	it('sets answers each card as the first listed set printed it, else as the catalog keeps it', async () => {
+		const get = await serve({ catalog: await catalogOf(CORPUS), rateLimit: null });
+		const cards = NamedBody.parse((await named(get, { names: ['Lightning Bolt', 'Lightning Helix'], sets: ['LEG', '2ED'] })).json).cards;
+		expect(cards.map((c) => [c?.name, c?.setCode])).toEqual([
+			['Lightning Bolt', '2ED'],
+			['Lightning Helix', 'RAV'],
+		]);
+	});
+
+	it("a two-faced card by its front, and MTGO's slash spelling of one", async () => {
+		const get = await serve({ catalog: loadCardCatalog(FIXTURE_CATALOG), rateLimit: null });
+		const cards = NamedBody.parse((await named(get, { names: ['Delver of Secrets', 'Delver of Secrets/Insectile Aberration', 'Delver of Secrets // Insectile Aberration'] })).json).cards;
+		expect(cards.map((c) => c?.name)).toEqual(Array(3).fill('Delver of Secrets // Insectile Aberration'));
+	});
+
+	it('refuses a body that is not a list of names, too many names, or a bad set', async () => {
+		const get = await serve({ catalog: await catalogOf(CORPUS), rateLimit: null });
+		for (const body of [{}, { names: 'Shock' }, { names: [''] }, { names: [7] }, { names: Array(NAMED_MAX + 1).fill('Shock') }, { names: ['Shock'], sets: ['<x>'] }, { names: ['Shock'], extra: 1 }]) {
+			expect((await named(get, body)).status, JSON.stringify(body).slice(0, 60)).toBe(400);
+		}
+		expect((await named(get, { names: Array(NAMED_MAX).fill('Shock') })).status).toBe(200);
+	});
+
+	it('is one ask however many names, limited per caller', async () => {
+		const get = await serve({ catalog: await catalogOf(CORPUS), rateLimit: { capacity: 1, refillAmount: 1, refillIntervalMs: 60_000 } });
+		expect((await named(get, { names: Array(100).fill('Shock') })).status).toBe(200);
+		expect((await named(get, { names: ['Shock'] })).status).toBe(429);
+		expect((await named(get, { names: ['Shock'] }, 'bob')).status).toBe(200);
 	});
 });

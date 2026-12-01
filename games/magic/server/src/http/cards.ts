@@ -13,15 +13,22 @@
  *   A card's paper printings with art, oldest first (`printingsOf`): the art picker's choices, and
  *   `printings[0]` is what "always use oldest art" means. 404 for a name the catalog does not know.
  *
- * Both answer from memory, but a search walks every card name, and one is sent per keystroke: each
+ * POST /api/cards/named `{ names: string[], sets?: string[] }` → `{ cards: (DraftCard | null)[] }`
+ *
+ *   A pasted deck list's cards in one ask (`cardsNamed`), and a saved deck's faces when it opens:
+ *   each name's card in the order asked, as the first of `sets` printed it when one did, else as the
+ *   catalog keeps it; `null` for a name that is no deck card. At most {@link NAMED_MAX} names.
+ *
+ * All three answer from memory, but a search walks every card name, and one is sent per keystroke: each
  * is limited per caller (`perCallerLimit`) like every costly act. Member-gated like every `/api` route.
  */
-import type { Request, Response, Router } from 'express';
+import express, { type Request, type Response, type Router } from 'express';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
-import { perCallerLimit } from '@hadoku/game-server/http/request';
+import { parseBody, perCallerLimit } from '@hadoku/game-server/http/request';
 import { jsonLogger } from '@hadoku/service-kernel/log';
+import { z } from 'zod';
 
-import { printingsOf, searchCatalog, SEARCH_MAX, type CardCatalog } from '../pools/catalog.js';
+import { cardsNamed, printingsOf, searchCatalog, SEARCH_MAX, type CardCatalog } from '../pools/catalog.js';
 
 export interface CardsDeps {
 	catalog: CardCatalog;
@@ -33,11 +40,18 @@ export interface CardsDeps {
 /** A burst of 60 asks, then four a second: someone typing a name, not a script walking the catalog. */
 export const CARDS_RATE_LIMIT: RateLimitConfig = { capacity: 60, refillAmount: 4, refillIntervalMs: 1_000 };
 
-/** The longest query or card name either route reads. */
+/** The longest query or card name a route reads. */
 const TEXT_MAX = 200;
+/** The most names one `named` ask holds: a 100-card deck and its sideboard, each line its own name, with room to spare. */
+export const NAMED_MAX = 250;
 /** The most sets one era names. */
 const SETS_MAX = 300;
 const SET_CODE = /^[A-Za-z0-9]{2,8}$/;
+
+const NamedBodySchema = z.strictObject({
+	names: z.array(z.string().trim().min(1).max(TEXT_MAX), { error: `names is a list of card names, each 1 to ${TEXT_MAX} characters` }).max(NAMED_MAX, { error: `at most ${NAMED_MAX} names in one ask` }),
+	sets: z.array(z.string().regex(SET_CODE), { error: 'sets is a list of set codes' }).max(SETS_MAX, { error: `at most ${SETS_MAX} sets` }).optional(),
+});
 
 /** A single query-string value, or null for an absent or repeated one. */
 function one(value: unknown): string | null {
@@ -50,6 +64,10 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 	const searchLimit = perCallerLimit(cfg, 'too many card searches; wait a little and try again', {
 		act: 'cards-search',
 		onRefused: () => log({ evt: 'cards-search-limited' }),
+	});
+	const namedLimit = perCallerLimit(cfg, 'too many card lookups; wait a little and try again', {
+		act: 'cards-named',
+		onRefused: () => log({ evt: 'cards-named-limited' }),
 	});
 	const printingsLimit = perCallerLimit(cfg, 'too many printing lookups; wait a little and try again', {
 		act: 'cards-printings',
@@ -83,6 +101,13 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 		}
 		if (!searchLimit(req, res)) return;
 		res.json({ cards: searchCatalog(deps.catalog, q, { ...(sets === undefined ? {} : { sets }), ...(limit === undefined ? {} : { limit }) }) });
+	});
+
+	api.post('/cards/named', express.json({ limit: '64kb' }), (req: Request, res: Response) => {
+		const body = parseBody(NamedBodySchema, req, res);
+		if (body === null) return;
+		if (!namedLimit(req, res)) return;
+		res.json({ cards: cardsNamed(deps.catalog, body.names, { sets: body.sets ?? [] }) });
 	});
 
 	api.get('/cards/printings', (req: Request, res: Response) => {

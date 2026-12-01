@@ -64,7 +64,11 @@
  * `printingById(catalog, scryfallId)` is the card as that one printing printed it: how an imported
  * cube saved with only its cards' ids is dealt in the cube's own printing.
  *
- * All three are functions of a loaded catalog (`printingsOf(catalog, name)`), not
+ * `cardsNamed(catalog, names, { sets })` answers a pasted list in one ask: each name's card, as the
+ * first of `sets` printed it when one did, else as the catalog keeps it, or `null`. A deck card or
+ * nothing, like `search`.
+ *
+ * All four are functions of a loaded catalog (`printingsOf(catalog, name)`), not
  * methods on `CardCatalog`: the many stand-in catalogs tests build stay the
  * shape they are, and a stand-in simply has no printings and finds nothing.
  */
@@ -301,9 +305,10 @@ function oldestFirst(a: CardPrinting, b: CardPrinting): number {
 export function loadCardCatalog(path: string): CardCatalog {
 	let state = parseCatalogState(path) ?? EMPTY_STATE;
 
-	/** The key `cards` holds `name` under, through its aliases. */
+	/** The key `cards` holds `name` under, through its aliases; MTGO's `Life/Death` is `Life // Death`. */
 	const keyOf = (name: string): string | null => {
-		for (const key of [normaliseName(name), foldName(name)]) {
+		const spellings = /\/\/|^[^/]*$/.test(name) ? [name] : [name, name.replace(/\s*\/\s*/g, ' // ')];
+		for (const key of spellings.flatMap((n) => [normaliseName(n), foldName(n)])) {
 			if (state.cards.has(key)) return key;
 			const canonical = state.aliases.get(key);
 			if (canonical !== undefined && state.cards.has(canonical)) return canonical;
@@ -382,6 +387,17 @@ export function loadCardCatalog(path: string): CardCatalog {
 			return { name: card.name, printings: out };
 		},
 
+		named(names: readonly string[], options: CardSearch): (DraftCard | null)[] {
+			const sets = options.sets?.map((s) => s.trim().toUpperCase()).filter((s) => s !== '') ?? [];
+			return names.map((name) => {
+				const key = keyOf(name);
+				const card = key === null ? undefined : state.cards.get(key);
+				if (key === null || card === undefined || NOT_A_DECK_CARD.test(card.typeLine.trim())) return null;
+				for (const set of sets) if (state.inSet.has(`${set}|${key}`)) return catalog.byNameInSet(name, set);
+				return card;
+			});
+		},
+
 		search(query: string, options: CardSearch): DraftCard[] {
 			const q = normaliseName(query);
 			if (q === '') return [];
@@ -415,6 +431,7 @@ export function loadCardCatalog(path: string): CardCatalog {
 interface CatalogQueries {
 	printingById(scryfallId: string): DraftCard | null;
 	printingsOf(name: string): CardPrintings | null;
+	named(names: readonly string[], options: CardSearch): (DraftCard | null)[];
 	search(query: string, options: CardSearch): DraftCard[];
 }
 
@@ -438,6 +455,11 @@ export function printingsOf(catalog: CatalogLike, name: string): CardPrintings |
 /** The card as the printing with this Scryfall id printed it; `null` for an id the catalog does not hold. */
 export function printingById(catalog: CatalogLike, scryfallId: string): DraftCard | null {
 	return QUERIES.get(catalog)?.printingById(scryfallId) ?? null;
+}
+
+/** A pasted list's names, each its card or `null`, in the order asked; `sets` prefers an era's printing (see the header). */
+export function cardsNamed(catalog: CatalogLike, names: readonly string[], options: Pick<CardSearch, 'sets'> = {}): (DraftCard | null)[] {
+	return QUERIES.get(catalog)?.named(names, options) ?? names.map(() => null);
 }
 
 /** The deck builder's search: by name prefix, then substring; `sets` narrows it to an era (see the header). */
