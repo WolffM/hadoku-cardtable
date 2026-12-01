@@ -8,6 +8,7 @@ import { RallyCatalogueSchema, RallyViewSchema } from '@hadoku/shared';
 import '@hadoku/game-ui/rooms/external-games.tsx';
 import { registerPlayerMark } from '@hadoku/game-ui/components/Avatar.tsx';
 import { forgetCardWidths } from '@hadoku/magic-ui/play/card-size.ts';
+import { BOARD_KEYS } from '@hadoku/magic-ui/play/live/keys.ts';
 import { getPlayPrefsClient, PLAY_PREFS_DEFAULTS } from '@hadoku/magic-ui/play/live/prefs.ts';
 import { PlayerMark } from '@hadoku/magic-ui/play/marks.tsx';
 import { registerEmbedAddress } from '@hadoku/game-ui/screens/route.ts';
@@ -22,7 +23,7 @@ import { SOUND_REGISTRY } from '@hadoku/magic-ui/sound/registry.ts';
 const GameTab = () => (<><GameSettings /><MatchSettings /><ExperimentalSettings /></>);
 
 export function composeGame(): void {
-  registerSettings({ Game: GameTab, Sound: SoundSettings, prefs: getPlayPrefsClient, defaultScale: PLAY_PREFS_DEFAULTS.uiScale, onScaled: forgetCardWidths });
+  registerSettings({ Game: GameTab, Sound: SoundSettings, keys: BOARD_KEYS, prefs: getPlayPrefsClient, defaultScale: PLAY_PREFS_DEFAULTS.uiScale, onScaled: forgetCardWidths });
   registerPlayerMark(PlayerMark);
   // A member (a guest the operator has verified) is a friend here (`tierOfWhoami`).
   registerWhoamiTier(tierOfWhoami);

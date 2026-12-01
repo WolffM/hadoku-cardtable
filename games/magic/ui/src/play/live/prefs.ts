@@ -105,6 +105,8 @@ export const PlayPrefsSchema = borrowed.emptyObject
     packLayout: PackLayoutPrefSchema.optional(),
     /** "Experimental features" (operator, 2026-11-10): shows what is not ready for everyone, today Create room's Challenge. Off by default. */
     experimental: borrowed.boolean.optional(),
+    /** The board's keys the player chose, by action (`./keys.ts`'s `BOARD_KEYS`); an action not in it keeps its defaults. */
+    keys: borrowed.emptyObject.catchall(borrowed.nonEmptyString.array()).optional(),
   })
   .strict();
 
@@ -123,6 +125,7 @@ export interface PlayPrefs {
   uiScale?: number;
   packLayout?: PackLayout;
   experimental?: boolean;
+  keys?: Record<string, readonly string[]>;
 }
 
 /**
