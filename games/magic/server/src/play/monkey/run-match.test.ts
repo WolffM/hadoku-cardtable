@@ -1,8 +1,48 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+import { Server } from 'socket.io';
 import { describe, expect, it } from 'vitest';
 
 import { MATCH_REPORT_KINDS } from '@hadoku/shared';
+import { socketPath } from '@hadoku/game-ui/room/socket-options.ts';
+import { closeMatch, type MatchTrouble } from '../../../../ui/src/play/live/match.ts';
 
-import { serverEndedDetail, stopFor, troubleEndsMatch } from './run-match.ts';
+import { serverEndedDetail, stopFor } from './run-match.ts';
+import { joinSeat, troubleEndsMatch } from './wire-transport.ts';
+
+describe('joinSeat', () => {
+  it('counts what Forge turned away, hands every frame to onWire, and keeps the trouble that ends the match', async () => {
+    const http = createServer();
+    const io = new Server(http, { path: socketPath('/cardtable') });
+    const refused = { frame: { kind: 'notify', method: 'flashIncorrectAction' } };
+    io.on('connection', (socket) => {
+      socket.emit('forge:s2c', refused);
+      socket.emit('forge:s2c', { frame: { kind: 'notify', method: 'flashIncorrectAction', cause: 'unpayable' } });
+      socket.emit('forge:s2c', refused);
+      // Gone before any snapshot: the board reports `disconnected`, which ends a match.
+      setTimeout(() => socket.disconnect(true), 200);
+    });
+    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+    const wire: string[] = [];
+    const troubles: MatchTrouble[] = [];
+    const seat = joinSeat({ origin: `http://127.0.0.1:${(http.address() as AddressInfo).port}`, prefix: '/cardtable' }, 'm-1', 'SESSION_COOKIE=monkey', {
+      onWire: (dir) => wire.push(dir),
+      onTrouble: (what) => troubles.push(what),
+    });
+    try {
+      await expect.poll(() => seat.crashed(), { timeout: 4_000 }).not.toBeNull();
+      expect(seat.refusals()).toBe(2);
+      expect(wire.filter((dir) => dir === 's2c')).toHaveLength(3);
+      expect(troubles).toContain('disconnected');
+      expect(seat.crashed()?.what).toBe(troubles.find(troubleEndsMatch));
+    } finally {
+      closeMatch(seat.match);
+      seat.close();
+      await io.close();
+    }
+  });
+});
 
 describe('troubleEndsMatch', () => {
   it('a board noting a slow or failed connect attempt plays on; everything else ends the match', () => {

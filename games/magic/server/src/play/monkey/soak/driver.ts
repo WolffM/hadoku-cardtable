@@ -27,12 +27,12 @@ import { mintTabId } from '@wolffm/rooms-protocol';
 import { socketPath } from '@hadoku/game-ui/room/socket-options.ts';
 // The draft client's tab identity is keyed by the app, as the page's own entry configures it.
 import { configureShell } from '../../../../../../../packages/ui-shell/src/app-id/index.ts';
-import { closeMatch, concede, startMatch, viewerPlayerIdOf, type LiveMatch } from '../../../../../ui/src/play/live/match.ts';
+import { closeMatch, concede, startMatch, viewerPlayerIdOf } from '../../../../../ui/src/play/live/match.ts';
 import { applyPick, closeDraft, isComplete, startDraft, type SocketDraft } from '../../../../../ui/src/draft/socket.ts';
 
 import { makeRng, type Rng } from '../rng.ts';
 import { driveSeat } from '../seat-driver.ts';
-import { closeSocketTransport, socketTransport } from '../wire-transport.ts';
+import { closeSocketTransport, joinSeat, socketTransport } from '../wire-transport.ts';
 import { ORIGIN, PREFIX, cookieOf, fetchAs, type Account } from './edge.ts';
 import type { DraftCard } from '@hadoku/shared';
 import { buildDeck } from './pod-deck.ts';
@@ -258,17 +258,8 @@ async function matchLane(a: Account, lane: number, decks: { id: string; era: str
         continue;
       }
       log('match-start', { lane, matchId, startMs: Date.now() - asked });
-      const transport = socketTransport({ url: ORIGIN, path: socketPath(PREFIX), cookie: cookieOf(a) });
-      let trouble: string | null = null;
-      const match: LiveMatch = startMatch({
-        matchId,
-        transport,
-        tabId: mintTabId(),
-        report: (what, detail) => {
-          log('match-trouble', { lane, matchId, what, detail });
-          if (what !== 'slow-connect' && what !== 'connect-error') trouble ??= what;
-        },
-      });
+      const seat = joinSeat({ origin: ORIGIN, prefix: PREFIX }, matchId, cookieOf(a), { onTrouble: (what, detail) => log('match-trouble', { lane, matchId, what, detail }) });
+      const { match } = seat;
       live.add(matchId);
       const began = Date.now();
       let turn = 0;
@@ -294,7 +285,7 @@ async function matchLane(a: Account, lane: number, decks: { id: string; era: str
           aiHoldsMs.push(Date.now() - holdSince);
           holdSince = null;
         }
-        return trouble !== null || match.over || match.ended !== null || t > args.turnCap || stopping() || Date.now() - turnSince > 10 * 60_000;
+        return seat.crashed() !== null || match.over || match.ended !== null || t > args.turnCap || stopping() || Date.now() - turnSince > 10 * 60_000;
       };
       const result = await driveSeat(
         match,
@@ -310,7 +301,7 @@ async function matchLane(a: Account, lane: number, decks: { id: string; era: str
         turns: match.view?.turn ?? null,
         over: match.over,
         ended: match.ended?.title ?? null,
-        trouble,
+        trouble: seat.crashed()?.what ?? null,
         stalled: Date.now() - turnSince > 10 * 60_000,
         decisions: result.decisions,
         flags: result.flags.map((f) => f.kind),
@@ -328,7 +319,7 @@ async function matchLane(a: Account, lane: number, decks: { id: string; era: str
         log('match-conceded', { lane, matchId, over: match.over });
       }
       closeMatch(match);
-      closeSocketTransport(transport);
+      seat.close();
       await sleep(5_000 + Math.floor(rng.next() * 10_000));
     }
   } finally {

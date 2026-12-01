@@ -6,8 +6,8 @@
  * takes that screen's own reads (`relayedPodSource`); on a screen of its own
  * (`DeckScreen`) it follows the room itself (`livePodSource`).
  *
- * The sit/stand/rounds calls are raw fetches — no client exists for them.
- * Starting a pod table's game is NOT: `tables.ts`'s
+ * Its writes are game-ui's: the seats its room client's, the rest `writeJson`s (`podWrite`).
+ * Starting a pod table's game is not one of them: `tables.ts`'s
  * `TablesClient` already has `ready`/`startRoom`, both already taking an
  * optional `tableId`, and a pod table is gated through the exact same two
  * calls a constructed table's is (confirmed against the real server — see
@@ -22,7 +22,7 @@ import { roomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import { latestReads } from '../../rooms/latest.ts';
 import { parseRoomView, roomsClient, type RoomsClient, type RoomView } from '../../rooms/api.ts';
 import { roomCoreClient, type RoomEndOutcome } from '@hadoku/game-ui/rooms/room-core-client.ts';
-import { apiUrl, bodyOf, isRecord, sendJson } from '@hadoku/game-ui/http.ts';
+import { apiUrl, writeJson } from '@hadoku/game-ui/http.ts';
 import { tablesClient } from '../tables.ts';
 import { useQueuePlace } from '../queue-place.ts';
 import type { PodView } from './wire.ts';
@@ -195,53 +195,40 @@ export interface PodActionOutcome {
   message: string | null;
 }
 
-async function postRoom(roomId: string, path: string, body: Record<string, unknown>): Promise<PodActionOutcome> {
-  try {
-    const res = await sendJson(apiUrl(`rooms/${encodeURIComponent(roomId)}/${path}`), 'POST', body);
-    if (res.ok) return { ok: true, message: null };
-    const parsed = await bodyOf(res);
-    const message = isRecord(parsed) && 'error' in parsed ? String(parsed.error) : `The server refused that (${res.status}).`;
-    return { ok: false, message };
-  } catch (err) {
-    return { ok: false, message: err instanceof Error ? err.message : String(err) };
-  }
-}
-
-function postPod(roomId: string, action: 'play' | 'split', body: Record<string, unknown>): Promise<PodActionOutcome> {
-  return postRoom(roomId, `pod/${action}`, body);
-}
-
-/** Split & randomize: the leader splits a ready room of more than 8 into random pods (`room/lobby.ts`'s `splitPod`). */
-export function splitPod(roomId: string): Promise<PodActionOutcome> {
-  return postPod(roomId, 'split', {});
-}
-
 /*
- * A pod's seats are `game-server`'s GENERIC `/api/rooms/:id/seats/*` routes (Magic has none of its own).
- * The leader's remove, lead and bot-replaces-human go through game-ui's one client for them
- * (`@hadoku/game-ui/rooms/room-core-client.ts`).
+ * A pod's seats are `game-server`'s GENERIC `/api/rooms/:id/seats/*` routes (Magic has none of its own):
+ * they go through game-ui's one client for them (`@hadoku/game-ui/rooms/room-core-client.ts`). The AI's
+ * open seat (`seats/bot-on`, which that client has no call for), Start and the `pod/*` routes are
+ * `podWrite`s, their refusal the server's own sentence, as a seat op's is.
  */
 const core = roomCoreClient({ parse: parseRoomView });
 const podOutcome = (outcome: RoomEndOutcome): PodActionOutcome => (outcome.ok ? { ok: true, message: null } : { ok: false, message: outcome.message });
+const podWrite = async (roomId: string, path: string, body: Record<string, unknown> = {}): Promise<PodActionOutcome> =>
+  podOutcome(await writeJson(apiUrl(`rooms/${encodeURIComponent(roomId)}/${path}`), 'POST', body, null));
+
+/** Split & randomize: the leader splits a ready room of more than 8 into random pods (`room/lobby.ts`'s `splitPod`). */
+export function splitPod(roomId: string): Promise<PodActionOutcome> {
+  return podWrite(roomId, 'pod/split');
+}
 
 /** Claims a pod seat — the leader's choice of `seat`, or the server's own pick when omitted. */
-export function sitPod(roomId: string, seat?: number): Promise<PodActionOutcome> {
-  return postRoom(roomId, 'seats/sit', seat === undefined ? {} : { seat });
+export async function sitPod(roomId: string, seat?: number): Promise<PodActionOutcome> {
+  return podOutcome(await core.sit(roomId, seat));
 }
 
 /** The AI button on an open pod seat (`on`), or taking the AI back out of it. */
-export function aiPod(roomId: string, seat: number, on: boolean): Promise<PodActionOutcome> {
-  return postRoom(roomId, on ? 'seats/bot-on' : 'seats/bot-off', { seat });
+export async function aiPod(roomId: string, seat: number, on: boolean): Promise<PodActionOutcome> {
+  return on ? podWrite(roomId, 'seats/bot-on', { seat }) : podOutcome(await core.botOff(roomId, seat));
 }
 
 /** The owner closes an empty pod seat (`closed`), or opens a closed one. */
-export function closePod(roomId: string, seat: number, closed: boolean): Promise<PodActionOutcome> {
-  return postRoom(roomId, 'seats/close', { seat, closed });
+export async function closePod(roomId: string, seat: number, closed: boolean): Promise<PodActionOutcome> {
+  return podOutcome(await core.setSeatClosed(roomId, seat, closed));
 }
 
 /** Gives my own seat back. A no-op (refused, not thrown) once drafting has started. */
-export function standPod(roomId: string): Promise<PodActionOutcome> {
-  return postRoom(roomId, 'seats/stand', {});
+export async function standPod(roomId: string): Promise<PodActionOutcome> {
+  return podOutcome(await core.stand(roomId));
 }
 
 /** The leader removes a seated member to the spectator row, still a member. */
@@ -261,7 +248,7 @@ export async function botReplacesPodSeat(roomId: string, seat: number): Promise<
 
 /** The leader's Start draft for a split room: the server deals each pod its draft, and the room's feed carries it to everyone. */
 export function startSplitDraft(roomId: string): Promise<PodActionOutcome> {
-  return postRoom(roomId, 'start', {});
+  return podWrite(roomId, 'start');
 }
 
 /**
@@ -269,7 +256,7 @@ export function startSplitDraft(roomId: string): Promise<PodActionOutcome> {
  * legal; the last drafter's press deals round 1 (`room/lobby.ts`'s `playPod`).
  */
 export function playPod(roomId: string): Promise<PodActionOutcome> {
-  return postPod(roomId, 'play', {});
+  return podWrite(roomId, 'pod/play');
 }
 
 export type StartTableMatchOutcome = { ok: true; matchId: string | null } | { ok: false; message: string };

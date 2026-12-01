@@ -19,7 +19,7 @@
  * room is a refusal too, never a crash: a proxy's error page parses as nothing.
  */
 
-import { apiBase, bodyOf, getJson, isRecord, pageFetch, sendJson, serverMessage, type Fetch } from '../http.ts';
+import { apiBase, bodyOf, getJson, isRecord, pageFetch, sendJson, serverMessage, writeJson, type Fetch } from '../http.ts';
 import type { RoomFrontClient, RoomFrontJoinOutcome, RoomFrontRoom } from '../front/RoomFront.tsx';
 
 /** A room write's answer: the room as the server now has it, or why not. */
@@ -88,27 +88,15 @@ export function roomCoreClient<R>({ parse, fetch: fetchImpl = pageFetch, base = 
 
   /** A write answered with the room; `whatFailed` null for a seat op, whose refusal is the server's own sentence. */
   const send = async (path: string, payload: unknown, whatFailed: string | null, method = 'POST'): Promise<RoomOutcome<R>> => {
-    let res: Response;
-    try {
-      res = await sendJson(url(path), method, payload, fetchImpl);
-    } catch {
-      return { ok: false, message: UNREACHABLE };
-    }
-    const body = await bodyOf(res);
-    if (!res.ok) return { ok: false, message: whatFailed === null ? serverMessage(body, res.status) : `${whatFailed}: ${serverMessage(body, res.status)}.` };
-    const room = parse(body);
+    const written = await writeJson(url(path), method, payload, whatFailed, fetchImpl);
+    if (!written.ok) return written;
+    const room = parse(written.data);
     return room === null ? { ok: false, message: NOT_A_ROOM } : { ok: true, room };
   };
 
   const end = async (roomId: string, verb: 'close' | 'reset', whatFailed: string): Promise<RoomEndOutcome> => {
-    let res: Response;
-    try {
-      res = await sendJson(url(`${id(roomId)}/${verb}`), 'POST', {}, fetchImpl);
-    } catch {
-      return { ok: false, message: UNREACHABLE };
-    }
-    if (res.ok) return { ok: true };
-    return { ok: false, message: `${whatFailed}: ${serverMessage(await bodyOf(res), res.status)}.` };
+    const written = await writeJson(url(`${id(roomId)}/${verb}`), 'POST', {}, whatFailed, fetchImpl);
+    return written.ok ? { ok: true } : written;
   };
 
   const read = async (path: string): Promise<R | null> => {

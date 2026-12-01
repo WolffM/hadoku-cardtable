@@ -212,7 +212,9 @@ scaffolding still to build. Read it before scaffolding or managing a wave.
   `scripts/lanes/prove-and-land.sh <worktree> -f only=… -f specs=…` rebases onto
   origin/main, proves that exact HEAD on the claws, and lands only on green
   (`--plan` first says what it would dispatch and what forge.yml's selection picks,
-  pushing nothing). A new ledger row in a landing commit is `| AF??? |`; `scripts/land.sh`
+  pushing nothing). `scripts/land.sh` checks the exact tree it will push with ci.yml on the
+  claws (`verify/land-<branch>`) before it pushes; `--local-check` is the old local path, never
+  used on hokon. A new ledger row in a landing commit is `| AF??? |`; `scripts/land.sh`
   numbers it.
 - **These scripts are the devkit's.** The claim, land, prove, watch-run, release and
   telemetry scripts under `scripts/` are one-line entry points of `packages/devkit`

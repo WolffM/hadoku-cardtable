@@ -12,6 +12,8 @@
  */
 
 export {
+  hashSeed,
+  mulberry32,
   rngFromSeed,
   shuffle,
   derive,

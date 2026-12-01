@@ -1,7 +1,7 @@
 /*
- * The app's one HTTP client: where `/api/` is, and how a request goes out and a
- * reply is read. Every call sends the session cookie (`credentials:
- * 'same-origin'`), because every `/api` route is friend-gated at the edge.
+ * The app's one HTTP client: where `/api/` is, and how a request goes out and a reply is read. Every
+ * call sends the session cookie (`credentials: 'same-origin'`), because every `/api` route is gated at
+ * the edge: a request carries a signed-in account.
  */
 
 import type { ZodType } from 'zod';

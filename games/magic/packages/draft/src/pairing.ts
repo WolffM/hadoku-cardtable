@@ -25,6 +25,8 @@
 
 import { POD_TIEBREAKS, type PodTiebreak } from '@hadoku/shared';
 
+import { hashSeed } from './rng.ts';
+
 /** One pod seat, in the order the pod filled (1-based is fine; only order matters). */
 export interface PodPlayer {
   id: string;
@@ -545,19 +547,9 @@ function compareRowKeys(a: StandingsRow, b: StandingsRow): number {
   return 0;
 }
 
-/** FNV-1a, 32-bit: a stable hash with no dependency, enough to shuffle a handful of tied players. */
-function fnv1a(text: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash;
-}
-
 /** The seeded draw's ticket: lower ranks higher. The id itself settles the (vanishing) hash collision. */
 function drawOrder(seed: string, a: string, b: string): number {
-  const d = fnv1a(`${seed}\u0000${a}`) - fnv1a(`${seed}\u0000${b}`);
+  const d = hashSeed(`${seed}\u0000${a}`) - hashSeed(`${seed}\u0000${b}`);
   if (d !== 0) return d;
   return a < b ? -1 : a > b ? 1 : 0;
 }

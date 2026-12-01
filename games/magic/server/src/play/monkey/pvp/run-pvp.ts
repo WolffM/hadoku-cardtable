@@ -9,16 +9,13 @@
  * the server's log (`restarts.ts`): the restored game's own snapshot of the turn against the one it
  * came from. A turn Restart turn was not offered for is kept with what its snapshot could not hold.
  */
-import { mintTabId } from '@wolffm/rooms-protocol';
-
-import { socketPath } from '@hadoku/game-ui/room/socket-options.ts';
-import { restartTurn, startMatch, type LiveMatch, type MatchTrouble } from '../../../../../ui/src/play/live/match.ts';
+import { restartTurn, type LiveMatch } from '../../../../../ui/src/play/live/match.ts';
 
 import type { Flag } from '../report.ts';
 import type { Rng } from '../rng.ts';
-import { giveUp, isRefusal, jvmStderrLines, lastServerRows, logEnd, makeLogTail, serverFlagsOf, stopFor, troubleEndsMatch, type StopFor } from '../run-match.ts';
+import { giveUp, jvmStderrLines, lastServerRows, logEnd, makeLogTail, serverFlagsOf, stopFor, type StopFor } from '../run-match.ts';
 import { driveSeat } from '../seat-driver.ts';
-import { closeSocketTransport, socketTransport } from '../wire-transport.ts';
+import { joinSeat, type Seat, type SeatCrash } from '../wire-transport.ts';
 import { restartReport, type RestartReport, type Row } from './restarts.ts';
 
 /** The rows `restarts.ts` reads. */
@@ -59,46 +56,6 @@ export interface PvpResult {
   /** What the watcher's socket showed: whether the server made it a watcher, and its last turn and lives beside seat 0's. */
   watcher: { isWatcher: boolean; turn: number | null; lives: number[] | null; seatTurn: number | null; seatLives: number[] | null };
   ms: number;
-}
-
-interface Seat {
-  match: LiveMatch;
-  close: () => void;
-  refusals: () => number;
-  crashed: () => { what: MatchTrouble; detail: Record<string, unknown> } | null;
-}
-
-function join(opts: RunPvpOptions, matchId: string, cookie: string): Seat {
-  let refusals = 0;
-  let crashed: { what: MatchTrouble; detail: Record<string, unknown> } | null = null;
-  const transport = socketTransport({
-    url: opts.origin,
-    path: socketPath(opts.prefix),
-    cookie,
-    tap: {
-      onServerFrame: (payload) => {
-        if (isRefusal(payload)) refusals += 1;
-      },
-      onClientFrame: () => undefined,
-    },
-  });
-  const match = startMatch({
-    matchId,
-    transport,
-    tabId: mintTabId(),
-    report: (what, detail) => {
-      if (troubleEndsMatch(what)) crashed ??= { what, detail };
-    },
-  });
-  return {
-    match,
-    close: () => {
-      transport.disconnect();
-      closeSocketTransport(transport);
-    },
-    refusals: () => refusals,
-    crashed: () => crashed,
-  };
 }
 
 const tick = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -144,17 +101,17 @@ export async function runPvp(opts: RunPvpOptions): Promise<PvpResult> {
   const serverRows = (): string[] => [...lastServerRows(opts.serverLogFile, matchId, logStart), ...jvmStderrLines(opts.serverLogFile, opts.workDir, matchId, logStart)];
 
   // Seat 0 claims first, so the scenario's `human` keys are its own; then seat 1; then the watcher on a full match.
-  const a = join(opts, matchId, opts.cookies[0]);
+  const a = joinSeat(opts, matchId, opts.cookies[0]);
   await until(() => a.match.seat !== null, 20_000);
-  const b = join(opts, matchId, opts.cookies[1]);
+  const b = joinSeat(opts, matchId, opts.cookies[1]);
   await until(() => b.match.seat !== null, 20_000);
-  const w = join(opts, matchId, opts.cookies[2]);
+  const w = joinSeat(opts, matchId, opts.cookies[2]);
   await until(() => w.match.view !== null, 20_000);
   const seats = [a, b];
 
   const progress = { turn: 0, turnSince: Date.now(), startedAt: Date.now() };
   let stopped: StopFor | null = null;
-  const crashed = (): { what: MatchTrouble; detail: Record<string, unknown> } | null => a.crashed() ?? b.crashed() ?? null;
+  const crashed = (): SeatCrash | null => a.crashed() ?? b.crashed() ?? null;
   const isOver = (): boolean => {
     if (crashed() !== null || a.match.over || a.match.ended !== null || b.match.over || b.match.ended !== null) return true;
     const turn = a.match.view?.turn ?? 0;

@@ -191,7 +191,7 @@ describe('a draft completed through the socket', () => {
 		expect(roomsMod.stateOf(room).status).toBe('complete');
 		expect(record.durationMs).toBe(record.endedAt - record.startedAt);
 		expect(record.backfilled).toBeUndefined();
-		expect(history.draftRecordStore().countBySource().get(`cube:${CUBE_ID}`)).toEqual({ drafts: 1, lastAt: record.endedAt });
+		expect(history.draftRecordStore().countBySource().get(`cube:${CUBE_ID}`)).toEqual({ drafts: 1 });
 	});
 });
 
@@ -232,12 +232,12 @@ describe('the draft record store', () => {
 		const writing = store.append(record({ draftId: 'r-a', endedAt: 5_000 }));
 		expect(store.countBySource().size).toBe(0);
 		await writing;
-		expect(store.countBySource().get(`cube:${CUBE_ID}`)).toEqual({ drafts: 1, lastAt: 5_000 });
+		expect(store.countBySource().get(`cube:${CUBE_ID}`)).toEqual({ drafts: 1 });
 		await store.append(record({ draftId: 'r-b', eventId: 'r-b-9', endedAt: 9_000, rounds: [{ kind: 'set', code: 'BLB', style: 'realistic' }, { kind: 'set', code: 'BLB', style: 'set-cube' }, { kind: 'cube', cubeId: CUBE_ID, name: CUBE_NAME, origin: 'shortlist' }] }));
 		await store.append(record({ draftId: 'r-c', endedAt: 20_000, outcome: 'abandoned' }));
 		const expected = new Map([
-			[`cube:${CUBE_ID}`, { drafts: 2, lastAt: 9_000 }],
-			['set:BLB', { drafts: 1, lastAt: 9_000 }],
+			[`cube:${CUBE_ID}`, { drafts: 2 }],
+			['set:BLB', { drafts: 1 }],
 		]);
 		expect(store.countBySource()).toEqual(expected);
 		expect(store.has('r-a')).toBe(true);

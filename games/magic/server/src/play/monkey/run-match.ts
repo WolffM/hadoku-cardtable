@@ -8,16 +8,15 @@
 import { closeSync, fstatSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { mintTabId } from '@wolffm/rooms-protocol';
-
-import { socketPath } from '@hadoku/game-ui/room/socket-options.ts';
 import { CONCEDE_ANSWER_MS } from '@hadoku/game-server/play/match/shell';
-import { concede, startMatch, type LiveMatch, type MatchTrouble } from '../../../../ui/src/play/live/match.ts';
+import { concede, type LiveMatch } from '../../../../ui/src/play/live/match.ts';
 
 import type { Flag, MatchResult } from './report.ts';
 import type { Rng } from './rng.ts';
 import { driveSeat } from './seat-driver.ts';
-import { socketTransport, closeSocketTransport } from './wire-transport.ts';
+import { joinSeat, type SeatCrash } from './wire-transport.ts';
+
+export { isRefusal } from './wire-transport.ts';
 
 export interface RunMatchOptions {
   origin: string;
@@ -107,16 +106,6 @@ async function startAiMatch(opts: RunMatchOptions): Promise<{ matchId: string } 
     return { error: body.error ?? `HTTP ${res.status}`, status: res.status };
   }
   return { matchId: body.matchId };
-}
-
-/**
- * Whether a frame the seat received refuses something it sent: Forge's own turned-away click. Not the
- * server's `unpayable` flash — that is the server cancelling a cost nothing can pay (e2d49c260), a
- * handled case any player meets by clicking a spell they cannot afford.
- */
-export function isRefusal(payload: unknown): boolean {
-  const frame = (payload as { frame?: { kind?: string; method?: string; cause?: string } }).frame;
-  return frame?.kind === 'notify' && frame.method === 'flashIncorrectAction' && frame.cause !== 'unpayable';
 }
 
 /**
@@ -215,18 +204,6 @@ export async function giveUp(match: LiveMatch): Promise<{ ended: boolean; eviden
   return { ended: match.over || match.ended !== null, evidence: [sent, seen] };
 }
 
-/**
- * Whether a board's trouble report means the match cannot go on. Two are a board noting how its
- * connect went while it keeps trying, which a real tab recovers from by itself: `slow-connect` (a
- * first connect over three seconds, `match.ts`'s `SLOW_CONNECT_REPORT_MS`) and `connect-error`
- * (one failed attempt, retried). Ending a match on those threw away healthy games on a loaded claw:
- * all 20 "crashes" in run 43055771453 were `slow-connect`, the socket connected and its snapshot on
- * the way. A connect that never comes good still ends the match, as `no-snapshot` ten seconds in.
- */
-export function troubleEndsMatch(what: MatchTrouble): boolean {
-  return what !== 'slow-connect' && what !== 'connect-error';
-}
-
 /** Why a match the seat is still playing must stop now, or null to play on. */
 export type StopFor = 'turn-cap' | 'turn-stall' | 'wall' | 'budget';
 
@@ -288,36 +265,15 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
   }
   const matchId = started201.matchId;
 
-  let refusals = 0;
   // The last frames each way on this seat's socket: what Forge last showed the seat, and what it last sent.
   const wire: string[] = [];
-  const onWire = (dir: 's2c' | 'c2s', payload: unknown): void => {
-    wire.push(`${new Date().toISOString()} ${dir} ${JSON.stringify(payload).slice(0, 400)}`);
-    if (wire.length > WIRE_KEPT) wire.shift();
-  };
-  let crashed: { what: MatchTrouble; detail: Record<string, unknown> } | null = null;
-  const transport = socketTransport({
-    url: opts.origin,
-    path: socketPath(opts.prefix),
-    cookie: opts.cookie,
-    tap: {
-      onServerFrame: (payload) => {
-        onWire('s2c', payload);
-        if (isRefusal(payload)) refusals += 1;
-      },
-      onClientFrame: (payload) => onWire('c2s', payload),
+  const seat = joinSeat(opts, matchId, opts.cookie, {
+    onWire: (dir, payload) => {
+      wire.push(`${new Date().toISOString()} ${dir} ${JSON.stringify(payload).slice(0, 400)}`);
+      if (wire.length > WIRE_KEPT) wire.shift();
     },
   });
-  const match: LiveMatch = startMatch({
-    matchId,
-    transport,
-    // A seat is its own tab. Left to default, the join waits on the page's tab id, whose probe opens a
-    // BroadcastChannel, and in Node an open channel keeps the process alive after the report is written.
-    tabId: mintTabId(),
-    report: (what, detail) => {
-      if (troubleEndsMatch(what)) crashed ??= { what, detail };
-    },
-  });
+  const { match } = seat;
 
   const drainLog = makeLogTail(opts.serverLogFile, logStart);
   const drainServerFlags = (): { evt: string; detail: string }[] => serverFlagsOf(drainLog(), matchId);
@@ -325,7 +281,7 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
   const progress = { turn: 0, turnSince: Date.now(), startedAt: Date.now() };
   let stopped: StopFor | null = null;
   const isOver = (): boolean => {
-    if (crashed !== null) return true;
+    if (seat.crashed() !== null) return true;
     if (match.over || match.ended !== null) return true;
     const now = Date.now();
     const turn = match.view?.turn ?? 0;
@@ -346,7 +302,7 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
       deck: opts.decks,
       seat: 0,
       stuckMs: opts.stuckMs,
-      refusals: () => refusals,
+      refusals: seat.refusals,
       drainServerFlags,
       serverRows: () => [
         ...lastServerRows(opts.serverLogFile, matchId, logStart),
@@ -369,16 +325,16 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
     context,
     at: new Date().toISOString(),
   });
-  const troubleDetail = (t: { what: MatchTrouble; detail: Record<string, unknown> }): string =>
-    `connection trouble: ${t.what} ${JSON.stringify(t.detail)}`;
+  const troubleDetail = (t: SeatCrash): string => `connection trouble: ${t.what} ${JSON.stringify(t.detail)}`;
 
   const extra: Flag[] = [];
   // Every match this run leaves unfinished is conceded, a crashed one too: the server cannot tell
   // a seat whose socket broke from one about to reconnect, and keeps its slot for it.
   const unfinished = !match.over && match.ended === null;
   const reason = stopped as StopFor | null;
-  const timedOut = crashed === null && unfinished && (reason === 'turn-stall' || reason === 'wall');
+  const timedOut = seat.crashed() === null && unfinished && (reason === 'turn-stall' || reason === 'wall');
   const gaveUp = unfinished ? await giveUp(match) : null;
+  const crashed = seat.crashed();
   const ended = gaveUp?.ended ?? true;
   const notEnded = ended ? '' : `; its concede was not seen to end it within ${GIVE_UP_MS} ms`;
   // A concede that did not end the match leaves it holding a server slot: what the server last did with it is the evidence.
@@ -425,8 +381,7 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
     else outcome = losers.size > 1 ? 'drawn' : 'won';
   }
 
-  transport.disconnect();
-  closeSocketTransport(transport);
+  seat.close();
 
   return {
     matchId,

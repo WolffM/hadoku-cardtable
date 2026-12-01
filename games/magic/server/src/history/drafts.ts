@@ -65,12 +65,11 @@ export type DraftRecord = z.infer<typeof DraftRecordSchema>;
 
 export interface SourceCount {
 	drafts: number;
-	lastAt: number;
 }
 
 export interface DraftRecordStore {
 	append(r: DraftRecord): Promise<void>;
-	/** `cube:<id>` | `set:<code>` → drafts COMPLETED from it (a round counts its source once per draft) and the latest endedAt. */
+	/** `cube:<id>` | `set:<code>` → drafts COMPLETED from it (a round counts its source once per draft). */
 	countBySource(): ReadonlyMap<string, SourceCount>;
 	/** Every seat naming one of `userIds` loses it, and its name becomes the room's word for an unnamed member. Answers the seats changed. */
 	anonymise(userIds: ReadonlySet<string>): Promise<number>;
@@ -236,10 +235,7 @@ export function createDraftRecordStore(dir: string, log: Log): DraftRecordStore 
 		const out = new Map<string, SourceCount>();
 		for (const r of records) {
 			if (r.outcome !== 'complete') continue;
-			for (const key of new Set(r.rounds.map(sourceKeyOf))) {
-				const was = out.get(key);
-				out.set(key, { drafts: (was?.drafts ?? 0) + 1, lastAt: Math.max(was?.lastAt ?? 0, r.endedAt) });
-			}
+			for (const key of new Set(r.rounds.map(sourceKeyOf))) out.set(key, { drafts: (out.get(key)?.drafts ?? 0) + 1 });
 		}
 		return out;
 	};

@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { parseRoomView, type RoomView } from '../../rooms/api.ts';
-import { aiPod, closePod, fetchPodContext, heldFor, nextGameStarts, playPod, relayedPodSource, sitPod, standPod, startTableMatch } from './client.ts';
+import { aiPod, closePod, fetchPodContext, heldFor, nextGameStarts, playPod, relayedPodSource, sitPod, splitPod, standPod, startSplitDraft, startTableMatch } from './client.ts';
 import { leavingDrops, POD_SEATS, type PodView } from './wire.ts';
 import { withMagicGame } from '../../rooms/room-body.testing.ts';
 
@@ -124,7 +124,7 @@ describe('sitPod / standPod', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       urls.push(String(input));
       bodies.push(init?.body === undefined ? undefined : JSON.parse(String(init.body)));
-      return Promise.resolve(new Response('{}', { status: 200 }));
+      return Promise.resolve(answer({}));
     });
 
     const withSeat = await sitPod('r-cube', 3);
@@ -141,7 +141,7 @@ describe('sitPod / standPod', () => {
     const calls: [string, unknown][] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       calls.push([String(input).replace(/^.*\/rooms\/r-cube\//, ''), JSON.parse(String(init?.body))]);
-      return Promise.resolve(new Response('{}', { status: 200 }));
+      return Promise.resolve(answer({}));
     });
     await standPod('r-cube');
     await aiPod('r-cube', 2, true);
@@ -162,11 +162,16 @@ describe('sitPod / standPod', () => {
     expect(outcome.message).toBe('the lobby phase has ended');
   });
 
-  it('reports a network failure as a refusal, never a throw', async () => {
+  it('reports a network failure as a refusal in the app’s one sentence for it, never a throw', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
     const outcome = await sitPod('r-cube', 0);
     expect(outcome.ok).toBe(false);
-    expect(outcome.message).toBe('offline');
+    expect(outcome.message).toBe('Could not reach the server.');
+  });
+
+  it('reads a refusal with no JSON body as the status the server answered', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('<html>Bad gateway</html>', { status: 502 }));
+    expect(await aiPod('r-cube', 2, true)).toEqual({ ok: false, message: 'the server answered HTTP 502' });
   });
 });
 
@@ -175,7 +180,7 @@ describe('playPod', () => {
     const calls: { url: string; body: unknown }[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       calls.push({ url: String(input), body: init?.body });
-      return Promise.resolve(new Response('{}', { status: 200 }));
+      return Promise.resolve(answer({}));
     });
     const outcome = await playPod('r-cube');
     expect(outcome.ok).toBe(true);
@@ -188,6 +193,19 @@ describe('playPod', () => {
     const outcome = await playPod('r-cube');
     expect(outcome.ok).toBe(false);
     expect(outcome.message).toBe('your deck is not saved and legal yet');
+  });
+});
+
+describe('splitPod / startSplitDraft', () => {
+  it('posts to the room’s own split and start routes, and shows a refusal as the server words it', async () => {
+    const urls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      urls.push(String(input).replace(/^.*\/rooms\/r-cube\//, ''));
+      return Promise.resolve(urls.length === 1 ? answer({}) : new Response(JSON.stringify({ error: 'only the room leader can start the draft' }), { status: 403 }));
+    });
+    expect(await splitPod('r-cube')).toEqual({ ok: true, message: null });
+    expect(await startSplitDraft('r-cube')).toEqual({ ok: false, message: 'only the room leader can start the draft' });
+    expect(urls).toEqual(['pod/split', 'start']);
   });
 });
 

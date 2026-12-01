@@ -6,16 +6,13 @@
  * A match plays one card or several. One result comes back per card either way; a match's flags and
  * the turns played on belong to the match, so every card of it carries them.
  */
-import { mintTabId } from '@wolffm/rooms-protocol';
-
-import { socketPath } from '@hadoku/game-ui/room/socket-options.ts';
-import { startMatch, type LiveMatch, type MatchTrouble } from '../../../../../ui/src/play/live/match.ts';
+import type { LiveMatch } from '../../../../../ui/src/play/live/match.ts';
 
 import type { Flag } from '../report.ts';
 import type { Rng } from '../rng.ts';
-import { giveUp, isRefusal, jvmStderrLines, lastServerRows, logEnd, makeLogTail, serverFlagsOf, troubleEndsMatch } from '../run-match.ts';
+import { giveUp, jvmStderrLines, lastServerRows, logEnd, makeLogTail, serverFlagsOf } from '../run-match.ts';
 import { driveSeat } from '../seat-driver.ts';
-import { closeSocketTransport, socketTransport } from '../wire-transport.ts';
+import { joinSeat } from '../wire-transport.ts';
 
 import { boardFor } from './board.ts';
 import { sweeper, type CardTrace, type Variant } from './policy.ts';
@@ -154,27 +151,8 @@ export async function runCards(opts: RunCardsOptions): Promise<CardResult[]> {
   }
   const matchId = body.matchId;
 
-  let refusals = 0;
-  let crashed: { what: MatchTrouble; detail: Record<string, unknown> } | null = null;
-  const transport = socketTransport({
-    url: opts.origin,
-    path: socketPath(opts.prefix),
-    cookie: opts.cookie,
-    tap: {
-      onServerFrame: (payload) => {
-        if (isRefusal(payload)) refusals += 1;
-      },
-      onClientFrame: () => undefined,
-    },
-  });
-  const match = startMatch({
-    matchId,
-    transport,
-    tabId: mintTabId(),
-    report: (what, detail) => {
-      if (troubleEndsMatch(what)) crashed ??= { what, detail };
-    },
-  });
+  const joined = joinSeat(opts, matchId, opts.cookie);
+  const { match } = joined;
 
   const drainLog = makeLogTail(opts.serverLogFile, logStart);
   const seat = sweeper(names, opts.variant, traces);
@@ -189,7 +167,7 @@ export async function runCards(opts: RunCardsOptions): Promise<CardResult[]> {
       deck,
       seat: 0,
       stuckMs: opts.stuckMs,
-      refusals: () => refusals,
+      refusals: joined.refusals,
       drainServerFlags: () => {
         const rows = drainLog();
         // The server's rows name no card: one is the card's whose play was in flight when it was read.
@@ -203,17 +181,16 @@ export async function runCards(opts: RunCardsOptions): Promise<CardResult[]> {
       serverRows,
       policy: seat.policy,
     },
-    () => seat.done() || crashed !== null || match.over || match.ended !== null || Date.now() >= deadline,
+    () => seat.done() || joined.crashed() !== null || match.over || match.ended !== null || Date.now() >= deadline,
   );
 
-  const lost = crashed as { what: MatchTrouble; detail: Record<string, unknown> } | null;
+  const lost = joined.crashed();
   const ended: CardResult['ended'] = lost !== null || (match.ended !== null && !match.over) ? 'crashed' : seat.done() ? 'done' : match.over ? 'game-over' : 'timed-out';
   const extra: Flag[] = [];
   if (ended === 'crashed') extra.push(flagOf(matchId, lost !== null ? `connection trouble: ${lost.what} ${JSON.stringify(lost.detail)}` : `the server ended the match: ${JSON.stringify(match.ended)}`, serverRows(), match));
   if (ended === 'timed-out') extra.push(flagOf(matchId, `${names.map((n, i) => `"${n}" (${traces[i]!.cast})`).join(', ')} not played and followed within ${opts.timeoutMs} ms`, serverRows(), match));
   const out = results(matchId, match, { turns: match.view?.turn ?? null, decisions, ended, flags: [...flags, ...extra] });
   if (!match.over && match.ended === null) await giveUp(match);
-  transport.disconnect();
-  closeSocketTransport(transport);
+  joined.close();
   return out;
 }

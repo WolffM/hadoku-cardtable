@@ -11,9 +11,11 @@
  * client's folded state.
  */
 
+import { mintTabId } from '@wolffm/rooms-protocol';
 import { io, type Socket } from 'socket.io-client';
 
-import type { MatchTransport } from '../../../../ui/src/play/live/match.ts';
+import { socketPath } from '@hadoku/game-ui/room/socket-options.ts';
+import { startMatch, type LiveMatch, type MatchTransport, type MatchTrouble } from '../../../../ui/src/play/live/match.ts';
 
 export interface WireTap {
   /** Every inbound `forge:s2c` envelope, as `match.ts`'s own transport sees it — before it folds anything. */
@@ -70,4 +72,89 @@ export function socketTransport(options: SocketTransportOptions): MatchTransport
   };
   sockets.set(transport, socket);
   return transport;
+}
+
+/**
+ * Whether a frame the seat received refuses something it sent: Forge's own turned-away click. Not the
+ * server's `unpayable` flash — that is the server cancelling a cost nothing can pay (e2d49c260), a
+ * handled case any player meets by clicking a spell they cannot afford.
+ */
+export function isRefusal(payload: unknown): boolean {
+  const frame = (payload as { frame?: { kind?: string; method?: string; cause?: string } }).frame;
+  return frame?.kind === 'notify' && frame.method === 'flashIncorrectAction' && frame.cause !== 'unpayable';
+}
+
+/**
+ * Whether a board's trouble report means the match cannot go on. Two are a board noting how its
+ * connect went while it keeps trying, which a real tab recovers from by itself: `slow-connect` (a
+ * first connect over three seconds, `match.ts`'s `SLOW_CONNECT_REPORT_MS`) and `connect-error`
+ * (one failed attempt, retried). Ending a match on those threw away healthy games on a loaded claw:
+ * all 20 "crashes" in run 43055771453 were `slow-connect`, the socket connected and its snapshot on
+ * the way. A connect that never comes good still ends the match, as `no-snapshot` ten seconds in.
+ */
+export function troubleEndsMatch(what: MatchTrouble): boolean {
+  return what !== 'slow-connect' && what !== 'connect-error';
+}
+
+/** The trouble that ended a seat's match, as its board reported it. */
+export interface SeatCrash {
+  what: MatchTrouble;
+  detail: Record<string, unknown>;
+}
+
+/** One seat on a match, over its own socket. */
+export interface Seat {
+  match: LiveMatch;
+  /** Disconnects the seat's socket. */
+  close(): void;
+  /** How many of the seat's acts Forge has turned away (`isRefusal`). */
+  refusals(): number;
+  /** The first trouble its board reported that ends the match (`troubleEndsMatch`), or null. */
+  crashed(): SeatCrash | null;
+}
+
+/**
+ * A seat joins `matchId` as a browser tab does: its own socket under `cookie`, and `startMatch` on it.
+ * `onWire` sees every frame each way; `onTrouble` every trouble the board reports, ending or not.
+ */
+export function joinSeat(
+  opts: { origin: string; prefix: string },
+  matchId: string,
+  cookie: string,
+  hooks: { onWire?(dir: 's2c' | 'c2s', payload: unknown): void; onTrouble?(what: MatchTrouble, detail: Record<string, unknown>): void } = {},
+): Seat {
+  let refusals = 0;
+  let crashed: SeatCrash | null = null;
+  const transport = socketTransport({
+    url: opts.origin,
+    path: socketPath(opts.prefix),
+    cookie,
+    tap: {
+      onServerFrame: (payload) => {
+        hooks.onWire?.('s2c', payload);
+        if (isRefusal(payload)) refusals += 1;
+      },
+      onClientFrame: (payload) => hooks.onWire?.('c2s', payload),
+    },
+  });
+  const match = startMatch({
+    matchId,
+    transport,
+    // A seat is its own tab. Left to default, the join waits on the page's tab id, whose probe opens a
+    // BroadcastChannel, and in Node an open channel keeps the process alive after the report is written.
+    tabId: mintTabId(),
+    report: (what, detail) => {
+      hooks.onTrouble?.(what, detail);
+      if (troubleEndsMatch(what)) crashed ??= { what, detail };
+    },
+  });
+  return {
+    match,
+    close: () => {
+      transport.disconnect();
+      closeSocketTransport(transport);
+    },
+    refusals: () => refusals,
+    crashed: () => crashed,
+  };
 }
