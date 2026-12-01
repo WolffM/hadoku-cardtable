@@ -20,6 +20,9 @@
  * ids and zone membership stay as captured.
  */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { CDN_BASE, resolveArtUrl, SCRYFALL_IMAGE_BASE } from '@hadoku/carddata/art';
@@ -32,6 +35,8 @@ import {
   abilityTextOf,
   boardPT,
   cardFaces,
+  COUNTER_GLYPHS,
+  counterGlyph,
   drawsFaceUp,
   HIDDEN_CARD_NAME,
   keepUnchangedCards,
@@ -457,6 +462,23 @@ describe('a stack item’s ability text and hidden source', () => {
     const hidden = adapt(state).stack.find((i) => i.id === sid)!;
     expect(hidden.sourceHidden, 'a face-down spell of theirs').toBe(true);
     expect(hidden.sourceCard!.name).toBe(HIDDEN_CARD_NAME);
+  });
+});
+
+describe('counter glyphs: what the Mana font draws, by Forge’s own counter name', () => {
+  const css = readFileSync(resolve(import.meta.dirname, '../symbols/mana.css'), 'utf8');
+  const inFont = new Set([...css.matchAll(/\.ms-counter-([a-z0-9-]+)::?before/g)].map((m) => m[1]!).filter((g) => !/-(print|uneven)$/.test(g)));
+
+  it('lists exactly the counter glyphs the vendored stylesheet has', () => {
+    expect(inFont.size, 'the stylesheet was read').toBeGreaterThan(20);
+    expect([...COUNTER_GLYPHS].sort()).toEqual([...inFont].sort());
+  });
+
+  it('names a counter’s glyph by its own name, +1/+1 and -1/-1 by their signs, and none for a kind the font lacks', () => {
+    expect(['+1/+1', '-1/-1', 'Charge', 'Time', 'Loyalty', 'Shield', 'Deathtouch', 'charge'].map(counterGlyph)).toEqual([
+      'plus', 'minus', 'charge', 'time', 'loyalty', 'shield', 'deathtouch', 'charge',
+    ]);
+    expect(['Oil', 'Flying', 'Quest'].map(counterGlyph)).toEqual([undefined, undefined, undefined]);
   });
 });
 

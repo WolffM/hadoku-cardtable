@@ -65,6 +65,7 @@ import { expectPlacement, pendingPlacementFor, applyTheirArrangement, onOwnArran
 import { boardFromFixture, loadPackets, PLAY_FIXTURES } from './fixtures.ts';
 import { foldPackets, type WireState } from './fold.ts';
 import { expectWirePackets, isAnnotationKey, type WireObject } from './wire.ts';
+import { tipAt } from './tip/index.ts';
 
 /**
  * The inspector is lane D's and is NOT stubbed — the real module mounts and the
@@ -4169,17 +4170,45 @@ describe('§A.15 — a card’s state is drawn', () => {
     expect(card(container).querySelector('.board-card__type-pill')?.textContent).toBe('Creature — Elemental (All)');
   });
 
-  it('counters are a badge with a number: +1/+1 reads as both halves, a named counter falls back to its name', () => {
+  it('counters are a badge with a number: +1/+1 is the compact +3, a counter the Mana font draws is its glyph, any other falls back to its name', () => {
     const { container } = renderBoard(
-      withState({ counters: [{ name: '+1/+1', count: 3 }, { name: '-1/-1', count: 1 }, { name: 'charge', count: 2 }] }),
+      withState({ counters: [{ name: '+1/+1', count: 3 }, { name: '-1/-1', count: 1 }, { name: 'Shield', count: 1 }, { name: 'Oil', count: 2 }] }),
     );
     const badges = [...card(container).querySelectorAll<HTMLElement>('.board-card__counter')];
-    expect(badges.map((b) => b.textContent)).toEqual(['+3/+3', '−1/−1', '2 charge']);
-    expect(badges.map((b) => b.dataset.counter)).toEqual(['plus', 'minus', 'named']);
+    expect(badges.map((b) => b.textContent)).toEqual(['+3', '−1', '1', '2 Oil']);
+    expect(badges.map((b) => b.dataset.counter)).toEqual(['plus', 'minus', 'named', 'named']);
+    expect(badges[2]!.querySelector('i.ms.ms-counter-shield'), 'Shield is its Mana glyph').not.toBeNull();
     expect(
       card(container).querySelector('.board-card__counters')!.getAttribute('aria-label'),
       'and the whole of it is still said in words',
-    ).toBe('Fire Urchin counters: 3 +1/+1, 1 -1/-1, 2 charge');
+    ).toBe('Fire Urchin counters: 3 +1/+1, 1 -1/-1, 1 Shield, 2 Oil');
+  });
+
+  it('a card with several kinds of counters draws a marker per kind, each with its own count and its own look', () => {
+    const kinds = [{ name: '+1/+1', count: 2 }, { name: 'Shield', count: 1 }, { name: 'Stun', count: 3 }, { name: 'Oil', count: 1 }, { name: 'Flying', count: 1 }];
+    const { container } = renderBoard(withState({ counters: kinds }));
+    const badges = [...card(container).querySelectorAll<HTMLElement>('.board-card__counter')];
+    expect(badges.map((b) => b.dataset.kind), 'one marker per kind, in Forge’s order').toEqual(kinds.map((k) => k.name));
+    expect(badges.map((b) => Number(b.dataset.count))).toEqual(kinds.map((k) => k.count));
+    // What the eye tells apart: the marker's look (its category and glyph) and its words with the count taken out.
+    const look = (b: HTMLElement) =>
+      [b.dataset.counter, b.querySelector('i.ms')?.className ?? '', (b.textContent ?? '').replace(String(b.dataset.count), '').trim()].join('|');
+    expect(new Set(badges.map(look)).size, `no two kinds look alike: ${badges.map(look).join(' ; ')}`).toBe(kinds.length);
+  });
+
+  it('hovering a counter names it: its kind and how many', () => {
+    const { container } = renderBoard(withState({ counters: [{ name: '+1/+1', count: 3 }, { name: 'Shield', count: 1 }] }));
+    const li = card(container).closest<HTMLElement>('.board-card')!;
+    const rect = (el: Element, left: number, top: number, width: number, height: number) => {
+      el.getBoundingClientRect = () => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+    };
+    rect(li, 0, 0, 70, 98);
+    const [plus, shield] = [...li.querySelectorAll<HTMLElement>('.board-card__counter')];
+    rect(plus!, 2, 80, 16, 15);
+    rect(shield!, 20, 80, 16, 15);
+    const face = li.querySelector<HTMLElement>(':scope > .board-card__face')!;
+    expect(tipAt(face, 10, 88)?.dataset.tip).toBe('+1/+1 counter ×3');
+    expect(tipAt(face, 28, 88)?.dataset.tip).toBe('Shield counter');
   });
 
   it('damage is on the P/T badge — and is the badge itself when a card has no P/T', () => {
@@ -4275,7 +4304,7 @@ describe('§A.15 — a card’s state is drawn', () => {
       ...view,
       players: view.players.map((p) => (!p.isViewer ? p : { ...p, exile: p.graveyard.length > 0 ? [{ ...p.graveyard[0]!, counters: mixed }] : p.exile })),
     });
-    const faces = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.board-card__counter')].map((b) => b.textContent);
+    const faces = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.board-card__counter')].map((b) => `${b.dataset.count} ${b.dataset.kind}`);
     expect(faces(zone(0, 'exile')), 'exile: Time first, moved ahead of charge').toEqual(['5 Time', '2 charge']);
     expect(
       zone(0, 'exile').querySelector('.board-card__counters')!.getAttribute('aria-label'),

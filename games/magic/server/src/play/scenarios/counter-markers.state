@@ -1,0 +1,19 @@
+# e2e/counter-markers.spec.ts — the operator, 2026-11-30: "make sure that hovering the counter tells
+# you what it is. also make sure that a creature with multiple different kinds of counters on it has
+# different markers for each of them." Alice's own turn-1 Main Phase 1:
+#   - Grizzly Bears #101: two +1/+1 counters, a shield counter and a stun counter — three kinds, two
+#     of them Mana-font glyphs.
+#   - Grizzly Bears #102: one +1/+1 counter and a flying counter, a kind the font has no glyph for.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Grizzly Bears|Id:101|Counters:P1P1=2,SHIELD=1,STUN=1;Grizzly Bears|Id:102|Counters:P1P1=1,Flying=1;Plains;Plains
+humanlibrary=Plains;Plains;Plains;Plains;Plains;Plains
+humangraveyard=
+aihand=
+aibattlefield=Mountain
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+aigraveyard=
