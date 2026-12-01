@@ -230,7 +230,7 @@ describe('a deck row', () => {
 });
 
 describe('a drafted deck', () => {
-  /** The same pod's deck, reported as "Cube draft <pod>" before wave 132 and under its room's name after. */
+  /** The same pod's deck, reported as "Cube draft <pod>" and, in wave 132, under its room's name. */
   const RENAMED: BreakdownRow[] = [
     ...DECKS,
     { value: 'Friday cube', ...totals(3, 0), attrs: { colors: ['B', 'R'], deckId: `draft:${POD}` }, lastPlayedAt: 2_000 },
@@ -245,24 +245,49 @@ describe('a drafted deck', () => {
     expect(mergeDeckRows([{ value: 'No id', ...totals(1, 0) }, { value: 'No id either', ...totals(0, 1) }]).map((r) => r.value)).toEqual(['No id', 'No id either']);
   });
 
-  it("reads its room's name and what it drafted, asked once for the page, and is found by that name", async () => {
-    const { source } = stub(RENAMED);
-    const drafts = vi.fn<DraftsLoader>(async () => ({ [POD]: { name: 'Friday cube', format: { kind: 'cube', name: 'Vintage Cube' } } }));
-    render(profile(source, lookupOf().lookup, undefined, drafts));
-    const table = await screen.findByTestId('stats-decks-table');
-    const row = await waitFor(() => {
+  /** The pod as the server names it (`http/decks.ts`): each drafter's deck, and the pod's own part for a row that cannot say whose. */
+  const BLOOMBURROW = { [POD]: { name: 'Nov 29 Bloomburrow', format: { kind: 'set', code: 'BLB', style: 'set-cube' }, decks: { Bella: 'Bella Nov 29 Bloomburrow #2', Ash: 'Ash Nov 29 Bloomburrow' } } } as const;
+  const loader = (answer: Awaited<ReturnType<DraftsLoader>>) => vi.fn<DraftsLoader>(async () => answer);
+  const draftedRow = (table: HTMLElement) =>
+    waitFor(() => {
       const found = table.querySelector<HTMLElement>(`[data-testid="stats-deck"][data-deck-id="draft:${POD}"]`)!;
-      expect(found.querySelector('[data-testid="tournament-format"]')).not.toBeNull();
+      expect(found.querySelector('.ct-stats-deck__name')?.textContent).not.toBe(`Cube draft ${POD}`);
       return found;
     });
-    expect(row.querySelector('.ct-stats-deck__name')?.textContent).toBe('Friday cube');
-    expect(row.querySelector('[data-testid="tournament-format"]')?.textContent).toBe('Vintage CubeCube');
+
+  it("reads its drafter's name for it, the day and the set, asked once for the page, and is found by that name", async () => {
+    const { source } = stub(RENAMED);
+    const drafts = loader(BLOOMBURROW);
+    render(profile(source, lookupOf().lookup, undefined, drafts));
+    const table = await screen.findByTestId('stats-decks-table');
+    const row = await draftedRow(table);
+    expect(row.querySelector('.ct-stats-deck__name')?.textContent, "Bella's own deck from the pod").toBe('Bella Nov 29 Bloomburrow #2');
+    const chip = row.querySelector<HTMLElement>('[data-testid="tournament-format"]');
+    expect([chip?.dataset.kind, chip?.querySelector('.tournament-format__style')?.textContent], 'the set-cube it was drafted as').toEqual(['set', 'Set-cube']);
     expect(within(table).getAllByTestId('stats-deck')).toHaveLength(2);
     expect(row.closest('tr')?.querySelectorAll('td')[1]?.textContent, 'both names played as one deck').toBe('5');
     expect(drafts.mock.calls).toEqual([[[POD]]]);
 
-    fireEvent.change(screen.getByTestId('stats-deck-text'), { target: { value: 'FRIDAY' } });
+    fireEvent.change(screen.getByTestId('stats-deck-text'), { target: { value: 'BELLA NOV 29' } });
     expect(within(screen.getByTestId('stats-decks-table')).getAllByTestId('stats-deck').map((d) => d.dataset.deckId)).toEqual([`draft:${POD}`]);
+  });
+
+  it("on another player's profile, reads theirs; a drafter the server could not name, the pod's own part", async () => {
+    render(profile(stub(RENAMED).source, lookupOf().lookup, 'Ash', loader(BLOOMBURROW)));
+    const row = await draftedRow(await screen.findByTestId('stats-decks-table'));
+    expect(row.querySelector('.ct-stats-deck__name')?.textContent).toBe('Ash Nov 29 Bloomburrow');
+    cleanup();
+
+    render(profile(stub(RENAMED).source, lookupOf().lookup, 'Cy', loader(BLOOMBURROW)));
+    expect((await draftedRow(await screen.findByTestId('stats-decks-table'))).querySelector('.ct-stats-deck__name')?.textContent).toBe('Nov 29 Bloomburrow');
+  });
+
+  it("draws no chip for a cube, whose name it already says", async () => {
+    const cubeDraft = loader({ [POD]: { name: 'Nov 29 Vintage Cube', format: { kind: 'cube', name: 'Vintage Cube' }, decks: { Bella: 'Bella Nov 29 Vintage Cube' } } });
+    render(profile(stub(RENAMED).source, lookupOf().lookup, undefined, cubeDraft));
+    const row = await draftedRow(await screen.findByTestId('stats-decks-table'));
+    expect(row.querySelector('.ct-stats-deck__name')?.textContent).toBe('Bella Nov 29 Vintage Cube');
+    expect(row.querySelector('[data-testid="tournament-format"]')).toBeNull();
   });
 
   it('keeps the name it was reported under while the server knows no such pod', async () => {

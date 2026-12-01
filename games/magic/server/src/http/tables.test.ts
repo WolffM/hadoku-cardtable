@@ -3425,10 +3425,10 @@ describe('a pod table plays each drafter’s own pool', () => {
 	});
 
 	/**
-	 * The Decks page reads a drafted deck's W–L by `draft:<podId>` (`http/decks.ts`), and its stats row
-	 * names it by the pod's room as the match started, never the `.dck`'s "Cube draft <podId>".
+	 * The Decks page reads a drafted deck's W–L by `draft:<podId>` (`http/decks.ts`), which names it as a
+	 * stats row draws it; the report keeps the `.dck`'s own name.
 	 */
-	it("reports a drafted deck under its pod and its room's name, so its record follows it", async () => {
+	it('reports a drafted deck under its pod, so its record follows it', async () => {
 		const h = await boot();
 		const pools = pod(h);
 		const state = stateOf(h.rooms.find(POD)!);
@@ -3444,7 +3444,7 @@ describe('a pod table plays each drafter’s own pool', () => {
 		await vi.waitFor(() => expect(h.reports).toHaveLength(1));
 		expect(h.reports[0], 'a pod game rates in the Draft pool, apart from Constructed').toMatchObject({ mode: 'draft', attrs: { mode: 'draft' } });
 		expect(h.reports[0]!.seats.map((s) => [s.kind, s.attrs?.deckId, s.attrs?.deck])).toEqual([
-			['user', `draft:${POD}`, `room ${POD}`],
+			['user', `draft:${POD}`, `Cube draft ${POD}`],
 			['bot', undefined, 'Bot draft'],
 		]);
 	});
