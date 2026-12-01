@@ -34,9 +34,11 @@
  */
 
 import {
+	FORMAT_FAMILY_LABELS,
 	GAUNTLET_DECKS,
 	GAUNTLET_PHASES,
 	GAUNTLET_SNAKE,
+	eraOf,
 	pickRandom,
 	type GauntletAct,
 	type GauntletDeck,
@@ -136,11 +138,9 @@ type GauntletRefusal =
 
 export type GauntletResult = { ok: true; state: GauntletState } | { ok: false; reason: GauntletRefusal };
 
-const FAMILY_TITLES: Readonly<Record<string, string>> = { standard: 'Standard', modern: 'Modern', legacy: 'Legacy' };
-
-function eraTitle(id: string, family: string): string {
-	const year = /(\d{4})-\d{2}-\d{2}$/.exec(id)?.[1] ?? id;
-	return `${FAMILY_TITLES[family] ?? family} — ${year}`;
+function eraTitle(id: string): string {
+	const era = eraOf(id);
+	return era === null ? id : `${FORMAT_FAMILY_LABELS[era.family]} — ${String(era.year)}`;
 }
 
 /**
@@ -157,7 +157,7 @@ export function gauntletEras(formats: readonly { id: string; family: string }[],
 	}
 	return formats.flatMap((f) => {
 		const ids = byEra.get(f.id) ?? [];
-		return ids.length >= GAUNTLET_DECKS ? [{ id: f.id, family: f.family, title: eraTitle(f.id, f.family), decks: ids }] : [];
+		return ids.length >= GAUNTLET_DECKS ? [{ id: f.id, family: f.family, title: eraTitle(f.id), decks: ids }] : [];
 	});
 }
 

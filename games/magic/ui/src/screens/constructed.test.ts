@@ -2006,11 +2006,11 @@ describe('the table’s pool', () => {
   it('shows a tab selector above the era list, opening on the table’s own family', async () => {
     await mountRoom({ players: [opponent()], matchId: null });
     const tabs = screen.getByTestId('format-tabs');
-    expect([...tabs.querySelectorAll('[role="tab"]')].map((b) => b.textContent)).toEqual(['Standard', 'Modern', 'Legacy']);
+    expect([...tabs.querySelectorAll('[role="tab"]')].map((b) => b.textContent)).toEqual(['Standard', 'Modern', 'Legacy', 'Vintage']);
     // Every era here is Standard, and the room is on one, so that tab opens active.
     expect(screen.getByTestId('format-tab-standard').getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('format-tab-modern').getAttribute('aria-selected')).toBe('false');
-    // A drafted deck is never a room's format: no fourth tab.
+    // A drafted deck is never a room's format: no tab of its own.
     expect(screen.queryByTestId('format-tab-draft')).toBeNull();
     // No prose anywhere on the card explaining what a tab is or does.
     const card = screen.getByTestId('deck-mine').closest('section') as HTMLElement;

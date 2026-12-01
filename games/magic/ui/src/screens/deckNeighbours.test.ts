@@ -11,19 +11,20 @@ const formats: TableFormat[] = [
   era('modern-2024', 'modern'),
   era('modern-2025', 'modern'),
   era('legacy-2025', 'legacy'),
+  era('vintage-2025', 'vintage'),
   { ...era('free', 'standard'), source: 'free' },
 ];
 
 describe('the deck lists one press away', () => {
   it('a pool: the years either side on its tab, then each other tab’s newest', () => {
-    expect(poolNeighbours(formats, '2024-04-19')).toEqual(['2025-06-30', '2023-05-29', 'modern-2025', 'legacy-2025']);
+    expect(poolNeighbours(formats, '2024-04-19')).toEqual(['2025-06-30', '2023-05-29', 'modern-2025', 'legacy-2025', 'vintage-2025']);
   });
 
   it('the newest year has one neighbour on its tab', () => {
-    expect(poolNeighbours(formats, '2025-06-30')).toEqual(['2024-04-19', 'modern-2025', 'legacy-2025']);
+    expect(poolNeighbours(formats, '2025-06-30')).toEqual(['2024-04-19', 'modern-2025', 'legacy-2025', 'vintage-2025']);
   });
 
   it('a pool no tab lists (Free play’s own row) has only the tabs’ openings', () => {
-    expect(poolNeighbours(formats, 'nowhere')).toEqual(['2025-06-30', 'modern-2025', 'legacy-2025']);
+    expect(poolNeighbours(formats, 'nowhere')).toEqual(['2025-06-30', 'modern-2025', 'legacy-2025', 'vintage-2025']);
   });
 });

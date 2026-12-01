@@ -36,7 +36,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { avatarPortraitPath } from "@wolffm/rooms-protocol";
 import type { RateLimitConfig } from "@wolffm/rooms-server";
 import type { Request, Response, Router } from "express";
-import { CONSTRUCTED_MODE_LABELS, planDisplayName, ROOM_ID_RE, type DraftPlan, type RoomMember } from "@hadoku/shared";
+import { CONSTRUCTED_MODE_LABELS, eraOf, FORMAT_FAMILIES, FORMAT_FAMILY_LABELS, planDisplayName, ROOM_ID_RE, type DraftPlan, type RoomMember } from "@hadoku/shared";
 
 import { SCREEN_WAIT_MS, type People, type Person } from "@hadoku/game-server/people";
 import { magicView } from "../room/magic-view.js";
@@ -120,21 +120,13 @@ export interface PreviewDeps {
 
 /* ── the words ─────────────────────────────────────────────────────── */
 
-const FAMILY_NAMES: Record<string, string> = {
-  standard: "Standard",
-  modern: "Modern",
-  legacy: "Legacy",
-};
-
-/** An era id is a bare date (Standard) or `<family>-<date>`; the free pool and a drafted one are neither. */
+/** An era id (`eraOf`) as its family and year; the free pool and a drafted one are neither. */
 function eraParts(era: unknown): {
   family: string | null;
   year: string | null;
 } {
-  if (typeof era !== "string") return { family: null, year: null };
-  const m = /^(?:(modern|legacy)-)?(\d{4})-\d{2}-\d{2}$/.exec(era);
-  if (m === null) return { family: null, year: null };
-  return { family: m[1] ?? "standard", year: m[2] };
+  const named = typeof era === "string" ? eraOf(era) : null;
+  return named === null ? { family: null, year: null } : { family: named.family, year: String(named.year) };
 }
 
 function options(room: PreviewRoom): Record<string, unknown> {
@@ -184,8 +176,9 @@ export function describeRoom(room: PreviewRoom): string {
   }
   const mode = typeof room.game?.mode === "string" ? room.game.mode : null;
   const { family, year } = formatOf(room, mode);
+  const known = FORMAT_FAMILIES.find((f) => f === family);
   return [
-    family === null ? null : (FAMILY_NAMES[family] ?? null),
+    known === undefined ? null : FORMAT_FAMILY_LABELS[known],
     mode === null ? null : ((CONSTRUCTED_MODE_LABELS as Record<string, string>)[mode] ?? null),
     year,
     playsPod(room) ? "Tournament" : "1v1",

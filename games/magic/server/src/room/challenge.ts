@@ -18,7 +18,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { LIBRARY, type LibraryCollection } from '@hadoku/deck/library';
+import { LIBRARY, formatIdOf, type LibraryCollection } from '@hadoku/deck/library';
 import type { ChallengeEvent, ChallengeField } from '@hadoku/shared';
 
 import type { Lobby, RoomView } from './lobby.js';
@@ -156,7 +156,7 @@ function roomInput(event: Loaded, seats: readonly string[], mine: number, field:
 		gameType: 'constructed-1v1',
 		clientMode: 'builtin',
 		historical: true,
-		historicalFormat: `${familyOf(event.record.event.format)}-${event.record.event.date}`,
+		historicalFormat: formatIdOf(event.collection),
 		historicalField: seats.length,
 		// A Challenge plays the Swiss rounds its field needs to find one undefeated player, then cuts.
 		historicalStructure: field === 'full' ? { swiss: Math.ceil(Math.log2(seats.length)), cut: CUT } : { swiss: 0, cut: CUT },
@@ -166,9 +166,3 @@ function roomInput(event: Loaded, seats: readonly string[], mine: number, field:
 	};
 }
 
-/** The era family of a format name, as an era id spells it (`legacy-2026-02-07`). */
-function familyOf(format: string): string {
-	if (format.startsWith('Legacy')) return 'legacy';
-	if (format.startsWith('Modern')) return 'modern';
-	throw new Error(`a Challenge in ${format} has no era family`);
-}

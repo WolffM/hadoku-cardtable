@@ -15,7 +15,7 @@
  * the name itself, and `RoomList.tsx` reads that straight off `room.name`.
  */
 
-import { CLOSED_SEAT, FREE_PICK, POD_MAX_SEATS, POD_SEATS, ROOM_KIND_LABELS, isPodAi, magicGame, planDisplayName, roomAiOf, type Look } from '@hadoku/shared';
+import { CLOSED_SEAT, FORMAT_FAMILIES, POD_MAX_SEATS, POD_SEATS, ROOM_KIND_LABELS, eraOf, isPodAi, magicGame, planDisplayName, roomAiOf, type Look } from '@hadoku/shared';
 
 import type { RoomView } from '../rooms/api.ts';
 import { countdown } from '@hadoku/game-ui/front/countdown.ts';
@@ -65,7 +65,7 @@ export interface RoomCardView {
   family: RoomFamily;
 }
 
-export type RoomFamily = 'standard' | 'modern' | 'legacy' | 'draft' | 'other';
+export type RoomFamily = (typeof FORMAT_FAMILIES)[number] | 'draft' | 'other';
 
 /**
  * Whether this room is one of Magic's own two types. `@hadoku/shared`'s `magicGame()` already
@@ -88,16 +88,14 @@ function isMagicRoom(room: RoomView): boolean {
 
 /**
  * A room's format family: a draft is `draft`; a constructed room reads its Gauntlet era, its All Random
- * pool, or its own `format` id (`<family>-<date>` for Modern/Legacy, a bare date for Standard,
- * `formatLabel.ts`); anything else — Free pick, the full random pool — is `other`.
+ * pool (a family's own name), or its own `format` id (`eraOf`); anything else — Free play's pool, the full
+ * random pool — is `other`.
  */
 export function roomFamily(room: RoomView): RoomFamily {
   if (room.gameType === 'draft') return 'draft';
   const fromId = (id: string | undefined): RoomFamily => {
-    if (id === undefined || id === FREE_PICK) return 'other';
-    if (id.startsWith('modern')) return 'modern';
-    if (id.startsWith('legacy')) return 'legacy';
-    return /^\d{4}-\d{2}-\d{2}$/.test(id) || id === 'standard' ? 'standard' : 'other';
+    if (id === undefined) return 'other';
+    return FORMAT_FAMILIES.find((f) => f === id) ?? eraOf(id)?.family ?? 'other';
   };
   const { mode, modeOptions, format } = magicGame(room);
   const options = modeOptions as { family?: string; pool?: string } | null;

@@ -108,7 +108,7 @@ describe('the Decks filter', () => {
     expect(matchFormats(NO_STATS_FILTER)).toBeUndefined();
     expect(matchFormats({ ...NO_STATS_FILTER, formats: new Set(['modern']) })).toEqual(['modern']);
     expect(matchFormats({ ...NO_STATS_FILTER, rooms: new Set(['draft']) })).toEqual(['draft']);
-    expect(matchFormats({ ...NO_STATS_FILTER, rooms: new Set(['constructed']) })).toEqual(['standard', 'modern', 'legacy', 'free', 'unknown']);
+    expect(matchFormats({ ...NO_STATS_FILTER, rooms: new Set(['constructed']) })).toEqual(['standard', 'modern', 'legacy', 'vintage', 'free', 'unknown']);
     expect(matchFormats({ formats: new Set(['legacy']), rooms: new Set(['constructed']), text: '' })).toEqual(['legacy']);
   });
 

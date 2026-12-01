@@ -111,6 +111,7 @@ const FAMILY_TINT: Readonly<Record<string, string>> = {
   standard: 'var(--c-blue)',
   modern: 'color-mix(in srgb, var(--c-blue) 50%, var(--c-red))',
   legacy: 'var(--c-red)',
+  vintage: 'var(--c-black)',
   draft: 'var(--c-green)',
 };
 

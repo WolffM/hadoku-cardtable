@@ -70,6 +70,7 @@ describe('roomCardView — Constructed modes', () => {
     expect(roomCardView(room({ mode: 'classic', modeOptions: {}, format: '2018-07-13' }), false).mode).toMatchObject({ icon: 'classic', text: 'Standard 2018' });
     expect(roomCardView(room({ mode: 'classic', modeOptions: {}, format: 'modern-2011-07-15' }), false).mode).toMatchObject({ icon: 'classic', text: 'Modern 2011' });
     expect(roomCardView(room({ mode: 'classic', modeOptions: {}, format: 'legacy-2011-07-15' }), false).mode).toMatchObject({ icon: 'classic', text: 'Legacy 2011' });
+    expect(roomCardView(room({ mode: 'classic', modeOptions: {}, format: 'vintage-2002-07-01' }), false).mode).toMatchObject({ icon: 'classic', text: 'Vintage 2002' });
     expect(roomCardView(room({ mode: 'freeplay', modeOptions: {}, format: 'free' }), false).mode).toMatchObject({ icon: null, text: 'Free play' });
   });
 
@@ -227,8 +228,10 @@ describe('roomFamily', () => {
     expect(roomFamily(room({ format: '2018-07-13' }))).toBe('standard');
     expect(roomFamily(room({ format: 'modern-2011-07-15' }))).toBe('modern');
     expect(roomFamily(room({ format: 'legacy-2011-07-15' }))).toBe('legacy');
+    expect(roomFamily(room({ format: 'vintage-2002-07-01' }))).toBe('vintage');
     expect(roomFamily(room({ format: 'free' }))).toBe('other');
     expect(roomFamily(room({ mode: 'gauntlet', modeOptions: { family: 'legacy', year: 2004 } }))).toBe('legacy');
+    expect(roomFamily(room({ mode: 'random', modeOptions: { pool: 'vintage' } }))).toBe('vintage');
     expect(roomFamily(room({ mode: 'gauntlet', modeOptions: { family: 'modern' } }))).toBe('modern');
     expect(roomFamily(room({ mode: 'gauntlet', modeOptions: {} }))).toBe('standard');
     expect(roomFamily(room({ mode: 'random', modeOptions: { pool: 'full' } }))).toBe('other');

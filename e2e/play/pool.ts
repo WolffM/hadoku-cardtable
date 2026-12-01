@@ -6,11 +6,11 @@
 
 import { expect, type Locator, type Page } from '@playwright/test';
 
-type Family = 'standard' | 'modern' | 'legacy';
+type Family = 'standard' | 'modern' | 'legacy' | 'vintage';
 
 /** An era id's format: a Standard id is its bare `YYYY-MM-DD`, any other `<family>-YYYY-MM-DD`. */
 export function familyOf(eraId: string): Family {
-  const prefix = /^(modern|legacy)-\d{4}-\d{2}-\d{2}$/.exec(eraId)?.[1];
+  const prefix = /^(modern|legacy|vintage)-\d{4}-\d{2}-\d{2}$/.exec(eraId)?.[1];
   return (prefix as Family | undefined) ?? 'standard';
 }
 

@@ -17,14 +17,15 @@ afterEach(cleanup);
 const radios = (): HTMLInputElement[] => screen.getAllByRole('radio');
 
 describe('AllRandomOptions', () => {
-  it('offers Full, Standard, Modern and Legacy, the chosen one checked', () => {
+  it('offers Full, Standard, Modern, Legacy and Vintage, the chosen one checked', () => {
     render(createElement(AllRandomOptions, { value: 'modern', onChange: () => {}, disabled: false }));
-    expect(screen.getByRole('radiogroup', { name: 'All Random pool' }).textContent).toBe('FullStandardModernLegacy');
+    expect(screen.getByRole('radiogroup', { name: 'All Random pool' }).textContent).toBe('FullStandardModernLegacyVintage');
     expect(radios().map((r) => [r.value, r.checked])).toEqual([
       ['full', false],
       ['standard', false],
       ['modern', true],
       ['legacy', false],
+      ['vintage', false],
     ]);
   });
 
@@ -38,7 +39,7 @@ describe('AllRandomOptions', () => {
 
   it('disabled: every pool is shown and none can be chosen', () => {
     render(createElement(AllRandomOptions, { value: 'full', onChange: () => {}, disabled: true }));
-    expect(radios()).toHaveLength(4);
+    expect(radios()).toHaveLength(5);
     for (const radio of radios()) expect(radio.disabled).toBe(true);
   });
 });

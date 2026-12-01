@@ -106,7 +106,7 @@ export function picksOwnDeck(mode: ConstructedMode | null): mode is 'classic' | 
  * `@hadoku/carddata/formats`' `FormatFamily`, restated as values for zod. The
  * `satisfies` pair below refuses to compile if the two ever differ.
  */
-export const FORMAT_FAMILIES = ['standard', 'modern', 'legacy'] as const;
+export const FORMAT_FAMILIES = ['standard', 'modern', 'legacy', 'vintage'] as const;
 export const FormatFamilySchema = z.enum(FORMAT_FAMILIES);
 type SameFamilies = [FormatFamily] extends [(typeof FORMAT_FAMILIES)[number]]
   ? [(typeof FORMAT_FAMILIES)[number]] extends [FormatFamily]
@@ -115,6 +115,23 @@ type SameFamilies = [FormatFamily] extends [(typeof FORMAT_FAMILIES)[number]]
   : never;
 const familiesAgree: SameFamilies = true;
 void familiesAgree;
+
+/** Each family's own name, as a tab, a room's chip and its link preview say it. */
+export const FORMAT_FAMILY_LABELS: Readonly<Record<FormatFamily, string>> = {
+  standard: 'Standard',
+  modern: 'Modern',
+  legacy: 'Legacy',
+  vintage: 'Vintage',
+};
+
+/** A Standard era's id is its bare date; every other family's is `<family>-<date>` (`formatIdOf`). */
+const ERA_ID = new RegExp(`^(?:(${FORMAT_FAMILIES.filter((f) => f !== 'standard').join('|')})-)?(\\d{4})-\\d{2}-\\d{2}$`);
+
+/** An era's id as the family and year it names, or null for anything else (Free pick, a pod, a label). */
+export function eraOf(id: string): { family: FormatFamily; year: number } | null {
+  const m = ERA_ID.exec(id);
+  return m === null ? null : { family: (m[1] as FormatFamily | undefined) ?? 'standard', year: Number(m[2]) };
+}
 
 /**
  * The pool that is no pool: any library deck against any other, whatever era
@@ -156,7 +173,7 @@ export type FreeplayOptions = z.infer<typeof FreeplayOptionsSchema>;
  * A Gauntlet's options: a format family and a year, each left out for the server to draw. A family
  * has at most one era a year, so the two name one era; a year alone is drawn among the families that
  * have an era that year (the operator, 2026-11-10: "if format is random but year is 2015, then it
- * will randomly pick standard/modern/legacy from that year").
+ * will randomly pick standard/modern/legacy from that year"; Vintage joined the draw on 2026-11-30).
  *
  * Until 2026-11-10 the year was an era's id (`era: 'modern-2012-07-13'`); a stored room still holding
  * one reads as its family and year.
@@ -171,14 +188,12 @@ export const GauntletOptionsSchema = z.preprocess(
     .strict(),
 );
 
-const ERA_ID = /^(?:(modern|legacy)-)?(\d{4})-\d{2}-\d{2}$/;
-
 /** `{ era }` as the family and year it names; anything else as it is. */
 function fromEraId(raw: unknown): unknown {
   if (typeof raw !== 'object' || raw === null || !('era' in raw)) return raw;
   const { era, ...rest } = raw as Record<string, unknown>;
-  const m = typeof era === 'string' ? ERA_ID.exec(era) : null;
-  return m === null ? raw : { ...rest, family: m[1] ?? 'standard', year: Number(m[2]) };
+  const named = typeof era === 'string' ? eraOf(era) : null;
+  return named === null ? raw : { ...rest, ...named };
 }
 export type GauntletOptions = z.infer<typeof GauntletOptionsSchema>;
 

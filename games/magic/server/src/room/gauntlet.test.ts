@@ -91,12 +91,18 @@ describe('the eras a Gauntlet is drawn from', () => {
 				{ id: '1998-07-01', family: 'standard' },
 				{ id: '2022-04-29', family: 'standard' },
 				{ id: 'legacy-2005-08-20', family: 'legacy' },
+				{ id: 'vintage-2022-04-29', family: 'vintage' },
 			],
-			[...Array.from({ length: 9 }, (_, i) => ({ id: `a${i}`, era: '1998-07-01' })), ...Array.from({ length: 10 }, (_, i) => ({ id: `b${i}`, era: '2022-04-29' })), { id: 'c', era: 'legacy-2005-08-20' }],
+			[
+				...Array.from({ length: 9 }, (_, i) => ({ id: `a${i}`, era: '1998-07-01' })),
+				...Array.from({ length: 10 }, (_, i) => ({ id: `b${i}`, era: '2022-04-29' })),
+				{ id: 'c', era: 'legacy-2005-08-20' },
+				...Array.from({ length: 10 }, (_, i) => ({ id: `v${i}`, era: 'vintage-2022-04-29' })),
+			],
 		);
-		expect(offered.map((e) => e.id)).toEqual(['2022-04-29']);
+		expect(offered.map((e) => e.id)).toEqual(['2022-04-29', 'vintage-2022-04-29']);
 		expect(offered[0]!.decks).toHaveLength(GAUNTLET_DECKS);
-		expect(offered[0]!.title).toBe('Standard — 2022');
+		expect(offered.map((e) => e.title)).toEqual(['Standard — 2022', 'Vintage — 2022']);
 	});
 
 	it('draws a random era only from the eligible ones, and refuses a chosen era below ten decks', () => {

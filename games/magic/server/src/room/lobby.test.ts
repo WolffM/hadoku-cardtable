@@ -4003,7 +4003,7 @@ describe('a constructed room’s mode', () => {
 		const dir = await tempDir();
 		writeFixtureRoom(dir, 'r-mmmmmmmmmmm3', legacyApp({ mode: null, modeOptions: null }));
 		writeFixtureRoom(dir, 'r-mmmmmmmmmmm4', legacyApp({ mode: 'sealed', modeOptions: {} }));
-		writeFixtureRoom(dir, 'r-mmmmmmmmmmm5', legacyApp({ mode: 'random', modeOptions: { pool: 'vintage' } }));
+		writeFixtureRoom(dir, 'r-mmmmmmmmmmm5', legacyApp({ mode: 'random', modeOptions: { pool: 'pauper' } }));
 		const logged: Record<string, unknown>[] = [];
 		const lobby = await openLobby({ dir, log: (e) => void logged.push(e) });
 

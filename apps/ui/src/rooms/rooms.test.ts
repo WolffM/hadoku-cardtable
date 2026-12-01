@@ -896,7 +896,7 @@ describe('creating a room', () => {
   it('reads a room’s mode and options, and an unknown pair as unchosen', () => {
     expect(gameOf(openWithGame({ mode: 'gauntlet', modeOptions: { year: 2022 } }))).toMatchObject({ mode: 'gauntlet', modeOptions: { year: 2022 } });
     expect(gameOf(openWithGame({ mode: 'sealed', modeOptions: {} }))).toMatchObject({ mode: null, modeOptions: null });
-    expect(gameOf(openWithGame({ mode: 'random', modeOptions: { pool: 'vintage' } }))).toMatchObject({ mode: null, modeOptions: null });
+    expect(gameOf(openWithGame({ mode: 'random', modeOptions: { pool: 'pauper' } }))).toMatchObject({ mode: null, modeOptions: null });
     expect(gameOf(openWithGame({}, ['mode', 'modeOptions']))).toMatchObject({ mode: null, modeOptions: null });
   });
 

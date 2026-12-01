@@ -7,7 +7,7 @@
  * the control against a stubbed `/api/tables/formats`; this proves the real
  * one — that the server's `family` field is what the catalog actually carries
  * for a Legacy era, that the leader's browser can drive Standard → Modern →
- * Legacy, and that picking an era in Legacy actually moves the ROOM's pool
+ * Vintage → Legacy, and that picking an era in Legacy actually moves the ROOM's pool
  * (read back from the server, not assumed from the click).
  *
  * One browser, one leader: nobody else's control is exercised here (that is
@@ -52,7 +52,7 @@ async function open(browser: Browser, name: string): Promise<Friend> {
   return friend;
 }
 
-test('the leader switches Standard → Modern → Legacy and picking a Legacy era moves the room', async ({ browser }) => {
+test('the leader switches Standard → Modern → Vintage → Legacy and picking a Legacy era moves the room', async ({ browser }) => {
   const alice = await open(browser, 'alice');
   await alice.page.goto(`${PREFIX}/`);
   await expect(alice.page.getByTestId('room-create-open')).toBeVisible();
@@ -69,6 +69,7 @@ test('the leader switches Standard → Modern → Legacy and picking a Legacy er
   await expect(alice.page.getByTestId('format-tab-standard')).toHaveAttribute('aria-selected', 'true');
   await expect(alice.page.getByTestId('format-tab-modern')).toHaveAttribute('aria-selected', 'false');
   await expect(alice.page.getByTestId('format-tab-legacy')).toHaveAttribute('aria-selected', 'false');
+  await expect(alice.page.getByTestId('format-tab-vintage')).toHaveAttribute('aria-selected', 'false');
   const standardEras = await poolEras(alice.page);
   expect(standardEras.length).toBeGreaterThan(0);
 
@@ -81,6 +82,14 @@ test('the leader switches Standard → Modern → Legacy and picking a Legacy er
   expect(modernEras.length).toBeGreaterThan(0);
   expect(modernEras).not.toEqual(standardEras);
   await expectPoolOn(alice.page, modernEras.at(-1)!, 'Modern’s newest era is chosen for the room at once');
+
+  // Vintage, the same way: its own years, and its newest chosen for the room.
+  await alice.page.getByTestId('format-tab-vintage').click();
+  await expect(alice.page.getByTestId('format-tab-vintage')).toHaveAttribute('aria-selected', 'true');
+  const vintageIds = await poolEras(alice.page);
+  expect(vintageIds.length).toBeGreaterThan(0);
+  for (const id of vintageIds) expect(id.startsWith('vintage-')).toBe(true);
+  await expectPoolOn(alice.page, vintageIds.at(-1)!, 'Vintage’s newest era is chosen for the room at once');
 
   // Legacy, the same way, then an actual pick of another era: the room's pool must move, proven
   // by reading it back rather than trusting the gesture.

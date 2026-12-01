@@ -125,20 +125,20 @@ describe('a format id carries its family once Standard, Modern and Legacy share 
 		tempDir = null;
 	});
 
-	it('three families sharing one date resolve to three distinct ids and three distinct pools', () => {
+	it('every family sharing one date resolves to its own id and its own pool', () => {
 		tempDir = mkdtempSync(join(tmpdir(), 'cardtable-w48-families-'));
 		mkdirSync(join(tempDir, 'decks', 'pools'), { recursive: true });
 		const SHARED_DATE = '2012-07-13';
-		const families: FormatFamily[] = ['standard', 'modern', 'legacy'];
+		const families: FormatFamily[] = ['standard', 'modern', 'legacy', 'vintage'];
 		for (const family of families) {
 			writeFileSync(join(tempDir, poolFixturePath(SHARED_DATE, family)), JSON.stringify(minimalFixtureJson(SHARED_DATE)), { flag: 'wx' });
 		}
 		const library = families.map((family) => collection(`fx-${family}`, family, SHARED_DATE));
 		const loaded = loadTablesLibrary(tempDir, library);
 		expect(loaded.faults).toEqual([]);
-		expect(loaded.formats.map((f) => f.id).sort()).toEqual(['2012-07-13', 'legacy-2012-07-13', 'modern-2012-07-13']);
-		expect(loaded.formats.map((f) => f.family).sort()).toEqual(['legacy', 'modern', 'standard']);
-		// Each era loaded ITS OWN pool, not a shared one — the three fixture files
+		expect(loaded.formats.map((f) => f.id).sort()).toEqual(['2012-07-13', 'legacy-2012-07-13', 'modern-2012-07-13', 'vintage-2012-07-13']);
+		expect(loaded.formats.map((f) => f.family).sort()).toEqual(['legacy', 'modern', 'standard', 'vintage']);
+		// Each era loaded ITS OWN pool, not a shared one — the four fixture files
 		// above are byte-distinct only in which path wrote them, so this proves the
 		// path resolution rather than the content.
 		for (const f of loaded.formats) expect(f.pool).not.toBeNull();

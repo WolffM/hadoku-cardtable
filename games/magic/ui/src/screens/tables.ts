@@ -39,26 +39,25 @@
  * absolute `/api/…` would reach `hadoku.me/api/…`, which is somebody else.
  */
 
-import { GauntletViewSchema, newestStandardEra, type GauntletAct, type GauntletView, type RulesetDeck } from '@hadoku/shared';
+import { FORMAT_FAMILIES, FORMAT_FAMILY_LABELS, GauntletViewSchema, newestStandardEra, type GauntletAct, type GauntletView, type RulesetDeck } from '@hadoku/shared';
 
 import { apiBase, bodyOf, getJson, isRecord, pageFetch, readOnce, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
 
 /**
- * Which ruleset family an era belongs to (wave 48). Mirrors the server's own
- * `FormatFamily` (`games/magic/server/src/http/library.ts`) over the wire.
+ * Which ruleset family an era belongs to (wave 48). The shared wire list,
+ * which `@hadoku/shared` holds equal to the server's own `FormatFamily`.
  */
-export type FormatFamily = 'standard' | 'modern' | 'legacy';
+export type FormatFamily = (typeof FORMAT_FAMILIES)[number];
 
 /**
- * The three ruleset tabs, operator order (2026-10-05): *"i'll need a tab
- * selector at the top for picking the format as well obviously"*. A drafted
- * deck is never a room's format: it is one of Free play's "My decks".
+ * The ruleset tabs, operator order (2026-10-05): *"i'll need a tab selector at
+ * the top for picking the format as well obviously"*. A drafted deck is never a
+ * room's format: it is one of Free play's "My decks".
  */
-export const FORMAT_TABS: ReadonlyArray<{ id: FormatFamily; label: string }> = [
-  { id: 'standard', label: 'Standard' },
-  { id: 'modern', label: 'Modern' },
-  { id: 'legacy', label: 'Legacy' },
-];
+export const FORMAT_TABS: ReadonlyArray<{ id: FormatFamily; label: string }> = FORMAT_FAMILIES.map((id) => ({
+  id,
+  label: FORMAT_FAMILY_LABELS[id],
+}));
 
 /** A frozen era — not Free pick, whose row also carries a `family`. */
 export function isEra(f: TableFormat): boolean {
@@ -94,7 +93,7 @@ export interface TableFormat {
  * it was, not which of three tabs it belongs on.
  *
  * Sorted by `id` descending rather than by a parsed date: a Standard id IS its
- * bare `YYYY-MM-DD` date, and a Modern/Legacy id is `<family>-<date>` with the
+ * bare `YYYY-MM-DD` date, and any other family's id is `<family>-<date>` with the
  * SAME family prefix for every era in one tab's own list, so lexicographic
  * order on `id` is chronological order within the tab either way.
  */

@@ -64,6 +64,11 @@ describe("describeRoom: [Format] [Mode] [Year] 1v1", () => {
       ),
     ).toBe("Modern Classic 2018 1v1");
     expect(
+      describeRoom(
+        room({ mode: "classic", modeOptions: {}, format: "vintage-2002-07-01" }),
+      ),
+    ).toBe("Vintage Classic 2002 1v1");
+    expect(
       describeRoom(room({ mode: "classic", modeOptions: {}, format: "free" })),
     ).toBe("Classic 1v1");
     expect(
