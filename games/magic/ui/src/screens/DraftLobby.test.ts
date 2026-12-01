@@ -787,5 +787,38 @@ describe('the plan’s rules', () => {
     expect(rooms.setPlan, 'the plan is not written back').toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('pool-picker-refusal')).toBeNull();
   });
+
+  /** A Cube Cobra cube whose import brings its formats only, and a primer that suggests the rest: the import opens its rules to confirm. */
+  const imported = cubeFixture({ id: 'cc-bolt', name: 'Bolt Cube', origin: 'cubecobra', cubeCobraId: 'bolt', ruleset: { deck: {}, game: {}, draft: { formats: [], choice: null } } });
+  const importBolt = async (): Promise<void> => {
+    vi.mocked(pools.listCubes).mockResolvedValue([plain]);
+    vi.mocked(pools.importCube).mockResolvedValue({ ok: true, cube: imported, primer: { text: 'Life 3, decks of 25.', startingLife: 3, minMain: 25 } });
+    vi.mocked(pools.setCubeRuleset).mockImplementation(async (_id, ruleset) => ({ ok: true, cube: { ...imported, ruleset } }));
+    render(createElement(DraftLobby, { ...baseProps, pod: plannedPod(cubePlan(plain.id), plain.name, { ok: true, cards: 540 }), members: [alice, bob] }));
+    fireEvent.change(await screen.findByTestId('pool-picker-import-link'), { target: { value: 'https://cubecobra.com/cube/overview/bolt' } });
+    fireEvent.click(screen.getByTestId('pool-picker-import-go'));
+    await waitFor(() => expect(rooms.setPlan).toHaveBeenCalledWith('r-cube', cubePlan(imported.id)));
+    await screen.findByTestId('import-rules');
+  };
+
+  it('an import that opens its rules to confirm copies the rules saved there, once, after the pick is written', async () => {
+    await importBolt();
+    expect(rooms.setSettings, 'nothing is copied while the rules are being confirmed').not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('import-rules-save'));
+    await waitFor(() => expect(screen.queryByTestId('import-rules')).toBeNull());
+    const saved = vi.mocked(pools.setCubeRuleset).mock.calls[0]?.[1];
+    expect(saved).toMatchObject({ deck: { minMain: 25 }, game: { startingLife: 3 } });
+    await waitFor(() => expect(rooms.setSettings).toHaveBeenCalledWith('r-cube', { ruleset: saved }));
+    expect(rooms.setSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('an import whose rules step is closed copies the rules it was imported with, once', async () => {
+    await importBolt();
+    expect(rooms.setSettings, 'nothing is copied while the rules are being confirmed').not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('import-rules-cancel'));
+    await waitFor(() => expect(rooms.setSettings).toHaveBeenCalledWith('r-cube', { ruleset: imported.ruleset }));
+    expect(rooms.setSettings).toHaveBeenCalledTimes(1);
+    expect(pools.setCubeRuleset).not.toHaveBeenCalled();
+  });
 });
 
