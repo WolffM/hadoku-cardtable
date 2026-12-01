@@ -37,9 +37,10 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 import { DEFAULT_STOP_POLICY } from '../../games/magic/server/src/play/auto.js';
-import type { MatchSpec } from '../../packages/game-server/src/play/host.js';
 import { jvmHostConfig } from '../../packages/game-server/src/play/local-jvm.js';
+import type { ForgeMatchSpec } from '../../games/magic/server/src/play/forge-spec.js';
 import { createMatchRegistry, type Match } from '../../games/magic/server/src/play/match.js';
+import { ClawDraftbots } from '../../games/magic/server/src/play/placement/draftbot.js';
 import { clawPlacement, registryRestorer } from '../../packages/game-server/src/play/placement/index.js';
 import { AGENT_KEY_ENV, connectRemoteHost } from '../../packages/game-server/src/play/remote/index.js';
 import { BRIDGE_SOURCE } from '../../games/magic/server/src/root.js';
@@ -68,7 +69,7 @@ async function coordinator(adopt: boolean): Promise<void> {
 	const deck = readFileSync(join(config.res, 'quest', 'precons', 'Spirit Flames.dck'), 'utf8');
 	// Seat 0 must be a human (the bridge's rule). Nobody plays it: no stops, so it passes every
 	// priority until its first discard, a few turns in; the AI plays a real precon.
-	const spec: MatchSpec = {
+	const spec: ForgeMatchSpec = {
 		seats: [{ name: 'seat one', ai: false, deck: '[metadata]\nName=Plains\n[main]\n60 Plains\n' }, { name: 'bot', ai: true, deck }],
 		skipOpening: true,
 	};
@@ -81,6 +82,7 @@ async function coordinator(adopt: boolean): Promise<void> {
 		forceFile: join(dir, 'backstop-force.json'),
 		restartGraceMs: 90_000,
 		log,
+		draftbots: (deps) => new ClawDraftbots(deps),
 	});
 	const registry = createMatchRegistry({ host: p, attach: (record, events) => p.attach(record, events), log, overGraceMs: 60_000, stopPolicy, emit: () => {} });
 	p.restoreWith(registryRestorer(registry));
