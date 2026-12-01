@@ -1833,11 +1833,13 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	}
 
 	/**
-	 * Tell every seat's projector that `s` was shown `cardIds` — `s`'s own, so it keeps holding them,
-	 * and each other seat's, so the owner of a card `s` now knows is told so (`visibility.ts`, "What
-	 * the other seats were shown") — and send each seat whatever that changes for it.
+	 * Tell every seat's projector that `s` was shown the cards `ask` shows it — `s`'s own, so it keeps
+	 * holding them, and each other seat's, so the owner of a card `s` now knows is told so
+	 * (`visibility.ts`, "What the other seats were shown") — and send each seat whatever that changes for it.
 	 */
-	private learnShown(s: SeatState, cardIds: readonly number[]): void {
+	private learnShown(s: SeatState, ask: Extract<ServerFrame, { kind: 'ask' }>): void {
+		const cardIds = shownCards(ask);
+		if (cardIds.length === 0) return;
 		const learner = s.playerId;
 		const watched = learner === null ? null : (this.watcher.projector.learn(cardIds, learner) as unknown as ServerFrame | null);
 		if (watched !== null) {
@@ -1945,6 +1947,9 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		}
 		if (askId !== null) {
 			if (this.shell.replaying) {
+				// Learned as it was live: an ask the earlier server answered is closed by `replayed`, never shown again.
+				const replayed = safeParseServerFrame(raw);
+				if (replayed.ok && replayed.value.kind === 'ask') this.learnShown(s, replayed.value);
 				s.replayAsks.set(askId, raw);
 				return;
 			}
@@ -2038,8 +2043,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			// only delay on cards that never fold).
 			const reveal = asReveal(frame, (ref) => (ref.kind === 'card' ? cardName(s.history.board, ref.id) : null) ?? `${ref.kind} #${ref.id}`);
 			// What Forge shows this seat it keeps knowing (`visibility.ts`, "What a seat was shown").
-			const shown = shownCards(frame);
-			if (shown.length > 0) this.learnShown(s, shown);
+			this.learnShown(s, frame);
 			if (reveal !== null) {
 				const ids = choiceCardIds(reveal.choices);
 				if (ids.length > 0 && this.justDiscarded !== null && sameCardSet(ids, this.justDiscarded.ids)) {
