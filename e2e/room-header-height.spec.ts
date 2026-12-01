@@ -5,7 +5,8 @@
  *
  * One Constructed room, its leader moving it through every mode, single match and tournament, then to
  * Draft: at each, the header row's height, the mode row's, the card's, and every control's in them.
- * `[room-header]` lines are the evidence.
+ * Classic and a Gauntlet tournament are measured on every format tab too, so the mode line holds one
+ * row whichever family is chosen. `[room-header]` lines are the evidence.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -51,6 +52,22 @@ async function measure(page: Page, what: string): Promise<Bar> {
   return bar;
 }
 
+/** Each tab of a mode's format row chosen in turn, the bar measured on each once the room has answered. */
+async function onEveryTab(page: Page, row: 'format' | 'gauntlet', what: string, bars: Record<string, Bar>): Promise<void> {
+  const tabs = await page
+    .getByTestId(`${row}-tabs`)
+    .getByRole('tab')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''));
+  expect(tabs.length, `${row} has its tabs`).toBeGreaterThan(1);
+  for (const id of tabs) {
+    const tab = page.getByTestId(id);
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    if (row === 'format') await expect(page.getByTestId('format')).not.toHaveAttribute('aria-busy', 'true', { timeout: 15_000 });
+    bars[`${what} ${id}`] = await measure(page, `${what} ${id}`);
+  }
+}
+
 /** The operator's window (their match telemetry) and the smallest the room is laid out for. */
 for (const size of [
   { width: 1950, height: 1212 },
@@ -79,6 +96,7 @@ for (const size of [
         await expect(page.getByTestId('room-event-single')).toBeChecked();
         bars[mode] = await measure(page, `${mode} at ${size.width}`);
         if (mode === 'classic') {
+          await onEveryTab(page, 'format', `classic at ${size.width}`, bars);
           // Seated with a deck in hand: the deck picker drawn, my seat taken (the operator, 2026-10-23,
           // "it happens in classic when the decker picker is displayed").
           await page.getByTestId('deck-random').click();
@@ -92,6 +110,7 @@ for (const size of [
           page,
           `${mode} tournament at ${size.width}`,
         );
+        if (mode === 'gauntlet') await onEveryTab(page, 'gauntlet', `gauntlet tournament at ${size.width}`, bars);
         await pickRadio(page, 'room-event-single', 'the app took the choice');
       }
       await page.getByTestId('room-game-type-draft').click();
