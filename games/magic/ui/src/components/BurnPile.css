@@ -9,7 +9,7 @@
 .burnpile {
   /* One card's height, burns or none: the row never grows under the pack as the pile does. */
   --card-w: 36px;
-  --card-h: calc(var(--card-w) / var(--card-ratio));
+  --card-h: calc(var(--card-w) / (var(--card-ratio)));
   display: flex;
   align-items: center;
   gap: 8px;
