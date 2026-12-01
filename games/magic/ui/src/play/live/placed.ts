@@ -1065,6 +1065,21 @@ export function placeAt(el: HTMLElement, p: { x: number; y: number }): void {
   el.style.setProperty('--placed-y', `${p.y}px`);
 }
 
+/**
+ * Where a placed card comes to rest, in client px: its `placeAt` point in the overlay (its parent), with its own
+ * size around it. Not wherever its slide there, or its sway, draws it now. Null for an element `placeAt` never drew.
+ */
+export function restingBox(el: HTMLElement): Rect | null {
+  const x = Number.parseFloat(el.style.getPropertyValue('--placed-x'));
+  const y = Number.parseFloat(el.style.getPropertyValue('--placed-y'));
+  const overlay = el.parentElement;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || overlay === null) return null;
+  const at = overlay.getBoundingClientRect();
+  const w = el.offsetWidth / 2;
+  const h = el.offsetHeight / 2;
+  return { left: at.left + x - w, top: at.top + y - h, right: at.left + x + w, bottom: at.top + y + h };
+}
+
 export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): PlacedHandle {
   writeDurations(canvas, DURATIONS);
   // A chip's credit is the artist table, a lazy chunk: asked for now, so the first chip never waits on it.

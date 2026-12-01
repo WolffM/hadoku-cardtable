@@ -24,11 +24,12 @@
  *     under the card it targets stays under that card.
  *   - **A question never covers what the player must reach past it** (`KEEP_CLEAR`): a card on the stack, an
  *     open pile's view or the deck list, and a board card it offers. Where its place would cover one, it stands
- *     at the nearest place on the board that covers none (`clearOffset`). A centred question is placed again
- *     whenever its sheet, the board, or any of those appears, goes, moves or finishes sliding; one at the
- *     remembered spot is cleared once, as it opens, and then left where the player's habit put it. When no
- *     place on the board clears them all (a pile's view as big as the board), it stays at its place over them:
- *     it can still be answered, and moved.
+ *     at the nearest place on the board that covers none (`clearOffset`). A card on the stack is kept clear of
+ *     where it comes to rest (`restingBox`), not where its slide there has got to, so a question placed while
+ *     it slides is not moved again when it arrives. A centred question is placed again whenever its sheet, the
+ *     board, or any of those appears, goes or moves; one at the remembered spot is cleared once, as it opens,
+ *     and then left where the player's habit put it. When no place on the board clears them all (a pile's view
+ *     as big as the board), it stays at its place over them: it can still be answered, and moved.
  *   - **One spot is remembered**: the place the player last put a question, as a fraction of the board, in this
  *     browser (`SPOT_KEY`). Each question opens there if its drawn box fits there inside the board, and centred
  *     if it does not. A fresh match starts from it too: the spot is the player's habit, not the
@@ -53,6 +54,7 @@ import {
 } from 'react';
 
 import { usePortraitLayout } from '../portrait.ts';
+import { restingBox } from './placed.ts';
 
 import './dock.css';
 
@@ -214,13 +216,16 @@ export function spotOf(drawn: Box, board: Box): DialogSpot {
   return { x: frac((drawn.left - board.left) / (board.right - board.left)), y: frac((drawn.top - board.top) / (board.bottom - board.top)) };
 }
 
-/** What `frame` keeps clear of on `board`, in client px: the board cards it offers, every card on the stack and every open window. */
+/**
+ * What `frame` keeps clear of on `board`, in client px: the board cards it offers, every card on the stack (where it
+ * comes to rest) and every open window.
+ */
 function clearBoxes(frame: HTMLElement, board: HTMLElement): Box[] {
-  const offered = (offers.get(frame) ?? []).map((id) => board.querySelector(`[data-board-card="${id}"]`));
-  return [...offered, ...board.querySelectorAll(KEEP_CLEAR)].flatMap((el) => {
+  const offered = (offers.get(frame) ?? []).map((id) => board.querySelector<HTMLElement>(`[data-board-card="${id}"]`));
+  return [...offered, ...board.querySelectorAll<HTMLElement>(KEEP_CLEAR)].flatMap((el) => {
     if (el === null || frame.contains(el)) return [];
-    const r = el.getBoundingClientRect();
-    return r.width === 0 || r.height === 0 ? [] : [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom }];
+    const r = (el.hasAttribute('data-placed-spell') ? restingBox(el) : null) ?? el.getBoundingClientRect();
+    return r.right <= r.left || r.bottom <= r.top ? [] : [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom }];
   });
 }
 
@@ -702,16 +707,10 @@ export function installDialogMover(root: HTMLElement): () => void {
     for (const frame of root.querySelectorAll<HTMLElement>(`[${MOVED_ATTR}], [${CENTRED_ATTR}]`)) keepOnBoard(frame);
   };
 
-  // A card on the stack slides to its place (`placed.css`): read where it came to rest, not where the slide began.
-  const settled = (event: TransitionEvent): void => {
-    if (event.target instanceof Element && event.target.matches(CLEAR_CHANGES)) replaceCentred();
-  };
-
   root.addEventListener('pointerdown', seen, { capture: true, passive: true });
   root.addEventListener('pointermove', seen, { passive: true });
   root.addEventListener('pointerdown', onDown);
   root.addEventListener('dragstart', onDragStart);
-  root.addEventListener('transitionend', settled);
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
@@ -723,7 +722,6 @@ export function installDialogMover(root: HTMLElement): () => void {
     pointers.delete(root);
     root.removeEventListener('pointerdown', onDown);
     root.removeEventListener('dragstart', onDragStart);
-    root.removeEventListener('transitionend', settled);
     clearChanged.disconnect();
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
