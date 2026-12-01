@@ -30,16 +30,12 @@ import { jsonLogger } from '@hadoku/service-kernel/log';
 
 import { identityFromHeaders } from './identity.js';
 import { ROOM_STALE_MS } from './constants.js';
+import type { PlatformRoomView, RoomCreateInput, RoomLobby } from './lobby.js';
 
 /** Well inside `ROOM_STALE_MS`, so an open room never stops being offered. */
 const FEED_TOUCH_MS = ROOM_STALE_MS / 6;
 
-/** A narrow slice of `room/lobby.ts`'s `Lobby` — declared here, not imported, so this platform file carries no edge into the tangled lobby. `FileLobby` satisfies it structurally. */
-interface RoomFeedLobby {
-	touch(roomId: string, memberId: string): void;
-	isMember(roomId: string, memberId: string): boolean;
-	onChange(listener: (roomId: string) => void): () => void;
-}
+type RoomFeedLobby = Pick<RoomLobby<PlatformRoomView, RoomCreateInput>, 'touch' | 'isMember' | 'onChange'>;
 
 interface RoomFeedDeps {
 	lobby: RoomFeedLobby;

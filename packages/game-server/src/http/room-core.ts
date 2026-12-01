@@ -26,14 +26,12 @@ import { MultiRateLimiter, type RateLimitConfig } from '@wolffm/rooms-server';
 import { isDurableParticipantId } from '@wolffm/rooms-protocol';
 import { SEATS_OPEN_BEFORE_MS } from '@hadoku/platform-wire/events';
 import { edgeTierOf, isAdmin } from '../edge-auth.js';
+import type { Caller } from '../room/caller.js';
 import { MIN_OPEN_SEATS } from '../room/lobby.js';
 import { tierAdmits } from '../room/tier-floor.js';
 import { bodyErrors, callerOf, parseBody, perCallerLimit, readBody, type BodySchema } from './request.js';
 import { isWatchpartyRoomId, watchpartyRoomId } from '../room/watchparty-link.js';
 import { jsonLogger } from '@hadoku/service-kernel/log';
-
-/** Who is asking — exactly what `callerOf` returns, never a redeclared shape. */
-type CallerLike = ReturnType<typeof callerOf>;
 
 /** The minimal room shape every route here touches; the real `RoomView` satisfies it and rides through untouched as `V`. */
 export interface RoomViewCore {
@@ -50,17 +48,17 @@ export interface LobbyCore<V extends RoomViewCore, C> {
 	get(roomId: string): V | undefined;
 	offered(): V[];
 	isMember(roomId: string, callerId: string): boolean;
-	create(caller: CallerLike, body: C): { ok: true; room: V } | { ok: false };
+	create(caller: Caller, body: C): { ok: true; room: V } | { ok: false };
 	/** The tier floor a room made from `body` would have (`room/lobby.ts`'s `minTierOf`). */
 	minTierOf(body: C): string | undefined;
-	join(roomId: string, caller: CallerLike, password?: string): { ok: true; room: V } | { ok: false; reason: 'no-match' | 'not-durable' };
+	join(roomId: string, caller: Caller, password?: string): { ok: true; room: V } | { ok: false; reason: 'no-match' | 'not-durable' };
 	setReady(roomId: string, callerId: string, ready: boolean): boolean;
 	touch(roomId: string, callerId: string): void;
 	leave(roomId: string, callerId: string): { ok: true; room: V; forfeited?: { tableId: string; matchIds: readonly string[] } } | { ok: false };
 	/** Whether leaving now drops the caller from the room's event, which only an asked-for leave may do. */
 	leaveDrops(roomId: string, callerId: string): boolean;
 	close(roomId: string, callerId: string): { ok: true; matches: readonly string[] } | { ok: false; reason: string };
-	bindWatchparty(caller: CallerLike, watchpartyRoom: string): { ok: true; room: V } | { ok: false };
+	bindWatchparty(caller: Caller, watchpartyRoom: string): { ok: true; room: V } | { ok: false };
 	roomOfMatch(matchId: string): V | undefined;
 	setGameType(roomId: string, callerId: string, gameType: string): { ok: true; room: V } | { ok: false; reason: string };
 	/**
@@ -240,7 +238,7 @@ export interface RoomCoreDeps<V extends RoomViewCore, C, P extends object, G = n
 	here?: (roomId: string) => ReadonlySet<string>;
 	/** "Reset = Close": runs AFTER `closed`, same as `index.ts`'s own `seedTestingRooms` boot call. */
 	reseedTesting?: () => void;
-	arrived?: (roomId: string, caller: CallerLike) => void;
+	arrived?: (roomId: string, caller: Caller) => void;
 	/** Each table's game, by table id (`play/table-game.ts`). A hook: this file never inspects `G`'s shape. */
 	tableGames?(room: V): Record<string, G>;
 	/** The room as a browser is sent it, when the game draws less than its lobby holds (Magic's `podForPeople`). Absent: the room as it is. */
@@ -335,7 +333,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 	opts: {
 		beforeWildcard?(router: Router): void;
 		/** Every other PATCH variant (Magic's `{ format }`/`{ mode }`) — method syntax for bivariance, like `LobbyCore`. */
-		onPatch?(req: Request, res: Response, body: P, caller: CallerLike, roomId: string): void;
+		onPatch?(req: Request, res: Response, body: P, caller: Caller, roomId: string): void;
 	} = {},
 ): RoomCoreHandle<V, G> {
 	const { lobby, wire } = deps;

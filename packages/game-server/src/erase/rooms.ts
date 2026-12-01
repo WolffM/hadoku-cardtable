@@ -27,34 +27,15 @@
  */
 
 import type { ParticipantId } from '@wolffm/rooms-protocol';
+import type { PlatformRoomView, RoomCreateInput, RoomLobby } from '../room/lobby.js';
 import type { ErasedPerson, EraseStep, MergedAccounts } from './index.js';
-import type { IdMove } from './anonymise.js';
 
 export interface LiveMatch {
 	seatOf(participantId: ParticipantId): number | null;
 }
 
-/** What this file reads off a room — `FileLobby.list()`'s own `RoomView[]` satisfies this structurally. */
-interface RoomSummary {
-	id: string;
-	members: readonly { id: string }[];
-}
-
-/** `room/lobby.ts`'s own `LeaveResult`/`CloseRoomResult`, narrowed to what this file reads; `FileLobby` satisfies both structurally. */
-type RoomsLeaveResult = { ok: true; forfeited?: { tableId: string; matchIds: string[] } } | { ok: false };
-type RoomsCloseResult = { ok: true; matches: string[] } | { ok: false };
-
-/** A narrow slice of `room/lobby.ts`'s `Lobby` — declared here, not imported, so this platform file carries no edge into the tangled lobby. */
-interface RoomsLobby {
-	list(): readonly RoomSummary[];
-	leave(roomId: string, memberId: string): RoomsLeaveResult;
-	close(roomId: string, callerId: string): RoomsCloseResult;
-	anonymise(ids: ReadonlySet<string>, to: string): number;
-	/** Account merge: every room naming the merged-away account, and not the kept one, names the kept one. */
-	merge(move: IdMove): number;
-	/** Every room written or deleted so far is on disk: a step answers only once what it changed is. */
-	flushed(): Promise<void>;
-}
+/** What the steps call on the lobby; `flushed` lets a step answer only once what it changed is on disk. */
+type RoomsLobby = Pick<RoomLobby<PlatformRoomView, RoomCreateInput>, 'list' | 'leave' | 'close' | 'anonymise' | 'merge' | 'flushed'>;
 
 export interface RoomsEraseDeps<M extends LiveMatch> {
 	lobby: RoomsLobby;

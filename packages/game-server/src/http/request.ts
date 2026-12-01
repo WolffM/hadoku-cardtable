@@ -4,14 +4,7 @@
  * (routes, pools, play/socket.ts) need no edit.
  *
  * `httpCaller` binds the kernel's injected caller-id deriver to this app's own identity scheme
- * (`room/identity.ts`). `callerOf` builds the full `Caller` the room layer wants: it is NOT moved
- * into the kernel (`room/lobby.ts`'s `Caller` and `UNNAMED` stay app-side, by the wave's own
- * ruling), and `UNNAMED` is copied here rather than imported from `room/lobby.ts` — this file is
- * `platform` and `room/lobby.ts` is `tangled` (`scripts/layers/layers.json`), so importing it back
- * would restore the very `platform→tangled` edge this wave cuts
- * (`scripts/layers/ratchet.test.ts`, the `http/request.ts→../room/lobby.js` edge). The object
- * `callerOf` builds matches `room/lobby.ts`'s `Caller` shape structurally, which is all a caller
- * of `callerOf` needs — nothing here imports that type either.
+ * (`room/identity.ts`). `callerOf` builds the full `Caller` the room layer wants (`room/caller.ts`).
  */
 import type { ParticipantId } from '@wolffm/rooms-protocol';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
@@ -28,6 +21,8 @@ import {
 } from '@hadoku/service-kernel/limits';
 
 import { accountIdOf, userNameOf } from '../edge-auth.js';
+import type { Caller } from '../room/caller.js';
+import { UNNAMED } from '../room/constants.js';
 import { identityFromHeaders } from '../room/identity.js';
 
 export { bodyErrors, parseBody, readBody };
@@ -40,15 +35,12 @@ export type { BodySchema };
  */
 export const httpCaller: (req: Request) => ParticipantId = makeCallerId(identityFromHeaders);
 
-/** `room/lobby.ts`'s own word for an unnamed member. Kept in sync by hand — see this file's header. */
-const UNNAMED = 'friend';
-
 /**
  * Who is asking, for a lobby call: the id, the DISPLAY NAME (`X-User-Name`, never the opaque
  * userId — a roster is for humans; a key the edge sent no name for gets `UNNAMED`), and the userId
  * a saved room keeps instead of the name (R12).
  */
-export function callerOf(req: Request) {
+export function callerOf(req: Request): Caller {
 	return { id: httpCaller(req), name: userNameOf(req) ?? UNNAMED, userId: accountIdOf(req) };
 }
 
