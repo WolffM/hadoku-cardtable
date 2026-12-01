@@ -72,11 +72,11 @@ importers:
         specifier: ^2.6.2
         version: 2.6.2
       '@wolffm/rooms-protocol':
-        specifier: npm:@hadoku/rooms-protocol@0.45.151
-        version: '@hadoku/rooms-protocol@0.45.151'
+        specifier: npm:@hadoku/rooms-protocol@0.45.152
+        version: '@hadoku/rooms-protocol@0.45.152'
       '@wolffm/rooms-server':
-        specifier: npm:@hadoku/rooms-server@0.45.151
-        version: '@hadoku/rooms-server@0.45.151(socket.io@4.8.3)'
+        specifier: npm:@hadoku/rooms-server@0.45.152
+        version: '@hadoku/rooms-server@0.45.152(socket.io@4.8.3)'
       express:
         specifier: ^5.1.0
         version: 5.2.1
@@ -121,8 +121,8 @@ importers:
         specifier: npm:@hadoku/prefs-client@1.2.3
         version: '@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4)'
       '@wolffm/rooms-protocol':
-        specifier: npm:@hadoku/rooms-protocol@0.45.151
-        version: '@hadoku/rooms-protocol@0.45.151'
+        specifier: npm:@hadoku/rooms-protocol@0.45.152
+        version: '@hadoku/rooms-protocol@0.45.152'
       '@wolffm/task-ui-components':
         specifier: npm:@hadoku/task-ui-components@4.23.51
         version: '@hadoku/task-ui-components@4.23.51(@hadoku/themes@5.14.21(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)'
@@ -161,8 +161,8 @@ importers:
         specifier: npm:@hadoku/shared-vendor@0.1.6
         version: '@hadoku/shared-vendor@0.1.6'
       '@wolffm/watchparty-ui':
-        specifier: npm:@hadoku/watchparty-ui@0.45.151
-        version: '@hadoku/watchparty-ui@0.45.151(@hadoku/task-ui-components@4.23.51(@hadoku/themes@5.14.21(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)'
+        specifier: npm:@hadoku/watchparty-ui@0.45.152
+        version: '@hadoku/watchparty-ui@0.45.152(@hadoku/task-ui-components@4.23.51(@hadoku/themes@5.14.21(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)'
       vite:
         specifier: 8.2.2
         version: 8.2.2(@types/node@24.13.3)(esbuild@0.28.2)(tsx@4.23.13)
@@ -200,8 +200,8 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/shared
       '@wolffm/rooms-protocol':
-        specifier: npm:@hadoku/rooms-protocol@0.45.151
-        version: '@hadoku/rooms-protocol@0.45.151'
+        specifier: npm:@hadoku/rooms-protocol@0.45.152
+        version: '@hadoku/rooms-protocol@0.45.152'
 
   games/magic/packages/forge-wire:
     dependencies:
@@ -245,11 +245,11 @@ importers:
         specifier: npm:@hadoku/prefs-client@1.2.3
         version: '@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4)'
       '@wolffm/rooms-protocol':
-        specifier: npm:@hadoku/rooms-protocol@0.45.151
-        version: '@hadoku/rooms-protocol@0.45.151'
+        specifier: npm:@hadoku/rooms-protocol@0.45.152
+        version: '@hadoku/rooms-protocol@0.45.152'
       '@wolffm/rooms-server':
-        specifier: npm:@hadoku/rooms-server@0.45.151
-        version: '@hadoku/rooms-server@0.45.151(socket.io@4.8.3)'
+        specifier: npm:@hadoku/rooms-server@0.45.152
+        version: '@hadoku/rooms-server@0.45.152(socket.io@4.8.3)'
       express:
         specifier: ^5.1.0
         version: 5.2.1
@@ -300,14 +300,14 @@ importers:
         specifier: npm:@hadoku/prefs-client@1.2.3
         version: '@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4)'
       '@wolffm/rooms-protocol':
-        specifier: npm:@hadoku/rooms-protocol@0.45.151
-        version: '@hadoku/rooms-protocol@0.45.151'
+        specifier: npm:@hadoku/rooms-protocol@0.45.152
+        version: '@hadoku/rooms-protocol@0.45.152'
       '@wolffm/themes':
         specifier: npm:@hadoku/themes@5.14.21
         version: '@hadoku/themes@5.14.21(react@19.2.8)'
       '@wolffm/watchparty-ui':
-        specifier: npm:@hadoku/watchparty-ui@0.45.151
-        version: '@hadoku/watchparty-ui@0.45.151(@hadoku/task-ui-components@4.23.51(@hadoku/themes@5.14.21(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)'
+        specifier: npm:@hadoku/watchparty-ui@0.45.152
+        version: '@hadoku/watchparty-ui@0.45.152(@hadoku/task-ui-components@4.23.51(@hadoku/themes@5.14.21(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)'
       react:
         specifier: 19.2.8
         version: 19.2.8
@@ -358,11 +358,11 @@ importers:
         specifier: npm:@hadoku/prefs-client@1.2.3
         version: '@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4)'
       '@wolffm/rooms-protocol':
-        specifier: npm:@hadoku/rooms-protocol@0.45.151
-        version: '@hadoku/rooms-protocol@0.45.151'
+        specifier: npm:@hadoku/rooms-protocol@0.45.152
+        version: '@hadoku/rooms-protocol@0.45.152'
       '@wolffm/rooms-server':
-        specifier: npm:@hadoku/rooms-server@0.45.151
-        version: '@hadoku/rooms-server@0.45.151(socket.io@4.8.3)'
+        specifier: npm:@hadoku/rooms-server@0.45.152
+        version: '@hadoku/rooms-server@0.45.152(socket.io@4.8.3)'
       express:
         specifier: ^5.1.0
         version: 5.2.1
@@ -392,11 +392,11 @@ importers:
         specifier: npm:@hadoku/prefs-client@1.2.3
         version: '@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4)'
       '@wolffm/rooms-client':
-        specifier: npm:@hadoku/rooms-client@0.45.151
-        version: '@hadoku/rooms-client@0.45.151(react@19.2.8)(socket.io-client@4.8.3)'
+        specifier: npm:@hadoku/rooms-client@0.45.152
+        version: '@hadoku/rooms-client@0.45.152(react@19.2.8)(socket.io-client@4.8.3)'
       '@wolffm/rooms-protocol':
-        specifier: npm:@hadoku/rooms-protocol@0.45.151
-        version: '@hadoku/rooms-protocol@0.45.151'
+        specifier: npm:@hadoku/rooms-protocol@0.45.152
+        version: '@hadoku/rooms-protocol@0.45.152'
       '@wolffm/task-ui-components':
         specifier: npm:@hadoku/task-ui-components@4.23.51
         version: '@hadoku/task-ui-components@4.23.51(@hadoku/themes@5.14.21(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)'
@@ -404,8 +404,8 @@ importers:
         specifier: npm:@hadoku/themes@5.14.21
         version: '@hadoku/themes@5.14.21(react@19.2.8)'
       '@wolffm/watchparty-ui':
-        specifier: npm:@hadoku/watchparty-ui@0.45.151
-        version: '@hadoku/watchparty-ui@0.45.151(@hadoku/task-ui-components@4.23.51(@hadoku/themes@5.14.21(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)'
+        specifier: npm:@hadoku/watchparty-ui@0.45.152
+        version: '@hadoku/watchparty-ui@0.45.152(@hadoku/task-ui-components@4.23.51(@hadoku/themes@5.14.21(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)'
       socket.io-client:
         specifier: ^4.8.3
         version: 4.8.3
@@ -449,8 +449,8 @@ importers:
   packages/room-ask:
     dependencies:
       '@wolffm/rooms-protocol':
-        specifier: npm:@hadoku/rooms-protocol@0.45.151
-        version: '@hadoku/rooms-protocol@0.45.151'
+        specifier: npm:@hadoku/rooms-protocol@0.45.152
+        version: '@hadoku/rooms-protocol@0.45.152'
 
   packages/service-kernel:
     dependencies:
@@ -468,11 +468,11 @@ importers:
         specifier: ^5.0.6
         version: 5.0.6
       '@wolffm/rooms-protocol':
-        specifier: npm:@hadoku/rooms-protocol@0.45.151
-        version: '@hadoku/rooms-protocol@0.45.151'
+        specifier: npm:@hadoku/rooms-protocol@0.45.152
+        version: '@hadoku/rooms-protocol@0.45.152'
       '@wolffm/rooms-server':
-        specifier: npm:@hadoku/rooms-server@0.45.151
-        version: '@hadoku/rooms-server@0.45.151(socket.io@4.8.3)'
+        specifier: npm:@hadoku/rooms-server@0.45.152
+        version: '@hadoku/rooms-server@0.45.152(socket.io@4.8.3)'
 
   packages/shared:
     dependencies:
@@ -486,8 +486,8 @@ importers:
         specifier: workspace:*
         version: link:../platform-wire
       '@wolffm/rooms-protocol':
-        specifier: npm:@hadoku/rooms-protocol@0.45.151
-        version: '@hadoku/rooms-protocol@0.45.151'
+        specifier: npm:@hadoku/rooms-protocol@0.45.152
+        version: '@hadoku/rooms-protocol@0.45.152'
       zod:
         specifier: 4.5.4
         version: 4.5.4
@@ -828,8 +828,8 @@ packages:
       react:
         optional: true
 
-  '@hadoku/rooms-client@0.45.151':
-    resolution: {integrity: sha512-C6byImfVPHx/vUTKty39CNzcl0nSbiVZ0RY8Kf6WuRcsI3Ku2/1dzZE7Yp2mLCWIF2poVIgtIgMBv+1zcxb/sA==}
+  '@hadoku/rooms-client@0.45.152':
+    resolution: {integrity: sha512-PuGNbTaqo6+50pqz59CNQ3ny0v4XT/R2P5H1e9+0jrGpVKIG6DbfNMMJdWa0wbQJzJI0QuexLzF3vaiTevir8A==}
     peerDependencies:
       react: '>=18'
       socket.io-client: ^4.8.3
@@ -837,11 +837,11 @@ packages:
       react:
         optional: true
 
-  '@hadoku/rooms-protocol@0.45.151':
-    resolution: {integrity: sha512-oFCpKA4oSdDWcQnTKbr8lZ3pvDhIM354h0tkoViy49j/Mld7OnLESQVEFskZ9znUwWrh6A5fP8laZMr3zlCgKg==}
+  '@hadoku/rooms-protocol@0.45.152':
+    resolution: {integrity: sha512-rFcgxRriMbbB7p0wlBUHwF/DOcl1LEXrAmenhUj01xu2hVXRm+8cRq7s9mgFWzU/7D5pvYJx878fRQg1xDa/jg==}
 
-  '@hadoku/rooms-server@0.45.151':
-    resolution: {integrity: sha512-S9T9l6NfPrRvsdkPIKb3kNL7Uo7f+kIZC6oAsjJEyHpTnS0K4ONa0HXEXjpDWUnBU8MxbP8QJf8tYSXuJPJVoQ==}
+  '@hadoku/rooms-server@0.45.152':
+    resolution: {integrity: sha512-xiHRJpUFnkA7qIyIjUFoISfwW4c9PTI1VnZKGJcsTJIEDcUPGQePQveqxpNwIHvfUmSE5+8TT5/2H7L+DaPSRw==}
     peerDependencies:
       socket.io: ^4.8.3
 
@@ -865,8 +865,8 @@ packages:
       react:
         optional: true
 
-  '@hadoku/watchparty-ui@0.45.151':
-    resolution: {integrity: sha512-OYEuvTz3U6SWrFEaTMfJcRxpV+C+8WgP3OQflzmk9fDjOxyaZ+gs3n5WmhlU234tZMzgaZC4Rv0DakVYAjdf3Q==}
+  '@hadoku/watchparty-ui@0.45.152':
+    resolution: {integrity: sha512-KMGwc5N/1O3HgGSl07S+atYb7eH45no8CwtbiCxWlmA33jhbcDvpQwvDrqCrA5KSDsGjyM755C40r/ruTWer8A==}
     peerDependencies:
       '@wolffm/task-ui-components': '>=4.23.27'
       react: ^19.2.0
@@ -2727,18 +2727,18 @@ snapshots:
     optionalDependencies:
       react: 19.2.8
 
-  '@hadoku/rooms-client@0.45.151(react@19.2.8)(socket.io-client@4.8.3)':
+  '@hadoku/rooms-client@0.45.152(react@19.2.8)(socket.io-client@4.8.3)':
     dependencies:
-      '@wolffm/rooms-protocol': '@hadoku/rooms-protocol@0.45.151'
+      '@wolffm/rooms-protocol': '@hadoku/rooms-protocol@0.45.152'
       socket.io-client: 4.8.3
     optionalDependencies:
       react: 19.2.8
 
-  '@hadoku/rooms-protocol@0.45.151': {}
+  '@hadoku/rooms-protocol@0.45.152': {}
 
-  '@hadoku/rooms-server@0.45.151(socket.io@4.8.3)':
+  '@hadoku/rooms-server@0.45.152(socket.io@4.8.3)':
     dependencies:
-      '@wolffm/rooms-protocol': '@hadoku/rooms-protocol@0.45.151'
+      '@wolffm/rooms-protocol': '@hadoku/rooms-protocol@0.45.152'
       socket.io: 4.8.3
 
   '@hadoku/shared-vendor@0.1.6':
@@ -2758,11 +2758,11 @@ snapshots:
     optionalDependencies:
       react: 19.2.8
 
-  '@hadoku/watchparty-ui@0.45.151(@hadoku/task-ui-components@4.23.51(@hadoku/themes@5.14.21(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@hadoku/watchparty-ui@0.45.152(@hadoku/task-ui-components@4.23.51(@hadoku/themes@5.14.21(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@wolffm/cdn-client': '@hadoku/cdn-client@2.1.2(react@19.2.8)'
       '@wolffm/prefs-client': '@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4)'
-      '@wolffm/rooms-protocol': '@hadoku/rooms-protocol@0.45.151'
+      '@wolffm/rooms-protocol': '@hadoku/rooms-protocol@0.45.152'
       '@wolffm/themes': '@hadoku/themes@5.14.21(react@19.2.8)'
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
