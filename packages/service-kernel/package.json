@@ -29,8 +29,8 @@
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
-    "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.150",
-    "@wolffm/rooms-server": "npm:@hadoku/rooms-server@0.45.150"
+    "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.151",
+    "@wolffm/rooms-server": "npm:@hadoku/rooms-server@0.45.151"
   },
   "peerDependencies": {
     "@wolffm/rooms-protocol": ">=0.45.0",
