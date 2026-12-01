@@ -51,11 +51,16 @@
  * `#/decks/new` and `#/decks/built:<uuid>` open the same editor on no pool
  * (`BuiltDeckScreen`, below): a format (the eras a room offers, or "Any
  * card"), a card search over that format's sets (`GET /api/cards/search`)
- * whose answer is the editor's top area, then a name, Save and Delete
- * (`deck/builtDecks.ts`, over `/api/me/built`). Once saved, every move saves
- * itself like a drafted build does. The first save gives the deck its id, and
- * the address moves to it; the screen that remounts there opens on the very
- * state the first one left (`handoff`), not on a reload.
+ * whose answer is the editor's top area, with the deck's sideboard there while
+ * nothing is searched, then a name, Save and Delete (`deck/builtDecks.ts`, over
+ * `/api/me/built`). Once saved, every move saves itself like a drafted build
+ * does. The first save gives the deck its id, and the address moves to it; the
+ * screen that remounts there opens on the very state the first one left
+ * (`handoff`), not on a reload.
+ *
+ * A pasted list (the Library's New deck, `deck/PasteDeck.tsx`) opens
+ * `#/decks/new` the same way, through `deck/newDeck.ts`'s `openNewDeck`: its name, its main deck
+ * and sideboard, and the faces its cards were found with, ready to save.
  *
  * `store`, `client` and `podSource` exist for tests. `App.tsx` passes none of
  * them, so production gets the real API.
@@ -67,14 +72,17 @@ import { CONSTRUCTED_LIMITS, type Deck } from '@hadoku/deck';
 import { FREE_PICK } from '@hadoku/shared';
 
 import { DeckEditor } from '../deck/DeckEditor.tsx';
+import { handoff, NEW_DECK, NEW_DECK_NAME } from '../deck/newDeck.ts';
 import { builtSeat } from '../deck/build.ts';
 import {
   builtDecksClient,
+  cardLookup,
   cardSearch,
   facesForNames,
   isBuiltDeckId,
   type BuiltDeck,
   type BuiltDecksClient,
+  type CardLookup,
   type CardSearch,
 } from '../deck/builtDecks.ts';
 import { dckTextOf, savedBuild } from '../draft/deckFromPool.ts';
@@ -113,10 +121,9 @@ export interface DeckScreenProps {
   built?: BuiltDecksClient;
   /** A built deck's card search. Tests pass a stub. */
   search?: CardSearch;
+  /** A built deck's lookup by name, for a saved deck's faces. Tests pass a stub. */
+  lookup?: CardLookup;
 }
-
-/** `#/decks/new`: a deck built from nothing, not yet saved. */
-export const NEW_DECK = 'new';
 
 /** The deck screen: a built deck's (`new` or `built:<uuid>`), or a drafted pool's. */
 export function DeckScreen(props: DeckScreenProps) {
@@ -280,31 +287,19 @@ function PodDeckScreen({
 
 /* ── a deck built from nothing ───────────────────────────────────────── */
 
-/** What a new deck is called until it is named. */
-const NEW_DECK_NAME = 'New deck';
-
 /** How long typing rests before the search is asked. */
 const SEARCH_DELAY_MS = 250;
-
-/** One screen's state, handed to the screen the first save remounts it as (see the header). */
-interface Handoff {
-  deck: BuiltDeck;
-  dck: string;
-  faces: readonly DraftCard[];
-  query: string;
-  results: readonly DraftCard[];
-}
-const handoff = new Map<string, Handoff>();
 
 type BuiltLoad = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; stored: BuiltDeck | null; dck: string | null; faces: readonly DraftCard[] };
 
 type BuiltSaveState = 'idle' | 'saving' | 'saved' | 'error';
 
-function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, search: givenSearch, checkDelayMs, saveDelayMs }: DeckScreenProps) {
+function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, search: givenSearch, lookup: givenLookup, checkDelayMs, saveDelayMs }: DeckScreenProps) {
   const shellRef = useChromeShell('fit');
   const client = useMemo(() => givenClient ?? tablesClient(), [givenClient]);
   const store = useMemo(() => givenBuilt ?? builtDecksClient(), [givenBuilt]);
   const search = useMemo(() => givenSearch ?? cardSearch(), [givenSearch]);
+  const lookup = useMemo(() => givenLookup ?? cardLookup(), [givenLookup]);
   const handed = useMemo(() => handoff.get(draftId), [draftId]);
   useEffect(() => {
     handoff.delete(draftId);
@@ -335,8 +330,8 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
         ? { kind: 'ready', stored: null, dck: null, faces: [] }
         : { kind: 'loading' },
   );
-  const [name, setName] = useState(handed?.deck.name ?? NEW_DECK_NAME);
-  const [format, setFormat] = useState(handed?.deck.format ?? FREE_PICK);
+  const [name, setName] = useState(handed?.name ?? NEW_DECK_NAME);
+  const [format, setFormat] = useState(handed?.format ?? FREE_PICK);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const setsOf = useCallback((id: string): string[] => formats?.find((f) => f.id === id)?.sets ?? [], [formats]);
@@ -353,9 +348,9 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
         return;
       }
       const deck = savedBuild(stored.dck, true);
-      const names = deck === null ? [] : deck.main.map((e) => e.card.name);
+      const names = deck === null ? [] : [...deck.main, ...deck.sideboard].map((e) => e.card.name);
       const sets = formats.find((f) => f.id === stored.format)?.sets ?? [];
-      const faces = await facesForNames(search, names, stored.format === FREE_PICK ? [] : sets);
+      const faces = await facesForNames(lookup, names, stored.format === FREE_PICK ? [] : sets);
       if (!live) return;
       setName(stored.name);
       setFormat(stored.format);
@@ -366,13 +361,13 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
     return () => {
       live = false;
     };
-  }, [load.kind, formats, store, draftId, search]);
+  }, [load.kind, formats, store, draftId, lookup]);
 
   /* ── the search ── */
   const [query, setQuery] = useState(handed?.query ?? '');
   const [results, setResults] = useState<readonly DraftCard[]>(handed?.results ?? []);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const searched = useRef(handed === undefined ? null : `${handed.query}|${handed.deck.format}`);
+  const searched = useRef(handed === undefined ? null : `${handed.query}|${handed.format}`);
   useEffect(() => {
     const q = query.trim();
     const asked = `${q}|${format}`;
@@ -424,7 +419,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
       }
       setSaveState('saved');
       if (stored === null) {
-        handoff.set(out.deck.id, { deck: out.deck, dck, faces: faces.current, query, results });
+        handoff.set(out.deck.id, { deck: out.deck, name: out.deck.name, format: out.deck.format, dck, faces: faces.current, query, results });
         navigate({ kind: 'decks', draftId: out.deck.id }, { replace: true });
       } else setLoad((l) => (l.kind === 'ready' ? { ...l, stored: out.deck } : l));
     });
@@ -524,6 +519,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
           onSave={stored === null ? undefined : onSave}
           onChange={onChange}
           seatOf={seatOf}
+          searching={query.trim() !== ''}
           minMain={CONSTRUCTED_LIMITS.minMainDeckSize}
           poolHead={
             <label className="deck-built__search">

@@ -1,0 +1,46 @@
+/* `PasteDeck.tsx`: New deck's list and the lines nothing answered, inside `Modal`. Theme tokens only; the fields are the ruleset editor's (`../rooms/RulesetFields.css`). */
+.paste-deck__list,
+.paste-deck__misses input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--color-bg-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--hdk-radius);
+}
+
+.paste-deck__list {
+  resize: vertical;
+}
+
+.paste-deck__review {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.paste-deck__found {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  font-weight: 600;
+  color: var(--success);
+}
+
+.paste-deck__misses {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paste-deck__misses input[aria-invalid='true'] {
+  border-color: var(--danger);
+}

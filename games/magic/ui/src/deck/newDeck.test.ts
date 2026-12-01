@@ -19,7 +19,7 @@ import { tablesClient, type TableFormat, type Verdict } from '../screens/tables.
 import { DeckScreen } from '../screens/DeckScreen.tsx';
 import { addCopy, builtSeat, copiesOf, emptyBuild, removeCopy } from './build.ts';
 import { dckTextOf } from '../draft/deckFromPool.ts';
-import { BUILT_PREFIX, type BuiltDeck, type BuiltDecksClient, type CardSearch } from './builtDecks.ts';
+import { BUILT_PREFIX, type BuiltDeck, type BuiltDecksClient, type CardLookup, type CardSearch } from './builtDecks.ts';
 
 beforeEach(serveNamedArt);
 
@@ -117,17 +117,27 @@ function stubSearch(): CardSearch & { asked: Array<{ q: string; sets: readonly s
   return Object.assign(search, { asked });
 }
 
+function stubLookup(): CardLookup & { asked: Array<{ names: readonly string[]; sets: readonly string[] }> } {
+  const asked: Array<{ names: readonly string[]; sets: readonly string[] }> = [];
+  const lookup = async (names: readonly string[], sets: readonly string[]) => {
+    asked.push({ names, sets });
+    return names.map((n) => CARDS.find((c) => c.name.toLowerCase() === n.toLowerCase()) ?? null);
+  };
+  return Object.assign(lookup, { asked });
+}
+
 const results = (): HTMLElement[] => screen.queryAllByTestId('search-result');
 const resultNamed = (name: string): HTMLElement => results().find((r) => r.dataset['name'] === name)!;
 const count = (): number => Number(screen.getByTestId('main-count').textContent);
 
 describe('#/decks/new', () => {
-  const props = (draftId: string, built: BuiltDecksClient, search: CardSearch, tables = stubTables()) => ({
+  const props = (draftId: string, built: BuiltDecksClient, search: CardSearch, tables = stubTables(), lookup: CardLookup = stubLookup()) => ({
     draftId,
     standalone: true,
     client: tables.client,
     built,
     search,
+    lookup,
     checkDelayMs: 0,
     saveDelayMs: 0,
   });
@@ -189,17 +199,21 @@ describe('#/decks/new', () => {
     expect(deckFromDeckFile(parseDck(built.decks.get(saved.id)!.dck)).name).toBe('Mono Test');
   });
 
-  it("opens a stored deck cold with its cards' faces found by name, and deletes it on the second press", async () => {
+  it("opens a stored deck cold with its cards' faces found in one lookup, sideboard too, and deletes it on the second press", async () => {
     const built = stubBuilt();
     const search = stubSearch();
+    const lookup = stubLookup();
+    const SIDE = CARDS.find((c) => !isLand(c) && c.name !== SPELL.name)!;
     let deck = addCopy(addCopy(emptyBuild('Stored'), cardRequestOf(SPELL)), basicLand('Plains'));
-    deck = addCopy(deck, cardRequestOf(SPELL));
+    deck = { ...addCopy(deck, cardRequestOf(SPELL)), sideboard: [{ count: 2, card: cardRequestOf(SIDE) }] };
     const stored = await built.save({ name: 'Stored', format: 'free', dck: dckTextOf(deck) });
     if (!stored.ok) throw new Error(stored.message);
-    render(createElement(DeckScreen, props(stored.deck.id, built, search)));
+    render(createElement(DeckScreen, props(stored.deck.id, built, search, stubTables(), lookup)));
     await screen.findByTestId('deck-editor');
     expect(count()).toBe(3);
-    expect(search.asked.map((a) => a.q)).toEqual([SPELL.name]);
+    expect(search.asked).toEqual([]);
+    expect(lookup.asked).toEqual([{ names: [SPELL.name, SIDE.name], sets: [] }]);
+    expect(screen.getByTestId('side-count').textContent).toBe('2');
     const names = within(screen.getByTestId('main-grid'))
       .getAllByTestId('card')
       .map((f) => f.closest('[data-name]')?.getAttribute('data-name'));
@@ -236,7 +250,7 @@ describe('#/decks/new', () => {
   });
 
   it('says so for a built deck that is not there', async () => {
-    render(createElement(DeckScreen, { draftId: `${BUILT_PREFIX}gone`, standalone: true, client: stubTables().client, built: stubBuilt(), search: stubSearch() }));
+    render(createElement(DeckScreen, { draftId: `${BUILT_PREFIX}gone`, standalone: true, client: stubTables().client, built: stubBuilt(), search: stubSearch(), lookup: stubLookup() }));
     expect((await screen.findByTestId('built-missing')).textContent).toContain('No such deck');
   });
 });

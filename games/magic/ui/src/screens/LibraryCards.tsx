@@ -21,7 +21,7 @@ import { uiLength } from '@hadoku/ui-shell/settings';
 import { CardTile } from '../components/CardTile.tsx';
 import { cardImageUrl } from '../draft/cardImage.ts';
 import { artClient, changeArt, pickKey, withPick, type ArtClient, type ArtRules, type CardPrinting } from '../deck/artRules.ts';
-import { cardSearch, facesForNames, SEARCH_LIMIT, type CardSearch } from '../deck/builtDecks.ts';
+import { cardLookup, cardSearch, facesForNames, SEARCH_LIMIT, type CardLookup, type CardSearch } from '../deck/builtDecks.ts';
 import { ChipFilterBar } from './DeckFilterBar.tsx';
 import { deckCardArtId, useNamedArt } from './libraryPeek.ts';
 import { DeckArt } from './ConstructedScreen.tsx';
@@ -50,9 +50,10 @@ export function drawnPrinting(strip: readonly StripPrinting[], oldest: boolean, 
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-export function LibraryCards({ art: givenArt, search: givenSearch }: { art?: ArtClient; search?: CardSearch }) {
+export function LibraryCards({ art: givenArt, search: givenSearch, lookup: givenLookup }: { art?: ArtClient; search?: CardSearch; lookup?: CardLookup }) {
   const art = useMemo(() => givenArt ?? artClient(), [givenArt]);
   const search = useMemo(() => givenSearch ?? cardSearch(), [givenSearch]);
+  const lookup = useMemo(() => givenLookup ?? cardLookup(), [givenLookup]);
   const [rules, setRules] = useState<ArtRules | null>(null);
   const [query, setQuery] = useState('');
   const [cards, setCards] = useState<readonly DraftCard[]>([]);
@@ -72,13 +73,13 @@ export function LibraryCards({ art: givenArt, search: givenSearch }: { art?: Art
     };
   }, [art]);
 
-  // The box's answer; empty, the cards you have picked art for (a search each, so the first page of them).
+  // The box's answer; empty, the first page of the cards you have picked art for.
   const pickedNames = rules === null ? null : Object.keys(rules.picks).sort().slice(0, SEARCH_LIMIT).join('\n');
   useEffect(() => {
     const q = query.trim();
     if (q === '' && pickedNames === null) return;
     let live = true;
-    const ask = q === '' ? () => facesForNames(search, pickedNames === '' || pickedNames === null ? [] : pickedNames.split('\n'), []) : () => search(q, []);
+    const ask = q === '' ? () => facesForNames(lookup, pickedNames === '' || pickedNames === null ? [] : pickedNames.split('\n'), []) : () => search(q, []);
     const timer = setTimeout(
       () =>
         ask().then(
@@ -91,7 +92,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch }: { art?: Art
       live = false;
       clearTimeout(timer);
     };
-  }, [query, pickedNames, search]);
+  }, [query, pickedNames, search, lookup]);
 
   useEffect(() => {
     if (open === null) return;

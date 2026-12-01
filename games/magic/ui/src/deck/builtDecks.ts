@@ -11,8 +11,9 @@
  * pod id in the Library's one grid or in the favourites keyed by deck id. `format` is the era id the
  * deck was built for (`TableFormat.id`), or `FREE_PICK` for "Any card".
  *
- * The builder's card search is here too (`cardSearch`, `GET /api/cards/search`): the screen asks it
- * per keystroke, and once per card name when a saved deck opens (`facesForNames`).
+ * The builder's card search is here too (`cardSearch`, `GET /api/cards/search`), asked per
+ * keystroke, and its lookup by name (`cardLookup`, `POST /api/cards/named`), asked once for every
+ * card of a saved deck as it opens (`facesForNames`) and of a pasted list (`PasteDeck.tsx`).
  *
  * The answers are parsed with one Zod schema each, never trusted: a document the server wrote under
  * an older shape is a deck this screen skips, not a crash of the whole Library.
@@ -138,17 +139,34 @@ export function cardSearch(fetchImpl: Fetch = pageFetch, base: string = apiBase(
   };
 }
 
+/** Cards by name, in the order asked, `null` for a name that is no deck card; `sets` prefers an era's printing. */
+export type CardLookup = (names: readonly string[], sets: readonly string[]) => Promise<(DraftCard | null)[]>;
+
+/** The most names one lookup sends: the server's own cap (`server/src/http/cards.ts`'s `NAMED_MAX`). */
+const LOOKUP_MAX = 250;
+
+export function cardLookup(fetchImpl: Fetch = pageFetch, base: string = apiBase()): CardLookup {
+  return async (names, sets) => {
+    const out: (DraftCard | null)[] = [];
+    for (let at = 0; at < names.length; at += LOOKUP_MAX) {
+      const asked = replyAs(
+        await writeJson(`${base}cards/named`, 'POST', { names: names.slice(at, at + LOOKUP_MAX), ...(sets.length > 0 ? { sets } : {}) }, 'Could not look the cards up', fetchImpl),
+        z.object({ cards: z.array(DraftCardSchema.nullable()) }),
+        'The server sent something this app cannot read as cards.',
+      );
+      if (!asked.ok) throw new Error(asked.message);
+      out.push(...asked.data.cards);
+    }
+    return out;
+  };
+}
+
 /**
- * The faces of a saved deck's cards, one search per name (`limit` small: the name itself is the
- * prefix), the exact name's answer kept. A name the search cannot find stays unanswered, and the
- * editor draws it by its name alone. Basics need none.
+ * The faces of a deck's cards, in one lookup. A name the catalog does not know stays unanswered, and
+ * the editor draws it by its name alone.
  */
-export async function facesForNames(search: CardSearch, names: readonly string[], sets: readonly string[]): Promise<DraftCard[]> {
-  const out: DraftCard[] = [];
-  for (const name of new Set(names)) {
-    const found = await search(name, sets, 10).catch(() => [] as DraftCard[]);
-    const exact = found.find((c) => c.name.toLowerCase() === name.toLowerCase()) ?? (sets.length > 0 ? (await search(name, [], 10).catch(() => [] as DraftCard[])).find((c) => c.name.toLowerCase() === name.toLowerCase()) : undefined);
-    if (exact !== undefined) out.push(exact);
-  }
-  return out;
+export async function facesForNames(lookup: CardLookup, names: readonly string[], sets: readonly string[]): Promise<DraftCard[]> {
+  const asked = [...new Set(names)];
+  if (asked.length === 0) return [];
+  return (await lookup(asked, sets)).filter((card): card is DraftCard => card !== null);
 }

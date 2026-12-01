@@ -60,7 +60,10 @@
  * deck card takes a copy out. Each result carries how many the deck plays.
  * A card stays drawn in the deck after the search moves on: its face is kept
  * from the result it was added from, or from `deckFaces`, the faces the
- * screen found for a saved deck's cards. The meter counts to `minMain` (60)
+ * screen found for a saved or pasted deck's cards. With nothing searched
+ * (`searching` false) the top area is the deck's sideboard instead, moved to
+ * and from the deck as a drafted pool is: a press there moves a copy into the
+ * deck, and a deck card dragged onto it moves there. The meter counts to `minMain` (60)
  * and stops there: a built deck has no way onward here, it is saved and then
  * chosen in a room. The server's verdict on it under an era's rules
  * (`seatOf`) colours the meter; "Any card" has none to ask for.
@@ -159,6 +162,11 @@ export interface DeckEditorProps {
   seatOf?: (deck: Deck) => SeatChoice | null;
   /** `build`: what heads the top area in place of its count, the screen's search. */
   poolHead?: ReactNode;
+  /**
+   * `build`: the top area is the search's answer (`pool`), pressed in a copy at a time. False: it is
+   * the deck's sideboard, moved to and from the deck as a drafted pool is. Defaults to true.
+   */
+  searching?: boolean;
   /** `build`: faces for a saved deck's cards, which no search has answered yet. */
   deckFaces?: readonly DraftCard[];
   /** Every change to the deck, as it is made. */
@@ -269,10 +277,13 @@ export function DeckEditor({
   rules,
   seatOf,
   poolHead,
+  searching = true,
   deckFaces = NO_FACES,
   onChange,
 }: DeckEditorProps) {
   const build = mode === 'build';
+  /** `build`'s top area is the search's answer, not the sideboard. */
+  const results = build && searching;
   const minMain = rules?.minMain ?? modeMin;
   const [deck, setDeckState] = useState<Deck>(() => openDeck(savedDeck, mode, draftId, pool, allowBasics));
   /** A sideboard step's readied split stays what the editor shows, unless `resubmit`. */
@@ -335,13 +346,14 @@ export function DeckEditor({
     };
     const main = tilesOf(deck.main, false);
     const basics = tilesOf(deck.basics, true);
-    // `build`'s top area is the search's answer, one tile per card; it is never taken from.
-    const results = pool.map((face): Tile => {
-      const request = cardRequestOf(face);
-      return { key: cardKey(request), copy: 0, face: { ...face, cardId: `w${n++}` }, request, basic: false };
-    });
-    return { mainTiles: [...main, ...basics], sideTiles: build ? results : tilesOf(deck.sideboard, false) };
-  }, [deck, faces, facesByName, namedArt, build, pool]);
+    // `build`'s search answer, one tile per card; it is never taken from.
+    const answer = (): Tile[] =>
+      pool.map((face): Tile => {
+        const request = cardRequestOf(face);
+        return { key: cardKey(request), copy: 0, face: { ...face, cardId: `w${n++}` }, request, basic: false };
+      });
+    return { mainTiles: [...main, ...basics], sideTiles: results ? answer() : tilesOf(deck.sideboard, false) };
+  }, [deck, faces, facesByName, namedArt, results, pool]);
   /**
    * Cards by the key a deck entry carries, for the counts, the colours and Auto. A drafted deck's
    * are its pool's; a built deck's are the faces its tiles are drawn with, so a saved line pinned to
@@ -356,14 +368,15 @@ export function DeckEditor({
 
   /* ── moves ── */
   const toMain = (tile: Tile): void => {
-    if (build) {
+    if (results) {
       if (!faces.has(tile.key)) setAdded((a) => [...a, tile.face]);
       setDeck((d) => addCopy(d, tile.request));
     } else setDeck((d) => moveToMain(d, tile.request));
     setLanded((l) => ({ key: tile.key, to: 'deck', n: (l?.n ?? 0) + 1 }));
   };
-  const toSide = (tile: Tile): void => {
-    if (build) {
+  /** A deck card pressed, or `dropped` on the top area. A built deck's press takes a copy out; a drop on its sideboard moves one there. */
+  const toSide = (tile: Tile, dropped = false): void => {
+    if (build && (results || !dropped || tile.basic)) {
       setDeck((d) => removeCopy(d, tile.request));
       return;
     }
@@ -379,7 +392,7 @@ export function DeckEditor({
     const tile = (to === 'deck' ? sideTiles : mainTiles).find((t) => t.key === key);
     if (tile === undefined) return;
     if (to === 'deck') toMain(tile);
-    else toSide(tile);
+    else toSide(tile, true);
   };
   const split = useCardSplit((key, to) => dropOnto(to, key));
   const setBasic = (c: ManaColor, count: number): void => setDeck((d) => setBasicLand(d, basicLand(BASIC_LAND_OF[c]), Math.max(0, count)));
@@ -573,7 +586,14 @@ export function DeckEditor({
       <DropArea area="pool" over={split.over} className="deck-editor__pool ct-panel" testid="pool-area">
         <div className="deck-editor__bar">
           {build ? (
-            poolHead
+            <>
+              {poolHead}
+              {!results && deck.sideboard.length > 0 && (
+                <span className="deck-editor__n" data-testid="side-count">
+                  {sideboardSize(deck)}
+                </span>
+              )}
+            </>
           ) : (
             <>
               <h2 className="deck-editor__title">Your pool</h2>
@@ -624,7 +644,7 @@ export function DeckEditor({
         <div className="deck-editor__grid" data-testid="side-grid" ref={setPoolViewport} style={fit === null ? undefined : { flexBasis: `${fit.gridH}px` }}>
           <div className="deck-editor__surface" style={{ transform: transformOf(panZoom.view.zoom, panZoom.view.pool) }}>
             {shownPool.map((t) =>
-              build ? (
+              results ? (
                 <div key={t.key} className="deck-editor__result" data-testid="search-result" data-name={t.face.name}>
                   <EditorCard tile={t} from="pool" onMove={toMain} flash={0} />
                   {(copies.get(t.face.name) ?? 0) > 0 && (

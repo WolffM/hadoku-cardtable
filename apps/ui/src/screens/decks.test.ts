@@ -222,7 +222,7 @@ describe('the Library’s Decks tab', () => {
     expect(screen.getAllByTestId('deck-option')).toHaveLength(3);
   });
 
-  it('opens a drafted deck, a built deck, or a new one in the editor', async () => {
+  it('opens a drafted deck, a built deck, or a new one in the editor: New deck asks empty or pasted first', async () => {
     const { client } = stub([deck('a')]);
     render(decksTab(client, records([]), doc({ built: [built('b')] }).client));
     await waitFor(() => expect(screen.getAllByTestId('deck-option')).toHaveLength(2));
@@ -231,6 +231,12 @@ describe('the Library’s Decks tab', () => {
     fireEvent.click(tile('built:b'));
     expect(currentRoute()).toEqual({ kind: 'decks', draftId: 'built:b' });
     fireEvent.click(screen.getByTestId('library-new-deck'));
+    expect(currentRoute()).toEqual({ kind: 'decks', draftId: 'built:b' });
+    expect((screen.getByTestId('new-deck-import') as HTMLButtonElement).disabled, 'nothing pasted, nothing to import').toBe(true);
+    fireEvent.click(screen.getByTestId('new-deck-close'));
+    expect(screen.queryByTestId('new-deck')).toBeNull();
+    fireEvent.click(screen.getByTestId('library-new-deck'));
+    fireEvent.click(screen.getByTestId('new-deck-empty'));
     expect(currentRoute()).toEqual({ kind: 'decks', draftId: 'new' });
   });
 

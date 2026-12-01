@@ -66,7 +66,7 @@ function artStub(stored: ArtRules, ok: boolean): ArtClient & { puts: ArtRules[] 
 }
 
 async function openBolt(art: ArtClient): Promise<HTMLElement[]> {
-  render(createElement(LibraryCards, { art, search: async () => [card('Lightning Bolt')] }));
+  render(createElement(LibraryCards, { art, search: async () => [card('Lightning Bolt')], lookup: async (names) => names.map((n) => card(n)) }));
   fireEvent.change(screen.getByTestId('library-cards-search'), { target: { value: 'bolt' } });
   const result = await screen.findByTestId('library-card', {}, { timeout: 2_000 });
   fireEvent.click(result.querySelector('button')!);

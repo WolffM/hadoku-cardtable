@@ -1,0 +1,164 @@
+// @vitest-environment jsdom
+/*
+ * New deck's pasted list: `pasteDeck.ts` over a stub lookup, then the whole flow — paste in the
+ * dialog, fix a missed line in place, Open, and the builder on `#/decks/new` with the main deck and
+ * sideboard filled, saved as one deck.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { DraftCard } from '@hadoku/shared';
+import { parseDck } from '@hadoku/carddata/dck';
+import { basicLand, deckFromDeckFile, mainDeckSize, sideboardSize } from '@hadoku/deck';
+
+import poolData from '../draft/pool.json';
+import { serveNamedArt } from '../play/art.testing.ts';
+import { currentRoute } from '@hadoku/game-ui/screens/route.ts';
+import type { Fetch } from '@hadoku/game-ui/http.ts';
+import { tablesClient } from '../screens/tables.ts';
+import { DeckScreen } from '../screens/DeckScreen.tsx';
+import { BUILT_PREFIX, type BuiltDeck, type BuiltDecksClient, type CardLookup } from './builtDecks.ts';
+import { handoff, NEW_DECK } from './newDeck.ts';
+import { PasteDeck } from './PasteDeck.tsx';
+import { findPasted, foundCount, missed, pastedDeck, refind } from './pasteDeck.ts';
+
+beforeEach(serveNamedArt);
+
+afterEach(() => {
+  cleanup();
+  handoff.clear();
+  globalThis.location.hash = '';
+});
+
+const CARDS: DraftCard[] = (poolData as { cards: DraftCard[] }).cards;
+const spells = [...new Map(CARDS.filter((c) => !/\bLand\b/.test(c.typeLine)).map((c) => [c.name, c])).values()];
+const [A, B, C] = [spells[0]!, spells[1]!, spells[2]!];
+
+function stubLookup(): CardLookup & { asked: string[][] } {
+  const asked: string[][] = [];
+  const lookup = async (names: readonly string[]) => {
+    asked.push([...names]);
+    return names.map((n) => CARDS.find((c) => c.name.toLowerCase() === n.toLowerCase()) ?? null);
+  };
+  return Object.assign(lookup, { asked });
+}
+
+/** An Arena export of the pool's cards, with one name misspelt and a name in About. */
+const ARENA = ['About', 'Name Pasted Pool', '', 'Deck', `4 ${A.name} (${A.setCode}) 1`, `3 ${B.name.slice(0, -1)} (XXX) 9`, '17 Mountain (ZNR) 381', '', 'Sideboard', `2 ${C.name}`].join('\n');
+
+describe('pasteDeck.ts', () => {
+  it('finds every name in one lookup, basics by name alone, and says which lines nothing answered', async () => {
+    const lookup = stubLookup();
+    const pasted = await findPasted(ARENA, lookup);
+    expect(lookup.asked).toEqual([[A.name, B.name.slice(0, -1), C.name]]);
+    expect(pasted.name).toBe('Pasted Pool');
+    expect(missed(pasted).map((l) => l.text)).toEqual([`3 ${B.name.slice(0, -1)} (XXX) 9`]);
+    expect(foundCount(pasted)).toBe(4 + 17 + 2);
+  });
+
+  it('a missed line fixed in place keeps its board; SB: in the new text moves it to the sideboard', async () => {
+    const lookup = stubLookup();
+    const pasted = await findPasted(ARENA, lookup);
+    const miss = missed(pasted)[0]!;
+    const fixed = await refind(miss, `3 ${B.name}`, lookup);
+    expect([fixed.at, fixed.board, fixed.count, (fixed.card as DraftCard).name]).toEqual([miss.at, 'main', 3, B.name]);
+    expect((await refind(miss, `SB: 1 ${B.name}`, lookup)).board).toBe('sideboard');
+    expect((await refind(miss, 'Still Not A Card', lookup)).card).toBeNull();
+  });
+
+  it('writes the found lines as one deck: main, basics and sideboard, a missed line left out', async () => {
+    const pasted = await findPasted(ARENA, stubLookup());
+    const { dck, faces } = pastedDeck(pasted, 'Pasted Pool');
+    const deck = deckFromDeckFile(parseDck(dck));
+    expect(deck.name).toBe('Pasted Pool');
+    expect(deck.main.map((e) => [e.count, e.card.name])).toEqual([
+      [4, A.name],
+      [17, 'Mountain'],
+    ]);
+    expect(deck.main[1]!.card).toEqual(basicLand('Mountain'));
+    expect(deck.sideboard.map((e) => [e.count, e.card.name])).toEqual([[2, C.name]]);
+    expect(faces.map((f) => f.name)).toEqual([A.name, C.name]);
+  });
+});
+
+/* ── the flow ── */
+
+function stubBuilt(): BuiltDecksClient & { decks: Map<string, BuiltDeck> } {
+  const decks = new Map<string, BuiltDeck>();
+  let n = 0;
+  return {
+    decks,
+    list: async () => [...decks.values()],
+    save: async ({ id = `${BUILT_PREFIX}u${(n += 1)}`, name, format, dck }) => {
+      const deck = { id, name, format, dck, createdAt: n, updatedAt: n };
+      decks.set(id, deck);
+      return { ok: true, deck };
+    },
+    remove: async () => ({ ok: true }),
+  };
+}
+
+function stubTables() {
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const fetchImpl: Fetch = async (url) => (url.endsWith('/tables/formats') ? json(200, { formats: [] }) : json(404, { error: 'not found' }));
+  return tablesClient(fetchImpl, `/t${Math.random()}/`);
+}
+
+describe('New deck → paste → the builder', () => {
+  it('a list with a missed line: the line fixed in place, Open, and the builder holds the main deck and sideboard, ready to save', async () => {
+    const lookup = stubLookup();
+    render(createElement(PasteDeck, { onClose: () => undefined, lookup }));
+    fireEvent.change(screen.getByTestId('new-deck-list'), { target: { value: ARENA } });
+    fireEvent.click(screen.getByTestId('new-deck-import'));
+
+    const miss = await screen.findByTestId('new-deck-miss');
+    expect((miss as HTMLInputElement).value).toBe(`3 ${B.name.slice(0, -1)} (XXX) 9`);
+    expect(screen.getByTestId('new-deck-found').textContent).toBe('23');
+    expect(screen.getByTestId('new-deck-import').textContent).toBe('Open');
+    expect(currentRoute()).not.toEqual({ kind: 'decks', draftId: NEW_DECK });
+
+    fireEvent.change(miss, { target: { value: `3 ${B.name} (XXX) 9` } });
+    fireEvent.keyDown(miss, { key: 'Enter' });
+    await waitFor(() => expect(screen.queryByTestId('new-deck-miss')).toBeNull());
+    fireEvent.click(screen.getByTestId('new-deck-import'));
+    expect(currentRoute()).toEqual({ kind: 'decks', draftId: NEW_DECK });
+    cleanup();
+
+    const built = stubBuilt();
+    render(createElement(DeckScreen, { draftId: NEW_DECK, standalone: true, client: stubTables(), built, search: async () => [], lookup, checkDelayMs: 0, saveDelayMs: 0 }));
+    await screen.findByTestId('deck-editor');
+    expect(screen.getByTestId('main-count').textContent).toBe('24');
+    expect(screen.getByTestId('side-count').textContent).toBe('2');
+    expect((screen.getByTestId('built-name') as HTMLInputElement).value).toBe('Pasted Pool');
+    const sideNames = screen.getAllByTestId('card').filter((el) => el.closest('[data-testid="side-grid"]') !== null);
+    expect(sideNames).toHaveLength(2);
+
+    // A sideboard card pressed moves into the deck, as a drafted pool's does.
+    fireEvent.click(sideNames[0]!);
+    expect(screen.getByTestId('main-count').textContent).toBe('25');
+    expect(screen.getByTestId('side-count').textContent).toBe('1');
+
+    fireEvent.click(screen.getByTestId('built-save'));
+    await waitFor(() => expect(built.decks.size).toBe(1));
+    const saved = deckFromDeckFile(parseDck([...built.decks.values()][0]!.dck));
+    expect([saved.name, mainDeckSize(saved), sideboardSize(saved)]).toEqual(['Pasted Pool', 25, 1]);
+  });
+
+  it('a list whose every line is found opens the builder at once', async () => {
+    render(createElement(PasteDeck, { onClose: () => undefined, lookup: stubLookup() }));
+    fireEvent.change(screen.getByTestId('new-deck-list'), { target: { value: `4 ${A.name}\n20 Island` } });
+    fireEvent.click(screen.getByTestId('new-deck-import'));
+    await waitFor(() => expect(currentRoute()).toEqual({ kind: 'decks', draftId: NEW_DECK }));
+    expect(handoff.get(NEW_DECK)?.name).toBe('New deck');
+  });
+
+  it('says so for a list with no cards in it, and Empty deck opens an empty builder', async () => {
+    render(createElement(PasteDeck, { onClose: () => undefined, lookup: stubLookup() }));
+    fireEvent.change(screen.getByTestId('new-deck-list'), { target: { value: '// nothing\nSideboard\n' } });
+    fireEvent.click(screen.getByTestId('new-deck-import'));
+    expect((await screen.findByTestId('new-deck-error')).textContent).toBe('No cards in that list.');
+    fireEvent.click(screen.getByTestId('new-deck-empty'));
+    expect(currentRoute()).toEqual({ kind: 'decks', draftId: NEW_DECK });
+    expect(handoff.has(NEW_DECK)).toBe(false);
+  });
+});

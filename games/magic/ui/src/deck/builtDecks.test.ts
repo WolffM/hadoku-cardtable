@@ -8,7 +8,9 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { BUILT_PREFIX, builtDecksClient, builtDecksOf, isBuiltDeckId, type BuiltDeck, type BuiltDecksClient } from './builtDecks.ts';
+import type { DraftCard } from '@hadoku/shared';
+
+import { BUILT_PREFIX, builtDecksClient, builtDecksOf, cardLookup, facesForNames, isBuiltDeckId, type BuiltDeck, type BuiltDecksClient } from './builtDecks.ts';
 
 type Doc = Record<string, Omit<BuiltDeck, 'id'>>;
 const docs = new Map<string, Doc>();
@@ -145,5 +147,40 @@ describe('builtDecks over /api/me', () => {
     const good = { id: `${BUILT_PREFIX}a`, name: 'G', format: 'free', dck: DCK, createdAt: 1, updatedAt: 2 };
     expect(builtDecksOf([good, { id: `${BUILT_PREFIX}b`, name: 'no dates' }, { ...good, id: 'pod-1' }])).toEqual([good]);
     expect(builtDecksOf(null)).toEqual([]);
+  });
+});
+
+describe('cardLookup over POST /api/cards/named', () => {
+  const face = (name: string): DraftCard => ({ cardId: name, name, manaCost: [], manaValue: 1, colors: [], typeLine: 'Instant', oracleText: '', setCode: 'M10', collectorNumber: '1', rarity: 'common' }) as DraftCard;
+  /** `attachCards`'s `named` route: each name its card, `Nope` none; past 250 names a 400. */
+  const asks: Array<{ names: string[]; sets?: string[] }> = [];
+  const standInNamed = async (input: string, init?: RequestInit): Promise<Response> => {
+    if (input !== '/api/cards/named' || init?.method !== 'POST') return json(404, { error: 'not found' });
+    const body = JSON.parse(String(init.body)) as { names: string[]; sets?: string[] };
+    asks.push(body);
+    if (body.names.length > 250) return json(400, { error: 'at most 250 names in one ask' });
+    return json(200, { cards: body.names.map((n) => (n === 'Nope' ? null : face(n))) });
+  };
+
+  it('asks once for up to 250 names, in order, null for a name nobody answered; more go in a second ask', async () => {
+    asks.length = 0;
+    const lookup = cardLookup(standInNamed, base);
+    expect((await lookup(['Shock', 'Nope', 'Opt'], ['M10'])).map((c) => c?.name ?? null)).toEqual(['Shock', null, 'Opt']);
+    expect(asks).toEqual([{ names: ['Shock', 'Nope', 'Opt'], sets: ['M10'] }]);
+    asks.length = 0;
+    const many = Array.from({ length: 260 }, (_, i) => `Card ${String(i)}`);
+    expect((await lookup(many, [])).map((c) => c?.name)).toEqual(many);
+    expect(asks.map((a) => [a.names.length, a.sets])).toEqual([
+      [250, undefined],
+      [10, undefined],
+    ]);
+  });
+
+  it("throws the server's refusal, and facesForNames keeps only the faces found, each name once", async () => {
+    await expect(cardLookup(async () => json(429, { error: 'too many card lookups; wait a little and try again' }), base)(['Shock'], [])).rejects.toThrow('too many card lookups');
+    asks.length = 0;
+    expect((await facesForNames(cardLookup(standInNamed, base), ['Shock', 'Nope', 'Shock'], [])).map((c) => c.name)).toEqual(['Shock']);
+    expect(asks).toEqual([{ names: ['Shock', 'Nope'] }]);
+    expect(await facesForNames(cardLookup(standInNamed, base), [], [])).toEqual([]);
   });
 });
