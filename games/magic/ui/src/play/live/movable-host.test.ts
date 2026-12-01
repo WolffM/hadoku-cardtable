@@ -133,6 +133,65 @@ describe('QuestionHost', () => {
     uninstall();
   });
 
+  /*
+   * f3fcd32bf's red (w59-stack, w36 T8, w69-facedown, w67-piles): centred, a question stood over the stack's
+   * cards and an open pile, so the player could neither press the spell it asked for nor read a card under it.
+   */
+  describe('a centred question stands clear of the stack and of an open window', () => {
+    /** The sheet drawn at its default (600, 300) plus the host's offset, the board 1000 × 800, and `others` where they stand. */
+    function stubWith(others: Record<string, DOMRect>): void {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.classList.contains('live')) return rect(0, 0, 1000, 800);
+        for (const [selector, box] of Object.entries(others)) if (this.matches(selector)) return box;
+        const host = this.closest<HTMLElement>('.live__prompt');
+        const [x = '0', y = '0'] = (host?.style.translate ?? '').split(/\s+/);
+        return rect(600 + (Number.parseFloat(x) || 0), 300 + (Number.parseFloat(y) || 0), 160, 100);
+      });
+    }
+
+    const sheetOf = (container: Element): DOMRect => container.querySelector('.sheet')!.getBoundingClientRect();
+    const overlaps = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+    it('opens beside a card on the stack rather than over it, and stays clear of it as its sheet grows', () => {
+      vi.stubGlobal('ResizeObserver', Resizes);
+      // Centred, the sheet would stand at 420..580 × 300..400: over the spell at 450..550 × 250..390.
+      const spell = rect(450, 250, 100, 140);
+      stubWith({ '[data-placed-spell]': spell });
+      const { container } = render(
+        createElement(
+          'div',
+          { className: 'live' },
+          createElement('div', { className: 'placed', 'data-placed-spell': '11' }),
+          createElement(QuestionHost, { spot: 'a', children: createElement('div', { className: 'sheet' }, 'Select target spell') }),
+        ),
+      );
+      const host = container.querySelector<HTMLElement>('.live__prompt')!;
+      expect(overlaps(sheetOf(container), spell), 'clear of the spell it asks about').toBe(false);
+      // Nearest: under the spell (94 px down); beside it is 134 px, over it 154.
+      expect(host.style.translate).toBe('-180px 94px');
+      grown!();
+      expect(host.style.translate, 'still clear once its sheet has grown').toBe('-180px 94px');
+    });
+
+    it('steps off a pile view opened while it stands centred', async () => {
+      vi.stubGlobal('ResizeObserver', Resizes);
+      const pile = rect(300, 200, 400, 250);
+      stubWith({ '[data-testid="pile-view"]': pile });
+      const { container } = render(draw('a'));
+      const board = container.querySelector<HTMLElement>('.live')!;
+      const uninstall = installDialogMover(board);
+      const host = container.querySelector<HTMLElement>('.live__prompt')!;
+      expect(host.style.translate, 'centred while nothing is open').toBe('-180px 0px');
+      const view = document.createElement('section');
+      view.dataset.testid = 'pile-view';
+      board.append(view);
+      await vi.waitFor(() => expect(overlaps(sheetOf(container), pile), 'clear of the pile it would have covered').toBe(false));
+      // Nearest: under the view (154 px down); over it is 204, beside it 284.
+      expect(host.style.translate).toBe('-180px 154px');
+      uninstall();
+    });
+  });
+
   it('opens again at the remembered spot reading where it is drawn first — its offset still on — and lands in the same place', () => {
     vi.stubGlobal('ResizeObserver', Resizes);
     localStorage.setItem(SPOT_KEY, JSON.stringify({ x: 0.2, y: 0.5 }));
