@@ -35,6 +35,7 @@ import {
 	type PickTimer,
 	type RoomSettings,
 	type RoomView as PublicRoomView,
+	type Ruleset,
 	type Tournament,
 	type RoomTable,
 	type SeriesPhase,
@@ -781,6 +782,11 @@ export interface Lobby
 	 * and they have played a game (`@hadoku/shared`'s `deckEditsClosed`). False for any other room.
 	 */
 	deckEditsClosed(roomId: string, memberId: string): boolean;
+	/**
+	 * A Magic room's ruleset (`RoomSettings.ruleset`), read off the stored room: null for none, or no
+	 * such room. Builds no view, so a `GameHooks` answer, which a view's own build asks, reads it here.
+	 */
+	rulesetOf(roomId: string): Ruleset | null;
 }
 
 interface OpenLobbyOptions {
@@ -2772,6 +2778,10 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	deckEditsClosed(roomId: string, memberId: string): boolean {
 		const room = this.#room(roomId);
 		return room !== undefined && this.#deckClosed(room, memberId);
+	}
+
+	rulesetOf(roomId: string): Ruleset | null {
+		return this.#room(roomId)?.game.settings.ruleset ?? null;
 	}
 
 	/** A draft room's own `deckEditsClosed`: `deckEdits` off, and `memberId` has played here. */

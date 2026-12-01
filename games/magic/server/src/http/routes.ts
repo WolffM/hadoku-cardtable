@@ -300,6 +300,8 @@ export interface TablesRooms {
 	nextDeck?: Lobby['nextDeck'];
 	/** Whether a draft room's `deckEdits` has fixed a member's deck. Optional: without it no deck is fixed here. */
 	deckEditsClosed?: Lobby['deckEditsClosed'];
+	/** A room's ruleset off its stored room, no view built: what a `GameHooks` answer reads, since building a view asks those. */
+	rulesetOf: Lobby['rulesetOf'];
 	/** Each member's account, for the art pins a start resolves (`play/art-pins.ts`). Optional: without it no seat is pinned. */
 	usersOf?: Lobby['usersOf'];
 	stand: Lobby['stand'];
@@ -972,10 +974,13 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		return { text: verdict.text, verdict, rules };
 	}
 
-	/** A pod's drafted-pool rules, with its room ruleset's deck part laid over Limited's (`rulesetDeckOf`). */
+	/**
+	 * A pod's drafted-pool rules, with its room ruleset's deck part laid over Limited's (`rulesetDeckOf`).
+	 * The ruleset comes off the stored room (`rulesetOf`), never its view: building a pod room's view
+	 * asks `GameHooks.built`, which asks this.
+	 */
 	function draftRulesOf(draftId: string): DeckRules {
-		const room = magicView(rooms?.get(podOfDraftId(draftId).roomId));
-		return { kind: 'draft', draftId, ...(room === undefined ? {} : rulesetDeckOf(room)) };
+		return { kind: 'draft', draftId, ...rulesetDeckOf(rooms?.rulesetOf(podOfDraftId(draftId).roomId)) };
 	}
 
 	/** `GameHooks.currentTournamentDeck`'s own doc: this entrant's deck right now, for a lock's snapshot or a bot game's deal. */
@@ -1466,8 +1471,8 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * draft in, and nobody can be checked against another player's 45.
 	 */
 	/** The room ruleset's deck part, for the gate's rules (`DeckRules.deck`): laid over the pool's own rules. Nothing when the room has none. */
-	function rulesetDeckOf(room: RoomViewLike): { deck?: RulesetDeck } {
-		const deck = room.settings.ruleset?.deck;
+	function rulesetDeckOf(ruleset: Ruleset | null | undefined): { deck?: RulesetDeck } {
+		const deck = ruleset?.deck;
 		return deck === undefined ? {} : { deck };
 	}
 
@@ -1763,7 +1768,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			return;
 		}
 		const players = playersOf(rooms, room, table.id);
-		const seat: SeatRequest = { deck: parsed.deck, rules: { ...rulesOf(tablePoolOf(room, players)), ...rulesetDeckOf(room) } };
+		const seat: SeatRequest = { deck: parsed.deck, rules: { ...rulesOf(tablePoolOf(room, players)), ...rulesetDeckOf(room.settings.ruleset) } };
 		const mine = players.find((p) => p.member.id === me);
 		if (mine === undefined && players.length >= tableSeatCount(room)) {
 			res.status(409).json({ error: 'this table already has two players' });
@@ -2236,7 +2241,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		const pool = tablePoolOf(room, players);
 		for (const player of loaded) {
 			const verdict = checkSeat(
-				{ deck: { dck: player.deck.text }, rules: { ...rulesOf(pool), ...rulesetDeckOf(room) } },
+				{ deck: { dck: player.deck.text }, rules: { ...rulesOf(pool), ...rulesetDeckOf(room.settings.ruleset) } },
 				contextFor(player.member.id),
 			);
 			if ('error' in verdict) {

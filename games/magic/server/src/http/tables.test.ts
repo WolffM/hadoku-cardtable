@@ -406,6 +406,7 @@ function fakeLobby(): FakeLobby {
 		},
 		get: (id) => held.get(id),
 		list: () => [...held.values()],
+		rulesetOf: (id) => held.get(id)?.settings.ruleset ?? null,
 		roomOfMatch: (matchId) => [...held.values()].find((r) => r.tables.some((t) => t.matchId === matchId) || r.matches.includes(matchId)),
 		playerState: (roomId, memberId) => member(roomId, memberId)?.state.get(memberId),
 		setPlayerState(roomId, memberId, state) {
