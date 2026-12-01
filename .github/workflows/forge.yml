@@ -184,7 +184,7 @@ jobs:
         run: |
           set -uo pipefail
           emit() { printf '%s\n' "$@" >> "$GITHUB_OUTPUT"; printf '%s\n' "$@"; }
-          all() { echo "running everything: $1"; emit e2e=true e2e_specs= 'shards=[1, 2, 3, 4, 5, 6, 7, 8]' jvm=true jvm_files= jvm_full=true "nightly=$2"; exit 0; }
+          all() { echo "running everything: $1"; emit e2e=true e2e_specs= 'shards=[1, 2, 3, 4, 5, 6, 7, 8, 9]' jvm=true jvm_files= jvm_full=true "nightly=$2"; exit 0; }
           none() { echo "running nothing: $1"; emit e2e=false e2e_specs= 'shards=[1]' jvm=false jvm_files= jvm_full=false nightly=false; exit 0; }
           api() { curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/$1"; }
           case "$EVENT" in
@@ -314,7 +314,7 @@ jobs:
     # The suite is serial by design (`e2e/playwright.config.ts`: one worker, one
     # stack at a time), so a full run is ~30 min on one claw however idle the
     # claw is (measured 2026-10-08 by the fleet tracker: load 6 of 12 cores).
-    # Eight shards are eight jobs, each on its own runner with its own ports and
+    # Nine shards are nine jobs, each on its own runner with its own ports and
     # JVMs, and Playwright's `--shard` splits the file list. Three stopped
     # fitting on 2026-10-22: run 39752707376's third shard hit the 55 min
     # budget at its 94th test with nothing red, and its second took 53.5 min.
@@ -332,7 +332,13 @@ jobs:
     # at 86–94 tests a shard, the three nightlies of 11-24..26 ran 22–80 min a
     # shard (11-24's fourth cut off at 75 on hokon while still passing tests,
     # 11-26's sixth 60 min green), and the run's own deadline below
-    # (`--global-timeout`) leaves the tests ~64 of the 75. `changes`
+    # (`--global-timeout`) leaves the tests ~64 of the 75. Nine since 2026-12-01:
+    # still 83–91 tests a shard (the suite had not grown), but with hokon out of
+    # cardtable's pool since 11-30 claw-9 took three or four forge jobs at once and
+    # ran 33–44 s a test against claw-8's 22–27, so full runs 46571975776 and
+    # 46622970125 had five shards cut off at 65–68 min with nothing red (four on
+    # claw-9 at 3.5–3.8 forge jobs on average, two on claw-8). ~78 tests a shard
+    # at claw-9's worst rate is ~57 min. `changes`
     # picks one shard for a short selection, and a targeted dispatch (`specs`
     # given) is one shard: its list is already short.
     strategy:
