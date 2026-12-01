@@ -195,7 +195,10 @@ archive has the cards for it.
 cubes they have drafted and their card art, as tabs. Decks come in three rows: the ones they
 starred, the ones they made their own, and the ones a draft made that they
 have not touched yet, each with the one played last first. Every deck tile
-says when it was last played, or that it never was.
+says when it was last played, or that it never was. A drafted deck is named by
+who drafted it, the day and the set or cube it came from ("Evan Nov 29
+Bloomburrow"), and a player's second draft of a day ends **#2**, until they
+rename it.
 
 **How to use it.** Press **Library** on the front page. The Decks tab's one
 text box finds a deck by its name, a card in it, or the cube or set it was
@@ -240,9 +243,10 @@ rankings, the decks that win and the latest rated matches on the Leaderboard,
 and each player's record, matches and decks on their profile. Constructed and
 draft pods are rated apart: each has its own rating, its own rankings and its
 own rating line, and a profile shows both. A drafted deck
-is named by the room it was drafted in, followed by what that room drafted (a
-set's symbol and style, or the cube's name), and its games count as one deck
-from its first game to its last. A match that can still be watched ends its
+on a profile has the name the Library gives it, and a set's symbol and style
+after it; in a match's row, whose player is named beside it, it reads as the day
+and the set or cube. Its games count as one deck from its first game to its
+last. A match that can still be watched ends its
 row with **Watch**, which opens its replay. Your own profile lists every game
 you played, against the AI too; those count toward nothing, and everyone
 else's profile shows only rated matches.

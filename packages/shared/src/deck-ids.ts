@@ -25,10 +25,14 @@ export function podOfDeckId(id: string): string | null {
 }
 
 /**
- * `GET /api/decks/drafts?ids=<podId,…>`: each known pod's name as a stats row shows its drafted deck
- * (its room's, else its tournament's, else its pool's) and what it drafted, null when unknown.
+ * `GET /api/decks/drafts?ids=<podId,…>`: for each known pod, every drafted deck from it by its drafter's
+ * name now ("Evan Nov 29 Bloomburrow", "… #2", or the name they gave it), the pod's own part of that
+ * name for a row that cannot say whose deck it is ("Nov 29 Bloomburrow"), and what it drafted.
  */
 export const DraftedDecksResponseSchema = z.strictObject({
-  drafts: z.record(z.string().regex(ROOM_ID_RE), z.strictObject({ name: z.string(), format: TournamentFormatSchema.nullable() })),
+  drafts: z.record(
+    z.string().regex(ROOM_ID_RE),
+    z.strictObject({ name: z.string(), format: TournamentFormatSchema.nullable(), decks: z.record(z.string(), z.string()) }),
+  ),
 });
 export type DraftedDecksResponse = z.infer<typeof DraftedDecksResponseSchema>;

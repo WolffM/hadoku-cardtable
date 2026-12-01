@@ -47,16 +47,17 @@ export function Profile({ source, player, parked }: ProfileProps) {
     <>
       {player !== undefined && <OwnNameIsYourProfile source={source} player={player} />}
       <ProfileHeader {...scope} pools={STATS_POOLS} renderAvatar={renderAvatar} testId="stats-profile" />
-      {profile.state === 'ok' ? <PlayedProfile source={source} player={player} parked={parked} rated={profile.value.ratings.map((r) => r.mode)} /> : unfinished}
+      {profile.state === 'ok' ? <PlayedProfile source={source} player={player} parked={parked} owner={profile.value.name} rated={profile.value.ratings.map((r) => r.mode)} /> : unfinished}
     </>
   );
 }
 
 /**
  * What a player with a game behind them has under the header: a rating line for each pool they have
- * a rating in (`rated`), or the first pool's, empty, when they have none yet.
+ * a rating in (`rated`), or the first pool's, empty, when they have none yet. `owner` is their name as
+ * the stats name them: whose drafted decks their Decks table names.
  */
-function PlayedProfile({ source, player, parked, rated }: ProfileProps & { rated: readonly string[] }) {
+function PlayedProfile({ source, player, parked, owner, rated }: ProfileProps & { owner: string; rated: readonly string[] }) {
   const { client, cache } = source;
   const scope = { client, cache, mode: STATS_MODES, ratedOnly: true, ...(player === undefined ? {} : { player }) };
   const charted = STATS_POOLS.filter((p) => rated.includes(p.mode));
@@ -91,7 +92,7 @@ function PlayedProfile({ source, player, parked, rated }: ProfileProps & { rated
           <HeadToHead {...scope} renderName={renderName} testId="stats-head-to-head" />
         </div>
       </div>
-      <DecksTable client={client} cache={cache} player={player} />
+      <DecksTable client={client} cache={cache} player={player} owner={owner} />
       <Colours read={onePlayer.colours(client, player)} cache={cache} detailed testId="stats-colours" />
     </>
   );

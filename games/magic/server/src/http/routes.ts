@@ -2608,14 +2608,6 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			const family = draftIdOfPool(pool) !== null ? MATCH_FORMAT.draft : pool === FREE_PICK ? MATCH_FORMAT.free : (format?.family ?? MATCH_FORMAT.unknown);
 			const deckOf = (text: string | null, id = text === null ? undefined : libraryIdByText.get(text)) =>
 				text === null ? null : summarizeDeck(text, costs, id);
-			// A drafted deck is reported under its pod's room's name as the match starts, so its stats row names the room;
-			// the format is the match's own `source`/`cube`/`set` attrs. A pod whose room is gone keeps the deck's own name.
-			const draftedOf = (text: string | null, deckId: string) => {
-				const summary = deckOf(text, deckId);
-				const podId = podOfDeckId(deckId);
-				const roomName = podId === null ? undefined : rooms?.get(podId)?.name;
-				return summary === null || roomName === undefined ? summary : { ...summary, name: roomName };
-			};
 			const seats: MatchStartInput['seats'] = spec.seats.map((s, i) => {
 				if (s.ai) return { ai: true, memberId: null, deck: deckOf(s.deck) };
 				const owner = match.seats[i]?.owner ?? null;
@@ -2628,7 +2620,8 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 					memberId: owner,
 					...(displayName === undefined ? {} : { displayName }),
 					...(member?.avatarId === undefined ? {} : { avatarId: member.avatarId }),
-					deck: drafted === undefined ? deckOf(s.deck) : draftedOf(s.deck, drafted),
+					// A drafted deck's stats row is named by its drafter, day and set when drawn (`http/decks.ts`), by its id.
+					deck: deckOf(s.deck, drafted),
 				};
 			});
 			// What it was played from, logged as well as reported: a stack with no stats key reports nothing.

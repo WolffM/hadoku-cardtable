@@ -59,14 +59,16 @@ export const tablesPlugin: CardtablePlugin = {
 		state.tables = attachTables(api, { library: state.library, draftRooms, rooms: lobby, matches: () => state.play?.matches ?? null, deckCosts: () => state.deckCosts });
 		// A drafter's own pool and the build saved against it.
 		attachDrafts(api, { draftRooms });
-		// Every finished draft as the drafter's deck, and each pod's name and format for the stats rows.
+		// Every finished draft as the drafter's deck, and each pod's decks by their drafters for the stats rows.
 		attachDecks(api, {
 			draftRooms,
 			room: (id) => lobby.get(id),
 			cubeCover: (id) => state.cubeStore.list().find((c) => c.id === id)?.artId ?? null,
 			users: magicUserStore(),
 			tournaments: () => state.tournaments.list(),
-			roundsOf: (eventId) => draftRecordStore().roundsOf(eventId),
+			record: (draftId, startedAt) => draftRecordStore().recordOf(draftId, startedAt),
+			usersOf: (roomId) => [...lobby.usersOf(roomId), ...lobby.departedOf(roomId)].map((u) => u.userId),
+			people: state.people,
 		});
 		// The cube picker: the shortlist plus any import (a Cube Cobra link or a pasted list), re-verified
 		// fresh at import and at refresh with the same `checkCards` `room/plan.ts` runs.

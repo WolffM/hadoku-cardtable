@@ -76,7 +76,7 @@ function dealtSetOf(state: DraftState, round: number): string | null {
  * realistic round is keyed null there (its boosters come made from Forge), so with no plan its set is
  * the one its dealt boosters were printed in.
  */
-function roundsOf(state: DraftState, plan: { rounds: readonly PoolSource[] } | null, nameOf: NameOf): DraftSource[] {
+export function roundsOf(state: DraftState, plan: { rounds: readonly PoolSource[] } | null, nameOf: NameOf): DraftSource[] {
 	if (plan !== null) return Array.from({ length: state.packCount }, (_, round) => draftSourceOf(plan.rounds[round % plan.rounds.length]!, nameOf));
 	return Array.from({ length: state.packCount }, (_, round) => {
 		const src = poolSourceOfKey(state.roundSources[round] ?? null);
