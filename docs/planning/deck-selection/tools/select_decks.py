@@ -163,6 +163,10 @@ if __name__ == '__main__':
         if era['year'] not in years: continue
         prev = selection_path(fmt, era['year'])
         keep = frozenset(c['deck'] for c in json.load(open(prev))['chosen']) if os.path.exists(prev) else frozenset()
+        if not json.load(open(cache_path(fmt, era['year'])))['decks']:
+            # mtgtop8 has no list at all from this season (Vintage 2009): no era, not an empty one.
+            print(era['year'], era['format'], 'no candidates — no era', flush=True)
+            continue
         era, items, sel, val, rejected, dups, pool_colors, pool_styles, lost = run(era, ov, fmt, keep)
         def slim(i): return {k: v for k, v in i.items() if k not in ('main', 'side')}
         json.dump({'era': era, 'chosen': [slim(items[i]) for i in sel],

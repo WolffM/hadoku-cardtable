@@ -1,10 +1,10 @@
 """Candidate decks per era from mtgtop8's search: every deck from a
 competitive-level event (Pro, Major, Competitive; not the online dailies) inside the
-era's window, for any of the three formats (`--format ST|MO|LE` — mtgtop8's own codes,
+era's window, for any of the four formats (`--format ST|MO|LE|VI` — mtgtop8's own codes,
 verified directly against the site: f=ST is "Standard events", f=MO "Modern events",
-f=LE "Legacy events"). Writes candidates-<year>.json for ST (wave 34's name, kept),
-candidates-modern-<year>.json / candidates-legacy-<year>.json for the other two, under
-`eras.CACHE_DIR` (`eras.py`'s naming helpers). Shared cache across all three lanes/formats —
+f=LE "Legacy events", f=VI "Vintage events"). Writes candidates-<year>.json for ST (wave
+34's name, kept), candidates-<family>-<year>.json for the others, under
+`eras.CACHE_DIR` (`eras.py`'s naming helpers). Shared cache across all the formats —
 never per-lane. Polite: one request every 0.5 s, never parallel; stop crawling at the
 first sign of throttling (HTTP 429/503, repeated timeouts) rather than retrying."""
 import html, json, os, re, sys, time, urllib.parse, urllib.request

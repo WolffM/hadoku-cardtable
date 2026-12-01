@@ -73,7 +73,7 @@ import { LIBRARY_ARCHETYPE_KEY, LIBRARY_PILOT_KEY, LIBRARY_PROVENANCE_KEY, LIBRA
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..', '..');
 
 /** The format families a tournament can be imported into. */
-const FAMILIES: readonly FormatFamily[] = ['standard', 'modern', 'legacy'];
+const FAMILIES: readonly FormatFamily[] = ['standard', 'modern', 'legacy', 'vintage'];
 
 /**
  * `Format` and `Effective` are ours (see `build-library.ts`'s note); the same
@@ -156,7 +156,7 @@ function arg(name: string, argv: readonly string[]): string | null {
 
 function usage(): never {
   throw new Error(
-    'usage: build-tournament-library.ts --tournament=<MTG_decklistcache json> --family=<standard|modern|legacy>',
+    'usage: build-tournament-library.ts --tournament=<MTG_decklistcache json> --family=<standard|modern|legacy|vintage>',
   );
 }
 

@@ -1,14 +1,14 @@
-"""The 'power summer' eras, for any of the three formats: for each year, the
+"""The 'power summer' eras, for any of the four formats: for each year, the
 format in force just before that year's Standard fall rotation. Derived from
 Forge's own archive, not typed.
 
   ST (Standard): the last Standard snapshot before THAT year's fall rotation
     — Standard's own rotation rule, unchanged from wave 34.
-  MO (Modern), LE (Legacy): neither format rotates, so wave 48's rule pins
+  MO (Modern), LE (Legacy), VI (Vintage): none of them rotates, so wave 48's rule pins
     their eras to the SAME dates Standard's own era uses for that year — the
     snapshot is the latest Archived/<Format>/ file on or before that year's
     Standard `start`, and the season window (`season_start` -> `end`) is
-    copied from Standard's era too. That is what makes a year's three
+    copied from Standard's era too. That is what makes a year's four
     formats sit side by side.
 
 Also holds the per-format file-naming scheme (`docs/planning/wave48-2026-10-05.md`
@@ -20,11 +20,11 @@ ROOT = os.environ.get(
     'FORGE_FORMATS_ROOT',
     '/home/hadoku/repos/hadoku-cardtable/forge/forge-gui/res/formats/Archived',
 )
-SUBTYPE = {'ST': 'Standard', 'MO': 'Modern', 'LE': 'Legacy'}
+SUBTYPE = {'ST': 'Standard', 'MO': 'Modern', 'LE': 'Legacy', 'VI': 'Vintage'}
 # Long-form infix used in every file name except Standard's (kept bare for
 # back-compat with wave 34's files). `None` means "no infix".
-INFIX = {'ST': None, 'MO': 'modern', 'LE': 'legacy'}
-DEFAULT_RANGE = {'ST': (1995, 2025), 'MO': (2011, 2025), 'LE': (2005, 2025)}
+INFIX = {'ST': None, 'MO': 'modern', 'LE': 'legacy', 'VI': 'vintage'}
+DEFAULT_RANGE = {'ST': (1995, 2025), 'MO': (2011, 2025), 'LE': (2005, 2025), 'VI': (2002, 2025)}
 
 
 def infix(fmt):
@@ -76,8 +76,9 @@ def _parse(path):
         'sets': re.search(r'Sets:(.*)', txt).group(1).strip(),
         'banned': names('Banned'),
     }
-    # Type 2's restricted list (1995-1996): one copy each. Only written when the
-    # snapshot has one, so the eras that never had it keep their files as they were.
+    # The restricted list: one copy each — Type 2's (1995-1996) and Vintage's, every
+    # snapshot. Only written when the snapshot has one, so the eras that never had it
+    # keep their files as they were.
     if names('Restricted'):
         out['restricted'] = names('Restricted')
     # Type 2 until 1995-11: one copy of each legendary card, whatever it is.
@@ -159,7 +160,7 @@ def _standard_eras(first, last):
 
 
 def _aligned_eras(fmt, first, last, standard_by_year):
-    """MO/LE: pin to that year's Standard era's dates, snapshot from the
+    """MO/LE/VI: pin to that year's Standard era's dates, snapshot from the
     latest Archived/<Format>/ file on or before the Standard `start`."""
     dates, d = _files(fmt)
     out = []
@@ -185,12 +186,13 @@ def _aligned_eras(fmt, first, last, standard_by_year):
 
 def eras(fmt='ST', first=None, last=None):
     """Every era for `fmt`, oldest first. `first`/`last` default to
-    `DEFAULT_RANGE`: ST 1995-2025, MO 2011-2025, LE 2005-2025 — back as far as
-    mtgtop8 has decks (no Legacy before 2005), forward to Pro Tour 2025's summer."""
+    `DEFAULT_RANGE`: ST 1995-2025, MO 2011-2025, LE 2005-2025, VI 2002-2025 —
+    back as far as mtgtop8 has decks (no Legacy before 2005, no Vintage before
+    2002), forward to Pro Tour 2025's summer."""
     if fmt == 'ST':
         f, l = (first, last) if first and last else DEFAULT_RANGE['ST']
         return _standard_eras(f, l)
-    # MO/LE need a Standard anchor covering their own range AND Standard's,
+    # MO/LE/VI need a Standard anchor covering their own range AND Standard's,
     # so the full Standard table is always derived, then narrowed.
     std_first, std_last = DEFAULT_RANGE['ST']
     std_by_year = {e['year']: e for e in _standard_eras(std_first, std_last)}

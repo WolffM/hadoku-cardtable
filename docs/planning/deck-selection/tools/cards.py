@@ -4,7 +4,8 @@ mtgtop8 lists a double-faced card by its front."""
 import json, os, pickle, re, unicodedata
 
 CORPUS = os.environ.get('CARDS_JSONL', os.path.expanduser('~/.local/share/cardtable/scryfall/cards.jsonl'))
-CACHE = '/tmp/claude-1000/cards-index-v2.pkl'
+# On disk beside the crawl's caches: /tmp here is a tmpfs production shares.
+CACHE = os.path.expanduser('~/.cache/cardtable-deck-selection/cards-index-v2.pkl')
 BASICS = {'Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Snow-Covered Plains', 'Snow-Covered Island',
           'Snow-Covered Swamp', 'Snow-Covered Mountain', 'Snow-Covered Forest', 'Wastes'}
 
@@ -36,6 +37,7 @@ def load():
                     e['text'] = d.get('oracle_text') or f0.get('oracle_text') or ''
                 for m in d.get('produced_mana') or []:
                     e['produced'].add(m)
+    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
     pickle.dump(idx, open(CACHE, 'wb'))
     return idx
 

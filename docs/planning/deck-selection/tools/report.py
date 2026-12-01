@@ -1,22 +1,22 @@
-"""Turns selections/selection-<year>.json (and the modern-/legacy- equivalents) into
-the review docs under review/: <year>.md / modern-<year>.md / legacy-<year>.md (every
+"""Turns selections/selection-<year>.json (and the modern-/legacy-/vintage-
+equivalents) into the review docs under review/: <year>.md / <family>-<year>.md (every
 chosen deck with its full list) and, once per wave (not per format — pass `--readme`
 with no `--format`), README.md (the combined summary and the rules in plain words,
-covering all three formats).
+covering every format).
 
-`--format MO|LE` writes ONLY that format's per-era docs, never README.md — three
+`--format MO|LE|VI` writes ONLY that format's per-era docs, never README.md — several
 lanes writing README.md at once is exactly the collision wave48's plan calls out.
-README.md is lane T's alone, regenerated once at integration (`--readme`) after
-every format's eras exist."""
+README.md is regenerated once at integration (`--readme`) after every format's eras
+exist."""
 import json, os, sys
 from collections import Counter
 sys.path.insert(0, os.path.dirname(__file__))
 import analyze, lists
 import select_decks as S
-from eras import eras as eras_for, selection_path, review_path
+from eras import eras as eras_for, selection_path, review_path, SUBTYPE
 
 CN = {'W': 'White', 'U': 'Blue', 'B': 'Black', 'R': 'Red', 'G': 'Green'}
-FAMILY_NAME = {'ST': 'Standard', 'MO': 'Modern', 'LE': 'Legacy'}
+FAMILY_NAME = SUBTYPE
 
 def key_cards(f, n=6):
     idx = analyze.IDX
@@ -122,8 +122,7 @@ def era_doc(sel, fmt='ST'):
     return '\n'.join(out)
 
 def era_link(fmt, year):
-    i = {'ST': None, 'MO': 'modern', 'LE': 'legacy'}[fmt]
-    return f'{year}.md' if i is None else f'{i}-{year}.md'
+    return review_path(fmt, year)[len('review/'):]
 
 def family_table(fmt, sels):
     """One format's era table + style-judged table, same shape as wave 34's
@@ -151,31 +150,31 @@ def family_table(fmt, sels):
 
 def readme(by_fmt):
     """`by_fmt`: {'ST': [selection, ...], 'MO': [...], 'LE': [...]}, oldest
-    year first within each. Covers all three formats — the single-format
+    year first within each. Covers every format — the single-format
     version wave 34 wrote is gone; `family_table` is its generalisation."""
     total_decks = sum(len(s['chosen']) for v in by_fmt.values() for s in v)
     total_eras = sum(len(v) for v in by_fmt.values())
     years_st = [s['era']['year'] for s in by_fmt.get('ST', [])]
     span = f'{min(years_st)}–{max(years_st)}' if years_st else '2003–2016'
-    o = [f'# Deck selection review — "power summers", Standard {span}, Modern and Legacy\n',
+    o = [f'# Deck selection review — "power summers", Standard {span}, Modern, Legacy and Vintage\n',
          'One era per year per format: for Standard, the format in force **just before the fall rotation**, when the old '
          'block and the new one are legal together. Type 2 in 1995 and 1996 had no autumn rotation and changed its '
-         'restricted list between Worlds and the autumn set, so those two years take the format in force on August 1st; so does 2023, when WotC moved Standard to a three-year rotation and Wilds of Eldraine dropped no set. Modern and Legacy do not rotate, so their eras are pinned to the same '
+         'restricted list between Worlds and the autumn set, so those two years take the format in force on August 1st; so does 2023, when WotC moved Standard to a three-year rotation and Wilds of Eldraine dropped no set. Modern, Legacy and Vintage do not rotate, so their eras are pinned to the same '
          'year’s Standard era’s own dates (wave 48, Settled) — same season window, snapshot taken from the latest '
-         'dated Modern/Legacy format file on or before that date.\n',
+         'dated Modern/Legacy/Vintage format file on or before that date.\n',
          '## How the decks were chosen\n',
          '1. **Candidates:** every deck from a competitive-level event (Pro Tour, Worlds, Grand Prix, Nationals, SCG Opens, PTQs; not online dailies) in the season before that fall rotation, from [mtgtop8](https://www.mtgtop8.com). Events inside the summer window count more than earlier ones. A season whose competitive events cannot fill the era also takes mtgtop8’s **regular** events (local tournaments); they carry the fewest stars, so they only ever fill gaps.',
          '2. **One deck per archetype**, the one that went furthest (a bigger event counts more). **No near-duplicates:** two lists count as the same deck when they share 60% of their cards, or 45% and the same colours, or 30% and the same archetype name.',
-         '3. **Legal in that era**, checked card by card against Forge\'s own format file (legal sets, bans, and Type 2\'s restricted list and one-of-each-legendary rule) — ST\'s own dated Standard file, MO/LE\'s latest dated file on or before the era\'s snapshot date. **Loadable**, too: every card has a script in Forge at the pinned commit, or the deck could not be played here.',
+         '3. **Legal in that era**, checked card by card against Forge\'s own format file (legal sets, bans, the restricted list — Vintage\'s, every year, and Type 2\'s — and Type 2\'s one-of-each-legendary rule) — ST\'s own dated Standard file, MO/LE/VI\'s latest dated file on or before the era\'s snapshot date. **Loadable**, too: every card has a script in Forge at the pinned commit, or the deck could not be played here.',
          f'4. **Colour spread:** the chosen decks are searched so each of the five colours is played by about the same number of them (a colour may sit {S.COLOR_TOLERANCE} deck{"s" if S.COLOR_TOLERANCE != 1 else ""} off the mean for free). Colours are read from mana costs, not from the archetype name.',
          f'5. **Style spread:** at least {S.STYLE_FLOOR} decks of each style when the era has them, at most {S.STYLE_CAP} of any one, and the targets lean toward the rarer styles.',
          f'6. **Strength still counts:** within those limits the search maximises how well the decks actually placed. {S.N_DECKS} decks per era where the season has them — **thin seasons are reported, not padded** (fewer than {S.N_DECKS} legal candidates means a smaller era).',
          '7. **Balance, but true to the season:** a colour or style that dominated an era’s candidate pool may take an extra slot or two — flagged per era below with its pool share as evidence, never invented to fill a colour/style the season barely played.',
          '8. **The library only grows:** a re-run keeps every deck the era’s previous selection chose that is still a legal, distinct candidate, and fills around it — 12 per era became 24 on 2026-10-10 without dropping one.\n',
          '**Legality is checked in Scryfall’s set codes.** Forge’s format files name sets in Forge’s codes and the card corpus is Scryfall’s; until 2026-10-10 the two were compared as-is, so every Conflux card (`CFX`/`CON`) and every Nemesis card in Legacy (`NMS`/`NEM`) read as illegal, and split cards (`Wear / Tear`) and accented names (`Jötun Grunt`) as unknown. `tools/analyze.py` maps the codes through Forge’s own edition files now.\n',
-         'Tunable in `tools/select_decks.py`; re-run and the review regenerates. **Style is a heuristic** (creature count, average cost, counterspells and sweepers, plus archetype names); each format section’s table shows how every deck was judged. Wrong ones can be fixed in `style-overrides.json` (Standard), `style-overrides-modern.json`, `style-overrides-legacy.json`.\n',
+         'Tunable in `tools/select_decks.py`; re-run and the review regenerates. **Style is a heuristic** (creature count, average cost, counterspells and sweepers, plus archetype names); each format section’s table shows how every deck was judged. Wrong ones can be fixed in `style-overrides.json` (Standard), `style-overrides-modern.json`, `style-overrides-legacy.json`, `style-overrides-vintage.json`.\n',
          f'**{total_decks} decks across {total_eras} eras.**\n']
-    for fmt in ('ST', 'MO', 'LE'):
+    for fmt in SUBTYPE:
         o.append(family_table(fmt, by_fmt.get(fmt, [])))
     return '\n'.join(o)
 
@@ -184,7 +183,7 @@ if __name__ == '__main__':
     if '--readme' in argv:
         os.makedirs('review', exist_ok=True)
         by_fmt = {}
-        for fmt in ('ST', 'MO', 'LE'):
+        for fmt in SUBTYPE:
             sels = []
             for e in eras_for(fmt):
                 p = selection_path(fmt, e['year'])

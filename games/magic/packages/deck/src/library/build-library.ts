@@ -65,6 +65,7 @@ const MTGTOP8_FORMAT_CODE: Readonly<Record<FormatFamily, string>> = {
   standard: 'ST',
   modern: 'MO',
   legacy: 'LE',
+  vintage: 'VI',
 };
 import { LIBRARY_ARCHETYPE_KEY, LIBRARY_PILOT_KEY, LIBRARY_PROVENANCE_KEY, LIBRARY_SOURCE_KEY } from './library.ts';
 
@@ -391,7 +392,7 @@ interface Job {
  * exactly as this script always has — `--only` is unchanged, byte for byte
  * the same selection and output paths as before `--family` existed.
  *
- * `--family=modern` or `--family=legacy` transcribes era(s) NOT YET in
+ * `--family=modern`, `legacy` or `vintage` transcribes era(s) NOT YET in
  * `catalog.ts` — lanes M and L run this, against their own
  * `selections/selection-<family>-<year>.json` and `decks/<family>-<year>/`,
  * before T's integration step adds them to `LIBRARY`. `--only` is then

@@ -3,7 +3,7 @@ re-fetches. Parses 'N [SET] Name' and 'SB: N [SET] Name' lines.
 
 The cache is keyed by deck id ALONE (not by format): mtgtop8 deck ids are
 global, so the same cached export answers for whichever format asked for it,
-and the cache is intentionally SHARED across all three lanes/formats this
+and the cache is intentionally SHARED across every lane and format this
 wave (crawl.py's own header says the same) — never give it a per-lane path.
 `f=` in the export URL is only a filename hint on mtgtop8's side; it does not
 change which deck is returned, so varying it does not require widening the
