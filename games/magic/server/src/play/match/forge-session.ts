@@ -247,7 +247,7 @@ export interface SeatState extends ShellSeat {
 	 *
 	 *  - `'finished'` is the game being over (`finishGame`, with who lost), told
 	 *    to every seat the moment the bridge's `gameover` line arrives
-	 *    ({@link Match.finishSeat}). Neither the view's `GameOver` property nor
+	 *    ({@link finishSeat}). Neither the view's `GameOver` property nor
 	 *    Forge's own `finishGame()` call is certain to reach a seat: both need
 	 *    Forge to flush to it after the end (2026-10-08, runs 37818461156; and
 	 *    2026-10-13, a concede during the deal that sent neither to the winner).
@@ -278,7 +278,7 @@ export interface SeatState extends ShellSeat {
 	 */
 	autoYield: { turn: number; on: boolean } | null;
 	/**
-	 * The seat's one-shot stop ({@link Match.setPhaseStop}): its priority is held
+	 * The seat's one-shot stop ({@link setPhaseStop}): its priority is held
 	 * at the next occurrence of `phase`, on either player's turn, in the step
 	 * `stopStep` names for that turn. `skipTurn` is the turn whose occurrence does
 	 * not count — the stop was set while the game was already in it, so it is for
@@ -303,7 +303,7 @@ export interface SeatState extends ShellSeat {
 	 * Every shortcut decision for this seat is asked of THIS value: `onlyAnswer`,
 	 * `judgeStop`, `decidePay` and `decideCancel` each take a `StopPolicy` and
 	 * each got `auto.ts`'s module default until now. It starts as
-	 * `DEFAULT_STOP_POLICY` and {@link Match.setStopPolicy} moves it, so one seat
+	 * `DEFAULT_STOP_POLICY` and {@link setStopPolicy} moves it, so one seat
 	 * can be strict about payments while the other takes Forge's Auto — which is
 	 * what `board-play.jvm.test.ts` needs to prove that clicking a land pays for a
 	 * spell, and what a player's own preference screen will set later.
@@ -332,8 +332,8 @@ export interface SeatState extends ShellSeat {
 	/**
 	 * A selection the server may make itself, held off the seat's wire until the prompt after it
 	 * says whether it does: a set with no choice in it (`auto.ts`'s `forcedSet`, taken by
-	 * {@link Match.maybeOnlySacrifice}), or any set while a "same target for all" is armed (the
-	 * next trigger's target, {@link Match.maybeSameTarget}). The set and the highlights Forge
+	 * {@link maybeOnlySacrifice}), or any set while a "same target for all" is armed (the
+	 * next trigger's target, {@link maybeSameTarget}). The set and the highlights Forge
 	 * sends with it, in order; sent on ahead of the prompt when the pick is the seat's, never when
 	 * the server makes it. Empty when none is held.
 	 */
@@ -377,7 +377,7 @@ export interface SeatState extends ShellSeat {
 	autoAnswered: number;
 	autoPassed: number;
 	/**
-	 * Why {@link Match.maybeAutoPass} last kept or passed this seat's window: a
+	 * Why {@link maybeAutoPass} last kept or passed this seat's window: a
 	 * `judgeStop` rule, or the gate in front of it (`stop-at` — the seat's own
 	 * one-shot stop; `auto-yield`; `passed-on`; `gated` — full control, an AI, a
 	 * match not running). The `rule` on the `prompt-forwarded` log line.
@@ -387,13 +387,13 @@ export interface SeatState extends ShellSeat {
 	mulligans: number;
 	/**
 	 * The `message` lines this seat was sent — Forge's game log as this seat may
-	 * read it ({@link Match.onGameLog}), and whether full control is on. Re-sent
+	 * read it ({@link onGameLog}), and whether full control is on. Re-sent
 	 * after a snapshot so a refresh does not lose the game's record.
 	 */
 	says: ServerFrame[];
 	/**
 	 * Lines of Forge's game log waiting for this seat's board to show the cards
-	 * they name ({@link Match.onGameLog}), oldest first, and the timer that sends
+	 * they name ({@link onGameLog}), oldest first, and the timer that sends
 	 * them anyway ({@link LOG_HOLD_MAX_MS}).
 	 */
 	heldLog: { text: string; log: GameLogLine }[];
@@ -453,7 +453,7 @@ export interface SeatState extends ShellSeat {
 	 * `getAbilityToPlay` it receives. A one-ability offer for exactly this card
 	 * is the click's own and goes to the browser, which says what was played; any
 	 * other (a trigger, an effect casting a card) is answered here
-	 * ({@link Match.openAsk}). A click that picks from an open selection is not
+	 * ({@link openAsk}). A click that picks from an open selection is not
 	 * kept: Thopter Foundry's sacrifice of Sword of the Meek is a click on the
 	 * Sword, and the Sword's own trigger that follows went to the browser, where
 	 * it waited behind the pacer's beats, 2.5 s a loop (match m-22c72c4dd6cd).
@@ -462,9 +462,9 @@ export interface SeatState extends ShellSeat {
 	/**
 	 * Wave 35 §S, R4 — a REVEAL ({@link asReveal}) the bridge flagged
 	 * (`choiceFollows`) held back for the real discard choice it belongs to
-	 * (Thoughtseize's "look at hand" step). See {@link Match.onFrame}'s own
+	 * (Thoughtseize's "look at hand" step). See {@link onFrame}'s own
 	 * header on the fold. An unflagged reveal never sets this — it is shown
-	 * at once, with no hold (#39). Shown as a notice ({@link Match.showReveal})
+	 * at once, with no hold (#39). Shown as a notice ({@link showReveal})
 	 * if nothing claims a flagged one within {@link PENDING_REVEAL_CHOICE_MS}.
 	 */
 	pendingReveal: { frame: RevealFrame; timer: NodeJS.Timeout } | null;
@@ -472,7 +472,7 @@ export interface SeatState extends ShellSeat {
 	 * Every frame but an ask Forge sent while {@link pendingReveal} was held, raw and in order: what
 	 * the reveal's resolution did — its state, its log lines, the next bar — comes AFTER the reveal on
 	 * the seat's screen, as it did in Forge. Handled the moment the reveal is shown or folded
-	 * ({@link Match.releaseReveal}) — at most {@link PENDING_REVEAL_CHOICE_MS} late, for a flagged
+	 * ({@link releaseReveal}) — at most {@link PENDING_REVEAL_CHOICE_MS} late, for a flagged
 	 * reveal. An unflagged reveal is shown the instant it arrives, so nothing is ever held behind it;
 	 * this mechanism is why holding one safely cannot reorder Sorin, Grim Nemesis's +1 drawing bob's
 	 * life loss before the card that caused it.
@@ -480,14 +480,14 @@ export interface SeatState extends ShellSeat {
 	behindReveal: unknown[];
 	/**
 	 * The callId of the reveal last put on this seat's wire, until the frame that opens the seat's next
-	 * decision goes out after it and says it is over ({@link Match.emit}, the envelope's `revealOver`).
+	 * decision goes out after it and says it is over ({@link emit}, the envelope's `revealOver`).
 	 */
 	openReveal: string | null;
 	/**
 	 * Synthetic asks this seat currently holds, keyed by the SYNTHETIC callId
 	 * (`chooseSingleEntityForEffect`'s own) — each maps back to the TWO real
 	 * Forge `getChoices` asks (the reveal, always answered `[]`, and the real
-	 * choice) a single browser reply must resolve. See {@link Match.onFrame}.
+	 * choice) a single browser reply must resolve. See {@link onFrame}.
 	 */
 	mergedChoice: Map<string, { chooseCallId: string; keyByRef: Map<string, string> }>;
 	/**
@@ -505,7 +505,7 @@ export interface SeatState extends ShellSeat {
 	 * arrives so the window is decided before either reaches the wire. A
 	 * `Priority:` prompt waits here for the bar after it; a payment's `Auto`
 	 * bar or a confirm's Yes/No bar waits for the prompt after it. See
-	 * {@link Match.holdPromptWindow}.
+	 * {@link holdPromptWindow}.
 	 */
 	pendingPrompt: PromptFrame | null;
 	pendingButtons: ButtonsFrame | null;
@@ -513,7 +513,7 @@ export interface SeatState extends ShellSeat {
 	/**
 	 * The cards a window offers (`setWeaklySelectable`), held with that window: they go out just
 	 * ahead of it when the seat is shown it, and never when the server answers it. See
-	 * {@link Match.holdOffer}.
+	 * {@link holdOffer}.
 	 */
 	heldOffer: ServerFrame | null;
 	/**
@@ -534,13 +534,13 @@ export interface SeatState extends ShellSeat {
 	 * known library top on the table until an open decision names the card (`adapter.ts`'s
 	 * `knownTop`). Sent as it arrived, the scried card sat on the board for the render between the
 	 * two. The decision is an ask or an input's own prompt, never Forge's await prompt. See
-	 * {@link Match.send}.
+	 * {@link send}.
 	 */
 	lookHold: { frames: WireSend[]; timer: NodeJS.Timeout } | null;
 	/**
 	 * Whether the LAST `updateButtons` actually sent to this seat's wire left
-	 * either button enabled — see {@link Match.send}. Read by
-	 * {@link Match.decideWindow}: a withheld window whose predecessor
+	 * either button enabled — see {@link send}. Read by
+	 * {@link decideWindow}: a withheld window whose predecessor
 	 * left a live button on the seat's screen gets a disabled correction (the
 	 * design the Settled text asked for); one that didn't gets nothing, which
 	 * is what the declare-attackers fix needs (a disabled `updateButtons`
@@ -551,7 +551,7 @@ export interface SeatState extends ShellSeat {
 	/**
 	 * The window the server last answered for this seat, until Forge sends
 	 * anything but a window's prompt, bar or offered set: the Forge input it
-	 * answered (the id the bridge tags its frames with, {@link Match.inputOfFrame};
+	 * answered (the id the bridge tags its frames with, {@link inputOfFrame};
 	 * null when they carried none) and what it asked ({@link windowKey}). Forge can
 	 * show the same input twice in a row before the answer reaches it (measured:
 	 * "Sacrifice Augur of Skulls?" and its Yes/No bar, twice, 1 ms apart; a
@@ -564,11 +564,11 @@ export interface SeatState extends ShellSeat {
 	answeredWindow: { input: number | null; key: string } | null;
 	/** How many times this seat's Forge input queue has opened or closed one (the bridge's `input` lines). */
 	inputMoves: number;
-	/** A window the server withheld, until Forge moves past it; see {@link Match.armStuckWindow}. */
+	/** A window the server withheld, until Forge moves past it; see {@link armStuckWindow}. */
 	stuckWindow: StuckWindow | null;
 	/** Unparsed asks shown as a pick of their whole answers, by callId (`unparsed.ts`). */
 	unparsed: Map<string, Fallback>;
-	/** Every ask callId Forge has sent this seat, so a re-sent ask ({@link Match.armActWatch}) is handled once. */
+	/** Every ask callId Forge has sent this seat, so a re-sent ask ({@link armActWatch}) is handled once. */
 	seenAsks: Set<string>;
 	/**
 	 * Asks met in a replay, kept as they came and decided by nobody until {@link ForgeSession.resumed}:
@@ -582,19 +582,19 @@ export interface SeatState extends ShellSeat {
 	 * was seen here but is no longer open (answered here, never taken in Forge) is shown again, not dropped.
 	 */
 	unsticking: number;
-	/** Armed by an input act or an ask answered under a disabled bar, disarmed by any frame for this seat; see {@link Match.armActWatch}. */
+	/** Armed by an input act or an ask answered under a disabled bar, disarmed by any frame for this seat; see {@link armActWatch}. */
 	actWatch: NodeJS.Timeout | null;
-	/** The card of a `selectCard` the act watch is still out on, and when it went to Forge; logged as `click` when the watch ends ({@link Match.endClick}). */
+	/** The card of a `selectCard` the act watch is still out on, and when it went to Forge; logged as `click` when the watch ends ({@link endClick}). */
 	click: { card: number; at: number } | null;
 	/** The offered set last logged for a forwarded window (`offered`), so an unchanged set is not logged again. */
 	offeredLogged: string | null;
 	/**
-	 * The live bar {@link Match.disableStaleButtons} took off this seat's screen, until Forge
+	 * The live bar {@link disableStaleButtons} took off this seat's screen, until Forge
 	 * shows the seat anything (`showPromptMessage`, `updateButtons`, `setSelectables`). Forge
 	 * does not always answer an act: a "which ability?" picker answered None, or with an ability
 	 * Forge then declines to play, leaves the same `InputPassPriority` standing and sends
 	 * nothing (`InputPassPriority.onCardSelected` returns without `stop()`). This is that
-	 * input's own bar, and {@link Match.resendWindow} puts it back.
+	 * input's own bar, and {@link resendWindow} puts it back.
 	 */
 	staleBar: ButtonsFrame | null;
 	/**
@@ -620,7 +620,7 @@ export interface SeatState extends ShellSeat {
 	passedAt: WindowMark | null;
 	/**
 	 * A card click held while {@link SeatState.windowGone}, with when it came and the window passed
-	 * under it: {@link Match.releaseHeldClick} sends it or drops it at the seat's very next window.
+	 * under it: {@link releaseHeldClick} sends it or drops it at the seat's very next window.
 	 */
 	heldClick: { frame: Extract<ClientFrame, { kind: 'act'; method: 'selectCard' }>; at: number; passed: WindowMark | null } | null;
 }
@@ -631,7 +631,7 @@ export const AI_SEAT_OWNER = 'ai';
 /**
  * How long an input act may go with nothing at all back for its seat before
  * the server asks the bridge to re-send that seat's pending asks
- * ({@link Match.armActWatch}). Forge's act gate holds a click made between two
+ * ({@link armActWatch}). Forge's act gate holds a click made between two
  * inputs for 5 s before it lets it go, so a held-then-delivered click answers
  * well inside this; a click that gets nothing in twice that long is a click
  * queued behind a game thread parked on a question.
@@ -678,6 +678,9 @@ type ShellView = Pick<
 	MatchShell<BridgeLine, BridgeCommand>,
 	'status' | 'failure' | 'replaying' | 'host' | 'concededBy' | 'clock' | 'runningWaiters' | 'syncClock' | 'watchConcede' | 'noteActivity' | 'tellRestart' | 'undoMoved' | 'armRejoinGrace' | 'fail'
 > & { clockGrace?(seat: number): boolean };
+
+/** What the seat was last told, and the `PromptFacts` read from it: {@link ForgeSession.readWindow}. */
+type WindowRead = { notes: SeatNotes; facts: PromptFacts };
 
 export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	readonly id: string;
@@ -798,7 +801,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	/**
 	 * The id of the input each window frame was shown for (the bridge's `frame` line `input`), keyed on
 	 * the line's raw frame and on the frame parsed from it: the envelope carries it to the seat
-	 * ({@link Match.emit}), and the seat's act names it back for the bridge to check (#40).
+	 * ({@link emit}), and the seat's act names it back for the bridge to check (#40).
 	 */
 	private readonly inputOfRaw = new WeakMap<object, number>();
 	private readonly inputOfFrame = new WeakMap<object, number>();
@@ -810,9 +813,9 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * 2026-10-28: *"the spectator impersonates the view of the active player … with the small added
 	 * benefit of seeing the hidden cards"*. So besides the state (`openView` first, so a client's
 	 * "the snapshot seated me as a player openView names" check holds), a watcher is told what the
-	 * player whose turn it is is told ({@link Match.watchedSeat}): Forge's game log in that player's
-	 * words ({@link Match.onGameLog}), and the reveals, dice, coins and announcements
-	 * {@link Match.tellWatchers} lets through — never a prompt, a bar, an ask or a selection: a
+	 * player whose turn it is is told ({@link watchedSeat}): Forge's game log in that player's
+	 * words ({@link onGameLog}), and the reveals, dice, coins and announcements
+	 * {@link tellWatchers} lets through — never a prompt, a bar, an ask or a selection: a
 	 * watcher is asked nothing. The client draws the active player at the bottom. Everyone who is not
 	 * playing gets the same bytes, which is what keeps a crowded room from multiplying the
 	 * projection work.
@@ -821,10 +824,10 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		readonly projector: SeatProjector;
 		seq: number;
 		readonly history: StateHistory;
-		/** Log lines, oldest first, each waiting for the watchers' board to show the cards it names ({@link Match.releaseWatcherLog}). */
+		/** Log lines, oldest first, each waiting for the watchers' board to show the cards it names ({@link releaseWatcherLog}). */
 		heldLog: { text: string; log: GameLogLine }[];
 		heldLogTimer: NodeJS.Timeout | null;
-		/** The reveal last sent to the watchers, until the seat it was shown to moves on ({@link Match.closeWatcherReveal}). */
+		/** The reveal last sent to the watchers, until the seat it was shown to moves on ({@link closeWatcherReveal}). */
 		openReveal: ServerFrame & { kind: 'ask' } | null;
 	};
 	private readonly watcherGate = createWatcherGate((frame: ServerFrame) => frame);
@@ -855,23 +858,23 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	private framesLogged = false;
 	/**
 	 * The last `waitingOn` fact (as JSON, seat by seat) `deps.seatsChanged` was
-	 * told, so {@link Match.checkWaitingOn} — called from every place
+	 * told, so {@link checkWaitingOn} — called from every place
 	 * {@link SeatState.asks} or {@link SeatState.payment} can change — sends a
 	 * fresh roster only when the fact it carries actually moved, the same
 	 * "a change that changes nothing is not re-sent" rule the lobby's
-	 * `setAvatar` already follows for {@link Match.seatAvatarChanged}.
+	 * `setAvatar` already follows for {@link seatAvatarChanged}.
 	 */
 	private lastWaitingOnKey = '';
 	/** Which seats {@link SeatIdentity.holds} as last told, seat by seat — told at once, never graced. */
 	private lastHoldsKey = '';
 	/**
 	 * A wait that APPEARS is told after {@link WAITING_ON_GRACE_MS}; one that clears
-	 * is told at once — see {@link Match.checkWaitingOn}. The pending tell, if any.
+	 * is told at once — see {@link checkWaitingOn}. The pending tell, if any.
 	 */
 	private waitingOnTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The fact set `waitingOnTimer` will tell when it fires — a repeat of it leaves the timer running. */
 	private pendingWaitingOnKey: string | null = null;
-	/** See {@link SeatIdentity.coinToss}: set and cleared in {@link Match.send}. */
+	/** See {@link SeatIdentity.coinToss}: set and cleared in {@link send}. */
 	private coinToss: { winner: number; at: number } | null = null;
 	/** Every name either seat's deck (or a test scenario) plays — offered by a card-name ask whatever the format. */
 	private deckNames: ReadonlySet<string> | null = null;
@@ -928,7 +931,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * click on a card applies one BEFORE Forge asks which ability (measured on
 	 * pin 09aeb164), and the ask after it is the frame that can be lost. A false fire costs one bridge line: a seat
 	 * with nothing pending is re-sent nothing, and a callId already seen is
-	 * dropped in {@link Match.onFrame}.
+	 * dropped in {@link onFrame}.
 	 */
 	private armActWatch(s: SeatState, after: 'act' | 'answer' | 'refused'): void {
 		if (s.actWatch !== null) clearTimeout(s.actWatch);
@@ -1000,7 +1003,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		if (s.staleBar !== null && s.asks.size === 0) this.armActWatch(s, 'refused');
 	}
 
-	/** `bar` with both buttons off: the same input's bar, so it carries that input ({@link Match.inputOfFrame}). */
+	/** `bar` with both buttons off: the same input's bar, so it carries that input ({@link inputOfFrame}). */
 	private disabledBar(bar: ButtonsFrame): ButtonsFrame {
 		const off = { ...bar, enable1: false, enable2: false, focus1: false };
 		const input = this.inputOfFrame.get(bar);
@@ -1036,7 +1039,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * Every seat's identity — item 4 (wave 29 §B), the server half of *"i
 	 * noticed you're still not pulling in the watchparty selected avatars"*.
 	 *
-	 * **Deliberately NOT folded into {@link Match.snapshot}.** `MatchSnapshot`
+	 * **Deliberately NOT folded into {@link snapshot}.** `MatchSnapshot`
 	 * is `.strict()` (`transport.ts`'s `MatchSnapshotSchema`, mirrored byte for
 	 * byte in `games/magic/ui/src/play/live/transport.ts`), and neither file is this
 	 * lane's to widen this wave — `match.test.ts` and `socket.test.ts` both
@@ -1205,10 +1208,10 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 
 	/**
 	 * Re-broadcast the seat roster when, and only when, somebody's
-	 * {@link Match.waitingOnFor} actually moved — call from every place
+	 * {@link waitingOnFor} actually moved — call from every place
 	 * {@link SeatState.asks} or {@link SeatState.payment} changes. Wave 64 §S
 	 * (S4) folded the three ask-opening call sites into one
-	 * ({@link Match.openAskFrame}'s own tail), so that half of the list is one
+	 * ({@link openAskFrame}'s own tail), so that half of the list is one
 	 * call site now, not three to keep in sync by hand; `closeAsk` and
 	 * `trackPayment` call it directly, same as before.
 	 * Cheap to over-call: the key comparison is the guard, not the call site.
@@ -1247,6 +1250,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.shell.syncClock();
 		const facts = this.seats.map((s) => this.waitingOnFor(s));
 		const key = JSON.stringify(facts);
+		// Each seat's `holdsFor`, off the same facts.
+		const holdsKey = JSON.stringify(this.seats.map((s, i) => !s.ai && facts[i] !== null));
 		const tell = (): void => {
 			this.waitingOnTimer = null;
 			this.lastWaitingOnKey = JSON.stringify(this.seats.map((s) => this.waitingOnFor(s)));
@@ -1256,7 +1261,6 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		// grace still halted the chain, and the other screen draws its chip. Every path below that does
 		// not tell the roster at once tells the halt instead, when it moved.
 		const tellHalt = (): void => {
-			const holdsKey = JSON.stringify(this.seats.map((s) => this.holdsFor(s)));
 			if (holdsKey === this.lastHoldsKey) return;
 			this.lastHoldsKey = holdsKey;
 			this.tellSeats('halt', true);
@@ -1892,7 +1896,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * - The {@link watchedSeat}'s reveal (`mark`), die roll, coin flip and other `message`s, as that
 	 *   seat was told them. Forge's prose mixes the seat's own refusals with announcements, and
 	 *   nothing on the wire tells them apart: the watchers hear both. Forge's log is not here: it
-	 *   goes to the watchers from {@link Match.onGameLog}.
+	 *   goes to the watchers from {@link onGameLog}.
 	 * - Everything else stays with the seat. An ask, a prompt, a bar, a selection, a highlight, the
 	 *   actionable set, a zone opened for a choice and a yield are input, and a watcher is asked
 	 *   nothing.
@@ -1911,7 +1915,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * as the source seat (`seat`/`playerId` are that seat's, as the `openView` it
 	 * carries is; the client draws that seat at the bottom until the watcher switches sides).
 	 * `match-starting` until that seat's `openView` has arrived, exactly as
-	 * {@link Match.snapshot} says it.
+	 * {@link snapshot} says it.
 	 */
 	watcherSnapshot(): MatchSnapshot | { error: string } {
 		const source = this.watcherSource();
@@ -2240,7 +2244,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 				// A notice whose bar came first (`updateButtons`, then `showMessage`): the yield answers it
 				// as its prompt lands, and the live bar already on the seat's screen goes dead.
 				const wasLive = s.wireButtonsLive;
-				if (this.yieldsNotice(s, readPromptFacts(this.notesOf(s))) && this.maybeAutoPass(s)) {
+				const read = this.readWindow(s);
+				if (this.yieldsNotice(s, read.facts) && this.maybeAutoPass(s, read)) {
 					if (wasLive && s.buttons !== null && s.buttons.method === 'updateButtons') this.send(s, this.disabledBar(s.buttons));
 					return;
 				}
@@ -2270,7 +2275,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.clearPendingTimer(s);
 		// A notice's bar: its prompt went out as it came, and the yield answers it here, before its
 		// live OK reaches the seat.
-		if (this.yieldsNotice(s, readPromptFacts(this.notesOf(s))) && this.maybeAutoPass(s)) return;
+		const read = this.readWindow(s);
+		if (this.yieldsNotice(s, read.facts) && this.maybeAutoPass(s, read)) return;
 		this.releaseOffer(s, this.inputOf(frame));
 		this.send(s, frame);
 	}
@@ -2316,6 +2322,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			this.deps.log({ evt: 'repeat-unproven', matchId: this.id, seat: s.seat, input, answered: last.input });
 		}
 		const offer = s.heldOffer;
+		// Every decider reads the window as it stands now, once.
+		const read = this.readWindow(s);
 		// At most one decider answers a window: each one that acts sends Forge a press.
 		const why = repeat
 			? 'repeat'
@@ -2323,21 +2331,21 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 				? 'pressed'
 				: this.maybeSameTarget(s)
 					? 'same-target'
-					: this.maybeAutoPass(s)
+					: this.maybeAutoPass(s, read)
 						? 'auto-pass'
-						: this.maybeConfirmChosenCost(s) || this.maybeConfirmFreeSearch(s)
+						: this.maybeConfirmChosenCost(s, read) || this.maybeConfirmFreeSearch(s, read)
 							? 'auto-confirm'
-							: this.maybeConfirmChosenTarget(s)
+							: this.maybeConfirmChosenTarget(s, read)
 								? 'target-chosen'
-								: this.maybeAutoPay(s)
+								: this.maybeAutoPay(s, read)
 									? 'auto-pay'
-									: this.maybeCancelUnpayable(s)
+									: this.maybeCancelUnpayable(s, read)
 										? 'auto-cancel'
 										: 'kept';
 		// A pressed window goes to the seat as it came: its screen keeps the window it answered until Forge moves on.
 		const answered = why !== 'kept' && why !== 'pressed';
 		s.answeredWindow = answered ? { input, key } : null;
-		const kind = readPromptFacts(this.notesOf(s)).window;
+		const kind = read.facts.window;
 		if (answered) {
 			// The seat is never offered cards for a window it is not shown: a click on them would be
 			// held by Forge and taken by whatever input comes next, which then turns it away.
@@ -2637,7 +2645,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		s.autoYield = { turn: s.projector.turnNumber() ?? 0, on };
 		this.deps.log({ evt: 'auto-yield', matchId: this.id, seat, on, turn: s.autoYield.turn });
 		const wasLive = s.wireButtonsLive;
-		if (on && this.maybeAutoPass(s) && wasLive && s.buttons !== null && s.buttons.method === 'updateButtons') {
+		if (on && this.maybeAutoPass(s, this.readWindow(s)) && wasLive && s.buttons !== null && s.buttons.method === 'updateButtons') {
 			// The seat's own browser still shows the bar this just passed for it —
 			// the same disabled correction `decideWindow` sends an answered window.
 			this.send(s, this.disabledBar(s.buttons));
@@ -2749,7 +2757,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * One observable line to a seat. **A synthesised Forge frame** — nothing
 	 * downstream can tell it from one Forge sent — so a line added here is a line
 	 * every client folds. `log` marks a line of Forge's own game log
-	 * ({@link Match.onGameLog}); the one line without it is the seat's own
+	 * ({@link onGameLog}); the one line without it is the seat's own
 	 * `full control on`/`off`.
 	 */
 	private say(s: SeatState, message: string, log?: GameLogLine): void {
@@ -2778,7 +2786,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 *
 	 * The watchers get the line in the words of the player whose turn it is — the
 	 * player they watch as — held, as a seat's is, until their board shows the
-	 * cards it names ({@link Match.releaseWatcherLog}). A line that player is not
+	 * cards it names ({@link releaseWatcherLog}). A line that player is not
 	 * told is not the watchers' either.
 	 */
 	private onGameLog(line: Extract<BridgeLine, { t: 'log' }>): void {
@@ -2826,7 +2834,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		}
 	}
 
-	/** {@link Match.onGameLog}'s watcher half: the line in the active player's words, held for {@link Match.releaseWatcherLog}. */
+	/** {@link onGameLog}'s watcher half: the line in the active player's words, held for {@link releaseWatcherLog}. */
 	private holdWatcherLog(line: Extract<BridgeLine, { t: 'log' }>, n: number): void {
 		const w = this.watcher;
 		const active = w.projector.activePlayer() ?? this.watcherSource()?.playerId ?? null;
@@ -2846,7 +2854,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 
 	/**
 	 * Send the watchers' held log lines, oldest first, up to the first that names a card the
-	 * watchers' board does not show yet (all of them when `all`), as {@link Match.releaseLog} does a seat's.
+	 * watchers' board does not show yet (all of them when `all`), as {@link releaseLog} does a seat's.
 	 */
 	private releaseWatcherLog(all: boolean): void {
 		const w = this.watcher;
@@ -2940,24 +2948,22 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	}
 
 	/**
-	 * Wave 64 (S5) — the ONE guard every auto-decision gate used to repeat for
-	 * itself: `maybeAutoPass`, `maybeAutoPay`, `maybeCancelUnpayable` and
-	 * `maybeConfirmChosenCost` each re-checked `s.fullControl || s.ai ||
-	 * this.status !== 'running'` and each turned `this.notesOf(s)` into a fresh
-	 * `PromptFacts` through its own call to `readPromptFacts` (two of them by
-	 * way of a one-line wrapper in `auto.ts` — `autoPassReason` /
-	 * `autoPayReason` / `autoCancelReason`, deleted with this change), so the
-	 * same window's prompt and buttons were read and re-parsed once per gate
-	 * that happened to run this tick. The guard and the read both belong here
-	 * exactly once; every gate below takes the result and asks ONE of
-	 * `judgeStop`, `decidePay` or `decideCancel` of it.
-	 *
-	 * Null means "not this gate's seat to decide for" — full control is on, the
-	 * seat is an AI, or the match is not running — and every caller's own no-op
-	 * is that null.
+	 * What the seat was last told ({@link notesOf}) and the `PromptFacts` read from it. A window is
+	 * read exactly once: {@link decideWindow} hands this one read to every decider, and each gate below
+	 * asks ONE of `judgeStop`, `decidePay` or `decideCancel` of it.
 	 */
-	private autoGateFacts(s: SeatState): { notes: SeatNotes; facts: PromptFacts } | null {
-		return s.fullControl ? null : this.answerGateFacts(s);
+	private readWindow(s: SeatState): WindowRead {
+		const notes = this.notesOf(s);
+		return { notes, facts: readPromptFacts(notes) };
+	}
+
+	/**
+	 * The ONE guard every auto-decision gate shares, over the window's read. Null means "not this
+	 * gate's seat to decide for" — full control is on, the seat is an AI, or the match is not
+	 * running — and every caller's own no-op is that null.
+	 */
+	private autoGateFacts(s: SeatState, read: WindowRead): WindowRead | null {
+		return s.fullControl ? null : this.answerGateFacts(s, read);
 	}
 
 	/**
@@ -2968,10 +2974,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * answer (the operator, 2026-10-19). `notes` rides along because those
 	 * deciders read it directly rather than through `PromptFacts`.
 	 */
-	private answerGateFacts(s: SeatState): { notes: SeatNotes; facts: PromptFacts } | null {
-		if (s.ai || this.shell.status !== 'running') return null;
-		const notes = this.notesOf(s);
-		return { notes, facts: readPromptFacts(notes) };
+	private answerGateFacts(s: SeatState, read: WindowRead): WindowRead | null {
+		return s.ai || this.shell.status !== 'running' ? null : read;
 	}
 
 	/**
@@ -3107,7 +3111,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * passes declare blockers, neither a yield already on nor one pressed on the open window. The step
 	 * is the projector's phase, as the active player is, the same fact the board reads to offer blocks.
 	 *
-	 * The prompt and the bar are one input's (the bridge's tag, {@link Match.inputOfFrame}): Forge
+	 * The prompt and the bar are one input's (the bridge's tag, {@link inputOfFrame}): Forge
 	 * sends "Waiting for A..." the instant the block's OK lands and its dead bar after it, so for a
 	 * moment that prompt sat beside the block's live bar, and the yield pressed OK on a wait. That
 	 * stray press reaches whatever Forge opens next (run 45174848553: two notices for one block).
@@ -3132,7 +3136,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		);
 	}
 
-	private maybeAutoPass(s: SeatState): boolean {
+	private maybeAutoPass(s: SeatState, { facts }: WindowRead): boolean {
 		// The prompt in hand was already passed on, so these buttons belong to the input
 		// AFTER it (see `SeatState.passedOn`): not ours to press for.
 		s.lastStop = null;
@@ -3144,7 +3148,6 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			s.lastStop = { rule: 'gated' };
 			return false;
 		}
-		const facts = readPromptFacts(this.notesOf(s));
 		/*
 		 * The auto-yield override: every priority window on the OTHER seat's turn
 		 * is passed — a stack with their spell on it included, the window already
@@ -3241,8 +3244,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * with the other button (item 7).
 	 */
 	/** Returns whether it pressed Auto for this cost just now, so the caller can withhold the prompt (Z4). */
-	private maybeAutoPay(s: SeatState): boolean {
-		const gate = this.autoGateFacts(s);
+	private maybeAutoPay(s: SeatState, read: WindowRead): boolean {
+		const gate = this.autoGateFacts(s, read);
 		if (gate === null) return false;
 		const cost = s.payment?.own === true ? decidePay(gate.facts, s.policy) : null;
 		if (cost === null || s.autoPaid === cost) return false;
@@ -3260,7 +3263,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * Returns whether it picked.
 	 */
 	private maybeOnlySacrifice(s: SeatState, prompt: PromptFrame): boolean {
-		const gate = this.answerGateFacts(s);
+		const gate = this.answerGateFacts(s, this.readWindow(s));
 		const others = s.asks.size;
 		const act = gate === null ? null : onlySacrifice({ ...gate.notes, openAsks: others }, s.heldSelection[0] ?? null);
 		if (act === null || act.method !== 'selectCard') return false;
@@ -3346,8 +3349,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.choose(s, ability);
 	}
 
-	private maybeConfirmChosenTarget(s: SeatState): boolean {
-		const gate = this.answerGateFacts(s);
+	private maybeConfirmChosenTarget(s: SeatState, read: WindowRead): boolean {
+		const gate = this.answerGateFacts(s, read);
 		if (gate === null) return false;
 		const abilityId = chosenTargetConfirm(gate.notes, s.chosenTargets);
 		if (abilityId === null) return false;
@@ -3363,8 +3366,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * redundant ask."*). Once per question of that choice ({@link SeatState.confirmedCosts}).
 	 * Returns whether it answered, so the caller withholds the prompt.
 	 */
-	private maybeConfirmChosenCost(s: SeatState): boolean {
-		const gate = this.answerGateFacts(s);
+	private maybeConfirmChosenCost(s: SeatState, read: WindowRead): boolean {
+		const gate = this.answerGateFacts(s, read);
 		if (gate === null) return false;
 		const why = chosenCostConfirm(gate.notes, s.chosenAbility);
 		const question = gate.notes.prompt?.method === 'showPromptMessage' ? gate.notes.prompt.message : null;
@@ -3380,8 +3383,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * choice that follows is where the seat says yes or no. Returns whether it answered, so the
 	 * caller withholds the prompt.
 	 */
-	private maybeConfirmFreeSearch(s: SeatState): boolean {
-		const gate = this.answerGateFacts(s);
+	private maybeConfirmFreeSearch(s: SeatState, read: WindowRead): boolean {
+		const gate = this.answerGateFacts(s, read);
 		if (gate === null) return false;
 		const why = freeSearchConfirm(gate.notes);
 		if (why === null) return false;
@@ -3410,8 +3413,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * paid and Auto dead, and that window is Forge paying, not Forge stuck.
 	 * Returns whether it pressed, so the caller withholds the window.
 	 */
-	private maybeCancelUnpayable(s: SeatState): boolean {
-		const gate = this.autoGateFacts(s);
+	private maybeCancelUnpayable(s: SeatState, read: WindowRead): boolean {
+		const gate = this.autoGateFacts(s, read);
 		if (gate === null || s.payment === null || s.payment.autoPressed) return false;
 		if (s.payment.card !== null && s.payment.card === s.paidInto) return false;
 		const { facts } = gate;
@@ -3450,7 +3453,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	/**
 	 * The payment prompt this seat is shown, opened and closed: what the auto-pay and
 	 * auto-cancel decisions read. What a cast paid is in Forge's own game log (its
-	 * `MANA` entries, one per mana ability), which {@link Match.onGameLog} forwards.
+	 * `MANA` entries, one per mana ability), which {@link onGameLog} forwards.
 	 */
 	private trackPayment(s: SeatState, message: string, card: number | null): void {
 		const cost = paymentCost(message);
@@ -3522,7 +3525,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.justDiscarded = { ids, timer };
 	}
 
-	/** {@link Match.noteJustDiscarded}, from a `getChoices` reply's chosen KEYS. */
+	/** {@link noteJustDiscarded}, from a `getChoices` reply's chosen KEYS. */
 	private noteDiscardChoice(choices: readonly ChoiceOption[], keys: readonly string[]): void {
 		const ids = new Set<number>();
 		for (const k of keys) {
@@ -3538,7 +3541,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * genuinely different endings): register the open ask,
 	 * send the frame, and let `checkWaitingOn` re-read what this seat is
 	 * waiting on. `callId` and `method` travel separately from `frame` because
-	 * {@link Match.openMergedChoice}'s frame is a SYNTHESIZED one — its own
+	 * {@link openMergedChoice}'s frame is a SYNTHESIZED one — its own
 	 * `callId`/`method` are `choose`'s, not Forge's merged ask's.
 	 *
 	 * `checkWaitingOn`'s own doc used to keep a hand-written list of every

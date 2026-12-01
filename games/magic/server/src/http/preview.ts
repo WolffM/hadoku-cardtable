@@ -32,7 +32,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { Resvg } from "@resvg/resvg-js";
+import { renderAsync } from "@resvg/resvg-js";
 import { avatarPortraitPath } from "@wolffm/rooms-protocol";
 import type { RateLimitConfig } from "@wolffm/rooms-server";
 import type { Request, Response, Router } from "express";
@@ -494,17 +494,17 @@ ${words}
 /**
  * Only the named font files are loaded: resvg builds its font database on every render, and a scan
  * of the system's fonts (thousands on a full host) blocked the event loop for 0.1–1 s a card.
+ * The picture is drawn on resvg's own thread (`renderAsync`), never on the event loop.
  */
-export function renderCard(svg: string, fontFiles: readonly string[]): Buffer {
-  return new Resvg(svg, {
+export async function renderCard(svg: string, fontFiles: readonly string[]): Promise<Buffer> {
+  const image = await renderAsync(svg, {
     font: {
       loadSystemFonts: false,
       fontFiles: [...fontFiles],
       defaultFontFamily: SANS,
     },
-  })
-    .render()
-    .asPng();
+  });
+  return image.asPng();
 }
 
 /** A face's picture as a data URI, or undefined when it cannot be had: the card then draws an initial. */
@@ -589,7 +589,7 @@ export function attachPreview(router: Router, deps: PreviewDeps): void {
         if (uri === undefined) drawn = false;
         else images.set(p, uri);
       });
-      png = renderCard(cardSvg(card, images), fontFiles);
+      png = await renderCard(cardSvg(card, images), fontFiles);
       // A card missing a person or a picture (prefs or a CDN slow or down) is sent, but not kept by
       // us or the edge: the next crawler gets the real one.
       if (drawn) {

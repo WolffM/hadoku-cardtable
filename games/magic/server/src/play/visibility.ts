@@ -692,6 +692,8 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 	let who = everyone ? null : viewer;
 	/** The zone index of the raw state as last folded — {@link visibilities} rebuilds it once per packet. */
 	let zonesNow: ZoneIndex | null = null;
+	/** Where every card stands in the raw state: the index as last folded, built afresh only before the first fold. */
+	const zones = (): ZoneIndex => zonesNow ?? indexZones(raw);
 	/** Every player the raw state holds, as last folded. */
 	let playersNow: number[] = [];
 	/** This turn's start: the game's players in order, and where each hand and library card stood — see the header. */
@@ -710,10 +712,10 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 	}
 
 	/** {@link cardVisibility} for the viewer who sees most of the card — Forge's grant alone, nothing remembered. */
-	function granted(zones: ZoneIndex, cardId: number): Visibility {
+	function granted(cardId: number): Visibility {
 		let best: Visibility = 'hidden';
 		for (const p of viewers()) {
-			const v = cardVisibility(raw, zones, cardId, p);
+			const v = cardVisibility(raw, zones(), cardId, p);
 			if (RANK[v] > RANK[best]) best = v;
 		}
 		return best;
@@ -858,11 +860,11 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 	 * {@link cardVisibility}, with what a viewer was shown: a Forge grant in a sticky zone is
 	 * remembered, and a remembered card is `full`. For more than one viewer, the most any of them sees.
 	 */
-	function seen(zones: ZoneIndex, cardId: number): Visibility {
+	function seen(cardId: number): Visibility {
 		let best: Visibility = 'hidden';
-		const at = zones.byCard.get(cardId);
+		const at = zones().byCard.get(cardId);
 		for (const p of viewers()) {
-			const vis = cardVisibility(raw, zones, cardId, p);
+			const vis = cardVisibility(raw, zones(), cardId, p);
 			if (vis === 'full' && at !== undefined && at.holder !== p && STICKY_ZONES.has(at.zone)) knownTo(p).set(cardId, at);
 			const v = vis !== 'full' && knownTo(p).has(cardId) ? 'full' : vis;
 			if (RANK[v] > RANK[best]) best = v;
@@ -886,7 +888,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 		return out;
 	}
 
-	function visibilities(replaced: ReadonlySet<number> = new Set()): Map<number, Visibility> {
+	function visibilities(replaced: ReadonlySet<number> = new Set(), faces = cardsAndFaces()): Map<number, Visibility> {
 		playersNow = [...raw.values()].filter((o) => o._type === DELTA_TYPE.player).map((o) => o._id);
 		const zones = indexZones(raw);
 		const zonesBefore = zonesNow;
@@ -896,7 +898,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 		noteTopLooks(zones);
 		noteOthersShown(zones);
 		const out = new Map<number, Visibility>();
-		for (const cardId of cardsAndFaces().keys()) out.set(cardId, seen(zones, cardId));
+		for (const cardId of faces.keys()) out.set(cardId, seen(cardId));
 		markTurn();
 		keepSinceMark();
 		return out;
@@ -993,7 +995,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 		}
 		if (who === null) return look;
 		if (knownTo(who).has(cardId)) add(who);
-		const at = (zonesNow ?? indexZones(raw)).byCard.get(cardId);
+		const at = zones().byCard.get(cardId);
 		if (at?.holder === who) for (const [p, cards] of known) if (p !== who && cards.has(cardId)) add(p);
 		if (at !== undefined && at.holder !== who && at.zone === 'Library' && knownTo(who).has(cardId) && knownTo(at.holder).has(cardId)) add(at.holder);
 		return look;
@@ -1061,9 +1063,8 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 
 	/** Send each library as {@link heldLibrary} has it wherever that differs from what this seat was last sent. */
 	function holdKnownTops(newObjects: ObjTable, objectDeltas: ObjTable): void {
-		const zones = zonesNow ?? indexZones(raw);
 		for (const [holder, library] of libraries) {
-			const out = heldLibrary(holder, library, zones);
+			const out = heldLibrary(holder, library, zones());
 			const key = JSON.stringify(out);
 			const holding = out.length !== library.length;
 			const playerKey = deltaKey(DELTA_TYPE.player, holder);
@@ -1112,10 +1113,10 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 		const replaced = replacedCards(raw, packet);
 		applyPacket(raw, packet);
 		lastSeq = packet.seq;
-		const vis = visibilities(replaced);
+		const faces = cardsAndFaces();
+		const vis = visibilities(replaced, faces);
 		const newObjects = projectTable(packet.newObjects, vis, true);
 		const objectDeltas = projectTable(packet.objectDeltas, vis, false);
-		const faces = cardsAndFaces();
 
 		for (const [cardId, now] of vis) {
 			const before = sent.get(cardId);
@@ -1149,12 +1150,11 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 	 */
 	function pendingSeen(pending: PendingTriggers | undefined): { pendingTriggers?: PendingTriggers } {
 		if (pending === undefined) return {};
-		const zones = indexZones(raw);
 		return {
 			pendingTriggers: pending
-				.filter((t) => seen(zones, t.hostCard) === 'full')
+				.filter((t) => seen(t.hostCard) === 'full')
 				.map(({ triggeredBy, ...t }) => {
-					const shown = triggeredBy?.filter((id) => seen(zones, id) === 'full');
+					const shown = triggeredBy?.filter((id) => seen(id) === 'full');
 					return shown === undefined || shown.length === 0 ? t : { ...t, triggeredBy: shown };
 				}),
 		};
@@ -1163,36 +1163,31 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 	/** Which card made each effect, for the sources this seat may see: the source's id says where that card is. */
 	function effectSourcesSeen(pairs: EffectSources | undefined): { effectSources?: EffectSources } {
 		if (pairs === undefined) return {};
-		const zones = indexZones(raw);
-		return { effectSources: pairs.filter(([, source]) => seen(zones, source) === 'full') };
+		return { effectSources: pairs.filter(([, source]) => seen(source) === 'full') };
 	}
 
 	/** Which card set each stack trigger off, for the cards this seat may see: an id it may not would say where that card is. */
 	function triggeredBySeen(pairs: StackTriggeredBy | undefined): { stackTriggeredBy?: StackTriggeredBy } {
 		if (pairs === undefined) return {};
-		const zones = indexZones(raw);
-		return { stackTriggeredBy: pairs.filter(([, card]) => seen(zones, card) === 'full') };
+		return { stackTriggeredBy: pairs.filter(([, card]) => seen(card) === 'full') };
 	}
 
 	/** The waiting effects this seat may see: the same rule, by the card that made each one (its words name it). */
 	function effectsSeen(effects: WaitingEffects | undefined): { waitingEffects?: WaitingEffects } {
 		if (effects === undefined) return {};
-		const zones = indexZones(raw);
-		return { waitingEffects: effects.filter((e) => granted(zones, e.source) === 'full') };
+		return { waitingEffects: effects.filter((e) => granted(e.source) === 'full') };
 	}
 
 	/** Which card made each token, for the sources this seat may see: the pair names that card. */
 	function tokensSeen(tokens: TokenSources | undefined): { tokenSources?: TokenSources; cantBlock?: CantBlock } {
 		if (tokens === undefined) return {};
-		const zones = indexZones(raw);
-		return { tokenSources: tokens.filter(([, source]) => granted(zones, source) === 'full') };
+		return { tokenSources: tokens.filter(([, source]) => granted(source) === 'full') };
 	}
 
 	/** The keywords an effect gave, for the cards this seat may read, from sources it may read. */
 	function keywordSourcesSeen(rows: KeywordSources | undefined): { keywordSources?: KeywordSources } {
 		if (rows === undefined) return {};
-		const zones = indexZones(raw);
-		return { keywordSources: rows.filter(([card, , source]) => granted(zones, card) === 'full' && granted(zones, source) === 'full') };
+		return { keywordSources: rows.filter(([card, , source]) => granted(card) === 'full' && granted(source) === 'full') };
 	}
 
 	/**
@@ -1201,30 +1196,26 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 	 */
 	function cantBlockSeen(ids: CantBlock | undefined): { cantBlock?: CantBlock } {
 		if (ids === undefined) return {};
-		const zones = indexZones(raw);
-		return { cantBlock: ids.filter((id) => granted(zones, id) !== 'hidden') };
+		return { cantBlock: ids.filter((id) => granted(id) !== 'hidden') };
 	}
 
 	/** Who may block whom, for the cards this seat is sent at all: attackers and blockers are on a battlefield, so public; the rule is cantBlock's. */
 	function canBlockSeen(pairs: CanBlock | undefined): { canBlock?: CanBlock } {
 		if (pairs === undefined) return {};
-		const zones = indexZones(raw);
-		const sent = (id: number): boolean => granted(zones, id) !== 'hidden';
+		const sent = (id: number): boolean => granted(id) !== 'hidden';
 		return { canBlock: pairs.filter(([attacker]) => sent(attacker)).map(([attacker, blockers]) => [attacker, blockers.filter(sent)]) };
 	}
 
 	/** The printed type lines, for the cards this seat is sent at all: a battlefield permanent is public, and the bridge never names a face-down one. */
 	function printedTypesSeen(pairs: PrintedTypes | undefined): { printedTypes?: PrintedTypes } {
 		if (pairs === undefined) return {};
-		const zones = indexZones(raw);
-		return { printedTypes: pairs.filter(([id]) => granted(zones, id) !== 'hidden') };
+		return { printedTypes: pairs.filter(([id]) => granted(id) !== 'hidden') };
 	}
 
 	/** The printed power and toughness, for the cards this seat is sent at all: a battlefield creature is public, and the bridge never names a face-down one. */
 	function printedPTSeen(rows: PrintedPT | undefined): { printedPT?: PrintedPT } {
 		if (rows === undefined) return {};
-		const zones = indexZones(raw);
-		return { printedPT: rows.filter(([id]) => granted(zones, id) !== 'hidden') };
+		return { printedPT: rows.filter(([id]) => granted(id) !== 'hidden') };
 	}
 
 	/**
@@ -1233,8 +1224,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 	 */
 	function conditionMetSeen(ids: ConditionMet | undefined): { conditionMet?: ConditionMet } {
 		if (ids === undefined) return {};
-		const zones = indexZones(raw);
-		return { conditionMet: ids.filter((id) => granted(zones, id) === 'full') };
+		return { conditionMet: ids.filter((id) => granted(id) === 'full') };
 	}
 
 	/**
@@ -1243,18 +1233,16 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 	 */
 	function damageSeen(hits: Damage | undefined): { damage?: Damage } {
 		if (hits === undefined) return {};
-		const zones = indexZones(raw);
-		const seen = hits.filter(([target]) => granted(zones, target) !== 'hidden');
+		const seen = hits.filter(([target]) => granted(target) !== 'hidden');
 		return seen.length === 0
 			? {}
-			: { damage: seen.map(([target, source, amount]) => [target, source >= 0 && granted(zones, source) !== 'hidden' ? source : -1, amount] as const) };
+			: { damage: seen.map(([target, source, amount]) => [target, source >= 0 && granted(source) !== 'hidden' ? source : -1, amount] as const) };
 	}
 
 	/** The damage dealt to players — every player is public — with a source this seat may not see named as none (-1). */
 	function faceDamageSeen(hits: FaceDamage | undefined): { faceDamage?: FaceDamage } {
 		if (hits === undefined || hits.length === 0) return {};
-		const zones = indexZones(raw);
-		return { faceDamage: hits.map(([player, source, amount, combat]) => [player, source >= 0 && granted(zones, source) !== 'hidden' ? source : -1, amount, combat] as const) };
+		return { faceDamage: hits.map(([player, source, amount, combat]) => [player, source >= 0 && granted(source) !== 'hidden' ? source : -1, amount, combat] as const) };
 	}
 
 	/**
@@ -1275,8 +1263,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 	/** Why each permanent died, for the cards this seat is sent at all: a graveyard is public, so in practice every one. */
 	function deathsSeen(deaths: Deaths | undefined): { deaths?: Deaths } {
 		if (deaths === undefined) return {};
-		const zones = indexZones(raw);
-		const seen = deaths.filter(([card]) => granted(zones, card) !== 'hidden');
+		const seen = deaths.filter(([card]) => granted(card) !== 'hidden');
 		return seen.length === 0 ? {} : { deaths: seen };
 	}
 
@@ -1362,12 +1349,11 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 			}
 		},
 		visibilityOf(cardId: number): Visibility {
-			return seen(indexZones(raw), cardId);
+			return seen(cardId);
 		},
 		learn(cardIds: Iterable<number>, learner?: number): StateFrame | null {
 			const shownTo = learner ?? who;
 			if (viewers().length === 0 || shownTo === null) return null;
-			const zones = indexZones(raw);
 			const shown = new Set(cardIds);
 			// A whole library shown is a search (a fetchland's `delayedReveal` lists every card in it), not
 			// a reveal: it is shuffled when it ends, as {@link noteTopLooks} has it. Kept, the shuffle that
@@ -1376,7 +1362,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 			const searched = new Set<number>();
 			for (const [holder, library] of libraries) if (library.length > 1 && library.every((id) => shown.has(id))) searched.add(holder);
 			for (const cardId of shown) {
-				const at = zones.byCard.get(cardId);
+				const at = zones().byCard.get(cardId);
 				if (at === undefined || !STICKY_ZONES.has(at.zone)) continue;
 				if (at.zone === 'Library' && searched.has(at.holder)) continue;
 				knownTo(shownTo).set(cardId, at);
@@ -1404,7 +1390,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 			return source === null ? null : coreTypes(raw, source);
 		},
 		cardAt(cardId: number): { name: string | null; zone: string | null } {
-			return { name: nameOf(cardId), zone: indexZones(raw).byCard.get(cardId)?.zone ?? null };
+			return { name: nameOf(cardId), zone: zones().byCard.get(cardId)?.zone ?? null };
 		},
 		carried(): CarriedKnowledge | null {
 			// Not placed yet: this game has sent no state with a turn, so nothing newer is known.

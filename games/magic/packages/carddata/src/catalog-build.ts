@@ -93,12 +93,12 @@
  * common case costs nothing in the file.
  */
 
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { access, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { corpusDir } from './corpus-dir.ts';
 import { rarityOf, toDraftCard } from './draft-card.ts';
-import { buildCardIndex, normaliseName, type CardIndex } from './resolve.ts';
+import { loadCardIndex, normaliseName, type CardIndex } from './resolve.ts';
 import type { GameplayCard } from './scryfall/project.ts';
 
 function defaultOutPath(): string {
@@ -215,7 +215,7 @@ export interface RunBuildCatalogResult {
 }
 
 /**
- * Read `<dataDir>/cards.jsonl`, build the catalog, write it to `outPath`, and
+ * Stream `<dataDir>/cards.jsonl`, build the catalog, write it to `outPath`, and
  * run the D13 image control — the whole CLI minus argv parsing and console
  * output. Throws (never `process.exit`s) on a missing cache or a D13
  * violation, so a caller running this in-process — `cli/build-catalog.ts`'s
@@ -232,19 +232,12 @@ export async function runBuildCatalog(options: RunBuildCatalogOptions = {}): Pro
   const outPath = options.outPath ?? resolve(process.env.CARDTABLE_CATALOG ?? defaultOutPath());
 
   const cachePath = resolve(dataDir, 'cards.jsonl');
-  let raw: string;
   try {
-    raw = await readFile(cachePath, 'utf8');
+    await access(cachePath);
   } catch {
     throw new Error(`No card cache at ${cachePath}.\nRun: pnpm --filter @hadoku/carddata sync (or pass --data=)`);
   }
-
-  const cards: GameplayCard[] = [];
-  for (const line of raw.split('\n')) {
-    if (line.length === 0) continue;
-    cards.push(JSON.parse(line) as GameplayCard);
-  }
-  const index = buildCardIndex(cards);
+  const index = await loadCardIndex(dataDir);
   const catalog = buildCatalog(index);
 
   await mkdir(dirname(outPath), { recursive: true });

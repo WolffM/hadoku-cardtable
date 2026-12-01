@@ -11,6 +11,7 @@ import {
   fieldOf,
   FIELD_FACES,
   previewFonts,
+  renderCard,
   seatsOf,
   type PreviewDeps,
   type PreviewRoom,
@@ -209,6 +210,21 @@ describe("cardSvg", () => {
           expect(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!)).toBeGreaterThan(a[2]! + b[2]!);
       if (more > 0) expect(svg).toContain(">+5<");
     }
+  });
+});
+
+describe("renderCard", () => {
+  it("draws off the event loop: a callback queued just before a render runs before the picture is done", async () => {
+    const order: string[] = [];
+    const svg = cardSvg(
+      { kind: "duel", left: { name: "Ann", picture: null, pixel: false }, right: null },
+      new Map(),
+    );
+    setImmediate(() => order.push("immediate"));
+    const png = await renderCard(svg, []);
+    order.push("rendered");
+    expect(order).toEqual(["immediate", "rendered"]);
+    expect(png.subarray(0, 8).toString("hex")).toBe(PNG_SIGNATURE);
   });
 });
 
