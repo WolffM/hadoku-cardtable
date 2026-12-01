@@ -18,9 +18,20 @@ interface Rect {
   width: number;
 }
 
-/** Each slot's box (null: not drawn), the pack's, and which slot is open. */
+/**
+ * Each slot's box (null: not drawn), the pack's, and which slot is open, once the fan has come to
+ * rest. A move slides every slot (`draft.css`'s `transition: transform` on a placed fan), and
+ * `data-focused` moves before the slide ends: measured mid-slide, the card before the next one past
+ * the row still covers it (nightlies on dded8b68a, 70083933a and 5f99a4b32 read 0 and 5 px).
+ */
 async function fanOf(page: Page): Promise<{ pack: Rect; slots: (Rect | null)[]; open: number }> {
-  return page.getByTestId('pack').evaluate((el) => {
+  const pack = page.getByTestId('pack');
+  await expect
+    .poll(() => pack.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition && a.playState === 'running').length), {
+      message: 'the fan has stopped sliding',
+    })
+    .toBe(0);
+  return pack.evaluate((el) => {
     const box = (r: DOMRect): Rect => ({ left: r.left, right: r.right, width: r.width });
     const slots = [...el.querySelectorAll<HTMLElement>('.pack__slot')];
     return {
