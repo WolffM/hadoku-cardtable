@@ -78,7 +78,7 @@ below is unchanged from before this moved" (`telemetry.ts:4`, `http/usage.ts:9`,
 
 - `http/usage.ts:28-29`: `USAGE_TOP`, `USAGE_TRAIL_MAX`, `USAGE_WINDOW_MS`, `UsageCounter` have **no importer**;
   `MAX_BATCHES_PER_MINUTE` only `usage-capacity.test.ts`.
-- `announce.ts:32`: `creditsBody`, `creditsIn`, `forDiscord`, `parseNotes`, `releaseEmbeds`, `splitBody` and the
+- `announce.ts:32`: `creditsBody`, `creditsIn`, `forDiscord`, `parseNotes`, `releaseMessages`, `splitBody` and the
   `latestRelease`/`allReleases` wrappers are imported only by `announce.test.ts` (devkit's `credits.ts` goes to the
   kernel directly by relative path). The one real consumer, `games/magic/server/src/plugins/listen.ts:7`, takes
   only `announceRelease`.

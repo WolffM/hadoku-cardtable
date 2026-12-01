@@ -55,8 +55,9 @@ for editing, lands them and runs the release. By hand:
 7. **Confirm prod.** `/health` on 9008 reports the deployed bundle (see the memory note
    "Confirm a deploy from /health"). Prod posts the notes to Discord's `#announcements` when it
    boots on the release: look for `"svc":"cardtable-release"` with `outcome: posted` (or
-   `already-posted` on a restart), then a `release-credits` line with `outcome: posted`, in
-   `pm2 logs cardtable`. A `failed` line says why; the next boot retries.
+   `already-posted` on a restart; notes of several messages log one line each, with `part` and
+   `parts`), then a `release-credits` line with `outcome: posted`, in `pm2 logs cardtable`. A
+   `failed` line says why; the next boot posts what is missing, in order.
 
 ## Notes style
 
@@ -101,8 +102,10 @@ Every notes file, and every pending file, follows this.
 - **Players' words**, Fixes too: no file names, commit ids, ticket numbers or internals.
 - **Blank lines are for the file.** Write a blank line around each heading as usual; the post
   drops them, since Discord already spaces a heading, and joins a wrapped line back up.
-- **Length.** It's posted as a Discord embed. A body over 4096 characters is split at its `##`
-  headings into more embeds, and Discord caps a message at 6000 characters in all.
+- **Length.** Any length posts in full; don't trim a bullet to fit. Discord takes at most 6000
+  characters a message and 4096 an embed, so a longer body goes out as several messages, in order,
+  cut between `##` sections where they fit and otherwise between bullets, never inside one. The
+  credits post comes after the last of them.
 
 ### Attribution
 
@@ -124,7 +127,9 @@ have ever credited, most credits first (one per bullet naming them), then the pe
 `docs/releases/before-releases.md` names, who helped before there were release notes. At boot
 on a new release prod, in order: deletes the previous releases' credits posts, posts the notes,
 re-sends every release's notes as edits, and posts the new credits. So the credits are always the
-newest post, and they count the release that just shipped. The boot log's `release-credits` lines
+newest post, and they count the release that just shipped. When a boot posts a message of notes
+under credits that already stand (a restart that finishes the notes, a correction that needs one
+more message), it deletes the credits and posts them again under it. The boot log's `release-credits` lines
 say what it deleted, posted or edited.
 
 ### Correcting a posted release
@@ -135,7 +140,10 @@ release to ArchiveBot's `/api/messages/edit`, which edits a post only when its t
 never posts. ArchiveBot keeps cardtable's records for good (`retain`), and finds a post it has no
 record of by its title's version in #announcements (`find`). The change reaches Discord at prod's
 next boot, so with the next release, and the credits post is recounted then too. The boot log has
-a `release-edit` line for each post it changed.
+a `release-edit` line for each post it changed. A correction that changes how many messages a
+release takes deletes the ones it no longer needs; one that needs more is posted only for the
+newest release, since an older release's extra message would land under newer notes: for an older
+one the log says `missing` with the `part`, and the operator decides.
 
 ## Fixing prod
 

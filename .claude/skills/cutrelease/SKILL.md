@@ -143,7 +143,7 @@ Then wait for that run the same way.
 - `pm2 logs cardtable --lines 200 --nostream | grep cardtable-release` shows, in this order:
   `release-credits` `deleted` for the previous release's credits post (absent only on the first
   release that has one), `release-announce` `posted` (or `already-posted` after a restart) for the
-  notes, any `release-edit` `edited` lines for older notes whose text changed, and
+  notes (one line per message, with `part`/`parts`, when they take several), any `release-edit` `edited` lines for older notes whose text changed, and
   `release-credits` `posted` for the new credits post. A `failed` line says why; the next boot
   retries.
 

@@ -2,9 +2,11 @@
  * Prod posts its release's patch notes to a Discord server's #announcements at boot, through
  * ArchiveBot's signed `/api/messages/send` (contract: docs/requests/ARCHIVEBOT_DISCORD_INTEGRATION_REPLY.md).
  *
- * The release is the newest `vX.Y.Z.md` release notes file in the tree. Every boot sends; the
- * idempotency key `<service>-release-<version>` is deduped by ArchiveBot for 7 days, so a restart
- * posts nothing new.
+ * The release is the newest `vX.Y.Z.md` release notes file in the tree. Discord takes at most 6000
+ * characters a message, so notes longer than that go out as several messages, in order, cut between
+ * sections or bullets (`postMessages`). Every boot sends each of them; ArchiveBot keeps a record per
+ * idempotency key (`<service>-release-<version>` for the first, `…-part2` and on for the rest) and
+ * answers a key it has as already posted, so a restart posts only a part it lacks.
  *
  * Whoever a bullet credits is named in it as `@name` (docs/RELEASE.md § "Attribution"). The post
  * shows each as ***__name__*** (bold, italic, underlined) and pings nobody: the operator, 2026-11-09,
@@ -28,10 +30,13 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { JsonLog } from '../log/log.ts';
-import { archivebotPost } from './archivebot.ts';
+import { archivebotPost, type ArchivebotReply } from './archivebot.ts';
 
-/** ArchiveBot's per-embed description cap. */
+/** Discord's (and ArchiveBot's) per-embed description cap. */
 const DESCRIPTION_MAX = 4096;
+/** Discord's cap on one message's embeds: their titles and descriptions together. */
+const MESSAGE_MAX = 6000;
+const COLOR = 0x2f855a;
 
 export interface ReleaseNotes {
 	version: string;
@@ -162,13 +167,21 @@ export function showCredits(text: string): string {
 	return text.replace(CREDIT, (_, name: string) => creditMark(name));
 }
 
-export function releaseEmbeds(notes: ReleaseNotes, appUrl: string): Embed[] {
-	return splitBody(showCredits(forDiscord(notes.body))).map((description, i) => ({
-		...(i === 0 ? { title: notes.title } : {}),
-		description,
-		url: appUrl,
-		color: 0x2f855a,
-	}));
+/**
+ * A post as the Discord messages it takes, in order, each a list of embeds: the text cut into
+ * messages of at most 6000 characters with the title, and each message into embeds of at most 4096,
+ * both by `splitBody`, so between whole sections where they fit and otherwise between lines (a
+ * bullet is one line by then), never inside one. The title heads the first message only. A text
+ * that fits one message comes out exactly as it did when every post was one message.
+ */
+export function postMessages(title: string, body: string, url: string): Embed[][] {
+	return splitBody(body, MESSAGE_MAX - title.length).map((text, m) =>
+		splitBody(text).map((description, i) => ({ ...(m === 0 && i === 0 ? { title } : {}), description, url, color: COLOR })),
+	);
+}
+
+export function releaseMessages(notes: ReleaseNotes, appUrl: string): Embed[][] {
+	return postMessages(notes.title, showCredits(forDiscord(notes.body)), appUrl);
 }
 
 export interface CreditCount {
@@ -241,23 +254,126 @@ export interface AnnounceOptions {
 }
 
 /**
- * The signed ArchiveBot request for one release's notes: its idempotency key is the release's own,
- * its record is kept for good (`retain`), and an edit with no record finds the post by its title's
- * version (`find`), so a release of any age can still be corrected.
+ * One post as its messages, each sent under its own idempotency key: the post's `key` for the
+ * first (what a post of one message has always used), `<key>-part<n>` for the n-th after it.
+ * `find` (the first message only) lets an edit with no record find the post by its title.
  */
-function notesPayload(service: string, notes: ReleaseNotes, appUrl: string, now: Date): string {
+interface Post {
+	key: string;
+	version: string;
+	messages: Embed[][];
+	find?: { titlePrefix: string };
+}
+
+const partKey = (key: string, i: number): string => (i === 0 ? key : `${key}-part${i + 1}`);
+
+/**
+ * A release's notes as a post: its record is kept for good (`retain`), and an edit with no record
+ * finds the post by its title's version (`find`), so a release of any age can still be corrected.
+ */
+function notesPost(service: string, notes: ReleaseNotes, appUrl: string): Post {
 	const titlePrefix = notes.title.startsWith(`${notes.version} `) ? `${notes.version} ` : notes.title;
-	return JSON.stringify({
-		idempotencyKey: `${service}-release-${notes.version}`,
-		timestamp: now.getTime(),
-		source: service,
-		retain: true,
-		find: { titlePrefix },
-		embeds: releaseEmbeds(notes, appUrl),
-	});
+	return { key: `${service}-release-${notes.version}`, version: notes.version, messages: releaseMessages(notes, appUrl), find: { titlePrefix } };
 }
 
 const creditsKey = (service: string, version: string): string => `${service}-credits-${version}`;
+
+/** A log line's part: which of how many, and nothing for a post of one message, as before there were parts. */
+const partOf = (i: number, n: number): Record<string, number> => (n === 1 ? {} : { part: i + 1, parts: n });
+const refused = (res: ArchivebotReply): Record<string, unknown> => ({ status: res.status, reply: res.raw.slice(0, 500) });
+const thrown = (err: unknown): Record<string, unknown> => ({ error: err instanceof Error ? err.message : String(err) });
+
+type Event = 'release-announce' | 'release-edit' | 'release-credits';
+
+/** The requests one post's messages go out as, through ArchiveBot, each outcome logged under `event`. */
+function poster(options: AnnounceOptions) {
+	const { log, service } = options;
+	const now = (): Date => (options.now ?? (() => new Date()))();
+	const request = (path: string, post: Post, i: number): Promise<ArchivebotReply> =>
+		archivebotPost(
+			options,
+			path,
+			JSON.stringify({
+				idempotencyKey: partKey(post.key, i),
+				timestamp: now().getTime(),
+				source: service,
+				retain: true,
+				...(i === 0 && post.find ? { find: post.find } : {}),
+				embeds: post.messages[i],
+			}),
+		);
+
+	/**
+	 * Send every message in order; ArchiveBot posts the ones it has no record of and answers the
+	 * rest as deduped. Stops at the first failure, so the posted messages are always the first
+	 * ones and the next boot carries on from there. Null on a failure, else how many it posted.
+	 */
+	async function send(event: Event, post: Post): Promise<{ posted: number; had: number } | null> {
+		const n = post.messages.length;
+		let posted = 0;
+		for (let i = 0; i < n; i++) {
+			const at = { event, version: post.version, ...partOf(i, n) };
+			try {
+				const res = await request('/api/messages/send', post, i);
+				if (!res.ok) {
+					log({ ...at, outcome: 'failed', ...refused(res) });
+					return null;
+				}
+				const deduped = res.answer.deduped === true;
+				if (!deduped) posted += 1;
+				log({ ...at, outcome: deduped ? 'already-posted' : 'posted' });
+			} catch (err) {
+				log({ ...at, outcome: 'failed', ...thrown(err) });
+				return null;
+			}
+		}
+		return { posted, had: n - posted };
+	}
+
+	/**
+	 * Re-send every message as an edit, which ArchiveBot makes only when the shown text differs and
+	 * which never posts; then delete the messages past the last, left by a longer text. A message
+	 * with no post stops it, since those after it have none either: the first is the post never
+	 * made (nothing to say), a later one is logged as `missing`, never posted here, where it would
+	 * land under newer posts.
+	 */
+	async function edit(event: Event, post: Post): Promise<void> {
+		const n = post.messages.length;
+		for (let i = 0; i < n; i++) {
+			const at = { event, version: post.version, ...partOf(i, n) };
+			try {
+				const res = await request('/api/messages/edit', post, i);
+				if (res.status === 404) {
+					if (i > 0) log({ ...at, outcome: 'missing' });
+					return;
+				}
+				if (!res.ok) log({ ...at, outcome: 'failed', ...refused(res) });
+				else if (res.answer.edited === true) log({ ...at, outcome: 'edited' });
+			} catch (err) {
+				log({ ...at, outcome: 'failed', ...thrown(err) });
+			}
+		}
+		await remove(event, post.key, post.version, n);
+	}
+
+	/** Delete a post's messages from the `from`-th on, until one has no record (404, the usual answer). */
+	async function remove(event: Event, key: string, version: string, from = 0): Promise<void> {
+		for (let i = from; ; i++) {
+			const at = { event, version, ...(i === 0 ? {} : { part: i + 1 }) };
+			try {
+				const res = await archivebotPost(options, '/api/messages/delete', JSON.stringify({ idempotencyKey: partKey(key, i), timestamp: now().getTime(), source: service }));
+				if (res.status === 404) return;
+				log({ ...at, outcome: res.ok ? 'deleted' : 'failed', ...(res.ok ? {} : refused(res)) });
+				if (!res.ok) return;
+			} catch (err) {
+				log({ ...at, outcome: 'failed', ...thrown(err) });
+				return;
+			}
+		}
+	}
+
+	return { send, edit, remove };
+}
 
 async function readEarlierCredits(file: string | undefined): Promise<string[]> {
 	if (file === undefined) return [];
@@ -270,11 +386,14 @@ async function readEarlierCredits(file: string | undefined): Promise<string[]> {
 }
 
 /**
- * At boot, in this order: delete the credits post of every older release (404, none on record, is
- * the usual answer); post the current release's notes; re-send every release's notes as edits, so a
- * corrected notes file (a credit added, a typo) changes its post; then post the current release's
- * credits, or edit them when already posted. ArchiveBot edits only a post whose shown text differs
- * and never posts from an edit. Resolves on every outcome; each is logged, never thrown.
+ * At boot, in this order: delete every message of every older release's credits post (404, none on
+ * record, is the usual answer); post the current release's notes, each message ArchiveBot has no
+ * record of; re-send every release's notes as edits, so a corrected notes file (a credit added, a
+ * typo) changes its post, and a shorter one drops the messages it no longer needs; then post the
+ * current release's credits, or edit them when already posted. When this boot posted a message of
+ * notes whose credits may already stand (some of the notes were posted before), the credits are
+ * deleted and posted again, so they stay under the last message. Resolves on every outcome; each is
+ * logged, never thrown.
  */
 export async function announceRelease(options: AnnounceOptions): Promise<void> {
 	const { log, service, ordering } = options;
@@ -282,12 +401,11 @@ export async function announceRelease(options: AnnounceOptions): Promise<void> {
 		log({ event: 'release-announce', outcome: 'skipped', reason: `no ${options.secretEnvName}` });
 		return;
 	}
-	const now = () => (options.now ?? (() => new Date()))();
 	let releases: ReleaseNotes[];
 	try {
 		releases = await allReleases(options.releasesDir, ordering);
 	} catch (err) {
-		log({ event: 'release-announce', outcome: 'failed', error: err instanceof Error ? err.message : String(err) });
+		log({ event: 'release-announce', outcome: 'failed', ...thrown(err) });
 		return;
 	}
 	const notes = releases[0];
@@ -295,68 +413,25 @@ export async function announceRelease(options: AnnounceOptions): Promise<void> {
 		log({ event: 'release-announce', outcome: 'skipped', reason: `no release notes in ${options.releasesDir}` });
 		return;
 	}
+	const post = poster(options);
 
-	for (const older of releases.slice(1)) {
-		try {
-			const res = await archivebotPost(options, '/api/messages/delete', JSON.stringify({ idempotencyKey: creditsKey(service, older.version), timestamp: now().getTime(), source: service }));
-			if (res.status === 404) continue;
-			log({ event: 'release-credits', outcome: res.ok ? 'deleted' : 'failed', version: older.version, ...(res.ok ? {} : { status: res.status, reply: res.raw.slice(0, 500) }) });
-		} catch (err) {
-			log({ event: 'release-credits', outcome: 'failed', version: older.version, error: err instanceof Error ? err.message : String(err) });
-		}
-	}
+	for (const older of releases.slice(1)) await post.remove('release-credits', creditsKey(service, older.version), older.version);
 
+	const sent = await post.send('release-announce', notesPost(service, notes, options.appUrl));
+	if (sent === null) return;
+
+	for (const release of releases) await post.edit('release-edit', notesPost(service, release, options.appUrl));
+
+	let body: string | null;
 	try {
-		const res = await archivebotPost(options, '/api/messages/send', notesPayload(service, notes, options.appUrl, now()));
-		if (!res.ok) {
-			log({ event: 'release-announce', outcome: 'failed', version: notes.version, status: res.status, reply: res.raw.slice(0, 500) });
-			return;
-		}
-		log({ event: 'release-announce', outcome: res.answer.deduped === true ? 'already-posted' : 'posted', version: notes.version });
+		body = creditsBody(releases, await readEarlierCredits(options.earlierCreditsFile));
 	} catch (err) {
-		log({ event: 'release-announce', outcome: 'failed', version: notes.version, error: err instanceof Error ? err.message : String(err) });
+		log({ event: 'release-credits', outcome: 'failed', version: notes.version, ...thrown(err) });
 		return;
 	}
-
-	for (const release of releases) {
-		try {
-			const res = await archivebotPost(options, '/api/messages/edit', notesPayload(service, release, options.appUrl, now()));
-			// 404: no post for it, on record or in the channel's history: nothing to change.
-			if (res.status === 404) continue;
-			if (!res.ok) {
-				log({ event: 'release-edit', outcome: 'failed', version: release.version, status: res.status, reply: res.raw.slice(0, 500) });
-				continue;
-			}
-			if (res.answer.edited === true) log({ event: 'release-edit', outcome: 'edited', version: release.version });
-		} catch (err) {
-			log({ event: 'release-edit', outcome: 'failed', version: release.version, error: err instanceof Error ? err.message : String(err) });
-		}
-	}
-
-	try {
-		const body = creditsBody(releases, await readEarlierCredits(options.earlierCreditsFile));
-		if (body === null) return;
-		const payload = (at: Date): string =>
-			JSON.stringify({
-				idempotencyKey: creditsKey(service, notes.version),
-				timestamp: at.getTime(),
-				source: service,
-				retain: true,
-				embeds: splitBody(body).map((description, i) => ({ ...(i === 0 ? { title: CREDITS_TITLE } : {}), description, url: options.appUrl, color: 0x2f855a })),
-			});
-		const sent = await archivebotPost(options, '/api/messages/send', payload(now()));
-		if (!sent.ok) {
-			log({ event: 'release-credits', outcome: 'failed', version: notes.version, status: sent.status, reply: sent.raw.slice(0, 500) });
-			return;
-		}
-		if (sent.answer.deduped !== true) {
-			log({ event: 'release-credits', outcome: 'posted', version: notes.version });
-			return;
-		}
-		const edited = await archivebotPost(options, '/api/messages/edit', payload(now()));
-		if (!edited.ok) log({ event: 'release-credits', outcome: 'failed', version: notes.version, status: edited.status, reply: edited.raw.slice(0, 500) });
-		else if (edited.answer.edited === true) log({ event: 'release-credits', outcome: 'edited', version: notes.version });
-	} catch (err) {
-		log({ event: 'release-credits', outcome: 'failed', version: notes.version, error: err instanceof Error ? err.message : String(err) });
-	}
+	if (body === null) return;
+	const credits: Post = { key: creditsKey(service, notes.version), version: notes.version, messages: postMessages(CREDITS_TITLE, body, options.appUrl) };
+	if (sent.posted > 0 && sent.had > 0) await post.remove('release-credits', credits.key, notes.version);
+	const creditsSent = await post.send('release-credits', credits);
+	if (creditsSent !== null && creditsSent.had > 0) await post.edit('release-credits', credits);
 }

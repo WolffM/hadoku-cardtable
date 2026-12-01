@@ -113,37 +113,46 @@ interface Posted {
  * A stand-in ArchiveBot that keeps state the way it does (lib/messageWebhook.js): a channel of
  * posted messages and a record per idempotency key. `send` refuses a message past Discord's caps
  * (400, as `validateEmbeds`), answers a key on record as `deduped` and posts anything else at the
- * channel's bottom; `edit` changes a recorded post only when its text differs and never posts;
- * `delete` removes one. `fail(path, key)` makes one request fail with a 503 instead.
+ * channel's bottom; `edit` changes a recorded post only when its text differs and never posts,
+ * and with `find` and no record takes the newest post whose first title starts with it; `delete`
+ * removes one. `fail(path, key)` makes one request fail with a 503 instead.
  */
 async function statefulArchivebot(channel: Posted[] = [], fail: (path: string, key: string) => boolean = () => false): Promise<{ url: string; channel: Posted[]; calls: string[] }> {
 	const calls: string[] = [];
+	const records = new Map(channel.map((p) => [p.key, p]));
 	const caps = (embeds: Embed[]): boolean =>
 		embeds.length >= 1 && embeds.length <= 10 && embeds.every((e) => e.description.length <= 4096) && embeds.reduce((n, e) => n + (e.title?.length ?? 0) + e.description.length, 0) <= 6000;
 	server = createServer((req, res) => {
 		let raw = '';
 		req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
 		req.on('end', () => {
-			const body = JSON.parse(raw) as { idempotencyKey: string; embeds?: Embed[] };
+			const body = JSON.parse(raw) as { idempotencyKey: string; embeds?: Embed[]; find?: { titlePrefix: string } };
 			const key = body.idempotencyKey;
 			calls.push(`${req.url} ${key}`);
-			const at = channel.findIndex((p) => p.key === key);
 			const answer = (): Reply => {
 				if (fail(req.url ?? '', key)) return [503, { error: 'discord_rate_limited' }];
+				let post = records.get(key);
 				if (req.url === '/api/messages/delete') {
-					if (at === -1) return NOT_FOUND;
-					channel.splice(at, 1);
+					if (post === undefined) return NOT_FOUND;
+					channel.splice(channel.indexOf(post), 1);
+					records.delete(key);
 					return [200, { success: true, deleted: true }];
 				}
 				if (!caps(body.embeds ?? [])) return [400, { error: 'invalid_embeds' }];
 				if (req.url === '/api/messages/edit') {
-					if (at === -1) return NOT_FOUND;
-					if (JSON.stringify(channel[at]!.embeds) === JSON.stringify(body.embeds)) return [200, { success: true, unchanged: true }];
-					channel[at] = { key, embeds: body.embeds! };
+					if (post === undefined && body.find !== undefined) {
+						post = channel.findLast((p) => p.embeds[0]?.title?.startsWith(body.find!.titlePrefix) === true);
+						if (post !== undefined) records.set(key, post);
+					}
+					if (post === undefined) return NOT_FOUND;
+					if (JSON.stringify(post.embeds) === JSON.stringify(body.embeds)) return [200, { success: true, unchanged: true }];
+					post.embeds = body.embeds!;
 					return [200, { success: true, edited: true }];
 				}
-				if (at !== -1) return [200, { success: true, deduped: true }];
-				channel.push({ key, embeds: body.embeds! });
+				if (post !== undefined) return [200, { success: true, deduped: true }];
+				post = { key, embeds: body.embeds! };
+				channel.push(post);
+				records.set(key, post);
 				return [200, { success: true, messageId: String(channel.length) }];
 			};
 			const [status, reply] = answer();
@@ -383,11 +392,15 @@ describe('announceRelease', () => {
 			);
 			const { entries, log } = logs();
 			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log, earlierCreditsFile: resolve(dir, 'before-releases.md') });
+			// Each delete and each edited post ends on a 404 for the message after its last: none was left by a longer text.
 			expect(bot.received.map((r) => `${r.url} ${JSON.parse(r.raw).idempotencyKey}`)).toEqual([
 				'/api/messages/delete myapp-credits-v1.0.0',
+				'/api/messages/delete myapp-credits-v1.0.0-part2',
 				'/api/messages/send myapp-release-v1.1.0',
 				'/api/messages/edit myapp-release-v1.1.0',
+				'/api/messages/delete myapp-release-v1.1.0-part2',
 				'/api/messages/edit myapp-release-v1.0.0',
+				'/api/messages/delete myapp-release-v1.0.0-part2',
 				'/api/messages/send myapp-credits-v1.1.0',
 			]);
 			const credits = JSON.parse(bot.received.at(-1)!.raw);
@@ -416,9 +429,10 @@ describe('announceRelease', () => {
 			);
 			const { entries, log } = logs();
 			await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: bot.url, appUrl: 'https://example.com/', log, earlierCreditsFile: resolve(dir, 'missing.md') });
-			expect(bot.received.at(-1)!.url).toBe('/api/messages/edit');
+			expect(bot.received.slice(-2).map((r) => `${r.url} ${JSON.parse(r.raw).idempotencyKey}`)).toEqual(['/api/messages/edit myapp-credits-v1.0.0', '/api/messages/delete myapp-credits-v1.0.0-part2']);
 			expect(entries).toEqual([
 				{ event: 'release-announce', outcome: 'already-posted', version: 'v1.0.0' },
+				{ event: 'release-credits', outcome: 'already-posted', version: 'v1.0.0' },
 				{ event: 'release-credits', outcome: 'edited', version: 'v1.0.0' },
 			]);
 		} finally {
@@ -628,7 +642,12 @@ describe('announceRelease: notes past one Discord message', () => {
 			await announceTo(dir, bot.url, log);
 			expect(bot.channel.map((p) => p.key)).toEqual(['myapp-release-v1.0.0', 'myapp-release-v1.1.0', 'myapp-credits-v1.1.0']);
 			expect(bot.channel[0]!.embeds).toEqual(messages[0]);
-			expect(entries).toContainEqual({ event: 'release-edit', outcome: 'missing', version: 'v1.0.0', part: 2, parts: messages.length });
+			// One line for the first part it lacks: those after it are not looked for, as none can be posted without it.
+			expect(messages.length).toBeGreaterThan(2);
+			expect(entries.filter((e) => e.event === 'release-edit')).toEqual([
+				{ event: 'release-edit', outcome: 'edited', version: 'v1.0.0', part: 1, parts: messages.length },
+				{ event: 'release-edit', outcome: 'missing', version: 'v1.0.0', part: 2, parts: messages.length },
+			]);
 		}));
 
 	it('a credits post past one message is posted in parts after the notes, and every part of it deleted when the next release ships', () =>
