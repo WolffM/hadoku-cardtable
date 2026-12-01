@@ -135,6 +135,29 @@ jobs:
         continue-on-error: ${{ vars.PUBLISH_SURFACE_GATE != 'block' }}
         run: node scripts/publish/surface.ts "$DIR"
 
+      # Skip a publish whose tarball is equivalent to the registry's newest:
+      # same files and runtime manifest, only the version, commit SHA, chunk
+      # hashes and devDependencies moved (hadoku-actions publish-gate; the plan
+      # is hadoku_site docs/planning/publish-gate-2026-11-25.md). A dispatch
+      # always ships. After the manifest, the version and the build, so it
+      # packs what this leg would publish, the same way the pack below does.
+      #
+      # REPORT MODE: `ships` is always 'true' and the would-be verdict is a
+      # notice. The publish here is split across jobs: this leg STAGES the
+      # tarball and `github-packages` publishes whatever was staged. So the
+      # GitHub Packages stage and the npmjs stage read `ships`, and nothing
+      # else does (hadoku_site's check:repo-policy enforces it). Before
+      # enforce: a skip leaves package.json at the newest, but the version
+      # handed to dependents is still next-version's, so that hand-off must
+      # read this gate's `version` first.
+      - name: Gate ${{ matrix.package }}'s publish
+        id: gate
+        uses: WolffM/hadoku-actions/publish-gate@v1
+        with:
+          package-dirs: ${{ env.DIR }}
+        env:
+          NODE_AUTH_TOKEN: ${{ steps.pnpm.outputs.npm-token }}
+
       # Packed here, published by `github-packages` after npmjs has it. The
       # file is named by the leg's place in the matrix, which is PUBLISHED's
       # order, so that job publishes a sibling before its dependents.
@@ -157,7 +180,7 @@ jobs:
           rm -rf "$RUNNER_TEMP/pack"
 
       - name: Stage ${{ matrix.package }} for GitHub Packages
-        if: steps.version.outputs.published != 'true'
+        if: steps.version.outputs.published != 'true' && steps.gate.outputs.ships == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: ghpkg-${{ matrix.package }}
@@ -187,6 +210,7 @@ jobs:
       # game-server's refused live publish green for a day
       # (hadoku-actions#12).
       - name: Stage ${{ matrix.package }} for npmjs
+        if: steps.gate.outputs.ships == 'true'
         continue-on-error: ${{ vars[matrix.npmjs] != 'live' }}
         uses: WolffM/hadoku-actions/publish-npmjs@v1
         with:
