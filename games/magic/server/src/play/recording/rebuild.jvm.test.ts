@@ -1,17 +1,20 @@
 /**
  * Can a match whose public stream has expired be rebuilt from its action log alone
- * (`docs/planning/wave77-2026-10-27.md` §D, `docs/planning/wave78-2026-10-27.md` §A)? Three things
- * are proven here, cheapest first:
+ * (`docs/planning/wave77-2026-10-27.md` §D, `docs/planning/wave78-2026-10-27.md` §A)? Proven here,
+ * cheapest first:
  *
  * - `canRebuild` is a pure gate (every seat human, this server's own pin/bridge, a seed) — fast,
  *   always run.
- * - `rebuild` runs one at a time per server — fast, a stub host, always run.
+ * - `rebuild` runs one at a time per server, and how it sends a log's rewind and its trailing
+ *   concede — fast, a stub host, always run. A refused rebuild writes nothing.
+ * - Forge's concede is in the log whichever seat makes it, the one holding priority or the one
+ *   waiting on it — one short real game a case.
  * - A real two-human match, driven by a crude scripted player, is recorded through the REAL
- *   `createRecorder` (never a hand-rolled copy of its logging), its public stream deleted (as if
- *   it had expired), and `rebuild()` is asked to recover it on a second JVM. The rebuild either
- *   reaches both seats' live final boards and the live watcher state, or it is refused and writes
- *   nothing. A different game is never written. The log does not yet reproduce every game (plan,
- *   "Wave 78 results"). `[nightly]`: a played match plus its rebuild is minutes of JVM.
+ *   `createRecorder` (never a hand-rolled copy of its logging), stopped (as a room stops it, with
+ *   whatever ask is open), its public stream deleted (as if it had expired), and `rebuild()` is asked
+ *   to recover it on a second JVM. Its seed and decks are fixed, so it must reach both seats' live
+ *   final boards and the live watcher state. `[nightly]`: a played match plus its rebuild is minutes
+ *   of JVM.
  *   `CARDTABLE_REBUILD_DUMP=<dir>` writes the action log to `cmds.jsonl` there, for inspecting a
  *   divergence without re-running the JVM.
  */
@@ -33,7 +36,7 @@ const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], opt
 import { createMatchRegistry } from '../match.js';
 import { WATCHER_SEAT } from '../match/forge-session.js';
 import { boardDigest } from './position.js';
-import { nightly } from '../scenario.js';
+import { available as scenarioJvm, deck, finishMulligan, inOwnMain, nightly, startScenario } from '../scenario.js';
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';
 import { foldFrames, type StateFrame, type WireObj } from '../visibility.js';
 import { createRecorder, forgePin } from './recorder.js';
@@ -184,6 +187,8 @@ describe('rebuild: one at a time per server', () => {
 		expect(order.indexOf('start:mutex-2')).toBeGreaterThan(order.indexOf('end:mutex-1'));
 		expect(r1.ok).toBe(false);
 		expect(r2.ok).toBe(false);
+		// A refused rebuild writes nothing: a different game is never served.
+		for (const matchId of ['mutex-1', 'mutex-2']) expect(existsSync(publicStreamPath(dir, matchId))).toBe(false);
 	});
 });
 
@@ -221,10 +226,18 @@ describe('rebuild: a rewind in the log', () => {
 		// The stub plays no game, so its boards are not the recording's: refused, never a different game.
 		expect(r.ok).toBe(false);
 		if (!r.ok) expect(r.reason).not.toMatch(/rewind/);
+		expect(existsSync(publicStreamPath(dir, matchId))).toBe(false);
 	});
 });
 
 describe('rebuild: where it settles', () => {
+	/** A seat's whole board as one `setGameView`: a card, and the game over or not. */
+	const view = (seat: number, gameOver: boolean): BridgeLine => ({
+		t: 'frame',
+		seat,
+		frame: { kind: 'notify', method: 'setGameView', payload: { gameView: { 'card:1': { _type: 1, _id: 1, Name: 'Lightning Bolt' }, ...(gameOver ? { 'game:1': { _type: 3, _id: 1, GameOver: { t: 'bool', v: true } } } : {}) }, sequenceNumber: 0 } },
+	});
+
 	it('a log with no commands waits for the rebuilt game to draw its first board, however long the JVM takes to boot, before it settles', async () => {
 		const dir = join(recordingsDir, 'no-commands');
 		mkdirSync(dir, { recursive: true });
@@ -263,11 +276,6 @@ describe('rebuild: where it settles', () => {
 		const matchId = `teardown-concede-${liveGameOver.join('-')}`;
 		const dir = join(recordingsDir, matchId);
 		mkdirSync(dir, { recursive: true });
-		const view = (seat: number, gameOver: boolean): BridgeLine => ({
-			t: 'frame',
-			seat,
-			frame: { kind: 'notify', method: 'setGameView', payload: { gameView: { 'card:1': { _type: 1, _id: 1, Name: 'Lightning Bolt' }, ...(gameOver ? { 'game:1': { _type: 3, _id: 1, GameOver: { t: 'bool', v: true } } } : {}) }, sequenceNumber: 0 } },
-		});
 		const writer = createMatchRecordingWriter({
 			dir,
 			matchId,
@@ -305,6 +313,99 @@ describe('rebuild: where it settles', () => {
 		expect(r.ok, r.ok ? '' : r.reason).toBe(true);
 		expect(sent).toHaveLength(sends);
 	}, 20_000);
+
+	// Stopping a match concedes every seat, then lets go of every ask a seat is parked on, unlogged
+	// (`PlayBridge.java`'s `endGame`). Whichever seat's concede Forge ran first is the log's, and here
+	// seat 0 is parked on the ask its own click opened, so neither seat has an open input.
+	it.each([
+		{ conceder: 0, who: 'the seat parked on its own ask' },
+		{ conceder: 1, who: 'the seat waiting on its opponent' },
+	])('a stop\'s concede from $who is sent with no open input, and the ask the log never answers is let go after it', async ({ conceder }) => {
+		const matchId = `stop-open-ask-${conceder}`;
+		const dir = join(recordingsDir, matchId);
+		mkdirSync(dir, { recursive: true });
+		const writer = createMatchRecordingWriter({
+			dir,
+			matchId,
+			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
+			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
+			log: () => {},
+		});
+		const click = { kind: 'act', method: 'selectCard', card: { kind: 'card', id: 1 }, otherCardViewsToSelect: [], triggerEvent: null } as const;
+		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: click } });
+		writer.actionCmd({ seat: conceder, cmd: { t: 'act', seat: conceder, frame: { kind: 'act', method: 'concede' } } });
+		await writer.finish({ endedAt: new Date().toISOString(), reason: 'stopped', boards: [boardDigest([view(0, true)], 0), boardDigest([view(1, true)], 1)] }, { endedAt: new Date().toISOString(), winner: null });
+		rmSync(publicStreamPath(dir, matchId));
+
+		const sent: BridgeCommand[] = [];
+		const host = (_id: string, _spec: MatchSpec, events: { line(l: BridgeLine): void }) => {
+			let held: number | null = null;
+			setTimeout(() => {
+				events.line(view(0, false));
+				events.line(view(1, false));
+				events.line({ t: 'input', seat: 1, open: true, input: 'mulligan' });
+				events.line({ t: 'input', seat: 1, open: false });
+				events.line({ t: 'input', seat: 0, open: true, input: 'priority' });
+			}, 5);
+			return {
+				send: (c: BridgeCommand) => {
+					sent.push(c);
+					setTimeout(() => {
+						if (c.t === 'act' && c.frame.method === 'selectCard') {
+							events.line({ t: 'applied', seat: 0, seq: 1, input: 'priority', act: c.frame as never });
+							events.line({ t: 'input', seat: 0, open: false });
+							events.line({ t: 'frame', seat: 0, frame: { kind: 'ask', callId: 'live-1', method: 'getAbilityToPlay' } as never });
+						} else if (c.t === 'act' && c.frame.method === 'concede') {
+							// Forge takes it behind the act that holds the game: seat 0's click, parked on its ask.
+							held = c.seat;
+						} else if (c.t === 'abort' && held !== null) {
+							events.line({ t: 'applied', seat: held, seq: 2, input: 'none', act: { kind: 'act', method: 'concede' } as never });
+							events.line(view(0, true));
+							events.line(view(1, true));
+						}
+					}, 5);
+				},
+				stop: () => {},
+			};
+		};
+		const r = await rebuild(matchId, { recordingsDir: dir, host, log: () => {}, deckCosts, positionBudgetMs: 2_000, running: { pin: 'p', bridge: 'b' } });
+		expect(r.ok, r.ok ? '' : r.reason).toBe(true);
+		expect(sent.map((c) => (c.t === 'act' ? `act ${c.seat} ${c.frame.method}` : c.t === 'abort' ? `abort ${c.seat} ${c.callId}` : c.t))).toEqual(['act 0 selectCard', `act ${conceder} concede`, 'abort 0 live-1']);
+	}, 20_000);
+});
+
+/* ── a concede is in the log, whoever's input is open: real Forge, one short game a case ────── */
+
+describe.skipIf(!scenarioJvm.ok)(scenarioJvm.ok ? 'a concede Forge runs is echoed as applied, against real Forge' : `a concede Forge runs is echoed as applied — SKIPPED: ${scenarioJvm.reason}`, () => {
+	// The seat holding priority has an input open; its opponent waits on it with none. Forge runs a
+	// concede from either, so the log (every act Forge echoed applied) must hold either: one it lacked
+	// left its game's rebuild on the board before the concede.
+	it.each([
+		{ who: 'holding priority', holding: true, input: 'InputPassPriority' },
+		{ who: 'waiting on its opponent', holding: false, input: 'none' },
+	])('the seat $who concedes: one applied concede, and it lost', async ({ holding, input }) => {
+		if (!scenarioJvm.ok) return;
+		const s = await startScenario(scenarioJvm.config, { seed: 20261201, decks: [deck('Mountains', ['40 Mountain']), deck('Islands', ['40 Island'])] });
+		try {
+			await finishMulligan(s);
+			await waitUntil(() => {
+				s.answerAsks();
+				return inOwnMain(s, 0, 1) || inOwnMain(s, 1, 1);
+			}, 'the first turn\'s main phase, its seat holding priority', 90_000);
+			const active = inOwnMain(s, 0, 1) ? 0 : 1;
+			const conceder = holding ? active : 1 - active;
+			s.match.session.fromClient(conceder, ClientFrameSchema.parse({ kind: 'act', method: 'concede' }));
+			await waitUntil(() => s.lines.some((l) => l.t === 'gameover'), 'Forge to end the game', 30_000);
+			const echoed = s.lines
+				.filter((l) => l.t === 'applied' && (l as { act?: { method?: string } }).act?.method === 'concede')
+				.map((l) => ({ seat: (l as { seat?: number }).seat, input: (l as { input?: string }).input }));
+			console.log(`[concede-echo] seat ${conceder} (${holding ? 'holding priority' : 'waiting'}) conceded: ${JSON.stringify(echoed)}`);
+			expect(echoed).toEqual([{ seat: conceder, input }]);
+			expect((s.lines.find((l) => l.t === 'gameover') as { losers?: number[] }).losers).toEqual([conceder]);
+		} finally {
+			await s.stop();
+		}
+	}, 180_000);
 });
 
 /* ── a real match, rebuilt on a second JVM ──────────────────────────────────────────────────── */
@@ -521,13 +622,12 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 		const rebuildMs = Date.now() - tR;
 		await waitUntil(() => liveJvmCount() === 0, 'the rebuild\'s JVM to exit', 20_000);
 		jvmR.close?.();
-		console.log(`[rebuild] rebuilt: ${result.ok ? 'ok' : `REFUSED: ${result.reason}`}, ${rebuildMs} ms`);
-		// The log does not yet reproduce every game (plan, "Wave 78 results"). What must always hold:
-		// a rebuild is either the live game, or refused and never written — never a different game served.
-		if (!result.ok) {
-			expect(existsSync(publicStreamPath(recordingsDir, matchId)), `a refused rebuild (${result.reason}) writes nothing`).toBe(false);
-			return;
-		}
+		const conceded = written.filter((l) => l.t === 'cmd' && l.cmd.t === 'act' && (l.cmd.frame as { method?: string }).method === 'concede');
+		console.log(`[rebuild] rebuilt: ${result.ok ? 'ok' : `REFUSED: ${result.reason}`}, ${rebuildMs} ms; the stop's concede logged for seat ${conceded.map((l) => l.seat).join(', ') || 'none'}`);
+		// The seed and decks are fixed and the log is every act Forge applied: the game rebuilds, whichever
+		// seat's concede the stop got in first and whatever ask it found open.
+		expect(result.ok, result.ok ? '' : result.reason).toBe(true);
+		if (!result.ok) return;
 
 		expect(result.perSeatBoard).toEqual(liveBoard);
 		expect(existsSync(publicStreamPath(recordingsDir, matchId))).toBe(true);
