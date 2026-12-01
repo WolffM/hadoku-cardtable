@@ -262,7 +262,7 @@ describe('TablePage', () => {
    */
   it('Try again asks once, not twice', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      if (String(input).includes('/ready')) return Promise.resolve(new Response('{}', { status: 200 }));
+      if (String(input).includes('/ready')) return Promise.resolve(new Response(JSON.stringify({ room: { id: ROOM, name: 'Hub', gameType: 'draft', matchId: null, seats: 2 }, you: { player: true, leader: false }, players: [] }), { status: 200 }));
       return Promise.resolve(new Response(JSON.stringify({ error: 'the table is locked' }), { status: 409 }));
     });
     page();

@@ -38,6 +38,9 @@ const podFixture = (): PodView => ({
 const roomBody = (fields: Record<string, unknown>): Record<string, unknown> => withMagicGame({ id: 'r-cube', name: 'Cube night', gameType: 'draft', locked: false, members: [], ...fields });
 const answer = (fields: Record<string, unknown>): Response => new Response(JSON.stringify(roomBody(fields)), { status: 200 });
 const room = (fields: Record<string, unknown>): RoomView => parseRoomView(roomBody(fields))!;
+/** `POST …/ready`'s answer: the table as it now stands. */
+const readyTable = (): Response =>
+  new Response(JSON.stringify({ room: { id: 'r-cube', name: 'Cube night', gameType: 'draft', matchId: null, seats: 2 }, you: { player: true, leader: false }, players: [] }), { status: 200 });
 
 describe('fetchPodContext', () => {
   it('reads pod, tables and a name map in one call — every AI entrant by its own character', async () => {
@@ -216,7 +219,7 @@ describe('startTableMatch', () => {
       const url = String(input);
       const body = init?.body === undefined ? undefined : JSON.parse(String(init.body));
       calls.push({ url, body });
-      if (url.includes('/ready')) return Promise.resolve(new Response('{}', { status: 200 }));
+      if (url.includes('/ready')) return Promise.resolve(readyTable());
       return Promise.resolve(new Response(JSON.stringify({ matchId: 'm-aaaaaaaaaaaa' }), { status: 201 }));
     });
 
@@ -230,7 +233,7 @@ describe('startTableMatch', () => {
 
   it('reports the OTHER seat not being ready yet as success with no match — not an error', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      if (String(input).includes('/ready')) return Promise.resolve(new Response('{}', { status: 200 }));
+      if (String(input).includes('/ready')) return Promise.resolve(readyTable());
       return Promise.resolve(new Response(JSON.stringify({ error: 'e2e-alice is not ready yet' }), { status: 409 }));
     });
     const outcome = await startTableMatch('r-cube', 't-aaaaaaaa');
@@ -278,7 +281,7 @@ describe('startTableMatch', () => {
       { error: 'rhomancer is not ready yet' },
     ]) {
       vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-        if (String(input).includes('/ready')) return Promise.resolve(new Response('{}', { status: 200 }));
+        if (String(input).includes('/ready')) return Promise.resolve(readyTable());
         return Promise.resolve(new Response(JSON.stringify(body), { status: 409 }));
       });
       expect(await startTableMatch('r-cube', 't-aaaaaaaa'), body.error).toEqual({ ok: true, matchId: null });
@@ -289,7 +292,7 @@ describe('startTableMatch', () => {
   it('still reports a refusal that is nobody’s turn to wait for, however it is worded', async () => {
     for (const error of ['this series is over — the standings are in the room', 'a bot game is for a table with one seated player', 'alice is not seated and nobody is waiting']) {
       vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-        if (String(input).includes('/ready')) return Promise.resolve(new Response('{}', { status: 200 }));
+        if (String(input).includes('/ready')) return Promise.resolve(readyTable());
         return Promise.resolve(new Response(JSON.stringify({ error }), { status: 409 }));
       });
       expect(await startTableMatch('r-cube', 't-aaaaaaaa'), error).toEqual({ ok: false, message: error });
@@ -305,7 +308,7 @@ describe('startTableMatch', () => {
 
   it('surfaces a refusal for any OTHER reason once both are ready', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      if (String(input).includes('/ready')) return Promise.resolve(new Response('{}', { status: 200 }));
+      if (String(input).includes('/ready')) return Promise.resolve(readyTable());
       return Promise.resolve(new Response(JSON.stringify({ error: 'a deck is illegal' }), { status: 409 }));
     });
     const outcome = await startTableMatch('r-cube', 't-aaaaaaaa');

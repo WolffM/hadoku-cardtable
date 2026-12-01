@@ -19,21 +19,11 @@
  * problem tells you one thing per run about a payload with fifteen cards in it.
  */
 
+import { formatPath, type WireIssue as ValidationFailure } from '@hadoku/forge-wire';
+
 import { CardFaceSchema, DraftCardSchema } from './draft.ts';
 
-export interface ValidationFailure {
-  path: string;
-  message: string;
-}
-
-/** `['seats', 4, 'pool']` -> `$.seats[4].pool`. Array indices are bracketed. */
-export function formatPath(parts: ReadonlyArray<string | number>): string {
-  let out = '$';
-  for (const part of parts) {
-    out += typeof part === 'number' ? `[${part}]` : `.${part}`;
-  }
-  return out;
-}
+export { formatPath, type ValidationFailure };
 
 /**
  * Fields a card may carry, and one of its other faces: exactly `DraftCardSchema`'s and

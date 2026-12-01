@@ -23,24 +23,17 @@
  * fifteen cards in it.
  */
 
-import { safeParseDraftView, type DraftView } from '@hadoku/shared';
+import { orThrow } from '@hadoku/forge-wire';
+import { safeParseDraftView, type DraftView, type ParseOutcome } from '@hadoku/shared';
 
-export interface ValidationFailure {
-  path: string;
-  message: string;
-}
-
-export type ParseResult<T> = { ok: true; value: T } | { ok: false; errors: ValidationFailure[] };
+export type { ValidationFailure, ParseOutcome as ParseResult } from '@hadoku/shared';
 
 /** Validate an unknown payload, accumulating every failure with its path. */
-export function parseDraftView(raw: unknown): ParseResult<DraftView> {
+export function parseDraftView(raw: unknown): ParseOutcome<DraftView> {
   return safeParseDraftView(raw);
 }
 
 /** Validate or throw, naming the file so a bad fixture is findable. */
 export function expectDraftView(raw: unknown, label: string): DraftView {
-  const result = parseDraftView(raw);
-  if (result.ok) return result.value;
-  const detail = result.errors.map((e) => `  ${e.path}: ${e.message}`).join('\n');
-  throw new Error(`${label} is not a valid draft payload:\n${detail}`);
+  return orThrow(parseDraftView(raw), label, 'draft payload');
 }

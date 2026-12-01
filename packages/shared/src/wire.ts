@@ -47,6 +47,7 @@
  */
 
 import { z } from 'zod';
+import { orThrow, type ParseOutcome } from '@hadoku/forge-wire';
 import { SeqCursorSchema, type WireCursor } from '@hadoku/platform-wire/envelope';
 import { TAB_ID_PATTERN, type SeqCursor } from '@wolffm/rooms-protocol';
 
@@ -558,8 +559,6 @@ export function serverMessageIssues(raw: unknown): ValidationFailure[] {
 
 /* ── Parse helpers, one per direction ────────────────────────────────── */
 
-type ParseOutcome<T> = { ok: true; value: T } | { ok: false; errors: ValidationFailure[] };
-
 function collect<T>(
   schema: z.ZodType<T>,
   raw: unknown,
@@ -570,7 +569,7 @@ function collect<T>(
   if (!structural.success) {
     for (const issue of structural.error.issues) {
       errors.push({
-        path: formatPath(issue.path as Array<string | number>),
+        path: formatPath(issue.path),
         message: issue.message,
       });
     }
@@ -593,10 +592,7 @@ export function safeParseClientMessage(raw: unknown): ParseOutcome<ClientMessage
 
 /** Validate or throw, naming what was being parsed. */
 export function parseClientMessage(raw: unknown, label = 'client message'): ClientMessage {
-  const result = safeParseClientMessage(raw);
-  if (result.ok) return result.value;
-  const detail = result.errors.map((e) => `  ${e.path}: ${e.message}`).join('\n');
-  throw new Error(`${label} is not a valid ClientMessage:\n${detail}`);
+  return orThrow(safeParseClientMessage(raw), label, 'ClientMessage');
 }
 
 /**
@@ -614,8 +610,5 @@ export function safeParseServerMessage(raw: unknown): ParseOutcome<ServerMessage
 
 /** Validate or throw, naming what was being parsed. */
 export function parseServerMessage(raw: unknown, label = 'server message'): ServerMessage {
-  const result = safeParseServerMessage(raw);
-  if (result.ok) return result.value;
-  const detail = result.errors.map((e) => `  ${e.path}: ${e.message}`).join('\n');
-  throw new Error(`${label} is not a valid ServerMessage:\n${detail}`);
+  return orThrow(safeParseServerMessage(raw), label, 'ServerMessage');
 }

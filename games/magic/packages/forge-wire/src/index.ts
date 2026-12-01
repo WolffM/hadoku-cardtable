@@ -289,6 +289,8 @@ export {
   isTierC,
   parseClientFrame,
   parseServerFrame,
+  formatPath,
+  orThrow,
   safeParseClientFrame,
   safeParseServerFrame,
   type RequiredMethod,

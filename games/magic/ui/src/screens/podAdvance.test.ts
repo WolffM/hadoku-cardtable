@@ -488,7 +488,7 @@ describe('my table’s page is where a player comes back to', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input);
       if (init?.method === 'POST') posts.push(url);
-      if (url.endsWith('/ready')) return Promise.resolve(new Response(JSON.stringify({ room: { id: ROOM, matchId: null }, players: [] }), { status: 200 }));
+      if (url.endsWith('/ready')) return Promise.resolve(new Response(JSON.stringify({ room: { id: ROOM, name: 'Pod', gameType: 'draft', matchId: null, seats: 2 }, you: { player: true, leader: false }, players: [] }), { status: 200 }));
       return Promise.resolve(new Response(JSON.stringify({ matchId: 'm-000000000003' }), { status: 201 }));
     });
     const { draft, room } = mountPod('t-2');

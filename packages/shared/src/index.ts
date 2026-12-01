@@ -78,6 +78,7 @@ export {
 } from './draft.ts';
 
 export { semanticIssues, formatPath } from './semantics.ts';
+export type { ParseOutcome } from '@hadoku/forge-wire';
 
 export {
   COLOUR_IDS,
@@ -648,3 +649,4 @@ export * from './ruleset.ts';
 export * from './match-format.ts';
 export * from './deck-ids.ts';
 export { ReplayStoredResponseSchema, type ReplayStoredResponse } from './replay.ts';
+export * from './table-wire.ts';

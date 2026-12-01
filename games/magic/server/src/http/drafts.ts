@@ -44,10 +44,10 @@
  */
 
 import express, { type Request, type Response, type Router } from 'express';
-import { SaveDraftDeckBodySchema } from '@hadoku/shared';
+import { SaveDraftDeckBodySchema, type DeckIssueRow } from '@hadoku/shared';
 
 import { builtDeckOf, saveBuiltDeck, seatDeckOf, viewForParticipant, watchesDraft, type DraftRooms } from '../room/draftRooms.js';
-import { checkSeat, type GateContext, type WireIssue } from './gate.js';
+import { checkSeat, type GateContext } from './gate.js';
 import type { TablesLibrary } from './library.js';
 import { bodyErrors, httpCaller } from '@hadoku/game-server/http/request';
 import { draftPoolForMember } from './routes.js';
@@ -69,7 +69,7 @@ const EMPTY_LIBRARY: TablesLibrary = {
 };
 
 /** What a table refuses and a save does not: an unfinished build is still a build. */
-const UNFINISHED: ReadonlySet<WireIssue['kind']> = new Set(['under-minimum-size']);
+const UNFINISHED: ReadonlySet<DeckIssueRow['kind']> = new Set(['under-minimum-size']);
 
 function noSuchPod(res: Response, podId: string): void {
 	res.status(404).json({ error: `no draft ${JSON.stringify(podId)} on this server` });

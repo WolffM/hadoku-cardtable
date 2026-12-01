@@ -76,17 +76,18 @@ import {
   PhaseTypeSchema,
   ServerFrameSchema,
   TriggerDecisionSchema,
+  formatPath,
   safeParseClientFrame,
   type ClientFrame,
   type PhaseType,
   type ServerFrame,
+  type WireIssue,
 } from '@hadoku/forge-wire';
 import { serverEnvelopeSchema, type ServerEnvelope as PlatformServerEnvelope } from '@hadoku/platform-wire/envelope';
 import { LookSchema } from '@hadoku/platform-wire/look';
 
 import { SeqCursorSchema, TabIdSchema, type WireCursor } from './wire.ts';
 import { PlacementSchema, type Placement } from './placement.ts';
-import { formatPath } from './semantics.ts';
 
 /* ── Event names ─────────────────────────────────────────────────────── */
 
@@ -626,10 +627,7 @@ export type MatchRole = z.infer<typeof MatchRoleSchema>;
 
 /* ── Parsing, with paths — the one adapter both mirrors re-wrote ─────── */
 
-export interface WireIssue {
-  path: string;
-  message: string;
-}
+export type { WireIssue };
 
 export type MatchWireParse<T> = { ok: true; value: T } | { ok: false; errors: WireIssue[] };
 
@@ -637,7 +635,7 @@ export type MatchWireParse<T> = { ok: true; value: T } | { ok: false; errors: Wi
 export function parseWith<T>(schema: { safeParse(raw: unknown): z.ZodSafeParseResult<T> }, raw: unknown): MatchWireParse<T> {
   const result = schema.safeParse(raw);
   if (result.success) return { ok: true, value: result.data };
-  return { ok: false, errors: result.error.issues.map((i) => ({ path: formatPath(i.path as (string | number)[]), message: i.message })) };
+  return { ok: false, errors: result.error.issues.map((i) => ({ path: formatPath(i.path), message: i.message })) };
 }
 
 export function parseMatchSeats(raw: unknown): MatchWireParse<MatchSeats> {

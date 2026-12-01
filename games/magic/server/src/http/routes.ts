@@ -174,7 +174,7 @@ import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/d
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, MATCH_FORMAT, podOfDeckId, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, type Ruleset, type RulesetDeck, WAITING_ON_SEAT } from '@hadoku/shared';
+import { clockOn, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, MATCH_FORMAT, podOfDeckId, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableDeckRow, type TableFormatRow, type TableViewRow, WAITING_ON_SEAT } from '@hadoku/shared';
 
 import type { DraftRooms, PodDeal } from '../room/draftRooms.js';
 import { botPoolAt, botSeatAcrossFrom, builtDeckOf, notesAt, notesForParticipant, stateOf, viewForParticipant } from '../room/draftRooms.js';
@@ -622,7 +622,7 @@ interface TablePlayerState {
  * A seat's deck as its OWNER reads it at the table (`tableView`): no `.dck`
  * text, and its faults as a count. Nobody else is ever sent this.
  */
-function ownDeckView(deck: TableDeck | null): { name: string; rulesName: string; legal: boolean; issueCount: number; choice: TableDeck['choice'] } | null {
+function ownDeckView(deck: TableDeck | null): SeatDeckRow | null {
 	if (deck === null) return null;
 	const { deckName: name, rulesName, legal, issues } = deck.verdict;
 	return { name, rulesName, legal, issueCount: issues.length, choice: deck.choice };
@@ -818,8 +818,8 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 					id: f.id,
 					name: f.fixture.name,
 					effective: f.fixture.effective,
-					sets: f.fixture.sets,
-					banned: f.fixture.banned,
+					sets: [...f.fixture.sets],
+					banned: [...f.fixture.banned],
 					cardCount: f.fixture.cards.length,
 					source: f.fixture.source,
 					// The era's ruleset family (w48 §U) — the UI groups its tabs on
@@ -827,7 +827,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 					family: f.family,
 				})),
 			],
-		});
+		} satisfies { formats: TableFormatRow[] });
 	});
 
 	// The deck library is read once at boot and never changes, so its answer is serialized once too:
@@ -852,7 +852,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 					citation: d.deck.citation,
 					...deckLines(d),
 				})),
-			},
+			} satisfies { decks: TableDeckRow[] },
 			'decks',
 		);
 		sendPrepared(res, decksAnswer);
@@ -1350,7 +1350,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * Your own deck's faults are a count; the list is named once, by the
 	 * refusal when you try to ready.
 	 */
-	function tableView(room: RoomViewLike, me: string, table: RoomTable): Record<string, unknown> {
+	function tableView(room: RoomViewLike, me: string, table: RoomTable): TableViewRow {
 		// `liveMatchId` FIRST: it can write the table (`recordGameResult` /
 		// `releaseTableMatch`), and `playersOf` has to read the room AFTER that
 		// write or this very response could describe a room it also reports as

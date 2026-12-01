@@ -217,7 +217,7 @@ export type ClientFrame = z.infer<typeof ClientFrameSchema>;
 
 /* ── Parse helpers ───────────────────────────────────────────────────── */
 
-/** One failure, with the path it happened at. Same shape `@hadoku/shared` reports. */
+/** One failure, with the path it happened at: every wire parse's, `@hadoku/shared`'s included. */
 export interface WireIssue {
   readonly path: string;
   readonly message: string;
@@ -227,13 +227,20 @@ export type ParseOutcome<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly errors: WireIssue[] };
 
-/** `$`, `$.foo`, `$.foo[2].bar` — `@hadoku/shared`'s `formatPath` spelling. */
-function formatPath(path: ReadonlyArray<string | number | symbol>): string {
+/** `['seats', 4, 'pool']` -> `$.seats[4].pool`. Array indices are bracketed. */
+export function formatPath(path: ReadonlyArray<string | number | symbol>): string {
   let out = '$';
   for (const segment of path) {
     out += typeof segment === 'number' ? `[${segment}]` : `.${String(segment)}`;
   }
   return out;
+}
+
+/** The parsed value, or a throw naming what was parsed (`label`), what it should have been (`type`) and every failure. */
+export function orThrow<T>(result: ParseOutcome<T>, label: string, type: string): T {
+  if (result.ok) return result.value;
+  const detail = result.errors.map((e) => `  ${e.path}: ${e.message}`).join('\n');
+  throw new Error(`${label} is not a valid ${type}:\n${detail}`);
 }
 
 function issuesOf(error: z.ZodError): WireIssue[] {
@@ -256,10 +263,7 @@ export function safeParseServerFrame(raw: unknown): ParseOutcome<ServerFrame> {
 
 /** Validate or throw, naming what was being parsed. */
 export function parseServerFrame(raw: unknown, label = 'server frame'): ServerFrame {
-  const result = safeParseServerFrame(raw);
-  if (result.ok) return result.value;
-  const detail = result.errors.map((e) => `  ${e.path}: ${e.message}`).join('\n');
-  throw new Error(`${label} is not a valid ServerFrame:\n${detail}`);
+  return orThrow(safeParseServerFrame(raw), label, 'ServerFrame');
 }
 
 /**
@@ -292,10 +296,7 @@ export function safeParseClientFrame(raw: unknown): ParseOutcome<ClientFrame> {
 
 /** Validate or throw, naming what was being parsed. */
 export function parseClientFrame(raw: unknown, label = 'client frame'): ClientFrame {
-  const result = safeParseClientFrame(raw);
-  if (result.ok) return result.value;
-  const detail = result.errors.map((e) => `  ${e.path}: ${e.message}`).join('\n');
-  throw new Error(`${label} is not a valid ClientFrame:\n${detail}`);
+  return orThrow(safeParseClientFrame(raw), label, 'ClientFrame');
 }
 
 /* ── Predicates ──────────────────────────────────────────────────────── */

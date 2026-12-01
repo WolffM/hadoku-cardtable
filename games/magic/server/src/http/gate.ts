@@ -68,18 +68,13 @@ import {
 	type DeckIssue,
 } from '@hadoku/deck';
 import { libraryPoolMismatch, type LibraryDeck } from '@hadoku/deck/library';
-import { FREE_PICK, MAX_DCK_BYTES, RulesetDeckSchema, type DraftCard, type RulesetDeck } from '@hadoku/shared';
+import { FREE_PICK, MAX_DCK_BYTES, RulesetDeckSchema, type DeckIssueRow, type DeckRef, type DeckRules, type DraftCard, type RulesetDeck, type VerdictRow } from '@hadoku/shared';
 
 import { poolLabel } from '../pools/pool-label.js';
 import { draftPoolId } from '../room/lobby.js';
 import type { TablesLibrary } from './library.js';
 
-export type DeckRef = { library: string } | { dck: string };
-/** `deck`, on any arm: a room ruleset's deck part, laid over that arm's own rules. */
-export type DeckRules =
-	| { kind: 'standard'; format: string; deck?: RulesetDeck }
-	| { kind: 'draft'; draftId: string; deck?: RulesetDeck }
-	| { kind: 'free'; deck?: RulesetDeck };
+export type { DeckRef, DeckRules };
 
 export interface SeatRequest {
 	deck: DeckRef;
@@ -97,31 +92,8 @@ export interface StartRequest {
  */
 export type ShapeIssueKind = 'no-metadata' | 'unchecked-section' | 'ambiguous-character';
 
-/** A `DeckIssue` without the parsed card object: what the browser needs. */
-export interface WireIssue {
-	kind: DeckIssue['kind'] | ShapeIssueKind;
-	message: string;
-	cardName: string | null;
-	count: number | null;
-	limit: number | null;
-}
-
-export interface SeatVerdict {
-	deckName: string;
-	/** The rule's display name: `Standard (EMN)`, `your pool from amber-lantern-k7q4`. */
-	rulesName: string;
-	legal: boolean;
-	/** Every fault, in `@hadoku/deck`'s reporting order. Empty means legal. */
-	issues: WireIssue[];
-	/**
-	 * Something true about the choice that is not a fault in the deck: a
-	 * library deck checked against a format other than the one it was built
-	 * for (`libraryPoolMismatch`). Shown, never refused on.
-	 */
-	note: string | null;
-	/** The `.dck` text that goes to Forge. Never sent back to the browser. */
-	text: string;
-}
+/** The verdict, and the `.dck` text that goes to Forge, which is never sent back to the browser. */
+export type SeatVerdict = VerdictRow & { text: string };
 
 /** A seat that could not be checked at all — an unknown id, not a bad deck. */
 export interface SeatUnresolved {
@@ -229,7 +201,7 @@ export function parseStartRequest(raw: unknown): Parse<StartRequest> {
 	return { ok: true, value: { opponent, seats: [first.value, second.value] } };
 }
 
-function wireIssue(issue: DeckIssue): WireIssue {
+function wireIssue(issue: DeckIssue): DeckIssueRow {
 	return { kind: issue.kind, message: issue.message, cardName: issue.cardName, count: issue.count, limit: issue.limit };
 }
 
@@ -290,8 +262,8 @@ function codepoint(ch: string): string {
  *     (`PlayBridge.parseDeck`).
  *   - the characters `ambiguousCharacter` finds, above.
  */
-function dckShapeIssues(text: string, file: ReturnType<typeof parseDck>): WireIssue[] {
-	const issues: WireIssue[] = [];
+function dckShapeIssues(text: string, file: ReturnType<typeof parseDck>): DeckIssueRow[] {
+	const issues: DeckIssueRow[] = [];
 
 	const lines = text.split(/\r?\n/);
 	for (const [i, line] of lines.entries()) {
@@ -475,7 +447,7 @@ export function legalLibraryDecks(format: string, ctx: GateContext): { ids: stri
 }
 
 /** A verdict without the `.dck` text: what goes back to the browser. */
-export function publicVerdict(verdict: SeatVerdict): Omit<SeatVerdict, 'text'> {
+export function publicVerdict(verdict: SeatVerdict): VerdictRow {
 	const { text: _text, ...rest } = verdict;
 	return rest;
 }

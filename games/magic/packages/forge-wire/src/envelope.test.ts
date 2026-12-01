@@ -31,7 +31,9 @@ import {
   FORGE_CHANNEL,
   REPLY_SCHEMAS,
   REQUIRED_METHODS,
+  formatPath,
   isBlocking,
+  orThrow,
   parseClientFrame,
   parseServerFrame,
   safeParseClientFrame,
@@ -238,6 +240,17 @@ describe('the transport itself', () => {
     expect(() => parseClientFrame({ kind: 'act', method: 'nope' }, 'from browser')).toThrow(
       /from browser is not a valid ClientFrame/,
     );
+  });
+
+  it('orThrow: the value, or the label, the type and one indented line per failure', () => {
+    expect(orThrow({ ok: true, value: 3 }, 'the count', 'number')).toBe(3);
+    const failed = { ok: false as const, errors: [{ path: '$.a', message: 'bad' }, { path: '$.b[0]', message: 'worse' }] };
+    expect(() => orThrow(failed, 'the thing', 'Widget')).toThrow(new Error('the thing is not a valid Widget:\n  $.a: bad\n  $.b[0]: worse'));
+  });
+
+  it('formatPath: a property is dotted and an index bracketed', () => {
+    expect(formatPath([])).toBe('$');
+    expect(formatPath(['seats', 4, 'pool'])).toBe('$.seats[4].pool');
   });
 
   it('a client cannot send a server frame, or the reverse', () => {

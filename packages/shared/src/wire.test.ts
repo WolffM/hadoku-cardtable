@@ -132,7 +132,7 @@ describe('client → server', () => {
     for (const junk of [null, 42, 'pick', [], {}, { type: 'nope' }]) {
       expect(safeParseClientMessage(junk).ok).toBe(false);
     }
-    expect(() => parseClientMessage({ type: 'nope' })).toThrow(/not a valid ClientMessage/);
+    expect(() => parseClientMessage({ type: 'nope' }, 'from a tab')).toThrow(/^from a tab is not a valid ClientMessage:\n {2}\$/);
   });
 
   it('has no message shape that could carry a seat, a name or a token', () => {

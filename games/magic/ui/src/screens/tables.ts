@@ -39,7 +39,8 @@
  * absolute `/api/…` would reach `hadoku.me/api/…`, which is somebody else.
  */
 
-import { FORMAT_FAMILIES, FORMAT_FAMILY_LABELS, GauntletViewSchema, newestStandardEra, type GauntletAct, type GauntletView, type RulesetDeck } from '@hadoku/shared';
+import { orThrow } from '@hadoku/forge-wire';
+import { FORMAT_FAMILIES, FORMAT_FAMILY_LABELS, GauntletViewSchema, newestStandardEra, parseWith, TableFormatRowSchema, TableViewRowSchema, VerdictRowSchema, type DeckIssueRow as WireIssue, type DeckLineRow as DeckLine, type DeckRef, type DeckRules, type GauntletAct, type GauntletView, type SeatChoice, type SeatDeckRow as SeatDeck, type TableDeckRow as TableDeck, type TableFormatRow as TableFormat, type TablePlayerRow as RoomPlayer, type TableViewRow as RoomTable, type TableYouRow as RoomTableYou, type VerdictRow as Verdict } from '@hadoku/shared';
 
 import { apiBase, bodyOf, getJson, isRecord, pageFetch, readOnce, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
 
@@ -73,17 +74,8 @@ export interface GauntletEraOption {
   title: string;
 }
 
-export interface TableFormat {
-  id: string;
-  name: string;
-  effective: string;
-  sets: string[];
-  banned: string[];
-  cardCount: number;
-  source: string;
-  /** Which tab this era belongs to. The server sends it; this is never parsed from `name`. */
-  family: FormatFamily;
-}
+/** Every row the table calls answer is `@hadoku/shared`'s (`table-wire.ts`), under the names this screen has always used. */
+export type { DeckLine, DeckRef, DeckRules, RoomPlayer, RoomTable, RoomTableYou, SeatChoice, SeatDeck, TableDeck, TableFormat, Verdict, WireIssue };
 
 /**
  * `formats`, narrowed to one tab's own eras, newest year first.
@@ -103,66 +95,6 @@ export function erasOf(formats: readonly TableFormat[], tab: FormatFamily): Tabl
     .sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 }
 
-export interface DeckLine {
-  count: number;
-  name: string;
-  /** The set the deck's `.dck` pins: the printing it plays, and so the art it is drawn with. */
-  set?: string | undefined;
-}
-
-export interface TableDeck {
-  id: string;
-  collection: string;
-  /**
-   * The id of the era its collection was catalogued for. Not `format` + `date`:
-   * `date` is the event's and `effective` is when Forge's ruleset began, so the
-   * two differ whenever an event came weeks after a release (Legacy 2025: FIN
-   * from 2025-06-13, the event 2025-06-30).
-   */
-  era: string;
-  name: string;
-  /**
-   * `name`'s two halves as the library records them (`Archetype` and `Pilot`
-   * in the deck's own file): what the deck is, and who played it. Absent for
-   * nothing — every library deck has both.
-   */
-  archetype: string;
-  pilot: string;
-  format: string;
-  date: string;
-  provenance: string;
-  citation: string;
-  main: DeckLine[];
-  sideboard: DeckLine[];
-}
-
-export interface WireIssue {
-  kind: string;
-  message: string;
-  cardName: string | null;
-  count: number | null;
-  limit: number | null;
-}
-
-export interface Verdict {
-  deckName: string;
-  rulesName: string;
-  legal: boolean;
-  issues: WireIssue[];
-  note: string | null;
-}
-
-export type DeckRef = { library: string } | { dck: string };
-/** The server's `gate.ts` `DeckRules`: `deck`, on any arm, is a room ruleset's deck part laid over that arm's own rules. */
-export type DeckRules =
-  | { kind: 'standard'; format: string; deck?: RulesetDeck }
-  | { kind: 'draft'; draftId: string; deck?: RulesetDeck }
-  | { kind: 'free'; deck?: RulesetDeck };
-export interface SeatChoice {
-  deck: DeckRef;
-  rules: DeckRules;
-}
-
 export type StartOutcome =
   | { ok: true; matchId: string }
   /**
@@ -171,61 +103,6 @@ export type StartOutcome =
    * other seat, which is not a failure to show (`pod/client.ts`'s `startTableMatch`).
    */
   | { ok: false; error: string; seats: Verdict[] | null; reason?: string };
-
-/* ── a room's table ──────────────────────────────────────────────────── */
-
-/**
- * Your own deck at a room's table, as only you are told it: its name, the
- * pool's words for it, whether it is legal and how many faults it has, and
- * the choice that restores your picker.
- */
-export interface SeatDeck {
-  name: string;
-  rulesName: string;
-  legal: boolean;
-  issueCount: number;
-  choice: SeatChoice;
-}
-
-/**
- * One player at a room's table, as the CALLER is told it.
- *
- * Another player's row is their name and whether they are ready, and nothing
- * of their deck (the operator, 2026-10-21: "don't reveal the deck that someone
- * has picked … just showing whether or not they are ready is good enough").
- * Ready already means a legal deck: the server refuses it without one.
- * `deck` is on your own row only — `null` while your seat has none yet
- * (2026-10-12: sitting is its own act).
- */
-export interface RoomPlayer {
-  seat: number;
-  name: string;
-  you: boolean;
-  ready: boolean;
-  deck?: SeatDeck | null;
-}
-
-/**
- * What the CALLER is at this table, which the room record cannot say.
- *
- * `leader` is the server's answer to "is the leader me" — `RoomView.leader` is a
- * hashed participant id and no browser can derive its own, so this is the only
- * thing that can tell a screen whether it owns the table's settings.
- */
-export interface RoomTableYou {
-  player: boolean;
-  leader: boolean;
-}
-
-export interface RoomTable {
-  /**
-   * `locked`: a match is live, or both players are ready — nobody stands up (the operator's ruling, 2026-10-12).
-   * `phase`: the table's series phase (`seating`/`playing`/`sideboarding`/`done`).
-   */
-  room: { id: string; name: string; gameType: string; matchId: string | null; seats: number; locked?: boolean; phase?: string };
-  you: RoomTableYou;
-  players: RoomPlayer[];
-}
 
 /** Every table call answers the whole table, or says why it would not. */
 export type TableOutcome =
@@ -340,19 +217,24 @@ export function tablesClient(fetchImpl: Fetch = pageFetch, base = apiBase()): Ta
     return view.success ? { ok: true, view: view.data } : { ok: false, error: 'the server answered with something that is not a Gauntlet' };
   };
 
-  /** A table call's answer: the whole table, or the server's sentence. */
+  /** A table call's answer: the whole table, the server's sentence, or each field a 200 got wrong. */
   const table = ({ status, body }: { status: number; body: Record<string, unknown> }): TableOutcome => {
-    if (status === 200) return { ok: true, table: body as unknown as RoomTable };
-    return { ok: false, error: serverMessage(body, status), status };
+    if (status !== 200) return { ok: false, error: serverMessage(body, status), status };
+    const view = parseWith(TableViewRowSchema, body);
+    if (view.ok) return { ok: true, table: view.value };
+    return { ok: false, error: `the server answered with something that is not a table: ${view.errors.map((e) => `${e.path}: ${e.message}`).join('; ')}`, status };
   };
 
   return {
-    formats: async () => ((await catalogue('tables/formats')).formats ?? []) as TableFormat[],
+    // A body with no list at all (a 204, a proxy's page) reads as no formats, as it always has; a row that is there is checked.
+    formats: async () => orThrow(parseWith(TableFormatRowSchema.array(), (await catalogue('tables/formats')).formats ?? []), 'GET tables/formats', 'format list'),
+    // Typed, not parsed: 1,459 decks with every line, built from the repo's own files. A parse of
+    // that many small objects would cost the deck chooser tens of milliseconds on a phone.
     decks: async () => ((await catalogue('tables/decks')).decks ?? []) as TableDeck[],
     check: async (seat) => {
       const { status, body } = await post('tables/check', seat);
       if (status !== 200) throw new Error(serverMessage(body, status));
-      return body as unknown as Verdict;
+      return orThrow(parseWith(VerdictRowSchema, body), 'POST tables/check', 'verdict');
     },
     legal: async (formatId) => {
       const res = await getJson(`${base}tables/legal/${encodeURIComponent(formatId)}`, fetchImpl);
@@ -372,8 +254,8 @@ export function tablesClient(fetchImpl: Fetch = pageFetch, base = apiBase()): Ta
     start: async (opponent, seats) => {
       const { status, body } = await post('play/matches', { opponent, seats });
       if (status === 201 && typeof body.matchId === 'string') return { ok: true, matchId: body.matchId };
-      const verdicts = Array.isArray(body.seats) ? (body.seats as Verdict[]) : null;
-      return { ok: false, error: serverMessage(body, status), seats: verdicts };
+      const verdicts = parseWith(VerdictRowSchema.array(), body.seats);
+      return { ok: false, error: serverMessage(body, status), seats: verdicts.ok ? verdicts.value : null };
     },
     table: async (roomId, tableId) => {
       const query = tableId === undefined ? '' : `?table=${encodeURIComponent(tableId)}`;

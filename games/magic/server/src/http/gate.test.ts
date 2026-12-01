@@ -12,13 +12,13 @@
  * accepted text to a real Forge.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { parseDck, type CardRequest } from '@hadoku/carddata/dck';
-import { BASIC_LAND_NAMES, basicLand, deckFromDeckFile, deckIssues, isBasicLand, poolEntries } from '@hadoku/deck';
-import { FREE_PICK } from '@hadoku/shared';
+import { BASIC_LAND_NAMES, basicLand, deckFromDeckFile, deckIssues, isBasicLand, poolEntries, type DeckIssue } from '@hadoku/deck';
+import { FREE_PICK, VerdictRowSchema, type DeckIssueRow } from '@hadoku/shared';
 
 import { DRAFT, POOL, POWER_2012, UW_DELVER, ctx, drafted, draftedDeckText, library } from './gate-fixture.js';
-import { checkSeat, refusalLine, splitBasicLands, type SeatVerdict } from './gate.js';
+import { checkSeat, publicVerdict, refusalLine, splitBasicLands, type SeatVerdict, type ShapeIssueKind } from './gate.js';
 import { poolLabel } from '../pools/pool-label.js';
 import { draftPoolId } from '../room/lobby.js';
 
@@ -172,5 +172,19 @@ describe('the rules a verdict names, in the one pool namer\'s words', () => {
 		const v = checkSeat(drafted(draftedDeckText()), ctx) as SeatVerdict;
 		expect(v.rulesName).toBe(`your pool from ${DRAFT}`);
 		expect(v.rulesName).toBe(poolLabel(draftPoolId(DRAFT), library, 'your'));
+	});
+});
+
+describe('the verdict the browser is sent', () => {
+	it('is the wire\'s verdict row, faults and all, and carries no .dck text', () => {
+		const v = checkSeat(drafted(withMain(draftedDeckText(), '1 Black Lotus|LEA')), ctx) as SeatVerdict;
+		expect(v.issues.length).toBeGreaterThan(0);
+		const sent = JSON.parse(JSON.stringify(publicVerdict(v))) as unknown;
+		expect(VerdictRowSchema.parse(sent)).toEqual(sent);
+		expect(sent).not.toHaveProperty('text');
+	});
+
+	it('names exactly the issue kinds of the deck validator and the .dck shape check (a compile-time check)', () => {
+		expectTypeOf<DeckIssueRow['kind']>().toEqualTypeOf<DeckIssue['kind'] | ShapeIssueKind>();
 	});
 });

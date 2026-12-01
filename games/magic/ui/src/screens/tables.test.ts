@@ -86,3 +86,34 @@ describe('TablesClient — the table id every call takes', () => {
     expect(await tablesClient(htmlPage, '/api/').startRoom('r-1')).toEqual({ ok: false, error: 'the server answered HTTP 500', seats: null });
   });
 });
+
+describe('TablesClient — an answer is read with the wire\'s schema, never cast', () => {
+  const answering = (body: unknown, status = 200): Fetch => async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const ERA = { id: '2010-07-16', name: 'Standard (M11)', effective: '2010-07-16', sets: ['M11'], banned: [], cardCount: 1477, source: 'x', family: 'standard' };
+  const VERDICT = { deckName: 'Jund', rulesName: 'Standard (M11)', legal: false, issues: [{ kind: 'banned', message: 'plays a banned card', cardName: 'Jace', count: 4, limit: 0 }], note: null };
+
+  it('formats(): a row with no `family` is refused, naming the field', async () => {
+    const { family: _family, ...noFamily } = ERA;
+    await expect(tablesClient(answering({ formats: [ERA, noFamily] }), `/f${Math.random()}/`).formats()).rejects.toThrow(/\$\[1\]\.family/);
+    expect(await tablesClient(answering({ formats: [ERA] }), `/f${Math.random()}/`).formats()).toEqual([ERA]);
+  });
+
+  it('check(): an issue of a kind the server never sends is refused', async () => {
+    await expect(tablesClient(answering({ ...VERDICT, issues: [{ ...VERDICT.issues[0], kind: 'too-shiny' }] }), '/api/').check({ deck: { library: 'd-1' }, rules: { kind: 'free' } })).rejects.toThrow(/issues\[0\]\.kind/);
+    expect(await tablesClient(answering(VERDICT), '/api/').check({ deck: { library: 'd-1' }, rules: { kind: 'free' } })).toEqual(VERDICT);
+  });
+
+  it('table(): a 200 that is not a table is refused in words that name the field, as any refusal is', async () => {
+    const outcome = await tablesClient(answering({ room: { id: 'r-1' }, you: { player: true, leader: true }, players: [] }), '/api/').table('r-1');
+    expect(outcome.ok).toBe(false);
+    expect(outcome.ok ? '' : outcome.error).toMatch(/not a table: \$\.room\.name/);
+  });
+
+  it('start(): a refused start\'s verdicts are read per seat', async () => {
+    const refused = await tablesClient(answering({ error: 'seat 1 is not legal', seats: [VERDICT, VERDICT] }, 422), '/api/').start('ai', [
+      { deck: { library: 'd-1' }, rules: { kind: 'free' } },
+      { deck: { library: 'd-2' }, rules: { kind: 'free' } },
+    ]);
+    expect(refused).toEqual({ ok: false, error: 'seat 1 is not legal', seats: [VERDICT, VERDICT] });
+  });
+});
