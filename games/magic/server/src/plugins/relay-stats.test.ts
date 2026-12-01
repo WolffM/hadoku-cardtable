@@ -19,9 +19,9 @@ vi.mock('@hadoku/game-server/play/relay-socket', () => ({
 }));
 
 vi.mock('@hadoku/game-server/stats/reporter', () => ({
-	createStatsReporter: (opts: { gameId: string }) => ({
+	statsReporterFor: (_config: unknown, _serviceKeyEnvVar: string, gameId: string) => ({
 		enabled: true,
-		report: (report: MatchReport) => void captured.reports.push({ gameId: opts.gameId, report }),
+		report: (report: MatchReport) => void captured.reports.push({ gameId, report }),
 		idle: async () => {},
 	}),
 }));

@@ -48,6 +48,7 @@ import { parseArgs } from 'node:util';
 
 import { isPodAi, type PodMatchResult, type PodStandingsRow, type Tournament } from '@hadoku/shared';
 
+import { CONFIG } from '@hadoku/game-server/config';
 import { createPeople } from '@hadoku/game-server/people';
 import { readTournaments, withStandings, writeTournaments } from '../room/tournaments.js';
 
@@ -92,7 +93,7 @@ async function namesOf(t: Tournament): Promise<Map<string, string>> {
 	const users = Object.entries(t.users ?? {});
 	const key = users.length === 0 ? null : await serviceKey();
 	if (key !== null) {
-		const people = createPeople({ baseUrl: process.env.CARDTABLE_PREFS_BASE_URL ?? 'https://hadoku.me/prefs', serviceKey: key, log: (e) => console.error('people:', JSON.stringify(e)) });
+		const people = createPeople({ baseUrl: CONFIG.prefsBaseUrl, serviceKey: key, log: (e) => console.error('people:', JSON.stringify(e)) });
 		const found = await people.resolve(users.map(([, u]) => u));
 		for (const [id, userId] of users) {
 			const name = found.get(userId)?.name;

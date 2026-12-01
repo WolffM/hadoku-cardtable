@@ -53,7 +53,7 @@ import { MATCH_LIVE, RoomLobby, plainRoomType, type PlainGame, type PlainRoomSiz
 import { attachServedRoom } from './room/serve.js';
 import { COUNTDOWN_MS, createStarts, type Starts } from './room/starts.js';
 import { attachRoomFeed } from './room/watching.js';
-import { createStatsReporter } from './stats/reporter.js';
+import { statsReporterFor } from './stats/reporter.js';
 import { attachResultRoute, type ReportOutcome, type RoundContext } from './stats/relay-results.js';
 
 /** A relay room: the platform's view, its bots and, while one is pending, its start. */
@@ -289,7 +289,7 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 			const results = options.results;
 			if (results !== undefined) {
 				const statsLog = jsonLogger(`${id}-stats`);
-				const stats = createStatsReporter({ gameId: id, serviceKey: config.serviceKey, serviceKeyEnvVar: `${envPrefix}_SERVICE_KEY`, log: statsLog });
+				const stats = statsReporterFor(config, `${envPrefix}_SERVICE_KEY`, id, statsLog);
 				attachResultRoute(ctx.api, {
 					lobby,
 					userKeys: ctx.state.userKeys,

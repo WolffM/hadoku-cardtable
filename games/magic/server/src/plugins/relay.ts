@@ -20,7 +20,7 @@ import { CONFIG } from '@hadoku/game-server/config';
 import { gateSocketIo } from '@hadoku/game-server/gate';
 import { leaderSeatOf, wireRelayRooms } from '@hadoku/game-server/play/relay-rooms';
 import { relayOutcomeReport } from '@hadoku/game-server/stats/relay-results';
-import { createStatsReporter, type StatsReporter } from '@hadoku/game-server/stats/reporter';
+import { statsReporterFor, type StatsReporter } from '@hadoku/game-server/stats/reporter';
 import type { CardtablePlugin } from './state.js';
 
 export const relayPlugin: CardtablePlugin = {
@@ -34,7 +34,7 @@ export const relayPlugin: CardtablePlugin = {
 		const reporterFor = (gameId: string): StatsReporter => {
 			let reporter = reporters.get(gameId);
 			if (reporter === undefined) {
-				reporter = createStatsReporter({ gameId, serviceKey: CONFIG.serviceKey, serviceKeyEnvVar: 'CARDTABLE_SERVICE_KEY', baseUrl: CONFIG.statsBaseUrl, log: statsLog });
+				reporter = statsReporterFor(CONFIG, 'CARDTABLE_SERVICE_KEY', gameId, statsLog);
 				reporters.set(gameId, reporter);
 			}
 			return reporter;

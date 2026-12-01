@@ -18,7 +18,7 @@
  * test three hops away that never touches a field — ran the whole factory as a side effect.
  *
  * What is NOT here any more: Magic-only settings (catalog, art mirror, draft bot, tournaments,
- * sounds, draft timing, the Forge-hosting envs, the room-stream envs, `playWorkDir`) moved to
+ * sounds, draft timing, the Forge-hosting envs, the room-stream envs) moved to
  * `games/magic/server/src/config.ts`'s `createMagicConfig`/`MAGIC_CONFIG` (itself lazy the same
  * way) — a game with no Forge engine has no business reading `CARDTABLE_DRAFT_BOT_PICK_MS`.
  * Cardtable's deployment-only ArchiveBot settings moved to `apps/server/src/plugins/archivebot.ts`
@@ -138,8 +138,6 @@ export interface GameServerConfig {
 	readonly watchpartyBaseUrl: string;
 	/** Every user id this server has admitted, so `caller-first-seen` fires once per account. */
 	readonly callersSeenFile: string;
-	/** The prefs mount the stats are reported to, without `/api/v1`. */
-	readonly statsBaseUrl: string;
 	/** The resolved state dir; empty when unset (the in-clone layout). */
 	readonly stateDir: string;
 	/** Structured access log destination (gitignored, created on boot). */
@@ -205,7 +203,6 @@ export function createConfig(options: CreateConfigOptions = {}): GameServerConfi
 		monitoringBaseUrl: read('MONITORING_BASE_URL') || 'https://hadoku.me',
 		watchpartyBaseUrl: read('WATCHPARTY_BASE_URL') || 'https://hadoku.me/watchparty',
 		callersSeenFile: resolveDir(read('CALLERS_SEEN_FILE') ?? join(dataDir, 'callers-seen.json')),
-		statsBaseUrl: read('STATS_BASE_URL') || 'https://hadoku.me/prefs',
 		stateDir,
 		logDir,
 		dataDir,

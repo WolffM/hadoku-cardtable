@@ -13,6 +13,8 @@ import {
   type RecordMatchResult,
 } from '@wolffm/prefs-client/games';
 
+import type { GameServerConfig } from '../config.js';
+
 export type RecordMatch = (
   opts: RecordMatchOptions,
   report: MatchReport,
@@ -128,3 +130,12 @@ export function createStatsReporter(opts: StatsReporterOptions): StatsReporter {
   };
 }
 
+/** A game's reporter from its server config: its service key, and the prefs mount the store is under. */
+export function statsReporterFor(
+  { serviceKey, prefsBaseUrl }: Pick<GameServerConfig, 'serviceKey' | 'prefsBaseUrl'>,
+  serviceKeyEnvVar: string,
+  gameId: string,
+  log: (line: Record<string, unknown>) => void,
+): StatsReporter {
+  return createStatsReporter({ gameId, serviceKey, serviceKeyEnvVar, baseUrl: prefsBaseUrl, log });
+}

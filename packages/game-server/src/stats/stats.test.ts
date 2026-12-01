@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { GameStatsError, type MatchReport, type RecordMatchOptions } from '@wolffm/prefs-client/games';
 
 import { identityFromHeaders } from '../room/identity.ts';
-import { createStatsReporter } from './reporter.ts';
+import { createStatsReporter, statsReporterFor } from './reporter.ts';
 import { attachResultRoute, buildFrozenSeats, relayOutcomeReport, type ReportOutcome, type ResultRoom, type RoundContext } from './relay-results.ts';
 
 const REPORT: MatchReport = {
@@ -91,6 +91,40 @@ describe('createStatsReporter', () => {
 		await disabled.idle();
 		expect(none.calls).toHaveLength(0);
 		expect(off).toEqual([{ evt: 'stats-disabled', reason: 'TOY_SERVICE_KEY unset' }]);
+	});
+});
+
+describe('statsReporterFor', () => {
+	it('posts to the config’s prefs mount with its service key', async () => {
+		const seen: Array<{ method: string | undefined; url: string | undefined; key: string | string[] | undefined }> = [];
+		const server = createServer((req, res) => {
+			seen.push({ method: req.method, url: req.url, key: req.headers['x-user-key'] });
+			req.resume();
+			req.on('end', () => {
+				res.writeHead(200, { 'Content-Type': 'application/json' });
+				res.end(JSON.stringify({ matchId: REPORT.matchId, duplicate: false, ratings: {} }));
+			});
+		});
+		await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+		try {
+			const prefsBaseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/prefs`;
+			const lines: Array<Record<string, unknown>> = [];
+			const reporter = statsReporterFor({ serviceKey: 'k', prefsBaseUrl }, 'TOY_SERVICE_KEY', 'toy', (l) => lines.push(l));
+			reporter.report(REPORT);
+			await reporter.idle();
+			expect(seen).toEqual([{ method: 'POST', url: '/prefs/api/v1/_games/toy/matches', key: 'k' }]);
+			expect(lines).toEqual([{ evt: 'stats-recorded', matchId: REPORT.matchId, duplicate: false, attempt: 1 }]);
+		} finally {
+			await new Promise<void>((r) => server.close(() => r()));
+		}
+	});
+
+	it('names the config’s env var when there is no key', () => {
+		const lines: Array<Record<string, unknown>> = [];
+		const reporter = statsReporterFor({ serviceKey: '', prefsBaseUrl: 'http://127.0.0.1:9/prefs' }, 'TOY_SERVICE_KEY', 'toy', (l) => lines.push(l));
+		reporter.report(REPORT);
+		expect(reporter.enabled).toBe(false);
+		expect(lines).toEqual([{ evt: 'stats-disabled', reason: 'TOY_SERVICE_KEY unset' }]);
 	});
 });
 
