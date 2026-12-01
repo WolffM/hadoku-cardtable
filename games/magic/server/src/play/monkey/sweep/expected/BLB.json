@@ -2794,7 +2794,9 @@
     "selection: Season of Gathering - Put a +1/+1 counter on a creature you control. It gains vigilance and trample until end of turn. Put a +1/+1 counter on a creature you control. It gains vigilance and tramp",
     "selection: Season of Gathering - Put a +1/+1 counter on a creature you control. It gains vigilance and trample until end of turn. Draw cards equal to the greatest power among creatures you control. Choose"
    ],
-   "server": []
+   "server": [
+    "ask-auto-answered getChoices: the modes the modal spell prompt already picked"
+   ]
   },
   "decline": {
    "cast": "resolved",
@@ -2809,10 +2811,11 @@
    "cast": "resolved",
    "asks": [
     "getChoices: Seat 1 activated Season of Loss - Choose a mode",
-    "selection: Season of Loss - Each player sacrifices a creature. Each player sacrifices a creature. Each opponent loses X life, where X is the number of creature cards in your graveyard. Select 1 creature(s)",
-    "selection: Season of Loss - Each player sacrifices a creature. Each opponent loses X life, where X is the number of creature cards in your graveyard. Select 1 creature(s) to sacrifice."
+    "selection: Season of Loss - Each player sacrifices a creature. Draw a card for each creature you controlled that died this turn. Draw a card for each creature you controlled that died this turn. Select 1 c"
    ],
-   "server": []
+   "server": [
+    "ask-auto-answered getChoices: the modes the modal spell prompt already picked"
+   ]
   },
   "decline": {
    "cast": "resolved",
@@ -2828,7 +2831,10 @@
    "asks": [
     "getChoices: Seat 1 activated Season of the Bold - Choose a mode"
    ],
-   "server": []
+   "server": [
+    "ask-auto-answered getChoices: the modes the modal spell prompt already picked",
+    "ask-auto-answered getChoices: the modes the modal spell prompt already picked"
+   ]
   },
   "decline": {
    "cast": "resolved",
@@ -2845,7 +2851,9 @@
     "getChoices: Seat 1 activated Season of the Burrow - Choose a mode",
     "selection: Season of the Burrow - Exile target nonland permanent. Its controller draws a card. Select target Permanent.nonLand"
    ],
-   "server": []
+   "server": [
+    "ask-auto-answered getChoices: the modes the modal spell prompt already picked"
+   ]
   },
   "decline": {
    "cast": "resolved",
@@ -2859,10 +2867,11 @@
   "accept": {
    "cast": "resolved",
    "asks": [
-    "getChoices: Seat 1 activated Season of Weaving - Choose a mode",
-    "selection: Season of Weaving - Choose an artifact or creature you control. Create a token that's a copy of it. Choose a card"
+    "getChoices: Seat 1 activated Season of Weaving - Choose a mode"
    ],
-   "server": []
+   "server": [
+    "ask-auto-answered getChoices: the modes the modal spell prompt already picked"
+   ]
   },
   "decline": {
    "cast": "resolved",
