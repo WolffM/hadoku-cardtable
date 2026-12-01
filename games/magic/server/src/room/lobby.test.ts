@@ -5074,6 +5074,51 @@ describe('Leader tools: DQ a player, reset a game', () => {
 		expect(lobby.get(id)!.game!.pod!.dropped).toEqual([BOB.id]);
 	});
 
+	/*
+	 * Every leader op opens the same way: `no-room`, then `not-leader`, then its own refusals. `http/rooms.ts` maps
+	 * the first reason to a status and words, so the order is the contract. An operator (`override`) skips only
+	 * the lead: the op's own refusals still stand.
+	 */
+	it('every leader op refuses no-room, then not-leader, then its own; an operator skips only the lead', async () => {
+		const { lobby, id } = await fourEntrants();
+		const NOBODY = 'fk:9999999999999999';
+		const OPERATOR = 'fk:0000000000000099';
+		const firstTable = magicView(lobby.get(id))!.tables[0]!.id;
+		const random = { mode: 'random', modeOptions: { pool: 'legacy' } } as const;
+		const ops = (roomId: string, caller: string, override = false) => ({
+			awardMatch: lobby.awardMatch(roomId, caller, 't-nope', 0, override),
+			replayMatch: lobby.replayMatch(roomId, caller, 't-nope', override),
+			resetGame: lobby.resetGame(roomId, caller, 't-nope', override),
+			dqPlayer: lobby.dqPlayer(roomId, caller, NOBODY, override),
+			resetRoom: lobby.resetRoom(roomId, caller, override),
+		});
+		const plain = (roomId: string, caller: string) => ({
+			addTable: lobby.addTable(roomId, caller),
+			removeTable: lobby.removeTable(roomId, caller, firstTable),
+			setGameType: lobby.setGameType(roomId, caller, 'draft'),
+			setFormat: lobby.setFormat(roomId, caller, POOLS[0]!),
+			setMode: lobby.setMode(roomId, caller, random),
+			setPickTimer: lobby.setPickTimer(roomId, caller, { on: true, speed: 2 }),
+			endAfterRound: lobby.endAfterRound(roomId, caller),
+		});
+		const refused = (reason: string) => ({ ok: false, reason });
+		const all = (reason: string, names: string[]) => Object.fromEntries(names.map((n) => [n, refused(reason)]));
+		const OPS = ['awardMatch', 'replayMatch', 'resetGame', 'dqPlayer', 'resetRoom'];
+		const PLAIN = ['addTable', 'removeTable', 'setGameType', 'setFormat', 'setMode', 'setPickTimer', 'endAfterRound'];
+		expect(ops('r-000000000000', ALICE.id, true)).toEqual(all('no-room', OPS));
+		expect(plain('r-000000000000', ALICE.id)).toEqual(all('no-room', PLAIN));
+		expect(ops(id, CAROL.id)).toEqual(all('not-leader', OPS));
+		expect(plain(id, CAROL.id)).toEqual(all('not-leader', PLAIN));
+		expect(ops(id, OPERATOR, true)).toEqual({
+			awardMatch: refused('no-such-table'),
+			replayMatch: refused('no-such-table'),
+			resetGame: refused('no-such-table'),
+			dqPlayer: refused('not-entrant'),
+			resetRoom: refused('pod-under-way'),
+		});
+		expect(ops(id, ALICE.id)).toEqual(ops(id, OPERATOR, true));
+	});
+
 	it('awardMatch: an operator (override) gives a live match to a seat, and corrects one already over this round — vs the AI too', async () => {
 		const { lobby, id, entries, tableOf } = await fourEntrants();
 		const bobs = tableOf(BOB.id);

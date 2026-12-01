@@ -528,6 +528,8 @@ interface Harness {
 	reports: MatchReport[];
 	statsLogs: Record<string, unknown>[];
 	playLogs: Record<string, unknown>[];
+	/** Each body play's start route was handed, as it arrived (after `startFromRoom` built it from a room). */
+	playBodies: Record<string, unknown>[];
 	/** The handle `index.ts` holds. */
 	tables: ReturnType<typeof routesMod.attachTables>;
 	close: () => Promise<void>;
@@ -580,6 +582,11 @@ async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLin
 		rooms: lobby,
 		matches: () => attached?.matches ?? null,
 	});
+	const playBodies: Record<string, unknown>[] = [];
+	api.use('/play/matches', (req, _res, next) => {
+		if (req.method === 'POST' && req.path === '/') playBodies.push({ ...(req.body as Record<string, unknown>) });
+		next();
+	});
 	const stats = createMatchStats({
 		keys,
 		log: (e) => statsLogs.push(e),
@@ -628,6 +635,7 @@ async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLin
 		reports,
 		statsLogs,
 		playLogs,
+		playBodies,
 		tables,
 		close: async () => {
 			play.close();
@@ -1295,6 +1303,37 @@ describe('a room table', () => {
 
 	/** A room ruleset with only the parts given, the rest the default (no rules). */
 	const ruleset = (parts: Partial<Pick<Ruleset, 'deck' | 'game'>>): Ruleset => ({ ...DEFAULT_RULESET, ...parts });
+
+	/** Every field play's start body can carry from a room, after the three that differ by opponent; `chooser` is a later game's. */
+	const SHARED_FIELDS = ['format', 'handSmoothing', 'startingLife', 'clockMs', 'clockStart'];
+
+	it('hands play exactly the fields it always has, against a person', async () => {
+		const h = await boot();
+		const room = openRoom(h);
+		room.settings.ruleset = ruleset({ game: { startingLife: 7 } });
+		room.settings.clock = 'on';
+		await bothLoaded(h);
+		await setReady(h, 'alice');
+		await setReady(h, 'bob');
+		expect((await startRoom(h, 'alice')).status).toBe(201);
+		expect(h.playBodies).toHaveLength(1);
+		expect(Object.keys(h.playBodies[0]!)).toEqual(['opponent', 'decks', 'names', ...SHARED_FIELDS]);
+		expect(h.playBodies[0]).toMatchObject({ opponent: 'human', decks: [library.deck(UG_POLYMORPH)?.text, library.deck(SECOND_DECK)?.text], names: ['user-alice', 'user-bob'], startingLife: 7 });
+	});
+
+	it('hands play exactly the fields it always has, against the AI, and a board-state room its scenario', async () => {
+		const h = await boot();
+		const room = h.lobby.open(ROOM, [{ id: ALICE, name: 'user-alice' }]);
+		room.settings.ruleset = ruleset({ game: { startingLife: 7 } });
+		room.settings.clock = 'on';
+		room.game.scenario = 'turn=1\nactiveplayer=human\nactivephase=MAIN1\nhumanlife=20\nailife=20\nhumanhand=\nhumanbattlefield=\nhumanlibrary=Mountain\nhumangraveyard=\naihand=\naibattlefield=\nailibrary=Mountain\naigraveyard=\n';
+		expect((await putDeck(h, 'alice', deckBody(UG_POLYMORPH))).status).toBe(200);
+		expect((await start(h, { room: ROOM, bot: true }, '/api/play/matches', 'application/json', edgeHeaders('alice'))).status).toBe(201);
+		expect(h.playBodies).toHaveLength(1);
+		expect(Object.keys(h.playBodies[0]!)).toEqual(['opponent', 'decks', 'names', ...SHARED_FIELDS, 'scenario']);
+		expect(h.playBodies[0]).toMatchObject({ opponent: 'ai', decks: [library.deck(UG_POLYMORPH)?.text, expect.any(String)], startingLife: 7 });
+		expect(h.playBodies[0]!.names).toHaveLength(2);
+	});
 
 	it("checks a loaded deck by the room ruleset's deck part, laid over the room's pool", async () => {
 		const h = await boot();

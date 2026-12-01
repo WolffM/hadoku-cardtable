@@ -988,6 +988,49 @@ describe('two seats over the socket', () => {
 		await new Promise((r) => setTimeout(r, 80));
 		expect(bob.presences, 'a watcher’s pointer belongs to nobody').toHaveLength(5);
 	});
+
+	it('keeps the last 512 placed spells for whoever joins next, and lets the oldest go', async () => {
+		const { h, matchId, alice, bob } = await twoSeats();
+		await alice.request('forge:join', { matchId });
+		await bob.request('forge:join', { matchId });
+		for (let spell = 1; spell <= 513; spell += 1) alice.socket.emit('forge:placed', { matchId, type: 'placed', spell, at: { zone: 'stack', x: 0.3, y: 0.4 } });
+		await waitUntil(() => h.relays.filter((r) => r.event === 'forge:placed').length === 513, 'every move relayed');
+		const again = await connect(h.port, edgeHeaders('bob'));
+		await again.request('forge:join', { matchId });
+		const spells = again.placeds.map((p) => (p as { spell: number }).spell);
+		expect(spells).toHaveLength(512);
+		expect(spells, 'the oldest went').not.toContain(1);
+		expect(spells).toContain(2);
+		expect(spells).toContain(513);
+	});
+
+	it('drops a seat’s presence, arrangements, offers and telemetry past each one’s cap for the second', async () => {
+		const { h, matchId, alice, bob } = await twoSeats();
+		await alice.request('forge:join', { matchId });
+		await bob.request('forge:join', { matchId });
+		const caps = {
+			presence: transportMod.PRESENCE_MAX_PER_SECOND,
+			arrangement: transportMod.ARRANGEMENT_MAX_PER_SECOND,
+			offered: transportMod.OFFERED_MAX_PER_SECOND,
+			client: transportMod.CLIENT_EVENT_MAX_PER_SECOND,
+		};
+		expect(caps, 'the four caps').toEqual({ presence: 40, arrangement: 20, offered: 20, client: 20 });
+		// Start just past a second's edge, so a burst of three caps' worth spans at most two windows.
+		await new Promise((r) => setTimeout(r, 1020 - (Date.now() % 1000)));
+		for (let i = 0; i < 3 * caps.presence; i += 1) alice.socket.emit('forge:presence', { matchId, type: 'presence', pointer: { zone: 'battlefield', x: 0.25, y: 0.5 }, held: false, from: null });
+		for (let i = 0; i < 3 * caps.arrangement; i += 1) alice.socket.emit('forge:arrangement', { matchId, type: 'arrangement', layout: 'single', rows: { all: [[i + 1]] } });
+		for (let i = 0; i < 3 * caps.offered; i += 1) alice.socket.emit('forge:offered', { matchId, type: 'offered', cards: [i + 1] });
+		for (let i = 0; i < 3 * caps.client; i += 1) alice.socket.emit('forge:client', { matchId, kind: 'info', data: { fastMode: false, boardLayout: 'single', reducedMotion: false } });
+		// Unlimited, and read after all of the above: when bob has it, he has everything that crossed.
+		alice.socket.emit('forge:placed', { matchId, type: 'placed', spell: 48, at: { zone: 'stack', x: 0.3, y: 0.4 } });
+		await vi.waitFor(() => expect(bob.placeds).toHaveLength(1), { timeout: 5_000 });
+		const crossed = { presence: bob.presences.length, arrangement: bob.arrangements.length, offered: bob.offereds.length, client: h.logs.filter((l) => l.evt === 'client').length };
+		for (const [kind, cap] of Object.entries(caps)) {
+			const n = crossed[kind as keyof typeof crossed];
+			expect(n, `${kind}: at least one second's worth`).toBeGreaterThanOrEqual(cap);
+			expect(n, `${kind}: at most two seconds' worth of a burst of three`).toBeLessThanOrEqual(2 * cap);
+		}
+	});
 	it('seats a third person as a watcher (2026-10-12), and refuses a join for a match that does not exist', async () => {
 		const { h, matchId, alice, bob } = await twoSeats();
 		await alice.request('forge:join', { matchId });
@@ -2408,6 +2451,61 @@ describe('a third account watches a full match', () => {
 		carol.socket.disconnect();
 		await waitUntil(() => h.logs.some((l) => l.evt === 'left' && l.seat === WATCHER_SEAT), 'the watcher leaving');
 		expect(alice.roles).toEqual([{ matchId, role: 'player' }]);
+	});
+
+	/*
+	 * Every seated input's refusal lines, word for word: `e2e/play.spec.ts` and `e2e/play/harness.ts` read
+	 * them by name, and so does anyone reading the prod log. A seat's own input names a send from no seat
+	 * `<name>-not-joined` and a watcher's `c2s-watcher` with its `input`; a relay drops both unlogged; each
+	 * malformed payload is logged under its own name, in the shape its parser gives.
+	 */
+	it('logs each seated input refused from no seat, then from a watcher, and each malformed one, word for word', async () => {
+		const { h, matchId, carol } = await crowd();
+		const callId = (PROBE_ASK.frame as { callId: string }).callId;
+		const own: [string, Record<string, unknown>][] = [
+			['forge:c2s', { matchId, frame: { kind: 'reply', callId, method: 'showConfirmDialog', result: true } }],
+			['forge:full-control', { matchId, on: true }],
+			['forge:auto-yield', { matchId, on: true }],
+			['forge:restart-turn', { matchId, act: 'ask' }],
+			['forge:phase-stop', { matchId, phase: null }],
+			['forge:trigger-decision', { matchId, key: 'k', decision: 'ASK' }],
+			['forge:stop-preference', { matchId, type: 'stopPreference', stopAtEndStep: true }],
+		];
+		const relays: [string, Record<string, unknown>][] = [
+			['forge:presence', { matchId, type: 'presence', pointer: { zone: 'battlefield', x: 0.25, y: 0.5 }, held: false, from: null }],
+			['forge:placed', { matchId, type: 'placed', spell: 48, at: { zone: 'stack', x: 0.3, y: 0.4 } }],
+			['forge:arrangement', { matchId, type: 'arrangement', layout: 'single', rows: { all: [[3]] } }],
+			['forge:offered', { matchId, type: 'offered', cards: [3] }],
+			['forge:client', { matchId, kind: 'landing', data: { card: 42, how: 'flight', dx: 1, dy: 2 } }],
+		];
+		const refusals = (): Record<string, unknown>[] => h.logs.filter((l) => /-not-joined$|^c2s-(watcher|elsewhere)$/.test(String(l.evt)));
+		const someone = expect.any(String);
+		for (const [event, payload] of [...own, ...relays]) carol.socket.emit(event, payload);
+		await waitUntil(() => refusals().length === 7, 'seven not-joined lines');
+		expect(refusals()).toEqual([
+			{ evt: 'c2s-not-joined', participantId: someone, matchId, kind: 'reply', method: 'showConfirmDialog', callId },
+			...['full-control', 'auto-yield', 'restart', 'phase-stop', 'trigger-decision', 'stop-preference'].map((name) => ({ evt: `${name}-not-joined`, participantId: someone, matchId })),
+		]);
+
+		await carol.request('forge:join', { matchId });
+		for (const [event, payload] of [...own, ...relays]) carol.socket.emit(event, payload);
+		await waitUntil(() => refusals().length === 14, 'seven watcher refusals');
+		expect(refusals().slice(7)).toEqual([
+			{ evt: 'c2s-watcher', participantId: someone, matchId, seat: WATCHER_SEAT, input: 'c2s', kind: 'reply' },
+			...['full-control', 'auto-yield', 'restart-turn', 'phase-stop', 'trigger-decision', 'stop-preference'].map((input) => ({ evt: 'c2s-watcher', participantId: someone, matchId, seat: WATCHER_SEAT, input })),
+		]);
+
+		for (const [event] of [...own, ...relays]) carol.socket.emit(event, { matchId });
+		const malformed = (): Record<string, unknown>[] => h.logs.filter((l) => String(l.evt).endsWith('-malformed'));
+		await waitUntil(() => malformed().length === 12, 'twelve malformed lines');
+		const wireErrors = expect.arrayContaining([{ path: expect.any(String), message: expect.any(String) }]);
+		const messages = expect.arrayContaining([expect.any(String)]);
+		expect(malformed()).toEqual([
+			...['c2s', 'full-control', 'auto-yield', 'restart', 'phase-stop', 'trigger-decision', 'stop-preference'].map((name) => ({ evt: `${name}-malformed`, participantId: someone, errors: wireErrors })),
+			...['presence', 'placed', 'arrangement', 'offered'].map((name) => ({ evt: `${name}-malformed`, participantId: someone, errors: messages })),
+			expect.objectContaining({ evt: 'client-malformed', participantId: someone, errors: messages }),
+		]);
+		expect(h.logs.filter((l) => l.evt === 'client'), 'a landing is a seat’s gesture: a watcher’s is dropped').toEqual([]);
 	});
 });
 

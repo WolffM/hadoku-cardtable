@@ -1529,6 +1529,19 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return room === undefined || table === undefined ? undefined : { room, table };
 	}
 
+	/** The room `leaderId` leads, refused `no-room`, then `not-leader` (a table op's own refusals come after); `override` (a wife or admin caller) skips only the lead. */
+	#leaderRoom(roomId: string, leaderId: string, override = false): RoomRecord | { ok: false; reason: 'no-room' | 'not-leader' } {
+		const room = this.#room(roomId);
+		if (room === undefined) return { ok: false, reason: 'no-room' };
+		return override || room.leader === leaderId ? room : { ok: false, reason: 'not-leader' };
+	}
+
+	/** The table lets go of its game: no match, and nobody ready. */
+	#letGo(table: TableRecord): void {
+		table.matchId = null;
+		table.ready = [false, false];
+	}
+
 	#tookSeat(roomId: string, tableId: string, memberId: string): void {
 		this.#seatTaken.set(`${roomId}\u0000${tableId}\u0000${memberId}`, ++this.#seatsTaken);
 	}
@@ -1656,8 +1669,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		// Idempotent, and a no-op write is not persisted: the same discipline
 		// `setAvatar` keeps for its own idempotent case.
 		if (table.matchId === null) return true;
-		table.matchId = null;
-		table.ready = [false, false];
+		this.#letGo(table);
 		this.persist(room);
 		this.log({ event: 'table-match-released', roomId, tableId });
 		return true;
@@ -1668,14 +1680,13 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		if (room === undefined) return { ok: false, reason: 'no-room' };
 		const table = room.game.tables.find((t) => t.id === tableId);
 		if (table === undefined) return { ok: false, reason: 'no-such-table' };
-		table.matchId = null;
+		this.#letGo(table);
 		// A game that ends after its series was left is discarded: that series is already recorded.
 		const startedAt = table.series.gameStartedAt ?? null;
 		const ms = startedAt === null ? {} : { ms: Math.max(0, this.now() - startedAt) };
 		const open = !table.series.settled;
 		if (open) table.series = recordGame(table.series, seriesFormatOf(seriesRoomOf(room)), { matchId: result.matchId, winner: result.winner, ...ms });
 		table.series = { ...table.series, gameStartedAt: null };
-		table.ready = [false, false];
 		// Wave 72 §P: a pod round advances ITSELF the instant every one of its
 		// tables is `done` — see `#finishPodTable`.
 		if (table.series.phase === 'done' && room.game.pod !== null) this.#finishPodTable(room, table);
@@ -1694,8 +1705,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		const { matchId } = table;
 		// A finished series is a result still to be recorded (a Bo1 open to its Rematch), never abandoned.
 		if (matchId === null && (table.series.games.length === 0 || table.series.phase === 'done')) return { ok: false, reason: 'nothing-to-abandon' };
-		table.matchId = null;
-		table.ready = [false, false];
+		this.#letGo(table);
 		// Replaced, not settled: `#settleSeries` never sees it, so nothing is recorded.
 		table.series = newSeries(seriesRoomOf(room), seatOrder(table), 'seating');
 		const next = { ...room.game.gauntlets };
@@ -1723,9 +1733,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	awardMatch(roomId: string, leaderId: string, tableId: string, winner: 0 | 1, override = false): AwardMatchResult {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (!override && room.leader !== leaderId) return { ok: false, reason: 'not-leader' };
+		const room = this.#leaderRoom(roomId, leaderId, override);
+		if ('reason' in room) return room;
 		const table = room.game.tables.find((t) => t.id === tableId);
 		if (table === undefined) return { ok: false, reason: 'no-such-table' };
 		const pod = room.game.pod;
@@ -1749,9 +1758,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	setPickTimer(roomId: string, leaderId: string, timer: PickTimer, override = false): { ok: true } | { ok: false; reason: 'no-room' | 'not-leader' } {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (!override && room.leader !== leaderId) return { ok: false, reason: 'not-leader' };
+		const room = this.#leaderRoom(roomId, leaderId, override);
+		if ('reason' in room) return room;
 		room.game.settings = { ...room.game.settings, pickTimer: { on: timer.on, speed: timer.speed } };
 		this.persist(room);
 		this.log({ event: 'pick-timer-set', roomId, by: leaderId, override, timer });
@@ -1759,16 +1767,14 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	replayMatch(roomId: string, leaderId: string, tableId: string, override = false): ResetGameResult {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (!override && room.leader !== leaderId) return { ok: false, reason: 'not-leader' };
+		const room = this.#leaderRoom(roomId, leaderId, override);
+		if ('reason' in room) return room;
 		const table = room.game.tables.find((t) => t.id === tableId);
 		if (table === undefined) return { ok: false, reason: 'no-such-table' };
 		if (table.series.phase === 'done' || (table.matchId === null && table.series.games.length === 0)) return { ok: false, reason: 'no-game' };
 		const { matchId } = table;
 		// Abandon's letting-go: replaced, not settled, so nothing is recorded; the seats stay, nobody is ready.
-		table.matchId = null;
-		table.ready = [false, false];
+		this.#letGo(table);
 		table.series = newSeries(seriesRoomOf(room), seatOrder(table), 'seating');
 		this.persist(room);
 		this.log({ event: 'match-replayed', roomId, tableId, by: leaderId, override, matchId });
@@ -1789,8 +1795,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		const wins: [number, number] = [0, 0];
 		wins[other] = Math.max(series.wins[other] ?? 0, needed);
 		wins[dropper === 0 ? 0 : 1] = Math.min(series.wins[dropper === 0 ? 0 : 1] ?? 0, needed - 1);
-		table.matchId = null;
-		table.ready = [false, false];
+		this.#letGo(table);
 		// Before a first game the series names nobody; the seats are who played it.
 		const played: [string | null, string | null] = series.games.length === 0 ? order : series.played;
 		table.series = { ...series, played, wins, phase: 'done', gameStartedAt: null };
@@ -1801,9 +1806,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	dqPlayer(roomId: string, leaderId: string, entrantId: string, override = false): DqPlayerResult {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (!override && room.leader !== leaderId) return { ok: false, reason: 'not-leader' };
+		const room = this.#leaderRoom(roomId, leaderId, override);
+		if ('reason' in room) return room;
 		const pod = room.game.pod;
 		// Mid-draft or building: out of the event before its rounds, and the draft bot takes their seat at once.
 		if (pod === null && isDraftRoom(room) && room.game.draftStartedAt !== null) {
@@ -1824,9 +1828,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	endAfterRound(roomId: string, leaderId: string, override = false): EndAfterRoundResult {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (!override && room.leader !== leaderId) return { ok: false, reason: 'not-leader' };
+		const room = this.#leaderRoom(roomId, leaderId, override);
+		if ('reason' in room) return room;
 		const pod = room.game.pod;
 		if (pod === null || pod.round > pod.rounds) return { ok: false, reason: 'no-pod' };
 		const planned = pod.rounds;
@@ -1875,17 +1878,15 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	resetGame(roomId: string, leaderId: string, tableId: string, override = false): ResetGameResult {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (!override && room.leader !== leaderId) return { ok: false, reason: 'not-leader' };
+		const room = this.#leaderRoom(roomId, leaderId, override);
+		if ('reason' in room) return room;
 		const table = room.game.tables.find((t) => t.id === tableId);
 		if (table === undefined) return { ok: false, reason: 'no-such-table' };
 		const { matchId } = table;
 		if (matchId === null || table.series.phase !== 'playing') return { ok: false, reason: 'no-game' };
 		// `releaseTableMatch`'s letting-go: no result, and the series' phase stays `playing`, so
 		// `setTableMatch` starts the same game again.
-		table.matchId = null;
-		table.ready = [false, false];
+		this.#letGo(table);
 		table.series = { ...table.series, gameStartedAt: null };
 		this.persist(room);
 		this.log({ event: 'game-reset', roomId, tableId, by: leaderId, matchId, wins: table.series.wins });
@@ -1893,9 +1894,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	resetRoom(roomId: string, leaderId: string, override = false): ResetRoomResult {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (!override && room.leader !== leaderId) return { ok: false, reason: 'not-leader' };
+		const room = this.#leaderRoom(roomId, leaderId, override);
+		if ('reason' in room) return room;
 		if (room.game.pod !== null || room.game.draftStartedAt !== null) return { ok: false, reason: 'pod-under-way' };
 		const matchIds = room.game.tables.flatMap((t) => (t.matchId === null ? [] : [t.matchId]));
 		// Let go of first, so a stopped game's end finds no table naming it and records nothing.
@@ -2276,9 +2276,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	addTable(roomId: string, callerId: string): AddTableResult {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (room.leader !== callerId) return { ok: false, reason: 'not-leader' };
+		const room = this.#leaderRoom(roomId, callerId);
+		if ('reason' in room) return room;
 		const table: TableRecord = {
 			id: mintTableId(room.game.tables.map((t) => t.id)),
 			seats: [null, null],
@@ -2293,9 +2292,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	removeTable(roomId: string, callerId: string, tableId: string): RemoveTableResult {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (room.leader !== callerId) return { ok: false, reason: 'not-leader' };
+		const room = this.#leaderRoom(roomId, callerId);
+		if ('reason' in room) return room;
 		if (room.game.tables[0]?.id === tableId) return { ok: false, reason: 'first-table' };
 		const index = room.game.tables.findIndex((t) => t.id === tableId);
 		if (index === -1) return { ok: false, reason: 'no-such-table' };
@@ -2471,9 +2469,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	setGameType(roomId: string, callerId: string, gameType: GameType): SetGameTypeResult {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (room.leader !== callerId) return { ok: false, reason: 'not-leader' };
+		const room = this.#leaderRoom(roomId, callerId);
+		if ('reason' in room) return room;
 		if (room.gameType === gameType) return { ok: true, room: this.#view(room) };
 		// The type is the room's shape, the mode a part of it: what freezes the mode freezes the type
 		// (`roomLocks`). Once the draft is dealt, switching the game under it would leave a live pod in
@@ -2500,9 +2497,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	setFormat(roomId: string, callerId: string, format: FormatId): SetFormatResult {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (room.leader !== callerId) return { ok: false, reason: 'not-leader' };
+		const room = this.#leaderRoom(roomId, callerId);
+		if ('reason' in room) return room;
 		// Setting the pool a room is already on changes nothing and clears nothing:
 		// a leader clicking the option that is already selected must not un-ready
 		// the table under everybody.
@@ -2519,9 +2515,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	setMode(roomId: string, callerId: string, mode: RoomMode): SetModeResult {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (room.leader !== callerId) return { ok: false, reason: 'not-leader' };
+		const room = this.#leaderRoom(roomId, callerId);
+		if ('reason' in room) return room;
 		if (!isConstructedRoom(room)) return { ok: false, reason: 'not-constructed' };
 		if (room.game.mode === mode.mode && room.game.modeOptions !== null && sameOptions(room.game.modeOptions, mode.modeOptions)) {
 			return { ok: true, room: this.#view(room) };

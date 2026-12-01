@@ -470,4 +470,50 @@ describe("the leader's three atomic ops reach a room type's OWN seat lineup when
 		expect(lobby.aiSeat(id, ALICE.id, 0, true)).toEqual({ ok: false, reason: 'not-draft' });
 		expect(lobby.closeSeat(id, ALICE.id, 0, true)).toEqual({ ok: false, reason: 'not-draft' });
 	});
+
+	/*
+	 * Each op's refusals, in its own order: `no-room`, `not-member`, then `not-leader` before the seat checks for
+	 * all but `aiSeat`, whose seat checks come first. A routes' refusal table maps the first reason to words and
+	 * a status, so the order is the contract. `override` (an operator's reach) skips membership and the lead.
+	 */
+	it('refuses each leader op in its own order, and an operator skips only membership and the lead', async () => {
+		const { lobby, id } = await tableRoom();
+		const STRANGER = 'fk:nobody0000000000';
+		const ops = (caller: string, override = false) => ({
+			aiSeat: lobby.aiSeat(id, caller, 0, true, override),
+			closeSeat: lobby.closeSeat(id, caller, 0, true, override),
+			passLeader: lobby.passLeader(id, caller, STRANGER, override),
+			removeFromSeat: lobby.removeFromSeat(id, caller, STRANGER, override),
+			lowerSeatCapacity: lobby.lowerSeatCapacity(id, caller, 1, override),
+			botReplacesHuman: lobby.botReplacesHuman(id, caller, 0, override),
+		});
+		const refused = (reason: string) => ({ ok: false, reason });
+		expect(lobby.closeSeat('r-nosuchroom00', ALICE.id, 0, true)).toEqual(refused('no-room'));
+		expect(lobby.removeFromSeat('r-nosuchroom00', ALICE.id, BOB.id, true)).toEqual(refused('no-room'));
+		expect(ops(STRANGER)).toEqual({
+			aiSeat: refused('not-member'),
+			closeSeat: refused('not-member'),
+			passLeader: refused('not-member'),
+			removeFromSeat: refused('not-member'),
+			lowerSeatCapacity: refused('not-member'),
+			botReplacesHuman: refused('not-member'),
+		});
+		expect(ops(BOB.id)).toEqual({
+			aiSeat: refused('not-draft'),
+			closeSeat: refused('not-leader'),
+			passLeader: refused('not-leader'),
+			removeFromSeat: refused('not-leader'),
+			lowerSeatCapacity: refused('not-leader'),
+			botReplacesHuman: refused('not-leader'),
+		});
+		expect(ops(STRANGER, true)).toEqual({
+			aiSeat: refused('not-draft'),
+			closeSeat: refused('not-draft'),
+			passLeader: refused('target-not-member'),
+			removeFromSeat: refused('target-not-member'),
+			lowerSeatCapacity: refused('too-few'),
+			botReplacesHuman: refused('no-bot-seat'),
+		});
+		expect(lobby.get(id)?.leader, 'nothing moved').toBe(ALICE.id);
+	});
 });

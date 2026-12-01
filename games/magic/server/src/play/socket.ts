@@ -79,6 +79,7 @@ import {
 	CLIENT_EVENT,
 	CLIENT_EVENT_MAX_PER_SECOND,
 	ClientEventSchema,
+	type ClientEvent,
 	DECK_COLORS_EVENT,
 	OFFERED_EVENT,
 	OFFERED_MAX_PER_SECOND,
@@ -102,6 +103,7 @@ import {
 	parseClientEnvelope,
 	parseFullControl,
 	parseMatchRequest,
+	type MatchWireParse,
 	parsePhaseStop,
 	parseRestartTurn,
 	parseStopPreference,
@@ -403,6 +405,54 @@ const SEAT_NAME_MAX = 24;
 
 /** What a watcher's window tells the match's log (`games/magic/ui/src/play/live/LiveBoard.tsx`'s `tells`). */
 const WATCHER_KINDS: ReadonlySet<string> = new Set(['info', 'effect', 'perf']);
+
+/** A seated event's payload, read: its value, or the facts its `<name>-malformed` line carries. */
+type Read<T> = { ok: true; value: T } | { ok: false; facts: Record<string, unknown> };
+type Issues = readonly { path: readonly PropertyKey[]; message: string }[];
+
+/** A `@hadoku/shared` parser's read: a refusal logs its first three `{ path, message }` errors as they are. */
+function byParser<T>(parse: (raw: unknown) => MatchWireParse<T>): (raw: unknown) => Read<T> {
+	return (raw) => {
+		const parsed = parse(raw);
+		return parsed.ok ? parsed : { ok: false, facts: { errors: parsed.errors.slice(0, 3) } };
+	};
+}
+
+/** A schema's read: a refusal logs its first three issues' messages, or what `facts` makes of them. */
+function bySchema<T>(
+	schema: { safeParse(raw: unknown): { success: true; data: T } | { success: false; error: { issues: Issues } } },
+	facts = (_raw: unknown, issues: Issues): Record<string, unknown> => ({ errors: issues.slice(0, 3).map((i) => i.message) }),
+): (raw: unknown) => Read<T> {
+	return (raw) => {
+		const parsed = schema.safeParse(raw);
+		return parsed.success ? { ok: true, value: parsed.data } : { ok: false, facts: facts(raw, parsed.error.issues) };
+	};
+}
+
+/** How many entries each map of last-sent echoes holds: past it, the oldest goes. */
+const ARRANGEMENTS_KEPT = 512;
+
+/** `value` becomes `key`'s entry, as the newest; the oldest goes once {@link ARRANGEMENTS_KEPT} are held. */
+function keepLast<V>(map: Map<string, V>, key: string, value: V): void {
+	map.delete(key);
+	map.set(key, value);
+	if (map.size > ARRANGEMENTS_KEPT) map.delete(map.keys().next().value as string);
+}
+
+/** A per-socket counter: true while this wall-clock second's sends are still within `max`. */
+function perSecond(max: number): () => boolean {
+	let window = 0;
+	let sent = 0;
+	return () => {
+		const now = Math.floor(Date.now() / 1000);
+		if (now !== window) {
+			window = now;
+			sent = 0;
+		}
+		sent += 1;
+		return sent <= max;
+	};
+}
 
 /**
  * A caller-supplied seat name, made safe to hand Forge as a player's name and to
@@ -973,7 +1023,6 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 	 * `ARRANGEMENTS_KEPT` are held.
 	 */
 	const arrangements = perMatch.map<Record<string, unknown>>();
-	const ARRANGEMENTS_KEPT = 512;
 	/** The last placement per played card (`@hadoku/shared`'s `placement.ts`), replayed to a joiner. Bounded the same way. */
 	const placements = perMatch.map<PlacementEcho>();
 	/** The last move per placed SPELL (`@hadoku/shared`'s `placed.ts`), by stack item id, replayed to a joiner. Bounded the same way. */
@@ -1174,110 +1223,87 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		socket.on(MATCH_EVENTS.join, answer('join'));
 		socket.on(MATCH_EVENTS.resync, answer('resync'));
 
-		socket.on(MATCH_EVENTS.clientToServer, (raw: unknown) => {
-			const parsed = parseClientEnvelope(raw);
-			if (!parsed.ok) {
-				log({ evt: 'c2s-malformed', participantId, errors: parsed.errors.slice(0, 3) });
-				return;
-			}
-			const match = matches.get(parsed.value.matchId);
-			const seat = match === undefined ? undefined : joined.get(match.id);
-			if (match === undefined || seat === undefined) {
-				const { frame } = parsed.value;
+		/**
+		 * One seated event: its payload read (`<name>-malformed` when it is not), then the match and this
+		 * socket's seat in it, then whether this socket holds that seat, and only then `act`. A seat's own
+		 * input (`input` named) logs a send from no seat as `<name>-not-joined` and one from a socket not
+		 * holding the seat as {@link refusedInput}'s; a relay (no `input`) drops both unlogged. `open` lets
+		 * a send through that the seat's holder need not have made (client telemetry's).
+		 */
+		function onSeated<T extends { matchId: string }>(
+			event: string,
+			read: (raw: unknown) => Read<T>,
+			how: { name: string; input?: string; notJoined?: (value: T) => object; refused?: (value: T) => object; open?: (value: T, seat: number) => boolean },
+			act: (match: Match, seat: number, value: T) => void,
+		): void {
+			socket.on(event, (raw: unknown) => {
+				const parsed = read(raw);
+				if (!parsed.ok) {
+					log({ evt: `${how.name}-malformed`, participantId, ...parsed.facts });
+					return;
+				}
+				const { value } = parsed;
+				const match = matches.get(value.matchId);
+				const seat = match === undefined ? undefined : joined.get(match.id);
+				if (match === undefined || seat === undefined) {
+					if (how.input !== undefined) log({ evt: `${how.name}-not-joined`, participantId, matchId: value.matchId, ...how.notJoined?.(value) });
+					return;
+				}
+				if (!isController(match.id, seat, socket.id) && how.open?.(value, seat) !== true) {
+					if (how.input !== undefined) log({ evt: refusedInput(seat), participantId, matchId: match.id, seat, input: how.input, ...how.refused?.(value) });
+					return;
+				}
+				act(match, seat, value);
+			});
+		}
+
+		onSeated(
+			MATCH_EVENTS.clientToServer,
+			byParser(parseClientEnvelope),
+			{
+				name: 'c2s',
+				input: 'c2s',
 				// What was dropped: a reconnect's new socket sending ahead of its join loses it.
-				log({ evt: 'c2s-not-joined', participantId, matchId: parsed.value.matchId, kind: frame.kind, ...('method' in frame ? { method: frame.method } : {}), ...('callId' in frame ? { callId: frame.callId } : {}) });
-				return;
-			}
-			if (!isController(match.id, seat, socket.id)) {
-				log({ evt: refusedInput(seat), participantId, matchId: match.id, seat, input: 'c2s', kind: parsed.value.frame.kind });
-				return;
-			}
-			const outcome = match.fromClient(seat, parsed.value.frame, parsed.value.input);
-			if (!outcome.ok) {
-				log({ evt: 'c2s-refused', participantId, matchId: match.id, seat, error: outcome.error, kind: parsed.value.frame.kind });
-				return;
-			}
-			// The placement rides on the act that plays the card and goes to EVERY socket of the match
-			// now — before any Forge frame about the card can (`@hadoku/shared`'s `placement.ts`).
-			const placement = parsed.value.placement;
-			const frame = parsed.value.frame;
-			if (placement !== undefined && frame.kind === 'act' && frame.method === 'selectCard') {
-				const echo: PlacementEcho = { ...placement, matchId: match.id, seat, card: frame.card.id };
-				const key = `${match.id}#${frame.card.id}`;
-				placements.delete(key);
-				placements.set(key, echo);
-				if (placements.size > ARRANGEMENTS_KEPT) placements.delete(placements.keys().next().value as string);
-				io.to(roomFor(match).roomId).emit(PLACEMENT_EVENT, echo);
-				deps.onRelay?.(match.id, PLACEMENT_EVENT, echo);
-				log({ evt: 'placement', matchId: match.id, seat, card: frame.card.id, slot: placement.slot, target: placement.target.kind });
-			}
-		});
+				notJoined: ({ frame }) => ({ kind: frame.kind, ...('method' in frame ? { method: frame.method } : {}), ...('callId' in frame ? { callId: frame.callId } : {}) }),
+				refused: ({ frame }) => ({ kind: frame.kind }),
+			},
+			(match, seat, { frame, input, placement }) => {
+				const outcome = match.fromClient(seat, frame, input);
+				if (!outcome.ok) {
+					log({ evt: 'c2s-refused', participantId, matchId: match.id, seat, error: outcome.error, kind: frame.kind });
+					return;
+				}
+				// The placement rides on the act that plays the card and goes to EVERY socket of the match
+				// now — before any Forge frame about the card can (`@hadoku/shared`'s `placement.ts`).
+				if (placement !== undefined && frame.kind === 'act' && frame.method === 'selectCard') {
+					const echo: PlacementEcho = { ...placement, matchId: match.id, seat, card: frame.card.id };
+					keepLast(placements, `${match.id}#${frame.card.id}`, echo);
+					io.to(roomFor(match).roomId).emit(PLACEMENT_EVENT, echo);
+					deps.onRelay?.(match.id, PLACEMENT_EVENT, echo);
+					log({ evt: 'placement', matchId: match.id, seat, card: frame.card.id, slot: placement.slot, target: placement.target.kind });
+				}
+			},
+		);
 
 		// Wave 19 lane C: the escape hatch. A preference of the person in the
 		// seat — it carries nothing about the game, and a seat may only set its
 		// own (the seat is the one `claim` bound, never a payload's).
-		socket.on(MATCH_EVENTS.fullControl, (raw: unknown) => {
-			const parsed = parseFullControl(raw);
-			if (!parsed.ok) {
-				log({ evt: 'full-control-malformed', participantId, errors: parsed.errors.slice(0, 3) });
-				return;
-			}
-			const match = matches.get(parsed.value.matchId);
-			const seat = match === undefined ? undefined : joined.get(match.id);
-			if (match === undefined || seat === undefined) {
-				log({ evt: 'full-control-not-joined', participantId, matchId: parsed.value.matchId });
-				return;
-			}
-			if (!isController(match.id, seat, socket.id)) {
-				log({ evt: refusedInput(seat), participantId, matchId: match.id, seat, input: 'full-control' });
-				return;
-			}
-			const outcome = match.setFullControl(seat, parsed.value.on);
+		onSeated(MATCH_EVENTS.fullControl, byParser(parseFullControl), { name: 'full-control', input: 'full-control' }, (match, seat, { on }) => {
+			const outcome = match.setFullControl(seat, on);
 			if (!outcome.ok) log({ evt: 'full-control-refused', participantId, matchId: match.id, seat, error: outcome.error });
 		});
 
 		// The opponent's-turn yield toggle, same shape as `forge:full-control`
 		// right above it — a seat may only set its own, never a payload's.
-		socket.on(MATCH_EVENTS.autoYield, (raw: unknown) => {
-			const parsed = parseAutoYield(raw);
-			if (!parsed.ok) {
-				log({ evt: 'auto-yield-malformed', participantId, errors: parsed.errors.slice(0, 3) });
-				return;
-			}
-			const match = matches.get(parsed.value.matchId);
-			const seat = match === undefined ? undefined : joined.get(match.id);
-			if (match === undefined || seat === undefined) {
-				log({ evt: 'auto-yield-not-joined', participantId, matchId: parsed.value.matchId });
-				return;
-			}
-			if (!isController(match.id, seat, socket.id)) {
-				log({ evt: refusedInput(seat), participantId, matchId: match.id, seat, input: 'auto-yield' });
-				return;
-			}
-			const outcome = match.setAutoYield(seat, parsed.value.on);
+		onSeated(MATCH_EVENTS.autoYield, byParser(parseAutoYield), { name: 'auto-yield', input: 'auto-yield' }, (match, seat, { on }) => {
+			const outcome = match.setAutoYield(seat, on);
 			if (!outcome.ok) log({ evt: 'auto-yield-refused', participantId, matchId: match.id, seat, error: outcome.error });
 		});
 
 		// A take-back, Restart turn (`docs/planning/restart-turn-plan.md`) or Undo (`docs/planning/undo-plan.md`),
 		// same shape again: the seat is the claimed one, and `Match.restartAct` decides who may send which act.
 		// An ask is the costly one.
-		socket.on(MATCH_EVENTS.restartTurn, (raw: unknown) => {
-			const parsed = parseRestartTurn(raw);
-			if (!parsed.ok) {
-				log({ evt: 'restart-malformed', participantId, errors: parsed.errors.slice(0, 3) });
-				return;
-			}
-			const match = matches.get(parsed.value.matchId);
-			const seat = match === undefined ? undefined : joined.get(match.id);
-			if (match === undefined || seat === undefined) {
-				log({ evt: 'restart-not-joined', participantId, matchId: parsed.value.matchId });
-				return;
-			}
-			if (!isController(match.id, seat, socket.id)) {
-				log({ evt: refusedInput(seat), participantId, matchId: match.id, seat, input: 'restart-turn' });
-				return;
-			}
-			const { act, kind = 'restart' } = parsed.value;
+		onSeated(MATCH_EVENTS.restartTurn, byParser(parseRestartTurn), { name: 'restart', input: 'restart-turn' }, (match, seat, { act, kind = 'restart' }) => {
 			if (act === 'ask' && !(kind === 'undo' ? undoLimit : restartLimit)(participantId, socket.handshake.headers)) {
 				socket.emit(MATCH_EVENTS.restartState, match.restartState());
 				return;
@@ -1291,45 +1317,15 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		});
 
 		// The seat's one-shot stop at a phase, same shape again: the seat is the claimed one.
-		socket.on(MATCH_EVENTS.phaseStop, (raw: unknown) => {
-			const parsed = parsePhaseStop(raw);
-			if (!parsed.ok) {
-				log({ evt: 'phase-stop-malformed', participantId, errors: parsed.errors.slice(0, 3) });
-				return;
-			}
-			const match = matches.get(parsed.value.matchId);
-			const seat = match === undefined ? undefined : joined.get(match.id);
-			if (match === undefined || seat === undefined) {
-				log({ evt: 'phase-stop-not-joined', participantId, matchId: parsed.value.matchId });
-				return;
-			}
-			if (!isController(match.id, seat, socket.id)) {
-				log({ evt: refusedInput(seat), participantId, matchId: match.id, seat, input: 'phase-stop' });
-				return;
-			}
-			const outcome = match.setPhaseStop(seat, parsed.value.phase);
+		onSeated(MATCH_EVENTS.phaseStop, byParser(parsePhaseStop), { name: 'phase-stop', input: 'phase-stop' }, (match, seat, { phase }) => {
+			const outcome = match.setPhaseStop(seat, phase);
 			if (!outcome.ok) log({ evt: 'phase-stop-refused', participantId, matchId: match.id, seat, error: outcome.error });
 		});
 
 		// An optional trigger's remembered answer, same shape again — the seat is the claimed one,
 		// never a payload's. The list goes back to this socket, so its settings draw what Forge holds.
-		socket.on(MATCH_EVENTS.triggerDecision, (raw: unknown) => {
-			const parsed = parseTriggerDecision(raw);
-			if (!parsed.ok) {
-				log({ evt: 'trigger-decision-malformed', participantId, errors: parsed.errors.slice(0, 3) });
-				return;
-			}
-			const match = matches.get(parsed.value.matchId);
-			const seat = match === undefined ? undefined : joined.get(match.id);
-			if (match === undefined || seat === undefined) {
-				log({ evt: 'trigger-decision-not-joined', participantId, matchId: parsed.value.matchId });
-				return;
-			}
-			if (!isController(match.id, seat, socket.id)) {
-				log({ evt: refusedInput(seat), participantId, matchId: match.id, seat, input: 'trigger-decision' });
-				return;
-			}
-			const outcome = match.setTriggerDecision(seat, parsed.value.key, parsed.value.decision);
+		onSeated(MATCH_EVENTS.triggerDecision, byParser(parseTriggerDecision), { name: 'trigger-decision', input: 'trigger-decision' }, (match, seat, { key, decision }) => {
+			const outcome = match.setTriggerDecision(seat, key, decision);
 			if (!outcome.ok) log({ evt: 'trigger-decision-refused', participantId, matchId: match.id, seat, error: outcome.error });
 			socket.emit(MATCH_EVENTS.triggerDecisions, { matchId: match.id, decisions: match.triggerDecisions(seat) });
 		});
@@ -1342,24 +1338,9 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		 * `stopWithPlayOnTheirTurn` on the CURRENT one, so any other preference
 		 * already on the seat (a name from `CARDTABLE_PLAY_STOP_POLICY`) survives.
 		 */
-		socket.on(MATCH_EVENTS.stopPreference, (raw: unknown) => {
-			const parsed = parseStopPreference(raw);
-			if (!parsed.ok) {
-				log({ evt: 'stop-preference-malformed', participantId, errors: parsed.errors.slice(0, 3) });
-				return;
-			}
-			const match = matches.get(parsed.value.matchId);
-			const seat = match === undefined ? undefined : joined.get(match.id);
-			if (match === undefined || seat === undefined) {
-				log({ evt: 'stop-preference-not-joined', participantId, matchId: parsed.value.matchId });
-				return;
-			}
-			if (!isController(match.id, seat, socket.id)) {
-				log({ evt: refusedInput(seat), participantId, matchId: match.id, seat, input: 'stop-preference' });
-				return;
-			}
+		onSeated(MATCH_EVENTS.stopPreference, byParser(parseStopPreference), { name: 'stop-preference', input: 'stop-preference' }, (match, seat, value) => {
 			const current = match.stopPolicy(seat);
-			const next = withEndStepStop(current, parsed.value.stopAtEndStep, parsed.value.alwaysAtEndStep === true);
+			const next = withEndStepStop(current, value.stopAtEndStep, value.alwaysAtEndStep === true);
 			if (next === current) return;
 			const outcome = match.setStopPolicy(seat, next);
 			if (!outcome.ok) log({ evt: 'stop-preference-refused', participantId, matchId: match.id, seat, error: outcome.error });
@@ -1374,27 +1355,12 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		 * a socket sending past `PRESENCE_MAX_PER_SECOND` is dropped for that
 		 * second: a client bug, not a game event, owed nothing.
 		 */
-		let presenceWindow = 0;
-		let presenceSent = 0;
-		socket.on(PRESENCE_EVENT, (raw: unknown) => {
-			const parsed = PresenceSchema.safeParse(raw);
-			if (!parsed.success) {
-				log({ evt: 'presence-malformed', participantId, errors: parsed.error.issues.slice(0, 3).map((i) => i.message) });
-				return;
-			}
-			const match = matches.get(parsed.data.matchId);
-			const seat = match === undefined ? undefined : joined.get(match.id);
-			if (match === undefined || seat === undefined || !isController(match.id, seat, socket.id)) return;
-			const now = Math.floor(Date.now() / 1000);
-			if (now !== presenceWindow) {
-				presenceWindow = now;
-				presenceSent = 0;
-			}
-			presenceSent += 1;
-			if (presenceSent > PRESENCE_MAX_PER_SECOND) return;
-			socket.to(roomFor(match).roomId).emit(PRESENCE_EVENT, { ...parsed.data, seat });
+		const presenceAllowed = perSecond(PRESENCE_MAX_PER_SECOND);
+		onSeated(PRESENCE_EVENT, bySchema(PresenceSchema), { name: 'presence' }, (match, seat, value) => {
+			if (!presenceAllowed()) return;
+			socket.to(roomFor(match).roomId).emit(PRESENCE_EVENT, { ...value, seat });
 			const active = match.activeSeat();
-			if (active !== null && active.seat === seat) deps.onPresence?.(match.id, seat, active.playerId, parsed.data);
+			if (active !== null && active.seat === seat) deps.onPresence?.(match.id, seat, active.playerId, value);
 		});
 
 		/*
@@ -1405,31 +1371,21 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		 * kept (last one per spell) for whoever joins next, the same shape
 		 * `forge:arrangement` already is.
 		 */
-		socket.on(PLACED_EVENT, (raw: unknown) => {
-			const parsed = PlacedSchema.safeParse(raw);
-			if (!parsed.success) {
-				log({ evt: 'placed-malformed', participantId, errors: parsed.error.issues.slice(0, 3).map((i) => i.message) });
-				return;
-			}
-			const match = matches.get(parsed.data.matchId);
-			const seat = match === undefined ? undefined : joined.get(match.id);
-			if (match === undefined || seat === undefined || !isController(match.id, seat, socket.id)) return;
-			const key = `${match.id}#${parsed.data.spell}`;
+		onSeated(PLACED_EVENT, bySchema(PlacedSchema), { name: 'placed' }, (match, seat, value) => {
+			const key = `${match.id}#${value.spell}`;
 			// A grab joins the holders as the newest, a drop leaves them, a move keeps its place in line.
 			const prior = grips.get(key) ?? [];
-			const grip = { seat, at: parsed.data.at };
+			const grip = { seat, at: value.at };
 			const held =
-				parsed.data.grip === 'grab'
+				value.grip === 'grab'
 					? [...prior.filter((g) => g.seat !== seat), grip]
-					: parsed.data.grip === 'drop'
+					: value.grip === 'drop'
 						? prior.filter((g) => g.seat !== seat)
 						: prior.map((g) => (g.seat === seat ? grip : g));
 			if (held.length > 0) grips.set(key, held);
 			else grips.delete(key);
-			const echo: PlacedEcho = { ...parsed.data, seat, holders: held.map((g) => g.seat) };
-			placed.delete(key);
-			placed.set(key, echo);
-			if (placed.size > ARRANGEMENTS_KEPT) placed.delete(placed.keys().next().value as string);
+			const echo: PlacedEcho = { ...value, seat, holders: held.map((g) => g.seat) };
+			keepLast(placed, key, echo);
 			socket.to(roomFor(match).roomId).emit(PLACED_EVENT, echo);
 			deps.onRelay?.(match.id, PLACED_EVENT, echo);
 		});
@@ -1440,29 +1396,11 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		 * seat, and kept (last one per seat) for whoever joins next. The schema
 		 * refuses a hand row, so nothing hidden can be in it.
 		 */
-		let arrangementWindow = 0;
-		let arrangementSent = 0;
-		socket.on(ARRANGEMENT_EVENT, (raw: unknown) => {
-			const parsed = ArrangementSchema.safeParse(raw);
-			if (!parsed.success) {
-				log({ evt: 'arrangement-malformed', participantId, errors: parsed.error.issues.slice(0, 3).map((i) => i.message) });
-				return;
-			}
-			const match = matches.get(parsed.data.matchId);
-			const seat = match === undefined ? undefined : joined.get(match.id);
-			if (match === undefined || seat === undefined || !isController(match.id, seat, socket.id)) return;
-			const now = Math.floor(Date.now() / 1000);
-			if (now !== arrangementWindow) {
-				arrangementWindow = now;
-				arrangementSent = 0;
-			}
-			arrangementSent += 1;
-			if (arrangementSent > ARRANGEMENT_MAX_PER_SECOND) return;
-			const echo = { ...parsed.data, seat };
-			const key = seatKey(match.id, seat);
-			arrangements.delete(key);
-			arrangements.set(key, echo);
-			if (arrangements.size > ARRANGEMENTS_KEPT) arrangements.delete(arrangements.keys().next().value as string);
+		const arrangementAllowed = perSecond(ARRANGEMENT_MAX_PER_SECOND);
+		onSeated(ARRANGEMENT_EVENT, bySchema(ArrangementSchema), { name: 'arrangement' }, (match, seat, value) => {
+			if (!arrangementAllowed()) return;
+			const echo = { ...value, seat };
+			keepLast(arrangements, seatKey(match.id, seat), echo);
 			socket.to(roomFor(match).roomId).emit(ARRANGEMENT_EVENT, echo);
 			deps.onRelay?.(match.id, ARRANGEMENT_EVENT, echo);
 			// The reason `placement` is logged: the next board-order report (AE19:
@@ -1497,29 +1435,11 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		 * other seat sees face up on a battlefield cross (`Match.offeredToOthers`): a hand card or a
 		 * face-down permanent's being clickable would tell them something.
 		 */
-		let offeredWindow = 0;
-		let offeredSent = 0;
-		socket.on(OFFERED_EVENT, (raw: unknown) => {
-			const parsed = OfferedSchema.safeParse(raw);
-			if (!parsed.success) {
-				log({ evt: 'offered-malformed', participantId, errors: parsed.error.issues.slice(0, 3).map((i) => i.message) });
-				return;
-			}
-			const match = matches.get(parsed.data.matchId);
-			const seat = match === undefined ? undefined : joined.get(match.id);
-			if (match === undefined || seat === undefined || !isController(match.id, seat, socket.id)) return;
-			const now = Math.floor(Date.now() / 1000);
-			if (now !== offeredWindow) {
-				offeredWindow = now;
-				offeredSent = 0;
-			}
-			offeredSent += 1;
-			if (offeredSent > OFFERED_MAX_PER_SECOND) return;
-			const echo: OfferedEcho = { ...parsed.data, cards: match.offeredToOthers(seat, parsed.data.cards), seat };
-			const key = seatKey(match.id, seat);
-			offered.delete(key);
-			offered.set(key, echo);
-			if (offered.size > ARRANGEMENTS_KEPT) offered.delete(offered.keys().next().value as string);
+		const offeredAllowed = perSecond(OFFERED_MAX_PER_SECOND);
+		onSeated(OFFERED_EVENT, bySchema(OfferedSchema), { name: 'offered' }, (match, seat, value) => {
+			if (!offeredAllowed()) return;
+			const echo: OfferedEcho = { ...value, cards: match.offeredToOthers(seat, value.cards), seat };
+			keepLast(offered, seatKey(match.id, seat), echo);
 			socket.to(roomFor(match).roomId).emit(OFFERED_EVENT, echo);
 		});
 
@@ -1534,27 +1454,11 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		 * under the watcher seat so what a spectator saw is read the same way; nothing
 		 * is relayed to anyone.
 		 */
-		let clientWindow = 0;
-		let clientSent = 0;
-		socket.on(CLIENT_EVENT, (raw: unknown) => {
-			const parsed = ClientEventSchema.safeParse(raw);
-			if (!parsed.success) {
-				log({ evt: 'client-malformed', participantId, ...malformedFacts(raw, parsed.error.issues) });
-				return;
-			}
-			const match = matches.get(parsed.data.matchId);
-			const seat = match === undefined ? undefined : joined.get(match.id);
-			if (match === undefined || seat === undefined) return;
-			const watcherSays = seat === WATCHER_SEAT && WATCHER_KINDS.has(parsed.data.kind);
-			if (parsed.data.kind !== 'connection' && !watcherSays && !isController(match.id, seat, socket.id)) return;
-			const now = Math.floor(Date.now() / 1000);
-			if (now !== clientWindow) {
-				clientWindow = now;
-				clientSent = 0;
-			}
-			clientSent += 1;
-			if (clientSent > CLIENT_EVENT_MAX_PER_SECOND) return;
-			const line = { evt: 'client', matchId: match.id, seat, participantId, kind: parsed.data.kind, ...parsed.data.data };
+		const clientAllowed = perSecond(CLIENT_EVENT_MAX_PER_SECOND);
+		const clientOpen = ({ kind }: { kind: string }, seat: number): boolean => kind === 'connection' || (seat === WATCHER_SEAT && WATCHER_KINDS.has(kind));
+		onSeated<ClientEvent>(CLIENT_EVENT, bySchema<ClientEvent>(ClientEventSchema, malformedFacts), { name: 'client', open: clientOpen }, (match, seat, { kind, data }) => {
+			if (!clientAllowed()) return;
+			const line = { evt: 'client', matchId: match.id, seat, participantId, kind, ...data };
 			log(line);
 			// The frame rate, rolled up into the 5-minute `frames` event (`@hadoku/game-server/frames`).
 			frames.note(line);

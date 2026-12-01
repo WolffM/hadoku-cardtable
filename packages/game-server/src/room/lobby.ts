@@ -975,11 +975,36 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 		};
 	}
 
-	/** The room by id when it seats through its game seats, with the refusal every seat op shares otherwise. */
-	#seatRoom(roomId: string, memberId: string, override = false): { room: LobbyRoom; hooks: RoomTypeHooks<unknown, I> } | { refused: 'no-room' | 'not-member' | 'not-draft' | 'not-lobby' } {
+	/** The room by id, refused `no-room`, then `not-member` unless `override` (an operator's reach). */
+	#memberRoom(roomId: string, memberId: string, override = false): { room: LobbyRoom } | { refused: 'no-room' | 'not-member' } {
 		const room = this.#rooms.get(roomId);
 		if (room === undefined) return { refused: 'no-room' };
 		if (!override && !isRoomMember(room, memberId)) return { refused: 'not-member' };
+		return { room };
+	}
+
+	/** `found`, or `not-leader` when `memberId` does not lead its room; `override` (an operator's reach) skips the check. */
+	#led<T extends { room: LobbyRoom }, R extends string>(found: T | { refused: R }, memberId: string, override: boolean): T | { refused: R | 'not-leader' } {
+		return 'refused' in found || override || found.room.leader === memberId ? found : { refused: 'not-leader' };
+	}
+
+	/** The room `memberId` leads: `no-room`, then `not-member`, then `not-leader`, the opening the leader's ops share. */
+	#leaderRoom(roomId: string, memberId: string, override: boolean): { room: LobbyRoom } | { refused: 'no-room' | 'not-member' | 'not-leader' } {
+		return this.#led(this.#memberRoom(roomId, memberId, override), memberId, override);
+	}
+
+	/** A seat op's change, kept: saved, logged, the type told its seats changed (given `hooks`), and the room answered. */
+	#kept(room: LobbyRoom, entry: Record<string, unknown>, hooks?: RoomTypeHooks<unknown, I>): { ok: true; room: V } {
+		this.persist(room);
+		this.log(entry);
+		hooks?.seatsChanged?.(room);
+		return { ok: true, room: this.view(room) };
+	}
+
+	/** `found`'s room when it seats through its game seats, with the refusal every seat op shares otherwise. */
+	#seatRoom<R extends string>(found: { room: LobbyRoom } | { refused: R }): { room: LobbyRoom; hooks: RoomTypeHooks<unknown, I> } | { refused: R | 'not-draft' | 'not-lobby' } {
+		if ('refused' in found) return found;
+		const { room } = found;
 		const hooks = this.hooksOf(room);
 		// `not-draft`, the wire's name for a room that does not seat through its game seats.
 		if (!hooks.usesSeats(room)) return { refused: 'not-draft' };
@@ -1001,16 +1026,11 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	 * this way). `room.seats` always `supportsBot` (its `AI_SEAT` marker); a type's own stand-in
 	 * says for itself.
 	 */
-	#seatOpRoom(
-		roomId: string,
-		memberId: string,
-		override = false,
-	):
-		| { room: LobbyRoom; hooks: RoomTypeHooks<unknown, I>; target: GenericSeatTarget; generic: boolean }
-		| { refused: 'no-room' | 'not-member' | 'not-draft' | 'not-lobby' } {
-		const room = this.#rooms.get(roomId);
-		if (room === undefined) return { refused: 'no-room' };
-		if (!override && !isRoomMember(room, memberId)) return { refused: 'not-member' };
+	#seatOpRoom<R extends string>(
+		found: { room: LobbyRoom } | { refused: R },
+	): { room: LobbyRoom; hooks: RoomTypeHooks<unknown, I>; target: GenericSeatTarget; generic: boolean } | { refused: R | 'not-draft' | 'not-lobby' } {
+		if ('refused' in found) return found;
+		const { room } = found;
 		const hooks = this.hooksOf(room);
 		if (hooks.usesSeats(room)) {
 			if (hooks.seatsFixed(room)) return { refused: 'not-lobby' };
@@ -1038,7 +1058,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	 * any seat they held.
 	 */
 	sitSeat(roomId: string, memberId: string, seat?: number): SitSeatResult<V> {
-		const found = this.#seatRoom(roomId, memberId);
+		const found = this.#seatRoom(this.#memberRoom(roomId, memberId));
 		if ('refused' in found) return { ok: false, reason: found.refused };
 		const { room, hooks } = found;
 		if (this.seatsShut(room) !== null) return { ok: false, reason: 'not-open' };
@@ -1055,31 +1075,25 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 		hooks.growSeats(room, target);
 		takeGameSeat(room, memberId, target);
 		hooks.trimSeats(room);
-		this.persist(room);
-		this.log({ event: 'pod-sit', roomId, memberId, seat: target });
-		hooks.seatsChanged?.(room);
-		return { ok: true, room: this.view(room) };
+		return this.#kept(room, { event: 'pod-sit', roomId, memberId, seat: target }, hooks);
 	}
 
 	/** Give up a game seat. Idempotent: not seated is not a failure. */
 	standSeat(roomId: string, memberId: string): StandSeatResult<V> {
-		const found = this.#seatRoom(roomId, memberId);
+		const found = this.#seatRoom(this.#memberRoom(roomId, memberId));
 		if ('refused' in found) return { ok: false, reason: found.refused };
 		const { room, hooks } = found;
 		if (!leaveGameSeat(room, memberId)) return { ok: true, room: this.view(room) };
 		hooks.trimSeats(room);
-		this.persist(room);
-		this.log({ event: 'pod-stand', roomId, memberId });
-		hooks.seatsChanged?.(room);
-		return { ok: true, room: this.view(room) };
+		return this.#kept(room, { event: 'pod-stand', roomId, memberId }, hooks);
 	}
 
 	/** Put the AI in an open seat (`on`), or take it out. The leader's, or `override`'s (see `removeFromSeat`). */
 	aiSeat(roomId: string, memberId: string, seat: number, on: boolean, override = false): AiSeatResult<V> {
-		const found = this.#seatRoom(roomId, memberId, override);
+		// The seat checks come before the leader's here, as they always have.
+		const found = this.#led(this.#seatRoom(this.#memberRoom(roomId, memberId, override)), memberId, override);
 		if ('refused' in found) return { ok: false, reason: found.refused };
 		const { room, hooks } = found;
-		if (!override && room.leader !== memberId) return { ok: false, reason: 'not-leader' };
 		if (hooks.fieldFixed?.(room) === true) return { ok: false, reason: 'historical' };
 		if (on && this.seatsShut(room) !== null) return { ok: false, reason: 'not-open' };
 		if (!this.#inReach(room, hooks, seat) || (!on && seat >= room.seats.length)) return { ok: false, reason: 'bad-seat' };
@@ -1090,21 +1104,14 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 		setGameSeat(room, seat, on ? AI_SEAT : null);
 		hooks.aiSeated?.(room, seat, on);
 		hooks.trimSeats(room);
-		this.persist(room);
-		this.log({ event: on ? 'pod-ai-sit' : 'pod-ai-stand', roomId, memberId, seat });
-		hooks.seatsChanged?.(room);
-		return { ok: true, room: this.view(room) };
+		return this.#kept(room, { event: on ? 'pod-ai-sit' : 'pod-ai-stand', roomId, memberId, seat }, hooks);
 	}
 
 	/** Close an empty seat, or open a closed one: the leader's, or `override`'s (see `removeFromSeat`); never fewer than `MIN_OPEN_SEATS` open. */
 	closeSeat(roomId: string, memberId: string, seat: number, closed: boolean, override = false): CloseSeatResult<V> {
-		const room = this.#rooms.get(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (!override && !isRoomMember(room, memberId)) return { ok: false, reason: 'not-member' };
-		if (!override && room.leader !== memberId) return { ok: false, reason: 'not-leader' };
-		const found = this.#seatRoom(roomId, memberId, override);
+		const found = this.#seatRoom(this.#leaderRoom(roomId, memberId, override));
 		if ('refused' in found) return { ok: false, reason: found.refused };
-		const { hooks } = found;
+		const { room, hooks } = found;
 		if (hooks.fieldFixed?.(room) === true) return { ok: false, reason: 'historical' };
 		if (!this.#inReach(room, hooks, seat) || seat >= room.seats.length) return { ok: false, reason: 'bad-seat' };
 		const now = room.seats[seat] ?? null;
@@ -1114,9 +1121,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 		if (closed && size() <= MIN_OPEN_SEATS) return { ok: false, reason: 'too-few' };
 		setGameSeat(room, seat, closed ? CLOSED_SEAT : null);
 		hooks.trimSeats(room);
-		this.persist(room);
-		this.log({ event: closed ? 'pod-seat-closed' : 'pod-seat-opened', roomId, memberId, seat, size: size() });
-		return { ok: true, room: this.view(room) };
+		return this.#kept(room, { event: closed ? 'pod-seat-closed' : 'pod-seat-opened', roomId, memberId, seat, size: size() });
 	}
 
 	/**
@@ -1124,16 +1129,13 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	 * Passing it to yourself is answered `ok` and changes nothing.
 	 */
 	passLeader(roomId: string, memberId: string, targetId: string, override = false): PassLeaderResult<V> {
-		const room = this.#rooms.get(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (!override && !isRoomMember(room, memberId)) return { ok: false, reason: 'not-member' };
-		if (!override && room.leader !== memberId) return { ok: false, reason: 'not-leader' };
+		const found = this.#leaderRoom(roomId, memberId, override);
+		if ('refused' in found) return { ok: false, reason: found.refused };
+		const { room } = found;
 		// Already theirs: nothing to move. An operator naming themselves takes a lead that was someone else's.
 		if (targetId === room.leader) return { ok: true, room: this.view(room) };
 		if (!passRoomLeader(room, targetId)) return { ok: false, reason: 'target-not-member' };
-		this.persist(room);
-		this.log({ event: 'leader-passed', roomId, memberId, targetId });
-		return { ok: true, room: this.view(room) };
+		return this.#kept(room, { event: 'leader-passed', roomId, memberId, targetId });
 	}
 
 	/**
@@ -1151,23 +1153,17 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	 * needing to be neither the leader nor a member.
 	 */
 	removeFromSeat(roomId: string, memberId: string, targetId: string, override = false): RemoveFromSeatResult<V> {
-		const room = this.#rooms.get(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (!override && !isRoomMember(room, memberId)) return { ok: false, reason: 'not-member' };
-		if (!override && room.leader !== memberId) return { ok: false, reason: 'not-leader' };
-		if (!isRoomMember(room, targetId)) return { ok: false, reason: 'target-not-member' };
-		const found = this.#seatOpRoom(roomId, memberId, override);
+		const led = this.#leaderRoom(roomId, memberId, override);
+		if (!('refused' in led) && !isRoomMember(led.room, targetId)) return { ok: false, reason: 'target-not-member' };
+		const found = this.#seatOpRoom(led);
 		if ('refused' in found) return { ok: false, reason: found.refused };
-		const { room: r, hooks, target, generic } = found;
+		const { room, hooks, target, generic } = found;
 		const seats = target.read();
 		const at = seats.indexOf(targetId);
-		if (at === -1) return { ok: true, room: this.view(r) };
+		if (at === -1) return { ok: true, room: this.view(room) };
 		target.write(seats.map((s, i) => (i === at ? null : s)));
-		if (generic) hooks.trimSeats(r);
-		this.persist(r);
-		this.log({ event: 'seat-removed-by-leader', roomId, memberId, targetId });
-		hooks.seatsChanged?.(r);
-		return { ok: true, room: this.view(r) };
+		if (generic) hooks.trimSeats(room);
+		return this.#kept(room, { event: 'seat-removed-by-leader', roomId, memberId, targetId }, hooks);
 	}
 
 	/**
@@ -1181,24 +1177,17 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	 * Resolved through `#seatOpRoom` (wave 120 §S2): see `removeFromSeat`'s header.
 	 */
 	lowerSeatCapacity(roomId: string, memberId: string, count: number, override = false): LowerSeatCapacityResult<V> {
-		const room = this.#rooms.get(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (!override && !isRoomMember(room, memberId)) return { ok: false, reason: 'not-member' };
-		if (!override && room.leader !== memberId) return { ok: false, reason: 'not-leader' };
-		const found = this.#seatOpRoom(roomId, memberId, override);
+		const found = this.#seatOpRoom(this.#leaderRoom(roomId, memberId, override));
 		if ('refused' in found) return { ok: false, reason: found.refused };
-		const { room: r, hooks, target, generic } = found;
-		if (hooks.fieldFixed?.(r) === true) return { ok: false, reason: 'historical' };
+		const { room, hooks, target, generic } = found;
+		if (hooks.fieldFixed?.(room) === true) return { ok: false, reason: 'historical' };
 		if (!Number.isInteger(count) || count < MIN_OPEN_SEATS) return { ok: false, reason: 'too-few' };
 		const before = target.read();
 		const { seats, evicted } = lowerCapacity(before, count);
-		if (evicted.length === 0 && seats.every((s, i) => s === before[i])) return { ok: true, room: this.view(r), evicted };
+		if (evicted.length === 0 && seats.every((s, i) => s === before[i])) return { ok: true, room: this.view(room), evicted };
 		target.write(seats);
-		if (generic) hooks.trimSeats(r);
-		this.persist(r);
-		this.log({ event: 'seat-capacity-lowered', roomId, memberId, count, evicted: evicted.length });
-		hooks.seatsChanged?.(r);
-		return { ok: true, room: this.view(r), evicted };
+		if (generic) hooks.trimSeats(room);
+		return { ...this.#kept(room, { event: 'seat-capacity-lowered', roomId, memberId, count, evicted: evicted.length }, hooks), evicted };
 	}
 
 	/**
@@ -1213,26 +1202,19 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	 * needing to be neither the leader nor a member.
 	 */
 	botReplacesHuman(roomId: string, memberId: string, seat: number, override = false): BotReplacesHumanResult<V> {
-		const room = this.#rooms.get(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		if (!override && !isRoomMember(room, memberId)) return { ok: false, reason: 'not-member' };
-		if (!override && room.leader !== memberId) return { ok: false, reason: 'not-leader' };
-		const found = this.#seatOpRoom(roomId, memberId, override);
+		const found = this.#seatOpRoom(this.#leaderRoom(roomId, memberId, override));
 		if ('refused' in found) return { ok: false, reason: found.refused };
-		const { room: r, hooks, target, generic } = found;
-		if (hooks.fieldFixed?.(r) === true) return { ok: false, reason: 'historical' };
+		const { room, hooks, target, generic } = found;
+		if (hooks.fieldFixed?.(room) === true) return { ok: false, reason: 'historical' };
 		if (!target.supportsBot) return { ok: false, reason: 'no-bot-seat' };
-		if (!this.#inReach(r, hooks, seat) || seat >= r.seats.length) return { ok: false, reason: 'bad-seat' };
+		if (!this.#inReach(room, hooks, seat) || seat >= room.seats.length) return { ok: false, reason: 'bad-seat' };
 		const before = target.read();
 		const { seats, evicted } = replaceWithBot(before, seat);
-		if (evicted === null && seats[seat] === before[seat]) return { ok: true, room: this.view(r), evicted: null };
+		if (evicted === null && seats[seat] === before[seat]) return { ok: true, room: this.view(room), evicted: null };
 		target.write(seats);
-		hooks.aiSeated?.(r, seat, true);
-		if (generic) hooks.trimSeats(r);
-		this.persist(r);
-		this.log({ event: 'seat-bot-replaced-human', roomId, memberId, seat, evicted: evicted !== null });
-		hooks.seatsChanged?.(r);
-		return { ok: true, room: this.view(r), evicted };
+		hooks.aiSeated?.(room, seat, true);
+		if (generic) hooks.trimSeats(room);
+		return { ...this.#kept(room, { event: 'seat-bot-replaced-human', roomId, memberId, seat, evicted: evicted !== null }, hooks), evicted };
 	}
 
 	/**

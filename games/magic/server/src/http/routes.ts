@@ -1437,15 +1437,6 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		res.status(404).json({ error: NO_ROOM });
 	}
 
-	/**
-	 * A table is a constructed 1v1 table, OR a pod table once the pod's
-	 * rounds have started (wave 72 §P — pod tables are made and seated by the
-	 * server, `room/lobby.ts`'s `playPod`; players don't sit at them
-	 * themselves, but every OTHER table route — ready, deck, start — works
-	 * exactly as it does for a constructed room's table). Still a table once
-	 * the pod is `done`: the one drafter of a pod of bots plays the AI again
-	 * from it.
-	 */
 	/** A room made for an event seats nobody until its seats open (`Lobby.seatsShutUntil`): answered 409 here. */
 	function seatsShut(room: RoomViewLike, res: Response): boolean {
 		if ((rooms?.seatsShutUntil?.(room.id) ?? null) === null) return false;
@@ -2405,30 +2396,14 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		// Play's own body. Each deck is the text its own player's rule checked. No
 		// avatars: a seat's face is read from this room for as long as the match
 		// runs (`seatAvatar`), so the match never holds a copy that could go stale.
-		if (vsBot) {
-			// Seat 1 is Forge's AI, playing as this table's character (`tableAi`: a tournament round's own AI entrant, else `room.ai`, the
-			// operator, 2026-10-19: "instead of having 'Forge AI' … fake players from
-			// the avatar list"). `names` stays a pair (play refuses anything else).
-			req.body = {
-				opponent: 'ai',
-				decks: [loaded[0]!.deck.text, botDeck!],
-				names: [loaded[0]!.member.name, tableAi(rooms, room, table.id)?.name],
-				format: pool,
-				handSmoothing: room.settings.handSmoothing,
-				...startingLifeOf(room),
-				...clockOf(room),
-				...(chooser === undefined ? {} : { chooser }),
-				...(scenario === undefined ? {} : { scenario }),
-			};
-			next();
-			return;
-		}
 		req.body = {
-			opponent: 'human',
-			decks: loaded.map((p) => p.deck.text),
-			// Seat names (wave 31 shape 1): the same order, each the member's display
-			// name, so Forge's own prompts and the board say who is who.
-			names: loaded.map((p) => p.member.name),
+			opponent: vsBot ? 'ai' : 'human',
+			decks: vsBot ? [loaded[0]!.deck.text, botDeck!] : loaded.map((p) => p.deck.text),
+			// Seat names (wave 31 shape 1): the same order, each the member's display name, so Forge's own prompts
+			// and the board say who is who. Against the AI, seat 1 is Forge's AI playing as this table's character
+			// (`tableAi`: a tournament round's own AI entrant, else `room.ai`, the operator, 2026-10-19: "instead of
+			// having 'Forge AI' … fake players from the avatar list"); `names` stays a pair (play refuses anything else).
+			names: vsBot ? [loaded[0]!.member.name, tableAi(rooms, room, table.id)?.name] : loaded.map((p) => p.member.name),
 			// The pool a card-name ask is narrowed to (`play/names.ts`) — a pod's
 			// own drafted pool for a draft room, never `room.format` unmodified.
 			format: pool,
