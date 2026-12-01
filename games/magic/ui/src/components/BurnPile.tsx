@@ -3,17 +3,18 @@
  *
  * A burn step (a cube's format, `@hadoku/shared`'s `DraftStepSchema`) takes a card out of the draft:
  * it goes to nobody's pool. The seat that burned it, and whoever watches that seat, see it here
- * (`DraftView` `viewer.burned`), beside the picks and dimmed; every card opens the one inspector on
+ * (`DraftView` `viewer.burned`), dimmed, in a row of its own over the pack (`draft.css`'s
+ * `draft__body--burns`), so it is on the first screen at any window; every card opens the one inspector on
  * hover, like any card (the same synthetic `w<n>` id `PoolView` and the pack give their slots). No
  * words: the flame says what the pile is.
  *
  * ## A burn's flight
  *
  * A card the drafter burns flies from its pack slot to the pile and fades out there, where its dimmed
- * tile already lies. The pile sits in the pod's column, which scrolls and clips, so the flight is a copy
- * of the card in the screen's top layer (`topLayerOf`), not the pile's own tile (a pick's FLIP into the
- * picks, `PoolView`, moves the real tile: the picks do not clip it). No flight for a viewer who asked for
- * less motion: the screen hands no rect (`recentlyAdded` null), as it does for the picks.
+ * tile already lies. The flight is a copy of the card in the screen's top layer (`topLayerOf`), over the
+ * pack's cards it crosses, not the pile's own tile (a pick's FLIP into the picks, `PoolView`, moves the
+ * real tile). No flight for a viewer who asked for less motion: the screen hands no rect
+ * (`recentlyAdded` null), as it does for the picks.
  */
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';

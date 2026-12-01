@@ -46,8 +46,9 @@
  *
  * On a burn step (`viewer.step`) the same gestures burn: a double-click, two
  * taps, Enter or a drag, wherever it is let go. The pick goes out marked as a
- * burn (`PickOptions.burn`), the card goes to the burn pile (`BurnPile`, in the
- * pod's column) instead of the picks, and flies there rather than into them.
+ * burn (`PickOptions.burn`), the card goes to the burn pile (`BurnPile`, a row
+ * of its own over the pack, on the first screen) instead of the picks, and flies
+ * there rather than into them.
  */
 
 import {
@@ -255,11 +256,14 @@ export function fitToWindow(
       : 0;
     const height = over > 0 ? Math.max(300, full - over) : Math.max(300, full);
     if (over > 0) el.style.setProperty("--draft-h", `${height}px`);
+    // A format's burn pile is a row of its own over the pack (`draft__body--burns`): the two rows share what it leaves.
+    const burns = el.querySelector<HTMLElement>(":scope > .draft__main > .burnpile");
     const inner =
       height -
       (parseFloat(style.paddingTop) || 0) -
       (parseFloat(style.paddingBottom) || 0) -
-      (parseFloat(style.rowGap) || 0);
+      (parseFloat(style.rowGap) || 0) -
+      (burns === null ? 0 : burns.getBoundingClientRect().height + (parseFloat(style.rowGap) || 0));
     const unit = uiPx(1, el);
     // Beside the picks, the pod's column must still be whole at its smallest fit: the room's bar is as tall as its room makes it.
     const keep = Math.max(
@@ -297,7 +301,7 @@ export function fitToWindow(
           });
         });
   for (const part of aside?.children ?? []) parts?.observe(part);
-  // A question opening over the pack, or answered: its row is measured for it.
+  // A question opening over the pack, or answered, or a burn pile's row coming: its row is measured for it.
   const main = el.querySelector(":scope > .draft__main");
   const asks =
     main === null || typeof MutationObserver === "undefined"
@@ -768,7 +772,11 @@ export function DraftScreen({
 
       <div
         className={
-          complete ? "draft__body draft__body--complete" : "draft__body"
+          complete
+            ? "draft__body draft__body--complete"
+            : burnPile
+              ? "draft__body draft__body--burns"
+              : "draft__body"
         }
         ref={fitToWindow}
       >
@@ -837,6 +845,7 @@ export function DraftScreen({
                   Draft a card at random
                 </button>
               )}
+              {burnPile && <BurnPile cards={burned} recentlyAdded={recentlyBurned} />}
               <PackView
                 cards={waiting ? [] : visiblePack(state)}
                 layout={layout}
@@ -891,7 +900,6 @@ export function DraftScreen({
             </header>
           )}
           <SeatBar view={view} onWatch={onWatch} arrivedWhole={arrivedWhole} />
-          {burnPile && !complete && <BurnPile cards={burned} recentlyAdded={recentlyBurned} />}
           <FaceUpCards view={view} />
           <DraftLog view={view} />
           {own?.seen !== undefined && (

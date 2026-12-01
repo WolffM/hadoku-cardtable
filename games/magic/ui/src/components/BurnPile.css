@@ -1,4 +1,4 @@
-/* `BurnPile.tsx`: the cards a seat burned, beside the picks, dimmed; and a step's glyphs. Theme tokens only. */
+/* `BurnPile.tsx`: the cards a seat burned, in a row over the pack, dimmed; and a step's glyphs. Theme tokens only. */
 
 .step-glyph--burn {
   display: inline-flex;
@@ -7,10 +7,14 @@
 }
 
 .burnpile {
+  /* One card's height, burns or none: the row never grows under the pack as the pile does. */
+  --card-w: 36px;
+  --card-h: calc(var(--card-w) / var(--card-ratio));
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  height: var(--card-h);
 }
 
 .burnpile__mark {
@@ -25,8 +29,6 @@
 
 /* A squared-up row of small cards, each over the last: a pile, not a gallery; hovered, a card opens the inspector. */
 .burnpile__cards {
-  --card-w: 46px;
-  --card-h: calc(var(--card-w) / var(--card-ratio));
   display: flex;
   min-width: 0;
   margin: 0;

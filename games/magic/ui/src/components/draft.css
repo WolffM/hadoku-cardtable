@@ -119,6 +119,22 @@
   overflow: clip;
 }
 
+/* A format's burn pile (`BurnPile`): a row of its own over the pack, so it is on the first screen for the
+   drafter and whoever watches them, never in the pod's column, which scrolls and clips. Its height comes out
+   of what the pack and the picks share (`fitToWindow`). */
+.draft__body--burns {
+  grid-template-rows: auto var(--pack-row, minmax(0, 1fr)) minmax(0, 1fr);
+  grid-template-areas:
+    'burns burns'
+    'pack pack'
+    'pool seats';
+}
+
+.draft__main > .burnpile {
+  grid-area: burns;
+  justify-self: start;
+}
+
 .draft__main {
   display: contents;
 }
@@ -126,7 +142,7 @@
 /* The line between the pack and the picks (`PackDivider`): it lies in the gap between their rows, over
    the pack's row's foot, and takes no room of its own, so the rows' heights are `fitToWindow`'s alone. */
 .draft__divider {
-  grid-row: 1;
+  grid-row: pack;
   grid-column: 1 / -1;
   align-self: end;
   position: relative;
