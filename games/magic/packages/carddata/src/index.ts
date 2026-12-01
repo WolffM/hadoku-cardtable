@@ -56,6 +56,8 @@ export {
   type CardRequest,
 } from './dck.ts';
 
+export { readCardList, type CardList, type CardListOptions, type ListBoard, type ListLine } from './card-list.ts';
+
 export { cubesDir, listCubeFiles, loadCube, loadAllCubes } from './cubes.ts';
 
 export { corpusDir } from './corpus-dir.ts';
