@@ -21,6 +21,7 @@ import { resolve } from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { draftActionCards } from '../games/magic/packages/draft/src/actions/index.ts';
 import { trimMainDeck } from './deckBuilder.ts';
 import { packCards, pickFromPack } from './draftActions.ts';
 import { PREFIX } from './identities.ts';
@@ -140,6 +141,10 @@ test(
     if (!forge.ok) return;
     test.setTimeout(12 * 60_000);
     expect(CUBE.cards.mainboard.length, 'the cube has enough cards for 16 packs of 8 with none repeated').toBeGreaterThanOrEqual(2 * ROUNDS * 8);
+    // A card that changes the draft (an Archdemon face up, a Cogwork Librarian's swap) changes what a pick screen offers,
+    // and the counts below are a plain draft's: a Bolt-shaped cube has none.
+    const actions = new Set(draftActionCards());
+    expect(CUBE.cards.mainboard.map((c) => c.details.name).filter((n) => actions.has(n)), 'the cube has no card that changes the draft').toEqual([]);
 
     // The store reads this directory once, at boot: an import left by an earlier run would be in the picker.
     rmSync(PLAY_CUBES_DIR, { recursive: true, force: true });
