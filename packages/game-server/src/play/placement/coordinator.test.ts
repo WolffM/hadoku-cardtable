@@ -32,6 +32,8 @@ interface Jvm {
 	hostId: string;
 	sent: { t: string; match?: string; config?: { matchId: string } }[];
 	say(line: object): void;
+	/** It exits, saying why: what its pool hears from the transport. */
+	die(reason: string): void;
 }
 
 interface Rec extends HostEvents<Line, Command> {
@@ -45,20 +47,25 @@ function rec(): Rec {
 	return r;
 }
 
-/** One claw, `claw-9`, whose slice holds one JVM; hokon's backstop launcher is never asked for one. */
-async function oneClaw(port = 7621, workDir = mkdtempSync(join(scratch, 'runs-'))): Promise<{ p: Placement<Line, Command>; jvms: Jvm[]; backstop: Jvm[]; logs: Record<string, unknown>[]; connects: [string, number | null][] }> {
+/** One claw, `claw-9`, whose slice holds one JVM; hokon's backstop launcher is never asked for one. With `claw: false` the fleet has none, and hokon takes every match. */
+async function oneClaw(
+	port = 7621,
+	workDir = mkdtempSync(join(scratch, 'runs-')),
+	{ claw = true } = {},
+): Promise<{ p: Placement<Line, Command>; jvms: Jvm[]; backstop: Jvm[]; logs: Record<string, unknown>[]; posted: string[]; connects: [string, number | null][] }> {
 	const jvms: Jvm[] = [];
 	const backstop: Jvm[] = [];
 	const launcherOf = (into: Jvm[]): JvmLauncher => ({
 		launch(hostId) {
 			let onLine: (line: string) => void = () => undefined;
-			const jvm: Jvm = { hostId, sent: [], say: (line) => onLine(JSON.stringify(line)) };
+			let onExit: (reason: string) => void = () => undefined;
+			const jvm: Jvm = { hostId, sent: [], say: (line) => onLine(JSON.stringify(line)), die: (reason) => onExit(reason) };
 			into.push(jvm);
 			const transport: JvmTransport = {
 				hostId,
 				send: (line) => jvm.sent.push(JSON.parse(line) as Jvm['sent'][number]),
 				onLine: (l) => (onLine = l),
-				onExit: () => undefined,
+				onExit: (l) => (onExit = l),
 				kill: () => undefined,
 				release: () => undefined,
 			};
@@ -88,7 +95,7 @@ async function oneClaw(port = 7621, workDir = mkdtempSync(join(scratch, 'runs-')
 		hosting: { state: 'guaranteed', declared: { memoryMb: 4096, cores: 4, port }, observed: { agent: 'listening' }, until: null },
 	};
 	const fleet: FleetSource = {
-		status: () => Promise.resolve({ at: Date.now(), nodes: [node] } satisfies FleetStatus),
+		status: () => Promise.resolve({ at: Date.now(), nodes: claw ? [node] : [] } satisfies FleetStatus),
 		demand: (slices) =>
 			Promise.resolve({
 				auto: true,
@@ -112,6 +119,7 @@ async function oneClaw(port = 7621, workDir = mkdtempSync(join(scratch, 'runs-')
 		step: () => undefined,
 	};
 	const logs: Record<string, unknown>[] = [];
+	const posted: string[] = [];
 	const connects: [string, number | null][] = [];
 	const config: JvmHostConfig = {
 		java: 'unused',
@@ -136,7 +144,7 @@ async function oneClaw(port = 7621, workDir = mkdtempSync(join(scratch, 'runs-')
 			connects.push([name, at]);
 			return Promise.resolve({ client: link, launcher: launcherOf(jvms) });
 		},
-		alerts: new Alerts({ sink: { post: () => Promise.resolve() }, log: (e) => logs.push(e) }),
+		alerts: new Alerts({ sink: { post: (text) => (posted.push(text), Promise.resolve()) }, log: (e) => logs.push(e) }),
 		backstopLauncher: launcherOf(backstop),
 		canary: () => Promise.resolve(null),
 		timers: false,
@@ -144,7 +152,7 @@ async function oneClaw(port = 7621, workDir = mkdtempSync(join(scratch, 'runs-')
 	});
 	await p.ready;
 	for (const j of jvms) j.say({ t: 'warm', bootMs: 1, match: j.hostId });
-	return { p, jvms, backstop, logs, connects };
+	return { p, jvms, backstop, logs, posted, connects };
 }
 
 const starts = (jvm: Jvm): string[] => jvm.sent.filter((c) => c.t === 'start').map((c) => c.config!.matchId);
@@ -204,5 +212,50 @@ describe("a claw's records at boot", () => {
 		}
 		await oneClaw(7621, workDir);
 		expect(readdirSync(claws).sort()).toEqual(['claw-8', recent, 'claw-9'].sort());
+	});
+});
+
+describe('a host that stays in service', () => {
+	const ID2 = 'm-0000000000a2';
+	const FENCED = 'fenced: no word from the coordinator for 11 s (window 10 s)';
+	/** Every microtask has run: an incident's matches are said together, once the tick that lost them is over. */
+	const settle = (): Promise<void> => new Promise((r) => setImmediate(r));
+	const lostPosts = (posted: string[]): string[] => posted.filter((t) => t.startsWith('🚨 Match lost'));
+
+	// prod 2026-11-27 06:07Z: a fenced loss on claw-10 opened `lost:claw-10`, and nothing closed it
+	// until the claw failed for another reason 33 min later; every loss there in between was held.
+	it('a fenced claw is not quarantined, so its second fenced loss is said like its first', async () => {
+		const { p, jvms, posted } = await oneClaw();
+		p(ID, SPEC, rec());
+		jvms[0]!.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: ID });
+		jvms[0]!.die(FENCED);
+		await settle();
+		expect(lostPosts(posted)).toHaveLength(1);
+		expect(p.hosts().hosts.find((h) => h.name === 'claw-9')?.quarantine).toBeNull();
+
+		const next = jvms.find((j) => j !== jvms[0])!;
+		next.say({ t: 'warm', bootMs: 1, match: next.hostId });
+		p(ID2, SPEC, rec());
+		expect(starts(next), 'the claw takes the next match').toEqual([ID2]);
+		next.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: ID2 });
+		next.die(FENCED);
+		await settle();
+		expect(lostPosts(posted)).toHaveLength(2);
+		expect(lostPosts(posted)[1]).toContain(`: ${ID2} (this server cannot restore a match).`);
+	});
+
+	it('hokon is never quarantined, so a second match lost on it is said like the first', async () => {
+		const { p, backstop, posted } = await oneClaw(7621, mkdtempSync(join(scratch, 'runs-')), { claw: false });
+		for (const [n, id] of [ID, ID2].entries()) {
+			p(id, SPEC, rec());
+			const jvm = backstop[n]!;
+			jvm.say({ t: 'warm', bootMs: 1, match: jvm.hostId });
+			expect(starts(jvm), `${id} is on hokon`).toEqual([id]);
+			jvm.say({ t: 'ready', forgePort: 1, bootMs: 1, seats: [], match: id });
+			jvm.die('the JVM exited with code 137');
+			await settle();
+			expect(lostPosts(posted), `${id}'s loss is said`).toHaveLength(n + 1);
+		}
+		expect(lostPosts(posted)[1]).toBe(`🚨 Match lost: 1 on hokon — the JVM exited with code 137: ${ID2} (this server cannot restore a match).`);
 	});
 });
