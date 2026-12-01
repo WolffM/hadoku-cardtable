@@ -401,6 +401,7 @@ import { measureEdgeCue } from '@hadoku/game-ui/components/edgeCue.ts';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
 import {
   boardPT,
+  counterGlyph,
   hasKeyword,
   keywordGlyph,
   keywordTags,
@@ -2328,7 +2329,7 @@ function CreaturePT({ entry: forge }: { entry: BoardCard }) {
  * | tapped, attacking | a quarter turn (`card.css`) | the convention, and Forge's own. An attacker reads as tapped because that is what the operator asked for in item 6 and because Forge taps it a moment later anyway |
  * | attacking, blocking | an outline in the theme's danger or success (`card.css`) and the combat arrow from it (`live/gestures/install.ts`), nothing in the corner (the operator, 2026-11-18: "just remove the extra attacking and blocking chips. we'll just use the arrows for now") | the arrow already says what it attacks or blocks, which a chip never could |
  * | damage | the P/T badge's own ink (`PowerToughness`) | the number that matters is what is LEFT, and the badge already holds it |
- * | counters | a numbered badge, bottom-left | `+1/+1` reads as what it adds, `+3/+3`; anything else falls back to its name |
+ * | counters | a numbered badge per kind, bottom-left | `+1/+1` is the compact `+3`; a kind the Mana font draws is its glyph, anything else falls back to its name; hovering names it |
  * | summoning sick | a corner mark, a drawn crescent, and nothing over the art (the operator, 2026-10-15: "let's drop the dashed summoning sickness on the art, not needed") | a mark is a shape, so it cannot be confused with any outline |
  *
  * **The three outlines already on a card are not ours to add a fourth to.** The
@@ -2430,17 +2431,33 @@ function StateMarks({ entry }: { entry: BoardCard }) {
 }
 
 /**
- * What one counter says on a 70px card.
+ * What one counter says on a 70px card: a marker per kind, never one for two.
  *
- * The operator: *"Counters are a badge with a number, not `1 +1/+1`."* A player at Draft Major #1
- * asked for a `+1/+1` counter to read as `+1/+1` rather than `+1`, so the two P/T counters read as
- * what they add to the card, both halves (`+3/+3`, `−1/−1`), and everything else is its count and
- * its name, clipped by the stylesheet with the whole thing in the list's accessible name.
+ * The operator: *"Counters are a badge with a number, not `1 +1/+1`. `+1/+1` is the common case
+ * and deserves the compact form; a named counter falls back to its name."* So the two P/T counters
+ * are a signed number (`+3`, `−1`). The operator, 2026-11-30, on a card wearing several kinds:
+ * *"make sure that a creature with multiple different kinds of counters on it has different
+ * markers for each of them"*, and *"hovering the counter tells you what it is"*. So a kind the Mana
+ * font draws (`adapter.ts`'s `counterGlyph`: charge, time, shield, stun, lore …) is its glyph and
+ * its count, and any other kind its count and its name, clipped by the stylesheet. The tip
+ * (`counterTip`) and the list's accessible name say each in full.
  */
-function counterFace(counter: { name: string; count: number }): string {
-  if (counter.name === '+1/+1') return `+${counter.count}/+${counter.count}`;
-  if (counter.name === '-1/-1') return `−${counter.count}/−${counter.count}`;
-  return `${counter.count} ${counter.name}`;
+function CounterFace({ counter }: { counter: { name: string; count: number } }) {
+  if (counter.name === '+1/+1') return <span aria-hidden="true">{`+${counter.count}`}</span>;
+  if (counter.name === '-1/-1') return <span aria-hidden="true">{`−${counter.count}`}</span>;
+  const glyph = counterGlyph(counter.name);
+  if (glyph === undefined) return <span aria-hidden="true">{`${counter.count} ${counter.name}`}</span>;
+  return (
+    <>
+      <i className={`ms ms-counter-${glyph} board-card__counter-glyph`} aria-hidden="true" />
+      <span aria-hidden="true">{counter.count}</span>
+    </>
+  );
+}
+
+/** What hovering a counter says: its kind as Forge names it, and how many when more than one. */
+function counterTip(counter: { name: string; count: number }): string {
+  return `${counter.name} counter${counter.count === 1 ? '' : ` ×${counter.count}`}`;
 }
 
 const counterKind = (name: string): string => (name === '+1/+1' ? 'plus' : name === '-1/-1' ? 'minus' : 'named');
@@ -2474,10 +2491,11 @@ function Counters({
           key={c.name}
           className="board-card__counter"
           data-counter={counterKind(c.name)}
+          data-kind={c.name}
           data-count={c.count}
-          data-tip={`${c.count} ${c.name} counter${Math.abs(c.count) === 1 ? '' : 's'}`}
+          data-tip={counterTip(c)}
         >
-          <span aria-hidden="true">{counterFace(c)}</span>
+          <CounterFace counter={c} />
         </li>
       ))}
     </ul>

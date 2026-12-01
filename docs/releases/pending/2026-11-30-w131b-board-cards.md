@@ -4,7 +4,6 @@
 
 ## Changed
 
-- A +1/+1 counter reads "+1/+1" on the card (and "−1/−1" for the other kind), not "+1".
 - The opponent's aiming arrow is drawn in plain ink instead of a warning colour.
 
 ## Fixed

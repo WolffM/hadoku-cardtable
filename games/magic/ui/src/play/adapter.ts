@@ -1336,6 +1336,24 @@ export function keywordGlyph(keyword: string): string | undefined {
 }
 
 /**
+ * Every counter glyph the Mana font draws (`symbols/mana.css`'s `ms-counter-*`, without its
+ * `-print` and `-uneven` variants). Each is the lower-case name Forge gives that counter type
+ * (`CounterEnumType.getName`, a keyword counter's keyword), so a counter's glyph is its own name
+ * and this list is only what the font has; `adapter.test.ts` holds it to the stylesheet.
+ */
+export const COUNTER_GLYPHS: ReadonlySet<string> = new Set([
+  'arrow', 'brick', 'charge', 'damage', 'deathtouch', 'devotion', 'doom', 'echo', 'finality', 'flame', 'flood',
+  'fungus', 'goad', 'gold', 'ki', 'lore', 'loyalty', 'mining', 'minus', 'muster', 'paw', 'pin', 'plus', 'rad',
+  'scream', 'shield', 'skeleton', 'skull', 'slime', 'stun', 'time', 'verse', 'void', 'vortex',
+]);
+
+/** The `ms-counter-*` glyph a counter type wears, by Forge's name for it (`+1/+1` is `plus`); undefined for none. */
+export function counterGlyph(name: string): string | undefined {
+  const glyph = name === '+1/+1' ? 'plus' : name === '-1/-1' ? 'minus' : name.toLowerCase();
+  return COUNTER_GLYPHS.has(glyph) ? glyph : undefined;
+}
+
+/**
  * The keyword names a card's PRINTED text gives it, among the tagged ones.
  *
  * `OracleText` is the face's printed rules text: Forge sets it once, from the

@@ -627,6 +627,14 @@
   color: var(--danger-ink);
 }
 
+/* A kind the Mana font draws wears its glyph before its count (`Board.tsx`'s `CounterFace`), so two
+   kinds on one card are two different shapes, not two numbers. */
+.board-card__counter-glyph {
+  margin-right: 1px;
+  font-size: 1.1em;
+  vertical-align: -0.1em;
+}
+
 /*
  * The tag rail (`Board.tsx`'s `CardTags`, `tag-rail.ts`): ONE row, right-aligned, directly above
  * the P/T badge — the operator, 2026-10-28, on a turned creature whose keyword tags covered its
