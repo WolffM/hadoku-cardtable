@@ -40,6 +40,7 @@ let edgeMod: typeof import('@hadoku/game-server/edge-auth');
 let roomSocketMod: typeof import('./room/socket.ts');
 let playSocketMod: typeof import('./play/socket.ts');
 let streamMod: typeof import('@hadoku/game-server/stream/index');
+let gateMod: typeof import('@hadoku/game-server/gate');
 let lobbyMod: typeof import('./room/lobby.ts');
 let telemetryMod: typeof import('@hadoku/game-server/telemetry');
 
@@ -51,6 +52,7 @@ beforeAll(async () => {
 	roomSocketMod = await import('./room/socket.ts');
 	playSocketMod = await import('./play/socket.ts');
 	streamMod = await import('@hadoku/game-server/stream/index');
+	gateMod = await import('@hadoku/game-server/gate');
 	lobbyMod = await import('./room/lobby.ts');
 	telemetryMod = await import('@hadoku/game-server/telemetry');
 });
@@ -200,7 +202,7 @@ function rawUpgrade(port: number, path: string, headers: Record<string, string>)
 
 async function bootStream(): Promise<Reachable> {
 	const http = createServer();
-	const handle = streamMod.attachStream(http, { minTier: 'friend', streamBasePort: 16080, streamCount: 1 });
+	const handle = streamMod.attachStream(http, { minTier: 'friend', gateUpgrade: gateMod.gateUpgrade, streamBasePort: 16080, streamCount: 1 });
 	if (handle === null) throw new Error('attachStream refused to attach with streamCount: 1');
 	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
 	const port = (http.address() as AddressInfo).port;
