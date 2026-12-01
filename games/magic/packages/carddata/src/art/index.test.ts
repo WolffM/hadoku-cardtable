@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   BACK_FACE,
   CDN_BASE,
+  SCRYFALL_ID_PATTERN,
   SCRYFALL_IMAGE_BASE,
+  artTraits,
   cdnUrlFor,
   isCdnKey,
   resolveArtUrl,
@@ -106,6 +108,7 @@ describe('resolveArtUrl — case 3, no usable id', () => {
     ['not a uuid', 'stoneforge-mystic'],
     ['a uuid missing a group', '1a2b3c4d-1111-4111-111111111111'],
     ['a uuid with a non-hex character', '1a2b3c4z-1111-4111-8111-111111111111'],
+    ['an upper-case uuid, which Scryfall’s image path does not answer to', ID_SCRYFALL.toUpperCase()],
   ])('returns null for %s', (_label, id) => {
     expect(resolveArtUrl(id, MANIFEST)).toBeNull();
   });
@@ -304,5 +307,28 @@ describe('isCdnKey / cdnUrlFor', () => {
     // ...and the resolver refuses to hand it either of those in the first place.
     const bad: ArtManifest = { [ID_CDN]: { source: 'cdn', key: 'deadbeef.jpg' } };
     expect(resolveArtUrl(ID_CDN, bad)).not.toContain(CDN_BASE);
+  });
+});
+
+describe('SCRYFALL_ID_PATTERN', () => {
+  it('takes a lower-case uuid and nothing else', () => {
+    expect(SCRYFALL_ID_PATTERN.test(ID_SCRYFALL)).toBe(true);
+    expect(SCRYFALL_ID_PATTERN.test(ID_SCRYFALL.toUpperCase())).toBe(false);
+    expect(SCRYFALL_ID_PATTERN.test(`${ID_SCRYFALL}${BACK_FACE}`)).toBe(false);
+    expect(SCRYFALL_ID_PATTERN.test(` ${ID_SCRYFALL}`)).toBe(false);
+  });
+});
+
+describe('artTraits', () => {
+  it('the rarity’s letter, then L, C and P for the words the front face’s type line has', () => {
+    expect(artTraits('mythic', 'Legendary Planeswalker — Jace')).toBe('mLP');
+    expect(artTraits('rare', 'Legendary Creature — Human Wizard')).toBe('rLC');
+    expect(artTraits('uncommon', 'Artifact Creature — Golem')).toBe('uC');
+    expect(artTraits('common', 'Instant')).toBe('c');
+    expect(artTraits('rare', 'Legendary Enchantment Creature — God')).toBe('rLC');
+  });
+
+  it('a word, not a substring: "Creatures" in a type line is not a Creature', () => {
+    expect(artTraits('rare', 'Kindred Instant — Creatures')).toBe('r');
   });
 });

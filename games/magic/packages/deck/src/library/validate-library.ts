@@ -55,19 +55,13 @@
  * is re-run in its ordinary, catalog-driven mode.
  */
 
-import { createReadStream, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
-import { readdirSync } from 'node:fs';
-
-import {
-  buildPrintingIndex,
-  formatPoolAt,
-  type PrintingIndex,
-} from '@hadoku/carddata/formats';
-import { corpusDir } from '@hadoku/carddata';
+import { buildPrintingIndex, formatPoolAt } from '@hadoku/carddata/formats';
+import { corpusDir, loadCorpusCards } from '@hadoku/carddata/corpus-dir';
 
 import { LIBRARY, deckPath, type FormatFamily, type LibraryCollection } from './catalog.ts';
 import { libraryIssues, libraryPoolMismatch, loadLibraryDeck } from './library.ts';
@@ -80,22 +74,6 @@ const DEFAULT_CARDS = join(corpusDir(), 'cards.jsonl');
 
 type IndexedCard =
   Parameters<typeof buildPrintingIndex>[0] extends Iterable<infer T> ? T : never;
-
-function arg(name: string): string | null {
-  const prefix = `--${name}=`;
-  for (const a of process.argv.slice(2)) if (a.startsWith(prefix)) return a.slice(prefix.length);
-  return null;
-}
-
-async function loadIndex(cardsPath: string): Promise<PrintingIndex> {
-  const cards: IndexedCard[] = [];
-  const rl = createInterface({ input: createReadStream(cardsPath), crlfDelay: Infinity });
-  for await (const line of rl) {
-    if (line.trim().length === 0) continue;
-    cards.push(JSON.parse(line) as IndexedCard);
-  }
-  return buildPrintingIndex(cards);
-}
 
 /** One deck to check: a path, and a way to say which deck it was in the log. */
 interface DeckToCheck {
@@ -124,14 +102,16 @@ function decksToCheck(dirOverride: string | null): DeckToCheck[] {
 }
 
 async function main(): Promise<number> {
-  const cardsPath = arg('cards') ?? DEFAULT_CARDS;
-  const dateOverride = arg('date');
-  const dirOverride = arg('dir');
-  const familyOverride = (arg('family') ?? 'standard') as FormatFamily;
-  if (dirOverride !== null && arg('family') === null) {
+  const { values: flags } = parseArgs({ options: { cards: { type: 'string' }, date: { type: 'string' }, dir: { type: 'string' }, family: { type: 'string' } }, strict: false });
+  const cardsPath = typeof flags.cards === 'string' ? flags.cards : DEFAULT_CARDS;
+  const dateOverride = typeof flags.date === 'string' ? flags.date : null;
+  const dirOverride = typeof flags.dir === 'string' ? flags.dir : null;
+  const family = typeof flags.family === 'string' ? flags.family : null;
+  const familyOverride = (family ?? 'standard') as FormatFamily;
+  if (dirOverride !== null && family === null) {
     throw new Error('--dir needs --family (there is no catalog row to read it off)');
   }
-  const index = await loadIndex(cardsPath);
+  const index = buildPrintingIndex(await loadCorpusCards<IndexedCard>(cardsPath));
   console.log(`corpus: ${cardsPath}`);
   console.log(`indexed ${String(index.printings)} printings across ${String(index.bySet.size)} sets`);
   console.log(

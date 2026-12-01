@@ -12,7 +12,7 @@ import { createElement } from 'react';
 import { cleanup, render } from '@testing-library/react';
 
 import type { ManaColor } from '../draft/types.ts';
-import { ColorSymbol, colorSymbolOf, wubrgKey } from './ColorSymbol.tsx';
+import { ColorSymbol, colorSymbolOf, stripeOf, wubrgKey } from './ColorSymbol.tsx';
 
 afterEach(cleanup);
 
@@ -61,6 +61,21 @@ describe('wubrgKey', () => {
     expect(wubrgKey(['G'])).toBe('G');
     expect(wubrgKey(['G', 'W', 'U'])).toBe('WUG');
     expect(wubrgKey([])).toBe('');
+  });
+});
+
+describe('stripeOf', () => {
+  const tokens = (colors: readonly ManaColor[]): string[] => stripeOf(colors).match(/--c-[a-z]+/g) ?? [];
+
+  it('a band per colour in WUBRG order, each its colour token; none is the generic hue', () => {
+    expect(tokens(['W'])).toEqual(['--c-white']);
+    expect(tokens(['G', 'U', 'B', 'R'])).toEqual(['--c-blue', '--c-black', '--c-red', '--c-green']);
+    expect(tokens([])).toEqual(['--c-generic']);
+  });
+
+  it('every token it names is one the theme defines', () => {
+    const theme = readFileSync(resolve(__dirname, '../styles.css'), 'utf8');
+    for (const token of tokens(WUBRG)) expect(theme).toContain(`${token}:`);
   });
 });
 

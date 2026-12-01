@@ -84,6 +84,7 @@ import {
 	type PoolVerdict,
 	type Ruleset,
 } from '@hadoku/shared';
+import { SCRYFALL_ID_PATTERN } from '@hadoku/carddata/art';
 import { accountIdOf, isAdmin } from '@hadoku/game-server/edge-auth';
 import { SCREEN_WAIT_MS, type People } from '@hadoku/game-server/people';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
@@ -230,15 +231,14 @@ function missingTextCard(name: string, scryfallId: string | null, cardId: string
 	} as DraftCard;
 }
 
-const SCRYFALL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** Project the catalog's gameplay text (or the missing-text stand-in) onto an imported cube's raw names, with fresh per-copy ids. */
 function deriveImportedCards(id: string, raw: readonly CubeCobraCard[], catalog: CardCatalog): DraftCard[] {
 	// No Alchemy (the operator, 2026-11-01): an Arena cube's Alchemy and "A-" cards are left out.
 	return raw.flatMap((card, i) => {
 		if (catalog.isAlchemy(card.name)) return [];
 		const cardId = `${id}-${i}`;
-		const scryfallId = card.scryfallId !== null && SCRYFALL_UUID_RE.test(card.scryfallId) ? card.scryfallId : null;
+		const lowered = card.scryfallId?.toLowerCase() ?? null;
+		const scryfallId = lowered !== null && SCRYFALL_ID_PATTERN.test(lowered) ? lowered : null;
 		const printed =
 			(card.set !== undefined && card.collectorNumber !== undefined ? catalog.byPrinting(card.set, card.collectorNumber) : null) ??
 			(scryfallId !== null ? printingById(catalog, scryfallId) : null);
@@ -524,7 +524,7 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 					importedAt: new Date().toISOString(),
 					refreshedAt: null,
 					verdict: null,
-					artId: cards.find((c) => c.scryfallId !== undefined && SCRYFALL_UUID_RE.test(c.scryfallId))?.scryfallId ?? null,
+					artId: cards.find((c) => c.scryfallId !== undefined && SCRYFALL_ID_PATTERN.test(c.scryfallId))?.scryfallId ?? null,
 					ruleset: null,
 				},
 			};

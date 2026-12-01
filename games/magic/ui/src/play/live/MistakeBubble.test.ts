@@ -5,12 +5,15 @@
  * from) — and never when that node is not in the document at all (a watcher's turned-around table,
  * or a page that has not drawn the board yet).
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { createElement, Profiler } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 
-import { MISTAKE_LINES } from './mistakes.ts';
-import { MistakeBubble, MISTAKE_EXIT_MS, MISTAKE_SAY_MS } from './MistakeBubble.tsx';
+import { MISTAKE_EXIT_MS, MISTAKE_LINES, MISTAKE_SAY_MS } from './mistakes.ts';
+import { MistakeBubble } from './MistakeBubble.tsx';
 
 afterEach(() => {
   cleanup();
@@ -107,6 +110,11 @@ describe('MistakeBubble: the exit — up for MISTAKE_SAY_MS, then its own fade',
   it('MISTAKE_EXIT_MS is a real, positive window (the pop/out keeps using it in mistake.css)', () => {
     expect(MISTAKE_EXIT_MS).toBeGreaterThan(0);
     expect(MISTAKE_SAY_MS).toBeGreaterThan(MISTAKE_EXIT_MS);
+  });
+
+  it('the sheet’s exit animation lasts MISTAKE_EXIT_MS, the window the match waits before it clears the line', () => {
+    const sheet = readFileSync(resolve(__dirname, 'mistake.css'), 'utf8');
+    expect(sheet).toContain(`mistake-out ${MISTAKE_EXIT_MS}ms`);
   });
 });
 

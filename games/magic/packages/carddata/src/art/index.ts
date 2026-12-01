@@ -125,8 +125,22 @@ export const SCRYFALL_IMAGE_BASE = 'https://cards.scryfall.io';
  */
 const CDN_KEY_PATTERN = /^[0-9a-f]{64}\.[a-z0-9]{1,8}$/;
 
-/** Scryfall ids are uuids. An id that is not one builds a URL that 404s. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * A Scryfall id: a lower-case uuid, the only spelling Scryfall's image paths and our art routes
+ * answer to. An id that is not one builds a URL that 404s; an importer that may be handed an
+ * upper-case id lower-cases it before testing it.
+ */
+export const SCRYFALL_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * What a card's art says about it, for choosing a deck's cover: `<rarity>[L][C][P]`, the rarity's
+ * first letter, then Legendary, Creature and Planeswalker when its front face's type line has
+ * that word. The deck-art traits script and the deck chooser both read a card through this.
+ */
+export function artTraits(rarity: string, frontTypeLine: string): string {
+  const words = new Set(frontTypeLine.split(/[\s—-]+/));
+  return rarity.charAt(0) + (words.has('Legendary') ? 'L' : '') + (words.has('Creature') ? 'C' : '') + (words.has('Planeswalker') ? 'P' : '');
+}
 
 /**
  * True if `value` is a well-formed CDN key.
@@ -166,14 +180,15 @@ export function cdnUrlFor(key: string, cdnBase: string = CDN_BASE): string {
  * Scryfall's sharded image path: `<size>/<front|back>/<id[0]>/<id[1]>/<id>.jpg`.
  *
  * Deterministic, so nothing has to be looked up and no request is made to find
- * out where an image lives. Returns `null` for an id that is not a uuid — a
+ * out where an image lives. Returns `null` for an id that is not a
+ * {@link SCRYFALL_ID_PATTERN} id (an upper-case one included) — a
  * 404 per card is a slow, silent way to look broken, and the caller's text tile
  * is a complete card on its own.
  */
 function scryfallArtUrl(artId: string, size: ArtImageSize): string | null {
   const back = artId.endsWith(BACK_FACE);
   const id = back ? artId.slice(0, -BACK_FACE.length) : artId;
-  if (!UUID_PATTERN.test(id)) return null;
+  if (!SCRYFALL_ID_PATTERN.test(id)) return null;
   return `${SCRYFALL_IMAGE_BASE}/${size}/${back ? 'back' : 'front'}/${id[0]}/${id[1]}/${id}.jpg`;
 }
 

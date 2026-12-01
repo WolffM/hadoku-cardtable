@@ -23,6 +23,7 @@
  * drafted land's `manaCost` is empty. The callers drop those before they get here.
  */
 
+import { artTraits } from '@hadoku/carddata/art';
 import { manaValueOf } from '@hadoku/deck';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 
@@ -94,13 +95,7 @@ export function libraryDeckArt(list: PeekList): DeckArtChoice[] {
 
 /** `DraftCard`'s rarity and type line, as the same trait string the library table holds. */
 export function traitsOfDraftCard(rarity: string, typeLine: string): string {
-  const front = new Set((typeLine.split(' // ')[0] ?? '').split(/[\s—-]+/));
-  return (
-    rarity.charAt(0) +
-    (front.has('Legendary') ? 'L' : '') +
-    (front.has('Creature') ? 'C' : '') +
-    (front.has('Planeswalker') ? 'P' : '')
-  );
+  return artTraits(rarity, typeLine.split(' // ')[0] ?? '');
 }
 
 /** The name a deck's cover goes by among its cards: no card is called this, so it never displaces one. */

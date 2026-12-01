@@ -36,6 +36,10 @@ import type { BoardPlayer, BoardView } from '../adapter.ts';
 
 export type MistakeKey = 'land' | 'priority' | 'sick' | 'mana';
 
+/** How long a line stays up, then how long its exit takes (the preview's own timing): the bubble's fade and `match.ts`'s clear of `match.mistake` both read them, and `mistake.css`'s `mistake-out` is the exit's length. */
+export const MISTAKE_SAY_MS = 3200;
+export const MISTAKE_EXIT_MS = 260;
+
 /** The operator's own words (2026-10-26) — "sick" replaces the preview's with the operator's wording. */
 export const MISTAKE_LINES: Readonly<Record<MistakeKey, string>> = {
   land: 'I already played a land this turn.',

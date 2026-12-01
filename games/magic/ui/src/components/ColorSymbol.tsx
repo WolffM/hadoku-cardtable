@@ -11,6 +11,7 @@
  */
 
 import { DECK_COLORS } from '@hadoku/deck';
+import { COLOR_NAMES } from '@hadoku/shared';
 
 import type { ManaColor } from '../draft/types.ts';
 import { ManaPip } from './ManaPip.tsx';
@@ -20,14 +21,12 @@ export function wubrgKey(colors: readonly ManaColor[]): string {
   return DECK_COLORS.filter((c) => colors.includes(c)).join('');
 }
 
-const HUE: Record<ManaColor, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
-
 /** A colour set as a card's identity stripe: an equal band of each colour, in WUBRG order; none is the colourless hue. */
 export function stripeOf(colors: readonly ManaColor[]): string {
   const bands = DECK_COLORS.filter((c) => colors.includes(c));
   if (bands.length === 0) return 'var(--c-generic)';
   const at = (i: number): string => `${Math.round((i * 10000) / bands.length) / 100}%`;
-  return `linear-gradient(${bands.map((c, i) => `var(--c-${HUE[c]}) ${at(i)} ${at(i + 1)}`).join(', ')})`;
+  return `linear-gradient(${bands.map((c, i) => `var(--c-${COLOR_NAMES[c]}) ${at(i)} ${at(i + 1)}`).join(', ')})`;
 }
 
 /** A colour set's symbol: the colour itself, `'M'` (gold) for two or more, `'C'` for none. */

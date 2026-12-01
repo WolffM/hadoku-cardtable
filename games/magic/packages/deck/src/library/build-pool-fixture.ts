@@ -48,17 +48,13 @@
  * without reaching the picker — but this library does not ship one.
  */
 
-import { createReadStream, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
-import {
-  buildPrintingIndex,
-  formatPoolAt,
-  type PrintingIndex,
-} from '@hadoku/carddata/formats';
-import { corpusDir } from '@hadoku/carddata';
+import { buildPrintingIndex, formatPoolAt } from '@hadoku/carddata/formats';
+import { corpusDir, loadCorpusCards } from '@hadoku/carddata/corpus-dir';
 
 import { POOL_FIXTURE_KEYS, poolFixturePath, type PoolFixtureKey } from './catalog.ts';
 import { fixtureFromStandardPool } from './pool-fixture.ts';
@@ -81,21 +77,7 @@ const DEFAULT_CARDS = join(corpusDir(), 'cards.jsonl');
 type IndexedCard =
   Parameters<typeof buildPrintingIndex>[0] extends Iterable<infer T> ? T : never;
 
-function arg(name: string): string | null {
-  const prefix = `--${name}=`;
-  for (const a of process.argv.slice(2)) if (a.startsWith(prefix)) return a.slice(prefix.length);
-  return null;
-}
-
-async function loadIndex(cardsPath: string): Promise<PrintingIndex> {
-  const cards: IndexedCard[] = [];
-  const rl = createInterface({ input: createReadStream(cardsPath), crlfDelay: Infinity });
-  for await (const line of rl) {
-    if (line.trim().length === 0) continue;
-    cards.push(JSON.parse(line) as IndexedCard);
-  }
-  return buildPrintingIndex(cards);
-}
+const { values: flags } = parseArgs({ options: { cards: { type: 'string' }, family: { type: 'string' }, only: { type: 'string' } }, strict: false });
 
 /**
  * Scryfall set codes that are 100% `digital: true` in the corpus — MTGO-only
@@ -144,8 +126,8 @@ const ALL_DIGITAL_SETS = new Set(['ME1', 'ME2', 'ME3', 'ME4', 'VMA', 'TPR', 'TD0
  * must stay in sync with.
  */
 function keysToFreeze(): readonly PoolFixtureKey[] {
-  const family = arg('family');
-  const only = arg('only');
+  const family = typeof flags.family === 'string' ? flags.family : null;
+  const only = typeof flags.only === 'string' ? flags.only : null;
   const years = only === null ? null : only.split(',');
   return POOL_FIXTURE_KEYS.filter(
     (k) => (family === null || k.family === family) && (years === null || years.includes(k.date.slice(0, 4))),
@@ -153,8 +135,8 @@ function keysToFreeze(): readonly PoolFixtureKey[] {
 }
 
 async function main(): Promise<void> {
-  const cardsPath = arg('cards') ?? DEFAULT_CARDS;
-  const index = await loadIndex(cardsPath);
+  const cardsPath = typeof flags.cards === 'string' ? flags.cards : DEFAULT_CARDS;
+  const index = buildPrintingIndex(await loadCorpusCards<IndexedCard>(cardsPath));
   console.log(`indexed ${String(index.printings)} printings from ${cardsPath}`);
 
   const keys = keysToFreeze();

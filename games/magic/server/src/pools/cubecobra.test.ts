@@ -126,6 +126,11 @@ describe('projectCubeCobraCube', () => {
 		expect(projectCubeCobraCube(raw, 'fallback').artId).toBeNull();
 	});
 
+	it('an upper-case image.id is the lower-case Scryfall id, the only spelling /api/art answers to', () => {
+		const raw = { name: 'X', image: { id: '4E117771-5A8B-4812-B487-32BA34B7F724' }, cards: { mainboard: [{ details: { name: 'Y', scryfall_id: null } }] } };
+		expect(projectCubeCobraCube(raw, 'fallback').artId).toBe('4e117771-5a8b-4812-b487-32ba34b7f724');
+	});
+
 	it('drops a mainboard entry with no resolvable name rather than inventing one', () => {
 		const raw = { name: 'X', cards: { mainboard: [{ details: { scryfall_id: 'abc' } }, { details: { name: 'Real Card' } }] } };
 		const cube = projectCubeCobraCube(raw, 'fallback');

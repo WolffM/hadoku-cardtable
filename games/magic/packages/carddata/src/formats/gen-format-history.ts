@@ -61,6 +61,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { toScryfallSetCode } from '../set-codes.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -127,12 +128,6 @@ function pointsOf(entries: readonly string[]): Record<string, number> {
     points[entry.slice(0, split).trim()] = n;
   }
   return points;
-}
-
-function arg(name: string): string | null {
-  const prefix = `--${name}=`;
-  for (const a of process.argv.slice(2)) if (a.startsWith(prefix)) return a.slice(prefix.length);
-  return null;
 }
 
 function quote(s: string): string {
@@ -241,20 +236,20 @@ ${blocks.join('\n\n')}
 }
 
 function main(): void {
+  const { values: flags } = parseArgs({ options: { formats: { type: 'string' }, subtype: { type: 'string' } }, strict: false });
+  const formatsDir = typeof flags.formats === 'string' ? flags.formats : DEFAULT_FORMATS_DIR;
   if (process.argv.includes('--casual')) {
-    const formatsDir = arg('formats') ?? DEFAULT_FORMATS_DIR;
     const out = join(HERE, 'casual-formats.generated.ts');
     writeFileSync(out, casualFormatsText(formatsDir, forgeCommitOf(formatsDir)));
     process.stdout.write(`wrote ${out}\n`);
     return;
   }
-  const subtype = arg('subtype');
+  const subtype = typeof flags.subtype === 'string' ? flags.subtype : null;
   if (subtype !== 'Standard' && subtype !== 'Modern' && subtype !== 'Legacy' && subtype !== 'Vintage') {
     throw new Error(`--subtype must be Standard, Modern, Legacy or Vintage, got ${JSON.stringify(subtype)}`);
   }
   const lower = subtype.toLowerCase();
   const upper = subtype.toUpperCase();
-  const formatsDir = arg('formats') ?? DEFAULT_FORMATS_DIR;
   const archivedDir = join(formatsDir, 'Archived', subtype);
   const out = join(HERE, `${lower}-history.generated.ts`);
 

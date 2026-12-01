@@ -77,8 +77,7 @@
  * is no image field here to leak even by accident.
  */
 
-import { createReadStream, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -88,7 +87,7 @@ import { FORGE_TO_SCRYFALL_SET } from '../../games/magic/packages/carddata/src/s
 import type { GameplayCard } from '../../games/magic/packages/carddata/src/scryfall/project.ts';
 import { ART_ID_TABLE_VERSION, BACK_FACE } from '../../games/magic/packages/carddata/src/art/ids.ts';
 import { otherFaces } from '../../games/magic/packages/carddata/src/faces.ts';
-import { corpusDir } from '../../games/magic/packages/carddata/src/corpus-dir.ts';
+import { corpusDir, loadCorpusCards } from '../../games/magic/packages/carddata/src/corpus-dir.ts';
 import { scenarioCardNames } from '../../games/magic/server/src/play/art.ts';
 
 const REPO_ROOT = resolvePath(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
@@ -115,20 +114,6 @@ function request(name: string, set: string | null): CardRequest {
 function str(card: GameplayCard, field: string): string | null {
   const value = card[field];
   return typeof value === 'string' ? value : null;
-}
-
-/** Stream the projected cache. Kept as an array so basics can be found in it too. */
-async function loadCards(cacheDir: string): Promise<GameplayCard[]> {
-  const cards: GameplayCard[] = [];
-  const lines = createInterface({
-    input: createReadStream(join(cacheDir, 'cards.jsonl'), { encoding: 'utf8' }),
-    crlfDelay: Infinity,
-  });
-  for await (const line of lines) {
-    if (line.length === 0) continue;
-    cards.push(JSON.parse(line) as GameplayCard);
-  }
-  return cards;
 }
 
 /**
@@ -655,7 +640,8 @@ async function run(cacheDir: string, outFile: string, forgeResDir: string | null
     }
   })();
 
-  const cards = await loadCards(cacheDir);
+  // Kept as an array so basics can be found in it too.
+  const cards = await loadCorpusCards<GameplayCard>(join(cacheDir, 'cards.jsonl'));
   {
     console.log(`Loaded ${cards.length} printings from ${cacheDir}`);
     const index: CardIndex = buildCardIndex(cards);

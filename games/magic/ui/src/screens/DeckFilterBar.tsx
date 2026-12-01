@@ -10,20 +10,15 @@
  * `styles={[]}`: a style chip there could only empty the grid.
  */
 import type { ReactNode } from 'react';
-import type { DeckColor } from '@hadoku/deck';
+import { DECK_COLORS, type DeckColor } from '@hadoku/deck';
+import { COLOR_NAMES } from '@hadoku/shared';
 import type { DeckStyle } from '@hadoku/deck/library';
 
 import { ManaPip } from '../components/ManaPip.tsx';
 import type { DeckFilter } from './deckFilter.ts';
 import { DECK_STYLE_ORDER, DeckStyleTag } from './DeckStyleTag.tsx';
 
-const COLORS: readonly { color: DeckColor; name: string }[] = [
-  { color: 'W', name: 'White' },
-  { color: 'U', name: 'Blue' },
-  { color: 'B', name: 'Black' },
-  { color: 'R', name: 'Red' },
-  { color: 'G', name: 'Green' },
-];
+const COLORS: readonly { color: DeckColor; name: string }[] = DECK_COLORS.map((color) => ({ color, name: COLOR_NAMES[color].replace(/^./, (c) => c.toUpperCase()) }));
 
 export function toggled<T>(set: ReadonlySet<T>, item: T): Set<T> {
   const next = new Set(set);

@@ -60,6 +60,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 import { DEFAULT_ART_INDEX, type DeckEntry, type DeckFile } from '@hadoku/carddata/dck';
 
@@ -146,12 +147,6 @@ interface CacheItem {
   readonly Decks: readonly CacheDeck[];
   readonly Rounds?: readonly CacheRound[];
   readonly Standings?: readonly CacheStanding[];
-}
-
-function arg(name: string, argv: readonly string[]): string | null {
-  const prefix = `--${name}=`;
-  for (const a of argv) if (a.startsWith(prefix)) return a.slice(prefix.length);
-  return null;
 }
 
 function usage(): never {
@@ -251,8 +246,9 @@ export function tournamentDeckFileName(deck: CacheDeck): string {
  * collect.ts` uses.
  */
 export async function runImport(argv: readonly string[]): Promise<void> {
-  const tournamentPath = arg('tournament', argv);
-  const family = arg('family', argv) as FormatFamily | null;
+  const { values: flags } = parseArgs({ args: [...argv], options: { tournament: { type: 'string' }, family: { type: 'string' } }, strict: false });
+  const tournamentPath = typeof flags.tournament === 'string' ? flags.tournament : null;
+  const family = (typeof flags.family === 'string' ? flags.family : null) as FormatFamily | null;
   if (tournamentPath === null || family === null || !FAMILIES.includes(family)) usage();
 
   const raw = JSON.parse(readFileSync(tournamentPath!, 'utf8')) as CacheItem;

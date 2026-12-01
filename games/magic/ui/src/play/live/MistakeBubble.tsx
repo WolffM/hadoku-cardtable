@@ -17,13 +17,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { MISTAKE_LINES, type MistakeKey } from './mistakes.ts';
+import { MISTAKE_LINES, MISTAKE_SAY_MS, type MistakeKey } from './mistakes.ts';
 
 import './mistake.css';
-
-/** How long a line stays up, then how long its exit takes — the preview's own timing, mirrored by `match.ts`'s `MISTAKE_SAY_MS`/`MISTAKE_EXIT_MS` (the clock that actually clears `match.mistake`). */
-export const MISTAKE_SAY_MS = 3200;
-export const MISTAKE_EXIT_MS = 260;
 
 const FACE_HIT_SELECTOR = '[data-player-face][data-viewer] .face__hit';
 

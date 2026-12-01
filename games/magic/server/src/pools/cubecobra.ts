@@ -34,6 +34,7 @@
  * with and never stores (`primer.ts`).
  */
 
+import { SCRYFALL_ID_PATTERN } from '@hadoku/carddata/art';
 import { mapCubeCobraFormats, type DraftFormat, type SkippedFormat } from '@hadoku/shared';
 
 import { primerText } from './primer.ts';
@@ -77,8 +78,6 @@ export interface CubeCobraCube {
 /** Any of a cube's own pages (`/cube/overview/<id>`, `/cube/list/<id>`, `/cube/playtest/<id>`, …), or a bare id — Cube Cobra's own `shortId` or Mongo `_id`. */
 const CUBE_PATH_RE = /\/cube\/(?:api\/cubejson|[a-z]+)\/([^/?#]+)/i;
 
-/** A Scryfall id is a uuid. `image.id` that is not one builds no URL; treat it as absent. */
-const SCRYFALL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ParsedCubeCobraLink = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly error: string };
 
@@ -139,7 +138,8 @@ export function projectCubeCobraCube(raw: unknown, fallbackName: string): CubeCo
 	// (that object's own art crop URL — see the type's own doc comment).
 	const imageField = obj.image;
 	const artIdRaw = typeof imageField === 'object' && imageField !== null ? (imageField as Record<string, unknown>).id : undefined;
-	const artId = typeof artIdRaw === 'string' && SCRYFALL_UUID_RE.test(artIdRaw) ? artIdRaw : null;
+	// A Scryfall id in any case is the lower-case one; anything else builds no URL, so it is absent.
+	const artId = typeof artIdRaw === 'string' && SCRYFALL_ID_PATTERN.test(artIdRaw.toLowerCase()) ? artIdRaw.toLowerCase() : null;
 
 	const { formats, skipped } = mapCubeCobraFormats(obj.formats);
 	return { name, cards, artId, formats, skippedFormats: skipped, primer: primerText(obj.primerTabs) };

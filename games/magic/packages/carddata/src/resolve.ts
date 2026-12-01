@@ -29,10 +29,9 @@
  * `scryfall/project.ts`, so there is nothing image-shaped to reach.
  */
 
-import { createReadStream } from 'node:fs';
-import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { withoutAlchemy } from './alchemy.ts';
+import { loadCorpusCards } from './corpus-dir.ts';
 import type { CardRequest } from './dck.ts';
 import type { GameplayCard } from './scryfall/project.ts';
 import { toScryfallSetCode, isKnownForgeSetCode } from './set-codes.ts';
@@ -306,26 +305,9 @@ export function buildCardIndex(cards: Iterable<GameplayCard>): CardIndex {
   return { byName, bySetAndName, bySetNameCollector, knownSets, printings, skipped, alchemyNames };
 }
 
-/**
- * Stream `cards.jsonl` out of a sync directory and index it.
- *
- * Streamed rather than read whole: the `default_cards` cache is ~180 MB of
- * JSON, and `readFile` + a parse per line over one giant string is the
- * difference between a peak of one card object and a peak of the entire file
- * plus its parsed form.
- */
+/** Stream `cards.jsonl` out of a sync directory and index it. */
 export async function loadCardIndex(dataDir: string): Promise<CardIndex> {
-  const path = join(dataDir, 'cards.jsonl');
-  const cards: GameplayCard[] = [];
-  const lines = createInterface({
-    input: createReadStream(path, { encoding: 'utf8' }),
-    crlfDelay: Infinity,
-  });
-  for await (const line of lines) {
-    if (line.length === 0) continue;
-    cards.push(JSON.parse(line) as GameplayCard);
-  }
-  return buildCardIndex(cards);
+  return buildCardIndex(await loadCorpusCards<GameplayCard>(join(dataDir, 'cards.jsonl')));
 }
 
 function isDigital(card: GameplayCard): boolean {

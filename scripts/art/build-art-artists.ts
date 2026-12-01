@@ -24,13 +24,12 @@
  * committed tables — no URL, no image metadata.
  */
 
-import { createReadStream, readFileSync, writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { BACK_FACE } from '../../games/magic/packages/carddata/src/art/ids.ts';
-import { corpusDir } from '../../games/magic/packages/carddata/src/corpus-dir.ts';
+import { corpusDir, corpusRows } from '../../games/magic/packages/carddata/src/corpus-dir.ts';
 
 const REPO_ROOT = resolvePath(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const DRAFT_DIR = join(REPO_ROOT, 'games', 'magic', 'ui', 'src', 'draft');
@@ -70,10 +69,7 @@ async function main(argv: readonly string[]): Promise<number> {
   const wanted = artIds();
   const fronts = new Set([...wanted].map((id) => (id.endsWith(BACK_FACE) ? id.slice(0, -BACK_FACE.length) : id)));
   const printings = new Map<string, Printing>();
-  const lines = createInterface({ input: createReadStream(join(cacheDir, 'cards.jsonl'), { encoding: 'utf8' }), crlfDelay: Infinity });
-  for await (const line of lines) {
-    if (line.length === 0) continue;
-    const printing = JSON.parse(line) as Printing;
+  for await (const printing of corpusRows<Printing>(join(cacheDir, 'cards.jsonl'))) {
     if (fronts.has(printing.id)) printings.set(printing.id, printing);
   }
 

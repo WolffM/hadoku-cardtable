@@ -21,13 +21,12 @@
  * of `art-ids.json`), so the art and the reason it was picked agree.
  */
 
-import { createReadStream, readFileSync, writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { BACK_FACE } from '../../games/magic/packages/carddata/src/art/ids.ts';
-import { corpusDir } from '../../games/magic/packages/carddata/src/corpus-dir.ts';
+import { artTraits, BACK_FACE } from '../../games/magic/packages/carddata/src/art/index.ts';
+import { corpusDir, corpusRows } from '../../games/magic/packages/carddata/src/corpus-dir.ts';
 import { LIBRARY_CARD_COSTS } from '../../games/magic/packages/deck/src/library/deck-costs.generated.ts';
 
 const REPO_ROOT = resolvePath(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
@@ -42,14 +41,7 @@ interface Printing {
 
 /** `<rarity>[L][C][P]` for one printing's front face. */
 export function traitsOf(printing: Printing): string {
-  const type = printing.card_faces?.[0]?.type_line ?? (printing.type_line ?? '').split(' // ')[0] ?? '';
-  const words = new Set(type.split(/[\s—-]+/));
-  return (
-    (printing.rarity ?? 'common').charAt(0) +
-    (words.has('Legendary') ? 'L' : '') +
-    (words.has('Creature') ? 'C' : '') +
-    (words.has('Planeswalker') ? 'P' : '')
-  );
+  return artTraits(printing.rarity ?? 'common', printing.card_faces?.[0]?.type_line ?? (printing.type_line ?? '').split(' // ')[0] ?? '');
 }
 
 async function main(argv: readonly string[]): Promise<number> {
@@ -70,10 +62,7 @@ async function main(argv: readonly string[]): Promise<number> {
   }
   const wanted = new Set(idOf.values());
   const printings = new Map<string, Printing>();
-  const lines = createInterface({ input: createReadStream(join(cacheDir, 'cards.jsonl'), { encoding: 'utf8' }), crlfDelay: Infinity });
-  for await (const line of lines) {
-    if (line.length === 0) continue;
-    const printing = JSON.parse(line) as Printing;
+  for await (const printing of corpusRows<Printing>(join(cacheDir, 'cards.jsonl'))) {
     if (wanted.has(printing.id)) printings.set(printing.id, printing);
   }
 

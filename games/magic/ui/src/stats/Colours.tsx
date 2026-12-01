@@ -1,5 +1,5 @@
 /*
- * The Colours tiles: one per colour of the pie, in its order, each its rated games' win rate. A
+ * The Colours tiles: one per colour, in WUBRG order, each its rated games' win rate. A
  * seat's `colors` is a set and the store counts a game once in each colour it played
  * (`breakdown('colors')`), so a white-blue deck's win counts for white and for blue. The
  * Leaderboard draws everyone's, the profile one player's with its record and a bar.
@@ -7,11 +7,11 @@
 
 import { formatRecord, formatWinRate, StatsCard, WinBar, type StatsCache } from '@wolffm/game-stats-ui';
 import type { OutcomeTotals } from '@wolffm/prefs-client/games';
+import { DECK_COLORS } from '@hadoku/deck';
 
 import { ManaPip } from '../components/ManaPip.tsx';
 import { loaded, type Breakdown, type StatsRead } from './source.ts';
 
-const PIE = ['W', 'U', 'B', 'R', 'G'] as const;
 const NO_GAMES: OutcomeTotals = { games: 0, wins: 0, losses: 0, draws: 0 };
 
 export function Colours({ read, cache, detailed = false, testId }: { read: StatsRead<Breakdown>; cache: StatsCache; detailed?: boolean; testId: string }) {
@@ -21,7 +21,7 @@ export function Colours({ read, cache, detailed = false, testId }: { read: Stats
         const byColour = new Map(b.rows.map((row) => [row.value, row]));
         return (
           <ul className={detailed ? 'ct-colours ct-colours--detailed' : 'ct-colours'}>
-            {PIE.map((colour) => {
+            {DECK_COLORS.map((colour) => {
               const t = byColour.get(colour) ?? NO_GAMES;
               return (
                 <li key={colour} className="ct-colours__colour" data-colour={colour} data-testid="stats-colour">

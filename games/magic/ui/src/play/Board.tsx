@@ -391,6 +391,7 @@ import {
   type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { COLOR_NAMES } from '@hadoku/shared';
 
 import { CardTile } from '../components/CardTile.tsx';
 import type { TileCard } from '../components/faceCrop.ts';
@@ -3861,14 +3862,7 @@ function ExtraTurnArt() {
  * cannot move the portrait above it — the same rule every other track here
  * obeys. An empty pool draws an empty list in that same box.
  */
-const MANA_WORD: Readonly<Record<PoolColor, string>> = {
-  W: 'white',
-  U: 'blue',
-  B: 'black',
-  R: 'red',
-  G: 'green',
-  C: 'colourless',
-};
+const MANA_WORD: Readonly<Record<PoolColor, string>> = { ...COLOR_NAMES, C: 'colourless' };
 
 function ManaPool({ player, interaction }: { player: BoardPlayer; interaction?: BoardInteraction }) {
   const pool = player.manaPool ?? [];

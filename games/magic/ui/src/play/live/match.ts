@@ -270,7 +270,7 @@ import { preloadMatchArt } from './art-preload.ts';
 import { pressableBar, type BarHold } from './bar-hold.ts';
 import { drawnOfferOf, dropMarked, resolvedByAnother, type OfferHold, type Pressed } from './offer-hold.ts';
 import { holdNow, holdStands, lapseHold, type TimedHold } from './timed-hold.ts';
-import { mistakeOfClick, type MistakeKey } from './mistakes.ts';
+import { MISTAKE_EXIT_MS, MISTAKE_SAY_MS, mistakeOfClick, type MistakeKey } from './mistakes.ts';
 import { SELF_ANSWERING } from '../prompts/answer-table.ts';
 import type { PromptParts } from '../prompts/lookup.ts';
 import { applyPacket, emptyFold, foldPackets, type Fold, type FoldablePacket, type FoldResult, type WireState } from '../fold.ts';
@@ -341,7 +341,7 @@ export interface SocketIoMatchOptions {
   ackTimeoutMs?: number;
 }
 
-const DEFAULT_ACK_TIMEOUT_MS = 10_000;
+export const DEFAULT_ACK_TIMEOUT_MS = 10_000;
 /** Joins sent again on a live socket after one went unanswered: a minute, at the default ack timeout. */
 const MAX_JOIN_RETRIES = 5;
 /** What the server answers a resync from a socket that has not joined (`games/magic/server/src/play/socket.ts` `snapshotFor`). */
@@ -4317,10 +4317,6 @@ function refuse(match: LiveMatch, card: number): void {
     notify(match);
   }, REFUSED_MS);
 }
-
-/** How long the mistake bubble's line stays up, then how long its exit takes (the preview's own timing). */
-export const MISTAKE_SAY_MS = 3200;
-export const MISTAKE_EXIT_MS = 260;
 
 /**
  * the one setter for {@link LiveMatch.mistake} — a null `key` (no certain classification) is a no-op.

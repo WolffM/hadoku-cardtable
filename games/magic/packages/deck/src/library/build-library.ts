@@ -53,6 +53,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 import type { DeckEntry, DeckFile } from '@hadoku/carddata/dck';
 
@@ -358,12 +359,6 @@ async function cachedExport(deckId: number, cacheDir: string, fmtCode: string): 
   return text;
 }
 
-function arg(name: string): string | null {
-  const prefix = `--${name}=`;
-  for (const a of process.argv.slice(2)) if (a.startsWith(prefix)) return a.slice(prefix.length);
-  return null;
-}
-
 /** A collection's year, off its own `Effective` date — `'2008-07-25'` → `2008`. No separate field to drift from it. */
 function yearOf(collection: LibraryCollection): string {
   return collection.date.slice(0, 4);
@@ -447,12 +442,13 @@ function buildJobs(family: FormatFamily, only: string | null): Job[] {
 }
 
 async function main(): Promise<void> {
-  const family = (arg('family') ?? 'standard') as FormatFamily;
-  const only = arg('only');
-  const cacheDir = arg('cache') ?? DEFAULT_CACHE;
+  const { values: flags } = parseArgs({ options: { family: { type: 'string' }, only: { type: 'string' }, cache: { type: 'string' }, 'forge-res': { type: 'string' } }, strict: false });
+  const family = (typeof flags.family === 'string' ? flags.family : 'standard') as FormatFamily;
+  const only = typeof flags.only === 'string' ? flags.only : null;
+  const cacheDir = typeof flags.cache === 'string' ? flags.cache : DEFAULT_CACHE;
   // Forge's res tree, read-only, for its edition files. A worktree has none of
   // its own (`forge/` is the deploy tree's), so point it at one that does.
-  const forgeRes = arg('forge-res') ?? join(REPO_ROOT, 'forge', 'forge-gui', 'res');
+  const forgeRes = typeof flags['forge-res'] === 'string' ? flags['forge-res'] : join(REPO_ROOT, 'forge', 'forge-gui', 'res');
   if (!existsSync(join(forgeRes, 'editions'))) {
     throw new Error(`${forgeRes} has no editions/ — pass --forge-res=<a checkout with forge/>/forge/forge-gui/res`);
   }

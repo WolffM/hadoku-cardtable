@@ -28,6 +28,7 @@ import { bodyErrors, parseBody, perCallerLimit } from '@hadoku/game-server/http/
 import { isStorableUserId } from '@hadoku/game-server/users/store';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { POOL_KEY_PATTERN } from '@hadoku/shared';
+import { SCRYFALL_ID_PATTERN } from '@hadoku/carddata/art';
 import {
 	ArtRulesSchema,
 	BUILT_DCK_MAX_BYTES,
@@ -48,7 +49,6 @@ export const ART_PICKS_MAX = 5000;
 
 const DECK_ID = /^[A-Za-z0-9:_-]{1,200}$/;
 const BUILT_UUID = /^[A-Za-z0-9-]{1,64}$/;
-const SCRYFALL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const FavouriteBodySchema = z.strictObject({ on: z.boolean() });
 const BuiltBodySchema = z.strictObject({
@@ -59,7 +59,7 @@ const BuiltBodySchema = z.strictObject({
 const ArtBodySchema = z.strictObject({
 	oldest: z.boolean(),
 	picks: z
-		.record(z.string().min(1).max(200), z.string().regex(SCRYFALL_ID, 'a pick is a Scryfall id'))
+		.record(z.string().min(1).max(200), z.string().regex(SCRYFALL_ID_PATTERN, 'a pick is a Scryfall id'))
 		.refine((p) => Object.keys(p).length <= ART_PICKS_MAX, `at most ${ART_PICKS_MAX} picks`),
 });
 

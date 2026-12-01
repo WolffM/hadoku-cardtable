@@ -36,7 +36,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Request, Response, Router } from 'express';
 import { corpusDir } from '@hadoku/carddata/corpus-dir';
-import { BACK_FACE, cdnUrlFor, parseCardRef, resolveArtUrl, type ArtImageSize } from '@hadoku/carddata/art';
+import { BACK_FACE, cdnUrlFor, parseCardRef, resolveArtUrl, SCRYFALL_ID_PATTERN, type ArtImageSize } from '@hadoku/carddata/art';
 
 import type { ArtKeys } from '../pools/art-keys.js';
 import type { ArtIds } from '../play/art-ids.js';
@@ -44,7 +44,6 @@ import type { ArtIds } from '../play/art-ids.js';
 /** The most cards one request answers: a 75 has fewer distinct ones. */
 const MAX_NAMES = 200;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SIZES: readonly ArtImageSize[] = ['small', 'normal', 'large'];
 
 /** One `cards.jsonl` line, narrowed to what an artist is decided from — the same shape `scripts/art/build-art-artists.ts` reads. */
@@ -120,7 +119,7 @@ export function attachCardArt(api: Router, deps: { art: ArtIds; keys: ArtKeys; c
 	const image = (back: boolean) => (req: Request, res: Response) => {
 		const id = String(req.params.id ?? '');
 		const size = (typeof req.query.size === 'string' ? req.query.size : 'normal') as ArtImageSize;
-		const location = UUID.test(id) && SIZES.includes(size) ? artLocation(back ? `${id}${BACK_FACE}` : id, size, deps.keys) : null;
+		const location = SCRYFALL_ID_PATTERN.test(id) && SIZES.includes(size) ? artLocation(back ? `${id}${BACK_FACE}` : id, size, deps.keys) : null;
 		if (location === null) {
 			res.status(404).end();
 			return;
@@ -132,7 +131,7 @@ export function attachCardArt(api: Router, deps: { art: ArtIds; keys: ArtKeys; c
 
 	const artist = (back: boolean) => (req: Request, res: Response) => {
 		const id = String(req.params.id ?? '');
-		if (!UUID.test(id)) {
+		if (!SCRYFALL_ID_PATTERN.test(id)) {
 			res.status(404).end();
 			return;
 		}

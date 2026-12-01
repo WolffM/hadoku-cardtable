@@ -19,11 +19,11 @@
  * `cards.jsonl` — and writes only `src/formats/standard-pool.json`.
  */
 
-import { createReadStream, writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
+import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { corpusDir } from '../corpus-dir.ts';
+import { parseArgs } from 'node:util';
+import { corpusDir, loadCorpusCards } from '../corpus-dir.ts';
 import type { GameplayCard } from '../scryfall/project.ts';
 import {
   buildPrintingIndex,
@@ -38,13 +38,8 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, 'standard-pool.json');
 
-function arg(name: string): string | null {
-  const prefix = `--${name}=`;
-  for (const a of process.argv.slice(2)) if (a.startsWith(prefix)) return a.slice(prefix.length);
-  return null;
-}
-
-const CARDS = arg('cards') ?? join(corpusDir(), 'cards.jsonl');
+const { values } = parseArgs({ options: { cards: { type: 'string' } }, strict: false });
+const CARDS = typeof values.cards === 'string' ? values.cards : join(corpusDir(), 'cards.jsonl');
 
 /**
  * The dates measured. Each is chosen to sit inside a different rotation model,
@@ -62,16 +57,6 @@ const DATES = [
   '2023-06-01', // the three-year extension, the year with no rotation
   LAST_EFFECTIVE, // the newest transcribed snapshot
 ];
-
-async function loadCards(): Promise<GameplayCard[]> {
-  const cards: GameplayCard[] = [];
-  const rl = createInterface({ input: createReadStream(CARDS), crlfDelay: Infinity });
-  for await (const line of rl) {
-    if (line.trim().length === 0) continue;
-    cards.push(JSON.parse(line) as GameplayCard);
-  }
-  return cards;
-}
 
 /** How many sets contain at least one card `legalities.standard` calls legal. */
 function oracleLegalitySpread(cards: readonly GameplayCard[]): {
@@ -94,7 +79,7 @@ function oracleLegalitySpread(cards: readonly GameplayCard[]): {
 }
 
 async function main(): Promise<void> {
-  const cards = await loadCards();
+  const cards = await loadCorpusCards<GameplayCard>(CARDS);
   const index = buildPrintingIndex(cards);
   // The same corpus with the digital filter off, so the report can state what
   // that default is worth instead of asserting it. See `PrintingIndexOptions`.
