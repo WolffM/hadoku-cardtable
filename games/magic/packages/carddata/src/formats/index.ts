@@ -60,6 +60,14 @@ export {
 } from './legacy.ts';
 
 export {
+  VINTAGE_HISTORY,
+  VINTAGE_SANCTIONED_MATCHES_NEWEST,
+  vintageFormatAt,
+  vintagePoolAt,
+  type VintageSnapshot,
+} from './vintage.ts';
+
+export {
   formatAtFamily,
   formatPoolAt,
   type FormatFamily,

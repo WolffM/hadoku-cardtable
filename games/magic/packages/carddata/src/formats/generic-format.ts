@@ -2,12 +2,12 @@
  * The format engine: a dated history table of Forge's format files, answered
  * for a date (`formatAt`) and turned into a card pool (`poolAt`).
  *
- * Standard, Modern and Legacy are each a generated history table plus a few
- * lines of wiring over this module. Standard rotates sets and the other two do
- * not, but all three change dated file by dated file in Forge's own archive,
+ * Standard, Modern, Legacy and Vintage are each a generated history table plus
+ * a few lines of wiring over this module. Standard rotates sets and the others
+ * do not, but all four change dated file by dated file in Forge's own archive,
  * so the binary search, the refusals and the pool-building loop are the same
  * code. `standard.ts` keeps Standard's own refusal name, its rotation diff and
- * the printing index; `format-family.ts` dispatches across all three by
+ * the printing index; `format-family.ts` dispatches across all four by
  * `FormatFamily`.
  */
 
@@ -60,7 +60,7 @@ export interface FormatAnswer {
   readonly sets: ReadonlySet<string>;
   /** Banned card names exactly as Forge writes them. */
   readonly banned: readonly string[];
-  /** Restricted card names (the 1995-2003 Type 2 rule). */
+  /** Restricted card names: one copy each (Vintage's list, and Type 2's 1995-2003). */
   readonly restricted: readonly string[];
   /** One of each legendary per deck — Forge's `RestrictedLegendary:true`. */
   readonly restrictedLegendary: boolean;

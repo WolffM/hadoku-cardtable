@@ -1,6 +1,7 @@
 /*
  * Generator for `standard-history.generated.ts`, `modern-history.generated.ts`,
- * `legacy-history.generated.ts` and `casual-formats.generated.ts`.
+ * `legacy-history.generated.ts`, `vintage-history.generated.ts` and
+ * `casual-formats.generated.ts`.
  *
  * Standard's rotation history is not a rule you can compute. The model changed
  * four times — block rotation with biennial core sets, block rotation with
@@ -21,9 +22,11 @@
  * mean — and it is checkable by anyone with the vendored checkout, which is the
  * entire point (see `dck.ts` for the house style this follows).
  *
- * Modern and Legacy do not rotate, but their ban lists and set lists still
- * change dated file by dated file the same way, from `Archived/Modern/` (103
- * files) and `Archived/Legacy/` (288 files), so the same transcription applies.
+ * Modern, Legacy and Vintage do not rotate, but their ban lists, set lists
+ * and (Vintage's) restricted lists still change dated file by dated file the
+ * same way, from `Archived/Modern/` (103 files), `Archived/Legacy/` (288
+ * files) and `Archived/Vintage/` (308 files, from 1993-08-05), so the same
+ * transcription applies.
  *
  * `forge/` is gitignored and absent in CI, so the table is transcribed into a
  * committed `.ts` file rather than read at runtime. Regenerate from the package
@@ -32,6 +35,7 @@
  *   node src/formats/gen-format-history.ts --subtype=Standard
  *   node src/formats/gen-format-history.ts --subtype=Modern
  *   node src/formats/gen-format-history.ts --subtype=Legacy
+ *   node src/formats/gen-format-history.ts --subtype=Vintage
  *
  * which read the repo's own `forge/` checkout (`DEFAULT_FORMATS_DIR`). A
  * worktree without the submodule passes `--formats=<forge-gui/res/formats>`.
@@ -245,8 +249,8 @@ function main(): void {
     return;
   }
   const subtype = arg('subtype');
-  if (subtype !== 'Standard' && subtype !== 'Modern' && subtype !== 'Legacy') {
-    throw new Error(`--subtype must be Standard, Modern or Legacy, got ${JSON.stringify(subtype)}`);
+  if (subtype !== 'Standard' && subtype !== 'Modern' && subtype !== 'Legacy' && subtype !== 'Vintage') {
+    throw new Error(`--subtype must be Standard, Modern, Legacy or Vintage, got ${JSON.stringify(subtype)}`);
   }
   const lower = subtype.toLowerCase();
   const upper = subtype.toUpperCase();
@@ -276,7 +280,7 @@ function main(): void {
   // table refuses to pick a winner silently. Modern's archive has one file
   // (`2018-02-19.txt`, `Effective:2018-02-12`) where they do not. The
   // invariant the binary search actually needs is monotonic `effective` values
-  // in file order, checked below, so for Modern and Legacy a disagreement that
+  // in file order, checked below, so for the other families a disagreement that
   // does NOT break that order is recorded, not refused.
   const filenameMismatches: string[] = [];
 
@@ -342,7 +346,7 @@ function main(): void {
     })
     .join('\n');
 
-  // Standard's table predates the other two and keeps its own wording and
+  // Standard's table predates the others and keeps its own wording and
   // export names (`STANDARD_HISTORY`, `SANCTIONED_MATCHES_NEWEST`).
   const text =
     subtype === 'Standard'
