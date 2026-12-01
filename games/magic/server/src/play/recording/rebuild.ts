@@ -60,7 +60,6 @@ import { winnerSeatFromLosers } from '@hadoku/game-server/play/match/outcome';
 import { type MatchHost, type MatchHostFactory } from '@hadoku/game-server/play/host';
 import { jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
-import { playWorkDir } from '../../config.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 import { createProjector, EVERY_PLAYER, type StateFrame } from '../visibility.js';
 import { createWatcherGate, isWatcherState } from '../match/watcher-gate.js';
@@ -120,7 +119,7 @@ export interface RunningForge {
 
 /** This server's own Forge identity, via `recorder.ts`'s `forgePin`/`bridgeDigest` — the same two facts the header line records, computed the same way the recorder computes them for its own identity. */
 export function currentForge(env: NodeJS.ProcessEnv = process.env): RunningForge | null {
-	const available = jvmHostConfig(BRIDGE_SOURCE, env, playWorkDir(env));
+	const available = jvmHostConfig(BRIDGE_SOURCE, env);
 	if (!available.ok) return null;
 	return { pin: forgePin(available.config.jar), bridge: bridgeDigest(available.config.bridgeSource) };
 }

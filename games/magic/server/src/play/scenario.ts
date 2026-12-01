@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { ClientFrameSchema, coreTypes, currentFace, deltaKey, deltaKeyId, deltaKeyType, DELTA_TYPE, idsOf, isPriorityPrompt, strOf, type ServerFrame } from '@hadoku/forge-wire';
 import { afterEach } from 'vitest';
 
-import { playWorkDir } from '../config.js';
+import { playWorkDir } from '@hadoku/game-server/play/local-jvm';
 import { jvmHostFactory, matchStderrPath, type HostEvents, type MatchHost } from '@hadoku/game-server/play/host';
 import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
@@ -30,7 +30,7 @@ import type { ServerEnvelope } from '@hadoku/shared';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import { BRIDGE_SOURCE } from '../root.js';
 
-export const available = jvmHostConfig(BRIDGE_SOURCE, { ...process.env, CARDTABLE_PLAY_WARM_JVM: '0' }, playWorkDir());
+export const available = jvmHostConfig(BRIDGE_SOURCE, { ...process.env, CARDTABLE_PLAY_WARM_JVM: '0' });
 
 /**
  * A suite or case too slow to run on every push is gated on this and carries `[nightly]`

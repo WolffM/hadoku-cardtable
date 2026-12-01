@@ -1,7 +1,7 @@
 /**
  * Runtime config for the pieces of cardtable only Magic needs (w119 §C) — the catalog, the art
- * mirror, the draft bot, tournaments, sounds, draft/Forge-hosting timing, the room-stream
- * (noVNC/Forge-desktop) envs, and {@link playWorkDir}.
+ * mirror, the draft bot, tournaments, sounds, draft/Forge-hosting timing, and the room-stream
+ * (noVNC/Forge-desktop) envs.
  *
  * `createMagicConfig` is a factory in the same shape as `@hadoku/game-server/config`'s
  * `createConfig`: every value comes from the `env`/`envPrefix` it is called with (default
@@ -25,7 +25,7 @@
  * split).
  */
 
-import { homedir, tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { createConfig, lazyConfig } from '@hadoku/game-server/config';
@@ -157,19 +157,6 @@ export function createMagicConfig(options: CreateMagicConfigOptions = {}): Magic
 		streamNamePrefix: read('STREAM_NAME_PREFIX') ?? 'cardtable-room',
 		streamDir: read('STREAM_DIR') ?? join(homedir(), '.local', 'share', 'cardtable', 'stream'),
 	};
-}
-
-/**
- * Where a Forge match's run directories go (`CARDTABLE_PLAY_WORK_DIR`) — moved from the platform's
- * config (w120 §K: Forge/JVM-match specific, like every other setting in this file).
- * `play/local-jvm.ts`'s `jvmHostConfig` takes this as an injected `workDir`, computed by whichever
- * caller starts a JVM (every reader is this package: `plugins/library.ts`, `play/scenario.ts`,
- * `play/recording/rebuild.ts`), rather than importing it itself — the platform file knows no
- * game's own env var names and keeps its own generic fallback default for every other caller
- * (scripts, the UI's jvm harness) that passes no `workDir` of its own.
- */
-export function playWorkDir(env: NodeJS.ProcessEnv = process.env): string {
-	return resolve(env.CARDTABLE_PLAY_WORK_DIR ?? join(tmpdir(), 'cardtable-play'));
 }
 
 /**
