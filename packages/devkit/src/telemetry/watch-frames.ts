@@ -15,9 +15,9 @@
 /** The days before the report's window that make the baseline. */
 export const BASELINE_DAYS = 7;
 /** Less watched time than this, on either side, is too little to compare. */
-export const MIN_WATCHED_MIN = 10;
+const MIN_WATCHED_MIN = 10;
 /** Worse than the week by this factor AND by the floor beside it is degraded. */
-export const WORSE_BY = 2;
+const WORSE_BY = 2;
 const FLOOR = { stretchesPerHour: 6, freezesPerHour: 2, slowShare: 0.1, scrollJank: 0.15 };
 /** Bad whatever the week was: a stretch a minute, or a quarter of the watched time in dropped motion. */
 const BAD = { stretchesPerHour: 60, slowShare: 0.25 };

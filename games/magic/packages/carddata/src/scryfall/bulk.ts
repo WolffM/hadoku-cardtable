@@ -68,7 +68,7 @@ export async function fetchBulkListing(): Promise<readonly BulkDataEntry[]> {
 }
 
 /** Find one bulk type in the listing. */
-export function selectBulkEntry(
+function selectBulkEntry(
   listing: readonly BulkDataEntry[],
   bulkType: string,
 ): BulkDataEntry {
@@ -90,7 +90,7 @@ export function selectBulkEntry(
  * We do insist on HTTPS: their API is HTTPS-only and a plaintext URL in that
  * field would mean something is wrong.
  */
-export function downloadUrl(entry: BulkDataEntry): string {
+function downloadUrl(entry: BulkDataEntry): string {
   const url = entry.jsonl_download_uri ?? entry.download_uri;
   if (url === undefined) {
     throw new Error(`Bulk entry '${entry.type}' carries no download URL`);
@@ -102,7 +102,7 @@ export function downloadUrl(entry: BulkDataEntry): string {
 }
 
 /** Read the manifest of a previous sync, or `null` if there is no usable one. */
-export async function readManifest(outDir: string): Promise<SyncManifest | null> {
+async function readManifest(outDir: string): Promise<SyncManifest | null> {
   try {
     return JSON.parse(await readFile(join(outDir, MANIFEST_FILE), 'utf8')) as SyncManifest;
   } catch {

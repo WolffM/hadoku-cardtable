@@ -29,7 +29,7 @@ const CURVE_WEIGHT = 0.12;
 const JITTER = 0.4;
 
 /** Pips of each colour in a pool, which is what "our colours" means here. */
-export function colourCounts(pool: readonly DraftCard[]): Record<ManaColor, number> {
+function colourCounts(pool: readonly DraftCard[]): Record<ManaColor, number> {
   const counts: Record<ManaColor, number> = { W: 0, U: 0, B: 0, R: 0, G: 0 };
   for (const card of pool) {
     for (const colour of card.colors) counts[colour] += 1;

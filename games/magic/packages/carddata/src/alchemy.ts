@@ -98,7 +98,7 @@ function isRebalanced(card: GameplayCard): boolean {
 }
 
 /** Whether this one printing is an Alchemy printing: in an Alchemy set, or rebalanced. */
-export function isAlchemyPrinting(card: GameplayCard): boolean {
+function isAlchemyPrinting(card: GameplayCard): boolean {
   return isRebalanced(card) || isAlchemySet({ code: str(card, 'set'), name: str(card, 'set_name'), type: str(card, 'set_type') });
 }
 

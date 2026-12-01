@@ -25,7 +25,7 @@
  */
 
 /** Scryfall's API origin. Everything else they serve is out of scope for us. */
-export const SCRYFALL_API = 'https://api.scryfall.com';
+const SCRYFALL_API = 'https://api.scryfall.com';
 
 /**
  * Scryfall requires a User-Agent "accurate to your usage context" and says

@@ -55,7 +55,7 @@ function wrongTypeFor(value: unknown): unknown {
 }
 
 /** Every malformed variant of one valid frame. */
-export function malformedVariants(valid: unknown): Malformed[] {
+function malformedVariants(valid: unknown): Malformed[] {
   if (!isRecord(valid)) {
     throw new Error('malformedVariants expects an object frame');
   }

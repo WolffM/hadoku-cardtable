@@ -34,7 +34,7 @@ const PlayersSchema = z.tuple([z.string(), z.string()]);
  * How busy a streamed recording is: its frames, how long they span, and how much of that was gaps
  * over five seconds (someone thinking). Null on a row with no public stream to read it from.
  */
-export const ReplayPaceSchema = z.strictObject({
+const ReplayPaceSchema = z.strictObject({
   envs: z.number().int().nonnegative(),
   durationMs: z.number().nonnegative(),
   waitMs: z.number().nonnegative(),
