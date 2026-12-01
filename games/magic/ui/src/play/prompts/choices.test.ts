@@ -413,6 +413,36 @@ describe('getAbilityToPlay: a planeswalker’s withheld abilities', () => {
   });
 });
 
+describe('getAbilityToPlay: a land with an ability that makes no mana', () => {
+  // The operator, 2026-11-30: "i wanted lands with non-mana abilities to skip the mana ring entirely."
+  // Castle Locthwain with two lands out offers its {B} alone and names its draw it cannot pay.
+  const ask = {
+    kind: 'ask' as const,
+    callId: 'c1',
+    method: 'getAbilityToPlay' as const,
+    hostCard: { kind: 'card' as const, id: 87 },
+    hostLand: { zone: 'Battlefield' },
+    abilities: [{ kind: 'spellAbility' as const, id: 41, label: '{T}: Add {B}.', mana: { makes: 'B', amount: 1 } }],
+    withheld: [{ kind: 'spellAbility' as const, id: 42, label: '{1}{B}{B}, {T}: Draw a card.', at: 1 }],
+    triggerEvent: null,
+  };
+
+  it('lists its mana and its other ability in card order, the one it cannot take greyed', () => {
+    expect(parseServerFrame(ask).kind).toBe('ask');
+    const labels = Object.fromEntries([...ask.abilities, ...ask.withheld].map((a) => [a.id, a.label]));
+    const { getAllByTestId, answers } = mountPrompt('getAbilityToPlay', ask, withAbilityLabels(EMPTY_LOOKUP, labels));
+    const rows = getAllByTestId('prompt-choice') as HTMLButtonElement[];
+    expect(rows.map((r) => [r.getAttribute('aria-label'), r.disabled])).toEqual([
+      ['Tap: Add B.', false],
+      ['1BB, Tap: Draw a card.', true],
+    ]);
+    fireEvent.click(rows[1]!);
+    expect(answers, 'a greyed ability answers nothing').toEqual([]);
+    fireEvent.click(rows[0]!);
+    expect(answers).toEqual([ask.abilities[0]]);
+  });
+});
+
 describe('getAbilityToPlay: a card’s faces', () => {
   // The operator, 2026-10-17: "flip cards should show both art and let you pick left/right".
   const card = (name: string, scryfallId?: string) => ({

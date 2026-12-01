@@ -299,11 +299,12 @@ describe('a press’s ring taken over by Forge’s question', () => {
 });
 
 /*
- * A land with a non-mana ability always shows its choices: one it cannot take now is in its ring,
- * greyed, both on the press (the offer's `manaRings` marks it `withheld`) and on Forge's question
- * (the offer names it in `withheld`, which the bridge sends with the mana alone).
+ * The operator, 2026-11-30: "i wanted lands with non-mana abilities to skip the mana ring entirely."
+ * A source with any ability that makes no mana, one it can take now or one it cannot (`withheld`), is
+ * never a ring, on the press or on Forge's question: the list of abilities asks, its mana abilities
+ * among them, greyed where it cannot take one (`../prompts/ChoicePrompts.tsx`).
  */
-describe('a land’s ability it cannot take now', () => {
+describe('a land with an ability that makes no mana', () => {
   const castle = (withheld: boolean) =>
     parseServerFrame({
       kind: 'ask',
@@ -314,39 +315,32 @@ describe('a land’s ability it cannot take now', () => {
       triggerEvent: null,
       ...(withheld ? { withheld: [{ kind: 'spellAbility', id: 42, label: '{1}{B}{B}, {T}: Draw a card.', at: 1 }] } : {}),
     }) as AskOf<'getAbilityToPlay'>;
+  const mishra = offer([
+    { id: 1, label: '{T}: Add {C}.', mana: { makes: 'C', amount: 1 } },
+    { id: 2, label: "{1}: Mishra's Factory becomes a 2/2 Assembly-Worker artifact creature until end of turn." },
+  ]);
 
-  it("Forge's question for its mana alone draws the other ability greyed beside it", () => {
-    const ring = ringFor(castle(true));
-    expect(shown(ring!.ring)).toEqual(['B']);
-    expect(ring!.ring.chips).toEqual([{ key: 'a42', label: expect.stringContaining('Draw a card'), dim: true, answer: expect.objectContaining({ to: 'ability' }) }]);
-    expect(ring!.ring.chips[0]!.answer, 'the chip carries the ability, never sent').toMatchObject({ ability: { id: 42, withheld: true } });
+  it("Forge's question naming one it cannot take now is no ring: the list asks", () => {
+    expect(ringFor(castle(true))).toBeNull();
   });
 
-  it('with nothing withheld its one mana ability is still one ring disc, as before', () => {
-    expect(ringFor(castle(false))!.ring.chips).toEqual([]);
+  it('one it can take beside its mana is no ring either', () => {
+    expect(abilityRing(mishra)).toBeNull();
+    expect(ringFor(mishra)).toBeNull();
   });
 
-  it('the press draws it greyed too, so a land of one mana ability has a ring', () => {
+  it('a press on it opens no ring ahead of the question', () => {
     const marked = parseServerFrame({
       kind: 'notify',
       method: 'setWeaklySelectable',
-      cards: [{ kind: 'card', id: 87 }],
-      manaRings: [
-        {
-          card: { kind: 'card', id: 87 },
-          abilities: [
-            { kind: 'spellAbility', id: 41, label: '{T}: Add {B}.', mana: { makes: 'B', amount: 1 } },
-            { kind: 'spellAbility', id: 42, label: '{1}{B}{B}, {T}: Draw a card.', withheld: true },
-          ],
-        },
-      ],
+      cards: [{ kind: 'card', id: 1 }],
+      manaRings: [{ card: { kind: 'card', id: 1 }, abilities: mishra.abilities }],
     }) as { manaRings: { abilities: Parameters<typeof pressRing>[0] }[] };
-    const ring = pressRing(marked.manaRings[0]!.abilities)!;
-    expect(shown(ring)).toEqual(['B']);
-    expect(ring.chips.map((c) => [c.key, c.dim])).toEqual([['a42', true]]);
-    // A live one is a pick like any chip.
-    const live = pressRing(marked.manaRings[0]!.abilities.map(({ withheld: _w, ...a }) => a))!;
-    expect(live.chips.map((c) => [c.key, c.dim])).toEqual([['a42', undefined]]);
+    expect(pressRing(marked.manaRings[0]!.abilities)).toBeNull();
+  });
+
+  it('with nothing but its mana it keeps its ring', () => {
+    expect(shown(ringFor(castle(false))!.ring)).toEqual(['B']);
   });
 
   it('a walker’s withheld abilities are no ring: the list of abilities asks', () => {
