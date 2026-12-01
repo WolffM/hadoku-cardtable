@@ -20,6 +20,7 @@
 
 import type { ManaFacts, OfferedAbility, WithheldAbility } from '@hadoku/forge-wire';
 
+import { counterGlyph } from '../adapter.ts';
 import type { AskOf, ReplyOf } from '../prompts/types.ts';
 
 export type Mana = 'W' | 'U' | 'B' | 'R' | 'G' | 'C';
@@ -290,13 +291,10 @@ export function ringLayout(options: readonly RingOption[], size: number): { read
   });
 }
 
-/** The counter types the Mana font draws (`../../symbols/mana.css`'s `ms-counter-*`). */
-const COUNTER_GLYPHS: ReadonlySet<string> = new Set(['charge', 'mining', 'lore', 'time', 'gold', 'plus', 'minus', 'loyalty', 'flood', 'fungus', 'ki', 'verse', 'void', 'doom', 'devotion']);
-
 /** The Mana font glyphs (`ms-…` classes) a disc's cost and rule marks draw, in the order drawn; mana and life are drawn apart. */
 export function markGlyphs(marks: RingMarks): { readonly cost: readonly string[]; readonly rule: string | null } {
   const cost: string[] = [];
-  if (marks.counter !== undefined) cost.push(`ms-counter-${COUNTER_GLYPHS.has(marks.counter) ? marks.counter : 'charge'}`);
+  if (marks.counter !== undefined) cost.push(`ms-counter-${counterGlyph(marks.counter) ?? 'charge'}`);
   if (marks.tapType !== undefined) cost.push('ms-creature', 'ms-tap');
   if (marks.sacrifice !== undefined) cost.push(...(marks.sacrifice === 'self' ? [] : ['ms-creature']), 'ms-graveyard');
   const rule = marks.spendOnly === undefined ? null : marks.spendOnly === 'creature' ? 'ms-creature' : 'ms-ability-activated';

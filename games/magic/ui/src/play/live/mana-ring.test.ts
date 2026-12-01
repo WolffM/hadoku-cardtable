@@ -16,6 +16,7 @@ import {
   inOrderOf,
   intentOf,
   intentReply,
+  markGlyphs,
   optionForKeys,
   pressRing,
   promptRing,
@@ -149,6 +150,13 @@ describe('a source’s abilities draw every result at once', () => {
     ]));
     expect(ring?.options[0]?.marks).toEqual({ life: 1 });
     expect(ring?.options[5]?.marks).toEqual({ counter: 'charge', sacrifice: 'self', tapType: 'Creature', spendOnly: 'creature' });
+  });
+
+  it('a counter cost wears its own Mana glyph, the one a counter on the board wears, and charge when the font has none', () => {
+    expect(markGlyphs({ counter: 'storage' }).cost).toEqual(['ms-counter-charge']);
+    expect(markGlyphs({ counter: 'shield' }).cost).toEqual(['ms-counter-shield']);
+    expect(markGlyphs({ counter: '+1/+1' }).cost).toEqual(['ms-counter-plus']);
+    expect(markGlyphs({ counter: 'mining', sacrifice: 'self' }).cost).toEqual(['ms-counter-mining', 'ms-graveyard']);
   });
 
   it('a reflecting source draws one disc; Forge asks its colours next', () => {
