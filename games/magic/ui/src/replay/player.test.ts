@@ -390,31 +390,46 @@ describe('createReplayPlayer', () => {
   });
 
   /*
-   * A seek's cost is the CPU this thread spent on it (`process.threadCpuUsage`), not the wall time
-   * around it: a contended runner deschedules the test mid-seek, and that time is no fold's. Timed on
-   * the wall this read 2 ms a seek alone and 21 ms on a host at load 71–77, so the budget measured the
-   * host. The budget is the product's own claim, the one `./player.ts` stands on.
+   * The budget is the product's own claim, the one `./player.ts` stands on: a seek fits in a 16 ms
+   * frame on a host of the CI fleet's ordinary speed. A shared runner is not always that host, so each
+   * seek is timed beside a fixed job that is not the player's code, a deep copy of the same recording
+   * (`JSON.parse(JSON.stringify(…))`), and the frame grows only by how much slower than its
+   * reference cost that copy ran in this process just now.
    *
-   * It is read as the MEDIAN of twenty seeks each timed on its own, not the mean of their sum: CPU time
-   * still counts a collection or a stretch of the thread's own work landing inside one seek, and one
-   * such stretch carried the mean to 31 ms on a run whose seeks read 1–2 ms (ci 46542247879). A seek
-   * that is slow every time still moves the median.
+   * Absolute time failed twice. Wall time read 2 ms a seek alone and 21 ms at load 71–77. CPU time
+   * (`process.threadCpuUsage`) read a 28.6 ms median on claw-2 (ci 46735055970), whose same-run
+   * neighbours slowed 6–20× in that minute, and it ticks in 4 ms steps on most claws, so a 1 ms seek
+   * read 0 or 4. Measured on hokon and six claws, 2026-12-01, a seek costs 0.20–0.26 of a copy on
+   * every host, including claw-2 while it ran 10× slow. Each is the median of twenty, interleaved,
+   * so a stall landing in one seek or one copy moves neither.
    */
   it('a seek folds a long game from its start in milliseconds: no checkpoints needed', () => {
+    const FRAME_MS = 16;
+    /** What the copy below costs on an ordinary claw (claws 6, 8, 9, 10 read 4.8–5.7 ms, 2026-12-01). */
+    const REFERENCE_COPY_MS = 5;
     const data = longReplay(1200);
     const { match, clock } = createReplayPlayer(data);
     const seeks: number[] = [];
+    const copies: number[] = [];
     for (let i = 0; i < 20; i += 1) {
-      const before = process.threadCpuUsage();
+      let at = performance.now();
       clock.seek(clock.durationMs * ((i % 10) + 1) / 10);
-      const spent = process.threadCpuUsage(before);
-      seeks.push((spent.user + spent.system) / 1000);
+      seeks.push(performance.now() - at);
+      at = performance.now();
+      const copy: unknown[] = JSON.parse(JSON.stringify(data.envs));
+      copies.push(performance.now() - at);
+      expect(copy).toHaveLength(data.envs.length);
     }
-    const sorted = [...seeks].sort((a, b) => a - b);
-    const median = (sorted[9]! + sorted[10]!) / 2;
-    console.log(`[w81] a seek in a ${data.envs.length}-frame game folds in ${median.toFixed(2)} ms of CPU (median of 20, slowest ${sorted[19]!.toFixed(2)} ms)`);
+    const median = (xs: number[]): number => {
+      const sorted = [...xs].sort((a, b) => a - b);
+      return (sorted[9]! + sorted[10]!) / 2;
+    };
+    const seek = median(seeks);
+    const slowdown = Math.max(1, median(copies) / REFERENCE_COPY_MS);
+    const budget = FRAME_MS * slowdown;
+    console.log(`[w81] a seek in a ${data.envs.length}-frame game folds in ${seek.toFixed(2)} ms, a copy of it takes ${median(copies).toFixed(2)} ms (medians of 20): this host runs at ${slowdown.toFixed(2)}× the reference, so the frame is ${budget.toFixed(1)} ms`);
     expect(match.view?.players.map((p) => p.life)).toEqual(livesAt(clock.durationMs));
-    expect(median, 'one seek fits well inside a frame').toBeLessThan(16);
+    expect(seek, 'one seek fits well inside a frame').toBeLessThan(budget);
     closeMatch(match);
     clock.dispose();
   });
