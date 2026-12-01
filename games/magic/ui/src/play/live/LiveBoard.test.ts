@@ -369,13 +369,25 @@ afterEach(async () => {
  * Settings-menu-entry cases — `HostDrawsSettingsProvider`, standing in for `App.tsx`'s ambient one,
  * which nothing here otherwise provides). Identity by default, so every other call site is unchanged.
  */
-async function liveBoard(playerId = 0, settings = false, wrap: (ui: ReactNode) => ReactNode = (ui) => ui) {
+/**
+ * `watchReplay`: mount the board before the fixture is replayed, so it sees every frame — for the case
+ * that reads what the board raises on a change of view (its sounds). Every other case mounts after the
+ * replay and renders the game once rather than once per frame: those renders were most of each case's
+ * setup, and this file is the longest the unit gate waits on.
+ */
+async function liveBoard(
+  playerId = 0,
+  settings = false,
+  wrap: (ui: ReactNode) => ReactNode = (ui) => ui,
+  { watchReplay = false }: { watchReplay?: boolean } = {},
+) {
   const s = (server = await startReplayServer({ playerId }));
   const m = (match = startMatch({
     matchId: s.matchId,
     transport: socketIoMatchTransport({ url: s.url, path: '/socket.io/', transports: ['websocket'] }),
   }));
-  const utils = render(wrap(createElement(Fragment, null, createElement(LiveBoard, { match: m }), settings ? createElement(CardtableSettings) : null)));
+  const mount = () => render(wrap(createElement(Fragment, null, createElement(LiveBoard, { match: m }), settings ? createElement(CardtableSettings) : null)));
+  const watching = watchReplay ? mount() : null;
   await untilMatch(m, () => expect(m.stats.snapshots).toBe(1));
   const frames = fixtureFrames();
   for (const f of frames) s.send(f);
@@ -391,6 +403,7 @@ async function liveBoard(playerId = 0, settings = false, wrap: (ui: ReactNode) =
   // waiting for the right thing: the assertion below is then about rendering,
   // not about how fast a websocket drained.
   await untilMatch(m, () => expect(m.stats.applied).toBe(frames.length));
+  const utils = watching ?? mount();
   // The turn number is the RAIL's: §A deleted `.board__bar`, which carried
   // `turn`, and `live-turn-n` is Forge's own counter on its own (wave 26 §B.2).
   await waitFor(() => expect(utils.getByTestId('live-turn-n').textContent).toBe('14'));
@@ -3171,7 +3184,7 @@ describe('the match settings (items 4-7, 2026-10-30)', () => {
 
   it('every sound a board change raises goes to the match log with why, its roles, the view’s turn and seq, and the mute', async () => {
     // The operator, 2026-10-10: "as we investigate these things, please make sure we have ample telemetry".
-    const { s } = await liveBoard();
+    const { s } = await liveBoard(0, false, undefined, { watchReplay: true });
     const sounds = () => s.received.filter((r) => r.event === 'forge:client' && (r.payload as { kind: string }).kind === 'sound').map((r) => (r.payload as { data: Record<string, unknown> }).data);
     await waitFor(() => expect(sounds().some((d) => d.why === 'view')).toBe(true));
     const view = sounds().find((d) => d.why === 'view')!;
@@ -3521,8 +3534,8 @@ describe('wave 32 lane L: chrome', () => {
     const step = container.querySelector('.live__step')!;
     expect(css(step.querySelector('.live__step-name')!, 'text-align')).toBe('center');
     expect(css(step, 'justify-content')).toBe('center');
-    // The replayed phases can land in two renders under 80 ms apart on a loaded worker, which arms
-    // `useCrawlGuard`'s snap for its cooldown; the rule this pins is the rail's at rest.
+    // Two phases landing in renders under 80 ms apart arm `useCrawlGuard`'s snap for its cooldown;
+    // the rule this pins is the rail's at rest.
     const rail = container.querySelector<HTMLElement>('.live__phases')!;
     await waitFor(() => expect(rail.hasAttribute('data-crawl')).toBe(false));
     expect(css(rail, 'transition'), 'the rail animates its height in CSS').toContain('height');
