@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient } from 'socket.io-client';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { moveToMain } from '@hadoku/deck';
 
 import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
@@ -49,6 +49,8 @@ import { singlePoolResolver } from '../room/draftRooms.testing.ts';
 import { botDeckText } from '../room/botDeck.js';
 import { isBotSeat } from '@hadoku/draft';
 import { draftPoolId, openLobby } from '../room/lobby.js';
+import * as edgeMod from '@hadoku/game-server/edge-auth';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 import { convertToBo3, newSeries, recordGame, seriesFormatOf, type SeriesRoom } from '../room/series.js';
 import { leaveSeat, readySeat, seatList, sitAt, type TableSeats } from '@hadoku/game-server/room/seats';
@@ -64,11 +66,17 @@ import { loadTablesLibrary } from './library.js';
 import { createSeatPresence, SEAT_RELEASE_MS } from '../room/socket.js';
 import { REPO_ROOT } from '../root.js';
 import { magicView } from '../room/magic-view.js';
+import * as playMod from '../play/socket.ts';
+import * as routesMod from './routes.ts';
+
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
 
 /** A throwaway presence tracker — this file never exercises a disconnect grace (`disconnectGraceMs` stays 0 everywhere here), so one instance shared by every `createDraftRooms` call in this file is inert, never a second REAL tracker. */
 const testPresence = createSeatPresence({ seatReleaseMs: SEAT_RELEASE_MS, draftGraceOf: () => 0 });
 
-const EDGE_SECRET = 'test-edge-auth-secret';
 // @reads decks/ games/magic/ui/src/draft/pool.json
 const CUBE_FILE = resolve(REPO_ROOT, 'games/magic/ui/src/draft/pool.json');
 
@@ -111,29 +119,6 @@ const CAW_BLADE = 'power-2011-1-marcello-calvetta-caw-blade';
  * from its neighbours (`catalog.ts`'s own header).
  */
 const ALWAYS_LEGAL_DCK = '[metadata]\nName=Basics\nDeck Type=Constructed\n[Main]\n60 Island\n';
-
-let routesMod: typeof import('./routes.ts');
-let playMod: typeof import('../play/socket.ts');
-let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-
-beforeAll(async () => {
-	// config.ts reads the environment once, at load — same dance as play/socket.test.ts.
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	routesMod = await import('./routes.ts');
-	playMod = await import('../play/socket.ts');
-	edgeMod = await import('@hadoku/game-server/edge-auth');
-});
-
-function edgeHeaders(user: string, tier = 'friend'): Record<string, string> {
-	return {
-		'x-edge-auth': EDGE_SECRET,
-		'x-hadoku-tier': tier,
-		'x-user-id': `user-${user}`,
-		'x-user-key': `friend-key-${user}`,
-	};
-}
 
 /* ── the library, as production loads it ─────────────────────────────── */
 

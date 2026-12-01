@@ -15,40 +15,27 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { FileRoomStore } from '@wolffm/rooms-server/store';
 import { PresenceTracker } from '@wolffm/rooms-server';
 import { participantHandle } from '@wolffm/rooms-protocol';
 import { ROOM_ID_RE } from '@hadoku/platform-wire/room-feed';
+import { edgeHeaders } from '../edge-headers.testing.ts';
+import * as gateMod from '../gate.ts';
+import * as peopleMod from '../people.ts';
 import { MAX_TIMER_DELAY_MS } from '../timers.js';
+import * as identityMod from './identity.ts';
+import * as lobbyMod from './lobby.ts';
+import * as serveMod from './serve.ts';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
-const APP_ID = 'w119s-test';
-
-/* `config.ts` reads `EDGE_AUTH_SECRET` once, at module load: everything under test is imported after it is set. */
-let serveMod: typeof import('./serve.ts');
-let lobbyMod: typeof import('./lobby.ts');
-let gateMod: typeof import('../gate.ts');
-let identityMod: typeof import('./identity.ts');
-let peopleMod: typeof import('../people.ts');
-
-beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
 	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	serveMod = await import('./serve.ts');
-	lobbyMod = await import('./lobby.ts');
-	gateMod = await import('../gate.ts');
-	identityMod = await import('./identity.ts');
-	peopleMod = await import('../people.ts');
 });
 
-/** Headers the edge would stamp for a vouched account, at `tier` (default friend). */
-function edgeHeaders(userKey: string, tier = 'friend'): Record<string, string> {
-	return { 'x-edge-auth': EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': `user-${userKey}`, 'x-user-key': `friend-key-${userKey}` };
-}
+const APP_ID = 'w119s-test';
 
 /** The durable id a socket connecting with `edgeHeaders(userKey)` mints. */
 function participantIdFor(userKey: string): string {

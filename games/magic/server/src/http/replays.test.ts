@@ -10,44 +10,29 @@ import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { closeSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import express from 'express';
+import * as edgeMod from '@hadoku/game-server/edge-auth';
+import { TEST_EDGE_SECRET } from '@hadoku/game-server/edge-headers.testing';
+import { personOf } from '@hadoku/game-server/erase/index';
+import { recordingsStep } from '@hadoku/game-server/erase/recordings';
+import { ACTIONS_RETENTION_MS, PUBLIC_RETENTION_MS, sweepRecordings } from '@hadoku/game-server/play/recording/retention';
+import { createMatchRecordingWriter, keepEarlierEpoch } from '@hadoku/game-server/play/recording/writer';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { UNNAMED } from '@hadoku/game-server/room/constants';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { DELTA_TYPE, deltaKeyType } from '@hadoku/forge-wire';
 import { REPLAY_BODY_VERSION } from '@hadoku/shared';
 import type { ArtIds } from '../play/art-ids.ts';
 import { fixtureFrames } from '../play/fixtures/transcript.ts';
+import { readActionLog, writePublicStream } from '../play/recording/rebuild.ts';
 import { createProjector, EVERY_PLAYER, type StateFrame } from '../play/visibility.ts';
+import * as replaysMod from './replays.ts';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
-
-let replaysMod: typeof import('./replays.ts');
-let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-// Loaded with the route, after the module reset: each writer must tell the same change listeners the route's index heard.
-let personOf: typeof import('@hadoku/game-server/erase/index').personOf;
-let recordingsStep: typeof import('@hadoku/game-server/erase/recordings').recordingsStep;
-let sweepRecordings: typeof import('@hadoku/game-server/play/recording/retention').sweepRecordings;
-let PUBLIC_RETENTION_MS: number;
-let ACTIONS_RETENTION_MS: number;
-let createMatchRecordingWriter: typeof import('@hadoku/game-server/play/recording/writer').createMatchRecordingWriter;
-let keepEarlierEpoch: typeof import('@hadoku/game-server/play/recording/writer').keepEarlierEpoch;
-let writePublicStream: typeof import('../play/recording/rebuild.ts').writePublicStream;
-let readActionLog: typeof import('../play/recording/rebuild.ts').readActionLog;
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	replaysMod = await import('./replays.ts');
-	edgeMod = await import('@hadoku/game-server/edge-auth');
-	({ personOf } = await import('@hadoku/game-server/erase/index'));
-	({ recordingsStep } = await import('@hadoku/game-server/erase/recordings'));
-	({ sweepRecordings, PUBLIC_RETENTION_MS, ACTIONS_RETENTION_MS } = await import('@hadoku/game-server/play/recording/retention'));
-	({ createMatchRecordingWriter, keepEarlierEpoch } = await import('@hadoku/game-server/play/recording/writer'));
-	({ writePublicStream, readActionLog } = await import('../play/recording/rebuild.ts'));
-});
 
 const dirs: string[] = [];
 const servers: HttpServer[] = [];
@@ -114,7 +99,7 @@ function writeActionsOnly(dir: string, matchId: string, opts: { roomId?: string 
 }
 
 async function call(base: string, path: string, tier = 'friend', body?: unknown, user = 'u-1'): Promise<{ status: number; json: Record<string, unknown>; cache: string | null }> {
-	const headers: Record<string, string> = { 'x-edge-auth': EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': user, 'x-user-name': 'u-1', 'x-user-key': 'k' };
+	const headers: Record<string, string> = { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': user, 'x-user-name': 'u-1', 'x-user-key': 'k' };
 	const res = await fetch(`${base}${path}`, body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
 	const text = await res.text();
 	return { status: res.status, json: (text === '' ? {} : JSON.parse(text)) as Record<string, unknown>, cache: res.headers.get('cache-control') };
@@ -711,7 +696,7 @@ describe("the list's bytes", () => {
 		writeFileSync(join(dir, 'notes.txt'), 'not a recording');
 		const people = { resolve: async (ids: readonly string[]) => new Map(ids.filter((id) => id === 'uid-ari').map((id) => [id, { name: 'Ari', sprite: 'mage' }] as const)), peek: () => undefined };
 		const base = await openApp(dir, { people: people as never, canRebuild: (header) => header.matchId !== 'm-refused' });
-		const text = async (path: string, tier = 'friend'): Promise<string> => (await fetch(`${base}${path}`, { headers: { 'x-edge-auth': EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': 'u-1', 'x-user-name': 'u-1', 'x-user-key': 'k' } })).text();
+		const text = async (path: string, tier = 'friend'): Promise<string> => (await fetch(`${base}${path}`, { headers: { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': 'u-1', 'x-user-name': 'u-1', 'x-user-key': 'k' } })).text();
 		for (const [path, tier] of [['/api/replays', 'friend'], ['/api/replays', 'admin'], ['/api/replays?humans=only', 'friend'], ['/api/replays?limit=2', 'friend'], ['/api/replays?limit=abc', 'admin']] as const) {
 			expect(await text(path, tier)).toMatchSnapshot(`${tier} ${path}`);
 		}

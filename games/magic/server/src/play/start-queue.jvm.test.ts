@@ -22,15 +22,22 @@
 import express from 'express';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
 
+import * as edgeMod from '@hadoku/game-server/edge-auth';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { jvmHostFactory } from '@hadoku/game-server/play/host';
 import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
-import { nightly } from './scenario.js';
+import { nightly, waitUntil } from './scenario.js';
+import * as socketMod from './socket.ts';
 import { BRIDGE_SOURCE } from '../root.js';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
+
 const available = jvmHostConfig(BRIDGE_SOURCE);
 const BURST = 8;
 const COLD_STARTS = 2;
@@ -42,38 +49,12 @@ const title = !available.ok
 		? 'a burst of starts, against real Forge [nightly] — SKIPPED: CARDTABLE_JVM_NIGHTLY is not 1'
 		: 'a burst of starts, against real Forge [nightly]';
 
-let socketMod: typeof import('./socket.ts');
-let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-
-beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	socketMod = await import('./socket.ts');
-	edgeMod = await import('@hadoku/game-server/edge-auth');
-});
-
 let closeServer: (() => Promise<void>) | null = null;
 
 afterEach(async () => {
 	await closeServer?.();
 	closeServer = null;
 });
-
-const edge = (user: string): Record<string, string> => ({
-	'x-edge-auth': EDGE_SECRET,
-	'x-hadoku-tier': 'friend',
-	'x-user-id': `user-${user}`,
-	'x-user-key': `friend-key-${user}`,
-});
-
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
-}
 
 function deck(name: string): string {
 	return `[metadata]\nName=${name}\n[main]\n30 Mountain\n30 Memnite\n`;
@@ -157,7 +138,7 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 			const starts = users.map(async (user) => {
 				const res = await fetch(url('matches'), {
 					method: 'POST',
-					headers: { ...edge(user), 'content-type': 'application/json' },
+					headers: { ...edgeHeaders(user), 'content-type': 'application/json' },
 					body: JSON.stringify({ opponent: 'ai', decks: [deck(`${user} A`), deck(`${user} B`)] }),
 				});
 				const body = (await res.json()) as { matchId?: string; error?: string };
@@ -174,7 +155,7 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 						users
 							.filter((u) => !answered.has(u))
 							.map(async (user) => {
-								const res = await fetch(url('queue'), { headers: edge(user) });
+								const res = await fetch(url('queue'), { headers: edgeHeaders(user) });
 								if (res.status !== 200) return;
 								const { place } = (await res.json()) as { place: number | null };
 								if (place !== null && places.get(user)!.at(-1) !== place) places.get(user)!.push(place);

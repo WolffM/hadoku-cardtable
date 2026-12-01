@@ -12,38 +12,28 @@ import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import * as edgeMod from '@hadoku/game-server/edge-auth';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
+import * as peopleMod from '@hadoku/game-server/people';
+import * as constantsMod from '@hadoku/game-server/room/constants';
+import * as discordMod from '@hadoku/game-server/room/discord-events';
+import * as eventsStore from '@hadoku/game-server/room/events';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { standInArchivebot, type StandInArchivebot } from '@hadoku/game-server/room/archivebot-events.testing';
 import { AttachedFormSchema, EventListSchema, EventViewSchema, FormListSchema, rallyCreateUrl, rallyFormIdOf, rallyReturnOf } from '@hadoku/shared';
+import * as lobbyMod from '../room/lobby.ts';
+import * as eventDiscordMod from './event-discord.ts';
+import * as eventsHttp from './events.ts';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
+
 const ARCHIVEBOT_SECRET = 'test-archivebot-secret';
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
-
-let eventsHttp: typeof import('./events.ts');
-let eventsStore: typeof import('@hadoku/game-server/room/events');
-let lobbyMod: typeof import('../room/lobby.ts');
-let constantsMod: typeof import('@hadoku/game-server/room/constants');
-let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-let discordMod: typeof import('@hadoku/game-server/room/discord-events');
-let eventDiscordMod: typeof import('./event-discord.ts');
-let peopleMod: typeof import('@hadoku/game-server/people');
-
-beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	eventsHttp = await import('./events.ts');
-	eventsStore = await import('@hadoku/game-server/room/events');
-	lobbyMod = await import('../room/lobby.ts');
-	constantsMod = await import('@hadoku/game-server/room/constants');
-	edgeMod = await import('@hadoku/game-server/edge-auth');
-	discordMod = await import('@hadoku/game-server/room/discord-events');
-	eventDiscordMod = await import('./event-discord.ts');
-	peopleMod = await import('@hadoku/game-server/people');
-});
 
 const dirs: string[] = [];
 const servers: HttpServer[] = [];
@@ -129,14 +119,7 @@ async function openApp(clock: { now: number }, rally: Record<string, RallyRow> =
 }
 
 function headersFor(user: string): Record<string, string> {
-	return {
-		'content-type': 'application/json',
-		'x-edge-auth': EDGE_SECRET,
-		'x-hadoku-tier': 'friend',
-		'x-user-id': `user-${user}`,
-		'x-user-name': `user-${user}`,
-		'x-user-key': `friend-key-${user}`,
-	};
+	return { ...edgeHeaders(user), 'x-user-name': `user-${user}`, 'content-type': 'application/json' };
 }
 
 const call = async (base: string, user: string, method: string, path: string, body?: unknown) => {

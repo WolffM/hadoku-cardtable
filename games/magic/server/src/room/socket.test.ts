@@ -64,28 +64,27 @@ import {
 } from '@hadoku/shared';
 import { isBotSeat, packOf, pick as enginePick, pickTimeMs, runBots, stepOf, timeoutPick } from '@hadoku/draft';
 
+import { createDraftRecordStore, useDraftRecordStore } from '../history/index.ts';
 import type { Draftbot, DraftbotInput } from './draftbot.js';
+import * as roomsMod from './draftRooms.ts';
 import type { DraftRoom, DraftRooms } from './draftRooms.js';
 import { singlePoolResolver } from './draftRooms.testing.ts';
+import { TEST_EDGE_SECRET, edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { attachSessions, playsIn } from '@hadoku/game-server/room/session';
+import * as lobbyMod from './lobby.ts';
 import type { Lobby } from './lobby.js';
-import type { CubePool } from './pool.js';
+import { loadPool, type CubePool } from './pool.ts';
 import { magicView } from './magic-view.js';
+import * as socketMod from './socket.ts';
+
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
 
 const BUNDLED_POOL_FIXTURE = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../games/magic/ui/src/draft/pool.json');
-const EDGE_SECRET = 'test-edge-auth-secret';
 
-/*
- * `config.ts` reads the environment once, at module load, so the secret has to
- * be in place before anything that imports it is evaluated. ESM import
- * declarations hoist, so the modules under test are pulled in dynamically after
- * the environment is set — the alternative is an import-ordering trick that
- * works until somebody reorders the imports.
- */
-let socketMod: typeof import('./socket.ts');
-let roomsMod: typeof import('./draftRooms.ts');
-let lobbyMod: typeof import('./lobby.ts');
 let pool: CubePool;
 
 /** The room that owns the draft every drafting test joins. `r-<hex>`, minted by the lobby. */
@@ -99,19 +98,11 @@ let constructedRoomId = '';
 const OWNER = { id: 'fk:1111111111111111', name: 'user-owner', userId: 'uid-user-owner' };
 
 beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	socketMod = await import('./socket.ts');
-	roomsMod = await import('./draftRooms.ts');
-	lobbyMod = await import('./lobby.ts');
 	// A draft finished here is recorded (`history/`): in this file's own dir, never the checkout's state dir.
 	const historyDir = await mkdtemp(join(tmpdir(), 'cardtable-socket-test-history-'));
 	dirs.push(historyDir);
-	const history = await import('../history/index.ts');
-	history.useDraftRecordStore(history.createDraftRecordStore(historyDir, () => {}));
-	const poolMod = await import('./pool.ts');
-	const load = poolMod.loadPool(BUNDLED_POOL_FIXTURE);
+	useDraftRecordStore(createDraftRecordStore(historyDir, () => {}));
+	const load = loadPool(BUNDLED_POOL_FIXTURE);
 	if (!load.ok) throw new Error(`the bundled cube pool did not load: ${load.detail}`);
 	pool = load.pool;
 });
@@ -252,16 +243,6 @@ async function boot(
 	};
 }
 
-/** Headers the edge would stamp for a vouched friend. */
-function edgeHeaders(userKey: string): Record<string, string> {
-	return {
-		'x-edge-auth': EDGE_SECRET,
-		'x-hadoku-tier': 'friend',
-		'x-user-id': `user-${userKey}`,
-		'x-user-key': `friend-key-${userKey}`,
-	};
-}
-
 interface Peer {
 	socket: ClientSocket;
 	id: string;
@@ -315,13 +296,7 @@ function connect(port: number, headers: Record<string, string>): Promise<Peer> {
 	});
 }
 
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs = 5000): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 5));
-	}
-}
+const waitUntil = (p: () => boolean, label: string, timeout = 5_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 5 });
 
 /** The most recent envelope carrying a payload, or null. */
 function lastView(peer: Peer): DraftView | null {
@@ -429,7 +404,7 @@ describe('the handshake inherits the friend gate', () => {
 
 	it('refuses a vouched socket that is below the floor', async () => {
 		await expect(
-			connect(live().port, { 'x-edge-auth': EDGE_SECRET, 'x-hadoku-tier': 'public' }),
+			connect(live().port, { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': 'public' }),
 		).rejects.toThrow(/not found/);
 	});
 

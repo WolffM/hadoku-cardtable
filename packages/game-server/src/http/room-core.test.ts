@@ -12,39 +12,22 @@ import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { FileRoomStore } from '@wolffm/rooms-server/store';
 
+import * as edgeMod from '../edge-auth.ts';
+import { edgeHeaders } from '../edge-headers.testing.ts';
+import * as identityMod from '../room/identity.ts';
+import * as lobbyMod from '../room/lobby.ts';
 import { NO_BUSY_HOOK } from '../room/room-list.ts';
 import type { PlatformRoomView, RoomCreateInput, RoomTypeHooks } from '../room/lobby.ts';
+import * as roomCoreMod from './room-core.ts';
 import type { RoomCoreWire } from './room-core.ts';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
-
-/*
- * `config.ts`/`kernel.ts` read `EDGE_AUTH_SECRET` once, at import time — so `room-core.ts` (which
- * imports `edge-auth.ts`) and `room/lobby.ts` must be imported AFTER it is set, same discipline as
- * `room/serve.test.ts`. A static top-level import of either would load `edge-auth.ts` at file-parse
- * time, before this file's own `beforeAll` runs.
- */
-let edgeMod: typeof import('../edge-auth.ts');
-let identityMod: typeof import('../room/identity.ts');
-let lobbyMod: typeof import('../room/lobby.ts');
-let roomCoreMod: typeof import('./room-core.ts');
-
-beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
 	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	edgeMod = await import('../edge-auth.ts');
-	identityMod = await import('../room/identity.ts');
-	lobbyMod = await import('../room/lobby.ts');
-	roomCoreMod = await import('./room-core.ts');
 });
-
-function edgeHeaders(userKey: string, tier = 'friend'): Record<string, string> {
-	return { 'x-edge-auth': EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': `user-${userKey}`, 'x-user-key': `friend-key-${userKey}` };
-}
 
 function participantIdFor(userKey: string): string {
 	return identityMod.identityFromHeaders(edgeHeaders(userKey) as unknown as Parameters<typeof identityMod.identityFromHeaders>[0], 'unused');
@@ -97,8 +80,8 @@ const WATCHPARTY_BODY = body((v): v is { room: string } => typeof v === 'object'
 
 const ROOM_ID_RE = /^(r|wp)-[0-9a-z]+$/;
 
-/** The real `RoomLobby<ToyView, RoomCreateInput>`, loaded only after `EDGE_AUTH_SECRET` is set. */
-type ToyLobby = import('../room/lobby.ts').RoomLobby<ToyView, RoomCreateInput>;
+/** The real `RoomLobby<ToyView, RoomCreateInput>`. */
+type ToyLobby = lobbyMod.RoomLobby<ToyView, RoomCreateInput>;
 
 /**
  * `LobbyCore` (room-core.ts's own interface) also wants `roomOfMatch`/`setGameType` — Magic's own

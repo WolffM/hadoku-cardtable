@@ -19,51 +19,36 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { moveToMain } from '@hadoku/deck';
 import { DRAFT_CHANNEL, joinDraft, safeParseServerMessage, type DraftCard, type ServerMessage } from '@hadoku/shared';
+import * as edgeMod from '@hadoku/game-server/edge-auth';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
+import * as writerMod from '@hadoku/game-server/persist/snapshot-writer';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
 import { createDraftRooms, DEFAULT_PLAN, joinDraftRoom, saveBuiltDeck, stateOf, type DraftRooms } from '../room/draftRooms.js';
 import { singlePoolResolver } from '../room/draftRooms.testing.ts';
+import * as lobbyMod from '../room/lobby.ts';
 import { loadPool } from '../room/pool.js';
+import * as socketMod from '../room/socket.ts';
 import { REPO_ROOT } from '../root.js';
 import { loadTablesLibrary } from './library.js';
+import * as roomsMod from './rooms.ts';
+import * as routesMod from './routes.ts';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
+
 // @reads decks/ games/magic/ui/src/draft/pool.json
 const CUBE_FILE = resolve(REPO_ROOT, 'games/magic/ui/src/draft/pool.json');
-
-let roomsMod: typeof import('./rooms.ts');
-let routesMod: typeof import('./routes.ts');
-let lobbyMod: typeof import('../room/lobby.ts');
-let socketMod: typeof import('../room/socket.ts');
-let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-let writerMod: typeof import('@hadoku/game-server/persist/snapshot-writer');
-
-beforeAll(async () => {
-	// config.ts reads the environment once, at load.
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	roomsMod = await import('./rooms.ts');
-	routesMod = await import('./routes.ts');
-	lobbyMod = await import('../room/lobby.ts');
-	socketMod = await import('../room/socket.ts');
-	edgeMod = await import('@hadoku/game-server/edge-auth');
-	writerMod = await import('@hadoku/game-server/persist/snapshot-writer');
-});
 
 const library = loadTablesLibrary(REPO_ROOT);
 
 function headersFor(user: string): Record<string, string> {
-	return {
-		'x-edge-auth': EDGE_SECRET,
-		'x-hadoku-tier': 'friend',
-		'x-user-id': `user-${user}`,
-		'x-user-name': `user-${user}`,
-		'x-user-key': `friend-key-${user}`,
-	};
+	return { ...edgeHeaders(user), 'x-user-name': `user-${user}` };
 }
 
 const ALICE = identityFromHeaders(headersFor('alice'), 'http-alice');

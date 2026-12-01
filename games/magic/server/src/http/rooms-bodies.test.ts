@@ -12,8 +12,17 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as edgeMod from '@hadoku/game-server/edge-auth';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
+import * as lobbyMod from '../room/lobby.ts';
+import * as roomsMod from './rooms.ts';
+
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
+
 const ROOM = '/api/rooms/r-000000000000';
 
 let base = '';
@@ -21,12 +30,6 @@ let dir = '';
 let server: HttpServer;
 
 beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	const roomsMod = await import('./rooms.ts');
-	const lobbyMod = await import('../room/lobby.ts');
-	const edgeMod = await import('@hadoku/game-server/edge-auth');
 	dir = await mkdtemp(join(tmpdir(), 'cardtable-rooms-bodies-'));
 	const lobby = await lobbyMod.openLobby({ dir, log: () => undefined });
 	const app = express();
@@ -135,14 +138,7 @@ describe('/api/rooms bodies', () => {
 	it.each(CASES)('%s %s %j is a 400: %s', async (method, path, body, error) => {
 		const res = await fetch(`${base}${path}`, {
 			method,
-			headers: {
-				'x-edge-auth': EDGE_SECRET,
-				'x-hadoku-tier': 'friend',
-				'x-user-id': 'user-alice',
-				'x-user-name': 'alice',
-				'x-user-key': 'friend-key-alice',
-				'content-type': 'application/json',
-			},
+			headers: { ...edgeHeaders('alice'), 'x-user-name': 'alice', 'content-type': 'application/json' },
 			body: JSON.stringify(body),
 		});
 		expect(res.status).toBe(400);

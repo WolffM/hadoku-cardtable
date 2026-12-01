@@ -14,6 +14,12 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { TEST_EDGE_SECRET } from '@hadoku/game-server/edge-headers.testing';
+
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
 
 const MARK = 'cardtable-replays-async-';
 const touched: string[] = [];
@@ -37,14 +43,11 @@ vi.mock('node:fs/promises', async (importActual) => {
 	return { ...fs, default: fs };
 });
 
-const EDGE_SECRET = 'test-edge-auth-secret';
 let base = '';
 let dir = '';
 let server: HttpServer;
 
 beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
 	const fsp = await import('node:fs/promises');
 	dir = await fsp.mkdtemp(join(tmpdir(), MARK));
 	const lines = [
@@ -74,7 +77,7 @@ afterAll(async () => {
 
 describe('GET /api/replays does no disk work on a request', () => {
 	it('lists a recording from memory: after the first answer, no list or people request touches its directory', async () => {
-		const headers = { 'x-edge-auth': EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': 'u-1', 'x-user-name': 'u-1', 'x-user-key': 'k' };
+		const headers = { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': 'u-1', 'x-user-name': 'u-1', 'x-user-key': 'k' };
 		const list = async (): Promise<unknown> => ((await (await fetch(`${base}/api/replays`, { headers })).json()) as { replays: { matchId: string; winner: number | null }[] }).replays.map((r) => [r.matchId, r.winner]);
 		expect(await list()).toEqual([['m-1', 1]]);
 		touched.length = 0;

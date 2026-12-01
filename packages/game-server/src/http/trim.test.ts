@@ -8,19 +8,15 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express, { type Request } from 'express';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { CONFIG } from '../config.ts';
+import * as edgeMod from '../edge-auth.ts';
+import { TEST_EDGE_SECRET } from '../edge-headers.testing.ts';
+import * as trimMod from './trim.ts';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
-
-let trimMod: typeof import('./trim.ts');
-let edgeMod: typeof import('../edge-auth.ts');
-
-beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
 	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	trimMod = await import('./trim.ts');
-	edgeMod = await import('../edge-auth.ts');
 });
 
 const dirs: string[] = [];
@@ -56,7 +52,7 @@ async function trimFile(): Promise<string> {
 }
 
 async function call(base: string, method: string, tier: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
-	const headers: Record<string, string> = { 'x-edge-auth': EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': 'u-1', 'x-user-name': 'u-1', 'x-user-key': 'k' };
+	const headers: Record<string, string> = { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': 'u-1', 'x-user-name': 'u-1', 'x-user-key': 'k' };
 	if (body !== undefined) headers['content-type'] = 'application/json';
 	const res = await fetch(`${base}/api/trim`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 	// The tier floor answers below it in plain text, before any route runs.
@@ -88,7 +84,7 @@ describe('/api/trim', () => {
 		// Every tier below admin, public included: below the app's floor the
 		// request never reaches the route (404), at or above it the route refuses (403). A tier is ranked
 		// as `tierOf` reads it, so a member counts as the friend it is here.
-		const floor = edgeMod.rankOf((await import('../config.ts')).CONFIG.minTier);
+		const floor = edgeMod.rankOf(CONFIG.minTier);
 		const read = (tier: string) => edgeMod.rankOf(edgeMod.tierOf({ headers: { 'x-hadoku-tier': tier } } as unknown as Request));
 		for (const tier of edgeMod.TIER_ORDER.slice(0, edgeMod.TIER_ORDER.indexOf('admin'))) {
 			expect((await call(base, 'PUT', tier, { trim: { frame: 'hud' } })).status, tier).toBe(read(tier) < floor ? 404 : 403);

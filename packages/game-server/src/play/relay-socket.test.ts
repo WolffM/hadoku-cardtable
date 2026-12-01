@@ -7,35 +7,20 @@
 
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 
+import { edgeHeaders, TEST_EDGE_SECRET } from '../edge-headers.testing.ts';
 import { identityFromHeaders } from '../room/identity.ts';
+import * as socketMod from './relay-socket.ts';
+import * as sessionMod from './runtimes/relay.ts';
 import { createRelayMatchRegistry } from './runtimes/relay-match.ts';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
-
-let socketMod: typeof import('./relay-socket.ts');
-let sessionMod: typeof import('./runtimes/relay.ts');
-
-beforeAll(async () => {
-	// config.ts reads the environment once, at load (see room/socket.test.ts).
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
 	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	socketMod = await import('./relay-socket.ts');
-	sessionMod = await import('./runtimes/relay.ts');
 });
-
-function edgeHeaders(user: string, tier = 'friend'): Record<string, string> {
-	return {
-		'x-edge-auth': EDGE_SECRET,
-		'x-hadoku-tier': tier,
-		'x-user-id': `user-${user}`,
-		'x-user-key': `friend-key-${user}`,
-	};
-}
 
 function participantOf(user: string): string {
 	return identityFromHeaders(edgeHeaders(user) as unknown as Record<string, string>, 'unused');
@@ -162,14 +147,7 @@ function connect(port: number, headers: Record<string, string>): Promise<Peer> {
 	});
 }
 
-async function waitUntil(predicate: () => boolean, label: string): Promise<void> {
-	await vi.waitFor(
-		() => {
-			if (!predicate()) throw new Error(`waiting for ${label}`);
-		},
-		{ timeout: 2000, interval: 5 },
-	);
-}
+const waitUntil = (p: () => boolean, label: string, timeout = 2_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 5 });
 
 /* ── Tests ───────────────────────────────────────────────────────────── */
 
@@ -187,7 +165,7 @@ describe('relay:join', () => {
 			const h = await boot({});
 			await expect(connect(h.port, {})).rejects.toBeDefined();
 		} finally {
-			process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
+			process.env.EDGE_AUTH_SECRET = TEST_EDGE_SECRET;
 			delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
 			delete process.env.BOMBERMAN_INSECURE_NO_EDGE_AUTH;
 		}

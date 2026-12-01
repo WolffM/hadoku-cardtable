@@ -12,127 +12,38 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import express from 'express';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { jvmHostFactory } from '@hadoku/game-server/play/host';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
-import { deck, scenarioText } from './scenario.js';
+import { deck, scenarioText, waitUntil } from './scenario.js';
+import { boot, connect, type Harness, type Peer } from './socket-harness.testing.ts';
 import { foldFrames } from './visibility.js';
 import { BRIDGE_SOURCE } from '../root.js';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
+
 const available = jvmHostConfig(BRIDGE_SOURCE, { ...process.env, CARDTABLE_PLAY_WARM_JVM: '0' });
 const title = available.ok
 	? 'a 2-mana cast with lands left over, over the real socket path, against real Forge'
 	: `a 2-mana cast with lands left over, over the real socket path, against real Forge — SKIPPED: ${available.reason}`;
 
-let socketMod: typeof import('./socket.ts');
-let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-
-beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	socketMod = await import('./socket.ts');
-	edgeMod = await import('@hadoku/game-server/edge-auth');
-});
-
-interface Harness {
-	port: number;
-	handle: import('./socket.ts').PlayHandle;
-	logs: Record<string, unknown>[];
-	close: () => Promise<void>;
-}
-
-const openPeers: ClientSocket[] = [];
 let harness: Harness | null = null;
 
 afterEach(async () => {
-	for (const p of openPeers.splice(0)) p.disconnect();
-	if (harness !== null) await harness.close();
+	await harness?.close();
 	harness = null;
 });
 
-async function boot(): Promise<Harness> {
+async function serve(): Promise<Harness> {
 	if (!available.ok) throw new Error(available.reason);
-	const app = express();
-	app.use(edgeMod.edgeProvenance);
-	app.use(edgeMod.requireMinTier);
-	const api = express.Router();
-	app.use('/api', api);
-	const http: HttpServer = createServer(app);
-	const io = new SocketIOServer(http, { serveClient: false });
-	const logs: Record<string, unknown>[] = [];
-	const handle = socketMod.attachPlay(io, api, {
-		minTier: 'friend',
-		host: jvmHostFactory(available.config, { warm: false }),
-		log: (e) => logs.push(e),
-		startTimeoutMs: 120_000,
-		joinWaitMs: 8000,
-		probe: true,
-	});
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
-	const port = (http.address() as AddressInfo).port;
-	harness = {
-		port,
-		handle,
-		logs,
-		close: async () => {
-			handle.close();
-			io.close();
-			await new Promise<void>((done) => http.close(() => done()));
-		},
-	};
+	harness = await boot(available.config, { startTimeoutMs: 120_000, joinWaitMs: 8000, probe: true });
 	return harness;
-}
-
-function edgeHeaders(user: string): Record<string, string> {
-	return {
-		'x-edge-auth': EDGE_SECRET,
-		'x-hadoku-tier': 'friend',
-		'x-user-id': `user-${user}`,
-		'x-user-key': `friend-key-${user}`,
-	};
-}
-
-interface Peer {
-	socket: ClientSocket;
-	frames: unknown[];
-	answered: Set<string>;
-	request(event: 'forge:join' | 'forge:resync', payload: unknown): Promise<unknown>;
-	send(payload: unknown): void;
-}
-
-function connect(port: number, headers: Record<string, string>): Promise<Peer> {
-	return new Promise((done, fail) => {
-		const socket = ioClient(`http://127.0.0.1:${port}`, { transports: ['polling'], extraHeaders: headers, forceNew: true, reconnection: false });
-		openPeers.push(socket);
-		const peer: Peer = {
-			socket,
-			frames: [],
-			answered: new Set(),
-			request: async (event, payload) => socket.timeout(5000).emitWithAck(event, payload),
-			send: (payload) => socket.emit('forge:c2s', payload),
-		};
-		socket.on('forge:s2c', (payload: unknown) => peer.frames.push(payload));
-		socket.on('connect', () => done(peer));
-		socket.on('connect_error', (err) => fail(err));
-	});
-}
-
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 25));
-	}
 }
 
 /** Answer every GENERIC ask plainly (same defaults as `scenario.ts`'s `answerAsks`) — never a `selectCard`/`selectButtonOk` act of our own. */
@@ -187,7 +98,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Goblin Piker resolves over the real socket, both seats having pressed nothing since the cast',
 		async () => {
-			const h = await boot();
+			const h = await serve();
 			const alice = await connect(h.port, edgeHeaders('alice'));
 			const bob = await connect(h.port, edgeHeaders('bob'));
 

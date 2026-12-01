@@ -21,51 +21,33 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import express from 'express';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Socket as ClientSocket } from 'socket.io-client';
 import { ClientFrameSchema, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { jvmHostFactory } from '@hadoku/game-server/play/host';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
+import { waitUntil } from './scenario.js';
+import { boot, connect } from './socket-harness.testing.ts';
 import { foldFrames, type StateFrame } from './visibility.js';
 import { BRIDGE_SOURCE } from '../root.js';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+	process.env.CARDTABLE_PLAY_SEED = '7';
+});
+
 const available = jvmHostConfig(BRIDGE_SOURCE);
 const title = available.ok
 	? 'a reload with a selection open, against real Forge'
 	: `a reload with a selection open, against real Forge — SKIPPED: ${available.reason}`;
 
-let socketMod: typeof import('./socket.ts');
-let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-
-beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	process.env.CARDTABLE_PLAY_SEED = '7';
-	vi.resetModules();
-	socketMod = await import('./socket.ts');
-	edgeMod = await import('@hadoku/game-server/edge-auth');
-});
-
-const sockets: ClientSocket[] = [];
 let closeServer: (() => Promise<void>) | null = null;
 
 afterEach(async () => {
-	for (const s of sockets.splice(0)) s.disconnect();
 	await closeServer?.();
 	closeServer = null;
-});
-
-const edge = (user: string): Record<string, string> => ({
-	'x-edge-auth': EDGE_SECRET,
-	'x-hadoku-tier': 'friend',
-	'x-user-id': `user-${user}`,
-	'x-user-key': `friend-key-${user}`,
 });
 
 interface Frame {
@@ -82,26 +64,18 @@ interface Peer {
 	ack: unknown;
 }
 
+/** A seat joined to `matchId`: the frames its join answered with, then every one sent after. */
 async function peer(port: number, user: string, matchId: string): Promise<Peer> {
-	const socket = ioClient(`http://127.0.0.1:${port}`, { transports: ['polling'], extraHeaders: edge(user), forceNew: true, reconnection: false });
-	sockets.push(socket);
-	await new Promise<void>((done, fail) => {
-		socket.on('connect', () => done());
-		socket.on('connect_error', fail);
-	});
-	const frames: Frame[] = [];
-	socket.on('forge:s2c', (p: { frame: Frame }) => frames.push(p.frame));
-	const ack = (await socket.timeout(20_000).emitWithAck('forge:join', { matchId })) as { playerId: number; frames: Frame[] };
-	frames.unshift(...ack.frames);
-	return { socket, frames, playerId: ack.playerId, ack };
-}
-
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
+	const p = await connect(port, edgeHeaders(user));
+	const ack = (await p.request('forge:join', { matchId }, 20_000)) as { playerId: number; frames: Frame[] };
+	return {
+		socket: p.socket,
+		get frames() {
+			return [...ack.frames, ...p.frames.map((e) => (e as { frame: Frame }).frame)];
+		},
+		playerId: ack.playerId,
+		ack,
+	};
 }
 
 function deck(name: string): string {
@@ -124,33 +98,16 @@ describe.skipIf(!available.ok)(title, () => {
 		're-sends the marks Forge holds open to a socket that rejoins, and the same card is still clickable',
 		async () => {
 			if (!available.ok) return;
-			const app = express();
-			app.use(edgeMod.edgeProvenance);
-			app.use(edgeMod.requireMinTier);
-			const api = express.Router();
-			app.use('/api', api);
-			const http: HttpServer = createServer(app);
-			const io = new SocketIOServer(http, { serveClient: false });
-			const jvm = jvmHostFactory(available.config, { warm: false });
-			const handle = socketMod.attachPlay(io, api, {
-				minTier: 'friend',
-				host: jvm,
-				startTimeoutMs: 120_000,
-				joinWaitMs: 60_000,
-				disconnectGraceMs: 60_000,
-			});
-			await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
+			// `log: undefined` keeps the server's own stdout log, which a red run is read from.
+			const { port, handle, close } = await boot(available.config, { log: undefined, startTimeoutMs: 120_000, joinWaitMs: 60_000, disconnectGraceMs: 60_000 });
 			closeServer = async () => {
-				handle.close();
-				io.close();
-				await new Promise<void>((done) => http.close(() => done()));
+				await close();
 				await waitUntil(() => liveJvmCount() === 0, 'the JVM to exit', 20_000);
 			};
-			const port = (http.address() as AddressInfo).port;
 
 			const res = await fetch(`http://127.0.0.1:${port}/api/play/matches`, {
 				method: 'POST',
-				headers: { ...edge('alice'), 'content-type': 'application/json' },
+				headers: { ...edgeHeaders('alice'), 'content-type': 'application/json' },
 				body: JSON.stringify({ opponent: 'human', decks: [deck('R A'), deck('R B')] }),
 			});
 			expect(res.status).toBe(201);

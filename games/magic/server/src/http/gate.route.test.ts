@@ -13,24 +13,24 @@ import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CANADIAN_HIGHLANDER } from '@hadoku/carddata/formats';
+import * as edge from '@hadoku/game-server/edge-auth';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 
 import { loadTablesLibrary } from './library.ts';
+import * as routes from './routes.ts';
 import { REPO_ROOT } from '../root.ts';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
+
 const library = loadTablesLibrary(REPO_ROOT);
 
-// `routes.ts` and `edge-auth.ts` read `config.ts`'s `EDGE_AUTH_SECRET` at module evaluation, so
-// they are imported after it is set (the same dance as `drafts.test.ts`).
 let base = '';
 let server: HttpServer | null = null;
 
 beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	const routes = await import('./routes.ts');
-	const edge = await import('@hadoku/game-server/edge-auth');
 	const app = express();
 	app.use(edge.edgeProvenance);
 	app.use(edge.requireMinTier);
@@ -50,13 +50,7 @@ afterAll(async () => {
 async function check(body: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
 	const res = await fetch(`${base}/api/tables/check`, {
 		method: 'POST',
-		headers: {
-			'x-edge-auth': EDGE_SECRET,
-			'x-hadoku-tier': 'friend',
-			'x-user-id': 'user-alice',
-			'x-user-key': 'friend-key-alice',
-			'content-type': 'application/json',
-		},
+		headers: { ...edgeHeaders('alice'), 'content-type': 'application/json' },
 		body: JSON.stringify(body),
 	});
 	return { status: res.status, json: (await res.json()) as Record<string, unknown> };

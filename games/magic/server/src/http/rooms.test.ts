@@ -25,14 +25,20 @@ import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import * as edgeMod from '@hadoku/game-server/edge-auth';
+import { edgeHeaders, TEST_EDGE_SECRET } from '@hadoku/game-server/edge-headers.testing';
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
-import { isPodAi, magicGame, planDisplayName, RoomBodySchema, type DraftCard, type DraftPlan, type PoolSource, type PoolVerdict } from '@hadoku/shared';
+import * as constantsMod from '@hadoku/game-server/room/constants';
+import * as watchpartyLinkMod from '@hadoku/game-server/room/watchparty-link';
+import { DEFAULT_ROOM_SETTINGS, isPodAi, magicGame, planDisplayName, RoomBodySchema, type DraftCard, type DraftPlan, type PoolSource, type PoolVerdict } from '@hadoku/shared';
 
 import { loadTablesLibrary } from './library.ts';
 import { createDraftRooms, DEFAULT_PLAN, joinDraftRoom, stateOf, type DraftRooms, type PoolSourceResolver } from '../room/draftRooms.ts';
 import { checkPlan as realCheckPlan, type CubeLookup, type ForgeChecker, type SetLookup } from '../room/plan.ts';
+import * as lobbyMod from '../room/lobby.ts';
 import { openLobby } from '../room/lobby.ts';
+import * as podsMod from '../room/pods.ts';
 import { challenges } from '../room/challenge.ts';
 import { seedTestingRooms, TESTING_FIRST_GAME_NAME, TESTING_SIDEBOARDING_NAME, TESTING_WAITING_NAME, TESTING_CLASSIC_ROUND2_NAME, TESTING_GAUNTLET_ROUND2_NAME, TESTING_TOURNAMENT_DONE_NAME, TESTING_TOURNAMENT_MID_NAME, TESTING_SEED_CALLER, TESTING_DRAFT_WALK_NAME, TESTING_STAND_IN } from '../room/testing-rooms.ts';
 import { packOf, pick } from '@hadoku/draft';
@@ -40,6 +46,13 @@ import { seatOf } from '@wolffm/rooms-protocol';
 import { createSeatPresence, SEAT_RELEASE_MS } from '../room/socket.js';
 import { REPO_ROOT } from '../root.ts';
 import { magicView } from '../room/magic-view.js';
+import * as roomsMod from './rooms.ts';
+import * as routesMod from './routes.ts';
+
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
 
 /** A throwaway presence tracker — this file never exercises a disconnect grace (`disconnectGraceMs` stays 0 everywhere here), so one instance shared by every `createDraftRooms` call in this file is inert, never a second REAL tracker. */
 const testPresence = createSeatPresence({ seatReleaseMs: SEAT_RELEASE_MS, draftGraceOf: () => 0 });
@@ -61,30 +74,7 @@ const POOLS = LIBRARY_FORMATS.map((f) => f.id);
 const NEWEST_POOL = LIBRARY_FORMATS.filter((f) => f.family === 'standard').map((f) => f.id).at(-1);
 const OLDEST_POOL = POOLS[0];
 
-const EDGE_SECRET = 'test-edge-auth-secret';
 const PASSWORD = 'correct-horse-battery-staple-9137';
-
-let roomsMod: typeof import('./rooms.ts');
-let lobbyMod: typeof import('../room/lobby.ts');
-let constantsMod: typeof import('@hadoku/game-server/room/constants');
-let podsMod: typeof import('../room/pods.ts');
-let watchpartyLinkMod: typeof import('@hadoku/game-server/room/watchparty-link');
-let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-let routesMod: typeof import('./routes.ts');
-
-beforeAll(async () => {
-	// config.ts reads the environment once, at load — same dance as tables.test.ts.
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	roomsMod = await import('./rooms.ts');
-	lobbyMod = await import('../room/lobby.ts');
-	constantsMod = await import('@hadoku/game-server/room/constants');
-	podsMod = await import('../room/pods.ts');
-	watchpartyLinkMod = await import('@hadoku/game-server/room/watchparty-link');
-	edgeMod = await import('@hadoku/game-server/edge-auth');
-	routesMod = await import('./routes.ts');
-});
 
 /* ── harness ─────────────────────────────────────────────────────────── */
 
@@ -199,14 +189,8 @@ async function openFullApp(
 }
 
 function headersFor(user: string, tier = 'friend'): Record<string, string> {
-	return {
-		'x-edge-auth': EDGE_SECRET,
-		'x-hadoku-tier': tier,
-		'x-user-id': `user-${user}`,
-		// What the edge injects beside the id, since the roster shows names.
-		'x-user-name': `user-${user}`,
-		'x-user-key': `friend-key-${user}`,
-	};
+	// What the edge injects beside the id, since the roster shows names.
+	return { ...edgeHeaders(user, tier), 'x-user-name': `user-${user}` };
 }
 
 /** Friend tier, but the edge named nobody: an `eph:` identity. */
@@ -216,7 +200,7 @@ function headersFor(user: string, tier = 'friend'): Record<string, string> {
  * default set. "The edge could not name this caller" is the case under test.
  */
 function anonymousHeaders(): Record<string, string> {
-	return { 'x-edge-auth': EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': '', 'x-user-name': '', 'x-user-key': '' };
+	return { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': '', 'x-user-name': '', 'x-user-key': '' };
 }
 
 interface Reply {
@@ -809,7 +793,7 @@ describe('PATCH /api/rooms/:id { settings }', () => {
 		const dir = await tempDir();
 		const h = await openApp(dir);
 		const created = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Open' } })).json() as View;
-		expect(created.settings).toEqual({ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true, ruleset: null });
+		expect(created.settings).toEqual({ ...DEFAULT_ROOM_SETTINGS });
 		await call(h, 'POST', `/api/rooms/${created.id}/join`, { as: 'bob' });
 		await call(h, 'POST', `/api/rooms/${created.id}/ready`, { as: 'bob', body: { ready: true } });
 
@@ -846,7 +830,7 @@ describe('PATCH /api/rooms/:id { settings }', () => {
 			expect(res.json()).toEqual({ error });
 		}
 		const after = (await call(h, 'GET', `/api/rooms/${created.id}`)).json() as View;
-		expect([after.settings, after.game!.format]).toEqual([{ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true, ruleset: null }, NEWEST_POOL]);
+		expect([after.settings, after.game!.format]).toEqual([{ ...DEFAULT_ROOM_SETTINGS }, NEWEST_POOL]);
 	});
 
 	it('sizes a Constructed room’s series Bo1 and a draft room’s Bo3', async () => {
@@ -854,7 +838,7 @@ describe('PATCH /api/rooms/:id { settings }', () => {
 		const constructed = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Open' } })).json() as View;
 		expect(constructed.tables[0]?.series).toMatchObject({ length: 1, phase: 'seating' });
 		const draft = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Draft room', gameType: 'draft' } })).json() as View;
-		expect(draft.settings).toEqual({ handSmoothing: true, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true, ruleset: null });
+		expect(draft.settings).toEqual({ ...DEFAULT_ROOM_SETTINGS });
 		expect(draft.tables[0]?.series).toMatchObject({ length: 3 });
 	});
 });

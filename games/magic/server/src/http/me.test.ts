@@ -12,10 +12,17 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
 import { buildCardIndex, buildCatalog, type GameplayCard } from '@hadoku/carddata';
+import * as edgeMod from '@hadoku/game-server/edge-auth';
+import { TEST_EDGE_SECRET } from '@hadoku/game-server/edge-headers.testing';
 import { loadCardCatalog, printingsOf, type CardCatalog } from '../pools/catalog.ts';
 import { createMagicUserStore, BUILT_DECKS_MAX, type MagicUserStore } from '../users/index.ts';
+import * as meMod from './me.ts';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
+
 const ALICE = 'a11ce000-7b3d-4a8e-9c56-2f0d1b8e6a03';
 const BOB = 'b0b00000-2a4f-4e6b-8c9d-0f1e2d3c4b5a';
 const BOLT_LEA = 'e8b7e2a3-6c1f-4f0e-9b1a-0d2c3b4a5f60';
@@ -47,20 +54,12 @@ const scryfall = (id: string, name: string, set: string, collector: string): Gam
 /** A real catalog file, built by the nightly refresh's own code and loaded as the server loads it. */
 let catalog: CardCatalog;
 
-let meMod: typeof import('./me.ts');
-let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-
 beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	meMod = await import('./me.ts');
 	const dir = await mkdtemp(join(tmpdir(), 'cardtable-me-catalog-'));
 	dirs.push(dir);
 	const cards = [scryfall(BOLT_LEA, 'Lightning Bolt', 'lea', '161'), scryfall(BOLT_M10, 'Lightning Bolt', 'm10', '146'), scryfall(SHOCK_M10, 'Shock', 'm10', '158')];
 	await writeFile(join(dir, 'cards.json'), `${JSON.stringify(buildCatalog(buildCardIndex(cards)))}\n`);
 	catalog = loadCardCatalog(join(dir, 'cards.json'));
-	edgeMod = await import('@hadoku/game-server/edge-auth');
 });
 
 const dirs: string[] = [];
@@ -87,7 +86,7 @@ async function openApp(opts: { rateLimit?: RateLimitConfig | null; now?: () => n
 }
 
 const headers = (userId: string | null): Record<string, string> => ({
-	'x-edge-auth': EDGE_SECRET,
+	'x-edge-auth': TEST_EDGE_SECRET,
 	'x-hadoku-tier': 'member',
 	...(userId === null ? {} : { 'x-user-id': userId }),
 	'content-type': 'application/json',

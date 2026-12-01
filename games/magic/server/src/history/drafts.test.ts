@@ -4,7 +4,7 @@
  * anonymises a seat; and a closed room's unfinished pod is kept as abandoned.
  *
  * `config.ts` reads the environment once, at module load, so the state dir and the edge secret are
- * set before the modules under test are imported (as `room/socket.test.ts` does).
+ * set in a `vi.hoisted` block, before the static imports.
  */
 
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -12,45 +12,39 @@ import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { DRAFT_CHANNEL, joinDraft, pickCard, safeParseServerMessage, type DraftCard, type DraftPlan, type DraftView, type PoolSource } from '@hadoku/shared';
 
 import { runBots } from '@hadoku/draft';
+import * as eraseDrafts from '@hadoku/game-server/erase/drafts';
+import * as eraseMod from '@hadoku/game-server/erase/index';
+import { TEST_EDGE_SECRET } from '@hadoku/game-server/edge-headers.testing';
 
+import * as roomsMod from '../room/draftRooms.ts';
+import * as lobbyMod from '../room/lobby.ts';
+import * as socketMod from '../room/socket.ts';
 import type { DraftRecord } from './drafts.ts';
+import * as history from './index.ts';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
+const { stateDir, saved } = await vi.hoisted(async () => {
+	const fsp = await import('node:fs/promises');
+	const os = await import('node:os');
+	const path = await import('node:path');
+	const before = { state: process.env.CARDTABLE_STATE_DIR, secret: process.env.EDGE_AUTH_SECRET, insecure: process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH };
+	const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'cardtable-history-test-'));
+	process.env.CARDTABLE_STATE_DIR = dir;
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+	return { stateDir: dir, saved: before };
+});
+
 const CUBE_ID = 'w127-fixture-cube';
 const CUBE_NAME = 'W127 Fixture Cube';
 const OWNER_USER = 'user-w127-owner';
 
-let socketMod: typeof import('../room/socket.ts');
-let roomsMod: typeof import('../room/draftRooms.ts');
-let lobbyMod: typeof import('../room/lobby.ts');
-let history: typeof import('./index.ts');
-let eraseMod: typeof import('@hadoku/game-server/erase/index');
-let eraseDrafts: typeof import('@hadoku/game-server/erase/drafts');
-
-let stateDir = '';
-const dirs: string[] = [];
-const saved = { state: process.env.CARDTABLE_STATE_DIR, secret: process.env.EDGE_AUTH_SECRET, insecure: process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH };
-
-beforeAll(async () => {
-	stateDir = await mkdtemp(join(tmpdir(), 'cardtable-history-test-'));
-	dirs.push(stateDir);
-	process.env.CARDTABLE_STATE_DIR = stateDir;
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	socketMod = await import('../room/socket.ts');
-	roomsMod = await import('../room/draftRooms.ts');
-	lobbyMod = await import('../room/lobby.ts');
-	history = await import('./index.ts');
-	eraseMod = await import('@hadoku/game-server/erase/index');
-	eraseDrafts = await import('@hadoku/game-server/erase/drafts');
-}, 60_000);
+const dirs: string[] = [stateDir];
 
 afterAll(async () => {
 	for (const [name, value] of [
@@ -87,14 +81,7 @@ function resolver(cards: readonly DraftCard[]) {
 	return { cards: () => cards, name: (src: PoolSource) => (src.kind === 'cube' ? CUBE_NAME : src.code) };
 }
 
-async function waitUntil(predicate: () => boolean | Promise<boolean>, label: string, timeoutMs = 20_000): Promise<void> {
-	await vi.waitFor(
-		async () => {
-			if (!(await predicate())) throw new Error(`timed out waiting for ${label}`);
-		},
-		{ timeout: timeoutMs, interval: 5 },
-	);
-}
+const waitUntil = (p: () => boolean | Promise<boolean>, label: string, timeout = 20_000) => vi.waitFor(async () => expect(await p(), label).toBe(true), { timeout, interval: 5 });
 
 async function recordLines(dir: string): Promise<DraftRecord[]> {
 	const text = await readFile(join(dir, 'drafts.jsonl'), 'utf8').catch(() => '');
@@ -150,7 +137,7 @@ describe('a draft completed through the socket', () => {
 		const views: DraftView[] = [];
 		peer = ioClient(`http://127.0.0.1:${port}`, {
 			transports: ['polling'],
-			extraHeaders: { 'x-edge-auth': EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': OWNER_USER, 'x-user-key': 'friend-key-w127' },
+			extraHeaders: { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': OWNER_USER, 'x-user-key': 'friend-key-w127' },
 			forceNew: true,
 			reconnection: false,
 		});

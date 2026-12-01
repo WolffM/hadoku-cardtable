@@ -31,50 +31,33 @@ import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
 import { loadPool, type CubePool } from '../room/pool.ts';
 import { createDraftRooms, DEFAULT_PLAN, joinDraftRoom, releaseSeat, stateOf, type DraftRoom, type DraftRooms } from '../room/draftRooms.ts';
 import { singlePoolResolver } from '../room/draftRooms.testing.ts';
+import * as edgeMod from '@hadoku/game-server/edge-auth';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
+import * as draftsMod from './drafts.ts';
 import { loadTablesLibrary } from './library.ts';
+import * as routesMod from './routes.ts';
 import { createSeatPresence, SEAT_RELEASE_MS } from '../room/socket.js';
 import { REPO_ROOT } from '../root.ts';
+
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
 
 /** A throwaway presence tracker — this file never exercises a disconnect grace (`disconnectGraceMs` stays 0 everywhere here), so one instance shared by every `createDraftRooms` call in this file is inert, never a second REAL tracker. */
 const testPresence = createSeatPresence({ seatReleaseMs: SEAT_RELEASE_MS, draftGraceOf: () => 0 });
 
-const EDGE_SECRET = 'test-edge-auth-secret';
 const BUNDLED_POOL_FIXTURE = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../games/magic/ui/src/draft/pool.json');
 const library = loadTablesLibrary(REPO_ROOT);
 
-// `draftRooms.ts`/`identity.ts` read no env at import time, so they are
-// imported statically above — same split `tables.test.ts` uses. `drafts.ts`,
-// `routes.ts` and `edge-auth.ts` transitively read `config.ts`'s
-// `EDGE_AUTH_SECRET` at module-evaluation time, so they need the
-// reset-then-dynamic-import dance below.
-let draftsMod: typeof import('./drafts.ts');
-let routesMod: typeof import('./routes.ts');
-let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-
 let cube: CubePool;
 
-beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	draftsMod = await import('./drafts.ts');
-	routesMod = await import('./routes.ts');
-	edgeMod = await import('@hadoku/game-server/edge-auth');
-
+beforeAll(() => {
 	const load = loadPool(BUNDLED_POOL_FIXTURE);
 	if (!load.ok) throw new Error(`the bundled cube pool did not load: ${load.detail}`);
 	cube = load.pool;
 });
-
-function edgeHeaders(user: string, tier = 'friend'): Record<string, string> {
-	return {
-		'x-edge-auth': EDGE_SECRET,
-		'x-hadoku-tier': tier,
-		'x-user-id': `user-${user}`,
-		'x-user-key': `friend-key-${user}`,
-	};
-}
 
 const dirs: string[] = [];
 const servers: HttpServer[] = [];

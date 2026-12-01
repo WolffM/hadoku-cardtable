@@ -13,10 +13,12 @@
 import express from 'express';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 
+import * as transportMod from '@hadoku/shared';
+import * as socketMod from './socket.ts';
 import { parseStartBody, parseStopPolicyEnv, STOP_POLICY_ENV } from './socket.ts';
 import { DEFAULT_STOP_POLICY, STRICT_PAYMENT_POLICY } from './auto.ts';
 import { MAX_CONCURRENT_MATCHES, type HostEvents, type MatchRecord, type MatchHostFactory, type MatchSpec } from '@hadoku/game-server/play/host';
@@ -28,21 +30,12 @@ import { foldFrames, type StateFrame } from './visibility.js';
 import { WATCHER_SEAT } from './match/forge-session.js';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { attachSessions, IDLE_MS } from '@hadoku/game-server/room/session';
+import * as edgeMod from '@hadoku/game-server/edge-auth';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 
-const EDGE_SECRET = 'test-edge-auth-secret';
-
-let socketMod: typeof import('./socket.ts');
-let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-let transportMod: typeof import('@hadoku/shared');
-
-beforeAll(async () => {
-	// config.ts reads the environment once, at load — see room/socket.test.ts.
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
 	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	socketMod = await import('./socket.ts');
-	edgeMod = await import('@hadoku/game-server/edge-auth');
-	transportMod = await import('@hadoku/shared');
 });
 
 const TRANSCRIPT = loadTranscript();
@@ -152,15 +145,6 @@ async function boot(
 	return harness;
 }
 
-function edgeHeaders(user: string, tier = 'friend'): Record<string, string> {
-	return {
-		'x-edge-auth': EDGE_SECRET,
-		'x-hadoku-tier': tier,
-		'x-user-id': `user-${user}`,
-		'x-user-key': `friend-key-${user}`,
-	};
-}
-
 interface Peer {
 	socket: ClientSocket;
 	/** Every `forge:s2c` payload, as received. */
@@ -244,13 +228,7 @@ function connect(
 	});
 }
 
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs = 5000): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 5));
-	}
-}
+const waitUntil = (p: () => boolean, label: string, timeout = 5_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 5 });
 
 /** POST a match and feed the recorded opening to its host, so the route can answer. */
 async function startMatch(

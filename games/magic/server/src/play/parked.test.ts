@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 
@@ -21,10 +21,20 @@ import { loadTranscript, replayFactory, type ReplayHost } from './fixtures/trans
 import { createMatchRegistry, type Match } from './match.js';
 import { ENDED_KEPT, restoredSpec } from './match/registry.js';
 import { openParkedStore, type ParkedStore, type ParkedStoreDeps } from './parked.js';
+import * as edgeMod from '@hadoku/game-server/edge-auth';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
+import * as parkedRoutesMod from '../http/parked.ts';
+import * as lobbyMod from '../room/lobby.ts';
 import type { Lobby } from '../room/lobby.js';
 import { magicView } from '../room/magic-view.js';
+import * as socketMod from './socket.ts';
+
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
 
 /**
  * A real parked file, sanitized (`fixtures/parked.sample.json`'s own header note at the point it
@@ -34,28 +44,11 @@ import { magicView } from '../room/magic-view.js';
  * else in this repo, not this app's own users, so nothing there needed scrubbing.
  */
 const PARKED_SAMPLE = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'parked.sample.json');
-const EDGE_SECRET = 'test-edge-auth-secret';
 const TRANSCRIPT = loadTranscript();
 const OPENING = TRANSCRIPT.slice(0, TRANSCRIPT.findIndex((l) => l.t === 'frame' && (l.frame as { kind: string }).kind === 'ask'));
 const SNAPSHOT = { t: 'snapshot', turn: 4, state: 'turn=4\nactiveplayer=p1\nactivephase=UNTAP\nactivephaseadvance=UPKEEP\np0life=12\n', ms: 2 } as const satisfies BridgeLine;
 const DECK = (name: string): string => `[metadata]\nName=${name}\n[main]\n20 Mountain\n`;
 const TWO_HUMANS: ForgeMatchSpec = { seats: [{ name: 'alice', ai: false, deck: DECK('Burn') }, { name: 'bob', ai: false, deck: DECK('Ramp') }], format: 'free' };
-
-let socketMod: typeof import('./socket.ts');
-let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-let lobbyMod: typeof import('../room/lobby.ts');
-let parkedRoutesMod: typeof import('../http/parked.ts');
-
-beforeAll(async () => {
-	// config.ts reads the environment once, at load — see room/socket.test.ts.
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	socketMod = await import('./socket.ts');
-	edgeMod = await import('@hadoku/game-server/edge-auth');
-	lobbyMod = await import('../room/lobby.ts');
-	parkedRoutesMod = await import('../http/parked.ts');
-});
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -72,20 +65,11 @@ function tempDir(): string {
 	return dir;
 }
 
-function edgeHeaders(user: string): Record<string, string> {
-	return { 'x-edge-auth': EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': `user-${user}`, 'x-user-key': `friend-key-${user}`, 'x-user-name': user };
-}
-const idOf = (user: string): string => identityFromHeaders(edgeHeaders(user), 'test');
+const headersOf = (user: string): Record<string, string> => ({ ...edgeHeaders(user), 'x-user-name': user });
+const idOf = (user: string): string => identityFromHeaders(headersOf(user), 'test');
 
-/** Returns the moment `predicate` holds; the ceiling is for a loaded host (land's check at load ~75 went past 5 s), inside CI's 30 s test timeout. */
-async function waitUntil(predicate: () => boolean, label: string, timeout = 20_000): Promise<void> {
-	await vi.waitFor(
-		() => {
-			if (!predicate()) throw new Error(`timed out waiting for ${label}`);
-		},
-		{ timeout, interval: 5 },
-	);
-}
+/** Returns the moment `p` holds; the ceiling is for a loaded host (land's check at load ~75 went past 5 s), inside CI's 30 s test timeout. */
+const waitUntil = (p: () => boolean, label: string, timeout = 20_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 5 });
 
 /* ── The registry ────────────────────────────────────────────────────── */
 
@@ -410,12 +394,12 @@ async function stack(): Promise<Stack> {
 }
 
 async function send(s: Stack, user: string, method: 'GET' | 'POST', path: string): Promise<{ status: number; body: Record<string, unknown> }> {
-	const res = await fetch(`${s.origin}/api${path}`, { method, headers: { ...edgeHeaders(user), 'content-type': 'application/json' } });
+	const res = await fetch(`${s.origin}/api${path}`, { method, headers: { ...headersOf(user), 'content-type': 'application/json' } });
 	return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
 async function joinMatch(s: Stack, user: string, matchId: string): Promise<ClientSocket> {
-	const socket = ioClient(s.origin, { transports: ['websocket'], forceNew: true, reconnection: false, extraHeaders: edgeHeaders(user) });
+	const socket = ioClient(s.origin, { transports: ['websocket'], forceNew: true, reconnection: false, extraHeaders: headersOf(user) });
 	cleanups.push(() => void socket.disconnect());
 	await new Promise<void>((done, fail) => {
 		socket.once('connect', () => done());
@@ -431,7 +415,7 @@ async function parkedGame(s: Stack): Promise<string> {
 	const made = s.lobby.create(caller('alice'), { name: 'Friday night', gameType: 'constructed-1v1', clientMode: 'builtin' });
 	if (!made.ok) throw new Error('no room');
 	s.lobby.join(made.room.id, caller('bob'));
-	const started = s.handle.start({ headers: edgeHeaders('alice') } as never, TWO_HUMANS, [idOf('alice')]);
+	const started = s.handle.start({ headers: headersOf('alice') } as never, TWO_HUMANS, [idOf('alice')]);
 	await waitUntil(() => s.hosts.length > 0, 'the host');
 	(s.hosts.at(-1) as ReplayHost).push(...OPENING);
 	const outcome = await started;

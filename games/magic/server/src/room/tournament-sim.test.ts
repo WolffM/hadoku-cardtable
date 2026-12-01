@@ -28,40 +28,37 @@ import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { DRAFT_CHANNEL, answerAsk, joinDraft, pickCard, safeParseServerMessage, splitPods, POD_SEATS, type DraftBots, type DraftCard, type DraftView, type PodView } from '@hadoku/shared';
 import { choosePick, waitingOn } from '@hadoku/draft';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { deriveParticipantId } from '@hadoku/game-server/room/identity';
+import { createDraftRecordStore, useDraftRecordStore } from '../history/index.ts';
+import * as botDeckMod from './botDeck.ts';
 import type { Draftbot } from './draftbot.js';
+import * as roomsMod from './draftRooms.ts';
 import type { DraftRooms } from './draftRooms.js';
 import { singlePoolResolver } from './draftRooms.testing.ts';
+import * as lobbyMod from './lobby.ts';
 import type { Lobby } from './lobby.js';
-import type { CubePool } from './pool.js';
+import { loadPool, type CubePool } from './pool.ts';
+import * as podsMod from './pods.ts';
 import type { GameHooks } from './pods.js';
+import * as socketMod from './socket.ts';
+
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
+});
 
 const POOL_FILE = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../games/magic/ui/src/draft/pool.json');
-const EDGE_SECRET = 'test-edge-auth-secret';
 
-let socketMod: typeof import('./socket.ts');
-let roomsMod: typeof import('./draftRooms.ts');
-let lobbyMod: typeof import('./lobby.ts');
-let podsMod: typeof import('./pods.ts');
-let botDeckMod: typeof import('./botDeck.ts');
 let pool: CubePool;
 const dirs: string[] = [];
 
 beforeAll(async () => {
-	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
-	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
-	vi.resetModules();
-	socketMod = await import('./socket.ts');
-	roomsMod = await import('./draftRooms.ts');
-	lobbyMod = await import('./lobby.ts');
-	podsMod = await import('./pods.ts');
-	botDeckMod = await import('./botDeck.ts');
 	// A draft finished here is recorded (`history/`): in this file's own dir, never the checkout's state dir.
 	const historyDir = await mkdtemp(join(tmpdir(), 'cardtable-tournament-sim-history-'));
 	dirs.push(historyDir);
-	const history = await import('../history/index.ts');
-	history.useDraftRecordStore(history.createDraftRecordStore(historyDir, () => {}));
-	const load = (await import('./pool.ts')).loadPool(POOL_FILE);
+	useDraftRecordStore(createDraftRecordStore(historyDir, () => {}));
+	const load = loadPool(POOL_FILE);
 	if (!load.ok) throw new Error(`the bundled cube pool did not load: ${load.detail}`);
 	pool = load.pool;
 });
@@ -240,7 +237,7 @@ function connect(sim: Sim, d: Drafter, seed: number): Promise<void> {
 	return new Promise((done, fail) => {
 		const socket = ioClient(`http://127.0.0.1:${sim.port}`, {
 			transports: ['websocket'],
-			extraHeaders: { 'x-edge-auth': EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': `user-${d.key}`, 'x-user-key': `friend-key-${d.key}` },
+			extraHeaders: edgeHeaders(d.key),
 			forceNew: true,
 			reconnection: false,
 		});
@@ -284,14 +281,7 @@ function connect(sim: Sim, d: Drafter, seed: number): Promise<void> {
 	});
 }
 
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number): Promise<void> {
-	await vi.waitFor(
-		() => {
-			if (!predicate()) throw new Error(`timed out waiting for ${label}`);
-		},
-		{ timeout: timeoutMs, interval: 10 },
-	);
-}
+const waitUntil = (p: () => boolean, label: string, timeout: number) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 10 });
 
 function pod(sim: Sim): PodView {
 	const view = sim.lobby.get(sim.roomId)!.game!.pod;
