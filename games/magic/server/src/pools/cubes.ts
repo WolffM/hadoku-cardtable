@@ -115,7 +115,8 @@ export interface CubeStore {
 	setRuleset(id: string, ruleset: Ruleset | null, by: string, admin: boolean): Promise<CubeSummary>;
 	/** Throws a {@link HttpRefusal}; never a silent no-op. */
 	remove(id: string, by: string): void;
-	setVerdict(id: string, verdict: PoolVerdict): void;
+	/** Settled once an imported cube's file holds it (a failed write is logged, never thrown). */
+	setVerdict(id: string, verdict: PoolVerdict): Promise<void>;
 	/** Account erase: cubes imported by one of `ids` are credited to `to`. Answers how many, once saved. */
 	anonymise(ids: ReadonlySet<string>, to: string): Promise<number>;
 	/**
@@ -623,12 +624,12 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 			persistImport(entry).catch((err: unknown) => log({ evt: 'claim-persist-failed', id, detail: (err as Error).message }));
 		},
 
-		setVerdict(id: string, verdict: PoolVerdict): void {
+		async setVerdict(id: string, verdict: PoolVerdict): Promise<void> {
 			const entry = entryOf(id);
 			if (entry === null) return;
 			entry.summary = { ...entry.summary, verdict };
 			if (imported.has(id)) {
-				persistImport(entry).catch((err: unknown) => log({ evt: 'verdict-persist-failed', id, detail: (err as Error).message }));
+				await persistImport(entry).catch((err: unknown) => log({ evt: 'verdict-persist-failed', id, detail: (err as Error).message }));
 			}
 		},
 	};
@@ -675,7 +676,8 @@ export function attachCubeRoutes(api: Router, deps: AttachCubeRoutesDeps): void 
 		if (cards === null) return summary;
 		try {
 			const verdict = await check(cards);
-			store.setVerdict(summary.id, verdict);
+			// Written before the answer: a delete or a refresh the caller sends next never races this write.
+			await store.setVerdict(summary.id, verdict);
 			return { ...summary, verdict };
 		} catch (err) {
 			warn({ evt: 'cube-verdict-failed', id: summary.id, detail: (err as Error).message });
