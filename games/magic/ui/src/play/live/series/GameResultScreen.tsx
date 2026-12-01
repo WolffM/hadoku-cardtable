@@ -37,6 +37,7 @@ import { parseDck } from '@hadoku/carddata/dck';
 import { CONSTRUCTED_LIMITS, LIMITED_MIN_MAIN_DECK_SIZE, deckFromDeckFile, type Deck } from '@hadoku/deck';
 
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
+import { messageOf } from '@hadoku/game-ui/load.ts';
 import { roomsClient, type RoomView } from '../../../rooms/api.ts';
 import { roomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import { latestReads } from '../../../rooms/latest.ts';
@@ -344,7 +345,7 @@ export function SideboardStep({
       setReadyState('idle');
       setRefusal(reason);
     };
-    const onFailure = (err: unknown): void => refuse(err instanceof Error ? err.message : String(err));
+    const onFailure = (err: unknown): void => refuse(messageOf(err));
     const deckBody = { dck: dckTextOf(deck) };
     (tableId === undefined ? tables.loadDeck(roomId, deckBody) : tables.loadDeck(roomId, deckBody, tableId)).then((loaded) => {
       if (!loaded.ok) {
@@ -790,7 +791,7 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
     if (answer.ok) setReadyMatchId(answer.matchId);
     else refused(answer.error);
   };
-  const unreachable = (err: unknown): void => refused(err instanceof Error ? err.message : String(err));
+  const unreachable = (err: unknown): void => refused(messageOf(err));
 
   // Against the AI there is nobody to agree with: my sideboard step's Ready
   // is the whole agreement, and the next game is the bot's.

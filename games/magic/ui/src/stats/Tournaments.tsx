@@ -8,11 +8,10 @@
  * two or more people played are served (`playedByPeople`).
  */
 
-import { useEffect, useState } from 'react';
-
 import { TournamentSchema, type Tournament } from '@hadoku/shared';
 
 import { apiUrl, getJson, type Fetch } from '@hadoku/game-ui/http.ts';
+import { useLoad } from '@hadoku/game-ui/load.ts';
 import { PodPodium } from '../screens/pod/PodPodium.tsx';
 import { PodStandings } from '../screens/pod/PodStandings.tsx';
 import { faceOf } from '@hadoku/game-ui/components/Avatar.tsx';
@@ -28,17 +27,7 @@ export async function fetchTournaments(fetchImpl?: Fetch): Promise<Tournament[]>
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 export function Tournaments({ load = fetchTournaments }: { load?: () => Promise<Tournament[]> }) {
-  const [list, setList] = useState<Tournament[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    load()
-      .then((t) => live && setList(t))
-      .catch((err: unknown) => live && setError(err instanceof Error ? err.message : String(err)));
-    return () => {
-      live = false;
-    };
-  }, [load]);
+  const { value: list, error } = useLoad(load, [load]);
 
   if (error !== null) {
     return (

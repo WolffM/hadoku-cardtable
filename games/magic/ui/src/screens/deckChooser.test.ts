@@ -11,7 +11,7 @@ import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { DeckChooser, type DeckOption } from './ConstructedScreen.tsx';
+import { DeckChooser, type DeckOption } from './deckChooser.tsx';
 import { namedFace, PEEK_DELAY_MS, type PeekList } from './DeckPeek.tsx';
 
 const list = (card: string): PeekList => ({

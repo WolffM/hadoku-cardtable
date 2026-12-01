@@ -6,7 +6,7 @@
 import type { GauntletDeck } from '@hadoku/shared';
 import { LIBRARY_DECK_STYLES } from '@hadoku/deck/library';
 
-import type { DeckOption } from '../ConstructedScreen.tsx';
+import type { DeckOption } from '../deckChooser.tsx';
 import { assignDeckArt, libraryDeckArt } from '../deckArt.ts';
 import { libraryPeekList } from '../libraryPeek.ts';
 

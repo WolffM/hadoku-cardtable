@@ -41,6 +41,7 @@ import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { cubePoolKey, type CubeListing, type ImportCubeBody, type Ruleset } from '@hadoku/shared';
 import { navigate, routeHash, type LibraryTab } from '@hadoku/game-ui/screens/route.ts';
 import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
+import { messageOf, useLoad } from '@hadoku/game-ui/load.ts';
 import { uiLength } from '@hadoku/ui-shell/settings';
 
 import { myDecksClient, type MyDeck, type MyDecksClient } from '../deck/myDecks.ts';
@@ -59,7 +60,7 @@ import { RulesetDialog } from '../rooms/RulesetFields.tsx';
 import { latestReads } from '../rooms/latest.ts';
 import type { DeckRecords } from '../stats/deckOrder.ts';
 import { fetchDeckRecords } from '../stats/source.ts';
-import { DeckChooser, draftedDeckOption, openDraftedDeck, type DeckOption } from './ConstructedScreen.tsx';
+import { DeckChooser, draftedDeckOption, openDraftedDeck, type DeckOption } from './deckChooser.tsx';
 import { assignDeckArt, libraryDeckArt } from './deckArt.ts';
 import { DeckFilterBar } from './DeckFilterBar.tsx';
 import { DeleteConfirm } from './DeckManage.tsx';
@@ -196,7 +197,6 @@ export function LibraryScreen({ tab, cube, decks: givenDecks, deckRecords = fetc
   const decksClient = useMemo(() => givenDecks ?? myDecksClient(), [givenDecks]);
   const libraryClient = useMemo(() => givenLibrary ?? favouritesClient(), [givenLibrary]);
   const [decks, setDecks] = useState<MyDeck[] | null>(null);
-  const [records, setRecords] = useState<DeckRecords | null>(null);
   const [library, setLibrary] = useState<MyLibrary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -205,22 +205,24 @@ export function LibraryScreen({ tab, cube, decks: givenDecks, deckRecords = fetc
     decksClient
       .list()
       .then((d) => live && setDecks(d))
-      .catch((err: unknown) => live && setError(err instanceof Error ? err.message : String(err)));
-    deckRecords()
-      .then((r) => live && setRecords(r))
-      .catch((err: unknown) => {
-        // A record is a garnish: without the stats service the decks still open, at 0–0.
-        console.warn('[cardtable] deck records are unavailable', err);
-        if (live) setRecords(new Map());
-      });
+      .catch((err: unknown) => live && setError(messageOf(err)));
     libraryClient
       .library()
       .then((l) => live && setLibrary(l))
-      .catch((err: unknown) => live && setError(err instanceof Error ? err.message : String(err)));
+      .catch((err: unknown) => live && setError(messageOf(err)));
     return () => {
       live = false;
     };
-  }, [decksClient, deckRecords, libraryClient]);
+  }, [decksClient, libraryClient]);
+  const records = useLoad(
+    () =>
+      deckRecords().catch((err: unknown): DeckRecords => {
+        // A record is a garnish: without the stats service the decks still open, at 0–0.
+        console.warn('[cardtable] deck records are unavailable', err);
+        return new Map();
+      }),
+    [deckRecords],
+  ).value;
 
   const decksCount = decks === null || library === null ? undefined : decks.length + library.built.length;
 
@@ -509,7 +511,7 @@ function CubesTab({ pools, decks, stars: starred }: { pools: PoolsClient; decks:
         setError(null);
       },
       (e: unknown) => {
-        if (landed() === 'keep') setError(e instanceof Error ? e.message : String(e));
+        if (landed() === 'keep') setError(messageOf(e));
       },
     );
   };

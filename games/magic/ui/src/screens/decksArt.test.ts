@@ -13,7 +13,7 @@ import type { DraftCard } from '@hadoku/shared';
 
 import { LibraryScreen } from './LibraryScreen.tsx';
 import type { MyDeck, MyDecksClient } from '../deck/myDecks.ts';
-import { draftedDeckOf } from './ConstructedScreen.tsx';
+import { draftedDeckOf } from './deckChooser.tsx';
 import { dckTextOf } from '../draft/deckFromPool.ts';
 import poolJson from '../draft/pool.json';
 

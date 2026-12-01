@@ -1,7 +1,9 @@
 /* The Gauntlet's end: the winner, crowned, and each game's two decks, one game to a row under the players' names. */
 import type { GauntletGame, GauntletView } from '@hadoku/shared';
 
-import { CROWN, type DeckOption } from '../ConstructedScreen.tsx';
+import { SEAT_CROWN_PATH } from '@hadoku/game-ui/seats/SeatChip.tsx';
+
+import type { DeckOption } from '../deckChooser.tsx';
 import { DeckTile } from '../DeckTile.tsx';
 import { useTilePeek, type TileBinding } from './peek.tsx';
 import { PlayerName as Name } from '@hadoku/game-ui/room/look.tsx';
@@ -37,7 +39,7 @@ export function GauntletResult({ view, options }: { view: GauntletView; options:
       {view.winner !== null && (
         <p className="gauntlet__winner" data-testid="gauntlet-winner" data-seat={view.winner}>
           <svg className="gauntlet__crown" viewBox="0 0 12 12" aria-hidden="true">
-            <path d={CROWN} />
+            <path d={SEAT_CROWN_PATH} />
           </svg>
           <Name name={view.players?.[view.winner].name ?? ''} />
           <span className="gauntlet__score" data-testid="gauntlet-score">

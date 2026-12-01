@@ -22,11 +22,12 @@
  * shown again. A friend's new room shows up without a reload.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { usePrefs } from '@wolffm/prefs-client/react';
 import { magicGame, PAGE_EVENT_PATH, type ChallengeEvent } from '@hadoku/shared';
 
 import { apiUrl, sendJson } from '@hadoku/game-ui/http.ts';
+import { useLoad } from '@hadoku/game-ui/load.ts';
 import { atLeastFriend, useWhoami } from '@hadoku/game-ui/room/whoami.ts';
 import { everyFrame } from '@hadoku/ui-shell/motion';
 import { usePageFrames } from './page-frames.ts';
@@ -189,24 +190,18 @@ export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
   const friend = atLeastFriend(useWhoami());
   // The external games the server hosts and this caller may play, named by each game's manifest,
   // offered only with Experimental features on (the same gate Challenge uses).
-  const [externalTypes, setExternalTypes] = useState<readonly RoomFrontGameType[]>([]);
-  useEffect(() => {
-    if (!experimental) return;
-    let live = true;
-    client.externalGames().then(
-      (games) => {
-        if (live) setExternalTypes(games);
-      },
-      (err: unknown) => {
-        // The radio offers Magic's own kinds and Challenge either way; no external game is offered.
-        console.warn('[rooms] external games not loaded:', err instanceof Error ? err.message : err);
-        if (live) setExternalTypes([]);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [experimental, client]);
+  const externalTypes =
+    useLoad(
+      experimental
+        ? () =>
+            client.externalGames().catch((err: unknown): readonly RoomFrontGameType[] => {
+              // The radio offers Magic's own kinds and Challenge either way; no external game is offered.
+              console.warn('[rooms] external games not loaded:', err instanceof Error ? err.message : err);
+              return [];
+            })
+        : null,
+      [experimental, client],
+    ).value ?? [];
   const gameTypes: readonly RoomFrontGameType[] = experimental ? [...MAGIC_GAME_TYPES, ...externalTypes, CHALLENGE_TYPE] : MAGIC_GAME_TYPES;
 
   /* ── Create room's own fields, and Challenge's wholly different creation ───────────────────── */

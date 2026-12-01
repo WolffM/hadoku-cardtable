@@ -33,7 +33,7 @@ import { formatAgo, formatAttr, formatRecord, formatWinRate, StatsCard, WinBar, 
 import { winRate, type BreakdownRow, type GameStatsClient, type StatAttrs } from '@wolffm/prefs-client/games';
 
 import { myDecksClient, type MyDecksClient } from '../deck/myDecks.ts';
-import type { PeekedDeck } from '../screens/ConstructedScreen.tsx';
+import type { PeekedDeck } from '../screens/deckChooser.tsx';
 import { ChipFilterBar, toggled } from '../screens/DeckFilterBar.tsx';
 import { DeckPeek, usePeekHover } from '../screens/DeckPeek.tsx';
 import { FREE_PICK, MATCH_FORMAT, podOfDeckId, ROOM_KIND_LABELS } from '@hadoku/shared';
@@ -170,9 +170,9 @@ export function deckLookup(tables: Pick<TablesClient, 'decks'> = tablesClient(),
   let library: ReturnType<TablesClient['decks']> | undefined;
   let drafted: ReturnType<MyDecksClient['list']> | undefined;
   return async (deckId) => {
-    // A deck's list reads as the room's picker reads it. The room screen is a chunk of its own, and
+    // A deck's list reads as the room's picker reads it. The deck chooser is a chunk of its own, and
     // the stats load without it.
-    const room = await import('../screens/ConstructedScreen.tsx');
+    const room = await import('../screens/deckChooser.tsx');
     const podId = podOfDeckId(deckId);
     if (podId !== null) {
       drafted ??= mine.list();

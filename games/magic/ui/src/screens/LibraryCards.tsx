@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Icon } from '@wolffm/themes';
 import type { DraftCard } from '@hadoku/shared';
 import { uiLength } from '@hadoku/ui-shell/settings';
+import { messageOf } from '@hadoku/game-ui/load.ts';
 
 import { CardTile } from '../components/CardTile.tsx';
 import { cardImageUrl } from '../draft/cardImage.ts';
@@ -24,7 +25,7 @@ import { artClient, changeArt, pickKey, withPick, type ArtClient, type ArtRules,
 import { cardLookup, cardSearch, facesForNames, SEARCH_LIMIT, type CardLookup, type CardSearch } from '../deck/builtDecks.ts';
 import { ChipFilterBar } from './DeckFilterBar.tsx';
 import { deckCardArtId, useNamedArt } from './libraryPeek.ts';
-import { DeckArt } from './ConstructedScreen.tsx';
+import { DeckArt } from './deckChooser.tsx';
 import './LibraryCards.css';
 
 /** How long typing rests before the search is asked. */
@@ -48,8 +49,6 @@ export function drawnPrinting(strip: readonly StripPrinting[], oldest: boolean, 
   return strip.find((p) => p.picked)?.scryfallId ?? (oldest ? strip[0]?.scryfallId : undefined) ?? defaultId;
 }
 
-const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
 export function LibraryCards({ art: givenArt, search: givenSearch, lookup: givenLookup }: { art?: ArtClient; search?: CardSearch; lookup?: CardLookup }) {
   const art = useMemo(() => givenArt ?? artClient(), [givenArt]);
   const search = useMemo(() => givenSearch ?? cardSearch(), [givenSearch]);
@@ -66,7 +65,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
     let live = true;
     art.getArt().then(
       (r) => live && setRules(r),
-      (err: unknown) => live && setError(message(err)),
+      (err: unknown) => live && setError(messageOf(err)),
     );
     return () => {
       live = false;
@@ -84,7 +83,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
       () =>
         ask().then(
           (found) => live && setCards(found),
-          (err: unknown) => live && setError(message(err)),
+          (err: unknown) => live && setError(messageOf(err)),
         ),
       q === '' ? 0 : SEARCH_DELAY_MS,
     );
@@ -100,7 +99,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
     setPrintings(null);
     art.printings(open.name).then(
       (p) => live && setPrintings(p),
-      (err: unknown) => live && setError(message(err)),
+      (err: unknown) => live && setError(messageOf(err)),
     );
     return () => {
       live = false;

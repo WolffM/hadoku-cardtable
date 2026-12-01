@@ -17,8 +17,9 @@
  * measured rect, at `place` in the pack's own coordinates.
  */
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
+import { useLoad } from '@hadoku/game-ui/load.ts';
 
 import { CardTile } from './CardTile.tsx';
 import { cardImageUrl } from '../draft/cardImage.ts';
@@ -45,19 +46,12 @@ function decodes(url: string): Promise<boolean> {
 
 export function RelatedRow({ cards, anchor, place }: { cards: readonly RelatedCard[]; anchor: HTMLElement | null; place: RelatedPlace }) {
   const key = cards.map((c) => c.id ?? c.name).join('|');
-  const [drawn, setDrawn] = useState<{ key: string; cards: { card: RelatedCard; url: string | null }[] } | null>(null);
-  useEffect(() => {
-    let live = true;
+  const drawn = useLoad(() => {
     const list = cards.map((card) => ({ card, url: card.id === undefined ? null : cardImageUrl(card.id) }));
-    void Promise.all(list.map((c) => (c.url === null ? Promise.resolve(true) : decodes(c.url)))).then((ok) => {
-      if (live) setDrawn({ key, cards: list.filter((_, i) => ok[i]) });
-    });
-    return () => {
-      live = false;
-    };
+    return Promise.all(list.map((c) => (c.url === null ? Promise.resolve(true) : decodes(c.url)))).then((ok) => list.filter((_, i) => ok[i]));
     // `key` names the cards; the array itself is a fresh one each render.
-  }, [key]);
-  if (drawn === null || drawn.key !== key || drawn.cards.length === 0) return null;
+  }, [key]).value;
+  if (drawn === null || drawn.length === 0) return null;
   const layer = anchor === null ? null : topLayerOf(anchor);
   if (anchor === null || layer === null) return null;
   const origin = originIn(layer, anchor);
@@ -68,7 +62,7 @@ export function RelatedRow({ cards, anchor, place }: { cards: readonly RelatedCa
   } as CSSProperties;
   return createPortal(
     <div className="pack__related" data-testid="pack-related" style={style}>
-      {drawn.cards.map(({ card, url }) =>
+      {drawn.map(({ card, url }) =>
         url === null ? (
           // The tile already draws the name — a native tooltip on top of it
           // would only repeat text that is already on screen.

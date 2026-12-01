@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { NO_DECK_FILTER, type DeckFilter } from '../deckFilter.ts';
-import type { DeckOption } from '../magic-room-ui.tsx';
+import type { DeckOption } from '../deckChooser.tsx';
 import type { TableFormat } from '../tables.ts';
 import { FORMAT_TABS } from '../tables.ts';
 import { FREE_PLAY_SHELVES, freePlayEntries, freePlayMatches, freePlayYears, type FreePlayQuery } from './freePlaySearch.ts';

@@ -15,7 +15,7 @@ import { createElement } from 'react';
 import { cleanup, render, waitFor } from '@testing-library/react';
 import type { DraftCard } from '@hadoku/shared';
 
-import { DeckArt, draftedDeckOf, draftedDeckOption } from './ConstructedScreen.tsx';
+import { DeckArt, draftedDeckOf, draftedDeckOption } from './deckChooser.tsx';
 import { assignDeckArt } from './deckArt.ts';
 import { artCredit } from '../draft/artists.ts';
 import { cardImageUrl } from '../draft/cardImage.ts';

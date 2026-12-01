@@ -16,7 +16,7 @@ import { YearSlider } from '../../components/YearSlider.tsx';
 import { assignDeckArt } from '../deckArt.ts';
 import { NO_DECK_FILTER, type DeckFilter } from '../deckFilter.ts';
 import { DeckFilterBar } from '../DeckFilterBar.tsx';
-import { DeckChooser, type DeckOption } from '../magic-room-ui.tsx';
+import { DeckChooser, type DeckOption } from '../deckChooser.tsx';
 import { pickRandom, RANDOM_DECK, type TableFormat } from '../tables.ts';
 import { FormatTabs } from './FormatTabs.tsx';
 import { FREE_PLAY_PAGE, FREE_PLAY_SHELVES, freePlayEntries, freePlayMatches, freePlayYears, type FreePlayShelf } from './freePlaySearch.ts';

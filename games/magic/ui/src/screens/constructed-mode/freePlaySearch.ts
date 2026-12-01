@@ -12,7 +12,7 @@
 import type { YearStop } from '../../components/YearSlider.tsx';
 import { formatEraYear } from '../../front/formatLabel.ts';
 import { deckPasses, foldForSearch, type DeckFilter } from '../deckFilter.ts';
-import type { DeckOption } from '../magic-room-ui.tsx';
+import type { DeckOption } from '../deckChooser.tsx';
 import { FORMAT_TABS, type FormatFamily, type TableFormat } from '../tables.ts';
 import type { FormatTab } from './FormatTabs.tsx';
 

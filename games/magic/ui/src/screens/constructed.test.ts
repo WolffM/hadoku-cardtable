@@ -72,6 +72,26 @@ vi.mock('@hadoku/game-ui/rooms/feed.ts', async (importOriginal) => {
   return { ...real, roomFeed: () => pageFeed.current ?? real.roomFeed() };
 });
 
+/**
+ * How long the next Free play search holds the thread, as a loaded runner's does: 0 is the real
+ * search's own pace. Set for one search, then back to 0.
+ */
+const searchDelay = vi.hoisted(() => ({ ms: 0 }));
+vi.mock('./constructed-mode/freePlaySearch.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./constructed-mode/freePlaySearch.ts')>();
+  return {
+    ...real,
+    freePlayMatches: (...args: Parameters<typeof real.freePlayMatches>) => {
+      const until = Date.now() + searchDelay.ms;
+      searchDelay.ms = 0;
+      while (Date.now() < until) {
+        // Busy, as a starved worker is: nothing else on the thread runs meanwhile.
+      }
+      return real.freePlayMatches(...args);
+    },
+  };
+});
+
 import type { DraftCard, GauntletView, RoomMode } from '@hadoku/shared';
 import { OPEN_ROOM_LOCKS, roomLiveFeedKey } from '@hadoku/shared';
 import { parseDck } from '@hadoku/carddata/dck';
@@ -88,13 +108,8 @@ import {
   type LibraryCollection,
 } from '@hadoku/deck/library';
 
-import {
-  ConstructedScreen,
-  DRAFTED_BASICS,
-  draftedDeckOf,
-  openDraftedDeck,
-  groupSetsByBlock,
-} from './ConstructedScreen.tsx';
+import { ConstructedScreen } from './ConstructedScreen.tsx';
+import { DRAFTED_BASICS, draftedDeckOf, openDraftedDeck, groupSetsByBlock } from './deckChooser.tsx';
 import { serveNamedArt, serverArtId } from '../play/art.testing.ts';
 import DECK_ART_TRAITS from '../draft/deck-art-traits.json';
 import { artScore, assignDeckArt, rankDeckArt, traitsOfDraftCard } from './deckArt.ts';
@@ -104,6 +119,7 @@ import type { DeckRecords } from '../stats/deckOrder.ts';
 import { currentRoute } from '@hadoku/game-ui/screens/route.ts';
 import { TITLE_MS } from './gauntlet/reveal.ts';
 import { layOutYearSlider, pressYearSlider, yearSliderX } from '../components/YearSlider.testing.ts';
+import { SETTLE_MS } from '../components/YearSlider.tsx';
 import poolJson from '../draft/pool.json';
 import { dckTextOf, deckFromPool } from '../draft/deckFromPool.ts';
 import { cardIndex, suggestBasics } from '../deck/build.ts';
@@ -639,7 +655,14 @@ function stubServer(table: Table) {
         name: 'user-alice',
         you: true,
         ready: false,
-        deck: { name: verdict.deckName, rulesName: verdict.rulesName, legal: verdict.legal, issueCount: verdict.issues.length, choice: body as SeatChoice },
+        // What the real route stores: the deck sent, checked under the room's own rules (the ones `verdict` is).
+        deck: {
+          name: verdict.deckName,
+          rulesName: verdict.rulesName,
+          legal: verdict.legal,
+          issueCount: verdict.issues.length,
+          choice: { deck: (body as { deck: DeckRef }).deck, rules: { kind: 'standard', format: table.format ?? '' } },
+        },
       };
       if (at === -1) table.players.push(mine);
       else table.players[at] = mine;
@@ -2095,8 +2118,21 @@ describe('the table’s pool', () => {
     // Every year a deck was played, with every year at once left of the oldest.
     expect(sliderStops('freeplay-year')).toEqual(['', '2010', '2014']);
     expect(within(screen.getByTestId('freeplay-year')).getByRole('slider').getAttribute('aria-valuetext')).toBe('All');
+    // The year is chosen once the slider settles (`SETTLE_MS`), and the grid follows in React's
+    // deferred render. Both are waited for as what they are, the settle timer run out and React's
+    // work flushed, never a polling budget: a search slower than `waitFor`'s second (a loaded
+    // runner's) read the grid before it followed.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    searchDelay.ms = 1200;
     slide('freeplay-year', '2014');
-    await waitFor(() => expect(offered()).toEqual([ROCK.id]));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    });
+    vi.useRealTimers();
+    expect(offered()).toEqual([ROCK.id]);
     shelf('standard');
     // A shelf with none of that year's decks is every year again.
     await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK]));

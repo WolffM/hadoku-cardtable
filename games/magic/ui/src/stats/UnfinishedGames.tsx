@@ -8,11 +8,12 @@
  * in their own list. Nothing is drawn while the viewer has none.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 
 import { apiUrl, bodyOf, getJson, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
+import { messageOf, useLoad } from '@hadoku/game-ui/load.ts';
 
 const ParkedGameSchema = z.object({
   matchId: z.string(),
@@ -59,7 +60,7 @@ function UnfinishedGame({ game, resume }: { game: ParkedGame; resume: (matchId: 
       (at) => navigate({ kind: 'room', roomId: at.roomId, tableId: at.tableId }),
       (err: unknown) => {
         setBusy(false);
-        setError(err instanceof Error ? err.message : String(err));
+        setError(messageOf(err));
       },
     );
   };
@@ -91,17 +92,7 @@ export function UnfinishedGames({
   load?: (() => Promise<ParkedGame[]>) | undefined;
   resume?: (matchId: string) => Promise<ResumedAt>;
 }) {
-  const [games, setGames] = useState<ParkedGame[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    load()
-      .then((g) => live && setGames(g))
-      .catch((err: unknown) => live && setError(err instanceof Error ? err.message : String(err)));
-    return () => {
-      live = false;
-    };
-  }, [load]);
+  const { value: games, error } = useLoad(load, [load]);
 
   if (error !== null) {
     return (

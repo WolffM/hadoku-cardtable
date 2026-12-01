@@ -12,7 +12,7 @@
 import type { Look } from '@hadoku/shared';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
 import { membersHere } from '@hadoku/game-ui/seats/platform.ts';
-import { CROWN } from '../ConstructedScreen.tsx';
+import { SEAT_CROWN_PATH } from '@hadoku/game-ui/seats/SeatChip.tsx';
 import { podPlayers, type PodView } from './wire.ts';
 
 export interface PodSpectatorsProps {
@@ -38,7 +38,7 @@ export function PodSpectators({ pod, members, here, myId, leaderId }: PodSpectat
           {member.id === leaderId && leaderId !== '' && (
             <svg className="tables__crown" viewBox="0 0 12 12" role="img" aria-label="Room owner">
               <title>Room owner</title>
-              <path d={CROWN} />
+              <path d={SEAT_CROWN_PATH} />
             </svg>
           )}
         </span>

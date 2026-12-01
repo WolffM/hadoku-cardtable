@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
 import { BACK_FACE } from '@hadoku/carddata/art';
 import type { DraftCard } from '@hadoku/shared';
 import { apiUrl, bodyOf, getJson, isRecord, pageFetch, readOnce, type Fetch } from '@hadoku/game-ui/http.ts';
+import { useLoad } from '@hadoku/game-ui/load.ts';
 
 import { artCredit, useArtist } from '../../draft/artists.ts';
 import { cardImageUrl } from '../../draft/cardImage.ts';
@@ -33,24 +33,18 @@ import './placed.css';
  * (neither 404s, neither needs a mirror row), the committed table just never heard of either.
  */
 function useLiveArtist(artId: string | null, enabled: boolean): string | null | undefined {
-  const [artist, setArtist] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (!enabled || artId === null) return;
-    let live = true;
-    setArtist(undefined);
-    void liveArtistOf(artId).then(
-      (found) => {
-        if (live) setArtist(found);
-      },
-      () => {
-        if (live) setArtist(null);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [artId, enabled]);
-  return artId === null ? null : enabled ? artist : undefined;
+  // Boxed, so an answer of no artist (`null`) is not read as no answer yet.
+  const asked = useLoad(
+    !enabled || artId === null
+      ? null
+      : () =>
+          liveArtistOf(artId).then(
+            (artist) => ({ artist }),
+            () => ({ artist: null }),
+          ),
+    [artId, enabled],
+  );
+  return artId === null ? null : enabled ? asked.value?.artist : undefined;
 }
 
 /** `fetch`, swappable for a test's stub (`configureLiveArtistForTests`); the page's own otherwise. */

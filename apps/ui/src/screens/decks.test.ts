@@ -20,7 +20,7 @@ import type { FavouritesClient, MyLibrary } from '@hadoku/magic-ui/deck/favourit
 import type { BuiltDeck } from '@hadoku/magic-ui/deck/builtDecks.ts';
 import { DeckManage } from '@hadoku/magic-ui/screens/DeckManage.tsx';
 import type { MyDeck, MyDecksClient } from '@hadoku/magic-ui/deck/myDecks.ts';
-import { draftedDeckOf } from '@hadoku/magic-ui/screens/ConstructedScreen.tsx';
+import { draftedDeckOf } from '@hadoku/magic-ui/screens/deckChooser.tsx';
 import { dckTextOf } from '@hadoku/magic-ui/draft/deckFromPool.ts';
 import type { DeckRecords } from '@hadoku/magic-ui/stats/deckOrder.ts';
 import poolJson from '@hadoku/magic-ui/draft/pool.json';

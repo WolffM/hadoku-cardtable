@@ -21,6 +21,7 @@ import { rallyFormIdOf, ROOM_NAME_MAX, type CubeSummary, type DraftPreset, type 
 import { Modal } from '@hadoku/game-ui/components/Modal.tsx';
 import { RadioCards, type RadioCard } from '@hadoku/game-ui/components/RadioCards.tsx';
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
+import { useLoad } from '@hadoku/game-ui/load.ts';
 import { tablesClient, type TableFormat } from '../screens/tables.ts';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
 import { fromLocalInput, refreshEvents, toLocalInput, whenLabel } from '../front/events.ts';
@@ -45,25 +46,10 @@ const FORM_ID = 'event-create-form';
 
 /** The format, cube and preset lists the tournament's pickers offer; each stays null if it cannot load. */
 function usePickerLists(): { formats: TableFormat[] | null; cubes: CubeSummary[] | null; presets: DraftPreset[] | null } {
-  const [formats, setFormats] = useState<TableFormat[] | null>(null);
-  const [cubes, setCubes] = useState<CubeSummary[] | null>(null);
-  const [presets, setPresets] = useState<DraftPreset[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    // A list that cannot load leaves its picker on the room's default; the room can change it later.
-    tablesClient()
-      .formats()
-      .then((f) => live && setFormats(f.filter((x) => x.source !== 'free')), () => undefined);
-    poolsClient()
-      .listCubes()
-      .then((c) => live && setCubes(c), () => undefined);
-    poolsClient()
-      .listPresets()
-      .then((p) => live && setPresets(p), () => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
+  // A list that cannot load leaves its picker on the room's default; the room can change it later.
+  const formats = useLoad(() => tablesClient().formats().then((f) => f.filter((x) => x.source !== 'free')), []).value;
+  const cubes = useLoad(() => poolsClient().listCubes(), []).value;
+  const presets = useLoad(() => poolsClient().listPresets(), []).value;
   return { formats, cubes, presets };
 }
 

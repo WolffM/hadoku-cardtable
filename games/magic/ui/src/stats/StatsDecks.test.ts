@@ -151,7 +151,7 @@ describe('the Decks filter', () => {
 describe('a deck row', () => {
   // A deck's list reads through the room screen's module, a chunk the page has loaded by the time a
   // row is hovered (`../screens/Screen.tsx` warms it); here it loads before the fake clock starts.
-  beforeAll(() => import('../screens/ConstructedScreen.tsx'));
+  beforeAll(() => import('../screens/deckChooser.tsx'));
 
   const useTimers = () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

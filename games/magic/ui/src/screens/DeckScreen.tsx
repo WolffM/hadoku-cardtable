@@ -97,6 +97,7 @@ import { livePodSource, playPod, usePodContext, type PodSource } from './pod/cli
 import { PodBuilding } from './pod/PodBuilding.tsx';
 import { tablesClient, type TablesClient } from './tables.ts';
 import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
+import { messageOf, useLoad } from '@hadoku/game-ui/load.ts';
 
 export interface DeckScreenProps {
   draftId: string;
@@ -145,26 +146,10 @@ function PodDeckScreen({
   const shellRef = useChromeShell('fit');
   const store = useMemo(() => givenStore ?? deckStoreClient(), [givenStore]);
   const client = useMemo(() => givenClient ?? tablesClient(), [givenClient]);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    setLoadError(null);
-    store
-      .mine(draftId)
-      .then((mine) => {
-        if (!live) return;
-        setLoaded(mine === null ? { kind: 'no-seat' } : { kind: 'ready', mine });
-      })
-      .catch((err: unknown) => {
-        if (live) setLoadError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      live = false;
-    };
-  }, [draftId, store]);
+  const { value: loaded, error: loadError } = useLoad(
+    () => store.mine(draftId).then((mine): Loaded => (mine === null ? { kind: 'no-seat' } : { kind: 'ready', mine })),
+    [draftId, store],
+  );
 
   const ctx = usePodContext(draftId, podSource);
   const pod = ctx?.pod ?? null;
@@ -217,7 +202,7 @@ function PodDeckScreen({
       if (!marked.ok) return fail(marked.message ?? 'The pod refused that.');
       // The room's page is where everything lands: the bracket, and my own match lit on it once it is ready.
       toRoom();
-    })().catch((err: unknown) => fail(err instanceof Error ? err.message : String(err)));
+    })().catch((err: unknown) => fail(messageOf(err)));
   };
 
   return (
@@ -306,22 +291,14 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
   }, [draftId]);
 
   /** The eras a room offers, and "Any card". */
-  const [formats, setFormats] = useState<TableFormat[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    client.formats().then(
-      (all) => {
-        if (live) setFormats(all);
-      },
-      (err: unknown) => {
+  const formats = useLoad(
+    () =>
+      client.formats().catch((err: unknown): TableFormat[] => {
         console.warn('[cardtable] the formats are unavailable; a built deck offers Any card alone', err);
-        if (live) setFormats([]);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [client]);
+        return [];
+      }),
+    [client],
+  ).value;
 
   const [load, setLoad] = useState<BuiltLoad>(() =>
     handed !== undefined
@@ -356,7 +333,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
       setFormat(stored.format);
       setLoad({ kind: 'ready', stored, dck: stored.dck, faces });
     })().catch((err: unknown) => {
-      if (live) setLoadError(err instanceof Error ? err.message : String(err));
+      if (live) setLoadError(messageOf(err));
     });
     return () => {
       live = false;
@@ -387,7 +364,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
           setResults(cards);
         },
         (err: unknown) => {
-          if (live) setSearchError(err instanceof Error ? err.message : String(err));
+          if (live) setSearchError(messageOf(err));
         },
       );
     }, SEARCH_DELAY_MS);

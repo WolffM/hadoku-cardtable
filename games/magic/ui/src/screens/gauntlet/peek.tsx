@@ -10,7 +10,7 @@
  */
 import { useRef, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 
-import type { DeckOption } from '../ConstructedScreen.tsx';
+import type { DeckOption } from '../deckChooser.tsx';
 import { DeckPeek, usePeekHover, useTouchPeek } from '../DeckPeek.tsx';
 
 const PEEK_ID = 'gauntlet-peek';

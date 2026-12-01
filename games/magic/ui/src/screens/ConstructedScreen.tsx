@@ -7,11 +7,6 @@
  * table client over a stub fetch for tests, the real one in production, and so on for the rest)
  * and handing them down through `rooms/game-clients.tsx`'s generic context, exactly the way
  * `ConstructedScreenProps` used to hand them down as plain function parameters.
- *
- * A handful of pure, Magic-flavoured exports (`DeckOption`, `DeckChooser`, `DeckArt`,
- * `draftedDeckOption`, `openDraftedDeck`, `draftedDeckOf`, `CROWN`, `groupSetsByBlock`,
- * `DRAFTED_BASICS`, `PeekedDeck`) are re-exported from `./magic-room-ui.tsx` below, unchanged,
- * because other screens, and this screen's own tests, import them from this exact path.
  */
 
 import { useMemo } from 'react';
@@ -25,20 +20,6 @@ import { secureRandom, tablesClient, type TablesClient } from './tables.ts';
 import { fetchDeckRecords } from '../stats/source.ts';
 import type { DeckRecords } from '../stats/deckOrder.ts';
 import { NoRoom, RoomTableScreen, type MagicRoomClients } from './magic-room-ui.tsx';
-
-export {
-  CROWN,
-  DeckArt,
-  DeckChooser,
-  DRAFTED_BASICS,
-  draftedDeckOf,
-  draftedDeckOption,
-  groupSetsByBlock,
-  libraryDeckPeek,
-  openDraftedDeck,
-  type DeckOption,
-  type PeekedDeck,
-} from './magic-room-ui.tsx';
 
 export interface ConstructedScreenProps {
   /** Tests pass a client over a stub fetch. Production passes nothing. */

@@ -15,7 +15,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { GauntletChoice, GauntletSeatIndex, GauntletView } from '@hadoku/shared';
 
 import { StatusPill } from '@hadoku/game-ui/components/StatusPill.tsx';
-import type { DeckOption } from '../ConstructedScreen.tsx';
+import type { DeckOption } from '../deckChooser.tsx';
 import { DeckTile } from '../DeckTile.tsx';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
 import { arrive } from './arrive.ts';
