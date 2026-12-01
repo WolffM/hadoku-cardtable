@@ -1,6 +1,4 @@
 import express from 'express';
-import type { Request, Response } from 'express';
-import { EventEmitter } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -135,11 +133,7 @@ describe('capacitySampler', () => {
 		sampler.sample();
 		rooms = 4;
 		sampler.sample();
-		for (const [path, status] of [['/api/rooms', 200], ['/api/rooms', 200], ['/api/rooms', 503], ['/api/art/x', 302], ['/api/art/y/back', 302]] as const) {
-			const res = Object.assign(new EventEmitter(), { statusCode: status });
-			sampler.requests({ path } as Request, res as unknown as Response, () => {});
-			res.emit('finish');
-		}
+		for (const [path, status] of [['/api/rooms', 200], ['/api/rooms', 200], ['/api/rooms', 503], ['/api/art/x', 302], ['/api/art/y/back', 302]] as const) sampler.record(path, 1, status);
 		t = 300_000;
 		sampler.flush();
 		sampler.stop();
