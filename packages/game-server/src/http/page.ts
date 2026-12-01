@@ -15,8 +15,7 @@
 import type { RateLimitConfig } from '@wolffm/rooms-server';
 import type { Express, NextFunction, Request, Response } from 'express';
 
-import { sendIndex, type BasePathVerdict } from '@hadoku/service-kernel/http';
-import { diagnosticPage } from '../base-path.js';
+import { diagnosticPage, sendIndex, type BasePathVerdict } from '@hadoku/service-kernel/http';
 import { perCallerLimit } from './request.js';
 
 export const PAGE_LOAD_RATE_LIMIT: RateLimitConfig = {
@@ -29,6 +28,8 @@ export interface PageDeps {
 	indexHtml: string;
 	basePath: BasePathVerdict;
 	basePrefix: string;
+	/** The app's name, as the page that stands in for a bundle that would render blank says it. */
+	name: string;
 	/** `null` is no limit (the e2e stacks); omitted is {@link PAGE_LOAD_RATE_LIMIT}. */
 	rateLimit?: RateLimitConfig | null;
 	now?: () => number;
@@ -41,7 +42,7 @@ export function attachPage(app: Express, deps: PageDeps): void {
 	});
 	app.get(/.*/, (req: Request, res: Response, next: NextFunction) => {
 		if (!deps.basePath.ok) {
-			res.status(503).type('html').send(diagnosticPage(deps.basePath, deps.basePrefix));
+			res.status(503).type('html').send(diagnosticPage(deps.basePath, deps.basePrefix, deps.name));
 			return;
 		}
 		if (!limit(req, res)) return;

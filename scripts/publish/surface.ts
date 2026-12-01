@@ -34,7 +34,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import ts from 'typescript';
 
-const NPMJS = 'https://registry.npmjs.org';
+import { packPublished } from './published.ts';
 
 export interface Break {
 	entry: string;
@@ -221,17 +221,10 @@ export function isBreakingBump(prev: string, next: string): boolean {
 
 /** npmjs's newest version of `name`, unpacked into a temporary directory, or null when it has none. */
 function unpackPublished(name: string, into: string): { version: string; root: string } | null {
-	let version: string;
-	try {
-		version = execFileSync('npm', ['view', name, 'version', `--registry=${NPMJS}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-	} catch (err) {
-		if (/E404|404 Not Found/.test(String((err as { stderr?: unknown }).stderr ?? ''))) return null;
-		throw err;
-	}
-	const out = execFileSync('npm', ['pack', `${name}@${version}`, `--registry=${NPMJS}`, '--pack-destination', into, '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-	const [packed] = JSON.parse(out) as { filename: string }[];
-	execFileSync('tar', ['xzf', join(into, packed!.filename), '-C', into]);
-	return { version, root: join(into, 'package') };
+	const packed = packPublished(name, into);
+	if (packed === null) return null;
+	execFileSync('tar', ['xzf', packed.tarball, '-C', into]);
+	return { version: packed.version, root: join(into, 'package') };
 }
 
 function report(name: string, from: string, to: string, found: Break[]): number {

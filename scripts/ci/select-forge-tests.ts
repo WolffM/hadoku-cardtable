@@ -76,15 +76,10 @@ import { appendFileSync, existsSync, readFileSync, readdirSync, statSync } from 
 import { dirname, join, normalize } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import type { Change } from '../../packages/devkit/src/lanes/changes.ts';
 import { exportOf, hadokuSubpath } from '../layers/exports.ts';
 
-export interface Change {
-  filename: string;
-  status: string;
-  previous_filename?: string;
-  /** The unified diff, as the compare API gives it; absent for binaries and huge files. */
-  patch?: string;
-}
+export type { Change };
 
 export interface Selection {
   /** Whether forge-e2e runs at all. */

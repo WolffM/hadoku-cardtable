@@ -14,10 +14,9 @@
  * games-host shipped exactly this: its edge stripPrefix and its backend's base
  * path are two independent declarations of one fact, and nothing compared them.
  *
- * So: compare them here, once, at boot, and say precisely what to change.
+ * So the kernel's `checkBundle` compares them once, at boot, and says precisely
+ * what to change. What is cardtable's own in that check is here.
  */
-
-import { type BasePathVerdict, diagnosticPage as kernelDiagnosticPage } from '@hadoku/service-kernel/http';
 
 /**
  * The embed bundle's two fixed-name files (D21): `apps/ui/vite.embed.config.ts`
@@ -25,8 +24,3 @@ import { type BasePathVerdict, diagnosticPage as kernelDiagnosticPage } from '@h
  * content-hashed; these are the only ones whose bytes change under one name.
  */
 export const EMBED_ENTRIES = ['cardtable-embed.js', 'cardtable-embed.css'] as const;
-
-/** The page served in place of a bundle that would render blank, under cardtable's own name. */
-export function diagnosticPage(verdict: BasePathVerdict, basePrefix: string): string {
-	return kernelDiagnosticPage(verdict, basePrefix, 'Cardtable');
-}

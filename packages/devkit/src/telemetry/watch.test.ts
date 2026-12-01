@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { alertLine, battletestRuns, HttpError, latestBackup, retrying, digest, pages, render, summarise, type Event, type Get, type Row, type WatchApp } from './watch.ts';
+import { alertLine, battletestRuns, eventContext, HttpError, latestBackup, retrying, digest, pages, render, serviceClient, summarise, type Event, type Get, type Row, type WatchApp } from './watch.ts';
 
 /** Cardtable's telemetry block, as its devkit.config.json names it: the cases below were written against it. */
 const APP: WatchApp = {
@@ -298,6 +298,32 @@ describe('retrying', () => {
 		const forbidden = flaky([403]);
 		await expect(retrying(forbidden.get, [1, 2], wait)('/jobs')).rejects.toThrow('/jobs: HTTP 403');
 		expect(forbidden.calls()).toBe(1);
+	});
+});
+
+describe('serviceClient', () => {
+	it('asks the monitoring service as the key, and throws a 4xx as an HttpError with its status, unretried', async () => {
+		const asked: [string, string | null][] = [];
+		const fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+			asked.push([String(url), new Headers(init?.headers).get('X-User-Key')]);
+			return String(url).endsWith('/ok') ? new Response('{"a":1}') : new Response('no', { status: 403 });
+		}) as typeof globalThis.fetch;
+		const get = serviceClient({ fetch }, 'the-key');
+		expect(await get('/ok')).toEqual({ a: 1 });
+		await expect(get('/denied')).rejects.toMatchObject({ status: 403 });
+		expect(asked).toEqual([
+			['https://hadoku.me/health/api/ok', 'the-key'],
+			['https://hadoku.me/health/api/denied', 'the-key'],
+		]);
+	});
+});
+
+describe('eventContext', () => {
+	it('reads a context the store sent parsed, or as its JSON text', () => {
+		const base: Event = { timestamp: at('01:00'), level: 'info', event: 'x' };
+		expect(eventContext({ ...base, context: { userId: 'u1' } })).toEqual({ userId: 'u1' });
+		expect(eventContext({ ...base, context_json: '{"userId":"u2"}' })).toEqual({ userId: 'u2' });
+		expect(eventContext(base)).toEqual({});
 	});
 });
 

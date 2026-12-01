@@ -29,11 +29,10 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import express, { type NextFunction, type Request, type Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import { PresenceTracker } from '@wolffm/rooms-server';
 import { OffLoopRoomStore } from './room/off-loop-store.js';
 import { jsonLogger } from '@hadoku/service-kernel/log';
-import { diagnosticPage, sendIndex } from '@hadoku/service-kernel/http';
 import { createGameServer, type GamePlugin, type GameServer, type GameServerConfig as KernelConfig } from '@hadoku/service-kernel/server';
 import { monitoringSink, siteOf } from '@hadoku/service-kernel/telemetry';
 import type { HealthExtra } from '@hadoku/service-kernel/health';
@@ -42,11 +41,11 @@ import { createGameAuth, type GameAuth } from './auth.js';
 import { createConfig, type GameServerConfig } from './config.js';
 import { fkOf } from './erase/index.js';
 import { roomsEraseSteps } from './erase/rooms.js';
+import { attachPage } from './http/page.js';
 import { attachRoomCore, badRequest, noMatch } from './http/room-core.js';
 import { callerOf } from './http/request.js';
 import { attachPeople, createPeople, type People } from './people.js';
-import { attachRelay } from './play/relay-socket.js';
-import { roomAdmits } from './room/tier-floor.js';
+import { leaderSeatOf, wireRelayRooms } from './play/relay-rooms.js';
 import { relayMatches } from './play/runtimes/relay-match.js';
 import { configureParticipantIdDomain, identityFromHeaders } from './room/identity.js';
 import { LIVE, type AnyRoomSettings } from '@hadoku/platform-wire/room-settings';
@@ -220,26 +219,7 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 			ctx.state.lobby = lobby;
 			ctx.gauge('rooms', () => lobby.list().length);
 			lobby.onChange((roomId) => {
-				if (lobby.get(roomId) !== undefined) return;
-				starts.forget(roomId);
-				relayMatches.forget(roomId);
-			});
-			// A room IS its match: one relay match per room, opened as the room is.
-			lobby.onRelayRoomOpened((roomId, seatCount) => {
-				relayMatches.register(roomId, seatCount, {
-					log: relayLog,
-					roomSeatOf: (participantId) => lobby.gameSeatOf(roomId, participantId),
-					// A round's end is taken from the HOST of the room's match (whom `starts` named),
-					// falling back to the leader's seat while nobody hosts or the host left theirs.
-					leaderSeat: () => {
-						const host = starts.hostOf(roomId);
-						const hostSeat = host === null ? null : lobby.gameSeatOf(roomId, host);
-						if (hostSeat !== null) return hostSeat;
-						const leader = lobby.get(roomId)?.leader;
-						return leader === undefined ? null : lobby.gameSeatOf(roomId, leader);
-					},
-					seatRejoinGraceMs: seatHoldMs,
-				});
+				if (lobby.get(roomId) === undefined) starts.forget(roomId);
 			});
 			const sweep = setInterval(() => lobby.sweep(roomIdleMs), 60_000);
 			sweep.unref();
@@ -349,12 +329,12 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 			ctx.app.use('/embed', (_req: Request, res: Response) => {
 				res.status(404).type('text').send('no such embed file');
 			});
-			ctx.app.get(/.*/, (_req: Request, res: Response, next: NextFunction) => {
-				if (!ctx.bundle.ok) {
-					res.status(503).type('html').send(diagnosticPage(ctx.bundle, config.basePrefix, options.name));
-					return;
-				}
-				sendIndex(res, join(config.webDir, 'index.html'), (err) => err && next(err));
+			attachPage(ctx.app, {
+				indexHtml: join(config.webDir, 'index.html'),
+				basePath: ctx.bundle,
+				basePrefix: config.basePrefix,
+				name: options.name,
+				...(config.testNoRateLimits ? { rateLimit: null } : {}),
 			});
 		},
 	};
@@ -365,12 +345,18 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 		async setup(ctx) {
 			const lobby = ctx.state.lobby;
 			// The relay first: it installs the engine-wide provenance sanitizer `/room`'s admit relies on.
-			const relay = attachRelay(ctx.io, {
+			// A room IS its match: one relay match per room, opened as the room is.
+			const relay = wireRelayRooms(lobby, ctx.io, {
 				minTier: config.minTier,
 				gate: auth.gate,
-				rosterOf: (matchId) => relayMatches.get(matchId),
-				admits: (matchId, participantId, tier) => roomAdmits(lobby.get(matchId), lobby.isMember(matchId, participantId), tier),
 				log: relayLog,
+				// A round's end is taken from the HOST of the room's match (whom `starts` named),
+				// falling back to the leader's seat while nobody hosts or the host left theirs.
+				leaderSeat: (roomId) => {
+					const host = starts.hostOf(roomId);
+					return (host === null ? null : lobby.gameSeatOf(roomId, host)) ?? leaderSeatOf(lobby, roomId);
+				},
+				seatRejoinGraceMs: () => seatHoldMs,
 			});
 			// The room's own presence: its grace is not the relay seat's hold.
 			const presence = new PresenceTracker<string>({ idleMs: 2_000_000_000, graceMs: disconnectGraceMs });

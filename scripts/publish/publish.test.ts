@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { plan, renameSiblings, repointDeclaration } from './build.ts';
 import { PUBLISHED, publishManifest, publishedName, siblingVersion, type Manifest } from './manifest.ts';
+import { packPublished, type Exec } from './published.ts';
 import { lost } from './shipped.ts';
 import { breaks, isBreakingBump } from './surface.ts';
 
@@ -232,6 +233,43 @@ describe('what a package ships', () => {
 		expect(lost(before, ['dist/http.js'], ['app/', 'room/whoami.js'])).toEqual([]);
 		expect(lost(before, ['dist/http.js'], ['app/GameAppShell.js'])).toEqual(['dist/app/GameAppShell.d.ts', 'dist/room/whoami.js']);
 		expect(lost(before, before)).toEqual([]);
+	});
+});
+
+describe('the published package', () => {
+	/** An `npm` that answers `view` with `view` (a string, or an error to throw) and `pack` with one packed tarball. */
+	const npm = (view: string | Error) => {
+		const calls: string[][] = [];
+		const exec: Exec = (file, args) => {
+			calls.push([file, ...args]);
+			if (args[0] === 'view') {
+				if (view instanceof Error) throw view;
+				return `${view}\n`;
+			}
+			return JSON.stringify([{ filename: 'hadoku-x-0.1.7.tgz', files: [{ path: 'package.json' }, { path: 'dist/index.js' }] }]);
+		};
+		return { calls, exec };
+	};
+	const failed = (stderr: string): Error => Object.assign(new Error('Command failed: npm view'), { stderr });
+
+	it("is npmjs's newest version, packed where it was asked: the tarball and every path in it", () => {
+		const { calls, exec } = npm('0.1.7');
+		expect(packPublished('@hadoku/x', '/tmp/into', exec)).toEqual({ version: '0.1.7', tarball: '/tmp/into/hadoku-x-0.1.7.tgz', files: ['package.json', 'dist/index.js'] });
+		expect(calls).toEqual([
+			['npm', 'view', '@hadoku/x', 'version', '--registry=https://registry.npmjs.org'],
+			['npm', 'pack', '@hadoku/x@0.1.7', '--pack-destination', '/tmp/into', '--json', '--registry=https://registry.npmjs.org'],
+		]);
+	});
+
+	it('is null for a package npmjs has never had, and packs nothing', () => {
+		const { calls, exec } = npm(failed('npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@hadoku%2fx'));
+		expect(packPublished('@hadoku/x', '/tmp/into', exec)).toBeNull();
+		expect(calls).toHaveLength(1);
+	});
+
+	it('throws any other failure: a registry that cannot be read is no proof there is nothing to keep', () => {
+		const { exec } = npm(failed('npm error code ETIMEDOUT'));
+		expect(() => packPublished('@hadoku/x', '/tmp/into', exec)).toThrow('Command failed: npm view');
 	});
 });
 

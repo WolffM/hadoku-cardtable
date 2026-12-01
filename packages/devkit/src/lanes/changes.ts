@@ -11,7 +11,8 @@ import { execFileSync } from 'node:child_process';
 
 export interface Change {
 	filename: string;
-	status: 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed';
+	/** GitHub's compare statuses; git alone never yields `unchanged`. */
+	status: 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed' | 'unchanged';
 	previous_filename?: string;
 	patch?: string;
 }

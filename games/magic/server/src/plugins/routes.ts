@@ -50,6 +50,7 @@ export const routesPlugin: CardtablePlugin = {
 			indexHtml: indexHtml(),
 			basePath: ctx.bundle,
 			basePrefix: CONFIG.basePrefix,
+			name: 'Cardtable',
 			...(CONFIG.testNoRateLimits ? { rateLimit: null } : {}),
 		});
 

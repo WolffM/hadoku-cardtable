@@ -235,10 +235,12 @@ const shape = (p: string): string =>
 	p.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/g, ':uuid').replace(/\b[a-z]-[0-9a-z]{8,}\b/g, ':id');
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** The site a request went to: `/<app>-<site>/…` is that site, `/<app>/…` prod (as `siteOf` in cardtable's server `telemetry.ts`). */
+/** The site a request went to (`/<app>-<site>/…` that site, `/<app>/…` prod): a path's head, which the
+ *  kernel's `siteOf` (a whole base prefix) does not read, and devkit takes no kernel dependency. */
 const siteOfPath = (app: WatchApp, p: string): string => new RegExp(`^${escapeRe(app.path)}-([^/]+)`).exec(p)?.[1] ?? 'prod';
 
-const ctx = (e: Event): Record<string, unknown> =>
+/** An event's context, whether the store sent it parsed or as its JSON text. */
+export const eventContext = (e: Event): Record<string, unknown> =>
 	e.context ?? (e.context_json ? (JSON.parse(e.context_json) as Record<string, unknown>) : {});
 
 /**
@@ -246,14 +248,14 @@ const ctx = (e: Event): Record<string, unknown> =>
  * instead (cardtable: `cardtable`, `cardtable-ppe`); events from before the tag are `unknown`.
  */
 function siteOfEvent(app: WatchApp, e: Event): string {
-	const c = ctx(e);
+	const c = eventContext(e);
 	if (typeof c.site === 'string') return c.site;
 	return typeof c.pm2Service === 'string' ? siteOfPath(app, `/${c.pm2Service}`) : 'unknown';
 }
 
 /** An event's level: its `severity` when the server set one (critical, which monitoring-api cannot store), else the column. */
 function levelOfEvent(e: Event): string {
-	const severity = ctx(e).severity;
+	const severity = eventContext(e).severity;
 	return typeof severity === 'string' ? severity : e.level;
 }
 
@@ -279,7 +281,7 @@ const TAGS = new Set(['service', 'site', 'severity', 'suppressed']);
 const text = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v));
 
 function eventIncident(app: WatchApp, e: Event): Incident {
-	const c = ctx(e);
+	const c = eventContext(e);
 	const alert = e.event === 'alert';
 	// One line each, whatever an alert's text holds.
 	const fields = alert
@@ -298,7 +300,7 @@ function eventIncident(app: WatchApp, e: Event): Incident {
 }
 
 /** A seal refusal that never came through the edge: the seal did its job, nothing to look at now. */
-const offEdgeRefusal = (e: Event): boolean => e.event === 'seal-refused' && (ctx(e).via === 'tunnel' || ctx(e).via === 'local');
+const offEdgeRefusal = (e: Event): boolean => e.event === 'seal-refused' && (eventContext(e).via === 'tunnel' || eventContext(e).via === 'local');
 
 export interface Battletest {
 	runs: number;
@@ -324,7 +326,7 @@ export function battletestTraffic(rows: Row[], events: Event[], runs: Run[]): Ba
 	const candidates = new Set(
 		events
 			.filter((e) => e.event === 'caller-first-seen' && inRun(e.timestamp))
-			.map((e) => ctx(e).userId)
+			.map((e) => eventContext(e).userId)
 			.filter((id): id is string => typeof id === 'string'),
 	);
 	const byIp = new Map<string, Set<string>>();
@@ -340,7 +342,7 @@ export function battletestTraffic(rows: Row[], events: Event[], runs: Run[]): Ba
 		accounts,
 		ips,
 		rows: new Set(rows.filter(theirs)),
-		events: new Set(events.filter((e) => isTraffic(levelOfEvent(e)) && accounts.has(text(ctx(e).userId)))),
+		events: new Set(events.filter((e) => isTraffic(levelOfEvent(e)) && accounts.has(text(eventContext(e).userId)))),
 	};
 }
 
@@ -403,7 +405,7 @@ function aggregate(rows: Row[], events: Event[], refusals: Event[]) {
 		}))
 		.sort((a, b) => b.requests - a.requests);
 
-	const contexts = (name: string) => events.filter((e) => e.event === name).map(ctx);
+	const contexts = (name: string) => events.filter((e) => e.event === name).map(eventContext);
 
 	// Usage: the windows' counts summed; people as the busiest window's count (a person spans windows).
 	const usage = contexts('usage');
@@ -426,7 +428,7 @@ function aggregate(rows: Row[], events: Event[], refusals: Event[]) {
 	return {
 		requests: rows.length,
 		byTier: count(rows, (r) => r.user_type),
-		newAccounts: events.filter((e) => e.event === 'caller-first-seen').map((e): Record<string, unknown> & { at: string } => ({ at: e.timestamp, ...ctx(e) })),
+		newAccounts: events.filter((e) => e.event === 'caller-first-seen').map((e): Record<string, unknown> & { at: string } => ({ at: e.timestamp, ...eventContext(e) })),
 		anonymous: {
 			requests: anon.length,
 			byKind: count(anon, (r) => kind(r.user_agent)),
@@ -441,7 +443,7 @@ function aggregate(rows: Row[], events: Event[], refusals: Event[]) {
 		},
 		costlyActs: count(
 			events.filter((e) => e.event === 'costly-act'),
-			(e) => `${text(ctx(e).act)} ${text(ctx(e).tier)} ${text(ctx(e).userId)}`,
+			(e) => `${text(eventContext(e).act)} ${text(eventContext(e).tier)} ${text(eventContext(e).userId)}`,
 		).slice(0, 20),
 		usage: {
 			windows: usage.length,
@@ -467,7 +469,7 @@ function aggregate(rows: Row[], events: Event[], refusals: Event[]) {
 		).slice(0, 20),
 		eventsByName: count(events, (e) => e.event ?? '(no event)'),
 		refusedOffEdge: count(refusals, (e) => {
-			const c = ctx(e);
+			const c = eventContext(e);
 			return `${text(c.via)} ${text(c.surface)} ${text(c.path)} ${text(c.ua)}`;
 		}),
 	};
@@ -769,7 +771,16 @@ export interface WatchDeps {
 	printError: (line: string) => void;
 }
 
-const realDeps = (): WatchDeps => ({ fetch: globalThis.fetch, env: process.env, now: () => new Date(), print: console.log, printError: console.error });
+export const realDeps = (): WatchDeps => ({ fetch: globalThis.fetch, env: process.env, now: () => new Date(), print: console.log, printError: console.error });
+
+/** The monitoring service's reads, as `key`, each retried through a brief outage. */
+export function serviceClient(deps: Pick<WatchDeps, 'fetch'>, key: string): Get {
+	return retrying(async (path) => {
+		const res = await deps.fetch(`${BASE}${path}`, { headers: { 'User-Agent': UA, 'X-User-Key': key } });
+		if (!res.ok) throw new HttpError(`${path}: HTTP ${res.status}`, res.status);
+		return (await res.json()) as Record<string, unknown>;
+	});
+}
 
 async function ownIp(deps: WatchDeps, given: string | undefined): Promise<string> {
 	if (given) return given;
@@ -810,11 +821,7 @@ export async function main(argv: string[], root: string, deps: WatchDeps = realD
 	});
 	const since = new Date(deps.now().getTime() - Number(args.hours) * 3_600_000).toISOString();
 	const key = serviceKey(app.envPrefix, deps.env, root);
-	const get = retrying(async (path) => {
-		const res = await deps.fetch(`${BASE}${path}`, { headers: { 'User-Agent': UA, 'X-User-Key': key } });
-		if (!res.ok) throw new HttpError(`${path}: HTTP ${res.status}`, res.status);
-		return (await res.json()) as Record<string, unknown>;
-	});
+	const get = serviceClient(deps, key);
 	const baselineSince = new Date(Date.parse(since) - BASELINE_DAYS * 24 * 3_600_000).toISOString();
 	const [logs, events, mine, backup, battletest, frameHistory] = await Promise.all([
 		pages<Row>(get, `/logs/query?path=${app.path}&since=${since}`, 'logs'),
@@ -829,7 +836,7 @@ export async function main(argv: string[], root: string, deps: WatchDeps = realD
 		...(events.error === null ? [] : [`server events: ${events.error}`]),
 	];
 	const frames = frameRate(
-		frameHistory.rows.filter((e) => e.event === 'frames').map((e) => ({ timestamp: e.timestamp, site: siteOfEvent(app, e), context: ctx(e) })),
+		frameHistory.rows.filter((e) => e.event === 'frames').map((e) => ({ timestamp: e.timestamp, site: siteOfEvent(app, e), context: eventContext(e) })),
 		since,
 		frameHistory.error,
 	);

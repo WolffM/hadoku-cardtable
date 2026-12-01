@@ -1,13 +1,10 @@
 /**
  * The relay runtime's socket route. Thin by design — the logic lives in
- * `play/relay-socket.ts`, which this file only wires to the running
- * server's own `io`. `rosterOf` reads `runtimes/relay-match.ts`'s one
- * shared registry; `ctx.state.lobby.onRelayRoomOpened` is wired HERE, at
- * boot, to put a `RelayMatch` into it the moment a `runtime: 'relay'` room
- * is created — `room/lobby.ts` calls the hook but never imports this
- * module (or `relay-match.ts`) itself, which would close an import cycle
- * back to `match.ts`'s `HostedMatch` (see `Lobby.onRelayRoomOpened`'s own
- * doc for the full cycle). `roomsPlugin` (which builds `state.lobby`) runs
+ * `play/relay-socket.ts`, which `play/relay-rooms.ts` wires to the running
+ * server's own `io` and to `ctx.state.lobby`'s relay rooms, here at boot —
+ * `room/lobby.ts` calls the hook but never imports `relay-match.ts` itself,
+ * which would close an import cycle back to `match.ts`'s `HostedMatch` (see
+ * `Lobby.onRelayRoomOpened`'s own doc for the full cycle). `roomsPlugin` (which builds `state.lobby`) runs
  * well before this plugin in the site's `PLUGINS` order (`apps/server/src/plugins/index.ts`), so
  * the hook is always set before any room can be created.
  *
@@ -21,9 +18,7 @@ import { gameTypeSpec } from '@hadoku/shared';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { CONFIG } from '@hadoku/game-server/config';
 import { gateSocketIo } from '@hadoku/game-server/gate';
-import { attachRelay } from '@hadoku/game-server/play/relay-socket';
-import { relayMatches } from '@hadoku/game-server/play/runtimes/relay-match';
-import { roomAdmits } from '@hadoku/game-server/room/tier-floor';
+import { leaderSeatOf, wireRelayRooms } from '@hadoku/game-server/play/relay-rooms';
 import { relayOutcomeReport } from '@hadoku/game-server/stats/relay-results';
 import { createStatsReporter, type StatsReporter } from '@hadoku/game-server/stats/reporter';
 import type { CardtablePlugin } from './state.js';
@@ -33,32 +28,7 @@ export const relayPlugin: CardtablePlugin = {
 	phase: 'sockets',
 	setup(ctx) {
 		const log = (entry: Record<string, unknown>): void => ctx.state.roomsLog(entry);
-		// The game type's own rejoin grace reaches the match here: a seat that drops is held that
-		// long (bomberman's is its own server's seat hold), then leaves the match.
-		// Each socket is seated where the room seats its owner (`Lobby.gameSeatOf`), and only the
-		// seat the room's leader holds ends a match.
-		const { lobby } = ctx.state;
-		// A closed room's match leaves the registry with it.
-		lobby.onChange((roomId) => {
-			if (lobby.get(roomId) === undefined) relayMatches.forget(roomId);
-		});
-		lobby.onRelayRoomOpened((roomId, seatCount, gameType) => {
-			const seatRejoinGraceMs = gameTypeSpec(gameType)?.seatRejoinGraceMs;
-			relayMatches.register(roomId, seatCount, {
-				log,
-				roomSeatOf: (participantId) => lobby.gameSeatOf(roomId, participantId),
-				leaderSeat: () => {
-					const leader = lobby.get(roomId)?.leader;
-					return leader === undefined ? null : lobby.gameSeatOf(roomId, leader);
-				},
-				...(seatRejoinGraceMs === undefined ? {} : { seatRejoinGraceMs }),
-			});
-		});
-		// `gate` passed explicitly, not left to `attachRelay`'s own default
-		// (`docs/planning/s3-2026-11-17.md` §G.3): that default is now a generic, safe-by-default
-		// one (never reads any ONE app's env var, bomberman's included), so cardtable's own
-		// bare-local hatch (`CARDTABLE_INSECURE_NO_EDGE_AUTH`) needs this app's OWN gate — the
-		// same binding (`../gate.ts`) every other socket on this server already uses.
+		const { lobby, statsKeys } = ctx.state;
 		const statsLog = jsonLogger('cardtable-relay-stats');
 		const reporters = new Map<string, StatsReporter>();
 		const reporterFor = (gameId: string): StatsReporter => {
@@ -69,11 +39,15 @@ export const relayPlugin: CardtablePlugin = {
 			}
 			return reporter;
 		};
-		const { statsKeys } = ctx.state;
-		const relay = attachRelay(ctx.io, {
+		const relay = wireRelayRooms(lobby, ctx.io, {
 			minTier: CONFIG.minTier,
-			rosterOf: (matchId) => relayMatches.get(matchId),
-			admits: (matchId, participantId, tier) => roomAdmits(lobby.get(matchId), lobby.isMember(matchId, participantId), tier),
+			// This app's own gate (`../gate.ts`), never `attachRelay`'s generic default, which reads no
+			// app's env: cardtable's bare-local hatch (`CARDTABLE_INSECURE_NO_EDGE_AUTH`) is in it.
+			gate: { gateSocketIo },
+			log,
+			leaderSeat: (roomId) => leaderSeatOf(lobby, roomId),
+			// A dropped seat is held for its game type's grace (bomberman's: its own server's seat hold).
+			seatRejoinGraceMs: (gameType) => gameTypeSpec(gameType)?.seatRejoinGraceMs,
 			onEnded: (roomId, outcome) => {
 				const room = lobby.get(roomId);
 				if (outcome === null || room === undefined || room.testing) return;
@@ -92,8 +66,6 @@ export const relayPlugin: CardtablePlugin = {
 				}
 				reporterFor(room.gameType).report(report);
 			},
-			log,
-			gate: { gateSocketIo },
 		});
 		return {
 			shutdown: () => {

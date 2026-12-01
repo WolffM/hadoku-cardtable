@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { io as ioClient } from 'socket.io-client';
 
+import { PAGE_LOAD_RATE_LIMIT } from './http/page.ts';
 import { relayMatches } from './play/runtimes/relay-match.ts';
 import { startRelayGame, type RelayGameState } from './relay-game.ts';
 import type { GameServer } from '@hadoku/service-kernel/server';
@@ -78,6 +79,14 @@ describe('startRelayGame', () => {
 		expect((await call('GET', '/game/')).text).toBe('the game');
 		expect(await call('GET', '/extra/x')).toMatchObject({ status: 503, text: 'not built yet' });
 		expect((await call('GET', '/some/client/route')).text).toContain('/toy/assets/app.js');
+	});
+
+	it('refuses one caller loading the page in a loop, and nobody else', async () => {
+		const looper = '12121212-1212-4121-8121-121212121212';
+		const statuses: number[] = [];
+		for (let i = 0; i <= PAGE_LOAD_RATE_LIMIT.capacity; i++) statuses.push((await call('GET', '/some/client/route', looper)).status);
+		expect(statuses).toEqual([...Array.from({ length: PAGE_LOAD_RATE_LIMIT.capacity }, () => 200), 429]);
+		expect((await call('GET', '/some/client/route', '13131313-1313-4131-8131-131313131313')).status).toBe(200);
 	});
 
 	it('makes rooms with marked seats that keep one open, and names each bot', async () => {

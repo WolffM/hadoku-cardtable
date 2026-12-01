@@ -15,7 +15,7 @@
 import { parseArgs } from 'node:util';
 
 import { findRoot, loadConfig } from '../config.ts';
-import { BASE, HttpError, pages, retrying, serviceKey, UA, watchApp, type Event, type Get, type Row } from './watch.ts';
+import { eventContext, pages, realDeps, serviceClient, serviceKey, watchApp, type Event, type Row, type WatchDeps } from './watch.ts';
 
 export interface Line {
 	at: string;
@@ -40,9 +40,6 @@ export interface Visit {
 	lines: Line[];
 }
 
-const ctx = (e: Event): Record<string, unknown> =>
-	e.context ?? (e.context_json ? (JSON.parse(e.context_json) as Record<string, unknown>) : {});
-
 /** Background requests a page makes on its own, folded out of the timeline unless `--all`. */
 const BACKGROUND: [string, RegExp][] = [
 	['usage posts', /\/api\/usage$/],
@@ -57,7 +54,7 @@ export function idsForName(events: Event[], name: string): string[] {
 	const want = name.toLowerCase();
 	const ids = new Set<string>();
 	for (const e of events) {
-		const c = ctx(e);
+		const c = eventContext(e);
 		if (e.event === 'usage-user' && typeof c.name === 'string' && c.name.toLowerCase() === want && typeof c.userId === 'string') ids.add(c.userId);
 	}
 	return [...ids];
@@ -97,7 +94,7 @@ export function visit(userId: string, rows: Row[], events: Event[], all: boolean
 		lines.push({ at: r.timestamp, source: 'edge', text: `${r.status} ${r.method} ${r.path}`, bad });
 	}
 	for (const e of events) {
-		const c = ctx(e);
+		const c = eventContext(e);
 		if (c.userId !== userId) continue;
 		if (e.event === 'usage-user') {
 			if (typeof c.name === 'string') names.add(c.name);
@@ -162,18 +159,8 @@ export function renderVisit(v: Visit): string {
 	return out.join('\n');
 }
 
-export interface PlayerDeps {
-	fetch: typeof fetch;
-	env: NodeJS.ProcessEnv;
-	now: () => Date;
-	print: (line: string) => void;
-	printError: (line: string) => void;
-}
-
-const realDeps = (): PlayerDeps => ({ fetch: globalThis.fetch, env: process.env, now: () => new Date(), print: console.log, printError: console.error });
-
 /** The visit report on stdout; exit 0, or 1 when the person could not be named or read. */
-export async function main(argv: string[], root: string, deps: PlayerDeps = realDeps()): Promise<number> {
+export async function main(argv: string[], root: string, deps: WatchDeps = realDeps()): Promise<number> {
 	const app = watchApp(loadConfig(root));
 	const { values: args } = parseArgs({
 		args: argv,
@@ -193,12 +180,7 @@ export async function main(argv: string[], root: string, deps: PlayerDeps = real
 	}
 	const since = args.since ?? new Date(deps.now().getTime() - Number(args.hours) * 3_600_000).toISOString();
 	const until = args.until === undefined ? '' : `&until=${encodeURIComponent(args.until)}`;
-	const key = serviceKey(app.envPrefix, deps.env, root);
-	const get: Get = retrying(async (path) => {
-		const res = await deps.fetch(`${BASE}${path}`, { headers: { 'User-Agent': UA, 'X-User-Key': key } });
-		if (!res.ok) throw new HttpError(`${path}: HTTP ${res.status}`, res.status);
-		return (await res.json()) as Record<string, unknown>;
-	});
+	const get = serviceClient(deps, serviceKey(app.envPrefix, deps.env, root));
 	const events = await pages<Event>(get, `/service-events?service=${app.service}&since=${since}${until}`, 'events');
 	if (events.error !== null) deps.printError(`server events: ${events.error}`);
 	let userId = args.user;

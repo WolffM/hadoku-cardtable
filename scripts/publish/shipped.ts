@@ -9,14 +9,12 @@
 // import into another package's src/ made build.ts leave out room/whoami.ts and five modules that
 // import it, the publish stayed green, and hadoku-bomberman stopped building (bomberman#15).
 //
-// npmjs, not GitHub Packages: it is the registry the fleet installs from, and it needs no token.
 // A package npmjs has never had passes: there is nothing to keep.
-import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 
-const NPMJS = 'https://registry.npmjs.org';
+import { packPublished } from './published.ts';
 
 /** The `dist/` paths `before` shipped that `after` lacks and `removed` does not name. */
 export function lost(before: readonly string[], after: readonly string[], removed: readonly string[] = []): string[] {
@@ -33,18 +31,10 @@ function distFiles(dir: string): string[] {
 
 /** The newest npmjs version's `dist/` paths, or null when npmjs has none. */
 function publishedDist(name: string): { version: string; files: string[] } | null {
-	let version: string;
-	try {
-		version = execFileSync('npm', ['view', name, 'version', `--registry=${NPMJS}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-	} catch (err) {
-		if (/E404|404 Not Found/.test(String((err as { stderr?: unknown }).stderr ?? ''))) return null;
-		throw err;
-	}
 	const tmp = mkdtempSync(join(tmpdir(), 'shipped-'));
 	try {
-		const out = execFileSync('npm', ['pack', `${name}@${version}`, `--registry=${NPMJS}`, '--pack-destination', tmp, '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-		const [packed] = JSON.parse(out) as { files: { path: string }[] }[];
-		return { version, files: packed!.files.map((f) => f.path).filter((p) => p.startsWith('dist/')) };
+		const packed = packPublished(name, tmp);
+		return packed && { version: packed.version, files: packed.files.filter((p) => p.startsWith('dist/')) };
 	} finally {
 		rmSync(tmp, { recursive: true, force: true });
 	}

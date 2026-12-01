@@ -36,9 +36,9 @@ afterAll(async () => {
 	rmSync(dir, { recursive: true, force: true });
 });
 
-async function openPage(opts: Omit<Parameters<typeof attachPage>[1], 'indexHtml' | 'basePath' | 'basePrefix'>): Promise<string> {
+async function openPage(opts: Partial<Parameters<typeof attachPage>[1]>): Promise<string> {
 	const app = express();
-	attachPage(app, { indexHtml, basePath: SERVABLE, basePrefix: '/cardtable', ...opts });
+	attachPage(app, { indexHtml, basePath: SERVABLE, basePrefix: '/cardtable', name: 'Cardtable', ...opts });
 	const server = createServer(app);
 	servers.push(server);
 	await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
@@ -94,13 +94,13 @@ describe('page loads, per caller', () => {
 		for (let i = 0; i < PAGE_LOAD_RATE_LIMIT.capacity * 3; i++) expect((await load(base, 'e2e')).status).toBe(200);
 	});
 
-	it('still answers the diagnostic page, not a refusal, when the bundle cannot be served', async () => {
-		const app = express();
-		attachPage(app, { indexHtml, basePath: { ok: false, reason: 'missing', offenders: [], detail: 'no bundle' }, basePrefix: '/cardtable' });
-		const server = createServer(app);
-		servers.push(server);
-		await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
-		const res = await load(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, 'anyone');
+	it('still answers the diagnostic page, not a refusal, when the bundle cannot be served, under the app\'s own name', async () => {
+		const base = await openPage({ basePath: { ok: false, reason: 'missing', offenders: [], detail: 'no bundle' } });
+		const res = await load(base, 'anyone');
 		expect(res.status).toBe(503);
+		const page = await res.text();
+		expect(page).toContain('<title>Cardtable — not serving</title>');
+		expect(page).toContain('<h1>Cardtable is running, but its bundle would not load</h1>');
+		expect(page).toContain('Served by the cardtable loopback server');
 	});
 });
