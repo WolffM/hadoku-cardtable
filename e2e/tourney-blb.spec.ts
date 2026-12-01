@@ -271,6 +271,9 @@ async function openPlayer(browser: Browser, name: string): Promise<Player> {
   const f = await openFriend(browser, name);
   // Up to fifteen pages on one host: a load past a hundred can hold a page's first load past the config's twenty seconds.
   f.page.setDefaultNavigationTimeout(90_000);
+  // And a press: nine pages opening the draft at once on a claw another job was loading (load 15 on 8 cores) found
+  // no element for twenty seconds on seven of them, the Pack layout button they had just seen drawn among them.
+  f.page.setDefaultTimeout(90_000);
   const wire: string[] = [];
   const p: Player = { f, name, id: '', wire, pack: capturePack(f.page, wire), picks: [], results: new Map(), last: '', lastAt: Date.now(), errors: [], socketTimeouts: [], trail: [], hands: null, handsFor: '', gone: false };
   f.page.on('framenavigated', (frame) => {
