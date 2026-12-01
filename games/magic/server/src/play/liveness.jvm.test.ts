@@ -35,7 +35,7 @@ import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
 import { createMatchRegistry, type Match } from './match.js';
-import { nightly } from './scenario.js';
+import { nightly, waitUntil } from './scenario.js';
 import { BRIDGE_SOURCE } from '../root.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE, { ...process.env, CARDTABLE_PLAY_WARM_JVM: '0' });
@@ -44,14 +44,6 @@ const LIVENESS_CHECK_MS = 1000;
 const title = available.ok
 	? 'a match whose Forge cannot move any more ends, against a real bridge'
 	: `a match whose Forge cannot move any more ends, against a real bridge — SKIPPED: ${available.reason}`;
-
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number, detail?: () => string): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}${detail === undefined ? '' : `\n${detail()}`}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
-}
 
 function deck(name: string): string {
 	return `[metadata]\nName=${name}\n[main]\n30 Mountain\n30 Memnite\n`;

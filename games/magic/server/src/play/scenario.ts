@@ -244,15 +244,15 @@ export function landPayer(s: Scenario, seat: number): () => void {
 }
 
 /**
- * `dump`, when given, is the scenario to capture on a timeout — every direct
- * caller inside this file already has one in scope. Never changes whether or
- * how long this waits; it only enriches what the thrown error says.
+ * `dump`, when given, is what to capture on a timeout: a scenario, or a function
+ * saying what the caller saw (called only then). Never changes whether or how
+ * long this waits; it only enriches what the thrown error says.
  */
-export async function waitUntil(p: () => boolean, label: string, ms: number, dump?: Scenario): Promise<void> {
+export async function waitUntil(p: () => boolean, label: string, ms: number, dump?: Scenario | (() => string)): Promise<void> {
 	const deadline = Date.now() + ms;
 	while (!p()) {
 		if (Date.now() > deadline) {
-			const detail = dump === undefined ? '' : ` (${dumpOnTimeout(dump, label)})`;
+			const detail = dump === undefined ? '' : ` (${typeof dump === 'function' ? dump() : dumpOnTimeout(dump, label)})`;
 			throw new Error(`timed out waiting for ${label}${detail}`);
 		}
 		await new Promise((r) => setTimeout(r, 25));

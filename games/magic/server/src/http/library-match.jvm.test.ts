@@ -33,7 +33,7 @@ import { jvmHostFactory } from '@hadoku/game-server/play/host';
 import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { ForgeMatchSpec } from '../play/forge-spec.js';
 import { createMatchRegistry, type Match } from '../play/match.js';
-import { nightly } from '../play/scenario.js';
+import { nightly, waitUntil } from '../play/scenario.js';
 import { BRIDGE_SOURCE } from '../root.js';
 import { REPO_ROOT } from '../root.js';
 
@@ -47,14 +47,6 @@ function deckText(eraIndex: number, deckIndex: number): { name: string; text: st
 	const collection = LIBRARY[eraIndex]!;
 	const entry = collection.decks[deckIndex]!;
 	return { name: entry.id, text: readFileSync(join(REPO_ROOT, deckPath(collection, entry)), 'utf8') };
-}
-
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
 }
 
 /** One match, started and immediately torn down. Throws if Forge never reached running. */

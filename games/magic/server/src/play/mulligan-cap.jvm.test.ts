@@ -21,19 +21,12 @@ import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm'
 import { createMatchRegistry } from './match.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { BRIDGE_SOURCE } from '../root.js';
+import { waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 const title = available.ok ? 'seven mulligans at most, against real Forge' : `seven mulligans at most, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECK = '[metadata]\nName=Half lands\n[main]\n20 Forest\n20 Grizzly Bears\n';
-
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
-}
 
 describe.skipIf(!available.ok)(title, () => {
 	it('a seat that mulligans every hand is asked to keep seven times, then returns seven cards to the bottom', { timeout: 180_000 }, async () => {

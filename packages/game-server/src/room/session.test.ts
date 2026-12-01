@@ -108,14 +108,7 @@ function serverSocket(h: Harness, client: ClientSocket): ServerSocket {
 	return s;
 }
 
-async function waitUntil(predicate: () => boolean, label: string, timeout = 5000): Promise<void> {
-	await vi.waitFor(
-		() => {
-			if (!predicate()) throw new Error(`timed out waiting for ${label}`);
-		},
-		{ timeout, interval: 5 },
-	);
-}
+const waitUntil = (p: () => boolean, label: string, timeout = 5_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 5 });
 
 describe('the claim a screen sends', () => {
 	it('a player’s first tab is granted', async () => {

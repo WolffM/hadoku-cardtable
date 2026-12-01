@@ -82,17 +82,9 @@ try {
 }
 
 /*
- * The bundle is served from a COPY, for two reasons.
- *
- * 1. A run must not change under itself: `vite build` empties `dist/` first,
- *    so anything rebuilding the UI mid-run would 404 the page half-way through
- *    a draft.
- * 2. express's `sendFile`/`static` (via `send`) refuse any path with a
- *    dot-directory in it and answer 404 — and an agent worktree lives under
- *    `.claude/worktrees/`. The server then reports `/health` 200 while serving
- *    `Not Found` for every page. Production serves from a path with no dot
- *    segment, so this is a property of where a checkout sits, not of the app;
- *    it is still worth knowing that /health cannot see it.
+ * The bundle is served from a COPY, because a run must not change under
+ * itself: `vite build` empties `dist/` first, so anything rebuilding the UI
+ * mid-run would 404 the page half-way through a draft.
  */
 const WEB_DIR = mkdtempSync(join(tmpdir(), 'cardtable-e2e-web-'));
 // Registered HERE rather than beside `shutdown()` below, because the very next
@@ -112,9 +104,6 @@ process.on('exit', () => {
     // best effort — a temp dir that will not delete is not worth a red run
   }
 });
-if (WEB_DIR.split('/').some((seg) => seg.startsWith('.'))) {
-  die(`the temp dir ${WEB_DIR} has a dot segment too; set TMPDIR to a path without one`);
-}
 cpSync(BUILT_WEB_DIR, WEB_DIR, { recursive: true });
 
 mkdirSync(RUN_DIR, { recursive: true });

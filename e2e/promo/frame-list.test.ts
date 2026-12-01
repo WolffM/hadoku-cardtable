@@ -4,6 +4,8 @@
  *
  *   node --test e2e/promo/frame-list.test.ts
  *
+ * By hand only: it needs ffmpeg, and `e2e/package.json`'s checker runs the top-level `*.test.ts` alone.
+ *
  * Cut 4's constructed clip: a deck's list opened, the screen stood still 2.5 s, the list closed. The
  * screencast sent nothing in between, and the film faded the list out over all 2.5 s, a linear ramp
  * from the last frame with it to the first without, while the pointer still rested on its deck.

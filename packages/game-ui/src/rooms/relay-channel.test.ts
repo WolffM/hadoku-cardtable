@@ -67,14 +67,7 @@ afterEach(async () => {
 	for (const c of openChannels.splice(0)) c.close();
 });
 
-async function waitUntil(predicate: () => boolean, label: string, timeout = 2000): Promise<void> {
-	await vi.waitFor(
-		() => {
-			if (!predicate()) throw new Error(`waiting for ${label}`);
-		},
-		{ timeout, interval: 5 },
-	);
-}
+const waitUntil = (p: () => boolean, label: string, timeout = 2_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 5 });
 
 describe('openRelayChannel', () => {
 	it('joins with { matchId } the moment the socket connects', async () => {

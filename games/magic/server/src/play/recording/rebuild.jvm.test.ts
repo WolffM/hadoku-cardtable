@@ -36,7 +36,7 @@ const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], opt
 import { createMatchRegistry } from '../match.js';
 import { WATCHER_SEAT } from '../match/forge-session.js';
 import { boardDiff, boardDigest, normalisedBoard } from './position.js';
-import { available as scenarioJvm, deck, finishMulligan, inOwnMain, nightly, startScenario } from '../scenario.js';
+import { available as scenarioJvm, deck, finishMulligan, inOwnMain, nightly, startScenario, waitUntil } from '../scenario.js';
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';
 import { foldFrames, type StateFrame, type WireObj } from '../visibility.js';
 import { createRecorder, forgePin } from './recorder.js';
@@ -60,14 +60,6 @@ const title = !available.ok
 		: 'rebuild from the action log [nightly]';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
-async function waitUntil(p: () => boolean, label: string, ms: number): Promise<void> {
-	const deadline = Date.now() + ms;
-	while (!p()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await sleep(20);
-	}
-}
 
 function precon(name: string): string {
 	if (!available.ok) throw new Error('unreachable');

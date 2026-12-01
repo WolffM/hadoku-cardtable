@@ -65,8 +65,7 @@ browser ctx "bob"   ─┘        │
   tier, `X-User-Id` and `X-User-Key`. It does this for the websocket upgrade as
   well as for HTTP.
 - The bundle is served from a temp copy. That stops a concurrent `vite build`
-  from emptying `dist/` mid-run. It also works around `send`, which 404s any
-  path with a dot-directory in it, such as `.claude/worktrees/…` (see Findings).
+  from emptying `dist/` mid-run.
 - **The room list persists between runs.** `harness.ts` leaves
   `CARDTABLE_ROOMS_DIR` unset, so the lobby's store lands under
   `e2e/.run/data/rooms` and yesterday's rooms are still listed today. Nothing is
@@ -229,13 +228,6 @@ is not a failure; the other three are worth an owner's attention.
    though which seat that is now varies per run. The guard
    (`draftRooms.test.ts` "the refresh hazard") is still covered only by its unit
    test. The ordering it protects against did not occur here.
-4. **Minor, dev-only: `/health` is green while every page 404s.** This happens
-   when the server runs from any path with a dot-directory in it, which includes
-   every agent worktree (`.claude/worktrees/…`). express's `sendFile`/`static`
-   (`send`, `dotfiles: 'ignore'`) answer 404 `Not Found`, while `/health` says
-   `healthy` because `checkBasePath` reads `index.html` with `readFileSync`.
-   Production serves from the main checkout, which has no dot segment, so it is
-   not affected. The harness serves a temp copy.
 
 Two other things are worth knowing:
 

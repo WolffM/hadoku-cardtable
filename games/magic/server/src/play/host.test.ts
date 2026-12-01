@@ -80,13 +80,7 @@ const SPEC: ForgeMatchSpec = { seats: [{ name: 'Seat 1', ai: false, deck: null }
 /** `host.ts`'s liveness check period (not exported): the pool looks at a JVM's silence this often. */
 const LIVENESS_CHECK_MS = 1000;
 
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs = 10_000): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 10));
-	}
-}
+const waitUntil = (p: () => boolean, label: string, timeout = 10_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 10 });
 
 interface Recorder extends HostEvents<BridgeLine, BridgeCommand> {
 	lines: BridgeLine[];

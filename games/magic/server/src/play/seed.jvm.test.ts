@@ -43,19 +43,12 @@ import { createMatchRegistry, type Match } from './match.js';
 import { type WireObj } from './visibility.js';
 import { rawStatesOf } from './fixtures/transcript.js';
 import { BRIDGE_SOURCE } from '../root.js';
+import { waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 const title = available.ok ? 'one seed, one deal' : `one seed, one deal — SKIPPED: ${available.reason}`;
 
 const SEED = 20260918;
-
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number, trace?: () => string): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}${trace === undefined ? '' : `; frames: ${trace()}`}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
-}
 
 function precon(name: string): string {
 	if (!available.ok) throw new Error('unreachable');

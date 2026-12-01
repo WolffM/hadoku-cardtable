@@ -34,6 +34,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { bridgeLaunch, jvmHostConfig, stageRunDir } from '@hadoku/game-server/play/local-jvm';
 import { BRIDGE_SOURCE } from '../root.js';
+import { waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 const title = available.ok
@@ -41,14 +42,6 @@ const title = available.ok
 	: `two Forge matches in one bridge JVM — SKIPPED: ${available.reason}`;
 
 type Line = { t: string; match: string; [k: string]: unknown };
-
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number, detail?: () => string): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}${detail === undefined ? '' : `\n${detail()}`}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
-}
 
 function precon(name: string): string {
 	if (!available.ok) throw new Error('unreachable');

@@ -65,24 +65,10 @@ import { foldFrames, type StateFrame } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { leaked, rawStatesOf, secretsFor } from './fixtures/transcript.js';
 import { BRIDGE_SOURCE } from '../root.js';
+import { waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 const title = available.ok ? 'a real Forge match in a child JVM' : `a real Forge match in a child JVM — SKIPPED: ${available.reason}`;
-
-/**
- * `detail` is read WHEN THE WAIT FAILS, never when it is set up. The variety run
- * below plays a random pair of precons, so a wait that expires is as likely to
- * be the deal as the product — and "timed out waiting for turn 1" cannot tell
- * the two apart. Every wait whose precondition the shuffle has a say in passes
- * one (wave 21 §B).
- */
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number, detail?: () => string): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}${detail === undefined ? '' : `\n${detail()}`}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
-}
 
 function precon(name: string): string {
 	if (!available.ok) throw new Error('unreachable');

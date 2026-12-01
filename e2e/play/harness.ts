@@ -78,9 +78,8 @@
  * under `PLAY_WORK_ROOT`. Production's JVMs live in `/tmp/cardtable-play` and
  * can match neither test.
  *
- * The bundle is served from a temp copy, for the reasons `../harness.ts` gives
- * (a concurrent `vite build` empties `dist/`; `send` 404s any path with a
- * dot-directory in it, and an agent worktree lives under `.claude/`).
+ * The bundle is served from a temp copy, for the reason `../harness.ts` gives
+ * (a concurrent `vite build` empties `dist/`).
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -645,9 +644,6 @@ export async function startPlayStack(forge: { jar: string; res: string }, given:
     throw new Error(`no built app: need ${SERVER_JS} and ${BUILT_WEB_DIR}/index.html — build @hadoku/ui and @hadoku/server first`);
   }
   const webDir = mkdtempSync(join(tmpdir(), 'cardtable-e2e-play-web-'));
-  if (webDir.split('/').some((seg) => seg.startsWith('.'))) {
-    throw new Error(`the temp dir ${webDir} has a dot segment; set TMPDIR to a path without one`);
-  }
   cpSync(BUILT_WEB_DIR, webDir, { recursive: true });
 
   mkdirSync(RUN_DIR, { recursive: true });

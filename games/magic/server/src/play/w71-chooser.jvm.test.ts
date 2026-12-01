@@ -54,6 +54,7 @@ import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
 import { createMatchRegistry } from './match.js';
 import { BRIDGE_SOURCE } from '../root.js';
+import { waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 const title = available.ok
@@ -62,14 +63,6 @@ const title = available.ok
 
 /** Five fixed seeds. The first is `seed.jvm.test.ts`'s own, for continuity with its evidence. */
 const SEEDS = [20260918, 20261011, 20261012, 20261013, 20261014];
-
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
-}
 
 function precon(name: string): string {
 	if (!available.ok) throw new Error('unreachable');

@@ -37,7 +37,7 @@ import { WATCHER_SEAT } from './match/forge-session.js';
 import { boardDiff, normalisedBoard } from './recording/position.js';
 import { bridgeDigest, createRecorder, forgePin } from './recording/recorder.js';
 import { publicStreamPath, rebuild } from './recording/rebuild.js';
-import { available, deck } from './scenario.js';
+import { available, deck, waitUntil } from './scenario.js';
 import { foldFrames, type StateFrame } from './visibility.js';
 
 const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
@@ -45,15 +45,6 @@ const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], opt
 const title = available.ok
 	? "art pins: each seat's Bolt is drawn by its owner's pin on every screen, and the replay draws the same, against real Forge"
 	: `art pins against real Forge — SKIPPED: ${available.reason}`;
-
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-async function waitUntil(p: () => boolean, label: string, ms: number): Promise<void> {
-	const deadline = Date.now() + ms;
-	while (!p()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await sleep(50);
-	}
-}
 
 /** Scryfall's own ids: Alpha's Bolt (LEA 161) and Magic 2010's (M10 146). */
 const BOLT_LEA = 'd573ef03-4730-45aa-93dd-e45ac1dbaf4a';

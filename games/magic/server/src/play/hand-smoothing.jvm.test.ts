@@ -39,6 +39,7 @@ import { createMatchRegistry } from './match.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { BRIDGE_SOURCE } from '../root.js';
+import { waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 const title = available.ok ? 'hand smoothing, against real Forge' : `hand smoothing, against real Forge — SKIPPED: ${available.reason}`;
@@ -54,14 +55,6 @@ interface Hand {
 }
 
 const distance = (h: Hand): number => Math.abs(h.lands - EXPECTED_LANDS);
-
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
-}
 
 /**
  * Every hand each seat is asked to keep, in order: the opening seven first, then

@@ -85,7 +85,7 @@ import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm'
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
 import { createMatchRegistry, type Match } from './match.js';
-import { finishMulligan, scenarioText, startScenario, waitUntil as waitUntilScenario } from './scenario.js';
+import { finishMulligan, scenarioText, startScenario, waitUntil } from './scenario.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { BRIDGE_SOURCE } from '../root.js';
@@ -97,14 +97,6 @@ const title = available.ok
 
 function deck(name: string, lines: readonly string[]): string {
 	return `[metadata]\nName=${name}\n[main]\n${lines.join('\n')}\n`;
-}
-
-async function waitUntil(p: () => boolean, label: string, ms: number): Promise<void> {
-	const deadline = Date.now() + ms;
-	while (!p()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
 }
 
 function ids(o: WireObj | undefined, k: string): number[] {
@@ -1338,7 +1330,7 @@ describe.skipIf(!available.ok)(title, () => {
 			});
 			try {
 				await finishMulligan(s);
-				const bb = await waitUntilScenario(
+				const bb = await waitUntil(
 					() => {
 						s.answerAsks();
 						return s.zone(0, 'Hand').some((c) => c.name === 'Bitterblossom');
@@ -1348,7 +1340,7 @@ describe.skipIf(!available.ok)(title, () => {
 					s,
 				).then(() => s.zone(0, 'Hand').find((c) => c.name === 'Bitterblossom'));
 				if (bb === undefined) throw new Error('no Bitterblossom in hand');
-				await waitUntilScenario(
+				await waitUntil(
 					() => {
 						s.answerAsks();
 						return s.sent.some(
@@ -1365,7 +1357,7 @@ describe.skipIf(!available.ok)(title, () => {
 				const logsBefore = s.logs.length;
 				const sentBefore = s.sent.length;
 				s.select(0, bb.id);
-				await waitUntilScenario(
+				await waitUntil(
 					() => {
 						s.answerAsks();
 						return s.zone(0, 'Battlefield').some((c) => c.name === 'Bitterblossom');

@@ -31,6 +31,7 @@ import { createMatchRegistry } from './match.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { BRIDGE_SOURCE } from '../root.js';
+import { waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE, { ...process.env, CARDTABLE_PLAY_WARM_JVM: '0' });
 const title = available.ok
@@ -39,14 +40,6 @@ const title = available.ok
 
 function deck(name: string, lines: readonly string[]): string {
 	return `[metadata]\nName=${name}\n[main]\n${lines.join('\n')}\n`;
-}
-
-async function waitUntil(p: () => boolean, label: string, ms: number): Promise<void> {
-	const deadline = Date.now() + ms;
-	while (!p()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
 }
 
 function ids(o: WireObj | undefined, k: string): number[] {

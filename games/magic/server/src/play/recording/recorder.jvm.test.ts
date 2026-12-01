@@ -27,6 +27,7 @@ import { WATCHER_SEAT } from '../match/forge-session.js';
 import { bridgeDigest, createRecorder, forgePin, serverVersion } from './recorder.js';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from '@hadoku/game-server/play/recording/retention';
 import { BRIDGE_SOURCE } from '../../root.js';
+import { waitUntil } from '../scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 const title = available.ok
@@ -34,14 +35,6 @@ const title = available.ok
 	: `records a real match through the wrapped host factory — SKIPPED: ${available.reason}`;
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
-async function waitUntil(p: () => boolean, label: string, ms: number): Promise<void> {
-	const deadline = Date.now() + ms;
-	while (!p()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await sleep(50);
-	}
-}
 
 function precon(name: string): string {
 	if (!available.ok) throw new Error('unreachable');

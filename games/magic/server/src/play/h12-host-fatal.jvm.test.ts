@@ -25,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { bridgeLaunch, jvmHostConfig, stageRunDir } from '@hadoku/game-server/play/local-jvm';
 import { BRIDGE_SOURCE } from '../root.js';
+import { waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 const title = available.ok
@@ -32,14 +33,6 @@ const title = available.ok
 	: `a --host match that cannot be played, or throws, is never a clean stop — SKIPPED: ${available.reason}`;
 
 type Line = { t: string; match: string; [k: string]: unknown };
-
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number, detail: () => string): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}\n${detail()}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
-}
 
 describe.skipIf(!available.ok)(title, () => {
 	const hostId = `h12-host-${process.pid}`;

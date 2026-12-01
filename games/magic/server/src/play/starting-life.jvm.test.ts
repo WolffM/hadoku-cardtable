@@ -31,20 +31,13 @@ import { rawStatesOf } from './fixtures/transcript.js';
 import { createMatchRegistry } from './match.js';
 import { parseStartBody } from './socket.js';
 import { BRIDGE_SOURCE } from '../root.js';
+import { waitUntil } from './scenario.js';
 
 const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) =>
 	jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 const title = available.ok ? 'starting life, against real Forge' : `starting life, against real Forge — SKIPPED: ${available.reason}`;
-
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!predicate()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
-}
 
 function precon(name: string): string {
 	if (!available.ok) throw new Error('unreachable');
