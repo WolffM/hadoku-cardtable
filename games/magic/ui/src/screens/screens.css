@@ -883,6 +883,15 @@
   line-height: 1;
 }
 
+/* The bar's segments sit close round their names, so a mode, its format tabs and its year slider
+   are one row in a room at 1280 wide, whichever mode and family it is on. */
+.lobby__header .radio-cards:not(.radio-cards--large) .radio-cards__card,
+.lobby__modeline .radio-cards:not(.radio-cards--large) .radio-cards__card,
+.lobby__header .lobby__format-tabs button,
+.lobby__modeline .lobby__format-tabs button {
+  padding-inline: 0.5rem;
+}
+
 /* A label that names the deck grid for assistive tech and is not drawn: the
    grid of decks says what it is. */
 .lobby__field--hidden {

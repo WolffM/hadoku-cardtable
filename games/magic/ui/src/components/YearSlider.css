@@ -21,7 +21,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 1 1 14rem;
+  /* It grows into whatever its row leaves, so its row breaks only when less than its least is left. */
+  flex: 1 1 11rem;
   min-inline-size: 11rem;
   max-inline-size: 26rem;
   block-size: var(--ys-h);
@@ -61,6 +62,7 @@
 }
 
 .year-slider__track {
+  container-type: inline-size;
   position: relative;
   flex: 1 1 auto;
   min-inline-size: 0;
@@ -130,6 +132,14 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
   white-space: nowrap;
+}
+
+/* A short line labels its tens and its ends: a five's label, or the word's beside its dot, would crowd them. */
+@container (max-width: 12rem) {
+  .year-slider__tick[data-rank='half']:not(:first-child, :last-child) > .year-slider__label,
+  .year-slider__tick[data-rank='other'] > .year-slider__label {
+    display: none;
+  }
 }
 
 /* Every label is one colour, so none reads as unavailable; the tens are told apart by weight. */
