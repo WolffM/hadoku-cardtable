@@ -4,8 +4,8 @@ import {
 	TIER_ORDER,
 	accountIdOf,
 	assertFloor,
-	callerIdOf,
 	createEdgeAuth,
+	headerValue,
 	isAdmin,
 	rankOf,
 	tierOf,
@@ -171,10 +171,16 @@ describe('tierOf: a member (a guest the operator verified) is a friend, read fro
 });
 
 describe('the header readers', () => {
-	it('callerIdOf / accountIdOf read x-user-id, null when absent or empty', () => {
-		expect(callerIdOf(reqOf({ 'x-user-id': 'u1' }))).toBe('u1');
-		expect(callerIdOf(reqOf({}))).toBeNull();
+	it('headerValue reads one non-empty string, null for an empty, a repeated or a missing header', () => {
+		expect(headerValue({ 'x-user-id': 'u1' }, 'x-user-id')).toBe('u1');
+		expect(headerValue({ 'x-user-id': '' }, 'x-user-id')).toBeNull();
+		expect(headerValue({ 'set-cookie': ['a=1', 'b=2'] }, 'set-cookie')).toBeNull();
+		expect(headerValue({}, 'x-user-id')).toBeNull();
+	});
+
+	it('accountIdOf reads x-user-id, null when absent or empty', () => {
 		expect(accountIdOf(reqOf({ 'x-user-id': 'u1' }))).toBe('u1');
+		expect(accountIdOf(reqOf({}))).toBeNull();
 		expect(accountIdOf(reqOf({ 'x-user-id': '' }))).toBeNull();
 	});
 

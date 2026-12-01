@@ -14,13 +14,9 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { NextFunction, Request, Response } from 'express';
 
+import { headerValue } from '../auth/index.ts';
 import { arrivedVia } from '../lifecycle/busy.ts';
-
-/**
- * A log line: one object a reader can grep by its own fields. This module never imports a
- * concrete logger (another lane owns that), so it takes whatever shape fits.
- */
-export type JsonLog = (entry: Record<string, unknown>) => void;
+import type { JsonLog } from '../log/log.ts';
 
 export type TelemetryValue = string | number | boolean | null | TelemetryValue[] | { [key: string]: TelemetryValue };
 export type TelemetryContext = Record<string, TelemetryValue>;
@@ -177,14 +173,9 @@ export function monitoringSink(opts: SinkOptions): Report {
 
 type Headers = Request['headers'];
 
-function header(headers: Headers, name: string): string | null {
-	const v = headers[name];
-	return typeof v === 'string' && v !== '' ? v : null;
-}
-
 /** The caller's user agent, cut short: enough to tell a browser from a script. */
 export function userAgentOf(headers: Headers): string | null {
-	return header(headers, 'user-agent')?.slice(0, 160) ?? null;
+	return headerValue(headers, 'user-agent')?.slice(0, 160) ?? null;
 }
 
 /**
@@ -194,8 +185,8 @@ export function userAgentOf(headers: Headers): string | null {
  */
 export function callerContext(headers: Headers): TelemetryContext {
 	return {
-		userId: header(headers, 'x-user-id'),
-		tier: header(headers, 'x-hadoku-tier') ?? 'public',
+		userId: headerValue(headers, 'x-user-id'),
+		tier: headerValue(headers, 'x-hadoku-tier') ?? 'public',
 		ua: userAgentOf(headers),
 	};
 }

@@ -10,10 +10,10 @@ export {
 	userAgentOf,
 	type FirstSeen,
 	type FirstSeenOptions,
-	type JsonLog,
 	type Level,
 	type Report,
 	type SinkOptions,
 	type TelemetryContext,
 	type TelemetryValue,
 } from './telemetry.ts';
+export type { JsonLog } from '../log/log.ts';

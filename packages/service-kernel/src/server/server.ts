@@ -56,7 +56,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express, { type Express, type Request, type Response, type Router } from 'express';
 import { Server as SocketIOServer } from 'socket.io';
-import { callerIdOf, tierOf, userIdOf, type EdgeAuth } from '../auth/index.ts';
+import { accountIdOf, edgeTierOf, tierOf, userIdOf, type EdgeAuth } from '../auth/index.ts';
 import { capacitySampler, hostPressureFile, readHostPressure } from '../capacity/index.ts';
 import { createAccountErase, ERASE_PATH, MERGE_PATH, type EraseStep } from '../erase/index.ts';
 import { healthResponse, readCommit, serviceIdOf, type HealthExtra } from '../health/index.ts';
@@ -224,19 +224,17 @@ export async function createGameServer<E extends EventMap, S>({ id, config, stat
 	let seen: ReturnType<typeof firstSeen> | undefined;
 
 	app.use(config.edgeAuth.edgeProvenance);
-	app.use(capacity.requests);
+	// One timing per request, for the capacity window and the access log; the uncounted path is counted there and logs nothing.
 	app.use((req, res, next) => {
-		if (quiet(req.path)) {
-			next();
-			return;
-		}
 		const start = process.hrtime.bigint();
 		// Read now: a mounted router strips its prefix from req.path while it routes, so on finish an /api route reads "/".
 		const path = req.path;
 		res.on('finish', () => {
 			const ms = Number(process.hrtime.bigint() - start) / 1e6;
-			// The identity the handlers saw, post-sanitize: a spoofed request logs as public.
-			console.log(JSON.stringify({ t: new Date().toISOString(), svc: id, method: req.method, path, status: res.statusCode, ms: Math.round(ms), user: userIdOf(req), tier: tierOf(req) }));
+			capacity.record(path, ms, res.statusCode);
+			if (quiet(path)) return;
+			// The identity the handlers saw, post-sanitize: a spoofed request logs as public. The tier is the edge's own word.
+			console.log(JSON.stringify({ t: new Date().toISOString(), svc: id, method: req.method, path, status: res.statusCode, ms: Math.round(ms), user: userIdOf(req), tier: edgeTierOf(req) }));
 		});
 		next();
 	});
@@ -313,7 +311,7 @@ export async function createGameServer<E extends EventMap, S>({ id, config, stat
 	};
 
 	await runPhase('config');
-	seen = firstSeen({ file: config.firstSeen.file, userIdOf: callerIdOf, tierOf, log: config.firstSeen.log });
+	seen = firstSeen({ file: config.firstSeen.file, userIdOf: accountIdOf, tierOf, log: config.firstSeen.log });
 	const callersSeen = seen;
 	accountErase.register({
 		what: 'callersSeen',

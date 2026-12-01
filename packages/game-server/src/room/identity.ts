@@ -43,6 +43,7 @@
  */
 
 import type { IncomingHttpHeaders } from 'node:http';
+import { headerValue } from '@hadoku/service-kernel/auth';
 import { createParticipantIdDeriver } from '@wolffm/rooms-server';
 import type { ParticipantId } from '@wolffm/rooms-protocol';
 
@@ -132,12 +133,6 @@ export function configureParticipantIdDomain(domain: string): void {
 export function deriveParticipantId(input: IdentityInputs): ParticipantId {
 	participantIdDerived = true;
 	return derive(input).id;
-}
-
-function headerValue(headers: IncomingHttpHeaders, name: string): string | null {
-	const raw = headers[name];
-	if (typeof raw === 'string' && raw !== '') return raw;
-	return null;
 }
 
 /**

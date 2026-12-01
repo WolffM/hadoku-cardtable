@@ -15,7 +15,6 @@
  * and what the field is called are the app's own choice, not this module's.
  */
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import type { NextFunction, Request, Response } from 'express';
 
 import { report as defaultReport, type Report } from '../telemetry/telemetry.ts';
 import { PressureWindow, type HostPressure } from './host-pressure.ts';
@@ -44,8 +43,8 @@ export interface CapacityDeps {
 }
 
 export interface CapacitySampler {
-	/** Express middleware: counts each finished request and its duration. */
-	requests: (req: Request, res: Response, next: NextFunction) => void;
+	/** One finished request: its path, how long it took and its status. The server times it once, for this and its access log. */
+	record(path: string, ms: number, status: number): void;
 	/** Begin sampling. Called once the server listens: the gauges read what boot builds. */
 	start(): void;
 	sample(): void;
@@ -134,18 +133,13 @@ export function capacitySampler(deps: CapacityDeps): CapacitySampler {
 	let timers: NodeJS.Timeout[] = [];
 
 	return {
-		requests: (req, res, next) => {
-			if (uncountedPath(req.path)) {
+		record: (path, ms, status) => {
+			if (uncountedPath(path)) {
 				uncounted += 1;
-				next();
 				return;
 			}
-			const t = process.hrtime.bigint();
-			res.on('finish', () => {
-				durations.push(Number(process.hrtime.bigint() - t) / 1e6);
-				if (res.statusCode >= 500) errors += 1;
-			});
-			next();
+			durations.push(ms);
+			if (status >= 500) errors += 1;
 		},
 		start: () => {
 			if (timers.length > 0) return;

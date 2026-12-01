@@ -126,25 +126,33 @@ describe('createGameServer: a fake two-plugin game', () => {
 		expect(await (await fetch(`${base}/health/busy`)).json()).toEqual({ busy: true, count: 1, runs: [{ id: 't1', kind: 'table', label: 'live' }] });
 	});
 
-	it("logs a request under its whole path, a mounted router's prefix included", async () => {
-		// PPE 2026-11-28: every /api route logged as "/", so a slow /api/replays read as a slow index page.
+	/** The access log's lines for one request to `/api/scores` with `headers`. */
+	async function accessLog(headers: Record<string, string>): Promise<Array<{ path?: string; tier?: string }>> {
 		const printed: string[] = [];
 		const spy = vi.spyOn(console, 'log').mockImplementation((line: unknown) => void printed.push(String(line)));
 		try {
-			await (await fetch(`${base}/api/scores`, { headers: sealed })).json();
+			await (await fetch(`${base}/api/scores`, { headers })).json();
 			await new Promise<void>((done) => setImmediate(done));
 		} finally {
 			spy.mockRestore();
 		}
-		const requests = printed.flatMap((l) => {
+		return printed.flatMap((l) => {
 			try {
-				const r = JSON.parse(l) as { method?: string; path?: string };
-				return r.method === undefined ? [] : [r.path];
+				const r = JSON.parse(l) as { method?: string; path?: string; tier?: string };
+				return r.method === undefined ? [] : [r];
 			} catch {
 				return []; // a line that is not the request log's JSON
 			}
 		});
-		expect(requests).toEqual(['/api/scores']);
+	}
+
+	it("logs a request under its whole path, a mounted router's prefix included", async () => {
+		// PPE 2026-11-28: every /api route logged as "/", so a slow /api/replays read as a slow index page.
+		expect((await accessLog(sealed)).map((r) => r.path)).toEqual(['/api/scores']);
+	});
+
+	it('logs the tier the edge named: a member the floor admits as a friend logs as member', async () => {
+		expect((await accessLog({ ...sealed, 'x-hadoku-tier': 'member' })).map((r) => r.tier)).toEqual(['member']);
 	});
 
 	it("serves a sealed route to the edge at any tier, and nothing of it to a direct hit", async () => {

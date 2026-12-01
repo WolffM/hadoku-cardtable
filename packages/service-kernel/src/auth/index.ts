@@ -170,18 +170,17 @@ export function tierOf(req: Request): string {
  * anything else that reports who someone is; a gate reads `tierOf`.
  */
 export function edgeTierOf(req: Request): string {
-	const t = req.headers['x-hadoku-tier'];
-	return typeof t === 'string' && t !== '' ? t : 'public';
+	return headerValue(req.headers, 'x-hadoku-tier') ?? 'public';
 }
 
-/** The caller's userId as the edge stamped it; null when the edge named nobody. */
-export function callerIdOf(req: Request): string | null {
-	const u = req.headers['x-user-id'];
-	return typeof u === 'string' && u !== '' ? u : null;
+/** A header the edge sent once and not empty; null for a missing, empty or repeated one. */
+export function headerValue(headers: IncomingHttpHeaders, name: string): string | null {
+	const v = headers[name];
+	return typeof v === 'string' && v !== '' ? v : null;
 }
 
 export function userIdOf(req: Request): string {
-	return callerIdOf(req) ?? 'anon';
+	return accountIdOf(req) ?? 'anon';
 }
 
 /**
@@ -190,8 +189,7 @@ export function userIdOf(req: Request): string {
  * edge sent none.
  */
 export function userKeyOf(req: Request): string | null {
-	const k = req.headers['x-user-key'];
-	return typeof k === 'string' && k !== '' ? k : null;
+	return headerValue(req.headers, 'x-user-key');
 }
 
 /**
@@ -199,8 +197,7 @@ export function userKeyOf(req: Request): string | null {
  * an unvouched request. null when the edge sent none, never a stand-in word.
  */
 export function accountIdOf(req: Request): string | null {
-	const u = req.headers['x-user-id'];
-	return typeof u === 'string' && u !== '' ? u : null;
+	return headerValue(req.headers, 'x-user-id');
 }
 
 /**
@@ -214,8 +211,8 @@ export function userNameOf(req: Request): string | null {
 
 /** `userNameOf` for a socket's handshake, whose headers went through the same sanitizing. */
 export function userNameFromHeaders(headers: IncomingHttpHeaders): string | null {
-	const n = headers['x-user-name'];
-	return typeof n === 'string' && n !== '' ? utf8HeaderValue(n) : null;
+	const n = headerValue(headers, 'x-user-name');
+	return n === null ? null : utf8HeaderValue(n);
 }
 
 const STRICT_UTF8 = new TextDecoder('utf-8', { fatal: true });

@@ -1,6 +1,3 @@
-import express from 'express';
-import type { Request, Response } from 'express';
-import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 
 import { capacitySampler } from './capacity.ts';
@@ -22,15 +19,9 @@ describe('capacitySampler', () => {
 		sampler.sample();
 		rooms = 4;
 		sampler.sample();
-		for (const [path, status] of [
-			['/api/rooms', 200],
-			['/api/rooms', 200],
-			['/api/rooms', 503],
-		] as const) {
-			const res = Object.assign(new EventEmitter(), { statusCode: status });
-			sampler.requests({ path } as Request, res as unknown as Response, () => {});
-			res.emit('finish');
-		}
+		sampler.record('/api/rooms', 4, 200);
+		sampler.record('/api/rooms', 8, 200);
+		sampler.record('/api/rooms', 30, 503);
 		t = 300_000;
 		sampler.flush();
 		sampler.stop();
@@ -44,6 +35,7 @@ describe('capacitySampler', () => {
 			now: { rooms: 4 },
 			requests: 3,
 			perMin: 1,
+			maxMs: 30,
 			errors5xx: 1,
 			uncounted: 0,
 		});
@@ -59,33 +51,14 @@ describe('capacitySampler', () => {
 			uncountedPath: (path) => path.startsWith('/api/art/'),
 			uncountedField: 'artRedirects',
 		});
-		for (const path of ['/api/rooms', '/api/art/x', '/api/art/y']) {
-			const res = Object.assign(new EventEmitter(), { statusCode: 200 });
-			sampler.requests({ path } as Request, res as unknown as Response, () => {});
-			res.emit('finish');
-		}
+		sampler.record('/api/rooms', 5, 200);
+		sampler.record('/api/art/x', 900, 302);
+		sampler.record('/api/art/y', 900, 500);
 		t = 300_000;
 		sampler.flush();
 		sampler.stop();
 
-		expect(events[0][1]).toMatchObject({ requests: 1, artRedirects: 2 });
+		expect(events[0][1]).toMatchObject({ requests: 1, maxMs: 5, errors5xx: 0, artRedirects: 2 });
 		expect(events[0][1].uncounted).toBeUndefined();
-	});
-
-	it('serves an express app end to end through the `requests` middleware', async () => {
-		const events: [string, TelemetryContext][] = [];
-		const sampler = capacitySampler({ gauges: {}, report: (e, c) => events.push([e, c]) });
-		const app = express();
-		app.use(sampler.requests);
-		app.get('/ok', (_req, res) => res.status(204).end());
-		const server = app.listen(0);
-		await new Promise((r) => server.once('listening', r));
-		const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-		await fetch(`${base}/ok`);
-		sampler.flush();
-		sampler.stop();
-		await new Promise<void>((r) => server.close(() => r()));
-
-		expect(events[0][1]).toMatchObject({ requests: 1 });
 	});
 });

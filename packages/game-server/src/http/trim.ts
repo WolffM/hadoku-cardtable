@@ -14,7 +14,7 @@ import { readFile } from 'node:fs/promises';
 import type { Request, Response } from 'express';
 import { Router } from 'express';
 
-import { rankOf, tierOf } from '../edge-auth.js';
+import { isAdmin } from '../edge-auth.js';
 import { jsonLogger, type JsonLog } from '@hadoku/service-kernel/log';
 import { atomicWriteJson } from '@hadoku/service-kernel/state';
 import { bodyErrors } from './request.js';
@@ -68,11 +68,11 @@ export function attachTrim(api: Router, deps: TrimDeps): void {
 	const trim = Router();
 
 	trim.get('/', async (req: Request, res: Response) => {
-		res.json({ trim: await readTrim(file, log), canEdit: rankOf(tierOf(req)) >= rankOf('admin') });
+		res.json({ trim: await readTrim(file, log), canEdit: isAdmin(req) });
 	});
 
 	trim.put('/', async (req: Request, res: Response) => {
-		if (rankOf(tierOf(req)) < rankOf('admin')) return res.status(403).json({ error: 'admin tier required' });
+		if (!isAdmin(req)) return res.status(403).json({ error: 'admin tier required' });
 		const next = parseTrim((req.body as { trim?: unknown } | undefined)?.trim);
 		if (next === null) return res.status(400).json({ error: 'trim must be a map of family names to option names' });
 		await atomicWriteJson(file, { trim: next });

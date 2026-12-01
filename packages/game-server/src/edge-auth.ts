@@ -20,7 +20,6 @@ import {
 	rankOf,
 	tierOf,
 	edgeTierOf,
-	callerIdOf,
 	userIdOf,
 	userKeyOf,
 	accountIdOf,
@@ -30,7 +29,7 @@ import {
 } from '@hadoku/service-kernel/auth';
 import { ENV_PREFIX, edgeAuth, gate } from './kernel.js';
 
-export { TIER_ORDER, rankOf, tierOf, edgeTierOf, callerIdOf, userIdOf, userKeyOf, accountIdOf, userNameOf, isAdmin, isOperator };
+export { TIER_ORDER, rankOf, tierOf, edgeTierOf, userIdOf, userKeyOf, accountIdOf, userNameOf, isAdmin, isOperator };
 export type { Tier };
 
 /**

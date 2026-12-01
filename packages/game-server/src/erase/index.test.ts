@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import express, { type Request, type Response } from 'express';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CONFIG } from '../config.ts';
-import { callerIdOf, edgeProvenance, edgeSealed, tierOf } from '../edge-auth.ts';
+import { accountIdOf, edgeProvenance, edgeSealed, tierOf } from '../edge-auth.ts';
 import { identityFromHeaders } from '../room/identity.ts';
 import { firstSeen } from '@hadoku/service-kernel/telemetry';
 import { createAccountErase } from '@hadoku/service-kernel/erase';
@@ -50,7 +50,7 @@ async function serve(): Promise<Served> {
 	app.use(edgeProvenance);
 	app.post(ERASE_PATH, (req: Request, res: Response) => void erase.handle(req, res));
 	app.post(MERGE_PATH, (req: Request, res: Response) => void erase.handleMerge(req, res));
-	const seen = firstSeen({ file: seenFile, userIdOf: callerIdOf, tierOf, log: () => {} });
+	const seen = firstSeen({ file: seenFile, userIdOf: accountIdOf, tierOf, log: () => {} });
 	app.use(seen);
 	app.get('/api/whoami', (_req, res) => void res.json({}));
 	erase.register({ what: 'callersSeen', erase: (p) => seen.forget(p.userId), merge: () => 0 });

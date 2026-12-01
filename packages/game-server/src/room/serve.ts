@@ -59,13 +59,13 @@
  * server importing UI source is the wrong direction for any app's layering.
  */
 
-import type { IncomingHttpHeaders } from 'node:http';
 import type { Server as SocketIOServer } from 'socket.io';
 import { participantHandle } from '@wolffm/rooms-protocol';
 import type { PresenceTracker } from '@wolffm/rooms-server';
 import { createChatHistoryStore, type RoomChatMessage } from '@wolffm/rooms-server/chat';
 import { serveRoom, type AccountIdentity, type ServedRoom } from '@wolffm/rooms-server/room';
 import type { Look } from '@hadoku/platform-wire/look';
+import { headerValue } from '@hadoku/service-kernel/auth';
 
 import { rankOf } from '../edge-auth.js';
 import { timerDelay } from '../timers.js';
@@ -159,11 +159,6 @@ export function placeOfKey<V extends ServeRoomView>(
 function mayJoin<V extends ServeRoomView>(lobby: Pick<ServeLobby<V>, 'get' | 'isMember'>, place: RoomPlace, participantId: string, tier: string): boolean {
 	if (place.roomId === null) return true;
 	return roomAdmits(lobby.get(place.roomId), lobby.isMember(place.roomId, participantId), tier);
-}
-
-function accountOfHeaders(headers: IncomingHttpHeaders): string | undefined {
-	const id = headers['x-user-id'];
-	return typeof id === 'string' && id !== '' ? id : undefined;
 }
 
 export interface ServeDeps<V extends ServeRoomView> {
@@ -261,7 +256,7 @@ export async function attachServedRoom<V extends ServeRoomView>(io: SocketIOServ
 			if (!mayJoin(lobby, place, participantId, handshakeEdgeTier(headers))) return refuse('not-member');
 			const roomId = place.roomId;
 			if (roomId !== null) lobbyRoomOf.set(socket, roomId);
-			const accountId = accountOfHeaders(headers);
+			const accountId = headerValue(headers, 'x-user-id') ?? undefined;
 			return {
 				roomId: place.served,
 				key: participantId,
