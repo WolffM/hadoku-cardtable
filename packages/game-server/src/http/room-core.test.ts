@@ -401,6 +401,41 @@ describe('the opt-in seat routes (`seatRoutes`)', () => {
 	});
 });
 
+describe('a malformed room id', () => {
+	it('is the no-such-room 404 on every `:id` route, answered before the body is read', async () => {
+		const h = await boot({ seatRoutes: true });
+		try {
+			// Every body but those of the routes that take any object is one its route refuses 400 on a
+			// real room id: the id's own 404 comes first.
+			const routes: [string, string, unknown][] = [
+				['GET', '', undefined],
+				['POST', '/join', {}],
+				['POST', '/ready', {}],
+				['POST', '/leave', {}],
+				['POST', '/close', {}],
+				['POST', '/reset', {}],
+				['POST', '/seats/remove', {}],
+				['POST', '/seats/capacity', {}],
+				['POST', '/seats/bot', {}],
+				['POST', '/seats/sit', { seat: -1 }],
+				['POST', '/seats/close', {}],
+				['POST', '/leader', {}],
+				['PATCH', '', {}],
+			];
+			for (const [method, path, bodyJson] of routes) {
+				const res = await fetch(`http://127.0.0.1:${h.port}/api/rooms/NOT_AN_ID${path}`, {
+					method,
+					headers: { ...edgeHeaders('alice'), 'content-type': 'application/json' },
+					...(bodyJson === undefined ? {} : { body: JSON.stringify(bodyJson) }),
+				});
+				expect([`${method} ${path}`, res.status, await res.json()]).toEqual([`${method} ${path}`, 404, roomCoreMod.NO_MATCH]);
+			}
+		} finally {
+			await h.close();
+		}
+	});
+});
+
 describe('the leader setting up open seats', () => {
 	it('bot-on, bot-off and close/open never spend the seat-op limit: a dozen AI seats and more, every one 200, and the burst is still whole', async () => {
 		const h = await boot({ seatRoutes: true });

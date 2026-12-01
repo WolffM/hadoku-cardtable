@@ -190,6 +190,49 @@ function forPeople(room: RoomView): RoomView {
 	return game?.pod == null ? room : { ...room, game: { ...game, pod: podForPeople(game.pod) } };
 }
 
+const POOL_NOT_READY = 'the draft pool is still being checked, or was refused — pick a different one, or wait';
+type Refusals = Record<string, [number, string]> & { '*': [number, string] };
+
+/**
+ * Each pod route's refusals, by the lobby's reason, as a status and the sentence the room screen
+ * shows whoever clicked; `'*'` answers any reason not named. `no-room` and `not-member` are every
+ * room route's same 404 ({@link refuse}).
+ */
+const REFUSED = {
+	start: {
+		'not-draft': [409, 'this room is not playing a draft'],
+		'plan-not-ready': [409, POOL_NOT_READY],
+		'not-split': [409, 'a room of more than 8 drafts once the leader has split it into pods'],
+		'not-leader': [409, 'only the room owner starts the draft of a split room'],
+		'not-open': [409, SEATS_SHUT],
+		'*': [409, 'every seat needs a player or the AI, and every player ready, before the draft starts'],
+	},
+	split: {
+		'not-leader': [409, 'only the room owner splits the pods'],
+		'not-draft': [409, 'this room is not drafting from its lobby'],
+		'one-pod': [409, 'a room of 8 or fewer drafts as one pod'],
+		'plan-not-ready': [409, POOL_NOT_READY],
+		'*': [409, 'every seat needs a player or the AI, and every player ready, before the split'],
+	},
+	play: { 'not-drafter': [403, 'you did not draft in this pod'], 'game-started': [409, 'your match has already started: this deck plays from your next round'], 'deck-edits-off': [409, DECK_EDITS_OFF], '*': [409, 'your deck is not saved and legal yet'] },
+	plan: { 'not-leader': [403, 'only the room owner sets the draft pool'], 'not-draft': [409, 'this room does not have a pod'], '*': [409, 'the pod has already started — the pool is fixed'] },
+} satisfies Record<string, Refusals>;
+
+/** A pod route's refusal: a room that does not exist, or is not the caller's, is the same 404 as every room route's. */
+function refuse(res: Response, table: Refusals, reason: string): void {
+	if (reason === 'no-room' || reason === 'not-member') return noMatch(res);
+	const [status, error] = table[reason] ?? table['*'];
+	res.status(status).json({ error });
+}
+
+/** Who is asking a pod route, or null once refused: someone the edge did not name takes part in nothing. */
+function roomCaller(req: Request, res: Response): ReturnType<typeof callerOf> | null {
+	const caller = callerOf(req);
+	if (isDurableParticipantId(caller.id)) return caller;
+	notDurable(res, 'take part in');
+	return null;
+}
+
 export function attachRooms(api: Router, deps: RoomsDeps): void {
 	const { lobby } = deps;
 	// The real schemas, injected into `room-core.ts`'s generic `wire` — it may not
@@ -266,10 +309,9 @@ export function attachRooms(api: Router, deps: RoomsDeps): void {
 
 	rooms.post('/:id/start', async (req: Request, res: Response) => {
 		if (parseBody(EmptyBodySchema, req, res) === null) return;
-		const caller = callerOf(req);
-		if (!isDurableParticipantId(caller.id)) return notDurable(res, 'take part in');
+		const caller = roomCaller(req, res);
+		if (caller === null) return;
 		const id = String(req.params.id);
-		if (!ROOM_ID_RE.test(id)) return noMatch(res);
 
 		// Wave 74 §E step 2: a realistic round's boosters are fetched and
 		// cached BEFORE `lobby.startDraft` ever runs — `draftRooms.open()` (the
@@ -309,25 +351,7 @@ export function attachRooms(api: Router, deps: RoomsDeps): void {
 		}
 
 		const result = lobby.startDraft(id, caller.id);
-		if (!result.ok) {
-			// `not-member` is deliberately the same answer as `no-room`.
-			if (result.reason === 'no-room' || result.reason === 'not-member') return noMatch(res);
-			// A sentence, because the room screen shows it to whoever clicked.
-			return res.status(409).json({
-				error:
-					result.reason === 'not-draft'
-						? 'this room is not playing a draft'
-						: result.reason === 'plan-not-ready'
-							? 'the draft pool is still being checked, or was refused — pick a different one, or wait'
-							: result.reason === 'not-split'
-								? 'a room of more than 8 drafts once the leader has split it into pods'
-								: result.reason === 'not-leader'
-									? 'only the room owner starts the draft of a split room'
-									: result.reason === 'not-open'
-										? SEATS_SHUT
-										: 'every seat needs a player or the AI, and every player ready, before the draft starts',
-			});
-		}
+		if (!result.ok) return refuse(res, REFUSED.start, result.reason);
 		res.json(roomBody(result.room, caller.id));
 	});
 
@@ -338,25 +362,10 @@ export function attachRooms(api: Router, deps: RoomsDeps): void {
 	 */
 	rooms.post('/:id/pod/split', (req: Request, res: Response) => {
 		if (parseBody(EmptyBodySchema, req, res) === null) return;
-		const caller = callerOf(req);
-		if (!isDurableParticipantId(caller.id)) return notDurable(res, 'take part in');
-		const id = String(req.params.id);
-		if (!ROOM_ID_RE.test(id)) return noMatch(res);
-		const result = lobby.splitPod(id, caller.id);
-		if (!result.ok) {
-			if (result.reason === 'no-room' || result.reason === 'not-member') return noMatch(res);
-			const error =
-				result.reason === 'not-leader'
-					? 'only the room owner splits the pods'
-					: result.reason === 'not-draft'
-						? 'this room is not drafting from its lobby'
-						: result.reason === 'one-pod'
-							? 'a room of 8 or fewer drafts as one pod'
-							: result.reason === 'plan-not-ready'
-								? 'the draft pool is still being checked, or was refused — pick a different one, or wait'
-								: 'every seat needs a player or the AI, and every player ready, before the split';
-			return res.status(409).json({ error });
-		}
+		const caller = roomCaller(req, res);
+		if (caller === null) return;
+		const result = lobby.splitPod(String(req.params.id), caller.id);
+		if (!result.ok) return refuse(res, REFUSED.split, result.reason);
 		res.json(roomBody(result.room, caller.id));
 	});
 
@@ -367,18 +376,10 @@ export function attachRooms(api: Router, deps: RoomsDeps): void {
 	 */
 	rooms.post('/:id/pod/play', (req: Request, res: Response) => {
 		if (parseBody(EmptyBodySchema, req, res) === null) return;
-		const caller = callerOf(req);
-		if (!isDurableParticipantId(caller.id)) return notDurable(res, 'take part in');
-		const id = String(req.params.id);
-		if (!ROOM_ID_RE.test(id)) return noMatch(res);
-		const result = lobby.playPod(id, caller.id);
-		if (!result.ok) {
-			if (result.reason === 'no-room') return noMatch(res);
-			if (result.reason === 'not-drafter') return res.status(403).json({ error: 'you did not draft in this pod' });
-			if (result.reason === 'game-started') return res.status(409).json({ error: 'your match has already started: this deck plays from your next round' });
-			if (result.reason === 'deck-edits-off') return res.status(409).json({ error: DECK_EDITS_OFF });
-			return res.status(409).json({ error: 'your deck is not saved and legal yet' });
-		}
+		const caller = roomCaller(req, res);
+		if (caller === null) return;
+		const result = lobby.playPod(String(req.params.id), caller.id);
+		if (!result.ok) return refuse(res, REFUSED.play, result.reason);
 		res.json(roomBody(result.room, caller.id));
 	});
 
@@ -394,20 +395,13 @@ export function attachRooms(api: Router, deps: RoomsDeps): void {
 	rooms.put('/:id/pod/plan', async (req: Request, res: Response) => {
 		const parsed = SetDraftPlanBodySchema.safeParse(req.body);
 		if (!parsed.success) return badRequest(res, 'body is { plan: { rounds: [source, source, source] } }');
-		const caller = callerOf(req);
-		if (!isDurableParticipantId(caller.id)) return notDurable(res, 'take part in');
-		const id = String(req.params.id);
-		if (!ROOM_ID_RE.test(id)) return noMatch(res);
-
+		const caller = roomCaller(req, res);
+		if (caller === null) return;
 		const verdict = await deps.checkPlan(parsed.data.plan);
-		const result = lobby.setPodPlan(id, caller.id, parsed.data.plan, verdict);
+		const result = lobby.setPodPlan(String(req.params.id), caller.id, parsed.data.plan, verdict);
 		if (!result.ok) {
-			if (result.reason === 'no-room' || result.reason === 'not-member') return noMatch(res);
-			if (result.reason === 'not-leader') return res.status(403).json({ error: 'only the room owner sets the draft pool' });
 			if (result.reason === 'refused') return res.status(409).json({ verdict: result.verdict });
-			return res.status(409).json({
-				error: result.reason === 'not-draft' ? 'this room does not have a pod' : 'the pod has already started — the pool is fixed',
-			});
+			return refuse(res, REFUSED.plan, result.reason);
 		}
 		res.json(roomBody(result.room, caller.id));
 	});

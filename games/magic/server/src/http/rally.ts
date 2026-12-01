@@ -64,7 +64,7 @@ import type { PresetStore } from '../pools/presets.js';
 import type { SetsStore } from '../pools/sets.js';
 import { DEFAULT_PARAMS } from '../room/draftRooms.js';
 import { artLocation } from './card-art.js';
-import { perCallerLimit } from '@hadoku/game-server/http/request';
+import { HttpRefusal, perCallerLimit } from '@hadoku/game-server/http/request';
 import { resolveBoosterCard, type RealisticBoosterSource, type RealisticCatalog } from './rooms.js';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import type { RallySymbols } from './rally-symbols.js';
@@ -107,16 +107,6 @@ const SOURCES: readonly RallySource[] = [
 ];
 
 const RARITY_ORDER: Record<DraftCard['rarity'], number> = { mythic: 0, rare: 1, special: 2, uncommon: 3, common: 4 };
-
-/** Refused with a status already chosen and a sentence the view page shows as it is. */
-class RallyRefusal extends Error {
-	constructor(
-		readonly status: 404 | 409 | 503,
-		message: string,
-	) {
-		super(message);
-	}
-}
 
 /** A card's art as Rally may store it: where `/api/art` would send a browser, and only from a host the CSP draws. */
 function coverUrl(scryfallId: string | null | undefined, keys: ArtKeys): string | null {
@@ -270,19 +260,19 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 		switch (kind) {
 			case 'cube': {
 				const cube = deps.cubes.list().find((c) => c.id === id);
-				if (cube === undefined) throw new RallyRefusal(404, 'This cube is no longer on Cardtable.');
+				if (cube === undefined) throw new HttpRefusal(404, 'This cube is no longer on Cardtable.');
 				return { plan: thrice({ kind: 'cube', cubeId: id }), name: cube.name };
 			}
 			case 'set': {
 				const parsed = parseSetId(id);
-				if (parsed === null) throw new RallyRefusal(404, 'Cardtable cannot draft this set.');
+				if (parsed === null) throw new HttpRefusal(404, 'Cardtable cannot draft this set.');
 				const set = (await deps.sets.list()).find((s) => s.code === parsed.code);
-				if (set === undefined) throw new RallyRefusal(404, 'Cardtable cannot draft this set.');
+				if (set === undefined) throw new HttpRefusal(404, 'Cardtable cannot draft this set.');
 				return { plan: thrice({ kind: 'set', code: parsed.code, style: parsed.style }), name: set.name };
 			}
 			case 'draft-preset': {
 				const preset = deps.presets.list().find((p) => p.id === id);
-				if (preset === undefined) throw new RallyRefusal(404, 'This draft preset has been deleted.');
+				if (preset === undefined) throw new HttpRefusal(404, 'This draft preset has been deleted.');
 				await named();
 				return { plan: preset.plan, name: preset.name };
 			}
@@ -292,7 +282,7 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 	/** Every card a source deals from: a cube's list, or every card a set's packs can hold. */
 	async function sourceCards(src: PoolSource): Promise<readonly DraftCard[]> {
 		const cards = src.kind === 'cube' ? deps.cubes.cards(src.cubeId) : await deps.sets.cardsFor(src.code);
-		if (cards === null || cards.length === 0) throw new RallyRefusal(409, `Cardtable could not read the cards of ${nameOf(src)}.`);
+		if (cards === null || cards.length === 0) throw new HttpRefusal(409, `Cardtable could not read the cards of ${nameOf(src)}.`);
 		return cards;
 	}
 
@@ -345,7 +335,7 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 		for (const { src, rounds } of groups) {
 			if (src.kind === 'set' && src.style === 'realistic') {
 				const forge = deps.boosters;
-				if (forge === null) throw new RallyRefusal(503, 'Sample packs of a set need Forge, which this server is running without.');
+				if (forge === null) throw new HttpRefusal(503, 'Sample packs of a set need Forge, which this server is running without.');
 				for (const r of rounds) {
 					const boosters = await forge.boosters(src.code, 1, `rally:${seed}:${r}`);
 					realistic.set(
@@ -377,7 +367,8 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 		work.then(
 			(data) => res.json({ success: true, data }),
 			(err: unknown) => {
-				if (err instanceof RallyRefusal) return fail(res, err.status, err.message);
+				// A refusal's sentence the view page shows as it is.
+				if (err instanceof HttpRefusal) return fail(res, err.status, err.message);
 				log({ evt, ...fields, detail: (err as Error).message });
 				fail(res, 500, 'Cardtable could not answer just now.');
 			},

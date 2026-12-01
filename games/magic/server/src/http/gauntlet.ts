@@ -259,6 +259,22 @@ export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHand
 		res.status(status).json({ error, reason: out.reason });
 	}
 
+	/** A seated player's ban, pick or choice (`step`): refused as {@link refuse} says, else committed, logged as `evt` and answered. */
+	function seatMove(req: Request, res: Response, rawTable: unknown, step: (state: GauntletState, seat: GauntletSeatIndex) => GauntletResult, evt: string, fields: Record<string, unknown> = {}): void {
+		const f = found(req, res, rawTable);
+		if (f === null) return;
+		const seat = seatOfMember(f.state, f.me);
+		if (seat === null) {
+			res.status(409).json({ error: 'you are not playing this Gauntlet' });
+			return;
+		}
+		const out = step(f.state, seat);
+		if (!out.ok) return refuse(res, out);
+		commit(f.room, f.tableId, f.state, out.state);
+		log({ evt, room: f.room.id, table: f.tableId, seat, ...fields });
+		answer(res, f.room, f.tableId, f.me);
+	}
+
 	const json = express.json({ limit: '4kb' });
 
 	tables.get('/gauntlet/eras', (_req: Request, res: Response) => {
@@ -352,21 +368,8 @@ export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHand
 			res.status(400).json({ error: "body is { act: 'ban' | 'pick', deck, table?: string }" });
 			return;
 		}
-		const f = found(req, res, body.table);
-		if (f === null) return;
-		const seat = seatOfMember(f.state, f.me);
-		if (seat === null) {
-			res.status(409).json({ error: 'you are not playing this Gauntlet' });
-			return;
-		}
-		const out = act(f.state, seat, kind.data, body.deck);
-		if (!out.ok) {
-			refuse(res, out);
-			return;
-		}
-		commit(f.room, f.tableId, f.state, out.state);
-		log({ evt: 'gauntlet-act', room: f.room.id, table: f.tableId, seat, act: kind.data, deck: body.deck });
-		answer(res, f.room, f.tableId, f.me);
+		const deck = body.deck;
+		seatMove(req, res, body.table, (state, seat) => act(state, seat, kind.data, deck), 'gauntlet-act', { act: kind.data, deck });
 	});
 
 	tables.post('/rooms/:roomId/gauntlet/choose', json, (req: Request, res: Response) => {
@@ -375,22 +378,9 @@ export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHand
 			res.status(400).json({ error: 'body is { deck, table?: string }' });
 			return;
 		}
-		const f = found(req, res, body.table);
-		if (f === null) return;
-		const seat = seatOfMember(f.state, f.me);
-		if (seat === null) {
-			res.status(409).json({ error: 'you are not playing this Gauntlet' });
-			return;
-		}
-		const out = choose(f.state, seat, body.deck);
-		if (!out.ok) {
-			refuse(res, out);
-			return;
-		}
-		commit(f.room, f.tableId, f.state, out.state);
+		const deck = body.deck;
 		// The deck itself is never logged before both are revealed: the log is not a side channel.
-		log({ evt: 'gauntlet-chose', room: f.room.id, table: f.tableId, seat });
-		answer(res, f.room, f.tableId, f.me);
+		seatMove(req, res, body.table, (state, seat) => choose(state, seat, deck), 'gauntlet-chose');
 	});
 
 	return {

@@ -308,9 +308,14 @@ export function roomVisibleTo(req: Request, room: RoomViewCore): boolean {
 	return tierAdmits(room.minTier, edgeTierOf(req));
 }
 
-/** A room the caller may not see ({@link roomVisibleTo}) is as if it did not exist — shared by this file's router and `rooms.ts`'s. */
-export function hideRoomsParam<V extends RoomViewCore>(lobby: Pick<LobbyCore<V, never>, 'get'>): (req: Request, res: Response, next: NextFunction, id: string) => void {
+/**
+ * Every `:id` route's guard, on the one router this file and `rooms.ts` both add to: an id that is
+ * no room id's shape, or a room the caller may not see ({@link roomVisibleTo}), is as if it did not
+ * exist — answered before the route reads its body or asks the lobby.
+ */
+function roomParam<V extends RoomViewCore>(lobby: Pick<LobbyCore<V, never>, 'get'>, roomIdRe: RegExp): (req: Request, res: Response, next: NextFunction, id: string) => void {
 	return (req, res, next, id) => {
+		if (!roomIdRe.test(id)) return noMatch(res);
 		const room = lobby.get(id);
 		if (room !== undefined && !roomVisibleTo(req, room)) return noMatch(res);
 		next();
@@ -336,8 +341,20 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 	const { lobby, wire } = deps;
 	const log = deps.log ?? jsonLogger('cardtable-rooms');
 	const now = deps.now ?? Date.now;
-	const joinLimiter = new MultiRateLimiter<string>(deps.joinRateLimit ?? JOIN_RATE_LIMIT);
-	const seatOpLimiter = new MultiRateLimiter<string>(SEAT_OP_RATE_LIMIT);
+	/** A per-caller budget: false once its 429 (with `Retry-After`) is sent. */
+	const limitOf = (cfg: RateLimitConfig, event: string, error: string): ((callerId: string, res: Response) => boolean) => {
+		const limiter = new MultiRateLimiter<string>(cfg);
+		return (callerId, res) => {
+			if (limiter.allow(callerId, 1, now())) return true;
+			log({ event, reason: 'rate-limited' });
+			res.setHeader('Retry-After', String(Math.ceil(cfg.refillIntervalMs / 1000)));
+			res.status(429).json({ error });
+			return false;
+		};
+	};
+	const joinLimit = limitOf(deps.joinRateLimit ?? JOIN_RATE_LIMIT, 'room-join-refused', 'too many join attempts; wait a little and try again');
+	/** The leader's own limit, spent whether the op succeeds or is refused for any reason but a bad body — a flood of refusals is still a flood. */
+	const seatOpLimit = limitOf(SEAT_OP_RATE_LIMIT, 'seat-op-refused', 'too many seat changes; wait a little and try again');
 
 	const roomBody = (room: V, callerId: string): RoomBody<V, G> => {
 		const mine = room.members.find((m) => m.id === callerId);
@@ -356,7 +373,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 
 	const rooms = Router();
 
-	rooms.param('id', hideRoomsParam(lobby));
+	rooms.param('id', roomParam(lobby, wire.roomIdRe));
 
 	rooms.get('/', (req: Request, res: Response) => {
 		const me = callerOf(req).id;
@@ -392,11 +409,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 		const body = parseBody(wire.watchpartyBindBody, req, res);
 		if (body === null) return;
 		const caller = callerOf(req);
-		if (!lobby.isMember(watchpartyRoomId(body.room), caller.id) && !joinLimiter.allow(caller.id, 1, now())) {
-			log({ event: 'room-join-refused', reason: 'rate-limited' });
-			res.setHeader('Retry-After', String(Math.ceil((deps.joinRateLimit ?? JOIN_RATE_LIMIT).refillIntervalMs / 1000)));
-			return res.status(429).json({ error: 'too many join attempts; wait a little and try again' });
-		}
+		if (!lobby.isMember(watchpartyRoomId(body.room), caller.id) && !joinLimit(caller.id, res)) return;
 		const result = lobby.bindWatchparty(caller, body.room);
 		if (!result.ok) return notDurable(res);
 		deps.arrived?.(result.room.id, caller);
@@ -419,7 +432,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 
 	rooms.get('/:id', (req: Request, res: Response) => {
 		const id = String(req.params.id);
-		const room = wire.roomIdRe.test(id) ? lobby.get(id) : undefined;
+		const room = lobby.get(id);
 		if (room === undefined) return noMatch(res);
 		const me = callerOf(req).id;
 		lobby.touch(id, me);
@@ -432,19 +445,14 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 		const caller = callerOf(req);
 		const id = String(req.params.id);
 		// A member re-entering needs no password and spends no token.
-		if (wire.roomIdRe.test(id) && lobby.isMember(id, caller.id)) {
+		if (lobby.isMember(id, caller.id)) {
 			const again = lobby.join(id, caller);
 			if (again.ok) {
 				deps.arrived?.(id, caller);
 				return res.json(roomBody(again.room, caller.id));
 			}
 		}
-		if (!joinLimiter.allow(caller.id, 1, now())) {
-			log({ event: 'room-join-refused', reason: 'rate-limited' });
-			res.setHeader('Retry-After', String(Math.ceil((deps.joinRateLimit ?? JOIN_RATE_LIMIT).refillIntervalMs / 1000)));
-			return res.status(429).json({ error: 'too many join attempts; wait a little and try again' });
-		}
-		if (!wire.roomIdRe.test(id)) return noMatch(res);
+		if (!joinLimit(caller.id, res)) return;
 		const result = lobby.join(id, caller, body.password);
 		if (!result.ok) {
 			if (result.reason === 'not-durable') return notDurable(res);
@@ -461,7 +469,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 		const caller = callerOf(req);
 		if (!isDurableParticipantId(caller.id)) return notDurable(res, 'take part in');
 		const id = String(req.params.id);
-		if (!wire.roomIdRe.test(id) || !lobby.setReady(id, caller.id, body.ready)) return noMatch(res);
+		if (!lobby.setReady(id, caller.id, body.ready)) return noMatch(res);
 		const room = lobby.get(id);
 		if (room === undefined) return noMatch(res);
 		res.json(roomBody(room, caller.id));
@@ -475,7 +483,6 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 		const caller = callerOf(req);
 		if (!isDurableParticipantId(caller.id)) return notDurable(res, 'leave');
 		const id = String(req.params.id);
-		if (!wire.roomIdRe.test(id)) return noMatch(res);
 		if (req.query.drop !== '1' && lobby.leaveDrops(id, caller.id)) return res.status(409).json({ error: 'leaving now drops you from the tournament', reason: 'drops' });
 		const result = lobby.leave(id, caller.id);
 		if (!result.ok) return noMatch(res);
@@ -489,7 +496,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 		const caller = callerOf(req);
 		if (!isDurableParticipantId(caller.id)) return notDurable(res, 'close');
 		const id = String(req.params.id);
-		if (!wire.roomIdRe.test(id) || !lobby.isMember(id, caller.id)) return noMatch(res);
+		if (!lobby.isMember(id, caller.id)) return noMatch(res);
 		const wasTesting = lobby.get(id)?.testing === true;
 		const result = lobby.close(id, caller.id);
 		if (!result.ok) {
@@ -506,7 +513,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 		if (parseBody(wire.emptyBody, req, res) === null) return;
 		const caller = callerOf(req);
 		const id = String(req.params.id);
-		if (!wire.roomIdRe.test(id) || !isAdmin(req) || lobby.get(id)?.testing !== true) return noMatch(res);
+		if (!isAdmin(req) || lobby.get(id)?.testing !== true) return noMatch(res);
 		const result = lobby.close(id, caller.id);
 		if (!result.ok) return noMatch(res);
 		deps.closed?.(id, result.matches);
@@ -514,98 +521,48 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 		res.json({ ok: true });
 	});
 
-	/** The leader's own rate limit, spent whether the op succeeds or is refused for any reason but a bad body — a flood of refusals is still a flood. */
-	const seatOpLimit = (req: Request, res: Response): boolean => {
-		const caller = callerOf(req);
-		if (seatOpLimiter.allow(caller.id, 1, now())) return true;
-		log({ event: 'seat-op-refused', reason: 'rate-limited' });
-		res.setHeader('Retry-After', String(Math.ceil(SEAT_OP_RATE_LIMIT.refillIntervalMs / 1000)));
-		res.status(429).json({ error: 'too many seat changes; wait a little and try again' });
-		return false;
+	/**
+	 * One seat route. `leader`: the leader's op, so an operator (`deps.operator`) may act in the
+	 * leader's place; a member's own sit and stand are not. `limited`: it spends `SEAT_OP_RATE_LIMIT`
+	 * (an op on another person or on the room's size); one that touches only the caller's own seat or
+	 * an open one never does, as a leader filling a pod with the AI makes a dozen of them in a row.
+	 */
+	const seatRoute = <B>(
+		path: string,
+		schema: BodySchema<B>,
+		how: { leader: boolean; limited: boolean },
+		run: (id: string, callerId: string, body: B, override: boolean) => { ok: true; room: V; evicted?: unknown } | { ok: false; reason: string },
+	): void => {
+		rooms.post(`/:id/${path}`, (req: Request, res: Response) => {
+			// No body at all is `{}`, as it is for every other room route.
+			const body = readBody(schema, req.body ?? {});
+			if (!body.ok) return void res.status(400).json({ error: body.error });
+			const caller = callerOf(req);
+			if (how.limited && !seatOpLimit(caller.id, res)) return;
+			const result = run(String(req.params.id), caller.id, body.value, how.leader && deps.operator?.(req) === true);
+			if (!result.ok) return seatOpStatus(res, result.reason);
+			res.json({ ...roomBody(result.room, caller.id), ...('evicted' in result ? { evicted: result.evicted } : {}) });
+		});
 	};
-
-	// The leader removes a seated member to the spectator row (wave 119 §S).
-	rooms.post('/:id/seats/remove', (req: Request, res: Response) => {
-		const body = parseBody(removeFromSeatBody, req, res);
-		if (body === null || !seatOpLimit(req, res)) return;
-		const caller = callerOf(req);
-		const id = String(req.params.id);
-		if (!wire.roomIdRe.test(id)) return noMatch(res);
-		const result = lobby.removeFromSeat(id, caller.id, body.memberId, deps.operator?.(req) === true);
-		if (!result.ok) return seatOpStatus(res, result.reason);
-		res.json(roomBody(result.room, caller.id));
-	});
-
-	// The leader lowers the seat count, evicting whoever holds a seat past it (wave 119 §S).
-	rooms.post('/:id/seats/capacity', (req: Request, res: Response) => {
-		const body = parseBody(lowerCapacityBody, req, res);
-		if (body === null || !seatOpLimit(req, res)) return;
-		const caller = callerOf(req);
-		const id = String(req.params.id);
-		if (!wire.roomIdRe.test(id)) return noMatch(res);
-		const result = lobby.lowerSeatCapacity(id, caller.id, body.count, deps.operator?.(req) === true);
-		if (!result.ok) return seatOpStatus(res, result.reason);
-		res.json({ ...roomBody(result.room, caller.id), evicted: result.evicted });
-	});
-
-	// The leader puts the AI in a seat, evicting its human occupant first (wave 119 §S).
-	rooms.post('/:id/seats/bot', (req: Request, res: Response) => {
-		const body = parseBody(botReplacesHumanBody, req, res);
-		if (body === null || !seatOpLimit(req, res)) return;
-		const caller = callerOf(req);
-		const id = String(req.params.id);
-		if (!wire.roomIdRe.test(id)) return noMatch(res);
-		const result = lobby.botReplacesHuman(id, caller.id, body.seat, deps.operator?.(req) === true);
-		if (!result.ok) return seatOpStatus(res, result.reason);
-		res.json({ ...roomBody(result.room, caller.id), evicted: result.evicted });
-	});
+	const leaderOp = { leader: true, limited: true };
+	// The leader removes a seated member to the spectator row, lowers the seat count evicting whoever
+	// sits past it, or puts the AI in a human's seat (wave 119 §S); or hands the room to another member.
+	seatRoute('seats/remove', removeFromSeatBody, leaderOp, (id, callerId, body, override) => lobby.removeFromSeat(id, callerId, body.memberId, override));
+	seatRoute('seats/capacity', lowerCapacityBody, leaderOp, (id, callerId, body, override) => lobby.lowerSeatCapacity(id, callerId, body.count, override));
+	seatRoute('seats/bot', botReplacesHumanBody, leaderOp, (id, callerId, body, override) => lobby.botReplacesHuman(id, callerId, body.seat, override));
+	seatRoute('leader', removeFromSeatBody, leaderOp, (id, callerId, body, override) => lobby.passLeader(id, callerId, body.memberId, override));
 
 	const seats = deps.seatRoutes;
 	if (seats !== undefined) {
 		// Opted in (`RoomCoreDeps.seatRoutes`): a member sits and stands; the leader closes, opens, and puts the AI in an open seat or takes it back out.
-		/**
-		 * One opt-in seat route. `leader`: the leader's op, so an operator (`deps.operator`) may act in
-		 * the leader's place; a member's own sit and stand are not. None of these spends
-		 * `SEAT_OP_RATE_LIMIT`: they touch only the caller's own seat or an open one, and a leader
-		 * filling a pod with the AI makes a dozen of them in a row.
-		 */
-		const seatRoute = (
-			path: string,
-			schema: typeof sitSeatBody | typeof emptyBody | typeof closeSeatBody | typeof botReplacesHumanBody,
-			leader: boolean,
-			run: (id: string, callerId: string, body: never, override: boolean) => { ok: true; room: V } | { ok: false; reason: string },
-		): void => {
-			rooms.post(`/:id/seats/${path}`, (req: Request, res: Response) => {
-				// No body at all is `{}`, as it is for every other room route.
-				const read = readBody(schema, req.body ?? {});
-				if (!read.ok) return void res.status(400).json({ error: read.error });
-				const body = read.value;
-				const caller = callerOf(req);
-				const id = String(req.params.id);
-				if (!wire.roomIdRe.test(id)) return noMatch(res);
-				const result = run(id, caller.id, body as never, leader && deps.operator?.(req) === true);
-				if (!result.ok) return seatOpStatus(res, result.reason);
-				res.json(roomBody(result.room, caller.id));
-			});
-		};
-		seatRoute('sit', sitSeatBody, false, (id, callerId, body: { seat?: number }) => seats.sitSeat(id, callerId, body.seat));
-		seatRoute('stand', emptyBody, false, (id, callerId) => seats.standSeat(id, callerId));
-		seatRoute('close', closeSeatBody, true, (id, callerId, body: { seat: number; closed: boolean }, override) => seats.closeSeat(id, callerId, body.seat, body.closed, override));
-		seatRoute('bot-on', botReplacesHumanBody, true, (id, callerId, body: { seat: number }, override) => seats.aiSeat(id, callerId, body.seat, true, override));
-		seatRoute('bot-off', botReplacesHumanBody, true, (id, callerId, body: { seat: number }, override) => seats.aiSeat(id, callerId, body.seat, false, override));
+		const own = { leader: false, limited: false };
+		const openSeat = { leader: true, limited: false };
+		seatRoute('seats/sit', sitSeatBody, own, (id, callerId, body) => seats.sitSeat(id, callerId, body.seat));
+		seatRoute('seats/stand', emptyBody, own, (id, callerId) => seats.standSeat(id, callerId));
+		seatRoute('seats/close', closeSeatBody, openSeat, (id, callerId, body, override) => seats.closeSeat(id, callerId, body.seat, body.closed, override));
+		seatRoute('seats/bot-on', botReplacesHumanBody, openSeat, (id, callerId, body, override) => seats.aiSeat(id, callerId, body.seat, true, override));
+		seatRoute('seats/bot-off', botReplacesHumanBody, openSeat, (id, callerId, body, override) => seats.aiSeat(id, callerId, body.seat, false, override));
 	}
-
-	// The leader hands the room to another member, seated or watching. Spends the seat-op limit.
-	rooms.post('/:id/leader', (req: Request, res: Response) => {
-		const body = parseBody(removeFromSeatBody, req, res);
-		if (body === null || !seatOpLimit(req, res)) return;
-		const caller = callerOf(req);
-		const id = String(req.params.id);
-		if (!wire.roomIdRe.test(id)) return noMatch(res);
-		const result = lobby.passLeader(id, caller.id, body.memberId, deps.operator?.(req) === true);
-		if (!result.ok) return seatOpStatus(res, result.reason);
-		res.json(roomBody(result.room, caller.id));
-	});
 
 	/**
 	 * `{ gameType }` is this file's own: the game-type registry is platform. So is
@@ -618,7 +575,6 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 		const v = parseBody(wire.patchRoomBody, req, res);
 		if (v === null) return;
 		const id = String(req.params.id);
-		if (!wire.roomIdRe.test(id)) return noMatch(res);
 		const settings = deps.settings;
 		if (settings !== undefined && lobby.setSettings !== undefined && hasSettings(v)) {
 			const me = callerOf(req).id;

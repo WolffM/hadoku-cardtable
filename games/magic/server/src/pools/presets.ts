@@ -32,28 +32,18 @@ import express, { type Request, type Response, type Router } from 'express';
 
 import { isAlchemySet } from '@hadoku/carddata';
 import { DraftPresetSchema, SavePresetBodySchema, type DraftPlan, type DraftPreset } from '@hadoku/shared';
-import { bodyErrors, httpCaller } from '@hadoku/game-server/http/request';
+import { bodyErrors, httpCaller, HttpRefusal, sendRefusal } from '@hadoku/game-server/http/request';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 
 export interface PresetStore {
 	list(): DraftPreset[];
 	create(name: string, plan: DraftPlan, by: string): Promise<DraftPreset>;
-	/** Throws a {@link PresetStoreRefusal}; never a silent no-op. */
+	/** Throws a {@link HttpRefusal}; never a silent no-op. */
 	remove(id: string, by: string): Promise<void>;
 	/** Account erase: presets created by one of `ids` are credited to `to`. Answers how many, once saved. */
 	anonymise(ids: ReadonlySet<string>, to: string): Promise<number>;
 	/** Account merge: presets the merged-away account created are the kept account's (`renames`: old id → new). Answers how many, once saved. */
 	merge(renames: ReadonlyMap<string, string>): Promise<number>;
-}
-
-/** A typed refusal `remove` throws — the HTTP status is already decided. */
-export class PresetStoreRefusal extends Error {
-	readonly status: 403 | 404;
-	constructor(status: 403 | 404, message: string) {
-		super(message);
-		this.name = 'PresetStoreRefusal';
-		this.status = status;
-	}
 }
 
 const log = jsonLogger('cardtable-pools');
@@ -145,10 +135,10 @@ export function createPresetStore(opts: CreatePresetStoreOpts): PresetStore {
 
 		async remove(id: string, by: string): Promise<void> {
 			const index = presets.findIndex((p) => p.id === id);
-			if (index === -1) throw new PresetStoreRefusal(404, `no preset ${JSON.stringify(id)}`);
+			if (index === -1) throw new HttpRefusal(404, `no preset ${JSON.stringify(id)}`);
 			const preset = presets[index];
 			if (preset === undefined || preset.createdBy !== by) {
-				throw new PresetStoreRefusal(403, 'only the creator may delete this preset');
+				throw new HttpRefusal(403, 'only the creator may delete this preset');
 			}
 			presets.splice(index, 1);
 			await persist();
@@ -174,14 +164,6 @@ export function createPresetStore(opts: CreatePresetStoreOpts): PresetStore {
 			return moved;
 		},
 	};
-}
-
-function refusalStatus(res: Response, err: unknown): void {
-	if (err instanceof PresetStoreRefusal) {
-		res.status(err.status).json({ error: err.message });
-		return;
-	}
-	throw err;
 }
 
 export interface AttachPresetRoutesDeps {
@@ -227,12 +209,9 @@ export function attachPresetRoutes(api: Router, deps: AttachPresetRoutesDeps): v
 			.remove(id, caller)
 			.then(() => res.status(204).end())
 			.catch((err: unknown) => {
-				try {
-					refusalStatus(res, err);
-				} catch {
-					warn({ evt: 'preset-delete-failed', id, detail: (err as Error).message });
-					res.status(400).json({ error: (err as Error).message });
-				}
+				if (sendRefusal(res, err)) return;
+				warn({ evt: 'preset-delete-failed', id, detail: (err as Error).message });
+				res.status(400).json({ error: (err as Error).message });
 			});
 	});
 

@@ -77,3 +77,20 @@ export function perCallerLimit(
 ): (req: Request, res: Response) => boolean {
 	return kernelPerCallerLimit(cfg, refusal, { ...opts, callerId: httpCaller });
 }
+
+/** A refusal whose HTTP status is already decided: a store throws it, its route answers it with {@link sendRefusal}. */
+export class HttpRefusal extends Error {
+	readonly status: number;
+	constructor(status: number, message: string) {
+		super(message);
+		this.name = 'HttpRefusal';
+		this.status = status;
+	}
+}
+
+/** Answers `err` with its status and `{ error }` when it is an {@link HttpRefusal}; false, nothing sent, for anything else. */
+export function sendRefusal(res: Response, err: unknown): boolean {
+	if (!(err instanceof HttpRefusal)) return false;
+	res.status(err.status).json({ error: err.message });
+	return true;
+}

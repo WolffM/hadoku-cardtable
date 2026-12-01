@@ -25,7 +25,8 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CubeListing, CubeSummary, DraftCard, PoolVerdict } from '@hadoku/shared';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
-import { attachCubeRoutes, createCubeStore, CubeStoreRefusal, type CubeStore } from './cubes.ts';
+import { HttpRefusal } from '@hadoku/game-server/http/request';
+import { attachCubeRoutes, createCubeStore, type CubeStore } from './cubes.ts';
 import type { CardCatalog } from './catalog.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -188,15 +189,15 @@ describe('createCubeStore', () => {
 		const store = createCubeStore({ shortlistDir, importDir, catalog: EMPTY_CATALOG, fetchJson: async () => fixture });
 		const imported = await store.importLink('lsv-cube-fixture', 'fk:alice');
 
-		expect(() => store.remove(imported.id, 'fk:bob')).toThrow(CubeStoreRefusal);
+		expect(() => store.remove(imported.id, 'fk:bob')).toThrow(HttpRefusal);
 		let caught: unknown = null;
 		try {
 			store.remove(imported.id, 'fk:bob');
 		} catch (err) {
 			caught = err;
 		}
-		expect(caught).toBeInstanceOf(CubeStoreRefusal);
-		expect((caught as CubeStoreRefusal).status).toBe(403);
+		expect(caught).toBeInstanceOf(HttpRefusal);
+		expect((caught as HttpRefusal).status).toBe(403);
 		// Still there — the refusal did not silently no-op.
 		expect(store.cards(imported.id)).not.toBeNull();
 
@@ -207,14 +208,14 @@ describe('createCubeStore', () => {
 	it('remove refuses a shortlist cube with 400, and an unknown id with 404', async () => {
 		const { shortlistDir, importDir } = await makeDirs();
 		const store = createCubeStore({ shortlistDir, importDir, catalog: EMPTY_CATALOG });
-		expect(() => store.remove('demo-cube', 'fk:anyone')).toThrow(CubeStoreRefusal);
+		expect(() => store.remove('demo-cube', 'fk:anyone')).toThrow(HttpRefusal);
 		let shortlistCaught: unknown = null;
 		try {
 			store.remove('demo-cube', 'fk:anyone');
 		} catch (err) {
 			shortlistCaught = err;
 		}
-		expect((shortlistCaught as CubeStoreRefusal).status).toBe(400);
+		expect((shortlistCaught as HttpRefusal).status).toBe(400);
 
 		let unknownCaught: unknown = null;
 		try {
@@ -222,7 +223,7 @@ describe('createCubeStore', () => {
 		} catch (err) {
 			unknownCaught = err;
 		}
-		expect((unknownCaught as CubeStoreRefusal).status).toBe(404);
+		expect((unknownCaught as HttpRefusal).status).toBe(404);
 	});
 
 	it('list() puts imports before the shortlist, newest import first', async () => {

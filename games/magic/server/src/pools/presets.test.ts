@@ -17,7 +17,8 @@ import express from 'express';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { DraftPlan, DraftPreset } from '@hadoku/shared';
-import { attachPresetRoutes, createPresetStore, PresetStoreRefusal, type PresetStore } from './presets.ts';
+import { HttpRefusal } from '@hadoku/game-server/http/request';
+import { attachPresetRoutes, createPresetStore, type PresetStore } from './presets.ts';
 
 const PLAN: DraftPlan = {
 	rounds: [
@@ -125,10 +126,11 @@ describe('createPresetStore', () => {
 		expect(store.list()).toEqual([good]);
 	});
 
-	it('PresetStoreRefusal carries the status it was constructed with', () => {
-		const err = new PresetStoreRefusal(403, 'nope');
-		expect(err.status).toBe(403);
-		expect(err.name).toBe('PresetStoreRefusal');
+	it('a refused delete is an HttpRefusal carrying its status', async () => {
+		const store = createPresetStore({ path: await presetsPath() });
+		const err: unknown = await store.remove('not-a-preset', 'fk:alice').catch((e: unknown) => e);
+		expect(err).toBeInstanceOf(HttpRefusal);
+		expect(err).toMatchObject({ status: 404, name: 'HttpRefusal' });
 	});
 });
 

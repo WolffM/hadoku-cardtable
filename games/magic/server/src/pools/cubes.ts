@@ -90,7 +90,7 @@ import { accountIdOf, isAdmin } from '@hadoku/game-server/edge-auth';
 import { SCREEN_WAIT_MS, type People } from '@hadoku/game-server/people';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
 import { prepareJson, sendPrepared, type PreparedJson } from '@hadoku/game-server/http/prepared';
-import { bodyErrors, httpCaller, perCallerLimit } from '@hadoku/game-server/http/request';
+import { bodyErrors, httpCaller, HttpRefusal, perCallerLimit, sendRefusal } from '@hadoku/game-server/http/request';
 import { printingById, type CardCatalog } from './catalog.ts';
 import { parseCubeList } from './cube-list.ts';
 import { fetchCubeCobraCube, parseCubeCobraLink, type CubeCobraCard, type CubeCobraCube, type FetchJson } from './cubecobra.ts';
@@ -112,9 +112,9 @@ export interface CubeStore {
 	/** Keep `userId` as the account behind an import that has none. A no-op for any other cube. */
 	claim(id: string, userId: string): void;
 	refresh(id: string, by: string): Promise<ImportedSummary>;
-	/** The importer's, or an admin's (`admin`): throws a {@link CubeStoreRefusal} for anyone else. */
+	/** The importer's, or an admin's (`admin`): throws a {@link HttpRefusal} for anyone else. */
 	setRuleset(id: string, ruleset: Ruleset | null, by: string, admin: boolean): Promise<CubeSummary>;
-	/** Throws a {@link CubeStoreRefusal}; never a silent no-op. */
+	/** Throws a {@link HttpRefusal}; never a silent no-op. */
 	remove(id: string, by: string): void;
 	setVerdict(id: string, verdict: PoolVerdict): void;
 	/** Account erase: cubes imported by one of `ids` are credited to `to`. Answers how many, once saved. */
@@ -124,16 +124,6 @@ export interface CubeStore {
 	 * and by account (`renames`: old id → new). Answers how many, once saved.
 	 */
 	merge(renames: ReadonlyMap<string, string>): Promise<number>;
-}
-
-/** A typed refusal `remove`/`refresh`/`importLink`/`importList` throw — the HTTP status is already decided. */
-export class CubeStoreRefusal extends Error {
-	readonly status: 400 | 403 | 404;
-	constructor(status: 400 | 403 | 404, message: string) {
-		super(message);
-		this.name = 'CubeStoreRefusal';
-		this.status = status;
-	}
 }
 
 interface Entry {
@@ -488,12 +478,12 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 
 		async importLink(link: string, by: string, userId: string | null = null): Promise<ImportedSummary> {
 			const parsedLink = parseCubeCobraLink(link);
-			if (!parsedLink.ok) throw new CubeStoreRefusal(400, parsedLink.error);
+			if (!parsedLink.ok) throw new HttpRefusal(400, parsedLink.error);
 			let cube: Awaited<ReturnType<typeof fetchCube>>;
 			try {
 				cube = await fetchCube(parsedLink.id);
 			} catch (err) {
-				throw new CubeStoreRefusal(400, `could not import ${JSON.stringify(link)}: ${(err as Error).message}`);
+				throw new HttpRefusal(400, `could not import ${JSON.stringify(link)}: ${(err as Error).message}`);
 			}
 			const id = `cc-${parsedLink.id}`;
 			const now = new Date().toISOString();
@@ -524,7 +514,7 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 
 		async importList(name: string, list: string, by: string, userId: string | null = null): Promise<CubeSummary> {
 			const parsed = parseCubeList(list);
-			if (!parsed.ok) throw new CubeStoreRefusal(400, parsed.error);
+			if (!parsed.ok) throw new HttpRefusal(400, parsed.error);
 			const id = `list-${randomUUID().slice(0, 8)}`;
 			// MTGO writes a split card `Life/Death`; the catalog's name for it is `Life // Death`.
 			const spelled = (cardName: string): string => {
@@ -561,16 +551,16 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 		async refresh(id: string, _by: string): Promise<ImportedSummary> {
 			const entry = imported.get(id);
 			if (entry === undefined) {
-				if (shortlist.has(id)) throw new CubeStoreRefusal(400, 'a shortlist cube cannot be refreshed');
-				throw new CubeStoreRefusal(404, `no imported cube ${JSON.stringify(id)}`);
+				if (shortlist.has(id)) throw new HttpRefusal(400, 'a shortlist cube cannot be refreshed');
+				throw new HttpRefusal(404, `no imported cube ${JSON.stringify(id)}`);
 			}
 			const cubeCobraId = entry.summary.cubeCobraId;
-			if (cubeCobraId === null) throw new CubeStoreRefusal(400, 'a pasted list has nothing to refresh from');
+			if (cubeCobraId === null) throw new HttpRefusal(400, 'a pasted list has nothing to refresh from');
 			let cube: Awaited<ReturnType<typeof fetchCube>>;
 			try {
 				cube = await fetchCube(cubeCobraId);
 			} catch (err) {
-				throw new CubeStoreRefusal(400, `could not refresh: ${(err as Error).message}`);
+				throw new HttpRefusal(400, `could not refresh: ${(err as Error).message}`);
 			}
 			const cards = deriveImportedCards(id, cube.cards, catalog);
 			entry.raw = cube.cards;
@@ -590,20 +580,20 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 		},
 
 		async setRuleset(id: string, ruleset: Ruleset | null, by: string, admin: boolean): Promise<CubeSummary> {
-			if (shortlist.has(id)) throw new CubeStoreRefusal(400, 'a shortlist cube’s rules cannot be edited');
+			if (shortlist.has(id)) throw new HttpRefusal(400, 'a shortlist cube’s rules cannot be edited');
 			const entry = imported.get(id);
-			if (entry === undefined) throw new CubeStoreRefusal(404, `no imported cube ${JSON.stringify(id)}`);
-			if (!admin && entry.summary.importedBy !== by) throw new CubeStoreRefusal(403, 'only the importer or an admin may edit this cube’s rules');
+			if (entry === undefined) throw new HttpRefusal(404, `no imported cube ${JSON.stringify(id)}`);
+			if (!admin && entry.summary.importedBy !== by) throw new HttpRefusal(403, 'only the importer or an admin may edit this cube’s rules');
 			entry.summary = { ...entry.summary, ruleset };
 			await persistImport(entry);
 			return entry.summary;
 		},
 
 		remove(id: string, by: string): void {
-			if (shortlist.has(id)) throw new CubeStoreRefusal(400, 'a shortlist cube cannot be deleted');
+			if (shortlist.has(id)) throw new HttpRefusal(400, 'a shortlist cube cannot be deleted');
 			const entry = imported.get(id);
-			if (entry === undefined) throw new CubeStoreRefusal(404, `no imported cube ${JSON.stringify(id)}`);
-			if (entry.summary.importedBy !== by) throw new CubeStoreRefusal(403, 'only the importer may delete this cube');
+			if (entry === undefined) throw new HttpRefusal(404, `no imported cube ${JSON.stringify(id)}`);
+			if (entry.summary.importedBy !== by) throw new HttpRefusal(403, 'only the importer may delete this cube');
 			imported.delete(id);
 			try {
 				unlinkSync(importFilePath(id));
@@ -660,14 +650,6 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 
 function badRequest(res: Response, error: string): void {
 	res.status(400).json({ error });
-}
-
-function refusalStatus(res: Response, err: unknown): void {
-	if (err instanceof CubeStoreRefusal) {
-		res.status(err.status).json({ error: err.message });
-		return;
-	}
-	throw err;
 }
 
 export interface AttachCubeRoutesDeps {
@@ -777,12 +759,9 @@ export function attachCubeRoutes(api: Router, deps: AttachCubeRoutesDeps): void 
 			.then((summary) => shown(req, [summary]))
 			.then(([listing]) => res.status(201).json(listing))
 			.catch((err: unknown) => {
-				try {
-					refusalStatus(res, err);
-				} catch {
-					warn({ evt: 'cube-import-failed', detail: (err as Error).message });
-					badRequest(res, (err as Error).message);
-				}
+				if (sendRefusal(res, err)) return;
+				warn({ evt: 'cube-import-failed', detail: (err as Error).message });
+				badRequest(res, (err as Error).message);
 			});
 	});
 
@@ -795,12 +774,9 @@ export function attachCubeRoutes(api: Router, deps: AttachCubeRoutesDeps): void 
 			.then((summary) => shown(req, [summary]))
 			.then(([listing]) => res.json(listing))
 			.catch((err: unknown) => {
-				try {
-					refusalStatus(res, err);
-				} catch {
-					warn({ evt: 'cube-refresh-failed', id, detail: (err as Error).message });
-					badRequest(res, (err as Error).message);
-				}
+				if (sendRefusal(res, err)) return;
+				warn({ evt: 'cube-refresh-failed', id, detail: (err as Error).message });
+				badRequest(res, (err as Error).message);
 			});
 	});
 
@@ -813,12 +789,9 @@ export function attachCubeRoutes(api: Router, deps: AttachCubeRoutesDeps): void 
 			.then((summary) => shown(req, [summary]))
 			.then(([listing]) => res.json(listing))
 			.catch((err: unknown) => {
-				try {
-					refusalStatus(res, err);
-				} catch {
-					warn({ evt: 'cube-ruleset-failed', id, detail: (err as Error).message });
-					badRequest(res, (err as Error).message);
-				}
+				if (sendRefusal(res, err)) return;
+				warn({ evt: 'cube-ruleset-failed', id, detail: (err as Error).message });
+				badRequest(res, (err as Error).message);
 			});
 	});
 
@@ -829,7 +802,7 @@ export function attachCubeRoutes(api: Router, deps: AttachCubeRoutesDeps): void 
 			store.remove(id, caller);
 			res.status(204).end();
 		} catch (err) {
-			refusalStatus(res, err);
+			if (!sendRefusal(res, err)) throw err;
 		}
 	});
 
