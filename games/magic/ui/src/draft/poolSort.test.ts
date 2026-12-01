@@ -13,13 +13,13 @@ interface Pool {
   usage?: PoolUsage;
 }
 
-const used = (drafts: number, matches: number): PoolUsage => ({ drafts, matches, lastPlayedAt: null });
+const used = (drafts: number): PoolUsage => ({ drafts });
 
 // The server's order: imported newest first, then the shortlist.
 const POOLS: readonly Pool[] = [
-  { key: 'cube:charlie', name: 'Charlie', usage: used(1, 9) },
-  { key: 'cube:bravo', name: 'bravo', usage: used(3, 2) },
-  { key: 'cube:alpha', name: 'Alpha', usage: used(0, 0) },
+  { key: 'cube:charlie', name: 'Charlie', usage: used(1) },
+  { key: 'cube:bravo', name: 'bravo', usage: used(3) },
+  { key: 'cube:alpha', name: 'Alpha', usage: used(0) },
   { key: 'cube:delta', name: 'Delta' },
 ];
 

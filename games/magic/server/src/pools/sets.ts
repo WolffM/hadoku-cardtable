@@ -308,7 +308,7 @@ export async function warmSetsStore(store: Pick<SetsStore, 'list'>, warn: (entry
 
 export interface AttachSetRoutesDeps {
 	store: SetsStore;
-	/** Drafts and matches played from each set, joined onto the listing. Absent: the listing carries no `usage`. */
+	/** Drafts recorded from each set, joined onto the listing. Absent: the listing carries no `usage`. */
 	usage?: PoolUsageSource;
 	log?: (entry: Record<string, unknown>) => void;
 }

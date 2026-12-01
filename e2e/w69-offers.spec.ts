@@ -45,7 +45,7 @@ async function named(page: Page, zone: string, name: string): Promise<number | u
 
 const autoCancelled = (stack: { serverLogFile: string }, from: number) => serverLog(stack).slice(from).filter((l) => l.evt === 'auto-cancelled');
 
-test(titled('Rishadan Port with no other mana: "{1},{T}: Tap target land" is never offered, and a click taps the Port for {C}'), async ({ browser }) => {
+test(titled('Rishadan Port with no other mana: "{1},{T}: Tap target land" is never offered, and a click opens the ring that taps the Port for {C}'), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
   if (!forge.ok) return;
   test.setTimeout(3 * 60_000);

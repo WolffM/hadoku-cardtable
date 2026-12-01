@@ -46,12 +46,8 @@ export const PoolVerdictSchema = z.discriminatedUnion('ok', [
 ]);
 export type PoolVerdict = z.infer<typeof PoolVerdictSchema>;
 
-/**
- * How much a cube or a set is played: drafts recorded from it (the server's own draft record) and
- * matches played from it (game-stats, counted per match, never per seat), and when it was last
- * either. `lastPlayedAt` is ms since epoch, null when it never was.
- */
-export const PoolUsageSchema = z.strictObject({ drafts: z.number().int(), matches: z.number().int(), lastPlayedAt: z.number().nullable() });
+/** How much a cube or a set is drafted: the drafts the server's own draft record holds from it. */
+export const PoolUsageSchema = z.strictObject({ drafts: z.number().int() });
 export type PoolUsage = z.infer<typeof PoolUsageSchema>;
 
 /** One pool's key wherever a pool is counted or starred: `cube:<cubeId>` or `set:<code>`. */

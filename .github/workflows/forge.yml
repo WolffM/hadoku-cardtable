@@ -669,8 +669,8 @@ jobs:
   # 1.3–2.4× slower — the same set ran into the old 50 min ceiling beside one
   # forge-e2e shard (run 39010330727). `changes` sizes the matrix from each
   # suite's measured seconds and every shard picks its own share the same way
-  # (`scripts/ci/jvm-shards.ts`): a full run is three ~600 s shards, a short
-  # selection one.
+  # (`scripts/ci/jvm-shards.ts`): a full run is four shards, a short selection
+  # one.
   #
   # Each shard's JSON report goes to a file, is judged by its own step (the
   # shard's red, and its evidence), and is kept as an artifact for

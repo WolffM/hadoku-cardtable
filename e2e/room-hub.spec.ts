@@ -131,7 +131,7 @@ test(
       await expect(door(alice.page), 'alice: no game yet, so no way in').toHaveCount(0);
       await expect(litCard(bob.page), 'bob: still on the hub, his card still lit').toHaveCount(1);
       await expect(bob.page, 'bob: alice’s press moved nobody but her').toHaveURL(ROOM_PAGE);
-      // Bob's press brings him to the same page, which starts the game; Enter game is each one's own press.
+      // Bob's press brings him to the same page, which starts the game; a round's first game carries each of them in by itself, or their own Enter game press does.
       expect(await toMyTable(bob.page, UI_TIMEOUT), 'bob: his card opens the same table’s page').toBe('table');
       for (const p of [alice, bob]) await enterFromTablePage(p.page, matchUrl, UI_TIMEOUT);
       const passed = await tablesOf();
