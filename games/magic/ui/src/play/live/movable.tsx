@@ -22,6 +22,13 @@
  *     middle is the board's, and held there as its sheet grows and as the board resizes, until the player moves
  *     it. Only across: its height is the column's, whose foot stays above this seat's hand. A pop-up staged
  *     under the card it targets stays under that card.
+ *   - **A question never covers what the player must reach past it** (`KEEP_CLEAR`): a card on the stack, an
+ *     open pile's view or the deck list, and a board card it offers. Where its place would cover one, it stands
+ *     at the nearest place on the board that covers none (`clearOffset`). A centred question is placed again
+ *     whenever its sheet, the board, or any of those appears, goes, moves or finishes sliding; one at the
+ *     remembered spot is cleared once, as it opens, and then left where the player's habit put it. When no
+ *     place on the board clears them all (a pile's view as big as the board), it stays at its place over them:
+ *     it can still be answered, and moved.
  *   - **One spot is remembered**: the place the player last put a question, as a fraction of the board, in this
  *     browser (`SPOT_KEY`). Each question opens there if its drawn box fits there inside the board, and centred
  *     if it does not. A fresh match starts from it too: the spot is the player's habit, not the
@@ -82,8 +89,20 @@ const OWN_PRESS =
 /** Set on a frame while it stands anywhere but where the stylesheet draws it. */
 const MOVED_ATTR = 'data-moved';
 
-/** Set on a question while it stands centred across the board, and kept there: no spot, and the player has not moved it. */
+/**
+ * Set on a question whose place is the board's centre, and kept there: no spot, and the player has not moved it.
+ * It stands centred, or at the nearest place clear of `KEEP_CLEAR` when centred would cover something.
+ */
 const CENTRED_ATTR = 'data-centred';
+
+/** What a question never stands over, besides the board cards it offers: a card on the stack (not one already leaving it) and an open window. */
+const KEEP_CLEAR = '[data-placed-spell]:not([data-placed-leaving]), [data-testid="pile-view"], #own-deck';
+
+/** What, appearing, going, moving or leaving the stack, changes what a centred question keeps clear of. */
+const CLEAR_CHANGES = '[data-placed-spell], [data-testid="pile-view"], #own-deck';
+
+/** The board cards each open question offers (`QuestionHost`'s `keepClearOf`), read again each time it is placed. */
+const offers = new WeakMap<HTMLElement, readonly number[]>();
 
 interface Box {
   left: number;
@@ -165,9 +184,10 @@ export function offsetToSpot(spot: DialogSpot, drawn: Box, board: Box, edge = ED
 
 /**
  * The offset nearest `want` that keeps `drawn` (a box at offset zero) on `board` and off every box in `clear`,
- * or `want` itself when it covers none — a pick that offers cards on the board must never be drawn over them,
- * or the player presses the dialog where they meant the card. Tried beside each box to clear, on all four
- * sides, nearest first; when none fits, `want` (the player can still pick in the dialog, and move it).
+ * or `want` itself when it covers none — a question must never be drawn over a card it offers, a card on the
+ * stack or an open window (`KEEP_CLEAR`), or the player presses the dialog where they meant the card. Tried
+ * beside each box to clear, on all four sides, nearest first; when none fits, `want` (the player can still
+ * answer in the dialog, and move it).
  */
 export function clearOffset(want: { x: number; y: number }, drawn: Box, board: Box, clear: readonly Box[], edge = EDGE_PX): { x: number; y: number } {
   const at = (o: { x: number; y: number }): Box => ({ left: drawn.left + o.x, top: drawn.top + o.y, right: drawn.right + o.x, bottom: drawn.bottom + o.y });
@@ -192,6 +212,16 @@ export function clearOffset(want: { x: number; y: number }, drawn: Box, board: B
 export function spotOf(drawn: Box, board: Box): DialogSpot {
   const frac = (n: number) => Math.min(1, Math.max(0, n));
   return { x: frac((drawn.left - board.left) / (board.right - board.left)), y: frac((drawn.top - board.top) / (board.bottom - board.top)) };
+}
+
+/** What `frame` keeps clear of on `board`, in client px: the board cards it offers, every card on the stack and every open window. */
+function clearBoxes(frame: HTMLElement, board: HTMLElement): Box[] {
+  const offered = (offers.get(frame) ?? []).map((id) => board.querySelector(`[data-board-card="${id}"]`));
+  return [...offered, ...board.querySelectorAll(KEEP_CLEAR)].flatMap((el) => {
+    if (el === null || frame.contains(el)) return [];
+    const r = el.getBoundingClientRect();
+    return r.width === 0 || r.height === 0 ? [] : [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom }];
+  });
 }
 
 /** The frame's current offset: what `translate` holds, in px. */
@@ -236,8 +266,8 @@ function boardOf(frame: Element): HTMLElement | null {
 }
 
 /**
- * Hold a moved frame on the board, and a centred question centred, as they are drawn now. A frame where the
- * stylesheet draws it reads nothing: every box read here lays the page out.
+ * Hold a moved frame on the board, and a centred question centred and clear of `KEEP_CLEAR`, as they are drawn
+ * now. A frame where the stylesheet draws it reads nothing: every box read here lays the page out.
  */
 function keepOnBoard(frame: HTMLElement): void {
   const centred = frame.hasAttribute(CENTRED_ATTR);
@@ -248,37 +278,32 @@ function keepOnBoard(frame: HTMLElement): void {
   const by = offsetOf(frame);
   const rest = atRest(drawn, by);
   const room = board.getBoundingClientRect();
-  setOffset(frame, centred ? offsetToCentre(rest, room) : clampOffset(by, rest, room));
+  setOffset(frame, centred ? clearOffset(offsetToCentre(rest, room), rest, room, clearBoxes(frame, board)) : clampOffset(by, rest, room));
 }
 
 /**
- * Open a question at the remembered spot when it fits there; centred when it does not. False while its
- * sheet has no size yet (a prompt that lays itself out after its first commit), so the caller tries again once
- * it has one: measured empty, every question would fit anywhere.
+ * Open a question at the remembered spot when it fits there, centred when it does not, and in either case clear
+ * of `KEEP_CLEAR` and of the board cards it offers. False while its sheet has no size yet (a prompt that lays
+ * itself out after its first commit), so the caller tries again once it has one: measured empty, every question
+ * would fit anywhere.
  */
 function openAtSpot(frame: HTMLElement, keepClearOf: readonly number[] = []): boolean {
+  offers.set(frame, keepClearOf);
   // Its default box read where it is drawn now, less its offset: every read before the one write.
   const seen = drawnBox(frame);
-  const drawn = seen === null ? null : atRest(seen, offsetOf(frame));
-  const spot = drawn === null ? null : readSpot();
-  const boardEl = drawn === null ? null : boardOf(frame);
-  const board = boardEl?.getBoundingClientRect() ?? null;
-  const atSpot = drawn === null || spot === null || board === null ? null : offsetToSpot(spot, drawn, board);
-  const centre = atSpot !== null || drawn === null || board === null ? null : offsetToCentre(drawn, board);
-  const want = atSpot ?? centre;
-  const clear =
-    boardEl === null
-      ? []
-      : keepClearOf.flatMap((id) => {
-          const el = boardEl.querySelector(`[data-board-card="${id}"]`);
-          const r = el?.getBoundingClientRect();
-          return r === undefined || r.width === 0 ? [] : [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom }];
-        });
-  const at = drawn === null || board === null || clear.length === 0 ? want : clearOffset(want ?? { x: 0, y: 0 }, drawn, board, clear);
-  setOffset(frame, at);
-  // Kept centred only where it was centred: stepped off the cards it offers, it stays clear of them.
-  frame.toggleAttribute(CENTRED_ATTR, at !== null && at === centre);
-  return drawn !== null;
+  const boardEl = seen === null ? null : boardOf(frame);
+  if (seen === null || boardEl === null) {
+    setOffset(frame, null);
+    frame.removeAttribute(CENTRED_ATTR);
+    return seen !== null;
+  }
+  const drawn = atRest(seen, offsetOf(frame));
+  const board = boardEl.getBoundingClientRect();
+  const spot = readSpot();
+  const atSpot = spot === null ? null : offsetToSpot(spot, drawn, board);
+  setOffset(frame, clearOffset(atSpot ?? offsetToCentre(drawn, board), drawn, board, clearBoxes(frame, boardEl)));
+  frame.toggleAttribute(CENTRED_ATTR, atSpot === null);
+  return true;
 }
 
 /** The top of a question's drawn element where the stylesheet draws it: a moved question leaves the stack where it was. */
@@ -597,6 +622,27 @@ export function installDialogMover(root: HTMLElement): () => void {
   };
   let press: { frame: HTMLElement; id: number; from: { x: number; y: number }; by: { x: number; y: number }; rest: Box; moved: boolean } | null = null;
 
+  const replaceCentred = (): void => {
+    for (const frame of root.querySelectorAll<HTMLElement>(`[${CENTRED_ATTR}]`)) keepOnBoard(frame);
+  };
+
+  /*
+   * What a centred question keeps clear of appeared, went, left the stack or moved (`placed.ts` moves a card by its
+   * style). Not while one is held: a card on the stack under the player's hand (`data-placed-held`) or a window
+   * being dragged here is placed again once it is let go.
+   */
+  const isClearChange = (node: Node): boolean => node instanceof Element && (node.matches(CLEAR_CHANGES) || node.querySelector(CLEAR_CHANGES) !== null);
+  const clearChanged = new MutationObserver((records) => {
+    if (press?.moved === true) return;
+    const changed = records.some((r) =>
+      r.type === 'attributes'
+        ? r.target instanceof Element && r.target.matches(CLEAR_CHANGES) && !(r.attributeName === 'style' && r.target.hasAttribute('data-placed-held'))
+        : [...r.addedNodes, ...r.removedNodes].some(isClearChange),
+    );
+    if (changed) replaceCentred();
+  });
+  clearChanged.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'data-placed-leaving', 'data-placed-held'] });
+
   const onDown = (event: PointerEvent): void => {
     if (event.button !== 0 || event.defaultPrevented || !(event.target instanceof Element)) return;
     const frame = event.target.closest<HTMLElement>(MOVABLE_DIALOG);
@@ -643,6 +689,8 @@ export function installDialogMover(root: HTMLElement): () => void {
     if (!moved) return;
     const drawn = drawnBox(frame);
     if (frame.matches(QUESTION) && drawn !== null) writeSpot(spotOf(drawn, root.getBoundingClientRect()));
+    // A pile's view or the deck list put down somewhere else: a centred question keeps clear of where it now is.
+    else replaceCentred();
   };
 
   // A press on text already selected would start the browser's own drag of it, which cancels the pointer.
@@ -654,10 +702,16 @@ export function installDialogMover(root: HTMLElement): () => void {
     for (const frame of root.querySelectorAll<HTMLElement>(`[${MOVED_ATTR}], [${CENTRED_ATTR}]`)) keepOnBoard(frame);
   };
 
+  // A card on the stack slides to its place (`placed.css`): read where it came to rest, not where the slide began.
+  const settled = (event: TransitionEvent): void => {
+    if (event.target instanceof Element && event.target.matches(CLEAR_CHANGES)) replaceCentred();
+  };
+
   root.addEventListener('pointerdown', seen, { capture: true, passive: true });
   root.addEventListener('pointermove', seen, { passive: true });
   root.addEventListener('pointerdown', onDown);
   root.addEventListener('dragstart', onDragStart);
+  root.addEventListener('transitionend', settled);
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
@@ -669,6 +723,8 @@ export function installDialogMover(root: HTMLElement): () => void {
     pointers.delete(root);
     root.removeEventListener('pointerdown', onDown);
     root.removeEventListener('dragstart', onDragStart);
+    root.removeEventListener('transitionend', settled);
+    clearChanged.disconnect();
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onUp);

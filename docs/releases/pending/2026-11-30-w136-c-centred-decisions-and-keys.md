@@ -4,7 +4,7 @@
 
 ## Changed
 
-- A decision now opens in the middle of the table, unless you have moved one somewhere else.
+- A decision now opens in the middle of the table, beside the stack, an open pile or a card it asks about rather than over it, unless you have moved one somewhere else.
 
 ## Fixed
 
