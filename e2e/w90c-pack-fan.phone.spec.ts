@@ -28,8 +28,8 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { PHONE } from './play/phone.ts';
-import { noPageSideways, openIndex, soloDraftPack, swipe, withAlice } from './w90c-touch.ts';
+import { PHONE, swipe } from './play/phone.ts';
+import { noPageSideways, openIndex, soloDraftPack, withAlice } from './w90c-touch.ts';
 
 test.use(PHONE);
 
@@ -75,6 +75,7 @@ test('the fan: a neighbour peeks on each side once the open card is not at eithe
     if (packBox === null) throw new Error('no pack box');
     const midY = packBox.y + packBox.height / 2;
     await swipe(page, { x: packBox.x + packBox.width * 0.85, y: midY }, { x: packBox.x + packBox.width * 0.15, y: midY });
+    await page.waitForTimeout(500);
     expect(await openIndex(page), 'the swipe moved the open card off the first').toBeGreaterThan(0);
 
     const rects = await pack.evaluate((el) => {
@@ -111,6 +112,7 @@ test('the fan: swiping snaps to the next card, never picks it, and the pool and 
     const midY = box.y + box.height / 2;
     // A right-to-left drag: the carousel scrolled forward, the open card moved along with it.
     await swipe(page, { x: box.x + box.width * 0.85, y: midY }, { x: box.x + box.width * 0.15, y: midY });
+    await page.waitForTimeout(500);
 
     const after = await openIndex(page);
     expect(after, 'the swipe moved the open card forward').toBeGreaterThan(before);

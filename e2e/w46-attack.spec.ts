@@ -47,8 +47,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { away, eight, landing, type Box, type Point } from './aim.ts';
 
-import { clickOnce, enabledOk, grindPriority, makeTitled, says } from './play/board.ts';
-import { clickCombat, phaseOf, railAt } from './play/combat.ts';
+import { clickOnce, grindPriority, makeTitled, says } from './play/board.ts';
+import { clickCombat, passPriorityIn, phaseOf, railAt } from './play/combat.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -93,13 +93,8 @@ async function logMarks(card: Locator, label: string): Promise<void> {
  */
 async function passToDeclareAttackers(page: Page): Promise<void> {
   const deadline = Date.now() + 20_000;
-  let pressed = false;
   while (!/^Select creatures to attack/i.test(await says(page)) && Date.now() < deadline) {
-    const text = await says(page);
-    if (!pressed && /^Priority:/.test(text) && /Main phase, precombat/i.test(text) && (await enabledOk(page).count()) > 0) {
-      pressed = true;
-      await clickOnce(page, text, 'ok');
-    }
+    await passPriorityIn(page, 'MAIN1');
     await page.waitForTimeout(40);
   }
   await expect.poll(() => says(page), { timeout: 5_000, message: 'the live declare-attackers window opened' }).toMatch(/^Select creatures to attack/i);

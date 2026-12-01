@@ -20,13 +20,13 @@
  * the page's own history and not off where it happens to be when asked.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { sitPodAt } from './podSeats.ts';
 
 import { PREFIX } from './identities.ts';
-import { door, enterFromTablePage, litCard, makeTitled, pressIntoGame2, ROOM_PAGE, toMyTable, resizeWindow, roomIdFromAddress } from './play/board.ts';
+import { door, enterFromTablePage, litCard, makeTitled, pressIntoGame2, ROOM_PAGE, toMyTable, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { concedeToResult, routeRealIdentity, sitPickReady } from './play/tournament.ts';
 import { pickRadio } from './click-trail.ts';
 
 const forge = forgeAvailability();
@@ -58,33 +58,6 @@ async function recordHashes(p: Player): Promise<void> {
     addEventListener('hashchange', seen);
     addEventListener('popstate', seen);
   });
-}
-
-/** `/session/whoami` answers with this member's own id (`tournament.spec.ts`'s own fix), then a reload. */
-async function routeRealIdentity(p: Player, roomId: string): Promise<void> {
-  const roomBody = (await p.page.evaluate(
-    (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-    roomId,
-  )) as { members: { id: string; name: string }[] };
-  const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
-  if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
-  await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
-  await p.page.reload();
-  await resizeWindow(p.page, { width: 1280, height: 800 });
-}
-
-async function sitPickReady(p: Player, seat: number): Promise<void> {
-  await sitPodAt(p.page, seat);
-  await expect(p.page.getByTestId('seat-stand'), `${p.name}: holds a pod seat`).toBeVisible({ timeout: UI_TIMEOUT });
-  await p.page.getByTestId('deck-mine').getByTestId('deck-option').first().click();
-  await expect(p.page.getByTestId('ready-toggle'), `${p.name}: a legal deck enables Ready`).toBeEnabled({ timeout: UI_TIMEOUT });
-  await p.page.getByTestId('ready-toggle').click();
-}
-
-async function concedeToResult(loser: Player, winner: Player): Promise<void> {
-  await loser.page.getByTestId('live-concede').click();
-  await loser.page.getByTestId('live-concede-yes').click();
-  await expect(winner.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
 }
 
 test(

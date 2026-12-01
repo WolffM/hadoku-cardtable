@@ -19,7 +19,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled, says } from './play/board.ts';
+import { battlefieldNamed, makeTitled, says } from './play/board.ts';
 import { passDeclareAttackers } from './play/combat.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -36,24 +36,6 @@ async function solidArt(page: Page): Promise<void> {
   await page.route('**/*', (route) =>
     route.request().resourceType() === 'image' ? route.fulfill({ status: 200, contentType: 'image/svg+xml', body: SOLID_ART }) : route.fallback(),
   );
-}
-
-/** The battlefield card of this name on `owner`'s side as `page` draws it, by id. */
-async function battlefieldNamed(page: Page, owner: 'you' | 'them', name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator(`[data-zone="battlefield"][data-owner="${owner}"] [data-board-card]`)
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is on the ${owner} battlefield` },
-    )
-    .not.toBeUndefined();
-  return id!;
 }
 
 /** A card's keyword tags and whether it floats. */

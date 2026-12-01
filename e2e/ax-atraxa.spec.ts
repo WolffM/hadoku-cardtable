@@ -17,7 +17,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { castAndPassUntil, enabledOk, livePrompt, makeTitled, offeredCard, resizeWindow, says, stackCount } from './play/board.ts';
+import { battlefieldNamed, castAndPassUntil, enabledOk, livePrompt, makeTitled, offeredCard, resizeWindow, says, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -28,24 +28,6 @@ const log = (step: string, data: unknown): void => console.log(`[ax] ${JSON.stri
 
 const PICKS = ['Ornithopter', 'Sol Ring', 'Lightning Bolt', 'Divination', 'Pacifism', 'Forest', 'Jace Beleren'];
 const ATRAXA = 'Atraxa, Grand Unifier';
-
-/** The battlefield permanent named `name` on `owner`'s side, by id. */
-async function battlefieldNamed(page: Page, owner: 'you' | 'them', name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator(`[data-zone="battlefield"][data-owner="${owner}"] [data-board-card]`)
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is on the ${owner} battlefield` },
-    )
-    .not.toBeUndefined();
-  return id!;
-}
 
 /** Every tag and relation pill a board card wears, as `kind:text`. */
 function pills(page: Page, id: number): Promise<string[]> {

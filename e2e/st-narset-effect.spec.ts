@@ -17,7 +17,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { castByDrag, clickPermanent, handCardNamed, makeTitled, passOverStack, resizeWindow, stackCount } from './play/board.ts';
+import { battlefieldNamed, castByDrag, clickPermanent, handCardNamed, makeTitled, passOverStack, resizeWindow, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -26,24 +26,6 @@ const titled = makeTitled(forge);
 const log = (step: string, data: unknown): void => console.log(`[st] ${JSON.stringify({ step, data })}`);
 
 const WAITING = /When you cast your next instant or sorcery spell from your hand this turn, it gains rebound/;
-
-/** The permanent named `name` on `owner`'s battlefield, by id. */
-async function battlefieldNamed(page: Page, owner: 'you' | 'them', name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator(`[data-zone="battlefield"][data-owner="${owner}"] [data-board-card]`)
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is on the ${owner} battlefield` },
-    )
-    .not.toBeUndefined();
-  return id!;
-}
 
 /** Each effect tag a card wears: its tip and its background. */
 function effectTags(page: Page, id: number): Promise<{ tip: string; background: string }[]> {

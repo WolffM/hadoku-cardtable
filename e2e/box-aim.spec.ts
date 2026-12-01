@@ -25,8 +25,8 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { boxAround, clickOnce, enabledOk, makeTitled, says } from './play/board.ts';
-import { attacksAt } from './play/combat.ts';
+import { boxAround, makeTitled, says } from './play/board.ts';
+import { attacksAt, passPriorityIn } from './play/combat.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -41,13 +41,8 @@ interface Point {
 /** Press OK at the attacker's own Main Phase 1 until Forge's live `InputAttack` opens. */
 async function passToDeclareAttackers(page: Page): Promise<void> {
   const deadline = Date.now() + 20_000;
-  let pressed = false;
   while (!/^Select creatures to attack/i.test(await says(page)) && Date.now() < deadline) {
-    const text = await says(page);
-    if (!pressed && /^Priority:/.test(text) && /Main phase, precombat/i.test(text) && (await enabledOk(page).count()) > 0) {
-      pressed = true;
-      await clickOnce(page, text, 'ok');
-    }
+    await passPriorityIn(page, 'MAIN1');
     await page.waitForTimeout(40);
   }
   await expect.poll(() => says(page), { timeout: 5_000, message: 'the live declare-attackers window opened' }).toMatch(/^Select creatures to attack/i);

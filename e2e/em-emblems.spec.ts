@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickPermanent, makeTitled, passOverStack, resizeWindow, stackCount } from './play/board.ts';
+import { battlefieldNamed, clickPermanent, makeTitled, passOverStack, resizeWindow, stackCount } from './play/board.ts';
 import { forgeAvailability, matchStreams, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -101,24 +101,6 @@ async function inspectAt(page: Page, x: number, y: number): Promise<Shown> {
       box: { x: r.x, y: r.y, w: r.width, h: r.height },
     };
   });
-}
-
-/** The permanent named `name` on `owner`'s battlefield, by id. */
-async function battlefieldNamed(page: Page, owner: Owner, name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator(`[data-zone="battlefield"][data-owner="${owner}"] [data-board-card]`)
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name.replace(/[’']/g, "'") === name.replace(/[’']/g, "'"))?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is on the ${owner} battlefield` },
-    )
-    .not.toBeUndefined();
-  return id!;
 }
 
 /** What the bridge sent of an emblem: each match-stream line under the stack's work dir that names one, cut short. */

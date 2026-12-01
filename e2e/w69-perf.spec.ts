@@ -29,7 +29,7 @@
  */
 import { expect, test, type Browser, type CDPSession, type Page } from '@playwright/test';
 
-import { clickHandCard, makeTitled, pressPaymentAuto, resizeWindow } from './play/board.ts';
+import { clickHandCard, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { CATEGORIES, f1, f2, framesOf, pct, tickEveryFrame, topSelf, worstFrames, type CpuProfile, type Kind, type Seen, type TraceEvent } from './play/perf-trace.ts';
 import { answerPrompt } from './play/prompts.ts';
@@ -37,14 +37,6 @@ import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-
-/** The offered card named `name` (`board.ts`'s own `offeredNamed`, here so this spec runs on older mains too). */
-async function offeredNamed(page: Page, name: string): Promise<number | undefined> {
-  const cards = await page
-    .locator('[data-board-card][data-selectable]')
-    .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-  return cards.find((c) => c.name === name)?.id;
-}
 
 /** The operator's budget: 250 fps. Printed per scenario (`over4ms=`), not asserted — see the top. */
 const BUDGET_MS = 4;

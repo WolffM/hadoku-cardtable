@@ -44,10 +44,10 @@
  * `apps/ui/dist` — rebuild before running.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { messages } from './play/browser.ts';
-import { cancelCast, clickHandCard, dragHandCard, enabledOk, handCardNamed, livePrompt, offeredCard, pressOffered, says, stackCount } from './play/board.ts';
+import { cancelCast, clickHandCard, dragHandCard, enabledOk, handCardNamed, handIds, livePrompt, offeredCard, offeredNamed, pressOffered, says, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -60,19 +60,6 @@ const titled = (t: string): string => (forge.ok ? t : `${t} — SKIPPED: ${forge
 /** Every `forge:c2s` (client-acted) frame this friend has sent so far. */
 function actsSent(f: Friend): number {
   return messages(f).filter((m) => m.dir === 'out' && m.kind === 'c2s').length;
-}
-
-/** The card Forge currently offers named `name` — by `.card__name`, among `[data-board-card][data-selectable]`. */
-async function offeredNamed(page: Page, name: string): Promise<number | undefined> {
-  const cards = await page
-    .locator('[data-board-card][data-selectable]')
-    .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-  return cards.find((c) => c.name === name)?.id;
-}
-
-/** The viewer's own hand, in DOM order — read without caring what any card is named. */
-async function handIds(page: Page): Promise<number[]> {
-  return page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
 }
 
 /* ── 2. a land released over the battlefield is on it ────────────────────── */

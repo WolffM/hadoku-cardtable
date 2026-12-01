@@ -32,7 +32,7 @@ import { expect, test, type Browser, type CDPSession, type Page } from '@playwri
 import { enabledOk, makeTitled, ownNamed, resizeWindow, says } from './play/board.ts';
 import { assignBlock, attackingCards, clickCombat, passToDeclareAttackers } from './play/combat.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { CATEGORIES, f1, f2, framesOf, pct, spansOf, tickEveryFrame, topSelf, worstFrames, type CpuProfile, type Kind, type Span, type TraceEvent } from './play/perf-trace.ts';
+import { CATEGORIES, f1, f2, framesOf, pct, selfByName, spansOf, threadsOf, tickEveryFrame, topOf, topSelf, worstFrames, type CpuProfile, type Kind, type Span, type Threads, type TraceEvent } from './play/perf-trace.ts';
 import { turnFastModeOff } from './play/prefs.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -135,51 +135,6 @@ function pageLines(window: string, screen: string, frames: PageFrame[]): void {
     );
   }
 }
-
-interface Threads {
-  /** `pid:tid` → thread name. */
-  names: Map<string, string>;
-  /** pid → process name. */
-  procs: Map<number, string>;
-}
-
-function threadsOf(events: TraceEvent[]): Threads {
-  const names = new Map<string, string>();
-  const procs = new Map<number, string>();
-  for (const e of events) {
-    if (e.ph !== 'M') continue;
-    const n = (e.args as { name?: string } | undefined)?.name ?? '';
-    if (e.name === 'thread_name') names.set(`${e.pid}:${e.tid}`, n);
-    if (e.name === 'process_name') procs.set(e.pid, n);
-  }
-  return { names, procs };
-}
-
-/** Self time per event name of `roots` inside [from, to), ms. */
-function selfByName(roots: Span[], from: number, to: number): { busy: number; by: Map<string, number> } {
-  const by = new Map<string, number>();
-  let busy = 0;
-  const clip = (s: Span): number => Math.max(0, Math.min(s.end, to) - Math.max(s.ts, from));
-  const walk = (s: Span): void => {
-    let self = clip(s);
-    for (const c of s.children) self -= clip(c);
-    by.set(s.name, (by.get(s.name) ?? 0) + Math.max(0, self) / 1000);
-    for (const c of s.children) if (c.end > from && c.ts < to) walk(c);
-  };
-  for (const r of roots)
-    if (r.end > from && r.ts < to) {
-      busy += clip(r) / 1000;
-      walk(r);
-    }
-  return { busy, by };
-}
-
-const topOf = (by: Map<string, number>, n: number): string =>
-  [...by]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, n)
-    .map(([k, ms]) => `${k}=${f1(ms)}`)
-    .join(',');
 
 /** Every thread of `pids` with work in the window: busy ms per second of window, and its heaviest events. */
 function threadLines(window: string, screen: string, events: TraceEvent[], threads: Threads, pids: number[], from: number, to: number): Map<string, Span[]> {

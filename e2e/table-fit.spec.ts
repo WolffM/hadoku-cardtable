@@ -137,7 +137,7 @@ import { answerPrompt } from './play/prompts.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { turnNumber } from './play/turn.ts';
-import { boxOf, chooseLanes, DRAG_HOOKS, endOfSlot, onTopPoint, pointerDrag, touchDrag, viewerSlot } from './play/w32.ts';
+import { boxOf, chooseLanes, DRAG_HOOKS, endOfSlot, onTopPoint, pointerDrag, touchDragTraced, viewerSlot } from './play/w32.ts';
 import { choosePool } from './play/pool.ts';
 
 const PREFIX = '/cardtable';
@@ -1122,7 +1122,7 @@ test(TITLE, async ({ browser }) => {
       expect(after.you.front.map((c) => c.id), `${f.name}: a land can be dropped in the front row`).toContain(land.id);
       expect(after.you.back.map((c) => c.id), `${f.name}: and has left the back row`).not.toContain(land.id);
       // Touch works: the same card is carried back to the back row by a finger.
-      const touched = await touchDrag(f.page, card, await endOfSlot(viewerSlot(f.page, 'back')));
+      const touched = await touchDragTraced(f.page, card, await endOfSlot(viewerSlot(f.page, 'back')));
       expect(touched.midway.ghost + touched.midway.indicator, `${f.name}: a touch drag draws the ghost and the indicator too`).toBe(2);
       const back = await read();
       expect(back.you.back.map((c) => c.id), `${f.name}: a touch drag put the land back in the back row`).toContain(land.id);

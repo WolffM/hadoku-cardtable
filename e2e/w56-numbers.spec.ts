@@ -25,7 +25,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { castUntilOnStack, enabledOk, grindPriority, makeTitled, says, stackCount } from './play/board.ts';
+import { castUntilOnStack, enabledOk, grindPriority, makeTitled, offeredCard, says, stackCount } from './play/board.ts';
 import { assignBlock, attackingCards, ownBattlefieldCards, passDeclareAttackers, phaseOf } from './play/combat.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -49,24 +49,6 @@ async function badgeOf(page: Page, cardId: number): Promise<{ text: string; dama
     const el = document.querySelector(`[data-card-id="${id}"] > .board-card__pt`);
     return el === null ? null : { text: el.textContent ?? '', damage: el.getAttribute('data-damage') };
   }, cardId);
-}
-
-/** The hand card of this name that Forge offers, by id — the pattern every scenario-driven spec in this directory uses. */
-async function offeredNamed(page: Page, name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator('[data-zone="hand"][data-owner="you"] [data-board-card][data-selectable]')
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is offered` },
-    )
-    .not.toBeUndefined();
-  return id!;
 }
 
 test(
@@ -93,7 +75,7 @@ test(
       await alice.page.getByTestId('live-full-control').click();
       await expect(alice.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
 
-      const bolt = await offeredNamed(alice.page, 'Lightning Bolt');
+      const bolt = await offeredCard(alice.page, 'Lightning Bolt', { zone: 'hand', timeout: 30_000 });
 
       // Drain whatever Forge asks next — the ability choice, the target, the payment — until
       // the bolt is on the stack (T6: `board.ts`'s own `castUntilOnStack`, the loop

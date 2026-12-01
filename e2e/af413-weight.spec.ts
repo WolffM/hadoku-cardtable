@@ -18,7 +18,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { castUntilOnStack, makeTitled, resizeWindow } from './play/board.ts';
+import { battlefieldNamed, castUntilOnStack, makeTitled, resizeWindow } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -102,24 +102,6 @@ async function handNamed(page: Page, name: string): Promise<number> {
   const card = page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: name });
   await expect(card, `${name} is in hand`).toHaveCount(1, { timeout: 15_000 });
   return Number(await card.first().getAttribute('data-board-card'));
-}
-
-/** `name`'s id on `owner`'s battlefield on `page`, once it is there. */
-async function battlefieldNamed(page: Page, owner: 'you' | 'them', name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator(`[data-zone="battlefield"][data-owner="${owner}"] [data-board-card]`)
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is on the ${owner} battlefield` },
-    )
-    .not.toBeUndefined();
-  return id!;
 }
 
 /**

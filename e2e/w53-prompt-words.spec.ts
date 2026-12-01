@@ -40,7 +40,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { castCard, enabledOk, makeTitled, promptMethod, says, stackCount } from './play/board.ts';
+import { castCard, enabledOk, handCardNamed, makeTitled, promptMethod, says, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -48,17 +48,6 @@ const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
 const SCENARIO = 'w53-p-venser';
-
-/** The hand card named `name`, Forge-offered or not — by its own `.card__name` text. */
-async function handCardNamed(page: Page, name: string): Promise<number | undefined> {
-  const ids = await page
-    .locator('[data-zone="hand"][data-owner="you"] [data-board-card]')
-    .evaluateAll(
-      (els, want) => els.filter((e) => e.querySelector('.card__name')?.textContent?.trim() === want).map((e) => Number(e.getAttribute('data-board-card'))),
-      name,
-    );
-  return ids[0];
-}
 
 /**
  * Click whichever page currently shows an enabled bar OK and nothing more

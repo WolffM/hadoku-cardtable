@@ -17,7 +17,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { castUntilOnStack, grindPriority, makeTitled, stackCount } from './play/board.ts';
+import { battlefieldNamed, castUntilOnStack, grindPriority, makeTitled, offeredCard, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -54,42 +54,6 @@ async function badgeOf(page: Page, cardId: number): Promise<Badge | null> {
       pills: document.querySelectorAll('.board-number__pill').length,
     };
   }, cardId);
-}
-
-/** The battlefield card of this name on this screen, by id. */
-async function battlefieldNamed(page: Page, owner: 'you' | 'them', name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator(`[data-zone="battlefield"][data-owner="${owner}"] [data-board-card]`)
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is on ${owner === 'you' ? 'the viewer’s' : 'the opponent’s'} battlefield` },
-    )
-    .not.toBeUndefined();
-  return id!;
-}
-
-/** The hand card of this name that Forge offers, by id. */
-async function offeredNamed(page: Page, name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator('[data-zone="hand"][data-owner="you"] [data-board-card][data-selectable]')
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is offered` },
-    )
-    .not.toBeUndefined();
-  return id!;
 }
 
 test(titled('a damaged creature reads power / toughness-left in the danger ink, with no pill, on both screens; cleanup restores it'), async ({ browser }) => {
@@ -149,7 +113,7 @@ test(titled('a damaged creature reads power / toughness-left in the danger ink, 
     await expect(alice.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
 
     const boltAt = async (target: number): Promise<void> => {
-      const bolt = await offeredNamed(alice.page, 'Lightning Bolt');
+      const bolt = await offeredCard(alice.page, 'Lightning Bolt', { zone: 'hand', timeout: 30_000 });
       const card = alice.page.locator(`[data-board-card="${target}"]`);
       await castUntilOnStack(alice.page, stack, bolt, [card]);
       expect(await stackCount(alice.page), 'the Bolt is on the stack').toBe(1);

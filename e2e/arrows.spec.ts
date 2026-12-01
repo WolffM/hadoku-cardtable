@@ -36,21 +36,13 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled, says, stackCount } from './play/board.ts';
+import { handCardNamed, makeTitled, says, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { raiseHand } from './play/phone.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-
-/** The hand card named `name`, Forge-offered or not — by its own `.card__name` text. */
-async function handCardNamed(page: Page, name: string): Promise<number | undefined> {
-  const cards = await page
-    .locator('[data-zone="hand"][data-owner="you"] [data-board-card]')
-    .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-  return cards.find((c) => c.name === name)?.id;
-}
 
 interface Box {
   left: number;

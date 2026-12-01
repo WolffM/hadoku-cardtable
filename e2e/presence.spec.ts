@@ -13,7 +13,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { dragHandCard, enabledOk, handCardNamed, makeTitled, offeredCard, resizeWindow, says, stackCount } from './play/board.ts';
+import { dragHandCard, enabledOk, handCardNamed, handIds, makeTitled, offeredCard, resizeWindow, says, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -542,11 +542,6 @@ test(titled('where alice puts a card on her battlefield is where bob sees it: he
     await stack.stop();
   }
 });
-
-/** The viewer's own hand, in DOM order. */
-async function handIds(page: Page): Promise<number[]> {
-  return page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
-}
 
 /**
  * Bob sees a back in alice's hand move from position 0 to 2. Installed

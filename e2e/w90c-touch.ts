@@ -1,8 +1,7 @@
 /**
  * Shared rig for the w90 lane C phone specs (`w90c-pack-fan.phone.spec.ts`, `w90c-pack-grid.phone.spec.ts`):
  * a solo draft pod (one human, the rest bots — needs no Forge, a draft never touches it) dealt down to
- * its first pack, and a real-finger swipe/drag, dispatched over CDP the same way `e2e/play/w32.ts`'s
- * `touchDrag` does (that file is wave 89's board driver; this is its own copy, scoped to the pack).
+ * its first pack. A swipe over the pack is `e2e/play/phone.ts`'s.
  */
 import { expect, type Browser, type Page } from '@playwright/test';
 
@@ -47,33 +46,6 @@ export async function soloDraftPack(page: Page): Promise<void> {
   // Sitting and readying scroll their own targets into view; a box measured from wherever that left
   // the page is not the pack's real one.
   await page.evaluate(() => window.scrollTo(0, 0));
-}
-
-/**
- * One finger, down at `from`, through `steps` real `touchMove` events to `to`, then up — what Chromium
- * turns into `pointerType: 'touch'` events, the same as a native scroll-snap or `overflow: auto` drag.
- * Settles on `settleMs` after lifting, past CSS `scroll-behavior: smooth`'s own travel. The touch
- * points all carry the SAME `id` (`w90a-pool-sets-scroll.phone.spec.ts`'s own swipe, the proven shape
- * for this exact gesture on this host) — without one Chromium does not always read a `touchMove` as the
- * same finger continuing, and the move is dropped rather than turned into a scroll.
- */
-export async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, opts: { steps?: number; settleMs?: number } = {}): Promise<void> {
-  const steps = opts.steps ?? 12;
-  const client = await page.context().newCDPSession(page);
-  const point = (x: number, y: number) => ({ x, y, radiusX: 11, radiusY: 11, force: 1, id: 1 });
-  try {
-    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(from.x, from.y)] });
-    for (let i = 1; i <= steps; i++) {
-      const x = from.x + ((to.x - from.x) * i) / steps;
-      const y = from.y + ((to.y - from.y) * i) / steps;
-      await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(x, y)] });
-      await page.waitForTimeout(16);
-    }
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  } finally {
-    await client.detach().catch(() => undefined);
-  }
-  await page.waitForTimeout(opts.settleMs ?? 500);
 }
 
 /** The index of the fan's open card (`.pack__slot[data-focused]`), by counting slots before it. */

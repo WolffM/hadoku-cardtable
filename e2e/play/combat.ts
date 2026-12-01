@@ -11,7 +11,7 @@
 
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import { boardCard, clickOnce, enabledOk, pressOffered, says } from './board.ts';
+import { boardCard, clickOnce, enabledOk, nextPhaseLive, pressOffered, says } from './board.ts';
 import { isPhone, touchDrag } from './phone.ts';
 
 /**
@@ -50,6 +50,33 @@ export function railAt(page: Page): Promise<RailAt | null> {
       live: ok !== null && !ok.disabled && ok.textContent?.trim() === 'Next Phase',
     };
   });
+}
+
+/** The (turn, phase) pairs each page has already passed with `passPriorityIn`. */
+const passedIn = new WeakMap<Page, Set<string>>();
+
+/**
+ * Pass the seat's own empty-stack priority in `phase` (a rail `PhaseType` name: `MAIN1`, `MAIN2`):
+ * presses `nextPhaseLive` only when {@link railAt} reads that phase with the pass live, and at most
+ * once per turn and phase on this page, so a driver loop can call it every tick. A press that loses
+ * the race (the button gone again before the click lands) is not counted, and the next tick retries.
+ * Returns whether it pressed.
+ */
+export async function passPriorityIn(page: Page, phase: string): Promise<boolean> {
+  const at = await railAt(page);
+  if (at === null || !at.live || at.phase !== phase) return false;
+  const key = `${at.turn}:${phase}`;
+  const passed = passedIn.get(page) ?? new Set<string>();
+  passedIn.set(page, passed);
+  if (passed.has(key)) return false;
+  passed.add(key);
+  try {
+    await nextPhaseLive(page).click({ timeout: 1_000 });
+  } catch {
+    passed.delete(key);
+    return false;
+  }
+  return true;
 }
 
 /** The rail's own phase (`BoardView.phase`, a `PhaseType` name) and whose turn it is. */

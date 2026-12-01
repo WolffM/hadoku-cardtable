@@ -24,7 +24,7 @@
  * — rebuild before running.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { clickHandCard, makeTitled, pressOffered, says } from './play/board.ts';
+import { clickHandCard, makeTitled, ownNamed, pressOffered, says } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -33,14 +33,6 @@ const titled = makeTitled(forge);
 
 const card = (page: Page, id: number) => page.locator(`[data-board-card="${id}"]`);
 const isTapped = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-tapped'));
-
-async function ownNamed(page: Page, name: string): Promise<number> {
-  const ids = await page
-    .locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card]')
-    .evaluateAll((els, want) => els.filter((e) => e.querySelector('.card__name')?.textContent?.trim() === want).map((e) => Number(e.getAttribute('data-board-card'))), name);
-  if (ids[0] === undefined) throw new Error(`no ${name} on the battlefield`);
-  return ids[0];
-}
 
 async function handNamed(page: Page, name: string): Promise<number> {
   const ids = await page
@@ -144,7 +136,8 @@ test(titled('measuring: tapping Underground River directly prints every prompt s
   const stack = await startPlayStack(forge);
   try {
     const { alice } = await startScenarioMatch(browser, stack, 'underground-river');
-    const river = await ownNamed(alice.page, 'Underground River');
+    const [river] = await ownNamed(alice.page, 'Underground River');
+    if (river === undefined) throw new Error('no Underground River on the battlefield');
     await expect
       .poll(() => card(alice.page, river).evaluate((e) => e.hasAttribute('data-selectable')), { timeout: 45_000, message: 'the River is offered at priority' })
       .toBe(true);
@@ -187,7 +180,8 @@ test(titled('measuring: tapping Underground River to PAY for Dark Ritual prints 
   const stack = await startPlayStack(forge);
   try {
     const { alice } = await startScenarioMatch(browser, stack, 'underground-river');
-    const river = await ownNamed(alice.page, 'Underground River');
+    const [river] = await ownNamed(alice.page, 'Underground River');
+    if (river === undefined) throw new Error('no Underground River on the battlefield');
     const ritual = await handNamed(alice.page, 'Dark Ritual');
     await expect
       .poll(() => card(alice.page, river).evaluate((e) => e.hasAttribute('data-selectable')), { timeout: 45_000, message: 'the River is offered at priority' })

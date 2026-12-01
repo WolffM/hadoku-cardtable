@@ -19,7 +19,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { castUntilOnStack, makeTitled, resizeWindow, serverLog, stackCount } from './play/board.ts';
+import { castUntilOnStack, makeTitled, offeredCard, resizeWindow, serverLog, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -29,24 +29,6 @@ const titled = makeTitled(forge);
 const endTurnSlot = (page: Page): Locator => page.getByTestId('live-button-end-turn');
 const opponentFace = (page: Page): Locator => page.locator('[data-player-face]:not([data-viewer])');
 const ownLife = (page: Page): Locator => page.locator('.seat[data-viewer] [data-testid="life"]');
-
-/** The hand card of this name that Forge offers, by id — polls, since the actionable set lands after the hand does. */
-async function offeredNamed(page: Page, name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator('[data-zone="hand"][data-owner="you"] [data-board-card][data-selectable]')
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is offered` },
-    )
-    .not.toBeUndefined();
-  return id!;
-}
 
 test(
   titled("bob's Bolt never reaches alice's bar while she yields, and resolves anyway; next turn her button is End Turn again"),
@@ -74,7 +56,7 @@ test(
 
       // Bob casts his Lightning Bolt at alice. Nobody holds priority on it — bob's own spell is
       // passed (`passOwnSpell`) and alice yields.
-      const bolt = await offeredNamed(bob.page, 'Lightning Bolt');
+      const bolt = await offeredCard(bob.page, 'Lightning Bolt', { zone: 'hand', timeout: 30_000 });
       const hit = async (): Promise<boolean> => (await ownLife(page).textContent()) === '17';
       await castUntilOnStack(bob.page, stack, bolt, [opponentFace(bob.page)]);
 

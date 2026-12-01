@@ -32,7 +32,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { castCard, clickPermanent, livePrompt, makeTitled, offeredCard, passOverStack, promptMethod, resizeWindow, serverLog } from './play/board.ts';
+import { castCard, clickPermanent, handIds, livePrompt, makeTitled, offeredCard, passOverStack, promptMethod, resizeWindow, serverLog } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { dragRowOnto, settle } from './play/order.ts';
@@ -153,8 +153,6 @@ function expectLibraryGroup(r: RowReport, label: string, end: 'top' | 'bottom', 
 }
 
 const rowsIds = (list: Locator): Promise<number[]> => list.locator(':scope > li').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-card-id'))));
-const handIds = (page: Page): Promise<number[]> =>
-  page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
 
 /** The permanent named `name` on the viewer's battlefield, by id. */
 async function ownPermanent(page: Page, name: string): Promise<number> {

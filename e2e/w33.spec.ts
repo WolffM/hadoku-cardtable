@@ -18,8 +18,8 @@
 
 import { expect, test } from '@playwright/test';
 
-import { activateCard, BUTTON_ONE, castCard, castUntilOnStack, clickHandCard, clickOnce, makeTitled, offeredCard, stackCount } from './play/board.ts';
-import { assignBlock, clickCombat, passDeclareAttackers, phaseOf } from './play/combat.ts';
+import { activateCard, BUTTON_ONE, castCard, castUntilOnStack, clickHandCard, makeTitled, offeredCard, stackCount } from './play/board.ts';
+import { assignBlock, clickCombat, passDeclareAttackers, passPriorityIn, phaseOf } from './play/combat.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { enabledOk, says, startScenarioMatch } from './play/scenario.ts';
 
@@ -213,14 +213,9 @@ test(titled('Q14 — clicking a declared attacker undeclares it; a box over it p
     // Press seat 0's own Main Phase 1 priority stop, ONCE, to let the main
     // loop advance into combat — never touching the live declare-attackers
     // prompt once it opens (checked first, every tick).
-    let pressedMain1 = false;
     const openDeadline = Date.now() + 20_000;
     while (!/^Select creatures to attack/i.test(await says(alice.page)) && Date.now() < openDeadline) {
-      const text = await says(alice.page);
-      if (!pressedMain1 && /^Priority:/.test(text) && /Main phase, precombat/i.test(text) && (await enabledOk(alice.page).count()) > 0) {
-        pressedMain1 = true;
-        await clickOnce(alice.page, text, 'ok');
-      }
+      await passPriorityIn(alice.page, 'MAIN1');
       await alice.page.waitForTimeout(40);
     }
     await expect.poll(() => says(alice.page), { timeout: 5_000, message: 'the live declare-attackers window opened — the precondition "attackers-declared" sets up' }).toMatch(/^Select creatures to attack/i);

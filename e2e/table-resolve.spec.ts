@@ -11,16 +11,16 @@
  * `[resolve]` lines are the evidence: the server's own events for each.
  */
 import { readFileSync } from 'node:fs';
-import { sitPodAt } from './podSeats.ts';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { enterMyGames, makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
-import { openFriend, type Friend } from './play/browser.ts';
+import { enterMyGames, makeTitled, roomIdFromAddress } from './play/board.ts';
+import { openFriend } from './play/browser.ts';
 import { enterMatch } from './play/enter.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { routeRealIdentity, sitPickReady } from './play/tournament.ts';
 import { pickRadio } from './click-trail.ts';
 
 const forge = forgeAvailability();
@@ -34,27 +34,6 @@ function events(stack: PlayStack, evt: string, roomId: string): Record<string, u
     .split('\n')
     .filter((line) => line.includes(`"${evt}"`) && line.includes(roomId))
     .map((line) => JSON.parse(line) as Record<string, unknown>);
-}
-
-/** `/session/whoami` answers with this member's own id (`room-hub.spec.ts`'s own fix), then a reload. */
-async function routeRealIdentity(p: Friend, roomId: string): Promise<void> {
-  const roomBody = (await p.page.evaluate(
-    (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-    roomId,
-  )) as { members: { id: string; name: string }[] };
-  const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
-  if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
-  await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
-  await p.page.reload();
-  await resizeWindow(p.page, { width: 1280, height: 800 });
-}
-
-async function sitPickReady(page: Page, name: string, seat: number): Promise<void> {
-  await sitPodAt(page, seat);
-  await expect(page.getByTestId('seat-stand'), `${name}: holds a pod seat`).toBeVisible({ timeout: UI_TIMEOUT });
-  await page.getByTestId('deck-mine').getByTestId('deck-option').first().click();
-  await expect(page.getByTestId('ready-toggle'), `${name}: a legal deck enables Ready`).toBeEnabled({ timeout: UI_TIMEOUT });
-  await page.getByTestId('ready-toggle').click();
 }
 
 test(titled('Abandon: a constructed Bo3 between games ends with no result from the room’s card, and the table is back to seating'), async ({ browser }) => {
@@ -111,8 +90,8 @@ test(titled('Drop match: a tournament match dropped from the hub card is the oth
     await expect(bob.page.getByTestId('constructed')).toBeVisible({ timeout: UI_TIMEOUT });
     for (const p of [alice, bob]) await routeRealIdentity(p, roomId);
     await pickRadio(alice.page, 'room-event-tournament', 'the app took the choice');
-    await sitPickReady(alice.page, 'alice', 0);
-    await sitPickReady(bob.page, 'bob', 1);
+    await sitPickReady(alice, 0);
+    await sitPickReady(bob, 1);
     await enterMyGames([alice.page, bob.page], MATCH_URL, UI_TIMEOUT);
     for (const p of [alice, bob]) await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: in the match`).toBeVisible({ timeout: UI_TIMEOUT });
     const matchId = MATCH_URL.exec(alice.page.url())![1]!;

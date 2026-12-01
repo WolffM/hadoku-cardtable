@@ -17,7 +17,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled, offered, offeredNamed, resizeWindow, stackCount } from './play/board.ts';
+import { handIds, makeTitled, offered, offeredNamed, resizeWindow, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -25,10 +25,6 @@ const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
 const HAND = '[data-zone="hand"][data-owner="you"]';
-
-function handIds(page: Page): Promise<number[]> {
-  return page.locator(`${HAND} [data-board-card]`).evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
-}
 
 function battlefieldCount(page: Page): Promise<number> {
   return page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card]').count();

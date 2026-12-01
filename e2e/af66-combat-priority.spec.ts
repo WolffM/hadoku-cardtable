@@ -16,7 +16,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, castUntilOnStack, clickOnce, enabledOk, handCardNamed, lifeOf, makeTitled, ownNamed, says, serverLog } from './play/board.ts';
-import { clickCombat, passToDeclareAttackers, railAt, type RailAt } from './play/combat.ts';
+import { clickCombat, passPriorityIn, passToDeclareAttackers, railAt, type RailAt } from './play/combat.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
 
@@ -45,17 +45,13 @@ async function bobsCombat({ alice, bob }: ScenarioMatch, attack: boolean, until:
   await expect.poll(async () => `${(await at(alice.page)).whose}:${(await at(alice.page)).phase}`, { timeout: 60_000 }).toBe('theirs:MAIN1');
   const giant = bob.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').first();
   const giantId = Number(await giant.getAttribute('data-board-card'));
-  let passedMain = false;
   let declared = false;
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     const now = await at(alice.page);
     if (now.live || until(now)) return now;
     const line = await says(bob.page);
-    if (!passedMain && /^Priority:/.test(line) && /Main phase, precombat/i.test(line) && (await enabledOk(bob.page).count()) > 0) {
-      passedMain = true;
-      await enabledOk(bob.page).first().click();
-    }
+    await passPriorityIn(bob.page, 'MAIN1');
     // The attack prompt's words can be drawn before the Giant is offered: OK then would declare no attacker,
     // so with `attack` it waits for the Giant to be offered, pressed and drawn attacking.
     if (!declared && ATTACK.test(line)) {
@@ -69,7 +65,7 @@ async function bobsCombat({ alice, bob }: ScenarioMatch, attack: boolean, until:
       }
     }
     // Bob's own Main 2 (no attack): his to press, so the turn moves on.
-    if (!attack && declared && /^Priority:/.test(line) && /Main phase, postcombat/i.test(line) && (await enabledOk(bob.page).count()) > 0) await clickOnce(bob.page, line, 'ok');
+    if (!attack && declared) await passPriorityIn(bob.page, 'MAIN2');
     await alice.page.waitForTimeout(40);
   }
   return at(alice.page);

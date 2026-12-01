@@ -25,7 +25,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { castUntilOnStack, clickPermanent, enabledOk, makeTitled, offeredNamed, passOverStack, resizeWindow, stackCount } from './play/board.ts';
+import { battlefieldNamed, castUntilOnStack, clickPermanent, enabledOk, makeTitled, offeredNamed, passOverStack, resizeWindow, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -94,24 +94,6 @@ async function frames(page: Page): Promise<Frame[]> {
     w.__fxStop = true;
     return w.__fx;
   });
-}
-
-/** The permanent named `name` on `owner`'s battlefield on `page`, by id. */
-async function battlefieldNamed(page: Page, owner: 'you' | 'them', name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator(`[data-zone="battlefield"][data-owner="${owner}"] [data-board-card]`)
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is on the ${owner} battlefield` },
-    )
-    .not.toBeUndefined();
-  return id!;
 }
 
 /** Every card on the viewer's own battlefield on `page`, by id. */

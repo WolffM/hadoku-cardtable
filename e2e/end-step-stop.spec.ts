@@ -15,8 +15,8 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickOnce, enabledOk, makeTitled, says, serverLog } from './play/board.ts';
-import { railAt, type RailAt } from './play/combat.ts';
+import { clickOnce, makeTitled, says, serverLog } from './play/board.ts';
+import { passPriorityIn, railAt, type RailAt } from './play/combat.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
@@ -52,8 +52,7 @@ async function bobEndsHisTurn({ alice, bob }: ScenarioMatch): Promise<{ held: bo
     last = await at(alice.page);
     if (heldAtTheirEnd(last)) held = true;
     if (held || atOwnMain(last)) break;
-    const line = await says(bob.page);
-    if (/^Priority:/.test(line) && /Main phase, postcombat/i.test(line) && (await enabledOk(bob.page).count()) > 0) await clickOnce(bob.page, line, 'ok');
+    await passPriorityIn(bob.page, 'MAIN2');
     await alice.page.waitForTimeout(40);
   }
   return { held, last };

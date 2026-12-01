@@ -15,7 +15,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled, manaPool, nextPhaseLive, pressPaymentAuto, serverLog } from './play/board.ts';
+import { makeTitled, manaPool, nextPhaseLive, ownNamed, pressPaymentAuto, serverLog } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { pressPoint, ring, ringOption, ringOptions } from './mana-ring.ts';
@@ -29,14 +29,6 @@ const isOffered = (page: Page, id: number) => card(page, id).evaluate((e) => e.h
 const poolTotal = (page: Page) =>
   page.locator('.seat[data-viewer] [data-mana-pool]').evaluate((el) => Number(el.getAttribute('data-mana-total') ?? '0'));
 
-async function ownNamed(page: Page, name: string): Promise<number> {
-  const ids = await page
-    .locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card]')
-    .evaluateAll((els, want) => els.filter((e) => e.querySelector('.card__name')?.textContent?.trim() === want).map((e) => Number(e.getAttribute('data-board-card'))), name);
-  if (ids[0] === undefined) throw new Error(`no ${name} on the battlefield`);
-  return ids[0];
-}
-
 test(titled("Fire-Lit Thicket's filter ability, paid by Auto under Full control: {R}{G} picked on the mana ring answers Forge's combination question, and the mana floats"), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
   if (!forge.ok) return;
@@ -47,7 +39,8 @@ test(titled("Fire-Lit Thicket's filter ability, paid by Auto under Full control:
     await alice.page.getByTestId('live-full-control').click();
     await expect(alice.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
 
-    const thicket = await ownNamed(alice.page, 'Fire-Lit Thicket');
+    const [thicket] = await ownNamed(alice.page, 'Fire-Lit Thicket');
+    if (thicket === undefined) throw new Error('no Fire-Lit Thicket on the battlefield');
     await expect.poll(() => isOffered(alice.page, thicket), { timeout: 45_000, message: 'the Thicket is offered at priority' }).toBe(true);
     const from = serverLog(stack).length;
 

@@ -29,7 +29,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { castCard, makeTitled, offeredCard, promptMethod, resizeWindow } from './play/board.ts';
+import { castCard, handIds, makeTitled, offeredCard, promptMethod, resizeWindow } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { beforePoint, pointIn, settle, stripPoint, type Point } from './play/order.ts';
@@ -57,8 +57,6 @@ interface Frame {
 
 const rows = (list: Locator): Locator => list.locator(':scope > li');
 const idsIn = (list: Locator): Promise<number[]> => rows(list).evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-card-id'))));
-const handIds = (page: Page): Promise<number[]> =>
-  page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
 
 /** Every scroll box from the prompt up to the page, and every ordering row, measured before the press. */
 async function snapshot(page: Page): Promise<void> {

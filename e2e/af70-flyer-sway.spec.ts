@@ -22,7 +22,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled } from './play/board.ts';
+import { battlefieldNamed, makeTitled } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -30,24 +30,6 @@ const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const SCENARIO = 'kw-granted-tags';
 const log = (step: string, data: unknown): void => console.log(`[af70] ${JSON.stringify({ step, data })}`);
-
-/** The battlefield card of this name on `owner`'s side as `page` draws it, by id. */
-async function battlefieldNamed(page: Page, owner: 'you' | 'them', name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator(`[data-zone="battlefield"][data-owner="${owner}"] [data-board-card]`)
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is on the ${owner} battlefield` },
-    )
-    .not.toBeUndefined();
-  return id!;
-}
 
 interface Track {
   /** The face's centre against its `<li>`'s, every frame (px). */

@@ -15,7 +15,7 @@ import { clickOnce, enabledOk, makeTitled, says } from './play/board.ts';
 import { messages } from './play/browser.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
-import { clickCombat } from './play/combat.ts';
+import { clickCombat, passPriorityIn } from './play/combat.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -65,13 +65,8 @@ test(titled('the attack pop-up never comes back after its OK is pressed'), async
 
     // Main 1 → Declare Attackers: Next Phase once, then Forge's live InputAttack opens.
     const deadline = Date.now() + 30_000;
-    let pressed = false;
     while (!ATTACK.test((await decisionText(alice.page)) ?? '') && Date.now() < deadline) {
-      const line = await says(alice.page);
-      if (!pressed && /^Priority:/.test(line) && /Main phase, precombat/i.test(line) && (await enabledOk(alice.page).count()) > 0) {
-        pressed = true;
-        await enabledOk(alice.page).first().click();
-      }
+      await passPriorityIn(alice.page, 'MAIN1');
       await alice.page.waitForTimeout(40);
     }
     await expect.poll(() => decisionText(alice.page), { timeout: 5_000, message: 'the attack pop-up opened' }).toMatch(ATTACK);

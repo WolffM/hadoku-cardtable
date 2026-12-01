@@ -35,24 +35,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { away, eight, landing, type Box, type Point } from './aim.ts';
 
-import { castCard, clickOnce, liftAndParkOutsideHand, makeTitled, offered, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
+import { castCard, clickOnce, handCardNamed, liftAndParkOutsideHand, makeTitled, offered, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-
-/** The hand card named `name`, Forge-offered or not — by its own `.card__name` text. */
-async function handCardNamed(page: Page, name: string): Promise<number | undefined> {
-  const ids = await page
-    .locator('[data-zone="hand"][data-owner="you"] [data-board-card]')
-    .evaluateAll(
-      (els, want) => els.filter((e) => e.querySelector('.card__name')?.textContent?.trim() === want).map((e) => Number(e.getAttribute('data-board-card'))),
-      name,
-    );
-  return ids[0];
-}
 
 /** Whether `p` sits inside `b`, a pixel of slack either way for float rounding. */
 function inside(p: Point, b: Box): boolean {

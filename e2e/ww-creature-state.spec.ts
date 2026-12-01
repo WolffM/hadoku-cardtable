@@ -19,7 +19,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { castUntilOnStack, clickOnce, makeTitled, offeredNamed, says, stackCount } from './play/board.ts';
+import { battlefieldNamed, castUntilOnStack, clickOnce, makeTitled, offeredNamed, says, stackCount } from './play/board.ts';
 import { clickCombat, passToDeclareAttackers, phaseOf } from './play/combat.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -28,24 +28,6 @@ const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const SCENARIO = 'ww-creature-state';
 const log = (step: string, data: unknown): void => console.log(`[ww-creature-state] ${JSON.stringify({ step, data })}`);
-
-/** The battlefield card of this name on `owner`'s side as `page` draws it, by id. */
-async function battlefieldNamed(page: Page, owner: 'you' | 'them', name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator(`[data-zone="battlefield"][data-owner="${owner}"] [data-board-card]`)
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is on the ${owner} battlefield` },
-    )
-    .not.toBeUndefined();
-  return id!;
-}
 
 interface Afloat {
   tags: string[];

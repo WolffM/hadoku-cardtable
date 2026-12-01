@@ -20,9 +20,9 @@
  * without one the test SKIPS and its title says why.
  */
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
-import { castCard, makeTitled, offeredCard, promptMethod, resizeWindow, serverLog } from './play/board.ts';
+import { castCard, handIds, makeTitled, offeredCard, promptMethod, resizeWindow, serverLog } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { dragRowOnto } from './play/order.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -36,8 +36,6 @@ const rows = (list: Locator): Locator => list.locator(':scope > li');
 const idsIn = (list: Locator): Promise<number[]> => rows(list).evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-card-id'))));
 const namesIn = (list: Locator): Promise<string[]> =>
   rows(list).evaluateAll((els) => els.map((e) => e.querySelector('.card__name')?.textContent?.trim() ?? e.getAttribute('aria-label') ?? '?'));
-const handIds = (page: Page): Promise<number[]> =>
-  page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
 
 test(
   titled('Foresee: scry 4 is one prompt — cards on top and on bottom, both reordered by drag, one confirm, and the draws follow the arrangement'),

@@ -352,7 +352,7 @@ function armState(page: Page, p: { x: number; y: number }): Promise<unknown> {
  * events, so a touch must carry a card the way the mouse does (wave 32 Q4: "touch
  * works"). Reports what was drawn halfway, like {@link pointerDrag}.
  */
-export async function touchDrag(page: Page, card: Locator, to: { x: number; y: number }): Promise<DragTrace> {
+export async function touchDragTraced(page: Page, card: Locator, to: { x: number; y: number }): Promise<DragTrace> {
   const from = await pressPoint(card);
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', p?: { x: number; y: number }) =>

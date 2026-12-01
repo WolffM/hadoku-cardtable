@@ -23,9 +23,9 @@
  * still auto-resolves without a picker of its own.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { castCard, clickOnce, makeTitled, says, stackCount } from './play/board.ts';
+import { castCard, clickOnce, handCardNamed, makeTitled, says, stackCount } from './play/board.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -33,17 +33,6 @@ import { overlaps, recordSurface, spans } from './play/surface.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-
-/** The hand card named `name`, Forge-offered or not — by its own `.card__name` text. */
-async function handCardNamed(page: Page, name: string): Promise<number | undefined> {
-  const ids = await page
-    .locator('[data-zone="hand"][data-owner="you"] [data-board-card]')
-    .evaluateAll(
-      (els, want) => els.filter((e) => e.querySelector('.card__name')?.textContent?.trim() === want).map((e) => Number(e.getAttribute('data-board-card'))),
-      name,
-    );
-  return ids[0];
-}
 
 test(titled('bob’s pay-or-decline and alice’s scry never draw at once, across two real browsers'), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);

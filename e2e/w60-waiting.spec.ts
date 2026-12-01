@@ -19,27 +19,14 @@
  * `apps/ui/dist` — rebuild before running.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { castCard, enabledOk, says } from './play/board.ts';
+import { castCard, enabledOk, handCardNamed, says } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = (t: string) => (forge.ok ? t : `${t} — SKIPPED: ${forge.reason}`);
-
-/** The hand card named `name`, Forge-offered or not — by its own `.card__name` text. */
-async function handCardNamed(page: Page, name: string): Promise<number> {
-  const ids = await page
-    .locator('[data-zone="hand"][data-owner="you"] [data-board-card]')
-    .evaluateAll(
-      (els, want) => els.filter((e) => e.querySelector('.card__name')?.textContent?.trim() === want).map((e) => Number(e.getAttribute('data-board-card'))),
-      name,
-    );
-  const id = ids[0];
-  if (id === undefined) throw new Error(`no "${name}" in hand`);
-  return id;
-}
 
 test(titled('the T2 banner names the verb and the host card — "Waiting for Alice to choose cards for Thirst for Knowledge…"'), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
@@ -53,7 +40,8 @@ test(titled('the T2 banner names the verb and the host card — "Waiting for Ali
     await expect(alice.page.getByTestId('live-waiting-pop')).toHaveCount(0);
 
     const thirst = await handCardNamed(alice.page, 'Thirst for Knowledge');
-    await castCard(alice.page, thirst);
+    expect(thirst, 'no "Thirst for Knowledge" in hand').toBeDefined();
+    await castCard(alice.page, thirst!);
 
     // Bob's pop-up: the verb table (Settled) — `setSelectables` with min !== 1
     // reuses `getChoices`'s own slot, "choose cards". One component, one

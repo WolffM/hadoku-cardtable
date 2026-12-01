@@ -1098,6 +1098,11 @@ export async function handCardNamed(page: Page, name: string): Promise<number | 
   return cards.find((c) => c.name === name)?.id;
 }
 
+/** The ids of the viewer's own hand on the desktop board, in DOM order — read without caring what any card is named. */
+export function handIds(page: Page): Promise<number[]> {
+  return page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
+}
+
 /* ── permanents: reading one, and the ONE click on one ─────────────────── */
 
 export const boardCard = (page: Page, id: number): Locator => page.locator(`[data-board-card="${id}"]`);
@@ -1112,6 +1117,28 @@ export function ownNamed(page: Page, name: string): Promise<number[]> {
       (els, want) => els.filter((e) => e.querySelector('.card__name')?.textContent?.trim() === want).map((e) => Number(e.getAttribute('data-board-card'))),
       name,
     );
+}
+
+/**
+ * The permanent named `name` on `owner`'s battlefield as `page` draws it, by id, once it is there. Straight and
+ * curly apostrophes read the same, so a name typed either way finds the card.
+ */
+export async function battlefieldNamed(page: Page, owner: 'you' | 'them', name: string): Promise<number> {
+  const want = name.replace(/[’']/g, "'");
+  let id: number | undefined;
+  await expect
+    .poll(
+      async () => {
+        const cards = await page
+          .locator(`[data-zone="battlefield"][data-owner="${owner}"] [data-board-card]`)
+          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
+        id = cards.find((c) => c.name.replace(/[’']/g, "'") === want)?.id;
+        return id;
+      },
+      { timeout: 30_000, message: `${name} is on the ${owner} battlefield` },
+    )
+    .not.toBeUndefined();
+  return id!;
 }
 
 /** The viewer's own mana pool: its total and the count of each colour it shows. */

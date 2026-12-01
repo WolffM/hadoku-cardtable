@@ -15,7 +15,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { castCard, clickOnce, enabledOk, handCardNamed, makeTitled, says, serverLog } from './play/board.ts';
-import { clickCombat, railAt, type RailAt } from './play/combat.ts';
+import { clickCombat, passPriorityIn, railAt, type RailAt } from './play/combat.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -55,15 +55,10 @@ test(titled("the Combat stop on the opponent's turn holds priority once attacker
     // Bob passes his Main 1 and attacks with the Giant, until alice's own bar is live.
     const giant = bob.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').first();
     const giantId = Number(await giant.getAttribute('data-board-card'));
-    let passedMain = false;
     let declared = false;
     const deadline = Date.now() + 60_000;
     while (!(await at(alice.page)).live && Date.now() < deadline) {
-      const line = await says(bob.page);
-      if (!passedMain && /^Priority:/.test(line) && /Main phase, precombat/i.test(line) && (await enabledOk(bob.page).count()) > 0) {
-        passedMain = true;
-        await enabledOk(bob.page).first().click();
-      }
+      await passPriorityIn(bob.page, 'MAIN1');
       if (!declared && ATTACK.test(await decisionText(bob.page)) && (await clickCombat(giant))) {
         await expect(bob.page.locator(`[data-board-card="${giantId}"]`), 'Forge declared the Giant attacking').toHaveAttribute('data-attacking', 'true', {
           timeout: 10_000,

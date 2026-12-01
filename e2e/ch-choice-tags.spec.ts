@@ -15,7 +15,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { castAndPassUntil, livePrompt, makeTitled, offeredCard, resizeWindow, says } from './play/board.ts';
+import { battlefieldNamed, castAndPassUntil, livePrompt, makeTitled, offeredCard, resizeWindow, says } from './play/board.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -23,24 +23,6 @@ const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const FORMAT = 'legacy-2005-08-20';
 const log = (step: string, data: unknown): void => console.log(`[ch] ${JSON.stringify({ step, data })}`);
-
-/** The battlefield permanent named `name` on `owner`'s side, by id. */
-async function battlefieldNamed(page: Page, owner: 'you' | 'them', name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator(`[data-zone="battlefield"][data-owner="${owner}"] [data-board-card]`)
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is on the ${owner} battlefield` },
-    )
-    .not.toBeUndefined();
-  return id!;
-}
 
 /** Each choice tag a card wears: its kind, visible text, mana glyph classes and tip. */
 function choiceTags(page: Page, id: number): Promise<{ kind: string; text: string; glyph: string; tip: string }[]> {

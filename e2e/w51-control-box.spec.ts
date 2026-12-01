@@ -38,7 +38,7 @@ import { resolve } from 'node:path';
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { castUntilOnStack, clickHandCard, clickOnce, enabledOk, makeTitled, nextPhaseLive, resizeWindow, says, stackCount } from './play/board.ts';
+import { castUntilOnStack, clickHandCard, clickOnce, enabledOk, makeTitled, nextPhaseLive, offeredCard, resizeWindow, says, stackCount } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { clickCombat } from './play/combat.ts';
@@ -71,24 +71,6 @@ const decisionOk = (page: Page): Locator => page.getByTestId('live-decision-ok')
 const bobLife = (page: Page): Locator => page.locator('.seat:not([data-viewer]) [data-testid="life"]');
 const opponentFace = (page: Page): Locator => page.locator('[data-player-face]:not([data-viewer])');
 
-/** The hand card of this name that Forge offers, by id. */
-async function offeredNamed(page: Page, name: string): Promise<number> {
-  let id: number | undefined;
-  await expect
-    .poll(
-      async () => {
-        const cards = await page
-          .locator('[data-zone="hand"][data-owner="you"] [data-board-card][data-selectable]')
-          .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-board-card')), name: e.querySelector('.card__name')?.textContent?.trim() ?? '' })));
-        id = cards.find((c) => c.name === name)?.id;
-        return id;
-      },
-      { timeout: 30_000, message: `${name} is offered` },
-    )
-    .not.toBeUndefined();
-  return id!;
-}
-
 test.describe.configure({ mode: 'serial' });
 
 test(titled('the empty-stack pass is the pop-up’s Next Phase; a target’s Cancel and a stacked spell’s Resolve are pop-ups too; End Turn greys, never vanishes; the box keeps its buttons'), async ({ browser }) => {
@@ -108,7 +90,7 @@ test(titled('the empty-stack pass is the pop-up’s Next Phase; a target’s Can
     await expect(page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
 
     /* ── the empty-stack priority pass: the pop-up's Next Phase ────────── */
-    const bolt = await offeredNamed(page, 'Lightning Bolt');
+    const bolt = await offeredCard(page, 'Lightning Bolt', { zone: 'hand', timeout: 30_000 });
     await expect(nextPhaseLive(page), 'Main 1, nothing on the stack: the pop-up asks to proceed').toHaveCount(1);
     await expect(decisionOk(page), 'and names the next step').toHaveText('Next Phase');
     await expect(decision(page)).toContainText('Proceed to Combat?');
@@ -152,7 +134,7 @@ test(titled('the empty-stack pass is the pop-up’s Next Phase; a target’s Can
     await expectBox(page, 'after backing out');
 
     /* ── the bolt on the stack: Forge's OK is the pop-up's Resolve ─────── */
-    await castUntilOnStack(page, stack, await offeredNamed(page, 'Lightning Bolt'), [opponentFace(page)]);
+    await castUntilOnStack(page, stack, await offeredCard(page, 'Lightning Bolt', { zone: 'hand', timeout: 30_000 }), [opponentFace(page)]);
     expect(await stackCount(page), 'exactly the one bolt').toBe(1);
     await expect(decisionOk(page), 'a spell on the stack: the pop-up’s own button').toBeVisible({ timeout: 15_000 });
     await expect(decisionOk(page), 'it names what passing does — Resolve, never a bare OK').toHaveText('Resolve');

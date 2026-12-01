@@ -17,8 +17,8 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { PHONE } from './play/phone.ts';
-import { noPageSideways, soloDraftPack, swipe, withAlice } from './w90c-touch.ts';
+import { PHONE, swipe } from './play/phone.ts';
+import { noPageSideways, soloDraftPack, withAlice } from './w90c-touch.ts';
 
 test.use(PHONE);
 
@@ -109,6 +109,7 @@ test('the grid: scrolls vertically for the rest of the pack, never sideways, and
     if (box === null || toggleBefore === null) throw new Error('missing a box');
     const scrollBefore = await pack.evaluate((el) => el.scrollTop);
     await swipe(page, { x: box.x + box.width / 2, y: box.y + box.height * 0.8 }, { x: box.x + box.width / 2, y: box.y + box.height * 0.2 });
+    await page.waitForTimeout(500);
     const scrollAfter = await pack.evaluate((el) => el.scrollTop);
     expect(scrollAfter, 'the drag actually scrolled the grid').toBeGreaterThan(scrollBefore);
 
