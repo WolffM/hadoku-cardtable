@@ -24,6 +24,8 @@
 
 import { useMemo, useSyncExternalStore } from 'react';
 
+import { appBase } from '../http.ts';
+
 /** The page's address, as much of it as a route is read from. */
 export interface RouteLocation {
   pathname: string;
@@ -48,7 +50,7 @@ export interface HashRouterOptions<R> {
   toHash(route: R): string;
   /** Only for a game with path-addressed routes; see the header. */
   paths?: RoutePaths<R>;
-  /** The app's base (`/bomberman/`). Default: the bundler's `BASE_URL`. */
+  /** The app's base (`/bomberman/`). Default: `appBase()`, the bundler's. */
   base?: () => string;
 }
 
@@ -80,13 +82,8 @@ export interface HashRouter<R> {
   toHash(route: R): string;
 }
 
-function bundlerBase(): string {
-  const base = import.meta.env?.BASE_URL;
-  return typeof base === 'string' && base !== '' ? base : '/';
-}
-
 /** A router for `R`. Call once per app, at module level, and export what it returns. */
-export function createHashRouter<R>({ parse, toHash, paths, base = bundlerBase }: HashRouterOptions<R>): HashRouter<R> {
+export function createHashRouter<R>({ parse, toHash, paths, base = appBase }: HashRouterOptions<R>): HashRouter<R> {
   const listeners = new Set<() => void>();
   let memory: { hash: string } | null = null;
   let listening = false;

@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import { AVATAR_ID_MAX } from '@hadoku/platform-wire/look';
 import { choice, custom, defineRoomSettings, toggle, type SettingsOf } from '@hadoku/platform-wire/room-settings';
+import { ROOM_FLOOR_TIERS } from '@hadoku/platform-wire/tiers';
 
 import { isRegisteredGameType } from './game-type-spec.ts';
 import { CONSTRUCTED_MODES, DEFAULT_GAME_TYPE, GAME_TYPES, GameTypeSchema, RoomModeSchema, type RoomMode } from './room-modes.ts';
@@ -245,7 +246,7 @@ export const CreateRoomBodySchema = body({
   clientMode: z.enum(CLIENT_MODES, { error: oneOf('clientMode', CLIENT_MODES) }).default(DEFAULT_CLIENT_MODE),
   password: passwordField,
   /** Create room's friends-only switch: the room's own tier floor (`packages/game-server/src/room/tier-floor.ts`). */
-  minTier: z.enum(['friend'], { error: oneOf('minTier', ['friend']) }).optional(),
+  minTier: z.enum(ROOM_FLOOR_TIERS, { error: oneOf('minTier', ROOM_FLOOR_TIERS) }).optional(),
   mode: z.unknown().optional(),
   modeOptions: z.unknown().optional(),
 }).transform(({ mode, modeOptions, ...room }, ctx) => {

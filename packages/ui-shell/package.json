@@ -16,6 +16,7 @@
     "./settings": "./src/settings/index.ts",
     "./usage": "./src/usage/index.ts",
     "./session": "./src/session/index.ts",
+    "./storage": "./src/storage/index.ts",
     "./sound": "./src/sound/index.ts",
     "./motion": "./src/motion/index.ts",
     "./components": "./src/components/index.ts",

@@ -42,16 +42,20 @@ export function forgetRead(fetchImpl: Fetch, url: string): void {
   pageReads.get(fetchImpl)?.delete(url);
 }
 
-/** Where this build is served from: `/cardtable/` in production, `/` in a test. */
+/** Where this build is served from (the bundler's `BASE_URL`): `/cardtable/` in production, `/` in a test or with none. */
 export function appBase(): string {
   const base = import.meta.env?.BASE_URL;
-  return typeof base === 'string' ? base : '/';
+  return typeof base === 'string' && base !== '' ? base : '/';
 }
 
-/** `/cardtable/` → `/cardtable/api/`. Same arithmetic as `socketPath`. */
+/** `segment`'s directory under `base`: (`/cardtable`, `api`) → `/cardtable/api/`; an empty base is the root. */
+export function underBase(base: string, segment: string): string {
+  return `${base.endsWith('/') ? base : `${base}/`}${segment}/`;
+}
+
+/** `/cardtable/` → `/cardtable/api/`. */
 export function apiBase(base: string = appBase()): string {
-  const prefix = base === '' ? '/' : base;
-  return `${prefix.endsWith('/') ? prefix : `${prefix}/`}api/`;
+  return underBase(base, 'api');
 }
 
 /** An `/api` path, `rooms/r-1`, under this build's base. */

@@ -75,6 +75,7 @@
  * (D21) tells it the address bar is not the app's.
  */
 
+import { appBase } from '../http.ts';
 import { registered } from '../registered.ts';
 import { createHashRouter } from './router.ts';
 
@@ -328,5 +329,5 @@ export const navigate: (route: Route, options?: { replace?: boolean }) => void =
 
 /** The page an invite link is built on: the app's own base, standalone or embedded (`routeUrl`). */
 export function appLocation(): { origin: string; pathname: string } {
-  return { origin: globalThis.location?.origin ?? '', pathname: import.meta.env?.BASE_URL ?? '/' };
+  return { origin: globalThis.location?.origin ?? '', pathname: appBase() };
 }

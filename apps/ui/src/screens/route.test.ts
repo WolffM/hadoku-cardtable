@@ -17,9 +17,11 @@
  * see `games/magic/ui/src/components/DraftScreen.test.ts`'s header.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { canonicalAddress, parseRoute, routeUrl, routeHash, type Route } from '@hadoku/game-ui/screens/route.ts';
+import { apiUrl, appBase } from '@hadoku/game-ui/http.ts';
+import { defaultSocketPath } from '@hadoku/game-ui/room/socket-options.ts';
+import { appLocation, canonicalAddress, parseRoute, routeUrl, routeHash, type Route } from '@hadoku/game-ui/screens/route.ts';
 
 describe('parseRoute', () => {
   it('reads the routes', () => {
@@ -236,5 +238,17 @@ describe('Rally embed routes', () => {
     expect(parseRoute('#/embed/deck/ALA/pack')).toEqual({ kind: 'lobby' });
     expect(parseRoute('#/embed/set/ALA/hand')).toEqual({ kind: 'lobby' });
     expect(parseRoute('#/embed/set//pack')).toEqual({ kind: 'lobby' });
+  });
+});
+
+describe('the app base, when the bundler names none', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is the root everywhere it is read: the base, an invite link\'s page, the API and the socket', () => {
+    vi.stubEnv('BASE_URL', '');
+    expect(appBase()).toBe('/');
+    expect(appLocation().pathname).toBe(appBase());
+    expect(apiUrl('rooms')).toBe('/api/rooms');
+    expect(defaultSocketPath()).toBe('/socket.io/');
   });
 });

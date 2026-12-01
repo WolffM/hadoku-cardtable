@@ -53,6 +53,7 @@ import { useHadokuTheme, type Theme } from '@wolffm/themes';
 import { ROOM_ID_RE } from '@hadoku/platform-wire/room-feed';
 import { appId } from '@hadoku/ui-shell/app-id';
 import { useRoomFrame } from '@hadoku/ui-shell/chrome/shell';
+import { appBase } from '../http.ts';
 
 // The watchparty seam's two data answers — which origin serves their sprites,
 // and which character this viewer picked — live in one module with the bundle
@@ -191,16 +192,14 @@ export function roomKeyFor(id: string): string | null {
 /**
  * This app's own origin, on whatever host serves this page — never
  * hardcoded, so PPE (built with `CARDTABLE_BASE_PREFIX=/cardtable-ppe`) gets
- * PPE's own origin rather than prod's. The same derivation
- * `room/socket-options.ts`'s `defaultSocketPath` uses for the draft socket's
+ * PPE's own origin rather than prod's. The same base (`appBase()`)
+ * `room/socket-options.ts`'s `defaultSocketPath` reads for the draft socket's
  * path, here producing an ORIGIN string: `RoomChrome` derives its socket
  * path, `/cardtable[-ppe]/socket.io/`, from its pathname, so passing the
  * bare base is enough — no `roomSocketPath` override needed.
  */
 export function appOrigin(): string {
-  const base = import.meta.env?.BASE_URL;
-  const prefix = typeof base === 'string' && base !== '' ? base : '/';
-  return `${globalThis.location.origin}${prefix}`.replace(/\/$/, '');
+  return `${globalThis.location.origin}${appBase()}`.replace(/\/$/, '');
 }
 
 /**

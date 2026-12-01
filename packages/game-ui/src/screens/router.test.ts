@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { createElement } from 'react';
 
@@ -142,5 +142,15 @@ describe('createHashRouter, with path-addressed routes', () => {
     globalThis.history.replaceState(null, '', '/app/?q=1#/room/r-8');
     router.canonicalize();
     expect(`${globalThis.location.pathname}${globalThis.location.search}${globalThis.location.hash}`).toBe('/app/room/r-8?q=1');
+  });
+
+  it('reads the app base by default: the bundler’s, or the root when it names none', () => {
+    vi.stubEnv('BASE_URL', '/app/');
+    createHashRouter<R>({ parse, toHash, paths }).navigate({ kind: 'room', id: 'r-9' });
+    expect(globalThis.location.pathname).toBe('/app/room/r-9');
+    vi.stubEnv('BASE_URL', '');
+    createHashRouter<R>({ parse, toHash, paths }).navigate({ kind: 'room', id: 'r-10' });
+    expect(globalThis.location.pathname).toBe('/room/r-10');
+    vi.unstubAllEnvs();
   });
 });

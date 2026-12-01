@@ -29,6 +29,7 @@ import { RadioCards, type RadioCard } from '../components/RadioCards.tsx';
 import { TopLayer } from '../topLayer.tsx';
 import { uiLength } from '@hadoku/ui-shell/settings';
 import { Reveal } from '@hadoku/ui-shell/components';
+import * as storage from '@hadoku/ui-shell/storage';
 import { FrontGateContext, usePartShown } from './gate.ts';
 import { MAX_ROOM_GHOSTS } from './shape.ts';
 import { ConstructedIcon, LockIcon, PersonIcon } from './icons.tsx';
@@ -238,23 +239,6 @@ function orderByMatch<T>(rooms: readonly T[], matches: (room: T) => boolean): T[
   return [...rooms.filter(matches), ...rooms.filter((r) => !matches(r))];
 }
 
-function loadTestingFolded(key: string): boolean {
-  try {
-    return globalThis.localStorage?.getItem(key) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function saveTestingFolded(key: string, folded: boolean): void {
-  try {
-    if (folded) globalThis.localStorage?.setItem(key, '1');
-    else globalThis.localStorage?.removeItem(key);
-  } catch {
-    // Unremembered is the whole fallback; nothing else to do.
-  }
-}
-
 export function RoomFront<V extends RoomFrontRoom>({
   rooms: client,
   gameTypes,
@@ -278,11 +262,11 @@ export function RoomFront<V extends RoomFrontRoom>({
 }: RoomFrontProps<V>) {
   const [state, setState] = useState<ListState<V>>({ kind: 'loading' });
   const [creating, setCreating] = useState(false);
-  const [testingFolded, setTestingFolded] = useState<boolean>(() => loadTestingFolded(testingStorageKey));
+  const [testingFolded, setTestingFolded] = useState<boolean>(() => storage.remembered(testingStorageKey, (raw) => raw === '1') ?? false);
   const toggleTesting = (): void => {
     playRole('ui.select');
     setTestingFolded((was) => {
-      saveTestingFolded(testingStorageKey, !was);
+      storage.remember(testingStorageKey, was ? null : '1');
       return !was;
     });
   };

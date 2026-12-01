@@ -14,6 +14,7 @@
  *   unconditionally: a room already made keeps rendering whatever today's deployment flag says.
  */
 import type { ExternalGameManifestInput } from '@hadoku/platform-wire/external-game-manifest';
+import type { RoomFloorTier } from '@hadoku/platform-wire/tiers';
 
 export interface ExternalGameConfig {
   /** The room's wire `gameType`. */
@@ -29,7 +30,7 @@ export interface ExternalGameConfig {
    * Every room of this game is friends-only (`GameTypeSpec.minTier`): the server hides and refuses
    * it below friend tier, as the edge names it, and lists it only to a friend or above.
    */
-  minTier?: 'friend';
+  minTier?: RoomFloorTier;
   /**
    * An entry that proves the GENERIC mechanism rather than any one real game (wave 120 §F:
    * "deleting the `bomberman` entry deletes nothing else" — `e2e/external-game-room.spec.ts` rides

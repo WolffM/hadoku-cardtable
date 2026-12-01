@@ -1,25 +1,36 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 
-import { tierOfWhoami } from './whoami.ts';
+const { fleet } = vi.hoisted(() => ({ fleet: { userType: 'member' as string } }));
 
-const TIERS = ['public', 'guest', 'member', 'friend', 'service', 'wife', 'admin'] as const;
+vi.mock('@wolffm/prefs-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@wolffm/prefs-client')>()),
+  whoami: () => Promise.resolve({ userId: 'u-1', userType: fleet.userType, name: 'Pat' }),
+}));
 
-describe('tierOfWhoami', () => {
-  it('shows a member (a guest the operator verified) as a friend, from the tier alone', () => {
-    expect(tierOfWhoami({ userType: 'member' })).toBe('friend');
+import { useWhoami } from './whoami.ts';
+
+afterEach(() => {
+  cleanup();
+  fleet.userType = 'member';
+});
+
+function Viewer() {
+  const who = useWhoami();
+  return createElement('p', { 'data-testid': 'who' }, who === 'pending' || who === null ? '' : `${who.tier} ${who.edgeTier}`);
+}
+
+describe('useWhoami', () => {
+  it('reads a member as a friend, as the server’s gates do, with nothing registered, and keeps the fleet’s own tier beside it', async () => {
+    render(createElement(Viewer));
+    await waitFor(() => expect(screen.getByTestId('who').textContent).toBe('friend member'));
   });
 
-  it('never promotes a guest, whatever the fleet says about verification', () => {
-    expect(tierOfWhoami({ userType: 'guest' })).toBe('guest');
-    expect(tierOfWhoami({ userType: 'guest', verified: true } as Parameters<typeof tierOfWhoami>[0])).toBe('guest');
-  });
-
-  it('promotes nobody but a member, with or without the flag', () => {
-    for (const userType of TIERS) {
-      const want = userType === 'member' ? 'friend' : userType;
-      expect(tierOfWhoami({ userType }), userType).toBe(want);
-      expect(tierOfWhoami({ userType, verified: true } as Parameters<typeof tierOfWhoami>[0]), userType).toBe(want);
-      expect(tierOfWhoami({ userType, verified: false } as Parameters<typeof tierOfWhoami>[0]), userType).toBe(want);
-    }
+  it('never promotes a guest', async () => {
+    fleet.userType = 'guest';
+    render(createElement(Viewer));
+    await waitFor(() => expect(screen.getByTestId('who').textContent).toBe('guest guest'));
   });
 });

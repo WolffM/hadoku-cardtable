@@ -22,6 +22,8 @@
  * (`magic-room.ts`); a test registers its own (`game-type-spec.test.ts`).
  */
 
+import type { RoomFloorTier } from '@hadoku/platform-wire/tiers';
+
 export interface SeatRange {
   /** Fewest seats this game ever plays with. */
   min: number;
@@ -81,7 +83,7 @@ export interface GameTypeSpec {
    * (`packages/game-server/src/room/tier-floor.ts`): the server hides and refuses it below that, and
    * Create room offers the type only to a viewer who holds it. Absent: the app's own floor.
    */
-  minTier?: 'friend';
+  minTier?: RoomFloorTier;
   /** Whether the room waits on a ready step before it may start (a countdown with none, say). */
   ready: boolean;
   bots?: BotFill;

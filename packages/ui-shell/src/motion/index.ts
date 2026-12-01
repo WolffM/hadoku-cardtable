@@ -18,6 +18,8 @@
  * af70's flyer swayed on under reduced motion). `data-shake` is always written: script reads it.
  */
 
+import { remember, remembered } from '../storage/index.ts';
+
 /** One player's choices; a switch left `undefined` follows the system. */
 export interface MotionChoices {
   cardMotion?: boolean;
@@ -79,9 +81,7 @@ export function clearMotion(root: Element): void {
 
 /** Per game (`<key>`, handed in): the choices last applied in this browser, so the first frame is drawn with them. */
 export function rememberedMotion(key: string): MotionChoices | null {
-  try {
-    const raw = globalThis.localStorage?.getItem(key) ?? null;
-    if (raw === null) return null;
+  return remembered(key, (raw) => {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null) return null;
     const out: MotionChoices = {};
@@ -90,17 +90,11 @@ export function rememberedMotion(key: string): MotionChoices | null {
       if (typeof v === 'boolean') out[name] = v;
     }
     return out;
-  } catch {
-    return null;
-  }
+  });
 }
 
 export function rememberMotion(key: string, choices: MotionChoices): void {
-  try {
-    globalThis.localStorage?.setItem(key, JSON.stringify(choices));
-  } catch {
-    // Not remembered: the next page follows the system until prefs answer.
-  }
+  remember(key, JSON.stringify(choices));
 }
 
 export { ambientPlayState, gateSelector, motionCss } from './css.ts';

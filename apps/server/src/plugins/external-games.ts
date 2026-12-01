@@ -61,7 +61,7 @@ export interface ExternalGamesOptions {
 /** One registered game, as the create form lists it. */
 interface Offered {
 	label: string;
-	minTier?: 'friend';
+	minTier?: ExternalGameConfig['minTier'];
 }
 
 /** The two plugins (`config`: read and register; `routes`: the list) and a refresh a test can await. */

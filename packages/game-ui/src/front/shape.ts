@@ -7,6 +7,7 @@
  */
 
 import { appId } from '@hadoku/ui-shell/app-id';
+import { remember, remembered } from '@hadoku/ui-shell/storage';
 
 export interface FrontShape {
   live: boolean;
@@ -42,22 +43,11 @@ export function parseFrontShape(raw: string | null): FrontShape {
   };
 }
 
-/*
- * Wrapped in `try`/`catch`, as `./roomFilters.ts` is: a private window, cleared site data or a blocked
- * store must still draw the page, with the first visit's shape.
- */
+/** The shape last remembered, or the first visit's when there is none or the store cannot be read. */
 export function loadFrontShape(): FrontShape {
-  try {
-    return parseFrontShape(globalThis.localStorage?.getItem(storageKey()) ?? null);
-  } catch {
-    return FIRST_VISIT;
-  }
+  return remembered(storageKey(), parseFrontShape) ?? FIRST_VISIT;
 }
 
 export function saveFrontShape(shape: FrontShape): void {
-  try {
-    globalThis.localStorage?.setItem(storageKey(), JSON.stringify(shape));
-  } catch {
-    // Not remembered: the next visit draws the first visit's skeleton, and nothing else changes.
-  }
+  remember(storageKey(), JSON.stringify(shape));
 }

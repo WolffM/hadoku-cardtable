@@ -1,4 +1,5 @@
 import { appId } from '../app-id/index.ts';
+import { remember, remembered } from '../storage/index.ts';
 
 /*
  * The UI scale (the operator, 2026-10-21: "add a slider to allow scaling the size of the UI").
@@ -138,24 +139,16 @@ function rememberedKey(): string {
  * known once prefs have answered (an identity read, then the prefs read), and a page drawn at 100%
  * until then grew a tenth for a player at 110% as its content landed — the operator's "zoom in" on the
  * front page (2026-11-01, `e2e/front-skeleton.spec.ts`). `null` when nothing is remembered.
- * Wrapped as `../front/shape.ts` is: a private window or a blocked store still draws the page.
  */
 export function rememberedUiScale(): number | null {
-  try {
-    const raw = globalThis.localStorage?.getItem(rememberedKey()) ?? null;
-    const value = raw === null ? Number.NaN : Number(raw);
+  return remembered(rememberedKey(), (raw) => {
+    const value = Number(raw);
     return Number.isFinite(value) ? clampUiScale(value) : null;
-  } catch {
-    return null;
-  }
+  });
 }
 
 export function rememberUiScale(scale: number): void {
-  try {
-    globalThis.localStorage?.setItem(rememberedKey(), String(clampUiScale(scale)));
-  } catch {
-    // Not remembered: the next page is drawn at 100% until prefs answer, as it was before.
-  }
+  remember(rememberedKey(), String(clampUiScale(scale)));
 }
 
 /** Write the scale on `root`; at 1 nothing is written, and the stylesheet's own default stands. */

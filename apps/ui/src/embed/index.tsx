@@ -38,6 +38,7 @@ import { cosmeticsCss } from '@wolffm/prefs-client/cosmetics';
 
 import { APP_ID } from '../../app-name.ts';
 import { setDocumentScope } from '@hadoku/game-ui/dom.ts';
+import { appBase } from '@hadoku/game-ui/http.ts';
 import { navigate, parseRoute, routeInMemory } from '@hadoku/game-ui/screens/route.ts';
 import { preloadLikelyScreens } from '../screens/Screen.tsx';
 import { EmbedApp } from './EmbedApp.tsx';
@@ -59,8 +60,8 @@ configureShell({ appId: APP_ID });
 
 export const mount: GameBundleModule['mount'] = mountEmbed({
   name: APP_ID,
-  // Beside the entry, under the app's base — the API base resolves from the same `BASE_URL`.
-  stylesheet: `${import.meta.env.BASE_URL}embed/cardtable-embed.css`,
+  // Beside the entry, under the app's base — the API base resolves from the same `appBase()`.
+  stylesheet: `${appBase()}embed/cardtable-embed.css`,
   // The fleet's cosmetics sheet (faces' overlays, names' effects) rides in the
   // shadow sheet: `room/look.tsx` writes it to the document only standalone.
   extraCss: cosmeticsCss,

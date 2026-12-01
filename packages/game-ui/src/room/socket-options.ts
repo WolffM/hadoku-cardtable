@@ -8,6 +8,8 @@ import { roomSocketOptions, type RoomSocketOptions } from '@wolffm/rooms-client'
 import { watchSocket } from '@hadoku/ui-shell/session';
 import { io, type ManagerOptions, type Socket, type SocketOptions } from 'socket.io-client';
 
+import { appBase, underBase } from '../http.ts';
+
 /**
  * `/cardtable/` → `/cardtable/socket.io/`.
  *
@@ -16,14 +18,12 @@ import { io, type ManagerOptions, type Socket, type SocketOptions } from 'socket
  * gets shipped wrong.
  */
 export function socketPath(base: string): string {
-  const prefix = base === '' ? '/' : base;
-  return `${prefix.endsWith('/') ? prefix : `${prefix}/`}socket.io/`;
+  return underBase(base, 'socket.io');
 }
 
 /** The path for THIS bundle, from the base Vite was built with. */
 export function defaultSocketPath(): string {
-  const base = import.meta.env?.BASE_URL;
-  return socketPath(typeof base === 'string' ? base : '/');
+  return socketPath(appBase());
 }
 
 /**

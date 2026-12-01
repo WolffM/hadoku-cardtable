@@ -30,7 +30,7 @@ vi.mock('@wolffm/themes', async (importOriginal) => ({
 
 import { GameAppShell, GameHeader } from './GameAppShell.tsx';
 import { SOUND_TAB_ID } from '../settings/chatSound.tsx';
-import { registerWhoamiTier, tierOfWhoami, useWhoami } from '../room/whoami.ts';
+import { useWhoami } from '../room/whoami.ts';
 
 globalThis.matchMedia ??= (() => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof matchMedia;
 
@@ -83,7 +83,6 @@ describe('GameAppShell', () => {
   });
 
   it('hands the account panel the fleet\'s own tier, while the game\'s reading of it drives the game', async () => {
-    registerWhoamiTier(tierOfWhoami);
     function Tier() {
       const who = useWhoami();
       return createElement('p', { 'data-testid': 'tier' }, who === 'pending' || who === null ? '' : who.tier);

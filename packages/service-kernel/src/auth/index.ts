@@ -20,7 +20,7 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import type { NextFunction, Request, Response } from 'express';
 
-import { TIER_ORDER, rankOf, type Tier } from '@hadoku/platform-wire/tiers';
+import { TIER_ORDER, effectiveTier, rankOf, type Tier } from '@hadoku/platform-wire/tiers';
 
 /** The platform tier ladder: `@hadoku/platform-wire/tiers`, re-exported so every server gate reads it from here. */
 export { TIER_ORDER, rankOf, type Tier };
@@ -160,19 +160,9 @@ export function createEdgeAuth(config: EdgeAuthConfig): EdgeAuth {
 	return { sanitizeHeaders, edgeSealed, edgeProvenance };
 }
 
-/**
- * The caller's tier as the app's headers carry it, except that a member IS a
- * friend here: `member` is a guest the operator has verified, and an app that
- * admits members alongside the tiers it hands out may treat that verification
- * the same as a vouch. Never above friend: admin stays admin's, and a guest is
- * never promoted. Read from the tier alone; the edge's `X-Hadoku-Verified` says
- * nothing the tier does not. Pure — only `sanitizeHeaders` decides whether a
- * header is trustworthy in the first place.
- */
+/** The caller's tier as a gate reads it (`effectiveTier`). Pure: only `sanitizeHeaders` decides whether a header is trusted. */
 export function tierOf(req: Request): string {
-	const t = req.headers['x-hadoku-tier'];
-	const tier = typeof t === 'string' && t !== '' ? t : 'public';
-	return tier === 'member' ? 'friend' : tier;
+	return effectiveTier(edgeTierOf(req));
 }
 
 /**

@@ -45,6 +45,7 @@ import {
   type ChallengeCreateBody,
   type ChallengeEvent,
   type ClientMode,
+  type CreateRoomBody,
   type CubeListing,
   type CubePrimer,
   type ImportCubeBody,
@@ -196,7 +197,7 @@ export interface CreateRequest {
   /** A constructed room's mode, chosen at create. Omitted: the leader chooses it in the room. */
   mode?: RoomMode;
   /** Friends only: the room's own tier floor. Omitted: anyone at the app's floor. */
-  minTier?: 'friend';
+  minTier?: CreateRoomBody['minTier'];
 }
 
 /** A create's fields as the server takes them, name aside: an event's room sends the same (`../front/events.ts`). */

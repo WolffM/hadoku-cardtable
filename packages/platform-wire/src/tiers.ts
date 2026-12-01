@@ -18,3 +18,12 @@ export function rankOf(tier: string): number {
 	// heard of must not out-rank the floor by accident.
 	return i === -1 ? 0 : i;
 }
+
+/** A tier as every gate and page reads it: a member (a guest the operator verified) is a friend; nobody else is promoted. */
+export function effectiveTier<T extends string>(tier: T): T | 'friend' {
+	return tier === 'member' ? 'friend' : tier;
+}
+
+/** The floors a room may set above the app's own: friends only. */
+export const ROOM_FLOOR_TIERS = ['friend'] as const;
+export type RoomFloorTier = (typeof ROOM_FLOOR_TIERS)[number];

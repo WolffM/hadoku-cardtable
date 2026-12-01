@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { readJson, replyAs, writeJson, type Fetch } from './http.ts';
+import { apiBase, readJson, replyAs, underBase, writeJson, type Fetch } from './http.ts';
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const answering = (res: () => Response): Fetch => async () => res();
@@ -78,5 +78,20 @@ describe('writeJson and replyAs', () => {
     expect(replyAs({ ok: true, data: { id: 'c-1' } }, Cube, 'Not a cube.')).toEqual({ ok: true, data: { id: 'c-1' } });
     expect(replyAs({ ok: true, data: { id: 7 } }, Cube, 'Not a cube.')).toEqual({ ok: false, message: 'Not a cube.' });
     expect(replyAs({ ok: false, message: 'too long' }, Cube, 'Not a cube.')).toEqual({ ok: false, message: 'too long' });
+  });
+});
+
+describe('underBase and apiBase', () => {
+  it('puts a directory under the base, with or without its trailing slash, and an empty base at the root', () => {
+    expect(underBase('/cardtable/', 'socket.io')).toBe('/cardtable/socket.io/');
+    expect(underBase('/cardtable', 'socket.io')).toBe('/cardtable/socket.io/');
+    expect(underBase('/', 'api')).toBe('/api/');
+    expect(underBase('', 'api')).toBe('/api/');
+  });
+
+  it('is where /api/ is under the base', () => {
+    expect(apiBase('/cardtable-ppe/')).toBe('/cardtable-ppe/api/');
+    expect(apiBase('/cardtable-ppe')).toBe('/cardtable-ppe/api/');
+    expect(apiBase('')).toBe('/api/');
   });
 });

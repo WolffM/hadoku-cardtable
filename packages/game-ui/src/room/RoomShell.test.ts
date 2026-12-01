@@ -74,5 +74,10 @@ describe('RoomShell for any game', () => {
 
   it('is the app’s own origin under its base', () => {
     expect(appOrigin()).toBe(globalThis.location.origin);
+    vi.stubEnv('BASE_URL', '/cardtable-ppe/');
+    expect(appOrigin()).toBe(`${globalThis.location.origin}/cardtable-ppe`);
+    vi.stubEnv('BASE_URL', '');
+    expect(appOrigin()).toBe(globalThis.location.origin);
+    vi.unstubAllEnvs();
   });
 });

@@ -8,6 +8,7 @@
  * and a test that needs a relay room type builds one the same way rather than re-typing the fields.
  */
 import type { ExternalGameManifest } from '@hadoku/platform-wire/external-game-manifest';
+import type { RoomFloorTier } from '@hadoku/platform-wire/tiers';
 
 import type { GameTypeSpec } from './game-type-spec.ts';
 
@@ -15,7 +16,7 @@ import type { GameTypeSpec } from './game-type-spec.ts';
 export interface HostedGame {
 	id: string;
 	runtime: 'relay';
-	minTier?: 'friend';
+	minTier?: RoomFloorTier;
 }
 
 export function externalGameSpec(game: HostedGame, manifest: ExternalGameManifest): GameTypeSpec {
