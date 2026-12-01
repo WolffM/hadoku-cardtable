@@ -19,12 +19,12 @@ import { ClientFrameSchema, coreTypes, currentFace, deltaKey, deltaKeyId, deltaK
 import { afterEach } from 'vitest';
 
 import { playWorkDir } from '../config.js';
-import { jvmHostFactory, matchStderrPath, type MatchHost } from '@hadoku/game-server/play/host';
+import { jvmHostFactory, matchStderrPath, type HostEvents, type MatchHost } from '@hadoku/game-server/play/host';
 import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import type { SeatIdentity } from '@hadoku/shared';
 import { createMatchRegistry, type Match } from './match.js';
-import type { Restored } from './match/registry.js';
+import type { RegistryDeps, Restored } from './match/registry.js';
 import { PHASE_BY_UI_NAME, type StopPolicy } from './auto.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
@@ -349,6 +349,13 @@ export interface Scenario {
 	 * the restored match's epoch.
 	 */
 	restore(): Restored;
+	/**
+	 * The server restarts (`attachPlay`'s `shutdown`, then the next process's `adopted`): the match is
+	 * handed over with its JVM still playing, and a second registry over a second pool adopts it by
+	 * replaying its stream. Every read here follows the adopted match; its replay sends again, on the
+	 * same epoch, what was sent before, so read what it holds from its own `session` snapshots.
+	 */
+	restart(): Promise<Match>;
 	stop(): Promise<void>;
 }
 
@@ -398,19 +405,18 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 	const logs: Record<string, unknown>[] = [];
 	const seats: Scenario['seats'] = [];
 	const pressed = new Set<number>();
-	const jvm = jvmHostFactory<BridgeLine, BridgeCommand>(config, { warm: false, log: (e) => logs.push(e) });
+	let jvm = jvmHostFactory<BridgeLine, BridgeCommand>(config, { warm: false, log: (e) => logs.push(e) });
 	let host: MatchHost<BridgeCommand> | null = null;
-	const registry = createMatchRegistry({
+	const tapped = (events: HostEvents<BridgeLine, BridgeCommand>): HostEvents<BridgeLine, BridgeCommand> => ({
+		...events,
+		line: (l) => {
+			lines.push({ ...(l as BridgeLine & { t: string }), hostT: performance.now() });
+			const kept = options.mapLine === undefined ? l : options.mapLine(l);
+			if (kept !== null) events.line(kept);
+		},
+	});
+	const deps: Omit<RegistryDeps, 'host'> = {
 		seatsChanged: (_m, told) => seats.push({ t: performance.now(), seats: told }),
-		host: (id, spec, events) =>
-			(host = jvm(id, spec, {
-				...events,
-				line: (l) => {
-					lines.push({ ...(l as BridgeLine & { t: string }), hostT: performance.now() });
-					const kept = options.mapLine === undefined ? l : options.mapLine(l);
-					if (kept !== null) events.line(kept);
-				},
-			})),
 		log: (e) => {
 			logs.push(e);
 			// The server passed this seat's stop itself and withheld that prompt, so the seat's latest
@@ -435,7 +441,8 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 			refused.delete(seat);
 			setImmediate(() => press(seat, method));
 		},
-	});
+	};
+	let registry = createMatchRegistry({ ...deps, host: (id, spec, events) => (host = jvm(id, spec, tapped(events))) });
 	const first = registry.create({
 		seed: options.seed,
 		seats: [
@@ -627,6 +634,22 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 			const restored = registry.restore(first.id);
 			if (restored === null) throw new Error(`match ${first.id} is not in the registry`);
 			return restored;
+		},
+		async restart() {
+			if (!current().handOver()) throw new Error(`match ${first.id} could not be handed over`);
+			jvm.handOverAll();
+			const next = jvmHostFactory<BridgeLine, BridgeCommand>(config, { warm: false, log: (e) => logs.push(e) });
+			jvm = next;
+			const record = (await next.orphans()).find((r) => r.matchId === first.id);
+			if (record === undefined) throw new Error(`match ${first.id} was not left for the next server`);
+			registry = createMatchRegistry({
+				...deps,
+				host: (id, spec, events) => (host = next(id, spec, tapped(events))),
+				attach: (r, events) => (host = next.attach(r, tapped(events))),
+			});
+			const adopted = registry.adopt(record);
+			if (adopted === null) throw new Error(`match ${first.id} was not adopted`);
+			return adopted;
 		},
 		async stop() {
 			end();
