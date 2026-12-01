@@ -51,9 +51,19 @@
  * room's next match (`./relay-channel.ts`), and this slot mounts the bundle afresh on the same
  * channel: a bundle treats `over` as final for the match it was mounted for, so the next match
  * is a fresh mount, exactly as on first entering the room.
+ *
+ * ## Live, and the way out
+ *
+ * A bundle may say a match is being played in it (`ctx.setLive(true)`) and that it no longer is
+ * (`false`). This slot passes that up as `onLive`, so the room screen can step its own head row
+ * (the title, Leave, the leader's Reset and Close) out of the way while a match is live, the way
+ * a dealt draft pod draws with no room chrome at all. A slot that unmounts says `false` on its
+ * way out, and a bundle mounted afresh starts from not live, so the chrome is never left hidden
+ * by a game that is gone. While the head row is hidden its Leave is the bundle's to offer:
+ * `ctx.close()` calls `onClose`, which the room screen makes the room's own leave.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGameBundle } from '@wolffm/rooms-client/react';
 import type { GameBundleContext, MatchInfo, SeatInfo } from '@wolffm/rooms-protocol';
 import { useHadokuTheme } from '@wolffm/themes';
@@ -75,7 +85,22 @@ export interface BundleSlotProps {
    * the room, or something lighter, is the caller's to decide; omitted, close is a no-op.
    */
   onClose?: () => void;
+  /**
+   * The bundle says a match is (`true`) or is no longer (`false`) being played in it
+   * (`ctx.setLive`); called with `false` when the bundle unmounts or is mounted afresh. Omitted,
+   * the bundle's `setLive` is a no-op.
+   */
+  onLive?: (live: boolean) => void;
 }
+
+/**
+ * `GameBundleContext` widened with `setLive` — `@wolffm/rooms-protocol` is pinned to 0.45.150
+ * here, which has no such field (hadoku-watchparty 1efd92e3 adds it, unpublished at the time of
+ * writing). A LOCAL structural type, so this file compiles against either version; once the pin
+ * moves to a release carrying `GameBundleContext.setLive?(live: boolean): void`, this alias is
+ * exactly `GameBundleContext` — delete it then, with no other code change here.
+ */
+type GameBundleContextWithLive = GameBundleContext & { setLive?(live: boolean): void };
 
 /** The member holding seat `seat`, or null for an open seat. */
 function seatHolder(view: RoomViewBase, seat: number): RoomViewBase['members'][number] | null {
@@ -116,7 +141,7 @@ function matchOf(view: RoomViewBase, myId: string): MatchInfo {
   return { id: view.id, seat: seat === -1 ? null : seat, seats };
 }
 
-export function BundleSlot({ src, view, me, relay = false, onClose }: BundleSlotProps) {
+export function BundleSlot({ src, view, me, relay = false, onClose, onLive }: BundleSlotProps) {
   const [error, setError] = useState<string | null>(null);
   const { theme } = useHadokuTheme();
   const who = useWhoami();
@@ -146,18 +171,36 @@ export function BundleSlot({ src, view, me, relay = false, onClose }: BundleSlot
     };
   }, [isRelay, view?.id]);
 
-  const ctx = useMemo<GameBundleContext | null>(() => {
+  // The latest callbacks, read when the bundle calls: a caller's fresh closure every render is
+  // never a context change for the bundle. `alive` is false once this slot has unmounted, so a
+  // late `setLive(true)` from a bundle on its way out cannot hide the room's chrome for good.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onLiveRef = useRef(onLive);
+  onLiveRef.current = onLive;
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const ctx = useMemo<GameBundleContextWithLive | null>(() => {
     if (view === null || who === 'pending' || who === null) return null;
     return {
       roomKey: view.id,
       identity: { userId: who.userId, userType: who.tier, name: who.name },
       theme,
       isLeader: me.isLeader,
-      close: () => onClose?.(),
+      close: () => onCloseRef.current?.(),
+      setLive: (live: boolean) => {
+        if (alive.current) onLiveRef.current?.(live);
+      },
       match: matchOf(view, me.userId),
       ...(channel !== null ? { channel } : {}),
     };
-  }, [view, who, theme, me.isLeader, me.userId, onClose, channel]);
+  }, [view, who, theme, me.isLeader, me.userId, channel]);
 
   const ready = ctx !== null;
   const load = useMemo(() => () => import(/* @vite-ignore */ src), [src]);
@@ -168,6 +211,9 @@ export function BundleSlot({ src, view, me, relay = false, onClose }: BundleSlot
   const hostRef = useGameBundle({ load, ctx, mountKey: matchesEnded, onError: (message) => setError(message) });
   // A fresh mount starts with no error of the last one's.
   useEffect(() => setError(null), [load, ready, matchesEnded]);
+  // Each mount's end — an unmount, or the next match's fresh mount — is the end of anything it
+  // said was live (see "Live, and the way out" above).
+  useEffect(() => () => onLiveRef.current?.(false), [load, ready, matchesEnded]);
 
   if (!ready) return <div className="room-bundle-slot" data-testid="room-bundle-slot" />;
 

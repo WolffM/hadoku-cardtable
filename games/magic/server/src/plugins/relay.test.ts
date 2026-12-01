@@ -68,20 +68,21 @@ describe('relayPlugin', () => {
 		expect(match.roleOf('fk:zzzzzzzzzzzzzzzz')).not.toBeUndefined();
 	});
 
-	it("a relay room's match gets its game type's own seat rejoin grace: bomberman's seat hold reaches the match", async () => {
+	it("a relay room's match gets its game type's own seat rejoin grace: the game's seat hold reaches the match", async () => {
 		const { relayMatches } = await import('@hadoku/game-server/play/runtimes/relay-match');
 		const { externalGameSpec, registerGameType } = await import('@hadoku/shared');
 		// Built the way the site builds every external game (`externalGameSpec`), from the host's
-		// half in `EXTERNAL_GAMES` and a manifest as bomberman publishes it.
+		// half of a relay entry in `EXTERNAL_GAMES` (the e2e toy, never a real game by name) and a
+		// manifest as a game publishes it.
 		const { EXTERNAL_GAMES } = await import('@hadoku/game-ui/rooms/external-games-config.ts');
-		const bomberman = EXTERNAL_GAMES.find((g) => g.id === 'bomberman')!;
-		registerGameType(externalGameSpec(bomberman, { label: 'Bomberman', seats: { min: 2, max: 10 }, seatRejoinGraceMs: 120_000 }));
+		const relayGame = EXTERNAL_GAMES.find((g) => g.runtime === 'relay' && g.e2eOnly === true)!;
+		registerGameType(externalGameSpec(relayGame, { label: 'Toy Relay Game', seats: { min: 2, max: 10 }, seatRejoinGraceMs: 120_000 }));
 		const ctx = fakeCtx();
 		const logged: Record<string, unknown>[] = [];
 		(ctx.state as unknown as { roomsLog: (e: Record<string, unknown>) => void }).roomsLog = (e) => logged.push(e);
 		await relayPlugin.setup(ctx);
 		const hook = vi.mocked(ctx.state.lobby.onRelayRoomOpened).mock.calls[0]![0];
-		hook('m-grace-test', 10, bomberman.id);
+		hook('m-grace-test', 10, relayGame.id);
 		const match = relayMatches.get('m-grace-test');
 		if (match === undefined) throw new Error('no match registered');
 		match.attach({ toSeat: () => {}, toWatchers: () => {} }, () => {});

@@ -1,5 +1,5 @@
 /**
- * An external game as a room type: what the host decided about it (its id, that it runs on the
+ * An external game as a room type: what the host decided about it (its id, whether it runs on the
  * relay, its tier floor) together with what the game says about itself in its `manifest.json`
  * (`@hadoku/platform-wire/external-game-manifest`: its seat range and seat hold). The host's half
  * never comes from the manifest, so a game cannot widen who may play it.
@@ -15,14 +15,15 @@ import type { GameTypeSpec } from './game-type-spec.ts';
 /** The host's own half of an external game. */
 export interface HostedGame {
 	id: string;
-	runtime: 'relay';
+	/** `'relay'`: its match is cardtable's relay. Absent: the game plays on its own server, and the room has no match behind it. */
+	runtime?: 'relay';
 	minTier?: RoomFloorTier;
 }
 
 export function externalGameSpec(game: HostedGame, manifest: ExternalGameManifest): GameTypeSpec {
 	return {
 		id: game.id,
-		runtime: game.runtime,
+		...(game.runtime === undefined ? {} : { runtime: game.runtime }),
 		seatRejoinGraceMs: manifest.seatRejoinGraceMs,
 		...(game.minTier === undefined ? {} : { minTier: game.minTier }),
 		seats: manifest.seats,

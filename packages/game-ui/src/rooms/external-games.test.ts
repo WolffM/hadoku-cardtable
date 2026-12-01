@@ -19,6 +19,11 @@ describe('rooms/external-games.tsx', () => {
     expect(EXTERNAL_GAMES.some((g) => g.id === 'bomberman')).toBe(true);
   });
 
+  it('runs bomberman on its own server, not the relay: its bundle binds a room of its own from ctx.roomKey', () => {
+    expect(EXTERNAL_GAMES.find((g) => g.id === 'bomberman')?.runtime).toBeUndefined();
+    expect(EXTERNAL_GAMES.find((g) => g.e2eOnly === true)?.runtime).toBe('relay');
+  });
+
   for (const game of EXTERNAL_GAMES) {
     describe(`"${game.id}"`, () => {
       it('registers no spec on the client: its seat range is the server\'s, from the game\'s own manifest', () => {
@@ -34,12 +39,15 @@ describe('rooms/external-games.tsx', () => {
           view: { id: 'r-1', name: 'Boom room', gameType: game.id, members: [{ id: 'm1', name: 'alice' }], seats: ['m1'], you: { id: 'm1', leader: true } },
           me: { userId: 'm1', seat: null, isLeader: true },
           underway: true,
+          onLive: () => {},
+          leave: () => {},
         };
         const node = ui?.game(props);
         expect(isValidElement(node)).toBe(true);
         if (!isValidElement(node)) throw new Error('not an element');
         expect(node.type).toBe(BundleSlot);
-        expect(node.props).toEqual({ src: game.embedSrc, view: props.view, me: props.me, relay: true });
+        // On the relay only when the entry says so; the bundle's live and close are the room's.
+        expect(node.props).toEqual({ src: game.embedSrc, view: props.view, me: props.me, relay: game.runtime === 'relay', onLive: props.onLive, onClose: props.leave });
       });
     });
   }

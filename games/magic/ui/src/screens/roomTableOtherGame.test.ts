@@ -11,11 +11,13 @@
  * No JSX: the root vitest config collects `*.test.ts` only.
  */
 
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoomBodySchema } from '@hadoku/shared';
 import { GameClientsProvider } from '@hadoku/game-ui/rooms/game-clients.tsx';
+import { registerGameRoomUi } from '@hadoku/game-ui/rooms/game-setup.ts';
+import { RoomHomeProvider } from '@hadoku/game-ui/rooms/screen/room-exit.tsx';
 
 import type { RoomsClient } from '../rooms/api.ts';
 import { RoomTableScreen, type MagicRoomClients } from './magic-room-ui.tsx';
@@ -36,13 +38,13 @@ function stub<T extends object>(given: Partial<T>): T {
   return new Proxy(given, { get: (target, key) => (key in target ? target[key as keyof T] : pending) }) as T;
 }
 
-function otherGameRoom(): RoomView {
+function otherGameRoom(gameType = 'some-other-game'): RoomView {
   return RoomBodySchema.parse({
     id: ROOM_ID,
     name: 'another game',
     creator: 'alice',
     leader: 'alice',
-    gameType: 'some-other-game',
+    gameType,
     locked: false,
     members: [
       { id: 'alice', name: 'alice' },
@@ -87,5 +89,75 @@ describe('a room of a game Magic does not play', () => {
 
     await act(async () => answerRoom(otherGameRoom()));
     expect(screen.queryByTestId('room-missing')).toBeNull();
+  });
+});
+
+/**
+ * A game that says it is live (`GameSetupProps.onLive`, an external game's bundle through
+ * `BundleSlot`) has the room to itself: the head row — the room's name, Leave and the tools — steps
+ * aside until it says otherwise, and the game's own way out (`GameSetupProps.leave`) leaves the
+ * room and goes home, as the hidden Leave would have.
+ */
+const LIVE_GAME = 'live-test-game';
+registerGameRoomUi(LIVE_GAME, {
+  game: (p) =>
+    createElement(
+      'div',
+      { 'data-testid': 'live-game' },
+      createElement('button', { type: 'button', 'data-testid': 'go-live', onClick: () => p.onLive?.(true) }, 'start'),
+      createElement('button', { type: 'button', 'data-testid': 'end-live', onClick: () => p.onLive?.(false) }, 'end'),
+      createElement('button', { type: 'button', 'data-testid': 'game-leave', disabled: p.leave === undefined, onClick: () => p.leave?.() }, 'leave'),
+    ),
+});
+
+describe('a room whose game says a match is live', () => {
+  async function open(): Promise<{ leaves: ReturnType<typeof vi.fn>; home: ReturnType<typeof vi.fn> }> {
+    const leaves = vi.fn(() => Promise.resolve({ ok: true }));
+    const home = vi.fn();
+    const clients: MagicRoomClients = {
+      client: stub<TablesClient>({ table: () => Promise.resolve({ ok: false, error: 'No such room.', status: 404 }) }),
+      rooms: stub<RoomsClient>({
+        get: () => Promise.resolve(otherGameRoom(LIVE_GAME)),
+        join: () => Promise.resolve({ ok: true, room: otherGameRoom(LIVE_GAME) }),
+        leave: leaves as unknown as RoomsClient['leave'],
+      }),
+      feed: { follow: (_target, refresh) => (refresh(), () => {}) },
+      rand: () => 0.5,
+      deckRecords: pending,
+    };
+    render(
+      createElement(RoomHomeProvider, {
+        value: home,
+        children: createElement(GameClientsProvider<MagicRoomClients>, { value: clients, children: createElement(RoomTableScreen, { roomId: ROOM_ID, tableId: undefined }) }),
+      }),
+    );
+    await act(async () => {});
+    return { leaves, home };
+  }
+
+  it('hides the head row while live, keeps the game, and shows the row again when it ends', async () => {
+    await open();
+    expect(screen.getByTestId('room-name').textContent).toBe('another game');
+    expect(screen.getByTestId('room-leave')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('go-live'));
+    expect(screen.queryByTestId('room-name')).toBeNull();
+    expect(screen.queryByTestId('room-leave')).toBeNull();
+    expect(screen.getByTestId('constructed').querySelector('header')).toBeNull();
+    expect(screen.getByTestId('live-game')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('end-live'));
+    expect(screen.getByTestId('room-name').textContent).toBe('another game');
+    expect(screen.getByTestId('room-leave')).toBeTruthy();
+  });
+
+  it("offers the game the room's own leave: it leaves the room, then goes home", async () => {
+    const { leaves, home } = await open();
+    fireEvent.click(screen.getByTestId('go-live'));
+
+    await act(async () => fireEvent.click(screen.getByTestId('game-leave')));
+    expect(leaves).toHaveBeenCalledTimes(1);
+    expect(leaves.mock.calls[0]![0]).toBe(ROOM_ID);
+    expect(home).toHaveBeenCalledTimes(1);
   });
 });

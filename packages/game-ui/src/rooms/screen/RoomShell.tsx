@@ -9,6 +9,11 @@
  * room's body arrives as `children`, rendered only once `resolved` is true and the room is not
  * streamed — a streamed room draws `streamedBody` instead, and neither draws until the room record
  * has answered.
+ *
+ * While the game in the body says a match is live (`live`), the head row is not drawn at all —
+ * no title, no Leave, no tools — so the game has the room to itself, and its own menu offers the
+ * way out (`GameSetupProps.leave`). It comes back the moment `live` is false again. The room's
+ * leave stays registered throughout, so the page's top bar still leaves through it.
  */
 import { useState, type ReactNode, type RefCallback } from 'react';
 
@@ -56,6 +61,8 @@ export interface RoomShellProps {
   onPasswordSubmit: () => void;
   /** The table could not be read at all, and no password prompt is standing between here and it. */
   roomMissingMessage: string | null;
+  /** The game in the body is playing a match (`GameSetupProps.onLive`): the head row steps aside until it is not. */
+  live?: boolean;
   /** The game type's own content: its setup, its game, in that order. */
   children: ReactNode;
 }
@@ -80,31 +87,34 @@ export function RoomShell({
   onPasswordChange,
   onPasswordSubmit,
   roomMissingMessage,
+  live = false,
   children,
 }: RoomShellProps) {
   useRoomLeave(leaveAsks === undefined ? (leave ?? null) : null);
   const home = useRoomHome();
   return (
-    <div ref={shellRef} className="shell shell--fit" data-testid="constructed" data-members={dataMembers}>
-      <header className="shell__head">
-        {/* The room's own name, never its id: until the room has answered, a
-            skeleton line where the name will be. */}
-        {roomTitle !== undefined ? (
-          <h1 className="shell__title" data-testid="room-name">
-            {roomTitle}
-          </h1>
-        ) : settled ? (
-          <h1 className="shell__title">Room</h1>
-        ) : (
-          <span className="skeleton skeleton--title" />
-        )}
-        {roomTitle !== undefined && titleAside}
-        <div className="shell__tools">
-          {leave !== undefined && home !== null && <RoomLeave leave={leave} asks={leaveAsks} home={home} />}
-          {headerTools}
-        </div>
-        {resolved && streamed && streamedSubLine}
-      </header>
+    <div ref={shellRef} className="shell shell--fit" data-testid="constructed" data-members={dataMembers} data-live={live ? 'true' : undefined}>
+      {!live && (
+        <header className="shell__head">
+          {/* The room's own name, never its id: until the room has answered, a
+              skeleton line where the name will be. */}
+          {roomTitle !== undefined ? (
+            <h1 className="shell__title" data-testid="room-name">
+              {roomTitle}
+            </h1>
+          ) : settled ? (
+            <h1 className="shell__title">Room</h1>
+          ) : (
+            <span className="skeleton skeleton--title" />
+          )}
+          {roomTitle !== undefined && titleAside}
+          <div className="shell__tools">
+            {leave !== undefined && home !== null && <RoomLeave leave={leave} asks={leaveAsks} home={home} />}
+            {headerTools}
+          </div>
+          {resolved && streamed && streamedSubLine}
+        </header>
+      )}
 
       <main className="lobby lobby--room" aria-busy={pending ? 'true' : undefined}>
         {pending && pendingBody}

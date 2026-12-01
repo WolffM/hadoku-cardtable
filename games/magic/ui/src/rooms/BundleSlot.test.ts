@@ -79,7 +79,7 @@ function aView(members: RoomViewBase['members'], overrides: Partial<RoomViewBase
   return { id: 'room-a', name: 'Test room', gameType: 'plain-bundle-test', members, seats: members.map((m) => m.id), you: { id: 'u1', leader: false }, ...overrides };
 }
 
-function renderSlot(props: { view: RoomViewBase | null; me: { userId: string; isLeader: boolean }; relay?: boolean }) {
+function renderSlot(props: { view: RoomViewBase | null; me: { userId: string; isLeader: boolean }; relay?: boolean; onLive?: (live: boolean) => void; onClose?: () => void }) {
   return render(
     createElement(HadokuThemeProvider, {
       value: themeValue('dark'),
@@ -219,6 +219,81 @@ describe('BundleSlot', () => {
 
     expect(fixture.calls).toEqual([]);
     expect(screen.getByTestId('room-bundle-slot')).toBeTruthy();
+  });
+});
+
+/** `ctx.setLive`, read structurally: the pinned rooms-protocol has no such field yet (`BundleSlot.tsx`'s `GameBundleContextWithLive`). */
+function setLiveOf(ctx: GameBundleContext): (live: boolean) => void {
+  const setLive = (ctx as GameBundleContext & { setLive?: (live: boolean) => void }).setLive;
+  if (setLive === undefined) throw new Error('ctx has no setLive');
+  return setLive;
+}
+
+describe("BundleSlot's ctx.setLive and ctx.close (the room steps aside while a match is live)", () => {
+  async function mounted(): Promise<GameBundleContext> {
+    await waitFor(() => expect(fixture.calls.some((c) => c[0] === 'mount')).toBe(true));
+    return (fixture.calls.find((c) => c[0] === 'mount') as ['mount', GameBundleContext])[1];
+  }
+
+  it("passes the bundle's setLive up as onLive, both ways", async () => {
+    const onLive = vi.fn();
+    renderSlot({ view: aView([{ id: 'u1', name: 'u1' }]), me: { userId: 'u1', isLeader: false }, onLive });
+    const ctx = await mounted();
+
+    act(() => setLiveOf(ctx)(true));
+    expect(onLive).toHaveBeenLastCalledWith(true);
+    act(() => setLiveOf(ctx)(false));
+    expect(onLive).toHaveBeenLastCalledWith(false);
+  });
+
+  it('says not live when the bundle unmounts, and ignores a setLive(true) that arrives after', async () => {
+    const onLive = vi.fn();
+    const { unmount } = renderSlot({ view: aView([{ id: 'u1', name: 'u1' }]), me: { userId: 'u1', isLeader: false }, onLive });
+    const ctx = await mounted();
+    act(() => setLiveOf(ctx)(true));
+    onLive.mockClear();
+
+    unmount();
+    expect(onLive.mock.calls).toEqual([[false]]);
+    // A bundle on its way out that still says live must not hide the room's chrome for good.
+    setLiveOf(ctx)(true);
+    expect(onLive.mock.calls).toEqual([[false]]);
+  });
+
+  it("says not live when the next relay match mounts the bundle afresh", async () => {
+    const onLive = vi.fn();
+    renderSlot({ view: aView([{ id: 'u1', name: 'u1' }], { id: 'room-relay', gameType: 'relay-room-test' }), me: { userId: 'u1', isLeader: true }, relay: true, onLive });
+    await waitFor(() => expect(relayChannelCalls[0]?.ended.size).toBe(1));
+    const ctx = await mounted();
+    act(() => setLiveOf(ctx)(true));
+    onLive.mockClear();
+
+    act(() => {
+      for (const handler of relayChannelCalls[0]!.ended) handler([0]);
+    });
+    await waitFor(() => expect(fixture.calls.filter((c) => c[0] === 'mount')).toHaveLength(2));
+    expect(onLive.mock.calls).toEqual([[false]]);
+  });
+
+  it('closes through the latest onClose, and a fresh onClose or onLive is no context change for the bundle', async () => {
+    const first = vi.fn();
+    const view = aView([{ id: 'u1', name: 'u1' }]);
+    const me = { userId: 'u1', isLeader: false };
+    const { rerender } = renderSlot({ view, me, onClose: first, onLive: () => {} });
+    const ctx = await mounted();
+
+    const second = vi.fn();
+    rerender(
+      createElement(HadokuThemeProvider, {
+        value: themeValue('dark'),
+        children: createElement(BundleSlot, { src: BUNDLE_SRC, view, me, onClose: second, onLive: () => {} }),
+      }),
+    );
+    expect(fixture.calls.filter((c) => c[0] === 'update')).toEqual([]);
+
+    ctx.close();
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
   });
 });
 

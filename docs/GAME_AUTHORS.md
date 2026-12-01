@@ -47,10 +47,15 @@ export const mount: GameBundleModule['mount'] = (el, ctx) => {
 | `ctx.match.seats` | Every seat in order: `{ seat, userId, name }`. `userId` is null for an empty seat.                    |
 | `ctx.channel`     | `send(msg)`, `on(handler)` (returns an unsubscribe), `close()`: messages to and from the other seats. |
 | `ctx.theme`       | The site theme's name. The site's `--color-*` CSS custom properties reach your shadow root.           |
-| `ctx.close()`     | Ask the room to close the game (for everyone when the leader asks).                                   |
+| `ctx.close()`     | Leave the room and go home, as the room's own Leave button does.                                      |
+| `ctx.setLive(on)` | Optional. `true` while a match is being played: the room hides its name, Leave and leader tools.      |
 
 `update(next)` is called with a new context when the theme, the viewer or the leadership changes.
 Re-read `isLeader` there rather than caching it from `mount`.
+
+While you have said `setLive(true)`, the room's Leave is hidden, so offer `ctx.close()` in your own
+menu. Say `setLive(false)` when the match ends; the room also shows its head row again on its own
+when your bundle unmounts.
 
 ### How messages travel
 

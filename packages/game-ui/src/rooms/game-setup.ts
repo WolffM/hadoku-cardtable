@@ -51,6 +51,18 @@ export interface GameSetupProps {
   };
   /** The room's game has started: a match is running, or (for a pod game type) the deal happened. */
   underway: boolean;
+  /**
+   * The game says a match is (`true`) or is no longer (`false`) being played in it: while it is,
+   * the room screen hides its own head row (the title, Leave, the leader's tools), and shows it
+   * again on `false`. A game that draws its own full screen calls it; one that does not, never
+   * does. Absent: the screen has no chrome to step aside.
+   */
+  onLive?: (live: boolean) => void;
+  /**
+   * Leave the room and go home, as the head row's Leave does: the way out a game offers itself
+   * while the head row is hidden. Absent where the host has no home to leave to.
+   */
+  leave?: () => void;
 }
 
 /**

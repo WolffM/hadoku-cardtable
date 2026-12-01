@@ -194,6 +194,7 @@ import { RoomHeader } from '../rooms/RoomHeader.tsx';
 import { gameRoomUiFor, registerGameRoomUi, type GameRoomUi, type GameSetupProps } from '@hadoku/game-ui/rooms/game-setup.ts';
 import { useGameClients } from '@hadoku/game-ui/rooms/game-clients.tsx';
 import { RoomShell } from '@hadoku/game-ui/rooms/screen/RoomShell.tsx';
+import { leaveRoomThen, useRoomHome } from '@hadoku/game-ui/rooms/screen/room-exit.tsx';
 import { RoomSignups } from '../front/Signups.tsx';
 import { ClassicOptions } from './constructed-mode/ClassicOptions.tsx';
 import { FreePlayPicker } from './constructed-mode/FreePlayPicker.tsx';
@@ -316,6 +317,13 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
    * member or not) — joining it is the generic room read's own job, below, not this table read's.
    */
   const [genericJoinError, setGenericJoinError] = useState<string | null>(null);
+  /**
+   * The game type's own UI says a match is being played in it (`GameSetupProps.onLive`; an
+   * external game's bundle, through `BundleSlot`): the room's head row steps aside until it says
+   * otherwise, and the game offers the way out itself (`gameUiProps.leave`).
+   */
+  const [gameLive, setGameLive] = useState(false);
+  const home = useRoomHome();
   const [actionError, setActionError] = useState<string | null>(null);
   const [deckId, setDeckId] = useState('');
   /**
@@ -1657,6 +1665,9 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
     view,
     me: { userId: view?.you.id ?? '', seat: mine?.seat ?? null, isLeader: iAmLeader },
     underway,
+    onLive: setGameLive,
+    // The head row's own Leave, for a game that hides it: leave the room, then go home.
+    ...(home === null ? {} : { leave: () => void leaveRoomThen(home) }),
   };
   const draftUi: GameRoomUi = {
     // `locked === null`: the original JSX gated this whole section on it (a locked room asks
@@ -2120,6 +2131,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
         setAttempt((n) => n + 1);
       }}
       roomMissingMessage={locked === null && table === null ? (tableRefusal ?? genericJoinError) : null}
+      live={gameLive}
     >
       {/* The game type's own UI, through the registry: what it draws before the room is
           underway (`setup`), and what it draws once it is (`game`). `gameUiProps` is built
