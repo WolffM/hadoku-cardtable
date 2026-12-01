@@ -30,6 +30,12 @@
  * same name, picture and character, and a rename reaches the other players' room list with
  * nobody rejoining.
  *
+ * `looks` is the same lookup for chat history: the room layer's one naming rule (`presentChat`,
+ * `@wolffm/rooms-server/chat`) names a line's author and its reactors from their connection while
+ * they are here, else from their account through `people`, so someone who has left reads as
+ * their current name rather than "Someone". It reads the cache (no `fresh`): one batched call
+ * per history page, and a stale name there is a name, not a wrong one.
+ *
  * ## Who may join
  *
  * `admit` is the gate: the tier floor (the same one every socket applies), a key this app minted
@@ -291,6 +297,10 @@ export async function attachServedRoom<V extends ServeRoomView>(io: SocketIOServ
 		// made while their socket was down: a restart's resumed match fills it, and the chrome's
 		// `identity_update` for a pick made before the socket rejoined is dropped ("join the room
 		// first"), so this read is the only one that sees the pick.
+		async looks(accountIds) {
+			const found = await people.resolve(accountIds);
+			return new Map([...found].map(([id, person]) => [id, { name: person.name, sprite: person.sprite }]));
+		},
 		async account(accountId) {
 			const person = (await people.resolve([accountId], { fresh: true })).get(accountId);
 			if (person === undefined) return null;

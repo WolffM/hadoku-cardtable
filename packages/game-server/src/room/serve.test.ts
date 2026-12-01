@@ -20,6 +20,7 @@ import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { FileRoomStore } from '@wolffm/rooms-server/store';
 import { PresenceTracker } from '@wolffm/rooms-server';
+import { participantHandle } from '@wolffm/rooms-protocol';
 import { ROOM_ID_RE } from '@hadoku/platform-wire/room-feed';
 import { MAX_TIMER_DELAY_MS } from '../timers.js';
 
@@ -153,6 +154,8 @@ interface Peer {
 	socket: ClientSocket;
 	snapshots: number;
 	historyEvents: number;
+	/** The lines of the last `chat_history`, as the chrome reads them. */
+	history: Array<Record<string, unknown>>;
 	presence: Array<Array<Record<string, unknown>>>;
 	broadcasts: Array<Record<string, unknown>>;
 	errors: Array<{ code?: string; message?: string }>;
@@ -163,9 +166,12 @@ function joinRoom(port: number, headers: Record<string, string>, roomKey: string
 	return new Promise((resolve, reject) => {
 		const socket = ioClient(`http://127.0.0.1:${port}/room`, { path: '/socket.io/', transports: ['polling'], extraHeaders: headers, forceNew: true, reconnection: false });
 		openPeers.push(socket);
-		const peer: Peer = { socket, snapshots: 0, historyEvents: 0, presence: [], broadcasts: [], errors: [] };
+		const peer: Peer = { socket, snapshots: 0, historyEvents: 0, history: [], presence: [], broadcasts: [], errors: [] };
 		socket.on('snapshot', () => (peer.snapshots += 1));
-		socket.on('chat_history', () => (peer.historyEvents += 1));
+		socket.on('chat_history', (p: { messages: Array<Record<string, unknown>> }) => {
+			peer.historyEvents += 1;
+			peer.history = p.messages;
+		});
 		socket.on('presence', (p: { users: Array<Record<string, unknown>> }) => peer.presence.push(p.users));
 		socket.on('chat_broadcast', (payload: Record<string, unknown>) => peer.broadcasts.push(payload));
 		socket.on('error', (payload: { code?: string; message?: string }) => peer.errors.push(payload));
@@ -404,6 +410,38 @@ describe('attachServedRoom', () => {
 			alice.socket.emit('identity_update', { name: 'Ariadne' });
 			await vi.waitFor(() => expect(nameOfAlice()).toBe('Ariadne'));
 			await vi.waitFor(() => expect(lastRoster(carol).map((u) => u.name)).toContain('Ariadne'));
+		} finally {
+			await h.close();
+		}
+	});
+
+	it('history names an author and a reactor who have left by their accounts, not "Someone"', async () => {
+		const h = await boot();
+		try {
+			for (const who of ['alice', 'carol', 'dave']) h.lobby.join(h.roomId, { id: participantIdFor(who), name: `lobby-${who}`, userId: `user-${who}` });
+			// Their accounts' names, as prefs-api answers them.
+			h.names.set('user-alice', 'Alice Account');
+			h.names.set('user-carol', 'Carol Account');
+			const key = `${APP_ID}-${h.roomId}`;
+			const alice = await joinRoom(h.port, edgeHeaders('alice'), key);
+			const carol = await joinRoom(h.port, edgeHeaders('carol'), key);
+			alice.socket.emit('chat_send', { text: 'gg' });
+			await vi.waitFor(() => expect(carol.broadcasts.some((b) => b.text === 'gg')).toBe(true));
+			const line = carol.broadcasts.find((b) => b.text === 'gg')!;
+			// Carol never says anything: only her reaction records her account.
+			carol.socket.emit('chat_react', { id: line.id, emoji: String.fromCodePoint(0x1f44d), on: true });
+			await vi.waitFor(async () => expect((await h.served.chat.store.recentMessages(h.roomId)).find((m) => m.id === line.id)?.reactions).toHaveLength(1));
+			alice.socket.disconnect();
+			carol.socket.disconnect();
+			await vi.waitFor(() => expect(h.served.members(h.roomId)).toEqual([]));
+
+			// Nobody here can name them now: only the account lookup can.
+			const dave = await joinRoom(h.port, edgeHeaders('dave'), key);
+			await vi.waitFor(() => expect(dave.historyEvents).toBe(1));
+			const seen = dave.history.find((m) => m.id === line.id);
+			expect(seen).toMatchObject({ name: 'Alice Account', reactor_names: { [participantHandle(participantIdFor('carol'))]: 'Carol Account' } });
+			// The account ids themselves never reach the wire.
+			expect(JSON.stringify(dave.history)).not.toMatch(/user-(alice|carol)/);
 		} finally {
 			await h.close();
 		}
