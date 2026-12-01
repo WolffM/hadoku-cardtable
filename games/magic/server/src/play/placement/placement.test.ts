@@ -1211,7 +1211,7 @@ describe('failover', () => {
 		expect(hostOf(r, 'claw-8').quarantine).toBeNull();
 		await Promise.resolve();
 		expect(r.posted).toHaveLength(1);
-		expect(r.posted[0]).toMatch(/^🔁 Fenced: claw-\d — fenced: no word from the coordinator .* stays in service\. Moved 1: m-1 → claw-\d \(restored at the start of turn 3/);
+		expect(r.posted[0]).toMatch(/^🔁 Fenced: claw-\d — fenced: no word from the coordinator .*\. Moved 1: m-1 → claw-\d \(restored at the start of turn 3.* This server was silent, not the claw: it stays in service\.$/);
 	});
 
 	it('runs the draft bot on the first two claws in placement order, counts it in their slices, and moves it off a lost claw', async () => {

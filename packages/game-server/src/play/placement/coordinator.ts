@@ -29,7 +29,8 @@
  *   from a moved match's old host are dropped. One alert lists every match. A quarantined claw
  *   rejoins once fleet-manager has reported it healthy since AND a canary match passes on it. A JVM
  *   its agent fenced (this server was silent past the window) fails no claw: its matches move, and
- *   no JVM taken back from the earlier server takes a new match.
+ *   no JVM taken back from the earlier server takes a new match. A quarantined claw's alert stays
+ *   open until it recovers; a host still in service (a fenced claw, hokon) says each incident once.
  * - **Planned moves.** A hosting end or reboot notice stops placement on the claw at once
  *   (`NOTICE_HORIZON_MS`); from `MOVE_AHEAD_MS` before the event each remaining match moves at its
  *   next turn start (the snapshot line). A reboot under way keeps it stopped until fleet-manager
@@ -402,7 +403,8 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 	let firstRead = true;
 	/** Set while a restore runs: the factory never places onto the host being failed. */
 	let exceptHost: Host<L, C> | null = null;
-	const fencedBatches = new Map<Host<L, C>, Moved[]>();
+	/** What a host still in service lost this tick, said as one incident (`matchFailed`). */
+	const failedTogether = new Map<Host<L, C>, Moved[]>();
 	/** A failed claw's records on their way aside (`setAside`), by claw. */
 	const settingAside = new Map<string, Promise<void>>();
 	const timers: NodeJS.Timeout[] = [];
@@ -736,7 +738,14 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 		return p.face!;
 	}
 
-	/** A match's host said it failed. On a claw that is the claw's failure; on hokon, the match's. */
+	/**
+	 * A match's host said it failed. On a claw that is the claw's failure, unless its agent fenced the
+	 * JVM because this server was silent: then the claw stays in service and may take the match back,
+	 * as hokon stays in service when a match fails on it. A JVM taken back from the earlier server sat
+	 * through the same silence on its own agent's clock, so none takes a new match (2026-10-28: a
+	 * restore placed into claw-8's taken-back JVM 28 ms before claw-8 fenced it too). The matches a
+	 * host lost in one tick (a JVM's exit) are one incident.
+	 */
 	function matchFailed(p: Placed<L, C>, cause: string): void {
 		const fatal = cause.startsWith('a match failed on it');
 		if (fatal && fatalBefore.has(p.id)) {
@@ -748,48 +757,25 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 			return;
 		}
 		if (fatal) fatalBefore.add(p.id);
-		if (cause.startsWith(FENCED)) {
-			fencedOver(p, cause);
-			return;
-		}
-		if (p.host.kind === 'claw') {
+		const fenced = cause.startsWith(FENCED);
+		if (!fenced && p.host.kind === 'claw') {
 			failClaw(p.host, cause);
 			return;
 		}
-		const result = move(p, cause, p.host);
-		if (result.ended !== true) alertIncident(p.host, cause, result.to === null ? [] : [result], result.to === null ? [result] : []);
-	}
-
-	/**
-	 * A JVM its agent killed because this server was silent past the fencing window: a crash, or a
-	 * restart with no hold. The claw is fine, so it is not quarantined and may take the match back;
-	 * but every JVM taken back from the earlier server sat through the same silence on its own
-	 * agent's clock, so none takes a new match (2026-10-28: a restore placed into claw-8's taken-back
-	 * JVM 28 ms before claw-8 fenced it too, and the match was started a third time on hokon).
-	 * The JVM's matches exit one by one in the same tick: one alert lists them all.
-	 */
-	function fencedOver(p: Placed<L, C>, cause: string): void {
-		for (const host of hosts.values()) {
-			for (const j of host.pool?.jvms() ?? []) if (j.adopted) host.pool?.drain(j.hostId, `a JVM taken back from the earlier server was fenced: ${cause}`);
+		for (const h of fenced ? hosts.values() : []) {
+			for (const j of h.pool?.jvms() ?? []) if (j.adopted) h.pool?.drain(j.hostId, `a JVM taken back from the earlier server was fenced: ${cause}`);
 		}
-		const result = move(p, cause, p.host, null, null);
-		const batch = fencedBatches.get(p.host) ?? [];
-		if (batch.length === 0) {
-			fencedBatches.set(p.host, batch);
+		const host = p.host;
+		const result = move(p, cause, host, null, fenced ? null : host);
+		const together = failedTogether.get(host) ?? [];
+		if (together.length === 0) {
+			failedTogether.set(host, together);
 			queueMicrotask(() => {
-				fencedBatches.delete(p.host);
-				const moved = batch.filter((r) => r.to !== null);
-				const lost = batch.filter((r) => r.to === null && r.ended !== true);
-				const ended = batch.filter((r) => r.ended === true);
-				log({ evt: 'fenced-over', host: p.host.name, cause, moved, lost, ended });
-				const list = (rs: Moved[]): string => rs.map((r) => `${r.matchId} → ${r.to} (${r.how}, ${r.ms} ms)`).join('; ');
-				if (moved.length > 0) {
-					alerts.note(`fenced:${p.host.name}`, `🔁 Fenced: ${p.host.name} — ${cause}. This server was silent, not the claw: it stays in service. Moved ${moved.length}: ${list(moved)}. A restore is ${SNAPSHOT_LOSES}.`);
-				}
-				if (lost.length > 0) alerts.fire(`lost:${p.host.name}`, `🚨 Match lost: ${lost.length} on ${p.host.name} — ${cause}: ${lost.map((r) => `${r.matchId} (${r.how})`).join('; ')}.`);
+				failedTogether.delete(host);
+				failedOver(host, cause, fenced ? 'fenced-over' : 'backstop-failed-over', together);
 			});
 		}
-		batch.push(result);
+		together.push(result);
 	}
 
 	/**
@@ -858,28 +844,35 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 		const victims = [...placed.values()].filter((p) => p.host === host && !p.moved);
 		const results = victims.map((p) => move(p, cause, host));
 		detach(host, cause);
-		const moved = results.filter((r) => r.to !== null);
-		const lost = results.filter((r) => r.to === null && r.ended !== true);
-		const ended = results.filter((r) => r.ended === true);
-		log({ evt: 'claw-failed-over', host: host.name, cause, moved, lost, ended, ms: now() - t0 });
-		alertIncident(host, cause, moved, lost);
+		failedOver(host, cause, 'claw-failed-over', results, { ms: now() - t0 });
 		host.failing = false;
 		notifyRoom();
 	}
 
-	function alertIncident(host: Host<L, C>, cause: string, moved: Moved[], lost: Moved[]): void {
-		const list = (rs: Moved[]): string => rs.map((r) => `${r.matchId} → ${r.to} (${r.how}, ${r.ms} ms)`).join('; ');
-		const quarantined = host.kind === 'claw' ? ` ${host.name} is quarantined until fleet-manager reports it healthy and a canary match passes on it.` : '';
-		if (moved.length > 0 || lost.length === 0) {
+	/**
+	 * One incident's matches, logged and said in one alert. A quarantined claw's incident stays open
+	 * until its canary passes (`recover`): a later loss there is the same incident. A host still in
+	 * service (a fenced claw, hokon) has nothing to recover from, so its incident is over once said,
+	 * and the next one is said too.
+	 */
+	function failedOver(host: Host<L, C>, cause: string, evt: string, results: Moved[], extra: Record<string, unknown> = {}): void {
+		const moved = results.filter((r) => r.to !== null);
+		const lost = results.filter((r) => r.to === null && r.ended !== true);
+		log({ evt, host: host.name, cause, moved, lost, ended: results.filter((r) => r.ended === true), ...extra });
+		const open = host.quarantine !== null;
+		const say = (key: string, text: string): void => void (open ? alerts.fire(key, text) : alerts.note(key, text));
+		const fenced = cause.startsWith(FENCED);
+		const where = open
+			? ` ${host.name} is quarantined until fleet-manager reports it healthy and a canary match passes on it.`
+			: fenced
+				? ' This server was silent, not the claw: it stays in service.'
+				: '';
+		if (moved.length > 0 || (open && lost.length === 0)) {
+			const list = moved.map((r) => `${r.matchId} → ${r.to} (${r.how}, ${r.ms} ms)`).join('; ');
 			const snap = moved.some((r) => r.how.startsWith('restored')) ? ` A restore is ${SNAPSHOT_LOSES}.` : '';
-			alerts.fire(
-				`failover:${host.name}`,
-				`🚨 Failover: ${host.name} — ${cause}. Moved ${moved.length}: ${list(moved) || 'none'}.${snap}${quarantined}`,
-			);
+			say(`failover:${host.name}`, `${fenced ? '🔁 Fenced' : '🚨 Failover'}: ${host.name} — ${cause}. Moved ${moved.length}: ${list || 'none'}.${snap}${where}`);
 		}
-		if (lost.length > 0) {
-			alerts.fire(`lost:${host.name}`, `🚨 Match lost: ${lost.length} on ${host.name} — ${cause}: ${lost.map((r) => `${r.matchId} (${r.how})`).join('; ')}.${quarantined}`);
-		}
+		if (lost.length > 0) say(`lost:${host.name}`, `🚨 Match lost: ${lost.length} on ${host.name} — ${cause}: ${lost.map((r) => `${r.matchId} (${r.how})`).join('; ')}.${where}`);
 	}
 
 	function quarantine(host: Host<L, C>, cause: string): void {
