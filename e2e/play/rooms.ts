@@ -19,7 +19,7 @@ export async function openCreateRoom(page: Page): Promise<void> {
 }
 
 /** A Constructed room's mode, as the create form's radios name it. */
-export type CreateMode = 'classic' | 'gauntlet' | 'random';
+export type CreateMode = 'classic' | 'freeplay' | 'gauntlet' | 'random';
 
 /**
  * Fill the create form and submit it: the name, the type radio, for a

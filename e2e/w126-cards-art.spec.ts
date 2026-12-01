@@ -163,15 +163,11 @@ test(forge.ok ? 'a picked printing survives a reload and beats "always use oldes
     const saved = await api.put(`${stack.origin}${PREFIX}/api/me/built/${encodeURIComponent(builtId)}`, { data: { name: DECK_NAME, format: 'free', dck: DECK } });
     expect(saved.status(), await saved.text()).toBe(200);
 
-    // A room on Free pick, the deck, against the AI, to turn 1.
+    // A room in Free play, the deck, against the AI, to turn 1.
     await page.goto(`${stack.origin}${PREFIX}/`);
-    await submitCreateRoom(page, { name: `w126 cards ${Date.now()}` });
+    await submitCreateRoom(page, { name: `w126 cards ${Date.now()}`, mode: 'freeplay' });
     await page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
-    await page.getByTestId('match-rules').click();
-    await page.getByTestId('free-pick').click();
-    await expect(page.getByTestId('free-pick')).toHaveAttribute('aria-pressed', 'true');
-    await page.getByTestId('match-rules-popover-close').click();
-    await page.getByTestId('browse-tab-mine').click();
+    await page.getByTestId('freeplay-shelf-tab-mine').click();
     const deckTile = page.getByTestId('deck-mine').locator(`[data-deck-id="mine:${builtId}"]`);
     await expect(deckTile, 'the built deck is one of My decks').toBeVisible({ timeout: 30_000 });
     await deckTile.click();

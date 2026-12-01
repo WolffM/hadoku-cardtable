@@ -2,8 +2,8 @@
  * Wave 125 §D, the operator's "decks built from scratch", end to end in real Forge: a player opens
  * New deck (`#/decks/new`), searches the catalog (`GET /api/cards/search`, over this stack's fixture
  * catalog, never the host's), presses a card in four times, fills the rest with basics, names the
- * deck and saves it (`PUT /api/me/built/:id`). The address moves to the deck's own id. Then a room on
- * Free pick offers it under My decks, the player sits it against the AI, and the match reaches turn 1:
+ * deck and saves it (`PUT /api/me/built/:id`). The address moves to the deck's own id. Then a room in
+ * Free play offers it under My decks, the player sits it against the AI, and the match reaches turn 1:
  * Forge played the deck that was built, so the player's own hand holds only its cards.
  *
  * Needs a Forge build (`CARDTABLE_FORGE_JAR` + `CARDTABLE_FORGE_RES`); without one the test SKIPS
@@ -61,15 +61,11 @@ test(forge.ok ? 'a deck built from search is saved, offered under My decks, and 
     await expect(page.getByTestId('main-count')).toHaveText('60', { timeout: 30_000 });
     await expect(page.getByTestId('built-name')).toHaveValue(DECK_NAME);
 
-    // A room on Free pick offers it under My decks.
+    // A room in Free play offers it under My decks.
     await page.goto(`${stack.origin}${PREFIX}/`);
-    await submitCreateRoom(page, { name: `w125 new deck ${Date.now()}` });
+    await submitCreateRoom(page, { name: `w125 new deck ${Date.now()}`, mode: 'freeplay' });
     await page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
-    await page.getByTestId('match-rules').click();
-    await page.getByTestId('free-pick').click();
-    await expect(page.getByTestId('free-pick')).toHaveAttribute('aria-pressed', 'true');
-    await page.getByTestId('match-rules-popover-close').click();
-    await page.getByTestId('browse-tab-mine').click();
+    await page.getByTestId('freeplay-shelf-tab-mine').click();
     const tile = page.getByTestId('deck-mine').locator(`[data-deck-id="mine:${builtId}"]`);
     await expect(tile, 'the built deck is one of My decks').toBeVisible({ timeout: 30_000 });
     await expect(tile).toContainText(DECK_NAME);

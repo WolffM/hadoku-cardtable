@@ -277,13 +277,13 @@ export const EmptyBodySchema = body({}).prefault({});
 /**
  * A format id is any non-blank string; whether it names a pool the server has
  * is the tables layer's answer (a 409 about the room, not a 400 about the body).
- * A drafted pool is refused at the door: a drafted deck is played on Free pick,
+ * A drafted pool is refused at the door: a drafted deck is played in Free play,
  * from "My decks", as its saved `.dck`.
  */
 const FormatFieldSchema = z
   .string({ error: 'format must be a format id' })
   .refine((v) => v.trim() !== '', { error: 'format must be a format id' })
-  .refine((v) => !v.startsWith(DRAFT_POOL_PREFIX), { error: 'format must be a format id: a drafted deck is played on Free pick' });
+  .refine((v) => !v.startsWith(DRAFT_POOL_PREFIX), { error: 'format must be a format id: a drafted deck is played in Free play' });
 
 /**
  * `PATCH /api/rooms/:id`: one field, one mutation. Two fields are refused

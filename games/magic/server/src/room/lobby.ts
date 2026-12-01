@@ -18,8 +18,10 @@ import {
 	GAME_TYPES,
 	gameTypeSpec,
 	isMagicGameType,
+	FREE_PICK,
 	isPodAi,
 	newestStandardEra,
+	picksOwnDeck,
 	POD_SEATS,
 	ROOM_ID_RE,
 	ROOM_SETTINGS,
@@ -317,10 +319,10 @@ type SetModeResult =
 	| { ok: true; room: MagicRoomView }
 	| { ok: false; reason: 'no-room' | 'not-leader' | 'not-constructed' | 'draft-started' | 'mode-locked' | 'historical' };
 
-/** Deliberately the same refusals as `SetGameTypeResult`: one leader, one shape. */
+/** The same refusals as `SetGameTypeResult` (one leader, one shape), and Free play's pool, which only its mode moves. */
 type SetFormatResult =
 	| { ok: true; room: MagicRoomView }
-	| { ok: false; reason: 'no-room' | 'not-leader' | 'draft-started' | 'mode-locked' | 'historical' };
+	| { ok: false; reason: 'no-room' | 'not-leader' | 'draft-started' | 'mode-locked' | 'historical' | 'free-play' };
 
 
 /** `SetFormatResult`'s three refusals (one leader, one shape). */
@@ -1371,7 +1373,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 			// There is no field for it in `CreateRoomInput` on purpose: a room is
 			// created on the server's pick and the leader moves it from there, so one
 			// setting has one mutator.
-			format: this.#newRoomFormat(),
+			format: input.mode?.mode === 'freeplay' ? FREE_PICK : this.#newRoomFormat(),
 			settings: { ...DEFAULT_ROOM_SETTINGS },
 			mode: input.mode?.mode ?? null,
 			modeOptions: input.mode === undefined ? null : { ...input.mode.modeOptions },
@@ -2410,7 +2412,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		}
 		// A Challenge's seat comes with its real player's list, so its human is ready by their Ready alone.
 		const pressedReady = (id: string): boolean => isMemberReady(room, id);
-		const humanReady = (id: string): boolean => (room.game.mode === 'classic' && room.game.seatDecks === undefined ? this.#hooksFor(room.gameType).hasLegalSeatDeck(room.id, id) : pressedReady(id));
+		const humanReady = (id: string): boolean => (picksOwnDeck(room.game.mode) && room.game.seatDecks === undefined ? this.#hooksFor(room.gameType).hasLegalSeatDeck(room.id, id) : pressedReady(id));
 		if (entrants.some((id) => !isAiEntrant(id) && !humanReady(id))) return { ok: false, reason: 'not-ready' };
 		if (room.game.seatDecks !== undefined) {
 			// Whoever sits in a Challenge's open seat plays that seat's list: dealt by the lock like an AI's.
@@ -2505,6 +2507,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		// a leader clicking the option that is already selected must not un-ready
 		// the table under everybody.
 		if (room.game.format === format) return { ok: true, room: this.#view(room) };
+		// Free play's pool is the mode's own, moved only with the mode (`setMode`): never an era, nor set by hand.
+		if (room.game.mode === 'freeplay' || format === FREE_PICK) return { ok: false, reason: 'free-play' };
 		const locked = roomLocks(room).format;
 		if (locked !== null) return { ok: false, reason: locked };
 		room.game.format = format;
@@ -2526,6 +2530,9 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		if (locked !== null) return { ok: false, reason: locked };
 		room.game.mode = mode.mode;
 		room.game.modeOptions = { ...mode.modeOptions };
+		// Free play is the whole library, and every other mode an era: the pool moves with the mode, so Classic is never left on Free play's.
+		if (mode.mode === 'freeplay') room.game.format = FREE_PICK;
+		else if (room.game.format === FREE_PICK) room.game.format = this.#newRoomFormat();
 		room.game.gauntlets = {};
 		// A deck held for one mode was chosen for that mode's table, exactly as a
 		// deck held in one pool was checked in that pool.

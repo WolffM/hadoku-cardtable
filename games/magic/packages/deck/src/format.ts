@@ -379,9 +379,9 @@ export const LIMITED_FORMAT: FormatPool = {
   maxCopies: null,
 };
 
-/** Free pick's own rules: none. Any card, any size. The base a room's ruleset is laid over on Free pick. */
+/** Free play's own rules: none. Any card, any size. The base a room's ruleset is laid over in Free play. */
 export const FREE_FORMAT: FormatPool = {
-  name: 'Free pick',
+  name: 'Free play',
   legal: new Set(),
   anyCard: true,
   minMainDeckSize: 0,

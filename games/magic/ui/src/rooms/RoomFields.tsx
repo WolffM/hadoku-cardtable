@@ -147,7 +147,8 @@ export function tournamentRoom(fields: RoomFieldValues, t: TournamentValues): Re
     const pool = t.preset !== null ? { plan: t.preset.plan } : t.cube === null ? {} : { plan: { rounds: [0, 1, 2].map(() => ({ kind: 'cube', cubeId: t.cube })) } };
     return { ...room, ...pool, settings: { clock: t.clock, pickTimer: t.pickTimer, handSmoothing: t.handSmoothing } };
   }
-  return { ...room, ...(t.format === null ? {} : { format: t.format }), settings: { tournamentDecks: t.tournamentDecks, clock: t.clock, handSmoothing: t.handSmoothing } };
+  // Free play has no format to pick: it plays the whole library.
+  return { ...room, ...(t.format === null || fields.mode === 'freeplay' ? {} : { format: t.format }), settings: { tournamentDecks: t.tournamentDecks, clock: t.clock, handSmoothing: t.handSmoothing } };
 }
 
 const { fields } = ROOM_SETTINGS;
@@ -163,6 +164,7 @@ const PRESET_VALUE = 'preset:';
 export function TournamentFields({
   idPrefix,
   gameType,
+  mode = null,
   value,
   onChange,
   formats,
@@ -171,6 +173,8 @@ export function TournamentFields({
 }: {
   idPrefix: string;
   gameType: GameType;
+  /** A Constructed room's mode, when chosen: Free play has no format. */
+  mode?: ConstructedMode | null;
   value: TournamentValues;
   onChange: (next: TournamentValues) => void;
   formats: readonly TableFormat[] | null;
@@ -212,15 +216,19 @@ export function TournamentFields({
         </>
       ) : (
         <>
-          <label htmlFor={`${idPrefix}-format`}>Format</label>
-          <select id={`${idPrefix}-format`} data-testid={`${idPrefix}-format`} value={value.format ?? ''} onChange={(e) => set({ format: e.target.value === '' ? null : e.target.value })}>
-            <option value="">Newest Standard</option>
-            {(formats ?? []).map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
+          {mode !== 'freeplay' && (
+            <>
+              <label htmlFor={`${idPrefix}-format`}>Format</label>
+              <select id={`${idPrefix}-format`} data-testid={`${idPrefix}-format`} value={value.format ?? ''} onChange={(e) => set({ format: e.target.value === '' ? null : e.target.value })}>
+                <option value="">Newest Standard</option>
+                {(formats ?? []).map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
 
           <span className="rooms__caption">{fields.tournamentDecks.label}</span>
           <SettingControl field={fields.tournamentDecks} name={`${idPrefix}-decks`} value={value.tournamentDecks} disabled={false} onChange={(v) => set({ tournamentDecks: v as TournamentDecks })} testId={`${idPrefix}-decks`} />

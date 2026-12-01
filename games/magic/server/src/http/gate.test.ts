@@ -162,9 +162,9 @@ describe('the rules a verdict names, in the one pool namer\'s words', () => {
 		expect(v.rulesName).toBe(poolLabel(POWER_2012, library, 'your'));
 	});
 
-	it('the free arm names Free pick', () => {
+	it('the free arm names Free play', () => {
 		const v = checkSeat({ deck: { dck: base() }, rules: { kind: 'free' } }, ctx) as SeatVerdict;
-		expect(v.rulesName).toBe('Free pick');
+		expect(v.rulesName).toBe('Free play');
 		expect(v.rulesName).toBe(poolLabel(FREE_PICK, library, 'your'));
 	});
 

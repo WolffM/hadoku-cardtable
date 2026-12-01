@@ -6,10 +6,9 @@
  * year's art was cold, and the old grid stood while it loaded.
  *
  * The neighbours are the years beside the one shown on its own tab, then each other tab's opening
- * list: one nudge away on the year slider, or one press in the tab row.
+ * list: one nudge away on Classic's year slider, or one press in its tab row.
  */
 
-import type { Browse } from './constructed-mode/ClassicOptions.tsx';
 import { FORMAT_TABS, erasOf, type TableFormat } from './tables.ts';
 
 /** The eras beside `poolId` on its own tab, then the first era of every other tab. */
@@ -25,17 +24,5 @@ export function poolNeighbours(formats: readonly TableFormat[], poolId: string):
     const first = tab.id === own ? undefined : erasOf(formats, tab.id)[0];
     if (first !== undefined && first.id !== poolId && !out.includes(first.id)) out.push(first.id);
   }
-  return out;
-}
-
-/** Free pick's browse: the eras beside the one browsed on its tab, then every other tab as it opens. */
-export function browseNeighbours(formats: readonly TableFormat[], browse: Browse): Browse[] {
-  const out: Browse[] = [];
-  if (browse.family !== 'mine' && browse.era !== '') {
-    const eras = erasOf(formats, browse.family);
-    const at = eras.findIndex((f) => f.id === browse.era);
-    for (const near of [eras[at - 1], eras[at + 1]]) if (near !== undefined) out.push({ family: browse.family, era: near.id });
-  }
-  for (const tab of FORMAT_TABS) if (tab.id !== browse.family) out.push({ family: tab.id, era: '' });
   return out;
 }

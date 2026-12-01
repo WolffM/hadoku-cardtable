@@ -16,8 +16,8 @@
  *
  * The popover, its rows and its controls are the kit's, the same any game's settings get. The
  * settings the declaration can draw (`ROOM_SETTINGS`: hand smoothing, the bots, the tournament's
- * decks) are its `SettingControl`s; the rows it cannot are Magic's own, from the same pieces: Free
- * pick and Lock decks (not settings at all), the clock (`auto` reads as a switch) and the pick timer
+ * decks) are its `SettingControl`s; the rows it cannot are Magic's own, from the same pieces: Lock
+ * decks (not a setting at all), the clock (`auto` reads as a switch) and the pick timer
  * (a switch with its speed beside it, the speeds the field declares). Every switch keeps the app's own
  * pressed fill (`.ct-toggle`).
  *
@@ -55,7 +55,6 @@ export function MatchRules({
   leader,
   disabled,
   handSmoothing,
-  freePick,
   lockDecks,
   tournamentDecks,
   clock,
@@ -70,9 +69,8 @@ export function MatchRules({
   leader: boolean;
   /** A start is in flight or a match is live. */
   disabled: boolean;
-  /** Classic's: absent in a mode it does not apply to. */
+  /** Classic's and Free play's: absent in a mode it does not apply to. */
   handSmoothing?: RuleSwitch;
-  freePick?: RuleSwitch;
   /** All Random's: on, a table plays its first deal every series; off, every new series deals fresh. */
   lockDecks?: RuleSwitch;
   /** A tournament's deck policy: absent when the room is not a tournament. */
@@ -94,7 +92,7 @@ export function MatchRules({
 }) {
   const [editing, setEditing] = useState(false);
   const off = !leader || disabled;
-  if ([handSmoothing, freePick, lockDecks, tournamentDecks, clock, pickTimer, draftBots, botsPlay, deckEdits, ruleset].every((rule) => rule === undefined)) return null;
+  if ([handSmoothing, lockDecks, tournamentDecks, clock, pickTimer, draftBots, botsPlay, deckEdits, ruleset].every((rule) => rule === undefined)) return null;
   const speed = pickTimer === undefined ? null : (SPEED_CARDS.find((s) => Number(s.value) === pickTimer.value.speed)?.value ?? null);
   const { fields } = ROOM_SETTINGS;
   return (
@@ -111,12 +109,6 @@ export function MatchRules({
             testId="hand-smoothing"
             toggleClassName="ct-toggle"
           />
-        </SettingRow>
-      )}
-      {freePick !== undefined && (
-        // On, the whole library is the pool and everyone browses it by format; off, the leader's tabs pick the era.
-        <SettingRow label="Free pick">
-          <SettingToggle on={freePick.on} onPress={freePick.onToggle} disabled={off || freePick.locked === true} testId="free-pick" className="ct-toggle" />
         </SettingRow>
       )}
       {lockDecks !== undefined && (

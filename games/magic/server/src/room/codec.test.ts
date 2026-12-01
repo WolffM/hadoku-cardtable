@@ -71,7 +71,7 @@ describe('the fixtures', () => {
 		expect(apps.some((a) => a.pod !== null && a.gameType === 'constructed-1v1')).toBe(true);
 		expect(apps.some((a) => typeof a.scenario === 'string')).toBe(true);
 		expect(v2.every(({ snapshot }) => snapshot.appVersion === 2 && Array.isArray((snapshot.app as Raw).seats))).toBe(true);
-		expect(v2.map(({ snapshot }) => (snapshot.app as Raw).gameType).sort()).toEqual(['bomberman', 'constructed-1v1', 'constructed-1v1', 'draft']);
+		expect(v2.map(({ snapshot }) => (snapshot.app as Raw).gameType).sort()).toEqual(['bomberman', 'constructed-1v1', 'constructed-1v1', 'constructed-1v1', 'draft']);
 	});
 });
 
@@ -111,6 +111,20 @@ describe.each(v1)('$file', ({ snapshot }) => {
 		// Carol's join may have sat her on an open seat.
 		expect((app.seats as (string | null)[]).map((seat) => (seat === CAROL.id ? null : seat))).toEqual(raw.podSeats);
 		expect(Object.keys(app).filter((k) => (MAGIC_ROOM_STORED_KEYS as readonly string[]).includes(k))).toEqual([]);
+	});
+});
+
+describe('a Classic room on Free pick, written while Free play was its switch', () => {
+	const { snapshot } = v2.find((f) => f.file === 'v2/classic-free-pick.json')!;
+
+	it('is stored as Classic on the free pool', () => {
+		expect((snapshot.app as Raw).game).toMatchObject({ mode: 'classic', modeOptions: {}, format: 'free' });
+	});
+
+	it('reads back as a Free play room, on the same pool, and is written as one', async () => {
+		const { view, written } = await rewritten(snapshot);
+		expect(view!.game).toMatchObject({ mode: 'freeplay', modeOptions: {}, format: 'free' });
+		expect((written.app as Raw).game).toMatchObject({ mode: 'freeplay', modeOptions: {}, format: 'free' });
 	});
 });
 

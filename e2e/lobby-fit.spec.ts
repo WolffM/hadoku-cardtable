@@ -155,7 +155,7 @@ async function fitsAt(
   }
 }
 
-test(titled('the page and the chat stay the window’s height on the front page and in a Free pick room; only each screen scrolls, never the deck grid, tiles at full size'), async ({ browser }) => {
+test(titled('the page and the chat stay the window’s height on the front page and in a Free play room; only each screen scrolls, never the deck grid, tiles at full size'), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
   if (!forge.ok) return;
   test.setTimeout(4 * 60_000);
@@ -186,7 +186,7 @@ test(titled('the page and the chat stay the window’s height on the front page 
     await bob.page.goto(alice.page.url());
     await expect(bob.page.getByTestId('constructed')).toBeVisible({ timeout: 30_000 });
     // Each takes a deck of the room's own era, then the leader moves the room to
-    // Free pick: the whole library on offer, the longest list a room can draw.
+    // Free play: the whole library on offer, the longest list a room can draw, a page at a time.
     for (const [f, n] of [
       [alice, 0],
       [bob, 1],
@@ -195,21 +195,19 @@ test(titled('the page and the chat stay the window’s height on the front page 
       await f.page.getByTestId('deck-mine').locator('[data-deck-id]').nth(n).click();
       await expect(f.page.getByTestId('ready-toggle')).toBeEnabled();
     }
-    await alice.page.getByTestId('match-rules').click();
-    await alice.page.getByTestId('free-pick').click();
-    await expect(alice.page.getByTestId('free-pick')).toHaveAttribute('aria-pressed', 'true');
-    await alice.page.getByTestId('match-rules-popover-close').click();
-    await expect(bob.page.getByTestId('format-fixed')).toHaveText('Free pick');
+    await alice.page.getByTestId('constructed-mode-freeplay').click();
+    await expect(bob.page.getByTestId('constructed-mode-freeplay')).toBeChecked({ timeout: 30_000 });
     for (const f of [alice, bob]) {
-      await expect.poll(() => f.page.getByTestId('deck-mine').locator('[data-deck-id]').count(), { timeout: 30_000 }).toBeGreaterThan(100);
-      // The held deck is re-sent under the new pool and is legal on Free pick.
+      await expect(f.page.getByTestId('freeplay-more'), 'more of the library than one page').toBeAttached({ timeout: 30_000 });
+      await expect.poll(() => f.page.getByTestId('deck-mine').locator('[data-deck-id]').count(), { timeout: 30_000 }).toBeGreaterThan(0);
+      // The held deck is re-sent under the new pool and is legal in Free play.
       await expect(f.page.getByTestId('ready-toggle')).toBeEnabled({ timeout: 30_000 });
     }
     await alice.page.getByTestId('ready-toggle').click();
     await expect(alice.page.getByTestId('ready-toggle')).toHaveAttribute('aria-pressed', 'true');
     await expect(bob.page.getByTestId('room-seat-1-empty')).toHaveCount(0);
     const decks = await alice.page.getByTestId('deck-mine').locator('[data-deck-id]').count();
-    console.log(`[lobby-fit] room on Free pick: ${decks} decks on offer; chat aside drawn: ${await alice.page.locator('.wp-room-chrome').count()}`);
+    console.log(`[lobby-fit] room in Free play: ${decks} decks drawn; chat aside drawn: ${await alice.page.locator('.wp-room-chrome').count()}`);
 
     const mustShow = '[data-testid="ready-toggle"], [data-testid="room-players"]';
     await fitsAt(alice.page, 'alice', 'room', mustShow, ROOM_MAY_SCROLL, failures);

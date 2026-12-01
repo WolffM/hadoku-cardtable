@@ -1,7 +1,7 @@
 /*
  * A room's format pick, as every Constructed mode draws it: a row of tabs (Standard, Modern,
  * Legacy, and whatever else that mode adds) and, under the chosen tab, its years on a `YearSlider`.
- * Classic's pool, Free pick's browse and Gauntlet's era all use these two pieces, so the three read
+ * Classic's pool, Free play's shelves and Gauntlet's era all use these two pieces, so the three read
  * as one control (the operator, 2026-11-09: "please unify the year selector to use the same slider
  * mechanic so we can get rid of duplicate code and unify the UI").
  */

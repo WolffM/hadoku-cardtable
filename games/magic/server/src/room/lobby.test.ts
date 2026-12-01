@@ -35,7 +35,7 @@ import { createDraftRooms, DEFAULT_PLAN, stateOf } from './draftRooms.ts';
 import { singlePoolResolver } from './draftRooms.testing.ts';
 import { loadPool } from './pool.ts';
 import { roundNamesOf } from './plan.ts';
-import { AVATAR_ID_MAX, clockOn, CLIENT_MODES, DEFAULT_CLIENT_MODE, POD_SEATS, ROOM_CONTROLS, SEATS_OPEN_BEFORE_MS, type ClientMode, type RoomLocks, type GauntletPlayer, type PoolVerdict, type Tournament } from '@hadoku/shared';
+import { AVATAR_ID_MAX, clockOn, CLIENT_MODES, DEFAULT_CLIENT_MODE, FREE_PICK, POD_SEATS, ROOM_CONTROLS, SEATS_OPEN_BEFORE_MS, type ClientMode, type RoomLocks, type GauntletPlayer, type PoolVerdict, type Tournament } from '@hadoku/shared';
 import {
 	draftIdOfPool,
 	draftPoolId,
@@ -560,6 +560,44 @@ describe('Lobby.setFormat', () => {
 		expect(lobby.setFormat(id, ALICE.id, POOLS[0])).toEqual({ ok: false, reason: 'draft-started' });
 		expect(lobby.get(id)?.game!.format).toBe(POOLS[POOLS.length - 1]);
 		expect(lobby.get(id)?.members.map((m) => m.ready)).toEqual([true]);
+	});
+});
+
+describe('Free play’s pool moves with its mode', () => {
+	const NEWEST = POOLS[POOLS.length - 1]!;
+
+	it('a room made as Free play is on the whole library', async () => {
+		const lobby = await openLobby({ dir: await tempDir(), defaultFormat: NEWEST });
+		const made = lobby.create(ALICE, { name: 'Free table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'freeplay', modeOptions: {} } });
+		if (!made.ok) throw new Error(made.reason);
+		expect(made.room.game).toMatchObject({ mode: 'freeplay', modeOptions: {}, format: FREE_PICK });
+	});
+
+	it('choosing Free play puts the room on the whole library, and any other mode back on an era', async () => {
+		const lobby = await openLobby({ dir: await tempDir(), defaultFormat: NEWEST });
+		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
+		if (!made.ok) throw new Error(made.reason);
+		const id = made.room.id;
+		expect(lobby.setFormat(id, ALICE.id, POOLS[0]!).ok).toBe(true);
+		const free = lobby.setMode(id, ALICE.id, { mode: 'freeplay', modeOptions: {} });
+		expect(free.ok && free.room.game).toMatchObject({ mode: 'freeplay', format: FREE_PICK });
+		for (const mode of [{ mode: 'classic', modeOptions: {} }, { mode: 'gauntlet', modeOptions: {} }] as const) {
+			expect(lobby.setMode(id, ALICE.id, { mode: 'freeplay', modeOptions: {} }).ok).toBe(true);
+			const back = lobby.setMode(id, ALICE.id, mode);
+			expect(back.ok && back.room.game).toMatchObject({ mode: mode.mode, format: NEWEST });
+		}
+	});
+
+	it('refuses to set Free play’s pool by hand, or any pool while the room plays Free play', async () => {
+		const lobby = await openLobby({ dir: await tempDir(), defaultFormat: NEWEST });
+		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
+		if (!made.ok) throw new Error(made.reason);
+		const id = made.room.id;
+		expect(lobby.setFormat(id, ALICE.id, FREE_PICK)).toEqual({ ok: false, reason: 'free-play' });
+		expect(lobby.get(id)?.game).toMatchObject({ mode: 'classic', format: NEWEST });
+		expect(lobby.setMode(id, ALICE.id, { mode: 'freeplay', modeOptions: {} }).ok).toBe(true);
+		expect(lobby.setFormat(id, ALICE.id, POOLS[0]!)).toEqual({ ok: false, reason: 'free-play' });
+		expect(lobby.get(id)?.game).toMatchObject({ mode: 'freeplay', format: FREE_PICK });
 	});
 });
 

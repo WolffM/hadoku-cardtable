@@ -182,7 +182,7 @@ import { LIBRARY_CARD_COSTS, LIBRARY_DECK_STYLES, type DeckStyle } from '@hadoku
  * name if both were imported bare into this file.
  */
 import { AI_SEAT, DEFAULT_ROOM_SETTINGS, isMagicGameType, magicGame, OPEN_ROOM_LOCKS, POD_SEATS, roomAiOf } from '@hadoku/shared';
-import { clockOn, FREE_PICK, roomLiveFeedKey, type ClockStart, type ConstructedMode, type GauntletView, type PodView, type RoomMode, type RoomTable as SharedRoomTable, type TournamentDecks } from '@hadoku/shared';
+import { clockOn, picksOwnDeck, roomLiveFeedKey, type ClockStart, type ConstructedMode, type GauntletView, type PodView, type RoomMode, type RoomTable as SharedRoomTable, type TournamentDecks } from '@hadoku/shared';
 
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
 import { myDecksClient, type MyDeck, type MyDecksClient } from '../deck/myDecks.ts';
@@ -197,7 +197,7 @@ import { mainDeckColors } from '../components/DeckView.tsx';
 import { assignDeckArt, libraryDeckArt, rankDeckArt, traitsOfDraftCard, withCover, type DeckArtChoice } from './deckArt.ts';
 import { artCredit, useAnyArtist } from '../draft/artists.ts';
 import { artReady, cardImageUrl, prefetchCardImages } from '../draft/cardImage.ts';
-import { browseNeighbours, poolNeighbours } from './deckNeighbours.ts';
+import { poolNeighbours } from './deckNeighbours.ts';
 import { firstFaces, useDeckSwap } from './deckSwap.ts';
 import { cardIndex, withSuggestedBasics } from '../deck/build.ts';
 import { dckTextOf, deckFromPool, draftBuild, savedBuild } from '../draft/deckFromPool.ts';
@@ -222,7 +222,8 @@ import { gameRoomUiFor, registerGameRoomUi, type GameRoomUi, type GameSetupProps
 import { useGameClients } from '@hadoku/game-ui/rooms/game-clients.tsx';
 import { RoomShell } from '@hadoku/game-ui/rooms/screen/RoomShell.tsx';
 import { RoomSignups } from '../front/Signups.tsx';
-import { ClassicOptions, toggledFreePick, type Browse } from './constructed-mode/ClassicOptions.tsx';
+import { ClassicOptions } from './constructed-mode/ClassicOptions.tsx';
+import { FreePlayPicker } from './constructed-mode/FreePlayPicker.tsx';
 import { GauntletOptions } from './constructed-mode/GauntletOptions.tsx';
 import { AllRandomOptions } from './random/AllRandomOptions.tsx';
 import { GauntletScreen } from './gauntlet/GauntletScreen.tsx';
@@ -683,7 +684,7 @@ export function DeckArt({ artId }: { artId: string | undefined }) {
 
 /**
  * A drafted deck as a chooser tile: its list, its colours and its art, all
- * from the pool it was drafted from — Free pick's "My decks" and the Decks
+ * from the pool it was drafted from — Free play's "My decks" and the Decks
  * page draw drafted decks with this one fold.
  *
  * The cover, in order: the deck's best card, its next card when a deck above
@@ -806,15 +807,6 @@ function libraryOptions(decks: readonly TableDeck[], records: DeckRecords): Deck
 function withDeckArt(shown: readonly DeckOption[]): DeckOption[] {
   const artIds = assignDeckArt(shown.map((o) => o.art ?? []));
   return shown.map((o, i) => ({ ...o, artId: artIds[i] }));
-}
-
-/** Free pick's tab and era, narrowing the whole offer. */
-function browsed(options: readonly DeckOption[], eraOfDeck: ReadonlyMap<string, TableFormat>, browse: Browse): DeckOption[] {
-  if (browse.family === 'mine') return options.filter((o) => o.value.startsWith(MY_DECK));
-  return options.filter((o) => {
-    const era = eraOfDeck.get(o.value);
-    return era !== undefined && era.family === browse.family && (browse.era === '' || era.id === browse.era);
-  });
 }
 
 /** How long a grid stands before the lists beside it warm: its own faces go first. */
@@ -1261,8 +1253,8 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const poolId = game !== null && game.format !== '' ? game.format : newestFormat(loaded?.formats ?? []);
   /** The pool's own catalogue row: its name, and for an era its set list. */
   const poolFormat = loaded?.formats.find((f) => f.id === poolId) ?? null;
-  /** Free pick: every library deck, whatever its era. No tab is the table's while it is on. */
-  const freePick = poolId === FREE_PICK;
+  /** Free play: every library deck, whatever its era, and the player's own, searched by each player for themselves. */
+  const freePlay = game?.mode === 'freeplay';
   const handSmoothing = view?.settings.handSmoothing ?? DEFAULT_ROOM_SETTINGS.handSmoothing;
   /** All Random's options once its pool is chosen (`parseRoomView` parses mode and options together). */
   /**
@@ -1578,7 +1570,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const canReady =
     seatDeck !== undefined
       ? podSeated
-      : mode === 'classic'
+      : picksOwnDeck(mode)
         ? deckId !== '' && myLegal
         : mode === 'gauntlet'
           ? (tournament ? podSeated : seated) && ['options', 'done'].includes(gauntlet?.phase ?? 'options')
@@ -1652,7 +1644,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const pending = !streamed && !settled && (!resolved || (needsTable && table === null));
   /** Whether the deck card is on the screen at all: nothing below asks for it otherwise. */
   const picking =
-    !streamed && !draftRoom && mode === 'classic' && resolved && locked === null && table !== null && !spectating && loaded !== null;
+    !streamed && !draftRoom && picksOwnDeck(mode) && resolved && locked === null && table !== null && !spectating && loaded !== null;
 
   // Which decks the ROOM's pool offers. One sweep per pool, remembered — see
   // `legalDecksIn`. Gated on the card being drawn, so a streamed room, a
@@ -1730,8 +1722,8 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   /**
    * What the deck dropdown offers, or null while the answer is in flight.
    *
-   * An era offers the library decks legal in it; Free pick offers the whole
-   * library plus your own drafted decks ("My decks"), and all of them are
+   * An era offers the library decks legal in it; Free play offers the whole
+   * library plus your own drafted and built decks ("My decks"), and all of them are
    * {@link DeckOption} rows the same chooser renders. Null keeps the chooser
    * disabled — an option list assembled before the answer would offer decks the
    * pool does not have.
@@ -1759,17 +1751,17 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
    * export exists to prevent.
    */
   /**
-   * Free pick's "My decks": every draft you finished whose build is a deck —
+   * Free play's "My decks": every draft you finished whose build is a deck —
    * the operator, 2026-10-19: *"the only other time this deck can be selected
-   * to be played is if 'Free-Pick' is enabled"* — and every deck you built
+   * to be played is if 'Free-Pick' is enabled"*, which is Free play now — and every deck you built
    * from nothing that reaches the constructed floor (wave 125,
-   * `deck/builtDecks.ts`). Asked for when Free pick is on and the deck card is
+   * `deck/builtDecks.ts`). Asked for when the room plays Free play and the deck card is
    * drawn; null until both answer. A built deck is drawn by its card names
    * alone (no pool to take faces from), and sent as its `.dck` like a drafted one.
    */
   const [myDecks, setMyDecks] = useState<{ drafted: MyDeck[]; built: BuiltDeck[] } | null>(null);
   useEffect(() => {
-    if (!picking || !freePick) return;
+    if (!picking || !freePlay) return;
     let live = true;
     const built = listBuiltDecks().catch((err: unknown) => {
       console.warn('[cardtable] your built decks are unavailable; My decks shows your drafted ones', err);
@@ -1789,7 +1781,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
     return () => {
       live = false;
     };
-  }, [picking, freePick, myDecksStore]);
+  }, [picking, freePlay, myDecksStore]);
   // A card known by its name draws its art once the server has said what it is: the options again then.
   const namedArt = useNamedArt();
   const myDeckOptions = useMemo(
@@ -1812,20 +1804,13 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
 
   const deckOptions = useMemo<DeckOption[] | null>(() => {
     if (offered === null) return null;
-    const mine = freePick ? (myDeckOptions ?? []).map((m) => m.option) : [];
+    // Free play's own decks join once they have answered: never a list that then grows under the search.
+    if (freePlay && myDeckOptions === null) return null;
+    const mine = freePlay ? (myDeckOptions ?? []).map((m) => m.option) : [];
     return [...libraryOptions(offered, deckRecords), ...mine];
-  }, [offered, deckRecords, freePick, myDeckOptions, namedArt]);
+  }, [offered, deckRecords, freePlay, myDeckOptions, namedArt]);
 
-  /**
-   * On Free pick the whole library is on offer, and each player browses it by
-   * format for themselves — the operator, 2026-10-10: *"when free-pick is
-   * enabled, instead of showing all decks in one list can we expose the
-   * Standard/Modern/Legacy to the other player?"* This moves nothing in the
-   * room: it filters what THIS screen shows. `deckOptions` stays the whole
-   * offer, so a deck you hold is still yours while you look at another tab.
-   */
-  const [browse, setBrowse] = useState<Browse>({ family: 'standard', era: '' });
-  /** A library deck's era, by the era id the server gives each deck. */
+  /** A library deck's era, by the era id the server gives each deck: Free play's search reads its family and year. */
   const eraOfDeck = useMemo(() => {
     const out = new Map<string, TableFormat>();
     if (loaded === null) return out;
@@ -1838,12 +1823,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   }, [loaded]);
   // The art is assigned here, on the list as shown, so a card one tile uses is
   // not repeated further down — the operator, 2026-10-11.
-  const shownOptions = useMemo(() => {
-    if (deckOptions === null) return null;
-    // "My decks" draws nothing until they have answered, not an empty tab that then fills.
-    if (freePick && browse.family === 'mine' && myDeckOptions === null) return null;
-    return withDeckArt(freePick ? browsed(deckOptions, eraOfDeck, browse) : deckOptions);
-  }, [deckOptions, freePick, eraOfDeck, browse, myDeckOptions]);
+  const shownOptions = useMemo(() => (deckOptions === null ? null : withDeckArt(deckOptions)), [deckOptions]);
 
   /**
    * The filter row's narrowing of the library on show (`deckFilter.ts`). It is
@@ -1851,8 +1831,8 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
    * filter hides stays chosen. Kept across an era change, so a search follows
    * the reader from one year to the next.
    */
-  /** Which list the grid is showing: the pool, and on Free pick the tab browsed. A change of it is a switch, not a filter (`deckSwap.ts`). */
-  const deckGrid = freePick ? `${poolId}|${browse.family}|${browse.era}` : poolId;
+  /** Which list the grid is showing: the pool. A change of it is a switch, not a filter (`deckSwap.ts`). */
+  const deckGrid = poolId;
   const [deckFilter, setDeckFilter] = useState<DeckFilter>(NO_DECK_FILTER);
   const visibleOptions = useMemo(
     () => (shownOptions === null ? shownOptions : shownOptions.filter((o) => deckPasses(o, deckFilter))),
@@ -1879,30 +1859,27 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   // is silent and changes nothing: `DeckArt`'s `onError` still draws the
   // placeholder band the same as a cold 404 would.
   useEffect(() => {
-    if (shownOptions === null) return;
+    // Free play's grid is the whole library, drawn a page at a time (`FreePlayPicker.tsx`): its tiles load their own.
+    if (shownOptions === null || freePlay) return;
     const urls = shownOptions.flatMap((o) => {
       if (o.artId === undefined) return [];
       const url = cardImageUrl(o.artId);
       return url === null ? [] : [url];
     });
     prefetchCardImages(urls, prefetchedArt.current);
-  }, [shownOptions]);
+  }, [shownOptions, freePlay]);
 
   // While the grid is idle, the lists one press away decode their first screen of art at low
   // priority (`deckNeighbours.ts`), built exactly as the grid would build them, so switching to one
   // crossfades at once instead of holding the old grid while its art loads. A pool's own deck list
   // is the server's sweep, asked for and remembered as a switch would.
   useEffect(() => {
-    if (!picking || loaded === null || shownOptions === null) return;
+    if (!picking || loaded === null || shownOptions === null || freePlay) return;
     let live = true;
     const warm = (options: readonly DeckOption[]): void => {
       if (live) for (const url of firstFaces(withDeckArt(options))) artReady(url, () => undefined, 'low');
     };
     const timer = setTimeout(() => {
-      if (freePick) {
-        if (deckOptions !== null) for (const near of browseNeighbours(loaded.formats, browse)) warm(browsed(deckOptions, eraOfDeck, near));
-        return;
-      }
       for (const near of poolNeighbours(loaded.formats, poolId)) {
         void latestSweepOf.current(near, loaded.decks).then((s) => warm(libraryOptions(loaded.decks.filter((d) => s.ids.has(d.id)), deckRecords)));
       }
@@ -1911,7 +1888,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
       live = false;
       clearTimeout(timer);
     };
-  }, [picking, loaded, shownOptions, freePick, deckOptions, eraOfDeck, browse, poolId, deckRecords]);
+  }, [picking, loaded, shownOptions, freePlay, poolId, deckRecords]);
 
   // A deck the new pool does not offer is no longer chosen. The `PUT` under the
   // new rules has already gone (the re-send below), so its verdict is on the
@@ -2057,7 +2034,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
       setDeckId(deck.library);
       return;
     }
-    // A `{ dck }` hold is one of Free pick's "My decks" — the only thing on this
+    // A `{ dck }` hold is one of Free play's "My decks" — the only thing on this
     // screen that sends one — so the picker opens on the deck with those bytes.
     if (myDeckOptions === null) return;
     restored.current = true;
@@ -2175,13 +2152,6 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const toggleHandSmoothing = (): void => writeRoom(() => rooms.setSettings(roomId, { handSmoothing: !handSmoothing }));
   const toggleClock = (): void => writeRoom(() => rooms.setSettings(roomId, { clock: clock ? 'off' : 'on' }));
   const clockStart = { value: view?.settings.clockStart ?? DEFAULT_ROOM_SETTINGS.clockStart, onChange: (next: ClockStart) => writeRoom(() => rooms.setSettings(roomId, { clockStart: next })) };
-
-  /** The LEADER flipped Free pick: the pool moves, and the browse with it. */
-  const toggleFreePick = (formats: readonly TableFormat[]): void => {
-    const next = toggledFreePick(formats, poolId, browse);
-    if (next.browse !== undefined) setBrowse(next.browse);
-    choosePool(next.pool);
-  };
 
   /** The LEADER flipped All Random's Lock decks; the pool rides along, the room's mode options being one write. */
   const toggleRandomLock = (): void => {
@@ -2426,7 +2396,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
     };
   }, [client, roomId, tTableId]);
   const tFreshRound = myTournamentTable !== undefined && myTournamentTable.matchId === null && myTournamentTable.series.games.length === 0;
-  const tDeckPicking = mode === 'classic' && tournamentDecks === 'per-round' && tFreshRound;
+  const tDeckPicking = picksOwnDeck(mode) && tournamentDecks === 'per-round' && tFreshRound;
   const tMine = tTable?.ok === true ? tTable.table.players.find((p) => p.you) : undefined;
   /** Whether THIS round still needs a deck chosen before its table may start — "Each round" Classic only. */
   const tNeedsDeck = tDeckPicking && tMine?.deck?.legal !== true;
@@ -2546,6 +2516,10 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
       ),
     game: () => <PodScreen draftId={roomId} tableId={tableId} makeTransport={makeTransport} podSource={podSource} roomPhase={game?.pod?.phase} />,
   };
+  /** Free play's search and grid, wherever this screen picks a deck: the table's, a pod's lobby, a tournament round's. */
+  const freePlayPicker = (value: string, disabled: boolean, onChoose: (value: string) => void): ReactNode => (
+    <FreePlayPicker options={deckOptions} eraOfDeck={eraOfDeck} value={value} disabled={disabled} onChoose={onChoose} rand={rand} />
+  );
   const constructedUi: GameRoomUi = {
     setup: () => (
       <>
@@ -2568,15 +2542,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
             <div className="lobby__modeline">
               <ModeRow mode={shownMode} disabled={!iAmLeader || modeLocked} onChoose={chooseMode} />
               {shownMode === 'classic' && loaded !== null && (
-                <ClassicOptions
-                  formats={loaded.formats}
-                  poolId={poolId}
-                  leader={iAmLeader}
-                  disabled={formatLocked}
-                  onPool={choosePool}
-                  browse={browse}
-                  onBrowse={setBrowse}
-                />
+                <ClassicOptions formats={loaded.formats} poolId={poolId} leader={iAmLeader} disabled={formatLocked} onPool={choosePool} />
               )}
               {shown?.mode === 'gauntlet' && gauntletEras !== null && (
                 <GauntletOptions
@@ -2623,7 +2589,9 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
               readyDisabled={!canReady}
               onReady={setDraftReady}
             >
-              {mode === 'classic' && loaded !== null && (
+              {freePlay && loaded !== null && seatDeck === undefined ? (
+                freePlayPicker(deckId, underway || seatsShutUntil !== null, chooseDeck)
+              ) : picksOwnDeck(mode) && loaded !== null && (
                 <DeckChooser
                   options={seatDeck === undefined ? (visibleOptions ?? []) : (shownOptions ?? []).filter((o) => o.value === seatDeck)}
                   empty={shownOptions !== null && shownOptions.length > 0 ? 'No decks' : undefined}
@@ -2650,7 +2618,9 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
                 ready={tGauntletReady}
                 away={view?.away}
               >
-                {tDeckPicking && loaded !== null && (
+                {tDeckPicking && loaded !== null && freePlay ? (
+                  freePlayPicker(tDeckId, false, chooseTournamentTableDeck)
+                ) : tDeckPicking && loaded !== null && (
                   <DeckChooser
                     options={visibleOptions ?? []}
                     empty={shownOptions !== null && shownOptions.length > 0 ? 'No decks' : undefined}
@@ -2824,8 +2794,10 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
               go={doorGo(myDoor, roomId, myTable!.id, 'room-table-link')}
               onAbandon={() => resolveTable('abandon', roomId, myTable!.id)}
             />
-          ) : mode !== 'classic' ? null : loaded === null ? (
+          ) : !picksOwnDeck(mode) ? null : loaded === null ? (
             loadError === null && <DeckCardSkeleton />
+          ) : freePlay ? (
+            <section className="lobby__card lobby__decks">{freePlayPicker(deckId, underway || seatsShutUntil !== null, chooseDeck)}</section>
           ) : (
               <section className="lobby__card lobby__decks">
                 {/* The sets the chosen era is made of, as symbols — the operator's
@@ -2944,8 +2916,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
             <MatchRules
               leader={iAmLeader}
               disabled={rulesLocked}
-              handSmoothing={mode === 'classic' ? { on: handSmoothing, onToggle: toggleHandSmoothing } : undefined}
-              freePick={mode === 'classic' && loaded !== null ? { on: freePick, onToggle: () => toggleFreePick(loaded.formats) } : undefined}
+              handSmoothing={picksOwnDeck(mode) ? { on: handSmoothing, onToggle: toggleHandSmoothing } : undefined}
               lockDecks={shownMode === 'random' && randomOptions !== null ? { on: randomOptions.lock === true, locked: modeLocked, onToggle: toggleRandomLock } : undefined}
               // A Gauntlet's decks are each table's own draw: it has none to lock (the server reads it per-round).
               tournamentDecks={tournament && mode !== 'gauntlet' ? { value: tournamentDecks, locked: eventLocked, onChange: chooseTournamentDecks } : undefined}

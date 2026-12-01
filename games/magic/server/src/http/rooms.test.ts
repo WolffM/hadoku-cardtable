@@ -982,7 +982,7 @@ describe('PATCH /api/rooms/:id { format }', () => {
 		for (const format of ['draft:amber-lantern-k7q4', 'draft:', 'draft:../../etc/passwd', 'draft:Amber-Lantern']) {
 			const res = await call(h, 'PATCH', `/api/rooms/${created.id}`, { as: 'alice', body: { format } });
 			expect(res.status, format).toBe(400);
-			expect((res.json() as { error: string }).error).toBe('format must be a format id: a drafted deck is played on Free pick');
+			expect((res.json() as { error: string }).error).toBe('format must be a format id: a drafted deck is played in Free play');
 		}
 		const after = (await call(h, 'GET', `/api/rooms/${created.id}`)).json() as import('../room/lobby.ts').MagicRoomView;
 		expect(after.game!.format).toBe(created.game!.format);

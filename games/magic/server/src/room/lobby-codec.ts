@@ -13,6 +13,7 @@
 
 import {
 	ClientModeSchema,
+	currentMode,
 	DraftPlanSchema,
 	gameTypeSpec,
 	MAGIC_ROOM_STORED_KEYS,
@@ -236,12 +237,15 @@ function isFormatId(v: unknown): v is FormatId {
 	return typeof v === 'string' && v.trim() !== '';
 }
 
-/** A stored mode and its options: both null (unchosen), or a pair `RoomModeSchema` accepts. */
-function storedMode(a: Record<string, unknown>): Pick<StoredMagicGame, 'mode' | 'modeOptions'> {
+/**
+ * A stored mode and its options: both null (unchosen), or a pair `RoomModeSchema` accepts. A Classic
+ * room on Free pick's pool, written while Free play was Classic's switch, reads back as Free play (`currentMode`).
+ */
+function storedMode(a: Record<string, unknown>, format: string): Pick<StoredMagicGame, 'mode' | 'modeOptions'> {
 	if (a.mode === null && a.modeOptions === null) return { mode: null, modeOptions: null };
 	const parsed = RoomModeSchema.safeParse({ mode: a.mode, modeOptions: a.modeOptions });
 	if (!parsed.success) throw new Error('app.game.mode is not a known mode with its options');
-	return parsed.data;
+	return currentMode(parsed.data, format);
 }
 
 function isStoredGame(v: unknown): v is SeriesGame {
@@ -356,7 +360,7 @@ function decodeMagicGame(g: Record<string, unknown>, gameType: string): Omit<Sto
 	}
 	return {
 		format: g.format,
-		...storedMode(g),
+		...storedMode(g, g.format),
 		clientMode: clientMode.data,
 		draftStartedAt: g.draftStartedAt as number | null,
 		plan: g.plan as DraftPlan,

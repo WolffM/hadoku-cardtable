@@ -507,6 +507,7 @@ export {
   RANDOM_POOLS,
   RandomPoolSchema,
   ClassicOptionsSchema,
+  FreeplayOptionsSchema,
   GauntletOptionsSchema,
   RandomOptionsSchema,
   RoomModeSchema,
@@ -514,6 +515,7 @@ export {
   type ConstructedMode,
   type RandomPool,
   type ClassicOptions,
+  type FreeplayOptions,
   type GauntletOptions,
   type RandomOptions,
   type ModeOptionsByMode,
@@ -521,6 +523,9 @@ export {
   type RoomMode,
   type RoomModeState,
   FREE_PICK,
+  CONSTRUCTED_MODE_LABELS,
+  currentMode,
+  picksOwnDeck,
   newestStandardEra,
 } from './room-modes.ts';
 export {

@@ -893,13 +893,13 @@ describe('the catalog routes', () => {
 		expect(legal).toEqual(library.decks.filter((d) => d.era === id).map((d) => d.id));
 	});
 
-	it('offers the whole library on Free pick', async () => {
+	it('offers the whole library on Free play’s pool', async () => {
 		const h = await boot();
 		const res = await call(h, 'GET', '/api/tables/legal/free');
 		expect(res.status).toBe(200);
 		expect((res.body as { legal: string[] }).legal).toEqual(library.decks.map((d) => d.id));
 		const formats = (await call(h, 'GET', '/api/tables/formats')).body as { formats: { id: string; source: string }[] };
-		expect(formats.formats.filter((f) => f.id === 'free')).toEqual([expect.objectContaining({ name: 'Free pick', source: 'free' })]);
+		expect(formats.formats.filter((f) => f.id === 'free')).toEqual([expect.objectContaining({ name: 'Free play', source: 'free' })]);
 	});
 
 	it('refuses an era it does not have', async () => {
@@ -1465,7 +1465,7 @@ describe('a room table', () => {
 		const modern = library.decks.find((d) => d.era.startsWith('modern-'))!;
 		const first = await putDeck(h, 'alice', deckBody(legacy.id));
 		const loaded = await putDeck(h, 'bob', deckBody(modern.id));
-		for (const res of [first, loaded]) expect(myDeck(res.body)).toMatchObject({ legal: true, rulesName: 'Free pick' });
+		for (const res of [first, loaded]) expect(myDeck(res.body)).toMatchObject({ legal: true, rulesName: 'Free play' });
 		await setReady(h, 'alice');
 		await setReady(h, 'bob');
 		expect((await startRoom(h, 'alice')).status).toBe(201);

@@ -81,7 +81,7 @@ test('the leader turns a Constructed room into a Draft room and back, from insid
       await expect(page.getByTestId('constructed-mode')).toBeVisible();
       await expect(typeRadio(page, 'constructed-1v1')).toBeChecked();
       await expect(page.getByTestId('draft-lobby')).toHaveCount(0);
-      for (const mode of ['classic', 'gauntlet', 'random']) await expect(page.getByTestId(`constructed-mode-${mode}`)).not.toBeChecked();
+      for (const mode of ['classic', 'freeplay', 'gauntlet', 'random']) await expect(page.getByTestId(`constructed-mode-${mode}`)).not.toBeChecked();
     }
     await fitsEveryScale(alice.page, 'constructed, no mode');
   } finally {

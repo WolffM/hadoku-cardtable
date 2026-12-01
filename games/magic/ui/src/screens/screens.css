@@ -784,6 +784,19 @@
   }
 }
 
+/* Free play's picker (`FreePlayPicker.tsx`): its filter row, its shelves and year, and the grid, in the deck card's own rhythm. */
+.freeplay {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Where the next page of the grid joins: nothing to see. */
+.freeplay__more {
+  block-size: 1px;
+}
+
 /* A tile and the delete over its art's corner: siblings, since a button holds no button. */
 .deckpick__cell {
   position: relative;
@@ -820,10 +833,11 @@
   flex: 1 0 auto;
 }
 
-/* A line that wraps: "At the table" with where the table stands, and the
-   room's mode with that mode's options. */
+/* A line that wraps: "At the table" with where the table stands, the
+   room's mode with that mode's options, and Free play's shelves with their year. */
 .lobby__deckhead,
-.lobby__modeline {
+.lobby__modeline,
+.freeplay__shelves {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -834,7 +848,8 @@
   justify-content: space-between;
 }
 
-.lobby__modeline .lobby__format-tabs {
+.lobby__modeline .lobby__format-tabs,
+.freeplay__shelves .lobby__format-tabs {
   margin-bottom: 0;
 }
 
@@ -855,6 +870,7 @@
 .lobby__modeline .radio-cards:not(.radio-cards--large) .radio-cards__card,
 .lobby__header .lobby__format-tabs button,
 .lobby__modeline .lobby__format-tabs button,
+.freeplay__shelves .lobby__format-tabs button,
 .lobby__header select,
 .lobby__modeline select,
 .lobby__header .lobby__pool,

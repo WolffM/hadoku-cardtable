@@ -42,6 +42,7 @@ import type { RateLimitConfig } from '@wolffm/rooms-server';
 import {
 	AttachFormBodySchema,
 	CreateEventBodySchema,
+	FREE_PICK,
 	isEventSignupForm,
 	planDisplayName,
 	RemoveSignupBodySchema,
@@ -416,11 +417,14 @@ export function attachEvents(api: Router, deps: EventsDeps): void {
 		// The room is the organizer's too: a service caller making it for a form's creator never sits in it.
 		// Their name comes from their account once the room is made (`attachPeople`).
 		const host = organizer.id === caller.id ? caller : { ...caller, ...organizer, name: UNNAMED };
-		const created = lobby.create(host, { ...body.room, scheduledFor: startsAt });
+		// A tournament on Free pick's pool is a Free play room, whose pool moves with its mode (`currentMode`).
+		const freePlay = body.format === FREE_PICK && (body.room.mode === undefined || body.room.mode.mode === 'classic');
+		const room = freePlay ? { ...body.room, mode: { mode: 'freeplay' as const, modeOptions: {} } } : body.room;
+		const created = lobby.create(host, { ...room, scheduledFor: startsAt });
 		if (!created.ok) return res.status(403).json({ error: 'the edge did not name you, so you cannot organize an event' });
 		const roomId = created.room.id;
 		const constructed = body.room.gameType === 'constructed-1v1';
-		if (body.format !== undefined) lobby.setFormat(roomId, organizer.id, body.format);
+		if (body.format !== undefined && !freePlay) lobby.setFormat(roomId, organizer.id, body.format);
 		const settings = constructed ? { ...body.settings, tournament: true } : body.settings;
 		if (Object.keys(settings).length > 0) lobby.setSettings(roomId, organizer.id, settings);
 		if (body.plan !== undefined && verdict !== null) lobby.setPodPlan(roomId, organizer.id, body.plan, verdict);

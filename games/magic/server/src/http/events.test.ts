@@ -147,7 +147,7 @@ const call = async (base: string, user: string, method: string, path: string, bo
 const tournament = (title: string, startsAt: string, room: Record<string, unknown> = {}) => ({ title, startsAt, room });
 
 describe('/api/events', () => {
-	it('a constructed tournament makes its room at once with every setting the form chose, led by the organizer', async () => {
+	it('a constructed tournament makes its room at once with every setting the form chose, led by the organizer; Classic on Free pick’s pool is Free play', async () => {
 		const clock = { now: Date.UTC(2026, 9, 28, 12) };
 		const { base, lobby } = await openApp(clock);
 		const startsAt = new Date(clock.now + 2 * DAY).toISOString();
@@ -164,12 +164,12 @@ describe('/api/events', () => {
 		expect(room).toMatchObject({
 			name: 'Pauper cup',
 			gameType: 'constructed-1v1',
-			game: { mode: 'classic', format: 'free' },
+			game: { mode: 'freeplay', format: 'free' },
 			scheduledFor: startsAt,
 			settings: { tournament: true, tournamentDecks: 'per-round', clock: 'on', handSmoothing: false },
 		});
 		expect(room?.members.map((m) => m.name)).toEqual(['user-alice']);
-		expect(event.room).toMatchObject({ gameType: 'constructed-1v1', mode: 'classic', format: 'free', settings: { tournament: true, clock: 'on' }, locked: false });
+		expect(event.room).toMatchObject({ gameType: 'constructed-1v1', mode: 'freeplay', format: 'free', settings: { tournament: true, clock: 'on' }, locked: false });
 		expect(event.signups).toEqual([{ id: identityFromHeaders(headersFor('alice'), 'unused'), name: 'user-alice', inRoom: false, you: true }]);
 
 		const seen = EventListSchema.parse((await call(base, 'bob', 'GET', '/events')).body);

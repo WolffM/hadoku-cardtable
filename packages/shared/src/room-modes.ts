@@ -1,6 +1,6 @@
 /*
  * Room modes — what kind of game a room plays, and for a Constructed room,
- * which of its three modes and that mode's options.
+ * which of its four modes and that mode's options.
  *
  * `docs/planning/constructed-modes-plan.md` ("Room model"): a room's
  * `gameType` is `constructed-1v1` or `draft` (the UI labels them Constructed /
@@ -11,6 +11,7 @@
  *   classic   {}                          format tabs + era, as rooms always were
  *   gauntlet  { family?, era? }           both left out = a random era
  *   random    { pool }                    `full` draws from every family
+ *   freeplay  {}                          the whole library and your own decks (`FREE_PICK`)
  *
  * The server (`games/magic/server/src/room/lobby.ts`) stores the pair and the UI
  * (`games/magic/ui/src/rooms/api.ts`) reads it; both bind to THIS file, so the shape
@@ -82,10 +83,23 @@ registerGameType({
  */
 export const DEFAULT_GAME_TYPE = 'constructed-1v1' as const;
 
-/** A Constructed room's three modes. */
-export const CONSTRUCTED_MODES = ['classic', 'gauntlet', 'random'] as const;
+/** A Constructed room's four modes. */
+export const CONSTRUCTED_MODES = ['classic', 'gauntlet', 'random', 'freeplay'] as const;
 export const ConstructedModeSchema = z.enum(CONSTRUCTED_MODES);
 export type ConstructedMode = z.infer<typeof ConstructedModeSchema>;
+
+/** Each mode's name, as every screen and the room's link preview write it. */
+export const CONSTRUCTED_MODE_LABELS: Readonly<Record<ConstructedMode, string>> = {
+  classic: 'Classic',
+  gauntlet: 'Gauntlet',
+  random: 'All Random',
+  freeplay: 'Free play',
+};
+
+/** The modes whose players each choose their own deck from the room's pool: Classic's era, Free play's whole library. */
+export function picksOwnDeck(mode: ConstructedMode | null): mode is 'classic' | 'freeplay' {
+  return mode === 'classic' || mode === 'freeplay';
+}
 
 /**
  * The format families a Gauntlet or an All Random draw may be limited to —
@@ -106,6 +120,8 @@ void familiesAgree;
  * The pool that is no pool: any library deck against any other, whatever era
  * each was built for. Neither a date nor `draft:`-prefixed, so it can never be
  * mistaken for an era or a pod. Its `/formats` row has `source: 'free'`.
+ * A room is on it exactly when its mode is Free play (`freeplay`): the server
+ * moves the pool with the mode (`room/lobby.ts`'s `setMode`).
  */
 export const FREE_PICK = 'free';
 
@@ -131,6 +147,10 @@ export type RandomPool = z.infer<typeof RandomPoolSchema>;
 /** Classic has no options of its own: its format is the room's `format`. */
 export const ClassicOptionsSchema = z.object({}).strict();
 export type ClassicOptions = z.infer<typeof ClassicOptionsSchema>;
+
+/** Free play has none either: its pool is always `FREE_PICK`, and each player searches it for themselves. */
+export const FreeplayOptionsSchema = z.object({}).strict();
+export type FreeplayOptions = z.infer<typeof FreeplayOptionsSchema>;
 
 /**
  * A Gauntlet's options: a format family and a year, each left out for the server to draw. A family
@@ -175,6 +195,7 @@ export interface ModeOptionsByMode {
   classic: ClassicOptions;
   gauntlet: GauntletOptions;
   random: RandomOptions;
+  freeplay: FreeplayOptions;
 }
 export type ModeOptions = ModeOptionsByMode[ConstructedMode];
 
@@ -187,8 +208,17 @@ export const RoomModeSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('classic'), modeOptions: ClassicOptionsSchema.default({}) }),
   z.object({ mode: z.literal('gauntlet'), modeOptions: GauntletOptionsSchema.default({}) }),
   z.object({ mode: z.literal('random'), modeOptions: RandomOptionsSchema }),
+  z.object({ mode: z.literal('freeplay'), modeOptions: FreeplayOptionsSchema.default({}) }),
 ]);
 export type RoomMode = z.infer<typeof RoomModeSchema>;
 
 /** A room's stored pair: no mode chosen yet, or a mode with its options. */
 export type RoomModeState = { mode: null; modeOptions: null } | RoomMode;
+
+/**
+ * A room's mode as it reads now, from a record written while Free play was Classic's "Free pick"
+ * switch (until 2026-11-30): Classic on `FREE_PICK` is Free play. Every other pair is itself.
+ */
+export function currentMode<M extends RoomModeState>(mode: M, format: string): M | { mode: 'freeplay'; modeOptions: FreeplayOptions } {
+  return mode.mode === 'classic' && format === FREE_PICK ? { mode: 'freeplay', modeOptions: {} } : mode;
+}

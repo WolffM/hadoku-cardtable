@@ -46,6 +46,13 @@ describe('a tournament’s room, as Create event sends it', () => {
     expect(CreateEventBodySchema.safeParse({ title: 'Cup', startsAt: '2026-11-01T20:00:00.000Z', room }).success).toBe(true);
   });
 
+  it('a Free play tournament sends no format: it plays the whole library', () => {
+    const room = tournamentRoom({ ...NEW_ROOM_FIELDS, mode: 'freeplay' }, { ...NEW_TOURNAMENT, format: '2015-09-18' });
+    expect(room).toMatchObject({ gameType: 'constructed-1v1', mode: 'freeplay' });
+    expect(room).not.toHaveProperty('format');
+    expect(CreateEventBodySchema.safeParse({ title: 'Cup', startsAt: '2026-11-01T20:00:00.000Z', room }).success).toBe(true);
+  });
+
   it('a draft tournament sends its cube every round and its pick timer, never a deck rule', () => {
     const room = tournamentRoom({ ...NEW_ROOM_FIELDS, gameType: 'draft' }, { ...NEW_TOURNAMENT, cube: 'vintage', pickTimer: { on: true, speed: 2 }, format: '2015-09-18' });
     expect(room).toEqual({

@@ -15,7 +15,7 @@
  *
  * Renaming and deleting are allowed only once the pod's tournament has
  * concluded (operator, same day) — its room says `done`, or the room is gone.
- * A delete hides the deck from this list and from Free pick's "My decks"; the
+ * A delete hides the deck from this list and from Free play's "My decks"; the
  * pod keeps the pool.
  *
  * The caller is `identityFromHeaders`, the same id the draft socket seats

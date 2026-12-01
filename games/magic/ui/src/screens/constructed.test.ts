@@ -195,8 +195,8 @@ const FORMATS = [
   },
 ];
 /** A Modern era: forty-odd sets behind one date, the shape the set strip is NOT drawn for. */
-/** Free pick's row, as the server sends it: a name, and a `family` nobody reads. */
-const FREE = { id: 'free', name: 'Free pick', effective: '', sets: [], banned: [], cardCount: 0, source: 'free', family: 'standard' as const };
+/** Free play's pool's row, as the server sends it: a name, and a `family` nobody reads. */
+const FREE = { id: 'free', name: 'Free play', effective: '', sets: [], banned: [], cardCount: 0, source: 'free', family: 'standard' as const };
 const MODERN = { id: 'modern-2014-07-18', name: 'Modern (M15)', effective: '2014-07-18', sets: ['ZEN', 'WWK', 'ROE', 'M11', 'SOM', 'MBS'], banned: [], cardCount: 1477, source: 'x', family: 'modern' as const };
 
 
@@ -346,7 +346,7 @@ interface Table {
   catalogueAfterRoom?: boolean;
   /** `RoomView.pod` — a draft room's pod, or (tournament mode) a constructed one. Absent ⇒ `null`. */
   pod?: unknown;
-  /** What `GET /api/decks` answers — Free pick's "My decks". Absent ⇒ none; a promise ⇒ answers when it settles. */
+  /** What `GET /api/decks` answers — Free play's "My decks". Absent ⇒ none; a promise ⇒ answers when it settles. */
   myDecks?: MyDeck[] | Promise<MyDeck[]>;
   /**
    * Further `RoomView.tables` entries beside the one every other field here
@@ -517,6 +517,9 @@ function stubServer(table: Table) {
         if (asked.mode !== undefined) {
           if (table.players.some((p) => p.ready)) return json(409, { error: 'mode-locked' });
           table.mode = body as RoomMode;
+          // Free play's pool moves with it.
+          if (table.mode.mode === 'freeplay') table.format = FREE.id;
+          else if (table.format === FREE.id) table.format = FORMATS[0].id;
           table.players = table.players.map((p) => ({ ...p, ready: false }));
           return json(200, roomRecord());
         }
@@ -2033,81 +2036,86 @@ describe('the table’s pool', () => {
     expect(server.calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
   });
 
-  // The operator, 2026-10-09: "a lobby toggle for 'Free pick' which allows anyone to pick any
-  // deck regardless of format to play against each other".
-  it('Free pick: the leader’s toggle puts the room on every deck, and off again on an era', async () => {
-    const server = await mountRoom({ players: [opponent()], matchId: null, format: '2011-07-15' });
-    await waitFor(() => expect(offered()).toEqual([SECOND_DECK]));
-    openRules();
-    // Each state is its own element (`ActionButton`): read the toggle afresh after every press.
-    const toggle = (): HTMLElement => screen.getByTestId('free-pick');
-    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+  // The operator, 2026-11-30: "a free-play mode to constructed that gives a new UI to easily search
+  // through and pick decks". It replaced Classic's Free pick switch (2026-10-09).
+  const FREE_PLAY = { mode: 'freeplay' as const, modeOptions: {} };
+  /** A Modern deck, of a year the Standard ones are not, playing a black card they do not. */
+  const ROCK = { ...deck('power-modern-2014-1-rock', 'Rock', 'Lena Ortiz'), era: MODERN.id, format: MODERN.name, date: '2014-07-25', main: [{ count: 4, name: 'Liliana of the Veil' }, { count: 56, name: 'Swamp' }] };
+  const search = (text: string): void => {
+    fireEvent.change(screen.getByTestId('deck-filter-text'), { target: { value: text } });
+  };
+  const shelf = (id: string): void => {
+    fireEvent.click(screen.getByTestId(`freeplay-shelf-tab-${id}`));
+  };
 
-    await act(async () => {
-      fireEvent.click(toggle());
-    });
-    await waitFor(() => expect(toggle().getAttribute('aria-pressed')).toBe('true'));
-    expect(server.calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ format: 'free' }]);
-    // Every deck, whatever its era — the deck 2011 bans included — and no era to choose.
-    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK]));
-    expect(screen.queryByTestId('format')).toBeNull();
-    // The room's own tabs give way to the browse row: a switch, not a fourth tab.
+  it('Free play: every library deck, whatever its era, and no format to choose', async () => {
+    const server = await mountRoom({ players: [opponent()], matchId: null, mode: FREE_PLAY, format: 'free', decks: [...DECKS, ROCK] });
+    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK, ROCK.id]));
     expect(screen.queryByTestId('format-tabs')).toBeNull();
-    expect(screen.getByTestId('browse-tab-standard').getAttribute('aria-selected')).toBe('true');
-
-    await act(async () => {
-      fireEvent.click(toggle());
-    });
-    await waitFor(() => expect(toggle().getAttribute('aria-pressed')).toBe('false'));
-    // Back on the browsed tab's newest era.
-    expect(server.calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ format: 'free' }, { format: '2011-07-15' }]);
-    await waitFor(() => expect(poolChosen()).toBe('2011-07-15'));
-  });
-
-  // The operator, 2026-10-10: "when free-pick is enabled, instead of showing all decks in one
-  // list can we expose the Standard/Modern/Legacy to the other player?"
-  it('Free pick: every player browses the library by format, and browsing moves nothing in the room', async () => {
-    const server = await mountRoom({ players: [opponent()], matchId: null, leader: false, format: 'free' });
-    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK]));
-    expect(screen.getByTestId('browse-tab-standard').getAttribute('aria-selected')).toBe('true');
-
-    fireEvent.click(screen.getByTestId('browse-tab-modern'));
-    await waitFor(() => expect(offered()).toEqual([]));
-
-    fireEvent.click(screen.getByTestId('browse-tab-standard'));
-    // Every year at once is the stop left of the oldest, and where a tab opens.
-    expect(sliderStops('browse-era')).toEqual(['', '2010-07-16', '2011-07-15']);
-    expect(within(screen.getByTestId('browse-era')).getByRole('slider').getAttribute('aria-valuetext')).toBe('All');
-    slide('browse-era', '2010-07-16');
-    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK]));
-    slide('browse-era', '2011-07-15');
-    await waitFor(() => expect(offered()).toEqual([]));
+    expect(screen.queryByTestId('format-fixed')).toBeNull();
+    expect(screen.getByTestId('freeplay-shelf-tab-all').getAttribute('aria-selected')).toBe('true');
+    openRules();
+    expect(screen.queryByTestId('free-pick')).toBeNull();
+    expect(screen.getByTestId('hand-smoothing')).toBeTruthy();
     expect(server.calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
   });
 
-  // The operator, 2026-10-20: "when i flip to legacy and year 2025 i see no decks". The event
-  // (2025-06-30) came after the ruleset it played (Legacy (FIN), from 2025-06-13).
-  it('Free pick: an era lists its decks when the event came after the ruleset began', async () => {
-    const late = { ...deck('power-modern-2014-1-late', 'Late', 'Lena'), era: MODERN.id, format: MODERN.name, date: '2014-07-25' };
-    await mountRoom({ players: [opponent()], matchId: null, leader: false, format: 'free', decks: [...DECKS, late] });
-    fireEvent.click(screen.getByTestId('browse-tab-modern'));
-    await waitFor(() => expect(offered()).toEqual([late.id]));
+  it('Free play: the search finds a deck by its name, its player or a card, every word somewhere in it, and moves nothing in the room', async () => {
+    const server = await mountRoom({ players: [opponent()], matchId: null, leader: false, mode: FREE_PLAY, format: 'free', decks: [...DECKS, ROCK] });
+    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK, ROCK.id]));
+    search('jund');
+    await waitFor(() => expect(offered()).toEqual([SECOND_DECK]));
+    search('RUEL');
+    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH]));
+    search('liliana');
+    await waitFor(() => expect(offered()).toEqual([ROCK.id]));
+    search('swamp lena');
+    await waitFor(() => expect(offered()).toEqual([ROCK.id]));
+    search('swamp ruel');
+    await waitFor(() => expect(offered()).toEqual([]));
+    expect(screen.getByTestId('deck-none').textContent).toBe('No decks');
+    search('');
+    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK, ROCK.id]));
+    expect(server.calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
   });
 
-  it('Free pick: a deck you hold stays yours while you browse another format', async () => {
-    await mountRoom({ players: [opponent()], matchId: null, leader: false, format: 'free' });
+  it('Free play: a format’s shelf, a year and a colour narrow the search', async () => {
+    await mountRoom({ players: [opponent()], matchId: null, leader: false, mode: FREE_PLAY, format: 'free', decks: [...DECKS, ROCK] });
+    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK, ROCK.id]));
+    // Every year a deck was played, with every year at once left of the oldest.
+    expect(sliderStops('freeplay-year')).toEqual(['', '2010', '2014']);
+    expect(within(screen.getByTestId('freeplay-year')).getByRole('slider').getAttribute('aria-valuetext')).toBe('All');
+    slide('freeplay-year', '2014');
+    await waitFor(() => expect(offered()).toEqual([ROCK.id]));
+    shelf('standard');
+    // A shelf with none of that year's decks is every year again.
+    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK]));
+    expect(sliderStops('freeplay-year')).toEqual(['', '2010']);
+    shelf('modern');
+    await waitFor(() => expect(offered()).toEqual([ROCK.id]));
+    shelf('all');
+    fireEvent.click(screen.getByTestId('deck-filter-color-B'));
+    await waitFor(() => expect(offered()).toEqual([ROCK.id]));
+  });
+
+  it('Free play: a deck you hold stays chosen while the search hides it, and Random draws among what it shows', async () => {
+    await mountRoom({ players: [opponent()], matchId: null, leader: false, mode: FREE_PLAY, format: 'free', decks: [...DECKS, ROCK] }, () => 0.99);
     await pick(SECOND_DECK);
     await waitFor(() => expect((screen.getByTestId('ready-toggle') as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByTestId('browse-tab-legacy'));
-    await waitFor(() => expect(offered()).toEqual([]));
+    search('liliana');
+    await waitFor(() => expect(offered()).toEqual([ROCK.id]));
     expect((screen.getByTestId('ready-toggle') as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(screen.getByTestId('browse-tab-standard'));
+    search('');
     await waitFor(() => expect(chosen()).toBe(SECOND_DECK));
+    search('polymorph');
+    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH]));
+    await pressRandom();
+    await waitFor(() => expect(chosen()).toBe(UG_POLYMORPH));
   });
 
   // The operator, 2026-10-19: "the only other time this deck can be selected to be played is if
   // 'Free-Pick' is enabled. under freepick we should have a filter option for 'My Decks'".
-  it('Free pick: My decks offers each drafted build that is a deck, and seats its saved text', async () => {
+  it('Free play: My decks offers each drafted build that is a deck, and seats its saved text', async () => {
     const pool = (poolJson as { cards: DraftCard[] }).cards.slice(0, 45).map((card, i) => ({ ...card, cardId: `draft:pod-a/p${i}` }));
     const built = dckTextOf(draftedDeckOf('pod-a', pool));
     const mine = (id: string, deck: string | null): MyDeck => ({ id, name: `Deck ${id}`, cube: 'Cube', createdAt: 1, pool, deck, concluded: true, touched: false, inTournament: false, concludedAt: 1 });
@@ -2116,42 +2124,43 @@ describe('the table’s pool', () => {
       players: [opponent()],
       matchId: null,
       leader: false,
+      mode: FREE_PLAY,
       format: 'free',
       myDecks: new Promise((done) => (answer = done)),
     });
-    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK]));
-    fireEvent.click(screen.getByTestId('browse-tab-mine'));
-    // The last tab's tiles stand, whole, while the list is on its way: never outlines, never an empty
-    // tab that then fills (`deckSwap.ts`).
-    await waitFor(() => expect(screen.getByTestId('deck-mine').querySelectorAll('.deckpick__option--leaving')).toHaveLength(2));
-    expect(screen.getByTestId('deck-mine').querySelector('.skeleton')).toBeNull();
+    // Nothing is listed until your own decks have answered: never a list that then grows under the search.
+    await screen.findByTestId('deck-mine');
+    expect(screen.getByTestId('deck-mine').querySelector('.skeleton')).not.toBeNull();
     expect(screen.queryAllByTestId('deck-option')).toEqual([]);
-    expect(screen.queryByTestId('browse-era')).toBeNull();
     await act(async () => answer([mine('pod-a', built), mine('pod-short', dckTextOf(deckFromPool('pod-short', pool))), mine('pod-none', null)]));
+    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK, 'mine:pod-a']));
+    shelf('mine');
     await waitFor(() => expect(offered()).toEqual(['mine:pod-a']));
+    expect(screen.queryByTestId('freeplay-year')).toBeNull();
     expect(rowName(deckRow('mine:pod-a'))).toBe('Deck pod-a');
 
     await pick('mine:pod-a');
     const sent = lastCall(server.calls, `/tables/rooms/${ROOM}/deck`)?.body as { deck: { dck: string } };
     expect(sent.deck).toEqual({ dck: built });
-    // A library tab never shows them.
-    fireEvent.click(screen.getByTestId('browse-tab-standard'));
+    // A format's shelf never shows them.
+    shelf('standard');
     await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK]));
   });
 
   // A pick dragged to the sideboard mid-draft saves the sideboard alone — picks are the deck in
   // progress, so the save names only what is out of it. My decks reads it as the builder does.
-  it('Free pick: My decks offers a build saved with only a sideboard, and seats the picks as its main deck', async () => {
+  it('Free play: My decks offers a build saved with only a sideboard, and seats the picks as its main deck', async () => {
     const pool = (poolJson as { cards: DraftCard[] }).cards.slice(0, 45).map((card, i) => ({ ...card, cardId: `draft:pod-s/p${i}` }));
     const sideOnly = dckTextOf({ ...deckFromPool('pod-s', pool.slice(0, 1)), main: [] });
     const server = await mountRoom({
       players: [opponent()],
       matchId: null,
       leader: false,
+      mode: FREE_PLAY,
       format: 'free',
       myDecks: [{ id: 'pod-s', name: 'Deck pod-s', cube: 'Cube', createdAt: 1, pool, deck: sideOnly, concluded: true, touched: false, inTournament: false, concludedAt: 1 }],
     });
-    fireEvent.click(screen.getByTestId('browse-tab-mine'));
+    shelf('mine');
     await waitFor(() => expect(offered()).toEqual(['mine:pod-s']));
     await pick('mine:pod-s');
     const sent = lastCall(server.calls, `/tables/rooms/${ROOM}/deck`)?.body as { deck: { dck: string } };
@@ -2162,7 +2171,7 @@ describe('the table’s pool', () => {
 
   // The operator, 2026-10-20: "'drafted pool' should be 'my decks' and should only be visible if
   // freepick is enabled." A room's format is never a pod; a drafted deck is one of My decks.
-  it('off Free pick there is no Drafted pool and no My decks, and your decks are never asked for', async () => {
+  it('Classic has no Drafted pool and no My decks, and your decks are never asked for; Free play has them', async () => {
     const pool = (poolJson as { cards: DraftCard[] }).cards.slice(0, 45).map((card, i) => ({ ...card, cardId: `draft:pod-a/p${i}` }));
     const built = dckTextOf(draftedDeckOf('pod-a', pool));
     const server = await mountRoom({
@@ -2172,21 +2181,21 @@ describe('the table’s pool', () => {
     });
     await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK]));
     expect(screen.queryByTestId('format-tab-draft')).toBeNull();
-    expect(screen.queryByTestId('browse-tab-mine')).toBeNull();
+    expect(screen.queryByTestId('freeplay-shelf-tab-mine')).toBeNull();
     expect(screen.getByTestId('constructed').textContent).not.toMatch(/Drafted pool|My decks/);
     expect(sliderStops('format').filter((v) => v.startsWith('draft:'))).toEqual([]);
     expect(server.calls.filter((c) => c.url.endsWith('/api/decks'))).toHaveLength(0);
 
-    // On Free pick, the same build is one of My decks.
-    openRules();
+    // In Free play, the same build is one of My decks.
     await act(async () => {
-      fireEvent.click(screen.getByTestId('free-pick'));
+      fireEvent.click(screen.getByTestId('constructed-mode-freeplay'));
     });
-    fireEvent.click(await screen.findByTestId('browse-tab-mine'));
+    await waitFor(() => expect(server.calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([FREE_PLAY]));
+    shelf('mine');
     await waitFor(() => expect(offered()).toEqual(['mine:pod-a']));
   });
 
-  it('Free pick: a drafted deck the server holds reopens as that My decks tile', async () => {
+  it('Free play: a drafted deck the server holds reopens as that My decks tile', async () => {
     const pool = (poolJson as { cards: DraftCard[] }).cards.slice(0, 45).map((card, i) => ({ ...card, cardId: `draft:pod-a/p${i}` }));
     const built = dckTextOf(draftedDeckOf('pod-a', pool));
     const held: RoomPlayer = {
@@ -2194,16 +2203,17 @@ describe('the table’s pool', () => {
       name: 'user-alice',
       you: true,
       ready: false,
-      deck: { name: 'Deck pod-a', rulesName: 'Free pick', legal: true, issueCount: 0, choice: { deck: { dck: built }, rules: { kind: 'free' } } },
+      deck: { name: 'Deck pod-a', rulesName: 'Free play', legal: true, issueCount: 0, choice: { deck: { dck: built }, rules: { kind: 'free' } } },
     };
     const server = await mountRoom({
       players: [opponent(), held],
       matchId: null,
       leader: false,
+      mode: FREE_PLAY,
       format: 'free',
       myDecks: [{ id: 'pod-a', name: 'Deck pod-a', cube: 'Cube', createdAt: 1, pool, deck: built, concluded: true, touched: false, inTournament: false, concludedAt: 1 }],
     });
-    fireEvent.click(screen.getByTestId('browse-tab-mine'));
+    shelf('mine');
     await waitFor(() => expect(chosen()).toBe('mine:pod-a'));
     expect(server.calls.filter((c) => c.url.endsWith('/deck'))).toHaveLength(0);
   });
@@ -2299,14 +2309,6 @@ describe('the table’s pool', () => {
     expect(screen.getByTestId('game-result-menu')).toBeTruthy();
     fireEvent.click(screen.getByTestId('game-result-room'));
     expect(currentRoute()).toEqual({ kind: 'room', roomId: ROOM });
-  });
-
-  it('Free pick reads as its name to a non-leader, whose toggle is disabled', async () => {
-    await mountRoom({ players: [opponent()], matchId: null, leader: false, format: 'free' });
-    expect(screen.getByTestId('format-fixed').textContent).toBe('Free pick');
-    openRules();
-    expect((screen.getByTestId('free-pick') as HTMLButtonElement).disabled).toBe(true);
-    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK]));
   });
 
   it('follows the pool the leader moved it to, on a browser that pressed nothing', async () => {
@@ -3020,12 +3022,13 @@ describe('the room’s mode', () => {
 
   it('with no mode chosen, the mode row is the whole room: no seats, no deck picker, nothing chosen', async () => {
     await mountModeRoom({ players: [], matchId: null, mode: null });
-    expect(['classic', 'gauntlet', 'random'].map((m) => [radio(m).checked, radio(m).disabled])).toEqual([
+    expect(['classic', 'freeplay', 'gauntlet', 'random'].map((m) => [radio(m).checked, radio(m).disabled])).toEqual([
+      [false, false],
       [false, false],
       [false, false],
       [false, false],
     ]);
-    expect(screen.getByTestId('constructed-mode').textContent).toBe('ClassicGauntletAll Random');
+    expect(screen.getByTestId('constructed-mode').textContent).toBe('ClassicFree playGauntletAll Random');
     expect(screen.queryByTestId('room-players')).toBeNull();
     expect(screen.queryByTestId('deck-mine')).toBeNull();
     expect(screen.queryByTestId('format-tabs')).toBeNull();
@@ -3033,7 +3036,7 @@ describe('the room’s mode', () => {
 
   it('is the leader’s: everybody else sees the row disabled, and no words about it', async () => {
     await mountModeRoom({ players: [], matchId: null, mode: null, leader: false });
-    for (const m of ['classic', 'gauntlet', 'random']) expect(radio(m).disabled).toBe(true);
+    for (const m of ['classic', 'freeplay', 'gauntlet', 'random']) expect(radio(m).disabled).toBe(true);
     expect(screen.getByTestId('constructed').textContent).not.toMatch(/leader|wait/i);
   });
 
@@ -3045,6 +3048,16 @@ describe('the room’s mode', () => {
     expect(radio('classic').checked).toBe(true);
     expect(screen.getByTestId('format-tabs')).toBeTruthy();
     expect(screen.getByTestId('room-players')).toBeTruthy();
+  });
+
+  it('the leader picks Free play: the room moves to it, and the search takes the format row’s place', async () => {
+    const server = await mountModeRoom({ players: [], matchId: null, mode: null });
+    fireEvent.click(radio('freeplay'));
+    await screen.findByTestId('freeplay');
+    expect(server.calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ mode: 'freeplay', modeOptions: {} }]);
+    expect(radio('freeplay').checked).toBe(true);
+    expect(screen.queryByTestId('format-tabs')).toBeNull();
+    await waitFor(() => expect(offered()).toEqual([UG_POLYMORPH, SECOND_DECK]));
   });
 
   it('All Random deals the decks: no deck picker, and my seat may ready without one', async () => {
@@ -3083,7 +3096,7 @@ describe('the room’s mode', () => {
     expect(screen.queryByTestId('deck-mine')).toBeNull();
     server.table.players = [opponent({ ready: true })];
     await waitFor(() => expect(radio('classic').disabled).toBe(true));
-    for (const m of ['classic', 'gauntlet', 'random']) expect(radio(m).disabled).toBe(true);
+    for (const m of ['classic', 'freeplay', 'gauntlet', 'random']) expect(radio(m).disabled).toBe(true);
   });
 
   it('Gauntlet offers the server’s families and years, each or Random: the leader’s picks are the room’s options', async () => {
@@ -3174,7 +3187,7 @@ describe('the room’s mode', () => {
       },
     });
     expect((await screen.findByTestId('gauntlet-title')).textContent).toBe('Modern — 2014');
-    for (const m of ['classic', 'gauntlet', 'random']) expect(radio(m).disabled).toBe(true);
+    for (const m of ['classic', 'freeplay', 'gauntlet', 'random']) expect(radio(m).disabled).toBe(true);
     expect(screen.getByTestId('ready-toggle')).toHaveProperty('disabled', true);
   });
 
@@ -3302,7 +3315,7 @@ describe('the room’s mode', () => {
       gauntlet: gauntletAt('done', { games: [{ decks: ['d-1', 'd-2'], winner: 1 }], winner: 1 }),
     });
     await screen.findByTestId('gauntlet-result');
-    for (const m of ['classic', 'gauntlet', 'random']) expect(radio(m).disabled).toBe(false);
+    for (const m of ['classic', 'freeplay', 'gauntlet', 'random']) expect(radio(m).disabled).toBe(false);
     expect(screen.getByTestId('seat-stand')).toHaveProperty('disabled', false);
     const ready = screen.getByTestId('ready-toggle');
     expect(ready.getAttribute('aria-pressed')).toBe('false');

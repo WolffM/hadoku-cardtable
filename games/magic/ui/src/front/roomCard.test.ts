@@ -66,11 +66,11 @@ const room = ({ format = '2026-01-01', mode = 'classic', modeOptions = {}, clien
 };
 
 describe('roomCardView — Constructed modes', () => {
-  it('reads Classic as a chip with the room’s own era label, or Free pick for the free-pick format (ruling 5)', () => {
+  it('reads Classic as a chip with the room’s own era label (ruling 5), and Free play by its name', () => {
     expect(roomCardView(room({ mode: 'classic', modeOptions: {}, format: '2018-07-13' }), false).mode).toMatchObject({ icon: 'classic', text: 'Standard 2018' });
     expect(roomCardView(room({ mode: 'classic', modeOptions: {}, format: 'modern-2011-07-15' }), false).mode).toMatchObject({ icon: 'classic', text: 'Modern 2011' });
     expect(roomCardView(room({ mode: 'classic', modeOptions: {}, format: 'legacy-2011-07-15' }), false).mode).toMatchObject({ icon: 'classic', text: 'Legacy 2011' });
-    expect(roomCardView(room({ mode: 'classic', modeOptions: {}, format: 'free' }), false).mode).toMatchObject({ icon: 'classic', text: 'Free pick' });
+    expect(roomCardView(room({ mode: 'freeplay', modeOptions: {}, format: 'free' }), false).mode).toMatchObject({ icon: null, text: 'Free play' });
   });
 
   it('reads Gauntlet as its family and year, either alone, or Any era when neither is chosen', () => {

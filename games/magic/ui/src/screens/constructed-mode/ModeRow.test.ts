@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 
+import type { ConstructedMode } from '@hadoku/shared';
+
 import { ModeRow } from './ModeRow.tsx';
 
 afterEach(() => {
@@ -18,7 +20,7 @@ afterEach(() => {
 });
 
 const group = (): HTMLElement => screen.getByTestId('constructed-mode');
-const row = (mode: 'classic' | 'gauntlet' | 'random' | null) => createElement(ModeRow, { mode, disabled: false, onChoose: () => {} });
+const row = (mode: ConstructedMode | null) => createElement(ModeRow, { mode, disabled: false, onChoose: () => {} });
 
 /** `Element.animate` as the browser has it, recording each call; every animation finishes when `finish` is called. */
 function stubAnimate() {
@@ -34,7 +36,7 @@ function stubAnimate() {
 }
 
 describe('ModeRow', () => {
-  it('is large while no mode is chosen: each mode its name over its art, from the CDN', () => {
+  it('is large while no mode is chosen: each mode its name over its art, from the CDN; Free play, with none yet, its name alone', () => {
     render(row(null));
     expect(group().classList.contains('radio-cards--large')).toBe(true);
     const art = [...group().querySelectorAll<HTMLImageElement>('img.radio-cards__art')];
@@ -43,7 +45,8 @@ describe('ModeRow', () => {
       expect(img.getAttribute('src')).toMatch(/^https:\/\/cdn\.hadoku\.me\/[0-9a-f]{64}\.webp$/);
       expect(img.getAttribute('alt'), 'decoration: the name says which mode').toBe('');
     }
-    expect(group().textContent).toBe('ClassicGauntletAll Random');
+    expect(screen.getByTestId('constructed-mode-freeplay').closest('.radio-cards__card')!.querySelector('img')).toBeNull();
+    expect(group().textContent).toBe('ClassicFree playGauntletAll Random');
   });
 
   it('is the compact row once a mode is chosen, its art still in the page for the cards to grow back with', () => {

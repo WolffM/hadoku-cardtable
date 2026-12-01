@@ -64,7 +64,7 @@ export interface ConstructedScreenProps {
   makeTransport?: () => DraftTransport;
   /** Everyone's record per deck, for the picker's order. Tests pass a stub; production passes nothing and asks the stats service. */
   deckRecords?: () => Promise<DeckRecords>;
-  /** Free pick's "My decks" (`deck/myDecks.ts`). Tests pass a stub; production passes nothing. */
+  /** Free play's "My decks" (`deck/myDecks.ts`). Tests pass a stub; production passes nothing. */
   myDecks?: MyDecksClient;
 }
 

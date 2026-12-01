@@ -18,6 +18,7 @@
 
 import type { Request, Response, Router } from 'express';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
+import { currentMode } from '@hadoku/shared';
 import { draftIdOfPool, type Lobby } from '../room/lobby.js';
 import type { ParkedStore, ParkedSummary } from '../play/parked.js';
 import type { PlayHandle } from '../play/socket.js';
@@ -117,7 +118,8 @@ export function attachParked(api: Router, deps: ParkedRoutesDeps): void {
 			gameType: 'constructed-1v1',
 			clientMode: record.room.clientMode,
 			// A Gauntlet's or a tournament's table is driven by its own rounds; the game goes on in a plain table.
-			...(record.room.mode === null || record.room.mode.mode === 'gauntlet' ? {} : { mode: record.room.mode }),
+			// A game parked while Free play was Classic's switch comes back in a Free play room (`currentMode`).
+			...(record.room.mode === null || record.room.mode.mode === 'gauntlet' ? {} : { mode: currentMode(record.room.mode, record.room.format) }),
 		});
 		if (!made.ok) {
 			match.stop();

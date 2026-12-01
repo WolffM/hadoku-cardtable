@@ -52,7 +52,7 @@ export type FormatFamily = 'standard' | 'modern' | 'legacy';
 /**
  * The three ruleset tabs, operator order (2026-10-05): *"i'll need a tab
  * selector at the top for picking the format as well obviously"*. A drafted
- * deck is never a room's format: it is one of Free pick's "My decks".
+ * deck is never a room's format: it is one of Free play's "My decks".
  */
 export const FORMAT_TABS: ReadonlyArray<{ id: FormatFamily; label: string }> = [
   { id: 'standard', label: 'Standard' },

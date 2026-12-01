@@ -181,6 +181,7 @@ function refusal(what: 'format' | 'settings' | 'mode', reason: string): Settings
 	if (reason === 'draft-started') return { status: 409, body: { error: `this room is drafting; the ${what} cannot change now` } };
 	if (reason === 'not-constructed') return { status: 409, body: { error: 'only a constructed room has a mode', reason } };
 	if (reason === 'mode-locked') return { status: 409, body: { error: `a game is under way or a seated player is ready; the ${what} cannot change now`, reason } };
+	if (reason === 'free-play') return { status: 409, body: { error: 'Free play plays the whole library: its pool moves only with the mode', reason } };
 	return { status: 403, body: { error: `only the room leader can change the ${what}` } };
 }
 

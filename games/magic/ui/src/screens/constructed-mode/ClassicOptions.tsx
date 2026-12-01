@@ -1,8 +1,9 @@
 /*
  * Classic's options: the room's format (the leader's tabs and year, or the
- * pool as text for everyone else) and Free pick's browse — one line beside the
- * mode row. The switches that were at its far end, Free pick and Hand
- * smoothing, are in the room's Match rules (`MatchRules.tsx`).
+ * pool as text for everyone else) — one line beside the mode row. Hand
+ * smoothing is in the room's Match rules (`MatchRules.tsx`). Classic always
+ * plays one era: the whole library is Free play, a mode of its own
+ * (`FreePlayPicker.tsx`), which replaced Classic's Free pick switch (2026-11-30).
  *
  * The format tab selector is wave 48 §U's; the row used to open the deck card
  * ("Your deck"), and moved here with the mode row (the operator, 2026-10-21).
@@ -14,40 +15,13 @@
 
 import { useEffect, useState } from 'react';
 
-import { FREE_PICK } from '@hadoku/shared';
-import { YearSlider, type YearStop } from '../../components/YearSlider.tsx';
+import { YearSlider } from '../../components/YearSlider.tsx';
 import { formatEraLabel } from '../../front/formatLabel.ts';
-import { erasOf, FORMAT_TABS, newestFormat, type FormatFamily, type TableFormat } from '../tables.ts';
-import { eraStops, FormatTabs, type FormatTab } from './FormatTabs.tsx';
-
-/** Free pick's browse: a format's library, or the decks you drafted (`#/decks`). */
-export type BrowseTab = FormatFamily | 'mine';
-const BROWSE_TABS: readonly FormatTab<BrowseTab>[] = [...FORMAT_TABS, { id: 'mine', label: 'My decks' }];
-
-export interface Browse {
-  family: BrowseTab;
-  era: string;
-}
-
-/**
- * The room's pool after the Free pick switch is pressed, and the browse to show with it. On, the whole
- * library is the pool and everyone browses it from the format the table was on; off lands on the era
- * being browsed, else that format's newest.
- */
-export function toggledFreePick(formats: readonly TableFormat[], poolId: string, browse: Browse): { pool: string; browse?: Browse } {
-  if (poolId !== FREE_PICK) return { pool: FREE_PICK, browse: { family: formats.find((f) => f.id === poolId)?.family ?? 'standard', era: '' } };
-  const family = browse.family === 'mine' ? 'standard' : browse.family;
-  const era = browse.era || erasOf(formats, family)[0]?.id;
-  return { pool: era ?? newestFormat(formats) };
-}
-
-/** Free pick's browse stop that is not a year: every year of the tab at once. */
-const ALL_YEARS: YearStop = { id: '', label: 'All', year: null };
+import { erasOf, FORMAT_TABS, type FormatFamily, type TableFormat } from '../tables.ts';
+import { eraStops, FormatTabs } from './FormatTabs.tsx';
 
 function poolLabel(formats: readonly TableFormat[], id: string): string {
-  const found = formats.find((f) => f.id === id);
-  if (found === undefined) return id;
-  return found.source === 'free' ? found.name : formatEraLabel(found.id);
+  return formats.some((f) => f.id === id) ? formatEraLabel(id) : id;
 }
 
 export function ClassicOptions({
@@ -56,11 +30,9 @@ export function ClassicOptions({
   leader,
   disabled,
   onPool,
-  browse,
-  onBrowse,
 }: {
   formats: readonly TableFormat[];
-  /** The room's pool: an era's id, or `FREE_PICK`. */
+  /** The room's pool: an era's id. */
   poolId: string;
   /** Only the leader moves the room; everybody else reads the pool as text. */
   leader: boolean;
@@ -68,8 +40,6 @@ export function ClassicOptions({
   disabled: boolean;
   /** Ask the room to move to `poolId`; `settled` runs once it has answered, either way. */
   onPool: (poolId: string, settled: () => void) => void;
-  browse: Browse;
-  onBrowse: (browse: Browse) => void;
 }) {
   /**
    * The year the leader last chose, from the moment it is chosen until the room answers: the slider
@@ -82,8 +52,6 @@ export function ClassicOptions({
     setAsked(id);
     onPool(id, () => setAsked((now) => (now === id ? null : now)));
   };
-  /** Free pick: every library deck, whatever its era. No tab is the table's while it is on. */
-  const freePick = poolId === FREE_PICK;
   /** Which tab the table is on: its era's family. */
   const tabOfPool = formats.find((f) => f.id === shownPool)?.family ?? 'standard';
   /**
@@ -107,7 +75,7 @@ export function ClassicOptions({
           list, across Standard, Modern and Legacy alike (wave 48 §U). The
           LEADER gets the tabs and the year; everybody else reads the same
           pool as text and cannot move it. */}
-      {leader && !freePick && (
+      {leader && (
         <>
           <FormatTabs
             tabs={FORMAT_TABS}
@@ -137,22 +105,6 @@ export function ClassicOptions({
         <span className="lobby__pool" data-testid="format-fixed" data-format={poolId} aria-label={`Format: ${poolLabel(formats, poolId)}`}>
           {poolLabel(formats, poolId)}
         </span>
-      )}
-      {/* On Free pick, everybody's own browse — see `shownOptions`. */}
-      {freePick && (
-        <>
-          <FormatTabs tabs={BROWSE_TABS} value={browse.family} testId="browse" onChoose={(family) => onBrowse({ family, era: '' })} />
-          {/* My decks have no years. Every year at once sits left of the oldest. */}
-          {browse.family !== 'mine' && (
-            <YearSlider
-              testId="browse-era"
-              label={`${FORMAT_TABS.find((t) => t.id === browse.family)!.label} year`}
-              stops={[ALL_YEARS, ...eraStops(erasOf(formats, browse.family))]}
-              value={browse.era}
-              onChange={(era) => onBrowse({ family: browse.family, era })}
-            />
-          )}
-        </>
       )}
     </>
   );

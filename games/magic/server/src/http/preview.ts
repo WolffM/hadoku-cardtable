@@ -36,7 +36,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { avatarPortraitPath } from "@wolffm/rooms-protocol";
 import type { RateLimitConfig } from "@wolffm/rooms-server";
 import type { Request, Response, Router } from "express";
-import { planDisplayName, ROOM_ID_RE, type DraftPlan, type RoomMember } from "@hadoku/shared";
+import { CONSTRUCTED_MODE_LABELS, planDisplayName, ROOM_ID_RE, type DraftPlan, type RoomMember } from "@hadoku/shared";
 
 import { SCREEN_WAIT_MS, type People, type Person } from "@hadoku/game-server/people";
 import { magicView } from "../room/magic-view.js";
@@ -125,11 +125,6 @@ const FAMILY_NAMES: Record<string, string> = {
   modern: "Modern",
   legacy: "Legacy",
 };
-const MODE_NAMES: Record<string, string> = {
-  classic: "Classic",
-  gauntlet: "Gauntlet",
-  random: "All Random",
-};
 
 /** An era id is a bare date (Standard) or `<family>-<date>`; the free pool and a drafted one are neither. */
 function eraParts(era: unknown): {
@@ -191,7 +186,7 @@ export function describeRoom(room: PreviewRoom): string {
   const { family, year } = formatOf(room, mode);
   return [
     family === null ? null : (FAMILY_NAMES[family] ?? null),
-    mode === null ? null : (MODE_NAMES[mode] ?? null),
+    mode === null ? null : ((CONSTRUCTED_MODE_LABELS as Record<string, string>)[mode] ?? null),
     year,
     playsPod(room) ? "Tournament" : "1v1",
   ]

@@ -8,11 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-import { FREE_PICK } from '@hadoku/shared';
-
 import { MatchRules } from './MatchRules.tsx';
-import { toggledFreePick } from '../screens/constructed-mode/ClassicOptions.tsx';
-import type { TableFormat } from '../screens/tables.ts';
 
 afterEach(cleanup);
 
@@ -21,7 +17,6 @@ function props(over: Partial<Parameters<typeof MatchRules>[0]> = {}) {
     leader: true,
     disabled: false,
     handSmoothing: { on: true, onToggle: vi.fn() },
-    freePick: { on: false, onToggle: vi.fn() },
     ...over,
   };
 }
@@ -35,7 +30,6 @@ describe('MatchRules', () => {
     expect(screen.queryByTestId('hand-smoothing')).toBeNull();
     open();
     expect(screen.getByTestId('hand-smoothing').getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByTestId('free-pick').getAttribute('aria-pressed')).toBe('false');
     expect((screen.getByTestId('tournament-decks-locked') as HTMLInputElement).checked).toBe(true);
   });
 
@@ -43,11 +37,10 @@ describe('MatchRules', () => {
     render(createElement(MatchRules, props()));
     open();
     const list = screen.getByTestId('match-rules-popover').querySelector('.room-settings__list');
-    expect(list?.children.length, 'two cells per rule: a label, then its switch').toBe(4);
+    expect(list?.children.length, 'two cells per rule: a label, then its switch').toBe(2);
     expect(list?.children[0]?.textContent).toBe('Hand smoothing');
     expect(list?.children[1]).toBe(screen.getByTestId('hand-smoothing'));
     expect(screen.getByTestId('hand-smoothing').textContent).toBe('On');
-    expect(screen.getByTestId('free-pick').textContent).toBe('Off');
   });
 
   it('a switch pressed is the caller’s to apply; a deck policy chosen likewise', () => {
@@ -55,8 +48,8 @@ describe('MatchRules', () => {
     const p = props({ tournamentDecks: { value: 'locked', locked: false, onChange } });
     render(createElement(MatchRules, p));
     open();
-    fireEvent.click(screen.getByTestId('free-pick'));
-    expect(p.freePick.onToggle).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByTestId('hand-smoothing'));
+    expect(p.handSmoothing.onToggle).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByTestId('tournament-decks-per-round'));
     expect(onChange).toHaveBeenCalledWith('per-round');
   });
@@ -86,7 +79,6 @@ describe('MatchRules', () => {
     render(createElement(MatchRules, props({ leader: false, tournamentDecks: { value: 'per-round', locked: false, onChange: vi.fn() } })));
     open();
     expect((screen.getByTestId('hand-smoothing') as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId('free-pick') as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByTestId('tournament-decks-per-round') as HTMLInputElement).disabled).toBe(true);
   });
 
@@ -208,22 +200,5 @@ describe('MatchRules', () => {
       expect((screen.getByTestId('chess-clock') as HTMLButtonElement).disabled).toBe(true);
       expect((screen.getByTestId('draft-bots-model') as HTMLInputElement).disabled).toBe(true);
     });
-  });
-});
-
-describe('toggledFreePick', () => {
-  const formats = [
-    { id: 'ZNR', family: 'standard' },
-    { id: 'M21', family: 'standard' },
-    { id: 'MH2', family: 'modern' },
-  ] as unknown as TableFormat[];
-
-  it('on: the whole library, browsed from the format the table was on', () => {
-    expect(toggledFreePick(formats, 'MH2', { family: 'standard', era: '' })).toEqual({ pool: FREE_PICK, browse: { family: 'modern', era: '' } });
-  });
-
-  it('off: the era being browsed, else that format’s first', () => {
-    expect(toggledFreePick(formats, FREE_PICK, { family: 'standard', era: 'M21' })).toEqual({ pool: 'M21' });
-    expect(toggledFreePick(formats, FREE_PICK, { family: 'modern', era: '' })).toEqual({ pool: 'MH2' });
   });
 });

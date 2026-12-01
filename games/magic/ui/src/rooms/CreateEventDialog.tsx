@@ -196,7 +196,7 @@ export function CreateEventDialog({ onClose, poll }: { onClose: () => void; poll
             <input id="event-create-starts" data-testid="event-create-starts" type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
 
             <RoomFields idPrefix="event-create" value={fields} onChange={setFields} />
-            <TournamentFields idPrefix="event-create" gameType={fields.gameType} value={settings} onChange={setSettings} formats={formats} cubes={cubes} presets={presets} />
+            <TournamentFields idPrefix="event-create" gameType={fields.gameType} mode={fields.mode} value={settings} onChange={setSettings} formats={formats} cubes={cubes} presets={presets} />
           </>
         ) : (
           <>

@@ -33,7 +33,7 @@ async function open(browser: Browser, name: string): Promise<Friend> {
   return { context, page: await context.newPage() };
 }
 
-const modeRadio = (page: Page, mode: 'classic' | 'gauntlet' | 'random') => page.getByTestId(`constructed-mode-${mode}`);
+const modeRadio = (page: Page, mode: 'classic' | 'freeplay' | 'gauntlet' | 'random') => page.getByTestId(`constructed-mode-${mode}`);
 
 test('created as Classic, the room opens on the deck picker', async ({ browser }) => {
   const alice = await open(browser, 'alice');
@@ -61,7 +61,7 @@ test('created with no mode, only the mode row shows; the leader picks Classic an
 
     for (const page of [alice.page, bob.page]) {
       await expect(page.getByTestId('constructed-mode')).toBeVisible();
-      for (const mode of ['classic', 'gauntlet', 'random'] as const) await expect(modeRadio(page, mode)).not.toBeChecked();
+      for (const mode of ['classic', 'freeplay', 'gauntlet', 'random'] as const) await expect(modeRadio(page, mode)).not.toBeChecked();
       await expect(page.getByTestId('deck-mine')).toHaveCount(0);
       await expect(page.getByTestId('room-players')).toHaveCount(0);
     }
@@ -99,7 +99,7 @@ test('the mode is fixed once somebody is ready: the row is disabled and the serv
     await alice.page.getByTestId('ready-toggle').click();
     await expect(alice.page.getByTestId('ready-toggle')).toHaveAttribute('aria-pressed', 'true');
 
-    for (const mode of ['classic', 'gauntlet', 'random'] as const) await expect(modeRadio(alice.page, mode)).toBeDisabled();
+    for (const mode of ['classic', 'freeplay', 'gauntlet', 'random'] as const) await expect(modeRadio(alice.page, mode)).toBeDisabled();
     const refused = await alice.context.request.patch(`${EDGE_ORIGIN}${PREFIX}/api/rooms/${roomId}`, { data: { mode: 'gauntlet' } });
     expect(refused.status()).toBe(409);
     expect(await refused.text()).toContain('mode-locked');

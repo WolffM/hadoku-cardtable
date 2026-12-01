@@ -71,7 +71,7 @@ const TEN = ['Black Lotus', 'Sol Ring'];
 const ELEVEN = [...TEN, 'Psychic Frog'];
 const chl = (dck: string) => ({ deck: { dck }, rules: { kind: 'free', deck: CANADIAN_HIGHLANDER.deck } });
 
-describe('POST /api/tables/check, Free pick with the Canadian Highlander preset', () => {
+describe('POST /api/tables/check, Free play’s pool with the Canadian Highlander preset', () => {
 	it('the preset prices the cards as Forge does', () => {
 		expect(ELEVEN.map((n) => CANADIAN_HIGHLANDER.deck.points[n])).toEqual([7, 3, 1]);
 	});
@@ -80,7 +80,7 @@ describe('POST /api/tables/check, Free pick with the Canadian Highlander preset'
 		const res = await check(chl(highlander(ELEVEN)));
 		expect(res.status).toBe(200);
 		expect(res.json).toMatchObject({
-			rulesName: 'Free pick',
+			rulesName: 'Free play',
 			legal: false,
 			issues: [{ kind: 'over-points', message: '11 points, the limit is 10', cardName: null, count: 11, limit: 10 }],
 		});
@@ -89,7 +89,7 @@ describe('POST /api/tables/check, Free pick with the Canadian Highlander preset'
 	it('accepts the same deck at 10 points', async () => {
 		const res = await check(chl(highlander(TEN)));
 		expect(res.status).toBe(200);
-		expect(res.json).toMatchObject({ rulesName: 'Free pick', legal: true, issues: [] });
+		expect(res.json).toMatchObject({ rulesName: 'Free play', legal: true, issues: [] });
 	});
 
 	it('refuses a second copy and a short deck by the preset, and a banned card by Vintage\'s list', async () => {

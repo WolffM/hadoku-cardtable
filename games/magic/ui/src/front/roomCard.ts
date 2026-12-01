@@ -120,7 +120,7 @@ function capitalize(s: string): string {
   return s.length === 0 ? s : s[0]!.toUpperCase() + s.slice(1);
 }
 
-/** The mode chip: Classic/Gauntlet/All Random with their format or pool, or the draft's cube — no mode icon there. */
+/** The mode chip: Classic/Gauntlet/All Random with their format or pool, Free play by name, or the draft's cube — no mode icon there. */
 function modeChip(room: RoomView): RoomModeChip {
   // A non-Magic room has no mode to unset: the chip names the game itself instead of the
   // Magic-only "Mode unset" fallback below, which would otherwise read as a Magic room gone wrong.
@@ -131,12 +131,13 @@ function modeChip(room: RoomView): RoomModeChip {
     return { icon: null, text };
   }
   if (mode === null) return { icon: null, text: 'Mode unset' };
+  // Free play has no icon of its own yet: its name says it.
+  if (mode === 'freeplay') return { icon: null, text: ROOM_KIND_LABELS.free };
   if (mode === 'classic') {
     // Ruling 5 (2026-10-27): a format era's id reads as a short label — "Standard 2018",
     // "Modern 2011", "Legacy 2011" — never its raw id. `formatEraLabel` is the one pure
     // formatter, tested on its own (`formatLabel.test.ts`).
-    const text = format === FREE_PICK || format === '' ? ROOM_KIND_LABELS.free : formatEraLabel(format);
-    return { icon: 'classic', text };
+    return { icon: 'classic', text: formatEraLabel(format) };
   }
   if (mode === 'gauntlet') {
     const opts = modeOptions as { family?: string; year?: number } | null;

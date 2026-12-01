@@ -771,10 +771,11 @@ describe('creating a room', () => {
     const modes = within(screen.getByTestId('room-create-constructed-mode')).getAllByRole('radio') as HTMLInputElement[];
     expect(modes.map((r) => [r.value, r.checked])).toEqual([
       ['classic', false],
+      ['freeplay', false],
       ['gauntlet', false],
       ['random', false],
     ]);
-    expect(screen.getByTestId('room-create-constructed-mode').textContent).toBe('ClassicGauntletAll Random');
+    expect(screen.getByTestId('room-create-constructed-mode').textContent).toBe('ClassicFree playGauntletAll Random');
     expect(screen.queryByRole('combobox')).toBeNull();
 
     fireEvent.change(screen.getByTestId('room-create-name'), { target: { value: 'Open table' } });

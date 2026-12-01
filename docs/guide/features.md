@@ -176,10 +176,13 @@ history — Standard back to 1995, Modern back to 2011, and a run of Legacy
 and power-era Standard decks, pulled from Forge's own archive and tournament
 record.
 
-**How to use it.** In a Constructed room, the leader turns on **Free pick**
-in the room's match rules. Then anyone can choose a **Standard**,
-**Modern** or **Legacy** tab and drag its year slider to browse that
-era's decks.
+**How to use it.** In a Constructed room, **Classic** plays one era: the
+leader picks its format tab and drags its year slider, and everyone chooses
+among that era's decks. **Free play** offers the whole library, every era of
+every format, plus each player's own decks. Its one search box finds a deck
+by its name, its player or any card in it; tabs narrow it to one format or to
+**My decks**, a slider to one year, and the colour and play-style chips to
+what the deck plays. Hovering a deck shows its list.
 
 **What it does not do.** Only catalogued eras reach the picker — a season or
 format nobody has catalogued yet is not browsable even if Forge's own

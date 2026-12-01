@@ -545,7 +545,7 @@ describe('a viewer the store will refuse', () => {
 describe('a match’s facts', () => {
   it('name its format as a room does, its era, and how it ended', () => {
     expect(matchAttr('format', 'modern')).toBe('Modern');
-    expect(matchAttr('format', 'free')).toBe('Free pick');
+    expect(matchAttr('format', 'free')).toBe('Free play');
     expect(matchAttr('format', 'draft')).toBe('Draft pod');
     expect(matchAttr('format', 'unknown')).toBeNull();
     expect(matchAttr('pool', '2016-07-22')).toBe('2016');

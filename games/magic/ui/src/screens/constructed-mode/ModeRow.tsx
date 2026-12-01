@@ -1,6 +1,6 @@
 /*
- * A Constructed room's mode: Classic, Gauntlet or All Random (the operator,
- * 2026-10-21). The create form offers it as an optional pick and the room's
+ * A Constructed room's mode: Classic, Free play, Gauntlet or All Random (the operator,
+ * 2026-10-21; Free play 2026-11-30). The create form offers it as an optional pick and the room's
  * first row offers it to the leader; everybody else sees the same row,
  * disabled. Picking another card is how the mode changes, until somebody
  * readies (the server then answers `mode-locked`).
@@ -15,21 +15,20 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ConstructedMode, RoomMode } from '@hadoku/shared';
+import { CONSTRUCTED_MODE_LABELS, type ConstructedMode, type RoomMode } from '@hadoku/shared';
 
 import { RadioCards, type RadioCard } from '@hadoku/game-ui/components/RadioCards.tsx';
 import { animate, animationsOf, prefersReducedMotion, runningOf, STILL, type Running } from '@hadoku/ui-shell/motion';
 import { modeArtUrl } from './modeArt.ts';
 
-export const MODE_CARDS: readonly RadioCard<ConstructedMode>[] = [
-  { value: 'classic', label: 'Classic', art: modeArtUrl('classic') },
-  { value: 'gauntlet', label: 'Gauntlet', art: modeArtUrl('gauntlet') },
-  { value: 'random', label: 'All Random', art: modeArtUrl('random') },
-];
+/** Free play beside Classic, the two whose players choose their own decks. */
+const MODE_ORDER: readonly ConstructedMode[] = ['classic', 'freeplay', 'gauntlet', 'random'];
+
+export const MODE_CARDS: readonly RadioCard<ConstructedMode>[] = MODE_ORDER.map((value) => ({ value, label: CONSTRUCTED_MODE_LABELS[value], art: modeArtUrl(value) }));
 
 /**
  * A mode as it is first chosen, before its options row has been touched:
- * Classic and Gauntlet need none (a Gauntlet with neither family nor era is a
+ * Classic, Free play and Gauntlet need none (a Gauntlet with neither family nor era is a
  * random era), and All Random starts on the whole library.
  */
 export function freshRoomMode(mode: ConstructedMode): RoomMode {

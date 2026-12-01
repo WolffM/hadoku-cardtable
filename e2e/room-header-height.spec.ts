@@ -71,7 +71,7 @@ for (const size of [
       await expect(page.getByTestId('deck-mine')).toBeVisible();
 
       const bars: Record<string, Bar> = {};
-      for (const mode of ['classic', 'gauntlet', 'random'] as const) {
+      for (const mode of ['classic', 'freeplay', 'gauntlet', 'random'] as const) {
         await page.getByTestId(`constructed-mode-${mode}`).click();
         await expect(
           page.getByTestId(`constructed-mode-${mode}`),
