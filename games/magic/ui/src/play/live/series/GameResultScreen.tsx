@@ -15,9 +15,10 @@
  * `GameResultScreen` never calls `openNewMatch` on its own: once the room's table names a newer
  * match (`next`), this screen stops showing the sideboard editor and shows {@link SeriesEnterNext}
  * instead — the same summary `TableCard` draws ("Return to game"), except it STAYS, with a press
- * ("Enter game") that is the only caller of `openNewMatch`. `magic-room-ui.tsx`'s and
- * `TablePage.tsx`'s own auto-navigate effects (`followMatchOnce`) are narrowed the same way, so
- * neither screen jumps in by itself once a table has been seen `sideboarding`.
+ * ("Enter game") that is the only caller of `openNewMatch`. The room screen (`magic-room-ui.tsx`)
+ * carries a player in by itself only to a series' first game, or a Gauntlet's next
+ * (`followMatchOnce`, `firstGameToFollow`): every later game waits on a press, here or on the
+ * table's door (`tableDoor.ts`).
  *
  * ## The lobby's sideboard step is this same screen
  *

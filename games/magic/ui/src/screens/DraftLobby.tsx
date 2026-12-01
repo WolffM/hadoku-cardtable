@@ -72,7 +72,9 @@
  * A plan the server accepts copies its cube's rules into the room (`settings.ruleset`): all three
  * rounds one cube give that cube's ruleset, any other plan none. A copy, written here because the
  * plan route is the room's: editing the cube later never changes a room that copied it. A refused
- * copy shows its reason and leaves the plan picked.
+ * copy shows its reason and leaves the plan picked. An import that opens its rules to confirm
+ * (`ImportCube`) copies once, when that step ends: the rules saved there, or the ones it was
+ * imported with when it closes unsaved.
  *
  * ## Pre-deal art, from the plan's own cube (wave 73 §B follow-up)
  *
@@ -85,12 +87,13 @@
  * never passes back through here.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { CubeSummary, DraftPlan, DraftPreset, ImportCubeBody, PoolSource, Ruleset, SetSummary } from '@hadoku/shared';
 
 import { poolsClient, roomsClient, type PoolsClient, type RoomsClient, type RoomMember } from '../rooms/api.ts';
 import { latestReads } from '../rooms/latest.ts';
+import { confirmsRules, type SaveCubeRules } from '../draft/ImportCube.tsx';
 import { PoolPicker, refusalOf, type PoolTab, type Refusal, type SourceStyle } from '../draft/PoolPicker.tsx';
 import { preloadCubeArt } from '../play/live/art-preload.ts';
 import { PodLobby } from './pod/PodLobby.tsx';
@@ -290,29 +293,40 @@ export function DraftLobby({
     const [only] = ids;
     return ids.size === 1 && only !== undefined ? only : null;
   };
-  /** The plan's rules into the room (see the header); `fresh` is a cube the list may not hold yet. */
-  const copyRules = (plan: DraftPlan, fresh?: CubeSummary): void => {
-    const id = planCube(plan);
-    const ruleset: Ruleset | null = id === null ? null : ([fresh, ...cubes].find((c) => c?.id === id)?.ruleset ?? null);
+  const copyRuleset = (ruleset: Ruleset | null): void => {
     setRulesError(null);
     void rooms.setSettings(roomId, { ruleset }).then((r) => {
       if (!r.ok) setRulesError(r.message);
     });
   };
-  /** `PUT …/pod/plan`; an accepted plan copies its rules. */
-  const writePlan = (plan: DraftPlan, fresh?: CubeSummary) =>
-    rooms.setPlan(roomId, plan).then((r) => {
-      if (r.ok) copyRules(plan, fresh);
+  /** The plan's rules into the room (see the header); `fresh` is a cube the list may not hold yet. */
+  const copyRules = (plan: DraftPlan, fresh?: CubeSummary): void => {
+    const id = planCube(plan);
+    copyRuleset(id === null ? null : ([fresh, ...cubes].find((c) => c?.id === id)?.ruleset ?? null));
+  };
+  /**
+   * The import whose rules step is open: its cube, its plan's write, and the rules it came with. Its copy
+   * waits for that step to end (`settleImport`); any later plan write supersedes it.
+   */
+  const confirming = useRef<{ id: string; written: Promise<boolean>; imported: Ruleset | null } | null>(null);
+  /** `PUT …/pod/plan`; an accepted plan copies its rules, unless an import's confirm step copies them (`copy` false). */
+  const writePlan = (plan: DraftPlan, fresh?: CubeSummary, copy = true) => {
+    confirming.current = null;
+    return rooms.setPlan(roomId, plan).then((r) => {
+      if (r.ok && copy) copyRules(plan, fresh);
       return r;
     });
+  };
 
-  const writeSource = (source: PoolSource, fresh?: CubeSummary): void => {
+  /** Resolves with whether the room took the pick. */
+  const writeSource = (source: PoolSource, fresh?: CubeSummary, copy = true): Promise<boolean> => {
     setPlanBusy(true);
     setAttempt(null);
     const plan: DraftPlan = { rounds: [source, source, source] };
-    writePlan(plan, fresh).then((r) => {
+    return writePlan(plan, fresh, copy).then((r) => {
       setPlanBusy(false);
       if (!r.ok) setAttempt({ source, refusal: refusalOf(r.verdict, r.message) });
+      return r.ok;
     });
   };
 
@@ -321,13 +335,13 @@ export function DraftLobby({
   const pickCube = (cubeId: string): void => {
     const source: PoolSource = { kind: 'cube', cubeId };
     if (sourcesEqual(source, selectedSource) && attempt === null) return;
-    writeSource(source);
+    void writeSource(source);
   };
 
   const pickSet = (code: string, style: SourceStyle): void => {
     const source: PoolSource = { kind: 'set', code, style };
     if (sourcesEqual(source, selectedSource) && attempt === null) return;
-    writeSource(source);
+    void writeSource(source);
   };
 
   const pickCustomRound = (round: 0 | 1 | 2, source: PoolSource): void => {
@@ -400,19 +414,37 @@ export function DraftLobby({
         return r;
       }
       loadCubes();
-      writeSource({ kind: 'cube', cubeId: r.cube.id }, r.cube);
+      const source: PoolSource = { kind: 'cube', cubeId: r.cube.id };
+      if (!confirmsRules(r)) {
+        void writeSource(source, r.cube);
+        return r;
+      }
+      const written = writeSource(source, r.cube, false);
+      confirming.current = { id: r.cube.id, written, imported: r.cube.ruleset ?? null };
       return r;
     });
   };
-  /** An import's confirmed rules: saved on the cube, and copied again while the room's plan is that cube. */
-  const saveRules = (id: string, ruleset: Ruleset) =>
-    pools.setCubeRuleset(id, ruleset).then((r) => {
-      if (r.ok) {
-        loadCubes();
-        if (pod?.plan !== undefined && pod.plan !== null && planCube(pod.plan) === id) copyRules(pod.plan, r.cube);
-      }
-      return r;
+  /** The import's rules step ended with `ruleset` (the import's own when unsaved): the room's one copy, once its pick is written. */
+  const settleImport = (id: string, ruleset?: Ruleset | null): void => {
+    const held = confirming.current;
+    if (held?.id !== id) return;
+    confirming.current = null;
+    void held.written.then((ok) => {
+      if (ok) copyRuleset(ruleset === undefined ? held.imported : ruleset);
     });
+  };
+  /** An import's confirmed rules, saved on the cube; closed unsaved, it keeps the rules it came with (`kept`). */
+  const saveRules: SaveCubeRules = Object.assign(
+    (id: string, ruleset: Ruleset) =>
+      pools.setCubeRuleset(id, ruleset).then((r) => {
+        if (r.ok) {
+          loadCubes();
+          settleImport(id, r.cube.ruleset ?? null);
+        }
+        return r;
+      }),
+    { kept: (id: string) => settleImport(id) },
+  );
 
   /** Whether a LOCAL attempt (Cube/Set, or a full Custom round set) is still unresolved or refused, for whichever tab is active. */
   const pendingLocalAttempt = tab === 'custom' ? customAttempt !== null : attempt !== null;

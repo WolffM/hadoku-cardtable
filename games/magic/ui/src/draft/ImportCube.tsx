@@ -26,7 +26,16 @@ import './ImportCube.css';
 /** The most lines the field grows to before it scrolls. */
 const MAX_ROWS = 6;
 
-export type SaveCubeRules = (id: string, ruleset: Ruleset) => Promise<{ ok: true } | { ok: false; message: string }>;
+/** Saves a confirmed import's rules on the cube; `kept` is told the cube of a rules step closed unsaved. */
+export interface SaveCubeRules {
+  (id: string, ruleset: Ruleset): Promise<{ ok: true } | { ok: false; message: string }>;
+  kept?: (id: string) => void;
+}
+
+/** Whether an import opens its rules to confirm: a Cube Cobra cube that brings rules or a primer. */
+export function confirmsRules(r: CubeImport): r is Extract<CubeImport, { ok: true }> {
+  return r.ok && r.cube.origin === 'cubecobra' && (r.cube.ruleset != null || r.primer != null);
+}
 
 export function ImportCube({ busy, onImport, onSaveRules }: { busy: boolean; onImport: (source: ImportCubeBody) => Promise<CubeImport>; onSaveRules: SaveCubeRules }) {
   const [text, setText] = useState('');
@@ -41,7 +50,7 @@ export function ImportCube({ busy, onImport, onSaveRules }: { busy: boolean; onI
   const submit = (): void => {
     if (!ready) return;
     void onImport(isList ? { name: name.trim(), list: trimmed } : { link: trimmed }).then((r) => {
-      if (r.ok && r.cube.origin === 'cubecobra' && (r.cube.ruleset != null || r.primer != null)) setConfirm({ cube: r.cube, primer: r.primer ?? null });
+      if (confirmsRules(r)) setConfirm({ cube: r.cube, primer: r.primer ?? null });
     });
     setText('');
     setName('');
@@ -110,6 +119,7 @@ export function ImportCube({ busy, onImport, onSaveRules }: { busy: boolean; onI
           error={saveError}
           onSave={save}
           onClose={() => {
+            onSaveRules.kept?.(confirm.cube.id);
             setConfirm(null);
             setSaveError(null);
           }}

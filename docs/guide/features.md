@@ -113,7 +113,8 @@ the importer can delete theirs.
 
 **A cube's own rules.** A Cube Cobra cube brings its draft formats, and its
 primer's starting life and minimum deck size are filled in for its importer to
-confirm or change before saving. Picking a cube copies its rules into the room,
+confirm or change before saving; the room takes them as saved, or as imported
+when that step is closed. Picking a cube copies its rules into the room,
 where the leader can change them under **Room settings** until the draft starts;
 then they are locked. A draft deals the first format whose seat range holds the
 pod's seats (two players and six closed seats are two), or the one the leader
