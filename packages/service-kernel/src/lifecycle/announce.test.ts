@@ -14,7 +14,7 @@ import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { allReleases, announceRelease, creditCounts, creditMark, creditsBody, creditsIn, forDiscord, latestRelease, parseNotes, releaseEmbeds, showCredits, splitBody, type ReleaseOrdering } from './announce.ts';
+import { allReleases, announceRelease, creditCounts, creditMark, creditsBody, creditsIn, forDiscord, latestRelease, parseNotes, releaseMessages, showCredits, splitBody, type Embed, type ReleaseOrdering } from './announce.ts';
 
 const SECRET = 'test-secret';
 const SERVICE = 'myapp';
@@ -81,6 +81,82 @@ function logs(): { entries: Record<string, unknown>[]; log: (e: Record<string, u
 	return { entries, log: (e) => entries.push(e) };
 }
 
+/** A notes file of `sections` sections of `bullets` bullets each, credits on every third: well past one Discord message. */
+function longNotes(version: string, sections = 4, bullets = 40): string {
+	const names = ['New', 'Changed', 'Fixed', 'Fixes', 'More', 'Still more'];
+	const out = [`# ${version} — a long one`, '', 'A release with a great deal in it.', ''];
+	for (let s = 0; s < sections; s++) {
+		out.push(`## ${names[s % names.length]}`, '');
+		for (let b = 0; b < bullets; b++) {
+			const credit = b % 3 === 0 ? ` (@player${b}, @the.scrubdaddy)` : '';
+			out.push(`- Section ${s} bullet ${b}: something that was wrong is right now, and it is said in a sentence`, `  that wraps onto a second line of the file.${credit}`);
+		}
+		out.push('');
+	}
+	return out.join('\n');
+}
+
+/** One message as ArchiveBot's `validateEmbeds` and Discord take it: 1–10 embeds, ≤4096 per description, ≤6000 in all. */
+function expectWithinCaps(embeds: readonly Embed[]): void {
+	expect(embeds.length).toBeGreaterThanOrEqual(1);
+	expect(embeds.length).toBeLessThanOrEqual(10);
+	for (const e of embeds) expect(e.description.length).toBeLessThanOrEqual(4096);
+	expect(embeds.reduce((n, e) => n + (e.title?.length ?? 0) + e.description.length, 0)).toBeLessThanOrEqual(6000);
+}
+
+interface Posted {
+	key: string;
+	embeds: Embed[];
+}
+
+/**
+ * A stand-in ArchiveBot that keeps state the way it does (lib/messageWebhook.js): a channel of
+ * posted messages and a record per idempotency key. `send` refuses a message past Discord's caps
+ * (400, as `validateEmbeds`), answers a key on record as `deduped` and posts anything else at the
+ * channel's bottom; `edit` changes a recorded post only when its text differs and never posts;
+ * `delete` removes one. `fail(path, key)` makes one request fail with a 503 instead.
+ */
+async function statefulArchivebot(channel: Posted[] = [], fail: (path: string, key: string) => boolean = () => false): Promise<{ url: string; channel: Posted[]; calls: string[] }> {
+	const calls: string[] = [];
+	const caps = (embeds: Embed[]): boolean =>
+		embeds.length >= 1 && embeds.length <= 10 && embeds.every((e) => e.description.length <= 4096) && embeds.reduce((n, e) => n + (e.title?.length ?? 0) + e.description.length, 0) <= 6000;
+	server = createServer((req, res) => {
+		let raw = '';
+		req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
+		req.on('end', () => {
+			const body = JSON.parse(raw) as { idempotencyKey: string; embeds?: Embed[] };
+			const key = body.idempotencyKey;
+			calls.push(`${req.url} ${key}`);
+			const at = channel.findIndex((p) => p.key === key);
+			const answer = (): Reply => {
+				if (fail(req.url ?? '', key)) return [503, { error: 'discord_rate_limited' }];
+				if (req.url === '/api/messages/delete') {
+					if (at === -1) return NOT_FOUND;
+					channel.splice(at, 1);
+					return [200, { success: true, deleted: true }];
+				}
+				if (!caps(body.embeds ?? [])) return [400, { error: 'invalid_embeds' }];
+				if (req.url === '/api/messages/edit') {
+					if (at === -1) return NOT_FOUND;
+					if (JSON.stringify(channel[at]!.embeds) === JSON.stringify(body.embeds)) return [200, { success: true, unchanged: true }];
+					channel[at] = { key, embeds: body.embeds! };
+					return [200, { success: true, edited: true }];
+				}
+				if (at !== -1) return [200, { success: true, deduped: true }];
+				channel.push({ key, embeds: body.embeds! });
+				return [200, { success: true, messageId: String(channel.length) }];
+			};
+			const [status, reply] = answer();
+			res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply));
+		});
+	});
+	await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
+	return { url: `http://127.0.0.1:${(server!.address() as AddressInfo).port}`, channel, calls };
+}
+
+/** What a reader sees in the channel, top to bottom: each message's text, its embeds joined. */
+const shownPosts = (channel: readonly Posted[]): string[] => channel.map((p) => p.embeds.map((e) => e.description).join('\n'));
+
 describe('release notes', () => {
 	it('reads the newest notes among several, titled by their heading', async () => {
 		const dir = await mkdtemp(resolve(tmpdir(), 'service-kernel-releases-'));
@@ -118,9 +194,10 @@ describe('release notes', () => {
 
 	it('keeps a body under the cap in one embed', () => {
 		const notes = parseNotes('v1.0.0', '# v1.0.0 — short\n\nOne line.\n\n## Fixed\n\n- A fix.');
-		const embeds = releaseEmbeds(notes, 'https://example.com/');
-		expect(embeds).toHaveLength(1);
-		expect(embeds[0]).toEqual({ title: notes.title, description: forDiscord(notes.body), url: 'https://example.com/', color: 0x2f855a });
+		const messages = releaseMessages(notes, 'https://example.com/');
+		expect(messages).toHaveLength(1);
+		expect(messages[0]).toHaveLength(1);
+		expect(messages[0]![0]).toEqual({ title: notes.title, description: forDiscord(notes.body), url: 'https://example.com/', color: 0x2f855a });
 	});
 
 	it('joins a wrapped sentence back into one line and drops the blank lines beside a heading, keeping list items and fences apart', () => {
@@ -174,6 +251,21 @@ describe('release notes', () => {
 	it('treats a file with no heading as all body', () => {
 		expect(parseNotes('v1.0.0', 'just text')).toEqual({ version: 'v1.0.0', title: 'v1.0.0', body: 'just text' });
 	});
+
+	it('posts notes past one message\'s 6000 characters in full, as ordered messages within every Discord cap, no line cut', () => {
+		const notes = parseNotes('v3.0.0', longNotes('v3.0.0'));
+		const shown = showCredits(forDiscord(notes.body));
+		expect(shown.length).toBeGreaterThan(3 * 6000);
+		const messages = releaseMessages(notes, 'https://example.com/');
+		expect(messages.length).toBeGreaterThan(3);
+		for (const message of messages) expectWithinCaps(message);
+		expect(messages.flat().map((e) => e.title)).toEqual([notes.title, ...Array<undefined>(messages.flat().length - 1).fill(undefined)]);
+		// Every line of the notes stands whole in exactly one embed, in the notes' own order.
+		const lines = messages.flat().flatMap((e) => e.description.split('\n'));
+		expect(lines.filter((l) => l.trim() !== '')).toEqual(shown.split('\n').filter((l) => l.trim() !== ''));
+		// A message after the first starts a section or a bullet, never the middle of one.
+		for (const message of messages.slice(1)) expect(message[0]!.description).toMatch(/^(## |- )/);
+	});
 });
 
 describe('credits', () => {
@@ -189,8 +281,8 @@ describe('credits', () => {
 	});
 
 	it('the posted notes carry no @ at all', () => {
-		const embeds = releaseEmbeds(parseNotes('v1.0.0', '# v1.0.0 — t\n\n## Fixed\n- A fix. (@ohmusama)'), 'https://example.com/');
-		expect(embeds[0]!.description).toBe('## Fixed\n- A fix. (***__ohmusama__***)');
+		const [[embed]] = releaseMessages(parseNotes('v1.0.0', '# v1.0.0 — t\n\n## Fixed\n- A fix. (@ohmusama)'), 'https://example.com/');
+		expect(embed!.description).toBe('## Fixed\n- A fix. (***__ohmusama__***)');
 	});
 
 	it('counts one credit per bullet across every release, most first, then by name, one person whatever the case', () => {
@@ -432,4 +524,128 @@ describe('announceRelease', () => {
 			await rm(dir, { recursive: true, force: true });
 		}
 	});
+});
+
+describe('announceRelease: notes past one Discord message', () => {
+	const APP = 'https://example.com/';
+	async function announceTo(dir: string, url: string, log: (e: Record<string, unknown>) => void = logs().log): Promise<void> {
+		await announceRelease({ service: SERVICE, ordering: ORDERING, releasesDir: dir, secret: SECRET, secretEnvName: 'SOME_WEBHOOK_SECRET', archivebotUrl: url, appUrl: APP, log });
+	}
+	const partKeys = (key: string, n: number): string[] => Array.from({ length: n }, (_, i) => (i === 0 ? key : `${key}-part${i + 1}`));
+	const shownMessages = (messages: readonly Embed[][]): string[] => messages.map((m) => m.map((e) => e.description).join('\n'));
+	async function withDir(run: (dir: string) => Promise<void>): Promise<void> {
+		const dir = await mkdtemp(resolve(tmpdir(), 'service-kernel-announce-'));
+		try {
+			await run(dir);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	}
+
+	it('posts the whole notes, every part in order, then the credits post under the last part', () =>
+		withDir(async (dir) => {
+			await writeFile(resolve(dir, 'v3.0.0.md'), longNotes('v3.0.0'));
+			const messages = releaseMessages(parseNotes('v3.0.0', longNotes('v3.0.0')), APP);
+			const bot = await statefulArchivebot();
+			const { entries, log } = logs();
+			await announceTo(dir, bot.url, log);
+			expect(bot.channel.map((p) => p.key)).toEqual([...partKeys('myapp-release-v3.0.0', messages.length), 'myapp-credits-v3.0.0']);
+			expect(bot.channel.slice(0, -1).map((p) => p.embeds)).toEqual(messages);
+			expect(entries.filter((e) => e.event === 'release-announce')).toEqual(
+				messages.map((_, i) => ({ event: 'release-announce', outcome: 'posted', version: 'v3.0.0', part: i + 1, parts: messages.length })),
+			);
+			expect(entries.at(-1)).toEqual({ event: 'release-credits', outcome: 'posted', version: 'v3.0.0' });
+		}));
+
+	it('a restart mid-sequence posts only the missing parts, in order, then the credits', () =>
+		withDir(async (dir) => {
+			await writeFile(resolve(dir, 'v3.0.0.md'), longNotes('v3.0.0'));
+			const messages = releaseMessages(parseNotes('v3.0.0', longNotes('v3.0.0')), APP);
+			const keys = partKeys('myapp-release-v3.0.0', messages.length);
+			let failures = 1;
+			const bot = await statefulArchivebot([], (path, key) => path === '/api/messages/send' && key === keys[2] && failures-- > 0);
+			const first = logs();
+			await announceTo(dir, bot.url, first.log);
+			expect(bot.channel.map((p) => p.key)).toEqual(keys.slice(0, 2));
+			expect(first.entries.at(-1)).toMatchObject({ event: 'release-announce', outcome: 'failed', version: 'v3.0.0', part: 3, status: 503 });
+			expect(bot.calls.some((c) => c.includes('credits'))).toBe(false);
+
+			const second = logs();
+			await announceTo(dir, bot.url, second.log);
+			expect(bot.channel.map((p) => p.key)).toEqual([...keys, 'myapp-credits-v3.0.0']);
+			expect(shownPosts(bot.channel.slice(0, -1))).toEqual(shownMessages(messages));
+			expect(second.entries.filter((e) => e.event === 'release-announce').map((e) => [e.part, e.outcome])).toEqual(
+				messages.map((_, i) => [i + 1, i < 2 ? 'already-posted' : 'posted']),
+			);
+		}));
+
+	it('a notes file that grows past one message: the first part is edited, the rest posted, the credits moved under them', () =>
+		withDir(async (dir) => {
+			const short = longNotes('v3.0.0', 1, 10);
+			await writeFile(resolve(dir, 'v3.0.0.md'), short);
+			const bot = await statefulArchivebot();
+			await announceTo(dir, bot.url);
+			expect(bot.channel.map((p) => p.key)).toEqual(['myapp-release-v3.0.0', 'myapp-credits-v3.0.0']);
+
+			await writeFile(resolve(dir, 'v3.0.0.md'), longNotes('v3.0.0'));
+			const messages = releaseMessages(parseNotes('v3.0.0', longNotes('v3.0.0')), APP);
+			const { entries, log } = logs();
+			await announceTo(dir, bot.url, log);
+			expect(bot.channel.map((p) => p.key)).toEqual([...partKeys('myapp-release-v3.0.0', messages.length), 'myapp-credits-v3.0.0']);
+			expect(bot.channel.slice(0, -1).map((p) => p.embeds)).toEqual(messages);
+			expect(entries).toContainEqual({ event: 'release-edit', outcome: 'edited', version: 'v3.0.0', part: 1, parts: messages.length });
+		}));
+
+	it('a notes file that shrinks: its parts are edited and the ones it no longer needs deleted', () =>
+		withDir(async (dir) => {
+			await writeFile(resolve(dir, 'v3.0.0.md'), longNotes('v3.0.0'));
+			const bot = await statefulArchivebot();
+			await announceTo(dir, bot.url);
+			const before = bot.channel.length - 1;
+			expect(before).toBeGreaterThan(2);
+
+			const short = longNotes('v3.0.0', 1, 10);
+			await writeFile(resolve(dir, 'v3.0.0.md'), short);
+			const { entries, log } = logs();
+			await announceTo(dir, bot.url, log);
+			expect(bot.channel.map((p) => p.key)).toEqual(['myapp-release-v3.0.0', 'myapp-credits-v3.0.0']);
+			expect(bot.channel[0]!.embeds).toEqual(releaseMessages(parseNotes('v3.0.0', short), APP)[0]);
+			expect(entries.filter((e) => e.event === 'release-edit' && e.outcome === 'deleted').map((e) => e.part)).toEqual(
+				Array.from({ length: before - 1 }, (_, i) => i + 2),
+			);
+		}));
+
+	it('an older release that grew a part has its posted part edited and logs the part it lacks, never posting it under newer notes', () =>
+		withDir(async (dir) => {
+			await writeFile(resolve(dir, 'v1.0.0.md'), longNotes('v1.0.0', 1, 10));
+			const bot = await statefulArchivebot();
+			await announceTo(dir, bot.url);
+
+			await writeFile(resolve(dir, 'v1.0.0.md'), longNotes('v1.0.0'));
+			await writeFile(resolve(dir, 'v1.1.0.md'), '# v1.1.0 — t\n\n## Fixed\n- A fix.\n');
+			const messages = releaseMessages(parseNotes('v1.0.0', longNotes('v1.0.0')), APP);
+			const { entries, log } = logs();
+			await announceTo(dir, bot.url, log);
+			expect(bot.channel.map((p) => p.key)).toEqual(['myapp-release-v1.0.0', 'myapp-release-v1.1.0', 'myapp-credits-v1.1.0']);
+			expect(bot.channel[0]!.embeds).toEqual(messages[0]);
+			expect(entries).toContainEqual({ event: 'release-edit', outcome: 'missing', version: 'v1.0.0', part: 2, parts: messages.length });
+		}));
+
+	it('a credits post past one message is posted in parts after the notes, and every part of it deleted when the next release ships', () =>
+		withDir(async (dir) => {
+			const bullets = Array.from({ length: 450 }, (_, i) => `- Fix ${i}. (@helper${i})`).join('\n');
+			await writeFile(resolve(dir, 'v1.0.0.md'), `# v1.0.0 — many hands\n\n## Fixed\n${bullets}\n`);
+			const bot = await statefulArchivebot();
+			await announceTo(dir, bot.url);
+			const credits = bot.channel.filter((p) => p.key.startsWith('myapp-credits-v1.0.0'));
+			expect(credits.length).toBeGreaterThan(1);
+			expect(bot.channel.slice(-credits.length)).toEqual(credits);
+			for (const post of bot.channel) expectWithinCaps(post.embeds);
+
+			await writeFile(resolve(dir, 'v1.1.0.md'), '# v1.1.0 — t\n\n## Fixed\n- A fix.\n');
+			await announceTo(dir, bot.url);
+			expect(bot.channel.some((p) => p.key.startsWith('myapp-credits-v1.0.0'))).toBe(false);
+			const keys = bot.channel.map((p) => p.key);
+			expect(keys.slice(keys.indexOf('myapp-release-v1.1.0') + 1).every((k) => k.startsWith('myapp-credits-v1.1.0'))).toBe(true);
+		}));
 });

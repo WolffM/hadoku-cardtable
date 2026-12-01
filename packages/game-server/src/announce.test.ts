@@ -15,7 +15,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { allReleases, creditsBody, creditsIn, forDiscord, latestRelease, parseNotes, releaseEmbeds } from '@hadoku/service-kernel/lifecycle';
+import { allReleases, creditsBody, creditsIn, CREDITS_TITLE, forDiscord, latestRelease, parseNotes, postMessages, releaseMessages, showCredits, splitBody, type Embed } from '@hadoku/service-kernel/lifecycle';
 import { announceRelease, EARLIER_CREDITS_FILE, RELEASE_ORDERING } from './announce.ts';
 
 const RELEASES = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docs/releases');
@@ -52,6 +52,16 @@ async function archivebot(reply: () => [number, unknown]): Promise<{ url: string
 	return { url: `http://127.0.0.1:${(server!.address() as AddressInfo).port}`, received };
 }
 
+const APP = 'https://hadoku.me/cardtable/';
+
+/** One message as ArchiveBot's `validateEmbeds` and Discord take it. */
+function expectWithinCaps(embeds: readonly Embed[], name: string): void {
+	expect(embeds.length, name).toBeGreaterThanOrEqual(1);
+	expect(embeds.length, name).toBeLessThanOrEqual(10);
+	for (const e of embeds) expect(e.description.length, name).toBeLessThanOrEqual(4096);
+	expect(embeds.reduce((n, e) => n + (e.title?.length ?? 0) + e.description.length, 0), name).toBeLessThanOrEqual(6000);
+}
+
 function logs(): { entries: Record<string, unknown>[]; log: (e: Record<string, unknown>) => void } {
 	const entries: Record<string, unknown>[] = [];
 	return { entries, log: (e) => entries.push(e) };
@@ -77,13 +87,28 @@ describe('release notes against this repo\'s real docs/releases', () => {
 		}
 	});
 
-	it('fits every release in one Discord message — 6000 characters across its embeds', async () => {
+	it('posts every release within Discord\'s caps: 1–10 embeds a message, 4096 an embed, 6000 a message', async () => {
 		for (const name of (await readdir(RELEASES)).filter((n) => /^v\d+\.\d+\.\d+\.md$/.test(n))) {
 			const notes = parseNotes(name.slice(0, -3), await readFile(resolve(RELEASES, name), 'utf8'));
-			const embeds = releaseEmbeds(notes, 'https://hadoku.me/cardtable/');
-			const length = embeds.reduce((sum, e) => sum + (e.title?.length ?? 0) + e.description.length, 0);
-			expect(length, name).toBeLessThanOrEqual(6000);
+			for (const message of releaseMessages(notes, APP)) expectWithinCaps(message, name);
 		}
+	});
+
+	it('posts every release that fits one message exactly as it was posted before there were parts, so no boot edits one', async () => {
+		for (const name of (await readdir(RELEASES)).filter((n) => /^v\d+\.\d+\.\d+\.md$/.test(n))) {
+			const notes = parseNotes(name.slice(0, -3), await readFile(resolve(RELEASES, name), 'utf8'));
+			// The one-message post every release so far went out as: the body cut at 4096, the title on the first embed.
+			const before = splitBody(showCredits(forDiscord(notes.body))).map((description, i) => ({ ...(i === 0 ? { title: notes.title } : {}), description, url: APP, color: 0x2f855a }));
+			expect(releaseMessages(notes, APP), name).toEqual([before]);
+		}
+	});
+
+	it('posts v0.86.0 as one message of one embed carrying its whole text', async () => {
+		const notes = parseNotes('v0.86.0', await readFile(resolve(RELEASES, 'v0.86.0.md'), 'utf8'));
+		const messages = releaseMessages(notes, APP);
+		expect(messages).toHaveLength(1);
+		expect(messages[0]).toEqual([{ title: 'v0.86.0', description: showCredits(forDiscord(notes.body)), url: APP, color: 0x2f855a }]);
+		expect(messages[0]![0]!.description).toContain('(***__the.scrubdaddy__***)');
 	});
 
 	it('has no pending note with a bullet bold from end to end — only a big feature bolds its lead (docs/RELEASE.md)', async () => {
@@ -94,9 +119,9 @@ describe('release notes against this repo\'s real docs/releases', () => {
 		}
 	});
 
-	it('fits the credits post, every release and the earlier-credits file counted, in one Discord message', async () => {
+	it('posts the credits post, every release and the earlier-credits file counted, within Discord\'s caps', async () => {
 		const body = creditsBody(await allReleases(RELEASES, RELEASE_ORDERING), creditsIn(await readFile(resolve(RELEASES, EARLIER_CREDITS_FILE), 'utf8')));
-		expect((body ?? '').length).toBeLessThanOrEqual(6000 - 'Credits & attribution'.length);
+		for (const message of postMessages(CREDITS_TITLE, body ?? '', APP)) expectWithinCaps(message, CREDITS_TITLE);
 	});
 
 	it('credits people only as @name: no Discord mention markup in any notes file', async () => {
