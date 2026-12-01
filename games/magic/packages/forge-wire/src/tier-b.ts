@@ -504,9 +504,9 @@ export const SetWeaklySelectableSchema = z.strictObject({
   /**
    * Ours: each offered permanent of this seat's whose abilities give a choice (a colour, two mana
    * abilities, or at priority a non-mana ability beside its mana), with those abilities as a click's
-   * `getAbilityToPlay` carries them (`PlayBridge.java`'s `manaRings`); a non-mana one the source
-   * cannot take now is marked `withheld`. The seat draws the source's ring on the press, before
-   * anything is sent.
+   * `getAbilityToPlay` carries them (`PlayBridge.java`'s `manaRings`). The seat draws the source's
+   * ring on the press, before anything is sent, unless one of them makes no mana: that source's click
+   * is asked in the list of abilities.
    */
   manaRings: z.array(z.strictObject({ card: CardRefSchema, abilities: z.array(z.lazy(() => OfferedAbilitySchema)) })).optional(),
   /**
@@ -678,11 +678,6 @@ export const OfferedAbilitySchema = z.strictObject({
    */
   cost: z.string().min(1).optional(),
   mana: ManaFactsSchema.optional(),
-  /**
-   * Ours, and only on a `manaRings` entry's abilities: a non-mana ability the source cannot take now,
-   * which the click's own offer will name as `withheld`. Drawn greyed; never a reply.
-   */
-  withheld: z.literal(true).optional(),
 });
 
 export type OfferedAbility = z.infer<typeof OfferedAbilitySchema>;

@@ -4821,22 +4821,18 @@ public final class PlayBridge {
          * {@link #manaFacts}). The seat draws a source's ring on the press from it, before anything is
          * sent, and sends the click only for the pick, which then answers Forge's questions by the
          * ability's id and its colour. A choice is a colour, two mana abilities, or, at priority, a
-         * non-mana ability beside the mana: every one the source can activate from the battlefield, each
-         * marked {@code withheld} when the source has no play now (the fork's
-         * {@code AvailableActions.Scan#plays}), which the ring draws greyed and never picks, as the
-         * click's own offer then names it {@link #withheld}. Omitted when nothing has a choice or on failure.
+         * non-mana ability beside the mana: every one the source can activate from the battlefield is
+         * listed, and the seat then draws no ring for it, so the click's own offer is asked in the list of
+         * abilities (the operator, 2026-11-30: "i wanted lands with non-mana abilities to skip the mana
+         * ring entirely"), the ones it cannot take now named there {@link #withheld}. Omitted when nothing
+         * has a choice or on failure.
          */
         private void manaRings(final JsonObject f, final Iterable<CardView> cards) {
             final Game game = liveGame();
             final forge.game.player.Player mine = liveSelf(game);
             if (mine == null || cards == null) { return; }
             // At priority only: a payment offers mana abilities alone.
-            final forge.ai.AvailableActions.Scan scan = myInput() instanceof forge.gamemodes.match.input.InputPassPriority
-                    && match.humanOf(mine) instanceof forge.player.PlayerControllerHuman human ? human.getActionableScan() : null;
-            final java.util.Set<Integer> plays = new java.util.HashSet<>();
-            if (scan != null) {
-                for (final CardView p : scan.plays()) { plays.add(p.getId()); }
-            }
+            final boolean atPriority = myInput() instanceof forge.gamemodes.match.input.InputPassPriority;
             try {
                 final JsonArray rings = new JsonArray();
                 final java.util.Set<Integer> seen = new java.util.HashSet<>();
@@ -4849,8 +4845,7 @@ public final class PlayBridge {
                         if (sa.isManaAbility() && sa.getManaPart() != null) { sas.add(sa); }
                     }
                     if (sas.isEmpty()) { continue; }
-                    final int mana = sas.size();
-                    if (scan != null) {
+                    if (atPriority) {
                         for (final SpellAbility sa : c.getSpellAbilities()) {
                             if (onBattlefield(sa) && !sa.isManaAbility()) { sas.add(sa); }
                         }
@@ -4860,9 +4855,6 @@ public final class PlayBridge {
                     final JsonArray offered = labelledAbilities(views);
                     manaFactsOf(sas, offered);
                     if (sas.size() == 1 && !choosesColour(offered.get(0).getAsJsonObject())) { continue; }
-                    if (!plays.contains(cv.getId())) {
-                        for (int i = mana; i < offered.size(); i++) { offered.get(i).getAsJsonObject().addProperty("withheld", true); }
-                    }
                     final JsonObject ring = new JsonObject();
                     ring.add("card", ref("card", cv.getId()));
                     ring.add("abilities", offered);

@@ -19,7 +19,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { clickHandCard, clickOnce, makeTitled, pressOffered, pressPaymentAuto, says, serverLog } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
-import { abilityChoices, chooseAbility } from './mana-ring.ts';
+import { abilityChoices, chooseAbility } from './play/prompts.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);

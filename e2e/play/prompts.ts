@@ -10,11 +10,31 @@
  * component's own Auto). The point is that the answer round-trips.
  */
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { ANSWER_KIND, ANSWER_TESTID, SELF_ANSWERING } from '../../games/magic/ui/src/play/prompts/answer-table.ts';
 
 export { SELF_ANSWERING };
+
+/** The open "which ability?" list's live rows: a greyed one (an ability the card cannot take now) is no choice. */
+const abilityRows = (page: Page): Locator => page.locator('[data-testid="live-prompt"][data-method="getAbilityToPlay"] [data-testid="prompt-choice"]:not([disabled])');
+
+/**
+ * What a click on a permanent asks "which ability?" with, by Forge's words; [] when nothing is open. A
+ * card with an ability that makes no mana is always asked in the list of abilities, its mana abilities
+ * among them (the operator, 2026-11-30); only a source of mana alone is asked on the mana ring.
+ */
+export async function abilityChoices(page: Page): Promise<string[]> {
+  const rows = abilityRows(page);
+  if (!(await rows.first().isVisible({ timeout: 300 }).catch(() => false))) return [];
+  return rows.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? e.textContent ?? ''));
+}
+
+/** Pick the ability whose words match `want` (the first offered when none does) in the open list. */
+export async function chooseAbility(page: Page, want: RegExp): Promise<void> {
+  const labels = await abilityChoices(page);
+  await abilityRows(page).nth(Math.max(0, labels.findIndex((l) => want.test(l)))).click();
+}
 
 /**
  * Answer the prompt showing on `page`, if any. Returns its method and callId,

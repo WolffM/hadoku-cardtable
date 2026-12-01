@@ -17,7 +17,7 @@ import { ManaCost, ManaPip } from '../../components/ManaPip.tsx';
 import { answerAsk, pressButton, undoableManaSource, undoManaChoice, type LiveAsk, type LiveMatch } from './match.ts';
 import { echoOfManaPress, heldManaPress, MANA_PRESS_EVENT, pickHeldPress, releaseHeldPress, type ManaPress } from './mana-press.ts';
 import { clampOffset, pointerAt, type PressPoint } from './movable.tsx';
-import { chipLayout, costTokens, discKeys, inOrderOf, markGlyphs, optionForKeys, promptRing, ringFor, ringLayout, tallyDone, type Mana, type Ring, type RingAnswer, type RingOption } from './mana-ring.ts';
+import { costTokens, discKeys, inOrderOf, markGlyphs, optionForKeys, promptRing, ringFor, ringLayout, tallyDone, type Mana, type Ring, type RingAnswer, type RingOption } from './mana-ring.ts';
 import './mana-ring.css';
 
 /** A disc's size in px: the pointer's, and a finger's (at least 44 px, the brief's touch floor). */
@@ -118,11 +118,11 @@ function holdCard(card: number | null, still: boolean): { readonly release: () =
   return { release: () => target.removeAttribute('data-ring-held'), held: Number(target.getAttribute('data-board-card')) };
 }
 
-/** The box every disc and chip stands in, round the ring's centre, with room for their marks. */
-function extentOf(discs: readonly { dx: number; dy: number }[], chips: readonly { dx: number; dy: number }[], size: number): { left: string; top: string; width: string; height: string } {
+/** The box every disc stands in, round the ring's centre, with room for their marks. */
+function extentOf(discs: readonly { dx: number; dy: number }[], size: number): { left: string; top: string; width: string; height: string } {
   const half = size * 0.9;
-  const xs = [...discs, ...chips].map((p) => p.dx);
-  const ys = [...discs, ...chips].map((p) => p.dy);
+  const xs = discs.map((p) => p.dx);
+  const ys = discs.map((p) => p.dy);
   const left = Math.min(0, ...xs) - half;
   const top = Math.min(0, ...ys) - half;
   const right = Math.max(0, ...xs) + half;
@@ -139,11 +139,9 @@ export function ManaRing({ ring, kind, ask, titles, onPick, onCancel, still = fa
   const typed = useRef('');
   const size = finger ? FINGER_DISC_PX : DISC_PX;
   const at = ringLayout(ring.options, size);
-  const radius = at[0]?.radius ?? size;
-  const chips = chipLayout(ring.chips.length, radius, size);
   const keys = discKeys(ring.options);
-  // What the placement depends on: the discs' and chips' layout, not the ring object a render rebuilds.
-  const shape = `${keys.join(',')}|${ring.chips.length}`;
+  // What the placement depends on: the discs' layout, not the ring object a render rebuilds.
+  const shape = keys.join(',');
   const placedAt = useRef<PressPoint | null | undefined>(undefined);
   const opened = useRef(false);
 
@@ -207,7 +205,7 @@ export function ManaRing({ ring, kind, ask, titles, onPick, onCancel, still = fa
       const drawn = el.getBoundingClientRect();
       // From the layout, not the discs' drawn boxes: a disc still blooming out of the hub is drawn small and in the middle.
       const half = size / 2;
-      const box = [...at, ...chips].reduce(
+      const box = at.reduce(
         (b, p) => ({ left: Math.min(b.left, drawn.left + p.dx - half), top: Math.min(b.top, drawn.top + p.dy - half), right: Math.max(b.right, drawn.left + p.dx + half), bottom: Math.max(b.bottom, drawn.top + p.dy + half) }),
         { left: drawn.left, top: drawn.top, right: drawn.left, bottom: drawn.top },
       );
@@ -284,8 +282,8 @@ export function ManaRing({ ring, kind, ask, titles, onPick, onCancel, still = fa
         aria-label="Choose mana"
         style={{ ['--disc' as string]: `${size}px` }}
       >
-        {/* The ring's whole footprint, discs and chips: the card inspector stands beside it (`inspect/index.ts`'s OPEN_WINDOW). */}
-        <div className="mana-ring__extent" data-ring-extent="" style={extentOf(at, chips, size)} />
+        {/* The ring's whole footprint: the card inspector stands beside it (`inspect/index.ts`'s OPEN_WINDOW). */}
+        <div className="mana-ring__extent" data-ring-extent="" style={extentOf(at, size)} />
         <div className={ring.tally === undefined ? 'mana-ring__hub' : 'mana-ring__hub mana-ring__hub--tally'} data-testid="mana-ring-hub">
           {ring.tally !== undefined && (
             <>
@@ -315,23 +313,6 @@ export function ManaRing({ ring, kind, ask, titles, onPick, onCancel, still = fa
           >
             <Glyphs option={option} />
             <Marks option={option} />
-          </button>
-        ))}
-        {ring.chips.map((chip, j) => (
-          <button
-            key={chip.key}
-            type="button"
-            className={chip.dim === true ? 'mana-ring__chip mana-ring__chip--dim' : 'mana-ring__chip'}
-            data-testid="mana-ring-chip"
-            data-dim={chip.dim === true ? '' : undefined}
-            aria-disabled={chip.dim === true ? true : undefined}
-            title={chip.label}
-            style={{ left: `${chips[j]!.dx}px`, top: `${chips[j]!.dy}px`, ['--i' as string]: ring.options.length + j, ['--dx' as string]: `${chips[j]!.dx}px`, ['--dy' as string]: `${chips[j]!.dy}px` }}
-            onClick={() => {
-              if (chip.dim !== true) pick(chip.answer);
-            }}
-          >
-            <i className="ms ms-ability-activated" aria-hidden />
           </button>
         ))}
       </div>

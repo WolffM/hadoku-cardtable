@@ -50,8 +50,7 @@
   font-size: 15px;
 }
 
-.mana-ring__disc,
-.mana-ring__chip {
+.mana-ring__disc {
   position: absolute;
   pointer-events: auto;
   cursor: pointer;
@@ -66,9 +65,6 @@
   color: var(--ink);
   font: inherit;
   --d: calc(var(--i) * 26ms);
-}
-
-.mana-ring__disc {
   background: var(--bg-raised);
   box-shadow: 0 2px 8px var(--shadow), 0 0 0 1px var(--line);
   animation: mana-ring-bloom calc(220ms / var(--tempo, 1)) cubic-bezier(0.2, 0.9, 0.3, 1.25) both calc(var(--d) / var(--tempo, 1));
@@ -103,32 +99,10 @@
 
 /* The pick is lit, never resized: a disc that grew under the pointer shrank again as it left. */
 .mana-ring__disc:hover,
-.mana-ring__disc:focus-visible,
-.mana-ring__chip:hover,
-.mana-ring__chip:focus-visible {
+.mana-ring__disc:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--accent), 0 4px 12px var(--shadow);
   z-index: 2;
-}
-
-.mana-ring__chip {
-  width: calc(var(--disc) * 0.9);
-  height: calc(var(--disc) * 0.9);
-  background: color-mix(in srgb, var(--bg-raised) 80%, transparent);
-  border: 1.5px dashed var(--ink-dim);
-  font-size: calc(var(--disc) * 0.42);
-  animation: mana-ring-bloom calc(260ms / var(--tempo, 1)) cubic-bezier(0.2, 0.9, 0.3, 1.25) both calc((var(--d) + 60ms) / var(--tempo, 1));
-}
-
-/* An ability the source cannot take now: greyed, its label still on hover, never a pick. */
-.mana-ring__chip--dim {
-  opacity: 0.38;
-  border-color: var(--ink-faint);
-  cursor: default;
-}
-
-.mana-ring__chip--dim:hover {
-  box-shadow: none;
 }
 
 .mana-ring__mark {
@@ -205,14 +179,12 @@
 
 /* The ring Forge asked for, where the press's own ring already stood: it is the same ring, so it does not bloom again. */
 .mana-ring__ring--still .mana-ring__disc,
-.mana-ring__ring--still .mana-ring__chip,
 .mana-ring__ring--still .mana-ring__hub {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .mana-ring__disc,
-  .mana-ring__chip,
   .mana-ring__hub {
     animation: mana-ring-fade calc(120ms / var(--tempo, 1)) ease both;
   }

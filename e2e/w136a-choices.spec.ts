@@ -2,10 +2,11 @@
  * Against real Forge. Draft Major #1, two asks about choices the board did not show:
  *
  *  - "Lands with non-mana abilities always show their choices." A click on a land whose other ability
- *    it could not pay was a question with one answer, so the land tapped for mana with nothing shown, and
- *    a land's press ring drew its mana alone. `w136a-land-choices`: alice's Castle Locthwain (one mana
- *    ability) and Raging Ravine (R or G), with only each other for mana. A click on either opens its ring
- *    with the other ability greyed beside the mana, and the land taps only for the disc she picks.
+ *    it could not pay was a question with one answer, so the land tapped for mana with nothing shown.
+ *    And (the operator, 2026-11-30) "i wanted lands with non-mana abilities to skip the mana ring
+ *    entirely." `w136a-land-choices`: alice's Castle Locthwain (one mana ability) and Raging Ravine (R or
+ *    G), with only each other for mana. A click on either opens no ring but the list of its abilities,
+ *    the one it cannot pay greyed, and the land taps only for the mana she picks there.
  *  - Season of Loss: "can't stop under 5 paw prints. Modes come as 3 separate questions with no budget
  *    shown." `w136a-season`: alice casts it with two creatures out. One question shows the five
  *    pawprints and each mode's cost; she picks one sacrifice, and that is all it does.
@@ -18,17 +19,18 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, clickHandCard, enabledOk, handCardNamed, isTapped, makeTitled, manaPool as pool, ownNamed, pressOffered, selectionOpen } from './play/board.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { answerPrompt } from './play/prompts.ts';
+import { abilityChoices, answerPrompt, chooseAbility } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
-import { expectRingOn, pressPoint, ring, ringOption, ringOptions } from './mana-ring.ts';
+import { pressPoint, ring, ringOption } from './mana-ring.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-const genericBox = (page: Page) => page.locator('[data-testid="live-prompt"], [data-testid="live-confirm"]');
-const chips = (page: Page) => ring(page).getByTestId('mana-ring-chip');
+const picker = (page: Page) => page.locator('[data-testid="live-prompt"][data-method="getAbilityToPlay"]');
+/** The list's rows by their words, each with whether it is greyed. */
+const rows = (page: Page) => picker(page).getByTestId('prompt-choice').evaluateAll((els) => els.map((e) => [e.getAttribute('aria-label') ?? '', (e as HTMLButtonElement).disabled] as const));
 
-test(titled('a land shows every choice: its ability it cannot pay is greyed on the ring, and the land taps only for the disc picked'), async ({ browser }) => {
+test(titled('a land with another ability opens no mana ring: the list names every ability, the one it cannot pay greyed, and the land taps only for the mana picked'), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
   if (!forge.ok) return;
   test.setTimeout(3 * 60_000);
@@ -44,35 +46,33 @@ test(titled('a land shows every choice: its ability it cannot pay is greyed on t
     // Castle Locthwain: one mana ability, so a click used to tap it with nothing shown.
     const onCastle = await pressPoint(page, castle);
     await page.mouse.click(onCastle.x, onCastle.y);
-    await expectRingOn(page, onCastle, 'Castle Locthwain');
-    await expect(ringOptions(page), 'its {B}').toHaveCount(1);
-    await expect(ringOption(page, 'B')).toBeVisible();
-    await expect(chips(page), 'and its draw').toHaveCount(1);
-    await expect(chips(page).first(), 'greyed: two lands cannot pay it').toHaveAttribute('data-dim', '');
-    await expect(chips(page).first()).toHaveAttribute('title', /Draw a card/);
-    await expect(genericBox(page), 'no generic decision box').toHaveCount(0);
-    // Clicked as a player clicks it: a greyed chip is aria-disabled, which Playwright otherwise waits out.
-    await chips(page).first().click({ force: true });
+    await expect(picker(page), 'the list of its abilities asks').toBeVisible({ timeout: 15_000 });
+    await expect(ring(page), 'and no mana ring').toHaveCount(0);
+    const castleRows = await rows(page);
+    expect(castleRows.map(([l, off]) => [/Add/.test(l) ? 'mana' : /Draw a card/.test(l) ? 'draw' : l, off]), 'its {B}, live, then its draw, greyed: two lands cannot pay it').toEqual([
+      ['mana', false],
+      ['draw', true],
+    ]);
+    // Clicked as a player clicks it: a greyed row is disabled, which Playwright otherwise waits out.
+    await picker(page).getByTestId('prompt-choice').nth(1).click({ force: true });
     await page.waitForTimeout(500);
-    await expect(ring(page), 'a greyed ability is no pick: the ring stays').toHaveCount(1);
+    await expect(picker(page), 'a greyed ability is no pick: the list stays').toHaveCount(1);
     expect(await isTapped(page, castle), 'and nothing tapped the castle').toBe(false);
-    await ringOption(page, 'B').click();
-    await expect(ring(page), 'the ring closed').toHaveCount(0);
+    await chooseAbility(page, /Add/);
+    await expect(picker(page), 'the list closed').toHaveCount(0);
     await expect.poll(async () => (await pool(page)).B, { timeout: 10_000, message: 'the castle added {B}' }).toBe(1);
     expect(await isTapped(page, castle)).toBe(true);
 
-    // Raging Ravine: R or G, and its animation greyed beside them.
+    // Raging Ravine: R or G, and its animation greyed beside them. Its colour is asked on the ring after.
     const onRavine = await pressPoint(page, ravine);
     await page.mouse.click(onRavine.x, onRavine.y);
-    await expectRingOn(page, onRavine, 'Raging Ravine');
-    await expect(ringOptions(page), 'R and G').toHaveCount(2);
-    await expect(chips(page), 'and its animation').toHaveCount(1);
-    await expect(chips(page).first()).toHaveAttribute('data-dim', '');
-    await expect(chips(page).first()).toHaveAttribute('title', /becomes a 3\/3/);
+    await expect.poll(() => abilityChoices(page), { timeout: 15_000, message: 'the list of its abilities asks, its mana live' }).toEqual([expect.stringMatching(/Add/)]);
+    expect((await rows(page)).filter(([, off]) => off).map(([l]) => l), 'and its animation greyed').toEqual([expect.stringMatching(/becomes a 3\/3/)]);
+    await chooseAbility(page, /Add/);
+    await expect(ringOption(page, 'G'), 'its colour on the ring').toBeVisible({ timeout: 15_000 });
     await ringOption(page, 'G').click();
     await expect(ring(page), 'the ring closed').toHaveCount(0);
     await expect.poll(async () => (await pool(page)).G, { timeout: 10_000, message: 'the ravine added {G}' }).toBe(1);
-    await expect(genericBox(page), 'no generic decision box').toHaveCount(0);
   } finally {
     await stack.stop();
   }

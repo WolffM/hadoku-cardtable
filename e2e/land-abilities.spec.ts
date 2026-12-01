@@ -17,7 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { clickHandCard, enabledOk, handCardNamed, makeTitled, pressOffered, pressPaymentAuto, says, serverLog, stackCount } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { answerPrompt } from './play/prompts.ts';
+import { abilityChoices, answerPrompt, chooseAbility } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -34,18 +34,6 @@ async function namedAll(page: Page, zone: string, name: string): Promise<number[
   return page
     .locator(`${zone} [data-board-card]`)
     .evaluateAll((els, want) => els.filter((e) => e.querySelector('.card__name')?.textContent?.trim() === want).map((e) => Number(e.getAttribute('data-board-card'))), name);
-}
-
-
-/**
- * The open "which ability?" question's non-mana abilities, by Forge's words; [] when none is open. A land
- * with a mana ability is asked on the mana ring at the click, its other abilities chips named by their title.
- */
-const abilityChips = (page: Page) => page.getByTestId('mana-ring').getByTestId('mana-ring-chip');
-async function abilityChoices(page: Page): Promise<string[]> {
-  const chips = abilityChips(page);
-  if (!(await chips.first().isVisible({ timeout: 300 }).catch(() => false))) return [];
-  return chips.evaluateAll((els) => els.map((e) => e.getAttribute('title') ?? ''));
 }
 
 /** Bob's own window with the Goblin on the stack: his says line names the stack and his OK is live. */
@@ -100,7 +88,7 @@ test(titled('an untapped Ghost Quarter holds its owner\'s window on the opponent
     await expect.poll(() => pressOffered(card(b, quarter)), { timeout: 15_000, message: 'Ghost Quarter is offered at bob’s window, and pressed' }).toBe(true);
     await expect.poll(() => abilityChoices(b), { timeout: 15_000, message: 'a click on Ghost Quarter asks which ability' }).toContainEqual(expect.stringMatching(DESTROY_TARGET_LAND));
     const choices = await abilityChoices(b);
-    await abilityChips(b).nth(choices.findIndex((l) => DESTROY_TARGET_LAND.test(l))).click();
+    await chooseAbility(b, DESTROY_TARGET_LAND);
     const target = mountains[0]!;
     await expect.poll(() => isOffered(b, target), { timeout: 15_000, message: 'alice\'s Mountain is offered as the target' }).toBe(true);
     expect(await pressOffered(card(b, target)), 'alice’s Mountain pressed as the target').toBe(true);

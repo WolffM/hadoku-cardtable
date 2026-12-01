@@ -15,7 +15,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { enabledOk, makeTitled, pressOffered, resizeWindow, says, serverLog } from './play/board.ts';
 import { confirmOpen, confirmYes } from './play/confirm.ts';
-import { answerPrompt } from './play/prompts.ts';
+import { abilityChoices, answerPrompt, chooseAbility } from './play/prompts.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -60,14 +60,9 @@ test(titled("Ghost Quarter's fail to find: bob's library reveal fits the window,
 
     // The click offers its two abilities; she picks the destroy one, then clicks bob's land as its target.
     expect(await pressOffered(card(alice.page, quarter)), 'Ghost Quarter pressed').toBe(true);
-    // A land with a mana ability is asked on the mana ring at the click; its other abilities are chips named by their title.
-    const ability = alice.page.getByTestId('mana-ring').getByTestId('mana-ring-chip');
-    await expect(ability.first(), 'Ghost Quarter offers its abilities').toBeVisible({ timeout: 15_000 });
-    const labels = await ability.evaluateAll((els) => els.map((e) => e.getAttribute('title') ?? ''));
-    console.log(`[w69-reveal] alice's ability choice: ${labels.join(' | ')}`);
-    const destroy = labels.findIndex((l) => /destroy/i.test(l));
-    expect(destroy, 'the destroy ability is offered').toBeGreaterThanOrEqual(0);
-    await ability.nth(destroy).click();
+    await expect.poll(() => abilityChoices(alice.page), { timeout: 15_000, message: 'Ghost Quarter offers its destroy ability' }).toContainEqual(expect.stringMatching(/destroy/i));
+    console.log(`[w69-reveal] alice's ability choice: ${(await abilityChoices(alice.page)).join(' | ')}`);
+    await chooseAbility(alice.page, /destroy/i);
     await expect.poll(() => isOffered(alice.page, river), { timeout: 15_000, message: 'bob’s Underground River is offered as the target' }).toBe(true);
     expect(await pressOffered(card(alice.page, river)), 'Underground River pressed as the target').toBe(true);
     console.log(`[w69-reveal] alice targeted Underground River; she says: "${await says(alice.page)}"`);

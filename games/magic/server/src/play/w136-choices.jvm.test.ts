@@ -4,7 +4,8 @@
  * A land with a non-mana ability shows every choice it has. A click on a land offered for its mana
  * alone (its other ability unpayable now) was a question with one answer, so the seat tapped it with no
  * prompt, and the press ring drew its mana alone: a player never saw the land's other ability. The
- * offer now names what Forge left off (`withheld`), and the press ring carries it, greyed.
+ * offer now names what Forge left off (`withheld`), and the press's `manaRings` lists the other ability,
+ * so the seat opens no ring for the land and asks the click in the list of abilities.
  *
  * A Season shows its pawprint budget and lets a mode be picked again. Season of Loss (`CharmNum$ 5`,
  * `MinCharmNum$ 0`, `CanRepeatModes$ True`, modes of 1, 2 and 3 pawprints) was asked one mode at a
@@ -27,7 +28,7 @@ const title = (t: string): string => (available.ok ? t : `${t} — SKIPPED: ${av
 
 type Ask = ServerFrame & Record<string, unknown>;
 type AbilityAsk = Extract<ServerFrame, { method: 'getAbilityToPlay' }>;
-type Ring = { card: { id: number }; abilities: { id: number; label?: string; mana?: unknown; withheld?: true }[] };
+type Ring = { card: { id: number }; abilities: { id: number; label?: string; mana?: unknown }[] };
 type Offer = { method?: string; cards?: { id: number }[]; manaRings?: Ring[] };
 
 const state = (battlefield: string[], hand: string[] = [], ai: string[] = []): string =>
@@ -61,7 +62,7 @@ const nonMana = (r: Ring | undefined) => (r?.abilities ?? []).filter((a) => a.ma
 
 describe.skipIf(!available.ok)(title('lands show every choice and a Season its pawprints, against real Forge'), () => {
 	it(
-		'Raging Ravine and Castle Locthwain with two lands out: the ring and the click both name the ability they cannot take',
+		'Raging Ravine and Castle Locthwain with two lands out: the press offer and the click both name the ability they cannot take',
 		async () => {
 			if (!available.ok) return;
 			const asks = new Map<number, AbilityAsk>();
@@ -97,9 +98,9 @@ describe.skipIf(!available.ok)(title('lands show every choice and a Season its p
 				const rings = lastOffer(s)?.manaRings ?? [];
 				const ringOf = (card: number) => rings.find((r) => r.card.id === card);
 				console.log(`[w136a] manaRings ${JSON.stringify(rings)}`);
-				expect(nonMana(ringOf(ravine)).map((a) => [a.label?.slice(0, 11), a.withheld]), 'the ravine’s ring names its animation, greyed').toEqual([['{2}{R}{G}: ', true]]);
-				expect(ringOf(castle), 'the castle has a ring: its mana, and its draw greyed').toBeDefined();
-				expect(nonMana(ringOf(castle)).map((a) => [a.label?.slice(0, 11), a.withheld]), 'its draw, greyed').toEqual([['{1}{B}{B}, ', true]]);
+				expect(nonMana(ringOf(ravine)).map((a) => a.label?.slice(0, 11)), 'the ravine’s entry names its animation').toEqual(['{2}{R}{G}: ']);
+				expect(ringOf(castle), 'the castle has an entry: its mana, and its draw').toBeDefined();
+				expect(nonMana(ringOf(castle)).map((a) => a.label?.slice(0, 11)), 'its draw').toEqual(['{1}{B}{B}, ']);
 				expect(ringOf(castle)!.abilities.filter((a) => a.mana !== undefined), 'and its mana, live').toHaveLength(1);
 
 				for (const card of [castle, ravine]) {

@@ -70,15 +70,6 @@ export interface RingOption {
   readonly dim?: boolean;
 }
 
-/** The source's one non-mana ability: an outer chip, named by its label on hover. */
-export interface RingChip {
-  readonly key: string;
-  readonly label: string;
-  readonly answer: RingAnswer;
-  /** An ability the source cannot take now (`withheld`): drawn greyed, never picked. */
-  readonly dim?: boolean;
-}
-
 /** A combination to build one pip at a time (`assignGenericAmount` over colours). */
 export interface RingTally {
   readonly total: number;
@@ -89,7 +80,6 @@ export interface RingTally {
 
 export interface Ring {
   readonly options: readonly RingOption[];
-  readonly chips: readonly RingChip[];
   /** Escape and a click away answer "none" (`getAbilityToPlay`'s null); a colour Forge needs cannot be cancelled. */
   readonly cancellable: boolean;
   readonly tally?: RingTally;
@@ -149,27 +139,13 @@ function optionsOfFacts(ability: OfferedAbility, f: ManaFacts): RingOption[] {
 
 /**
  * The ring for a source's abilities, or null when the generic picker asks instead
- * (`../prompts/ChoicePrompts.tsx`, each ability in its own rules text): none of them makes mana, or
- * more than one makes none. A chip is one glyph, so two chips are two abilities nothing tells apart
- * (the operator, 2026-11-19: "there's no way to distinguish which special ability is which").
- *
- * An ability the source cannot take now is in it too, greyed: the offer's `withheld`, or one a press's
- * ring marks so (`manaRings`). A land with a non-mana ability always shows its choices.
+ * (`../prompts/ChoicePrompts.tsx`, each ability in its own rules text, greyed where the source cannot
+ * take it now): none of them makes mana, or any one makes none, offered or `withheld`. The operator,
+ * 2026-11-30: "i wanted lands with non-mana abilities to skip the mana ring entirely."
  */
 export function abilityRing(ask: { readonly abilities: readonly OfferedAbility[]; readonly withheld?: readonly WithheldAbility[] }): Ring | null {
-  const listed: OfferedAbility[] = [...ask.abilities, ...(ask.withheld ?? []).map(({ at: _at, ...ability }) => ({ ...ability, withheld: true as const }))];
-  const others = listed.filter((a) => a.mana === undefined).length;
-  if (others === listed.length || others > 1) return null;
-  const options: RingOption[] = [];
-  const chips: RingChip[] = [];
-  for (const ability of listed) {
-    if (ability.mana !== undefined) options.push(...optionsOf(ability, ability.mana));
-    else {
-      const chip = { key: `a${ability.id}`, label: ability.label ?? `Ability ${ability.id}`, answer: { to: 'ability', ability, then: null } as const };
-      chips.push(ability.withheld === true ? { ...chip, dim: true } : chip);
-    }
-  }
-  return { options, chips, cancellable: true };
+  if ((ask.withheld?.length ?? 0) > 0 || ask.abilities.length === 0 || ask.abilities.some((a) => a.mana === undefined)) return null;
+  return { options: ask.abilities.flatMap((ability) => optionsOf(ability, ability.mana!)), cancellable: true };
 }
 
 /**
@@ -178,7 +154,7 @@ export function abilityRing(ask: { readonly abilities: readonly OfferedAbility[]
  */
 export function pressRing(abilities: readonly OfferedAbility[]): Ring | null {
   const ring = abilityRing({ abilities });
-  return ring === null || ring.options.length + ring.chips.length < 2 ? null : ring;
+  return ring === null || ring.options.length < 2 ? null : ring;
 }
 
 /**
@@ -209,7 +185,7 @@ export function colorRing(ask: AskOf<'getChoices'>): Ring | null {
     marks,
     answer: { to: 'choice', key: choice.key } as const,
   }));
-  return { options, chips: [], cancellable: ask.min === 0 };
+  return { options, cancellable: ask.min === 0 };
 }
 
 /** The ring for Forge's two-colour yes/no (the prompt's `manaColors`): OK is the first colour, Cancel the second. */
@@ -221,7 +197,7 @@ export function promptRing(colors: readonly [Mana, Mana], marks: RingMarks = {})
     marks,
     answer: { to: 'button', which: i === 0 ? 'ok' : 'cancel' } as const,
   }));
-  return { options, chips: [], cancellable: false };
+  return { options, cancellable: false };
 }
 
 /** The colours of an `assignGenericAmount` keyed by colour, or null when any key is not a colour. */
@@ -243,7 +219,7 @@ export function tallyRing(ask: AskOf<'assignGenericAmount'>): Ring | null {
   const options = [...max.keys()].map((c) => ({ key: `t:${c}`, syms: [c], times: 1, marks: {}, answer: { to: 'tally' } as const }));
   const reply = (counts: ReadonlyMap<Mana, number>): ReplyOf<'assignGenericAmount'> =>
     ask.target.map((entry) => ({ key: entry.key, amount: entry.key.target === 'manaColor' ? (counts.get(COLOR_BIT[entry.key.color]!) ?? 0) : 0 }));
-  return { options, chips: [], cancellable: false, tally: { total: ask.amount, max, reply } };
+  return { options, cancellable: false, tally: { total: ask.amount, max, reply } };
 }
 
 /** Whether `counts` is a whole, legal combination for `tally`. */
@@ -311,15 +287,6 @@ export function ringLayout(options: readonly RingOption[], size: number): { read
   return options.map((_, i) => {
     const a = n === 1 ? -Math.PI / 2 : a0 + (i * 2 * Math.PI) / n;
     return { dx: radius * Math.cos(a), dy: radius * Math.sin(a), radius };
-  });
-}
-
-/** Where the outer chips sit: below the ring, outside it. */
-export function chipLayout(count: number, radius: number, size: number): { readonly dx: number; readonly dy: number }[] {
-  const r = radius + size * 1.05;
-  return Array.from({ length: count }, (_, j) => {
-    const a = Math.PI / 2 + (j - (count - 1) / 2) * 0.55;
-    return { dx: r * Math.cos(a), dy: r * Math.sin(a) };
   });
 }
 

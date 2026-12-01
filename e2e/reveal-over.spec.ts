@@ -14,7 +14,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { openFriend } from './play/browser.ts';
 import { enabledOk, makeTitled, pressOffered, resizeWindow, says, serverLog } from './play/board.ts';
 import { confirmOpen, confirmYes } from './play/confirm.ts';
-import { answerPrompt } from './play/prompts.ts';
+import { abilityChoices, answerPrompt, chooseAbility } from './play/prompts.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { matchUrl, startScenarioMatch } from './play/scenario.ts';
 
@@ -36,12 +36,8 @@ async function idsOn(page: Page, side: 'own' | 'theirs', name: string): Promise<
 async function crackQuarter(alice: Page, quarter: number): Promise<void> {
   await expect.poll(() => isOffered(alice, quarter), { timeout: 45_000, message: 'Ghost Quarter is offered at alice’s priority' }).toBe(true);
   expect(await pressOffered(card(alice, quarter)), 'Ghost Quarter pressed').toBe(true);
-  const ability = alice.getByTestId('mana-ring').getByTestId('mana-ring-chip');
-  await expect(ability.first(), 'Ghost Quarter offers its abilities').toBeVisible({ timeout: 15_000 });
-  const labels = await ability.evaluateAll((els) => els.map((e) => e.getAttribute('title') ?? ''));
-  const destroy = labels.findIndex((l) => /destroy/i.test(l));
-  expect(destroy, 'the destroy ability is offered').toBeGreaterThanOrEqual(0);
-  await ability.nth(destroy).click();
+  await expect.poll(() => abilityChoices(alice), { timeout: 15_000, message: 'Ghost Quarter offers its destroy ability' }).toContainEqual(expect.stringMatching(/destroy/i));
+  await chooseAbility(alice, /destroy/i);
 }
 
 test(titled("a watcher's reveal notice closes on the revealing seat's next decision, never on that seat's OK"), async ({ browser }) => {

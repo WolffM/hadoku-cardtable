@@ -17,9 +17,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { clickOnce, clickPermanent, enabledOk, isTapped, makeTitled, manaPool as pool, nextPhaseLive, ownNamed, says, serverLog } from './play/board.ts';
 import { railAt, type RailAt } from './play/combat.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { abilityChoices, chooseAbility } from './play/prompts.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
 import { manaAsk } from './mana-floating.ts';
-import { ringOption } from './mana-ring.ts';
 import { PASS_WITH_MANA_GLOBAL } from './prefsLocal.ts';
 
 const forge = forgeAvailability();
@@ -75,10 +75,9 @@ test(titled("mana floated on the opponent's turn asks before the pass that ends 
 
     const logFrom = serverLog(stack).length;
     expect(await clickPermanent(page, quarter, 10_000), 'Ghost Quarter is offered in the End step').toBe(true);
-    // The ring itself is a zero-size anchor; its discs are what is drawn.
-    const colourless = ringOption(page, 'C');
-    await expect(colourless, 'a click on Ghost Quarter asks which ability: its {C} is a disc').toBeVisible({ timeout: 10_000 });
-    await colourless.click();
+    // A land with an ability that makes no mana is asked in the list of abilities, its {C} among them.
+    await expect.poll(() => abilityChoices(page), { timeout: 10_000, message: 'a click on Ghost Quarter asks which ability: its {C} is listed' }).toContainEqual(expect.stringMatching(/Add/));
+    await chooseAbility(page, /Add/);
     await expect.poll(() => isTapped(page, quarter), { timeout: 10_000, message: 'Ghost Quarter tapped' }).toBe(true);
     await expect.poll(async () => (await pool(page)).C, { timeout: 10_000, message: 'its {C} floats' }).toBe(1);
 
