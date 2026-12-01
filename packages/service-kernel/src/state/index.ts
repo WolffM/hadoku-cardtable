@@ -1,1 +1,1 @@
-export { atomicWriteJson } from './atomic-write.ts';
+export { atomicWriteFile, atomicWriteJson, atomicWriteJsonSync, type JsonWriteOptions } from './atomic-write.ts';

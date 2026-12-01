@@ -8,11 +8,11 @@
  * only its Rally id and who attached it; its title and status are Rally's.
  */
 
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 
 import { z } from 'zod';
+import { atomicWriteFile } from '@hadoku/service-kernel/state';
 
 import { moveIds, replaceIds, type IdMove } from '../erase/anonymise.js';
 
@@ -111,9 +111,7 @@ export async function openEvents(file: string, log: (entry: Record<string, unkno
 		const body = JSON.stringify({ events, forms });
 		writing = writing.then(async () => {
 			try {
-				await mkdir(dirname(file), { recursive: true });
-				await writeFile(`${file}.tmp`, body);
-				await rename(`${file}.tmp`, file);
+				await atomicWriteFile(file, body);
 				return true;
 			} catch (err) {
 				log({ event: 'events-write-failed', err: String(err) });

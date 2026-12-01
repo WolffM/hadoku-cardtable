@@ -1,6 +1,6 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Tournament } from '@hadoku/shared';
@@ -91,6 +91,13 @@ describe('an edit made to the file while the server runs', () => {
 			['pod', 'Renamed'],
 			['next', 'next'],
 		]);
+	});
+
+	it('lands two writes made at once by one process, each through its own temp file', async () => {
+		const file = await fileIn();
+		await Promise.all([writeTournaments(file, [t('a', 1)]), writeTournaments(file, [t('b', 2)])]);
+		expect([['a'], ['b']]).toContainEqual((JSON.parse(await readFile(file, 'utf8')) as Tournament[]).map((x) => x.id));
+		expect(await readdir(dirname(file))).toEqual(['tournaments.json']);
 	});
 });
 

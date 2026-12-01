@@ -35,8 +35,7 @@
  *
  * `importDir/<id>.json` is the on-disk snapshot: `{ id, name, cubeCobraId,
  * importedBy, importedByUser, importedAt, refreshedAt, verdict, cards }`, written atomically
- * (temp file, then rename — the same shape `http/sounds.ts`'s header
- * documents) so a crash mid-write never leaves a half-written cube. `cards`
+ * (the kernel's `atomicWriteJson`) so a crash mid-write never leaves a half-written cube. `cards`
  * there is the trimmed Cube Cobra projection (`CubeCobraCard[]`), never the
  * derived `DraftCard[]` — the catalog can change (a resync), so gameplay text
  * is always re-derived at load, not frozen into the snapshot.
@@ -65,7 +64,6 @@
 
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
-import { mkdir, open, rename } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import express, { type Request, type Response, type Router } from 'express';
 
@@ -97,6 +95,7 @@ import { fetchCubeCobraCube, parseCubeCobraLink, type CubeCobraCard, type CubeCo
 import { readPrimer } from './primer.ts';
 import { joinUsage, type PoolUsageSource } from './usage.ts';
 import { jsonLogger } from '@hadoku/service-kernel/log';
+import { atomicWriteJson } from '@hadoku/service-kernel/state';
 
 /** An import's or a refresh's answer: the cube, and its primer (never stored). */
 export type ImportedSummary = CubeSummary & { readonly primer: CubePrimer | null };
@@ -329,19 +328,6 @@ function parseImportFile(text: string, path: string): ImportFile | null {
 	};
 }
 
-/** Temp file, then rename over the target — never a half-written cube survives a crash. */
-async function writeAtomic(target: string, data: unknown): Promise<void> {
-	await mkdir(dirname(target), { recursive: true });
-	const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
-	const handle = await open(tmp, 'w');
-	try {
-		await handle.writeFile(JSON.stringify(data, null, 2));
-	} finally {
-		await handle.close();
-	}
-	await rename(tmp, target);
-}
-
 export interface CreateCubeStoreOpts {
 	shortlistDir: string;
 	importDir: string;
@@ -456,7 +442,7 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 			artId: s.artId,
 			ruleset: s.ruleset ?? null,
 		};
-		await writeAtomic(importFilePath(s.id), file);
+		await atomicWriteJson(importFilePath(s.id), file);
 	};
 
 	return {
@@ -657,7 +643,7 @@ export interface AttachCubeRoutesDeps {
 	/** Names an importer from their account, as it is now. */
 	people: Pick<People, 'resolve'>;
 	check: (cards: readonly DraftCard[]) => Promise<PoolVerdict>;
-	/** Drafts and matches played from each cube, joined onto the listing. Absent: the listing carries no `usage`. */
+	/** Drafts made from each cube, joined onto the listing. Absent: the listing carries no `usage`. */
 	usage?: PoolUsageSource;
 	log?: (entry: Record<string, unknown>) => void;
 	/** Overrides {@link CUBE_IMPORT_RATE_LIMIT}; `null` is none (`perCallerLimit`). */

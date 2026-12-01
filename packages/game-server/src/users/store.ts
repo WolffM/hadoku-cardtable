@@ -7,7 +7,7 @@
  * document, a parse of what is on disk, and a merge for an account merge. So Magic's favourites,
  * last-played stamps, built decks and art picks live in Magic's own file, and this one stays MIT.
  *
- * Every write is a temp file renamed over the target, as `draftRooms.ts` writes a pod, so a
+ * Every write is atomic (the kernel's `atomicWriteJson`: a temp file renamed over the target), so a
  * reader never sees half a document and the nightly state backup (which carries the state dir
  * whole) never copies one. Updates to one person are serialised in this process, so two requests
  * that land together both keep their change.
@@ -21,8 +21,9 @@
  * bytes are kept for the operator, and nothing they do afterwards is refused for it.
  */
 
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { atomicWriteJson } from '@hadoku/service-kernel/state';
 
 /** A registry userId: what the edge sends as `X-User-Id`. Anything else never becomes a file name. */
 const USER_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -101,12 +102,8 @@ export function createUserStore<D>(opts: UserStoreOptions<D>): UserStore<D> {
 		}
 	}
 
-	async function write(userId: string, doc: D): Promise<void> {
-		const path = pathOf(userId);
-		await mkdir(dir, { recursive: true });
-		const tmp = `${path}.${process.pid}.${now()}.tmp`;
-		await writeFile(tmp, JSON.stringify(doc));
-		await rename(tmp, path);
+	function write(userId: string, doc: D): Promise<void> {
+		return atomicWriteJson(pathOf(userId), doc, { compact: true });
 	}
 
 	async function drop(userId: string): Promise<number> {

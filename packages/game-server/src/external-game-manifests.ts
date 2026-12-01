@@ -8,10 +8,11 @@
  * that cannot be fetched or read never unregisters a game that was read once: the copy on disk
  * stands in, and the reason is logged. Only a game never read anywhere has no manifest.
  */
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { JsonLog } from '@hadoku/service-kernel/log';
+import { atomicWriteJson } from '@hadoku/service-kernel/state';
 import {
 	externalGameManifest,
 	manifestPathOf,
@@ -87,12 +88,7 @@ export function manifestReader(opts: ManifestReaderOptions): (game: ManifestedGa
 		return parsed(JSON.parse(text));
 	};
 
-	const writeCache = async (id: string, manifest: ExternalGameManifest): Promise<void> => {
-		await mkdir(opts.cacheDir, { recursive: true });
-		const tmp = `${cacheFile(id)}.tmp`;
-		await writeFile(tmp, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-		await rename(tmp, cacheFile(id));
-	};
+	const writeCache = (id: string, manifest: ExternalGameManifest): Promise<void> => atomicWriteJson(cacheFile(id), manifest);
 
 	return async (game) => {
 		if (game.manifest !== undefined) return { manifest: parsed(game.manifest), source: 'inline' };

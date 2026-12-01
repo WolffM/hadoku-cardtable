@@ -23,9 +23,10 @@
  * heavy half, are read from disk only to resume.
  */
 
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { moveIds, type IdMove } from '@hadoku/game-server/erase/anonymise';
+import { atomicWriteJsonSync } from '@hadoku/service-kernel/state';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { RoomMode, RoomSettings } from '@hadoku/shared';
 
@@ -152,12 +153,7 @@ export function openParkedStore(deps: ParkedStoreDeps): ParkedStore {
 	const now = deps.now ?? Date.now;
 	mkdirSync(deps.dir, { recursive: true });
 	const pathOf = (matchId: string): string => join(deps.dir, `${matchId}${SUFFIX}`);
-	const write = (record: ParkedRecord): void => {
-		const target = pathOf(record.matchId);
-		const tmp = `${target}.${process.pid}.${now()}.tmp`;
-		writeFileSync(tmp, JSON.stringify(record));
-		renameSync(tmp, target);
-	};
+	const write = (record: ParkedRecord): void => atomicWriteJsonSync(pathOf(record.matchId), record, { compact: true });
 
 	const index = new Map<string, ParkedSummary>();
 	for (const name of readdirSync(deps.dir)) {

@@ -21,9 +21,10 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, open, rename } from 'node:fs/promises';
+import { mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { atomicWriteFile } from '@hadoku/service-kernel/state';
 
 import type { DraftState } from '@hadoku/draft';
 import type { PoolSource } from '@hadoku/shared';
@@ -242,18 +243,7 @@ export function createDraftRecordStore(dir: string, log: Log): DraftRecordStore 
 	};
 
 	/** The whole file again, from `records` and the lines nothing could read: written aside, fsynced, renamed over. */
-	const rewrite = async (): Promise<void> => {
-		await mkdir(dir, { recursive: true });
-		const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-		const handle = await open(tmp, 'w');
-		try {
-			await handle.writeFile([...records.map((r) => JSON.stringify(r)), ...unreadable].map((line) => `${line}\n`).join(''));
-			await handle.sync();
-		} finally {
-			await handle.close();
-		}
-		await rename(tmp, file);
-	};
+	const rewrite = (): Promise<void> => atomicWriteFile(file, [...records.map((r) => JSON.stringify(r)), ...unreadable].map((line) => `${line}\n`).join(''));
 
 	/**
 	 * Rewrite every seat `to(seat)` answers a change for; answers how many seats changed. The file is

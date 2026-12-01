@@ -17,13 +17,13 @@
  * than writing its older copy back over it. No restart, no reload signal.
  */
 
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { readFile, stat } from 'node:fs/promises';
 
 import { rankedStandings } from '@hadoku/draft';
 import { isPodAi, TournamentSchema, type Tournament, type TournamentFormat } from '@hadoku/shared';
 import type { DraftSource } from '../history/drafts.js';
 import { moveIds, replaceIds, type IdMove } from '@hadoku/game-server/erase/anonymise';
+import { atomicWriteJson } from '@hadoku/service-kernel/state';
 
 export interface Tournaments {
 	/** Keeps the first record for an id: a pod archived when it finished is not overwritten by its room's close. */
@@ -137,15 +137,9 @@ export async function readTournaments(file: string, log: (entry: Record<string, 
 	}
 }
 
-/**
- * Writes the whole list beside `file` and renames it into place, so a reader never sees half of it.
- * The temporary file is this process's own, so the server and the operator's CLI never share one.
- */
+/** The whole list, atomically: a reader, the server or the operator's CLI, never sees half of it, and no two writes share a temp file. */
 export async function writeTournaments(file: string, all: readonly Tournament[]): Promise<void> {
-	await mkdir(dirname(file), { recursive: true });
-	const tmp = `${file}.${process.pid}.tmp`;
-	await writeFile(tmp, JSON.stringify(all));
-	await rename(tmp, file);
+	await atomicWriteJson(file, all, { compact: true });
 }
 
 export async function openTournaments(file: string, log: (entry: Record<string, unknown>) => void): Promise<AnonymisableTournaments> {

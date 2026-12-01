@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { atomicWriteJson } from './atomic-write.ts';
+import { atomicWriteFile, atomicWriteJson, atomicWriteJsonSync } from './atomic-write.ts';
 
 let root: string;
 beforeEach(() => {
@@ -15,6 +15,7 @@ describe('atomicWriteJson', () => {
 		const target = join(root, 'nested', 'dir', 'file.json');
 		await atomicWriteJson(target, { a: 1 });
 		expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ a: 1 });
+		expect(readdirSync(join(root, 'nested', 'dir'))).toEqual(['file.json']);
 	});
 
 	it('replaces an existing file in place', async () => {
@@ -23,5 +24,56 @@ describe('atomicWriteJson', () => {
 		await atomicWriteJson(target, { a: 2 });
 		expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ a: 2 });
 		expect(existsSync(`${target}.tmp`)).toBe(false);
+	});
+
+	it('indents by two spaces, or writes one line when compact', async () => {
+		const target = join(root, 'file.json');
+		await atomicWriteJson(target, { a: [1] });
+		expect(readFileSync(target, 'utf8')).toBe('{\n  "a": [\n    1\n  ]\n}');
+		await atomicWriteJson(target, { a: [1] }, { compact: true });
+		expect(readFileSync(target, 'utf8')).toBe('{"a":[1]}');
+	});
+
+	it('never writes over the target itself: a crash mid-write leaves the old file whole', async () => {
+		const target = join(root, 'file.json');
+		await atomicWriteJson(target, { v: 'old' });
+		// A second name for the old file: what a reader holding it open, or a crash before the rename, keeps.
+		linkSync(target, join(root, 'old.json'));
+		await atomicWriteJson(target, { v: 'new' });
+		expect(JSON.parse(readFileSync(join(root, 'old.json'), 'utf8'))).toEqual({ v: 'old' });
+		expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ v: 'new' });
+	});
+
+	it('two writes to one file at once never share a temp file: both land, the last one wins', async () => {
+		const target = join(root, 'file.json');
+		await Promise.all([atomicWriteJson(target, { n: 1 }), atomicWriteJson(target, { n: 2 })]);
+		expect([{ n: 1 }, { n: 2 }]).toContainEqual(JSON.parse(readFileSync(target, 'utf8')));
+		expect(readdirSync(root)).toEqual(['file.json']);
+	});
+});
+
+describe('atomicWriteFile', () => {
+	it('writes the text as given', async () => {
+		const target = join(root, 'log', 'lines.jsonl');
+		await atomicWriteFile(target, '{"a":1}\n{"a":2}\n');
+		expect(readFileSync(target, 'utf8')).toBe('{"a":1}\n{"a":2}\n');
+	});
+});
+
+describe('atomicWriteJsonSync', () => {
+	it('writes the JSON before it returns, into a directory it makes, with no temp file left behind', () => {
+		const target = join(root, 'nested', 'file.json');
+		atomicWriteJsonSync(target, { a: 1 }, { compact: true });
+		expect(readFileSync(target, 'utf8')).toBe('{"a":1}');
+		expect(readdirSync(join(root, 'nested'))).toEqual(['file.json']);
+	});
+
+	it('never writes over the target itself: a crash mid-write leaves the old file whole', () => {
+		const target = join(root, 'file.json');
+		atomicWriteJsonSync(target, { v: 'old' });
+		linkSync(target, join(root, 'old.json'));
+		atomicWriteJsonSync(target, { v: 'new' });
+		expect(JSON.parse(readFileSync(join(root, 'old.json'), 'utf8'))).toEqual({ v: 'old' });
+		expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ v: 'new' });
 	});
 });

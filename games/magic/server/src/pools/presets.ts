@@ -18,22 +18,20 @@
  * One file, `data/presets.json` (the brief's own words: "the same data dir
  * as `data/cubes`"), holding every preset — unlike `cubes.ts`'s one file per
  * imported cube, because a preset is a small named `DraftPlan`, not a
- * resolved card list. Written atomically (temp file, then rename, same
- * discipline as `cubes.ts`'s `writeAtomic`) so a crash mid-write never
- * leaves a half-written file. The whole list is re-written on every change;
+ * resolved card list. Written atomically (the kernel's `atomicWriteJson`)
+ * so a crash mid-write never leaves a half-written file. The whole list is re-written on every change;
  * fine at the scale a friend group of named presets ever reaches.
  */
 
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { mkdir, open, rename } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import express, { type Request, type Response, type Router } from 'express';
 
 import { isAlchemySet } from '@hadoku/carddata';
 import { DraftPresetSchema, SavePresetBodySchema, type DraftPlan, type DraftPreset } from '@hadoku/shared';
 import { bodyErrors, httpCaller, HttpRefusal, sendRefusal } from '@hadoku/game-server/http/request';
 import { jsonLogger } from '@hadoku/service-kernel/log';
+import { atomicWriteJson } from '@hadoku/service-kernel/state';
 
 export interface PresetStore {
 	list(): DraftPreset[];
@@ -87,19 +85,6 @@ function loadPresetsFile(path: string): DraftPreset[] {
 	return presets;
 }
 
-/** Temp file, then rename over the target — never a half-written presets file survives a crash. Same shape as `cubes.ts`'s `writeAtomic`. */
-async function writeAtomic(target: string, data: unknown): Promise<void> {
-	await mkdir(dirname(target), { recursive: true });
-	const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
-	const handle = await open(tmp, 'w');
-	try {
-		await handle.writeFile(JSON.stringify(data, null, 2));
-	} finally {
-		await handle.close();
-	}
-	await rename(tmp, target);
-}
-
 export interface CreatePresetStoreOpts {
 	/** The full path to the one shared file, e.g. `join(CONFIG.dataDir, 'presets.json')`. */
 	path: string;
@@ -112,7 +97,7 @@ export function createPresetStore(opts: CreatePresetStoreOpts): PresetStore {
 	const { path } = opts;
 	const presets = loadPresetsFile(path);
 
-	const persist = (): Promise<void> => writeAtomic(path, { presets });
+	const persist = (): Promise<void> => atomicWriteJson(path, { presets });
 
 	return {
 		list(): DraftPreset[] {
