@@ -25,7 +25,7 @@ import {
   settleCombatAssignment,
 } from '../../../../ui/src/play/prompts/rules.ts';
 import { combatDamageReply, combatDamageRules, type CombatAssignment } from '@hadoku/shared';
-import { tickPick, type BlockingMethod, type ChoiceOption, type ServerFrame } from '@hadoku/forge-wire';
+import { oneEachFit, tickPick, type BlockingMethod, type ChoiceOption, type ServerFrame } from '@hadoku/forge-wire';
 
 import type { Rng } from './rng.ts';
 
@@ -146,7 +146,8 @@ export function randomAnswer(rng: Rng, ask: LiveAsk): RandomAnswer {
       const most = ask.remainingObjectsMax >= 0 ? Math.min(ask.remainingObjectsMax, n) : n;
       const remaining = rng.int(Math.min(least, n), Math.max(least, Math.min(most, n)));
       const orderedCount = Math.min(Math.max(0, n - remaining), movable.length);
-      const ordered = rng.sample(movable, orderedCount);
+      // A per-type sheet (`oneEach`) takes one card a type, as the seat's own sheet greys the rest.
+      const ordered = ask.oneEach === undefined ? rng.sample(movable, orderedCount) : oneEachPicks(ask.oneEach, rng.shuffle(movable), orderedCount);
       const rememberDecision = ask.showRememberCheckbox && rng.bool(0.1);
       const rest = ask.rest === undefined ? undefined : rng.shuffle(known.filter((k) => !ordered.includes(k)));
       return { method: ask.method, result: { ordered, rememberDecision, ...(rest === undefined ? {} : { rest }) }, declined: ordered.length === 0 };
@@ -187,6 +188,16 @@ export function randomAnswer(rng: Rng, ask: LiveAsk): RandomAnswer {
       throw new Error(`randomAnswer: unhandled ask method ${JSON.stringify(never)}`);
     }
   }
+}
+
+/** Keys of `order`, each kept while every kept key still fills a type of its own (`oneEachFit`), up to `most`. */
+function oneEachPicks(oneEach: Parameters<typeof oneEachFit>[0], order: readonly string[], most: number): string[] {
+  const kept: string[] = [];
+  for (const key of order) {
+    if (kept.length >= most) break;
+    if (oneEachFit(oneEach, [...kept, key]) !== null) kept.push(key);
+  }
+  return kept;
 }
 
 /** Options of `order`, each ticked as the seat's prompt ticks it (`tickPick`), up to `most`. */
