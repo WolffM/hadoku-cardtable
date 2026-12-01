@@ -16,8 +16,11 @@ import { createElement } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 
-import { PromptShell } from './PromptShell.tsx';
-import { EMPTY_LOOKUP } from './lookup.ts';
+import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
+
+import type { WireObject } from '../wire.ts';
+import { PromptShell, promptTileFor } from './PromptShell.tsx';
+import { EMPTY_LOOKUP, lookupFromState } from './lookup.ts';
 import { SelectionPrompt } from './SelectionPrompt.tsx';
 
 afterEach(cleanup);
@@ -106,6 +109,56 @@ describe('PromptShell — OK and Clear sit outside the scroll, always visible', 
     expect(body.contains(actions)).toBe(false);
     expect(actions.contains(getByTestId('selection-done'))).toBe(true);
     expect(actions.contains(getByTestId('selection-cancel'))).toBe(true);
+  });
+});
+
+/*
+ * Draft Major #1 (#6): Heirloom Epic's tap choice listed a Clone and the Grizzly Bears it copies as two
+ * identical tiles. A copy's tile carries what it copies (`promptTileFor`, from the lookup's `copyOf`) and
+ * wears the board's own copy mark (`../copyMark.tsx`), with the board's tip word for word.
+ */
+describe('a copy’s tile in a prompt wears the board’s copy mark (#6, Heirloom Epic)', () => {
+  /** Card 7 is a Clone that entered as a copy of the Grizzly Bears, card 8 (Forge's `Cloned`, `Cloner`, `PaperCardBackup`). */
+  const lookup = () =>
+    lookupFromState(
+      new Map<string, WireObject>([
+        [
+          deltaKey(DELTA_TYPE.card, 7),
+          {
+            _type: DELTA_TYPE.card,
+            _id: 7,
+            Cloned: { t: 'bool', v: true },
+            Cloner: { t: 'str', v: 'Grizzly Bears (7)' },
+            PaperCardBackup: { t: 'papercard', n: 'Clone', e: 'M10', a: 1, f: false },
+          } as WireObject,
+        ],
+        [cardStateKey(7, 0), { _type: DELTA_TYPE.cardState, _id: 7 * 16, Name: { t: 'str', v: 'Grizzly Bears' }, SetCode: { t: 'str', v: 'M10' } }],
+        [deltaKey(DELTA_TYPE.card, 8), { _type: DELTA_TYPE.card, _id: 8 }],
+        [cardStateKey(8, 0), { _type: DELTA_TYPE.cardState, _id: 8 * 16, Name: { t: 'str', v: 'Grizzly Bears' }, SetCode: { t: 'str', v: 'M10' } }],
+      ]),
+    );
+
+  it('the copy’s tile carries what it copies; the original’s carries nothing', () => {
+    expect(promptTileFor(lookup(), 7).copyOf).toEqual({ name: 'Grizzly Bears', printed: 'Clone', by: null });
+    expect(promptTileFor(lookup(), 8)).not.toHaveProperty('copyOf');
+  });
+
+  it('in the tap choice only the Clone’s tile wears the mark, its tip naming the printed card and what it copies', () => {
+    const { container } = render(
+      createElement(SelectionPrompt, {
+        message: 'Choose creatures to tap for Heirloom Epic',
+        cards: [7, 8],
+        lookup: lookup(),
+        picked: new Set<number>(),
+        onPick: () => {},
+      }),
+    );
+    const mark = (id: number) => container.querySelector<HTMLElement>(`[data-testid="prompt-cards"] > li[data-card-id="${id}"] [data-mark="copy"]`);
+    expect(mark(7), 'the copy').not.toBeNull();
+    expect(mark(7)!.dataset.tip).toBe('Clone, copying Grizzly Bears');
+    expect(mark(7)!.querySelector('svg.board-card__mark-art path')?.getAttribute('d'), 'the board’s drawn mark').toBeTruthy();
+    expect(mark(7)!.textContent, 'its word, for what cannot see the picture').toBe('a copy');
+    expect(mark(8), 'the original').toBeNull();
   });
 });
 

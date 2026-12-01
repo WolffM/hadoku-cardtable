@@ -62,6 +62,7 @@ import { cardImageUrl } from '../draft/cardImage.ts';
 import { withRelatedFaces } from '../draft/related.ts';
 import { playRole, roleHandler } from '@hadoku/game-ui/sound/index.ts';
 import { documentScope } from '@hadoku/game-ui/dom.ts';
+import { TileCopyMark } from '../play/copyMark.tsx';
 import { Icon } from '@wolffm/themes';
 import './CardTile.css';
 
@@ -207,6 +208,7 @@ function CardTileImpl({ card, onPick, onConfirm, disabled = false, liveText, pic
     <>
       <CardBody card={card} liveText={liveText} conditionMet={conditionMet} />
       {burn && <BurnMark />}
+      {card.copyOf !== undefined && <TileCopyMark copy={card.copyOf} />}
     </>
   );
 

@@ -507,7 +507,8 @@
 
 /*
  * The marks, down the card's TOP-LEFT corner — the P/T badge has the bottom-right
- * and the counters have the bottom-left, so the three never collide.
+ * and the counters have the bottom-left, so the three never collide. Drawn by
+ * `copyMark.tsx`, whose copy mark a copy's tile in a prompt wears in the same corner.
  */
 .board-card__marks {
   position: absolute;

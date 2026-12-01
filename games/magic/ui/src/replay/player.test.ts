@@ -394,17 +394,27 @@ describe('createReplayPlayer', () => {
    * around it: a contended runner deschedules the test mid-seek, and that time is no fold's. Timed on
    * the wall this read 2 ms a seek alone and 21 ms on a host at load 71–77, so the budget measured the
    * host. The budget is the product's own claim, the one `./player.ts` stands on.
+   *
+   * It is read as the MEDIAN of twenty seeks each timed on its own, not the mean of their sum: CPU time
+   * still counts a collection or a stretch of the thread's own work landing inside one seek, and one
+   * such stretch carried the mean to 31 ms on a run whose seeks read 1–2 ms (ci 46542247879). A seek
+   * that is slow every time still moves the median.
    */
   it('a seek folds a long game from its start in milliseconds: no checkpoints needed', () => {
     const data = longReplay(1200);
     const { match, clock } = createReplayPlayer(data);
-    const before = process.threadCpuUsage();
-    for (let i = 0; i < 20; i += 1) clock.seek(clock.durationMs * ((i % 10) + 1) / 10);
-    const spent = process.threadCpuUsage(before);
-    const perSeek = (spent.user + spent.system) / 1000 / 20;
-    console.log(`[w81] a seek in a ${data.envs.length}-frame game folds in ${perSeek.toFixed(2)} ms of CPU`);
+    const seeks: number[] = [];
+    for (let i = 0; i < 20; i += 1) {
+      const before = process.threadCpuUsage();
+      clock.seek(clock.durationMs * ((i % 10) + 1) / 10);
+      const spent = process.threadCpuUsage(before);
+      seeks.push((spent.user + spent.system) / 1000);
+    }
+    const sorted = [...seeks].sort((a, b) => a - b);
+    const median = (sorted[9]! + sorted[10]!) / 2;
+    console.log(`[w81] a seek in a ${data.envs.length}-frame game folds in ${median.toFixed(2)} ms of CPU (median of 20, slowest ${sorted[19]!.toFixed(2)} ms)`);
     expect(match.view?.players.map((p) => p.life)).toEqual(livesAt(clock.durationMs));
-    expect(perSeek, 'one seek fits well inside a frame').toBeLessThan(16);
+    expect(median, 'one seek fits well inside a frame').toBeLessThan(16);
     closeMatch(match);
     clock.dispose();
   });

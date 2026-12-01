@@ -19,6 +19,7 @@
 import type { CSSProperties } from 'react';
 
 import type { CardFace, DraftCard } from '../draft/types.ts';
+import type { BoardCopy } from '../play/adapter.ts';
 import { CARD_RATIO } from './cardFit.ts';
 
 export type FacePart = 'split-left' | 'split-right' | 'aftermath-top' | 'aftermath-bottom' | 'adventure';
@@ -38,8 +39,11 @@ export const DOOR_TIP: Readonly<Record<DoorState, string>> = {
  */
 export type TileFace = CardFace & { readonly faceCrop?: FacePart; readonly door?: DoorState };
 
-/** A card as a tile draws it, its other faces ({@link TileFace}) with it. */
-export type TileCard = Omit<DraftCard, 'faces'> & { readonly faceCrop?: FacePart; readonly door?: DoorState; faces?: TileFace[] };
+/**
+ * A card as a tile draws it, its other faces ({@link TileFace}) with it, and, for a copy in a prompt
+ * (`../play/prompts/PromptShell.tsx`'s `promptTileFor`), what it copies: the tile wears the board's copy mark.
+ */
+export type TileCard = Omit<DraftCard, 'faces'> & { readonly faceCrop?: FacePart; readonly door?: DoorState; faces?: TileFace[]; copyOf?: BoardCopy };
 
 /** Where a face is printed, as fractions of the image's width and height, and the turn that sets it upright. */
 export interface FaceRegion {

@@ -1,0 +1,17 @@
+# Wave 137 §A2, #6: a copy's tile in a prompt wears the board's copy mark. Alice (seat 0) holds her main
+# phase with Clone in hand, Grizzly Bears and Heirloom Epic on her battlefield and six Islands: four cast
+# Clone (it enters as a copy of the Bears), and Heirloom Epic's {4}, {T} then asks which creatures to tap
+# for its mana (Forge's InputSelectCardsForConvokeOrImprovise), listing the Clone and the Bears as tiles.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Clone
+humanbattlefield=Island;Island;Island;Island;Island;Island;Grizzly Bears;Heirloom Epic
+humanlibrary=Island;Island;Island;Island;Island;Island
+humangraveyard=
+aihand=
+aibattlefield=Island
+ailibrary=Island;Island;Island;Island;Island;Island
+aigraveyard=

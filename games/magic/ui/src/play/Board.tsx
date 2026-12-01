@@ -409,7 +409,6 @@ import {
   type BoardCardChoice,
   type BoardCardState,
   type BoardCardWaiting,
-  type BoardCopy,
   type BoardDoor,
   type BoardEmblem,
   type BoardPlayer,
@@ -421,6 +420,7 @@ import {
 } from './adapter.ts';
 import { LONG_PRESS_MS, mountInspector } from './inspect/index.ts';
 import { mountTips } from './tip/index.ts';
+import { CornerMark, copyTip, type StateMark } from './copyMark.tsx';
 import { choiceTip, keywordTip, MARK_TIP, SEEN_TIP, stateTip, waitingTip } from './tip/words.ts';
 import { documentScope, eventTarget } from '@hadoku/game-ui/dom.ts';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
@@ -2368,40 +2368,12 @@ function HeldCards({ entry }: { entry: BoardCard }) {
   );
 }
 
-/** A state that draws as a corner mark. The rest of them draw as themselves. */
-type StateMark = 'sick' | 'cantBlock' | 'copy';
-
-/**
- * The marks, as geometry we drew rather than a typeface that might not have the
- * character. 16×16,
- * currentColor, no image and nothing that could be mistaken for a WotC mark.
- */
-const MARK_ART: Readonly<Record<StateMark, string>> = {
-  /* A crescent: this one is asleep. */
-  sick: 'M10.6 2.2a6 6 0 1 0 3.2 9.9A7 7 0 0 1 10.6 2.2Z',
-  /* The shield, hollow and struck through: this one can't be in the way. */
-  cantBlock:
-    'M8 1.6l5.4 2v4.3c0 3.2-2.3 5.6-5.4 6.5-3.1-.9-5.4-3.3-5.4-6.5V3.6Z M8 3.3L4.2 4.7V7.9c0 2.3 1.6 4.1 3.8 4.8 2.2-.7 3.8-2.5 3.8-4.8V4.7Z M1.4 13.5L13.5 1.4l1.1 1.1L2.5 14.6Z',
-  /* Two cards, one over the other: this one is a copy of another. */
-  copy: 'M2.5 1H9a1 1 0 0 1 1 1v1.5H4V12H2.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1Z M6 4.5h7.5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z',
-};
-
-const MARK_WORD: Readonly<Record<StateMark, string>> = {
-  sick: 'summoning sick',
-  cantBlock: "can't block",
-  copy: 'a copy',
-};
-
-/** A copy mark's tip: what the card really is, and what it copies (`BoardCard.copyOf`). */
-function copyTip({ name, printed, by }: BoardCopy): string {
-  return `${printed ?? 'A copy'}, copying ${name}${by === null ? '' : ` (${by})`}`;
-}
-
 /**
  * The marks a card wears, in a fixed order so two cards in a row read the same
  * way. The word rides along visually hidden (`card.css`): the picture is for
  * the player and the word is for anything that cannot see it, which is the same
  * split the P/T badge makes between its marker glyph and its accessible name.
+ * Each is `copyMark.tsx`'s `CornerMark`, the one a copy's tile in a prompt wears too.
  *
  * R15 USED to add a fourth mark here (`changed`, wave 35) — a corner icon
  * reading "changed from X" in its title and accessible word. Wave 53 T drops
@@ -2419,12 +2391,7 @@ function StateMarks({ entry }: { entry: BoardCard }) {
   return (
     <ul className="board-card__marks" aria-label={`${entry.card.name} status`}>
       {marks.map((mark) => (
-        <li key={mark} className="board-card__mark" data-mark={mark} data-tip={mark === 'copy' ? copyTip(entry.copyOf!) : MARK_TIP[mark]}>
-          <svg className="board-card__mark-art" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-            <path d={MARK_ART[mark]} />
-          </svg>
-          <span className="board-card__mark-word">{MARK_WORD[mark]}</span>
-        </li>
+        <CornerMark key={mark} mark={mark} tip={mark === 'copy' ? copyTip(entry.copyOf!) : MARK_TIP[mark]} />
       ))}
     </ul>
   );

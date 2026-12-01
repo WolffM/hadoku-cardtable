@@ -39,7 +39,6 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { getConfig } from '@testing-library/react';
-import { onTestFailed } from 'vitest';
 
 import { isTierC, parseServerFrame, safeParseClientFrame, type ServerFrame } from '@hadoku/forge-wire';
 
@@ -423,15 +422,22 @@ export async function startReplayServer(options: { matchId?: string; playerId?: 
   return server;
 }
 
+/** How long {@link untilMatch} waits: well inside a test's 30 s, so a stall fails here and says what it waited on. */
+export const UNTIL_MATCH_MS = 10_000;
+
+/* The real clock, taken before any test fakes one: a fake clock a test turns must not run this deadline out. */
+const realClock = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+
 /**
  * Resolves once `assertion` passes, tried now and again on every change `match`
  * announces — the moment a frame from the socket did what it was waited for.
- * It has no deadline of its own: the test's timeout is the bound, and the
- * assertion's last failure is printed if that runs out. A `waitFor` gave the
- * server-to-client hop RTL's one second, which a loaded host outlasted.
+ * A `waitFor` gave the server-to-client hop RTL's one second, which a loaded
+ * host outlasted; this waits {@link UNTIL_MATCH_MS} of real time, and then
+ * rejects with the assertion's source and its last failure (the counter it
+ * waited on, and the value it saw), so a stall is named in the failure itself.
  */
-export function untilMatch(match: LiveMatch, assertion: () => void): Promise<void> {
-  return settled(() => new Promise<void>((resolve) => {
+export function untilMatch(match: LiveMatch, assertion: () => void, timeoutMs = UNTIL_MATCH_MS): Promise<void> {
+  return settled(() => new Promise<void>((resolve, reject) => {
     let last: unknown = null;
     const passes = (): boolean => {
       try {
@@ -446,12 +452,14 @@ export function untilMatch(match: LiveMatch, assertion: () => void): Promise<voi
       resolve();
       return;
     }
-    onTestFailed(() => {
-      if (last !== null) console.error('untilMatch was still waiting on:', last);
-    });
+    const deadline = realClock.setTimeout(() => {
+      unsubscribe();
+      const saw = last instanceof Error ? last.message : String(last);
+      reject(new Error(`untilMatch: still waiting after ${timeoutMs} ms on \`${String(assertion)}\`: ${saw}`, { cause: last }));
+    }, timeoutMs);
     const unsubscribe = subscribe(match, () => {
       if (!passes()) return;
-      last = null;
+      realClock.clearTimeout(deadline);
       unsubscribe();
       resolve();
     });

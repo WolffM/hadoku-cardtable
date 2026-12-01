@@ -20,6 +20,7 @@ import { CardTile } from '../../components/CardTile.tsx';
 import { PlayerMark } from '../marks.tsx';
 import type { DraftCard } from '@hadoku/shared';
 import type { AskSource } from '@hadoku/forge-wire';
+import type { BoardCopy } from '../adapter.ts';
 
 import { useConfirmKey } from '../live/keys.ts';
 import './prompts.css';
@@ -307,7 +308,7 @@ export function promptCardTile(forgeId: number, name: string, setCode = '', labe
  * When the lookup knows nothing, the label is the only name there is: the tile
  * says it with Forge's decoration removed (`nameFromForgeLabel`), and draws no art.
  */
-export function promptTileFor(lookup: PromptLookup, forgeId: number, label?: string): DraftCard {
+export function promptTileFor(lookup: PromptLookup, forgeId: number, label?: string): DraftCard & { copyOf?: BoardCopy } {
   const facts = lookup.card(forgeId);
   const identity = facts?.name ?? (label === undefined ? `card #${forgeId}` : nameFromForgeLabel(label, forgeId));
   // Forge's wording, without the " (id)" its `CardView.toString()` ends in: an id is never a card's name.
@@ -315,7 +316,9 @@ export function promptTileFor(lookup: PromptLookup, forgeId: number, label?: str
   // Its other faces, the board's own (`lookup.faces`: the one on show first), for the inspector's wheel.
   const faces = lookup.faces?.(forgeId).slice(1) ?? [];
   if (faces.length > 0) card.faces = [...faces];
-  return card;
+  // A copy says so, as on the board: its tile wears the copy mark (Heirloom Epic's tap choice, Draft Major #1).
+  const copyOf = facts?.copyOf;
+  return copyOf === undefined ? card : { ...card, copyOf };
 }
 
 /**

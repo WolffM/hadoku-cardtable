@@ -303,6 +303,8 @@ interface Table {
   refusePatch?: { status: number; error: string };
   /** A `PATCH /api/rooms/:id` that answers only once this settles — the room's round trip, held open. */
   holdPatch?: Promise<void>;
+  /** `GET /tables/formats` answers only once this settles: the era's legal decks are read after it. */
+  holdFormats?: Promise<void>;
   /** The room's mode with its options; null until the leader picks one. Absent ⇒ Classic, which is every test above. */
   mode?: RoomMode | null;
   /** A Gauntlet room's view, as `GET …/gauntlet` answers it. Absent ⇒ undrawn, nobody ready. */
@@ -586,6 +588,7 @@ function stubServer(table: Table) {
       });
     }
     if (url.endsWith('/tables/formats')) {
+      await table.holdFormats;
       return json(200, { formats: [FREE, ...FORMATS, MODERN] });
     }
     if (url.endsWith('/tables/decks')) {
@@ -1034,7 +1037,14 @@ describe('a room’s table', () => {
     onTestFinished(() => {
       pageFeed.current = null;
     });
-    const server = await mountRoom({ players: [], matchId: null }, undefined, routed);
+    // The formats answer after the mount, as on a loaded runner (ci 46553432510): what the count starts from must not
+    // depend on when the mount's own reads land.
+    let formatsAnswer: () => void = () => undefined;
+    const server = await mountRoom({ players: [], matchId: null, holdFormats: new Promise<void>((r) => (formatsAnswer = r)) }, undefined, routed);
+    formatsAnswer();
+    // The mount's own reads first: the era's legal decks are read only once the formats answer, and on a loaded runner
+    // that read went out after the count began ({ room: 3, all: 4 }). The deck chooser lights on its answer.
+    await deckPicker();
     const gets = (): number => server.calls.filter((c) => c.method === 'GET').length;
     const before = { room: roomReads(server), all: gets() };
     for (let turn = 0; turn < 3; turn += 1) await ping(roomLiveFeedKey(ROOM));
@@ -4022,7 +4032,10 @@ describe('the deck chooser tags a library deck with its play style', () => {
   });
 
   it('names the style in the deck’s peek too', async () => {
-    await mountRoom({ players: [], matchId: null, decks: [UW_DELVER, MONO_GREEN] });
+    // A feed that never ticks on its own: the default re-reads the room every 10 ms of REAL time, into the act below
+    // that runs the fake clock, and on a loaded runner (ci 46553880746, the file at 3x its green time) that act never
+    // settled before the 30 s timeout.
+    await mountRoom({ players: [], matchId: null, decks: [UW_DELVER, MONO_GREEN] }, undefined, steppedFeed().feed);
     await deckPicker();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     onTestFinished(() => {
