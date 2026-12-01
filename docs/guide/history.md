@@ -25,7 +25,9 @@ pulled from Forge's own archive (`3490bc8`). Standard then reached back to
 1995's Type 2, and Modern to 2011 (`446ba8f`). Finally, one
 1.19-million-line commit brought the whole library forward to Pro Tour
 2025's summer (`f13ed39`, 2026-10-16) — still the single largest commit in
-the repo's history.
+the repo's history. Vintage joined as the fourth family on 2026-11-30, back
+to Type 1's summer of 2002 and the first family whose every era carries a
+restricted list.
 
 ## Going public, then free
 

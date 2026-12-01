@@ -172,13 +172,14 @@ either direction.
 ## The deck library
 
 **What it does.** Preconstructed decks spanning Magic's own competitive
-history — Standard back to 1995, Modern back to 2011, and a run of Legacy
-and power-era Standard decks, pulled from Forge's own archive and tournament
-record.
+history — Standard back to 1995, Modern back to 2011, Legacy back to 2005
+and Vintage back to 2002, pulled from Forge's own archive and tournament
+record. Each deck is held to its own year's rules, Vintage's restricted list
+included: one copy of a restricted card, never two.
 
 **How to use it.** In a Constructed room, **Classic** plays one era: the
-leader picks its format tab and drags its year slider, and everyone chooses
-among that era's decks. **Free play** offers the whole library, every era of
+leader picks its format tab (Standard, Modern, Legacy or Vintage) and drags
+its year slider, and everyone chooses among that era's decks. **Free play** offers the whole library, every era of
 every format, plus each player's own decks. Its one search box finds a deck
 by its name, its player or any card in it; tabs narrow it to one format or to
 **My decks**, a slider to one year, and the colour and play-style chips to
