@@ -95,12 +95,21 @@ describe('release notes against this repo\'s real docs/releases', () => {
 	});
 
 	it('posts every release that fits one message exactly as it was posted before there were parts, so no boot edits one', async () => {
+		let fits = 0;
 		for (const name of (await readdir(RELEASES)).filter((n) => /^v\d+\.\d+\.\d+\.md$/.test(n))) {
 			const notes = parseNotes(name.slice(0, -3), await readFile(resolve(RELEASES, name), 'utf8'));
-			// The one-message post every release so far went out as: the body cut at 4096, the title on the first embed.
+			// The one-message post every release before parts went out as: the body cut at 4096, the title on the first embed.
 			const before = splitBody(showCredits(forDiscord(notes.body))).map((description, i) => ({ ...(i === 0 ? { title: notes.title } : {}), description, url: APP, color: 0x2f855a }));
+			const size = before.reduce((n, e) => n + (e.title?.length ?? 0) + e.description.length, 0);
+			if (size > 6000) {
+				// Past Discord's 6000 a message, the one-message post was refused whole: it goes out in parts.
+				expect(releaseMessages(notes, APP).length, name).toBeGreaterThan(1);
+				continue;
+			}
+			fits++;
 			expect(releaseMessages(notes, APP), name).toEqual([before]);
 		}
+		expect(fits).toBeGreaterThan(0);
 	});
 
 	it('posts v0.86.0 as one message of one embed carrying its whole text', async () => {
@@ -148,15 +157,17 @@ describe('announceRelease: cardtable\'s own frozen literals', () => {
 		const { entries, log } = logs();
 		await announceRelease({ releasesDir: RELEASES, secret: SECRET, archivebotUrl: bot.url, appUrl: 'https://hadoku.me/cardtable/', log });
 		const notes = (await latestRelease(RELEASES, RELEASE_ORDERING))!;
+		const credits = creditsBody(await allReleases(RELEASES, RELEASE_ORDERING), creditsIn(await readFile(resolve(RELEASES, EARLIER_CREDITS_FILE), 'utf8')));
+		// A post of n messages: its key for the first, `<key>-part<i>` after it; a log line names its part only when n > 1.
+		const post = (key: string, event: string, n: number) =>
+			Array.from({ length: n }, (_, i) => ({ key: i === 0 ? key : `${key}-part${i + 1}`, line: { event, outcome: 'posted', version: notes.version, ...(n === 1 ? {} : { part: i + 1, parts: n }) } }));
+		const expected = [
+			...post(`cardtable-release-${notes.version}`, 'release-announce', releaseMessages(notes, 'https://hadoku.me/cardtable/').length),
+			...post(`cardtable-credits-${notes.version}`, 'release-credits', postMessages(CREDITS_TITLE, credits ?? '', 'https://hadoku.me/cardtable/').length),
+		];
 		const sends = bot.received.filter((r) => r.url === '/api/messages/send').map((r) => JSON.parse(r.raw));
-		expect(sends.map((s) => [s.idempotencyKey, s.source])).toEqual([
-			[`cardtable-release-${notes.version}`, 'cardtable'],
-			[`cardtable-credits-${notes.version}`, 'cardtable'],
-		]);
-		expect(entries).toEqual([
-			{ event: 'release-announce', outcome: 'posted', version: notes.version },
-			{ event: 'release-credits', outcome: 'posted', version: notes.version },
-		]);
+		expect(sends.map((s) => [s.idempotencyKey, s.source])).toEqual(expected.map((e) => [e.key, 'cardtable']));
+		expect(entries).toEqual(expected.map((e) => e.line));
 	});
 
 	it('skips, naming ARCHIVEBOT_CARDTABLE_WEBHOOK_SECRET, without a secret and sends nothing', async () => {
