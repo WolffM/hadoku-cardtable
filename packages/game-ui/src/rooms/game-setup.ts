@@ -1,22 +1,19 @@
 /*
  * The seam between the platform room screen and a game type's own UI.
  *
- * The room screen owns join, password, leader, members, spectators, seats, ready and start —
- * every room, whatever it plays. What a game type draws INSIDE that room is registered here, by
- * its `gameType` string, so the screen never imports a game's own file to find out what to
- * render.
+ * The platform room screen (`screen/PlatformRoomScreen.tsx`) owns what every room has: the read of
+ * the room record and the join, the password gate, the title, Leave and the host's tools. What a
+ * game type draws INSIDE that room is registered here, by its `gameType` string, so the screen
+ * never imports a game's own file to find out what to render. The screen is the registry's reader;
+ * its registrants are the external games (`external-games.tsx`, one per game the site hosts) and any
+ * second game, each calling `registerGameRoomUi` from ITS OWN module, once, at import, and reading
+ * the room's injected clients from `game-clients.tsx` rather than closing over the screen's props.
  *
- * `view` is nullable because the room record and the room's table are two separate reads: a
- * table can answer before the room record does, or the room record can fail while the table
- * still holds a seat list. A game's `setup`/`game` must handle `view === null` exactly as the
- * room screen already does elsewhere (optional chaining, never a crash) rather than assume the
- * two reads land together.
+ * `view` is nullable: a room whose record could not be read still draws its game's parts once the
+ * screen has stopped waiting, so a game's `setup`/`game` handles `view === null` (optional
+ * chaining, never a crash) rather than assume the record is there.
  *
- * This file is `platform`: it imports no game's own code, Magic's included. A game registers
- * itself by calling `registerGameRoomUi` from ITS OWN module, once, at import — Magic's `draft`
- * and `constructed-1v1` do this from `screens/magic-room-ui.tsx`, the same way bomberman's own
- * module does, reading the room's injected clients from `rooms/game-clients.tsx` rather than
- * closing over `RoomTableScreen`'s props.
+ * This file is `platform`: it imports no game's own code.
  */
 
 import type { ReactNode } from 'react';
@@ -42,9 +39,8 @@ export interface GameSetupProps {
     /** The caller's own member id (`view.you.id`), or `''` while `view` is null. */
     userId: string;
     /**
-     * The caller's seat NUMBER at the table (`table.players[].seat`, 2-max, Magic's), or null
-     * while unseated or for a game type with no 2-seat table at all. A non-Magic game type reads
-     * its own seat list off `view`'s generic member data instead of this field.
+     * The caller's seat number where the host keeps a table of its own, or null. The platform
+     * screen keeps none and passes null: a game reads its seats off `view.seats`.
      */
     seat: number | null;
     isLeader: boolean;
@@ -69,14 +65,13 @@ export interface GameSetupProps {
  * What a game type renders inside the platform room screen: its setup before the start, its game
  * after.
  *
- * `setup` is what a player sees ABOVE the seats before the room is underway — Magic's format,
- * mode and deck chooser. A game type that offers no pre-start configuration (today, none) leaves
- * it absent, and the room screen draws nothing in its place.
+ * `setup` is what a player sees before the room is underway: the game's own options, seats and
+ * ready. A game type with nothing to set up leaves it absent, and the room screen draws nothing in
+ * its place.
  *
- * `game` is the game type's own placeholder for "the game" once the room is playing it — Magic's
- * board/pod card inside the room (the actual match is a screen of its own, reached by
- * navigation); Bomberman's `<BundleSlot>`. Required: every registered game type draws SOMETHING
- * once underway, even if it is nothing more than a status line.
+ * `game` is what the game type draws for "the game": an external game's `<BundleSlot>`, which
+ * plays the match in the room itself. Required: every registered game type draws SOMETHING, even
+ * if it is nothing more than a status line.
  */
 export interface GameRoomUi {
   setup?: (p: GameSetupProps) => ReactNode;
@@ -87,8 +82,7 @@ const registry = new Map<string, GameRoomUi>();
 
 /**
  * Registers (or replaces) the UI a `gameType` renders inside the room screen. Called once, at
- * module scope, from the game type's own module — every registrant, Magic's `draft` and
- * `constructed-1v1` included.
+ * module scope, from the game type's own module.
  */
 export function registerGameRoomUi(gameType: string, ui: GameRoomUi): void {
   registry.set(gameType, ui);
