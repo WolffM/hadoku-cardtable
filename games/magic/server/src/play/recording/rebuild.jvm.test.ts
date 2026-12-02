@@ -314,6 +314,62 @@ describe('rebuild: where it settles', () => {
 		if (r.ok) expect(r.perSeatBoard, 'each seat ends on the board the live run ended on').toEqual(boards);
 	}, 20_000);
 
+	// A stopped match is freed at the stop (`match.ts`'s registry), so its watchers are told nothing Forge writes
+	// after it, and the game over its concede leads to is ignored: the replay ends where they were left, winnerless.
+	// A match that ended on its own game over told its watchers that end, its log lines and its winner.
+	it.each([
+		{ reason: 'stopped', endTold: false },
+		{ reason: 'game-over', endTold: true },
+	])('the rebuilt watchers are told a trailing concede\'s log lines, game over and winner only as the live ones were: a match that ended $reason', async ({ reason, endTold }) => {
+		const matchId = `teardown-end-${reason}`;
+		const dir = join(recordingsDir, matchId);
+		mkdirSync(dir, { recursive: true });
+		const writer = createMatchRecordingWriter({
+			dir,
+			matchId,
+			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
+			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
+			log: () => {},
+		});
+		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: { kind: 'act', method: 'concede' } } });
+		const boards: [string, string] = [boardDigest([opened(0), view(0, true)], 0), boardDigest([opened(1), view(1, true)], 1)];
+		await writer.finish({ endedAt: new Date().toISOString(), reason, boards }, { endedAt: new Date().toISOString(), winner: endTold ? 1 : null });
+		rmSync(publicStreamPath(dir, matchId));
+
+		const said = (text: string): BridgeLine => ({ t: 'log', type: 'GAME_OUTCOME', players: [0, 1].map((player) => ({ player, text, cards: [] })) });
+		const host = (_id: string, _spec: MatchSpec, events: { line(l: BridgeLine): void }) => {
+			setTimeout(() => {
+				events.line(opened(0));
+				events.line(opened(1));
+				events.line(view(0, false));
+				events.line(view(1, false));
+				events.line(said('Turn 1 (A)'));
+				events.line({ t: 'input', seat: 0, open: true, input: 'i1' });
+			}, 5);
+			return {
+				send: (c: BridgeCommand) => {
+					if (c.t !== 'act') return;
+					setTimeout(() => {
+						events.line({ t: 'applied', seat: 0, seq: 0, input: 'i1', act: c.frame as never });
+						events.line(said('A has conceded'));
+						events.line(said('B has won because all opponents have lost'));
+						events.line(view(0, true));
+						events.line(view(1, true));
+						events.line({ t: 'gameover', winner: 'B', losers: [0] });
+					}, 5);
+				},
+				stop: () => {},
+			};
+		};
+		const r = await rebuild(matchId, { recordingsDir: dir, host, log: () => {}, deckCosts, positionBudgetMs: 10_000, running: { pin: 'p', bridge: 'b' } });
+		expect(r.ok, r.ok ? '' : r.reason).toBe(true);
+		if (!r.ok) return;
+		const frames = r.lines.flatMap((l) => (l.t === 'env' ? [(l.env as ServerEnvelope).frame] : []));
+		expect(logTexts(frames)).toEqual(endTold ? ['Turn 1 (A)', 'A has conceded', 'B has won because all opponents have lost'] : ['Turn 1 (A)']);
+		expect(frames.some((f) => f.method === 'finishGame')).toBe(endTold);
+		expect(r.lines.find((l) => l.t === 'end')).toMatchObject({ winner: endTold ? 1 : null });
+	}, 20_000);
+
 	// Stopping a match concedes every seat, then lets go of every ask a seat is parked on, unlogged
 	// (`PlayBridge.java`'s `endGame`). Whichever seat's concede Forge ran first is the log's, and here
 	// seat 0 is parked on the ask its own click opened, so neither seat has an open input.
