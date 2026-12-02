@@ -119,42 +119,15 @@ const botReplacesHumanBody = field((v): v is { seat: number } => isObject(v) && 
 function seatOpStatus(res: Response, reason: string): void {
 	if (reason === 'no-room') return noMatch(res);
 	if (reason === 'not-member' || reason === 'target-not-member') return noMatch(res);
-	if (reason === 'not-leader') {
-		res.status(403).json({ error: 'only the room leader can do that' });
-		return;
-	}
-	if (reason === 'not-draft' || reason === 'not-lobby') {
-		res.status(409).json({ error: 'this room does not seat through game seats, or its seats are fixed right now' });
-		return;
-	}
-	if (reason === 'historical') {
-		res.status(409).json({ error: 'a historical room’s field is the event’s, not the leader’s to change' });
-		return;
-	}
-	if (reason === 'too-few') {
-		res.status(400).json({ error: `a room always keeps at least ${String(MIN_OPEN_SEATS)} seats open` });
-		return;
-	}
-	if (reason === 'bad-seat') {
-		res.status(400).json({ error: 'not a seat this room has' });
-		return;
-	}
-	if (reason === 'no-bot-seat') {
-		res.status(409).json({ error: 'this room has no seat the bot can take' });
-		return;
-	}
-	if (reason === 'seat-taken') {
-		res.status(409).json({ error: 'that seat is already taken' });
-		return;
-	}
-	if (reason === 'pod-full') {
-		res.status(409).json({ error: 'every seat is taken' });
-		return;
-	}
-	if (reason === 'not-open') {
-		res.status(409).json({ error: `seats open ${String(SEATS_OPEN_BEFORE_MS / 60_000)} minutes before the event starts` });
-		return;
-	}
+	if (reason === 'not-leader') return refuse(res, 403, 'only the room leader can do that');
+	if (reason === 'not-draft' || reason === 'not-lobby') return refuse(res, 409, 'this room does not seat through game seats, or its seats are fixed right now');
+	if (reason === 'historical') return refuse(res, 409, 'a historical room’s field is the event’s, not the leader’s to change');
+	if (reason === 'too-few') return refuse(res, 400, `a room always keeps at least ${String(MIN_OPEN_SEATS)} seats open`);
+	if (reason === 'bad-seat') return refuse(res, 400, 'not a seat this room has');
+	if (reason === 'no-bot-seat') return refuse(res, 409, 'this room has no seat the bot can take');
+	if (reason === 'seat-taken') return refuse(res, 409, 'that seat is already taken');
+	if (reason === 'pod-full') return refuse(res, 409, 'every seat is taken');
+	if (reason === 'not-open') return refuse(res, 409, `seats open ${String(SEATS_OPEN_BEFORE_MS / 60_000)} minutes before the event starts`);
 	res.status(400).json({ error: reason });
 }
 

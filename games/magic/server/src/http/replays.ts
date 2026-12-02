@@ -36,6 +36,7 @@ import { MATCH_ID_PATTERN } from '@wolffm/prefs-client/games';
 
 import { isAdmin } from '@hadoku/game-server/edge-auth';
 import { httpCaller } from '@hadoku/game-server/http/request';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import type { JsonLog } from '@hadoku/service-kernel/log';
 import { onRecordingChanged } from '@hadoku/game-server/play/recording/changes';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX, recordingOf } from '@hadoku/game-server/play/recording/retention';
@@ -321,10 +322,7 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 	 */
 	replays.get('/stored', async (req: Request, res: Response) => {
 		const ids = typeof req.query.ids === 'string' ? req.query.ids.split(',') : [];
-		if (ids.length === 0 || ids.length > MAX_STORED_IDS || !ids.every((id) => MATCH_ID_PATTERN.test(id))) {
-			res.status(400).json({ error: `ids is 1 to ${String(MAX_STORED_IDS)} comma-separated match ids` });
-			return;
-		}
+		if (ids.length === 0 || ids.length > MAX_STORED_IDS || !ids.every((id) => MATCH_ID_PATTERN.test(id))) return refuse(res, 400, `ids is 1 to ${String(MAX_STORED_IDS)} comma-separated match ids`);
 		await index.ready;
 		const opens = (s: Summary): boolean => (s.source === 'stream' ? s.endedAt !== null : s.source === 'rebuild' && deps.rebuild !== undefined);
 		const stored = [...new Set(ids)].filter((id) => {
@@ -340,10 +338,7 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 	replays.post('/report', (req: Request, res: Response) => {
 		const body = (req.body ?? {}) as { what?: unknown; matchId?: unknown; ui?: unknown; detail?: unknown };
 		const detail = typeof body.detail === 'object' && body.detail !== null && !Array.isArray(body.detail) ? body.detail : {};
-		if (typeof body.what !== 'string' || !REPORT_KINDS.has(body.what) || JSON.stringify(detail).length > REPORT_MAX_CHARS) {
-			res.status(400).json({ error: 'a report is { what, matchId, ui, detail } with a known what' });
-			return;
-		}
+		if (typeof body.what !== 'string' || !REPORT_KINDS.has(body.what) || JSON.stringify(detail).length > REPORT_MAX_CHARS) return refuse(res, 400, 'a report is { what, matchId, ui, detail } with a known what');
 		const minute = Math.floor(Date.now() / 60_000);
 		reports = reports.minute === minute ? { minute, count: reports.count + 1 } : { minute, count: 1 };
 		if (reports.count <= REPORTS_PER_MINUTE) {
@@ -363,10 +358,7 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 		const matchId = String(req.params.matchId);
 		// The stream's own roster while it is kept; after, the action log's `users` (a rebuilt replay).
 		const summary = (await indexed(matchId))?.summary;
-		if (summary === undefined || hiddenFrom(req, summary.header)) {
-			res.status(404).json({ error: 'no such replay' });
-			return;
-		}
+		if (summary === undefined || hiddenFrom(req, summary.header)) return refuse(res, 404, 'no such replay');
 		const seats = summary.users;
 		const found = deps.people === undefined || seats.length === 0 ? new Map<string, Person>() : await deps.people.resolve(
 						seats.map((s) => s.userId),
@@ -385,23 +377,14 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 		const matchId = String(req.params.matchId);
 		const publicPath = join(deps.dir, `${matchId}${PUBLIC_SUFFIX}`);
 		const row = (await indexed(matchId))?.row;
-		if (row === undefined) {
-			res.status(404).json({ error: 'no such replay' });
-			return;
-		}
+		if (row === undefined) return refuse(res, 404, 'no such replay');
 		try {
 			const lines = row.hasPublic ? await readLines(publicPath) : [];
 			const header = parseJson<PublicHeaderLine>(lines[0] ?? '');
 			if (header !== null && header.v === PUBLIC_VERSION) {
 				const end = parseJson<PublicEndLine>(lines[lines.length - 1] ?? '');
-				if (header.t !== 'header' || end === null || end.t !== 'end') {
-					res.status(404).json({ error: 'replay file is corrupt' });
-					return;
-				}
-				if (hiddenFrom(req, header)) {
-					res.status(404).json({ error: 'no such replay' });
-					return;
-				}
+				if (header.t !== 'header' || end === null || end.t !== 'end') return refuse(res, 404, 'replay file is corrupt');
+				if (hiddenFrom(req, header)) return refuse(res, 404, 'no such replay');
 				const body = lines.slice(1, -1).map((l) => parseJson<PublicEnvLine | PublicPresenceLine | PublicRelayLine>(l));
 				const envs = body.filter((l): l is PublicEnvLine => l !== null && l.t === 'env').map((l) => ({ at: l.at, env: l.env }));
 				const presence = body
@@ -413,25 +396,13 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 				res.json({ header, envs, presence, relays, end: withoutUsers(end) });
 				return;
 			}
-			if (!row.hasActions) {
-				res.status(404).json({ error: 'no such replay' });
-				return;
-			}
+			if (!row.hasActions) return refuse(res, 404, 'no such replay');
 			const actionsLines = await readLines(join(deps.dir, `${matchId}${ACTIONS_SUFFIX}`));
 			const actionsHeader = parseJson<ActionsHeaderLine>(actionsLines[0] ?? '');
-			if (actionsHeader === null || hiddenFrom(req, actionsHeader)) {
-				res.status(404).json({ error: 'no such replay' });
-				return;
-			}
-			if (deps.rebuild === undefined || !(deps.canRebuild?.(actionsHeader) ?? false)) {
-				res.status(404).json({ error: 'this replay can no longer be rebuilt' });
-				return;
-			}
+			if (actionsHeader === null || hiddenFrom(req, actionsHeader)) return refuse(res, 404, 'no such replay');
+			if (deps.rebuild === undefined || !(deps.canRebuild?.(actionsHeader) ?? false)) return refuse(res, 404, 'this replay can no longer be rebuilt');
 			const result = await deps.rebuild(matchId);
-			if (result === null) {
-				res.status(404).json({ error: 'rebuild failed' });
-				return;
-			}
+			if (result === null) return refuse(res, 404, 'rebuild failed');
 			res.set('Cache-Control', replayCache(req));
 			res.json(result);
 		} catch (err) {

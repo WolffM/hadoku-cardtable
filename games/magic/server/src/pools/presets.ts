@@ -30,6 +30,7 @@ import express, { type Request, type Response, type Router } from 'express';
 import { isAlchemySet } from '@hadoku/carddata';
 import { DraftPresetSchema, SavePresetBodySchema, type DraftPlan, type DraftPreset } from '@hadoku/shared';
 import { bodyErrors, httpCaller, HttpRefusal, sendRefusal } from '@hadoku/game-server/http/request';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { atomicWriteJson } from '@hadoku/service-kernel/state';
 
@@ -173,10 +174,7 @@ export function attachPresetRoutes(api: Router, deps: AttachPresetRoutesDeps): v
 
 	presets.post('/', (req: Request, res: Response) => {
 		const parsed = SavePresetBodySchema.safeParse(req.body);
-		if (!parsed.success) {
-			res.status(400).json({ error: 'body is { name: 1-60 chars, plan: DraftPlan }' });
-			return;
-		}
+		if (!parsed.success) return refuse(res, 400, 'body is { name: 1-60 chars, plan: DraftPlan }');
 		const caller = httpCaller(req);
 		store
 			.create(parsed.data.name, parsed.data.plan, caller)

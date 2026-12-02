@@ -90,6 +90,7 @@ import { SCREEN_WAIT_MS, type People } from '@hadoku/game-server/people';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
 import { prepareJson, sendPrepared, type PreparedJson } from '@hadoku/game-server/http/prepared';
 import { bodyErrors, httpCaller, HttpRefusal, perCallerLimit, sendRefusal } from '@hadoku/game-server/http/request';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import { printingById, type CardCatalog } from './catalog.ts';
 import { parseCubeList } from './cube-list.ts';
 import { fetchCubeCobraCube, parseCubeCobraLink, type CubeCobraCard, type CubeCobraCube, type FetchJson } from './cubecobra.ts';
@@ -713,10 +714,7 @@ export function attachCubeRoutes(api: Router, deps: AttachCubeRoutesDeps): void 
 	cubes.get('/:id/cards', (req: Request, res: Response) => {
 		const id = String(req.params.id);
 		const cards = store.cards(id);
-		if (cards === null) {
-			res.status(404).json({ error: `no cube ${JSON.stringify(id)}` });
-			return;
-		}
+		if (cards === null) return refuse(res, 404, `no cube ${JSON.stringify(id)}`);
 		let answer = cardsAnswers.get(cards);
 		if (answer === undefined) cardsAnswers.set(cards, (answer = prepareJson(cards, 'cube')));
 		sendPrepared(res, answer);
@@ -727,10 +725,7 @@ export function attachCubeRoutes(api: Router, deps: AttachCubeRoutesDeps): void 
 	cubes.get('/:id/arts', (req: Request, res: Response) => {
 		const id = String(req.params.id);
 		const cards = store.cards(id);
-		if (cards === null) {
-			res.status(404).json({ error: `no cube ${JSON.stringify(id)}` });
-			return;
-		}
+		if (cards === null) return refuse(res, 404, `no cube ${JSON.stringify(id)}`);
 		const asked = Number.parseInt(String(req.query.n ?? '3'), 10);
 		res.json({ arts: sampleArt(cards, Number.isFinite(asked) ? Math.min(Math.max(asked, 0), CUBE_ARTS_MAX) : 3) });
 	});

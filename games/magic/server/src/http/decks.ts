@@ -61,6 +61,7 @@ import { podOfDraftId } from '../room/pods.js';
 import { formatOf } from '../room/tournaments.js';
 import { builtDeckOf, setDeckMeta, stateOf, viewForParticipant, type DraftRoom, type DraftRooms } from '../room/draftRooms.js';
 import { bodyErrors, httpCaller } from '@hadoku/game-server/http/request';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import { accountIdOf, userNameOf } from '@hadoku/game-server/edge-auth';
 import { fkOf } from '@hadoku/game-server/erase/index';
 import { SCREEN_WAIT_MS, type People } from '@hadoku/game-server/people';
@@ -248,10 +249,7 @@ export function attachDecks(api: Router, deps: DecksDeps): void {
 	/** Any caller's: each pod's drafted decks by their drafters' names now, the pod's own part of the name, and what it drafted. */
 	decks.get('/drafts', (req: Request, res: Response) => {
 		const ids = typeof req.query.ids === 'string' ? req.query.ids.split(',') : null;
-		if (ids === null || ids.length > DRAFTS_MAX || !ids.every((id) => ROOM_ID_RE.test(id))) {
-			res.status(400).json({ error: `ids is up to ${DRAFTS_MAX} comma-separated room ids` });
-			return;
-		}
+		if (ids === null || ids.length > DRAFTS_MAX || !ids.every((id) => ROOM_ID_RE.test(id))) return refuse(res, 400, `ids is up to ${DRAFTS_MAX} comma-separated room ids`);
 		const draftRooms = deps.draftRooms;
 		const now = deps.now?.() ?? Date.now();
 		// Each pod's drafters, as userIds: its record's seats and its room's members, kept when that account sat and drafted here.
@@ -303,10 +301,7 @@ export function attachDecks(api: Router, deps: DecksDeps): void {
 
 	decks.patch('/:podId', (req: Request, res: Response) => {
 		const body = RenameDeckBodySchema.safeParse(req.body);
-		if (!body.success) {
-			res.status(400).json({ error: 'body is { name }, 1 to 60 characters' });
-			return;
-		}
+		if (!body.success) return refuse(res, 400, 'body is { name }, 1 to 60 characters');
 		const found = concludedDeck(req, res);
 		if (found === null) return;
 		setDeckMeta(found.room, found.caller, { name: body.data.name });

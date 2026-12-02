@@ -27,6 +27,7 @@ import { AI_SEAT, CLOSED_SEAT } from '@hadoku/platform-wire/seats';
 import { participantHandle } from '@wolffm/rooms-protocol';
 
 import { callerOf } from '../http/request.js';
+import { refuse } from '../http/room-core.js';
 import type { StatsReporter } from './reporter.js';
 
 /** Who sat in one slot when the round ended: what a game's `toReport` names players by. */
@@ -98,21 +99,12 @@ export function attachResultRoute(api: Router, deps: ResultRouteDeps): void {
 	api.post('/rooms/:id/result', (req: Request, res: Response) => {
 		const roomId = String(req.params.id);
 		const room = deps.lobby.get(roomId);
-		if (room === undefined) {
-			res.status(404).json({ error: 'no such room' });
-			return;
-		}
+		if (room === undefined) return refuse(res, 404, 'no such room');
 		const caller = callerOf(req);
-		if (room.leader !== caller.id && !room.seats.includes(caller.id)) {
-			res.status(403).json({ error: 'only a seated player may report a result' });
-			return;
-		}
+		if (room.leader !== caller.id && !room.seats.includes(caller.id)) return refuse(res, 403, 'only a seated player may report a result');
 		const body = req.body as { result?: unknown; matchId?: unknown } | undefined;
 		const matchId = body?.matchId;
-		if (typeof matchId !== 'string' || !MATCH_ID_PATTERN.test(matchId)) {
-			res.status(400).json({ error: "a result needs its round's own matchId" });
-			return;
-		}
+		if (typeof matchId !== 'string' || !MATCH_ID_PATTERN.test(matchId)) return refuse(res, 400, "a result needs its round's own matchId");
 		const seats = buildFrozenSeats(room, deps.userKeys, deps.botClientId);
 		const built = deps.toReport(body?.result, { matchId, roomId, endedAt: now(), seats });
 		if (!built.ok) {

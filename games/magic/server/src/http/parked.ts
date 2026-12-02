@@ -23,6 +23,7 @@ import { draftIdOfPool, type Lobby } from '../room/lobby.js';
 import type { ParkedStore, ParkedSummary } from '../play/parked.js';
 import type { PlayHandle } from '../play/socket.js';
 import { callerOf, httpCaller, perCallerLimit } from '@hadoku/game-server/http/request';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import { ROOM_CREATE_RATE_LIMIT } from './rooms.js';
 import { MAX_MATCHES_PER_PERSON } from './routes.js';
 
@@ -144,10 +145,7 @@ export function attachParked(api: Router, deps: ParkedRoutesDeps): void {
 		const matchId = String(req.params.matchId);
 		const me = httpCaller(req);
 		const summary = store.listFor(me).find((s) => s.matchId === matchId);
-		if (summary === undefined) {
-			res.status(404).json({ error: 'no such parked game of yours' });
-			return;
-		}
+		if (summary === undefined) return refuse(res, 404, 'no such parked game of yours');
 		const live = liveResume(summary);
 		if (live !== null) {
 			res.status(200).json(live);

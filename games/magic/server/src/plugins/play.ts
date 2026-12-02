@@ -4,6 +4,7 @@
  */
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { CONFIG } from '@hadoku/game-server/config';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import { MAGIC_CONFIG } from '../config.js';
 import { sweepRooms } from '../boot.js';
 import { attachPlay, coldStartsFrom, jvmHostFactory, roomFormatNames, spellCopierLookup, type PlayHandle } from '../play/index.js';
@@ -160,10 +161,7 @@ export const playPlugin: CardtablePlugin = {
 		if (MAGIC_CONFIG.playProbe) {
 			api.post('/play/sweep', (req, res) => {
 				const aheadMs = Number((req.body as { aheadMs?: unknown } | undefined)?.aheadMs ?? 0);
-				if (!Number.isFinite(aheadMs)) {
-					res.status(400).json({ error: 'aheadMs is a number of milliseconds' });
-					return;
-				}
+				if (!Number.isFinite(aheadMs)) return refuse(res, 400, 'aheadMs is a number of milliseconds');
 				sweepAll(Date.now() + aheadMs);
 				res.status(204).end();
 			});

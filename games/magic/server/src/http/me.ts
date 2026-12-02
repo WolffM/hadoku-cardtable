@@ -25,6 +25,7 @@ import type { RateLimitConfig } from '@wolffm/rooms-server';
 import { z } from 'zod';
 import { accountIdOf } from '@hadoku/game-server/edge-auth';
 import { bodyErrors, parseBody, perCallerLimit } from '@hadoku/game-server/http/request';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import { isStorableUserId } from '@hadoku/game-server/users/store';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { POOL_KEY_PATTERN } from '@hadoku/shared';
@@ -143,10 +144,7 @@ export function attachMe(api: Router, deps: MeDeps): void {
 				const userId = callerOf(req, res);
 				if (userId === null) return;
 				const id = String(req.params[param]);
-				if (!key.test(id)) {
-					res.status(400).json({ error: notOne });
-					return;
-				}
+				if (!key.test(id)) return refuse(res, 400, notOne);
 				const body = parseBody(FavouriteBodySchema, req, res);
 				if (body === null || !writeLimit(req, res)) return;
 				let full = false;
@@ -157,10 +155,7 @@ export function attachMe(api: Router, deps: MeDeps): void {
 					else if (Object.keys(stars).length >= FAVOURITES_MAX) full = true;
 					else stars[id] = now();
 				});
-				if (full) {
-					res.status(409).json({ error: `at most ${FAVOURITES_MAX} favourites` });
-					return;
-				}
+				if (full) return refuse(res, 409, `at most ${FAVOURITES_MAX} favourites`);
 				res.json({ [field]: doc[field] });
 			}),
 		);
@@ -174,10 +169,7 @@ export function attachMe(api: Router, deps: MeDeps): void {
 			const userId = callerOf(req, res);
 			if (userId === null) return;
 			const id = builtIdOf(String(req.params.builtId));
-			if (id === null) {
-				res.status(400).json({ error: 'not a built deck id' });
-				return;
-			}
+			if (id === null) return refuse(res, 400, 'not a built deck id');
 			const body = parseBody(BuiltBodySchema, req, res);
 			if (body === null || !writeLimit(req, res)) return;
 			let full = false;
@@ -190,10 +182,7 @@ export function attachMe(api: Router, deps: MeDeps): void {
 				const at = now();
 				d.built[id] = { ...body, createdAt: was?.createdAt ?? at, updatedAt: at };
 			});
-			if (full) {
-				res.status(409).json({ error: `at most ${BUILT_DECKS_MAX} built decks` });
-				return;
-			}
+			if (full) return refuse(res, 409, `at most ${BUILT_DECKS_MAX} built decks`);
 			log({ evt: 'built-deck-saved', builtId: id });
 			res.json({ built: { id, ...doc.built[id] } });
 		}),
@@ -205,10 +194,7 @@ export function attachMe(api: Router, deps: MeDeps): void {
 			const userId = callerOf(req, res);
 			if (userId === null) return;
 			const id = builtIdOf(String(req.params.builtId));
-			if (id === null) {
-				res.status(404).json({ error: 'no such built deck' });
-				return;
-			}
+			if (id === null) return refuse(res, 404, 'no such built deck');
 			if (!writeLimit(req, res)) return;
 			let found = false;
 			await deps.users.update(userId, (d) => {
@@ -218,10 +204,7 @@ export function attachMe(api: Router, deps: MeDeps): void {
 				delete d.favourites[id];
 				delete d.decks[id];
 			});
-			if (!found) {
-				res.status(404).json({ error: 'no such built deck' });
-				return;
-			}
+			if (!found) return refuse(res, 404, 'no such built deck');
 			log({ evt: 'built-deck-deleted', builtId: id });
 			res.status(204).end();
 		}),
@@ -244,10 +227,7 @@ export function attachMe(api: Router, deps: MeDeps): void {
 			const body = parseBody(ArtBodySchema, req, res);
 			if (body === null) return;
 			const wrong = Object.entries(body.picks).find(([name, id]) => !(deps.printings(name)?.printings.some((p) => p.scryfallId === id) ?? false));
-			if (wrong !== undefined) {
-				res.status(400).json({ error: `${JSON.stringify(wrong[1])} is not a printing of ${JSON.stringify(wrong[0])}` });
-				return;
-			}
+			if (wrong !== undefined) return refuse(res, 400, `${JSON.stringify(wrong[1])} is not a printing of ${JSON.stringify(wrong[0])}`);
 			if (!writeLimit(req, res)) return;
 			const doc = await deps.users.update(userId, (d) => {
 				d.art = { oldest: body.oldest, picks: normalisePicks(body.picks) };

@@ -50,6 +50,7 @@ import { builtDeckOf, saveBuiltDeck, seatDeckOf, viewForParticipant, watchesDraf
 import { checkSeat, type GateContext } from './gate.js';
 import type { TablesLibrary } from './library.js';
 import { bodyErrors, httpCaller } from '@hadoku/game-server/http/request';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import { draftPoolForMember } from './routes.js';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 
@@ -109,16 +110,10 @@ export function attachDrafts(api: Router, deps: DraftsDeps): void {
 		const pod = podFor(req, res, deps.draftRooms);
 		if (pod === null) return;
 		const { room, podId } = pod;
-		if (!watchesDraft(room, pod.caller)) {
-			res.status(403).json({ error: `you are not watching draft ${JSON.stringify(podId)}` });
-			return;
-		}
+		if (!watchesDraft(room, pod.caller)) return refuse(res, 403, `you are not watching draft ${JSON.stringify(podId)}`);
 		const raw = String(req.params.seat);
 		const seat = /^\d+$/.test(raw) ? seatDeckOf(room, Number(raw)) : null;
-		if (seat === null) {
-			res.status(404).json({ error: `no seat ${JSON.stringify(raw)} in draft ${JSON.stringify(podId)}` });
-			return;
-		}
+		if (seat === null) return refuse(res, 404, `no seat ${JSON.stringify(raw)} in draft ${JSON.stringify(podId)}`);
 		res.json(seat);
 	});
 

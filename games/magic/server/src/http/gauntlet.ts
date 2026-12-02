@@ -31,6 +31,7 @@
  */
 
 import express, { type Request, type Response, type Router } from 'express';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import { deckColorsByName } from '@hadoku/deck';
 import { CONSTRUCTED_GAME_TYPE, GAUNTLET_REVEAL_MS, GauntletActSchema, GauntletOptionsSchema, type GauntletPlayer, type GauntletSeatIndex, type RoomModeState } from '@hadoku/shared';
 
@@ -254,22 +255,19 @@ export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHand
 		res.json(viewOfGauntlet(state, viewer(room, tableId, state, me), [seated[0]?.ready === true, seated[1]?.ready === true], deckInfo(state.era?.id)));
 	}
 
-	function refuse(res: Response, out: Extract<GauntletResult, { ok: false }>): void {
+	function refuseResult(res: Response, out: Extract<GauntletResult, { ok: false }>): void {
 		const [status, error] = REFUSALS[out.reason] ?? [409, out.reason];
 		res.status(status).json({ error, reason: out.reason });
 	}
 
-	/** A seated player's ban, pick or choice (`step`): refused as {@link refuse} says, else committed, logged as `evt` and answered. */
+	/** A seated player's ban, pick or choice (`step`): refused as {@link refuseResult} says, else committed, logged as `evt` and answered. */
 	function seatMove(req: Request, res: Response, rawTable: unknown, step: (state: GauntletState, seat: GauntletSeatIndex) => GauntletResult, evt: string, fields: Record<string, unknown> = {}): void {
 		const f = found(req, res, rawTable);
 		if (f === null) return;
 		const seat = seatOfMember(f.state, f.me);
-		if (seat === null) {
-			res.status(409).json({ error: 'you are not playing this Gauntlet' });
-			return;
-		}
+		if (seat === null) return refuse(res, 409, 'you are not playing this Gauntlet');
 		const out = step(f.state, seat);
-		if (!out.ok) return refuse(res, out);
+		if (!out.ok) return refuseResult(res, out);
 		commit(f.room, f.tableId, f.state, out.state);
 		log({ evt, room: f.room.id, table: f.tableId, seat, ...fields });
 		answer(res, f.room, f.tableId, f.me);
@@ -302,10 +300,7 @@ export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHand
 		const { room, me, tableId, state } = f;
 		const seated = deps.seated(room, tableId);
 		const seat = seated.findIndex((p) => p.memberId === me);
-		if (seat !== 0 && seat !== 1) {
-			res.status(409).json({ error: 'sit at the table before you ready up' });
-			return;
-		}
+		if (seat !== 0 && seat !== 1) return refuse(res, 409, 'sit at the table before you ready up');
 		// A tournament's vs-AI table (`tournamentPairingOf`'s entrants, the AI
 		// always last — its own doc): the AI has no HTTP caller of its own and
 		// "AI entrants are always ready" (ruling 5), so a human's plain Ready
@@ -313,13 +308,10 @@ export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHand
 		// table — no extra flag the tournament UI has to know to send.
 		const pairing = rooms.tournamentPairingOf?.(room.id, tableId) ?? null;
 		const tournamentAi = pairing !== null && isAiEntrant(pairing.entrants[1]);
-		if ((body.ai === true || tournamentAi) && seated.length !== 1) {
-			res.status(409).json({ error: 'the AI plays a table with one seated player' });
-			return;
-		}
+		if ((body.ai === true || tournamentAi) && seated.length !== 1) return refuse(res, 409, 'the AI plays a table with one seated player');
 		const readied = readyFor(state);
 		if (!readied.ok) {
-			refuse(res, readied);
+			refuseResult(res, readied);
 			return;
 		}
 		const players: GauntletPlayer[] = seated.map((p) => ({ memberId: p.memberId, name: p.name }));
@@ -339,7 +331,7 @@ export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHand
 		const opts = options.success ? options.data : {};
 		const drawn = drawGauntlet(readied.state, { players: players as [GauntletPlayer, GauntletPlayer], eras, options: opts, random: deps.random, now: now() });
 		if (!drawn.ok) {
-			refuse(res, drawn);
+			refuseResult(res, drawn);
 			return;
 		}
 		deps.setReady(room, me, true, tableId);
@@ -374,10 +366,7 @@ export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHand
 
 	tables.post('/rooms/:roomId/gauntlet/choose', json, (req: Request, res: Response) => {
 		const body = (req.body ?? {}) as Record<string, unknown>;
-		if (typeof body.deck !== 'string' || (body.table !== undefined && typeof body.table !== 'string') || Object.keys(body).some((k) => k !== 'deck' && k !== 'table')) {
-			res.status(400).json({ error: 'body is { deck, table?: string }' });
-			return;
-		}
+		if (typeof body.deck !== 'string' || (body.table !== undefined && typeof body.table !== 'string') || Object.keys(body).some((k) => k !== 'deck' && k !== 'table')) return refuse(res, 400, 'body is { deck, table?: string }');
 		const deck = body.deck;
 		// The deck itself is never logged before both are revealed: the log is not a side channel.
 		seatMove(req, res, body.table, (state, seat) => choose(state, seat, deck), 'gauntlet-chose');

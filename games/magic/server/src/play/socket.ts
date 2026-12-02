@@ -141,6 +141,7 @@ import type { SpellCopy } from './spell-copiers.js';
 import { frames } from '@hadoku/game-server/frames';
 import { malformedFacts } from '@hadoku/service-kernel/relays';
 import { costlyActLimit, httpCaller, perCallerLimit, readBody } from '@hadoku/game-server/http/request';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { callerContext, report } from '@hadoku/game-server/telemetry';
 import type { SessionHandle } from '@hadoku/game-server/room/session';
@@ -772,12 +773,9 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 	});
 	router.post('/matches', async (req: Request, res: Response) => {
 		const parsed = parseStartBody(req.body);
-		if (!parsed.ok) {
-			res.status(400).json({ error: parsed.error });
-			return;
-		}
+		if (!parsed.ok) return refuse(res, 400, parsed.error);
 		if (!startLimit(req, res)) return;
-		// Wave 33 §S, shape 1: a scenario is a TEST facility, never a production
+		// A scenario is a TEST facility, never a production
 		// one — honoured only behind `CARDTABLE_PLAY_PROBE=1` (`deps.probe`, which
 		// `index.ts` sets from exactly that variable). A request carrying `scenario`
 		// without the flag is refused, not silently ignored: a test that thinks its
@@ -792,14 +790,8 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		// the field is already unreachable from any client body
 		// (`CreateRoomInput.scenario`'s doc), so this is the one legitimate
 		// production path for it, not a second probe hatch.
-		if (parsed.spec.scenario !== undefined && deps.probe !== true && res.locals.trustedScenario !== true) {
-			res.status(400).json({ error: 'scenario-needs-probe' });
-			return;
-		}
-		if (parsed.spec.seats.some((s) => (s as SeatSpecWithIdentity).avatarId !== undefined) && deps.probe !== true) {
-			res.status(400).json({ error: 'avatars-needs-probe' });
-			return;
-		}
+		if (parsed.spec.scenario !== undefined && deps.probe !== true && res.locals.trustedScenario !== true) return refuse(res, 400, 'scenario-needs-probe');
+		if (parsed.spec.seats.some((s) => (s as SeatSpecWithIdentity).avatarId !== undefined) && deps.probe !== true) return refuse(res, 400, 'avatars-needs-probe');
 		// Who is waiting on this start, for `GET /queue`: the caller, and a room start's players
 		// (`http/routes.ts`'s `startFromRoom`), whose own asks join this one.
 		const startedFor: unknown = res.locals.startedFor;
@@ -868,10 +860,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 
 	router.get('/matches/:id', (req: Request, res: Response) => {
 		const match = matches.find(String(req.params.id));
-		if (match === undefined) {
-			res.status(404).json({ error: 'no such match' });
-			return;
-		}
+		if (match === undefined) return refuse(res, 404, 'no such match');
 		const seen = seatsSeenBy(match, httpCaller(req));
 		res.json({
 			matchId: match.id,
@@ -903,10 +892,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		const seat = match?.seatOf(httpCaller(req)) ?? null;
 		const spec = match?.spec as ForgeMatchSpec | undefined;
 		const deck = seat === null ? null : (spec?.seats[seat]?.deck ?? null);
-		if (deck === null) {
-			res.status(404).json({ error: 'no deck of yours in that match' });
-			return;
-		}
+		if (deck === null) return refuse(res, 404, 'no deck of yours in that match');
 		res.json(deckListOf(deck, deckCosts(spec?.format)));
 	});
 
@@ -923,10 +909,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		const body = (req.body ?? {}) as { what?: unknown; ui?: unknown; detail?: unknown };
 		const detail = typeof body.detail === 'object' && body.detail !== null && !Array.isArray(body.detail) ? body.detail : {};
 		const text = JSON.stringify(detail);
-		if (typeof body.what !== 'string' || !REPORT_KINDS.has(body.what) || text.length > REPORT_MAX_CHARS) {
-			res.status(400).json({ error: 'a report is { what, ui, detail } with a known what' });
-			return;
-		}
+		if (typeof body.what !== 'string' || !REPORT_KINDS.has(body.what) || text.length > REPORT_MAX_CHARS) return refuse(res, 400, 'a report is { what, ui, detail } with a known what');
 		const participantId = httpCaller(req);
 		const minute = Math.floor(Date.now() / 60_000);
 		const seen = reported.get(participantId);
@@ -943,15 +926,9 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		router.post('/matches/:id/probe', async (req: Request, res: Response) => {
 			const match = matches.get(String(req.params.id));
 			const body = (req.body ?? {}) as { seat?: unknown; message?: unknown };
-			if (match === undefined || match.status !== 'running') {
-				res.status(404).json({ error: 'no running match with that id' });
-				return;
-			}
+			if (match === undefined || match.status !== 'running') return refuse(res, 404, 'no running match with that id');
 			const seat = body.seat;
-			if (typeof seat !== 'number' || match.seats[seat] === undefined || match.seats[seat]?.ai === true) {
-				res.status(400).json({ error: 'seat is a human seat index' });
-				return;
-			}
+			if (typeof seat !== 'number' || match.seats[seat] === undefined || match.seats[seat]?.ai === true) return refuse(res, 400, 'seat is a human seat index');
 			const message = typeof body.message === 'string' && body.message !== '' ? body.message : 'Probe: answer me';
 			res.json(await match.session.probe(seat, message, deps.probeTimeoutMs ?? 10 * 60_000));
 		});
@@ -960,10 +937,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		// It is that seat's hand: dev only, like everything behind this flag.
 		router.get('/matches/:id/seats/:seat/state', (req: Request, res: Response) => {
 			const match = matches.get(String(req.params.id));
-			if (match === undefined) {
-				res.status(404).json({ error: 'no such match' });
-				return;
-			}
+			if (match === undefined) return refuse(res, 404, 'no such match');
 			const result = match.session.seatState(Number(req.params.seat));
 			res.status('error' in result ? 404 : 200).json(result);
 		});

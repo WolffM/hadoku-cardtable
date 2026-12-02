@@ -35,6 +35,7 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Request, Response, Router } from 'express';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import { corpusDir } from '@hadoku/carddata/corpus-dir';
 import { BACK_FACE, cdnUrlFor, parseCardRef, resolveArtUrl, SCRYFALL_ID_PATTERN, type ArtImageSize } from '@hadoku/carddata/art';
 
@@ -150,10 +151,7 @@ export function attachCardArt(api: Router, deps: { art: ArtIds; keys: ArtKeys; c
 
 	api.get('/cards/art', (req: Request, res: Response) => {
 		const names = [req.query.n].flat().filter((n): n is string => typeof n === 'string' && n.trim() !== '');
-		if (names.length > MAX_NAMES) {
-			res.status(400).json({ error: `at most ${MAX_NAMES} names` });
-			return;
-		}
+		if (names.length > MAX_NAMES) return refuse(res, 400, `at most ${MAX_NAMES} names`);
 		res.json({ art: namedArt(names, deps.art) });
 	});
 }

@@ -25,6 +25,7 @@
 import express, { type Request, type Response, type Router } from 'express';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
 import { parseBody, perCallerLimit } from '@hadoku/game-server/http/request';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { z } from 'zod';
 
@@ -76,28 +77,19 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 
 	api.get('/cards/search', (req: Request, res: Response) => {
 		const q = one(req.query.q);
-		if (q === null || q.trim() === '' || q.length > TEXT_MAX) {
-			res.status(400).json({ error: `q is the text to search for, 1 to ${TEXT_MAX} characters` });
-			return;
-		}
+		if (q === null || q.trim() === '' || q.length > TEXT_MAX) return refuse(res, 400, `q is the text to search for, 1 to ${TEXT_MAX} characters`);
 		const limitRaw = req.query.limit;
 		let limit: number | undefined;
 		if (limitRaw !== undefined) {
 			const text = one(limitRaw);
 			limit = text === null || !/^\d+$/.test(text) ? NaN : Number(text);
-			if (!Number.isInteger(limit) || limit < 1 || limit > SEARCH_MAX) {
-				res.status(400).json({ error: `limit is a whole number from 1 to ${SEARCH_MAX}` });
-				return;
-			}
+			if (!Number.isInteger(limit) || limit < 1 || limit > SEARCH_MAX) return refuse(res, 400, `limit is a whole number from 1 to ${SEARCH_MAX}`);
 		}
 		let sets: string[] | undefined;
 		if (req.query.sets !== undefined) {
 			const text = one(req.query.sets);
 			sets = text === null ? [] : text.split(',').map((s) => s.trim()).filter((s) => s !== '');
-			if (text === null || sets.length > SETS_MAX || sets.some((s) => !SET_CODE.test(s))) {
-				res.status(400).json({ error: `sets is a comma-separated list of at most ${SETS_MAX} set codes` });
-				return;
-			}
+			if (text === null || sets.length > SETS_MAX || sets.some((s) => !SET_CODE.test(s))) return refuse(res, 400, `sets is a comma-separated list of at most ${SETS_MAX} set codes`);
 		}
 		if (!searchLimit(req, res)) return;
 		res.json({ cards: searchCatalog(deps.catalog, q, { ...(sets === undefined ? {} : { sets }), ...(limit === undefined ? {} : { limit }) }) });
@@ -112,16 +104,10 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 
 	api.get('/cards/printings', (req: Request, res: Response) => {
 		const name = one(req.query.name);
-		if (name === null || name.trim() === '' || name.length > TEXT_MAX) {
-			res.status(400).json({ error: `name is a card name, 1 to ${TEXT_MAX} characters` });
-			return;
-		}
+		if (name === null || name.trim() === '' || name.length > TEXT_MAX) return refuse(res, 400, `name is a card name, 1 to ${TEXT_MAX} characters`);
 		if (!printingsLimit(req, res)) return;
 		const found = printingsOf(deps.catalog, name);
-		if (found === null) {
-			res.status(404).json({ error: 'no card by that name' });
-			return;
-		}
+		if (found === null) return refuse(res, 404, 'no card by that name');
 		res.json(found);
 	});
 }
