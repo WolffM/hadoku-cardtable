@@ -174,6 +174,64 @@ M3 takes on, beyond steps 1–4 above:
   Make it check registration directly when the ids go.
 - **Not the wave's:** `e2e/w79a-arrival.spec.ts:317` flakes on the pre-wave base too (#94).
 
+### What M3 landed, and what it leaves (amended 2026-12-02)
+
+M3 landed as `aceb14951` (2026-11-22). It is not the shape "The kit" and step 1 above drew, and this section
+is the record where the two differ:
+
+- **No `seq`/`par`/`stagger`, and no `cancelAll`.** A timeline is built from `at`, `hold`, `moment` and
+  `together`, by decision (settled again in w144). `numbers.ts` draws its timeline as clips tracked on the stage.
+- **A stage per board.** `Stage.attach`/`Stage.of` find a board's stage from its element; `pace.ts` and
+  `LiveBoard` share it. `defaultStage`, `BEAT_KEYFRAMES`, `BEAT_ANIMATION_ID` and the name-based `isBeat` are
+  gone: a beat is an animation registered with the stage, or a stylesheet animation `trackCss(el, prefix)`
+  names on its own element. The e2e probes no longer read the beat id.
+- **Frames and timers.** `everyFrame` steps get the frame time, `resetFrames` resets the frame clock for tests,
+  `nextFrame` runs a one-shot frame, and `timerSet` replaced five copies of the layer-timer trio.
+  `frame-phases.ts` and `effect-budget.ts` were deleted.
+- **Sizes.** Non-test −56 (31 files, +342/−398), so the programme stands at M1 +72, w124 −27, M3 −56 = **−11**.
+  The motion ratchet read `requestAnimationFrame(` 24 → 19, `.animate(` 0. The timing suites passed 405/405
+  under `CPUQuota=15%`; the before/after film of a wipe and a lethal attack is artifact
+  `93HpeqVFAMWwoVFV4qJas7` (forge.yml 45044011266 before, 45044822840 after).
+- **Its full run was red, and both causes are fixed.** `full=true` 45044813427 on the M3 head failed twice:
+  `af70-flyer-sway`'s reduced-motion step (a `data-motion="full"` written for a player who chose nothing outranked
+  the live media query until the change event, 10–120 ms; fixed by `39955f541`: a switch left to the system writes
+  no attribute) and `confirm.jvm` (it read the priority bar before seat 0's main-phase priority was live; fixed by
+  `7826b9339`). **The done-when is met:** full run 46654433088 on `6016238fc`, which carries both fixes, passed
+  every job, every forge-e2e shard included.
+
+**Wave 144 (2026-12-02)** carries the kit's next helpers and the ratchet's floor
+(`docs/planning/wave144-2026-12-01.md`; its closing note records what each lane landed):
+
+- the kit gains `flip` (FLIP on `animate()`, so reduced motion stops the hand, the ordering rows, the gauntlet
+  board and the draft pool's new tile), `perFrame` (a latch: at most one frame pending) and `restartMark` (the
+  one forced reflow that restarts a mark, on the layer's timer); `@hadoku/game-ui` gains `throttle` for
+  presence's three send throttles;
+- the 18 raw `requestAnimationFrame` lines outside `frame-watch.ts` move onto the kit, so the ratchet reads
+  **19 → 1**, and it gains a `style.transition =` term (1, `lift.ts`'s reset);
+- six forced-reflow restarts become `restartMark`, four duration pairs (the door, `Reveal`, the deck swap, the
+  shimmer) take their number from TS, and 13 identical keyframes in 5 groups become 5, with a guard
+  (`css-truths.test.ts`);
+- End Turn's nudge was costed on the claws (perf catalogue P32). A glow on `::after` whose opacity alone
+  breathes costs nothing, but a style pass every frame stays while the swell's `transform` runs, so the loop
+  stayed well above its paused floor and the change did not land: what is left is a look decision about the swell.
+
+**Still open after w144:**
+
+- **MO-3, one tempo and effects that return `Running`** (step 2's other half): five handle shapes, 13 positional
+  `tempo = 1` parameters, hand `/ tempo` divisions in 15 files, `schedule`/`atBeat` beside the clips and the
+  view's length as hand-summed `hold()`s. Its own wave, with M3's whole proof: a full run, the timing suites
+  under a CPU quota, and a film.
+- **MO-5:** the house curve in 17 places (one `--ease-house` token and the TS constant would do).
+- **MO-6:** a timer dressed as a `Running` by hand three times, and effect elements removed on padded timers.
+- **MO-7:** "join a shared clock part-way" done four ways (a negative delay, delay vars, a `currentTime` seek,
+  a pinned `startTime`).
+- **MO-8's other half:** the two alternating-name keyframe pairs (`card-refused-odd/even`,
+  `deck-editor-land-a/b`). Replaying through `getAnimations()` instead is a perf hypothesis: measure first.
+- **MO-10:** seven `reducedMotion?` host seams that no production caller passes.
+- **End Turn's nudge** (P32): still on `composited-loops.test.ts`'s not-yet list.
+- **The clock and podium pair:** `match-clock-grace` (`clock.css`) has the same body as `podium-glow`
+  (`PodPodium.css`); the guard allowlists it until one file owns both.
+
 ## Not in this programme
 
 - **A canvas or Bevy backend.** Bomberman's motion is simulation-coupled Rust; nothing calls for it.

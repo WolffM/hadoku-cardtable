@@ -1709,7 +1709,7 @@
   letter-spacing: 0.02em;
   white-space: nowrap;
   pointer-events: none;
-  animation: turn-cue var(--turn-cue-ms, 1200ms) ease-out forwards;
+  animation: turn-cue var(--turn-cue-ms) ease-out forwards;
 }
 
 @keyframes turn-cue {

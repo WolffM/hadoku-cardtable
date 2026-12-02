@@ -18,7 +18,7 @@
  * never call this hook themselves. A host with no `matchMedia` (a bare test
  * DOM that has not called `ensureMatchMedia`, `../chrome/matchMedia.ts`)
  * reports "not portrait" and installs nothing, the same fallback
- * `play/motion.ts`'s `prefersReducedMotion` uses.
+ * `@hadoku/ui-shell/motion`'s `prefersReducedMotion` uses.
  */
 import { useSyncExternalStore } from 'react';
 

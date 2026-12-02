@@ -606,7 +606,7 @@ export interface PaceOptions {
   stage?: Stage;
   /** Where an {@link InputHeld} or a {@link BoardHoldCapped} goes, with the payload it is about. Defaults to the match's client telemetry, on the inner transport. */
   report?: (held: InputHeld | BoardHoldCapped, payload: unknown) => void;
-  /** Test seam: whether the viewer asked for reduced motion, when nothing is thrown through the air. Defaults to `../motion.ts`'s `prefersReducedMotion`. */
+  /** Test seam: whether the viewer asked for reduced motion, when nothing is thrown through the air. Defaults to `@hadoku/ui-shell/motion`'s `prefersReducedMotion`. */
   reducedMotion?: () => boolean;
   /** How fast the next resolution is drawn (module header, "The same thing again, sooner"). Defaults to `./tempo.ts`'s `nextResolveTempo`. */
   tempo?: () => number;
