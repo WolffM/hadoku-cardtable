@@ -59,8 +59,7 @@ function checks(ready: ReadonlySet<string>): GameHooks {
 
 /** Wires `hooks` for both of Magic's own game types — every room here is a Classic tournament, but the pre-wave-96 single field served both. */
 function wireChecks(lobby: Lobby, hooks: GameHooks): void {
-	lobby.useGameType('constructed-1v1', hooks);
-	lobby.useGameType('draft', hooks);
+	lobby.useGameHooks(hooks);
 }
 
 interface Pod {

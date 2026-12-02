@@ -1605,8 +1605,7 @@ describe('POST /api/rooms/:id/leave', () => {
 		expect(h.lobby.setSettings(room.id, ids[0]!, { tournament: true }).ok).toBe(true);
 		ids.forEach((id, seat) => expect(h.lobby.sitSeat(room.id, id, seat).ok).toBe(true));
 		const checks: import('../room/pods.ts').GameHooks = { draftComplete: () => true, built: () => true, seatState: () => null, holdsSeriesDeck: () => true, roundNamesOf: () => ['', '', ''], hasLegalSeatDeck: () => true, currentTournamentDeck: () => null, seatTournamentDeck: () => {} };
-		h.lobby.useGameType('constructed-1v1', checks);
-		h.lobby.useGameType('draft', checks);
+		h.lobby.useGameHooks(checks);
 		const started = h.lobby.startDraft(room.id, ids[0]!);
 		if (!started.ok) throw new Error(started.reason);
 		const tableId = started.room.game!.pod!.pairings[0]!.tableId;

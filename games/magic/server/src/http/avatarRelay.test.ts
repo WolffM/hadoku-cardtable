@@ -53,6 +53,8 @@ function fixture(opts: { matchId?: string | null; owners?: string[]; status?: st
 	let listener: ((c: Change) => void) | null = null;
 	const matchId = opts.matchId === undefined ? 'm-1' : opts.matchId;
 	const rooms = {
+		list: () => [],
+		useGameHooks: () => undefined,
 		get: () => ({
 			id: 'r-1',
 			gameType: 'constructed-1v1',

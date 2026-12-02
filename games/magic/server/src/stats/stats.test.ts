@@ -15,7 +15,8 @@ import { STAT_LIMITS, type MatchReport } from '@wolffm/prefs-client/games';
 import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
 import { loadTablesLibrary, type TablesLibrary } from '../http/library.js';
-import { attachTables, type RoomViewLike, type StartedMatch, type TablesRooms } from '../http/routes.js';
+import { attachTables, type StartedMatch, type TablesRooms } from '../http/routes.js';
+import type { MagicRoomView } from '../room/lobby.js';
 import type { ForgeMatchSpec } from '../play/forge-spec.js';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import type { BridgeLine } from '../play/bridge-protocol.js';
@@ -528,7 +529,7 @@ describe('where a match was played from', () => {
 	const NO_LIBRARY: TablesLibrary = { formats: [], decks: [], faults: [], format: () => undefined, deck: () => undefined };
 
 	/** A room as `roomOfMatch` hands it over: the lobby's view, its pod carrying the plan a draft room drafted. */
-	function roomView(over: { gameType: string; rounds?: PoolSource[] | null; dealt?: number | null; tournament?: boolean }): RoomViewLike {
+	function roomView(over: { gameType: string; rounds?: PoolSource[] | null; dealt?: number | null; tournament?: boolean }): MagicRoomView {
 		const drafting = over.gameType === 'draft' || over.tournament === true;
 		return {
 			id: ROOM,
@@ -542,16 +543,16 @@ describe('where a match was played from', () => {
 				format: '2016-07-22',
 				draftStartedAt: over.dealt === undefined || over.dealt === null ? null : new Date(over.dealt).toISOString(),
 				pod: drafting ? { phase: 'rounds', results: [], plan: over.rounds === undefined || over.rounds === null ? null : { rounds: over.rounds } } : null,
-			} as RoomViewLike['game'],
-		};
+			},
+		} as unknown as MagicRoomView;
 	}
 
 	/** Every line the table routes logged, last `startIn` only. */
 	let logged: Record<string, unknown>[] = [];
 
 	/** `tables.matchStart` for one match in `room`, dealt in `pool`: the half of the report the room answers. */
-	function startIn(room: RoomViewLike, pool: string) {
-		const rooms = { roomOfMatch: () => room, get: () => room, list: () => [room] } as unknown as TablesRooms;
+	function startIn(room: MagicRoomView, pool: string) {
+		const rooms = { roomOfMatch: () => room, get: () => room, list: () => [room], onAvatarChange: () => () => undefined, useGameHooks: () => undefined } as unknown as TablesRooms;
 		logged = [];
 		const tables = attachTables(express.Router(), { draftRooms: null, library: NO_LIBRARY, rooms, log: (e) => logged.push(e) });
 		const spec = { format: pool, seats: [{ name: 'Alice', ai: false, deck: null }, { name: 'Forge', ai: true, deck: null }] } as unknown as ForgeMatchSpec;
@@ -562,7 +563,7 @@ describe('where a match was played from', () => {
 	}
 
 	/** The report a finished match sends, built from the room's answer. */
-	function reported(room: RoomViewLike, pool: string) {
+	function reported(room: MagicRoomView, pool: string) {
 		const h = harness();
 		playOut(h);
 		h.host.push({ t: 'gameover', winner: 'Seat 1' });

@@ -826,18 +826,13 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	setSettings(roomId: string, callerId: string, patch: Record<string, unknown>): SetSettingsResult<V> {
 		const room = this.#rooms.get(roomId);
 		if (room === undefined) return { ok: false, reason: 'no-room' };
-		return this.changeSettings(room, callerId, patch);
-	}
-
-	/** `setSettings` on a room in hand. `write` stands in for the type's own (a game with more to move when a setting does). */
-	protected changeSettings(room: LobbyRoom, callerId: string, patch: Record<string, unknown>, write?: (room: LobbyRoom, next: Record<string, unknown>) => void): SetSettingsResult<V> {
 		const settings = this.hooksOf(room).settings;
 		if (settings === undefined) return { ok: false, reason: 'no-settings' };
 		if (room.leader !== callerId) return { ok: false, reason: 'not-leader' };
 		const result = settings.spec.apply(settings.read(room), patch, (lock) => settings.locked(room, lock));
 		if (!result.ok) return { ok: false, reason: result.reason };
 		if (result.changed.length === 0) return { ok: true, room: this.view(room) };
-		(write ?? settings.write)(room, result.next);
+		settings.write(room, result.next);
 		this.persist(room);
 		this.log({ event: 'room-settings', roomId: room.id, settings: result.next });
 		return { ok: true, room: this.view(room) };

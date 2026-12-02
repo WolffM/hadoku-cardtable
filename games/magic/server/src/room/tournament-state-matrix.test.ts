@@ -157,8 +157,7 @@ async function lobbyPod(field: Field, dir?: string): Promise<Pod> {
 		}
 	}
 	const s = side();
-	lobby.useGameType('draft', s.hooks);
-	lobby.useGameType('constructed-1v1', s.hooks);
+	lobby.useGameHooks(s.hooks);
 	expect(lobby.setPodPlan(id, leader.id, lobby.get(id)!.game!.pod!.plan!, { ok: true, cards: 1 }).ok).toBe(true);
 	for (const p of players) expect(lobby.setReady(id, p.id, true)).toBe(true);
 	if (field.humans > POD_SEATS) expect(lobby.splitPod(id, leader.id).ok, 'the leader splits the room into pods').toBe(true);
@@ -364,8 +363,7 @@ function stillIn(pod: Pod, who: string): boolean {
 async function restarted(pod: Pod): Promise<Pod> {
 	await pod.lobby.flushed();
 	const lobby = await namedLobby(pod.dir, pod.archived);
-	lobby.useGameType('draft', pod.side.hooks);
-	lobby.useGameType('constructed-1v1', pod.side.hooks);
+	lobby.useGameHooks(pod.side.hooks);
 	await settle();
 	return { ...pod, lobby };
 }

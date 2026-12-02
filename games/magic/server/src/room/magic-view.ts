@@ -1,7 +1,7 @@
 /**
  * Magic's part of a room's view: what `room/lobby.ts`'s `viewOf` spreads over the platform's own
- * fields for a room Magic plays. The lobby asks each game type for its part (`Lobby.useGameView`)
- * and wires this one for Magic's own two types; a room of any other type carries none of it.
+ * fields for a room Magic plays, both of Magic's game types alike; a room of any other type carries
+ * none of it.
  */
 
 import { isMagicGameType, type MagicRoomGame, type RoomView as PublicRoomView } from '@hadoku/shared';

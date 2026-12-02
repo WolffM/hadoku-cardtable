@@ -1,36 +1,40 @@
 /**
  * The constructed table's HTTP surface, and the gate in front of play's start
- * route. `attachTables` is the one call `src/index.ts` makes.
+ * route. `attachTables` is the one call `plugins/tables.ts` makes.
  *
  * ## Routes
  *
- * All on the `api` router `index.ts` mounts behind `requireMinTier`, so every
+ * All on the `api` router the server mounts behind `requireMinTier`, so every
  * one of them is behind the same member-tier floor as everything else. There is
  * no public tier here and nothing to configure one.
  *
- *   GET  /api/tables/formats               the frozen pools (Standard, Modern, Legacy), each carrying its `family`
- *   GET  /api/tables/decks                 the deck library, with each list
- *   POST /api/tables/check                 `{ deck, rules }` → the verdict, without starting anything
- *   GET  /api/tables/rooms/:roomId         both players' state at ONE of a room's tables (`?table=`, default `tables[0]`)
- *   PUT  /api/tables/rooms/:roomId/deck    `{ deck, table? }` → check MY deck in the TABLE's pool and hold it
- *   POST /api/tables/rooms/:roomId/ready   `{ ready, table? }` → I am (not) ready
- *   POST /api/tables/rooms/:roomId/sit     `{ table?, seat? }` → take that seat, or the first free one (a deck may come later)
- *   POST /api/tables/rooms/:roomId/stand   `{ table? }` → give my seat back; refused once the table is locked
- *   POST   /api/tables/rooms/:roomId/tables              leader only: add an empty table, answers its `RoomTable`
- *   DELETE /api/tables/rooms/:roomId/tables/:tableId     leader only: remove an empty, idle table other than the first
- *   POST /api/play/matches                 GATED: see below (`{ room, bot?, table? }`)
+ *   GET    /api/tables/formats                          the frozen pools (Standard, Modern, Legacy), each carrying its `family`
+ *   GET    /api/tables/decks                            the deck library, with each list
+ *   GET    /api/tables/legal/:format                    the library decks legal in that pool, by id
+ *   POST   /api/tables/check                            `{ deck, rules }` → the verdict, without starting anything
+ *   GET    /api/tables/rooms/:roomId                    both players' state at ONE of a room's tables (`?table=`, default `tables[0]`)
+ *   GET    /api/tables/rooms/:roomId/my-deck            the caller's own deck in the room, as a list: what they sit down with next
+ *   PUT    /api/tables/rooms/:roomId/deck               `{ deck, table? }` → check MY deck in the TABLE's pool and hold it
+ *   POST   /api/tables/rooms/:roomId/ready              `{ ready, table? }` → I am (not) ready
+ *   POST   /api/tables/rooms/:roomId/sit                `{ table?, seat? }` → take that seat, or the first free one (a deck may come later)
+ *   POST   /api/tables/rooms/:roomId/stand              `{ table? }` → give my seat back; refused once the table is locked
+ *   POST   /api/tables/rooms/:roomId/tables             leader only: add an empty table, answers its `RoomTable`
+ *   DELETE /api/tables/rooms/:roomId/tables/:tableId    leader only: remove an empty, idle table other than the first
+ *   POST   /api/play/matches                            GATED: see below (`{ room, bot?, table? }`)
+ *
+ * The Gauntlet's routes (`/api/tables/gauntlet/eras`, `/api/tables/rooms/:roomId/gauntlet…`) are
+ * on the same router, written in `http/gauntlet.ts`. A refusal is one `refuse(res, status, error)`:
+ * the status and `{ error }`, and nothing else.
  *
  * `/check` still takes `{ deck, rules }`: it starts nothing and belongs to no
  * room, and it is what the deck builder and the screen's legality sweep ask.
  *
- * ## A room holds several tables, and a table plays a SERIES (wave 71 §D)
+ * ## A room holds several tables, and a table plays a SERIES
  *
  * Every table-scoped route above takes an optional `table` (a body field, or
- * `?table=` on the GET); absent means `tables[0]`, so every call a pre-wave-71
- * caller ever made keeps meaning exactly what it always did. `resolveTable`
- * is the one place a request's `table` becomes a `RoomTable`, and `tableView`
- * builds this file's own table-view body for whichever one that is — the
- * shape is unchanged, just now PER TABLE rather than per room.
+ * `?table=` on the GET); absent means `tables[0]`. `resolveTable` is the one
+ * place a request's `table` becomes a `RoomTable`, and `tableView` builds this
+ * file's own table-view body for whichever one that is.
  *
  * A series (`RoomTable.series`) is a room concept, never Forge's: each game
  * is its own fresh Forge match, and `lobby.ts`'s `setTableMatch` /
@@ -42,12 +46,12 @@
  * not (the server stopped it, the JVM failed, or the registry has simply lost
  * the match) just releases the table with no outcome recorded.
  *
- * **Eager, since wave 72 §P.** `TablesHandle.gameOver` does the same `over`
- * work the moment play says a match ended (`index.ts` composes it onto the
- * one `onGameOver` line, beside `matchStats.gameOver`), so every reader of
- * `GET /api/rooms/:id` sees the result at once rather than only after some
- * request happens to hit a `/api/tables` route first. `liveMatchId`'s own
- * `over` arm stays, as the boot sweep's path only (`releaseGoneMatches`).
+ * **Eager.** `TablesHandle.gameOver` does the same `over` work the moment play
+ * says a match ended (`plugins/play.ts` composes it onto the one `onGameOver` line,
+ * beside `matchStats.gameOver`), so every reader of `GET /api/rooms/:id` sees
+ * the result at once rather than only after some request happens to hit a
+ * `/api/tables` route first. `liveMatchId`'s own `over` arm is the boot
+ * sweep's path (`releaseGoneMatches`).
  *
  * During `sideboarding`, `PUT …/deck` additionally checks the resubmission
  * against the seat's OWN deck at the start of the series (`sideboardIssue`):
@@ -71,29 +75,26 @@
  *
  * ## The POOL belongs to the room, and the leader sets it
  *
- * Wave 25 §A. `PUT …/deck` used to take `rules` from each caller and store each
- * player's OWN rules, and the start route only ever checked a deck against the
- * rule its own owner had named — so two players could load decks legal in two
- * different Standard pools and the match started anyway. The pool is now the
- * ROOM's (`room/lobby.ts`, `RoomView.format`), it is the rules for both seats,
- * and a body carrying `rules` is refused with 400 rather than accepted and
- * ignored: that is `http/rooms.ts`'s PATCH discipline, and a caller who thinks
- * they chose a format has to be told they did not.
+ * The pool is the ROOM's (`room/lobby.ts`, `RoomView.format`), it is the rules
+ * for both seats, and a `PUT …/deck` body carrying `rules` is refused with 400
+ * rather than accepted and ignored: that is `http/rooms.ts`'s PATCH
+ * discipline, and a caller who thinks they chose a format has to be told they
+ * did not. Two players can never load decks legal in two different pools.
  *
  * The leader moves the pool (`PATCH /api/rooms/:id { format }`), and moving it
  * drops every deck hold and both readiness flags — so the verdict this file
  * holds was always taken in the pool the room is on now.
  *
- * ## A pod's tables play a DRAFTED pool (wave 26 §F, wave 72 §P)
+ * ## A pod's tables play a DRAFTED pool
  *
  * A `draft` room's tables play `draft:<podId>` (`effectivePoolOf`, from the
  * room's game type — never its stored format), and `rulesOf` turns that into
- * the gate's own `{ kind: 'draft' }`. A constructed room is never on a pod
- * (operator, 2026-10-20): a drafted deck is played there on Free pick.
+ * the gate's own `{ kind: 'draft' }`. A constructed room is never on a pod:
+ * a drafted deck is played there on Free pick.
  *
  * **The room owns the POD; each player owns their own 45.** That is the whole
- * property, and it is why the resolution had to move from the request to the
- * person. A `{ kind: 'draft' }` rule resolves the pool of one named participant
+ * property, and it is why the resolution belongs to the person, not the
+ * request. A `{ kind: 'draft' }` rule resolves the pool of one named participant
  * (`draftPoolForMember`), and `RoomMember.id` is minted by the same
  * `identityFromHeaders` the draft socket seats people with, so the room already
  * knows which pool belongs to which of its two players. `startFromRoom`
@@ -109,28 +110,21 @@
  *
  * ## A table belongs to a room, and each player loads their OWN deck
  *
- * Wave 13's inversion (`docs/handoff/w13.md` §C). Before it, one person chose
- * BOTH decks and sent them in one call, because that is the shape Forge needs
- * at launch; the operator's verdict on that was *"this is not how any of this
- * should work"*. So the room holds per-player state — a checked deck and a
- * ready flag, one per member — and the server assembles the two decks once both
- * players are ready. Nobody can name anybody else's deck: `PUT …/deck` writes
- * the CALLER's slot, found by `identityFromHeaders`, and there is no field in
- * any body that names a member.
+ * Nobody chooses both decks: the room holds per-player state — a checked deck
+ * and a ready flag, one per member — and the server assembles the two decks
+ * once both players are ready. Nobody can name anybody else's deck: `PUT
+ * …/deck` writes the CALLER's slot, found by `identityFromHeaders`, and there
+ * is no field in any body that names a member.
  *
  * **A deck is checked when it is loaded AND again at the start, both times
  * against the room's pool.** The re-check is what makes the pool a property of
  * the table rather than of a seat: it is the same RULE for both decks and it
- * does not depend on who pressed the button, so it cannot answer two players two
- * different things. Wave 25 could only say that of a frozen era, because a
- * `{ kind: 'draft' }` rule resolved the pool of whoever made the REQUEST — so a
- * re-check would have told the starter "you have no seat in draft …" about a deck
- * that was legal when its owner loaded it. Wave 26 §F fixed the resolution rather
- * than banning the pool: the rule is re-checked once PER PLAYER, each in that
+ * does not depend on who pressed the button, so it cannot answer two players
+ * two different things. The rule is re-checked once PER PLAYER, each in that
  * player's own context, so a drafted pool is a room's pool like any other.
  *
  * What goes to Forge is the stored text, byte for byte the text the gate
- * validated, so there is still exactly one reader (§C.4).
+ * validated, so there is still exactly one reader.
  *
  * ## The gate sits on play's own route, not beside it
  *
@@ -153,19 +147,18 @@
  *     person against Forge's AI. Both decks are that one person's to choose,
  *     since the other seat is the AI, so this arm stays: it is what the deck
  *     builder starts a drafted deck with.
- *   - the same `seats` body against a HUMAN opponent — refused with **422**.
- *     That is the shape Wave 13 removed; a match against a person starts from a
- *     room.
+ *   - the same `seats` body against a HUMAN opponent — refused with **422**: a
+ *     match against a person starts from a room.
  *   - play's raw body with a non-null `decks` entry — refused with 422. A deck
  *     nobody checked does not reach Forge by the side door.
  *   - play's raw body with no decks, or null decks — handed on untouched. Those
  *     are Forge's own random precons, which belong to no format of ours, and it
- *     is what the dev tooling and the Wave 9 live check send.
+ *     is what the dev tooling and the live check send.
  *
  * **This makes mount order load-bearing**: `attachTables` must be called BEFORE
- * `attachPlay`, or play's handler answers first and the gate never runs. The
- * README's `index.ts` edit places it that way, and `tables.test.ts` mounts the
- * two in the same order against the real `attachPlay`.
+ * `attachPlay`, or play's handler answers first and the gate never runs.
+ * The server's plugin list places the tables before play, and `tables.test.ts`
+ * mounts the two in the same order against the real `attachPlay`.
  */
 
 import { createHash } from 'node:crypto';
@@ -174,16 +167,17 @@ import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/d
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, MATCH_FORMAT, podOfDeckId, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableDeckRow, type TableFormatRow, type TableViewRow, WAITING_ON_SEAT } from '@hadoku/shared';
+import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, MATCH_FORMAT, podOfDeckId, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockStart, type PoolSource, type RandomPool, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableDeckRow, type TableFormatRow, type TableViewRow, WAITING_ON_SEAT } from '@hadoku/shared';
 
-import type { DraftRooms, PodDeal } from '../room/draftRooms.js';
+import type { DraftRooms } from '../room/draftRooms.js';
 import { botPoolAt, botSeatAcrossFrom, builtDeckOf, notesAt, notesForParticipant, stateOf, viewForParticipant } from '../room/draftRooms.js';
 import { botDeckText } from '../room/botDeck.js';
 import { httpCaller } from '@hadoku/game-server/http/request';
+import { refuse } from '@hadoku/game-server/http/room-core';
 import { prepareJson, sendPrepared, type PreparedJson } from '@hadoku/game-server/http/prepared';
 import { isAdmin } from '@hadoku/game-server/edge-auth';
-import { draftIdOfPool, draftPoolId, type Lobby } from '../room/lobby.js';
-import { magicView } from '../room/magic-view.js';
+import { draftIdOfPool, draftPoolId, type Lobby, type MagicRoomView } from '../room/lobby.js';
+import { magicView, type MagicViewGame } from '../room/magic-view.js';
 import { aiEntrantSeat, isAiEntrant, podOfDraftId, SEATS_SHUT, type BotDeckSource, type GameHooks } from '../room/pods.js';
 import { playUntilResult, type BotGameInput, type BotGameOutcome } from '../play/botgames.js';
 import { roundNamesOf } from '../room/plan.js';
@@ -214,139 +208,34 @@ import {
 import { attachGauntlet, type GauntletHandle } from './gauntlet.js';
 import { deckLines, type TablesLibrary } from './library.js';
 import { poolLabel } from '../pools/pool-label.js';
-import type { GauntletState } from '../room/gauntlet.js';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 
 export type TablesLog = (entry: Record<string, unknown>) => void;
 
 /* ── the room, as this file needs it ─────────────────────────────────── */
 
-/**
- * The part of lane A's `RoomView` a table reads. Written here as a structural
- * type on purpose: `games/magic/server/src/room/lobby.ts` is another lane's file and
- * was not on the branch when this was written, so this codes against the
- * manager-fixed A↔C contract rather than importing it. A's `Lobby` satisfies
- * this; `index.ts` passes it as `rooms`.
- */
-export interface RoomViewLike {
-	id: string;
-	name: string;
-	gameType: string;
-	/**
-	 * Magic's part of the room (`@hadoku/shared`'s `MagicRoomGame`), the fields of it a table reads:
-	 * absent for a room of another game, which `wrongGameType` refuses. Read it through `gameOf`.
-	 */
-	game?: {
-		/** The room's pool: a `TableFormat.id`, and the rules for BOTH seats. */
-		format: string;
-		/** A Constructed room's mode and its options; absent or null until chosen (a game then reports as Classic, `statsModeOf`). */
-		mode?: RoomModeState['mode'];
-		modeOptions?: RoomModeState['modeOptions'];
-		/**
-		 * `null` for a `constructed-1v1` room, always present for a `draft` one. Only `phase`
-		 * (`wrongGameType`'s "or a pod in rounds") and `results` (`dealtUnseen`) are read here — the
-		 * rest of the view's pod is `GET /api/rooms/:id`'s own concern, not a table route's.
-		 */
-		pod: { phase: string; results?: readonly { playerA: string; playerB: string | null }[] } | null;
-		/** A board-state testing room's own scenario (`room/lobby.ts`'s `RoomRecord.scenario`). Absent for every other room. `startFromRoom`'s only reader. */
-		scenario?: string;
-		/** Who the room's AI plays as (`room/pods.ts`'s `roomAi`). Absent, Forge's own name and no face. */
-		ai?: { name: string; avatarId: string };
-	};
-	/** How the room's matches are dealt (`room/lobby.ts`'s `RoomSettings`). */
-	settings: { handSmoothing: boolean; tournament?: boolean; tournamentDecks?: string; clock?: ClockSetting; clockStart?: ClockStart; ruleset?: Ruleset | null };
-	/** A historical replay room's entrant deck assignments (`RoomRecord.aiDeckAssignments`). Absent for every other room. */
-	aiDeckAssignments?: Record<string, string>;
-	/** The one member who may change the room's settings. `you.leader` is this, per caller. */
-	leader: string;
-	/**
-	 * `avatarId` is optional and, when present, a NON-BLANK string: the lobby
-	 * folds `null`, `''` and whitespace to absent before a view is built
-	 * (`room/lobby.ts`'s `avatarIdOf`), so this layer has two states to carry and
-	 * not four. Structural here like the rest of this interface.
-	 */
-	members: { id: string; name: string; avatarId?: string; look?: Look }[];
-	/**
-	 * Wave 71: always at least one. Every request without a `table` field means
-	 * `tables[0]` — see `resolveTable`. The real `@hadoku/shared` `RoomTable`
-	 * shape, imported rather than restated, because by this hop the series
-	 * fields (`length`/`wins`/`phase`) are not optional extras — the sideboard
-	 * gate and the start route's `chooser` wiring both read them.
-	 */
-	tables: RoomTable[];
-	/** A seeded, admin-only testing room (`room/lobby.ts`'s `RoomRecord.testing`). Absent on a registry that predates testing rooms, same as every other flag here — reads as `false`. */
-	testing?: boolean;
-}
+/** The part of `room/lobby.ts`'s `Lobby` a table uses. */
+export type TablesRooms = Pick<
+	Lobby,
+	| 'get' | 'list' | 'roomOfMatch' | 'playerState' | 'setPlayerState' | 'seats' | 'sit' | 'seatsShutUntil' | 'nextDeck' | 'deckEditsClosed'
+	| 'rulesetOf' | 'usersOf' | 'stand' | 'setSeatReady' | 'setTableMatch' | 'releaseTableMatch' | 'recordGameResult' | 'beginSideboarding'
+	| 'addTable' | 'removeTable' | 'onAvatarChange' | 'podDraft' | 'useGameHooks' | 'gauntlet' | 'setGauntlet' | 'tournamentPairingOf'
+>;
 
-/** A room of any game as `TablesRooms` answers it: `RoomViewLike` without Magic's tables and settings, which `magicView` restores for a room Magic plays. */
-export type AnyRoomLike = Omit<RoomViewLike, 'tables' | 'settings'> & Partial<Pick<RoomViewLike, 'tables' | 'settings'>>;
-
-/** The subset of `room/lobby.ts`'s `Lobby` a table uses. */
-export interface TablesRooms {
-	/** Any room: one of a game Magic does not play has no tables or settings, so a reader here goes through `magicView`. */
-	get(roomId: string): AnyRoomLike | undefined;
-	/** Every room, read the same way. Read once, at boot, by `releaseGoneMatches`. */
-	list(): AnyRoomLike[];
-	/** The room that started `matchId` (its current or a recent match, on any table), or undefined. */
-	roomOfMatch(matchId: string): RoomViewLike | undefined;
-	/** The per-member state this file owns (`TablePlayerState`), and the table's seats, match and series — each as `room/lobby.ts`'s `Lobby` documents it. */
-	playerState: Lobby['playerState'];
-	setPlayerState: Lobby['setPlayerState'];
-	seats: Lobby['seats'];
-	sit: Lobby['sit'];
-	/** Optional like `onAvatarChange`: a registry without it never shuts a seat. */
-	seatsShutUntil?: Lobby['seatsShutUntil'];
-	/** The deck a member sits down with next (`room/lobby.ts`). Optional: without it nobody's deck is shown in the room. */
-	nextDeck?: Lobby['nextDeck'];
-	/** Whether a draft room's `deckEdits` has fixed a member's deck. Optional: without it no deck is fixed here. */
-	deckEditsClosed?: Lobby['deckEditsClosed'];
-	/** A room's ruleset off its stored room, no view built: what a `GameHooks` answer reads, since building a view asks those. */
-	rulesetOf: Lobby['rulesetOf'];
-	/** Each member's account, for the art pins a start resolves (`play/art-pins.ts`). Optional: without it no seat is pinned. */
-	usersOf?: Lobby['usersOf'];
-	stand: Lobby['stand'];
-	setSeatReady: Lobby['setSeatReady'];
-	setTableMatch: Lobby['setTableMatch'];
-	releaseTableMatch: Lobby['releaseTableMatch'];
-	recordGameResult(roomId: string, tableId: string, result: { matchId: string; winner: 0 | 1 | null }): { ok: boolean };
-	beginSideboarding: Lobby['beginSideboarding'];
-	/** Leader only. Appends an empty table and answers its `RoomTable`. */
-	addTable(roomId: string, callerId: string): { ok: true; table: RoomTable } | { ok: false; reason: 'no-room' | 'not-leader' };
-	/** Leader only. Removes a table other than the first, when it is empty and idle. */
-	removeTable(
-		roomId: string,
-		callerId: string,
-		tableId: string,
-	): { ok: true } | { ok: false; reason: 'no-room' | 'not-leader' | 'no-such-table' | 'first-table' | 'not-idle' };
-	/**
-	 * Told when a member's avatar changes (Q6). Optional like the rest of the
-	 * room's surface: a registry that cannot say simply never updates a live seat.
-	 */
-	onAvatarChange?(
-		listener: (change: { roomId: string; memberId: string; avatarId: string | null }) => void,
-	): () => void;
-	/** How the pod's draft is dealt: its open seats, who sits where, and its AI characters' names (`room/lobby.ts`). Optional like `onAvatarChange`. */
-	podDraft?(roomId: string): PodDeal | null;
-	/** Wires `GameHooks` for a game type into the room registry — see its own doc (`room/lobby.ts`). Optional like `onAvatarChange`. */
-	useGameType?(type: string, hooks: GameHooks): void;
-	/** A Gauntlet room's stored Gauntlet (`room/lobby.ts`), one per table. Both optional: a registry without them serves no Gauntlet routes. */
-	gauntlet?(roomId: string, tableId?: string): GauntletState | null;
-	setGauntlet?(roomId: string, gauntlet: GauntletState | null, tableId?: string): boolean;
-	/** A Gauntlet tournament table's entrants (`room/lobby.ts`'s `Lobby.tournamentPairingOf`), or `null` outside a tournament. Optional like `gauntlet`/`setGauntlet`. */
-	tournamentPairingOf?(roomId: string, tableId: string): { entrants: [string, string]; ai?: { name: string; avatarId: string } } | null;
-}
+/** Magic's part of the room, the fields of it a table reads: `format` and `pod` at their fallbacks for a room of another game. */
+type TableGame = Pick<MagicViewGame, 'format' | 'pod'> & Partial<MagicViewGame>;
 
 /** Magic's part of a room with every field at its fallback: what `gameOf` reads for a room of another game. */
-const NO_MAGIC_PART: NonNullable<RoomViewLike['game']> = Object.freeze({ format: '', pod: null });
+const NO_MAGIC_PART: TableGame = Object.freeze({ format: '', pod: null });
 
-/** Magic's part of the room (`RoomViewLike.game`), or every field at its fallback for a room of another game. */
-function gameOf(room: RoomViewLike): NonNullable<RoomViewLike['game']> {
+/** Magic's part of the room (`MagicRoomView.game`), or every field at its fallback for a room of another game. */
+function gameOf(room: MagicRoomView): TableGame {
 	return room.game ?? NO_MAGIC_PART;
 }
 
 /** The AI a table plays as: a tournament round's own AI entrant at its table, else the room's character. */
-function tableAi(rooms: TablesRooms | null | undefined, room: RoomViewLike, tableId: string | undefined): { name: string; avatarId: string } | undefined {
-	return (tableId === undefined ? undefined : rooms?.tournamentPairingOf?.(room.id, tableId)?.ai) ?? room.game?.ai;
+function tableAi(rooms: TablesRooms, room: MagicRoomView, tableId: string | undefined): { name: string; avatarId: string } | undefined {
+	return (tableId === undefined ? undefined : rooms.tournamentPairingOf(room.id, tableId)?.ai) ?? room.game?.ai;
 }
 
 /** The subset of `play`'s `MatchRegistry` a table uses, for the same reason. */
@@ -395,12 +284,8 @@ export interface TablesDeps {
 	 * a test that let each `attachTables` load its own spent its budget on it.
 	 */
 	library: TablesLibrary;
-	/**
-	 * The room registry (lane A's `Lobby`). Optional: without it the room routes
-	 * answer 404 and `{ room }` cannot start a match, which is exactly what a
-	 * server with no rooms should say.
-	 */
-	rooms?: TablesRooms;
+	/** The room registry: every table is a room's, and every room route and `{ room }` start reads it. */
+	rooms: TablesRooms;
 	/**
 	 * Play's match registry, read lazily because `attachPlay` runs AFTER this —
 	 * the mount order the gate depends on. Only used to bind the two players to
@@ -712,7 +597,7 @@ function loadedOf(players: TablePlayer[]): LoadedPlayer[] {
 
 interface TablePlayer {
 	/** The room's member row, verbatim — `playersOf` does not rebuild it. */
-	member: RoomViewLike['members'][number];
+	member: MagicRoomView['members'][number];
 	state: TablePlayerState;
 	ready: boolean;
 	/** Which of the table's seats they sit in. Their index in `playersOf` is the match's seat, which skips an empty one. */
@@ -726,7 +611,7 @@ interface TablePlayer {
  * `tableId` defaults to the room's FIRST table — every request without a
  * `table` field means `tables[0]` (the wire contract).
  */
-function playersOf(rooms: TablesRooms, room: RoomViewLike, tableId: string = room.tables[0]!.id): TablePlayer[] {
+function playersOf(rooms: TablesRooms, room: MagicRoomView, tableId: string = room.tables[0]!.id): TablePlayer[] {
 	return rooms.seats(room.id, tableId).flatMap(({ memberId, ready, seat }) => {
 		const member = room.members.find((m) => m.id === memberId);
 		if (member === undefined) return [];
@@ -849,10 +734,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		let ids = legalByFormat.get(format);
 		if (ids === undefined) {
 			const swept = legalLibraryDecks(format, context(req));
-			if ('error' in swept) {
-				res.status(400).json({ error: swept.error });
-				return;
-			}
+			if ('error' in swept) return refuse(res, 400, swept.error);
 			ids = swept.ids;
 			legalByFormat.set(format, ids);
 		}
@@ -861,24 +743,18 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 
 	tables.post('/check', (req: Request, res: Response) => {
 		const parsed = parseSeatRequest(req.body, 'body');
-		if (!parsed.ok) {
-			res.status(400).json({ error: parsed.error });
-			return;
-		}
+		if (!parsed.ok) return refuse(res, 400, parsed.error);
 		// A drafted deck the request names no rules for is checked by its pod's room ruleset, as its table will check it.
 		const { rules } = parsed.value;
 		const seat = rules.kind === 'draft' && rules.deck === undefined ? { ...parsed.value, rules: draftRulesOf(rules.draftId) } : parsed.value;
 		const verdict = checkSeat(seat, context(req));
-		if ('error' in verdict) {
-			res.status(400).json({ error: verdict.error });
-			return;
-		}
+		if ('error' in verdict) return refuse(res, 400, verdict.error);
 		res.json(publicVerdict(verdict));
 	});
 
 	/* ── a room's table: one slot per player, each their own ────────── */
 
-	const rooms = deps.rooms ?? null;
+	const { rooms } = deps;
 
 	/**
 	 * A testing room, to a non-admin, is as if it did not exist — one guard
@@ -888,7 +764,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * param name.
 	 */
 	tables.param('roomId', (req: Request, res: Response, next: NextFunction, roomId: string) => {
-		const room = magicView(rooms?.get(roomId));
+		const room = magicView(rooms.get(roomId));
 		if (room !== undefined && room.testing === true && !isAdmin(req)) return notFound(res);
 		next();
 	});
@@ -897,44 +773,40 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	// theirs mid-match is heard by the room alone, so the match is told to re-send
 	// its roster. Subscribed here because this is the one file that holds both the
 	// room registry and play's match registry.
-	rooms?.onAvatarChange?.((change) => {
+	rooms.onAvatarChange((change) => {
 		relayAvatarToMatch(rooms, deps.matches?.() ?? null, change);
 	});
 
 	// A Gauntlet deals each game's decks the way All Random does (`dealDecks`),
 	// and readies the seat: from there the match starts as any room match does.
-	const gauntletRooms = rooms?.gauntlet !== undefined && rooms.setGauntlet !== undefined ? rooms : null;
-	const gauntlets: GauntletHandle | null =
-		gauntletRooms === null
-			? null
-			: attachGauntlet(tables, {
-					rooms: {
-						get: (id) => magicView(gauntletRooms.get(id)),
-						list: () => gauntletRooms.list().flatMap((r) => magicView(r) ?? []),
-						gauntlet: (id, tableId) => gauntletRooms.gauntlet!(id, tableId),
-						setGauntlet: (id, g, tableId) => gauntletRooms.setGauntlet!(id, g, tableId),
-						tournamentPairingOf: (id, tableId) => gauntletRooms.tournamentPairingOf?.(id, tableId) ?? null,
-					},
-					library,
-					// `tableId` defaults to `tables[0]`'s — a plain (non-tournament)
-					// Gauntlet room's only one, same as always; a tournament table's
-					// own moves (`http/gauntlet.ts`'s routes) always pass the real one.
-					seated: (room, tableId = room.tables[0]!.id) => playersOf(gauntletRooms, room as RoomViewLike, tableId).map((p) => ({ memberId: p.member.id, name: p.member.name, ready: p.ready })),
-					setReady: (room, memberId, ready, tableId = room.tables[0]!.id) => void gauntletRooms.setSeatReady(room.id, tableId, memberId, ready),
-					dealGame: (dealt, decks, players, era, tableId) => {
-						const room = magicView(gauntletRooms.get(dealt.id));
-						if (room === undefined) return;
-						const table = tableId === undefined ? room.tables[0] : room.tables.find((t) => t.id === tableId);
-						if (table === undefined) return;
-						const out = dealDecks(room, table.id, playersOf(gauntletRooms, room, table.id), decks, era, { vsBot: players[1].memberId === null, ready: true });
-						if (!out.ok) log({ evt: 'gauntlet-deal-failed', room: room.id, error: out.error });
-					},
-					callerOf: httpCaller,
-					random: deps.random ?? secureRandom,
-					log,
-					...(deps.schedule === undefined ? {} : { schedule: deps.schedule }),
-				});
-	gauntlets?.resume();
+	const gauntlets: GauntletHandle = attachGauntlet(tables, {
+		rooms: {
+			get: (id) => magicView(rooms.get(id)),
+			list: () => rooms.list().flatMap((r) => magicView(r) ?? []),
+			gauntlet: (id, tableId) => rooms.gauntlet(id, tableId),
+			setGauntlet: (id, g, tableId) => rooms.setGauntlet(id, g, tableId),
+			tournamentPairingOf: (id, tableId) => rooms.tournamentPairingOf(id, tableId),
+		},
+		library,
+		// `tableId` defaults to `tables[0]`'s — a plain (non-tournament)
+		// Gauntlet room's only one, same as always; a tournament table's
+		// own moves (`http/gauntlet.ts`'s routes) always pass the real one.
+		seated: (room, tableId = room.tables[0]!.id) => playersOf(rooms, room as MagicRoomView, tableId).map((p) => ({ memberId: p.member.id, name: p.member.name, ready: p.ready })),
+		setReady: (room, memberId, ready, tableId = room.tables[0]!.id) => void rooms.setSeatReady(room.id, tableId, memberId, ready),
+		dealGame: (dealt, decks, players, era, tableId) => {
+			const room = magicView(rooms.get(dealt.id));
+			if (room === undefined) return;
+			const table = tableId === undefined ? room.tables[0] : room.tables.find((t) => t.id === tableId);
+			if (table === undefined) return;
+			const out = dealDecks(room, table.id, playersOf(rooms, room, table.id), decks, era, { vsBot: players[1].memberId === null, ready: true });
+			if (!out.ok) log({ evt: 'gauntlet-deal-failed', room: room.id, error: out.error });
+		},
+		callerOf: httpCaller,
+		random: deps.random ?? secureRandom,
+		log,
+		...(deps.schedule === undefined ? {} : { schedule: deps.schedule }),
+	});
+	gauntlets.resume();
 
 	/**
 	 * A seated drafter's saved build, already checked against their own pool
@@ -963,12 +835,11 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * asks `GameHooks.built`, which asks this.
 	 */
 	function draftRulesOf(draftId: string): DeckRules {
-		return { kind: 'draft', draftId, ...rulesetDeckOf(rooms?.rulesetOf(podOfDraftId(draftId).roomId)) };
+		return { kind: 'draft', draftId, ...rulesetDeckOf(rooms.rulesetOf(podOfDraftId(draftId).roomId)) };
 	}
 
 	/** `GameHooks.currentTournamentDeck`'s own doc: this entrant's deck right now, for a lock's snapshot or a bot game's deal. */
 	function currentTournamentDeck(roomId: string, entrant: string): TableDeck | null {
-		if (rooms === null) return null;
 		const room = magicView(rooms.get(roomId));
 		if (room === undefined) return null;
 		const pool = randomPoolOf(room);
@@ -1013,12 +884,11 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		return (source.kind === 'locked' ? readDeck(source.deck) : currentTournamentDeck(roomId, entrant))?.text ?? null;
 	}
 
-	// Wave 72 §P: this file is the one place that holds both `room/lobby.ts`'s
-	// `Lobby` (as `rooms`) and `draftRooms`/the gate, so it is where `GameHooks`'s
-	// own doc describes the hooks being built. ONE object, registered under
-	// BOTH of Magic's own game types below (`useGameType`): a draft pod and a
-	// constructed tournament already share every one of these questions
-	// (`usesPod` is the one question for both).
+	// This file is the one place that holds both `room/lobby.ts`'s `Lobby` (as
+	// `rooms`) and `draftRooms`/the gate, so it is where `GameHooks`'s own doc
+	// describes the hooks being built. ONE object for every Magic room
+	// (`useGameHooks`): a draft pod and a constructed tournament already share
+	// every one of these questions (`usesPod` is the one question for both).
 	const magicHooks: GameHooks = {
 		holdsSeriesDeck,
 		// `nameOf` is this file's own say in ONE source's bare name, independent
@@ -1051,15 +921,14 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			return state;
 		},
 		hasLegalSeatDeck(roomId, memberId) {
-			const room = magicView(rooms?.get(roomId));
+			const room = magicView(rooms.get(roomId));
 			if (room === undefined) return false;
-			const deck = readPlayerState(rooms?.playerState(roomId, memberId))?.deck;
+			const deck = readPlayerState(rooms.playerState(roomId, memberId))?.deck;
 			return deck !== null && deck !== undefined && deck.verdict.legal;
 		},
 		currentTournamentDeck,
 		pilotOf: (deckId) => library.deck(deckId)?.deck.pilot,
 		seatTournamentDeck(roomId, tableId, entrant, deck) {
-			if (rooms === null) return;
 			const room = magicView(rooms.get(roomId));
 			const table = room?.tables.find((t) => t.id === tableId);
 			if (room === undefined || table === undefined) return;
@@ -1121,18 +990,17 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 					},
 				}),
 	};
-	rooms?.useGameType?.(CONSTRUCTED_GAME_TYPE, magicHooks);
-	rooms?.useGameType?.('draft', magicHooks);
-	deps.draftRooms?.setPodLookup((podId) => rooms?.podDraft?.(podId) ?? null);
+	rooms.useGameHooks(magicHooks);
+	deps.draftRooms?.setPodLookup((podId) => rooms.podDraft(podId));
 
 	/**
 	 * The room this caller may act in, or null with `NO_ROOM` answered. One
 	 * answer covers "no such room" and "you are not in it": a different one
 	 * would say which rooms exist to someone who is in none of them.
 	 */
-	function tableFor(req: Request, res: Response, roomId: string): { room: RoomViewLike; me: string } | null {
+	function tableFor(req: Request, res: Response, roomId: string): { room: MagicRoomView; me: string } | null {
 		// A room of a game Magic does not play has no table: it is no room here.
-		const room = magicView(rooms?.get(roomId));
+		const room = magicView(rooms.get(roomId));
 		const me = httpCaller(req);
 		if (room === undefined || !room.members.some((m) => m.id === me)) {
 			notFound(res);
@@ -1148,7 +1016,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * is its own 404, distinct from `NO_ROOM`, so a client can tell "wrong
 	 * room" from "wrong table". Null once that refusal is answered.
 	 */
-	function resolveTable(res: Response, room: RoomViewLike, raw: unknown): RoomTable | null {
+	function resolveTable(res: Response, room: MagicRoomView, raw: unknown): RoomTable | null {
 		if (raw === undefined) return room.tables[0]!;
 		if (typeof raw !== 'string' || raw.trim() === '') {
 			res.status(400).json({ error: 'table must be a table id' });
@@ -1164,8 +1032,8 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * and table are read again, falling back to what the handler already had
 	 * when the registry cannot be read again.
 	 */
-	function answerTable(res: Response, me: string, room: RoomViewLike, table: RoomTable): void {
-		const after = magicView(rooms?.get(room.id)) ?? room;
+	function answerTable(res: Response, me: string, room: MagicRoomView, table: RoomTable): void {
+		const after = magicView(rooms.get(room.id)) ?? room;
 		res.json(tableView(after, me, after.tables.find((t) => t.id === table.id) ?? table));
 	}
 
@@ -1176,13 +1044,12 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * one match. A row with nothing to put back (a registered deck persisted
 	 * as text alone, or none) keeps whatever it holds.
 	 */
-	function recordGame(room: RoomViewLike, table: RoomTable, matchId: string, winner: 0 | 1 | null, clock: { clockMs?: [number, number]; timedOut?: boolean } = {}): void {
-		if (rooms === null) return;
+	function recordGame(room: MagicRoomView, table: RoomTable, matchId: string, winner: 0 | 1 | null, clock: { clockMs?: [number, number]; timedOut?: boolean } = {}): void {
 		// The clock's last reading is the log's alone: every game starts from the whole clock (`clockOf`).
 		rooms.recordGameResult(room.id, table.id, { matchId, winner });
 		log({ evt: 'table-game-over', room: room.id, table: table.id, matchId, winner, ...clock });
 		const after = magicView(rooms.get(room.id));
-		gauntlets?.afterGame(room.id, { seriesOver: after?.tables.find((t) => t.id === table.id)?.series.phase === 'done', winner }, table.id);
+		gauntlets.afterGame(room.id, { seriesOver: after?.tables.find((t) => t.id === table.id)?.series.phase === 'done', winner }, table.id);
 		if (after?.tables.find((t) => t.id === table.id)?.series.phase !== 'done') return;
 		restoreSeriesDecks(room.id, table.id);
 	}
@@ -1193,15 +1060,15 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * not 20min per match"*), and when it may first run (`settings.clockStart`). Nothing when the room
 	 * runs no clock.
 	 */
-	function clockOf(room: RoomViewLike): { clockMs?: [number, number]; clockStart?: ClockStart } {
-		if (rooms === null || !clockOn({ clock: room.settings.clock ?? DEFAULT_ROOM_SETTINGS.clock, tournament: room.settings.tournament === true }, room.gameType)) return {};
+	function clockOf(room: MagicRoomView): { clockMs?: [number, number]; clockStart?: ClockStart } {
+		if (!clockOn({ clock: room.settings.clock ?? DEFAULT_ROOM_SETTINGS.clock, tournament: room.settings.tournament === true }, room.gameType)) return {};
 		return { clockMs: [GAME_CLOCK_MS, GAME_CLOCK_MS], clockStart: room.settings.clockStart ?? DEFAULT_ROOM_SETTINGS.clockStart };
 	}
 
 	/** The table's series is over: every seat goes back to its registered deck (see `recordGame`). */
 	function restoreSeriesDecks(roomId: string, tableId: string): void {
-		const after = magicView(rooms?.get(roomId));
-		if (rooms === null || after === undefined) return;
+		const after = magicView(rooms.get(roomId));
+		if (after === undefined) return;
 		for (const p of playersOf(rooms, after, tableId)) {
 			const registered = p.state.seriesDeck;
 			if (registered === null || typeof registered === 'string') continue;
@@ -1222,15 +1089,13 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 */
 	/** The table still naming `match` lets go of it (`endTableMatch`); none, nothing. */
 	function endMatchOfTable(match: GameOverMatch): void {
-		if (rooms === null) return;
 		const room = rooms.roomOfMatch(match.id);
 		const table = room?.tables.find((t) => t.matchId === match.id);
 		if (room === undefined || table === undefined) return;
 		endTableMatch(room, table, match.id, match);
 	}
 
-	function endTableMatch(room: RoomViewLike, table: RoomTable, matchId: string, match: Omit<GameOverMatch, 'id'> | undefined): void {
-		if (rooms === null) return;
+	function endTableMatch(room: MagicRoomView, table: RoomTable, matchId: string, match: Omit<GameOverMatch, 'id'> | undefined): void {
 		const outcome = match?.outcome() ?? null;
 		if (outcome !== null) {
 			const clockMs = match?.clockLeft?.() ?? null;
@@ -1269,11 +1134,11 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * plays them again — and nobody is ready, because the start that made this
 	 * match spent both Readys.
 	 */
-	function liveMatchId(room: RoomViewLike, table: RoomTable): string | null {
+	function liveMatchId(room: MagicRoomView, table: RoomTable): string | null {
 		if (table.matchId === null) return null;
 		const registry = deps.matches?.() ?? null;
 		// No registry to ask: report what the table holds rather than clearing it.
-		if (registry === null || rooms === null) return table.matchId;
+		if (registry === null) return table.matchId;
 		const match = registry.get(table.matchId);
 		if (match?.status === 'starting' || match?.status === 'running') return table.matchId;
 		endTableMatch(room, table, table.matchId, match);
@@ -1301,7 +1166,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * door, one id"), so this never has to ask the draft registry which pod a
 	 * draft room's table plays.
 	 */
-	function effectivePoolOf(room: RoomViewLike): string {
+	function effectivePoolOf(room: MagicRoomView): string {
 		return room.gameType === 'draft' ? draftPoolId(room.id) : gameOf(room).format;
 	}
 
@@ -1314,8 +1179,8 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * both players are ready and the match is initiated then they are locked in
 	 * until they concede". A decided series or Gauntlet holds nothing (ruling 13).
 	 */
-	function tableLocked(room: RoomViewLike, players: TablePlayer[], matchId: string | null, tableId: string): boolean {
-		return matchId !== null || (players.length >= TABLE_SEATS && players.every((p) => p.ready)) || gauntlets?.holdsTable(room, tableId) === true;
+	function tableLocked(room: MagicRoomView, players: TablePlayer[], matchId: string | null, tableId: string): boolean {
+		return matchId !== null || (players.length >= TABLE_SEATS && players.every((p) => p.ready)) || gauntlets.holdsTable(room, tableId);
 	}
 
 	/**
@@ -1333,13 +1198,13 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * Your own deck's faults are a count; the list is named once, by the
 	 * refusal when you try to ready.
 	 */
-	function tableView(room: RoomViewLike, me: string, table: RoomTable): TableViewRow {
+	function tableView(room: MagicRoomView, me: string, table: RoomTable): TableViewRow {
 		// `liveMatchId` FIRST: it can write the table (`recordGameResult` /
 		// `releaseTableMatch`), and `playersOf` has to read the room AFTER that
 		// write or this very response could describe a room it also reports as
 		// changed (R16).
 		const matchId = liveMatchId(room, table);
-		const players = rooms === null ? [] : playersOf(rooms, room, table.id);
+		const players = playersOf(rooms, room, table.id);
 		return {
 			room: {
 				id: room.id,
@@ -1367,7 +1232,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 				// screen that follows the table learns of a move into `sideboarding`
 				// here even when nobody's ready flag changed: the agreement that
 				// begins it spends both Readys, so the flags read as they did before.
-				phase: magicView(rooms?.get(room.id))?.tables.find((t) => t.id === table.id)?.series.phase ?? table.series.phase,
+				phase: magicView(rooms.get(room.id))?.tables.find((t) => t.id === table.id)?.series.phase ?? table.series.phase,
 			},
 			// `player` is "I have a deck at this table"; `leader` is "this room's
 			// settings are mine to change". A member can be either, both or neither,
@@ -1404,7 +1269,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * after the game (the operator, 2026-10-22: "we should not display the name of the chosen deck
 	 * until after the game has concluded and players are back in the lobby").
 	 */
-	function dealtUnseen(room: RoomViewLike, state: TablePlayerState, matchId: string | null, memberId: string): boolean {
+	function dealtUnseen(room: MagicRoomView, state: TablePlayerState, matchId: string | null, memberId: string): boolean {
 		if (randomPoolOf(room) === null) return false;
 		if (matchId !== null) return true;
 		if (seriesTextOf(state) !== null) return false;
@@ -1421,13 +1286,13 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	}
 
 	/** A room made for an event seats nobody until its seats open (`Lobby.seatsShutUntil`): answered 409 here. */
-	function seatsShut(room: RoomViewLike, res: Response): boolean {
-		if ((rooms?.seatsShutUntil?.(room.id) ?? null) === null) return false;
+	function seatsShut(room: MagicRoomView, res: Response): boolean {
+		if (rooms.seatsShutUntil(room.id) === null) return false;
 		res.status(409).json({ error: SEATS_SHUT });
 		return true;
 	}
 
-	function wrongGameType(room: RoomViewLike, res: Response): boolean {
+	function wrongGameType(room: MagicRoomView, res: Response): boolean {
 		if (room.gameType === CONSTRUCTED_GAME_TYPE) return false;
 		if (room.gameType === 'draft' && (gameOf(room).pod?.phase === 'rounds' || gameOf(room).pod?.phase === 'done')) return false;
 		res.status(409).json({ error: `this room plays ${room.gameType}, not ${CONSTRUCTED_GAME_TYPE} or a pod at its tables` });
@@ -1451,7 +1316,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	}
 
 	/** The room ruleset's starting life for play's start body (`StartMatchBody.startingLife`). Nothing when the room sets none. */
-	function startingLifeOf(room: RoomViewLike): { startingLife?: number } {
+	function startingLifeOf(room: MagicRoomView): { startingLife?: number } {
 		const startingLife = room.settings.ruleset?.game.startingLife;
 		return startingLife === undefined ? {} : { startingLife };
 	}
@@ -1463,15 +1328,15 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	}
 
 	/** An All Random room's pool, or null for every other room. */
-	function randomPoolOf(room: RoomViewLike): RandomPool | null {
+	function randomPoolOf(room: MagicRoomView): RandomPool | null {
 		if (room.gameType !== CONSTRUCTED_GAME_TYPE || gameOf(room).mode !== 'random') return null;
 		const options = RandomOptionsSchema.safeParse(gameOf(room).modeOptions);
 		return options.success ? options.data.pool : null;
 	}
 
 	/** A room whose decks the server deals rather than its seats pick: All Random and Gauntlet. */
-	function dealsDecks(room: RoomViewLike): boolean {
-		return randomPoolOf(room) !== null || gauntlets?.isGauntlet(room) === true;
+	function dealsDecks(room: MagicRoomView): boolean {
+		return randomPoolOf(room) !== null || gauntlets.isGauntlet(room);
 	}
 
 	/**
@@ -1480,7 +1345,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * deck `dealDecks` holds records that era in its `choice.rules`, so two tables
 	 * of one room play their own eras and a Rematch keeps its own.
 	 */
-	function tablePoolOf(room: RoomViewLike, players: TablePlayer[]): string {
+	function tablePoolOf(room: MagicRoomView, players: TablePlayer[]): string {
 		if (dealsDecks(room)) {
 			for (const p of players) {
 				const rules = p.state.deck?.choice.rules;
@@ -1500,14 +1365,13 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * the table's players as they stand after the deal.
 	 */
 	function dealDecks(
-		room: RoomViewLike,
+		room: MagicRoomView,
 		tableId: string,
 		players: TablePlayer[],
 		ids: readonly string[],
 		era: string,
 		opts: { vsBot: boolean; ready?: boolean },
 	): { ok: true; players: TablePlayer[] } | { ok: false; error: string } {
-		if (rooms === null) return { ok: true, players };
 		const rules: DeckRules = { kind: 'standard', format: era };
 		const decks: TableDeck[] = [];
 		for (const [seat, id] of ids.entries()) {
@@ -1530,7 +1394,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	}
 
 	/** Whether an All Random room keeps each table's first deal for every game (`RandomOptions.lock`). */
-	function randomLocked(room: RoomViewLike): boolean {
+	function randomLocked(room: MagicRoomView): boolean {
 		const options = RandomOptionsSchema.safeParse(gameOf(room).modeOptions);
 		return options.success && options.data.lock === true;
 	}
@@ -1553,14 +1417,14 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * A no-op for any other room.
 	 */
 	function dealRandom(
-		room: RoomViewLike,
+		room: MagicRoomView,
 		tableId: string,
 		players: TablePlayer[],
 		vsBot: boolean,
 		rematch: boolean,
 	): { ok: true; players: TablePlayer[] } | { ok: false; error: string } {
 		const pool = randomPoolOf(room);
-		if (pool === null || rooms === null) return { ok: true, players };
+		if (pool === null) return { ok: true, players };
 		const held = players.every((p) => p.state.deck !== null) && (!vsBot || players[0]?.state.aiDeck !== undefined);
 		const phase = magicView(rooms.get(room.id))?.tables.find((t) => t.id === tableId)?.series.phase;
 		const midSeries = phase === 'sideboarding' || phase === 'between';
@@ -1596,8 +1460,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	}
 
 	/** Seat `me` at a board-state room's empty table with the deck they hold, or a legal library one. The reason it could not, or null. */
-	function seatOnBoard(room: RoomViewLike, tableId: string, me: string): string | null {
-		if (rooms === null) return null;
+	function seatOnBoard(room: MagicRoomView, tableId: string, me: string): string | null {
 		if (!rooms.sit(room.id, tableId, me)) return 'this table has no seat for you';
 		const mine = playersOf(rooms, room, tableId).find((p) => p.member.id === me);
 		if (mine === undefined || mine.state.deck !== null) return null;
@@ -1631,7 +1494,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * a fact about a person, it differs between the two players, and the gate's
 	 * own refusal says it in the first person.
 	 */
-	function unknownPool(room: RoomViewLike, res: Response): boolean {
+	function unknownPool(room: MagicRoomView, res: Response): boolean {
 		const pool = effectivePoolOf(room);
 		const draftId = draftIdOfPool(pool);
 		if (draftId === null) {
@@ -1678,7 +1541,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * unlimited, so sideboarding one does too. For every other pool a basic is
 	 * part of the fixed 75 like any other card. `null` when it is legal.
 	 */
-	function sideboardIssue(room: RoomViewLike, previousText: string, nextText: string): string | null {
+	function sideboardIssue(room: MagicRoomView, previousText: string, nextText: string): string | null {
 		const excludeBasics = draftIdOfPool(effectivePoolOf(room)) !== null;
 		const previous = multisetOf(poolOf(deckFromDeckFile(parseDck(previousText))), excludeBasics);
 		const next = multisetOf(poolOf(deckFromDeckFile(parseDck(nextText))), excludeBasics);
@@ -1703,67 +1566,43 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	tables.get('/rooms/:roomId/my-deck', (req: Request, res: Response) => {
 		const found = tableFor(req, res, String(req.params.roomId));
 		if (found === null) return;
-		const next = rooms?.nextDeck?.(found.room.id, found.me) ?? null;
+		const next = rooms.nextDeck(found.room.id, found.me);
 		const deck = next === null ? null : 'deck' in next ? readDeck(next.deck) : (readPlayerState(next.state)?.deck ?? null);
-		if (deck === null) {
-			res.status(404).json({ error: 'no deck of yours in this room' });
-			return;
-		}
+		if (deck === null) return refuse(res, 404, 'no deck of yours in this room');
 		const costs = deps.deckCosts?.()?.(effectivePoolOf(found.room)) ?? LIBRARY_CARD_COSTS;
 		res.json(deckListOf(deck.text, costs));
 	});
 
 	tables.put('/rooms/:roomId/deck', (req: Request, res: Response) => {
 		const found = tableFor(req, res, String(req.params.roomId));
-		if (found === null || rooms === null) return;
+		if (found === null) return;
 		const { room, me } = found;
 		if (wrongGameType(room, res)) return;
 		const parsed = parseDeckBody(req.body);
-		if (!parsed.ok) {
-			res.status(400).json({ error: parsed.error });
-			return;
-		}
+		if (!parsed.ok) return refuse(res, 400, parsed.error);
 		const table = resolveTable(res, room, parsed.table);
 		if (table === null) return;
-		if (liveMatchId(room, table) !== null) {
-			res.status(409).json({ error: 'the match has already started' });
-			return;
-		}
+		if (liveMatchId(room, table) !== null) return refuse(res, 409, 'the match has already started');
 		if (unknownPool(room, res)) return;
 		// A dealt table's decks are the server's (`dealDecks`); a seat changes its own
 		// only by sideboarding it, in the era it was dealt — and a Gauntlet never sideboards.
-		if (dealsDecks(room) && (gauntlets?.isGauntlet(room) === true || table.series.phase !== 'sideboarding')) {
-			res.status(409).json({ error: "this table's decks are dealt" });
-			return;
-		}
+		if (dealsDecks(room) && (gauntlets.isGauntlet(room) || table.series.phase !== 'sideboarding')) return refuse(res, 409, "this table's decks are dealt");
 		// A draft room with `deckEdits` off: a player who has played keeps that deck, and only re-splits it while sideboarding.
-		if (table.series.phase !== 'sideboarding' && rooms.deckEditsClosed?.(room.id, me) === true) {
-			res.status(409).json({ error: DECK_EDITS_OFF });
-			return;
-		}
+		if (table.series.phase !== 'sideboarding' && rooms.deckEditsClosed(room.id, me)) return refuse(res, 409, DECK_EDITS_OFF);
 		const players = playersOf(rooms, room, table.id);
 		const seat: SeatRequest = { deck: parsed.deck, rules: { ...rulesOf(tablePoolOf(room, players)), ...rulesetDeckOf(room.settings.ruleset) } };
 		const mine = players.find((p) => p.member.id === me);
-		if (mine === undefined && players.length >= TABLE_SEATS) {
-			res.status(409).json({ error: 'this table already has two players' });
-			return;
-		}
+		if (mine === undefined && players.length >= TABLE_SEATS) return refuse(res, 409, 'this table already has two players');
 		if (mine === undefined && seatsShut(room, res)) return;
 		const verdict = checkSeat(seat, context(req));
-		if ('error' in verdict) {
-			res.status(400).json({ error: verdict.error });
-			return;
-		}
+		if ('error' in verdict) return refuse(res, 400, verdict.error);
 		// Sideboarding (§D bullet 3): a resubmission is accepted only when it is
 		// the SAME 75(ish) the series started with, differently split — never a
 		// different deck wearing the room's legality check.
 		const registered = mine === undefined ? null : seriesTextOf(mine.state);
 		if (table.series.phase === 'sideboarding' && registered !== null) {
 			const issue = sideboardIssue(room, registered, verdict.text);
-			if (issue !== null) {
-				res.status(409).json({ error: issue });
-				return;
-			}
+			if (issue !== null) return refuse(res, 409, issue);
 		}
 		// A new deck un-readies you: what you readied with is not what you hold.
 		// `choice` keeps the room's rules beside the deck, so the hold records which
@@ -1791,23 +1630,17 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 
 	tables.post('/rooms/:roomId/ready', (req: Request, res: Response) => {
 		const found = tableFor(req, res, String(req.params.roomId));
-		if (found === null || rooms === null) return;
+		if (found === null) return;
 		const { room, me } = found;
 		if (wrongGameType(room, res)) return;
 		const body = (req.body ?? {}) as Record<string, unknown>;
 		const keys = Object.keys(body);
-		if (typeof body.ready !== 'boolean' || keys.some((k) => k !== 'ready' && k !== 'table' && k !== 'rematch') || (body.rematch !== undefined && body.rematch !== true)) {
-			res.status(400).json({ error: 'body is { ready: boolean, table?, rematch?: true }' });
-			return;
-		}
+		if (typeof body.ready !== 'boolean' || keys.some((k) => k !== 'ready' && k !== 'table' && k !== 'rematch') || (body.rematch !== undefined && body.rematch !== true)) return refuse(res, 400, 'body is { ready: boolean, table?, rematch?: true }');
 		// Pressed on a finished game's Rematch, not the room's Ready: the decks are kept, even into a new series.
 		const rematch = body.rematch === true;
 		const table = resolveTable(res, room, body.table);
 		if (table === null) return;
-		if (liveMatchId(room, table) !== null) {
-			res.status(409).json({ error: 'the match has already started' });
-			return;
-		}
+		if (liveMatchId(room, table) !== null) return refuse(res, 409, 'the match has already started');
 		const players = playersOf(rooms, room, table.id);
 		const seat = players.findIndex((p) => p.member.id === me);
 		const mine = players[seat];
@@ -1815,10 +1648,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		// seated" and "seated, no deck", because the fix is the same. An All
 		// Random seat readies with none: both Readys deal the decks, below.
 		const dealt = randomPoolOf(room) !== null;
-		if (mine === undefined || (mine.state.deck === null && !dealt)) {
-			res.status(409).json({ error: dealt ? 'take a seat before you ready up' : 'load a deck before you ready up' });
-			return;
-		}
+		if (mine === undefined || (mine.state.deck === null && !dealt)) return refuse(res, 409, dealt ? 'take a seat before you ready up' : 'load a deck before you ready up');
 		// An illegal deck blocks THIS player's ready and nobody else's, and says
 		// which card did it — the same sentence the gate refuses a match with.
 		if (body.ready && mine.state.deck !== null && !mine.state.deck.verdict.legal) {
@@ -1871,20 +1701,14 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 */
 	tables.post('/rooms/:roomId/sit', (req: Request, res: Response) => {
 		const found = tableFor(req, res, String(req.params.roomId));
-		if (found === null || rooms === null) return;
+		if (found === null) return;
 		const { room, me } = found;
 		if (wrongGameType(room, res)) return;
 		const parsedBody = parseSitBody(req.body);
-		if (!parsedBody.ok) {
-			res.status(400).json({ error: parsedBody.error });
-			return;
-		}
+		if (!parsedBody.ok) return refuse(res, 400, parsedBody.error);
 		const table = resolveTable(res, room, parsedBody.table);
 		if (table === null) return;
-		if (liveMatchId(room, table) !== null) {
-			res.status(409).json({ error: 'the match has already started' });
-			return;
-		}
+		if (liveMatchId(room, table) !== null) return refuse(res, 409, 'the match has already started');
 		const { seat } = parsedBody;
 		const players = playersOf(rooms, room, table.id);
 		const mine = players.find((p) => p.member.id === me);
@@ -1892,23 +1716,11 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			res.json(tableView(room, me, table));
 			return;
 		}
-		if (gauntlets?.holdsTable(room, table.id) === true) {
-			res.status(409).json({ error: 'the Gauntlet has started' });
-			return;
-		}
-		if (mine !== undefined && tableLocked(room, players, null, table.id)) {
-			res.status(409).json({ error: 'both players are ready — the table is locked' });
-			return;
-		}
-		if (seat !== undefined && players.some((p) => p.seat === seat)) {
-			res.status(409).json({ error: 'that seat is already taken' });
-			return;
-		}
+		if (gauntlets.holdsTable(room, table.id)) return refuse(res, 409, 'the Gauntlet has started');
+		if (mine !== undefined && tableLocked(room, players, null, table.id)) return refuse(res, 409, 'both players are ready — the table is locked');
+		if (seat !== undefined && players.some((p) => p.seat === seat)) return refuse(res, 409, 'that seat is already taken');
 		if (seatsShut(room, res)) return;
-		if (mine === undefined && players.length >= TABLE_SEATS) {
-			res.status(409).json({ error: 'this table already has two players' });
-			return;
-		}
+		if (mine === undefined && players.length >= TABLE_SEATS) return refuse(res, 409, 'this table already has two players');
 		// A move keeps the deck the player already holds; only someone new to the table starts empty.
 		if (!rooms.sit(room.id, table.id, me, seat) || (mine === undefined && !rooms.setPlayerState(room.id, me, EMPTY_SEAT))) {
 			notFound(res);
@@ -1927,31 +1739,22 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 */
 	tables.post('/rooms/:roomId/stand', (req: Request, res: Response) => {
 		const found = tableFor(req, res, String(req.params.roomId));
-		if (found === null || rooms === null) return;
+		if (found === null) return;
 		const { room, me } = found;
 		if (wrongGameType(room, res)) return;
 		const parsedBody = parseTableBody(req.body);
-		if (!parsedBody.ok) {
-			res.status(400).json({ error: parsedBody.error });
-			return;
-		}
+		if (!parsedBody.ok) return refuse(res, 400, parsedBody.error);
 		const table = resolveTable(res, room, parsedBody.table);
 		if (table === null) return;
 		const matchId = liveMatchId(room, table);
-		if (matchId !== null) {
-			res.status(409).json({ error: 'the match has already started' });
-			return;
-		}
+		if (matchId !== null) return refuse(res, 409, 'the match has already started');
 		const players = playersOf(rooms, room, table.id);
 		const seat = players.findIndex((p) => p.member.id === me);
 		if (seat < 0) {
 			res.json(tableView(room, me, table));
 			return;
 		}
-		if (tableLocked(room, players, matchId, table.id)) {
-			res.status(409).json({ error: 'both players are ready — the table is locked' });
-			return;
-		}
+		if (tableLocked(room, players, matchId, table.id)) return refuse(res, 409, 'both players are ready — the table is locked');
 		if (!rooms.stand(room.id, table.id, me) || !rooms.setPlayerState(room.id, me, undefined)) {
 			notFound(res);
 			return;
@@ -1966,10 +1769,6 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * `RoomTable`.
 	 */
 	tables.post('/rooms/:roomId/tables', (req: Request, res: Response) => {
-		if (rooms === null) {
-			notFound(res);
-			return;
-		}
 		const roomId = String(req.params.roomId);
 		const room = magicView(rooms.get(roomId));
 		const me = httpCaller(req);
@@ -1978,10 +1777,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			return;
 		}
 		const result = rooms.addTable(roomId, me);
-		if (!result.ok) {
-			res.status(403).json({ error: 'only the room leader can add a table' });
-			return;
-		}
+		if (!result.ok) return refuse(res, 403, 'only the room leader can add a table');
 		log({ evt: 'table-added', room: roomId, table: result.table.id });
 		res.status(201).json(result.table);
 	});
@@ -1991,10 +1787,6 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * an empty, idle table other than the first.
 	 */
 	tables.delete('/rooms/:roomId/tables/:tableId', (req: Request, res: Response) => {
-		if (rooms === null) {
-			notFound(res);
-			return;
-		}
 		const roomId = String(req.params.roomId);
 		const tableId = String(req.params.tableId);
 		const room = magicView(rooms.get(roomId));
@@ -2062,29 +1854,17 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	/** `{ room }`: the product's start. Both players' own decks, assembled here. */
 	function startFromRoom(req: Request, res: Response, next: NextFunction, body: Record<string, unknown>): void {
 		for (const key of Object.keys(body)) {
-			if (key !== 'room' && key !== 'bot' && key !== 'table' && key !== 'rematch') {
-				res.status(400).json({ error: `body: unknown field ${key}` });
-				return;
-			}
+			if (key !== 'room' && key !== 'bot' && key !== 'table' && key !== 'rematch') return refuse(res, 400, `body: unknown field ${key}`);
 		}
-		if (body.bot !== undefined && body.bot !== true) {
-			res.status(400).json({ error: 'body.bot is true or absent' });
-			return;
-		}
-		if (body.rematch !== undefined && body.rematch !== true) {
-			res.status(400).json({ error: 'body.rematch is true or absent' });
-			return;
-		}
+		if (body.bot !== undefined && body.bot !== true) return refuse(res, 400, 'body.bot is true or absent');
+		if (body.rematch !== undefined && body.rematch !== true) return refuse(res, 400, 'body.rematch is true or absent');
 		const vsBot = body.bot === true;
 		// Pressed on a finished game's Rematch: the bot keeps its deck, even into a new series.
 		const rematch = body.rematch === true;
 		const roomId = body.room;
-		if (typeof roomId !== 'string' || roomId.trim() === '') {
-			res.status(400).json({ error: 'body.room is a room id' });
-			return;
-		}
+		if (typeof roomId !== 'string' || roomId.trim() === '') return refuse(res, 400, 'body.room is a room id');
 		const found = tableFor(req, res, roomId);
-		if (found === null || rooms === null) return;
+		if (found === null) return;
 		const { room, me } = found;
 		if (wrongGameType(room, res)) return;
 		const table = resolveTable(res, room, body.table);
@@ -2099,15 +1879,9 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		// A pod's series is its round: once it is over, the next game is the pod's
 		// next round, never another series at the same table (the operator,
 		// 2026-10-19: "it seems like it just lets me keep clicking 'next game' forever").
-		if (gameOf(room).pod !== null && table.series.phase === 'done') {
-			res.status(409).json({ error: 'this series is over — the standings are in the room' });
-			return;
-		}
-		const gauntletRefusal = gauntlets?.startRefusal(room, table.id) ?? null;
-		if (gauntletRefusal !== null) {
-			res.status(409).json({ error: gauntletRefusal });
-			return;
-		}
+		if (gameOf(room).pod !== null && table.series.phase === 'done') return refuse(res, 409, 'this series is over — the standings are in the room');
+		const gauntletRefusal = gauntlets.startRefusal(room, table.id);
+		if (gauntletRefusal !== null) return refuse(res, 409, gauntletRefusal);
 		// Keyed by table, not room: two different tables of the same room start
 		// independently.
 		const startKey = `${room.id}:${table.id}`;
@@ -2124,10 +1898,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		// may already have seated them (`room/lobby.ts`'s `#autoSeat`), deckless.
 		if (vsBot && gameOf(room).scenario !== undefined && gameOf(room).pod === null && players.every((p) => p.member.id === me) && (players[0]?.state.deck ?? null) === null) {
 			const refusal = seatOnBoard(room, table.id, me);
-			if (refusal !== null) {
-				res.status(409).json({ error: refusal });
-				return;
-			}
+			if (refusal !== null) return refuse(res, 409, refusal);
 			players = playersOf(rooms, room, table.id);
 		}
 		if (vsBot) {
@@ -2141,20 +1912,11 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			// room mounts the table for everyone at once, so "the only member" was
 			// never true there and the AI was unreachable at a party. One seated
 			// human, and it is the caller: the rest of the room watches.
-			if (players.length !== 1 || players[0]!.member.id !== me) {
-				res.status(409).json({ error: 'a bot game is for a table with one seated player' });
-				return;
-			}
+			if (players.length !== 1 || players[0]!.member.id !== me) return refuse(res, 409, 'a bot game is for a table with one seated player');
 			const deal = dealRandom(room, table.id, players, true, rematch);
-			if (!deal.ok) {
-				res.status(409).json({ error: deal.error });
-				return;
-			}
+			if (!deal.ok) return refuse(res, 409, deal.error);
 			players = deal.players;
-			if (players[0]!.state.deck === null) {
-				res.status(409).json({ error: 'load a deck first' });
-				return;
-			}
+			if (players[0]!.state.deck === null) return refuse(res, 409, 'load a deck first');
 		} else {
 			/*
 			 * The three ways a table of two is simply NOT READY YET. Both pages start the game by
@@ -2185,10 +1947,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		// Every seat that plays holds a deck from here on; the two gates above are
 		// what make this a statement and not a hope.
 		const loaded = loadedOf(players);
-		if (loaded.length !== players.length) {
-			res.status(409).json({ error: 'a seated player has not loaded a deck' });
-			return;
-		}
+		if (loaded.length !== players.length) return refuse(res, 409, 'a seated player has not loaded a deck');
 		// BOTH decks against the ROOM's pool, which is what makes the pool a
 		// property of the table: one rule, applied to both seats, independent of who
 		// pressed the button. The stored verdict is not the authority here — it was
@@ -2218,10 +1977,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 				{ deck: { dck: player.deck.text }, rules: { ...rulesOf(pool), ...rulesetDeckOf(room.settings.ruleset) } },
 				contextFor(player.member.id),
 			);
-			if ('error' in verdict) {
-				res.status(409).json({ error: `this room's table cannot be checked: ${verdict.error}` });
-				return;
-			}
+			if ('error' in verdict) return refuse(res, 409, `this room's table cannot be checked: ${verdict.error}`);
 			if (!verdict.legal) {
 				log({ evt: 'room-start-refused', room: room.id, issues: verdict.issues.length });
 				res.status(422).json({ error: `${player.member.name}'s deck is not legal in ${poolName(pool)}` });
@@ -2247,7 +2003,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		// A Classic tournament pairing holds the deck its lock dealt that AI entrant
 		// (`seatTournamentDeck`); its first game is a new series and still plays it.
 		// A drafted pool's pairing deals its bot below, from that bot's own picks.
-		const lockedForPairing = draftIdOfPool(pool) === null && deps.rooms?.tournamentPairingOf?.(room.id, table.id) != null;
+		const lockedForPairing = draftIdOfPool(pool) === null && rooms.tournamentPairingOf(room.id, table.id) != null;
 		const botKept = vsBot && held !== undefined && (dealsDecks(room) || lockedForPairing || !newSeries || rematch);
 		if (vsBot) {
 			const owner = loaded[0]!.member.id;
@@ -2256,34 +2012,22 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 				botDeck = held;
 			} else if (draftId !== null) {
 				// A pod round's bot plays its own drafted pool; any other drafted table, the bot that drafted across from its human.
-				const paired = deps.rooms?.tournamentPairingOf?.(room.id, table.id)?.entrants[1];
+				const paired = rooms.tournamentPairingOf(room.id, table.id)?.entrants[1];
 				const draftRoom = deps.draftRooms?.find(draftId);
 				const across = draftRoom === undefined ? null : botSeatAcrossFrom(draftRoom, owner);
 				botDeck = paired !== undefined && isAiEntrant(paired) ? draftedBotDeck(draftId, aiEntrantSeat(paired)) : across === null ? null : draftedBotDeck(draftId, across);
-				if (botDeck === null) {
-					res.status(409).json({ error: 'no bot drafted in this pod, so the AI has nothing to play' });
-					return;
-				}
+				if (botDeck === null) return refuse(res, 409, 'no bot drafted in this pod, so the AI has nothing to play');
 			} else {
 				const picked = pickLibraryBotDeckText(pool, owner);
-				if (picked === null) {
-					res.status(409).json({ error: `no deck in the library is legal in ${poolName(pool)}, so the bot has nothing to play` });
-					return;
-				}
+				if (picked === null) return refuse(res, 409, `no deck in the library is legal in ${poolName(pool)}, so the bot has nothing to play`);
 				botDeck = picked;
 			}
 		}
 		const registry = deps.matches?.() ?? null;
-		if (registry === null) {
-			res.status(503).json({ error: 'this server cannot seat a room at a match (no match registry)' });
-			return;
-		}
+		if (registry === null) return refuse(res, 503, 'this server cannot seat a room at a match (no match registry)');
 		const playing = registry.active().filter((m) => m.status === 'starting' || m.status === 'running');
 		const full = players.find((p) => playing.filter((m) => m.seatOf(p.member.id) !== null).length >= MAX_MATCHES_PER_PERSON);
-		if (full !== undefined) {
-			res.status(409).json({ error: `${full.member.name} is already playing ${MAX_MATCHES_PER_PERSON} matches` });
-			return;
-		}
+		if (full !== undefined) return refuse(res, 409, `${full.member.name} is already playing ${MAX_MATCHES_PER_PERSON} matches`);
 
 		const waiting: ((status: number, payload: unknown) => void)[] = [];
 		starting.set(startKey, waiting);
@@ -2405,12 +2149,12 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * `http/decks.ts`'s `inTournament` reads it): such a deck keeps its drafted art. `null` is the AI.
 	 */
 	function artPinSeatsOf(roomId: string, pool: string, seated: readonly (LoadedPlayer | null)[], aiDeck: string | null): ArtPinSeat[] {
-		const users = new Map((rooms?.usersOf?.(roomId) ?? []).map((u) => [u.memberId, u.userId]));
+		const users = new Map(rooms.usersOf(roomId).map((u) => [u.memberId, u.userId]));
 		return seated.map((p) => {
 			if (p === null) return { userId: null, deck: aiDeck, locked: false };
 			const drafted = draftedDeckOf(pool, p.member.id, p.deck.text);
 			const podId = drafted === undefined ? null : podOfDeckId(drafted);
-			const pod = podId === null || rooms === null ? undefined : magicView(rooms.get(podId));
+			const pod = podId === null ? undefined : magicView(rooms.get(podId));
 			return { userId: users.get(p.member.id) ?? null, deck: p.deck.text, locked: pod !== undefined && gameOf(pod).pod?.phase !== 'done' };
 		});
 	}
@@ -2440,10 +2184,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		}
 
 		const parsed = parseStartRequest(body);
-		if (!parsed.ok) {
-			res.status(400).json({ error: parsed.error });
-			return;
-		}
+		if (!parsed.ok) return refuse(res, 400, parsed.error);
 		// The shape Wave 13 removed: one person choosing both people's decks.
 		// Against the AI the second deck is nobody else's, so that arm stays.
 		if (parsed.value.opponent === 'human') {
@@ -2503,11 +2244,8 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * the match's pool was drafted in; `event` is the tournament the room is playing, the id its
 	 * standings are kept under (`room/pods.ts`'s `tournamentId`), once its field is dealt.
 	 */
-	const sourceOf = (room: RoomViewLike, pool: string): Record<string, string> => {
-		const game = gameOf(room) as NonNullable<RoomViewLike['game']> & {
-			draftStartedAt?: string | null;
-			pod: { plan?: { rounds: readonly PoolSource[] } | null } | null;
-		};
+	const sourceOf = (room: MagicRoomView, pool: string): Record<string, string> => {
+		const game = gameOf(room);
 		const rounds = room.gameType === 'draft' ? (game.pod?.plan?.rounds ?? []) : [];
 		const [first] = rounds;
 		const attrs: Record<string, string> = { source: 'constructed' };
@@ -2529,14 +2267,14 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		library,
 		seriesEnded: restoreSeriesDecks,
 		awardGame(roomId, tableId, winner) {
-			const room = magicView(rooms?.get(roomId));
+			const room = magicView(rooms.get(roomId));
 			const table = room?.tables.find((t) => t.id === tableId);
 			if (room === undefined || table === undefined) return false;
 			recordGame(room, table, table.matchId ?? `awarded-${String(Date.now())}`, winner);
 			return true;
 		},
 		seatAvatar(matchId, memberId) {
-			const room = rooms?.roomOfMatch(matchId);
+			const room = rooms.roomOfMatch(matchId);
 			if (memberId === AI_SEAT_OWNER) {
 				const table = room?.tables.find((t) => t.matchId === matchId);
 				return room === undefined ? undefined : tableAi(rooms, room, table?.id)?.avatarId;
@@ -2544,10 +2282,10 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			return room?.members.find((m) => m.id === memberId)?.avatarId;
 		},
 		seatLook(matchId, memberId) {
-			return rooms?.roomOfMatch(matchId)?.members.find((m) => m.id === memberId)?.look;
+			return rooms.roomOfMatch(matchId)?.members.find((m) => m.id === memberId)?.look;
 		},
 		matchStart(match) {
-			const room = rooms?.roomOfMatch(match.id);
+			const room = rooms.roomOfMatch(match.id);
 			if (room === undefined) return null;
 			// A testing room's own game never reaches the real match-stats store —
 			// same reason `matchStart` already answers `null` for a match no room
@@ -2603,7 +2341,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		},
 		releaseGoneMatches() {
 			// A room of a game Magic does not play has no tables.
-			for (const room of (rooms?.list() ?? []).flatMap((r) => magicView(r) ?? [])) for (const table of room.tables) liveMatchId(room, table);
+			for (const room of rooms.list().flatMap((r) => magicView(r) ?? [])) for (const table of room.tables) liveMatchId(room, table);
 		},
 		gameOver: endMatchOfTable,
 		matchFreed: endMatchOfTable,

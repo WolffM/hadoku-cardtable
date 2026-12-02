@@ -111,6 +111,10 @@ describe('a room of a game Magic does not play, through Magic’s readers', () =
 		expect(await res.json()).toEqual({ error: 'no such room' });
 	});
 
+	it('a hosted room’s leader changing settings on Magic’s server is told the room has no settings', () => {
+		expect(lobby.setSettings(hosted.id, me, { handSmoothing: false })).toEqual({ ok: false, reason: 'no-settings' });
+	});
+
 	it('a table route (tableFor): no room here', async () => {
 		const res = await fetch(`${base}/api/tables/rooms/${hosted.id}`, { headers: { 'x-user-id': 'user-hosted-paths' } });
 		expect(res.status).toBe(404);

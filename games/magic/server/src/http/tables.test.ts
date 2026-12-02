@@ -279,13 +279,12 @@ describe('checkSeat', () => {
 const TRANSCRIPT = loadTranscript();
 const OPENING = TRANSCRIPT.slice(0, TRANSCRIPT.findIndex((l) => l.t === 'frame' && (l.frame as { kind: string }).kind === 'ask'));
 
-/* ── a stand-in for lane A's lobby ───────────────────────────────────── */
+/* ── a stand-in for the lobby ────────────────────────────────────────── */
 
 /**
- * The A↔C room contract as an in-memory fake. `games/magic/server/src/room/lobby.ts`
- * is lane A's file and was not on the branch when this was written, so the
- * routes take the subset they need (`TablesRooms`) as a structural type and
- * this implements it. When A lands, `index.ts` passes the real `Lobby`.
+ * The part of the lobby the table routes read (`TablesRooms`) as an in-memory fake, so a test can put a
+ * room in a state the real lobby's setters never leave it in. Its rooms carry the fields those routes
+ * read, not a whole view.
  */
 interface FakeRoom {
 	id: string;
@@ -293,7 +292,7 @@ interface FakeRoom {
 	gameType: string;
 	settings: { handSmoothing: boolean; clock?: ClockSetting; clockStart?: ClockStart; ruleset?: Ruleset | null };
 	leader: string;
-	/** `avatarId` optional and never blank, exactly as `RoomViewLike` states it. */
+	/** `avatarId` optional and never blank, exactly as `MagicRoomView` states it. */
 	members: { id: string; name: string; avatarId?: string }[];
 	/** Wave 71: always at least one. The real `RoomTable` shape — `players` already resolved, as `viewOf` resolves it. */
 	tables: RoomTable[];
@@ -306,7 +305,7 @@ interface FakeRoom {
 	game: {
 		/** The room's pool: one per table, for both seats. */
 		format: string;
-		/** `RoomViewLike` carries it, but no test in this file plays a pod — every fake room is constructed and this stays `null`. */
+		/** `MagicRoomView` carries it, but no test in this file plays a pod — every fake room is constructed and this stays `null`. */
 		pod: { phase: string } | null;
 		/** A Constructed room's mode and its options (`@hadoku/shared`'s `RoomModeState`); absent reads as no mode chosen. The mode sizes its series (`room/series.ts`'s `seriesFormatOf`). */
 		mode?: RoomModeState['mode'];
@@ -331,9 +330,15 @@ function withGame(room: FakeRoom, game: Partial<FakeRoom['game']>): FakeRoom {
 	return room;
 }
 
-interface FakeLobby extends TablesRooms {
+/** `TablesRooms`' methods with the lobby's own arguments, each answering what the fake builds. */
+type FakeRooms = { [K in keyof TablesRooms]: TablesRooms[K] extends (...args: infer A) => unknown ? (...args: A) => unknown : never };
+
+interface FakeLobby extends FakeRooms {
 	open(id: string, members: FakeRoom['members'], gameType?: string, format?: string): FakeRoom;
 	room(id: string): FakeRoom | undefined;
+	get(id: string): FakeRoom | undefined;
+	list(): FakeRoom[];
+	roomOfMatch(matchId: string): FakeRoom | undefined;
 }
 
 /** An empty, `seating` table — what a new room's first table, and `addTable`, both start as. */
@@ -383,6 +388,16 @@ function fakeLobby(): FakeLobby {
 			return room;
 		},
 		room: (id) => held.get(id),
+		// What these tests never set: no seat is shut, nobody has a next deck or a fixed one, no account
+		// pins art, no avatar changes, no pod deals and no pairing.
+		seatsShutUntil: () => null,
+		nextDeck: () => null,
+		deckEditsClosed: () => false,
+		usersOf: () => [],
+		onAvatarChange: () => () => undefined,
+		podDraft: () => null,
+		tournamentPairingOf: () => null,
+		useGameHooks: () => undefined,
 		gauntlet: (id) => held.get(id)?.gauntlet ?? null,
 		setGauntlet(id, gauntlet) {
 			const room = held.get(id);
@@ -564,7 +579,8 @@ async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLin
 		library,
 		draftRooms: rooms,
 		log: () => {},
-		rooms: lobby,
+		// The fake's rooms are not whole views (`FakeLobby`): the routes read only what they carry.
+		rooms: lobby as unknown as TablesRooms,
 		matches: () => attached?.matches ?? null,
 	});
 	const playBodies: Record<string, unknown>[] = [];
@@ -1190,8 +1206,7 @@ describe('bypass routes, each refused with the card named', () => {
  * two decks. The old shape — one body carrying two decks against a person — is
  * closed, and closed with a test rather than only removed from the screen.
  *
- * The lobby here is the in-memory `fakeLobby` above: lane A owns the real one,
- * and the routes take only the four methods they need as a structural type.
+ * The lobby here is the in-memory `fakeLobby` above.
  */
 describe('a room table', () => {
 	const MEMBERS = [
@@ -1984,6 +1999,7 @@ describe('a room table', () => {
 			expect(locked(during.body)).toBe(true);
 			expect(await stand(h, 'alice')).toMatchObject({ status: 409, body: { error: 'the match has already started' } });
 			expect(await sit(h, 'carol')).toMatchObject({ status: 409, body: { error: 'the match has already started' } });
+			expect(await putDeck(h, 'alice', deckBody(SECOND_DECK))).toMatchObject({ status: 409, body: { error: 'the match has already started' } });
 			expect(players((await view(h, 'carol')).body).map((p) => p.name)).toEqual(['user-alice', 'user-bob']);
 		});
 
@@ -2367,13 +2383,13 @@ describe('a room table', () => {
 	});
 
 	/**
-	 * Wave 72 §P step 1: the eager series. `GET /api/rooms/:id` is lane A's
-	 * own route (`http/rooms.ts`) and calls `lobby.get` directly — it never
-	 * touches this file's `tableView`/`liveMatchId`, so before this wave
-	 * nothing told the room a match had ended until some request happened to
-	 * hit a `/api/tables` route first. `h.lobby.get` stands in for that read
-	 * here: it is the exact method `http/rooms.ts` calls, and `FakeLobby`'s
-	 * header says it is lane A's stand-in. No `/api/tables` route — in
+	 * The eager series. `GET /api/rooms/:id` is `http/rooms.ts`'s route and
+	 * calls `lobby.get` directly — it never touches `routes.ts`'
+	 * `tableView`/`liveMatchId`, so only play's own end event can tell the
+	 * room a match has ended before some request happens to hit a
+	 * `/api/tables` route. `h.lobby.get` stands in for that read
+	 * here: it is the exact method `http/rooms.ts` calls, and `FakeLobby`
+	 * stands in for the lobby. No `/api/tables` route — in
 	 * particular `view()` — is called anywhere in this test.
 	 */
 	it("records a table's finished game at once, from play's own end event, with no /api/tables read in between", async () => {
@@ -3324,7 +3340,7 @@ describe('a pod table plays each drafter’s own pool', () => {
 
 		it('reads a 25-card build as built and legal before the start', async () => {
 			let hooks: GameHooks | undefined;
-			const h = await boot({ lobby: { ...fakeLobby(), useGameType: (type, given) => void (type === 'draft' && (hooks = given)) } });
+			const h = await boot({ lobby: { ...fakeLobby(), useGameHooks: (given) => void (hooks = given) } });
 			const pools = pod(h);
 			const room = openRoom(h);
 			room.game.pod = { phase: 'building' };

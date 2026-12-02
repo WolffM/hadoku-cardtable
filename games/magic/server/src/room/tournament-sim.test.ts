@@ -179,8 +179,7 @@ async function boot(opts: { n: number; draftBots: DraftBots; seed: number; pickT
 		await Promise.resolve();
 		return next() < 0.5 ? { wins: [2, Math.floor(next() * 2)], gameMs: [600_000, 700_000] } : { wins: [Math.floor(next() * 2), 2], gameMs: [600_000, 700_000] };
 	});
-	lobby.useGameType('draft', hooks);
-	lobby.useGameType('constructed-1v1', hooks);
+	lobby.useGameHooks(hooks);
 
 	const people = Array.from({ length: opts.n }, (_, i) => memberFor(i));
 	const owner = people[0]!;

@@ -24,8 +24,7 @@ async function lobbyOf(hooks: GameHooks): Promise<Lobby> {
 	const dir = await mkdtemp(join(tmpdir(), 'cardtable-next-deck-'));
 	dirs.push(dir);
 	const lobby = await openLobby({ dir, now: () => 1_800_000_000_000 });
-	lobby.useGameType('constructed-1v1', hooks);
-	lobby.useGameType('draft', hooks);
+	lobby.useGameHooks(hooks);
 	return lobby;
 }
 

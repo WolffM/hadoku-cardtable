@@ -228,7 +228,7 @@ export function randomFormat(random: () => number, formats: readonly CatalogForm
 /**
  * The PUBLIC shape. Every response body that carries a room uses exactly this:
  * `@hadoku/shared`'s `RoomView`, which the browser parses with, plus the part
- * the room's game type adds (`useGameView`). Magic's part (`magic-view.ts`) and
+ * a room Magic plays adds. Magic's part (`magic-view.ts`) and
  * its tables, settings, locks and matchId are every optional key below; a room
  * of a type with no part of its own has none of them, so a reader reaches
  * them through `magicView`, which answers only for a room Magic plays.
@@ -243,9 +243,6 @@ export type MagicRoomView = RoomView & MagicRoomFields;
 
 /** One of the game types Magic plays (`isMagicGameType`). */
 type MagicGameType = (typeof GAME_TYPES)[number];
-
-/** A game type's own part of a room's view: every key it answers is spread over the room's platform view. */
-type GameViewPart = (room: RoomRecord, checks: GameHooks) => Partial<MagicViewPart>;
 
 interface CreateRoomInput extends RoomCreateInput {
 	gameType: GameType;
@@ -322,12 +319,6 @@ type SetModeResult =
 type SetFormatResult =
 	| { ok: true; room: MagicRoomView }
 	| { ok: false; reason: 'no-room' | 'not-leader' | 'draft-started' | 'mode-locked' | 'historical' | 'free-play' };
-
-
-/** `SetFormatResult`'s three refusals (one leader, one shape). */
-type SetSettingsResult =
-	| { ok: true; room: MagicRoomView }
-	| { ok: false; reason: 'no-room' | 'not-leader' | 'draft-started' | 'mode-locked' | 'historical' };
 
 type AddTableResult = | { ok: true; room: MagicRoomView; table: RoomTable } | { ok: false; reason: 'no-room' | 'not-leader' };
 
@@ -416,379 +407,6 @@ export const ROOM_MATCHES_KEPT = 8;
 /** The fewest people a draft room has for its pod to show as a tournament; fewer is kept, hidden (the operator, 2026-11-29). */
 export const MIN_DRAFT_TOURNAMENT_PEOPLE = 4;
 
-/** What Magic's lobby answers: the core's operations (`RoomLobby`, whose docs they carry) and Magic's own. */
-export interface Lobby
-	extends Pick<
-		RoomLobby<RoomView, CreateRoomInput>,
-		| 'list' | 'offered' | 'touch' | 'get' | 'isMember' | 'playerState' | 'setPlayerState' | 'setReady' | 'setAvatar' | 'onAvatarChange'
-		| 'usersOf' | 'setLook' | 'onChange' | 'leave' | 'leaveDrops' | 'close' | 'anonymise' | 'merge' | 'names' | 'removed' | 'flushed' | 'reschedule' | 'seatsShutUntil' | 'gameSeatOf'
-		| 'bindWatchparty' | 'join' | 'rename' | 'sweep' | 'onRelayRoomOpened' | 'sitSeat' | 'standSeat' | 'aiSeat' | 'closeSeat'
-		| 'subPlaceOf' | 'roleOf' | 'removeFromSeat' | 'lowerSeatCapacity' | 'botReplacesHuman' | 'passLeader'
-	> {
-	/**
-	 * The room that started `matchId`, or undefined. A match id is never a room id.
-	 *
-	 * Not only the room's CURRENT match: a finished match is let go of
-	 * (`releaseMatch`) as soon as anybody reads the room, while its result screen
-	 * still needs its room for a Rematch. So the room remembers its last
-	 * `ROOM_MATCHES_KEPT` matches, on disk.
-	 */
-	roomOfMatch(matchId: string): MagicRoomView | undefined;
-	/** `roomOfMatch`'s room id alone, found without building the room's view. */
-	roomIdOfMatch(matchId: string): string | undefined;
-	/** Whether `matchId` is a game of a testing room seeded with `aiConcedes` (`CreateRoomInput.aiConcedes`'s doc). */
-	aiConcedesIn(matchId: string): boolean;
-	/** The tier floor a room made from `input` would have: its own, or its game type's when stricter (`RoomLobby.minTierOf`). */
-	minTierOf(input: Pick<CreateRoomInput, 'gameType' | 'minTier'>): string | undefined;
-	/** The core's `create`. A room of one of Magic's own types comes back as Magic's view. */
-	create(caller: Caller, input: CreateRoomInput & { gameType: MagicGameType }): CreateResult<MagicRoomView>;
-	create(caller: Caller, input: CreateRoomInput): CreateResult<RoomView>;
-	/**
-	 * Whether `memberId` played `matchId` in a series that is not settled yet: one that may still go
-	 * on, so that game's hands are still hidden from them. Its replay is the watcher channel's
-	 * stream, every hand face up, and a player is never shown the watcher view of their own match.
-	 */
-	stillPlaying(matchId: string, memberId: string): boolean;
-	/**
-	 * A pool source's display name changed outside any room (a set's name,
-	 * known only once Forge answers after boot): every draft room's view —
-	 * `PodView.roundNames` — reads differently now, so every one is named to
-	 * `onChange` with nothing written.
-	 */
-	poolNamesChanged(): void;
-	/**
-	 * Deal the room's draft: the point at which a draft room stops being a lobby.
-	 *
-	 * Requires the room to exist, the caller to be a member, the game type to be
-	 * `draft`, and EVERY member to be ready (with at least one member). Any
-	 * member may call it — like constructed, where either browser may ask and
-	 * the server answers one start to both — so it is idempotent: a room whose
-	 * draft has already started answers `ok` with its view and changes nothing.
-	 *
-	 * It does not build the draft. It records that the room started one; the
-	 * socket refuses to open a pod for a room where this is null, and the engine
-	 * deals the pod on the first `join` after it (`room/socket.ts`). That is why
-	 * bots exist only from the instant the draft is dealt: nothing counts seats
-	 * at this call, `createDraft` fills all eight with bots and each human who
-	 * connects evicts one.
-	 */
-	startDraft(roomId: string, callerId: string): StartDraftResult;
-	/**
-	 * Split & randomize: the leader of a draft room of more than 8 seated drafters, every one ready and no
-	 * seat open, splits them into random pods (`splitIntoPods`, a fresh seed, logged). From there every
-	 * position is locked (`seatsFixed`: no sit, stand, AI or close, and Ready stays on) until the leader's
-	 * own `startDraft` deals from the pods. Only a split drafter leaving the room voids it (`leave`). A second press while one
-	 * stands changes nothing.
-	 */
-	splitPod(roomId: string, callerId: string): SplitPodResult;
-	/** Who sits at `tableId`, in seat order, with each seat's Ready. Empty when there is no such room or table. */
-	seats(roomId: string, tableId: string): TableSeat[];
-	/**
-	 * `memberId` takes `seat` at `tableId` — the first open one when `seat` is
-	 * absent — giving up a seat held anywhere else in the room, this table's
-	 * other seat included. True when they hold it afterwards (a seat already
-	 * held is a no-op); false when there is no such room, table or member, or
-	 * the seat is someone else's (both are, with no `seat`).
-	 */
-	sit(roomId: string, tableId: string, memberId: string, seat?: number): boolean;
-	/** `memberId` gives their seat at `tableId` back, Ready and all. False when there is no such room or table. */
-	stand(roomId: string, tableId: string, memberId: string): boolean;
-	/**
-	 * Give back every seat `memberId` holds whose table has no live match and
-	 * no Gauntlet holding it (ruling 13: "nobody sits or stands" while one
-	 * does) — called once their last connection has been gone for the
-	 * seat-release window (`room/socket.ts`'s own timer owns "still
-	 * disconnected"; this is only the action). Ruled 2026-10-26: 30 s,
-	 * a reload inside it keeps the seat — that is `room/socket.ts` never
-	 * calling this at all, not anything checked here. Returns each
-	 * room/table it released, to log.
-	 */
-	releaseAbandonedSeats(memberId: string, mark?: number): { roomId: string; tableId: string }[];
-	/**
-	 * Where the count of seats taken stands now: what a disconnect notes, so the release it schedules
-	 * passes it as `mark` and leaves alone every seat taken since — a seat taken in the window is held
-	 * by someone acting now, over HTTP before their page's socket is up (the e2e run that sat in a
-	 * room it had just made, 4 ms before an earlier window's release fired, 2026-11-05).
-	 */
-	seatMark(): number;
-	/** A seated player's Ready. False when `memberId` holds no seat at `tableId`. */
-	setSeatReady(roomId: string, tableId: string, memberId: string, ready: boolean): boolean;
-	/**
-	 * Start a table's next game: sets `matchId`, and advances the series.
-	 *
-	 * From `seating` or `done`, this is a NEW series, sized by the room's
-	 * `seriesFormatOf` at this instant, with the table's seats as who played it.
-	 * From `sideboarding` or `between`, this is the next game of the SAME
-	 * series. From `playing` (a replacement match after the previous one simply
-	 * vanished — `http/routes.ts`'s `liveMatchId`), nothing about the series
-	 * changes either. Every case ends in `phase: 'playing'`. The start spends
-	 * every seat's Ready, so nothing is left ready to start again when the match
-	 * ends or a restart lets go of it. `false` when there is no such room or
-	 * table, or the table already has a live match.
-	 */
-	setTableMatch(roomId: string, tableId: string, matchId: string): boolean;
-	/**
-	 * Let go of a match that is simply GONE — the registry has no record of it
-	 * at all, so there is no outcome to record (`http/routes.ts`'s
-	 * `liveMatchId`). Clears the table's `matchId` and un-readies only ITS OWN
-	 * seated members (R16, scoped to the table — the room-wide version used to
-	 * un-ready everybody). The series' phase is untouched: this is "the match
-	 * vanished", not "the game ended". Idempotent; `false` only when there is
-	 * no such room or table.
-	 */
-	releaseTableMatch(roomId: string, tableId: string): boolean;
-	/**
-	 * A table's match ACTUALLY ended — Forge reported `over` — so the series
-	 * ledger advances (`series.ts`'s `recordGame`): `done` once a seat has the
-	 * majority or every game is played, otherwise `sideboarding` (or `between`,
-	 * for a series that does not sideboard) at once, no Rematch press needed.
-	 * The table's `matchId` clears and only its own seated members are
-	 * un-readied (R16, scoped). `false` only when there is no such room or table.
-	 *
-	 * A game lost on the chess clock is an ordinary lost game: the clock is a game's, not a series'
-	 * (the operator, 2026-11-07), so the series goes on.
-	 */
-	recordGameResult(roomId: string, tableId: string, result: { matchId: string; winner: 0 | 1 | null }): RecordGameResultResult;
-	/**
-	 * Abandon (the table card, `docs/planning/table-card-plan.md`): a seated player of a constructed
-	 * table ends its series with NO result — nothing reaches `onSeriesEnd`, so no stats — and the table
-	 * starts a fresh series, its players still seated (AF344). A game in play is let go of (`matchId`
-	 * cleared, returned for the caller to stop), so its end finds no table to record into. A pod's table
-	 * is refused: a bracket needs a result (`dropTableMatch`).
-	 */
-	abandonTable(roomId: string, callerId: string, tableId: string): ResolveTableResult;
-	/**
-	 * Drop match: a player of a pod's (draft or tournament) current pairing forfeits it. The other side
-	 * wins the series — its wins raised to the majority, the dropper's won games standing below it — and
-	 * the result is recorded as any finished series is (`onSeriesEnd`, the pod's results), so the round
-	 * advances once its last table is done. A game in play is let go of, as by `abandonTable`.
-	 */
-	dropTableMatch(roomId: string, callerId: string, tableId: string): ResolveTableResult;
-	/**
-	 * The leader disqualifies an entrant of a pod whose rounds are under way, seated or watching (the
-	 * operator, 2026-10-30: *"the room leader is the admin"*). Their current match is forfeited as by
-	 * `dropTableMatch`, they are paired no more (`#pairRound`), and the standings keep their record,
-	 * marked (`PodView.dropped`).
-	 */
-	dqPlayer(roomId: string, leaderId: string, entrantId: string, override?: boolean): DqPlayerResult;
-	/**
-	 * The leader ends a pod's rounds early (the operator, 2026-11-28: *"crown the podium early"*): the
-	 * round in play becomes the last one, so the pod is done, standings and podium, as soon as its last
-	 * match ends, exactly as after a planned last round. Nothing in play is touched. Again on the last
-	 * round already: nothing changes. The leader's, or `override`'s (a wife or admin caller).
-	 */
-	endAfterRound(roomId: string, leaderId: string, override?: boolean): EndAfterRoundResult;
-	/**
-	 * The leader restarts a table's game in play from scratch. Forge cannot rewind, so the game is let go
-	 * of (returned for the caller to stop) without a result; the series stands at its score, still
-	 * `playing`, and the table's next start is the same game again with the decks its seats hold.
-	 */
-	resetGame(roomId: string, leaderId: string, tableId: string, override?: boolean): ResetGameResult;
-	/**
-	 * A pod match's result, set from outside the games: `winner`'s side wins the series as a forfeit by
-	 * the other gives it (`#forfeit`: the majority to the winner, the loser's won games below it), and
-	 * the round advances once its last table is done. A match of the current round already over is
-	 * corrected in place: its result and score change, the standings with them. A game in play is let
-	 * go of, returned for the caller to end. The leader's, or `override`'s (a wife or admin caller).
-	 */
-	awardMatch(roomId: string, leaderId: string, tableId: string, winner: 0 | 1, override?: boolean): AwardMatchResult;
-	/**
-	 * A table's match played again from its first game: the series goes back to 0–0 with the same seats,
-	 * no result recorded, and the game in play is let go of without one, returned for the caller to stop.
-	 * The leader's, or `override`'s.
-	 */
-	replayMatch(roomId: string, leaderId: string, tableId: string, override?: boolean): ResetGameResult;
-	/**
-	 * A room's pick timer, set whenever, a running draft's included (the ordinary setting is locked once
-	 * a draft starts): a drafter who closed their tab otherwise holds the whole pod. The draft socket hears
-	 * the change (`onChange`) and puts every human seat's pick on the rope. The leader's, or `override`'s.
-	 */
-	setPickTimer(roomId: string, leaderId: string, timer: PickTimer, override?: boolean): { ok: true } | { ok: false; reason: 'no-room' | 'not-leader' };
-	/**
-	 * The leader cleans up the room without closing it (the operator, 2026-11-11: *"we shouldn't close
-	 * it automatically but leader needs a way to clean up a room"*): every table starts over as a mode
-	 * change starts it (`#interruptSeries` — what was played is recorded, the decks held are dropped,
-	 * nobody is ready), the Gauntlets and locked decks go, and the games in play are let go of without
-	 * a result, returned for the caller to stop. Who is here, who sits where, the settings and the
-	 * link stay. A draft or tournament under way is refused: its rounds end with Close.
-	 */
-	resetRoom(roomId: string, leaderId: string, override?: boolean): ResetRoomResult;
-	/**
-	 * Rematch: `http/routes.ts`'s `POST …/ready` calls this UNCONDITIONALLY
-	 * every time a `ready: true` leaves every seat of a table ready, and the
-	 * decision lives here. A finished Bo1 whose players are still at the table
-	 * with the decks they played (`#rematchable`) converts in place
-	 * (`series.ts`'s `convertToBo3`): Bo3, the game kept as game 1, `phase:
-	 * 'sideboarding'`. Anything else — not `done`, a finished Bo3, a series
-	 * already recorded — is a no-op, `false`, and the next start is a new series.
-	 */
-	beginSideboarding(roomId: string, tableId: string): boolean;
-	/**
-	 * Leader only. Appends an empty table — `seating`, no seats, no match —
-	 * sized to the room's current `seriesFormatOf`. Answers the new
-	 * `RoomTable` (`POST /api/tables/rooms/:roomId/tables`'s own body).
-	 */
-	addTable(roomId: string, callerId: string): AddTableResult;
-	/**
-	 * Leader only. Removes a table other than the first — the first is the
-	 * room's permanent constructed-1v1 case and is never removable — and only
-	 * one that is EMPTY (no seats held) and IDLE (no live match, and its series
-	 * is `seating` or `done`, never mid-series).
-	 */
-	removeTable(roomId: string, callerId: string, tableId: string): RemoveTableResult;
-	/**
-	 * Leader only. Changes the game type — a room's `clientMode` is immutable.
-	 * Every member's `ready` is cleared: readiness is readiness for a particular
-	 * game, so changing the game invalidates it. A real change also puts the
-	 * mode back to unchosen: a mode belongs to a constructed room. Refused with
-	 * `draft-started` while a draft is running, and with `mode-locked` while the
-	 * mode could not change either.
-	 */
-	setGameType(roomId: string, callerId: string, gameType: GameType): SetGameTypeResult;
-	/**
-	 * Leader only. Changes the pool both seats' decks are checked against.
-	 *
-	 * A change DROPS every member's readiness, every seat and every member's
-	 * table state — the deck choice, the verdict and the `.dck` text
-	 * `http/routes.ts` holds in the per-member blob. A verdict is a verdict in one pool: what somebody
-	 * readied with is not what this table is now, for the same reason loading a
-	 * new deck un-readies you. The blob stays opaque to this file — it is
-	 * dropped whole, not edited, because every part of it was produced under the
-	 * pool that just went away.
-	 *
-	 * Refused with `draft-started` while a draft is running, like `setGameType`:
-	 * the lobby is not the place to half-change a room a pod is being played in.
-	 */
-	setFormat(roomId: string, callerId: string, format: FormatId): SetFormatResult;
-	/**
-	 * Leader only, constructed rooms only. Sets the room's mode and its options.
-	 * A change drops every member's readiness and table state exactly as
-	 * `setFormat` does; the same mode with the same options changes nothing.
-	 * Refused with `mode-locked` while `modeLocked` says so.
-	 */
-	setMode(roomId: string, callerId: string, mode: RoomMode): SetModeResult;
-	/**
-	 * The leader changes some of the room's match settings; the rest stay as they
-	 * are. Unlike the pool, a setting says nothing about anybody's deck, so it
-	 * clears no readiness and no deck hold. Refused with `draft-started` like the
-	 * pool.
-	 */
-	setSettings(roomId: string, callerId: string, settings: Partial<RoomSettings>): SetSettingsResult;
-
-	/* ── the pod (wave 72 §P) ───────────────────────────────────────────── */
-
-	/**
-	 * Wires `GameHooks` for `type` — see its own doc. Replays every bot game a
-	 * restored room of `type` still owes (`#playPairedBots`), the moment it is
-	 * wired. Called once per game type, from `http/routes.ts`'s
-	 * `attachTables` — Magic's own two ids, `'constructed-1v1'` and
-	 * `'draft'`, wired with the SAME hooks object.
-	 */
-	useGameType(type: string, hooks: GameHooks): void;
-	/**
-	 * Wires `type`'s own part of its rooms' views (`GameViewPart`), replacing any it had. Magic's
-	 * own two types come wired with Magic's (`magic-view.ts`); a type nothing wires adds nothing,
-	 * so its view is the platform's fields alone.
-	 */
-	useGameView(type: string, part: GameViewPart): void;
-	/**
-	 * How the pod's draft is dealt (`draftRooms.ts`'s pod lookup, wired the same
-	 * way as `useGameType`), read off `podTable`: the seats not closed, each
-	 * member who sat at the seat they chose, and the AI seats' names in seat
-	 * order. No humans for a room nobody sat in — the draft then deals every
-	 * seat to a bot, and the first members to connect evict one each.
-	 */
-	podDraft(roomId: string): PodDeal | null;
-	/**
-	 * Every human entrant's seat at draft `draftId`, whether or not they are still in: `podDraft` names its
-	 * drafters and so leaves out whoever left or was dropped, but the seat they were dealt is still theirs to be picked for.
-	 */
-	dealtSeats(draftId: string): ReadonlyMap<string, number>;
-	/**
-	 * The leader's pool choice (`PUT /api/rooms/:id/pod/plan`): leader only,
-	 * `lobby` phase only, and only with an ALREADY-COMPUTED `verdict` — this
-	 * method is synchronous and does no Forge/catalog I/O itself (that is the
-	 * route's job, via `room/plan.ts`, before calling here). A refused verdict
-	 * (`verdict.ok === false`) is reported back but never written: the room
-	 * keeps its previous plan, per the wire contract's "Refused: 409 { verdict
-	 * }, and the plan is unchanged."
-	 */
-	setPodPlan(roomId: string, memberId: string, plan: DraftPlan, verdict: PoolVerdict): SetPodPlanResult;
-
-	/* ── the Gauntlet ───────────────────────────────────────────────────── */
-
-	/**
-	 * This table's stored Gauntlet, or null when it has none (or there is no
-	 * such room/table) — one per TABLE, so a tournament round's several
-	 * Gauntlet tables never share state. `tableId` defaults to `tables[0]`'s
-	 * — a plain Gauntlet room's only one, and `http/routes.ts`'s own
-	 * adapter, which has not yet been given a real one to pass (its own
-	 * patch is this lane's report), reads exactly that table today.
-	 */
-	gauntlet(roomId: string, tableId?: string): GauntletState | null;
-	/** The entrants who have left the room, by registry userId (`RoomRecord.entrants`): `people.ts` reads each one's account. */
-	departedOf(roomId: string): { memberId: string; userId: string }[];
-	/** A departed entrant (`departedOf`), as their account shows them now. */
-	nameDeparted(roomId: string, memberId: string, person: Person): void;
-	/**
-	 * Store a table's Gauntlet — `http/gauntlet.ts` is its only writer, and
-	 * `gauntlet.ts` decides every move. `null` forgets it. False when there is
-	 * no such room. `tableId` is LAST and optional, defaulting to `tables[0]`'s
-	 * — `gauntlet`'s own doc on why, and the one place that distinction matters:
-	 * an existing 2-argument call (`roomId`, `gauntlet`) must keep meaning what
-	 * it always has.
-	 */
-	setGauntlet(roomId: string, gauntlet: GauntletState | null, tableId?: string): boolean;
-	/**
-	 * The pod pairing at `tableId`, a tournament's or a draft pod's — the two
-	 * entrant ids (a member id, or a pod AI entrant's `` `ai:<seat>` ``), the
-	 * AI's slot (if any) always last so `http/gauntlet.ts`'s own seat
-	 * convention (the human is Gauntlet seat 0, a vs-AI table's synthetic AI
-	 * player seat 1) lines up, and the AI's character. `null` for a table with
-	 * no current pairing.
-	 */
-	tournamentPairingOf(roomId: string, tableId: string): TournamentPairing | null;
-	/** At boot: rooms mid-draft whose draft the registry did not restore go back to their lobby. */
-	releaseLostDrafts(draftExists: (roomId: string) => boolean): string[];
-	/**
-	 * A draft pod's draft just finished: `draftId` is one of its pods' drafts.
-	 * Once every pod of the room is complete, round 1 is dealt there and then,
-	 * while the drafters are still building (the operator, 2026-11-20: *"you can
-	 * do match pairing even when people are still building"*): one
-	 * bo3-with-sideboarding table per pairing (`pairRound`, `@hadoku/draft`), the
-	 * bye recorded as a `MatchResult`. Its bots are entrants as its humans are
-	 * (`draftEntrants`): a human paired with one plays it at a table, two paired
-	 * together play a bot game. A drafter sits there with no deck until their
-	 * Play seats it (`playPod`). A no-op for anything else, so a repeat is harmless.
-	 */
-	podDraftDone(draftId: string): void;
-	/**
-	 * A drafter is done building — the deck editor's Play. Refused unless their
-	 * saved deck is legal (`GameHooks.built`). It seats that deck at their table
-	 * (`GameHooks.seatState`) when its series has not started a game yet, so a
-	 * Play between rounds carries an edited build too. A room restored in the
-	 * `building` phase (dealt by a build from before `podDraftDone`) is dealt by
-	 * the first Play. Every later round starts by itself, as the last of a round ends.
-	 */
-	playPod(roomId: string, memberId: string): PlayPodResult;
-	/**
-	 * What `memberId` sits down with at this room's next table, for their own eyes only: a draft
-	 * pod's saved build (`GameHooks.seatState`, what `playPod` seats), a locked tournament's snapshot
-	 * (`lockedDecks`, what each round replays), else what their seat holds. `state` is a seat's whole
-	 * state and `deck` a deck alone, each in its game's own shape. Null for a non-member, or nothing.
-	 */
-	nextDeck(roomId: string, memberId: string): { state: unknown } | { deck: unknown } | null;
-	/**
-	 * Whether `memberId`'s deck in this draft room is fixed for the event: the room's `deckEdits` is off
-	 * and they have played a game (`@hadoku/shared`'s `deckEditsClosed`). False for any other room.
-	 */
-	deckEditsClosed(roomId: string, memberId: string): boolean;
-	/**
-	 * A Magic room's ruleset (`RoomSettings.ruleset`), read off the stored room: null for none, or no
-	 * such room. Builds no view, so a `GameHooks` answer, which a view's own build asks, reads it here.
-	 */
-	rulesetOf(roomId: string): Ruleset | null;
-}
 
 interface OpenLobbyOptions {
 	/** Where room snapshots live. Created if missing. Never tmpfs in production. */
@@ -864,8 +482,8 @@ function tournamentDecksOf(room: RoomRecord): RoomSettings['tournamentDecks'] {
 	return room.game.mode === 'gauntlet' ? 'per-round' : room.game.settings.tournamentDecks;
 }
 
-/** Magic's part of a room's view (`RoomTypeHooks.view`): its settings, locks and tables, and its game type's own part (`useGameView`). */
-function magicRoomPart(room: RoomRecord, checks: GameHooks, part: GameViewPart | undefined): Omit<RoomView, keyof PlatformRoomView> {
+/** Magic's part of a room's view (`RoomTypeHooks.view`): its settings, locks and tables, and the rest of Magic's fields (`magicViewPart`). */
+function magicRoomPart(room: RoomRecord, checks: GameHooks): Omit<RoomView, keyof PlatformRoomView> {
 	return {
 		settings: { ...room.game.settings, tournamentDecks: tournamentDecksOf(room) },
 		locks: roomLocks(room),
@@ -873,7 +491,7 @@ function magicRoomPart(room: RoomRecord, checks: GameHooks, part: GameViewPart |
 		// The FIRST table's live match — unchanged, so every existing reader
 		// keeps working (`docs/planning/wave71-2026-10-17.md`'s wire contract).
 		matchId: room.game.tables[0]?.matchId ?? null,
-		...part?.(room, checks),
+		...magicViewPart(room, checks),
 	};
 }
 
@@ -1121,7 +739,10 @@ function gauntletUnderWay(gauntlets: Record<string, GauntletState>): boolean {
 
 // ── the lobby ────────────────────────────────────────────────────────────────
 
-class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
+/** Magic's lobby: the core's operations (`RoomLobby`, whose docs they carry) and Magic's own. */
+export type Lobby = FileLobby;
+
+export class FileLobby extends RoomLobby<RoomView, CreateRoomInput> {
 	/** Seats taken in this process, each by its number in the order they were taken (`seatMark`). Not kept: after a restart every seat counts as taken before any disconnect. */
 	#seatTaken = new Map<string, number>();
 	#seatsTaken = 0;
@@ -1129,13 +750,8 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	/** The pool a room minted here starts on, asked once per room. Resolved by `openLobby`. */
 	readonly #newRoomFormat: () => FormatId;
 
-	/**
-	 * Wave 72 §P. Every game type `useGameType` has wired its own `GameHooks`
-	 * for, keyed by `RoomRecord.gameType`. `#hooksFor` is the one reader.
-	 */
-	#hooksByType = new Map<string, GameHooks>();
-	/** Each game type's own part of its rooms' views (`useGameView`): Magic's for Magic's two types from the start. */
-	#viewParts = new Map<string, GameViewPart>(GAME_TYPES.map((type) => [type, magicViewPart]));
+	/** What every Magic room asks of the server around it (`useGameHooks`), or the unwired defaults until it is wired. */
+	#hooks: GameHooks = NO_GAME_HOOKS;
 	/** Bot games being played now, by room, round and players: one game per pairing, however often it is asked. */
 	readonly #botGamesPlaying = new Set<string>();
 
@@ -1195,6 +811,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		for (const room of this.rooms()) if (isMagicRoom(room)) yield room;
 	}
 
+	/** The core's `create`. A room of one of Magic's own types comes back as Magic's view. */
 	override create(caller: Caller, input: CreateRoomInput & { gameType: MagicGameType }): CreateResult<MagicRoomView>;
 	override create(caller: Caller, input: CreateRoomInput): CreateResult<RoomView>;
 	override create(caller: Caller, input: CreateRoomInput): CreateResult<RoomView> {
@@ -1235,7 +852,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 				for (const table of room.game.tables) this.#settleSeries(room, table, false);
 				dropDesertedGauntlets(room);
 			},
-			view: (room) => magicRoomPart(room, this.#hooksFor(room.gameType), this.#viewParts.get(room.gameType)),
+			view: (room) => magicRoomPart(room, this.#hooks),
 			settings: {
 				spec: ROOM_SETTINGS,
 				read: (room) => room.game.settings,
@@ -1350,7 +967,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 			handedOver: (room, from, to) => {
 				if (!isDraftRoom(room) || room.game.draftStartedAt === null) return;
 				const pods = room.game.podDrafts?.length ?? 1;
-				for (let pod = 0; pod < pods; pod++) this.#hooksFor(room.gameType).handOverDraft?.(podDraftId(room.id, pod), from, to);
+				for (let pod = 0; pod < pods; pod++) this.#hooks.handOverDraft?.(podDraftId(room.id, pod), from, to);
 			},
 			anonymise: (room, ids) => {
 				// A Gauntlet keeps a leaver's name in memory (`gauntletNamed`); a saved one never has it.
@@ -1428,11 +1045,12 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		};
 	}
 
-	/** This room's own `GameHooks` — whatever `useGameType` wired for its `gameType`, or the unwired defaults. */
-	#hooksFor(gameType: string): GameHooks {
-		return this.#hooksByType.get(gameType) ?? NO_GAME_HOOKS;
-	}
-
+	/**
+	 * A pool source's display name changed outside any room (a set's name,
+	 * known only once Forge answers after boot): every draft room's view —
+	 * `PodView.roundNames` — reads differently now, so every one is named to
+	 * `onChange` with nothing written.
+	 */
 	poolNamesChanged(): void {
 		for (const room of this.#rooms()) {
 			if (isDraftRoom(room)) this.changed(room.id);
@@ -1493,11 +1111,20 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		);
 	}
 
+	/**
+	 * The room that started `matchId`, or undefined. A match id is never a room id.
+	 *
+	 * Not only the room's CURRENT match: a finished match is let go of
+	 * (`releaseMatch`) as soon as anybody reads the room, while its result screen
+	 * still needs its room for a Rematch. So the room remembers its last
+	 * `ROOM_MATCHES_KEPT` matches, on disk.
+	 */
 	roomOfMatch(matchId: string): MagicRoomView | undefined {
 		const room = this.#roomRecordOfMatch(matchId);
 		return room === undefined ? undefined : this.#view(room);
 	}
 
+	/** `roomOfMatch`'s room id alone, found without building the room's view. */
 	roomIdOfMatch(matchId: string): string | undefined {
 		return this.#roomRecordOfMatch(matchId)?.id;
 	}
@@ -1509,6 +1136,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return undefined;
 	}
 
+	/** Whether `matchId` is a game of a testing room seeded with `aiConcedes` (`CreateRoomInput.aiConcedes`'s doc). */
 	aiConcedesIn(matchId: string): boolean {
 		for (const room of this.#rooms()) {
 			if (room.testing && room.game.aiConcedes === true && room.game.tables.some((t) => t.matchId === matchId)) return true;
@@ -1516,6 +1144,11 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return false;
 	}
 
+	/**
+	 * Whether `memberId` played `matchId` in a series that is not settled yet: one that may still go
+	 * on, so that game's hands are still hidden from them. Its replay is the watcher channel's
+	 * stream, every hand face up, and a player is never shown the watcher view of their own match.
+	 */
 	stillPlaying(matchId: string, memberId: string): boolean {
 		for (const room of this.#rooms()) {
 			for (const { matchId: live, series } of room.game.tables) {
@@ -1549,6 +1182,12 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		this.#seatTaken.set(`${roomId}\u0000${tableId}\u0000${memberId}`, ++this.#seatsTaken);
 	}
 
+	/**
+	 * Where the count of seats taken stands now: what a disconnect notes, so the release it schedules
+	 * passes it as `mark` and leaves alone every seat taken since — a seat taken in the window is held
+	 * by someone acting now, over HTTP before their page's socket is up (the e2e run that sat in a
+	 * room it had just made, 4 ms before an earlier window's release fired, 2026-11-05).
+	 */
 	seatMark(): number {
 		return this.#seatsTaken;
 	}
@@ -1579,11 +1218,19 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		if (!room.game.matches.includes(matchId)) room.game.matches = [...room.game.matches, matchId].slice(-ROOM_MATCHES_KEPT);
 	}
 
+	/** Who sits at `tableId`, in seat order, with each seat's Ready. Empty when there is no such room or table. */
 	seats(roomId: string, tableId: string): TableSeat[] {
 		const found = this.#table(roomId, tableId);
 		return found === undefined ? [] : seatList(found.table);
 	}
 
+	/**
+	 * `memberId` takes `seat` at `tableId` — the first open one when `seat` is
+	 * absent — giving up a seat held anywhere else in the room, this table's
+	 * other seat included. True when they hold it afterwards (a seat already
+	 * held is a no-op); false when there is no such room, table or member, or
+	 * the seat is someone else's (both are, with no `seat`).
+	 */
 	sit(roomId: string, tableId: string, memberId: string, seat?: number): boolean {
 		const found = this.#table(roomId, tableId);
 		if (found === undefined || !found.room.members.some((m) => m.id === memberId)) return false;
@@ -1600,6 +1247,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return true;
 	}
 
+	/** `memberId` gives their seat at `tableId` back, Ready and all. False when there is no such room or table. */
 	stand(roomId: string, tableId: string, memberId: string): boolean {
 		const found = this.#table(roomId, tableId);
 		if (found === undefined) return false;
@@ -1607,6 +1255,16 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return true;
 	}
 
+	/**
+	 * Give back every seat `memberId` holds whose table has no live match and
+	 * no Gauntlet holding it (ruling 13: "nobody sits or stands" while one
+	 * does) — called once their last connection has been gone for the
+	 * seat-release window (`room/socket.ts`'s own timer owns "still
+	 * disconnected"; this is only the action). Ruled 2026-10-26: 30 s,
+	 * a reload inside it keeps the seat — that is `room/socket.ts` never
+	 * calling this at all, not anything checked here. Returns each
+	 * room/table it released, to log.
+	 */
 	releaseAbandonedSeats(memberId: string, mark = Infinity): { roomId: string; tableId: string }[] {
 		const released: { roomId: string; tableId: string }[] = [];
 		for (const room of this.#rooms()) {
@@ -1634,6 +1292,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return released;
 	}
 
+	/** A seated player's Ready. False when `memberId` holds no seat at `tableId`. */
 	setSeatReady(roomId: string, tableId: string, memberId: string, ready: boolean): boolean {
 		const found = this.#table(roomId, tableId);
 		if (found === undefined || !readySeat(found.table, memberId, ready)) return false;
@@ -1641,6 +1300,19 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return true;
 	}
 
+	/**
+	 * Start a table's next game: sets `matchId`, and advances the series.
+	 *
+	 * From `seating` or `done`, this is a NEW series, sized by the room's
+	 * `seriesFormatOf` at this instant, with the table's seats as who played it.
+	 * From `sideboarding` or `between`, this is the next game of the SAME
+	 * series. From `playing` (a replacement match after the previous one simply
+	 * vanished — `http/routes.ts`'s `liveMatchId`), nothing about the series
+	 * changes either. Every case ends in `phase: 'playing'`. The start spends
+	 * every seat's Ready, so nothing is left ready to start again when the match
+	 * ends or a restart lets go of it. `false` when there is no such room or
+	 * table, or the table already has a live match.
+	 */
 	setTableMatch(roomId: string, tableId: string, matchId: string): boolean {
 		const found = this.#table(roomId, tableId);
 		if (found === undefined || found.table.matchId !== null) return false;
@@ -1663,6 +1335,15 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return true;
 	}
 
+	/**
+	 * Let go of a match that is simply GONE — the registry has no record of it
+	 * at all, so there is no outcome to record (`http/routes.ts`'s
+	 * `liveMatchId`). Clears the table's `matchId` and un-readies only ITS OWN
+	 * seated members (R16, scoped to the table — the room-wide version used to
+	 * un-ready everybody). The series' phase is untouched: this is "the match
+	 * vanished", not "the game ended". Idempotent; `false` only when there is
+	 * no such room or table.
+	 */
 	releaseTableMatch(roomId: string, tableId: string): boolean {
 		const found = this.#table(roomId, tableId);
 		if (found === undefined) return false;
@@ -1676,6 +1357,17 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return true;
 	}
 
+	/**
+	 * A table's match ACTUALLY ended — Forge reported `over` — so the series
+	 * ledger advances (`series.ts`'s `recordGame`): `done` once a seat has the
+	 * majority or every game is played, otherwise `sideboarding` (or `between`,
+	 * for a series that does not sideboard) at once, no Rematch press needed.
+	 * The table's `matchId` clears and only its own seated members are
+	 * un-readied (R16, scoped). `false` only when there is no such room or table.
+	 *
+	 * A game lost on the chess clock is an ordinary lost game: the clock is a game's, not a series'
+	 * (the operator, 2026-11-07), so the series goes on.
+	 */
 	recordGameResult(roomId: string, tableId: string, result: { matchId: string; winner: 0 | 1 | null }): RecordGameResultResult {
 		const room = this.#room(roomId);
 		if (room === undefined) return { ok: false, reason: 'no-room' };
@@ -1696,6 +1388,13 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, room: this.#view(room), phase: table.series.phase };
 	}
 
+	/**
+	 * Abandon (the table card, `docs/planning/table-card-plan.md`): a seated player of a constructed
+	 * table ends its series with NO result — nothing reaches `onSeriesEnd`, so no stats — and the table
+	 * starts a fresh series, its players still seated (AF344). A game in play is let go of (`matchId`
+	 * cleared, returned for the caller to stop), so its end finds no table to record into. A pod's table
+	 * is refused: a bracket needs a result (`dropTableMatch`).
+	 */
 	abandonTable(roomId: string, callerId: string, tableId: string): ResolveTableResult {
 		const room = this.#room(roomId);
 		if (room === undefined) return { ok: false, reason: 'no-room' };
@@ -1717,6 +1416,12 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, matchId };
 	}
 
+	/**
+	 * Drop match: a player of a pod's (draft or tournament) current pairing forfeits it. The other side
+	 * wins the series — its wins raised to the majority, the dropper's won games standing below it — and
+	 * the result is recorded as any finished series is (`onSeriesEnd`, the pod's results), so the round
+	 * advances once its last table is done. A game in play is let go of, as by `abandonTable`.
+	 */
 	dropTableMatch(roomId: string, callerId: string, tableId: string): ResolveTableResult {
 		const room = this.#room(roomId);
 		if (room === undefined) return { ok: false, reason: 'no-room' };
@@ -1733,6 +1438,13 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, matchId };
 	}
 
+	/**
+	 * A pod match's result, set from outside the games: `winner`'s side wins the series as a forfeit by
+	 * the other gives it (`#forfeit`: the majority to the winner, the loser's won games below it), and
+	 * the round advances once its last table is done. A match of the current round already over is
+	 * corrected in place: its result and score change, the standings with them. A game in play is let
+	 * go of, returned for the caller to end. The leader's, or `override`'s (a wife or admin caller).
+	 */
 	awardMatch(roomId: string, leaderId: string, tableId: string, winner: 0 | 1, override = false): AwardMatchResult {
 		const room = this.#leaderRoom(roomId, leaderId, override);
 		if ('reason' in room) return room;
@@ -1758,6 +1470,11 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, matchId, loser, wins };
 	}
 
+	/**
+	 * A room's pick timer, set whenever, a running draft's included (the ordinary setting is locked once
+	 * a draft starts): a drafter who closed their tab otherwise holds the whole pod. The draft socket hears
+	 * the change (`onChange`) and puts every human seat's pick on the rope. The leader's, or `override`'s.
+	 */
 	setPickTimer(roomId: string, leaderId: string, timer: PickTimer, override = false): { ok: true } | { ok: false; reason: 'no-room' | 'not-leader' } {
 		const room = this.#leaderRoom(roomId, leaderId, override);
 		if ('reason' in room) return room;
@@ -1767,6 +1484,11 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true };
 	}
 
+	/**
+	 * A table's match played again from its first game: the series goes back to 0–0 with the same seats,
+	 * no result recorded, and the game in play is let go of without one, returned for the caller to stop.
+	 * The leader's, or `override`'s.
+	 */
 	replayMatch(roomId: string, leaderId: string, tableId: string, override = false): ResetGameResult {
 		const room = this.#leaderRoom(roomId, leaderId, override);
 		if ('reason' in room) return room;
@@ -1806,6 +1528,12 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return wins;
 	}
 
+	/**
+	 * The leader disqualifies an entrant of a pod whose rounds are under way, seated or watching (the
+	 * operator, 2026-10-30: *"the room leader is the admin"*). Their current match is forfeited as by
+	 * `dropTableMatch`, they are paired no more (`#pairRound`), and the standings keep their record,
+	 * marked (`PodView.dropped`).
+	 */
 	dqPlayer(roomId: string, leaderId: string, entrantId: string, override = false): DqPlayerResult {
 		const room = this.#leaderRoom(roomId, leaderId, override);
 		if ('reason' in room) return room;
@@ -1828,6 +1556,12 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, tableId, matchIds };
 	}
 
+	/**
+	 * The leader ends a pod's rounds early (the operator, 2026-11-28: *"crown the podium early"*): the
+	 * round in play becomes the last one, so the pod is done, standings and podium, as soon as its last
+	 * match ends, exactly as after a planned last round. Nothing in play is touched. Again on the last
+	 * round already: nothing changes. The leader's, or `override`'s (a wife or admin caller).
+	 */
 	endAfterRound(roomId: string, leaderId: string, override = false): EndAfterRoundResult {
 		const room = this.#leaderRoom(roomId, leaderId, override);
 		if ('reason' in room) return room;
@@ -1878,6 +1612,11 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { tableId: table.id, matchIds };
 	}
 
+	/**
+	 * The leader restarts a table's game in play from scratch. Forge cannot rewind, so the game is let go
+	 * of (returned for the caller to stop) without a result; the series stands at its score, still
+	 * `playing`, and the table's next start is the same game again with the decks its seats hold.
+	 */
 	resetGame(roomId: string, leaderId: string, tableId: string, override = false): ResetGameResult {
 		const room = this.#leaderRoom(roomId, leaderId, override);
 		if ('reason' in room) return room;
@@ -1894,6 +1633,14 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, matchId };
 	}
 
+	/**
+	 * The leader cleans up the room without closing it (the operator, 2026-11-11: *"we shouldn't close
+	 * it automatically but leader needs a way to clean up a room"*): every table starts over as a mode
+	 * change starts it (`#interruptSeries` — what was played is recorded, the decks held are dropped,
+	 * nobody is ready), the Gauntlets and locked decks go, and the games in play are let go of without
+	 * a result, returned for the caller to stop. Who is here, who sits where, the settings and the
+	 * link stay. A draft or tournament under way is refused: its rounds end with Close.
+	 */
 	resetRoom(roomId: string, leaderId: string, override = false): ResetRoomResult {
 		const room = this.#leaderRoom(roomId, leaderId, override);
 		if ('reason' in room) return room;
@@ -1985,12 +1732,12 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 
 	/**
 	 * Play every bot game of the room's current round not already being played (`GameHooks.playBotGame`).
-	 * Called when a round pairs, and again for every room restored with one still owed (`useGameType`): a
+	 * Called when a round pairs, and again for every room restored with one still owed (`useGameHooks`): a
 	 * restart plays the game again from its start, never waits on the one it lost.
 	 */
 	#playPairedBots(room: RoomRecord): void {
 		const pod = room.game.pod;
-		const playBotGame = this.#hooksFor(room.gameType).playBotGame;
+		const playBotGame = this.#hooks.playBotGame;
 		if (pod === null || playBotGame === undefined) return;
 		const bestOf = seriesFormatOf(seriesRoomOf(room)).length === 1 ? 1 : 3;
 		for (const { players } of pod.botGames ?? []) {
@@ -2001,7 +1748,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 				roomId: room.id,
 				round: pod.round,
 				players,
-				names: [entrantPersona(room, players[0], this.#hooksFor(room.gameType)).name, entrantPersona(room, players[1], this.#hooksFor(room.gameType)).name],
+				names: [entrantPersona(room, players[0], this.#hooks).name, entrantPersona(room, players[1], this.#hooks).name],
 				decks: [this.#botDeckSource(room, players[0]), this.#botDeckSource(room, players[1])],
 				bestOf,
 			};
@@ -2083,7 +1830,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		for (const [a, b] of paired.tables) {
 			if (isAiEntrant(a) && isAiEntrant(b)) {
 				// A seeded testing room's rounds are a fixture, never played (`#archive` keeps them out of the stats too).
-				if (this.#hooksFor(room.gameType).playBotGame === undefined || room.testing === true) settled.push(settledBotGame(round, a, b));
+				if (this.#hooks.playBotGame === undefined || room.testing === true) settled.push(settledBotGame(round, a, b));
 				else bots.push([a, b]);
 			} else {
 				pairings.push({ tableId: this.#newPodTable(room, a, b), players: [a, b] });
@@ -2130,7 +1877,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 			if (member === undefined) continue;
 			// `deckEdits` off: whoever has played keeps the deck they played (their series' registered one, put back as it ended).
 			if (member.state !== undefined && this.#deckClosed(room, id)) continue;
-			const state = this.#hooksFor(room.gameType).seatState(memberDraftId(room, id), id);
+			const state = this.#hooks.seatState(memberDraftId(room, id), id);
 			if (state !== null && state !== undefined) member.state = state;
 			// Not built yet: no deck from an earlier pod in this room rides in, so Ready waits for their Play.
 			else if (isDraftRoom(room)) member.state = undefined;
@@ -2152,9 +1899,18 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	 */
 	#seatTournamentDeck(room: RoomRecord, tableId: string, entrant: string): void {
 		const locked = tournamentDecksOf(room) === 'locked' ? room.game.lockedDecks[entrant] ?? null : null;
-		this.#hooksFor(room.gameType).seatTournamentDeck(room.id, tableId, entrant, locked);
+		this.#hooks.seatTournamentDeck(room.id, tableId, entrant, locked);
 	}
 
+	/**
+	 * Rematch: `http/routes.ts`'s `POST …/ready` calls this UNCONDITIONALLY
+	 * every time a `ready: true` leaves every seat of a table ready, and the
+	 * decision lives here. A finished Bo1 whose players are still at the table
+	 * with the decks they played (`#rematchable`) converts in place
+	 * (`series.ts`'s `convertToBo3`): Bo3, the game kept as game 1, `phase:
+	 * 'sideboarding'`. Anything else — not `done`, a finished Bo3, a series
+	 * already recorded — is a no-op, `false`, and the next start is a new series.
+	 */
 	beginSideboarding(roomId: string, tableId: string): boolean {
 		const found = this.#table(roomId, tableId);
 		if (found === undefined) return false;
@@ -2182,7 +1938,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		const { series } = table;
 		if (room.game.scenario !== undefined) return false;
 		if (series.phase !== 'done' || series.length !== 1 || series.settled || seriesFormatOf(seriesRoomOf(room)).length !== 1) return false;
-		return this.#stillSeated(table) && series.played.every((id) => id === null || this.#hooksFor(room.gameType).holdsSeriesDeck(room.members.find((m) => m.id === id)?.state));
+		return this.#stillSeated(table) && series.played.every((id) => id === null || this.#hooks.holdsSeriesDeck(room.members.find((m) => m.id === id)?.state));
 	}
 
 	/** Whoever played the table's series still sits as they played it. */
@@ -2276,6 +2032,11 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		dropHolds(room, unseat);
 	}
 
+	/**
+	 * Leader only. Appends an empty table — `seating`, no seats, no match —
+	 * sized to the room's current `seriesFormatOf`. Answers the new
+	 * `RoomTable` (`POST /api/tables/rooms/:roomId/tables`'s own body).
+	 */
 	addTable(roomId: string, callerId: string): AddTableResult {
 		const room = this.#leaderRoom(roomId, callerId);
 		if ('reason' in room) return room;
@@ -2292,6 +2053,12 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, room: this.#view(room), table: tableView(table, room.members, room) };
 	}
 
+	/**
+	 * Leader only. Removes a table other than the first — the first is the
+	 * room's permanent constructed-1v1 case and is never removable — and only
+	 * one that is EMPTY (no seats held) and IDLE (no live match, and its series
+	 * is `seating` or `done`, never mid-series).
+	 */
 	removeTable(roomId: string, callerId: string, tableId: string): RemoveTableResult {
 		const room = this.#leaderRoom(roomId, callerId);
 		if ('reason' in room) return room;
@@ -2309,6 +2076,21 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	}
 
 	/**
+	 * Deal the room's draft: the point at which a draft room stops being a lobby.
+	 *
+	 * Requires the room to exist, the caller to be a member, the game type to be
+	 * `draft`, and EVERY member to be ready (with at least one member). Any
+	 * member may call it — like constructed, where either browser may ask and
+	 * the server answers one start to both — so it is idempotent: a room whose
+	 * draft has already started answers `ok` with its view and changes nothing.
+	 *
+	 * It does not build the draft. It records that the room started one; the
+	 * socket refuses to open a pod for a room where this is null, and the engine
+	 * deals the pod on the first `join` after it (`room/socket.ts`). That is why
+	 * bots exist only from the instant the draft is dealt: nothing counts seats
+	 * at this call, `createDraft` fills all eight with bots and each human who
+	 * connects evicts one.
+	 *
 	 * A draft room's deal, OR a tournament's "Lock seats" — the same route,
 	 * reusing the draft pod's own start (`docs/planning/tournament-mode-plan.md`'s
 	 * Design: *"Lock seats (the leader; reuse or extend the draft pod's start
@@ -2345,6 +2127,13 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, room: this.#view(room) };
 	}
 
+	/**
+	 * Split & randomize: the leader of a draft room of more than 8 seated drafters, every one ready and no
+	 * seat open, splits them into random pods (`splitIntoPods`, a fresh seed, logged). From there every
+	 * position is locked (`seatsFixed`: no sit, stand, AI or close, and Ready stays on) until the leader's
+	 * own `startDraft` deals from the pods. Only a split drafter leaving the room voids it (`leave`). A second press while one
+	 * stands changes nothing.
+	 */
 	splitPod(roomId: string, callerId: string): SplitPodResult {
 		const room = this.#room(roomId);
 		if (room === undefined) return { ok: false, reason: 'no-room' };
@@ -2411,7 +2200,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		}
 		// A Challenge's seat comes with its real player's list, so its human is ready by their Ready alone.
 		const pressedReady = (id: string): boolean => isMemberReady(room, id);
-		const humanReady = (id: string): boolean => (picksOwnDeck(room.game.mode) && room.game.seatDecks === undefined ? this.#hooksFor(room.gameType).hasLegalSeatDeck(room.id, id) : pressedReady(id));
+		const humanReady = (id: string): boolean => (picksOwnDeck(room.game.mode) && room.game.seatDecks === undefined ? this.#hooks.hasLegalSeatDeck(room.id, id) : pressedReady(id));
 		if (entrants.some((id) => !isAiEntrant(id) && !humanReady(id))) return { ok: false, reason: 'not-ready' };
 		if (room.game.seatDecks !== undefined) {
 			// Whoever sits in a Challenge's open seat plays that seat's list: dealt by the lock like an AI's.
@@ -2428,7 +2217,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 			// Safe here: `draftStartedAt` is still null, so any such read answers
 			// `lobby`, same as it would before this function was ever called.
 			const lockedDecks = { ...room.game.lockedDecks };
-			for (const id of entrants) lockedDecks[id] = this.#hooksFor(room.gameType).currentTournamentDeck(room.id, id);
+			for (const id of entrants) lockedDecks[id] = this.#hooks.currentTournamentDeck(room.id, id);
 			room.game.lockedDecks = lockedDecks;
 		}
 		// A tournament room has no 1v1 table once it locks (a real run,
@@ -2469,6 +2258,14 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, room: this.#view(room) };
 	}
 
+	/**
+	 * Leader only. Changes the game type — a room's `clientMode` is immutable.
+	 * Every member's `ready` is cleared: readiness is readiness for a particular
+	 * game, so changing the game invalidates it. A real change also puts the
+	 * mode back to unchosen: a mode belongs to a constructed room. Refused with
+	 * `draft-started` while a draft is running, and with `mode-locked` while the
+	 * mode could not change either.
+	 */
 	setGameType(roomId: string, callerId: string, gameType: GameType): SetGameTypeResult {
 		const room = this.#leaderRoom(roomId, callerId);
 		if ('reason' in room) return room;
@@ -2497,6 +2294,20 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, room: this.#view(room) };
 	}
 
+	/**
+	 * Leader only. Changes the pool both seats' decks are checked against.
+	 *
+	 * A change DROPS every member's readiness, every seat and every member's
+	 * table state — the deck choice, the verdict and the `.dck` text
+	 * `http/routes.ts` holds in the per-member blob. A verdict is a verdict in one pool: what somebody
+	 * readied with is not what this table is now, for the same reason loading a
+	 * new deck un-readies you. The blob stays opaque to this file — it is
+	 * dropped whole, not edited, because every part of it was produced under the
+	 * pool that just went away.
+	 *
+	 * Refused with `draft-started` while a draft is running, like `setGameType`:
+	 * the lobby is not the place to half-change a room a pod is being played in.
+	 */
 	setFormat(roomId: string, callerId: string, format: FormatId): SetFormatResult {
 		const room = this.#leaderRoom(roomId, callerId);
 		if ('reason' in room) return room;
@@ -2515,6 +2326,12 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, room: this.#view(room) };
 	}
 
+	/**
+	 * Leader only, constructed rooms only. Sets the room's mode and its options.
+	 * A change drops every member's readiness and table state exactly as
+	 * `setFormat` does; the same mode with the same options changes nothing.
+	 * Refused with `mode-locked` while `modeLocked` says so.
+	 */
 	setMode(roomId: string, callerId: string, mode: RoomMode): SetModeResult {
 		const room = this.#leaderRoom(roomId, callerId);
 		if ('reason' in room) return room;
@@ -2538,13 +2355,6 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, room: this.#view(room) };
 	}
 
-	/** The platform's (`RoomLobby.setSettings`), on Magic's rooms only: `ROOM_SETTINGS`, locked by `roomLocks`. */
-	override setSettings(roomId: string, callerId: string, settings: Partial<RoomSettings>): SetSettingsResult {
-		const room = this.#room(roomId);
-		if (room === undefined) return { ok: false, reason: 'no-room' };
-		return this.changeSettings(room, callerId, settings) as SetSettingsResult;
-	}
-
 	/** A pod that finished a match goes to the tournaments: finished, or ended early by a close or the sweep. Never a testing room's. */
 	#archive(room: RoomRecord): void {
 		const pod = room.game.pod;
@@ -2556,7 +2366,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		// pod's own AI entrants (one per AI seat, `aiEntrantId`) are each
 		// named from the character its seat was given (`room.podAi`, kept
 		// through the pod's life — see the field's own doc).
-		const ais = pod.humans.filter(isAiEntrant).map((id) => [id, entrantPersona(room, id, this.#hooksFor(room.gameType))] as const);
+		const ais = pod.humans.filter(isAiEntrant).map((id) => [id, entrantPersona(room, id, this.#hooks)] as const);
 		const aiNames = Object.fromEntries(ais.map(([id, p]) => [id, p.name]));
 		// Kept whole: the pages leave out what only bots played (`http/tournaments.ts`), the file does not.
 		this.#onTournament({
@@ -2580,13 +2390,14 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 
 	/* ── the pod (wave 72 §P) ───────────────────────────────────────────── */
 
-	useGameType(type: string, hooks: GameHooks): void {
-		this.#hooksByType.set(type, hooks);
-		for (const room of this.#rooms()) if (room.gameType === type && (room.game.pod?.botGames ?? []).length > 0) this.#playPairedBots(room);
-	}
-
-	useGameView(type: string, part: GameViewPart): void {
-		this.#viewParts.set(type, part);
+	/**
+	 * Wires `GameHooks` for every Magic room, both of Magic's game types alike — see its own doc.
+	 * Replays every bot game a restored room still owes (`#playPairedBots`), the moment it is wired.
+	 * Called once, from `http/routes.ts`'s `attachTables`.
+	 */
+	useGameHooks(hooks: GameHooks): void {
+		this.#hooks = hooks;
+		for (const room of this.#rooms()) if ((room.game.pod?.botGames ?? []).length > 0) this.#playPairedBots(room);
 	}
 
 	/**
@@ -2613,12 +2424,14 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return released;
 	}
 
+	/** The entrants who have left the room, by registry userId (`RoomRecord.entrants`): `people.ts` reads each one's account. */
 	departedOf(roomId: string): { memberId: string; userId: string }[] {
 		const room = this.#room(roomId);
 		if (room === undefined) return [];
 		return Object.entries(room.game.entrants ?? {}).flatMap(([memberId, userId]) => (room.members.some((m) => m.id === memberId) ? [] : [{ memberId, userId }]));
 	}
 
+	/** A departed entrant (`departedOf`), as their account shows them now. */
 	nameDeparted(roomId: string, memberId: string, person: Person): void {
 		const room = this.#room(roomId);
 		if (room === undefined || room.game.entrants?.[memberId] === undefined || room.members.some((m) => m.id === memberId)) return;
@@ -2630,6 +2443,14 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		this.changed(roomId);
 	}
 
+	/**
+	 * This table's stored Gauntlet, or null when it has none (or there is no
+	 * such room/table) — one per TABLE, so a tournament round's several
+	 * Gauntlet tables never share state. `tableId` defaults to `tables[0]`'s
+	 * — a plain Gauntlet room's only one, and `http/routes.ts`'s own
+	 * adapter, which has not yet been given a real one to pass (its own
+	 * patch is this lane's report), reads exactly that table today.
+	 */
 	gauntlet(roomId: string, tableId?: string): GauntletState | null {
 		const room = this.#room(roomId);
 		if (room === undefined) return null;
@@ -2637,6 +2458,14 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return g === undefined ? null : gauntletNamed(g, room.members);
 	}
 
+	/**
+	 * Store a table's Gauntlet — `http/gauntlet.ts` is its only writer, and
+	 * `gauntlet.ts` decides every move. `null` forgets it. False when there is
+	 * no such room. `tableId` is LAST and optional, defaulting to `tables[0]`'s
+	 * — `gauntlet`'s own doc on why, and the one place that distinction matters:
+	 * an existing 2-argument call (`roomId`, `gauntlet`) must keep meaning what
+	 * it always has.
+	 */
 	setGauntlet(roomId: string, gauntlet: GauntletState | null, tableId?: string): boolean {
 		const room = this.#room(roomId);
 		if (room === undefined) return false;
@@ -2649,6 +2478,14 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return true;
 	}
 
+	/**
+	 * The pod pairing at `tableId`, a tournament's or a draft pod's — the two
+	 * entrant ids (a member id, or a pod AI entrant's `` `ai:<seat>` ``), the
+	 * AI's slot (if any) always last so `http/gauntlet.ts`'s own seat
+	 * convention (the human is Gauntlet seat 0, a vs-AI table's synthetic AI
+	 * player seat 1) lines up, and the AI's character. `null` for a table with
+	 * no current pairing.
+	 */
 	tournamentPairingOf(roomId: string, tableId: string): TournamentPairing | null {
 		const room = this.#room(roomId);
 		if (room === undefined) return null;
@@ -2660,9 +2497,16 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		// Gauntlet seat 0, the synthesized AI player seat 1) — never both: an
 		// AI-vs-AI pairing plays a bot game without a table (`#pairRound`'s own doc).
 		const entrants: [string, string] = isAiEntrant(a) ? [b, a] : [a, b];
-		return isAiEntrant(entrants[1]) ? { entrants, ai: entrantPersona(room, entrants[1], this.#hooksFor(room.gameType)) } : { entrants };
+		return isAiEntrant(entrants[1]) ? { entrants, ai: entrantPersona(room, entrants[1], this.#hooks) } : { entrants };
 	}
 
+	/**
+	 * How the pod's draft is dealt (`draftRooms.ts`'s pod lookup, wired by
+	 * `http/routes.ts` as `useGameHooks` is), read off `podTable`: the seats not closed, each
+	 * member who sat at the seat they chose, and the AI seats' names in seat
+	 * order. No humans for a room nobody sat in — the draft then deals every
+	 * seat to a bot, and the first members to connect evict one each.
+	 */
 	podDraft(draftId: string): PodDeal | null {
 		const { roomId, pod } = podOfDraftId(draftId);
 		const room = this.#room(roomId);
@@ -2683,6 +2527,10 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		};
 	}
 
+	/**
+	 * Every human entrant's seat at draft `draftId`, whether or not they are still in: `podDraft` names its
+	 * drafters and so leaves out whoever left or was dropped, but the seat they were dealt is still theirs to be picked for.
+	 */
 	dealtSeats(draftId: string): ReadonlyMap<string, number> {
 		const { roomId, pod } = podOfDraftId(draftId);
 		const room = this.#room(roomId);
@@ -2717,6 +2565,15 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { seats: POD_SEATS, humans, bots, plan: room.game.plan, podOf };
 	}
 
+	/**
+	 * The leader's pool choice (`PUT /api/rooms/:id/pod/plan`): leader only,
+	 * `lobby` phase only, and only with an ALREADY-COMPUTED `verdict` — this
+	 * method is synchronous and does no Forge/catalog I/O itself (that is the
+	 * route's job, via `room/plan.ts`, before calling here). A refused verdict
+	 * (`verdict.ok === false`) is reported back but never written: the room
+	 * keeps its previous plan, per the wire contract's "Refused: 409 { verdict
+	 * }, and the plan is unchanged."
+	 */
 	setPodPlan(roomId: string, memberId: string, plan: DraftPlan, verdict: PoolVerdict): SetPodPlanResult {
 		const room = this.#room(roomId);
 		if (room === undefined) return { ok: false, reason: 'no-room' };
@@ -2729,21 +2586,40 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		room.game.plan = plan;
 		room.game.planVerdict = verdict;
 		this.persist(room);
-		this.log({ event: 'pod-plan-set', roomId, memberId, planName: planDisplayName(plan, this.#hooksFor(room.gameType).roundNamesOf(plan)) });
+		this.log({ event: 'pod-plan-set', roomId, memberId, planName: planDisplayName(plan, this.#hooks.roundNamesOf(plan)) });
 		return { ok: true, room: this.#view(room) };
 	}
 
+	/**
+	 * A draft pod's draft just finished: `draftId` is one of its pods' drafts.
+	 * Once every pod of the room is complete, round 1 is dealt there and then,
+	 * while the drafters are still building (the operator, 2026-11-20: *"you can
+	 * do match pairing even when people are still building"*): one
+	 * bo3-with-sideboarding table per pairing (`pairRound`, `@hadoku/draft`), the
+	 * bye recorded as a `MatchResult`. Its bots are entrants as its humans are
+	 * (`draftEntrants`): a human paired with one plays it at a table, two paired
+	 * together play a bot game. A drafter sits there with no deck until their
+	 * Play seats it (`playPod`). A no-op for anything else, so a repeat is harmless.
+	 */
 	podDraftDone(draftId: string): void {
 		const room = this.#room(podOfDraftId(draftId).roomId);
-		if (room === undefined || !isDraftRoom(room) || podPhaseOf(room, this.#hooksFor(room.gameType)) !== 'building') return;
+		if (room === undefined || !isDraftRoom(room) || podPhaseOf(room, this.#hooks) !== 'building') return;
 		this.#dealPodRounds(room, draftEntrants(room, seatedHumans(room)));
 		this.persist(room);
 	}
 
+	/**
+	 * A drafter is done building — the deck editor's Play. Refused unless their
+	 * saved deck is legal (`GameHooks.built`). It seats that deck at their table
+	 * (`GameHooks.seatState`) when its series has not started a game yet, so a
+	 * Play between rounds carries an edited build too. A room restored in the
+	 * `building` phase (dealt by a build from before `podDraftDone`) is dealt by
+	 * the first Play. Every later round starts by itself, as the last of a round ends.
+	 */
 	playPod(roomId: string, memberId: string): PlayPodResult {
 		const room = this.#room(roomId);
 		if (room === undefined) return { ok: false, reason: 'no-room' };
-		const hooks = this.#hooksFor(room.gameType);
+		const hooks = this.#hooks;
 		const phase = isDraftRoom(room) ? podPhaseOf(room, hooks) : 'lobby';
 		if (phase === 'done') return { ok: true, room: this.#view(room) };
 		const drafters = room.game.pod?.humans ?? seatedHumans(room);
@@ -2764,13 +2640,19 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return { ok: true, room: this.#view(room) };
 	}
 
+	/**
+	 * What `memberId` sits down with at this room's next table, for their own eyes only: a draft
+	 * pod's saved build (`GameHooks.seatState`, what `playPod` seats), a locked tournament's snapshot
+	 * (`lockedDecks`, what each round replays), else what their seat holds. `state` is a seat's whole
+	 * state and `deck` a deck alone, each in its game's own shape. Null for a non-member, or nothing.
+	 */
 	nextDeck(roomId: string, memberId: string): { state: unknown } | { deck: unknown } | null {
 		const room = this.#room(roomId);
 		const member = room?.members.find((m) => m.id === memberId);
 		if (room === undefined || member === undefined) return null;
 		if (isDraftRoom(room)) {
 			if (member.state !== undefined && this.#deckClosed(room, memberId)) return { state: member.state };
-			const built = this.#hooksFor(room.gameType).seatState(memberDraftId(room, memberId), memberId);
+			const built = this.#hooks.seatState(memberDraftId(room, memberId), memberId);
 			return built === null || built === undefined ? null : { state: built };
 		}
 		const locked = isTournamentRoom(room) && tournamentDecksOf(room) === 'locked' ? (room.game.lockedDecks[memberId] ?? null) : null;
@@ -2778,11 +2660,19 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		return member.state === undefined ? null : { state: member.state };
 	}
 
+	/**
+	 * Whether `memberId`'s deck in this draft room is fixed for the event: the room's `deckEdits` is off
+	 * and they have played a game (`@hadoku/shared`'s `deckEditsClosed`). False for any other room.
+	 */
 	deckEditsClosed(roomId: string, memberId: string): boolean {
 		const room = this.#room(roomId);
 		return room !== undefined && this.#deckClosed(room, memberId);
 	}
 
+	/**
+	 * A Magic room's ruleset (`RoomSettings.ruleset`), read off the stored room: null for none, or no
+	 * such room. Builds no view, so a `GameHooks` answer, which a view's own build asks, reads it here.
+	 */
 	rulesetOf(roomId: string): Ruleset | null {
 		return this.#room(roomId)?.game.settings.ruleset ?? null;
 	}
@@ -2808,7 +2698,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		// A finished series' table is last round's: the next round's table seats the build (`#newPodTable`).
 		if (table === undefined || !deckTakesSeat(table) || table.series.phase === 'done') return;
 		const member = room.members.find((m) => m.id === memberId);
-		const state = this.#hooksFor(room.gameType).seatState(memberDraftId(room, memberId), memberId);
+		const state = this.#hooks.seatState(memberDraftId(room, memberId), memberId);
 		if (member === undefined || state === null || state === undefined) return;
 		member.state = state;
 		readySeat(table, memberId, false);

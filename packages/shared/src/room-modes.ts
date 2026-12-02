@@ -54,7 +54,7 @@ export type GameType = string;
  * `MIN_OPEN_SEATS` (2, `@hadoku/game-server/room/lobby`): the fewest seats either one is ever started with.
  * Magic's deeper rules (deck legality, a draft's own completion, locked
  * decks, bot play, …) are `GameHooks` in that same file, built in
- * `http/routes.ts` and wired in per game type through `Lobby.useGameType`.
+ * `http/routes.ts` and wired in for every Magic room through `Lobby.useGameHooks`.
  */
 registerGameType({
   id: CONSTRUCTED_GAME_TYPE,

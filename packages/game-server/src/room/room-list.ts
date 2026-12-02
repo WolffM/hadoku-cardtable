@@ -7,7 +7,7 @@
  * offered while dealing; a pod room's default idle window and its post-deal
  * grace are a tournament's own), reached through `RoomBusyHook` rather than
  * this file importing pods or drafts itself — the same hook pattern
- * `useGameType`/`onRelayRoomOpened` already use. A non-Magic room (bomberman's)
+ * `onRelayRoomOpened` already uses. A non-Magic room (bomberman's)
  * that wires no hook gets `NO_BUSY_HOOK`'s plain rule: no extra reason to stay
  * offered past staleness, the casual idle window, never spared.
  *

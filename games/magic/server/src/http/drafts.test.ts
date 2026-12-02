@@ -30,6 +30,7 @@ import { SaveDraftDeckBodySchema, type DraftCard } from '@hadoku/shared';
 import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
 import { loadPool, type CubePool } from '../room/pool.ts';
 import { createDraftRooms, DEFAULT_PLAN, joinDraftRoom, releaseSeat, stateOf, type DraftRoom, type DraftRooms } from '../room/draftRooms.ts';
+import { openLobby } from '../room/lobby.ts';
 import { singlePoolResolver } from '../room/draftRooms.testing.ts';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
@@ -82,7 +83,7 @@ async function openApp(draftRooms: DraftRooms): Promise<Harness> {
 	draftsMod.attachDrafts(api, { draftRooms });
 	// The proof below reads `draftPoolForMember` through this route —
 	// `POST /api/tables/check` — without this file editing `routes.ts`.
-	routesMod.attachTables(api, { library, draftRooms });
+	routesMod.attachTables(api, { library, draftRooms, rooms: await openLobby({ dir: await tempDir() }) });
 	app.use('/api', api);
 
 	const server = createServer(app);

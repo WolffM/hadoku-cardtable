@@ -78,8 +78,7 @@ async function boot(roomsDir: string, draftsDir: string, cube: CubePool): Promis
 		drafts: { ...singlePoolResolver(cube), storeDir: draftsDir, presence: testPresence },
 		log: () => undefined,
 	});
-	restored.lobby.useGameType('constructed-1v1', CHECKS);
-	restored.lobby.useGameType('draft', CHECKS);
+	restored.lobby.useGameHooks(CHECKS);
 	return restored;
 }
 

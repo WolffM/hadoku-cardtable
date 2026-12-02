@@ -2753,8 +2753,7 @@ const wiredChecks = new WeakMap<Lobby, GameHooks>();
 const wiredBotPlay = new WeakMap<Lobby, GameHooks['playBotGame']>();
 function rewire(lobby: Lobby): void {
 	const hooks: GameHooks = { ...(wiredChecks.get(lobby) ?? UNWIRED), ...(wiredBotPlay.has(lobby) ? { playBotGame: wiredBotPlay.get(lobby) } : {}) };
-	lobby.useGameType('constructed-1v1', hooks);
-	lobby.useGameType('draft', hooks);
+	lobby.useGameHooks(hooks);
 }
 function wireChecks(lobby: Lobby, checks: GameHooks): void {
 	wiredChecks.set(lobby, checks);

@@ -553,16 +553,14 @@ export interface BotGameAsk {
  *
  * **The per-room-instance half of a game's hooks into the lobby** (the
  * static half, true of a game type on its own with no server behind it, is
- * `@hadoku/shared`'s `GameTypeSpec`). Wired per game type (`useGameType`),
- * not baked into any one `Lobby` instance's own code and never naming a
- * particular game: `http/routes.ts`'s `attachTables` — which already holds
- * `draftRooms`, the gate's `checkSeat`, and this very `Lobby` (as
- * `TablesRooms`) — builds Magic's own implementation and registers it under
- * BOTH of Magic's own ids (`'constructed-1v1'` and `'draft'`), one object
- * serving both exactly as the single field it replaced did (`usesPod` is
+ * `@hadoku/shared`'s `GameTypeSpec`). Wired once (`useGameHooks`), not
+ * baked into any one `Lobby` instance's own code: `http/routes.ts`'s
+ * `attachTables` — which already holds `draftRooms`, the gate's `checkSeat`,
+ * and this very `Lobby` (as `TablesRooms`) — builds Magic's own
+ * implementation, one object serving both of Magic's game types (`usesPod` is
  * already "does this room's lobby use its game seats and `pod` at all", true for
- * both). A game type never wired (every test that never calls
- * `useGameType` for it, and the instant between `openLobby` returning and
+ * both). A lobby never wired (every test that never calls
+ * `useGameHooks`, and the instant between `openLobby` returning and
  * `attachTables` running at boot) answers as if nothing has ever been
  * built — a room can only wait longer in `drafting`/`building`, never see a
  * wrong answer the other way.

@@ -61,8 +61,7 @@ function recordingChecks(asked: { built: [string, string][]; seatState: [string,
 
 /** Wires `checks` for both of Magic's own game types — this suite's rooms are always `draft`, but the pre-wave-96 single field served both, so this mirrors that. */
 function wireChecks(lobby: Lobby, checks: GameHooks): void {
-	lobby.useGameType('constructed-1v1', checks);
-	lobby.useGameType('draft', checks);
+	lobby.useGameHooks(checks);
 }
 
 const T0 = 1_700_000_000_000;

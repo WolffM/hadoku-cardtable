@@ -34,8 +34,8 @@ const BOMBERMAN_BOT = 'bomberman-bot';
  * ready step (it starts on its own countdown instead), one game per
  * "series", and a trivial bot-fill — every field a `GameTypeSpec` asks a
  * STATIC game type for, with no server instance or runtime service behind
- * any of it (unlike Magic's own `GameHooks`, which `lobby.ts` wires in per
- * game type through `Lobby.useGameType`).
+ * any of it (unlike Magic's own `GameHooks`, which `lobby.ts` wires in for
+ * every Magic room through `Lobby.useGameHooks`).
  */
 const BOMBERMAN: GameTypeSpec = {
 	id: 'bomberman',

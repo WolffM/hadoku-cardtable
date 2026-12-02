@@ -9,13 +9,17 @@
  */
 
 import express from 'express';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CANADIAN_HIGHLANDER } from '@hadoku/carddata/formats';
 import * as edge from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 
+import { openLobby } from '../room/lobby.ts';
 import { loadTablesLibrary } from './library.ts';
 import * as routes from './routes.ts';
 import { REPO_ROOT } from '../root.ts';
@@ -27,16 +31,22 @@ vi.hoisted(() => {
 
 const library = loadTablesLibrary(REPO_ROOT);
 
+// The room registry is required: tables with no rooms to read do not compile.
+// @ts-expect-error rooms is required
+const _noRooms: Parameters<typeof routes.attachTables>[1] = { library, draftRooms: null, log: () => {} };
+
 let base = '';
 let server: HttpServer | null = null;
+let dir = '';
 
 beforeAll(async () => {
+	dir = await mkdtemp(join(tmpdir(), 'cardtable-gate-route-'));
 	const app = express();
 	app.use(edge.edgeProvenance);
 	app.use(edge.requireMinTier);
 	const api = express.Router();
 	api.use(express.json({ limit: '1mb' }));
-	routes.attachTables(api, { library, draftRooms: null, log: () => {} });
+	routes.attachTables(api, { library, draftRooms: null, rooms: await openLobby({ dir }), log: () => {} });
 	app.use('/api', api);
 	server = createServer(app);
 	await new Promise<void>((done) => server?.listen(0, '127.0.0.1', done));
@@ -45,6 +55,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	await new Promise<void>((done) => (server === null ? done() : server.close(() => done())));
+	await rm(dir, { recursive: true, force: true });
 });
 
 async function check(body: unknown): Promise<{ status: number; json: Record<string, unknown> }> {

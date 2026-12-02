@@ -71,8 +71,7 @@ async function open(opts: { refuse?: string; pod?: boolean; starting?: boolean; 
 			currentTournamentDeck: () => null,
 			seatTournamentDeck: () => {},
 		};
-		lobby.useGameType('constructed-1v1', checks);
-		lobby.useGameType('draft', checks);
+		lobby.useGameHooks(checks);
 		const started = lobby.startDraft(roomId, ALICE);
 		if (!started.ok) throw new Error(started.reason);
 		tableId = started.room.game!.pod!.pairings[0]!.tableId;
