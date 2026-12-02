@@ -121,7 +121,7 @@ import {
 	YIELD_ACCEPT_LABEL,
 	YIELD_DECLINE_LABEL,
 } from './forge-frames.js';
-import { createWatcherChannel, type RevealMark, type WatcherChannel } from './watcher-channel.js';
+import { createWatcherChannel, holdLog, keptBy, releaseLog, type LogHold, type RevealMark, type WatcherChannel } from './watcher-channel.js';
 
 import { createPlayTally, type PlayTally } from '../../stats/facts.js';
 import { createStateHistory, type StateHistory } from '../history.js';
@@ -391,13 +391,8 @@ export interface SeatState extends ShellSeat {
 	 * after a snapshot so a refresh does not lose the game's record.
 	 */
 	says: ServerFrame[];
-	/**
-	 * Lines of Forge's game log waiting for this seat's board to show the cards
-	 * they name ({@link onGameLog}), oldest first, and the timer that sends
-	 * them anyway ({@link LOG_HOLD_MAX_MS}).
-	 */
-	heldLog: { text: string; log: GameLogLine }[];
-	heldLogTimer: NodeJS.Timeout | null;
+	/** Lines of Forge's game log waiting for this seat's board to show the cards they name ({@link onGameLog}). */
+	logHold: LogHold;
 	/**
 	 * Wave 34 §S4 — the host card + ability id of the last `getAbilityToPlay`
 	 * this seat was actually given an answer for, whether the browser answered
@@ -706,8 +701,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.spec = spec;
 		this.shell = shell;
 		this.art = createArtIds(deps.catalog ?? null, spec.seats.map((s) => s.deck), spec.seats);
-		const hold = { ms: LOG_HOLD_MAX_MS, open: () => this.shell.status === 'running' || this.shell.status === 'over' };
-		this.watcher = createWatcherChannel({ matchId: id, epoch, art: this.art, seats: () => this.seats, emit: (envelope) => deps.emit(WATCHER_SEAT, envelope), hold });
+		this.watcher = createWatcherChannel({ matchId: id, epoch, art: this.art, seats: () => this.seats, emit: (envelope) => deps.emit(WATCHER_SEAT, envelope), hold: this.logLimit });
 		this.seats = spec.seats.map((s, seat) => ({
 			seat,
 			ai: s.ai,
@@ -754,8 +748,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			lastStop: null,
 			mulligans: 0,
 			says: [],
-			heldLog: [],
-			heldLogTimer: null,
+			logHold: { lines: [], timer: null },
 			lastAbilityToPlay: null,
 			chosenAbility: null,
 			confirmedCosts: new Set(),
@@ -2709,22 +2702,11 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 */
 	private onGameLog(line: Extract<BridgeLine, { t: 'log' }>): void {
 		const n = this.watcher.log(line);
-		for (const s of this.seats) {
-			if (s.ai || s.playerId === null) continue;
-			const mine = line.players.find((p) => p.player === s.playerId);
-			if (mine === undefined || mine.text === null || mine.text === '') continue;
-			s.heldLog.push({ text: mine.text, log: { type: line.type, cards: mine.cards, ...line.meta, n } });
-			this.releaseLog(s, false);
-			if (s.heldLog.length > 0 && s.heldLogTimer === null) {
-				const timer = setTimeout(() => {
-					s.heldLogTimer = null;
-					if (this.shell.status === 'running' || this.shell.status === 'over') this.releaseLog(s, true);
-				}, LOG_HOLD_MAX_MS);
-				timer.unref();
-				s.heldLogTimer = timer;
-			}
-		}
+		for (const s of this.seats) if (!s.ai && s.playerId !== null) holdLog(s.logHold, line, s.playerId, n, (all) => this.releaseLog(s, all), this.logLimit);
 	}
+
+	/** How long a held log line waits ({@link LOG_HOLD_MAX_MS}): it goes then while the game runs or has just ended. */
+	private readonly logLimit = { ms: LOG_HOLD_MAX_MS, open: () => this.shell.status === 'running' || this.shell.status === 'over' };
 
 	/**
 	 * Send this seat's held log lines, oldest first, up to the first that names a
@@ -2739,16 +2721,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	private releaseLog(s: SeatState, all: boolean): void {
 		// What Forge wrote after a held reveal waits for it too, like every frame behind it.
 		if (!all && s.pendingReveal !== null) return;
-		while (s.heldLog.length > 0) {
-			const next = s.heldLog[0]!;
-			if (!all && next.log.cards.some((c) => s.projector.visibilityOf(c.id) === 'hidden')) break;
-			s.heldLog.shift();
-			this.say(s, next.text, next.log);
-		}
-		if (s.heldLog.length === 0 && s.heldLogTimer !== null) {
-			clearTimeout(s.heldLogTimer);
-			s.heldLogTimer = null;
-		}
+		releaseLog(s.logHold, s.projector, all, (text, log) => this.say(s, text, log));
 	}
 
 	/**
@@ -2757,10 +2730,10 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 */
 	private cutLog(keep: number): void {
 		const cut = { kind: 'notify', method: 'message', message: '', title: '', logCut: keep } as unknown as ServerFrame;
-		const kept = (log: GameLogLine | undefined): boolean => log?.n === undefined || log.n < keep;
+		const kept = keptBy(keep);
 		for (const s of this.seats) {
 			if (s.ai || s.playerId === null) continue;
-			s.heldLog = s.heldLog.filter((h) => kept(h.log));
+			s.logHold.lines = s.logHold.lines.filter((h) => kept(h.log));
 			s.says = s.says.filter((f) => kept((f as { log?: GameLogLine }).log));
 			this.send(s, cut);
 		}

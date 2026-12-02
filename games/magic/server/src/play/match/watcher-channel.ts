@@ -14,7 +14,7 @@ import type { ServerEnvelope, WireCursor } from '@hadoku/shared';
 import type { ArtIds } from '../art-ids.js';
 import type { BridgeLine } from '../bridge-protocol.js';
 import { createStateHistory } from '../history.js';
-import { createProjector, EVERY_PLAYER, type StateFrame } from '../visibility.js';
+import { createProjector, EVERY_PLAYER, type SeatProjector, type StateFrame } from '../visibility.js';
 import { SAYS_KEPT } from './forge-frames.js';
 
 export const isWatcherState = (frame: { method: string }): boolean => frame.method === 'setGameView' || frame.method === 'applyDelta';
@@ -44,6 +44,44 @@ export function createWatcherGate<T>(frameOf: (item: T) => { method: string }): 
 	};
 }
 
+/** Lines of Forge's game log waiting for a channel's board to show the cards they name, oldest first, and the timer that sends them anyway. */
+export type LogHold = { lines: { text: string; log: GameLogLine }[]; timer: NodeJS.Timeout | null };
+/** How long a held line may wait, and whether it may still go then. */
+export type HoldLimit = { ms: number; open: () => boolean };
+
+/**
+ * Hold `line` in `player`'s words, if that player is told it, and `release` what the board already shows; `limit` arms
+ * the timer that releases the rest.
+ */
+export function holdLog(h: LogHold, line: Extract<BridgeLine, { t: 'log' }>, player: number | null, n: number, release: (all: boolean) => void, limit?: HoldLimit): void {
+	const theirs = line.players.find((p) => p.player === player);
+	if (theirs === undefined || theirs.text === null || theirs.text === '') return;
+	h.lines.push({ text: theirs.text, log: { type: line.type, cards: theirs.cards, ...line.meta, n } });
+	release(false);
+	if (limit === undefined || h.lines.length === 0 || h.timer !== null) return;
+	h.timer = setTimeout(() => {
+		h.timer = null;
+		if (limit.open()) release(true);
+	}, limit.ms);
+	h.timer.unref();
+}
+
+/** `say` the held lines, oldest first, up to the first that names a card `projector`'s board does not show yet (all of them when `all`). */
+export function releaseLog(h: LogHold, projector: SeatProjector, all: boolean, say: (text: string, log: GameLogLine) => void): void {
+	while (h.lines.length > 0) {
+		const next = h.lines[0]!;
+		if (!all && next.log.cards.some((c) => projector.visibilityOf(c.id) === 'hidden')) break;
+		h.lines.shift();
+		say(next.text, next.log);
+	}
+	if (h.lines.length > 0 || h.timer === null) return;
+	clearTimeout(h.timer);
+	h.timer = null;
+}
+
+/** The held lines an undo did not take back (`logCut`: every line from `keep` on goes). */
+export const keptBy = (keep: number) => (log: GameLogLine | undefined): boolean => log?.n === undefined || log.n < keep;
+
 /** A seat as the channel reads it: whether Forge's AI plays it, and its Forge player once its `openView` named it. */
 export type WatchedSeat = { readonly ai: boolean; readonly playerId: number | null };
 /** A reveal, as the seat it was shown to was sent it. */
@@ -54,14 +92,13 @@ export type WatcherChannel = ReturnType<typeof createWatcherChannel>;
  * `seats` names each seat as it stands; `emit` sends one envelope to every watcher. `hold` is how long a log line may
  * wait for the board to show its cards, and whether it may still go then; with none, what is held goes at `release`.
  */
-export function createWatcherChannel(deps: { matchId: string; epoch: string; art: ArtIds; seats: () => readonly WatchedSeat[]; emit: (envelope: ServerEnvelope) => void; hold?: { ms: number; open: () => boolean } }) {
+export function createWatcherChannel(deps: { matchId: string; epoch: string; art: ArtIds; seats: () => readonly WatchedSeat[]; emit: (envelope: ServerEnvelope) => void; hold?: HoldLimit }) {
 	const projector = createProjector(EVERY_PLAYER, deps.art);
 	const history = createStateHistory(SAYS_KEPT);
 	const gate = createWatcherGate((frame: ServerFrame) => frame);
 	let seq = 0;
 	let logLines = 0;
-	let held: { text: string; log: GameLogLine }[] = [];
-	let timer: NodeJS.Timeout | null = null;
+	const held: LogHold = { lines: [], timer: null };
 	let openReveal: (ServerFrame & { kind: 'ask' }) | null = null;
 
 	const source = () => deps.seats().find((s) => !s.ai);
@@ -76,18 +113,7 @@ export function createWatcherChannel(deps: { matchId: string; epoch: string; art
 		deps.emit({ matchId: deps.matchId, cursor: { epoch: deps.epoch, seq }, frame, ...(mark ?? {}) });
 	};
 
-	/** The held lines, oldest first, up to the first that names a card the board does not show yet (all of them when `all`). */
-	const releaseLog = (all: boolean): void => {
-		while (held.length > 0) {
-			const next = held[0]!;
-			if (!all && next.log.cards.some((c) => projector.visibilityOf(c.id) === 'hidden')) break;
-			held.shift();
-			post({ kind: 'notify', method: 'message', message: next.text, title: '', log: next.log } as ServerFrame);
-		}
-		if (held.length > 0 || timer === null) return;
-		clearTimeout(timer);
-		timer = null;
-	};
+	const release = (all: boolean): void => releaseLog(held, projector, all, (message, log) => post({ kind: 'notify', method: 'message', message, title: '', log } as ServerFrame));
 
 	return {
 		projector,
@@ -104,7 +130,7 @@ export function createWatcherChannel(deps: { matchId: string; epoch: string; art
 				const frames = gate(frame);
 				for (const f of frames) post(isWatcherState(f) ? (projector.project(f as unknown as StateFrame) as unknown as ServerFrame) : f);
 				if (!frames.some(isWatcherState)) return false;
-				releaseLog(false);
+				release(false);
 				return true;
 			}
 			if (from !== watched()) return false;
@@ -117,28 +143,18 @@ export function createWatcherChannel(deps: { matchId: string; epoch: string; art
 			const learned = learner === null || cardIds.length === 0 ? null : (projector.learn(cardIds, learner) as unknown as ServerFrame | null);
 			if (learned === null) return;
 			post(learned);
-			releaseLog(false);
+			release(false);
 		},
 		/** One line of Forge's game log, in the watched player's words, held until the board shows the cards it names. Returns its `n`. */
 		log(line: Extract<BridgeLine, { t: 'log' }>): number {
 			const n = logLines++;
-			const theirs = line.players.find((p) => p.player === (projector.activePlayer() ?? source()?.playerId ?? null));
-			if (theirs === undefined || theirs.text === null || theirs.text === '') return n;
-			held.push({ text: theirs.text, log: { type: line.type, cards: theirs.cards, ...line.meta, n } });
-			releaseLog(false);
-			const hold = deps.hold;
-			if (hold === undefined || held.length === 0 || timer !== null) return n;
-			timer = setTimeout(() => {
-				timer = null;
-				if (hold.open()) releaseLog(true);
-			}, hold.ms);
-			timer.unref();
+			holdLog(held, line, projector.activePlayer() ?? source()?.playerId ?? null, n, release, deps.hold);
 			return n;
 		},
 		/** An undo took back the log lines from `keep` on: the held ones go, and the watchers are told to drop them. */
 		cut(keep: number): void {
 			logLines = keep;
-			held = held.filter((h) => h.log.n === undefined || h.log.n < keep);
+			held.lines = held.lines.filter((h) => keptBy(keep)(h.log));
 			post({ kind: 'notify', method: 'message', message: '', title: '', logCut: keep } as unknown as ServerFrame);
 		},
 		/** The reveal `callId` is over: its own frame again, marked as the carrier of that news. */
@@ -149,7 +165,7 @@ export function createWatcherChannel(deps: { matchId: string; epoch: string; art
 			post(open, false, { revealOver: callId });
 		},
 		/** Every held log line, now. */
-		release: () => releaseLog(true),
+		release: () => release(true),
 		snapshot: (): { cursor: WireCursor | null; frames: ServerFrame[] } => ({ cursor: seq === 0 ? null : { epoch: deps.epoch, seq }, frames: history.frames() }),
 	};
 }
