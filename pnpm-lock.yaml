@@ -118,8 +118,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui-shell
       '@wolffm/game-stats-ui':
-        specifier: npm:@hadoku/game-stats-ui@0.1.20
-        version: '@hadoku/game-stats-ui@0.1.20(@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4))(@hadoku/themes@5.14.21(react@19.2.8))(react@19.2.8)'
+        specifier: npm:@hadoku/game-stats-ui@0.1.21
+        version: '@hadoku/game-stats-ui@0.1.21(@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4))(@hadoku/themes@5.14.21(react@19.2.8))(react@19.2.8)'
       '@wolffm/prefs-client':
         specifier: npm:@hadoku/prefs-client@1.2.3
         version: '@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4)'
@@ -300,8 +300,8 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/ui-shell
       '@wolffm/game-stats-ui':
-        specifier: npm:@hadoku/game-stats-ui@0.1.20
-        version: '@hadoku/game-stats-ui@0.1.20(@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4))(@hadoku/themes@5.14.21(react@19.2.8))(react@19.2.8)'
+        specifier: npm:@hadoku/game-stats-ui@0.1.21
+        version: '@hadoku/game-stats-ui@0.1.21(@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4))(@hadoku/themes@5.14.21(react@19.2.8))(react@19.2.8)'
       '@wolffm/prefs-client':
         specifier: npm:@hadoku/prefs-client@1.2.3
         version: '@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4)'
@@ -816,8 +816,8 @@ packages:
       react:
         optional: true
 
-  '@hadoku/game-stats-ui@0.1.20':
-    resolution: {integrity: sha512-DpshCiHwE7IkiDX6j9yA54YNRwDJXRX061T8s3B3+ay9u3SMIFyMp9ckWMpo94CSQxM8ODrwrUQSFYhYE7Lwmg==}
+  '@hadoku/game-stats-ui@0.1.21':
+    resolution: {integrity: sha512-Rkm4Qpnw3pW4xAt7wHJ1zelD/RxlF5YkScYODp93t+Tv4FJF+TnMg1JBUweA9m0RIVlLFzyNKYWkzpZvQZyRYA==}
     engines: {node: '>=18'}
     peerDependencies:
       '@wolffm/prefs-client': ^1.2.3
@@ -2721,7 +2721,7 @@ snapshots:
     optionalDependencies:
       react: 19.2.8
 
-  '@hadoku/game-stats-ui@0.1.20(@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4))(@hadoku/themes@5.14.21(react@19.2.8))(react@19.2.8)':
+  '@hadoku/game-stats-ui@0.1.21(@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4))(@hadoku/themes@5.14.21(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@wolffm/prefs-client': '@hadoku/prefs-client@1.2.3(react@19.2.8)(zod@4.5.4)'
       '@wolffm/themes': '@hadoku/themes@5.14.21(react@19.2.8)'

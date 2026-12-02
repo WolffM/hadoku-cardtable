@@ -17,7 +17,7 @@
     "@hadoku/magic-ui": "workspace:*",
     "@hadoku/shared": "workspace:*",
     "@hadoku/ui-shell": "workspace:*",
-    "@wolffm/game-stats-ui": "npm:@hadoku/game-stats-ui@0.1.20",
+    "@wolffm/game-stats-ui": "npm:@hadoku/game-stats-ui@0.1.21",
     "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.3",
     "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.152",
     "@wolffm/task-ui-components": "npm:@hadoku/task-ui-components@4.23.51",
