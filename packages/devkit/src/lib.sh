@@ -41,3 +41,25 @@ devkit_load() {
 
 # An override named after the app: `dk_env CLAIMS` reads $<envPrefix>_CLAIMS.
 dk_env() { local v="${DK_ENV_PREFIX}_$1"; printf '%s' "${!v:-}"; }
+
+# Dispatches workflow $2 of repo $1 on ref $3 at commit $4 (more `gh workflow run` arguments
+# after), waits up to 2 min for the run it started and prints its id: empty when none appeared,
+# a non-zero status when the dispatch itself was refused. The run is the one for that ref and
+# commit that was not in the workflow's list before the dispatch, picked out here rather than by
+# the API: its `branch`/`event` filters lagged new runs by minutes on 2026-12-02 (a land's run was
+# in the plain list and in neither filtered one, and land.sh gave up), and a `created` time would
+# be compared with this host's clock, 23 s ahead of GitHub's that day.
+dk_dispatch() {
+  local repo=$1 workflow=$2 ref=$3 sha=$4 before id=''
+  shift 4
+  local list=(gh run list -R "$repo" --workflow "$workflow" --limit 50 --json databaseId,headSha,headBranch,event)
+  local mine="select(.headSha == \"$sha\" and .headBranch == \"$ref\" and .event == \"workflow_dispatch\")"
+  before=$("${list[@]}" --jq "[.[] | $mine | .databaseId]") || return 1
+  gh workflow run "$workflow" -R "$repo" --ref "$ref" "$@" >/dev/null || return 1
+  for _ in 1 2 3 4 5 6 7 8; do
+    sleep 15
+    id=$("${list[@]}" --jq "[.[] | $mine | select(.databaseId | IN($before[]) | not)][0].databaseId // empty") || id=''
+    [ -n "$id" ] && break
+  done
+  printf '%s' "$id"
+}

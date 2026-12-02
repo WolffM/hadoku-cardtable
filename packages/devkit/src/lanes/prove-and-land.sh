@@ -97,15 +97,7 @@ busy() { gh run list -R "$R" --workflow "$DK_PROOF_WORKFLOW" --event workflow_di
   --jq '[.[] | select(.status == "queued" or .status == "in_progress")] | length'; }
 while [ "$(busy || echo 0)" -ge "$DK_PROOF_MAX_IN_FLIGHT" ]; do echo "prove: $DK_PROOF_MAX_IN_FLIGHT dispatches in flight — waiting"; sleep 90; done
 
-since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-gh workflow run "$DK_PROOF_WORKFLOW" -R "$R" --ref "$V" "$@" || { echo "prove: dispatch refused" >&2; exit 3; }
-id=''
-for _ in 1 2 3 4 5 6 7 8; do
-  sleep 15
-  id=$(gh run list -R "$R" --workflow "$DK_PROOF_WORKFLOW" --branch "$V" --event workflow_dispatch --limit 5 \
-    --json databaseId,createdAt,headSha --jq "[.[] | select(.createdAt >= \"$since\" and .headSha == \"$SHA\")][0].databaseId // empty")
-  [ -n "$id" ] && break
-done
+id=$(dk_dispatch "$R" "$DK_PROOF_WORKFLOW" "$V" "$SHA" "$@") || { echo "prove: dispatch refused" >&2; exit 3; }
 [ -n "$id" ] || { echo "prove: dispatched, but no run for $V at ${SHA:0:12} appeared in 2 min" >&2; exit 3; }
 echo "prove: run $id https://github.com/$R/actions/runs/$id"
 

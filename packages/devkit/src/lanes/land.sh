@@ -215,15 +215,7 @@ else
   # to main only, so the dispatch is its one run), checked with no lock held.
   out=$(git push -q -f origin "HEAD:refs/heads/$V" 2>&1) || { echo "$out" >&2; echo "land: could not push $V — nothing landed" >&2; exit 8; }
   SHA=$(git rev-parse HEAD)
-  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  gh workflow run "$DK_CI_WORKFLOW" -R "$DK_REPO" --ref "$V" >/dev/null || { echo "land: $DK_CI_WORKFLOW dispatch refused — nothing landed" >&2; exit 8; }
-  id=''
-  for _ in 1 2 3 4 5 6 7 8; do
-    sleep 15
-    id=$(gh run list -R "$DK_REPO" --workflow "$DK_CI_WORKFLOW" --branch "$V" --event workflow_dispatch --limit 5 \
-      --json databaseId,createdAt,headSha --jq "[.[] | select(.createdAt >= \"$since\" and .headSha == \"$SHA\")][0].databaseId // empty")
-    [ -n "$id" ] && break
-  done
+  id=$(dk_dispatch "$DK_REPO" "$DK_CI_WORKFLOW" "$V" "$SHA") || { echo "land: $DK_CI_WORKFLOW dispatch refused — nothing landed" >&2; exit 8; }
   [ -n "$id" ] || { echo "land: dispatched $DK_CI_WORKFLOW, but no run for $V at ${SHA:0:12} appeared in 2 min — nothing landed" >&2; exit 8; }
   echo "land: checking ${SHA:0:12} on the claws — run $id https://github.com/$DK_REPO/actions/runs/$id $(date -u +%T)"
   set +e; bash "$HERE/watch-run.sh" "$id"; set -e
