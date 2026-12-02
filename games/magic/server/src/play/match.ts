@@ -119,6 +119,7 @@ import { type OutcomeFacts, winnerSeatFromLosers } from '@hadoku/game-server/pla
 import { ForgeSession, type SeatState } from './match/forge-session.js';
 import { HostedMatch, type HostedMatchDeps } from '@hadoku/game-server/play/match/hosted';
 import { ENDED_KEPT, EndedMatch, restoredSpec, type RegistryDeps, type Restored, type ResumeFrom } from './match/registry.js';
+import { carryOf, takeCarry } from './match/carry.js';
 import { newMatchId } from './match/forge-frames.js';
 import { MAGIC_CONFIG } from '../config.js';
 
@@ -442,6 +443,11 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 		};
 	}
 
+	/** {@link MatchShell.carry}: each seat's own settings ({@link carryOf}), written down with the match. */
+	protected override carry(): unknown {
+		return carryOf(this);
+	}
+
 	/** See {@link gameOutcome}. */
 	outcome(): GameOutcome | null {
 		return gameOutcome(this);
@@ -736,6 +742,7 @@ export function createMatchRegistry(deps: RegistryDeps): MatchRegistry {
 			);
 			matches.set(id, match);
 			ended.delete(id);
+			takeCarry(match, from?.carry, 'snapshot');
 			match.start();
 			return match;
 		},
@@ -773,7 +780,11 @@ export function createMatchRegistry(deps: RegistryDeps): MatchRegistry {
 			});
 			matches.set(record.matchId, match);
 			ended.delete(record.matchId);
+			// Before the replay, so the asks it leaves open are decided with them; and again after it,
+			// since the replay's own windows spend a stop the earlier server had not reached yet.
+			takeCarry(match, record.carry, 'adopt');
 			match.resume((events) => attach(record, events));
+			takeCarry(match, record.carry, 'adopt');
 			return match;
 		},
 		restore(id) {
@@ -798,20 +809,8 @@ export function createMatchRegistry(deps: RegistryDeps): MatchRegistry {
 			matches.set(id, match);
 			if (snapshot !== null) match.session.inheritKnowledge(old.session);
 			old.stop();
-			for (const s of old.seats) {
-				const to = match.seats[s.seat];
-				if (to === undefined) continue;
-				to.fullControl = s.fullControl;
-				to.policy = s.policy;
-				// Both name turns: they mean the same turns only in a game that resumes at one.
-				if (snapshot !== null) {
-					to.autoYield = s.autoYield;
-					to.phaseStop = s.phaseStop;
-				} else if (s.phaseStop?.skipTurn === null) {
-					to.phaseStop = s.phaseStop;
-				}
-				if (s.here) match.seatConnected(s.seat);
-			}
+			takeCarry(match, carryOf(old), snapshot === null ? 'spec' : 'snapshot');
+			for (const s of old.seats) if (s.here) match.seatConnected(s.seat);
 			deps.log({
 				evt: 'match-restored',
 				matchId: id,

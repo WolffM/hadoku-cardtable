@@ -265,15 +265,22 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 	 */
 	protected remember(): void {
 		const clockMs = this.clockLeft();
+		const carry = this.carry();
 		this.host?.remember?.({
 			epoch: this.epoch,
 			owners: this.owners(),
 			checkpoint: this.latestCheckpoint,
 			snapshot: this.latestSnapshot,
+			...(carry === undefined ? {} : { carry }),
 			...(clockMs === null ? {} : { clockMs }),
 			...(this.clockPaused ? { clockPaused: true } : {}),
 			...(this.#clockSeated ? { clockSeated: true } : {}),
 		});
+	}
+
+	/** What the game keeps beside its board across a restart, opaque here (`Durable.carry`); undefined: nothing, and {@link remember} writes no key. */
+	protected carry(): unknown {
+		return undefined;
 	}
 
 	/** Each seat's chess-clock time left, or null in a game without one. */

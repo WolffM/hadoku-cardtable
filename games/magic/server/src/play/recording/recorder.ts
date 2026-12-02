@@ -25,16 +25,16 @@
  * with the `board`/`prompt` position tracking `v:1`'s `cmd` lines carried
  * (see `writer.ts`'s `ActionsCmdLine` for why that polling is dead).
  *
- * One `Session` per live match, keyed by matchId, held only from the moment
- * its host is created until its JVM exits (`events.exit`) — a reattached
- * match (`host.attach`, an earlier server's match taken back) has no session
- * and is not recorded; that half of the contract is future work, flagged in
- * the wave report. `onEnvelope`/`onGameOver` for a matchId with no session
- * (a reattached match, or a call that raced `exit`) are quiet no-ops.
+ * One `Session` per live match, keyed by matchId, from its host's creation to
+ * its game's end or its JVM's exit. A match an earlier server handed over
+ * (`attach`) gets one too: the replay that rebuilds it feeds the recording from
+ * turn 1, stamped as it is replayed; the earlier session's temp files are left
+ * to the sweep, and its presence and relays are lost. `onEnvelope`/`onGameOver`
+ * with no session (a call that raced `exit`) are quiet no-ops.
  */
 
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { PresenceMessage, RelayedEvent, SeatIdentity, ServerEnvelope } from '@hadoku/shared';
 
@@ -43,13 +43,14 @@ import { artOf } from '../art.js';
 import { createArtIds, type ArtCatalog } from '../art-ids.js';
 import type { DeckCosts } from '../deck-colors.js';
 import { seatDeckColors } from '../deck-colors.js';
-import type { MatchHost, MatchHostFactory } from '@hadoku/game-server/play/host';
+import type { HostEvents, MatchHost, MatchHostFactory } from '@hadoku/game-server/play/host';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec, ForgeSeatSpec } from '../forge-spec.js';
 import { gameOutcome } from '../match.js';
 import { WATCHER_SEAT } from '../match/forge-session.js';
 import type { OutcomeFacts } from '@hadoku/game-server/play/match/outcome';
 import { createSeatPosition, type SeatPosition } from './position.js';
+import { PUBLIC_SUFFIX } from '@hadoku/game-server/play/recording/retention';
 import { createMatchRecordingWriter, keepEarlierEpoch, type MatchRecordingWriter, type RecordedSeat } from '@hadoku/game-server/play/recording/writer';
 
 const FORGE_PIN_RE = /^[0-9a-f]{40}$/;
@@ -308,6 +309,114 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 		});
 	};
 
+	/** A match's recording, around the host `open` makes from the events it is handed (a new one, or one taken back), timed from `startedAtMs`. */
+	function recorded(matchId: string, seeded: ForgeMatchSpec, startedAtMs: number, events: HostEvents<BridgeLine, BridgeCommand>, open: (events: HostEvents<BridgeLine, BridgeCommand>) => MatchHost<BridgeCommand>): MatchHost<BridgeCommand> {
+		const roomId = deps.roomOf(matchId);
+		const startedAt = new Date(startedAtMs).toISOString();
+		const recordedSpec = anonymousSpec(seeded);
+		const artIdsOf = () => createArtIds(deps.catalog ?? null, seeded.seats.map((seat) => seat.deck), seeded.seats);
+		// The pins land on the spec's own seats after this (`art-pins.ts`), and the headers are
+		// written only at the end: `carryArtPins` copies them into both then.
+		const art = artOf(seeded, artIdsOf());
+		const writer = createMatchRecordingWriter({
+			dir: deps.dir,
+			matchId,
+			actionsHeader: { matchId, roomId, pin: deps.identity.pin, bridge: deps.identity.bridge, server: deps.identity.server, startedAt, spec: recordedSpec },
+			publicHeader: {
+				matchId,
+				roomId,
+				players: [seeded.seats[0].name, seeded.seats[1].name],
+				ai: [seeded.seats[0].ai, seeded.seats[1].ai],
+				decks: [0, 1].map((seat) => seatDeckColors(seeded, seat, deps.deckCosts)),
+				art,
+				startedAt,
+			},
+			log,
+		});
+		const carryArtPins = (): void => {
+			if (!seeded.seats.some((seat) => seat.artPins !== undefined)) return;
+			for (const [at, seat] of seeded.seats.entries()) if (seat.artPins !== undefined && recordedSpec.seats[at] !== undefined) recordedSpec.seats[at].artPins = seat.artPins;
+			// The writer holds this same array (its header is a shallow copy): the replay preloads the pinned art too.
+			for (const id of artOf(seeded, artIdsOf())) if (!art.includes(id)) art.push(id);
+		};
+		const session: Session = { writer, startedAtMs, lastPresence: null, heldBack: null, seats: null, seatsAt: 0, roomKnown: roomId !== null, positions: [createSeatPosition(0), createSeatPosition(1)], carryArtPins: () => guarded(log, matchId, 'art-pins', carryArtPins) };
+		// Every ask's callId per seat, in the order Forge sent them: a reply's `ask` number.
+		const asks = new Map<number, string[]>();
+		// Only a reply/abort, sent now or met in a replay: an act is logged from its `applied` echo below, and
+		// every other command kind is connection/UI housekeeping, not part of the move sequence a rebuild replays.
+		const logAnswer = (command: BridgeCommand): void =>
+			guarded(log, matchId, 'command', () => {
+				if (command.t !== 'reply' && command.t !== 'abort') return;
+				const ask = asks.get(command.seat)?.indexOf(command.callId) ?? -1;
+				writer.actionCmd({ seat: command.seat, ...(ask >= 0 ? { ask } : {}), cmd: command });
+			});
+		// A restore (`MatchRegistry.restore`) starts the same id again. The game before it is an earlier
+		// epoch, kept as its own recording now, not when the new one ends: still live, it is finished aside
+		// here (its exit, later, then finds it no longer the match's); already finished, its files move
+		// aside once their write lands.
+		const earlier = sessions.get(matchId);
+		if (earlier !== undefined) {
+			sessions.delete(matchId);
+			finishSession(matchId, earlier, 'restored', true);
+		} else {
+			void track((finishing.get(matchId) ?? Promise.resolve()).then(() => keepEarlierEpoch(deps.dir, matchId, log)));
+		}
+		sessions.set(matchId, session);
+
+		const host = open({
+			...events,
+			line: (line) => {
+				if (line.t === 'frame') {
+					guarded(log, matchId, 'position', () => session.positions[line.seat as 0 | 1]?.push(line));
+					guarded(log, matchId, 'ask-track', () => {
+						const frame = line.frame as { kind?: string; callId?: unknown };
+						if (frame.kind !== 'ask' || typeof frame.callId !== 'string') return;
+						const seen = asks.get(line.seat) ?? [];
+						seen.push(frame.callId);
+						asks.set(line.seat, seen);
+					});
+				} else if (line.t === 'applied') {
+					// The applied-act echo IS the cmd line: see the module header for why
+					// this, never `host.send`, is where an `act` is logged.
+					guarded(log, matchId, 'applied', () => {
+						writer.actionCmd({ seat: line.seat, cmd: { t: 'act', seat: line.seat, frame: line.act } as BridgeCommand });
+					});
+				} else if (line.t === 'rewind' && line.ok) {
+					guarded(log, matchId, 'rewind', () => {
+						writer.actionCmd({ seat: line.seat, cmd: { t: 'rewind', seat: line.seat, version: line.version } });
+					});
+				}
+				events.line(line);
+			},
+			replayed: (command) => {
+				logAnswer(command);
+				events.replayed?.(command);
+			},
+			// A match that ends without a game over (stopped, crashed) is finished here, winnerless.
+			exit: (reason) => {
+				if (sessions.get(matchId) === session) {
+					sessions.delete(matchId);
+					finishSession(matchId, session, reason, false);
+				}
+				events.exit(reason);
+			},
+		});
+
+		// Every method delegated by name, never `{ ...host }`: a spread copies own properties
+		// only, and placement's host is a class (`Face`), so `stop`, `handOver` and `remember`
+		// would be dropped. On the claws that made every shutdown throw in `stop()` before the
+		// agents were told to hold their JVMs, so every restart killed every live match.
+		return {
+			stop: () => host.stop(),
+			...(host.remember === undefined ? {} : { remember: (state: Parameters<NonNullable<MatchHost<BridgeCommand>['remember']>>[0]) => host.remember?.(state) }),
+			...(host.handOver === undefined ? {} : { handOver: () => host.handOver?.() ?? false }),
+			send(command: BridgeCommand) {
+				logAnswer(command);
+				host.send(command);
+			},
+		};
+	}
+
 	return {
 		host(inner) {
 			const wrapped = ((matchId, rawSpec, events) => {
@@ -317,109 +426,17 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 				// this recorder is Forge's own (w120 §K).
 				const spec = rawSpec as ForgeMatchSpec;
 				const seeded: ForgeMatchSpec = spec.seed === undefined ? { ...spec, seed: randomSeed() } : spec;
-				const roomId = deps.roomOf(matchId);
-				const startedAt = new Date(now()).toISOString();
-				const recordedSpec = anonymousSpec(seeded);
-				const artIdsOf = () => createArtIds(deps.catalog ?? null, seeded.seats.map((seat) => seat.deck), seeded.seats);
-				// The pins land on the spec's own seats after this (`art-pins.ts`), and the headers are
-				// written only at the end: `carryArtPins` copies them into both then.
-				const art = artOf(seeded, artIdsOf());
-				const writer = createMatchRecordingWriter({
-					dir: deps.dir,
-					matchId,
-					actionsHeader: { matchId, roomId, pin: deps.identity.pin, bridge: deps.identity.bridge, server: deps.identity.server, startedAt, spec: recordedSpec },
-					publicHeader: {
-						matchId,
-						roomId,
-						players: [seeded.seats[0].name, seeded.seats[1].name],
-						ai: [seeded.seats[0].ai, seeded.seats[1].ai],
-						decks: [0, 1].map((seat) => seatDeckColors(seeded, seat, deps.deckCosts)),
-						art,
-						startedAt,
-					},
-					log,
-				});
-				const carryArtPins = (): void => {
-					if (!seeded.seats.some((seat) => seat.artPins !== undefined)) return;
-					for (const [at, seat] of seeded.seats.entries()) if (seat.artPins !== undefined && recordedSpec.seats[at] !== undefined) recordedSpec.seats[at].artPins = seat.artPins;
-					// The writer holds this same array (its header is a shallow copy): the replay preloads the pinned art too.
-					for (const id of artOf(seeded, artIdsOf())) if (!art.includes(id)) art.push(id);
-				};
-				const session: Session = { writer, startedAtMs: now(), lastPresence: null, heldBack: null, seats: null, seatsAt: 0, roomKnown: roomId !== null, positions: [createSeatPosition(0), createSeatPosition(1)], carryArtPins: () => guarded(log, matchId, 'art-pins', carryArtPins) };
-				// Every ask's callId per seat, in the order Forge sent them: a reply's `ask` number.
-				const asks = new Map<number, string[]>();
-				// A restore (`MatchRegistry.restore`) starts the same id again. The game before it is an earlier
-				// epoch, kept as its own recording now, not when the new one ends: still live, it is finished aside
-				// here (its exit, later, then finds it no longer the match's); already finished, its files move
-				// aside once their write lands.
-				const earlier = sessions.get(matchId);
-				if (earlier !== undefined) {
-					sessions.delete(matchId);
-					finishSession(matchId, earlier, 'restored', true);
-				} else {
-					void track((finishing.get(matchId) ?? Promise.resolve()).then(() => keepEarlierEpoch(deps.dir, matchId, log)));
-				}
-				sessions.set(matchId, session);
-
-				const host = inner(matchId, seeded, {
-					...events,
-					line: (line) => {
-						if (line.t === 'frame') {
-							guarded(log, matchId, 'position', () => session.positions[line.seat as 0 | 1]?.push(line));
-							guarded(log, matchId, 'ask-track', () => {
-								const frame = line.frame as { kind?: string; callId?: unknown };
-								if (frame.kind !== 'ask' || typeof frame.callId !== 'string') return;
-								const seen = asks.get(line.seat) ?? [];
-								seen.push(frame.callId);
-								asks.set(line.seat, seen);
-							});
-						} else if (line.t === 'applied') {
-							// The applied-act echo IS the cmd line: see the module header for why
-							// this, never `host.send`, is where an `act` is logged.
-							guarded(log, matchId, 'applied', () => {
-								writer.actionCmd({ seat: line.seat, cmd: { t: 'act', seat: line.seat, frame: line.act } as BridgeCommand });
-							});
-						} else if (line.t === 'rewind' && line.ok) {
-							guarded(log, matchId, 'rewind', () => {
-								writer.actionCmd({ seat: line.seat, cmd: { t: 'rewind', seat: line.seat, version: line.version } });
-							});
-						}
-						events.line(line);
-					},
-					// A match that ends without a game over (stopped, crashed) is finished here, winnerless.
-					exit: (reason) => {
-						if (sessions.get(matchId) === session) {
-							sessions.delete(matchId);
-							finishSession(matchId, session, reason, false);
-						}
-						events.exit(reason);
-					},
-				});
-
-				// Every method delegated by name, never `{ ...host }`: a spread copies own properties
-				// only, and placement's host is a class (`Face`), so `stop`, `handOver` and `remember`
-				// would be dropped. On the claws that made every shutdown throw in `stop()` before the
-				// agents were told to hold their JVMs, so every restart killed every live match.
-				return {
-					stop: () => host.stop(),
-					...(host.remember === undefined ? {} : { remember: (state: Parameters<NonNullable<MatchHost<BridgeCommand>['remember']>>[0]) => host.remember?.(state) }),
-					...(host.handOver === undefined ? {} : { handOver: () => host.handOver?.() ?? false }),
-					send(command: BridgeCommand) {
-						guarded(log, matchId, 'command', () => {
-							// Only a reply/abort is logged here — an act is logged from its own
-							// `applied` echo above, and every other command kind is connection/UI
-							// housekeeping, not part of the move sequence a rebuild replays.
-							if (command.t !== 'reply' && command.t !== 'abort') return;
-							const ask = asks.get(command.seat)?.indexOf(command.callId) ?? -1;
-							writer.actionCmd({ seat: command.seat, ...(ask >= 0 ? { ask } : {}), cmd: command });
-						});
-						host.send(command);
-					},
-				};
+				return recorded(matchId, seeded, now(), events, (fed) => inner(matchId, seeded, fed));
 			}) as MatchHostFactory<BridgeLine, BridgeCommand>;
-			// `close`, `orphans`, `attach`, `handOverAll`, `reapOnExit`, `room`, `booting`, `watchRoom`: passed through as-is.
-			// A reattached match (`attach`) gets no session and is not recorded — see the module header.
+			// `close`, `orphans`, `handOverAll`, `reapOnExit`, `room`, `booting`, `watchRoom`: passed through as-is.
 			Object.assign(wrapped, inner);
+			if (inner.attach !== undefined) {
+				wrapped.attach = (record, events) => {
+					// A game that ended before the hand-over is already recorded whole: the replay only reaches its end again.
+					if (record.spec.headless !== undefined || existsSync(join(deps.dir, `${record.matchId}${PUBLIC_SUFFIX}`))) return inner.attach!(record, events);
+					return recorded(record.matchId, record.spec as ForgeMatchSpec, Date.parse(record.startedAt), events, (fed) => inner.attach!(record, fed));
+				};
+			}
 			return wrapped;
 		},
 

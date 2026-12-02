@@ -7,9 +7,13 @@
  * registry emits for `WATCHER_SEAT` comes back out of the public stream as
  * one `env` line, byte for byte. A handful of real commands is enough to show
  * that — the test does not play, or need, a finished game.
+ *
+ * A match the server hands over on its way down (a deploy) is recorded whole by the next one: its
+ * recorder wraps `attach` too, and the replay that rebuilds the match feeds the recording from the
+ * game's first line.
  */
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -27,7 +31,7 @@ import { WATCHER_SEAT } from '../match/forge-session.js';
 import { bridgeDigest, createRecorder, forgePin, serverVersion } from './recorder.js';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from '@hadoku/game-server/play/recording/retention';
 import { BRIDGE_SOURCE } from '../../root.js';
-import { waitUntil } from '../scenario.js';
+import { deck, waitUntil } from '../scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 const title = available.ok
@@ -163,5 +167,124 @@ describe.skipIf(!available.ok)(title, () => {
 			}
 		},
 		120_000,
+	);
+
+	it(
+		'a match handed over at turn 2 and adopted by the next server is one recording, from its first envelope and every act before the hand-over',
+		async () => {
+			if (!available.ok) return;
+			const dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-jvm-'));
+			const recorderOf = () =>
+				createRecorder({
+					dir,
+					identity: { pin: forgePin(available.config.jar), bridge: bridgeDigest(available.config.bridgeSource), server: serverVersion(process.cwd()) },
+					roomOf: () => 'r-jvm-test',
+					deckCosts: () => ({}),
+					log: () => {},
+				});
+			const first = recorderOf();
+			const firstPool = jvmHostFactory(available.config, { warm: false, log: () => {} });
+			const firstHosted = first.host(firstPool);
+			let applied = 0;
+			let answers = 0;
+			const watcherBefore: ServerEnvelope[] = [];
+			const notes = [0, 1].map(() => ({ ok: false }));
+			const registry = createMatchRegistry({
+				host: (id, s, events) => {
+					const host = firstHosted(id, s, {
+						...events,
+						line: (l) => {
+							if (l.t === 'applied') applied += 1;
+							events.line(l);
+						},
+					});
+					return {
+						stop: () => host.stop(),
+						...(host.remember === undefined ? {} : { remember: (state: Parameters<NonNullable<typeof host.remember>>[0]) => host.remember?.(state) }),
+						...(host.handOver === undefined ? {} : { handOver: () => host.handOver?.() ?? false }),
+						send(command: BridgeCommand) {
+							if (command.t === 'reply' || command.t === 'abort') answers += 1;
+							host.send(command);
+						},
+					};
+				},
+				log: () => {},
+				overGraceMs: 60_000,
+				emit: (match, seat, envelope) => {
+					first.onEnvelope(match.id, seat, envelope);
+					if (seat === WATCHER_SEAT) watcherBefore.push(envelope);
+					const f = envelope.frame as { method?: string; enable1?: boolean };
+					if ((seat === 0 || seat === 1) && f.method === 'updateButtons') notes[seat]!.ok = f.enable1 === true;
+				},
+			});
+			const match = registry.create({
+				seed: 20261202,
+				seats: [
+					{ name: 'A', ai: false, deck: deck('Handed A', ['40 Forest']) },
+					{ name: 'B', ai: false, deck: deck('Handed B', ['40 Mountain']) },
+				],
+			});
+			let secondPool: ReturnType<typeof jvmHostFactory> | null = null;
+			let adopted: ReturnType<typeof registry.adopt> = null;
+			try {
+				expect(await match.whenRunning(120_000)).toEqual({ ok: true });
+				// OK on whatever either seat is offered, until the game is in its second turn.
+				const deadline = Date.now() + 60_000;
+				while (Date.now() < deadline && (match.session.live()?.turn ?? 0) < 2) {
+					for (const seat of [0, 1]) if (notes[seat]!.ok) match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+					await sleep(100);
+				}
+				expect(match.session.live()?.turn, 'the game reached its second turn').toBeGreaterThanOrEqual(2);
+				const actsBefore = applied + answers;
+				const envsBefore = watcherBefore.length;
+
+				// The server goes down, its JVM left playing; the next process's recorder wraps the next pool.
+				expect(match.handOver(), 'the match is handed over').toBe(true);
+				firstPool.handOverAll();
+				// Only now: a pool takes over every JVM it finds in its work directory when it is made.
+				secondPool = jvmHostFactory(available.config, { warm: false, log: () => {} });
+				const second = recorderOf();
+				const secondHosted = second.host(secondPool);
+				const record = (await secondHosted.orphans!()).find((r) => r.matchId === match.id);
+				expect(record, 'the match is left for the next server').toBeDefined();
+				const next = createMatchRegistry({
+					host: secondHosted,
+					attach: (r, events) => secondHosted.attach!(r, events),
+					log: () => {},
+					overGraceMs: 60_000,
+					emit: (m, seat, envelope) => second.onEnvelope(m.id, seat, envelope),
+					onGameOver: (m) => second.onGameOver(m),
+				});
+				adopted = next.adopt(record!);
+				expect(adopted, 'the next server adopts it').not.toBeNull();
+				await waitUntil(() => adopted!.status === 'running', 'the adopted match to run', 20_000);
+				expect(adopted!.concedeFor(0), 'seat 0 concedes').toBe(true);
+
+				const publicPath = join(dir, `${match.id}${PUBLIC_SUFFIX}`);
+				const actionsPath = join(dir, `${match.id}${ACTIONS_SUFFIX}`);
+				await waitUntil(() => existsSync(publicPath) && existsSync(actionsPath), "the adopted match's recording to land", 30_000);
+				await second.idle();
+
+				expect(readdirSync(dir).filter((name) => name.endsWith(PUBLIC_SUFFIX)), 'one public stream').toEqual([`${match.id}${PUBLIC_SUFFIX}`]);
+				const envLines = linesOf(publicPath).filter((l) => l.t === 'env');
+				const envs = envLines.map((l) => l.env as ServerEnvelope);
+				console.log(`[recorder] adopted: ${JSON.stringify({ envsBefore, envs: envs.length, actsBefore, cmds: linesOf(actionsPath).filter((l) => l.t === 'cmd').length })}`);
+				expect(envs[0]?.cursor.seq, 'it starts at the first envelope').toBe(1);
+				expect(envs[0], "and that is the turn-1 board the watcher was sent before the hand-over").toEqual(watcherBefore[0]);
+				expect(envs.length, 'it holds every envelope from before the hand-over, and the ones after').toBeGreaterThan(envsBefore);
+				expect(linesOf(publicPath).at(-1), 'it ends on the concede').toMatchObject({ t: 'end', winner: 1 });
+				const cmdLines = linesOf(actionsPath).filter((l) => l.t === 'cmd');
+				expect(cmdLines.length, 'the action log holds every act and answer from before the hand-over').toBeGreaterThanOrEqual(actsBefore);
+			} finally {
+				// The first server's match only while it was never handed over: after that, its JVM is the next server's.
+				if (adopted === null) match.stop();
+				else adopted.stop();
+				secondPool?.reapOnExit();
+				firstPool.reapOnExit();
+				await waitUntil(() => liveJvmCount() === 0, 'every JVM to exit', 30_000);
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+		180_000,
 	);
 });

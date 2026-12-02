@@ -33,6 +33,7 @@ import type { RoomMode, RoomSettings } from '@hadoku/shared';
 import type { TurnSnapshot } from '@hadoku/game-server/play/host';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { Match } from './match.js';
+import { carryOf, type MatchCarry } from './match/carry.js';
 import type { MagicRoomView, RoomView } from '../room/lobby.js';
 import type { MagicViewGame } from '../room/magic-view.js';
 
@@ -102,6 +103,8 @@ export interface ParkedRecord extends ParkedSummary {
 	snapshot: Checkpoint;
 	/** Each seat's chess-clock time left, absent in a game without a clock. */
 	clockMs?: [number, number];
+	/** Each seat's own settings; absent on a record parked before they were kept. */
+	carry?: MatchCarry;
 }
 
 export interface ParkedStore {
@@ -138,7 +141,7 @@ export interface ParkedStoreDeps {
 	now?: () => number;
 }
 
-function summaryOf({ v: _v, spec: _spec, snapshot: _snapshot, clockMs: _clockMs, ...summary }: ParkedRecord): ParkedSummary {
+function summaryOf({ v: _v, spec: _spec, snapshot: _snapshot, clockMs: _clockMs, carry: _carry, ...summary }: ParkedRecord): ParkedSummary {
 	return summary;
 }
 
@@ -233,6 +236,7 @@ export function openParkedStore(deps: ParkedStoreDeps): ParkedStore {
 				spec,
 				snapshot,
 				...(clockMs === null ? {} : { clockMs }),
+				carry: carryOf(match),
 			};
 			if (record.seats.every((s) => s.owner === null)) return notParked('nobody held a seat');
 			write(record);

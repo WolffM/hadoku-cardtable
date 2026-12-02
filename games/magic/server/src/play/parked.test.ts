@@ -250,6 +250,7 @@ describe('the parked store', () => {
 		const dir = tempDir();
 		const { s } = store(dir);
 		const match = running({ ...TWO_HUMANS, scenario: 'turn=2\n', skipOpening: true, restore: true });
+		expect(match.session.setFullControl(0, true)).toEqual({ ok: true });
 		const record = s.park(match);
 		expect(record).toMatchObject({
 			matchId: match.id,
@@ -265,6 +266,7 @@ describe('the parked store', () => {
 			parkedAt: '2026-11-02T12:00:00.000Z',
 			snapshot: { turn: 4, state: SNAPSHOT.state },
 			clockMs: [60_000, 60_000],
+			carry: { v: 1, seats: [{ fullControl: true, triggerDecisions: [] }, { fullControl: false, triggerDecisions: [] }] },
 		});
 		expect(record?.spec, 'the opening a resume adds back goes').toEqual({ ...TWO_HUMANS, clockMs: [60_000, 60_000] });
 		expect(readdirSync(dir)).toEqual([`${match.id}.json`]);
@@ -272,6 +274,7 @@ describe('the parked store', () => {
 		expect(s.listFor('fk:bbbbbbbbbbbbbbbb').map((g) => g.matchId)).toEqual([match.id]);
 		expect(s.listFor('fk:cccccccccccccccc')).toEqual([]);
 		expect(s.listFor('fk:aaaaaaaaaaaaaaaa')[0]).not.toHaveProperty('snapshot');
+		expect(s.listFor('fk:aaaaaaaaaaaaaaaa')[0]).not.toHaveProperty('carry');
 
 		const reopened = store(dir).s;
 		expect(reopened.get(match.id)).toEqual(record);
@@ -302,6 +305,7 @@ describe('the parked store', () => {
 		});
 		expect(record?.snapshot).toMatchObject({ turn: 8 });
 		expect(record?.spec.seats).toHaveLength(2);
+		expect(record, 'parked before seats kept their settings: resumed with none').not.toHaveProperty('carry');
 		expect(s.listFor('fk:aaaaaaaaaaaaaaaa')).toEqual([expect.objectContaining({ matchId, turn: 8 })]);
 	});
 
@@ -424,6 +428,7 @@ async function parkedGame(s: Stack): Promise<string> {
 	s.lobby.setTableMatch(made.room.id, made.room.tables[0]!.id, match.id);
 	const sockets = [await joinMatch(s, 'alice', match.id), await joinMatch(s, 'bob', match.id)];
 	(s.hosts.at(-1) as ReplayHost).push(SNAPSHOT);
+	match.session.setFullControl(0, true);
 	for (const socket of sockets) socket.disconnect();
 	await waitUntil(() => s.store.get(match.id) !== null && s.handle.matches.get(match.id) === undefined, 'the game to be parked and let go of');
 	return match.id;
@@ -474,6 +479,7 @@ describe('the parked games’ routes', () => {
 		expect(s.lobby.seats(roomId, tableId).map((seat) => seat.memberId)).toEqual([idOf('alice'), idOf('bob')]);
 		expect(room.tables[0]?.matchId).toBe(newId);
 		expect(s.handle.matches.get(newId)?.owners()).toEqual([idOf('alice'), idOf('bob')]);
+		expect(s.handle.matches.get(newId)?.session.fullControl(0), "alice's full control comes back with the game").toBe(true);
 
 		const second = await send(s, 'alice', 'POST', `/play/parked/${matchId}/resume`);
 		expect(second).toEqual({ status: 200, body: { roomId, tableId, matchId: newId } });

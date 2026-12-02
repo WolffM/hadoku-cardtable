@@ -5,6 +5,7 @@ import type { HostEvents, MatchHost, MatchRecord, TurnSnapshot } from '@hadoku/g
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 import type { Match, MatchDeps } from '../match.js';
+import type { MatchCarry } from './carry.js';
 import type { SeatState } from './forge-session.js';
 
 /**
@@ -42,11 +43,12 @@ export function restoredSpec(spec: ForgeMatchSpec, snapshot: TurnSnapshot): Forg
 	return { ...rest, scenario: snapshot.state, skipOpening: true, restore: true, ...(snapshot.rng === undefined ? {} : { rng: snapshot.rng }) };
 }
 
-/** A resumed game's start: who holds each seat, the turn-start snapshot it opens on, and each seat's clock. */
+/** A resumed game's start: who holds each seat, the turn-start snapshot it opens on, each seat's clock and its own settings. */
 export interface ResumeFrom {
 	owners: readonly (string | null)[];
 	snapshot: TurnSnapshot;
 	clockMs?: [number, number];
+	carry?: MatchCarry;
 }
 
 /** How many {@link EndedMatch}es the registry keeps, newest first. Each is a spec and a few fields. */

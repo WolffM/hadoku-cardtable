@@ -26,8 +26,14 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { ParticipantId } from '@wolffm/rooms-protocol';
+
+import { toyAdapter } from './fixtures/toy-game/adapter.ts';
+import { ToyMatch } from './fixtures/toy-game/match.ts';
+import { toyEngine } from './fixtures/toy-game/rules.ts';
 import { readJvmRecord } from './host.ts';
 import { LAUNCH_RECORD_FILE, readLaunchRecord } from './local-jvm.ts';
+import { inProcessHost } from './runtimes/in-process.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string): string => join(here, 'fixtures', name);
@@ -97,6 +103,26 @@ describe('readJvmRecord decodes a real jvm.json', () => {
 		writeFileSync(join(dir, 'jvm.json'), JSON.stringify(raw));
 		const record = readJvmRecord(dir);
 		expect(record?.matches[0]?.snapshot).toBeUndefined();
+	});
+
+	it("reads back a game's carry, opaque, and a record written before there was one as carrying nothing", () => {
+		const dir = stageFixture('jvm.sample.json', 'jvm.json');
+		expect(readJvmRecord(dir)?.matches[0], 'a record written before the carry existed').not.toHaveProperty('carry');
+		const raw = JSON.parse(readFileSync(join(dir, 'jvm.json'), 'utf8')) as { matches: Record<string, unknown>[] };
+		raw.matches[0]!.carry = { v: 1, seats: [{ fullControl: true }] };
+		writeFileSync(join(dir, 'jvm.json'), JSON.stringify(raw));
+		expect(readJvmRecord(dir)?.matches[0]?.carry).toEqual({ v: 1, seats: [{ fullControl: true }] });
+	});
+
+	it('a game that keeps nothing beside its board remembers no carry key', () => {
+		const remembered: object[] = [];
+		const inner = inProcessHost(toyEngine());
+		const host: typeof inner = (matchId, spec, events) => ({ ...inner(matchId, spec, events), remember: (state: object) => remembered.push(state) });
+		const match = new ToyMatch('toy-carry-1', { seats: [{ ai: false, name: 'Alice' }, { ai: false, name: 'Bob' }] }, { log: () => undefined, host, emit: () => undefined, emitWatchers: () => undefined, restoreSpec: toyAdapter.restoreSpec });
+		match.start();
+		expect(match.claim('fk:alice' as ParticipantId)).toMatchObject({ ok: true });
+		expect(remembered.length).toBeGreaterThan(0);
+		for (const state of remembered) expect(Object.keys(state)).not.toContain('carry');
 	});
 
 	it('reads back a paused clock, and only an exact `true` as one', () => {

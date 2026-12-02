@@ -107,6 +107,7 @@ export function attachParked(api: Router, deps: ParkedRoutesDeps): void {
 			owners: record.seats.map((s) => s.owner),
 			snapshot: record.snapshot,
 			...(record.clockMs === undefined ? {} : { clockMs: record.clockMs }),
+			...(record.carry === undefined ? {} : { carry: record.carry }),
 		});
 		if (!started.ok) {
 			log({ evt: 'parked-resume-failed', matchId, turn: record.turn, pin: record.pin, error: started.error });

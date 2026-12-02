@@ -6,8 +6,7 @@
  * never asked again.
  *
  * A real match is recorded, and its public stream is rewritten on disk to the body an older server
- * served: every face without its `ScryfallId`, and one inert mention of the key so the server
- * serves it as written rather than laying the art back on. A plain browser context (no request
+ * served: every face without its `ScryfallId`. A plain browser context (no request
  * routing: routing turns the HTTP cache off, which is why `w81-replay.spec.ts`'s friends could
  * never see this) asks for it as the bundle before the fix did. The recording is put back: the
  * same ask must now get the art (the server no longer lets a browser keep an unversioned body), and
@@ -41,8 +40,6 @@ const ART_SRC = /\/api\/art\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 /** The stream as a server from before faces carried art served it: no face names its art. */
 function artless(stream: string): string {
   const lines = stream.split('\n').map((line) => line.replace(STAMP, '').replace(/\{,/g, '{'));
-  // One mention of the key, off every face: the server serves a stream that has one as written.
-  lines[0] = `${lines[0]!.slice(0, -1)},"_":{"ScryfallId":0}}`;
   return lines.join('\n');
 }
 

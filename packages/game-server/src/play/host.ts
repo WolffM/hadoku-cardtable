@@ -301,6 +301,8 @@ export interface Durable {
 	epoch: string;
 	owners: (string | null)[];
 	checkpoint?: unknown;
+	/** What the game keeps beside its board across a restart (Magic's: each seat's own settings), opaque to the host as `checkpoint` is; absent when the game keeps nothing. */
+	carry?: unknown;
 }
 
 /**
@@ -310,7 +312,7 @@ export interface Durable {
  * `Durable`'s own, always-set `epoch`) because a freshly placed match has none yet — before its
  * first `remember()`, it has no durable identity to resume by.
  */
-export interface MatchRecord extends Pick<Durable, 'owners' | 'checkpoint'> {
+export interface MatchRecord extends Pick<Durable, 'owners' | 'checkpoint' | 'carry'> {
 	matchId: string;
 	/** The JVM it runs in. */
 	hostId: string;
@@ -463,6 +465,7 @@ export function readJvmRecord(dir: string): JvmRecord | null {
 			// checkpoint IS its turn-start snapshot.
 			...(isTurnSnapshot(m.snapshot) ? { snapshot: m.snapshot } : isTurnSnapshot(m.checkpoint) ? { snapshot: m.checkpoint } : {}),
 			spec: m.spec,
+			...(m.carry === undefined ? {} : { carry: m.carry }),
 			...(isClockMs(m.clockMs) ? { clockMs: m.clockMs } : {}),
 			...(m.clockPaused === true ? { clockPaused: true as const } : {}),
 			...(m.clockSeated === true ? { clockSeated: true as const } : {}),
@@ -1100,7 +1103,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 			},
 			stop: () => stopMatch(h),
 			remember: (state) => {
-				const { clockPaused: _was, clockSeated: _seated, ...entry } = h.entry;
+				const { clockPaused: _was, clockSeated: _seated, carry: _carried, ...entry } = h.entry;
 				h.entry = {
 					...entry,
 					epoch: state.epoch,
@@ -1108,6 +1111,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 					// Whatever the caller's own game last had of its `{ t: 'checkpoint' }` line — see `Durable`'s own doc.
 					checkpoint: state.checkpoint ?? null,
 					...(state.snapshot === undefined ? {} : { snapshot: state.snapshot }),
+					...(state.carry === undefined ? {} : { carry: state.carry }),
 					...(state.clockMs === undefined ? {} : { clockMs: state.clockMs }),
 					...(state.clockPaused === true ? { clockPaused: true as const } : {}),
 					...(state.clockSeated === true ? { clockSeated: true as const } : {}),
