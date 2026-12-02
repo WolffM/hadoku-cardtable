@@ -251,6 +251,7 @@ import {
   type Loss,
   type OfferedAbility,
   type ServerFrame,
+  INPUT_FRAMES,
   WINDOW_FRAMES,
   YIELDING,
   DELTA_TYPE,
@@ -273,7 +274,7 @@ import { holdNow, holdStands, lapseHold, type TimedHold } from './timed-hold.ts'
 import { MISTAKE_EXIT_MS, MISTAKE_SAY_MS, mistakeOfClick, type MistakeKey } from './mistakes.ts';
 import { SELF_ANSWERING } from '../prompts/answer-table.ts';
 import type { PromptParts } from '../prompts/lookup.ts';
-import { applyPacket, emptyFold, foldPackets, type Fold, type FoldablePacket, type FoldResult, type WireState } from '../fold.ts';
+import { applyPacket, emptyFold, foldPackets, sideTables, type Fold, type FoldablePacket, type FoldResult, type WireState } from '../fold.ts';
 import { expectWirePackets } from '../wire.ts';
 import { timed } from './work-meter.ts';
 import { withSettledTabId } from '@hadoku/game-ui/room/tab-id.ts';
@@ -1300,72 +1301,34 @@ function newMatch(options: LiveMatchOptions): LiveMatch {
     cursor: null,
     ...folded,
     forgeSeq,
+    ...forgeInputDefaults(),
+    ...openInputDefaults(),
     view: null,
-    asks: [],
     settled: new Set(),
     askClock: new Map(),
-    reveal: null,
-    revealed: null,
     damagePreview: null,
-    prompt: null,
-    promptCard: null,
-    promptTrigger: null,
-    promptParts: null,
-    promptMulligans: null,
-    promptPoolPays: null,
-    promptPoolChoice: false,
-    promptManaColors: null,
-    promptManaMarks: null,
-    manaIntent: null,
-    manaRings: null,
     triggerDecisions: [],
     deckColors: undefined,
-    buttons: null,
-    barHold: null,
-    selectionAwaitsBar: null,
-    windowHalf: [],
-    selectables: null,
-    weaklySelectable: null,
     weaklySelectableInput: null,
-    weaklySelectableManaOnly: null,
-    castForbidden: null,
-    unaffordable: null,
-    heldChanges: null,
-    highlighted: null,
-    selectionMarks: { open: new Set(), closed: null },
     inputId: null,
-    highlightedPlayers: null,
     says: [],
     rolls: [],
     flips: [],
-    inputLive: false,
     spent: { cards: new Set(), players: new Set() },
-    offerHold: null,
-    deferredSelect: null,
-    attackIntent: null,
-    lastSelectedCard: null,
-    actCard: null,
-    refused: null,
     mistake: null,
     hits: [],
     faceHits: [],
     nextHitSeq: 1,
     deathCauses: new Map(),
     counteredStackItems: new Set(),
-    promptTargetMore: 0,
-    promptSelection: null,
-    sameTarget: false,
     avatarByPlayerId: null,
     lookByPlayerId: null,
     unclaimedAvatar: null,
     nameByPlayerId: null,
     playerIdBySeat: null,
-    waitingOn: null,
     awaySeats: new Set(),
-    othersHold: false,
     othersHalted: 0,
     clockByPlayerId: null,
-    coinToss: null,
     role: null,
     source: 'socket',
     perspective: options.followTurn === true ? null : rememberedPerspective(options.matchId),
@@ -3699,8 +3662,7 @@ function adoptSnapshot(match: LiveMatch, snapshot: MatchSnapshot): void {
  * an object no packet names keeps its identity), every side table as it stands.
  */
 function heldFold(match: LiveMatch): Fold {
-  const { stackTargetSpells, stackTriggeredBy, pendingTriggers, waitingEffects, tokenSources, keywordSources, effectSources, cantBlock, canBlock, printedTypes, printedPT, lifePaying, conditionMet } = match;
-  return { state: new Map(match.state), seq: match.forgeSeq, skippedDeltas: 0, stackTargetSpells, stackTriggeredBy, pendingTriggers, waitingEffects, tokenSources, keywordSources, effectSources, cantBlock, canBlock, printedTypes, printedPT, lifePaying, conditionMet };
+  return { ...sideTables(match), state: new Map(match.state), seq: match.forgeSeq, skippedDeltas: 0 };
 }
 
 /**
@@ -3815,18 +3777,7 @@ function redraw(match: LiveMatch): void {
             : { unclaimed: { avatarId: match.unclaimedAvatar, seated: new Set(match.playerIdBySeat.values()) } }),
           nameByPlayerId: match.nameByPlayerId ?? undefined,
           clockByPlayerId: match.clockByPlayerId ?? undefined,
-          stackTargetSpells: match.stackTargetSpells,
-          stackTriggeredBy: match.stackTriggeredBy,
-          pendingTriggers: match.pendingTriggers,
-          waitingEffects: match.waitingEffects,
-          tokenSources: match.tokenSources,
-          keywordSources: match.keywordSources,
-          effectSources: match.effectSources,
-          cantBlock: match.cantBlock,
-          printedTypes: match.printedTypes,
-          printedPTs: match.printedPT,
-          lifePaying: match.lifePaying,
-          conditionMet: match.conditionMet,
+          ...sideTables(match),
           hits: match.hits,
           faceHits: match.faceHits,
           deathCauses: match.deathCauses,
@@ -4103,7 +4054,7 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
   }
   if (INPUT_FRAMES.has(frame.method)) unspend(match);
   // Forge shows the next input: a closed selection's late marks are over.
-  if (SHOWS_INPUT.has(frame.method)) match.selectionMarks.closed = null;
+  if (WINDOW_FRAMES.has(frame.method)) match.selectionMarks.closed = null;
   if (frame.kind === 'notify' && frame.method === 'showPromptMessage') {
     match.prompt = typeof frame.message === 'string' ? frame.message : null;
     // Overwritten by EVERY prompt, including with null. That is what makes it
@@ -4303,20 +4254,6 @@ function setMistake(match: LiveMatch, key: MistakeKey | null): void {
   }, MISTAKE_SAY_MS + MISTAKE_EXIT_MS);
 }
 
-/** The frames Forge sends when an input shows, refreshes or stops: "Forge spoke". */
-/** The frames that show this seat Forge's next input, after which nothing a closed selection sends is late. */
-const SHOWS_INPUT: ReadonlySet<string> = new Set(['showPromptMessage', 'updateButtons', 'setSelectables', 'setWeaklySelectable']);
-
-const INPUT_FRAMES: ReadonlySet<string> = new Set([
-  'showPromptMessage',
-  'updateButtons',
-  'setSelectables',
-  'clearSelectables',
-  'setHighlighted',
-  'setWeaklySelectable',
-  'clearWeaklySelectable',
-]);
-
 function unspend(match: LiveMatch): void {
   match.spent = { cards: new Set(), players: new Set() };
 }
@@ -4327,29 +4264,36 @@ function unspend(match: LiveMatch): void {
  */
 function dropOpenInput(match: LiveMatch): void {
   dropForgeInput(match);
-  match.prompt = null;
-  match.promptCard = null;
-  match.promptTrigger = null;
-  match.promptParts = null;
-  match.promptMulligans = null;
-  match.promptPoolPays = null;
-  match.promptPoolChoice = false;
-  match.promptManaColors = null;
-  match.promptManaMarks = null;
-  match.manaIntent = null;
-  match.buttons = null;
-  match.attackIntent = null;
-  match.lastSelectedCard = null;
-  match.actCard = null;
-  match.refused = null;
-  match.offerHold = null;
-  match.deferredSelect = null;
-  match.promptTargetMore = 0;
-  match.promptSelection = null;
-  match.sameTarget = false;
-  match.waitingOn = null;
-  match.othersHold = false;
-  match.coinToss = null;
+  Object.assign(match, openInputDefaults());
+}
+
+/** What {@link dropOpenInput} puts back beside the forge input: the prompt, the bar, this seat's presses and who is deciding, as a new match has them. */
+export function openInputDefaults() {
+  return {
+    prompt: null,
+    promptCard: null,
+    promptTrigger: null,
+    promptParts: null,
+    promptMulligans: null,
+    promptPoolPays: null,
+    promptPoolChoice: false,
+    promptManaColors: null,
+    promptManaMarks: null,
+    manaIntent: null,
+    buttons: null,
+    attackIntent: null,
+    lastSelectedCard: null,
+    actCard: null,
+    refused: null,
+    offerHold: null,
+    deferredSelect: null,
+    promptTargetMore: 0,
+    promptSelection: null,
+    sameTarget: false,
+    waitingOn: null,
+    othersHold: false,
+    coinToss: null,
+  } satisfies Partial<LiveMatch>;
 }
 
 /**
@@ -4358,23 +4302,30 @@ function dropOpenInput(match: LiveMatch): void {
  * and all a snapshot drops (`adoptSnapshot`), since the server re-sends what is still open after it.
  */
 function dropForgeInput(match: LiveMatch): void {
-  match.asks = [];
-  match.reveal = null;
-  match.revealed = null;
-  match.barHold = null;
-  match.windowHalf = [];
-  match.selectables = null;
-  match.selectionAwaitsBar = null;
-  match.weaklySelectable = null;
-  match.weaklySelectableManaOnly = null;
-  match.manaRings = null;
-  match.castForbidden = null;
-  match.unaffordable = null;
-  match.heldChanges = null;
-  match.highlighted = null;
-  match.highlightedPlayers = null;
-  match.selectionMarks = { open: new Set(), closed: null };
-  match.inputLive = false;
+  Object.assign(match, forgeInputDefaults());
+}
+
+/** What {@link dropForgeInput} puts back, as a new match has it: fresh collections on every call, so no two boards share one. */
+export function forgeInputDefaults() {
+  return {
+    asks: [],
+    reveal: null,
+    revealed: null,
+    barHold: null,
+    windowHalf: [],
+    selectables: null,
+    selectionAwaitsBar: null,
+    weaklySelectable: null,
+    weaklySelectableManaOnly: null,
+    manaRings: null,
+    castForbidden: null,
+    unaffordable: null,
+    heldChanges: null,
+    highlighted: null,
+    highlightedPlayers: null,
+    selectionMarks: { open: new Set(), closed: null },
+    inputLive: false,
+  } satisfies Partial<LiveMatch>;
 }
 
 type MessageFrame = Extract<ServerFrame, { kind: 'notify'; method: 'message' }>;

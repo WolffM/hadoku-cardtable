@@ -100,13 +100,12 @@
  * committed capture: every `Power`/`Toughness` on the wire is a `CardStateView`
  * property and no `Base*` key appears at all.
  *
- * The printed base therefore comes from OUR card data — `../draft/pool.json`,
- * which carries `power`/`toughness` per card — keyed by name
- * (`POOL_PRINTED_PT`). Coverage is the cube and nothing else, and a card it has
- * never heard of has NO printed base: `boardPT` then reports `plain`, never
- * "buffed". A `*` or `1+*` printed value is not a number and is treated the
- * same way. Guessing a base would paint a plain creature blue, which is worse
- * than drawing it plain.
+ * The printed base therefore comes from the bridge: `PlayBridge.java`'s
+ * `printedPT` names Forge's own printed base for each battlefield creature
+ * whose numbers are not its printed ones (`AdaptOptions.printedPT`, folded by
+ * `./fold.ts`). A creature it does not name has NO printed base: `boardPT`
+ * then reports `plain`, never "buffed". Guessing a base would paint a plain
+ * creature blue, which is worse than drawing it plain.
  *
  * `LethalDamage` (:63) arrives too and is not read: it is `getLethal() - getDamage() - getTotalAssignedDamage()` and
  * returns **0** outright when any assigned damage has deathtouch
@@ -151,7 +150,6 @@ import { DECK_COLORS, POOL_COLORS } from '@hadoku/deck';
 import type { DraftCard, Look, ManaColor, Rarity } from '@hadoku/shared';
 import type { FacePart, TileCard } from '../components/faceCrop.ts';
 
-import poolData from '../draft/pool.json' with { type: 'json' };
 import {
   boolOf,
   cardStateKey,
@@ -162,11 +160,8 @@ import {
   gameOf,
   idsOf,
   strOf,
-  type KeywordSources,
-  type PendingTriggers,
-  type WaitingEffects,
 } from '@hadoku/forge-wire';
-import type { PrintedCard, WireState } from './fold.ts';
+import type { PrintedCard, SideTables, WireState } from './fold.ts';
 import { prop, readInt, type Tagged, type WireObject } from './wire.ts';
 
 /** One effect a permanent's resolved ability left waiting — {@link BoardCard.waiting}. */
@@ -710,11 +705,11 @@ function drawnInCommand(state: WireState, id: number): boolean {
 const EMBLEM_NAME = /^Emblem\s*[—–-]\s*/;
 
 /** The emblems in a player's `Command` zone — a commander or a non-emblem effect card there is not one. */
-function readEmblems(state: WireState, player: WireObject | undefined, printedPT: PrintedPTIndex): BoardEmblem[] {
+function readEmblems(state: WireState, player: WireObject | undefined): BoardEmblem[] {
   const out: BoardEmblem[] = [];
   for (const id of idsOf(player, 'Command')) {
     if (!boolOf(state.get(deltaKey(DELTA_TYPE.card, id)), 'IsEmblem')) continue;
-    const c = toBoardCard(state, id, printedPT);
+    const c = toBoardCard(state, id);
     if (c === null || c.hidden === true) continue;
     const source = c.card.name.replace(EMBLEM_NAME, '');
     // The server draws an emblem with its source's art: the medallion's, never the emblem's own face.
@@ -951,10 +946,12 @@ export interface CombatBand {
   plannedBlockers?: number[];
 }
 
-export interface AdaptOptions {
+/**
+ * The fold's side tables (`./fold.ts`'s `SideTables`, the bridge's own facts), each read onto the stack entry, card or
+ * player it names. Absent (the fixture path's default), each draws nothing. `canBlock` is combat's, never the board's.
+ */
+export interface AdaptOptions extends Partial<Omit<SideTables, 'canBlock'>> {
   viewerPlayerId: number;
-  /** Where a card's PRINTED power/toughness is looked up. Defaults to `POOL_PRINTED_PT`. */
-  printedPT?: PrintedPTIndex;
   /**
    * Every seat's watchparty character, keyed by Forge PLAYER id — item 4, wave
    * 29 §A.6-8. Absent (the fixture path's default) draws every seat with the
@@ -978,45 +975,6 @@ export interface AdaptOptions {
   nameByPlayerId?: ReadonlyMap<number, string>;
   /** Every player's chess clock, keyed by Forge PLAYER id (`LiveMatch.clockByPlayerId`). Absent: no clock. */
   clockByPlayerId?: ReadonlyMap<number, PlayerClock>;
-  /**
-   * Wave 49 §A — `PlayBridge.java`'s own `stackTargetSpells` wire fact
-   * (`../fold.ts`'s `FoldResult.stackTargetSpells`), a `fromId → toId` map
-   * read onto each `StackEntry.targetStackItemId` below. A live match
-   * supplies it from `LiveMatch.stackTargetSpells`; absent (the fixture
-   * path's default) leaves every entry's `targetStackItemId` `null`, exactly
-   * as before this wave.
-   */
-  stackTargetSpells?: ReadonlyMap<number, number>;
-  /** `PlayBridge.java`'s `stackTriggeredBy` (`../fold.ts`), read onto each `StackEntry.triggeredByCardIds`. */
-  stackTriggeredBy?: ReadonlyMap<number, readonly number[]>;
-  /** `PlayBridge.java`'s `pendingTriggers` (`../fold.ts`), read onto `BoardView.pendingTriggers`. */
-  pendingTriggers?: PendingTriggers;
-  /** `PlayBridge.java`'s `waitingEffects` (`../fold.ts`), read onto each battlefield source's `BoardCard.waiting`. */
-  waitingEffects?: WaitingEffects;
-  /** `PlayBridge.java`'s `tokenSources` (`../fold.ts`), read onto each battlefield token's `BoardCard.createdBy`. */
-  tokenSources?: ReadonlyMap<number, number>;
-  /** `PlayBridge.java`'s `keywordSources` (`../fold.ts`), read onto each battlefield card's `BoardCard.grantedBy`. */
-  keywordSources?: KeywordSources;
-  /** `PlayBridge.java`'s `effectSources` (`../fold.ts`): a chip whose source is an effect card is shown as the card that made it. */
-  effectSources?: ReadonlyMap<number, number>;
-  /** `PlayBridge.java`'s `cantBlock` (`../fold.ts`), read onto each battlefield creature's `BoardCard.cantBlock`. */
-  cantBlock?: ReadonlySet<number>;
-  /** `PlayBridge.java`'s `printedTypes` (`../fold.ts`): each changed permanent's printed card, read onto its `BoardCard.changedFrom`. */
-  printedTypes?: ReadonlyMap<number, PrintedCard>;
-  /**
-   * `PlayBridge.java`'s `printedPT` (`../fold.ts`): each battlefield creature whose numbers are not its
-   * printed ones, with Forge's own printed base — read onto its `BoardCard.printed` over `printedPT`'s
-   * table, which knows only the drafted cube's cards.
-   */
-  printedPTs?: ReadonlyMap<number, { power: number; toughness: number }>;
-  /**
-   * `PlayBridge.java`'s `lifePaying` (`../fold.ts`): life a player has committed to an open payment
-   * that Forge takes only when the whole cost is paid. Taken off that player's `BoardPlayer.life`
-   * now, so each press shows, and a cancelled payment gives it back.
-   */
-  lifePaying?: ReadonlyMap<number, number>;
-  /** `PlayBridge.java`'s `conditionMet` (`../fold.ts`), read onto each card's `BoardCard.conditionMet`: the bridge names the cards in every zone the board draws (hand, battlefield, graveyard, exile) whose condition works there. */
-  conditionMet?: ReadonlySet<number>;
   /** The latest damage hits (`live/match.ts`'s `hits`), carried onto `BoardView.hits` as they are. */
   hits?: readonly DamageHit[];
   /** The latest damage hits on players (`live/match.ts`'s `faceHits`), carried onto `BoardView.faceHits` as they are. */
@@ -1061,46 +1019,6 @@ export interface AdaptOptions {
 export function attackLockedIn(players: readonly BoardPlayer[]): boolean {
   return players.some((p) => (p.isActive && p.hasPriority) || p.battlefield.some((c) => c.attacking && c.tapped));
 }
-
-// ── what a card's printed power and toughness are ───────────────────────────
-
-/** Printed P/T by card name, lower-cased. A name it does not hold has no base. */
-export type PrintedPTIndex = ReadonlyMap<string, { power: number; toughness: number }>;
-
-/**
- * A printed-P/T index over anything shaped like our card data.
- *
- * Keyed by NAME alone, not name + set: a printing does not change a creature's
- * printed P/T, and Forge names a printing our tables often do not have. Only
- * rows whose power AND toughness are integers are kept — `*` and `1+*` are real
- * values in `pool.json` and they are not numbers, so those cards have no base
- * and `boardPT` draws them plain.
- */
-export function printedPTIndex(
-  cards: readonly { name?: unknown; power?: unknown; toughness?: unknown }[],
-): PrintedPTIndex {
-  const index = new Map<string, { power: number; toughness: number }>();
-  for (const card of cards) {
-    if (typeof card.name !== 'string') continue;
-    const power = Number.parseInt(String(card.power), 10);
-    const toughness = Number.parseInt(String(card.toughness), 10);
-    if (String(card.power) !== String(power) || String(card.toughness) !== String(toughness)) continue;
-    const key = card.name.trim().toLowerCase();
-    if (!index.has(key)) index.set(key, { power, toughness });
-  }
-  return index;
-}
-
-/**
- * Every printed P/T the browser knows: the drafted cube's own pool.
- *
- * This is the whole of the coverage and the limit is deliberate — the wire
- * carries no printed base at all (see the header), and inventing a base for a
- * card nobody wrote down would paint an ordinary creature blue.
- */
-export const POOL_PRINTED_PT: PrintedPTIndex = printedPTIndex(
-  (poolData as { cards: { name: string; power?: string; toughness?: string }[] }).cards,
-);
 
 // ── reading tagged values ───────────────────────────────────────────────────
 
@@ -1444,7 +1362,7 @@ function tuckHidden(state: WireState, players: BoardPlayer[]): void {
  * {@link tuckHidden}), then each card imprinted on it (`ImprintedCards`). A keeper no longer on a
  * battlefield holds nothing: Forge leaves `ExiledWith` behind (`tuckHidden`'s own note).
  */
-function holdCards(state: WireState, players: BoardPlayer[], printedPT: PrintedPTIndex): void {
+function holdCards(state: WireState, players: BoardPlayer[]): void {
   const held = new Map<number, number[]>();
   const hold = (keeper: number, id: number): void => {
     const ids = held.get(keeper) ?? [];
@@ -1461,7 +1379,7 @@ function holdCards(state: WireState, players: BoardPlayer[], printedPT: PrintedP
   for (const p of players)
     p.battlefield = p.battlefield.map((card) => {
       const ids = held.get(card.id);
-      return ids === undefined ? card : { ...card, holds: ids.map((id) => ({ id, card: known(toBoardCard(state, id, printedPT))?.card ?? null })) };
+      return ids === undefined ? card : { ...card, holds: ids.map((id) => ({ id, card: known(toBoardCard(state, id))?.card ?? null })) };
     });
 }
 
@@ -1875,7 +1793,6 @@ function drawnFace(
 
 /** One `toBoardCard` build: what it was asked, every wire object it read and every seat name it used, and the card. */
 interface CardBuild {
-  readonly printedPT: PrintedPTIndex;
   readonly onBattlefield: boolean;
   readonly printedCard: PrintedCard | undefined;
   readonly reads: readonly (readonly [string, WireObject | undefined])[];
@@ -1907,7 +1824,6 @@ function readLog(state: WireState, reads: (readonly [string, WireObject | undefi
 function toBoardCard(
   state: WireState,
   id: number,
-  printedPT: PrintedPTIndex,
   onBattlefield = false,
   printedCard?: PrintedCard,
   playerName: (pid: number) => string = (pid) => wirePlayerName(state, pid),
@@ -1917,7 +1833,6 @@ function toBoardCard(
   const builds = BUILDS.get(view) ?? [];
   const built = builds.find(
     (b) =>
-      b.printedPT === printedPT &&
       b.onBattlefield === onBattlefield &&
       sameValue(b.printedCard, printedCard) &&
       b.reads.every(([key, obj]) => state.get(key) === obj) &&
@@ -1926,12 +1841,12 @@ function toBoardCard(
   if (built !== undefined) return built.card;
   const reads: (readonly [string, WireObject | undefined])[] = [];
   const names: (readonly [number, string])[] = [];
-  const card = buildBoardCard(readLog(state, reads), id, view, printedPT, onBattlefield, printedCard, (pid) => {
+  const card = buildBoardCard(readLog(state, reads), id, view, onBattlefield, printedCard, (pid) => {
     const name = playerName(pid);
     names.push([pid, name]);
     return name;
   });
-  BUILDS.set(view, [{ printedPT, onBattlefield, printedCard, reads, names, card }, ...builds].slice(0, BUILDS_KEPT));
+  BUILDS.set(view, [{ onBattlefield, printedCard, reads, names, card }, ...builds].slice(0, BUILDS_KEPT));
   return card;
 }
 
@@ -1939,7 +1854,6 @@ function buildBoardCard(
   state: WireState,
   id: number,
   view: WireObject,
-  printedPT: PrintedPTIndex,
   onBattlefield: boolean,
   printedCard: PrintedCard | undefined,
   playerName: (pid: number) => string,
@@ -1960,7 +1874,6 @@ function buildBoardCard(
   // Forge sets `Sickness` on cards in every zone; it only means something on
   // a creature on the battlefield, so it is only reported there.
   const arrivedThisTurn = onBattlefield && core.includes('Creature') && boolOf(view, 'Sickness');
-  const printedBase = core.includes('Creature') ? printedPT.get(name.trim().toLowerCase()) : undefined;
   // Forge names a battlefield permanent's printed card only when its type line or token-ness differs from the current one.
   const token = boolOf(view, 'Token');
   const currentLine = tokenLine(token, card.typeLine);
@@ -1985,7 +1898,7 @@ function buildBoardCard(
     damage: readInt(view, 'Damage'),
     attachedCardIds: idsOf(view, 'AttachedCards'),
     attachedToId: readEntityId(view, 'EntityAttachedTo'),
-    printed: printedBase ?? null,
+    printed: null,
     counters: counters.filter((c) => c.name !== 'Loyalty' || !core.includes('Planeswalker')),
     attacking: boolOf(view, 'Attacking'),
     blocking: boolOf(view, 'Blocking'),
@@ -2099,13 +2012,12 @@ function known(card: BoardCard | null): BoardCard | null {
 function knownTop(
   state: WireState,
   libraryIds: readonly number[],
-  printedPT: PrintedPTIndex,
   promptCards: ReadonlySet<number>,
   viewer: number,
 ): BoardCard[] {
   const out: BoardCard[] = [];
   for (const id of libraryIds) {
-    const card = promptCards.has(id) ? null : known(toBoardCard(state, id, printedPT));
+    const card = promptCards.has(id) ? null : known(toBoardCard(state, id));
     if (card === null) break;
     const look = idsOf(state.get(deltaKey(DELTA_TYPE.card, id)), 'PlayerMayLook');
     out.push(look.length > 0 && look.every((p) => p === viewer) ? { ...card, onlyViewer: true } : card);
@@ -2174,7 +2086,6 @@ export function toBoardView(
   seq: number,
   {
     viewerPlayerId,
-    printedPT = POOL_PRINTED_PT,
     avatarByPlayerId,
     lookByPlayerId,
     unclaimed,
@@ -2189,7 +2100,7 @@ export function toBoardView(
     effectSources,
     cantBlock,
     printedTypes,
-    printedPTs,
+    printedPT,
     lifePaying,
     conditionMet,
     hits,
@@ -2223,13 +2134,13 @@ export function toBoardView(
   const cardsIn = (ids: number[], onBattlefield = false): BoardCard[] => {
     const out: BoardCard[] = [];
     for (const id of ids) {
-      const c = toBoardCard(state, id, printedPT, onBattlefield, onBattlefield ? printedTypes?.get(id) : undefined, playerName);
+      const c = toBoardCard(state, id, onBattlefield, onBattlefield ? printedTypes?.get(id) : undefined, playerName);
       const waiting = onBattlefield ? waitingOn.get(id) : undefined;
       const createdBy = onBattlefield ? tokenSources?.get(id) : undefined;
       const grantedBy = onBattlefield ? grantedOn.get(id) : undefined;
       const blockless = onBattlefield && cantBlock?.has(id) === true;
       const met = conditionMet?.has(id) === true;
-      const printed = onBattlefield ? printedPTs?.get(id) : undefined;
+      const printed = onBattlefield ? printedPT?.get(id) : undefined;
       if (c === null) missing.push(id);
       else if (waiting === undefined && createdBy === undefined && grantedBy === undefined && !blockless && !met && printed === undefined) out.push(c);
       else
@@ -2253,17 +2164,17 @@ export function toBoardView(
     const isViewer = pid === viewerPlayerId;
     const handIds = idsOf(p, 'Hand');
     const libraryIds = idsOf(p, 'Library');
-    const top = knownTop(state, libraryIds, printedPT, promptCards, viewerPlayerId);
+    const top = knownTop(state, libraryIds, promptCards, viewerPlayerId);
     // A watcher holds no hand: both are drawn as someone else's, face up wherever its wire sends the
     // card — every hand card, since 2026-10-28 (`visibility.ts`'s `EVERY_PLAYER`) — and a back where not.
     const ownHand = isViewer && !watcher;
-    const shown = ownHand ? [] : handIds.map((id) => (watcher || shownTo(state, id, viewerPlayerId) ? known(toBoardCard(state, id, printedPT, false, undefined, playerName)) : null));
+    const shown = ownHand ? [] : handIds.map((id) => (watcher || shownTo(state, id, viewerPlayerId) ? known(toBoardCard(state, id, false, undefined, playerName)) : null));
     // The viewer holds a seat whether or not the roster has named its player yet.
     const unheld = unclaimed !== undefined && !isViewer && !unclaimed.seated.has(pid);
     const avatarId = avatarByPlayerId?.get(pid) ?? (unheld ? unclaimed.avatarId : undefined);
     const look = lookByPlayerId?.get(pid);
     const clock = clockByPlayerId?.get(pid);
-    const emblems = readEmblems(state, p, printedPT);
+    const emblems = readEmblems(state, p);
     const command = cardsIn(idsOf(p, 'Command').filter((id) => drawnInCommand(state, id)));
     const hand = ownHand ? cardsIn(handIds).map((c) => seenByOthers(state, c, viewerPlayerId)) : null;
     const holdsStorm = hand?.some((c) => hasKeyword(c.keywords, 'storm') || hasKeyword(heldGrants?.get(c.id), 'storm')) === true;
@@ -2304,7 +2215,7 @@ export function toBoardView(
     };
   });
   tuckHidden(state, players);
-  holdCards(state, players, printedPT);
+  holdCards(state, players);
   players.sort((a, b) => Number(b.isViewer) - Number(a.isViewer));
 
   // T8: the stack names a target, and whose an item is, by the same seat-identity-aware
@@ -2337,10 +2248,10 @@ export function toBoardView(
     key: string | null,
     description: string,
   ): Pick<StackEntry, 'sourceCardId' | 'sourceName' | 'sourceCard' | 'sourceHidden' | 'abilityText'> => {
-    const own = toBoardCard(state, id, printedPT);
+    const own = toBoardCard(state, id);
     const ownName = own?.card.name ?? null;
     const madeBy = effectSources?.get(id);
-    const maker = madeBy === undefined ? null : toBoardCard(state, madeBy, printedPT);
+    const maker = madeBy === undefined ? null : toBoardCard(state, madeBy);
     const shown = maker !== null && maker.hidden !== true ? maker : own;
     const shownName = shown?.card.name ?? null;
     const text = abilityTextOf(key, description, ownName);

@@ -15,8 +15,9 @@
  *
  * A room now drafts whichever cube its leader picked (`docs/planning/draft-pools-plan.md`),
  * so "every card the cube can deal" is no longer a file this bundle ships —
- * `games/magic/ui/src/draft/pool.json` is a test fixture only now (`e2e/etali-faces.spec.ts`
- * reads it; nothing at runtime does). The wire has no route that lists a
+ * `games/magic/ui/src/draft/pool.json` is read by the server's art table
+ * (`games/magic/server/src/play/art-ids.ts`), the fit harness page and tests,
+ * and by nothing in the play bundle. The wire has no route that lists a
  * cube's whole card set either (`CubeSummary` carries a count, not the
  * cards; `PodView.verdict` carries a count or a refusal's names, never a
  * list) — so there is no way to warm a plan's cube ahead of the deal this

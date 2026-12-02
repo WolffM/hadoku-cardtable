@@ -77,21 +77,24 @@ export interface FoldResult {
   printedTypes: ReadonlyMap<number, PrintedCard>;
   /** The latest `printedPT` snapshot folded, as a `cardId → printed power and toughness` map — replaced when present. */
   printedPT: ReadonlyMap<number, { power: number; toughness: number }>;
-  /** The latest `lifePaying` snapshot folded, as a `playerId → life` map — replaced when present. */
+  /**
+   * The latest `lifePaying` snapshot folded, as a `playerId → life` map — replaced when present: life committed to an
+   * open payment that Forge takes only when the whole cost is paid, drawn off the player's life now.
+   */
   lifePaying: ReadonlyMap<number, number>;
-  /** The latest `conditionMet` snapshot folded, as a set of card ids — replaced when present. */
+  /** The latest `conditionMet` snapshot folded, as a set of card ids — replaced when present: in every zone the board draws, the cards whose condition works there. */
   conditionMet: ReadonlySet<number>;
 }
 
 /** A fold in progress: `FoldResult` with its state open to {@link applyPacket}. */
 export type Fold = Omit<FoldResult, 'state'> & { state: Map<string, WireObject> };
 
-/** Nothing folded yet. */
-export function emptyFold(): Fold {
+/** The bridge's facts a fold keeps beside its state, each replaced whole when a packet carries it. */
+export type SideTables = Omit<FoldResult, 'state' | 'seq' | 'skippedDeltas'>;
+
+/** Every side table as it is before any packet carries it. */
+function emptySideTables(): SideTables {
   return {
-    state: new Map(),
-    seq: 0,
-    skippedDeltas: 0,
     stackTargetSpells: new Map(),
     stackTriggeredBy: new Map(),
     pendingTriggers: [],
@@ -106,6 +109,19 @@ export function emptyFold(): Fold {
     lifePaying: new Map(),
     conditionMet: new Set(),
   };
+}
+
+/** The side tables' names, read off their empty values: a new table is added there, and everything that copies them follows. */
+export const SIDE_TABLE_KEYS = Object.keys(emptySideTables()) as readonly (keyof SideTables)[];
+
+/** `fold`'s side tables, as they stand: what a held fold and the adapter take of a live match. */
+export function sideTables(fold: SideTables): SideTables {
+  return Object.fromEntries(SIDE_TABLE_KEYS.map((key) => [key, fold[key]])) as unknown as SideTables;
+}
+
+/** Nothing folded yet. */
+export function emptyFold(): Fold {
+  return { state: new Map(), seq: 0, skippedDeltas: 0, ...emptySideTables() };
 }
 
 /**

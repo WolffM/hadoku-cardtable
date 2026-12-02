@@ -41,8 +41,6 @@ import {
   HIDDEN_CARD_NAME,
   keepUnchangedCards,
   keywordTags,
-  POOL_PRINTED_PT,
-  printedPTIndex,
   toBoardView,
   type BoardCard,
   type BoardView,
@@ -883,9 +881,13 @@ describe('§A.3 #12/#18 — printed versus current power and toughness', () => {
    * properties, and `TrackableProperty` has no `BasePower`, no `BaseToughness`
    * and no original card state — `OriginalColors` and `OriginalManaCost` exist
    * with no P/T counterpart, and `HasPrintedPT` is a boolean Forge sets only for
-   * vehicles and spacecraft. So the printed base comes from `pool.json`, and a
-   * card that is not in it has none.
+   * vehicles and spacecraft. So the printed base comes from the bridge's
+   * `printedPT`, and a card it does not name has none.
    */
+  /** The fixture drawn with Forge's printed base for card 21: a 1/2. */
+  const adaptPrinted = (state: WireState) =>
+    toBoardView(withServerArt(state), 27, { viewerPlayerId: fixture.viewerPlayerId, printedPT: new Map([[21, { power: 1, toughness: 2 }]]) });
+
   it('the capture carries no printed base: no Base* key, and P/T only on a face', () => {
     for (const packet of loadPackets(fixture)) {
       const json = JSON.stringify([packet.newObjects, packet.objectDeltas]);
@@ -907,7 +909,7 @@ describe('§A.3 #12/#18 — printed versus current power and toughness', () => {
   it('gives every card of the capture NO printed base, because our data has none of them', () => {
     const view = adapt(baseState());
     for (const card of allCards(view)) {
-      expect(card.printed, `${card.card.name} is not in the cube pool`).toBeNull();
+      expect(card.printed, `${card.card.name}: Forge named no base for it`).toBeNull();
     }
     // And `boardPT` therefore calls all of them plain — never buffed.
     for (const card of allCards(view)) {
@@ -918,19 +920,6 @@ describe('§A.3 #12/#18 — printed versus current power and toughness', () => {
     }
   });
 
-  it('finds the printed base for a card our data DOES know', () => {
-    // Giver of Runes is a 1/2 in the committed pool.
-    const giver = (poolData as { cards: { name: string; setCode: string; power?: string; toughness?: string }[] }).cards.find(
-      (c) => c.name === 'Giver of Runes',
-    )!;
-    expect([giver.power, giver.toughness]).toEqual(['1', '2']);
-
-    const state = baseState();
-    renameCard(state, 21, 'Giver of Runes', giver.setCode);
-    const card = cardsById(adapt(state)).get(21)!;
-    expect(card.printed).toEqual({ power: 1, toughness: 2 });
-  });
-
   it('draws the operator’s case from the wire: a 1/2 with +2/+2 that has taken 3 reads 3 / 1', () => {
     const state = baseState();
     renameCard(state, 21, 'Giver of Runes', 'PRM');
@@ -939,7 +928,7 @@ describe('§A.3 #12/#18 — printed versus current power and toughness', () => {
     state.set(cardStateKey(21, 0), { ...face, Power: { t: 'int', v: 3 }, Toughness: { t: 'int', v: 4 } } as WireObject);
     setCard(state, 21, 'Damage', { t: 'int', v: 3 });
 
-    const card = cardsById(adapt(state)).get(21)!;
+    const card = cardsById(adaptPrinted(state)).get(21)!;
     const pt = boardPT(card)!;
     expect(pt.power, 'the current power').toBe(3);
     expect(pt.toughness, 'what is LEFT of the toughness').toBe(1);
@@ -956,7 +945,7 @@ describe('§A.3 #12/#18 — printed versus current power and toughness', () => {
     const at = (power: number, toughness: number) => {
       const s = new Map(state);
       s.set(cardStateKey(21, 0), { ...face, Power: { t: 'int', v: power }, Toughness: { t: 'int', v: toughness } } as WireObject);
-      return boardPT(cardsById(adapt(s)).get(21)!)!;
+      return boardPT(cardsById(adaptPrinted(s)).get(21)!)!;
     };
     expect([at(1, 2).powerState, at(1, 2).toughnessState], 'exactly its printed 1/2').toEqual(['plain', 'plain']);
     expect([at(0, 1).powerState, at(0, 1).toughnessState], 'below its printed 1/2').toEqual(['hurt', 'hurt']);
@@ -973,44 +962,30 @@ describe('§A.3 #12/#18 — printed versus current power and toughness', () => {
     state.set(cardStateKey(21, 0), { ...face, Power: { t: 'int', v: 3 }, Toughness: { t: 'int', v: 2 } } as WireObject);
     const plain = boardPT(cardsById(adapt(state)).get(21)!)!;
     expect([plain.powerState, plain.toughnessState], 'no base known: plain, which is the bug').toEqual(['plain', 'plain']);
-    const told = toBoardView(state, 27, { viewerPlayerId: fixture.viewerPlayerId, printedPTs: new Map([[21, { power: 2, toughness: 2 }]]) });
+    const told = toBoardView(state, 27, { viewerPlayerId: fixture.viewerPlayerId, printedPT: new Map([[21, { power: 2, toughness: 2 }]]) });
     const pt = boardPT(cardsById(told).get(21)!)!;
     expect([pt.powerState, pt.toughnessState], 'printed 2/2, now 3/2: power up').toEqual(['buffed', 'plain']);
     expect(pt.printed).toEqual({ power: 2, toughness: 2 });
   });
 
+  it('a cube creature Forge names no base for draws plain', () => {
+    const pool = (poolData as { cards: { name: string; setCode: string; power?: string; toughness?: string }[] }).cards;
+    const creature = pool.find((c) => /^\d+$/.test(String(c.power)) && /^\d+$/.test(String(c.toughness)))!;
+    const state = baseState();
+    renameCard(state, 21, creature.name, creature.setCode);
+    const face = state.get(cardStateKey(21, 0))!;
+    const power = Number(creature.power) + 1;
+    state.set(cardStateKey(21, 0), { ...face, Power: { t: 'int', v: power }, Toughness: { t: 'int', v: Number(creature.toughness) } } as WireObject);
+    const card = cardsById(adapt(state)).get(21)!;
+    expect(card.printed, `${creature.name}: Forge sent no printed base`).toBeNull();
+    const pt = boardPT(card)!;
+    expect(pt.power, 'drawn one above its printed power').toBe(power);
+    expect([pt.powerState, pt.toughnessState], 'no base to read it against: plain').toEqual(['plain', 'plain']);
+  });
+
   it('is null for anything without both numbers', () => {
     const by = cardsById(adapt(baseState()));
     expect(boardPT(by.get(8)!), 'a land').toBeNull();
-  });
-
-  describe('the printed index itself', () => {
-    it('keys by name and holds only integers', () => {
-      const index = printedPTIndex([
-        { name: 'Two Two', power: '2', toughness: '2' },
-        { name: 'Starry', power: '*', toughness: '1+*' },
-        { name: 'Half', power: '3' },
-        { name: 'Landish' },
-        { name: 'TWO two', power: '9', toughness: '9' },
-      ]);
-      expect(index.get('two two')).toEqual({ power: 2, toughness: 2 });
-      expect(index.get('starry'), '`*` is not a number').toBeUndefined();
-      expect(index.get('half'), 'a power with no toughness is not a base').toBeUndefined();
-      expect(index.get('landish')).toBeUndefined();
-      // First row wins, so a later duplicate cannot silently repoint a card.
-      expect(index.get('two two')!.power).toBe(2);
-    });
-
-    it('covers the cube’s creatures and nothing else', () => {
-      const pool = (poolData as { cards: { name: string; power?: string; toughness?: string }[] }).cards;
-      const numeric = pool.filter((c) => /^\d+$/.test(String(c.power)) && /^\d+$/.test(String(c.toughness)));
-      expect(numeric.length, 'the pool has creatures with integer P/T').toBeGreaterThan(100);
-      expect(POOL_PRINTED_PT.size).toBe(new Set(numeric.map((c) => c.name.toLowerCase())).size);
-      // A card with a `*` in the pool is deliberately absent.
-      const starry = pool.find((c) => String(c.power) === '*');
-      if (starry !== undefined) expect(POOL_PRINTED_PT.get(starry.name.toLowerCase())).toBeUndefined();
-      expect(POOL_PRINTED_PT.get('mountain'), 'and nothing outside the cube').toBeUndefined();
-    });
   });
 });
 

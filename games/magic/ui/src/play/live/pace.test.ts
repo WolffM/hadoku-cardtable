@@ -9,6 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { INPUT_FRAMES } from '@hadoku/forge-wire';
 
 import { unlockAfter } from '../motion.ts';
 import type { Stage, StageHold } from '@hadoku/ui-shell/motion';
@@ -59,6 +60,9 @@ const RESOLVED = deltaOf({ c160: zone(160, 'Battlefield'), g: stackOf([]) });
 describe('classify', () => {
   it('an ask is input', () => expect(classify(ASK)).toBe('input'));
   it('an input-showing notify is input', () => expect(classify(INPUT_NOTIFY)).toBe('input'));
+  it('every frame that shows, refreshes or stops an input is input', () => {
+    for (const method of INPUT_FRAMES) expect(classify({ frame: { kind: 'notify', method } }), method).toBe('input');
+  });
   it('a Stack delta is resolve, even alongside a Phase key — resolve wins', () =>
     expect(classify(deltaOf({ g: { _type: 3, _id: 3, Stack: { t: 'list', v: [] }, Phase: { t: 'enum', c: 'PhaseType', v: 'MAIN1' } } }))).toBe(
       'resolve',

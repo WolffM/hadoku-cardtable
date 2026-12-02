@@ -46,10 +46,9 @@
  * into the board is the one signal this file does not have to invent.
  *
  * An ask, and every notify Forge sends to show, refresh or stop an input
- * (`match.ts`'s own `INPUT_FRAMES` set, copied here rather than imported —
- * it is not exported, and this file does not touch `match.ts`), is never
- * held: a player's own prompt or button bar appearing late is not "nice
- * pacing", it is a seat staring at a frozen board.
+ * (forge-wire's `INPUT_FRAMES`), is never held: a player's own prompt or
+ * button bar appearing late is not "nice pacing", it is a seat staring at a
+ * frozen board.
  *
  * ## A cast is one moment
  *
@@ -197,7 +196,7 @@
  * bug. Holding a stale delta an extra few hundred ms is slower, not wrong.
  */
 
-import { DELTA_TYPE } from '@hadoku/forge-wire';
+import { DELTA_TYPE, INPUT_FRAMES } from '@hadoku/forge-wire';
 import { CLIENT_EVENT, type ClientEvent } from '@hadoku/shared';
 
 import { BOLT_STAGGER_MS, boardStage, unlockAfter } from '../motion.ts';
@@ -373,17 +372,6 @@ export function inTheAir(payload: unknown): number {
   return typeof frame.flip === 'object' && frame.flip !== null ? FLIP_MS : 0;
 }
 
-/** `match.ts`'s own `INPUT_FRAMES` — see this module's header for why it is copied, not imported. */
-const INPUT_NOTIFY_METHODS: ReadonlySet<string> = new Set([
-  'showPromptMessage',
-  'updateButtons',
-  'setSelectables',
-  'clearSelectables',
-  'setHighlighted',
-  'setWeaklySelectable',
-  'clearWeaklySelectable',
-]);
-
 /**
  * Properties nothing on the board reads. Forge flips `MindSlaveMaster` on the caster twice in every
  * cast (measured: alone in a frame at the cast's start and again at its payment), and each such
@@ -494,7 +482,7 @@ export function classify(payload: unknown, memory: PaceMemory = { stackDepth: nu
   if (f.kind === 'ask') return 'input';
   if (f.kind !== 'notify') return 'default';
   const method = f.method;
-  if (typeof method === 'string' && INPUT_NOTIFY_METHODS.has(method)) return 'input';
+  if (typeof method === 'string' && INPUT_FRAMES.has(method)) return 'input';
   if (method === 'message') return 'log';
   if (method !== 'applyDelta') return 'default';
   const packetPayload = f.payload;

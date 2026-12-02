@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
 import { manaCostTokens, toBoardView } from './adapter.ts';
-import { foldPackets, type FoldablePacket } from './fold.ts';
+import { emptyFold, foldPackets, sideTables, type FoldablePacket } from './fold.ts';
 import { expectWirePackets } from './wire.ts';
 import { loadPackets, PLAY_FIXTURES } from './fixtures.ts';
 
@@ -215,6 +215,38 @@ describe('conditionMet', () => {
     expect([...foldPackets([first, { ...delta!, conditionMet: [91] }]).conditionMet]).toEqual([91]);
     expect([...foldPackets([first, delta!]).conditionMet]).toEqual([87, 88]);
     expect(foldPackets([first, { ...delta!, conditionMet: [] }]).conditionMet.size).toBe(0);
+  });
+});
+
+describe('the side tables', () => {
+  const TABLES = [
+    'stackTargetSpells',
+    'stackTriggeredBy',
+    'pendingTriggers',
+    'waitingEffects',
+    'tokenSources',
+    'keywordSources',
+    'effectSources',
+    'cantBlock',
+    'canBlock',
+    'printedTypes',
+    'printedPT',
+    'lifePaying',
+    'conditionMet',
+  ];
+
+  it('sideTables hands on all 13 tables a fold holds, each the same object, and nothing else', () => {
+    const fold = foldPackets([{ ...opening!, conditionMet: [87], printedPT: [[87, 2, 2]] }]);
+    const tables = sideTables(fold);
+    expect(Object.keys(tables).sort()).toEqual([...TABLES].sort());
+    for (const key of TABLES) expect(tables[key as keyof typeof tables], key).toBe(fold[key as keyof typeof fold]);
+  });
+
+  it('an empty fold holds the same 13, each empty', () => {
+    const { state, seq, skippedDeltas, ...tables } = emptyFold();
+    expect([state.size, seq, skippedDeltas]).toEqual([0, 0, 0]);
+    expect(Object.keys(tables).sort()).toEqual([...TABLES].sort());
+    for (const table of Object.values(tables)) expect(Array.isArray(table) ? table.length : (table as { size: number }).size).toBe(0);
   });
 });
 

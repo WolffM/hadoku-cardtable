@@ -58,6 +58,7 @@ import {
   genuinelyAsked,
   isBlockAssignment,
   ingest,
+  openInputDefaults,
   isAutoYieldOn,
   MAX_RESYNCS_WITHOUT_PROGRESS,
   NO_SNAPSHOT_REPORT_MS,
@@ -71,6 +72,7 @@ import {
   viewerPlayerIdOf,
   playsSeat,
   flipPerspective,
+  forgeInputDefaults,
   replayMatch,
   selectPlayer,
   setAutoYield,
@@ -4855,5 +4857,36 @@ describe('a board closed while its join is waiting', () => {
     expect(acks).toEqual([]);
     expect(reports).toEqual([]);
     expect(m.lastError).toBeNull();
+  });
+});
+
+describe('the input a reset drops', () => {
+  /** Every Set, Map and array `o` holds, and those of the plain objects inside it. */
+  function collections(o: object): object[] {
+    return Object.values(o).flatMap((v: unknown) =>
+      v instanceof Set || v instanceof Map || Array.isArray(v) ? [v] : typeof v === 'object' && v !== null ? collections(v) : [],
+    );
+  }
+
+  it('a reset leaves the forge input exactly as a new match has it', async () => {
+    const defaults = { ...forgeInputDefaults(), ...openInputDefaults() };
+    const transport: MatchTransport = { on: () => {}, emit: () => {}, request: () => {}, disconnect: () => {} };
+    const fresh = startMatch({ matchId: 'm', transport });
+    for (const [key, value] of Object.entries(defaults)) expect(fresh[key as keyof LiveMatch], `a new match's ${key}`).toEqual(value);
+    closeMatch(fresh);
+
+    const { s, m } = await fullGame();
+    const id = m.view!.players.find((p) => p.isViewer)!.battlefield[0]!.id;
+    await sendAndApply(s, m, [prompt('Choose a creature'), bar(true), selectables([id], 1, 1)]);
+    expect(m.selectables, 'an input is open').not.toBeNull();
+    await sendAndApply(s, m, [parseServerFrame({ kind: 'notify', method: 'finishGame' })]);
+    for (const [key, value] of Object.entries(defaults)) expect(m[key as keyof LiveMatch], `${key} after the game's end`).toEqual(value);
+  });
+
+  it('two calls never share a Set, Map or list', () => {
+    const first = collections({ ...forgeInputDefaults(), ...openInputDefaults() });
+    const second = new Set(collections({ ...forgeInputDefaults(), ...openInputDefaults() }));
+    expect(first.length, 'the defaults hold collections').toBeGreaterThan(0);
+    for (const c of first) expect(second.has(c)).toBe(false);
   });
 });

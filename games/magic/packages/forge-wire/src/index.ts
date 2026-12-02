@@ -88,7 +88,7 @@ export {
 } from './sideboard.ts';
 export { oneEachFit, oneEachUnplaced, type OneEachFit, type OneEachType } from './one-each.ts';
 export { breaksSearchRule, searchRuleProblems, settlePicks, slotCovers, SLOT_PROBLEM, tickPick, type SlotCover } from './search-rules.ts';
-export { applyPacket, CHECKED_ACTS, isPriorityPrompt, PRIORITY_PROMPT, STALE_ACT, WINDOW_FRAMES, type ApplyOptions } from './truths.ts';
+export { applyPacket, CHECKED_ACTS, INPUT_FRAMES, isPriorityPrompt, PRIORITY_PROMPT, STALE_ACT, WINDOW_FRAMES, type ApplyOptions } from './truths.ts';
 
 export {
   TIER_A_METHODS,

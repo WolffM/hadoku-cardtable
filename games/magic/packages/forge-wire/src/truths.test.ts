@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { applyPacket, CHECKED_ACTS, isPriorityPrompt, PRIORITY_PROMPT, STALE_ACT, WINDOW_FRAMES } from './truths.ts';
+import { applyPacket, CHECKED_ACTS, INPUT_FRAMES, isPriorityPrompt, PRIORITY_PROMPT, STALE_ACT, WINDOW_FRAMES } from './truths.ts';
 
 const BRIDGE = join(dirname(fileURLToPath(import.meta.url)), '../../../server/src/play/bridge/PlayBridge.java');
 
@@ -11,6 +11,19 @@ describe('the Forge truths', () => {
   it('names the window frames and the checked acts, the same sets on both sides of the wire', () => {
     expect([...WINDOW_FRAMES]).toEqual(['showPromptMessage', 'updateButtons', 'setSelectables', 'setWeaklySelectable']);
     expect([...CHECKED_ACTS]).toEqual(['selectCard', 'selectPlayer', 'selectButtonOk', 'selectButtonCancel']);
+  });
+
+  it('names the frames that show, refresh or stop an input, and every window frame is one of them', () => {
+    expect([...INPUT_FRAMES]).toEqual([
+      'showPromptMessage',
+      'updateButtons',
+      'setSelectables',
+      'clearSelectables',
+      'setHighlighted',
+      'setWeaklySelectable',
+      'clearWeaklySelectable',
+    ]);
+    for (const method of WINDOW_FRAMES) expect(INPUT_FRAMES.has(method), method).toBe(true);
   });
 
   it('STALE_ACT is the words PlayBridge.java drops a stale act with, so the two cannot drift', () => {

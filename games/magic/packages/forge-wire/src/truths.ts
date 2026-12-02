@@ -8,6 +8,20 @@ export const STALE_ACT = 'made on an input Forge has moved past';
 /** The frames that show a seat its window: the ones whose input an act made on them names. */
 export const WINDOW_FRAMES: ReadonlySet<string> = new Set(['showPromptMessage', 'updateButtons', 'setSelectables', 'setWeaklySelectable']);
 
+/**
+ * The frames Forge sends when an input shows, refreshes or stops: "Forge spoke". The window frames are among them; the
+ * browser counts what this seat spent as given back on each, and never holds one back for pacing.
+ */
+export const INPUT_FRAMES: ReadonlySet<string> = new Set([
+  'showPromptMessage',
+  'updateButtons',
+  'setSelectables',
+  'clearSelectables',
+  'setHighlighted',
+  'setWeaklySelectable',
+  'clearWeaklySelectable',
+]);
+
 /** The acts the bridge checks were made on the input still open (`PlayBridge.java`'s `madeOnAnother`): the ones that name it. */
 export const CHECKED_ACTS: ReadonlySet<string> = new Set(['selectCard', 'selectPlayer', 'selectButtonOk', 'selectButtonCancel']);
 
