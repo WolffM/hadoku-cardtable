@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseServerFrame, type ServerFrame } from '@hadoku/forge-wire';
 import { ARRANGEMENT_EVENT, PLACED_EVENT, PLACEMENT_EVENT, PRESENCE_EVENT, type PresenceMessage } from '@hadoku/shared';
 
-import { liveStatus } from '../play/live/LiveBoard.tsx';
+import { liveStatus } from '../play/live/status.ts';
 import { closeMatch } from '../play/live/match.ts';
 import type { RecordedPresence, RecordedRelay, ReplayData, ReplayHeader } from './transport.ts';
 import { createReplayPlayer, heldCards, HELD_GRACE_MS, IDLE_CUT_MS, idleSpans, POINTER_RESTATE_MS, tableAt } from './player.ts';

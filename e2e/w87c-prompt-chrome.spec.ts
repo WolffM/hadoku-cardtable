@@ -12,6 +12,8 @@
  * bob's Oko, alice's Counterspell, bob's Swan Song, alice's Force of Will; then bob casts Spell Pierce,
  * and while he picks its target alice's screen says he is choosing a target — not for Force of Will, and
  * not naming Spell Pierce, which her board does not show until the cast is done — over no stack card.
+ * Then the same war with alice's pop put down over the stack and bob under full control: once Spell Pierce lands
+ * and he holds priority over it, the pop covers none of the stack.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
@@ -202,6 +204,21 @@ async function aimAt(page: Page, name: string): Promise<boolean> {
   return false;
 }
 
+/** What of the stack `pop` covers, by name, and where everything stands, for the log. */
+async function stackUnder(page: Page, pop: Locator): Promise<{ under: string[]; said: string }> {
+  const popBox = await pop.boundingBox();
+  expect(popBox).not.toBeNull();
+  const items = await page.locator('[data-stack-id]').evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { name: el.getAttribute('aria-label') ?? '', left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    }),
+  );
+  const under = items.filter((i) => i.left < popBox!.x + popBox!.width && i.right > popBox!.x && i.top < popBox!.y + popBox!.height && i.bottom > popBox!.y);
+  const said = `pop at ${Math.round(popBox!.x)},${Math.round(popBox!.y)} ${Math.round(popBox!.width)}x${Math.round(popBox!.height)}; stack items ${items.length}; under it: ${under.map((i) => i.name.slice(0, 40)).join(' | ')}`;
+  return { under: under.map((i) => i.name), said };
+}
+
 test(titled('1920×1080, a counter war: while bob aims Spell Pierce, alice reads that he is choosing a target, over no stack card'), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
   if (!forge.ok) return;
@@ -235,17 +252,61 @@ test(titled('1920×1080, a counter war: while bob aims Spell Pierce, alice reads
     expect(sentence, 'the pop says what bob is doing, and names no spell he is not casting').toBe('Waiting for Bob to choose a target…');
 
     // Nothing on the stack is under it.
-    const popBox = await pop.boundingBox();
-    const items = await alice.page.locator('[data-stack-id]').evaluateAll((els) =>
-      els.map((el) => {
-        const r = el.getBoundingClientRect();
-        return { name: el.getAttribute('aria-label') ?? '', left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-      }),
-    );
-    expect(popBox).not.toBeNull();
-    const under = items.filter((i) => i.left < popBox!.x + popBox!.width && i.right > popBox!.x && i.top < popBox!.y + popBox!.height && i.bottom > popBox!.y);
-    console.log(`[w87c] pop at ${Math.round(popBox!.x)},${Math.round(popBox!.y)} ${Math.round(popBox!.width)}x${Math.round(popBox!.height)}; stack items ${items.length}; under it: ${under.map((i) => i.name.slice(0, 40)).join(' | ')}`);
-    expect(under.map((i) => i.name), 'the waiting pop covers no stack card').toEqual([]);
+    const { under, said } = await stackUnder(alice.page, pop);
+    console.log(`[w87c] ${said}`);
+    expect(under, 'the waiting pop covers no stack card').toEqual([]);
+  } finally {
+    await stack.stop();
+  }
+});
+
+test(titled('1920×1080, a counter war with the waiting pop put down over the stack: once the next spell lands, it covers no stack card'), async ({ browser }) => {
+  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
+  if (!forge.ok) return;
+  test.setTimeout(6 * 60_000);
+  const stack = await startPlayStack(forge);
+  try {
+    const { alice, bob } = await startScenarioMatch(browser, stack, 'promo-counterwar');
+    for (const p of [alice.page, bob.page]) await resizeWindow(p, SIZE);
+    await respond(bob.page, alice.page, 'Oko, Thief of Crowns', null, 1);
+    await respond(alice.page, bob.page, 'Counterspell', 'Oko', 2);
+    await respond(bob.page, alice.page, 'Swan Song', 'Counterspell', 3);
+    await respond(alice.page, bob.page, 'Force of Will', 'Swan Song', 4, { asks: /Exile \d+ card/i, card: 'Brainstorm' });
+    await until('Spell Pierce is offered', async () => {
+      if ((await offeredNamed(bob.page, 'Spell Pierce')) !== undefined) return true;
+      await pressIfThere(okEnabled(alice.page));
+      return false;
+    }, 60_000);
+    // Under full control bob holds priority over his own Spell Pierce once it lands, so alice waits on him then too.
+    await bob.page.getByTestId('live-full-control').click();
+    await expect(bob.page.getByTestId('live-full-control'), 'full control is on for bob').toHaveAttribute('aria-pressed', 'true');
+    await cast(bob.page, 'Spell Pierce');
+    await until("bob is asked for Spell Pierce's target", async () => (await bob.page.locator('section[data-prompt="getChoices"]').count()) > 0, 30_000);
+
+    // Alice moves the pop with a real pointer, by its words, onto the top of the stack: that is the spot remembered.
+    const pop = alice.page.getByTestId('live-waiting-pop');
+    await expect(pop, "alice's screen says what bob is doing").toBeVisible({ timeout: 15_000 });
+    const grip = (await pop.locator('.confirm__message').boundingBox())!;
+    const top = (await alice.page.locator('[data-stack-id][aria-label*="Force of Will"]').first().boundingBox())!;
+    const from = { x: grip.x + Math.min(12, grip.width / 2), y: grip.y + grip.height / 2 };
+    await alice.page.mouse.move(from.x, from.y);
+    await alice.page.mouse.down();
+    await alice.page.mouse.move(top.x + top.width / 2, top.y + top.height / 2, { steps: 10 });
+    await alice.page.mouse.up();
+    expect(await alice.page.evaluate(() => window.localStorage.getItem('cardtable:dialog-spot')), 'the spot is remembered').not.toBeNull();
+
+    // Bob aims Spell Pierce at Force of Will and pays: it lands on alice's stack, and she waits on him again.
+    await until('Spell Pierce is on alice’s stack', async () => {
+      if ((await alice.page.locator('[data-stack-id][aria-label*="Spell Pierce"]').count()) > 0) return true;
+      if (await aimAt(bob.page, 'Force of Will')) return false;
+      await pressPaymentAuto(bob.page);
+      return false;
+    }, 45_000);
+    await expect(pop, 'alice waits on bob to respond to his own Spell Pierce').toContainText('Spell Pierce', { timeout: 15_000 });
+    await alice.page.waitForTimeout(1_000);
+    const { under, said } = await stackUnder(alice.page, pop);
+    console.log(`[w87c] put down over the stack, "${((await pop.textContent()) ?? '').trim()}": ${said}`);
+    expect(under, 'the waiting pop at the remembered spot covers no stack card').toEqual([]);
   } finally {
     await stack.stop();
   }

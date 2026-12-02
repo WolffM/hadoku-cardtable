@@ -1,5 +1,5 @@
 /*
- * The board, on a live match.
+ * The board, on a live match: the composition of everything a live table draws.
  *
  * `Board` is drawn exactly as the fixture harness draws it — this component
  * adds only what a live source has and a fixture does not: a connection line,
@@ -7,13 +7,20 @@
  * read off the `LiveMatch` handle (`./match.ts`), which re-renders it through
  * `useSyncExternalStore` on the handle's revision counter.
  *
+ * What it draws with lives beside it: where the match is (`./status.ts`), what
+ * this seat waits on (`./waiting.ts`), the phase rail (`./PhaseRail.tsx`), the
+ * sheets it opens (`./LiveSheets.tsx`), portrait's bottom bar (`./ActionBar.tsx`),
+ * when its sounds play (`./board-sound.ts`) and what it tells the match's log
+ * (`./live-report.ts`). How a game ended is the result screen's
+ * (`./series/GameResultScreen.tsx`).
+ *
  * ## The prompt
  *
  * One ask is drawn at a time — the oldest open one (`currentAsk`); Forge's
  * game thread asks one question at a time, and anything queued behind it
- * stays open until its turn. `showConfirmDialog` draws as `ConfirmDialog`,
- * the other fourteen through `../prompts/`'s `PromptFor`. Every answer goes
- * back through `answerAsk`, the one seam.
+ * stays open until its turn. `LivePrompt` draws `showConfirmDialog` as a
+ * `ConfirmPrompt` and the other fourteen through `../prompts/`'s `PromptFor`.
+ * Every answer goes back through `answerAsk`, the one seam.
  *
  * The prompt is keyed by `callId`, never by position or revision: the board
  * keeps redrawing under an open prompt as the state channel moves, and a
@@ -32,8 +39,8 @@
  * reads it too, so the other seat is never told this one is deciding). One case
  * is `getAbilityToPlay` with exactly one ability (never a land card's off the battlefield that does not
  * play it — `oneAbility`): the operator's *"one
- * choice shouldn't require this dialog at all"* (wave 20, item 4), and the
- * whole of their *"'choose ability' often needs the click TWICE"* (item 9),
+ * choice shouldn't require this dialog at all"*, and the
+ * whole of their *"'choose ability' often needs the click TWICE"*,
  * because Forge asks that offer twice for one `selectCard` and both copies now
  * answer themselves. The reply goes through `answerAsk` like any other, and what
  * it played is in Forge's own game log like any cast, so the shortcut is
@@ -53,31 +60,25 @@
  * is in this file. It lives in `./gestures/` — framework-free, delegated from
  * this component's own root — and this component's whole part in it is one
  * effect that installs it on the canvas and disposes it when the match handle
- * changes (`installGestures`, `GestureHandle`).
+ * changes (`installGestures`, `GestureHandle`). The seam is the element, not a
+ * prop — the gesture layer is handed `.live` itself and finds the board, the
+ * cards and the overlay root under it. So nothing here knows what a drop means,
+ * and nothing there knows React.
  *
- * Wave 24 moved it out: it was ~280 lines of pointer state in a component
- * whose job is the FRAME, and the frame is what this file is now. The seam is
- * the element, not a prop — the gesture layer is handed `.live` itself and
- * finds the board, the cards and lane A's overlay root under it. So nothing
- * here knows what a drop means, and nothing there knows React.
- *
- * ## The corner stops talking, and the log moves (wave 25 §C)
+ * ## The corner stops talking, and the log moves
  *
  * The operator, 2026-09-27: *"i mostly hate all the text in the bottom right
  * it's totally useless"*, and then *"the corner box can still have the
  * full-control toggle and some of the user control like the buttons you had
  * before. but i hate the log, the log must go somewhere else."* So the cluster
  * keeps every CONTROL and has no text row at all: Forge's prompt line and the
- * server's says both moved into `live-logbook`, a wide overlay starting at the
- * left edge the phase rail vacated and reaching across the main view,
- * **collapsed by default** behind the cluster's own `Log` toggle — see that
- * element's own comment for the geometry and why "on the left edge" is now
- * where it STARTS, not the whole of its box.
+ * server's says are in `live-logbook`, a wide overlay starting at the board's
+ * left edge and reaching across the main view, **collapsed by default** behind
+ * its own `Log` toggle — see that element's own comment for the geometry.
  *
- * The prompt line kept its test id (`live-says`). It is the only place Forge's
- * own message text is readable, and `e2e/play.spec.ts` — another lane's file —
- * reads it by that id to see what the game is waiting on. The ELEMENT moved;
- * the name it is found by did not.
+ * The prompt line keeps its test id (`live-says`). It is the only place Forge's
+ * own message text is readable, and `e2e/play.spec.ts` reads it by that id to
+ * see what the game is waiting on.
  *
  * ## The says
  *
@@ -91,7 +92,7 @@
  * (`SAYS_KEPT`) and the logbook draws all of them as turns (`./log/GameLog.tsx`,
  * the operator's 2026-11-09 redesign).
  *
- * ## The overlays have a blocking, and it is the operator's own (wave 26 §B)
+ * ## The overlays have a blocking, and it is the operator's own
  *
  * `docs/planning/board-layout-2026-09-27.md` is a spec drawn by dragging the
  * real regions on a 1280×800 canvas, and four of its five overlays are this
@@ -99,62 +100,31 @@
  *
  *  - **a question has ONE home**, a fixed column at 59.4% across and 24.1%
  *    wide, over the board (*"float over the board makes sense"*). The board
- *    keeps its widths and the column covers it while a question is open. A
- *    centred sheet put the same question in a different place every time,
- *    depending on how tall it was; this one is where the player learned to look.
- *    The column's TOP THIRD is the stack's — `.stack` is drawn inside `Board`
- *    and belongs to lane A, so this file reserves the geometry (`--live-col-*`
- *    in `live.css`) and takes the lower two thirds for the question.
- *  - **the phase rail is 8.4% wide and every step says its name.** At 32px it
- *    could draw marks and the current step only, with every other name clipped;
- *    the operator widened it to ~108px deliberately, so the phases are to be
- *    READ. §A deleted the turn bar, and wave 35 (R11) moved the turn counter
- *    itself off the rail and into the logbook — "the log has it" — so
- *    `live-turn` is drawn there now; the rail keeps `data-turn` / `data-whose`
- *    for the specs that read them off `live-phases`.
- *  - **the controls are 112×84**, five buttons, directly under the rail — item
- *    5 (wave 30) deleted `Leave` and item 7 put `Settings` in the slot it
- *    vacated, so the five wave 25 took the prose out of are still five. Wave
- *    25 took the prose out; this is the rest of it.
+ *    keeps its widths and the column covers it while a question is open. The
+ *    column's TOP THIRD is the stack's — `.stack` is drawn inside `Board`, so
+ *    this file reserves the geometry (`--live-col-*` in `live.css`) and takes the
+ *    lower two thirds for the question.
+ *  - **the phase rail is 8.4% wide and every step says its name**, so the
+ *    phases are to be READ. The turn counter is the logbook's (`live-turn`; "the
+ *    log has it"); the rail keeps `data-turn` / `data-whose` for the specs that
+ *    read them off `live-phases`.
+ *  - **the controls are 112×84**, directly under the rail.
  *  - **the log is a 36×32 button** of its own, in the gutter above the rail, and
  *    the panel it opens is the full height of the match. It is out of the
- *    control cluster entirely: the cluster is five buttons at 112px wide and a
- *    sixth would not fit, and the operator drew the log's button somewhere else.
+ *    control cluster entirely: the cluster's width cannot grow, and the operator
+ *    drew the log's button somewhere else.
  *
- * ## Nothing says `Seat 1, live.` any more
+ * ## A payment is a question, so it is drawn as one
  *
- * The operator, 2026-09-27: *"i dont understand what 'turn bar' and 'seat 1
- * live' are relevant for so i think these should just be deleted."* So a LIVE
- * match draws no line about itself at all — `statusText` returns `null` for that
- * one state and the element is not rendered.
+ * A mana payment is not one of Forge's `ask` methods — it is a STATE of the
+ * live match (`match.ts`'s `payingMana`), and `PaymentWindow` draws it in the
+ * question column with Forge's own message and labels. The control box's
+ * `End Turn` stays greyed through it: Forge's bar there is `Auto` + `Cancel`,
+ * which is not it.
  *
- * The other six states keep the line, and that is not a hedge: in all but one
- * of them there is no board, so the line is the only thing on the page, and
- * the one that keeps a board (`reconnecting`) is a table nobody can act on until
- * the socket is back. `Match
- * gone.` with nothing under it is a player being told what happened; deleting it
- * would leave them a blank screen with nothing on it at all. What the operator
- * was shown, and rejected, was the line on a LIVE table.
- *
- * ## A payment is a question, so it is drawn as one (wave 25 §C.2)
- *
- * The operator, on a Mana Leak: *"if an effect happens that is necessary, it
- * should popout into its own popover modal on top of the game not in some
- * text box."* A mana payment is not one of Forge's `ask` methods — it is
- * a STATE of the live match, `showPromptMessage` plus `updateButtons`, which is
- * exactly why its text used to land in the corner with the rest of the prose
- * and its answers were the cluster's own two buttons. `match.ts`'s
- * `payingMana` already names that state (four facts, all cited there), so this
- * component draws it in the prompt sheet with Forge's own message and Forge's
- * own two labels. No new words, and nothing in `../prompts/` — there is no ask
- * to have a prompt component for.
- *
- * The control box's `End Turn` stays greyed through a payment: Forge's bar
- * there is `Auto` + `Cancel`, which is not it.
- *
- * The toggle beside the buttons is §C.4's escape hatch: full control OFF is
- * the default (the shortcuts run), ON asks every question and stops at every
- * stop. One click, one `forge:full-control`, `setFullControl` the only
+ * The full-control toggle beside the buttons is the escape hatch: full control
+ * OFF is the default (the shortcuts run), ON asks every question and stops at
+ * every stop. One click, one `forge:full-control`, `setFullControl` the only
  * sender. It is a preference of the person in the seat, not an answer to
  * anything Forge is waiting on, so it is pressable at ANY time — before the
  * first prompt is exactly when a player wants "ask me everything".
@@ -163,19 +133,17 @@
  *
  * The operator, 2026-09-26: the bar's CONTENTS are right and its SHAPE is
  * wrong — *"the bottom control bar is ugly"*, and full control *"may live
- * bottom-right, over the board"* (§C.1). So `live__buttons` is out of the flex
+ * bottom-right, over the board"*. So `live__buttons` is out of the flex
  * flow entirely: it is absolutely positioned in the bottom-right corner of
  * `.live`, and the row it used to occupy is the table's now.
  *
- * What did NOT change, because `e2e/table-fit.spec.ts` measures it on every
- * animation frame of a real match: it is still ONE container, still drawn in
- * every frame with the same children, and its box is still the same box at a
- * given window size — *"a fixed home, not a bar on demand"*. That is why its
- * width and height are fixed in `live.css` and every slot inside it is fixed
- * too. A cluster that appeared when Forge asked would fail that spec, and it
- * would be the *"appearing and disappearing"* the operator called ugly in the
- * first place. Wave 25 took the two TEXT rows out of it, so the box is shorter
- * and holds nothing that can grow: every child is now a button.
+ * `e2e/table-fit.spec.ts` measures it on every animation frame of a real
+ * match: it is ONE container, drawn in every frame with the same children, and
+ * its box is the same box at a given window size — *"a fixed home, not a bar on
+ * demand"*. That is why its width and height are fixed in `live.css` and every
+ * slot inside it is fixed too, and why every child is a button: a cluster that
+ * appeared when Forge asked would be the *"appearing and disappearing"* the
+ * operator called ugly in the first place.
  *
  * The one game button is `End Turn`, our words, enabled only for the one
  * input it presses (`offersEndTurn`); every other answer to Forge's bar,
@@ -188,94 +156,34 @@
  * rather than an answer to Forge's bar, pressable from the instant the other
  * seat's turn starts. The server acts on it (`match.ts`'s `maybeAutoPass`).
  *
- * **Concede and Settings are in it** (wave 24 §C.4, wave 30 item 7), BELOW End
- * Turn with Full control between them. Neither is an answer to Forge,
- * and keeping them out of reach of Forge's two is what stops a reach for one
- * being a misclick on theirs. Wave 27 §B.1 made the cluster a single column,
- * so "its own row" is now every button's. `Leave` sat where `Settings` is now,
- * just above Concede, from wave 22 §F.1 until item 5 (wave 30) deleted it on
- * the operator's own instruction — *"delete the Leave button; Concede is
- * enough"* — and item 7 put the settings disclosure in the slot it vacated
- * rather than shrinking the cluster, which is what keeps the reachability
- * promise (§7: no fourth floating thing) cheap: one more button in a box that
- * already exists, not a new one.
- *
- * ## Concede asks first
- *
- * `concede` has been on the wire since the beginning and has never had a
- * button (§C.4). It ends the game and nothing undoes it, so the button does
- * not send: it opens a confirmation, and only that confirmation's own yes
- * calls `concede` (`./match.ts`'s sender — this file adds none). Cancel closes
- * it and sends nothing. `conceding` is local state and not a `LiveMatch`
- * field, because it is a question this component asked, not one Forge is
- * parked on.
- *
- * It is deliberately NOT `ConfirmDialog`: that component takes a `ConfirmAsk`
- * — a `showConfirmDialog` frame off the wire, with a callId Forge is waiting
- * on — and there is no such frame here. Synthesising one would put a fake wire
- * ask in the type and a second `confirm-dialog` on the page. So this reuses
- * that dialog's LOOK (`.confirm`, styled in `live.css`) and none of its
- * plumbing.
- *
- * ## The phase reads down the side
- *
- * §C.2: which phase, which step, whose turn, at a glance. `PhaseRail` draws
- * Forge's thirteen `PhaseType` steps as a column at the RIGHT edge (wave 25 §C.4
- * — the operator put it there, and the left edge it used to hold is the
- * logbook's now), grouped the way a turn is, with the step the game is on named
- * and the rest as marks. Presentation only — every value comes off `match.view`,
- * which already carried all three, and nothing new goes on the wire.
- *
- * The current step is marked three ways, because colour may not be the only
- * signal: it is the only one that says its name, its mark is the long one, and
- * it carries `aria-current="step"`. The rail is out of flow, so it changes no
- * canvas box (the static-canvas rule), and only its rows that can take a stop
- * take the pointer (`PhaseRail`).
- *
- * ## One state, one line
- *
- * The operator, on seeing `forge:join was refused: unknown-match`,
- * `Connected, not seated.` and `Waiting for the game state.` stacked together:
- * *"are these messages coordinated? are they in the right spot? i wonder if it
- * makes sense to show all three."* No — they were three lines for one
- * situation, and two of them were hopeful about a match that was already gone.
- *
- * `liveStatus` is the whole state machine (`LiveStatus`: one name per state, the names
- * agreed with lane E, which owns what the SERVER says about a gone match). One
- * of them holds, `statusText` gives it one line, and that line is the only one
- * drawn — with one exception, and it is a different kind of thing: while the
- * state is `live`, `lastError` draws its own alert, because a failure INSIDE a
- * live match (a prompt that would not draw, a resync that never caught up) is
- * not what state the board is in. In every other state the status line has
- * already said what the error was about, and `lastError`'s full text is on the
- * line's `title` rather than on a second row.
- *
- * A refusal is an **outcome**, not a status, so it outranks every hopeful
- * branch — and `unknown-match` in particular means the match is gone.
- * `isMatchGone` is the seam that decides that, and it is the ONE line lane E's
- * new wire shape changes.
+ * **Concede is in it**, BELOW End Turn with Full control and the take-back
+ * buttons between them, in a single column. Neither is an answer to Forge, and
+ * keeping them out of reach of Forge's two is what stops a reach for one being a
+ * misclick on theirs. Concede ends the game and nothing undoes it, so the button
+ * does not send: it opens `ConcedeAsk`, and only that confirmation's own yes
+ * calls `concede` (`./match.ts`'s sender — this file adds none). `conceding` is
+ * local state and not a `LiveMatch` field, because it is a question this
+ * component asked, not one Forge is parked on.
  */
 
-import { Component, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
-import { CLIENT_EVENT, selfAnswer, type ClientEvent, type RestartState, type TakeBackKind } from '@hadoku/shared';
+import { selfAnswer, type ClientEvent, type RestartState } from '@hadoku/shared';
 import { isPriorityPrompt, YIELDING } from '@hadoku/forge-wire';
 import { usePrefs } from '@wolffm/prefs-client/react';
 
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
 import { ActionButton } from '@hadoku/game-ui/components/ActionButton.tsx';
 import { NO_FACE, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
-import { opponentOf, PHASE_LABEL, sameValue, seatOfCard, viewerOf, type BoardPlayer, type BoardView, type PoolColor, type StackEntry } from '../adapter.ts';
+import { opponentOf, sameValue, seatOfCard, viewerOf, type BoardView, type PoolColor, type StackEntry } from '../adapter.ts';
 import { Board } from '../Board.tsx';
 import type { BoardLayout } from '../arrangement.ts';
 import type { BoardInteraction, HeldTags } from '../interaction.ts';
-import { lookupFromState, offeredAbilityLabel, plainRulesText, promptLines, promptText, selectionText, withAbilityLabels } from '../prompts/lookup.ts';
-import { RulesText } from '../prompts/RulesText.tsx';
-import { colorWordToken, ManaPip } from '../../components/ManaPip.tsx';
+import { lookupFromState, plainRulesText, promptLines, promptText, selectionText } from '../prompts/lookup.ts';
 import { RevealNotice } from '../prompts/RevealNotice.tsx';
-import { ConfirmPrompt, DRAW_LABEL, PLAY_LABEL, barRoute, isConfirmPrompt, isPlayOrDrawPrompt, playOrDrawMessage, offersEndTurn, offersUndo, type BarRoute, type ConfirmPromptButton } from '../prompts/ConfirmPrompt.tsx';
-import { AnswerRow, promptTileFor } from '../prompts/PromptShell.tsx';
-import { classifySelection, isPromptMethod, PromptFor, SelectionPrompt, type AskOf, type PromptMethod, type SelectionKind } from '../prompts/index.ts';
+import { ConfirmPrompt, DRAW_LABEL, PLAY_LABEL, barRoute, isConfirmPrompt, isPlayOrDrawPrompt, playOrDrawMessage, offersEndTurn, offersUndo, type BarRoute } from '../prompts/ConfirmPrompt.tsx';
+import { promptTileFor } from '../prompts/PromptShell.tsx';
+import { classifySelection, SelectionPrompt, type SelectionKind } from '../prompts/index.ts';
 import { installGestures } from './gestures/index.ts';
 import { combatArrows } from './gestures/auto-targets.ts';
 import { blockArrows } from './gestures/install.ts';
@@ -290,31 +198,25 @@ import { reportStackDrags, setChainHalted } from './placed.ts';
 import { installArrangementSync } from './arrangement-sync.ts';
 import { isPacedTransport } from './pace.ts';
 import { boardFacts, watchFrames, type FrameWatch } from './frame-watch.ts';
-import { BAR_STUCK_MS, barStuck, type BarSurfaces } from './bar-hold.ts';
-import { deriveSoundEvents, thrownSoundEvents } from './sound-events.ts';
+import { deriveSoundEvents } from './sound-events.ts';
 import { phaseSoundGate } from './phase-sound.ts';
 import { NO_PRIORITY_CUE, nextPriorityCue, type PriorityCue } from './priority-cue.ts';
 import { matchStartSounded } from './matchStart.ts';
-import { GameResultScreen, MatchEndedNotice } from './series/GameResultScreen.tsx';
-// `LiveBoard.test.ts` still imports these three off `./LiveBoard.tsx` (wave 122 §F moved their
-// definitions to `./series/GameResultScreen.tsx`; nothing in THIS file calls them any more).
-export { endingSentence, reasonLost, rematchOf } from './series/GameResultScreen.tsx';
+import { gameOutcome, GameResultScreen, MatchEndedNotice } from './series/GameResultScreen.tsx';
 import { hoverControl, playRole, playSoundEvents, takeUiTally } from '@hadoku/game-ui/sound/index.ts';
 import { firstSounding } from '@hadoku/game-ui/sound/once.ts';
 import { isMuted, type DelayedSoundEvent } from '@hadoku/ui-shell/sound';
 import { useMatchMusic } from '../../sound/match-music.ts';
-import { boardStage, CUE, type BoardSound } from '../motion.ts';
-import { motionState, nextFrame, prefersReducedMotion, type Stage } from '@hadoku/ui-shell/motion';
+import { boardStage } from '../motion.ts';
+import { motionState, nextFrame, prefersReducedMotion } from '@hadoku/ui-shell/motion';
 import { FAST_TEMPO, setGameTempo } from './tempo.ts';
 import {
   asksForHandCards,
   abortAsk,
   answerAsk,
-  answerConfirm,
   attackAssignment,
   blockFocusOf,
   damagePreviewOf,
-  previewDamage,
   combatCandidates,
   concede,
   restartTurn,
@@ -328,15 +230,11 @@ import {
   genuinelyAsked,
   isAutoYieldOn,
   liveBar,
-  lifePayable,
-  lifePayer,
-  lifePerPress,
   nothingToDecide,
   choosingMulligan,
   clickCard,
   payingMana,
   payFromPool,
-  payWithLife,
   poolChoice,
   poolPays,
   pickedOf,
@@ -347,7 +245,6 @@ import {
   selectPlayer,
   sendStopPreference,
   setAutoYield,
-  otherSeat,
   playerIdOfSeat,
   playsSeat,
   setFullControl,
@@ -357,74 +254,37 @@ import {
   setTriggerDecision,
   subscribe,
   viewerPlayerIdOf,
-  type LiveAsk,
   type LiveClickables,
   type LiveMatch,
-  type MatchTransport,
 } from './match.ts';
 import { getPlayPrefsClient, PLAY_PREFS_DEFAULTS } from './prefs.ts';
-import { StopPhaseSchema, stopStep, type StopPhase } from './transport.ts';
 import { MistakeBubble } from './MistakeBubble.tsx';
 import { fetchOwnDeck, OwnDeckPeek, type OwnDeck } from './own-deck.tsx';
 import { HostDrawsSettingsProvider, SettingsGear, useHostDrawsSettings } from '@hadoku/game-ui/settings/Settings.tsx';
-import { dispatchZoomReset, dispatchZoomStep, usePortraitLayout, ZOOM_EVENT, ZOOM_MAX, ZOOM_MIN, type ZoomEventDetail } from '../portrait.ts';
+import { usePortraitLayout } from '../portrait.ts';
 import { usePublishLiveMatchSettings } from '../../settings/liveMatch.ts';
 import { eventTarget } from '@hadoku/game-ui/dom.ts';
 import { castForbiddenTip, costTip, keywordTip, mulliganSaid } from '../tip/words.ts';
 import './live.css';
-import { FLIP_MS, TossCoin, useCoinFlipping } from './CoinToss.tsx';
+import { TossCoin, useCoinFlipping } from './CoinToss.tsx';
 import { CoinFlips } from './coin-flip.tsx';
-import type { ShownFlip, ShownRoll } from './shown.ts';
 import { WatcherLeave, WatcherStatus } from './WatcherStatus.tsx';
 import { TurnCue, useYourTurnCue } from './TurnCue.tsx';
-import { installDialogMover, OffersHandContext, offsetToPoint, pointerAt, QuestionHost, restingTop } from './movable.tsx';
+import { installDialogMover, OffersHandContext, QuestionHost, restingTop } from './movable.tsx';
 import { useConfirmKey } from './keys.ts';
-import { useIdleMark } from '../prompts/idle.ts';
 import { answerFromIntent, intentReply, ringFor } from './mana-ring.ts';
 import { ManaRings } from './ManaRing.tsx';
-import { phaseSegmentsOf, PHASE_ORDER } from './phase-segments.ts';
 import { GameLog } from './log/GameLog.tsx';
 import { LogWindow } from './log/LogWindow.tsx';
+import { liveStatus, statusText } from './status.ts';
+import { isWaitingForOpponent, isWaitingForPregameDecision, openWindows, opponentHoldsAWindow, theirWaitingOn, theyLeft, waitingSentence } from './waiting.ts';
+import { nextStepName, PhaseRail, whoseTurn } from './PhaseRail.tsx';
+import { endTurn, listField, pressWithSound, reportClient, reportSound, soundThrow, stillEndingTurn, tossSounds, UI_TALLY_EVERY_MS, useBarStuckReport } from './live-report.ts';
+import { ConcedeAsk, LivePrompt, ManaFloatingAsk, offersSecondButton, PaymentWindow, PromptBoundary, RestartAsk, WaitingPop, type BarAnswerProps } from './LiveSheets.tsx';
+import { afterTheHits, END_ROLES, fromTheBoard, useAfterTheBoard, useGameEnded } from './board-sound.ts';
+import { ActionBar } from './ActionBar.tsx';
 
-/* ── Where the match is: seven states, one line ───────────────────────── */
-
-/**
- * The states a live board can be in. Exactly one holds, and exactly one line
- * is drawn for it.
- *
- * These names are the wave-22 contract with lane E, which owns what the SERVER
- * says when a match is gone; neither lane renames them and neither invents the
- * other's text. `unknown-match` is NOT one of them: it is a refusal on the
- * wire, and what it MEANS is `match-gone`.
- */
-export type LiveStatus =
-  | 'connecting'
-  | 'updating'
-  | 'reconnecting'
-  | 'connected-not-seated'
-  | 'seated-waiting-for-state'
-  | 'live'
-  | 'refused'
-  | 'match-gone'
-  | 'elsewhere';
-
-/** The refusal that means the match itself is gone, rather than this join. */
-const MATCH_GONE_REFUSAL = 'unknown-match';
-
-/**
- * What a player is told when the match they asked for is not there any more —
- * the server's own sentence (`MATCH_GONE_WORDS`, `games/magic/server/src/play/socket.ts`,
- * sent as `message` on the `match-gone` ack).
- *
- * It is held here and not read off the ack because `match.ts` folds a refused ack
- * into `lastError` as the refusal CODE alone and keeps nothing else of it; until
- * it keeps `message`, this is the same string the server sends, and it is only
- * ever drawn for `unknown-match`, which is the one refusal that carries it.
- */
-export const MATCH_GONE_SENTENCE =
-  'This match is no longer running on the server — it ended when the server restarted or when Forge stopped. Nothing you did caused it. Start a new match to play again.';
-
-/* ── wave 51 §A.6: the stack sits right above the decision area ───────── */
+/* ── The stack sits right above the decision area ─────────────────────── */
 
 /** What occupies the decision column: a pop-up's sheet, or a card staged for its target. */
 const QUESTION_SELECTOR = '.live__prompt > *, .staging__list';
@@ -485,70 +345,6 @@ function watchCombat(canvas: HTMLElement, match: LiveMatch): () => void {
   };
 }
 
-/**
- * Client telemetry (`@hadoku/shared`'s `telemetry.ts`): the server writes it into the match's log beside its
- * own events. Settings on join and on each change; a played card's landing from the gesture layer. Who sends
- * what is `LiveBoard`'s `tells`.
- */
-function reportClient(transport: Pick<MatchTransport, 'emit'>, matchId: string, kind: ClientEvent['kind'], data: ClientEvent['data']): void {
-  transport.emit(CLIENT_EVENT, { matchId, kind, data } satisfies ClientEvent);
-}
-
-/** How often the interface sound counts reach the match's log. */
-const UI_TALLY_EVERY_MS = 30_000;
-
-/** Whether a coin toss sounds now: there is one, the game is still in its pregame, and the coin is still in the air (one that has landed is drawn landed, and silent). */
-export function tossSounds(tossAt: number | null, turn: number, now: number): boolean {
-  return tossAt !== null && turn <= 0 && now - tossAt < FLIP_MS;
-}
-
-/** A list for a telemetry field: the schema's scalars stop at 80 characters, so a long one ends in how many it dropped. */
-function listField(items: readonly string[]): string {
-  const all = items.join(',');
-  if (all.length <= 80) return all;
-  let out = '';
-  let n = 0;
-  for (const item of items) {
-    const more = ` +${String(items.length - n)}`;
-    if ((out === '' ? item : `${out},${item}`).length + more.length > 80) return `${out}${more}`;
-    out = out === '' ? item : `${out},${item}`;
-    n += 1;
-  }
-  return out;
-}
-
-/** A die thrown or a coin flipped in the game, as it starts. */
-function soundThrow(match: LiveMatch, thrown: ShownRoll | ShownFlip): void {
-  if (!firstSounding(`${match.matchId}:${'results' in thrown ? 'roll' : 'flip'}:${String(thrown.id)}`)) return;
-  const events = thrownSoundEvents(thrown, viewerOf(match.view)?.id ?? null);
-  playSoundEvents(events);
-  reportSound(match, 'throw', events);
-}
-
-/**
- * What the table raised to play, and why, into the match's log: `view` for a
- * board change (the roles, their colour cells, the view's turn and seq),
- * `decision` for a decision window's chime, `priority` for priority handed back
- * (`./priority-cue.ts`), `press` for a bar button, `toss`
- * for the coin toss, `throw` for a die or a coin thrown in the game, `start`
- * for the room's hand-off into a new match. Raised,
- * not heard: the mixer may still drop one (unassigned, collapsed, muted), and
- * `muted` says the last.
- */
-function reportSound(match: LiveMatch, why: 'view' | 'phase' | 'decision' | 'priority' | 'press' | 'toss' | 'throw' | 'start', events: readonly DelayedSoundEvent[], extra: ClientEvent['data'] = {}): void {
-  if (events.length === 0) return;
-  reportClient(match.transport, match.matchId, 'sound', {
-    why,
-    roles: listField(events.map((e) => (e.seat === 'opp' ? `${e.role}@opp` : e.role))),
-    cells: listField(events.flatMap((e) => (e.colourCell == null ? [] : [e.colourCell]))),
-    count: events.length,
-    seq: match.view?.seq ?? -1,
-    turn: match.view?.turn ?? -1,
-    muted: isMuted(),
-    ...extra,
-  });
-}
-
 /** Forge's priority status block with something on the stack: "Priority: … / Turn: … / Phase: … / Stack: N to Resolve." */
 const PRIORITY_OVER_STACK = /^Priority: [^\n]*\nTurn: [^\n]*\nPhase: [^\n]*\nStack: \d+ to Resolve\.?$/;
 
@@ -575,540 +371,6 @@ export function decisionMessage(prompt: string, topStack: StackEntry | null, nex
   if (topStack === null) return 'Resolve?';
   const name = topStack.sourceName ?? 'unknown source';
   return topStack.isAbility ? `Resolve ${name}'s trigger?` : `Resolve ${name}?`;
-}
-
-/* ── T2: a calm "waiting for the other player" (wave 36 §L) ───────────── */
-
-/**
- * The OTHER seat's own open ask or payment, as the
- * server reported it (`games/magic/server/src/play/match.ts`'s `waitingOnFor`,
- * carried onto `LiveMatch.waitingOn` by `match.ts`'s `adoptSeats`) — a FACT.
- *
- * **Made dead, deleted**: the client used to infer "the
- * opponent is doing something" from the negative space of the VIEWER's own
- * three signals — no open ask, no selection, not paying mana, and the bar's
- * `enable1` off (`myMoveNow`, wave 36 §L) — because Forge parks each seat's
- * own thread on its own input and this client never saw the OPPONENT's ask,
- * buttons or prompt directly. That inference is exactly what the flash the
- * operator saw between the mulligan ending and the first real prompt landing
- * was: this client's own signals can clear a beat before the server's
- * `waitingOn` fact for the other seat catches up. The fact replaces the
- * inference outright, so there is no more inference to keep around.
- *
- * `null` before a seat is known, before `forge:seats` has ever landed, or
- * while the other seat has neither.
- */
-function theirWaitingOn(match: LiveMatch): { method: string; hostCard: string | null } | null {
-  const other = otherSeat(match);
-  if (other === null || match.waitingOn === null) return null;
-  const fact = match.waitingOn.get(other) ?? null;
-  if (fact === null || fact.method !== 'priority') return fact;
-  // `priority` is the server's word for a seat that merely holds priority (an ordinary "Priority: …"
-  // window with a live bar). Over an EMPTY stack that is nothing to wait for — the operator,
-  // 2026-10-08: *"'Waiting for Hadoku…' this shouldn't be showing at all times … i wanted this to
-  // show when player is resolving an effect not simply when waiting on them."* Over a stack it is
-  // exactly that: they are deciding whether to respond to it — the operator, 2026-10-09: *"if i'm
-  // waiting on my opponent to respond to 'Resolve Cranial Plating?' then there should at least be
-  // some kind of waiting indicator for me"*. The top of the stack (`view.stack[0]`) is what they hold.
-  const top = match.view?.stack[0];
-  return top === undefined ? null : { method: 'priority', hostCard: top.sourceName ?? null };
-}
-
-/**
- * The verb for the T2 banner's sentence ("Waiting for {name} to {verb}…" —
- * Settled). Keyed by the ask's own wire method, plus the server's synthetic
- * `'pay'` (`match.ts`'s own note on why payment and an ask never hold at once)
- * and `'target'` (any target question, whichever shape Forge asks it in). Every other blocking method —
- * an attack assignment, a mana-X slider, a sideboard, an option list — reads
- * as plain "decide": precise enough to be true, not so precise it needs a
- * fifteenth entry.
- */
-const WAITING_VERB: Readonly<Record<string, string>> = {
-  chooseSingleEntityForEffect: 'choose',
-  getChoices: 'choose cards',
-  chooseEntitiesForEffect: 'choose cards',
-  confirm: 'decide',
-  pay: 'pay',
-  target: 'choose a target',
-};
-
-/**
- * "Waiting for Hadoku to choose for Thirst for Knowledge…" — Settled's own example; a priority hold
- * over the stack reads "Waiting for Hadoku to respond to Cranial Plating…" (`theirWaitingOn`).
- */
-function waitingSentence(name: string, fact: { method: string; hostCard: string | null }): string {
-  if (fact.method === 'priority') return fact.hostCard === null ? `Waiting for ${name} to respond…` : `Waiting for ${name} to respond to ${fact.hostCard}…`;
-  const verb = WAITING_VERB[fact.method] ?? 'decide';
-  return fact.hostCard === null ? `Waiting for ${name} to ${verb}…` : `Waiting for ${name} to ${verb} for ${fact.hostCard}…`;
-}
-
-/** One step of the ⋯ sheet's − and +, as a zoom factor. */
-const ZOOM_STEP = 0.2;
-
-/** An open decision, as portrait's bottom bar draws it (`BarAnswer`) and its sheet does on desktop. */
-interface BarAnswerProps {
-  /** The sheet's own testid (`live-decision`, `live-confirm`): the bar draws the same decision, so its readers find it there. */
-  testId: string;
-  message: string;
-  context: string | null;
-  button1: ConfirmPromptButton | undefined;
-  button2: ConfirmPromptButton | undefined;
-  /** Button two is a step on the way to button one ("All" before "Done Attacking"): drawn first, further apart. */
-  secondFirst?: boolean;
-}
-
-/**
- * The open decision in portrait's bottom bar (Mockup 2: "the decision's button replaces OK, with its
- * prompt as one line"): Forge's question, and its ability text after it where it has one, clamped to
- * the bar's height, then its buttons, the second before the first so the first stands where OK stood.
- */
-function BarAnswer({ testId, message, context, button1, button2, secondFirst }: BarAnswerProps) {
-  const slot = useRef<HTMLDivElement>(null);
-  useIdleMark(slot);
-  return (
-    <div ref={slot} className="action-bar__slot" data-testid={testId} data-second-first={secondFirst || undefined}>
-      <p className="action-bar__prompt">
-        <span className="confirm__message">{message}</span>
-        {context !== null && context !== '' && <span className="action-bar__context"> {context}</span>}
-      </p>
-      {[button2, button1].map((b, i) => {
-        if (b === undefined) return null;
-        const button = (
-          <button
-            key={i}
-            type="button"
-            className={i === 1 ? 'action-bar__answer action-bar__answer--go' : 'action-bar__answer'}
-            data-testid={b.testId}
-            data-highlight={b.highlight || undefined}
-            data-confirm-key={i === 1 && b.danger !== true ? '' : undefined}
-            aria-label={b.label}
-            disabled={!b.enabled}
-            onClick={b.onClick}
-          >
-            {colorWordToken(b.label) === null ? b.label : <ManaPip token={colorWordToken(b.label)!} />}
-          </button>
-        );
-        // A disabled button takes no pointer, so its words ride on a wrapper the board's tooltip finds.
-        return b.tip === undefined ? button : (
-          <span key={i} className="action-bar__tip" data-tip={b.tip}>
-            {button}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-/**
- * The operator: *"the 'Waiting for Hadoku to decide for
- * Serum Visions...' text at the top is a bit easy to miss. can we instead
- * move text like that to the 'decision popout' area? similar to how it shows
- * 'Waiting for {opponent}...' during the mulligan phase? i think that would
- * be cleaner."*
- *
- * One component, one testid, for BOTH uses the old code drew separately: the
- * ordinary mid-game wait (the deleted `live__waiting` top line, out of flow
- * over the board) and the pregame wait (the coin toss, either seat's opening
- * mulligan — W1's own `live-pregame-wait`). Both now draw the exact same
- * `section.confirm[role=status]` shape, in the SAME `.live__prompt` slot every
- * other decision pop-up uses, carrying whatever sentence the caller already
- * computed (`waitingSentence`'s verb table for the mid-game case, or the
- * plain "Waiting for {name}…" pregame has no Forge text to extend). No
- * buttons: there is nothing on this seat's wire to answer with either way.
- *
- * **Made dead, deleted**: the top-line `live__waiting` element and its CSS
- * (`live.css`'s breathing dot); the two testids `live-pregame-wait` and
- * `live-pregame-wait-host` (collapsed into this component's one,
- * `live-waiting-pop`).
- */
-function WaitingPop({ sentence }: { sentence: string }) {
-  const ref = useRef<HTMLElement>(null);
-  // Trailer cut 2 (counterwar.mkv ~30 s): the pop sat over the Oko stack card. A wait is something to
-  // read, not to answer, so it steps aside for the stack: the cards land where `placed.ts` puts them and
-  // move as more arrive, so it looks again while it is up.
-  useLayoutEffect(() => {
-    const pop = ref.current;
-    if (pop === null) return undefined;
-    const step = (): void => {
-      const root = pop.closest('.live');
-      const stacked = root?.querySelectorAll('[data-stack-id]') ?? [];
-      // At rest with no stack card to step clear of: nothing to measure (about half a game waits here).
-      if (root === null || (stacked.length === 0 && pop.style.translate === '')) return;
-      const board = root.getBoundingClientRect();
-      const at = offsetOf(pop);
-      const drawn = pop.getBoundingClientRect();
-      const rest = { left: drawn.left - at.x, top: drawn.top - at.y, right: drawn.right - at.x, bottom: drawn.bottom - at.y };
-      const items = Array.from(stacked, (el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
-      const next = clearOfStack(rest, items, board);
-      if (Math.abs(next.x - at.x) >= 1 || Math.abs(next.y - at.y) >= 1) pop.style.translate = next.x === 0 && next.y === 0 ? '' : `${Math.round(next.x)}px ${Math.round(next.y)}px`;
-    };
-    step();
-    const timer = window.setInterval(step, STACK_CHECK_MS);
-    return () => window.clearInterval(timer);
-  }, []);
-  return (
-    <QuestionHost>
-      <section ref={ref} className="confirm" data-testid="live-waiting-pop" role="status" aria-live="polite">
-        <p className="confirm__message">{sentence}</p>
-      </section>
-    </QuestionHost>
-  );
-}
-
-/** How often the waiting pop looks for stack cards under it, in ms. */
-const STACK_CHECK_MS = 250;
-/** The room the waiting pop keeps from a stack card it stepped clear of, in px. */
-const STACK_GAP_PX = 8;
-
-interface Rect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
-function offsetOf(el: HTMLElement): { x: number; y: number } {
-  const [x = '0', y = '0'] = el.style.translate.split(/\s+/);
-  return { x: Number.parseFloat(x) || 0, y: Number.parseFloat(y) || 0 };
-}
-
-const overlaps = (a: Rect, b: Rect): boolean => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-
-/**
- * The nearest offset that puts `pop` (drawn at offset zero) clear of every stack card in `items`, inside
- * `board`: up or down first (the pop is wide and short), then left or right; zero when nothing is under
- * it, and when nowhere on the board is clear, so it never wanders off for nothing.
- */
-export function clearOfStack(pop: Rect, items: readonly Rect[], board: Rect, gap = STACK_GAP_PX): { x: number; y: number } {
-  const at = (x: number, y: number): Rect => ({ left: pop.left + x, top: pop.top + y, right: pop.right + x, bottom: pop.bottom + y });
-  const fits = (r: Rect): boolean => r.left >= board.left && r.right <= board.right && r.top >= board.top && r.bottom <= board.bottom && !items.some((i) => overlaps(r, i));
-  if (!items.some((i) => overlaps(pop, i))) return { x: 0, y: 0 };
-  const nearest = (moves: number[], along: 'x' | 'y'): { x: number; y: number } | null => {
-    const ok = moves.filter((d) => fits(along === 'y' ? at(0, d) : at(d, 0))).sort((a, b) => Math.abs(a) - Math.abs(b));
-    return ok.length === 0 ? null : along === 'y' ? { x: 0, y: ok[0]! } : { x: ok[0]!, y: 0 };
-  };
-  return (
-    nearest(items.flatMap((i) => [i.bottom + gap - pop.top, i.top - gap - pop.bottom]), 'y') ??
-    nearest(items.flatMap((i) => [i.right + gap - pop.left, i.left - gap - pop.right]), 'x') ?? { x: 0, y: 0 }
-  );
-}
-
-/**
- * T2. Operator: a clear, calm indicator whenever the opponent holds priority
- * or is answering a question, gone the instant it is the viewer's move.
- *
- * Driven by {@link theirWaitingOn} — a server-reported
- * FACT — rather than `!myMoveNow(match)`'s inference. The flash the operator
- * saw between the mulligan ending and the first real prompt landing was
- * exactly the gap those two disagree in: this client's own `myMoveNow` goes
- * false (its bar, selection and asks are all momentarily clear) a beat before
- * the other seat's `waitingOn` fact — sent only once Forge actually parks a
- * thread on an ask or a payment — catches up. Gating on the fact alone closes
- * it: there is nothing to say "Waiting for…" about until there is something
- * the other seat is actually doing.
- *
- * `false` with no board (`view === null`) and once the game has ended: both
- * already have their own line (the five-state status line; `GameResultScreen`),
- * and "waiting" would be a second, disagreeing thing to say on the same page.
- * `false` for a spectator too — a watcher is not making a move for either
- * seat to wait on.
- */
-export function isWaitingForOpponent(match: LiveMatch): boolean {
-  if (!playsSeat(match)) return false;
-  const view = match.view;
-  if (view === null || match.over) return false;
-  return theirWaitingOn(match) !== null || theyLeft(match);
-}
-
-/**
- * The other seat's player closed the tab or dropped, and is past the server's
- * grace — the rejoin audit, 2026-10-19: the one still at the table read
- * "is choosing to play or draw…" for a player who was gone.
- */
-function theyLeft(match: LiveMatch): boolean {
-  const other = otherSeat(match);
-  return other !== null && match.awaySeats.has(other);
-}
-
-/**
- * Whether the other seat holds ANY open window the server reports — a decision OR a plain
- * priority hold. The opponent's priority FLAG reads this, never `isWaitingForOpponent`: the
- * pop-out drops `priority` (it is for decisions), and the flag reading that same filtered fact
- * went dark for every held window after `0670a98` (found by AE16's spec: four windows forwarded
- * to bob, alice's flag for him never lit).
- */
-function opponentHoldsAWindow(match: LiveMatch): boolean {
-  const other = otherSeat(match);
-  if (!playsSeat(match) || other === null || match.waitingOn === null) return false;
-  const view = match.view;
-  if (view === null || view.gameOver) return false;
-  return match.waitingOn.has(other);
-}
-
-/**
- * The windows open on this screen right now, by identity: the viewer's oldest ask, the viewer's live bar and the
- * other seat's reported window. Each is a fresh object when it opens, which is what lets `./phase-sound.ts` tell a
- * window that opened in this phase from one left over from the phase before.
- */
-function openWindows(match: LiveMatch): object[] {
-  const open: object[] = [];
-  const ask = currentAsk(match);
-  if (ask !== null) open.push(ask);
-  const bar = liveBar(match);
-  if (bar !== null && bar.enable1) open.push(bar);
-  const other = otherSeat(match);
-  const theirs = other === null ? undefined : match.waitingOn?.get(other);
-  if (theirs !== undefined) open.push(theirs);
-  return open;
-}
-
-/*
- * Wave 42 §L. Playtest 7, the operator: *"if opponent is choosing to
- * play/draw something needs to be showing on the other persons screen as
- * well. i think the coinflip prompt should be shown to both players at
- * once. and for the one who lost they get the waiting prompt. same for
- * mulligan, if opponent is chosing to mulligan we need some waiting
- * prompt."* `isWaitingForOpponent`'s small line already fires for this —
- * but it fires identically for EVERY "not my move" moment, mid-game
- * priority included, and the operator is asking for the PREGAME half of
- * that — the coin toss and the opening mulligan — to show in the decision
- * area the way the winner's own Play/Draw and Keep/Mulligan pop-ups do, not
- * as the small corner line.
- *
- * `view.turn` is Forge's own counter, and it is read here rather than any
- * prompt text because Forge sends the LOSING seat no wire signal at all for
- * this moment to read instead: `GameAction.determineFirstTurnPlayer`'s own
- * comment — *"show 'Waiting for opponent...' while first player chooses
- * whether to go first or keep their hand"* — calls `awaitNextInput()` on
- * every OTHER seat's controller, but `AbstractGuiGame.awaitNextInput()` is
- * `final` and purely a LOCAL desktop-client timer (it delays a PROMPT LABEL
- * repaint so Swing buttons don't flicker); there is no `ProtocolMethod` for
- * it, `RemoteClientGuiGame` cannot override a `final` method, and it never
- * reaches our bridge's socket at all. So there is no "the opponent is
- * choosing their opening hand" flag to read off the wire — `turn` is the
- * only structural fact that is true for exactly this window: `PhaseHandler`
- * only increments it inside `advanceToNextPhase`'s `turnEnded` branch, which
- * cannot run until `PhaseHandler.startFirstTurn` — called ONLY after both
- * seats' mulligans resolve (`GameAction.startGame`'s own ordering: the coin
- * toss (`determineFirstTurnPlayer`), then `new MulliganService(first).perform()`,
- * THEN `game.setAge(GameStage.Play)` and `startFirstTurn`). Turn is still its
- * initial `0` throughout the coin toss and both mulligans — already the
- * rail's own convention for "pregame" (`whoseTurnNow`'s `match.view.turn > 0
- * ? … : 'Start'`), not a new one invented here.
- */
-export function isWaitingForPregameDecision(match: LiveMatch): boolean {
-  return isWaitingForOpponent(match) && (match.view?.turn ?? 1) <= 0;
-}
-
-/** `forge:join was refused: unknown-match` → `unknown-match`. */
-const REFUSAL = /\bwas refused: (.+)$/;
-
-/**
- * The refusal a `forge:join` / `forge:resync` ack carried, or null.
- *
- * `match.ts` folds a refused ack into one sentence — the event, then the
- * server's own word — and this is the ONE place the client reads that word back
- * out. Every other `lastError` (an unanswered ack, a snapshot that did not
- * parse, a prompt that would not draw) is not a refusal and does not come back
- * through here.
- */
-export function refusalOf(match: LiveMatch): string | null {
-  const found = REFUSAL.exec(match.lastError ?? '');
-  return found === null ? null : found[1]!;
-}
-
-/**
- * **The seam.** Whether the match this board is pointed at is gone.
- *
- * Today the only signal is the refusal word on the join ack, so that is what
- * this reads. Lane E is making a gone match distinguishable on the wire from a
- * generic refusal: when that shape lands, THIS function's body is the one line
- * that changes — nothing else in this file, and nothing in `live.css`, asks
- * the question.
- */
-export function isMatchGone(match: LiveMatch): boolean {
-  return refusalOf(match) === MATCH_GONE_REFUSAL;
-}
-
-/**
- * Which state the board is in. The whole machine, in reading order.
- *
- * An outcome outranks a status: a refused join is not "connecting", and a match
- * that is gone is not "not seated" — which is exactly the stack of three the
- * operator was shown. `connecting` covers the handshake whole, socket and join
- * both, because a join in flight with no seat yet is not a state a player can
- * do anything about; `connected-not-seated` is the one that lasts — the socket
- * is up, nothing is in flight, and no seat came back.
- *
- * `reconnecting` is a socket this page HAD and lost — a deploy restarting the
- * server mid-game is the usual one, and the server holds the seat through it.
- * It is not `connecting`: that word is for a page that has never reached the
- * server, and the operator read it over his own open mulligan (2026-10-13).
- * When the server said it was restarting before the drop, the first
- * `QUIET_RECONNECT_MS` of it are `updating` instead (`restart-notice.ts`).
- */
-export function liveStatus(match: LiveMatch): LiveStatus {
-  if (isMatchGone(match)) return 'match-gone';
-  // Before `connected`: the server let this socket go when the newer window took the seat.
-  if (match.role === 'elsewhere') return 'elsewhere';
-  if (refusalOf(match) !== null) return 'refused';
-  if (!match.connected) return !match.everConnected ? 'connecting' : match.serverUpdating ? 'updating' : 'reconnecting';
-  // Connected again, and the server has not answered the join: still away from the match.
-  if (match.rejoin !== null) return match.rejoin.updating ? 'updating' : 'reconnecting';
-  if (match.seat === null) return match.awaitingSnapshot ? 'connecting' : 'connected-not-seated';
-  if (match.view === null) return 'seated-waiting-for-state';
-  return 'live';
-}
-
-/**
- * The one line, in the operator's register: a state, and no prose about it —
- * and **no line at all for a live match** (wave 26 §B.5).
- *
- * `null` is the `live` case, and it is the whole of the deletion the operator
- * asked for: *"i dont understand what 'turn bar' and 'seat 1 live' are relevant
- * for so i think these should just be deleted."* `Seat 1, live.` said nothing a
- * player could not see by looking at their own table.
- *
- * Every other state returns a sentence, because in every other state there is no
- * board and this line is the only thing on the page. See the module header.
- */
-export function statusText(match: LiveMatch): string | null {
-  // Both seated branches are reached only with a seat; the fallback keeps this
-  // total rather than asserting.
-  const seat = `Seat ${(match.seat ?? 0) + 1}`;
-  switch (liveStatus(match)) {
-    case 'connecting':
-      return 'Connecting…';
-    case 'updating':
-      return 'Updating…';
-    case 'reconnecting':
-      return 'Reconnecting…';
-    case 'connected-not-seated':
-      return 'Connected, not seated.';
-    case 'seated-waiting-for-state':
-      return `${seat}, waiting for the state.`;
-    case 'live':
-      return null;
-    case 'refused':
-      return `Refused: ${refusalOf(match) ?? ''}`;
-    case 'match-gone':
-      return MATCH_GONE_SENTENCE;
-    case 'elsewhere':
-      return 'Open in another window.';
-  }
-}
-
-interface BoundaryProps {
-  onError: (error: unknown) => void;
-  children: ReactNode;
-}
-
-/** Catches a prompt component's throw; see the module header. Keyed by callId, so it resets per ask. */
-class PromptBoundary extends Component<BoundaryProps, { failed: boolean }> {
-  override state = { failed: false };
-
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true };
-  }
-
-  override componentDidCatch(error: unknown): void {
-    this.props.onError(error);
-  }
-
-  override render(): ReactNode {
-    return this.state.failed ? null : this.props.children;
-  }
-}
-
-function LivePrompt({ match, ask }: { match: LiveMatch; ask: LiveAsk }) {
-  if (ask.method === 'showConfirmDialog') {
-    const yes = ask.yesButtonText === '' ? 'Yes' : ask.yesButtonText;
-    const no = ask.noButtonText === '' ? 'No' : ask.noButtonText;
-    return (
-      <ConfirmPrompt
-        testId="confirm-dialog"
-        role="alertdialog"
-        title={ask.title === '' ? 'A question' : ask.title}
-        message={ask.message}
-        callId={ask.callId}
-        button1={{ label: yes, enabled: true, answer: 'yes', isDefault: ask.defaultYes, onClick: () => answerConfirm(match, ask.callId, true) }}
-        button2={{ label: no, enabled: true, answer: 'no', isDefault: !ask.defaultYes, onClick: () => answerConfirm(match, ask.callId, false) }}
-      />
-    );
-  }
-  if (!isPromptMethod(ask.method)) {
-    // Unreachable while forge-wire's blocking set is the fifteen; a sixteenth
-    // would land here, and throwing makes the boundary abort it.
-    throw new Error(`no prompt component for ${ask.method}`);
-  }
-  return (
-    <PromptFor
-      ask={ask as AskOf<PromptMethod>}
-      // `getAbilityToPlay` is the one ask whose options carry their own label
-      // (the bridge sends Forge's description, and a spell's cost beside it:
-      // `offeredAbilityLabel`; the state channel has no SpellAbilityView to read). Layered over the fold so an
-      // unlabelled offer still draws its "ability #id" fallback.
-      lookup={withAbilityLabels(lookupFromState(match.state), abilityLabelsOf(ask))}
-      onAnswer={(reply) => answerAsk(match, ask.callId, ask.method, reply)}
-      onPreview={(amounts) => previewDamage(match, ask.callId, amounts)}
-    />
-  );
-}
-
-/** The labels a `getAbilityToPlay` offer carries, its withheld abilities' too, keyed by ability id. */
-function abilityLabelsOf(ask: LiveAsk): Record<number, string> {
-  if (ask.method !== 'getAbilityToPlay') return {};
-  const out: Record<number, string> = {};
-  for (const ab of [...ask.abilities, ...(ask.withheld ?? [])]) {
-    const label = offeredAbilityLabel(ab);
-    if (label !== undefined) out[ab.id] = label;
-  }
-  return out;
-}
-
-/* ── Forge's second button, and the two labels we refuse (items 6, 16) ───── */
-
-/**
- * Whether Forge's SECOND button is offered at all.
- *
- * The operator, 2026-09-28: *"i hate the 'alpha strike' button just delete it."*
- * There is no alpha-strike affordance in this repo and there never was —
- * `grep -rni alpha` over `apps/`, `packages/` and `e2e/` finds two doc lines
- * about Forge's protocol and nothing else. What the operator saw is **Forge's own
- * label, painted by us**:
- *
- *     InputAttack.java:89
- *       String alphaLabel = canCallBackAttackers() ? localizer.getMessage("lblCallBack")
- *                                                  : localizer.getMessage("lblAlphaStrike");
- *     res/languages/en-US.properties:472   lblAlphaStrike=Alpha Strike
- *
- * and the two call sites below, which render `bar.label2` verbatim. So the button
- * is Forge's and the fix is ours: during declare-attackers we do not offer it.
- *
- * **Wave 30 item 16 widens that to `Call Back` as well, on the operator's own
- * instruction, and the cost is real and named rather than hidden: `Call Back`
- * is Forge's `lblCallBack`, offered exactly when
- * `InputAttack.canCallBackAttackers()` is true, and it is the only way this UI
- * ever let a player UN-DECLARE attackers they had already committed to. Wave
- * 29 kept it for exactly that reason — `Alpha Strike` is a shortcut the
- * operator asked gone, `Call Back` was an undo — and this wave removes the undo
- * too, because the operator asked for it anyway with the cost stated. Nothing
- * downstream of this function changes: `declaringAttackers` alone decides it
- * now, so the button is refused for the whole of declare-attackers and never
- * unlocks partway through.**
- *
- * Off `declaringAttackers` — structured state Forge already tells this client,
- * never off the label's TEXT, because the label is localized and a client that
- * reads Forge's prose to decide what a button means is a client that breaks in
- * French.
- *
- * The decision pop-up (wave 51) does not draw Forge's second button at all
- * while this is false. The payment window's own cancel button
- * (`live-payment-cancel`) stays in the DOM disabled instead — it has its own
- * fixed sheet, so there is nothing there for a vanishing child to break.
- */
-function offersSecondButton(match: LiveMatch): boolean {
-  return !declaringAttackers(match);
 }
 
 /** Reused so `interaction.actionable` allocates nothing when there is no glow to draw. */
@@ -1174,160 +436,6 @@ function stagedHandCardId(match: LiveMatch, offered: LiveClickables, blocked: bo
   if (id === null) return undefined;
   const viewer = viewerOf(match.view);
   return viewer?.hand?.some((c) => c.id === id) === true ? id : undefined;
-}
-
-/* ── The phase, down the side (§C.2) ─────────────────────────────────── */
-
-/**
- * Forge's `PhaseType` constants in turn order, grouped the way a turn is.
- *
- * The constant names are Forge's (`PhaseType.java:16-28`) and the words for
- * them are `PHASE_LABEL`'s, in `../adapter.ts` — this lane draws them and
- * renames none. The GROUPS are the turn's own structure, and they are what
- * makes a column of thirteen readable at a glance: a gap between groups, and
- * only the step the game is on says its name.
- *
- * Moved to `./phase-segments.ts` (wave 89 §B) so the portrait phase bar's
- * five-segment grouping reads the same list rather than a second copy that
- * could drift from this one. Re-imported here under its old name: every use
- * below (`railRows`, `nextStepName`, `PhaseRail`) is unchanged.
- */
-
-/**
- * Whose turn it is, in the one word the rail has room for.
- *
- * `nobody` is the honest answer before the first turn and after the last: the
- * view carries no active player then, and the rail says so rather than picking
- * a seat.
- */
-function whoseTurn(view: BoardView): 'yours' | 'theirs' | 'nobody' {
-  const active = view.players.find((p) => p.id === view.activePlayerId);
-  if (active === undefined) return 'nobody';
-  return active.isViewer ? 'yours' : 'theirs';
-}
-
-/** The one row the six combat steps share while the game is not in combat. */
-const COMBAT_ROW = 'COMBAT';
-
-interface RailRow {
-  phase: string;
-  group: string;
-  /** Index, in `PHASE_ORDER`, of the LAST step this row stands for: the row is past once the game is beyond it. */
-  last: number;
-}
-
-/**
- * The rows the rail draws. **Combat is six steps only while the game is in it**
- * (wave 31 P1 — asked twice: *"collapse the combat phases"*). Outside combat the
- * six are ONE row, `Combat`, and the rail's box does not change: its height is
- * definite in `live.css` and the rows share it out, so eight rows and thirteen
- * are the same box with taller and shorter rows (`e2e/table-fit.spec.ts` reads
- * `.live__step-name` for clipping, and taller rows clip nothing).
- */
-function railRows(inCombat: boolean): RailRow[] {
-  const out: RailRow[] = [];
-  PHASE_ORDER.forEach(({ phase, group }, i) => {
-    if (group === 'combat' && !inCombat) {
-      if (out.at(-1)?.phase !== COMBAT_ROW) out.push({ phase: COMBAT_ROW, group, last: i });
-      else out.at(-1)!.last = i;
-      return;
-    }
-    out.push({ phase, group, last: i });
-  });
-  return out;
-}
-
-/** A rail row's name. */
-function rowLabel(phase: string): string {
-  return PHASE_LABEL[phase] ?? (phase === COMBAT_ROW ? 'Combat' : phase);
-}
-
-/**
- * The name of the rail row after the current step's, the step passing priority on an empty stack moves to;
- * null off the rail. First-strike damage is never named: Forge runs that step only when a creature in the
- * combat has first strike, so the step after blockers is said as Combat damage.
- */
-export function nextStepName(view: BoardView): string | null {
-  const at = PHASE_ORDER.findIndex((p) => p.phase === view.phase);
-  if (at < 0) return null;
-  const rows = railRows(PHASE_ORDER[at]!.group === 'combat');
-  const here = rows.findIndex((r) => r.last >= at);
-  const next = rows.slice(here + 1).find((r) => r.phase !== 'COMBAT_FIRST_STRIKE_DAMAGE') ?? rows[0]!;
-  return rowLabel(next.phase);
-}
-
-/**
- * R6: a real gap, not a guess — see `docs/planning/wave35-evidence/l4-flicker.md`
- * for the full derivation. The short version:
- *
- *  - Pressing `End Turn` arms Forge's own `skipPhaseDelay` (`PlayBridge.java`'s
- *    `setPhaseDelayOff`), and `games/magic/server/src/play/endturn.jvm.test.ts` proves
- *    against a REAL match that the phases from that click to the end step then
- *    arrive **under 50 ms apart** — a crawl, not a sequence a person watches one
- *    step at a time.
- *  - Every turn, crawled or not, passes through the six `combat` steps
- *    (`PHASE_ORDER` above) even with no attackers — so `inCombat` flips
- *    true-then-false on EVERY turn, and `.live__phases[data-combat]` (`live.css`,
- *    wave 26 §B.2 / 33 §L1) changes `--rail-rows` under a `transition: height
- *    0.3s ease` built for a human-paced combat (Q3, wave 32).
- *  - During the crawl, that flip happens several times inside the transition's
- *    own 300 ms window. A CSS transition retargeted mid-flight does not finish
- *    and restart cleanly — it animates toward whatever the LATEST target is —
- *    so a `0.3s` transition re-armed every `<50ms` for the length of the crawl
- *    (anywhere from a few hundred ms to over a second, `endturn.jvm.test.ts`'s
- *    own `upToEnd.length` of phases) renders as the rail visibly JUDDERING open
- *    and shut for that whole span — the flicker. Nothing here remounts (no
- *    `key` on this element or its ancestors depends on the phase or the turn);
- *    it is one real box, animating toward a target that will not hold still.
- *  - The control cluster (`.live__buttons`) was checked too: Forge sends
- *    `updateButtons` only at a real decision point, and the crawl's own proof
- *    (`endturn.jvm.test.ts`) is entirely `applyDelta`/`Phase` traffic with no
- *    button frames inside the crawled span, so the cluster has nothing to
- *    thrash on and is not implicated.
- *
- * The fix stays data-correct and test-stable: `data-combat`, `data-phase`,
- * `data-turn` and the row list are UNCHANGED, still computed straight off
- * `view` with no delay (every existing assertion about them is exact, not
- * eventual). What changes is `data-crawl` (`useCrawlGuard` below) — a
- * recently-retriggered-too-fast flag `live.css` reads to turn the TRANSITION
- * off for exactly the span that would otherwise judder, so a crawl SNAPS
- * through its sizes instead of animating through all of them, and a real,
- * human-paced entry into combat still gets the smooth grow Q3 asked for.
- */
-const CRAWL_GAP_MS = 80;
-const CRAWL_COOLDOWN_MS = 250;
-
-/**
- * True while `phase` has changed at least twice faster than a person reacts
- * (`CRAWL_GAP_MS` apart), and for a short cooldown after the last fast change —
- * long enough for the rail's own 300 ms transition to have nothing left to
- * finish animating when crawl mode lifts. A single ordinary phase change (the
- * common case, one step at a time) never sets it: the first change after any
- * gap only RECORDS the time, it takes a SECOND change inside the window to
- * call it a crawl.
- */
-export function useCrawlGuard(phase: string | null): boolean {
-  const [crawling, setCrawling] = useState(false);
-  const lastChangeAt = useRef<number | null>(null);
-  // The cooldown outlives the change that armed it: an ordinary change after a crawl must not
-  // cancel it, or nothing ever lifts the guard and the rail stops animating for good.
-  const cooldown = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(cooldown.current), []);
-  useEffect(() => {
-    const now = performance.now();
-    const previous = lastChangeAt.current;
-    lastChangeAt.current = now;
-    if (previous !== null && now - previous < CRAWL_GAP_MS) {
-      setCrawling(true);
-      clearTimeout(cooldown.current);
-      cooldown.current = setTimeout(() => setCrawling(false), CRAWL_COOLDOWN_MS);
-    }
-    // `phase` (not `view`): a prop that changes on every state frame, combat or
-    // not, would arm the cooldown for frames that never touch `data-combat` at
-    // all (a target or a says-only update), re-arming the timer for no reason
-    // this guard cares about.
-  }, [phase]);
-  return crawling;
 }
 
 /**
@@ -1404,142 +512,6 @@ export function withGatedPriority(view: BoardView, viewerOpen: boolean, opponent
   return changed ? { ...view, players } : view;
 }
 
-/**
- * The stop a click on a rail row puts the seat's stop on: the row's own — `COMBAT` for the collapsed
- * row, whose step the server picks by whose turn it fires on (`stopStep`). Null for Untap and Cleanup,
- * where Forge opens no window to stop in.
- */
-function stopPhaseOf(row: string): StopPhase | null {
-  const parsed = StopPhaseSchema.safeParse(row);
-  return parsed.success ? parsed.data : null;
-}
-
-/**
- * Whether the rail row stands for the seat's pending stop: the collapsed row holds any combat stop; with
- * combat drawn as its six steps, a `COMBAT` stop is on the step it holds this turn.
- */
-function rowHoldsStop(row: string, stop: StopPhase | null, myTurn: boolean): boolean {
-  if (stop === null) return false;
-  if (row === COMBAT_ROW) return stop === COMBAT_ROW || PHASE_ORDER.some((p) => p.phase === stop && p.group === 'combat');
-  return row === stop || (stop === COMBAT_ROW && row === stopStep(stop, myTurn));
-}
-
-/**
- * The phase rail. Turn, step and whose turn all come off — turn, step and whose turn all come off
- * the view that was already on screen (see the module header).
- *
- * A step before the current one carries `data-past`, so the column reads as a
- * turn in progress rather than a menu. A phase Forge sends that is not one of
- * the thirteen leaves nothing current: `PHASE_LABEL` has no word for it either,
- * and inventing one here would be this lane guessing at the engine.
- *
- * **Every step draws its name** (wave 26 §B.2). It used to be the current one
- * only, because a 32px rail had room for a mark and nothing else; the operator
- * widened it to 8.4% of the width so that the thirteen could be read, and a rail
- * that is wide enough for the names and draws none of them is the same rail it
- * was. The current step is still marked three ways — its mark is the long one,
- * its name is the accent, and it carries `aria-current="step"`.
- *
- * **Wave 35 R11 moved the visible turn counter off this rail and into the
- * logbook** (the operator's "the log has it"): `live-turn` / `live-turn-n` are
- * drawn there now, by `LiveBoard` itself, not by this component. `data-turn`
- * and `data-whose` stay on THIS element regardless, because `e2e/w32.spec.ts`
- * and `e2e/w33.spec.ts` read them off the rail by `data-testid="live-phases"`
- * and a hidden logbook must not make either attribute unreadable.
- *
- * **Wave 35 R6**: `data-crawl` turns the resize transition off while the phase
- * is changing faster than a person could watch it (see `useCrawlGuard` above).
- *
- * **A row is also where the seat puts its one-shot stop** (`setPhaseStop`): a
- * click holds the seat's priority the next time that phase comes round, on
- * either turn, and the server clears it once spent. The pending stop is
- * `data-stop` on its row; a second click clears it. A spectator's rail takes no
- * click.
- *
- * **Wave 89 §B**: the same element also carries a second, portrait-only row
- * (`.live__segments`) — Settled 2's five segments (Begin, Main, Combat, Main
- * 2, End), computed by `./phase-segments.ts`'s pure `phaseSegmentsOf` from the
- * same `view.phase`. It is not a second `PhaseRail`: `live.css` shows exactly
- * one of `.live__steps` / `.live__segments` depending on
- * `:root[data-layout]`, so desktop keeps drawing the thirteen-row column it
- * always has and portrait draws the five-box bar, off the same `data-whose` /
- * `data-phase` / `data-turn` this element already carries.
- */
-function PhaseRail({ view, stop, onStop }: { view: BoardView; stop: StopPhase | null; onStop: ((phase: StopPhase | null) => void) | null }) {
-  const at = PHASE_ORDER.findIndex((p) => p.phase === view.phase);
-  const whose = whoseTurn(view);
-  const inCombat = at >= 0 && PHASE_ORDER[at]!.group === 'combat';
-  const rows = railRows(inCombat);
-  const crawling = useCrawlGuard(view.phase);
-  const segments = phaseSegmentsOf(view.phase ?? null, rowLabel);
-  return (
-    <div
-      className="live__phases"
-      data-testid="live-phases"
-      data-whose={whose}
-      data-phase={view.phase ?? ''}
-      data-turn={view.turn}
-      data-combat={inCombat ? '' : undefined}
-      data-crawl={crawling ? '' : undefined}
-    >
-      <ol className="live__steps" aria-label="Phase">
-        {rows.map(({ phase, group, last }, i) => {
-          const current = phase === view.phase;
-          const target = onStop === null ? null : stopPhaseOf(phase);
-          const marked = rowHoldsStop(phase, stop, whose === 'yours');
-          return (
-            <li
-              key={phase}
-              className="live__step"
-              data-phase={phase}
-              data-group={group}
-              data-current={current ? '' : undefined}
-              data-past={at >= 0 && last < at ? '' : undefined}
-              data-group-start={i === 0 || rows[i - 1]!.group !== group ? '' : undefined}
-              aria-current={current ? 'step' : undefined}
-              data-stop={marked ? '' : undefined}
-              data-tip={marked ? 'Your stop: the game waits for you at this step' : undefined}
-              data-stoppable={target === null ? undefined : ''}
-              onClick={target === null ? undefined : () => onStop?.(marked ? null : target)}
-            >
-              <span className="live__step-name">{rowLabel(phase)}</span>
-            </li>
-          );
-        })}
-      </ol>
-      {/*
-       * Portrait only (`live.css` shows exactly one of this and `.live__steps`
-       * for a given `data-layout`); desktop never lays this out, so it costs
-       * the rail nothing there. `display: none` already keeps it (and
-       * `.live__steps` in portrait) out of the accessibility tree, so neither
-       * needs `aria-hidden` on top of that.
-       */}
-      <ol className="live__segments" aria-label="Phase">
-        {segments.map((seg, i) => (
-          <li
-            key={seg.group}
-            className="live__segment"
-            data-group={seg.group}
-            data-current={seg.current ? '' : undefined}
-            data-done={i < segments.findIndex((s) => s.current) ? '' : undefined}
-            aria-label={seg.current ? undefined : seg.label}
-          >
-            {/* Only the current phase is labelled (Mockup 2's phase line); the others are a line each. */}
-            {seg.current && <span className="live__segment-name">{seg.stepLabel}</span>}
-            {seg.current && seg.tickCount > 1 && (
-              <span className="live__segment-ticks" data-testid="live-phase-ticks">
-                {seg.steps.map((step, i) => (
-                  <span key={step} className="live__segment-tick" data-done={i < seg.tickIndex ? '' : undefined} data-current={i === seg.tickIndex ? '' : undefined} />
-                ))}
-              </span>
-            )}
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
 /* ── Mana floating, before it empties (2026-11-05) ───────────────────── */
 
 /**
@@ -1548,125 +520,6 @@ function PhaseRail({ view, stop, onStop }: { view: BoardView; stop: StopPhase | 
  * e2e context sets it (`e2e/prefsLocal.ts`) and `e2e/mana-floating.spec.ts` clears it on its page.
  */
 export const PASS_WITH_MANA_GLOBAL = '__CARDTABLE_PASS_WITH_MANA__';
-
-/** How far over a finger's press the mana-floating ask's bottom edge stands, in px. */
-const OVER_FINGER_PX = 16;
-
-/**
- * A pass with mana floating, held for a word first (the operator, 2026-11-05, after a seat tapped an
- * Island in its draw step and passed: *"if they tapped a land to make mana and try to go next phase,
- * let's warn them with a prompt and give them a chance to untap"*). The pool empties when the step
- * ends. `Untap` is offered only while Forge can still take the tap back (its own `Undo (N)`); without
- * it the choice is to pass anyway or stay. Forge's own warning (`InputPassPriority.passPriority`,
- * `UI_MANA_LOST_PROMPT`) only ever asks Forge's local GUI player, which a seat here never is.
- *
- * It opens at the press that opened it (the operator, 2026-11-05: *"the position should be centered on
- * where the players cursor is"*): centred on the pointer, or just above a finger, held whole inside its host
- * (the match box; above the bar on a phone). The press is the pointer's spot on the board as the ask opens
- * (`pointerAt`): a click's own, or where the pointer rests for a press from a key. With no pointer yet it
- * stays where `.live__ask` centres it.
- */
-function ManaFloatingAsk({ canUntap, onUntap, onPass, onStay }: { canUntap: boolean; onUntap: () => void; onPass: () => void; onStay: () => void }) {
-  const hostRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const host = hostRef.current;
-    const sheet = host?.firstElementChild;
-    const at = host === null ? null : pointerAt(host);
-    if (host === null || !(sheet instanceof HTMLElement) || at === null) return undefined;
-    const place = (): void => {
-      sheet.style.removeProperty('translate');
-      const by = offsetToPoint(at, sheet.getBoundingClientRect(), host.getBoundingClientRect(), at.finger ? OVER_FINGER_PX : null);
-      sheet.style.translate = `${Math.round(by.x)}px ${Math.round(by.y)}px`;
-    };
-    place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, []);
-  return (
-    <div
-      ref={hostRef}
-      className="live__ask"
-      data-testid="live-mana-ask"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onStay();
-      }}
-    >
-      <ConfirmPrompt
-        testId="live-mana-sheet"
-        role="alertdialog"
-        title="Mana floating"
-        message="It empties when this step ends."
-        button1={{ label: 'Pass anyway', enabled: true, testId: 'live-mana-pass', onClick: onPass }}
-        button2={
-          canUntap
-            ? { label: 'Untap', enabled: true, testId: 'live-mana-untap', isDefault: true, onClick: onUntap }
-            : { label: 'Cancel', enabled: true, testId: 'live-mana-stay', isDefault: true, onClick: onStay }
-        }
-      />
-    </div>
-  );
-}
-
-/* ── Concede, behind a confirmation (§C.4) ───────────────────────────── */
-
-/**
- * The confirmation Concede opens. It sends nothing itself: `onConcede` is the
- * only path to `concede`, and `onCancel` is the only other way out.
- *
- * `role="alertdialog"` with the safe button focused: Enter on a dialog nobody
- * read must not end the game. Escape is the same as Cancel, which is what a
- * dialog is expected to do and costs one handler.
- */
-function ConcedeAsk({ onConcede, onCancel }: { onConcede: () => void; onCancel: () => void }) {
-  return (
-    <div
-      className="live__ask"
-      data-testid="live-concede-ask"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onCancel();
-      }}
-    >
-      <ConfirmPrompt
-        testId="live-concede-sheet"
-        role="alertdialog"
-        title="Concede"
-        message="You lose this game."
-        button1={{ label: 'Concede', enabled: true, testId: 'live-concede-yes', danger: true, onClick: onConcede }}
-        button2={{ label: 'Cancel', enabled: true, testId: 'live-concede-no', isDefault: true, onClick: onCancel }}
-      />
-    </div>
-  );
-}
-
-/* ── Restart turn, the other seat's answer ──────────────────────────── */
-
-/**
- * The other seat's answer to a take-back ask: a restart of the turn
- * (`docs/planning/restart-turn-plan.md`) or an undo of the asker's last action
- * (`docs/planning/undo-plan.md`), one sheet for both. Decline is the default, as
- * Concede's Cancel is: Enter on a sheet nobody read must not undo a turn.
- * Escape declines. Answerable with a Forge decision open: it is not an answer to Forge.
- */
-function RestartAsk({ who, turn, kind, onAllow, onDecline }: { who: string; turn: number; kind: TakeBackKind; onAllow: () => void; onDecline: () => void }) {
-  return (
-    <div
-      className="live__ask"
-      data-testid="live-restart-ask"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onDecline();
-      }}
-    >
-      <ConfirmPrompt
-        testId="live-restart-sheet"
-        role="alertdialog"
-        title={kind === 'undo' ? 'Undo?' : 'Restart turn'}
-        message={kind === 'undo' ? who : `${who} asks to restart turn ${turn}.`}
-        button1={{ label: 'Allow', enabled: true, testId: 'live-restart-allow', onClick: onAllow }}
-        button2={{ label: 'Decline', enabled: true, testId: 'live-restart-decline', isDefault: true, onClick: onDecline }}
-      />
-    </div>
-  );
-}
 
 /**
  * What the Restart turn button does now, off the server's word for this turn:
@@ -1691,8 +544,6 @@ export function undoPress(restart: RestartState | null, seat: number | null): 'a
   if (restart.ask !== null) return restart.ask.from === seat && restart.ask.kind === 'undo' ? 'cancel' : null;
   return restart.undoable.includes(seat) ? 'ask' : null;
 }
-
-/* ── A payment is a question (wave 25 §C.2) ──────────────────────────── */
 
 /**
  * The pop-up's OK while the seat declares attackers or blockers says what pressing it does —
@@ -1750,242 +601,12 @@ function attackAll(match: LiveMatch, target: { defenderId: number; ids: number[]
   attackWith(match, target.ids, { kind: 'player', id: target.defenderId });
 }
 
-/**
- * The payment window: Forge's own message, and Forge's own two labels.
- *
- * It is drawn in the same KIND of host the asks are drawn in — `.live__prompt`,
- * so it inherits the placement the operator asked for: centred, above the
- * cluster, clear of the canvas.
- *
- * Its test id is its OWN (`live-payment-host`) and deliberately not
- * `live-prompt`, because `live-prompt` means *"one of Forge's fifteen asks is
- * open"* to three e2e readers that would all get this wrong: `answerPrompt`
- * (`e2e/play/prompts.ts`) switches on `data-method` and throws on a host that
- * has none, `e2e/arrow.spec.ts` looks for that host's `prompt-submit`, and
- * `e2e/table-fit.spec.ts`'s stuck-detector treats an open prompt as "a person is
- * being asked, leave it alone" — which is the opposite of what a payment needs.
- * `table-fit` measures this host under its own id instead.
- *
- * The buttons send through `pressButton`, the one sender for Forge's two
- * buttons, and it refuses a bar Forge has disabled whichever button was pressed. Button one is the default only while Forge has ENABLED it:
- * `InputPayMana` enables its `Auto` when it has sources to pay with
- * (`InputPayMana.java:405`), and a cost that cannot be auto-paid has no default
- * answer at all — the player taps sources on the board instead.
- *
- * A cost Forge lets the payer pay with life (a Phyrexian shard, black mana
- * under "pay life instead", or Channel's life-for-{C}) gets a third button,
- * labelled with what one press pays: `payWithLife`, one shard or one activation
- * per press, refused while the last press is unanswered.
- *
- * No title. Forge's message is the question, and a heading here would be this
- * lane inventing a word for a window whose whole point is that it says what
- * Forge said.
- */
-function PaymentWindow({ match }: { match: LiveMatch }) {
-  const messageId = useId();
-  const bar = liveBar(match);
-  const { question, context } = promptLines(match.prompt ?? '', match.promptParts, match.promptTrigger !== null);
-  return (
-    <QuestionHost data-testid="live-payment-host">
-      <section className="confirm live__payment" data-testid="live-payment" role="dialog" aria-labelledby={messageId}>
-        <p className="confirm__message" id={messageId}>
-          <RulesText text={question} />
-        </p>
-        {context !== null && (
-          <p className="confirm__context" data-testid="prompt-source-text">
-            <RulesText text={context} />
-          </p>
-        )}
-        <AnswerRow
-          aside={
-            lifePayable(match) && (
-              <button
-                type="button"
-                className="button confirm__button"
-                data-testid="live-payment-life"
-                disabled={bar === null || lifePayer(match) === null}
-                onClick={() => payWithLife(match)}
-              >
-                <ManaPip token="P" /> {lifePerPress(match)} life
-              </button>
-            )
-          }
-        >
-          <button
-            type="button"
-            className="button confirm__button"
-            data-testid="live-payment-ok"
-            data-default={bar !== null && bar.enable1 ? '' : undefined}
-            disabled={bar === null || !bar.enable1}
-            onClick={() => pressWithSound(match, 'ok')}
-          >
-            {bar === null || bar.label1 === '' ? 'OK' : bar.label1}
-          </button>
-          <button
-            type="button"
-            className="button confirm__button"
-            data-testid="live-payment-cancel"
-            disabled={bar === null || !bar.enable2 || !offersSecondButton(match)}
-            onClick={() => pressWithSound(match, 'cancel')}
-          >
-            {bar === null || bar.label2 === '' ? 'Cancel' : bar.label2}
-          </button>
-        </AnswerRow>
-      </section>
-    </QuestionHost>
-  );
-}
-
 /** What a watching window is offered: nothing. */
 const INERT_CLICKABLES: LiveClickables = {
   selectable: EMPTY_CARD_IDS,
   selectablePlayers: EMPTY_CARD_IDS,
   selectionOpen: false,
 };
-
-/* ── R16: a result screen, not a toast ──────────────────────────────────
- *
- * Today's whole answer to "the game ended" was `Board`'s one-line `game over`
- * banner (`.board__over`). The operator asked for a real screen: who won, how,
- * both players' names and faces, and a way onward — `docs/planning/wave35-2026-10-02.md`'s
- * R16, with the Rematch/Main-menu ruling settled 2026-10-02.
- *
- * Lane B (shape 4) deleted the banner and its `.board__over` rule; that class
- * name is this component's now, kept on purpose because five e2e checks read
- * it as "the game has ended" (`play.spec.ts`, `table-fit.spec.ts`,
- * `w31.spec.ts`) and a renamed class would silently stop meaning that to them.
- *
- * ## Victory, Defeat or Draw — from the viewer's OWN board
- *
- * `BoardPlayer.hasLost` is already on the wire for both seats (adapter.ts), so
- * this needs no new field: the viewer lost and the opponent did not → Defeat;
- * the opponent lost and the viewer did not → Victory; both or neither → Draw
- * (the operator's own three-way split). A spectator reads the SEAT they are
- * watching, same as everywhere else in this file.
- *
- * ## How it ended — Forge's own reason
- *
- * The end notice (`finishGame`'s `lost`, `LiveMatch.lost`) carries why each
- * loser lost as Forge decided it (`PlayerOutcome.lossState`), and the sentence
- * words that rule: a player who had to draw with no library left lost to the
- * draw, which is worth saying when a deck that replaces draws (Dredge needs at
- * least its number of cards in the library) is not offered the replacement.
- * A notice without it (written by an older bridge, replayed on resume) falls
- * back to the board: life at or below zero, ten-plus poison counters, an empty
- * library, and otherwise a concede.
- */
-export type GameOutcome = 'victory' | 'defeat' | 'draw';
-
-/** Victory/Defeat/Draw, from the viewer's own side. `null` while the game is not over. */
-export function gameOutcome(match: LiveMatch): GameOutcome | null {
-  const view = match.view;
-  // The server's `finishGame` (`match.finished`) is the certain signal; the view's
-  // `GameOver` is the same fact when its delta happens to arrive (see
-  // `LiveMatch.finished`). Either one ends the game here.
-  if (view === null || !(view.gameOver || match.finished)) return null;
-  const losers = lostPlayers(match, view);
-  const viewerLost = losers.some((p) => p.isViewer);
-  const opponentLost = losers.some((p) => !p.isViewer);
-  if (viewerLost === opponentLost) return 'draw';
-  return viewerLost ? 'defeat' : 'victory';
-}
-
-
-/**
- * Who lost: the end notice's own list when it carries one (`LiveMatch.losers` — this view may never
- * have caught up with the end), each player's `hasLost` otherwise.
- */
-export function lostPlayers(match: LiveMatch, view: BoardView): BoardPlayer[] {
-  return view.players.filter((p) => (match.losers === null ? p.hasLost : match.losers.has(p.id)));
-}
-
-
-/** The sounds of a permanent leaving the battlefield: each waits for the first exit drawn. */
-const EXIT_ROLES: ReadonlySet<string> = new Set(['g.dies', 'g.destroy', 'g.exile', 'g.bounce']);
-
-/** The game's own end: its sound is the result screen's, and plays with it (`useAfterTheBoard`). */
-const END_ROLES: ReadonlySet<string> = new Set(['g.win', 'g.lose']);
-
-/**
- * The sounds a hit is the cause of wait for the hit (`motion.ts`'s beat clock, written by `numbers.ts`
- * in the same commit): a life total's, until the first hit on a player lands; a creature's damage,
- * until the first hit on a card lands; a permanent leaving, until the first exit starts; a mill, until
- * its first card leaves the library.
- */
-function afterTheHits(events: readonly DelayedSoundEvent[], seq: number, stage: Stage): DelayedSoundEvent[] {
-  const now = Date.now();
-  const life = stage.cueAt(CUE.life, seq);
-  const card = stage.cueAt(CUE.card, seq);
-  const exit = stage.cueAt(CUE.exit, seq);
-  const mill = stage.cueAt(CUE.mill, seq);
-  return events.map((e) => {
-    const until =
-      e.role === 'g.damage-player' || e.role === 'g.lifegain'
-        ? life
-        : e.role === 'g.damage'
-          ? card
-          : EXIT_ROLES.has(e.role)
-            ? exit
-            : e.role === 'g.mill'
-              ? mill
-              : null;
-    return until === null || until <= now ? e : { ...e, delayMs: Math.max(e.delayMs ?? 0, until - now) };
-  });
-}
-
-/** The sounds only the board's drawing knows the moment of (a ram's charge and blow, a spell's hit, a creature cracking), each on its beat. */
-function fromTheBoard(seq: number, stage: Stage): DelayedSoundEvent[] {
-  const now = Date.now();
-  return (stage.cueAt<readonly BoardSound[]>(CUE.sounds, seq) ?? []).map((s) => ({ role: s.role, seat: s.mine ? 'me' : 'opp', intensity: s.intensity, colourCell: s.colourCell ?? null, delayMs: Math.max(0, s.at - now) }));
-}
-
-/**
- * How long the result screen waits for the frame that shows the end (`GameOver`) after the server's notice
- * (`finishGame`) before it goes up without it. The bridge sends the notice first; measured on a busy claw,
- * that frame came 0 to 480 ms behind it (`e2e/cp-lethal-blow.spec.ts`). An end no frame shows at all (a
- * concede during the deal, whose winner Forge never flushes to) is shown this late instead of never.
- */
-export const END_UNSHOWN_MS = 2_000;
-
-
-/**
- * Whether the game has ended on this screen: the view shows it — the frame that carries the killing
- * blow — or the server's notice came and no frame showed it within `END_UNSHOWN_MS`. Never the notice
- * alone: it arrives ahead of the blow it announces, and the frames reach the board in the server's order
- * (`pace.ts`'s "The game's end keeps its place").
- */
-function useGameEnded(match: LiveMatch): boolean {
-  const shown = match.view?.gameOver === true;
-  const finished = match.finished;
-  const [unshown, setUnshown] = useState(false);
-  useEffect(() => {
-    if (!finished || shown) {
-      setUnshown(false);
-      return undefined;
-    }
-    const timer = setTimeout(() => setUnshown(true), END_UNSHOWN_MS);
-    return () => clearTimeout(timer);
-  }, [finished, shown]);
-  return match.view !== null && (shown || unshown);
-}
-
-/**
- * The game's end is the board's last beat: the result screen comes once the board has drawn what ended
- * the game — the bolt that took the last life lands (the operator, 2026-10-15), the last attacker's
- * charge lands and comes home (2026-10-17) — and at once when nothing is playing.
- */
-function useAfterTheBoard(over: boolean, stage: Stage): boolean {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    if (!over) {
-      setShown(false);
-      return undefined;
-    }
-    return stage.whenStill(() => setShown(true));
-  }, [over, stage]);
-  return shown;
-}
-
 
 export interface LiveBoardProps {
   match: LiveMatch;
@@ -1997,89 +618,6 @@ export interface LiveBoardProps {
   roomId?: string | null;
   /** Takes the seat back after a newer window took it: the route opens the match again. Absent (the front page's card): no button. */
   onPlayHere?: () => void;
-}
-
-/**
- * `bar-stuck` (`./bar-hold.ts`): reported once the screen has offered nothing to press under a
- * live server bar for `BAR_STUCK_MS`, and again when that ends, each with what held it.
- * `surfaces` is what this render draws, `null` for a window that answers nothing.
- *
- * The clock judges the bar the server has sent by the time it runs out, against what is drawn: a
- * frame can reach the match ahead of the redraw it causes, and a page drawing a few frames a second
- * ran the clock out on a press whose dead bar was already in (three CI matches at the mulligan,
- * 2026-11-24). A bar that is no longer live there starts the clock again.
- */
-function useBarStuckReport(match: LiveMatch, surfaces: BarSurfaces | null, detail: () => ClientEvent['data']): void {
-  const stuckNow = (): boolean => surfaces !== null && barStuck(match.buttons, YIELDING.test(match.prompt ?? ''), surfaces);
-  const stuck = stuckNow();
-  const stuckNowRef = useRef(stuckNow);
-  stuckNowRef.current = stuckNow;
-  const detailRef = useRef(detail);
-  detailRef.current = detail;
-  useEffect(() => {
-    if (!stuck) return undefined;
-    let from = Date.now();
-    let reported = false;
-    const check = (): void => {
-      if (stuckNowRef.current()) {
-        reported = true;
-        reportClient(match.transport, match.matchId, 'bar-stuck', { phase: 'held', ms: Date.now() - from, ...detailRef.current() });
-        return;
-      }
-      from = Date.now();
-      timer = setTimeout(check, BAR_STUCK_MS);
-    };
-    let timer = setTimeout(check, BAR_STUCK_MS);
-    return () => {
-      clearTimeout(timer);
-      if (reported) reportClient(match.transport, match.matchId, 'bar-stuck', { phase: 'cleared', ms: Date.now() - from, ...detailRef.current() });
-    };
-  }, [stuck, match]);
-}
-
-/**
- * The turn an End Turn press was made on, per match, until the turn changes. While it is set the rest of the
- * turn goes by without a stop per phase: the pacer lets phase-only frames straight through
- * (`setEndingTurn`) and no `g.phase` sounds. Telemetry before this: five phase sounds 250 ms apart, and the
- * opponent's turn 2.2 s after the press, every time.
- */
-const endingTurnFrom = new WeakMap<LiveMatch, { turn: number; at: number; phase: string | null; phases: number }>();
-
-function endTurn(match: LiveMatch): void {
-  if (!pressWithSound(match, 'cancel')) return;
-  endingTurnFrom.set(match, { turn: match.view?.turn ?? 0, at: Date.now(), phase: match.view?.phase ?? null, phases: 0 });
-  if (isPacedTransport(match.transport)) match.transport.setEndingTurn(true);
-}
-
-/**
- * Whether `view` is still the turn End Turn was pressed on; clears the mark (and the pacer's) once it is not,
- * and logs how long the rest of the turn took and how many phases it passed — the phases make no sound now,
- * so the sound telemetry no longer shows them.
- */
-function stillEndingTurn(match: LiveMatch, view: BoardView): boolean {
-  const ending = endingTurnFrom.get(match);
-  if (ending === undefined) return false;
-  if (view.turn === ending.turn && !view.gameOver) {
-    if (view.phase !== ending.phase) {
-      ending.phase = view.phase;
-      ending.phases += 1;
-    }
-    return true;
-  }
-  endingTurnFrom.delete(match);
-  if (isPacedTransport(match.transport)) match.transport.setEndingTurn(false);
-  reportClient(match.transport, match.matchId, 'info', { what: 'end-turn', ms: Date.now() - ending.at, phases: ending.phases, turn: view.turn });
-  return false;
-}
-
-/** A control-bar press, with its sound. `pressButton` refuses a disabled button; then nothing plays. */
-function pressWithSound(match: LiveMatch, which: 'ok' | 'cancel'): boolean {
-  const pressed = pressButton(match, which);
-  if (pressed) {
-    playRole('ui.pass');
-    reportSound(match, 'press', [{ role: 'ui.pass' }], { button: which });
-  }
-  return pressed;
 }
 
 /** The board draws this card whole: a permanent on a battlefield, or a spell on the stack. */
@@ -2754,18 +1292,6 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       delete document.documentElement.dataset.chatSheet;
     };
   }, [chatOpen]);
-  // The zoom pill (Settled 4, 7): the board's own zoom, off `portrait.ts`'s `ZOOM_EVENT` (1 = 100%); the pill asks for 1× and steps the same way.
-  const [zoom, setZoom] = useState(1);
-  useEffect(() => {
-    const onZoom = (event: Event): void => {
-      const detail = (event as CustomEvent<Partial<ZoomEventDetail> | null>).detail;
-      if (typeof detail?.zoom === 'number' && Number.isFinite(detail.zoom) && detail.zoom > 0) setZoom(detail.zoom);
-    };
-    window.addEventListener(ZOOM_EVENT, onZoom);
-    return () => window.removeEventListener(ZOOM_EVENT, onZoom);
-  }, []);
-  /** The bar's ⋯ sheet (Mockup 2): Chat, Menu and the zoom, folded out of the bar. */
-  const [moreOpen, setMoreOpen] = useState(false);
   /*
    * Manager follow-up, wave 89: `live.css` hides the fleet header
    * (`.app-header`) in portrait during a match, and that header is the
@@ -2801,19 +1327,17 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * than a second copy of it.
    */
   useEffect(() => {
-    if (!logOpen && !menuOpen && !moreOpen) return undefined;
+    if (!logOpen && !menuOpen) return undefined;
     const outside = (event: PointerEvent): void => {
       const target = eventTarget(event);
       if (!(target instanceof Element)) return;
       if (target.closest(`#${CSS.escape(logbookId)}, [data-testid="live-log-toggle"]`) === null) setLogOpen(false);
       if (target.closest(`[data-testid="action-menu"], .live__menu-items`) === null) setMenuOpen(false);
-      if (target.closest(`[data-testid="action-more"], .action-bar__sheet`) === null) setMoreOpen(false);
     };
     const escape = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
       setLogOpen(false);
       setMenuOpen(false);
-      setMoreOpen(false);
     };
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('keydown', escape);
@@ -2821,7 +1345,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('keydown', escape);
     };
-  }, [logOpen, menuOpen, moreOpen, logbookId]);
+  }, [logOpen, menuOpen, logbookId]);
   /*
    * The logbook is scrollable and keeps the newest line in view. The game
    * log's `.game-log__scroll` (`./log/log.css`) is the scroll owner — a bounded flex child with
@@ -3606,103 +2130,16 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
         </div>
         )}
       </div>
-      {/*
-       * Wave 89 §B, `action-bar` (Settled 7): portrait only — `live.css`
-       * leaves it `display: none` outside `:root[data-layout="portrait"]`, so
-       * it draws nothing on desktop and costs the table no layout there.
-       * Absent for a watcher, the same call `.live__buttons` already makes:
-       * a watcher presses none of End Turn / Full control / Concede /
-       * pass-priority, and chat/zoom are reachable from the room chrome and
-       * the pinch gesture either way.
-       */}
+      {/* Portrait only (`live.css` hides it elsewhere), and absent for a watcher, who presses none of it. */}
       {!watcher && (
-        /*
-         * Mockup 2's one bottom bar: the open decision's own buttons in OK's place, with its question as
-         * one line; the other seat's turn as one status line; and ⋯, which holds Chat, Menu and the zoom
-         * (pinch still zooms). Every control in it is a control drawn nowhere else in portrait.
-         */
-        <div className="action-bar" data-testid="action-bar">
-          {barAnswer !== null ? (
-            <BarAnswer {...barAnswer} />
-          ) : barWaiting !== null && portrait ? (
-            <p className="action-bar__status" data-testid="live-waiting-pop" role="status" aria-live="polite">
-              <span className="action-bar__dots" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </span>
-              <span className="action-bar__said">{barWaiting}</span>
-            </p>
-          ) : (
-            <span className="action-bar__slot" />
-          )}
-          <button
-            type="button"
-            className="action-bar__more"
-            data-testid="action-more"
-            aria-expanded={moreOpen}
-            aria-label="More"
-            title="More"
-            onClick={() => setMoreOpen((open) => !open)}
-          >
-            ⋯
-          </button>
-          <div className="action-bar__sheet" data-open={moreOpen ? '' : undefined} data-testid="action-more-sheet">
-            <button
-              type="button"
-              className="action-bar__chat"
-              data-testid="action-chat"
-              aria-expanded={chatOpen}
-              onClick={() => {
-                setMoreOpen(false);
-                setChatOpen((open) => !open);
-              }}
-            >
-              {/* The unread badge (Settled 7) has no signal to show yet: `@wolffm/watchparty-ui`'s
-                  `RoomChromeProps` exposes no unread-count callback, only `onLayoutChange` (width,
-                  collapsed). The slot is here so the element exists and the CSS is written; it reads
-                  zero until a cross-repo ask gives this a real count. */}
-              <span className="action-bar__badge" data-testid="action-chat-badge" hidden />
-              <svg className="action-bar__art" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
-              Chat
-            </button>
-            <button
-              type="button"
-              className="action-bar__menu-toggle"
-              data-testid="action-menu"
-              aria-expanded={menuOpen}
-              onClick={() => {
-                setMoreOpen(false);
-                setMenuOpen((open) => !open);
-              }}
-            >
-              <svg className="action-bar__art" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M3 6h18M3 12h18M3 18h18" />
-              </svg>
-              Menu
-            </button>
-            <div className="action-bar__zoom-row">
-              <button
-                type="button"
-                className="action-bar__zoom"
-                data-testid="zoom-pill"
-                disabled={zoom <= 1}
-                title="Zoom — tap to reset to 100%"
-                onClick={dispatchZoomReset}
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-              <button type="button" className="action-bar__step" data-testid="zoom-out" aria-label="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => dispatchZoomStep(-ZOOM_STEP)}>
-                −
-              </button>
-              <button type="button" className="action-bar__step" data-testid="zoom-in" aria-label="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => dispatchZoomStep(ZOOM_STEP)}>
-                +
-              </button>
-            </div>
-          </div>
-        </div>
+        <ActionBar
+          answer={barAnswer}
+          waiting={portrait ? barWaiting : null}
+          menuOpen={menuOpen}
+          onMenu={() => setMenuOpen((open) => !open)}
+          chatOpen={chatOpen}
+          onChat={() => setChatOpen((open) => !open)}
+        />
       )}
       {acts && (
         <ManaRings

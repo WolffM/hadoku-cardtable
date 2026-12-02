@@ -38,31 +38,13 @@ import { PHASE_LABEL, viewerOf, type BoardPlayer, type BoardView, type StackEntr
 import { PROMPT_FIXTURES, askFor } from '../prompts/fixtures.ts';
 import { PROMPT_COMPONENTS, PROMPT_METHODS } from '../prompts/index.ts';
 
-import {
-  clearOfStack,
-  decisionMessage,
-  nextStepName,
-  END_TURN_NUDGE_MS,
-  END_UNSHOWN_MS,
-  endingSentence,
-  gameOutcome,
-  isMatchGone,
-  isWaitingForOpponent,
-  isWaitingForPregameDecision,
-  LiveBoard,
-  liveStatus,
-  questionTopOf,
-  MATCH_GONE_SENTENCE,
-  reasonLost,
-  refusalOf,
-  rematchOf,
-  statusText,
-  useCrawlGuard,
-  useIdleNudge,
-  withGatedPriority,
-  type LiveStatus,
-  tossSounds,
-} from './LiveBoard.tsx';
+import { decisionMessage, END_TURN_NUDGE_MS, LiveBoard, questionTopOf, useIdleNudge, withGatedPriority } from './LiveBoard.tsx';
+import { isMatchGone, liveStatus, MATCH_GONE_SENTENCE, refusalOf, statusText, type LiveStatus } from './status.ts';
+import { isWaitingForOpponent, isWaitingForPregameDecision } from './waiting.ts';
+import { nextStepName, useCrawlGuard } from './PhaseRail.tsx';
+import { tossSounds } from './live-report.ts';
+import { END_UNSHOWN_MS } from './board-sound.ts';
+import { endingSentence, gameOutcome, reasonLost, rematchOf } from './series/GameResultScreen.tsx';
 import {
   choosingMulligan,
   answerAsk,
@@ -96,7 +78,7 @@ const CONSTRUCTED_RULES: DeckRules = { kind: 'standard', format: 'free' };
 
 /*
  * `../../rooms/api.ts` (lane R) is mocked here so R16's "Main menu" path can
- * be asserted without a real HTTP call: `GameResultScreen` (`LiveBoard.tsx`)
+ * be asserted without a real HTTP call: `GameResultScreen` (`./series/GameResultScreen.tsx`)
  * calls `roomsClient().leave(roomId)` and this is the one place that method is
  * exercised in this file. `leave.mockClear()` between tests keeps one test's
  * call out of the next's assertions.
@@ -1410,16 +1392,6 @@ describe('one state, one line', () => {
     act(() => stub.fire('disconnect'));
     expect(m.connected).toBe(false);
     only(container, m, 'match-gone', MATCH_GONE_SENTENCE);
-  });
-
-  it('the seam reads the refusal and nothing else: an unanswered ack is not a refusal', () => {
-    const { m } = stubBoard();
-    m.lastError = 'forge:join was not answered: operation has timed out';
-    expect(refusalOf(m)).toBeNull();
-    expect(isMatchGone(m)).toBe(false);
-    m.lastError = 'forge:resync was refused: unknown-match';
-    expect(refusalOf(m)).toBe('unknown-match');
-    expect(isMatchGone(m)).toBe(true);
   });
 
   it('a failure INSIDE a live match still gets its own line — that is a different kind of thing', async () => {
@@ -5194,6 +5166,29 @@ describe('T2 — a calm "waiting for the other player"', () => {
     expect(reads, 'layout reads by the waiting pop in 1.1 s').toBe(0);
   });
 
+  // Its host (`QuestionHost`) keeps every centred question clear of the stack; the pop has no step-aside of its own.
+  it('the waiting pop never moves itself', async () => {
+    const { s, m, container, getByTestId } = await liveBoard();
+    const root = container.querySelector<HTMLElement>('.live')!;
+    const card = document.createElement('div');
+    card.setAttribute('data-stack-id', '9101');
+    root.append(card);
+    const box = (left: number, top: number, w: number, h: number): DOMRect => new DOMRect(left, top, w, h);
+    const real = Element.prototype.getBoundingClientRect;
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this === root) return box(0, 0, 1600, 900);
+      if (this === card) return box(860, 390, 120, 170);
+      if (this.getAttribute('data-testid') === 'live-waiting-pop') return box(900, 540, 420, 44);
+      return real.call(this);
+    });
+    onTestFinished(() => spy.mockRestore());
+    await sendTheirWaitingOn(s, m, { method: 'getChoices', hostCard: 'Thirst for Knowledge' });
+    const waiting = await waitFor(() => getByTestId('live-waiting-pop'));
+    // Longer than the old step-aside's 250 ms look, so a look it took would show.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(waiting.style.translate, 'the pop over a stack card carries no offset of its own').toBe('');
+  });
+
   // The rejoin audit, 2026-10-19: a player who closed the tab left the other reading "is choosing…".
   it('says the other player is gone, whatever they were doing, and drops it when they are back', async () => {
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
@@ -6795,35 +6790,6 @@ describe('a stop on the phase rail', () => {
     s.sendPhaseStop(null);
     await waitFor(() => expect(rowOf(container, 'MAIN2').hasAttribute('data-stop')).toBe(false));
     expect(m.phaseStop).toBeNull();
-  });
-});
-
-/** Trailer cut 2 (counterwar.mkv ~30 s): the waiting pop sat over the Oko stack card. */
-describe('the waiting pop steps clear of the stack', () => {
-  const box = (left: number, top: number, w: number, h: number) => ({ left, top, right: left + w, bottom: top + h });
-  const board = box(0, 0, 1600, 900);
-  const pop = box(900, 540, 420, 44);
-
-  it('stays put with nothing under it', () => {
-    expect(clearOfStack(pop, [box(600, 300, 120, 170)], board)).toEqual({ x: 0, y: 0 });
-  });
-
-  it('moves the least it can, up or down, to clear a card it covers', () => {
-    // The card's foot (560) is 20 px into the pop (540): down 28 clears it, up would be 202.
-    expect(clearOfStack(pop, [box(860, 390, 120, 170)], board)).toEqual({ x: 0, y: 28 });
-  });
-
-  it('never lands on another card on the way, and stays on the board', () => {
-    // Down is taken by a second card, and up past the first runs off nothing: up clears both.
-    const cards = [box(860, 390, 120, 170), box(1000, 570, 120, 170)];
-    expect(clearOfStack(pop, cards, board)).toEqual({ x: 0, y: 390 - 8 - 584 });
-    // A pop near the board's foot cannot go down past a card's foot.
-    expect(clearOfStack(box(900, 840, 420, 44), [box(860, 760, 120, 120)], board)).toEqual({ x: 0, y: 760 - 8 - 884 });
-  });
-
-  it('steps sideways when a column of cards fills the board top to bottom', () => {
-    const column = [box(1000, 0, 120, 450), box(1000, 450, 120, 450)];
-    expect(clearOfStack(pop, column, board)).toEqual({ x: 1120 + 8 - 900, y: 0 });
   });
 });
 

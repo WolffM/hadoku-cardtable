@@ -1,14 +1,11 @@
 /*
- * The series: the result screen (shape 4 + shape 5), the sideboard step between its games, and the
- * way into the next one.
+ * The series: how a game ended, the result screen, the sideboard step between its games, and the way
+ * into the next one.
  *
- * Moved out of `LiveBoard.tsx` whole (wave 122 §F, the hold table: this is the ONE file `LiveBoard.tsx`
- * held by wave 121 lane B still needs, imported back) — no behaviour changed in the move itself.
- * `gameOutcome`, `GameOutcome`, `lostPlayers`, the sound-timing helpers (`afterTheHits`, `fromTheBoard`,
- * `EXIT_ROLES`, `END_ROLES`) and `useGameEnded`/`useAfterTheBoard`/`END_UNSHOWN_MS` stayed behind: every
- * one of those is also read by `LiveBoard`'s own top-level body (the board's sound pipeline, `resultShown`),
- * not only by what moved here. `lostPlayers` is exported from `LiveBoard.tsx` for exactly this file to
- * import back.
+ * The result screen is the answer to "the game ended": who won, how, both players' names and faces,
+ * and a way onward. Its root keeps the class `.board__over`, because e2e checks read it as "the game has
+ * ended" (`play.spec.ts`, `table-fit.spec.ts`, `w31.spec.ts`). How the game ended (`gameOutcome`,
+ * `lostPlayers`) is this file's, and the live board reads it from here.
  *
  * ## The next game opens only on a press
  *
@@ -56,8 +53,53 @@ import { CheckMark } from '../../marks.tsx';
 import { GoLink } from '../../../screens/GoLink.tsx';
 import { doorGo } from '../../../screens/tableDoor.ts';
 import { leavingDrops } from '../../../screens/pod/wire.ts';
-import { gameOutcome, lostPlayers, type GameOutcome } from '../LiveBoard.tsx';
+import { AnswerRow } from '../../prompts/PromptShell.tsx';
 import { playsSeat, type LiveMatch } from '../match.ts';
+
+/* ── How the game ended ─────────────────────────────────────────────────
+ *
+ * ## Victory, Defeat or Draw — from the viewer's OWN board
+ *
+ * `BoardPlayer.hasLost` is already on the wire for both seats (adapter.ts), so
+ * this needs no new field: the viewer lost and the opponent did not → Defeat;
+ * the opponent lost and the viewer did not → Victory; both or neither → Draw
+ * (the operator's own three-way split). A spectator reads the SEAT they are
+ * watching, same as everywhere else in this file.
+ *
+ * ## How it ended — Forge's own reason
+ *
+ * The end notice (`finishGame`'s `lost`, `LiveMatch.lost`) carries why each
+ * loser lost as Forge decided it (`PlayerOutcome.lossState`), and the sentence
+ * words that rule: a player who had to draw with no library left lost to the
+ * draw, which is worth saying when a deck that replaces draws (Dredge needs at
+ * least its number of cards in the library) is not offered the replacement.
+ * A notice without it (written by an older bridge, replayed on resume) falls
+ * back to the board: life at or below zero, ten-plus poison counters, an empty
+ * library, and otherwise a concede.
+ */
+export type GameOutcome = 'victory' | 'defeat' | 'draw';
+
+/** Victory/Defeat/Draw, from the viewer's own side. `null` while the game is not over. */
+export function gameOutcome(match: LiveMatch): GameOutcome | null {
+  const view = match.view;
+  // The server's `finishGame` (`match.finished`) is the certain signal; the view's
+  // `GameOver` is the same fact when its delta happens to arrive (see
+  // `LiveMatch.finished`). Either one ends the game here.
+  if (view === null || !(view.gameOver || match.finished)) return null;
+  const losers = lostPlayers(match, view);
+  const viewerLost = losers.some((p) => p.isViewer);
+  const opponentLost = losers.some((p) => !p.isViewer);
+  if (viewerLost === opponentLost) return 'draw';
+  return viewerLost ? 'defeat' : 'victory';
+}
+
+/**
+ * Who lost: the end notice's own list when it carries one (`LiveMatch.losers` — this view may never
+ * have caught up with the end), each player's `hasLost` otherwise.
+ */
+export function lostPlayers(match: LiveMatch, view: BoardView): BoardPlayer[] {
+  return view.players.filter((p) => (match.losers === null ? p.hasLost : match.losers.has(p.id)));
+}
 
 /** The ways the board alone can tell a game ended, for a notice that does not say. */
 export type GameEndReason = 'life' | 'poison' | 'decking' | 'concede';
@@ -461,10 +503,10 @@ export function SeriesEnterNext({
           {title}
         </h2>
         {faces !== undefined && <div className="live__result-faces">{faces}</div>}
-        <div className="confirm__actions answers">
+        <AnswerRow className="confirm__actions">
           <GoLink go={doorGo({ kind: 'enter', matchId }, '', '', 'game-result-enter')!} className="lobby__go" />
           {exits}
-        </div>
+        </AnswerRow>
       </div>
     </section>
   );
@@ -530,7 +572,7 @@ export function MatchEndedNotice({ ended, roomId }: { ended: { title: string; me
           {ended.title}
         </h2>
         <p className="confirm__message live__result-ending">{ended.message}</p>
-        <div className="confirm__actions answers">{exits}</div>
+        <AnswerRow className="confirm__actions">{exits}</AnswerRow>
       </div>
     </section>
   );
@@ -906,7 +948,7 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
             {refusal}
           </p>
         )}
-        <div className="confirm__actions answers">
+        <AnswerRow className="confirm__actions">
           {showSideboard && roomId !== null && choice !== null && (
             <button type="button" className="button" data-testid="game-result-next" data-highlight="true" disabled={leaving} onClick={() => setNextPressed(true)}>
               Next
@@ -926,7 +968,7 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
             </ActionButton>
           )}
           {exits}
-        </div>
+        </AnswerRow>
       </div>
     </section>
   );

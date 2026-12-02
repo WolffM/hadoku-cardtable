@@ -191,15 +191,16 @@ export default [
     rules: { 'no-restricted-syntax': ['error', JSX_COMMENT_TEXT] },
   },
   {
-    files: ['games/magic/ui/src/play/live/LiveBoard.tsx'],
+    // The live table: its composition and the sheets, rail and bar it draws. Pointer work is ./gestures/'s.
+    files: ['LiveBoard', 'LiveSheets', 'PhaseRail', 'ActionBar'].map((name) => `games/magic/ui/src/play/live/${name}.tsx`),
     rules: {
       'no-restricted-imports': ['error', { paths: [{ name: 'react-dom', importNames: ['createPortal'] }] }],
       'no-restricted-syntax': [
         'error',
-        { selector: 'JSXAttribute[name.name=/^onPointer(Down|Move|Up)$/]', message: "Pointer handling is ./gestures/'s; LiveBoard only installs it." },
+        { selector: 'JSXAttribute[name.name=/^onPointer(Down|Move|Up)$/]', message: "Pointer handling is ./gestures/'s; the live table only installs it." },
         {
           selector: "CallExpression[callee.property.name='addEventListener'][arguments.0.value=/^pointer(move|up)$/]",
-          message: "Pointer handling is ./gestures/'s; LiveBoard only installs it.",
+          message: "Pointer handling is ./gestures/'s; the live table only installs it.",
         },
         {
           selector: "Property[key.name='motion'] Identifier[name='fastMode']",
