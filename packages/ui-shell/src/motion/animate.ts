@@ -68,6 +68,36 @@ export function timerSet(): { after: (fn: () => void, ms: number) => void; clear
   };
 }
 
+/** Each element's newest restart of each mark: an older one's end never clears a newer one. */
+const marks = new WeakMap<Element, Map<string, object>>();
+
+/**
+ * `attr` (set to `value`, else empty) on `el` once more, its animation replayed from the start even if it is still
+ * running: off, one style flush, and on again. It comes off after `ms` on `after` (the layer's timer, so taking the
+ * layer down clears it), or at the end of the animation named `onEnd`, `ms` then being only the backstop for one
+ * never shown. Returns the cancel, which takes the mark off now unless a newer restart has it.
+ */
+export function restartMark(el: Element, attr: string, o: { value?: string; ms: number; after: (fn: () => void, ms: number) => void; onEnd?: string }): () => void {
+  const mine = {};
+  const own = marks.get(el) ?? new Map<string, object>();
+  marks.set(el, own.set(attr, mine));
+  el.removeAttribute(attr);
+  void (el as HTMLElement).offsetWidth;
+  el.setAttribute(attr, o.value ?? '');
+  const end = (): void => {
+    if (own.get(attr) !== mine) return;
+    own.delete(attr);
+    el.removeAttribute(attr);
+    el.removeEventListener('animationend', ended);
+  };
+  const ended = (e: Event): void => {
+    if ((e as AnimationEvent).animationName === o.onEnd) end();
+  };
+  if (o.onEnd !== undefined) el.addEventListener('animationend', ended);
+  o.after(end, o.ms);
+  return end;
+}
+
 /** A clip and how long it lasts on its own clock (before `ctx.tempo` divides it): what a timeline adds up. */
 export type Timed = Clip & { readonly ms: number };
 

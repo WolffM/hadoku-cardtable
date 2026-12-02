@@ -24,6 +24,25 @@ export function nextFrame(write: () => void): () => void {
   return stop;
 }
 
+/**
+ * `step` once, on the next frame after `soon()`: its read with the frame's reads, its write with the frame's writes.
+ * At most one frame is owed, however often `soon()` is asked meanwhile; one asked for during the step is the next.
+ */
+export function perFrame(step: FrameStep): { soon: () => void; cancel: () => void } {
+  let owed: (() => void) | null = null;
+  return {
+    soon: () => {
+      if (owed !== null) return;
+      const stop = everyFrame((now) => (stop(), (owed = null), step(now)));
+      owed = stop;
+    },
+    cancel: () => {
+      owed?.();
+      owed = null;
+    },
+  };
+}
+
 /** Test-only: forgets every loop and the frame owed, as when a test leaves fake timers with one still due. */
 export function resetFrames(): void {
   loops.clear();

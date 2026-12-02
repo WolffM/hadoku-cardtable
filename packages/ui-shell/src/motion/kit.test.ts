@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { animate, at, hold, markTempo, moment, quicken, runningOf, STILL, TEMPO_PROPERTY, together, type MotionContext, type Running } from './animate.ts';
+import { animate, at, hold, markTempo, moment, quicken, restartMark, runningOf, STILL, TEMPO_PROPERTY, together, type MotionContext, type Running } from './animate.ts';
 import { Stage, type TrackOptions } from './stage.ts';
 import { afterGlide } from './stand-in.ts';
 
@@ -518,5 +518,74 @@ describe('a timeline: at, moment, hold, together', () => {
     expect(over).toBe(true);
     await vi.advanceTimersByTimeAsync(1000);
     expect(ran).not.toHaveBeenCalled();
+  });
+});
+
+describe('restartMark', () => {
+  /** A layer's timer the test runs by hand. */
+  const timer = () => {
+    const due: (() => void)[] = [];
+    const lengths: number[] = [];
+    return { after: (fn: () => void, ms: number) => void (due.push(fn), lengths.push(ms)), due, lengths };
+  };
+  const end = (el: Element, animationName: string) => el.dispatchEvent(Object.assign(new Event('animationend'), { animationName }));
+
+  it('takes the mark off, flushes style once, and puts it back with its value', () => {
+    const el = document.createElement('div');
+    el.setAttribute('data-bump', 'old');
+    const log: string[] = [];
+    Object.defineProperty(el, 'offsetWidth', { get: () => (log.push(`flush, mark ${String(el.getAttribute('data-bump'))}`), 0) });
+    const t = timer();
+    restartMark(el, 'data-bump', { value: 'loss', ms: 300, after: t.after });
+    expect(log).toEqual(['flush, mark null']);
+    expect(el.getAttribute('data-bump')).toBe('loss');
+    expect(t.lengths).toEqual([300]);
+    t.due[0]!();
+    expect(el.hasAttribute('data-bump')).toBe(false);
+  });
+
+  it('an older restart’s end never takes off a newer one’s mark', () => {
+    const el = document.createElement('div');
+    const t = timer();
+    restartMark(el, 'data-bump', { ms: 300, after: t.after });
+    restartMark(el, 'data-bump', { ms: 300, after: t.after });
+    t.due[0]!();
+    expect(el.getAttribute('data-bump'), 'the newer one is still on').toBe('');
+    t.due[1]!();
+    expect(el.hasAttribute('data-bump')).toBe(false);
+  });
+
+  it('with onEnd, the named animation’s end takes it off, another’s does not, and the clock is the backstop', () => {
+    const el = document.createElement('div');
+    const t = timer();
+    restartMark(el, 'data-settle', { ms: 900, after: t.after, onEnd: 'settle' });
+    end(el, 'other');
+    expect(el.hasAttribute('data-settle')).toBe(true);
+    end(el, 'settle');
+    expect(el.hasAttribute('data-settle')).toBe(false);
+    restartMark(el, 'data-settle', { ms: 900, after: t.after, onEnd: 'settle' });
+    t.due[1]!();
+    expect(el.hasAttribute('data-settle'), 'never shown: the backstop ends it').toBe(false);
+  });
+
+  it('cancel takes the mark off at once, unless a newer restart has it', () => {
+    const el = document.createElement('div');
+    const t = timer();
+    const cancel = restartMark(el, 'data-bump', { ms: 300, after: t.after });
+    cancel();
+    expect(el.hasAttribute('data-bump')).toBe(false);
+    const older = restartMark(el, 'data-bump', { ms: 300, after: t.after });
+    restartMark(el, 'data-bump', { ms: 300, after: t.after });
+    older();
+    expect(el.hasAttribute('data-bump')).toBe(true);
+  });
+
+  it('marks of different attributes on one element are their own', () => {
+    const el = document.createElement('div');
+    const t = timer();
+    restartMark(el, 'data-a', { ms: 300, after: t.after });
+    restartMark(el, 'data-b', { ms: 300, after: t.after });
+    t.due[0]!();
+    expect([el.hasAttribute('data-a'), el.hasAttribute('data-b')]).toEqual([false, true]);
   });
 });

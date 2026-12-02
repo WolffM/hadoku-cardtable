@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { everyFrame, resetFrames } from './frame.ts';
+import { everyFrame, perFrame, resetFrames } from './frame.ts';
 
 /** A requestAnimationFrame the test steps by hand: `tick()` runs the frame's callbacks. */
 function frames(): { tick: (at?: number) => void; queued: () => number } {
@@ -122,5 +122,66 @@ describe('everyFrame', () => {
     everyFrame(() => () => log.push('drawn'));
     f.tick();
     expect(log).toEqual(['drawn']);
+  });
+});
+
+describe('perFrame', () => {
+  it('soon() asked twice before the frame is one frame and one step', () => {
+    const f = frames();
+    const log: string[] = [];
+    const latch = perFrame(() => (log.push('read'), () => log.push('write')));
+    latch.soon();
+    latch.soon();
+    expect(f.queued(), 'one frame request').toBe(1);
+    f.tick();
+    expect(log).toEqual(['read', 'write']);
+    f.tick();
+    expect(log, 'nothing more until asked again').toEqual(['read', 'write']);
+    expect(f.queued()).toBe(0);
+    latch.soon();
+    f.tick();
+    expect(log).toEqual(['read', 'write', 'read', 'write']);
+  });
+
+  it('its read runs with the frame’s reads and its write with the frame’s writes', () => {
+    const f = frames();
+    const log: string[] = [];
+    const stop = everyFrame(() => (log.push('read loop'), () => log.push('write loop')));
+    const latch = perFrame(() => (log.push('read latch'), () => log.push('write latch')));
+    latch.soon();
+    f.tick();
+    expect(log).toEqual(['read loop', 'read latch', 'write loop', 'write latch']);
+    stop();
+  });
+
+  it('cancel() before the frame runs nothing, and soon() after it asks again', () => {
+    const f = frames();
+    const step = vi.fn(() => null);
+    const latch = perFrame(step);
+    latch.soon();
+    latch.cancel();
+    f.tick();
+    expect(step).not.toHaveBeenCalled();
+    latch.soon();
+    f.tick();
+    expect(step).toHaveBeenCalledTimes(1);
+  });
+
+  it('soon() asked from inside its own step is the next frame', () => {
+    const f = frames();
+    let n = 0;
+    const latch = perFrame(() => {
+      n++;
+      return () => {
+        if (n < 3) latch.soon();
+      };
+    });
+    latch.soon();
+    f.tick();
+    f.tick();
+    f.tick();
+    f.tick();
+    expect(n).toBe(3);
+    expect(f.queued()).toBe(0);
   });
 });
