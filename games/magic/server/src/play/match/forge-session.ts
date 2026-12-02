@@ -121,13 +121,12 @@ import {
 	YIELD_ACCEPT_LABEL,
 	YIELD_DECLINE_LABEL,
 } from './forge-frames.js';
-import { createWatcherGate, endsTheTable, isWatcherState } from './watcher-gate.js';
+import { createWatcherChannel, type RevealMark, type WatcherChannel } from './watcher-channel.js';
 
 import { createPlayTally, type PlayTally } from '../../stats/facts.js';
 import { createStateHistory, type StateHistory } from '../history.js';
 import {
 	createProjector,
-	EVERY_PLAYER,
 	faceUpOnBattlefield,
 	type ObjTable,
 	type SeatProjector,
@@ -689,8 +688,6 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	readonly seats: SeatState[];
 	/** The game's per-player counts (`stats/facts.ts`), off the watcher source's board, kept through the history's compactions. */
 	readonly tally: PlayTally = createPlayTally();
-	/** How many of the game's log lines have come from the bridge: the next one's `n` (`GameLogLine.n`). */
-	private logLines = 0;
 	/** Each seat's last `undo` line from the bridge: whether it can take an action back, and the history it would rewind. */
 	private readonly undo = new Map<number, { can: boolean; version: number }>();
 	/** The heap the game's undo history pinned at its last `undo` line, in bytes. */
@@ -709,7 +706,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.spec = spec;
 		this.shell = shell;
 		this.art = createArtIds(deps.catalog ?? null, spec.seats.map((s) => s.deck), spec.seats);
-		this.watcher = { projector: createProjector(EVERY_PLAYER, this.art), seq: 0, history: createStateHistory(SAYS_KEPT), heldLog: [], heldLogTimer: null, openReveal: null };
+		const hold = { ms: LOG_HOLD_MAX_MS, open: () => this.shell.status === 'running' || this.shell.status === 'over' };
+		this.watcher = createWatcherChannel({ matchId: id, epoch, art: this.art, seats: () => this.seats, emit: (envelope) => deps.emit(WATCHER_SEAT, envelope), hold });
 		this.seats = spec.seats.map((s, seat) => ({
 			seat,
 			ai: s.ai,
@@ -806,32 +804,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 */
 	private readonly inputOfRaw = new WeakMap<object, number>();
 	private readonly inputOfFrame = new WeakMap<object, number>();
-	/**
-	 * The watcher channel: ONE projection as every player at once (`EVERY_PLAYER`: every hand face
-	 * up, a library card only where some player was shown it) with its own cursor and history, fed
-	 * from the FIRST human seat's Tier C stream — Forge sends every seat the whole state, so one
-	 * seat's stream is the whole table — and emitted on {@link WATCHER_SEAT}. The operator,
-	 * 2026-10-28: *"the spectator impersonates the view of the active player … with the small added
-	 * benefit of seeing the hidden cards"*. So besides the state (`openView` first, so a client's
-	 * "the snapshot seated me as a player openView names" check holds), a watcher is told what the
-	 * player whose turn it is is told ({@link watchedSeat}): Forge's game log in that player's
-	 * words ({@link onGameLog}), and the reveals, dice, coins and announcements
-	 * {@link tellWatchers} lets through — never a prompt, a bar, an ask or a selection: a
-	 * watcher is asked nothing. The client draws the active player at the bottom. Everyone who is not
-	 * playing gets the same bytes, which is what keeps a crowded room from multiplying the
-	 * projection work.
-	 */
-	private readonly watcher: {
-		readonly projector: SeatProjector;
-		seq: number;
-		readonly history: StateHistory;
-		/** Log lines, oldest first, each waiting for the watchers' board to show the cards it names ({@link releaseWatcherLog}). */
-		heldLog: { text: string; log: GameLogLine }[];
-		heldLogTimer: NodeJS.Timeout | null;
-		/** The reveal last sent to the watchers, until the seat it was shown to moves on ({@link closeWatcherReveal}). */
-		openReveal: ServerFrame & { kind: 'ask' } | null;
-	};
-	private readonly watcherGate = createWatcherGate((frame: ServerFrame) => frame);
+	/** What every socket with no seat of its own is sent (`watcher-channel.ts`), fed from what the seats are told. */
+	private readonly watcher: WatcherChannel;
 	/** Which Scryfall id each card of this match is: stamped on every face a seat may see, and preloaded (`art.ts`). */
 	readonly art: ArtIds;
 	readonly probes = new Map<string, (r: ProbeResult) => void>();
@@ -1728,16 +1702,8 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		const open = s.openReveal;
 		if (open === null || !opensAnInput(frame)) return null;
 		s.openReveal = null;
-		this.closeWatcherReveal(open);
+		this.watcher.revealOver(open);
 		return open;
-	}
-
-	/** The watchers' reveal `callId` is over: its own frame again, marked as the carrier of that news. */
-	private closeWatcherReveal(callId: string): void {
-		const open = this.watcher.openReveal;
-		if (open === null || open.callId !== callId) return;
-		this.watcher.openReveal = null;
-		this.sendWatcher(open, false, { revealOver: callId });
 	}
 
 	/**
@@ -1822,12 +1788,9 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.releaseLog(s, false);
 	}
 
-	/** What the watchers are told of a frame the {@link watcherSource} was told, through the gate a rebuilt replay goes through too. */
-	private toWatchers(frame: ServerFrame): void {
-		const frames = this.watcherGate(frame);
-		for (const f of frames) this.sendWatcher(isWatcherState(f) ? (this.watcher.projector.project(f as unknown as StateFrame) as unknown as ServerFrame) : f);
-		if (!frames.some(isWatcherState)) return;
-		this.releaseWatcherLog(false);
+	/** What the watchers are told of a frame seat `s` was just told ({@link WatcherChannel.tell}): new state is the game moving on. */
+	private tellWatchers(s: SeatState, frame: ServerFrame, mark: RevealMark | null = null): void {
+		if (!this.watcher.tell(s.seat, frame, mark)) return;
 		this.shell.noteActivity();
 		this.noteLive();
 	}
@@ -1841,11 +1804,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		const cardIds = shownCards(ask);
 		if (cardIds.length === 0) return;
 		const learner = s.playerId;
-		const watched = learner === null ? null : (this.watcher.projector.learn(cardIds, learner) as unknown as ServerFrame | null);
-		if (watched !== null) {
-			this.sendWatcher(watched);
-			this.releaseWatcherLog(false);
-		}
+		this.watcher.shown(s.seat, cardIds);
 		for (const x of this.seats) {
 			if (x !== s && (x.playerId === null || learner === null)) continue;
 			const frame = (x === s || learner === null ? x.projector.learn(cardIds) : x.projector.learn(cardIds, learner)) as unknown as ServerFrame | null;
@@ -1861,56 +1820,11 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		return this.seats.find((s) => !s.ai);
 	}
 
-	/**
-	 * The seat the watchers are told what it is told: the player whose turn it is. A player the
-	 * server holds no stream for (an AI's: Forge shows it nothing) is watched through the
-	 * {@link watcherSource}, which is shown what the table is shown of that player's turn.
-	 */
-	private watchedSeat(): SeatState | undefined {
-		const active = this.watcher.projector.activePlayer();
-		return this.seats.find((s) => !s.ai && s.playerId !== null && s.playerId === active) ?? this.watcherSource();
-	}
-
 	/** The seat whose turn it is, with its Forge player; null before Forge has said, or on an AI's turn (it has no pointer). */
 	activeSeat(): { seat: number; playerId: number } | null {
 		const active = this.watcher.projector.activePlayer();
 		const s = this.seats.find((x) => !x.ai && x.playerId !== null && x.playerId === active);
 		return s === undefined || s.playerId === null ? null : { seat: s.seat, playerId: s.playerId };
-	}
-
-	/**
-	 * One frame to every watcher, on the watcher channel's own cursor, and kept for the next
-	 * watcher's snapshot unless `kept` is false: what a player was told in the moment (a reveal, a
-	 * die, a coin, an announcement) is not replayed to a late joiner, as a seat's own snapshot
-	 * re-sends none of it either.
-	 */
-	private sendWatcher(frame: ServerFrame, kept = true, mark: { displayOnly: true; forceNotice?: true } | { revealOver: string } | null = null): void {
-		if (kept) this.watcher.history.push(frame);
-		if (mark !== null && 'displayOnly' in mark && frame.kind === 'ask') this.watcher.openReveal = frame;
-		this.watcher.seq += 1;
-		const cursor: WireCursor = { epoch: this.epoch, seq: this.watcher.seq };
-		this.deps.emit(WATCHER_SEAT, { matchId: this.id, cursor, frame, ...(mark ?? {}) });
-	}
-
-	/**
-	 * What the watchers are told of a frame seat `s` was just told:
-	 *
-	 * - The {@link watcherSource}'s `openView`, `finishGame` and match-ended notice: {@link toWatchers}.
-	 * - The {@link watchedSeat}'s reveal (`mark`), die roll, coin flip and other `message`s, as that
-	 *   seat was told them. Forge's prose mixes the seat's own refusals with announcements, and
-	 *   nothing on the wire tells them apart: the watchers hear both. Forge's log is not here: it
-	 *   goes to the watchers from {@link onGameLog}.
-	 * - Everything else stays with the seat. An ask, a prompt, a bar, a selection, a highlight, the
-	 *   actionable set, a zone opened for a choice and a yield are input, and a watcher is asked
-	 *   nothing.
-	 */
-	private tellWatchers(s: SeatState, frame: ServerFrame, mark: { displayOnly: true; forceNotice?: true } | null = null): void {
-		if (frame.method === 'openView' || endsTheTable(frame)) {
-			if (s === this.watcherSource()) this.toWatchers(frame);
-			return;
-		}
-		if (s !== this.watchedSeat()) return;
-		if (mark !== null || (frame.kind === 'notify' && frame.method === 'message' && frame.log === undefined)) this.sendWatcher(frame, false, mark);
 	}
 
 	/**
@@ -1928,8 +1842,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			matchId: this.id,
 			seat: source.seat,
 			playerId: source.playerId,
-			cursor: this.watcher.seq === 0 ? null : { epoch: this.epoch, seq: this.watcher.seq },
-			frames: this.watcher.history.frames(),
+			...this.watcher.snapshot(),
 		};
 	}
 
@@ -2021,7 +1934,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			}
 			if (s.playerId === null) s.early.push(state);
 			else this.sendState(s, state);
-			if (s === this.watcherSource()) this.toWatchers(frame);
+			this.tellWatchers(s, frame);
 			return;
 		}
 
@@ -2791,12 +2704,11 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 *
 	 * The watchers get the line in the words of the player whose turn it is — the
 	 * player they watch as — held, as a seat's is, until their board shows the
-	 * cards it names ({@link releaseWatcherLog}). A line that player is not
+	 * cards it names ({@link WatcherChannel.log}). A line that player is not
 	 * told is not the watchers' either.
 	 */
 	private onGameLog(line: Extract<BridgeLine, { t: 'log' }>): void {
-		const n = this.logLines++;
-		this.holdWatcherLog(line, n);
+		const n = this.watcher.log(line);
 		for (const s of this.seats) {
 			if (s.ai || s.playerId === null) continue;
 			const mine = line.players.find((p) => p.player === s.playerId);
@@ -2839,48 +2751,11 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		}
 	}
 
-	/** {@link onGameLog}'s watcher half: the line in the active player's words, held for {@link releaseWatcherLog}. */
-	private holdWatcherLog(line: Extract<BridgeLine, { t: 'log' }>, n: number): void {
-		const w = this.watcher;
-		const active = w.projector.activePlayer() ?? this.watcherSource()?.playerId ?? null;
-		const theirs = line.players.find((p) => p.player === active);
-		if (theirs === undefined || theirs.text === null || theirs.text === '') return;
-		w.heldLog.push({ text: theirs.text, log: { type: line.type, cards: theirs.cards, ...line.meta, n } });
-		this.releaseWatcherLog(false);
-		if (w.heldLog.length > 0 && w.heldLogTimer === null) {
-			const timer = setTimeout(() => {
-				w.heldLogTimer = null;
-				if (this.shell.status === 'running' || this.shell.status === 'over') this.releaseWatcherLog(true);
-			}, LOG_HOLD_MAX_MS);
-			timer.unref();
-			w.heldLogTimer = timer;
-		}
-	}
-
-	/**
-	 * Send the watchers' held log lines, oldest first, up to the first that names a card the
-	 * watchers' board does not show yet (all of them when `all`), as {@link releaseLog} does a seat's.
-	 */
-	private releaseWatcherLog(all: boolean): void {
-		const w = this.watcher;
-		while (w.heldLog.length > 0) {
-			const next = w.heldLog[0]!;
-			if (!all && next.log.cards.some((c) => w.projector.visibilityOf(c.id) === 'hidden')) break;
-			w.heldLog.shift();
-			this.sendWatcher({ kind: 'notify', method: 'message', message: next.text, title: '', log: next.log } as ServerFrame);
-		}
-		if (w.heldLog.length === 0 && w.heldLogTimer !== null) {
-			clearTimeout(w.heldLogTimer);
-			w.heldLogTimer = null;
-		}
-	}
-
 	/**
 	 * An undo took back the game's log lines from `keep` on (the bridge's `log-truncated`): they go from every seat's
 	 * held and kept lines, so a resync agrees, and every screen is told to drop them (`logCut`).
 	 */
 	private cutLog(keep: number): void {
-		this.logLines = keep;
 		const cut = { kind: 'notify', method: 'message', message: '', title: '', logCut: keep } as unknown as ServerFrame;
 		const kept = (log: GameLogLine | undefined): boolean => log?.n === undefined || log.n < keep;
 		for (const s of this.seats) {
@@ -2889,8 +2764,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			s.says = s.says.filter((f) => kept((f as { log?: GameLogLine }).log));
 			this.send(s, cut);
 		}
-		this.watcher.heldLog = this.watcher.heldLog.filter((h) => kept(h.log));
-		this.sendWatcher(cut);
+		this.watcher.cut(keep);
 	}
 
 	/** The heap this game's undo history pins, as the bridge last said (capacity's `undoMb`). */

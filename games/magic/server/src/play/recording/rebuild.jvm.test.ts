@@ -40,7 +40,7 @@ import { available as scenarioJvm, deck, finishMulligan, inOwnMain, nightly, sta
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';
 import { foldFrames, type StateFrame, type WireObj } from '../visibility.js';
 import { createRecorder, forgePin } from './recorder.js';
-import { createMatchRecordingWriter, type PublicEnvLine } from '@hadoku/game-server/play/recording/writer';
+import { createMatchRecordingWriter, readLines, type PublicEnvLine } from '@hadoku/game-server/play/recording/writer';
 import {
 	actionLogPath,
 	canRebuild,
@@ -74,6 +74,9 @@ const deckCosts: DeckCosts = () => LIBRARY_CARD_COSTS;
 
 /** A seat's board, from the watcher channel's own frames: tag each as a fake seat-0 bridge line and fold it the same way `position.ts`'s `normalisedBoard` folds a real one. No format-specific copy needed — `isStateLine` already filters to the three state methods. */
 const boardOfEnvelopeFrames = (frames: readonly ServerFrame[]): string => normalisedBoard(frames.map((frame) => ({ t: 'frame', seat: 0, frame })) as BridgeLine[], 0);
+
+/** The game log lines a stream's frames carry, as their text, in order. */
+const logTexts = (frames: readonly ServerFrame[]): string[] => frames.filter((f) => f.method === 'message' && (f as { log?: unknown }).log !== undefined).map((f) => (f as { message: string }).message);
 
 /* ── canRebuild: fast, no JVM ─────────────────────────────────────────────────────────────── */
 
@@ -599,6 +602,7 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 		// ---- The real recorder flushes on the host's own exit: wait for its action log on disk. ----
 		const actionsPath = actionLogPath(recordingsDir, matchId);
 		await waitUntil(() => existsSync(actionsPath), 'the action log to flush to disk', 10_000);
+		const livePublic = (await readLines(publicStreamPath(recordingsDir, matchId))).map((l) => JSON.parse(l) as { t: string; env?: ServerEnvelope }).flatMap((l) => (l.t === 'env' ? [l.env!.frame] : []));
 		rmSync(publicStreamPath(recordingsDir, matchId)); // simulate "expired" — only the action log is used below
 		expect(existsSync(publicStreamPath(recordingsDir, matchId))).toBe(false);
 
@@ -639,6 +643,11 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 
 		const rebuiltEnvs = result.lines.filter((l): l is PublicEnvLine => l.t === 'env');
 		expect(rebuiltEnvs.length).toBeGreaterThan(0);
+		const liveLog = logTexts(livePublic);
+		expect(liveLog.length, 'the live public stream carries the game log').toBeGreaterThan(0);
+		// The action log keeps each human seat as `Player N` (`recorder.ts`'s `anonymousSpec`), so the rebuilt game's text names them so.
+		const anonymous = (text: string) => spec.seats.reduce((t, s, i) => t.replaceAll(s.name, `Player ${i + 1}`), text);
+		expect(logTexts(rebuiltEnvs.map((e) => (e.env as ServerEnvelope).frame)), 'the rebuilt stream carries the live one\'s game log, in order').toEqual(liveLog.map(anonymous));
 		const liveWatcherBoard = boardOfEnvelopeFrames(liveWatcherFrames);
 		const rebuiltWatcherBoard = boardOfEnvelopeFrames(rebuiltEnvs.map((e) => (e.env as ServerEnvelope).frame));
 		expect(boardDiff(liveWatcherBoard, rebuiltWatcherBoard), 'the rebuilt watcher stream ends on the live one\'s board').toBe('same');

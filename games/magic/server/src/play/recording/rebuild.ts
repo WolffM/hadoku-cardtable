@@ -24,18 +24,13 @@
  * ask (below): a human seat's own acts are decoded off one ordered channel (its own connection), so
  * neither run can see them in a different relative order from each other.
  *
- * **The drive talks to a BARE `MatchHost`, never to `createMatchRegistry`/`Match`.** An earlier
- * attempt at this file (`origin/w77-d`) drove the rebuild through the registry so it could reuse
- * `Match`'s own watcher-channel projection — and a real jar run went red on exactly why that is
- * wrong: every command `Match`'s OWN automation (`auto.ts`'s auto-pass, `onlyAnswer`,
- * `chosenCostConfirm` — it runs "in every mode", independent of policy) sent during the LIVE match
- * is already IN the action log, because applied acts are logged from the bridge's own echo,
- * underneath `Match` entirely. Wire a second `Match` on top of the rebuild's host and that
- * automation runs AGAIN, racing the log's own copy of the same commands. So this file builds the
- * rebuilt watcher stream itself, through the live channel's own gate (`../match/watcher-gate.ts`).
+ * **The drive talks to a BARE `MatchHost`, never to `createMatchRegistry`/`Match`.** Every command `Match`'s own
+ * automation (`auto.ts`'s auto-pass, `onlyAnswer`, `chosenCostConfirm`, in every mode) sent live is already in the
+ * action log, logged from the bridge's echo underneath `Match`: a second `Match` on the rebuild's host would send them
+ * again, racing the log's own copy. So this file feeds the rebuilt run's raw lines to the watcher channel live play
+ * feeds (`../match/watcher-channel.ts`), a channel of its own.
  *
- * Reuses other modules throughout rather than a parallel copy: `position.ts`'s `isStateLine` for
- * the watcher-frame reconstruction, `recorder.ts`'s `forgePin`/`bridgeDigest` for "the running
+ * Reuses other modules throughout rather than a parallel copy: `recorder.ts`'s `forgePin`/`bridgeDigest` for "the running
  * server's own Forge identity", `writer.ts`'s line types for contract 1's shape, `retention.ts`'s
  * file suffixes, and `deck-colors.ts`'s `seatDeckColors` for the public header's `decks`.
  *
@@ -51,8 +46,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { isBlocking, type ServerFrame } from '@hadoku/forge-wire';
-import type { ServerEnvelope } from '@hadoku/shared';
+import { isBlocking, safeParseServerFrame, type ServerFrame } from '@hadoku/forge-wire';
 
 import { artOf } from '../art.js';
 import { seatDeckColors, type DeckCosts } from '../deck-colors.js';
@@ -61,14 +55,14 @@ import { type MatchHost, type MatchHostFactory } from '@hadoku/game-server/play/
 import { jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
-import { createProjector, EVERY_PLAYER, type StateFrame } from '../visibility.js';
-import { createWatcherGate, isWatcherState } from '../match/watcher-gate.js';
-import { shownCards } from '../match/forge-frames.js';
+import type { StateFrame } from '../visibility.js';
+import { createWatcherChannel } from '../match/watcher-channel.js';
+import { asReveal, cardName, opensAnInput, shownCards } from '../match/forge-frames.js';
 import { createArtIds, type ArtCatalog, type ArtIds } from '../art-ids.js';
 import { bridgeDigest, forgePin } from './recorder.js';
 import { recordingChanged } from '@hadoku/game-server/play/recording/changes';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from '@hadoku/game-server/play/recording/retention';
-import { boardDigest, createSeatPosition, isStateLine, normalisedBoard } from './position.js';
+import { boardDigest, createSeatPosition, normalisedBoard } from './position.js';
 import { PUBLIC_VERSION, readLines, writeLines, type ActionsCmdLine, type ActionsEndLine, type ActionsHeader, type PublicEndLine, type PublicEnvLine, type PublicHeader } from '@hadoku/game-server/play/recording/writer';
 import { BRIDGE_SOURCE } from '../../root.js';
 
@@ -178,39 +172,45 @@ function playerIdOf(lines: readonly BridgeLine[], seat: number): number | null {
 }
 
 /**
- * The watcher channel's frames from a RAW bridge-line timeline (this file's header says why no `Match`): seat 0's, as
- * the live channel's source is the first human seat, and what every seat is shown by an ask, as the live channel learns it.
+ * The watcher channel's stream from a RAW bridge-line timeline (this file's header says why no `Match`): every seat's
+ * lines, fed to the channel as `forge-session.ts` feeds it live, each envelope at its line's time. A reveal is shown to
+ * the watchers, as live, unless a choice is flagged to follow it, and is over at its seat's next input.
  */
-function watcherFramesFrom(matchId: string, timeline: readonly { line: BridgeLine; at: number }[], art: ArtIds): { env: ServerEnvelope; at: number }[] {
-	const out: { env: ServerEnvelope; at: number }[] = [];
-	const projector = createProjector(EVERY_PLAYER, art);
-	const gate = createWatcherGate((x: { frame: { method: string }; at: number }) => x.frame);
-	let seq = 0;
+export function watcherStreamOf(matchId: string, spec: ForgeMatchSpec, timeline: readonly { line: BridgeLine; at: number }[], art: ArtIds): PublicEnvLine[] {
+	const envs: PublicEnvLine[] = [];
+	let at = 0;
+	const seats = spec.seats.map((s) => ({ ai: s.ai, playerId: null as number | null }));
+	const reveals = new Map<number, string>();
 	// A rebuild has no live epoch to resync against, so it mints its own, scoped to this matchId: the
 	// cursor only has to be internally consistent for a stream nothing resumes.
-	const envelope = (frame: unknown): ServerEnvelope => {
-		seq += 1;
-		return { matchId, cursor: { epoch: `rebuild:${matchId}`, seq }, frame: frame as ServerEnvelope['frame'] };
-	};
-	const learners = [0, 1].map((seat) => playerIdOf(timeline.map((x) => x.line), seat));
-	for (const { line: l, at } of timeline) {
-		const ask = l.t === 'frame' ? (l.frame as ServerFrame) : null;
-		if (l.t === 'frame' && ask?.kind === 'ask' && isBlocking(ask.method)) {
-			const learner = learners[l.seat] ?? null;
-			const shown = shownCards(ask);
-			const learned = learner === null || shown.length === 0 ? null : projector.learn(shown, learner);
-			if (learned !== null) out.push({ env: envelope(learned), at });
+	const channel = createWatcherChannel({ matchId, epoch: `rebuild:${matchId}`, art, seats: () => seats, emit: (env) => envs.push({ t: 'env', at, env }) });
+	const nameOf = (ref: { kind: string; id: number }) => (ref.kind === 'card' ? cardName(channel.board, ref.id) : null) ?? `${ref.kind} #${ref.id}`;
+	for (const { line: l, at: lineAt } of timeline) {
+		at = lineAt;
+		if (l.t === 'log') channel.log(l);
+		if (l.t === 'log-truncated') channel.cut(l.keep);
+		const finish = l.t === 'gameover' ? ({ kind: 'notify', method: 'finishGame', ...(l.losers === undefined ? {} : { losers: l.losers }), ...(l.lost === undefined ? {} : { lost: l.lost }) } as ServerFrame) : null;
+		if (finish !== null) seats.forEach((_, seat) => channel.tell(seat, finish));
+		const parsed = l.t === 'frame' ? safeParseServerFrame(l.frame) : null;
+		if (l.t !== 'frame' || parsed?.ok !== true) continue;
+		const frame = parsed.value;
+		if (frame.method === 'openView') seats[l.seat]!.playerId = (frame as unknown as Extract<StateFrame, { method: 'openView' }>).payload.myPlayers[0] ?? null;
+		if (frame.kind === 'ask' && isBlocking(frame.method)) channel.shown(l.seat, shownCards(frame));
+		const reveal = frame.kind !== 'ask' || !isBlocking(frame.method) || (frame.method === 'getChoices' && frame.choiceFollows === true) ? null : asReveal(frame, nameOf);
+		if (reveal !== null) {
+			channel.tell(l.seat, reveal, reveal.staysVisible === false ? { displayOnly: true, forceNotice: true } : { displayOnly: true });
+			reveals.set(l.seat, reveal.callId);
 			continue;
 		}
-		const frame = isStateLine(l, 0)
-			? (l.frame as StateFrame)
-			: l.t === 'gameover'
-				? { kind: 'notify', method: 'finishGame', ...(l.losers === undefined ? {} : { losers: l.losers }), ...(l.lost === undefined ? {} : { lost: l.lost }) }
-				: null;
-		if (frame === null) continue;
-		for (const x of gate({ frame, at })) out.push({ env: envelope(isWatcherState(x.frame) ? projector.project(x.frame as StateFrame) : x.frame), at: x.at });
+		const open = reveals.get(l.seat);
+		if (open !== undefined && opensAnInput(frame)) {
+			reveals.delete(l.seat);
+			channel.revealOver(open);
+		}
+		channel.tell(l.seat, frame);
 	}
-	return out;
+	channel.release();
+	return envs;
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -339,8 +339,10 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	// is over, whatever that seat's screen has yet to receive). Such a trailing concede is the live run's teardown,
 	// not its game: a seat the rebuild already shows on its live final board before it is settled there, and once
 	// every seat is, it is not sent. Every command before it is, and a concede some live board shows is too.
-	// A held seat's board is the one it was held on: whatever the concede does to it after is not the live game's.
-	const heldBeforeTeardown: [string | null, string | null] = [null, null];
+	// A held seat's board is the one it was held on: whatever the concede does to it after is not the live game's, nor
+	// what the stopped live match told its watchers of that seat from then (`at`), the game's end included (`teardownAt`).
+	const heldBeforeTeardown: [{ board: string; at: number } | null, { board: string; at: number } | null] = [null, null];
+	let teardownAt = Infinity;
 	const atRecorded = (seat: 0 | 1) => recorded !== undefined && positions[seat].digest() === recorded[seat];
 	const seatSettled = (seat: 0 | 1) => heldBeforeTeardown[seat] !== null || atRecorded(seat);
 	const reachedRecorded = () => recorded !== undefined && seatSettled(0) && seatSettled(1);
@@ -370,7 +372,7 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 			if (trailingConcede(i)) {
 				const boardDeadline = Date.now() + Math.min(budget, 5_000);
 				while (exited === null && Date.now() < boardDeadline && !reachedRecorded()) await sleep(10);
-				for (const s of [0, 1] as const) if (heldBeforeTeardown[s] === null && atRecorded(s)) heldBeforeTeardown[s] = positions[s].digest();
+				for (const s of [0, 1] as const) if (heldBeforeTeardown[s] === null && atRecorded(s)) heldBeforeTeardown[s] = { board: positions[s].digest(), at: timeline.length };
 				if (reachedRecorded()) break;
 			}
 			host.send(cmd);
@@ -378,6 +380,7 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 			// unlogged (`PlayBridge.java`'s `endGame`): an ask the log never answers is let go here too, in
 			// that order, or the concede waits for good behind the seat's own act that opened it.
 			if (concede && trailingConcede(i)) {
+				teardownAt = Math.min(teardownAt, timeline.length);
 				for (const s of [0, 1] as const) {
 					for (const callId of asks[s].slice(answered[s])) host.send({ t: 'abort', seat: s, callId, reason: 'cancelled' });
 					answered[s] = Math.max(answered[s], asks[s].length);
@@ -465,8 +468,8 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 
 	// The pins the match drew with, from its header (`ForgeSeatSpec.artPins`): the replay draws what the match drew.
 	const art = createArtIds(deps.catalog ?? null, header.spec.seats.map((seat) => seat.deck), header.spec.seats);
-	const watcherFrames = watcherFramesFrom(matchId, timeline.slice(0, settledTimeline), art);
-	const envs: PublicEnvLine[] = watcherFrames.map(({ env, at }) => ({ t: 'env', at, env }));
+	const told = timeline.slice(0, settledTimeline).filter(({ line: l }, i) => (l.t === 'frame' ? i < (heldBeforeTeardown[l.seat as 0 | 1]?.at ?? Infinity) : l.t !== 'gameover' || i < teardownAt));
+	const envs = watcherStreamOf(matchId, header.spec, told, art);
 
 	const publicHeader: PublicHeader = {
 		t: 'header',
@@ -485,7 +488,7 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	// Once, over the finished rebuild's own raw lines — never per command polled, unlike `v:1`'s
 	// gating use of the same fold (see `position.ts`'s own doc on why that distinction matters).
 	const settled = raw.slice(0, settledLines);
-	const perSeatBoard: [string, string] = [heldBeforeTeardown[0] ?? boardDigest(settled, 0), heldBeforeTeardown[1] ?? boardDigest(settled, 1)];
+	const perSeatBoard: [string, string] = [heldBeforeTeardown[0]?.board ?? boardDigest(settled, 0), heldBeforeTeardown[1]?.board ?? boardDigest(settled, 1)];
 	// The log does not yet reproduce every game (plan, "Wave 78 results": a claw rebuild finished
 	// clean and still differed). A rebuild that misses the live run's own final boards is refused,
 	// never written or served; a log without them (older) cannot be checked, so it is refused too.
