@@ -1,0 +1,83 @@
+/* The deck grids' filter row (`DeckFilterBar.tsx`): its chips and its search box. */
+
+.deckfilter {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.deckfilter__set {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+/*
+ * A chip is the thing it filters on — the tile's style tag, or a colour's pip —
+ * with no frame of its own. Off, it is faded; on, it is full strength and
+ * ringed in the accent, so on and off differ in more than colour.
+ */
+.deckfilter__chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--hdk-radius);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.deckfilter__chip:hover {
+  opacity: 0.85;
+}
+
+.deckfilter__chip[aria-pressed='true'] {
+  opacity: 1;
+}
+
+.deckfilter__chip[aria-pressed='true'] .decktag {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.deckfilter__color {
+  padding: 2px;
+  border-radius: 50%;
+}
+
+.deckfilter__color[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.deckfilter__chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.deckfilter__search {
+  /* Takes what is left of its line rather than wrapping onto one of its own. */
+  flex: 1 1 7em;
+  min-width: 5em;
+  max-width: 12em;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--hdk-radius);
+  background: var(--bg-raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+/* A search box with its magnifier inside it (`ChipFilterBar`'s `search.icon`). */
+.deckfilter__find {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-dim);
+}

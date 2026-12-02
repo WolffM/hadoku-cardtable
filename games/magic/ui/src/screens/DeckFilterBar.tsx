@@ -17,6 +17,7 @@ import type { DeckStyle } from '@hadoku/deck/library';
 import { ManaPip } from '../components/ManaPip.tsx';
 import type { DeckFilter } from './deckFilter.ts';
 import { DECK_STYLE_ORDER, DeckStyleTag } from './DeckStyleTag.tsx';
+import './DeckFilterBar.css';
 
 const COLORS: readonly { color: DeckColor; name: string }[] = DECK_COLORS.map((color) => ({ color, name: COLOR_NAMES[color].replace(/^./, (c) => c.toUpperCase()) }));
 

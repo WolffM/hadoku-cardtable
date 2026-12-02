@@ -85,6 +85,10 @@ describe('the app, walked from its entry', () => {
     for (const lazy of ['screens/PodScreen.css', 'play/board.css', 'deck/deckEditor.css', 'screens/SoundBuilder.css', 'stats/stats.css']) {
       expect(at(lazy), `${lazy} before the router's sheet`).toBeLessThan(at('screens/screens.css'));
     }
+    // The deck screens' own sheets, each imported by the component that draws it.
+    for (const own of ['screens/deckChooser.css', 'screens/DeckFilterBar.css', 'screens/DeckStyleTag.css', 'screens/DeckPeek.css']) {
+      expect(at(own), `${own} before the router's sheet`).toBeLessThan(at('screens/screens.css'));
+    }
     /*
      * `chrome.css`/`trim.css` moved into `@hadoku/ui-shell/chrome` (wave 92 §A): still reached only
      * through `App.tsx`'s own `AppChrome` import, which is why this holds unchanged. `useChromeShell`

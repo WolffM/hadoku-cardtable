@@ -159,12 +159,15 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const SCREENS_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/screens', 'screens.css'), 'utf8');
+/** The deck screens' sheets and `screens.css`, in the order the app's one stylesheet lays them out. */
+const SCREENS_CSS = ['DeckStyleTag.css', 'DeckPeek.css', 'deckChooser.css', 'DeckFilterBar.css', 'screens.css']
+  .map((sheet) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/screens', sheet), 'utf8'))
+  .join('\n');
 /** The pill's own paint: game-ui's, with `StatusPill`. */
 const PILL_CSS = readFileSync(createRequire(import.meta.url).resolve('@hadoku/game-ui/components/StatusPill.css'), 'utf8');
 
 /**
- * `screens.css` and the pill's sheet on the document for this test, and a reader of what the
+ * The screens' sheets and the pill's on the document for this test, and a reader of what the
  * cascade gives a rendered element — so "colour is not the only signal" is asserted on the pills
  * actually drawn. jsdom resolves the cascade but lays nothing out.
  */

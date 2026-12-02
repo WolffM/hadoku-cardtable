@@ -20,6 +20,7 @@
  */
 import type { ReactNode } from 'react';
 import type { DeckStyle } from '@hadoku/deck/library';
+import './DeckStyleTag.css';
 
 /** The four styles, in the order the filter row offers them. */
 export const DECK_STYLE_ORDER: readonly DeckStyle[] = ['aggro', 'midrange', 'control', 'combo'];

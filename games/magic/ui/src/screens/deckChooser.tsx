@@ -33,6 +33,7 @@ import { FADE_MS, useDeckSwap } from './deckSwap.ts';
 import { DeckTile } from './DeckTile.tsx';
 import { libraryPeekList, namedPeekLine } from './libraryPeek.ts';
 import type { TableDeck, TableFormat } from './tables.ts';
+import './deckChooser.css';
 
 /**
  * One row of the deck chooser: what it sends, what it reads, what colour it is,
@@ -127,7 +128,7 @@ export function draftedDeckOf(draftId: string, pool: readonly DraftCard[]): Deck
  * a cube is not an era.
  */
 
-/* ── the era's sets, grouped by block (wave 28 §C, item 1) ─────────────── */
+/* ── the era's sets, grouped by block ─────────────── */
 
 /**
  * Which block Scryfall files each set the eras are made of under.
@@ -362,7 +363,7 @@ export function PoolSets({ format }: { format: TableFormat | null }) {
   );
 }
 
-/* ── the deck chooser, which is not a dropdown (wave 28 §C, item 2) ─────── */
+/* ── the deck chooser, which is not a dropdown ─────── */
 
 /**
  * A deck's art: a slice of the card the art rule chose, or nothing.
@@ -388,7 +389,7 @@ export function PoolSets({ format }: { format: TableFormat | null }) {
  * `onError` falls back to the same empty band an unresolved id gets.
  *
  * The `<img>` goes in only once `artReady` has its bytes decoded, so it paints
- * whole on its first frame (fading in, `screens.css`) and never draws in half
+ * whole on its first frame (fading in, `deckChooser.css`) and never draws in half
  * loaded — the band stands in until then.
  *
  * The slice drops the illustrator and copyright line printed at the card's
@@ -554,7 +555,7 @@ export function withDeckArt(shown: readonly DeckOption[]): DeckOption[] {
 /** How long a grid stands before the lists beside it warm: its own faces go first. */
 export const NEIGHBOUR_WARM_DELAY_MS = 600;
 
-/** Tiles past this many arrive with the last of the stagger (`--deckpick-i` in `screens.css`): a long list is not a long wait. */
+/** Tiles past this many arrive with the last of the stagger (`--deckpick-i` in `deckChooser.css`): a long list is not a long wait. */
 const ENTER_STAGGERED = 24;
 
 export function DeckChooser({

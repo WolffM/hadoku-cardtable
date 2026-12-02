@@ -1,0 +1,115 @@
+/* A deck's list, beside its tile after a second's hover (`DeckPeek.tsx`). */
+
+/* Fixed, so the deck grid's own scroll box does not clip it; placed inside the
+   room screen's box by the component, so it never covers the chat. */
+/* The list and the layer its hovered card enlarges into (`DeckPeek.tsx`): neither draws a box of its own. */
+.peek-host {
+  display: contents;
+}
+
+.peek {
+  position: fixed;
+  z-index: var(--z-popover, 40);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--color-bg-card);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--hdk-radius-lg);
+  box-shadow: var(--hdk-shadow-lg);
+  font-size: 12px;
+}
+
+.peek__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* Beside the colours, which the title pushes to the right. */
+.peek__head .decktag {
+  margin-left: auto;
+}
+
+.peek__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.peek__title {
+  font-weight: var(--font-weight-bold);
+  font-size: 13px;
+}
+
+.peek__pilot {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+.peek__body {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+}
+
+.peek__col {
+  width: 220px;
+}
+
+.peek__col--side {
+  padding-left: 14px;
+  border-left: 1px solid var(--color-border-light);
+}
+
+.peek__h {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.peek__lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peek__line {
+  display: grid;
+  grid-template-columns: 1.4em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+}
+
+/* The line whose card the inspector is showing. */
+.peek__line:hover {
+  background: var(--color-bg-hover);
+}
+
+.peek__n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.peek__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peek__line .cost {
+  font-size: 11px;
+}
+
+.peek__rule {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--color-border-light);
+}

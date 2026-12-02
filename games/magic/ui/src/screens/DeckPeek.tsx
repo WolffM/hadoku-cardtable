@@ -40,6 +40,7 @@ import { uiPx } from '@hadoku/ui-shell/settings';
 import { DeckStyleTag } from './DeckStyleTag.tsx';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
 import { OverPage } from '@hadoku/game-ui/components/OverPage.tsx';
+import './DeckPeek.css';
 
 /** One line of a list, with what the peek sorts and draws it by. */
 export interface PeekLine {

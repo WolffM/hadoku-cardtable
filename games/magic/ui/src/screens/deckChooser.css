@@ -1,0 +1,313 @@
+/* The deck chooser, which is not a dropdown (`deckChooser.tsx`, `DeckTile.tsx`). */
+
+/* Nothing passes the filters: one line where the tiles would be. */
+.deckpick__empty {
+  grid-column: 1 / -1;
+  margin: 8px 0;
+  color: var(--ink-dim);
+}
+
+/*
+ * *"the deck chooser dropdown is very ugly, needs a complete redesign. it should
+ * have a partial art that represents the deck and the two colored symbols. we
+ * cannot use a standard dropdown for this."* Operator again, later: *"deck
+ * selection: every deck box the same size, whatever text is in it."*
+ *
+ * A grid of card-like rows, one per legal deck. `auto-fill` with a `190px`
+ * minimum is the same width the table's own card tiles use (`--card-w`), so a
+ * deck row and a card read as the same kind of object, and a narrow room screen
+ * collapses to fewer columns instead of scrolling sideways — on a phone, two
+ * (below).
+ *
+ * `grid-auto-rows` fixes every row — including a second row once decks wrap —
+ * to the same track height, and `align-items: stretch` (the grid default, named
+ * here because the old rule overrode it to `start`) makes each option fill that
+ * track instead of sitting at its own content height inside it. Without a
+ * one-line `.deckpick__name` a long title would still overflow the fixed
+ * track, so the two rules below are one fix, not two.
+ *
+ * Besides text and boxes, the chooser draws Keyrune/Mana glyphs (D20) and one
+ * card image per row. The image is an `<img src>` built by `cardImageUrl`, NOT
+ * a `url()` here — the no-`url()` rule (`screens.css`'s header) stands, and it
+ * has to, because a card's art is a lookup that must stay repointable by the
+ * server alone.
+ */
+.deckpick {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-auto-rows: 190px;
+  gap: 10px;
+  align-items: stretch;
+}
+
+/* A phone's one 190px column showed three decks a screen; two narrower
+   columns of the same height show twice that, and a tile is still a card's
+   shape. */
+@media (max-width: 600px) {
+  .deckpick {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A tile and the delete over its art's corner: siblings, since a button holds no button. */
+.deckpick__cell {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+/*
+ * The art takes every pixel the footer does not (operator, 2026-10-09: *"allow
+ * for the card art to take more of the box's space"*). The name, the play-style
+ * mark and the colours share the footer's first row, the player its second, and
+ * the footer is a fixed height so every deck's art band is the same size whatever
+ * its name's length and whether it has a player.
+ *
+ * The first row is a fixed track and its three cells are centred in it, with no
+ * vertical offsets of their own: the name, the mark and the pips sit on one line
+ * whatever their heights (the operator, 2026-10-21: "vertically justify the
+ * decktype icon and deck name so that it looks better with the color icons").
+ */
+.deckpick__option {
+  --deckpick-line: 26px;
+
+  position: relative;
+  display: grid;
+  grid-template:
+    'art art art' minmax(0, 1fr)
+    'name style colors' var(--deckpick-line)
+    'pilot pilot pilot' 22px / minmax(0, 1fr) auto auto;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--hdk-radius);
+  background: var(--color-bg-alt);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.deckpick__option:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+
+.deckpick__option:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/*
+ * The chosen deck, said in three ways at once and not one of them colour alone:
+ * a thicker ring (`box-shadow` rather than a border, so the row does not move by
+ * a pixel when it is chosen), a lifted background, and the `chosen` chip below.
+ * `aria-checked` is the same fact for a screen reader.
+ */
+.deckpick__option[aria-checked='true'] {
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+  background: var(--color-bg-card);
+}
+
+/* Dead for the same reason the dropdown was: the pool has not answered yet. */
+.deckpick__option:disabled,
+.deckpick__random:disabled {
+  cursor: progress;
+  color: var(--color-text-secondary);
+}
+
+/*
+ * A change of list (`deckSwap.ts`): the old tiles stand, whole, until the new
+ * list's art has decoded; then the new tiles take the grid and the old are lifted
+ * over the boxes they stood in (`.deckpick__ghost`, placed by `DeckChooser`) and
+ * fade out over them, so every box shows art in every frame. A box past the old
+ * grid's count fades in. A first list, with no grid before it, cascades in over
+ * its outlines in reading order. Opacity, and a lift from above on the cascade
+ * only: a tile keeps its size throughout.
+ */
+.deckpick__option--in > *,
+.deckpick__option--grow {
+  animation: deckpick-in 280ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation-delay: calc(var(--deckpick-i, 0) * 20ms);
+}
+
+.deckpick__option--grow {
+  animation-name: fade-in;
+}
+
+.deckpick__option--leaving {
+  pointer-events: none;
+}
+
+.deckpick__ghost {
+  position: absolute;
+  z-index: 1;
+  animation: deckpick-out var(--swap-out-ms) ease-in forwards;
+  pointer-events: none;
+}
+
+/* The same box as a tile's, so a first list's tiles land on its outlines without a seam. */
+.deckpick > .skeleton--tile {
+  border: 1px solid var(--color-border-light);
+}
+
+@keyframes deckpick-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes deckpick-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deckpick__option--in > *,
+  .deckpick__option--grow,
+  .deckpick__art--late img {
+    animation: none;
+  }
+}
+
+/*
+ * The partial art: a window onto the card, cropped by the box rather than by the URL.
+ *
+ * `cardImageUrl` asks for `normal`, the whole unmodified card face, and this
+ * window shows the strip where the art is. `object-position: center 22%` lands on
+ * it for the whole 488x680 frame shape, and `cover` means a card whose bytes are
+ * missing or oddly sized still fills the band instead of letterboxing.
+ */
+.deckpick__art {
+  position: relative;
+  grid-area: art;
+  display: block;
+  align-self: stretch;
+  min-height: 0;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.deckpick__art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+}
+
+/* Decoded before it is placed (`DeckArt`): a face arriving after its tile eases in rather than snapping. */
+.deckpick__art--late img {
+  animation: fade-in 160ms ease-out both;
+}
+
+/* The slice drops the card's printed credit line, so the band carries it. */
+.deckpick__credit {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  left: 4px;
+  font-size: 8px;
+  line-height: 1.2;
+  text-align: right;
+  color: var(--ink);
+  text-shadow: 0 1px 2px var(--scrim);
+  pointer-events: none;
+}
+
+/* No art resolved, and no apology for it: the row is complete without one. */
+.deckpick__art--none {
+  background: var(--color-bg);
+}
+
+/*
+ * One line, cut with an ellipsis: an unclamped name is what made a long deck's
+ * box taller than the rest before `grid-auto-rows` gave every option a fixed
+ * track to fill. The deck's player has the line below (the operator,
+ * 2026-10-16: *"row1: deckname, deck type icon, color symbols. row2: player
+ * name"*). `title` on the element carries the whole name (`ConstructedScreen.tsx`).
+ */
+.deckpick__name {
+  grid-area: name;
+  margin-left: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Who played it, under the deck, quieter. Its row is drawn whether or not a
+   deck has a player, so every tile's art band is the same height. */
+.deckpick__pilot {
+  grid-area: pilot;
+  align-self: start;
+  min-width: 0;
+  margin: 0 8px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deckpick__option .deckcolors {
+  grid-area: colors;
+  align-items: center;
+  padding: 0 8px 0 6px;
+}
+
+/* Each pip a flex box, so its glyph is centred in the row rather than set on a line box's
+   baseline, where Firefox drew it about a pixel below the mark and the name. */
+.deckpick__option .deckcolors__pip {
+  display: flex;
+}
+
+.deckpick__option .decktag {
+  grid-area: style;
+  padding-left: 6px;
+}
+
+.deckpick__mark {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 6px;
+  border-radius: var(--hdk-radius);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/*
+ * Random looks like neither a deck nor the Ready button: it is an action that
+ * resolves to one of the rows below it, so it gets the dashed outline this sheet
+ * already uses for "not a thing, a way of getting one".
+ */
+.deckpick__random {
+  padding: 6px 14px;
+  border: 1px dashed var(--color-border-light);
+  border-radius: var(--hdk-radius);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.deckpick__random:hover:not(:disabled),
+.deckpick__random:focus-visible {
+  border-style: solid;
+  border-color: var(--color-primary);
+  color: var(--color-text);
+}
