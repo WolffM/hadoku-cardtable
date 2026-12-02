@@ -3,11 +3,16 @@
  * `handover-report.ts`: the telemetry a played card's two hand-overs send, on either screen —
  * the payload the server logs, and the copies-on-screen count behind `doubled`.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetFrames } from '@hadoku/ui-shell/motion';
 import { ClientEventSchema } from '@hadoku/shared';
 
 import { GLIDE_MS } from '../motion.ts';
 import { drawnCopies, handoverData, PRESENCE_CARD_ATTR, reportHandover, visibleCopies, type HandoverFacts } from './handover-report.ts';
+
+beforeEach(() => {
+  resetFrames();
+});
 
 afterEach(() => {
   document.body.innerHTML = '';

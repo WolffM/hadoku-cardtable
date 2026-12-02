@@ -11,6 +11,7 @@
  * `telemetry.ts`, `LiveBoard`'s `reportClient`): flat scalars, a bounded field
  * set, one event per hand-over.
  */
+import { perFrame } from '@hadoku/ui-shell/motion';
 import { GLIDE_MS } from '../motion.ts';
 import type { Point } from './gestures/types.ts';
 
@@ -136,9 +137,9 @@ export function handoverData(f: HandoverFacts & { readonly to: Point | null }, c
 export function reportHandover(report: Report | undefined, kind: ReportKind, root: ParentNode, facts: HandoverFacts): void {
   if (report === undefined) return;
   const now = Date.now();
-  requestAnimationFrame(() => {
+  perFrame(() => {
     const copies = facts.card === null ? [] : drawnCopies(root, facts.card);
     const to = facts.to instanceof Element ? drawnCentreOf(facts.to) : facts.to;
-    report(kind, handoverData({ ...facts, to }, copies, now));
-  });
+    return () => report(kind, handoverData({ ...facts, to }, copies, now));
+  }).soon();
 }

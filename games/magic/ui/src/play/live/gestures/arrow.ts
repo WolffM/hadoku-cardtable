@@ -41,7 +41,7 @@
  * it into the ribbon (`settle`).
  */
 import { centreOf } from '../../lift.ts';
-import { prefersReducedMotion } from '@hadoku/ui-shell/motion';
+import { everyFrame, prefersReducedMotion } from '@hadoku/ui-shell/motion';
 import type { AutoTargetArrow } from './auto-targets.ts';
 import type { DropTarget, Point } from './types.ts';
 import './arrow.css';
@@ -490,23 +490,20 @@ function settle(svg: SVGSVGElement): void {
     p.style.animation = 'none';
   });
   const start = performance.now();
-  const step = (now: number): void => {
-    if (!svg.isConnected) return;
+  const stop = everyFrame((now) => {
+    if (!svg.isConnected) return null;
     const k = Math.min(1, (now - start) / CLOSE_MS);
+    if (k >= 1) return (stop(), solid);
     const e = 1 - (1 - k) ** 3;
-    if (k >= 1) {
-      solid();
-      return;
-    }
-    // Each chunk grows into its gap, so the chunks never jump; the rim's stays `RIM_OVER` longer.
-    for (const p of dashes) {
-      const grow = p.parentElement?.classList.contains('arrow__rim') === true ? RIM_OVER : 0;
-      p.style.strokeDasharray = pattern.map((n, i) => (i % 2 === 0 ? n + grow + pattern[i + 1]! * e : Math.max(0, n - grow - n * e))).join(' ');
-    }
-    write(svg, arrowShape(ends.x1, ends.y1, ends.x2, ends.y2, weight * (1 - e), ends.side));
-    requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+    return () => {
+      // Each chunk grows into its gap, so the chunks never jump; the rim's stays `RIM_OVER` longer.
+      for (const p of dashes) {
+        const grow = p.parentElement?.classList.contains('arrow__rim') === true ? RIM_OVER : 0;
+        p.style.strokeDasharray = pattern.map((n, i) => (i % 2 === 0 ? n + grow + pattern[i + 1]! * e : Math.max(0, n - grow - n * e))).join(' ');
+      }
+      write(svg, arrowShape(ends.x1, ends.y1, ends.x2, ends.y2, weight * (1 - e), ends.side));
+    };
+  });
 }
 
 function retire(svg: SVGSVGElement): void {

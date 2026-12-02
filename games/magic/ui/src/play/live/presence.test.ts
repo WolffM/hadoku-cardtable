@@ -5,7 +5,8 @@
  * geometry here comes from stubbed `getBoundingClientRect`s with real numbers.
  */
 
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { resetFrames } from '@hadoku/ui-shell/motion';
 import { OFFERED_EVENT, PLACED_EVENT, PLACEMENT_EVENT, PRESENCE_EVENT, PRESENCE_SEND_MS } from '@hadoku/shared';
 
 import { forgetPendingPlacements, pendingPlacementFor } from '../Board.tsx';
@@ -139,6 +140,10 @@ const host = (t: ReturnType<typeof fakeTransport>, seat: number | null = 0): Pre
   transport: t.transport,
   nameOfSeat: (seat) => ['Ada', 'Bella'][seat] ?? null,
   aiming: () => true,
+});
+
+beforeEach(() => {
+  resetFrames();
 });
 
 afterEach(() => {

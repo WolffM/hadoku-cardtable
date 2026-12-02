@@ -5,6 +5,7 @@
  * answer draws to that target arrives, the gesture is cancelled, or nothing came.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetFrames } from '@hadoku/ui-shell/motion';
 import { CLOSE_MS, COMMITTED_MAX_MS, CRACKS, clearArrow, clearCommitted, commitArrowAt, drawArrow, drawAutoTargetArrows, followStack, newArrow, retireCommitted } from './arrow.ts';
 import type { AutoTargetArrow } from './auto-targets.ts';
 import { insufficientBlockers } from '../match.ts';
@@ -17,6 +18,7 @@ let reduced = false;
 let frames: FrameRequestCallback[] = [];
 
 beforeEach(() => {
+  resetFrames();
   reduced = false;
   frames = [];
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduced && query === '(prefers-reduced-motion: reduce)' }));

@@ -34,6 +34,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetFrames } from '@hadoku/ui-shell/motion';
 import { createElement, useSyncExternalStore } from 'react';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { parseServerFrame, type OfferedAbility, type ServerFrame } from '@hadoku/forge-wire';
@@ -90,6 +91,10 @@ let match: LiveMatch | null = null;
 let gestures: GestureHandle | null = null;
 /** Wave 89 §D's touch cases mount the inspector alongside the gesture layer, exactly as `Board.tsx` and `LiveBoard.tsx` do in production — disposed here like `gestures` is. */
 let inspectorDispose: (() => void) | null = null;
+
+beforeEach(() => {
+  resetFrames();
+});
 
 afterEach(async () => {
   markScan = undefined;
@@ -3717,15 +3722,17 @@ describe('a played card waits where it was let go until Forge has it on the batt
     const { s, m, canvas, card, arrive } = await play(() => false);
 
     /*
-     * `install.ts`'s own comment above `landingFrame = requestAnimationFrame(...)` is the guarantee
+     * `install.ts`'s own comment above `cancelLanding = nextFrame(...)` is the guarantee
      * this test proves: "the next animation frame is after [Board's] commit" — true in a real browser,
      * where a layout effect always commits before the next paint. A TEST has no such ordering: a REAL
      * `requestAnimationFrame` (jsdom's own, timer-based) can fire during the `await waitFor` below, before
      * this test ever reaches `old.replaceWith(fresh)` — observed on CI, twice, under load. Holding every
      * rAF the window schedules between the arrival and the re-key, then flushing them BY HAND once the
      * re-key has actually happened, reproduces the real browser's ordering deterministically instead of
-     * racing it.
+     * racing it. Every frame the board shares one (`@hadoku/ui-shell/motion`'s), so the one already owed
+     * is let run first: the landing would join it, and it is not held.
      */
+    await frame();
     let nextFrameId = 1;
     const heldFrames: { id: number; cb: FrameRequestCallback }[] = [];
     const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => {

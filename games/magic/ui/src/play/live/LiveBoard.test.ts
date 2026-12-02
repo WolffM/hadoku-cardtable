@@ -79,7 +79,7 @@ import {
   type MatchTransport,
 } from './match.ts';
 import { FLIP_MS } from './CoinToss.tsx';
-import { Stage } from '@hadoku/ui-shell/motion';
+import { resetFrames, Stage } from '@hadoku/ui-shell/motion';
 import type { PlayPrefs } from './prefs.ts';
 import { CardtableSettings, HostDrawsSettingsProvider } from '@hadoku/game-ui/settings/Settings.tsx';
 import { confirmAsk, fixtureFrames, startReplayServer, untilMatch, type ReplayServer } from './replay-server.ts';
@@ -325,6 +325,7 @@ let match: LiveMatch | null = null;
 /** Every sound event the table raised, recorded instead of played (jsdom has no WebAudio). */
 const soundCalls: SoundEvent[] = [];
 beforeEach(() => {
+  resetFrames();
   soundCalls.length = 0;
   setRolePlayer({ play: (e) => void soundCalls.push(e) });
 });

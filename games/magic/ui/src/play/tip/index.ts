@@ -29,6 +29,7 @@
  */
 import { scopeOf } from '@hadoku/game-ui/dom.ts';
 import { topLayerIn } from '@hadoku/game-ui/topLayer.tsx';
+import { perFrame } from '@hadoku/ui-shell/motion';
 
 import './tip.css';
 
@@ -75,7 +76,6 @@ export function placeTip(
 export function mountTips(root: HTMLElement): () => void {
   const scope = scopeOf(root);
   let tip: HTMLElement | null = null;
-  let frame = 0;
   let pending: { target: EventTarget | null; x: number; y: number } | null = null;
 
   function hide(): void {
@@ -104,15 +104,13 @@ export function mountTips(root: HTMLElement): () => void {
     tip.style.top = `${spot.top}px`;
   }
 
-  function settle(): void {
-    frame = 0;
+  const settle = perFrame(() => {
     const at = pending;
     pending = null;
-    if (at === null) return;
+    if (at === null) return null;
     const host = at.target instanceof Element ? tipAt(at.target, at.x, at.y) : null;
-    if (host === null) hide();
-    else show(host, at.x, at.y);
-  }
+    return host === null ? hide : () => show(host, at.x, at.y);
+  });
 
   function onPointerMove(event: Event): void {
     const e = event as PointerEvent;
@@ -123,7 +121,7 @@ export function mountTips(root: HTMLElement): () => void {
       return;
     }
     pending = { target: e.target, x: e.clientX, y: e.clientY };
-    if (frame === 0) frame = requestAnimationFrame(settle);
+    settle.soon();
   }
 
   function onPointerOut(event: Event): void {
@@ -143,7 +141,7 @@ export function mountTips(root: HTMLElement): () => void {
   scope.addEventListener('focusin', onFocusIn);
   scope.addEventListener('focusout', hide);
   return () => {
-    if (frame !== 0) cancelAnimationFrame(frame);
+    settle.cancel();
     scope.removeEventListener('pointermove', onPointerMove);
     scope.removeEventListener('pointerout', onPointerOut);
     scope.removeEventListener('pointerdown', hide, true);

@@ -1,13 +1,9 @@
 {
 	".animate(": {},
 	"requestAnimationFrame(": {
-		"games/magic/ui/src/play/live/frame-watch.ts": 1,
-		"games/magic/ui/src/play/live/gestures/arrow.ts": 2,
-		"games/magic/ui/src/play/live/gestures/hand.ts": 1,
-		"games/magic/ui/src/play/live/gestures/install.ts": 5,
-		"games/magic/ui/src/play/live/handover-report.ts": 1,
-		"games/magic/ui/src/play/live/log/GameLog.tsx": 1,
-		"games/magic/ui/src/play/live/presence.ts": 7,
-		"games/magic/ui/src/play/tip/index.ts": 1
+		"games/magic/ui/src/play/live/frame-watch.ts": 1
+	},
+	"style.transition =": {
+		"games/magic/ui/src/play/lift.ts": 1
 	}
 }

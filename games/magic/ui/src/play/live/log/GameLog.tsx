@@ -15,6 +15,7 @@
  * strip along the top.
  */
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { nextFrame } from '@hadoku/ui-shell/motion';
 
 import { ManaPip } from '../../../components/ManaPip.tsx';
 import { plainRulesText } from '../../prompts/lookup.ts';
@@ -324,7 +325,7 @@ export function GameLog({ says, view, listRef, onPopOut }: GameLogProps) {
   }, [flipped]);
   const jump = (index: number): void => {
     if (!isOpen(index)) toggle(index);
-    requestAnimationFrame(() => scrollBox.current?.querySelector(`[data-log-turn-index="${index}"]`)?.scrollIntoView({ block: 'start' }));
+    nextFrame(() => scrollBox.current?.querySelector(`[data-log-turn-index="${index}"]`)?.scrollIntoView({ block: 'start' }));
   };
   const setBox = (el: HTMLDivElement | null): void => {
     scrollBox.current = el;

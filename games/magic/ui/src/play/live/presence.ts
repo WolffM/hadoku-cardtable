@@ -89,10 +89,11 @@ import { drawnCentreOf, PRESENCE_CARD_ATTR, reportHandover, type HandoverFacts, 
 import { gripStackItem, holdSpell, onOwnClickable, onSpellMoved, placeSpell, releaseSpell, setPeerClickable, stackBoxOf, type Grip } from './placed.ts';
 import { handCardWidth, sizeAsCard } from '../card-size.ts';
 import { GLIDE_MS, HOUSE_DURATIONS, PLACEMENT_WAIT_MS } from '../motion.ts';
-import { afterGlide, prefersReducedMotion, writeDurations } from '@hadoku/ui-shell/motion';
+import { afterGlide, everyFrame, nextFrame, prefersReducedMotion, writeDurations } from '@hadoku/ui-shell/motion';
 import { battlefieldCard, overlayOf, zoneOf } from './board-dom.ts';
 import type { MatchTransport } from './match.ts';
 import { hitAt, scopeOf } from '@hadoku/game-ui/dom.ts';
+import { throttle } from '@hadoku/game-ui/throttle.ts';
 import './presence.css';
 
 /** After this long without a message, the other seat's presence is taken down. */
@@ -124,6 +125,8 @@ export const CLEARED_GRACE_MS = 1500;
 const UNHANDED_MS = 5000;
 /** How many frames a placement's stand-in looks for the gap the board reserves for it before giving up. */
 const GAP_FRAMES = 30;
+/** A frame step's write while what it waits for is not there yet: the loop looks again next frame. */
+const NOT_YET = (): void => undefined;
 
 /**
  * `live/gestures/hand.ts`'s own seam into this module: a hand reorder
@@ -486,9 +489,9 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
 
   /* ── sending ─────────────────────────────────────────────────────── */
 
-  let lastSent = 0;
-  let sendTimer: ReturnType<typeof setTimeout> | null = null;
   let lastPointer: Point | null = null;
+  /** At most one message per `PRESENCE_SEND_MS`, the latest position winning; read off the DOM once the event that asked is through. */
+  const pointerSend = throttle(PRESENCE_SEND_MS, () => send(lastPointer), { deferred: true });
   let lastMessage: string | null = null;
   let restateTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -525,19 +528,20 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     };
   }
 
-  /** `message`, out now; a repeat of the last one only when `again`. */
-  function emit(message: PresenceMessage, again: boolean): void {
+  /** `message`, out now; a repeat of the last one only when `again`. Whether it went. */
+  function emit(message: PresenceMessage, again: boolean): boolean {
     const key = JSON.stringify(message);
-    if (key === lastMessage && !again) return;
+    if (key === lastMessage && !again) return false;
     lastMessage = key;
-    lastSent = Date.now();
+    pointerSend.sent();
     host.transport.emit(PRESENCE_EVENT, message);
     armRestate(message.placing !== null);
+    return true;
   }
 
-  function send(pointer: Point | null): void {
-    if (!live || host.seat === null) return;
-    emit(messageAt(pointer, { arranging: arrangingOf(canvas), handMove: null }), false);
+  function send(pointer: Point | null): boolean {
+    if (!live || host.seat === null) return false;
+    return emit(messageAt(pointer, { arranging: arrangingOf(canvas), handMove: null }), false);
   }
 
   /**
@@ -563,15 +567,6 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   }
   let lastLiftState = liftStateOf();
 
-  /** Right now, outside the throttle — a state change, not a position. */
-  function sendNow(): void {
-    if (sendTimer !== null) {
-      clearTimeout(sendTimer);
-      sendTimer = null;
-    }
-    send(lastPointer);
-  }
-
   /**
    * The gesture layer marks its own DOM (`data-cast-lift`: lifted → parked →
    * gone); this seat speaks the moment that mark changes, not on the next
@@ -585,7 +580,8 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     const state = liftStateOf();
     if (state === lastLiftState) return;
     lastLiftState = state;
-    sendNow();
+    // Right now, outside the throttle: a state change, not a position.
+    pointerSend.flush();
   });
 
   /**
@@ -597,22 +593,13 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    */
   function sendHandMove(from: number, to: number): void {
     if (!live || host.seat === null) return;
-    if (sendTimer !== null) {
-      clearTimeout(sendTimer);
-      sendTimer = null;
-    }
+    pointerSend.cancel();
     emit(messageAt(lastPointer, { arranging: null, handMove: { from, to } }), true);
   }
 
-  /** Throttled: at most one message per `PRESENCE_SEND_MS`, the latest position winning. */
   function sendSoon(pointer: Point | null): void {
     lastPointer = pointer;
-    if (sendTimer !== null) return;
-    const wait = Math.max(0, PRESENCE_SEND_MS - (Date.now() - lastSent));
-    sendTimer = setTimeout(() => {
-      sendTimer = null;
-      send(lastPointer);
-    }, wait);
+    pointerSend.soon();
   }
 
   /**
@@ -637,10 +624,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     const anchor = anchorOf(canvas, point);
     const home = canvas.querySelector('[data-cast-lift="lifted"]')?.closest('[data-zone]') ?? null;
     const cancelled = home !== null && inside(home.getBoundingClientRect(), point);
-    if (sendTimer !== null) {
-      clearTimeout(sendTimer);
-      sendTimer = null;
-    }
+    pointerSend.cancel();
     const message: PresenceMessage = {
       matchId: host.matchId,
       type: 'presence',
@@ -655,7 +639,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     };
     lastMessage = JSON.stringify(message);
     lastPointer = { x: point.x, y: point.y };
-    lastSent = Date.now();
+    pointerSend.sent();
     host.transport.emit(PRESENCE_EVENT, message);
     armRestate(message.placing !== null);
   }
@@ -860,15 +844,19 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * art has decoded — and looked for each frame until it is there or the glide is over.
    */
   function turnOver(standIn: HTMLElement, card: number): void {
-    if (back !== standIn || waiting === null || standIn.hasAttribute('data-face')) return;
-    const placed = canvas.querySelector(`[data-placed-card="${card}"]`);
-    const face = placed === null || placed.querySelector('.placed__back') !== null ? null : placed.querySelector('.placed__tile .card');
-    if (face === null) {
-      requestAnimationFrame(() => turnOver(standIn, card));
-      return;
-    }
-    standIn.append(faceCopy(face));
-    standIn.setAttribute('data-face', '');
+    const look = (): (() => void) | null => {
+      if (back !== standIn || waiting === null || standIn.hasAttribute('data-face')) return null;
+      const placed = canvas.querySelector(`[data-placed-card="${card}"]`);
+      const face = placed === null || placed.querySelector('.placed__back') !== null ? null : placed.querySelector('.placed__tile .card');
+      if (face === null) return NOT_YET;
+      return () => {
+        standIn.append(faceCopy(face));
+        standIn.setAttribute('data-face', '');
+      };
+    };
+    const first = look();
+    if (first === NOT_YET) everyFrame(look);
+    else first?.();
   }
 
   /** A drawn face, stripped of everything the DOM addresses a card by. */
@@ -1008,7 +996,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     ghost.style.width = `${from.width}px`;
     ghost.style.left = `${from.left + from.width / 2 - box.left}px`;
     ghost.style.top = `${from.top + from.height / 2 - box.top}px`;
-    requestAnimationFrame(() => {
+    nextFrame(() => {
       ghost.style.left = `${to.left + to.width / 2 - box.left}px`;
       ghost.style.top = `${to.top + to.height / 2 - box.top}px`;
     });
@@ -1279,7 +1267,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
         // Nothing of theirs arrived: past React's commit, their hand's backs are what Forge says
         // now — one more than the fewest of the wait is the card home, a spell's or a permanent's.
         const standIn = back;
-        requestAnimationFrame(() => {
+        nextFrame(() => {
           if (waiting === null || back !== standIn) return;
           const n = theirHandBacks().length;
           if (n < waiting.hand) waiting.hand = n;
@@ -1295,7 +1283,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       if (waiting.forBattlefield) {
         const owner = waiting.owner;
         const standIn = back;
-        requestAnimationFrame(() => {
+        nextFrame(() => {
           if (waiting === null || back !== standIn || owner === null || pendingPlacementFor(owner) === null) return;
           // AE26 (the Mana Leak screenshot): a CREATURE dragged to the battlefield carries a
           // placement (a column is reserved, this wait expects it there) — but while the other
@@ -1413,7 +1401,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       // The frame came first: the reservation moves the card on the next commit; its tile flies
       // from the release point to wherever it settles.
       stopWaiting('placement');
-      requestAnimationFrame(() => flyTile(card, from));
+      nextFrame(() => flyTile(card, from));
       return;
     }
     // The back this play already drew — following their pointer, or waiting at the release point —
@@ -1448,34 +1436,34 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     // again each frame until it is there.
     // A spell that reaches the stack meanwhile waits for the glide (`handoff`'s `settle`).
     glide = 'seeking';
-    const seek = (frames: number): void => {
-      if (waiting === null || back !== standIn) return;
+    let frames = GAP_FRAMES;
+    const stopSeeking = everyFrame(() => {
+      if (waiting === null || back !== standIn) return null;
       const gap = expectedGapBox(canvas, 'them');
       const box2 = overlay()?.getBoundingClientRect();
+      if ((gap === null || box2 === undefined) && frames-- > 0) return NOT_YET;
+      stopSeeking();
       if (gap === null || box2 === undefined) {
-        if (frames > 0) requestAnimationFrame(() => seek(frames - 1));
-        else {
+        glide = null;
+        return () => afterGlideEnds?.();
+      }
+      return () => {
+        // It stands in the gap from here: a spell it hands over to (a creature held on the stack)
+        // is drawn there, not back at the release point (the Viridian Shaman recording).
+        backAt = { x: gap.left + gap.width / 2, y: gap.top + gap.height / 2 };
+        standIn.style.left = `${backAt.x - box2.left}px`;
+        standIn.style.top = `${backAt.y - box2.top}px`;
+        play.glideStartedAt = Date.now();
+        play.glideEndedAt = null;
+        glide = 'gliding';
+        stopGlide = afterGlide(standIn, () => {
+          play.glideEndedAt = Date.now();
+          stopGlide = null;
           glide = null;
           afterGlideEnds?.();
-        }
-        return;
-      }
-      // It stands in the gap from here: a spell it hands over to (a creature held on the stack)
-      // is drawn there, not back at the release point (the Viridian Shaman recording).
-      backAt = { x: gap.left + gap.width / 2, y: gap.top + gap.height / 2 };
-      standIn.style.left = `${backAt.x - box2.left}px`;
-      standIn.style.top = `${backAt.y - box2.top}px`;
-      play.glideStartedAt = Date.now();
-      play.glideEndedAt = null;
-      glide = 'gliding';
-      stopGlide = afterGlide(standIn, () => {
-        play.glideEndedAt = Date.now();
-        stopGlide = null;
-        glide = null;
-        afterGlideEnds?.();
-      }, GLIDE_MS);
-    };
-    requestAnimationFrame(() => seek(GAP_FRAMES));
+        }, GLIDE_MS);
+      };
+    });
   }
 
   function onEcho(payload: unknown): void {
@@ -1540,14 +1528,10 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * only see from the opponents view").
    */
   const placedDue = new Map<number, { at: PresenceSpot; grip: Grip }>();
-  let placedTimer: ReturnType<typeof setTimeout> | null = null;
-  let placedSent = 0;
-  function sendPlaced(): void {
-    placedTimer = null;
-    placedSent = Date.now();
+  const placedSend = throttle(PRESENCE_SEND_MS, () => {
     for (const [spell, { at, grip }] of placedDue) host.transport.emit(PLACED_EVENT, { matchId: host.matchId, type: 'placed', spell, at, grip });
     placedDue.clear();
-  }
+  });
   const unwatchSpellMoved = onSpellMoved((id, at, grip) => {
     if (!live || host.seat === null) return;
     const spot = spotOf(canvas, at);
@@ -1556,15 +1540,8 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     const pending = placedDue.get(id)?.grip;
     placedDue.set(id, { at: spot, grip: grip === 'drop' || pending === undefined ? grip : pending === 'grab' ? 'grab' : grip });
     // A let-go goes at once: the other screen's hand is off it the moment this one is.
-    if (grip === 'drop') {
-      if (placedTimer !== null) clearTimeout(placedTimer);
-      sendPlaced();
-      return;
-    }
-    if (placedTimer !== null) return;
-    const wait = PRESENCE_SEND_MS - (Date.now() - placedSent);
-    if (wait <= 0) sendPlaced();
-    else placedTimer = setTimeout(sendPlaced, wait);
+    if (grip === 'drop') placedSend.flush();
+    else placedSend.soon();
   });
 
   /**
@@ -1577,22 +1554,15 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * for the turn either way (`placed.ts`'s `clickable`).
    */
   let offeredDue: readonly number[] | null = null;
-  let offeredTimer: ReturnType<typeof setTimeout> | null = null;
-  let offeredSent = 0;
-  function sendOffered(): void {
-    offeredTimer = null;
-    if (offeredDue === null) return;
-    offeredSent = Date.now();
+  const offeredSend = throttle(PRESENCE_SEND_MS, () => {
+    if (offeredDue === null) return false;
     host.transport.emit(OFFERED_EVENT, { matchId: host.matchId, type: 'offered', cards: [...offeredDue] });
     offeredDue = null;
-  }
+  });
   const unwatchOwnClickable = onOwnClickable((cards) => {
     if (!live || host.seat === null) return;
     offeredDue = offeredDue === null ? cards : [...new Set([...offeredDue, ...cards])];
-    if (offeredTimer !== null) return;
-    const wait = PRESENCE_SEND_MS - (Date.now() - offeredSent);
-    if (wait <= 0) sendOffered();
-    else offeredTimer = setTimeout(sendOffered, wait);
+    offeredSend.soon();
   });
   function onOffered(payload: unknown): void {
     if (!live) return;
@@ -1630,8 +1600,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       unwatch?.();
       unwatchSpellMoved();
       unwatchOwnClickable();
-      if (offeredTimer !== null) clearTimeout(offeredTimer);
-      offeredTimer = null;
+      offeredSend.cancel();
       handMoveListeners.delete(sendHandMove);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerleave', onPointerLeave);
@@ -1639,11 +1608,9 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       canvas.removeEventListener('pointercancel', onPointerRelease);
       document.removeEventListener('visibilitychange', onVisibility);
       liftWatch.disconnect();
-      if (sendTimer !== null) clearTimeout(sendTimer);
-      sendTimer = null;
+      pointerSend.cancel();
       armRestate(false);
-      if (placedTimer !== null) clearTimeout(placedTimer);
-      placedTimer = null;
+      placedSend.cancel();
       takeDown();
     },
   };

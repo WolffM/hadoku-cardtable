@@ -262,7 +262,7 @@ import { carryCastOffStack, claimOwnLanding, endPlacement, notePlayedTo, placeme
 import { gripStackItem, holdSpell, isPlaced, onSpellDrawn, placeSpell, releaseSpell, stackBoxOf } from '../placed.ts';
 import { spotOf } from '../presence.ts';
 import { GLIDE_MS, HOUSE_DURATIONS } from '../../motion.ts';
-import { afterGlide, prefersReducedMotion, writeDurations } from '@hadoku/ui-shell/motion';
+import { afterGlide, nextFrame, perFrame, prefersReducedMotion, writeDurations } from '@hadoku/ui-shell/motion';
 import { drawnCentreOf, reportHandover, type HandoverFacts } from '../handover-report.ts';
 import type { GameEntityRef } from '@hadoku/forge-wire';
 import { combatArrows, type AutoTargetArrow } from './auto-targets.ts';
@@ -584,23 +584,18 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * once i cross over the boundary it seems to get stuck"). The latest point
    * wins; a `null` (the lift ended) is applied at once and drops the frame.
    */
-  let previewFrame = 0;
   let previewPoint: Point | null = null;
+  const preview = perFrame(() => () => previewPlayedTo(previewPoint));
   /** A landing waiting for Board's placement commit — see `settleParkedIfResolved`. */
-  let landingFrame = 0;
+  let cancelLanding = (): void => undefined;
   function previewAt(point: Point | null): void {
     previewPoint = point;
     if (point === null) {
-      if (previewFrame !== 0) cancelAnimationFrame(previewFrame);
-      previewFrame = 0;
+      preview.cancel();
       previewPlayedTo(null);
       return;
     }
-    if (previewFrame !== 0) return;
-    previewFrame = requestAnimationFrame(() => {
-      previewFrame = 0;
-      previewPlayedTo(previewPoint);
-    });
+    preview.soon();
   }
   /**
    * The hand's own reorder preview, once per frame — the same reason, and
@@ -617,27 +612,34 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * that scroll still moves, so a finger held still at the edge keeps the
    * cards past it coming.
    */
-  let handIndicatorFrame = 0;
   let handIndicatorArgs: { cardId: number; point: Point } | null = null;
   let handScrolledAt: number | null = null;
+  const handIndicator = perFrame((now) => {
+    const args = handIndicatorArgs;
+    if (args === null) return null;
+    return () => {
+      const scrolled = scrollHandToward(canvas, args.point, handScrolledAt === null ? 16 : now - handScrolledAt);
+      handScrolledAt = scrolled ? now : null;
+      updateHandIndicator(canvas, args.cardId, args.point);
+      if (scrolled) scheduleHandIndicator(args);
+    };
+  });
   function scheduleHandIndicator(args: { cardId: number; point: Point } | null): void {
     handIndicatorArgs = args;
     if (args === null) {
-      if (handIndicatorFrame !== 0) cancelAnimationFrame(handIndicatorFrame);
-      handIndicatorFrame = 0;
+      handIndicator.cancel();
       handScrolledAt = null;
       clearHandIndicator();
       return;
     }
-    if (handIndicatorFrame !== 0) return;
-    handIndicatorFrame = requestAnimationFrame((now) => {
-      handIndicatorFrame = 0;
-      if (handIndicatorArgs === null) return;
-      const scrolled = scrollHandToward(canvas, handIndicatorArgs.point, handScrolledAt === null ? 16 : now - handScrolledAt);
-      handScrolledAt = scrolled ? now : null;
-      updateHandIndicator(canvas, handIndicatorArgs.cardId, handIndicatorArgs.point);
-      if (scrolled) scheduleHandIndicator(handIndicatorArgs);
-    });
+    handIndicator.soon();
+  }
+  /** A lift put down without a play: the hand's reorder slot, the drop cues and the placement preview go. */
+  function dropLift(): void {
+    handPressIndex = null;
+    scheduleHandIndicator(null);
+    clearDropCues(canvas);
+    previewAt(null);
   }
   /** The lands a box touched that are still to be clicked, in order — see "A box taps lands". */
   let tapQueue: number[] = [];
@@ -858,14 +860,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * ram's start each asked for one, and each paint measures the board's cards — in combat, a layout of
    * the whole board several times a frame. A pointer's own paint stays immediate (`paint`).
    */
-  let paintFrame = 0;
-  function paintSoon(): void {
-    if (paintFrame !== 0) return;
-    paintFrame = requestAnimationFrame(() => {
-      paintFrame = 0;
-      if (live) paint();
-    });
-  }
+  const painting = perFrame(() => (live ? paint : null));
 
   /** Draw whatever the current state means, into lane A's overlay. Absent overlay: nothing. */
   function paint(): void {
@@ -1160,26 +1155,29 @@ export function installGestures(options: GestureOptions): GestureHandle {
     // "it must look the same" from both sides). Measured a frame later: the board draws the gap first.
     if (!spell && ghost !== null) {
       const me = parked;
-      landingFrame = requestAnimationFrame(() => {
-        landingFrame = 0;
-        if (parked !== me) return;
-        const gap = expectedGapBox(canvas, 'you');
-        if (gap === null) return;
-        me.at = { x: gap.left + gap.width / 2, y: gap.top + gap.height / 2 };
-        // A creature held on the stack first is drawn where its stand-in now waits, not back at
-        // the release point (the Viridian Shaman recording, 2026-10-09). Only while the
-        // registration is still the card's own: once promoted it is the stack item's.
-        if (isPlaced(source)) placeSpell(source, me.at, 'you');
-        ghost.style.left = `${me.at.x}px`;
-        ghost.style.top = `${me.at.y}px`;
-        me.glideStartedAt = Date.now();
-        // Its stack card, if Forge puts it there meanwhile, waits for the glide to end (`endGlide`).
-        if (!reduced() && !me.ghostHandedOff) {
-          me.gliding = true;
-          holdSpell(source);
-          stopGlide = afterGlide(ghost, () => endGlide(me), GLIDE_MS);
-        }
+      const landing = perFrame(() => {
+        const gap = parked === me ? expectedGapBox(canvas, 'you') : null;
+        if (gap === null) return null;
+        return () => {
+          if (parked !== me) return;
+          me.at = { x: gap.left + gap.width / 2, y: gap.top + gap.height / 2 };
+          // A creature held on the stack first is drawn where its stand-in now waits, not back at
+          // the release point (the Viridian Shaman recording, 2026-10-09). Only while the
+          // registration is still the card's own: once promoted it is the stack item's.
+          if (isPlaced(source)) placeSpell(source, me.at, 'you');
+          ghost.style.left = `${me.at.x}px`;
+          ghost.style.top = `${me.at.y}px`;
+          me.glideStartedAt = Date.now();
+          // Its stack card, if Forge puts it there meanwhile, waits for the glide to end (`endGlide`).
+          if (!reduced() && !me.ghostHandedOff) {
+            me.gliding = true;
+            holdSpell(source);
+            stopGlide = afterGlide(ghost, () => endGlide(me), GLIDE_MS);
+          }
+        };
       });
+      landing.soon();
+      cancelLanding = landing.cancel;
     }
     unansweredTimer = setTimeout(onParkUnanswered, PARK_UNANSWERED_MS);
     // The pointer is at the park point now; the arrow follows it from there
@@ -1442,10 +1440,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
     if (drag !== null && drag.lifted) {
       const d = drag;
       drag = null;
-      handPressIndex = null;
-      scheduleHandIndicator(null);
-      clearDropCues(canvas);
-      previewAt(null);
+      dropLift();
       if (d.source !== null) floatCastLiftHome(canvas, d.source, d.from, () => {});
       paint();
     }
@@ -1511,8 +1506,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
         ghost.style.top = `${from.y}px`;
         (canvas.querySelector('.board') ?? canvas).appendChild(ghost);
       }
-      landingFrame = requestAnimationFrame(() => {
-        landingFrame = 0;
+      cancelLanding = nextFrame(() => {
         const settled = cardBox(canvas, p.source);
         if (settled !== arrived) arrived.removeAttribute(CAST_LANDING_ATTR);
         if (settled instanceof HTMLElement && settled.closest('[data-zone="battlefield"]') !== null) {
@@ -2073,10 +2067,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       if (event.pointerType === 'touch') {
         const d = drag;
         drag = null;
-        handPressIndex = null;
-        scheduleHandIndicator(null);
-        clearDropCues(canvas);
-        previewAt(null);
+        dropLift();
         hover = null;
         // Never lifted (a touch lifts on the move, not the press): nothing to float home.
         if (d.source !== null) clearCastLift(canvas, d.source);
@@ -2211,10 +2202,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       return;
     }
     if (drag !== null && drag.lifted) {
-      handPressIndex = null;
-      scheduleHandIndicator(null);
-      clearDropCues(canvas);
-      previewAt(null);
+      dropLift();
       const liftedSource = drag.source;
       // A lift that never left its card has nowhere to float home from: it just goes.
       if (liftedSource !== null) {
@@ -2289,7 +2277,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
     syncStackStandIn();
     syncParkedGhost();
     followStack(overlayOf(canvas), stackAims());
-    paintSoon();
+    painting.soon();
   });
   /**
    * The ghost's own handoff (§S) — see `syncParkedGhost`'s header for why
@@ -2322,7 +2310,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
     );
     if (setOff.length > 0) {
       for (const id of setOff) if (Number.isInteger(id)) rammed.add(id);
-      paintSoon();
+      painting.soon();
     }
     if (records.every((r) => r.type === 'attributes')) return;
     // Our own arrow and marquee live in the overlay; reacting to those would be
@@ -2368,10 +2356,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
       // A gesture disposed mid-flight (a remount, a resync) leaves no
       // placement preview behind either.
       if ((drag !== null && drag.lifted) || parked !== null) previewAt(null);
-      if (landingFrame !== 0) cancelAnimationFrame(landingFrame);
-      landingFrame = 0;
-      if (paintFrame !== 0) cancelAnimationFrame(paintFrame);
-      paintFrame = 0;
+      cancelLanding();
+      painting.cancel();
       endPark('disposed');
       endTapSweep();
       canvas.removeAttribute(CANVAS_ATTR);
