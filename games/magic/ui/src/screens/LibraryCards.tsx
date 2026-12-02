@@ -180,7 +180,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
                   disabled={rules === null}
                   onClick={() => pick(open.name, p.scryfallId)}
                 >
-                  <img src={cardImageUrl(p.scryfallId, 'small') ?? undefined} alt="" loading="lazy" />
+                  <img src={cardImageUrl(p.scryfallId) ?? undefined} alt="" loading="lazy" />
                   <span className="library-cards__marks">
                     {p.oldest && <Icon name="hourglass" size={uiLength('0.75rem')} />}
                     {p.isDefault && <Icon name="circle-dot" size={uiLength('0.75rem')} />}
