@@ -14,7 +14,7 @@ import { choice, custom, defineRoomSettings, toggle, type SettingsOf } from '@ha
 import { ROOM_FLOOR_TIERS } from '@hadoku/platform-wire/tiers';
 
 import { isRegisteredGameType } from './game-type-spec.ts';
-import { CONSTRUCTED_MODES, DEFAULT_GAME_TYPE, GAME_TYPES, GameTypeSchema, RoomModeSchema, type RoomMode } from './room-modes.ts';
+import { CONSTRUCTED_GAME_TYPE, CONSTRUCTED_MODES, DEFAULT_GAME_TYPE, GAME_TYPES, GameTypeSchema, RoomModeSchema, type RoomMode } from './room-modes.ts';
 import { RulesetSchema, type Ruleset } from './ruleset.ts';
 
 export { AVATAR_ID_MAX };
@@ -251,7 +251,7 @@ export const CreateRoomBodySchema = body({
   modeOptions: z.unknown().optional(),
 }).transform(({ mode, modeOptions, ...room }, ctx) => {
   if (mode === undefined && modeOptions === undefined) return { ...room, mode: undefined };
-  if (room.gameType !== 'constructed-1v1') return refuse(ctx, mode, 'only a constructed room has a mode');
+  if (room.gameType !== CONSTRUCTED_GAME_TYPE) return refuse(ctx, mode, 'only a constructed room has a mode');
   const parsed = roomMode(mode, modeOptions);
   return parsed.ok ? { ...room, mode: parsed.value } : refuse(ctx, mode, parsed.error);
 });

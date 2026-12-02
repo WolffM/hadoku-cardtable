@@ -554,6 +554,12 @@ describe('a match’s facts', () => {
     expect(matchAttr('endReason', 'other')).toBeNull();
   });
 
+  it('name a Modern, Legacy or Vintage pool’s year, as a Standard one’s', () => {
+    expect(matchAttr('pool', 'modern-2016-07-22')).toBe('2016');
+    expect(matchAttr('pool', 'legacy-2016-07-22')).toBe('2016');
+    expect(matchAttr('pool', 'vintage-2016-07-22')).toBe('2016');
+  });
+
   it('a winning deck is a library deck with two games or more behind it', () => {
     expect(winningDecks(DECKS).map((r) => r.value)).toEqual(['Azorius Fliers']);
     const twoGames = { value: 'Burn', games: 2, wins: 2, losses: 0, draws: 0, attrs: { deckId: 'power-legacy-2016-1-burn' } };

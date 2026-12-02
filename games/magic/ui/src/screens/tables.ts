@@ -67,7 +67,7 @@ export function isEra(f: TableFormat): boolean {
 
 export type GauntletOutcome = { ok: true; view: GauntletView } | { ok: false; error: string };
 
-/** One era a Gauntlet may be played in, as `GET /api/tables/gauntlet/eras` names it ("Modern — 2022"). */
+/** One era a Gauntlet may be played in, as `GET /api/tables/gauntlet/eras` names it ("Modern 2022"). */
 export interface GauntletEraOption {
   id: string;
   family: FormatFamily;

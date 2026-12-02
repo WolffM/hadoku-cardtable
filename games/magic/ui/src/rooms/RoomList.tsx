@@ -24,7 +24,7 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { usePrefs } from '@wolffm/prefs-client/react';
-import { magicGame, PAGE_EVENT_PATH, type ChallengeEvent } from '@hadoku/shared';
+import { CONSTRUCTED_GAME_TYPE, magicGame, PAGE_EVENT_PATH, type ChallengeEvent } from '@hadoku/shared';
 
 import { apiUrl, sendJson } from '@hadoku/game-ui/http.ts';
 import { useLoad } from '@hadoku/game-ui/load.ts';
@@ -254,8 +254,8 @@ export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
   const rowExtras = useCallback((room: FrontRoom): RoomFrontRowExtras => {
     const view = roomCardView(room, isMine(room));
     return {
-      scene: room.gameType === 'draft' ? <PodScene /> : room.gameType === 'constructed-1v1' ? <DecksFacingScene /> : null,
-      typeIcon: room.gameType === 'draft' ? <DraftIcon /> : room.gameType === 'constructed-1v1' ? <ConstructedIcon /> : null,
+      scene: room.gameType === 'draft' ? <PodScene /> : room.gameType === CONSTRUCTED_GAME_TYPE ? <DecksFacingScene /> : null,
+      typeIcon: room.gameType === 'draft' ? <DraftIcon /> : room.gameType === CONSTRUCTED_GAME_TYPE ? <ConstructedIcon /> : null,
       trophy: view.tournament ? <TrophyIcon /> : undefined,
       modeChip: (
         <span className="room-card__mode-chip" data-testid="room-mode-chip">

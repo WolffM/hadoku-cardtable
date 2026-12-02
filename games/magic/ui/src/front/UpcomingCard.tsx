@@ -19,7 +19,7 @@
  */
 
 import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { EventView } from '@hadoku/shared';
+import { eraLabel, type EventView } from '@hadoku/shared';
 
 import { Reveal } from '@hadoku/ui-shell/components';
 import { roomsClient } from '../rooms/api.ts';
@@ -28,7 +28,6 @@ import { navigate } from '@hadoku/game-ui/screens/route.ts';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
 import { countdown } from '@hadoku/game-ui/front/countdown.ts';
 import { EVENT_KIND_LABELS, eventsApi, fromLocalInput, refreshEvents, toLocalInput, upcoming, useEvents, whenLabel } from './events.ts';
-import { formatEraLabel } from './formatLabel.ts';
 import { SignupsChip } from './Signups.tsx';
 import { Gallery, GallerySkeleton } from '@hadoku/game-ui/front/Gallery.tsx';
 import { upcomingOpensOn } from '@hadoku/game-ui/front/gallery.ts';
@@ -51,7 +50,7 @@ function DateBlock({ at }: { at: string }) {
 function poolOf(event: EventView): string | null {
   const room = event.room ?? null;
   if (room === null) return null;
-  return room.pool ?? (room.format === '' ? null : formatEraLabel(room.format));
+  return room.pool ?? (room.format === '' ? null : eraLabel(room.format));
 }
 
 /** The gallery as it opens, on Calendar, with `count` rows of placeholders (none: the empty line's). */

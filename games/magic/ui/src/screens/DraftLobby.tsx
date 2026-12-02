@@ -89,7 +89,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import type { CubeSummary, DraftPlan, DraftPreset, ImportCubeBody, PoolSource, Ruleset, SetSummary } from '@hadoku/shared';
+import { sameSource, type CubeSummary, type DraftPlan, type DraftPreset, type ImportCubeBody, type PoolSource, type Ruleset, type SetSummary } from '@hadoku/shared';
 
 import { poolsClient, roomsClient, type PoolsClient, type RoomsClient, type RoomMember } from '../rooms/api.ts';
 import { latestReads } from '../rooms/latest.ts';
@@ -116,9 +116,7 @@ export function cubeIdsOf(plan: DraftPlan | null | undefined): string[] {
 
 /** Same source, same card — the only identity a `PoolSource` has. */
 function sourcesEqual(a: PoolSource, b: PoolSource | null): boolean {
-  if (b === null || a.kind !== b.kind) return false;
-  if (a.kind === 'cube') return b.kind === 'cube' && a.cubeId === b.cubeId;
-  return b.kind === 'set' && a.code === b.code && a.style === b.style;
+  return b !== null && sameSource(a, b);
 }
 
 /**

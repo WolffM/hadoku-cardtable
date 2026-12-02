@@ -34,10 +34,10 @@
  */
 
 import {
-	FORMAT_FAMILY_LABELS,
 	GAUNTLET_DECKS,
 	GAUNTLET_PHASES,
 	GAUNTLET_SNAKE,
+	eraLabel,
 	eraOf,
 	pickRandom,
 	type GauntletAct,
@@ -138,11 +138,6 @@ type GauntletRefusal =
 
 export type GauntletResult = { ok: true; state: GauntletState } | { ok: false; reason: GauntletRefusal };
 
-function eraTitle(id: string): string {
-	const era = eraOf(id);
-	return era === null ? id : `${FORMAT_FAMILY_LABELS[era.family]} — ${String(era.year)}`;
-}
-
 /**
  * The eras a Gauntlet is offered and drawn in: every era of the library with
  * at least `GAUNTLET_DECKS` decks, in the library's own order. Fewer and the
@@ -157,7 +152,7 @@ export function gauntletEras(formats: readonly { id: string; family: string }[],
 	}
 	return formats.flatMap((f) => {
 		const ids = byEra.get(f.id) ?? [];
-		return ids.length >= GAUNTLET_DECKS ? [{ id: f.id, family: f.family, title: eraTitle(f.id), decks: ids }] : [];
+		return ids.length >= GAUNTLET_DECKS ? [{ id: f.id, family: f.family, title: eraLabel(f.id), decks: ids }] : [];
 	});
 }
 
@@ -212,7 +207,7 @@ export function pickEra(eras: readonly GauntletEraPool[], options: GauntletOptio
 	const eligible = eras.filter(
 		(e) =>
 			e.decks.length >= GAUNTLET_DECKS &&
-			(options.year === undefined || eraYear(e.id) === options.year) &&
+			(options.year === undefined || eraOf(e.id)?.year === options.year) &&
 			(options.family === undefined || e.family === options.family),
 	);
 	if (eligible.length === 0) return null;
@@ -222,12 +217,6 @@ export function pickEra(eras: readonly GauntletEraPool[], options: GauntletOptio
 		eligible.filter((e) => e.family === family),
 		random,
 	);
-}
-
-/** The year an era's id names: its date's (`2012-07-13`, `modern-2012-07-13`). */
-function eraYear(id: string): number | null {
-	const m = /(\d{4})-\d{2}-\d{2}$/.exec(id);
-	return m === null ? null : Number(m[1]);
 }
 
 /** Draw the era, ten distinct decks of it and the coin flip (`pickEra`'s own doc for the era). */

@@ -8,6 +8,8 @@
  *
  * Pure here on purpose, same reason `roomCard.ts` is: every combination is a table, not a mount.
  */
+import { CONSTRUCTED_GAME_TYPE } from '@hadoku/shared';
+
 import type { RoomView } from '../rooms/api.ts';
 import type { RoomCardView } from './roomCard.ts';
 
@@ -24,7 +26,7 @@ export function matchesRoomFilters(room: RoomView, view: RoomCardView, filters: 
   if (filters.type === 'draft' && room.gameType !== 'draft') return false;
   // Strictly Magic's own Constructed, not merely "not a draft": a registered non-Magic room
   // (bomberman, say) is neither of this pair, so it matches NEITHER [Draft | Constructed] choice.
-  if (filters.type === 'constructed' && room.gameType !== 'constructed-1v1') return false;
+  if (filters.type === 'constructed' && room.gameType !== CONSTRUCTED_GAME_TYPE) return false;
   if (filters.notFull && view.seatsFilled >= view.seatsCapacity) return false;
   if (filters.kind === 'tournament' && !view.tournament) return false;
   if (filters.kind === 'duel' && view.tournament) return false;

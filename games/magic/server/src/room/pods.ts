@@ -12,6 +12,7 @@
 
 import { readyParticipants } from '@wolffm/rooms-server';
 import {
+	CONSTRUCTED_GAME_TYPE,
 	gameTypeSpec,
 	podRecords,
 	POD_MAX_SEATS,
@@ -93,7 +94,7 @@ function isDraftType(gameType: string): boolean {
 
 /** Magic's constructed type: a 1v1 table, or a Swiss pod with Tournament on. Every other game type answers false. */
 function isConstructedType(gameType: string): boolean {
-	return gameType === 'constructed-1v1';
+	return gameType === CONSTRUCTED_GAME_TYPE;
 }
 
 /** `isDraftType`, for a room in hand. */

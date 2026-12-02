@@ -13,7 +13,7 @@
  * other call.
  */
 
-import { gameTypeSpec, type ConstructedMode, type SeriesPhase } from '@hadoku/shared';
+import { CONSTRUCTED_GAME_TYPE, gameTypeSpec, type ConstructedMode, type SeriesPhase } from '@hadoku/shared';
 
 interface SeriesFormat {
 	/** Games a NEW series is best of. */
@@ -54,7 +54,7 @@ export function seriesFormatOf(room: SeriesRoom): SeriesFormat {
 	if (room.gameType === 'draft') return POD;
 	if (room.mode === 'gauntlet') return GAUNTLET;
 	if (room.tournament === true) return POD;
-	if (room.gameType === 'constructed-1v1') return CONSTRUCTED;
+	if (room.gameType === CONSTRUCTED_GAME_TYPE) return CONSTRUCTED;
 	const spec = gameTypeSpec(room.gameType);
 	return spec === undefined ? CONSTRUCTED : { length: spec.series.length, sideboarding: false };
 }

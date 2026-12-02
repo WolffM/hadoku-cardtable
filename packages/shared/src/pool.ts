@@ -18,7 +18,7 @@ export const DraftPlanSchema = z.strictObject({
 export type DraftPlan = z.infer<typeof DraftPlanSchema>;
 
 /** Two sources are the SAME round, for display: an exact match, not the server's `sourceKey` grouping (which puts a set's two styles on one verdict); a display name must not conflate the two styles. */
-function sameSource(a: PoolSource, b: PoolSource): boolean {
+export function sameSource(a: PoolSource, b: PoolSource): boolean {
   if (a.kind === 'cube') return b.kind === 'cube' && a.cubeId === b.cubeId;
   return b.kind === 'set' && a.code === b.code && a.style === b.style;
 }

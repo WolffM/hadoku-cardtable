@@ -7,7 +7,7 @@
 
 import type { MatchMeta, RenderName } from '@wolffm/game-stats-ui';
 import type { MatchView, StatAttr } from '@wolffm/prefs-client/games';
-import { MATCH_FORMAT, ROOM_KIND_LABELS } from '@hadoku/shared';
+import { MATCH_FORMAT, ROOM_KIND_LABELS, eraOf } from '@hadoku/shared';
 
 import { ManaPip } from '../components/ManaPip.tsx';
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
@@ -57,7 +57,7 @@ const ENDED: Readonly<Record<string, string>> = { life: 'Life', poison: 'Poison'
 /**
  * A match attr as a feed's meta line says it, or null to leave it out. `routes.ts`'s matchStart
  * reports the format's family as `format` (`modern`, `free`, `draft`) and the room's pool as `pool`,
- * an era's date for a library format: so `Modern` then `2016`, `Free pick`, `Draft pod`.
+ * an era's id for a library format (`modern-2016-07-22`): so `Modern` then `2016`, `Free pick`, `Draft pod`.
  */
 export function matchAttr(key: string, value: StatAttr): string | null {
   if (typeof value !== 'string') return null;
@@ -66,7 +66,7 @@ export function matchAttr(key: string, value: StatAttr): string | null {
     if (value === MATCH_FORMAT.free) return ROOM_KIND_LABELS.free;
     return FORMAT_TABS.find((f) => f.id === value)?.label ?? null;
   }
-  if (key === 'pool') return /^(\d{4})-\d{2}-\d{2}$/.exec(value)?.[1] ?? null;
+  if (key === 'pool') return eraOf(value)?.year.toString() ?? null;
   if (key === 'endReason') return ENDED[value] ?? null;
   return null;
 }

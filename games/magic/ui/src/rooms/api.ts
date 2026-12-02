@@ -34,6 +34,7 @@
  */
 
 import {
+  CONSTRUCTED_GAME_TYPE,
   RoomBodySchema,
   CubeArtsSchema,
   CubeListingSchema,
@@ -77,7 +78,7 @@ export type RoomView = RoomBody;
 
 /** The types the create form offers, as the operator named them (2026-10-21). The wire ids stay. */
 export const GAME_TYPES: readonly { value: GameType; label: string }[] = [
-  { value: 'constructed-1v1', label: 'Constructed' },
+  { value: CONSTRUCTED_GAME_TYPE, label: 'Constructed' },
   { value: 'draft', label: 'Draft' },
 ];
 

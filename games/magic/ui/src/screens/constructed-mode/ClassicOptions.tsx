@@ -14,14 +14,14 @@
  */
 
 import { useEffect, useState } from 'react';
+import { eraLabel } from '@hadoku/shared';
 
 import { YearSlider } from '../../components/YearSlider.tsx';
-import { formatEraLabel } from '../../front/formatLabel.ts';
 import { erasOf, FORMAT_TABS, type FormatFamily, type TableFormat } from '../tables.ts';
 import { eraStops, FormatTabs } from './FormatTabs.tsx';
 
 function poolLabel(formats: readonly TableFormat[], id: string): string {
-  return formats.some((f) => f.id === id) ? formatEraLabel(id) : id;
+  return formats.some((f) => f.id === id) ? eraLabel(id) : id;
 }
 
 export function ClassicOptions({

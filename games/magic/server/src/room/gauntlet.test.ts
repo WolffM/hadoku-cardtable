@@ -102,7 +102,7 @@ describe('the eras a Gauntlet is drawn from', () => {
 		);
 		expect(offered.map((e) => e.id)).toEqual(['2022-04-29', 'vintage-2022-04-29']);
 		expect(offered[0]!.decks).toHaveLength(GAUNTLET_DECKS);
-		expect(offered.map((e) => e.title)).toEqual(['Standard — 2022', 'Vintage — 2022']);
+		expect(offered.map((e) => e.title)).toEqual(['Standard 2022', 'Vintage 2022']);
 	});
 
 	it('draws a random era only from the eligible ones, and refuses a chosen era below ten decks', () => {

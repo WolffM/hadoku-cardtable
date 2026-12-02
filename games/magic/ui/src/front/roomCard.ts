@@ -15,11 +15,10 @@
  * the name itself, and `RoomList.tsx` reads that straight off `room.name`.
  */
 
-import { CLOSED_SEAT, FORMAT_FAMILIES, POD_MAX_SEATS, POD_SEATS, ROOM_KIND_LABELS, eraOf, isPodAi, magicGame, planDisplayName, roomAiOf, type Look } from '@hadoku/shared';
+import { CLOSED_SEAT, CONSTRUCTED_GAME_TYPE, FORMAT_FAMILIES, FORMAT_FAMILY_LABELS, POD_MAX_SEATS, POD_SEATS, ROOM_KIND_LABELS, eraLabel, eraOf, isPodAi, magicGame, planDisplayName, roomAiOf, type GauntletOptions, type Look, type RandomPool } from '@hadoku/shared';
 
 import type { RoomView } from '../rooms/api.ts';
 import { countdown } from '@hadoku/game-ui/front/countdown.ts';
-import { formatEraLabel } from './formatLabel.ts';
 
 export type RoomStateKey = 'lobby' | 'drafting' | 'building' | 'playing' | 'sideboarding' | 'rounds' | 'done';
 
@@ -83,7 +82,7 @@ export type RoomFamily = (typeof FORMAT_FAMILIES)[number] | 'draft' | 'other';
  * for it to land).
  */
 function isMagicRoom(room: RoomView): boolean {
-  return room.gameType === 'draft' || room.gameType === 'constructed-1v1';
+  return room.gameType === 'draft' || room.gameType === CONSTRUCTED_GAME_TYPE;
 }
 
 /**
@@ -133,19 +132,19 @@ function modeChip(room: RoomView): RoomModeChip {
   if (mode === 'freeplay') return { icon: null, text: ROOM_KIND_LABELS.free };
   if (mode === 'classic') {
     // Ruling 5 (2026-10-27): a format era's id reads as a short label — "Standard 2018",
-    // "Modern 2011", "Legacy 2011" — never its raw id. `formatEraLabel` is the one pure
-    // formatter, tested on its own (`formatLabel.test.ts`).
-    return { icon: 'classic', text: formatEraLabel(format) };
+    // "Modern 2011", "Legacy 2011" — never its raw id. `eraLabel` is the one pure
+    // formatter, tested on its own (`@hadoku/shared`'s `room-modes.test.ts`).
+    return { icon: 'classic', text: eraLabel(format) };
   }
   if (mode === 'gauntlet') {
-    const opts = modeOptions as { family?: string; year?: number } | null;
-    const text = [opts?.family === undefined ? null : capitalize(opts.family), opts?.year ?? null].filter((w) => w !== null).join(' ') || 'Any era';
+    const opts = modeOptions as GauntletOptions | null;
+    const text = [opts?.family === undefined ? null : FORMAT_FAMILY_LABELS[opts.family], opts?.year ?? null].filter((w) => w !== null).join(' ') || 'Any era';
     return { icon: 'gauntlet', text };
   }
   // 'random'
-  const opts = modeOptions as { pool?: string } | null;
+  const opts = modeOptions as { pool?: RandomPool } | null;
   const pool = opts?.pool ?? 'full';
-  return { icon: 'random', text: pool === 'full' ? 'Full' : capitalize(pool) };
+  return { icon: 'random', text: pool === 'full' ? 'Full' : FORMAT_FAMILY_LABELS[pool] };
 }
 
 /** Bo1 / Bo3, read off the room's first table — every room has at least one once the server has sent it. */

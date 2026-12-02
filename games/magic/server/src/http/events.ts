@@ -41,6 +41,7 @@ import { isDurableParticipantId } from '@wolffm/rooms-protocol';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
 import {
 	AttachFormBodySchema,
+	CONSTRUCTED_GAME_TYPE,
 	CreateEventBodySchema,
 	FREE_PICK,
 	isEventSignupForm,
@@ -423,7 +424,7 @@ export function attachEvents(api: Router, deps: EventsDeps): void {
 		const created = lobby.create(host, { ...room, scheduledFor: startsAt });
 		if (!created.ok) return res.status(403).json({ error: 'the edge did not name you, so you cannot organize an event' });
 		const roomId = created.room.id;
-		const constructed = body.room.gameType === 'constructed-1v1';
+		const constructed = body.room.gameType === CONSTRUCTED_GAME_TYPE;
 		if (body.format !== undefined && !freePlay) lobby.setFormat(roomId, organizer.id, body.format);
 		const settings = constructed ? { ...body.settings, tournament: true } : body.settings;
 		if (Object.keys(settings).length > 0) lobby.setSettings(roomId, organizer.id, settings);

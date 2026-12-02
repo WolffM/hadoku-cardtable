@@ -24,8 +24,10 @@ import type { FormatFamily } from '@hadoku/carddata/formats';
 import { isRegisteredGameType, registerGameType } from './game-type-spec.ts';
 import { POD_MAX_SEATS } from './pod.ts';
 
+/** A Constructed room's game type: the wire id every reader compares with. */
+export const CONSTRUCTED_GAME_TYPE = 'constructed-1v1' as const;
 /** Magic's own two game types — still a closed list for `isMagicGameType` and the HTTP create/patch gate, which stay Magic-only. */
-export const GAME_TYPES = ['constructed-1v1', 'draft'] as const;
+export const GAME_TYPES = [CONSTRUCTED_GAME_TYPE, 'draft'] as const;
 /**
  * Any game type a `GameTypeSpec` has registered (`game-type-spec.ts`) —
  * open, not a closed union. Magic's own two are registered immediately
@@ -55,7 +57,7 @@ export type GameType = string;
  * `http/routes.ts` and wired in per game type through `Lobby.useGameType`.
  */
 registerGameType({
-  id: 'constructed-1v1',
+  id: CONSTRUCTED_GAME_TYPE,
   seats: { min: 2, max: 2 },
   table: { seats: 2 },
   ready: true,
@@ -81,7 +83,7 @@ registerGameType({
  * field (the HTTP create/patch gate, still Magic-only), and a literal is a
  * `GameType` everywhere one is wanted, so nothing else narrows.
  */
-export const DEFAULT_GAME_TYPE = 'constructed-1v1' as const;
+export const DEFAULT_GAME_TYPE = CONSTRUCTED_GAME_TYPE;
 
 /** A Constructed room's four modes. */
 export const CONSTRUCTED_MODES = ['classic', 'gauntlet', 'random', 'freeplay'] as const;
@@ -131,6 +133,12 @@ const ERA_ID = new RegExp(`^(?:(${FORMAT_FAMILIES.filter((f) => f !== 'standard'
 export function eraOf(id: string): { family: FormatFamily; year: number } | null {
   const m = ERA_ID.exec(id);
   return m === null ? null : { family: (m[1] as FormatFamily | undefined) ?? 'standard', year: Number(m[2]) };
+}
+
+/** An era's id as its family's name and its year ("legacy-2011-07-15" → "Legacy 2011"); anything else unchanged. */
+export function eraLabel(id: string): string {
+  const era = eraOf(id);
+  return era === null ? id : `${FORMAT_FAMILY_LABELS[era.family]} ${String(era.year)}`;
 }
 
 /**

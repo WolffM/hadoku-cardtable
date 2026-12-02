@@ -174,7 +174,7 @@ import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/d
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, MATCH_FORMAT, podOfDeckId, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableDeckRow, type TableFormatRow, type TableViewRow, WAITING_ON_SEAT } from '@hadoku/shared';
+import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, MATCH_FORMAT, podOfDeckId, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableDeckRow, type TableFormatRow, type TableViewRow, WAITING_ON_SEAT } from '@hadoku/shared';
 
 import type { DraftRooms, PodDeal } from '../room/draftRooms.js';
 import { botPoolAt, botSeatAcrossFrom, builtDeckOf, notesAt, notesForParticipant, stateOf, viewForParticipant } from '../room/draftRooms.js';
@@ -537,9 +537,6 @@ export function draftPoolForMember(memberId: string, rooms: DraftRooms | null): 
 
 /* ── what a room holds for each player ───────────────────────────────── */
 
-/** The one game type a table is built for. `draft` rooms are a later wave. */
-const CONSTRUCTED = 'constructed-1v1';
-
 /**
  * A table's own seat count, from its room's registered `GameTypeSpec`'s `table.seats`: both of
  * Magic's own types, always 2 (a Forge match, however big the room). Only a Magic room has tables
@@ -552,12 +549,12 @@ function tableSeatCount(room: Pick<RoomViewLike, 'gameType'>): number {
 /**
  * The same bound, before any room is known: `POST …/sit`'s body is parsed
  * before the room is loaded, so it cannot read a room's own spec yet. Reads
- * `CONSTRUCTED`'s — a seat past it still answers plainly here rather than
+ * `CONSTRUCTED_GAME_TYPE`'s — a seat past it still answers plainly here rather than
  * failing confusingly once the room is read; a seat `tableSeatCount` would
  * refuse for THIS room is caught there regardless.
  */
 function bodySeatBound(): number {
-	return gameTypeSpec(CONSTRUCTED)?.seats.max ?? 2;
+	return gameTypeSpec(CONSTRUCTED_GAME_TYPE)?.seats.max ?? 2;
 }
 
 /** The same answer for a room that does not exist and one you are not in. */
@@ -1138,7 +1135,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 					},
 				}),
 	};
-	rooms?.useGameType?.('constructed-1v1', magicHooks);
+	rooms?.useGameType?.(CONSTRUCTED_GAME_TYPE, magicHooks);
 	rooms?.useGameType?.('draft', magicHooks);
 	deps.draftRooms?.setPodLookup((podId) => rooms?.podDraft?.(podId) ?? null);
 
@@ -1445,9 +1442,9 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	}
 
 	function wrongGameType(room: RoomViewLike, res: Response): boolean {
-		if (room.gameType === CONSTRUCTED) return false;
+		if (room.gameType === CONSTRUCTED_GAME_TYPE) return false;
 		if (room.gameType === 'draft' && (gameOf(room).pod?.phase === 'rounds' || gameOf(room).pod?.phase === 'done')) return false;
-		res.status(409).json({ error: `this room plays ${room.gameType}, not ${CONSTRUCTED} or a pod at its tables` });
+		res.status(409).json({ error: `this room plays ${room.gameType}, not ${CONSTRUCTED_GAME_TYPE} or a pod at its tables` });
 		return true;
 	}
 
@@ -1481,7 +1478,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 
 	/** An All Random room's pool, or null for every other room. */
 	function randomPoolOf(room: RoomViewLike): RandomPool | null {
-		if (room.gameType !== CONSTRUCTED || gameOf(room).mode !== 'random') return null;
+		if (room.gameType !== CONSTRUCTED_GAME_TYPE || gameOf(room).mode !== 'random') return null;
 		const options = RandomOptionsSchema.safeParse(gameOf(room).modeOptions);
 		return options.success ? options.data.pool : null;
 	}

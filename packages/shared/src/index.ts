@@ -489,6 +489,7 @@ export {
   DraftPresetSchema,
   SavePresetBodySchema,
   sourceLabel,
+  sameSource,
   planDisplayName,
   type PoolSource,
   type DraftPlan,
@@ -498,6 +499,7 @@ export {
   type DraftPreset,
 } from './pool.ts';
 export {
+  CONSTRUCTED_GAME_TYPE,
   GAME_TYPES,
   GameTypeSchema,
   DEFAULT_GAME_TYPE,
@@ -507,6 +509,7 @@ export {
   FORMAT_FAMILY_LABELS,
   FormatFamilySchema,
   eraOf,
+  eraLabel,
   RANDOM_POOLS,
   RandomPoolSchema,
   ClassicOptionsSchema,

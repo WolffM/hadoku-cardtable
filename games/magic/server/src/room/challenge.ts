@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { LIBRARY, formatIdOf, type LibraryCollection } from '@hadoku/deck/library';
-import type { ChallengeEvent, ChallengeField } from '@hadoku/shared';
+import { CONSTRUCTED_GAME_TYPE, type ChallengeEvent, type ChallengeField } from '@hadoku/shared';
 
 import type { Lobby, RoomView } from './lobby.js';
 import type { Caller } from '@hadoku/game-server/room/caller';
@@ -153,7 +153,7 @@ function roomInput(event: Loaded, seats: readonly string[], mine: number, field:
 	}
 	return {
 		name: challengeRoomName(event.record.event, field),
-		gameType: 'constructed-1v1',
+		gameType: CONSTRUCTED_GAME_TYPE,
 		clientMode: 'builtin',
 		historical: true,
 		historicalFormat: formatIdOf(event.collection),

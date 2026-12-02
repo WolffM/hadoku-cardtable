@@ -18,7 +18,7 @@
  * never drawn: a stale table from an earlier visit is worse than a load.
  */
 
-import { magicGame } from '@hadoku/shared';
+import { CONSTRUCTED_GAME_TYPE, magicGame } from '@hadoku/shared';
 import {
   legalDecksIn,
   newestFormat,
@@ -51,7 +51,7 @@ async function readRoom(view: RoomView, tables: TablesClient): Promise<WarmRoom 
   // Only a Constructed room ever shows a deck picker: a draft holds no deck of its own, and
   // neither does any OTHER registered game type (bomberman, say) — "not a draft" used to stand in
   // for "is Constructed", which wrongly fetched Magic's whole deck catalogue for a non-Magic room.
-  const needsCatalogue = view.gameType === 'constructed-1v1';
+  const needsCatalogue = view.gameType === CONSTRUCTED_GAME_TYPE;
   const [table, catalogue] = await Promise.all([
     tables.table(view.id),
     needsCatalogue ? Promise.all([tables.formats(), tables.decks()]).then(([formats, decks]) => ({ formats, decks })) : undefined,

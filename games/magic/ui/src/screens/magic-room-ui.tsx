@@ -159,7 +159,7 @@ import { CONSTRUCTED_LIMITS, LIMITED_MIN_MAIN_DECK_SIZE, mainDeckSize } from '@h
  * `RoomTable` (a seat's whole state at one table), and the two would clash by
  * name if both were imported bare into this file.
  */
-import { AI_SEAT, DEFAULT_ROOM_SETTINGS, isMagicGameType, magicGame, OPEN_ROOM_LOCKS, POD_SEATS, roomAiOf } from '@hadoku/shared';
+import { AI_SEAT, CONSTRUCTED_GAME_TYPE, DEFAULT_ROOM_SETTINGS, isMagicGameType, magicGame, OPEN_ROOM_LOCKS, POD_SEATS, roomAiOf } from '@hadoku/shared';
 import { clockOn, picksOwnDeck, roomLiveFeedKey, type ClockStart, type ConstructedMode, type GauntletView, type PodView, type RoomMode, type RoomTable as SharedRoomTable, type TournamentDecks } from '@hadoku/shared';
 
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
@@ -739,7 +739,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const formatLocked = locks.format !== null || underway;
   const rulesLocked = locks.rules !== null || underway;
   /** What the room plays: Constructed or Draft, as the create form named it. */
-  const gameType: GameType = draftRoom ? 'draft' : 'constructed-1v1';
+  const gameType: GameType = draftRoom ? 'draft' : CONSTRUCTED_GAME_TYPE;
   /** A draft room's type is the pod's once its deal is asked for. */
   const typeLocked = locks.gameType !== null || (draftRoom ? dealing : underway);
   /**
@@ -2195,7 +2195,7 @@ registerGameRoomUi('draft', {
   setup: (p) => <DraftSetup {...p} />,
   game: (p) => <DraftGame {...p} />,
 });
-registerGameRoomUi('constructed-1v1', {
+registerGameRoomUi(CONSTRUCTED_GAME_TYPE, {
   setup: (p) => <ConstructedSetup {...p} />,
   game: (p) => <ConstructedGame {...p} />,
 });

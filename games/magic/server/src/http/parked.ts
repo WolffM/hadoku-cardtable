@@ -18,7 +18,7 @@
 
 import type { Request, Response, Router } from 'express';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
-import { currentMode } from '@hadoku/shared';
+import { CONSTRUCTED_GAME_TYPE, currentMode } from '@hadoku/shared';
 import { draftIdOfPool, type Lobby } from '../room/lobby.js';
 import type { ParkedStore, ParkedSummary } from '../play/parked.js';
 import type { PlayHandle } from '../play/socket.js';
@@ -115,7 +115,7 @@ export function attachParked(api: Router, deps: ParkedRoutesDeps): void {
 		const { match } = started;
 		const made = lobby.create(caller, {
 			name: record.room.name,
-			gameType: 'constructed-1v1',
+			gameType: CONSTRUCTED_GAME_TYPE,
 			clientMode: record.room.clientMode,
 			// A Gauntlet's or a tournament's table is driven by its own rounds; the game goes on in a plain table.
 			// A game parked while Free play was Classic's switch comes back in a Free play room (`currentMode`).
@@ -128,7 +128,7 @@ export function attachParked(api: Router, deps: ParkedRoutesDeps): void {
 		const roomId = made.room.id;
 		const tableId = made.room.tables[0]!.id;
 		for (const s of record.seats) if (s.owner !== null && s.owner !== caller.id) lobby.join(roomId, { id: s.owner, name: s.name, userId: null });
-		if (record.room.gameType === 'constructed-1v1' && draftIdOfPool(record.room.format) === null) lobby.setFormat(roomId, caller.id, record.room.format);
+		if (record.room.gameType === CONSTRUCTED_GAME_TYPE && draftIdOfPool(record.room.format) === null) lobby.setFormat(roomId, caller.id, record.room.format);
 		lobby.setSettings(roomId, caller.id, { ...record.room.settings, tournament: false });
 		// The table's seats in the match's order, whoever a join seated first.
 		for (const seated of lobby.seats(roomId, tableId)) lobby.stand(roomId, tableId, seated.memberId);

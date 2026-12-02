@@ -7,7 +7,7 @@
  * from the same declaration (`ROOM_SETTINGS`): their names, their choices and the pick timer's speeds.
  */
 
-import { DEFAULT_ROOM_SETTINGS, ROOM_PASSWORD_MAX, ROOM_SETTINGS, type ClockSetting, type ConstructedMode, type CubeSummary, type DraftPreset, type PickTimer, type TournamentDecks } from '@hadoku/shared';
+import { CONSTRUCTED_GAME_TYPE, DEFAULT_ROOM_SETTINGS, ROOM_PASSWORD_MAX, ROOM_SETTINGS, type ClockSetting, type ConstructedMode, type CubeSummary, type DraftPreset, type PickTimer, type TournamentDecks } from '@hadoku/shared';
 
 import { RadioCards, type RadioCard } from '@hadoku/game-ui/components/RadioCards.tsx';
 import { SettingControl } from '@hadoku/game-ui/components/RoomSettings.tsx';
@@ -26,7 +26,7 @@ export interface RoomFieldValues {
   friendsOnly: boolean;
 }
 
-export const NEW_ROOM_FIELDS: RoomFieldValues = { gameType: 'constructed-1v1', mode: null, password: '', friendsOnly: false };
+export const NEW_ROOM_FIELDS: RoomFieldValues = { gameType: CONSTRUCTED_GAME_TYPE, mode: null, password: '', friendsOnly: false };
 
 /** The fields as a create request, name aside. */
 export function roomRequest(v: RoomFieldValues): Omit<CreateRequest, 'name'> {
@@ -34,7 +34,7 @@ export function roomRequest(v: RoomFieldValues): Omit<CreateRequest, 'name'> {
     gameType: v.gameType,
     clientMode: 'builtin',
     password: v.password,
-    ...(v.gameType === 'constructed-1v1' && v.mode !== null ? { mode: freshRoomMode(v.mode) } : {}),
+    ...(v.gameType === CONSTRUCTED_GAME_TYPE && v.mode !== null ? { mode: freshRoomMode(v.mode) } : {}),
     ...(v.friendsOnly ? { minTier: 'friend' as const } : {}),
   };
 }
@@ -72,7 +72,7 @@ export function RoomFields({
         </>
       )}
 
-      {value.gameType === 'constructed-1v1' && (
+      {value.gameType === CONSTRUCTED_GAME_TYPE && (
         <>
           <span className="rooms__caption">Mode (optional)</span>
           <RadioCards

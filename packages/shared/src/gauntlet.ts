@@ -93,7 +93,7 @@ export const GauntletDeckSchema = z.strictObject({
 });
 export type GauntletDeck = z.infer<typeof GauntletDeckSchema>;
 
-/** The drawn era. `title` is what the reveal lands first ("Modern — 2022"). */
+/** The drawn era. `title` is what the reveal lands first ("Modern 2022"). */
 export const GauntletEraSchema = z.strictObject({
   id: z.string().min(1),
   family: z.string().min(1),

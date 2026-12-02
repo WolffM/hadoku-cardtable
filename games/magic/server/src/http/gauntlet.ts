@@ -32,7 +32,7 @@
 
 import express, { type Request, type Response, type Router } from 'express';
 import { deckColorsByName } from '@hadoku/deck';
-import { GAUNTLET_REVEAL_MS, GauntletActSchema, GauntletOptionsSchema, type GauntletPlayer, type GauntletSeatIndex, type RoomModeState } from '@hadoku/shared';
+import { CONSTRUCTED_GAME_TYPE, GAUNTLET_REVEAL_MS, GauntletActSchema, GauntletOptionsSchema, type GauntletPlayer, type GauntletSeatIndex, type RoomModeState } from '@hadoku/shared';
 
 import {
 	act,
@@ -125,7 +125,7 @@ export interface GauntletHandle {
 }
 
 function isGauntlet(room: GauntletRoom): boolean {
-	return room.gameType === 'constructed-1v1' && room.game?.mode === 'gauntlet';
+	return room.gameType === CONSTRUCTED_GAME_TYPE && room.game?.mode === 'gauntlet';
 }
 
 const REFUSALS: Record<string, [number, string]> = {
