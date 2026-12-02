@@ -13,7 +13,6 @@
 import { readyParticipants } from '@wolffm/rooms-server';
 import {
 	CONSTRUCTED_GAME_TYPE,
-	gameTypeSpec,
 	podRecords,
 	POD_MAX_SEATS,
 	POD_SEATS,
@@ -120,44 +119,18 @@ export function isTournamentRoom(room: MagicRoomShape<'settings'>): boolean {
 
 /**
  * Whether this room's lobby seats through its game seats (`RoomRecord.seats`) and plays its rounds
- * through `pod` — a `draft` room, a constructed tournament (Magic's own two
- * literal cases), or any other registered game type whose spec says it
- * plays with more than a table's two seats (`GameTypeSpec.seats.max`,
- * `@hadoku/shared`). A spec this process has never registered answers like
- * Magic's own two always have: a plain 1v1 table.
+ * through `pod`: a `draft` room or a constructed tournament. A plain 1v1 table does not.
  */
 export function usesPod(room: MagicRoomShape<'settings'>): boolean {
-	if (isDraftRoom(room) || isTournamentRoom(room)) return true;
-	const spec = gameTypeSpec(room.gameType);
-	return spec !== undefined && spec.seats.max > 2;
+	return isDraftRoom(room) || isTournamentRoom(room);
 }
 
 /**
- * The most seats this room's pod ever grows to. Magic's own two types keep
- * their unconditional run to `POD_MAX_SEATS` (a draft's pod splits past
- * eight; a tournament's own `GameTypeSpec.seats.max` already IS
- * `POD_MAX_SEATS`, so this agrees with reading the spec too — the literal
- * check is just cheaper). Any OTHER registered pod-using type is capped at
- * its own `seats.max`, never past it.
+ * The most seats this room's game seats ever grow to: `POD_MAX_SEATS` for a pod (a draft's splits
+ * past eight), two for a 1v1 table.
  */
 export function podSeatCeiling(room: MagicRoomShape<'settings'>): number {
-	if (isDraftRoom(room) || isTournamentRoom(room)) return POD_MAX_SEATS;
-	return gameTypeSpec(room.gameType)?.seats.max ?? POD_MAX_SEATS;
-}
-
-/**
- * How many seats a NEW room's pod opens with. Magic's own two types always
- * open at `POD_SEATS` (eight) regardless of their own `seats.max` — a
- * `constructed-1v1` room is not even using the pod yet at creation (it opens
- * one if Tournament is turned on later, with room for the full eight), and a
- * `draft` room's pod splits past eight rather than ever being smaller. Any
- * OTHER registered pod-using type opens at the smaller of `POD_SEATS` and
- * its own `seats.max`, so a 3-seat game never allocates five seats nobody
- * can ever reach.
- */
-export function initialPodSize(gameType: string): number {
-	if (isDraftType(gameType) || isConstructedType(gameType)) return POD_SEATS;
-	return Math.min(POD_SEATS, gameTypeSpec(gameType)?.seats.max ?? POD_SEATS);
+	return usesPod(room) ? POD_MAX_SEATS : 2;
 }
 
 /** A pod seat a member of the room holds: not open, not the AI's, not closed, not someone gone. */
@@ -738,9 +711,9 @@ export function isStoredPodRecord(v: unknown): v is PodRecord {
 	return p.bye === null || typeof p.bye === 'string';
 }
 
-/** A stored pod's seats for a room of `gameType`: never fewer than that type's pod opens with (`initialPodSize`). */
-export function isStoredPodSeats(v: unknown, gameType: string): v is (string | null)[] {
-	return Array.isArray(v) && v.length >= initialPodSize(gameType) && v.length <= POD_MAX_SEATS && v.every((s) => s === null || typeof s === 'string');
+/** A stored pod's seats: never fewer than a pod opens with (`POD_SEATS`). */
+export function isStoredPodSeats(v: unknown): v is (string | null)[] {
+	return Array.isArray(v) && v.length >= POD_SEATS && v.length <= POD_MAX_SEATS && v.every((s) => s === null || typeof s === 'string');
 }
 
 export function isStoredPodSplit(v: unknown): v is PodSplit {

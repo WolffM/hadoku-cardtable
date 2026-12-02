@@ -15,7 +15,6 @@ import {
 	ClientModeSchema,
 	currentMode,
 	DraftPlanSchema,
-	gameTypeSpec,
 	MAGIC_ROOM_STORED_KEYS,
 	PoolVerdictSchema,
 	RoomModeSchema,
@@ -38,14 +37,13 @@ import {
 	isStoredGauntlets,
 	isStoredLockedDecks,
 	isStoredPodRecord,
-	initialPodSize,
 	isStoredPodSeats,
 	isStoredPodSplit,
 	type PodRecord,
 	type PodSplit,
 } from './pods.ts';
 import type { GameSeats, PlatformRoomRecord } from '@hadoku/game-server/room/record';
-import { plainRoomType, type LobbyMember, type PlainGame, type RoomCreateInput, type RoomTypeHooks, type StoredRoomApp } from '@hadoku/game-server/room/lobby';
+import type { LobbyMember, StoredRoomApp } from '@hadoku/game-server/room/lobby';
 import type { FormatId } from './lobby.ts';
 
 // ── the stored record ────────────────────────────────────────────────────────
@@ -309,7 +307,7 @@ function liftV1(a: Record<string, unknown>): Record<string, unknown> {
 }
 
 /** Magic's half of the app codec: its `game` blob, every field as `storedMagicGame` writes it. */
-function decodeMagicGame(g: Record<string, unknown>, gameType: string): Omit<StoredMagicGame, 'settings' | 'tables' | 'matches'> {
+function decodeMagicGame(g: Record<string, unknown>): Omit<StoredMagicGame, 'settings' | 'tables' | 'matches'> {
 	// A field that is absent or unknown is a record this build did not write: it quarantines.
 	const clientMode = ClientModeSchema.safeParse(g.clientMode);
 	if (!clientMode.success) throw new Error('app.game.clientMode is not a known client mode');
@@ -317,7 +315,7 @@ function decodeMagicGame(g: Record<string, unknown>, gameType: string): Omit<Sto
 	if (g.draftStartedAt !== null && typeof g.draftStartedAt !== 'number') throw new Error('app.game.draftStartedAt is not a number');
 	if (!DraftPlanSchema.safeParse(g.plan).success) throw new Error('app.game.plan is invalid');
 	if (g.planVerdict !== null && !PoolVerdictSchema.safeParse(g.planVerdict).success) throw new Error('app.game.planVerdict is invalid');
-	if (!isStoredPodSeats(g.podAi, gameType)) throw new Error('app.game.podAi is invalid');
+	if (!isStoredPodSeats(g.podAi)) throw new Error('app.game.podAi is invalid');
 	if (g.podDrafts !== undefined && !(Array.isArray(g.podDrafts) && g.podDrafts.every((p) => Array.isArray(p) && p.every((m) => typeof m === 'string')))) {
 		throw new Error('app.game.podDrafts is invalid');
 	}
@@ -389,7 +387,6 @@ function decodeMagicGame(g: Record<string, unknown>, gameType: string): Omit<Sto
  */
 export function decodeMagicApp(raw: Record<string, unknown>, version: number): Pick<StoredApp, 'seats' | 'game'> {
 	const a = version === 1 ? liftV1(raw) : raw;
-	const gameType = a.gameType as GameType;
 	if (typeof a.game !== 'object' || a.game === null || Array.isArray(a.game)) throw new Error('app.game is not an object');
 	const g = a.game as Record<string, unknown>;
 	// A single setting that is absent reads back on its default; a value of the wrong type, or a
@@ -398,24 +395,9 @@ export function decodeMagicApp(raw: Record<string, unknown>, version: number): P
 	if (settings === null) throw new Error('app.settings is invalid');
 	if (!(Array.isArray(g.matches) && g.matches.every((m) => typeof m === 'string'))) throw new Error('app.matches is not a list of match ids');
 	if (!(Array.isArray(g.tables) && g.tables.length > 0 && g.tables.every(isStoredTable))) throw new Error('app.tables is not a list of tables');
-	if (!isStoredPodSeats(a.seats, gameType)) throw new Error('app.seats is invalid');
+	if (!isStoredPodSeats(a.seats)) throw new Error('app.seats is invalid');
 	return {
 		seats: [...(a.seats as GameSeats)],
-		game: { ...decodeMagicGame(g, gameType), settings, tables: g.tables.map(storedTable), matches: [...g.matches] },
+		game: { ...decodeMagicGame(g), settings, tables: g.tables.map(storedTable), matches: [...g.matches] },
 	};
-}
-
-/**
- * A registered game type Magic does not play (bomberman): the platform's `plainRoomType`, sized by its
- * spec, which keeps nothing of its own. Undefined for a type nobody registered.
- */
-export function hostedRoomType<I extends RoomCreateInput>(gameType: string): RoomTypeHooks<PlainGame, I> | undefined {
-	const spec = gameTypeSpec(gameType);
-	if (spec === undefined) return undefined;
-	const plain = plainRoomType<I>({
-		seats: initialPodSize(gameType),
-		max: spec.seats.max,
-		...(spec.runtime === 'relay' ? { relaySeats: spec.table?.seats ?? spec.seats.max } : {}),
-	});
-	return spec.minTier === undefined ? plain : { ...plain, minTier: spec.minTier };
 }

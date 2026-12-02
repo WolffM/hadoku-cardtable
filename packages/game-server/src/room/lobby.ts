@@ -51,6 +51,7 @@ import { seatsOpenAt } from '@hadoku/platform-wire/events';
 import { sameLook, type Look } from '@hadoku/platform-wire/look';
 import { ROOM_ID_RE } from '@hadoku/platform-wire/room-feed';
 import type { AnyRoomSettings } from '@hadoku/platform-wire/room-settings';
+import type { RoomFloorTier } from '@hadoku/platform-wire/tiers';
 
 import { moveIds, namesAny, replaceIds, type IdMove } from '../erase/anonymise.ts';
 import { seatPersonas, type AiPersona } from './ai-faces.ts';
@@ -1516,4 +1517,29 @@ export function plainRoomType<I extends RoomCreateInput>(size: PlainRoomSize): R
 				}),
 		...(size.relaySeats === undefined ? {} : { relaySeats: size.relaySeats }),
 	};
+}
+
+/** The most seats a hosted room opens with; one whose game seats fewer opens at its game's `max`. */
+const HOSTED_OPENING_SEATS = 8;
+
+/** What `hostedRoomType` reads of a registered game type: its room's ceiling, its runtime, its match's table, its tier floor. */
+export interface HostedRoomSpec {
+	seats: { max: number };
+	runtime?: string;
+	table?: { seats: number };
+	minTier?: RoomFloorTier;
+}
+
+/**
+ * The room type of a registered game the host does not play itself: `plainRoomType`, opened at eight
+ * seats (or the game's `max`, if smaller) and growing to `max`. A relay game's room is its match, of
+ * `table.seats` (every seat, when the game names no table). The game's tier floor is every room's.
+ */
+export function hostedRoomType<I extends RoomCreateInput>(spec: HostedRoomSpec): RoomTypeHooks<PlainGame, I> {
+	const plain = plainRoomType<I>({
+		seats: Math.min(HOSTED_OPENING_SEATS, spec.seats.max),
+		max: spec.seats.max,
+		...(spec.runtime === 'relay' ? { relaySeats: spec.table?.seats ?? spec.seats.max } : {}),
+	});
+	return spec.minTier === undefined ? plain : { ...plain, minTier: spec.minTier };
 }

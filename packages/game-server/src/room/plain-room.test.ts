@@ -1,6 +1,7 @@
 /**
- * `plainRoomType` — the room type of a game that keeps nothing of its own (bomberman) — and the
- * AI faces every room draws (`ai-faces.ts`): a real `RoomLobby` over a real store, no game behind it.
+ * `plainRoomType` — the room type of a game that keeps nothing of its own (bomberman) — the room
+ * type a registered game is hosted on (`hostedRoomType`), and the AI faces every room draws
+ * (`ai-faces.ts`): a real `RoomLobby` over a real store, no game behind it.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,7 +11,7 @@ import { FileRoomStore } from '@wolffm/rooms-server/store';
 import { AVATAR_POOL } from '@wolffm/rooms-protocol';
 
 import { personaOf, seatPersonas } from './ai-faces.ts';
-import { RoomLobby, plainRoomType, type PlainRoomSize, type PlainRoomView, type PlatformRoomView, type RoomCreateInput, type RoomTypeHooks } from './lobby.ts';
+import { RoomLobby, hostedRoomType, plainRoomType, type HostedRoomSpec, type PlainRoomSize, type PlainRoomView, type PlatformRoomView, type RoomCreateInput, type RoomTypeHooks } from './lobby.ts';
 import { AI_SEAT, CLOSED_SEAT } from './record.ts';
 
 const PLAIN = 'plain';
@@ -25,9 +26,12 @@ afterAll(async () => {
 });
 
 async function roomOf(size: PlainRoomSize): Promise<{ lobby: RoomLobby<View, RoomCreateInput>; id: string }> {
+	return roomOn(plainRoomType<RoomCreateInput>(size) as unknown as RoomTypeHooks<unknown, RoomCreateInput>);
+}
+
+async function roomOn(type: RoomTypeHooks<unknown, RoomCreateInput>): Promise<{ lobby: RoomLobby<View, RoomCreateInput>; id: string }> {
 	const dir = await mkdtemp(join(tmpdir(), 'game-server-plain-'));
 	dirs.push(dir);
-	const type = plainRoomType<RoomCreateInput>(size) as unknown as RoomTypeHooks<unknown, RoomCreateInput>;
 	const lobby = new RoomLobby<View, RoomCreateInput>({
 		store: new FileRoomStore(dir),
 		now: () => 1_800_000_000_000,
@@ -96,6 +100,34 @@ describe('plainRoomType', () => {
 		const { lobby, id } = await roomOf({ seats: 3, max: 3 });
 		lobby.aiSeat(id, ALICE.id, 1, true);
 		expect(lobby.get(id)!.seats).toEqual([ALICE.id, null, null]);
+	});
+});
+
+describe('hostedRoomType', () => {
+	const hosted = (spec: HostedRoomSpec) => hostedRoomType<RoomCreateInput>(spec) as unknown as RoomTypeHooks<unknown, RoomCreateInput>;
+
+	it('opens at eight seats, or at the game’s max when that is fewer, and grows to max', async () => {
+		const big = await roomOn(hosted({ seats: { max: 10 } }));
+		expect(seatsOf(big.lobby, big.id)).toHaveLength(8);
+		for (const seat of [8, 9]) expect(big.lobby.aiSeat(big.id, ALICE.id, seat, true).ok, `seat ${seat}`).toBe(true);
+		expect(seatsOf(big.lobby, big.id)).toHaveLength(10);
+		expect(big.lobby.aiSeat(big.id, ALICE.id, 10, true)).toEqual({ ok: false, reason: 'bad-seat' });
+		const small = await roomOn(hosted({ seats: { max: 4 } }));
+		expect(seatsOf(small.lobby, small.id)).toEqual([ALICE.id, null, null, null]);
+	});
+
+	it('a relay game’s room is its match, of its table’s seats or else every seat', () => {
+		expect(hosted({ seats: { max: 4 }, runtime: 'relay', table: { seats: 2 } }).relaySeats).toBe(2);
+		expect(hosted({ seats: { max: 4 }, runtime: 'relay' }).relaySeats).toBe(4);
+		expect(hosted({ seats: { max: 4 }, table: { seats: 2 } }).relaySeats).toBeUndefined();
+	});
+
+	it('the game’s tier floor is every room’s floor', async () => {
+		const { lobby } = await roomOn(hosted({ seats: { max: 4 }, minTier: 'friend' }));
+		expect(lobby.minTierOf({ gameType: PLAIN })).toBe('friend');
+		const made = lobby.create(BOB, { name: 'Friends only', gameType: PLAIN });
+		expect(made.ok && made.room.minTier).toBe('friend');
+		expect((await roomOn(hosted({ seats: { max: 4 } }))).lobby.minTierOf({ gameType: PLAIN })).toBeUndefined();
 	});
 });
 

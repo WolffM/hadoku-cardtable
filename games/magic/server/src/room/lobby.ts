@@ -4,7 +4,7 @@
  * (`#magicType`), plus every operation only a Magic room has: its tables and series, pod rounds and
  * bot games, the tournament lock, the Gauntlet, the draft and its plan, and the format, mode and
  * settings. A room of a registered game Magic does not play (bomberman) is hosted on the platform's
- * plain room type (`hostedRoomType`), and none of the operations here ever finds it.
+ * plain room type, sized by its spec, and none of the operations here ever finds it.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -61,7 +61,7 @@ import type { Person } from '@hadoku/game-server/people';
 import { UNNAMED } from '@hadoku/game-server/room/constants';
 import { mintTableId } from '@hadoku/game-server/room/provisioning';
 import { OffLoopRoomStore } from '@hadoku/game-server/room/off-loop-store';
-import { MIN_OPEN_SEATS, RoomLobby, type CreateResult, type LobbyLog, type LobbyMember, type LobbyRoom, type PlatformRoomView, type RoomCreateInput, type RoomTypeHooks } from '@hadoku/game-server/room/lobby';
+import { hostedRoomType, MIN_OPEN_SEATS, RoomLobby, type CreateResult, type LobbyLog, type LobbyMember, type LobbyRoom, type PlatformRoomView, type RoomCreateInput, type RoomTypeHooks } from '@hadoku/game-server/room/lobby';
 import type { RoomBusyHook } from '@hadoku/game-server/room/room-list';
 import { isMemberReady } from '@hadoku/game-server/room/membership';
 import { AI_SEAT, CLOSED_SEAT, setGameSeat } from '@hadoku/game-server/room/record';
@@ -76,7 +76,6 @@ import {
 	freeAiAvatar,
 	grownSeats,
 	heldSplit,
-	initialPodSize,
 	isAiEntrant,
 	isConstructedRoom,
 	isDraftRoom,
@@ -112,7 +111,7 @@ import {
 	type TournamentPairing,
 } from './pods.ts';
 // The saved-room codec — split out, wave 99 §L.
-import { decodeMagicApp, hostedRoomType, type MagicRoomGame, type RoomRecord, type StoredApp, type TableRecord } from './lobby-codec.ts';
+import { decodeMagicApp, type MagicRoomGame, type RoomRecord, type StoredApp, type TableRecord } from './lobby-codec.ts';
 
 /* ── the room's format ───────────────────────────────────────────────────── */
 
@@ -1160,8 +1159,12 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 			store,
 			now: opts.now ?? Date.now,
 			log: opts.log ?? (() => {}),
-			// Magic's own two types on Magic's room type; any other registered one on the platform's plain one.
-			typeOf: (gameType) => (isMagicGameType(gameType) ? (typeOf.magic as unknown as RoomTypeHooks<unknown, CreateRoomInput>) : hostedRoomType(gameType)),
+			// Magic's own two types on Magic's room type; any other registered one on the platform's, sized by its spec.
+			typeOf: (gameType) => {
+				if (isMagicGameType(gameType)) return typeOf.magic as unknown as RoomTypeHooks<unknown, CreateRoomInput>;
+				const spec = gameTypeSpec(gameType);
+				return spec === undefined ? undefined : hostedRoomType(spec);
+			},
 			watchpartyRoom: WATCHPARTY_ROOM,
 		});
 		const fixed = opts.defaultFormat;
@@ -1207,7 +1210,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	#magicType(): RoomTypeHooks<MagicRoomGame, CreateRoomInput> {
 		return {
 			newGame: (input, id) => {
-				const room = { id, members: [], seats: new Array<string | null>(initialPodSize(input.gameType)).fill(null), game: this.#newMagicGame(input) };
+				const room = { id, members: [], seats: new Array<string | null>(POD_SEATS).fill(null), game: this.#newMagicGame(input) };
 				if (room.game.historical === true && input.historicalField !== undefined) seatHistoricalField(room as Pick<RoomRecord, 'id' | 'members' | 'seats' | 'game'> as RoomRecord, input.historicalField);
 				return { seats: room.seats, game: room.game };
 			},
@@ -1391,7 +1394,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 			draftStartedAt: null,
 			plan: DEFAULT_PLAN,
 			planVerdict: null,
-			podAi: new Array<string | null>(initialPodSize(input.gameType)).fill(null),
+			podAi: new Array<string | null>(POD_SEATS).fill(null),
 			podDrafts: null,
 			podSplit: null,
 			pod: null,
@@ -1553,8 +1556,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 	/**
 	 * A change between the 1v1 table and the pod (a game type, or Tournament on or off) changes
 	 * which seats the room has; its players keep playing in the new ones, in the order they sat,
-	 * and its spectators keep watching. A 1v1 table takes its own game type's `seats.max`
-	 * (Magic's own two types are always 2); the rest watch.
+	 * and its spectators keep watching. A 1v1 table takes the first two; the rest watch.
 	 */
 	#carryPlayers(room: RoomRecord, players: readonly string[]): void {
 		if (usesPod(room)) {
@@ -1570,8 +1572,7 @@ class FileLobby extends RoomLobby<RoomView, CreateRoomInput> implements Lobby {
 		const table = room.game.tables[0];
 		if (table === undefined) return;
 		for (const id of seatList(table).map((s) => s.memberId)) leaveSeat(table, id);
-		const tableSeatCount = gameTypeSpec(room.gameType)?.seats.max ?? 2;
-		for (const id of players.slice(0, tableSeatCount)) if (sitAt(room.game.tables, table, id)) this.#tookSeat(room.id, table.id, id);
+		for (const id of players.slice(0, table.seats.length)) if (sitAt(room.game.tables, table, id)) this.#tookSeat(room.id, table.id, id);
 	}
 
 	#recordMatch(room: RoomRecord, matchId: string): void {

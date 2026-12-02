@@ -174,7 +174,7 @@ import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/d
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, gameTypeSpec, MATCH_FORMAT, podOfDeckId, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableDeckRow, type TableFormatRow, type TableViewRow, WAITING_ON_SEAT } from '@hadoku/shared';
+import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, MATCH_FORMAT, podOfDeckId, RandomOptionsSchema, ROOM_KIND_LABELS, secureRandom, type ClockSetting, type ClockStart, type PoolSource, type RandomPool, type RoomModeState, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableDeckRow, type TableFormatRow, type TableViewRow, WAITING_ON_SEAT } from '@hadoku/shared';
 
 import type { DraftRooms, PodDeal } from '../room/draftRooms.js';
 import { botPoolAt, botSeatAcrossFrom, builtDeckOf, notesAt, notesForParticipant, stateOf, viewForParticipant } from '../room/draftRooms.js';
@@ -538,24 +538,10 @@ export function draftPoolForMember(memberId: string, rooms: DraftRooms | null): 
 /* ── what a room holds for each player ───────────────────────────────── */
 
 /**
- * A table's own seat count, from its room's registered `GameTypeSpec`'s `table.seats`: both of
- * Magic's own types, always 2 (a Forge match, however big the room). Only a Magic room has tables
- * (`tableFor`).
+ * A table's seats: two at every table of both of Magic's types, a Forge match, however big the
+ * room. Only a Magic room has tables (`tableFor`).
  */
-function tableSeatCount(room: Pick<RoomViewLike, 'gameType'>): number {
-	return gameTypeSpec(room.gameType)?.table?.seats ?? 2;
-}
-
-/**
- * The same bound, before any room is known: `POST …/sit`'s body is parsed
- * before the room is loaded, so it cannot read a room's own spec yet. Reads
- * `CONSTRUCTED_GAME_TYPE`'s — a seat past it still answers plainly here rather than
- * failing confusingly once the room is read; a seat `tableSeatCount` would
- * refuse for THIS room is caught there regardless.
- */
-function bodySeatBound(): number {
-	return gameTypeSpec(CONSTRUCTED_GAME_TYPE)?.seats.max ?? 2;
-}
+const TABLE_SEATS = 2;
 
 /** The same answer for a room that does not exist and one you are not in. */
 const NO_ROOM = 'no such room';
@@ -686,8 +672,8 @@ function parseSitBody(raw: unknown): { ok: true; table: unknown; seat: number | 
 	if (raw === undefined) return { ok: true, table: undefined, seat: undefined };
 	if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { ok: false, error: 'body is {} or { table?, seat? }' };
 	const { seat, ...rest } = raw as { seat?: unknown };
-	if (seat !== undefined && (typeof seat !== 'number' || !Number.isInteger(seat) || seat < 0 || seat >= bodySeatBound())) {
-		return { ok: false, error: `seat must be a seat number below ${bodySeatBound()}` };
+	if (seat !== undefined && (typeof seat !== 'number' || !Number.isInteger(seat) || seat < 0 || seat >= TABLE_SEATS)) {
+		return { ok: false, error: `seat must be a seat number below ${TABLE_SEATS}` };
 	}
 	const table = parseTableBody(rest);
 	return table.ok ? { ...table, seat } : table;
@@ -1329,7 +1315,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * until they concede". A decided series or Gauntlet holds nothing (ruling 13).
 	 */
 	function tableLocked(room: RoomViewLike, players: TablePlayer[], matchId: string | null, tableId: string): boolean {
-		return matchId !== null || (players.length >= tableSeatCount(room) && players.every((p) => p.ready)) || gauntlets?.holdsTable(room, tableId) === true;
+		return matchId !== null || (players.length >= TABLE_SEATS && players.every((p) => p.ready)) || gauntlets?.holdsTable(room, tableId) === true;
 	}
 
 	/**
@@ -1370,7 +1356,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 				// spelling of the prefix to draw a table on a drafted pool.
 				draftId: draftIdOfPool(effectivePoolOf(room)),
 				matchId,
-				seats: tableSeatCount(room),
+				seats: TABLE_SEATS,
 				// The operator's ruling (2026-10-12): once both players are ready, or a
 				// match is live, the seats are locked and nobody stands up. One fact,
 				// so the screen draws Stand up disabled from the same bit the server
@@ -1758,7 +1744,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		const players = playersOf(rooms, room, table.id);
 		const seat: SeatRequest = { deck: parsed.deck, rules: { ...rulesOf(tablePoolOf(room, players)), ...rulesetDeckOf(room.settings.ruleset) } };
 		const mine = players.find((p) => p.member.id === me);
-		if (mine === undefined && players.length >= tableSeatCount(room)) {
+		if (mine === undefined && players.length >= TABLE_SEATS) {
 			res.status(409).json({ error: 'this table already has two players' });
 			return;
 		}
@@ -1861,7 +1847,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			if (nowPlayers.every((p) => p.ready)) {
 				if (rooms.beginSideboarding(room.id, table.id)) {
 					for (const p of nowPlayers) rooms.setSeatReady(room.id, table.id, p.member.id, false);
-				} else if (nowPlayers.length === tableSeatCount(room)) {
+				} else if (nowPlayers.length === TABLE_SEATS) {
 					const deal = dealRandom(room, table.id, nowPlayers, false, rematch);
 					if (!deal.ok) {
 						rooms.setSeatReady(room.id, table.id, me, false);
@@ -1919,7 +1905,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			return;
 		}
 		if (seatsShut(room, res)) return;
-		if (mine === undefined && players.length >= tableSeatCount(room)) {
+		if (mine === undefined && players.length >= TABLE_SEATS) {
 			res.status(409).json({ error: 'this table already has two players' });
 			return;
 		}
@@ -2181,7 +2167,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			 * player who got there first (prod, 2026-11-29: six such starts, two of them from one
 			 * press of Try again).
 			 */
-			if (players.length < tableSeatCount(room)) {
+			if (players.length < TABLE_SEATS) {
 				res.status(409).json({ error: 'both players have to load a deck first', reason: WAITING_ON_SEAT });
 				return;
 			}

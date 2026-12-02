@@ -4,12 +4,12 @@
  * bomberman-shaped spec — up to 10 seats, its own bots, no ready step,
  * started on a countdown — and run it through the lobby's game seats
  * (`sitSeat`/`aiSeat`), with no change to `lobby.ts` beyond registering a spec:
- * the type is hosted on the platform's plain room type (`hostedRoomType`),
+ * the type is hosted on the platform's plain room type (`@hadoku/game-server`),
  * sized by the spec.
  *
  * `sitSeat(..., 7)` is the load-bearing line: a seat index a plain two-seat
  * table could never hold. It is in reach because the room's ceiling is its
- * own spec's `seats.max` (`hostedRoomType`).
+ * own spec's `seats.max`.
  */
 
 import { createServer, type Server } from 'node:http';
@@ -110,8 +110,8 @@ describe('a registered game type Magic never wrote', () => {
 	});
 
 	it('a type of fewer than eight seats survives a restart, its pod read back at its own size', async () => {
-		// `initialPodSize` opens a small type's pod at its own `seats.max`; the codec reads that
-		// pod back against the same type's range, not Magic's eight.
+		// The hosted room type opens a small type's seats at its own `seats.max`, and reads them
+		// back against the same type's range, not Magic's eight.
 		registerGameType({ id: 'four-seat', seats: { min: 2, max: 4 }, ready: false, series: { length: 1 }, canStart: () => ({ ok: true }) });
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir });
@@ -135,11 +135,12 @@ describe('a registered game type Magic never wrote', () => {
 		if (!made.ok) throw new Error(made.reason);
 		const roomId = made.room.id;
 
-		// Alice auto-seats at 0 on create; nine bots fill the rest of this game's own ceiling.
+		// The room opens at eight seats, Alice in the first; nine bots fill the rest of this game's own ceiling.
+		expect(lobby.get(roomId)?.seats).toHaveLength(8);
 		for (let seat = 1; seat < 10; seat++) expect(lobby.aiSeat(roomId, ALICE.id, seat, true).ok, `seat ${seat}`).toBe(true);
 		expect(lobby.get(roomId)?.seats).toHaveLength(10);
 
-		// An 11th, by an explicit seat index past the ceiling (`RoomTypeHooks.seatCeiling`, `hostedRoomType`) …
+		// An 11th, by an explicit seat index past the ceiling (`RoomTypeHooks.seatCeiling`, the spec's `seats.max`) …
 		expect(lobby.aiSeat(roomId, ALICE.id, 10, true)).toEqual({ ok: false, reason: 'bad-seat' });
 		// … and by the auto-pick path, with every seat already full (`sitSeat`'s own `pod-full`).
 		expect(lobby.join(roomId, BOB).ok).toBe(true);

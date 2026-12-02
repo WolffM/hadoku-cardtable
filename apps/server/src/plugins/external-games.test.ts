@@ -166,10 +166,10 @@ describe('an external game is a registered game type', () => {
 			await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Boom room', gameType: EXTERNAL_GAME_TYPE } })
 		).json() as import('@hadoku/magic-server/room/lobby').RoomView;
 		expect(created.gameType).toBe(EXTERNAL_GAME_TYPE);
-		// `seats.max` (10) is above 2, so `room/pods.ts`'s `usesPod` routes this room through
-		// its own pod seats, read as the room's `seats`, never the Magic table's hard-two `tables[0].players`.
+		// The hosted room type (`@hadoku/game-server/room/lobby`) seats the room: its game seats, up to
+		// the spec's `seats.max` (10), are the room's `seats`.
 		expect(created.seats[0]).toBe(created.creator);
-		// The platform's plain room type (`hostedRoomType`): no Magic table, nothing of Magic's at all.
+		// No Magic table, nothing of Magic's at all.
 		expect(created.tables).toBeUndefined();
 
 		const joined = (await call(h, 'POST', `/api/rooms/${created.id}/join`, { as: 'bob' })).json() as import('@hadoku/magic-server/room/lobby').RoomView;
