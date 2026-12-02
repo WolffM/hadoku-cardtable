@@ -658,7 +658,8 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 		// ---- The real recorder flushes on the host's own exit: wait for its action log on disk. ----
 		const actionsPath = actionLogPath(recordingsDir, matchId);
 		await waitUntil(() => existsSync(actionsPath), 'the action log to flush to disk', 10_000);
-		const livePublic = (await readLines(publicStreamPath(recordingsDir, matchId))).map((l) => JSON.parse(l) as { t: string; env?: ServerEnvelope }).flatMap((l) => (l.t === 'env' ? [l.env!.frame] : []));
+		const liveLines = (await readLines(publicStreamPath(recordingsDir, matchId))).map((l) => JSON.parse(l) as { t: string; env?: ServerEnvelope; winner?: number | null });
+		const livePublic = liveLines.flatMap((l) => (l.t === 'env' ? [l.env!.frame] : []));
 		rmSync(publicStreamPath(recordingsDir, matchId)); // simulate "expired" — only the action log is used below
 		expect(existsSync(publicStreamPath(recordingsDir, matchId))).toBe(false);
 
@@ -704,6 +705,7 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 		// The action log keeps each human seat as `Player N` (`recorder.ts`'s `anonymousSpec`), so the rebuilt game's text names them so.
 		const anonymous = (text: string) => spec.seats.reduce((t, s, i) => t.replaceAll(s.name, `Player ${i + 1}`), text);
 		expect(logTexts(rebuiltEnvs.map((e) => (e.env as ServerEnvelope).frame)), 'the rebuilt stream carries the live one\'s game log, in order').toEqual(liveLog.map(anonymous));
+		expect(result.lines.find((l) => l.t === 'end'), 'the rebuilt stream names the live one\'s winner, or none').toMatchObject({ winner: liveLines.find((l) => l.t === 'end')?.winner ?? null });
 		const liveWatcherBoard = boardOfEnvelopeFrames(liveWatcherFrames);
 		const rebuiltWatcherBoard = boardOfEnvelopeFrames(rebuiltEnvs.map((e) => (e.env as ServerEnvelope).frame));
 		expect(boardDiff(liveWatcherBoard, rebuiltWatcherBoard), 'the rebuilt watcher stream ends on the live one\'s board').toBe('same');

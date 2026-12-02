@@ -331,8 +331,13 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	}
 
 	const budget = deps.positionBudgetMs ?? 30_000;
+	const end = lines.find((l): l is Extract<typeof l, { t: 'end' }> => l.t === 'end');
 	// The live run's own final boards (the end line's), which the rebuild must arrive at.
-	const recorded = lines.find((l): l is Extract<typeof l, { t: 'end' }> => l.t === 'end')?.boards;
+	const recorded = end?.boards;
+	// A match that ended on its own game over told its watchers everything to its JVM's exit. One stopped was told
+	// nothing from the stop on: the registry lets go of it at once (`match.ts`'s `ended`), and the game over the
+	// stop's concede leads to is ignored, so its seats, its watchers and its recording are left winnerless.
+	const stopped = end?.reason !== 'game-over';
 	// Stopping a match concedes for its seats (`match.ts`'s `concedeCommand`) and then ends the JVM: Forge can
 	// apply that concede, and the log keep it, while the board it led to never reached the live run before the
 	// end — for every seat, or for some (`PlayBridge.java`'s `startMatch` closes each seat's client once the game
@@ -340,7 +345,7 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	// not its game: a seat the rebuild already shows on its live final board before it is settled there, and once
 	// every seat is, it is not sent. Every command before it is, and a concede some live board shows is too.
 	// A held seat's board is the one it was held on: whatever the concede does to it after is not the live game's, nor
-	// what the stopped live match told its watchers of that seat from then (`at`), the game's end included (`teardownAt`).
+	// what the stopped live match told its watchers of that seat from then (`at`), nor anything from the stop on (`teardownAt`).
 	const heldBeforeTeardown: [{ board: string; at: number } | null, { board: string; at: number } | null] = [null, null];
 	let teardownAt = Infinity;
 	const atRecorded = (seat: 0 | 1) => recorded !== undefined && positions[seat].digest() === recorded[seat];
@@ -380,7 +385,7 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 			// unlogged (`PlayBridge.java`'s `endGame`): an ask the log never answers is let go here too, in
 			// that order, or the concede waits for good behind the seat's own act that opened it.
 			if (concede && trailingConcede(i)) {
-				teardownAt = Math.min(teardownAt, timeline.length);
+				if (stopped) teardownAt = Math.min(teardownAt, timeline.length);
 				for (const s of [0, 1] as const) {
 					for (const callId of asks[s].slice(answered[s])) host.send({ t: 'abort', seat: s, callId, reason: 'cancelled' });
 					answered[s] = Math.max(answered[s], asks[s].length);
@@ -462,13 +467,14 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 		return { ok: false, reason: diverged };
 	}
 
+	// What the live watchers were told: nothing from the stop on, and nothing of a held seat's board from its hold.
+	const told = timeline.slice(0, Math.min(settledTimeline, teardownAt)).filter(({ line: l }, i) => l.t !== 'frame' || i < (heldBeforeTeardown[l.seat as 0 | 1]?.at ?? Infinity));
 	const allSeats = header.spec.seats.map((_, seat) => ({ seat, playerId: playerIdOf(raw, seat) }));
-	const gameoverLine = raw.find((l): l is Extract<BridgeLine, { t: 'gameover' }> => l.t === 'gameover');
+	const gameoverLine = told.map(({ line }) => line).find((l): l is Extract<BridgeLine, { t: 'gameover' }> => l.t === 'gameover');
 	const winnerSeat = gameoverLine === undefined ? null : winnerSeatFromLosers(allSeats, gameoverLine.losers);
 
 	// The pins the match drew with, from its header (`ForgeSeatSpec.artPins`): the replay draws what the match drew.
 	const art = createArtIds(deps.catalog ?? null, header.spec.seats.map((seat) => seat.deck), header.spec.seats);
-	const told = timeline.slice(0, settledTimeline).filter(({ line: l }, i) => (l.t === 'frame' ? i < (heldBeforeTeardown[l.seat as 0 | 1]?.at ?? Infinity) : l.t !== 'gameover' || i < teardownAt));
 	const envs = watcherStreamOf(matchId, header.spec, told, art);
 
 	const publicHeader: PublicHeader = {
