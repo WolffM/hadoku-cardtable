@@ -1007,6 +1007,10 @@ jobs:
       && (needs.changes.result != 'success' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.jvm == 'true') }}
     runs-on: ${{ contains(vars.CI_RUNNER, 'self-hosted') && fromJSON('["self-hosted","hadoku-builder","lane-forge"]') || fromJSON(vars.CI_RUNNER) }}
     timeout-minutes: 3
+    # checks: a cancelled job says why it was cancelled only in its annotations.
+    permissions:
+      actions: read
+      checks: read
     steps:
       - name: The full run's outcome
         id: outcome
@@ -1014,18 +1018,41 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # GitHub gives a timeout-minutes kill and a hand cancel the same result,
+        # `cancelled`, so the result alone can't say which. Each cancelled job's
+        # annotations can: "The job has exceeded the maximum execution time of
+        # 45m0s" or "The run was canceled by @…". A timeout is red. A run
+        # cancelled by hand learned nothing, so it reports `cancelled`, which
+        # report-job leaves unreported: the last report stands, as for a
+        # schedule that skipped everything. A cancel with neither note (a job
+        # cancelled because one it needs was) stays red, named as a cancel.
         run: |
-          failed=$(jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")' <<<"$NEEDS")
+          api() { curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/$1"; }
           echo "jobs: $(jq -c 'with_entries(.value |= .result)' <<<"$NEEDS")"
-          started=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" | jq -r .run_started_at)
+          started=$(api "actions/runs/$GITHUB_RUN_ID" | jq -r .run_started_at)
           echo "started=$(date -u -d "$started" +%s)" >> "$GITHUB_OUTPUT"
-          if [ -n "$failed" ]; then
-            echo "outcome=failure" >> "$GITHUB_OUTPUT"
-            echo "message=Forge full run on main@${GITHUB_SHA::8} failed: $failed — $RUN_URL" >> "$GITHUB_OUTPUT"
-          else
-            echo "outcome=success" >> "$GITHUB_OUTPUT"
-            echo "message=" >> "$GITHUB_OUTPUT"
-          fi
+          cancels=$(api "actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" | jq -r '.jobs[] | select(.conclusion == "cancelled") | "\(.id)\t\(.name)"' \
+            | while IFS=$'\t' read -r id name; do
+                api "check-runs/$id/annotations" | jq -c --arg name "$name" '{name: $name, notes: [.[].message]}'
+              done | jq -s .)
+          verdict=$(jq -nr --argjson needs "$NEEDS" --argjson cancels "$cancels" '
+            def names(f): [$needs | to_entries[] | select(.value.result == f) | .key];
+            ([$cancels[] | select(any(.notes[]; test("exceeded the maximum execution time"))) | .name]) as $timedOut
+            | any($cancels[].notes[]; startswith("The run was canceled by ")) as $byHand
+            | ([(names("failure") | select(length > 0) | "failed: \(join(", "))"),
+                ($timedOut | select(length > 0) | "timed out: \(join(", "))"),
+                (names("cancelled") | select(length > 0 and ($byHand or ($timedOut | length > 0) | not)) | "cancelled: \(join(", "))")]) as $red
+            | if ($red | length) > 0 then "failure \($red | join("; "))\(if $byHand then "; then cancelled by hand" else "" end)"
+              elif $byHand then "cancelled"
+              else "success" end')
+          outcome=${verdict%% *}
+          message=${verdict#"$outcome"}
+          echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
+          case "$outcome" in
+            failure) echo "message=Forge full run on main@${GITHUB_SHA::8}$message — $RUN_URL" >> "$GITHUB_OUTPUT" ;;
+            cancelled) echo "message=" >> "$GITHUB_OUTPUT"; echo "cancelled by hand before it finished, nothing failed or timed out: not reported, the last report stands" ;;
+            *) echo "message=" >> "$GITHUB_OUTPUT" ;;
+          esac
       # `always()`, and this job's own status when the step above did not get
       # as far as an outcome: a report that cannot be worked out is a failure
       # to report, never a silence.
