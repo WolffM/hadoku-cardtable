@@ -6,8 +6,9 @@
  * (`games/magic/ui/src/play/copyMark.tsx`) from it.
  *
  * Scenario `w137a-copy-tile`: alice casts Clone as a copy of her Grizzly Bears, then activates Heirloom
- * Epic. The tap choice lists both creatures as tiles; only the Clone's wears the copy mark, and its tip
- * reads "Clone, copying Grizzly Bears". `[w137a-tile]` lines are the evidence.
+ * Epic. The tap choice lists both creatures as tiles; only the Clone's wears the copy mark, its tip
+ * reads "Clone, copying Grizzly Bears", and hovering the mark shows that tip in the board's tooltip
+ * (`tipAt` finds a tile's mark by its box). `[w137a-tile]` lines are the evidence.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -27,7 +28,14 @@ const nameOf = (page: Page, id: number): Promise<string> =>
 const tile = (page: Page, id: number) => page.locator(`[data-testid="live-selection-host"] [data-testid="prompt-cards"] > li[data-card-id="${id}"]`);
 const tileMark = (page: Page, id: number) => tile(page, id).locator('[data-mark="copy"]');
 
-test(titled('#6: in Heirloom Epic’s tap choice the Clone’s tile wears the copy mark and the Bears’ does not, tip "Clone, copying Grizzly Bears"'), async ({ browser }) => {
+/** What the board's tooltip says now, or null when none is showing. */
+const shownTip = (page: Page): Promise<string | null> =>
+  page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>('[data-testid="board-tip"]');
+    return el === null || getComputedStyle(el).visibility === 'hidden' ? null : (el.textContent ?? '').trim();
+  });
+
+test(titled('#6: in Heirloom Epic’s tap choice the Clone’s tile wears the copy mark and the Bears’ does not, tip "Clone, copying Grizzly Bears", and hovering the mark shows it'), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
   if (!forge.ok) return;
   test.setTimeout(3 * 60_000);
@@ -73,6 +81,21 @@ test(titled('#6: in Heirloom Epic’s tap choice the Clone’s tile wears the co
     await expect(tileMark(alice.page, bears!), 'the original’s tile wears none').toHaveCount(0);
     await expect(tileMark(alice.page, clone!), 'the mark’s tip names the printed card and what it copies').toHaveAttribute('data-tip', 'Clone, copying Grizzly Bears');
 
+    // Hover shows that tip in the board's tooltip; every read rests the pointer on where the mark is now.
+    let seen: string | null = null;
+    await expect
+      .poll(
+        async () => {
+          const at = await tileMark(alice.page, clone!).boundingBox();
+          if (at === null) return null;
+          await alice.page.mouse.move(at.x + at.width / 2 - 2, at.y + at.height / 2 - 2);
+          await alice.page.mouse.move(at.x + at.width / 2, at.y + at.height / 2, { steps: 2 });
+          return (seen = await shownTip(alice.page));
+        },
+        { timeout: 10_000, message: 'hovering the tile’s copy mark shows its tooltip' },
+      )
+      .toBe('Clone, copying Grizzly Bears');
+
     const box = await tileMark(alice.page, clone!).boundingBox();
     const tileBox = await tile(alice.page, clone!).boundingBox();
     expect(box !== null && tileBox !== null && box.width > 0 && box.x >= tileBox.x && box.y >= tileBox.y && box.x + box.width <= tileBox.x + tileBox.width, 'the mark sits on its tile').toBe(true);
@@ -80,6 +103,7 @@ test(titled('#6: in Heirloom Epic’s tap choice the Clone’s tile wears the co
       clone: await tile(alice.page, clone!).locator('.card__name').first().textContent(),
       bears: await tile(alice.page, bears!).locator('.card__name').first().textContent(),
       tip: await tileMark(alice.page, clone!).getAttribute('data-tip'),
+      shown: seen,
       mark: box,
       tile: tileBox,
     });

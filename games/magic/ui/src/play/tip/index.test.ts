@@ -64,6 +64,18 @@ describe('tipAt', () => {
     expect(tipAt(face, 50, 100), 'not elsewhere on the door').toBeNull();
   });
 
+  it('answers a copy mark on a prompt’s tile by its box, and nothing elsewhere on the tile', () => {
+    document.body.innerHTML = `
+      <ul><li data-card-id="7"><article class="card" data-testid="card"><span class="card__name">Grizzly Bears</span>
+        <span class="board-card__marks"><span class="board-card__mark" data-mark="copy" data-tip="Clone, copying Grizzly Bears"></span></span></article></li></ul>`;
+    const tile = document.querySelector<HTMLElement>('article.card')!;
+    const mark = tile.querySelector<HTMLElement>('[data-mark="copy"]')!;
+    box(tile, 0, 0, 100, 140);
+    box(mark, 2, 2, 20, 20);
+    expect(tipAt(tile, 12, 12)).toBe(mark);
+    expect(tipAt(tile.querySelector('.card__name')!, 50, 70), 'not over the rest of the tile').toBeNull();
+  });
+
   it('answers off the cards with the nearest element that carries words', () => {
     document.body.innerHTML = '<ol><li data-tip="stop words"><span>Upkeep</span></li></ol>';
     expect(tipAt(document.querySelector('span')!, 0, 0)?.dataset.tip).toBe('stop words');

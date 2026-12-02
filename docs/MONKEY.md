@@ -91,7 +91,7 @@ apps/server/node_modules/.bin/tsx games/magic/server/src/play/monkey/cli.ts \
 The per-match seed is derived from the top-level seed and the deck id, so
 naming the same deck under the same top-level seed reproduces the same
 per-match seed and therefore the same run — moves, draws, AI, the lot
-(`rng.ts`'s `makeRng`/`mulberry32` is deterministic). The opponent deck is
+(the monkey's `rng.ts` (`makeRng`, over `@hadoku/draft`'s `mulberry32`) is deterministic). The opponent deck is
 also picked by that per-match RNG, so it is reproduced too.
 
 ## The card sweep
