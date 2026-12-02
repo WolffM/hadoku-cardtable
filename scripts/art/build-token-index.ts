@@ -20,13 +20,6 @@ const HERE = import.meta.dirname;
 const SCRIPTS = join(HERE, '..', '..', 'forge', 'forge-gui', 'res', 'tokenscripts');
 const OUT = join(HERE, '..', '..', 'games', 'magic', 'server', 'src', 'play', 'token-index.json');
 
-interface Row {
-  readonly script: string;
-  readonly name: string;
-  readonly pt: string;
-  readonly types: string;
-}
-
 const rows: Record<string, [string, string, string]> = {};
 for (const file of readdirSync(SCRIPTS).filter((f) => f.endsWith('.txt')).sort()) {
   const text = readFileSync(join(SCRIPTS, file), 'utf8');
