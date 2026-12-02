@@ -29,6 +29,7 @@ import {
   BLOCKING_METHODS,
   ClientAbortSchema,
   FORGE_CHANNEL,
+  FrameEnvelopeSchema,
   REPLY_SCHEMAS,
   REQUIRED_METHODS,
   formatPath,
@@ -37,6 +38,7 @@ import {
   parseClientFrame,
   parseServerFrame,
   safeParseClientFrame,
+  safeParseServerEnvelope,
   safeParseServerFrame,
 } from './envelope.ts';
 import { CLIENT_FRAME_EXAMPLES, REPLY_EXAMPLES, SERVER_FRAME_EXAMPLES } from './examples.ts';
@@ -256,5 +258,51 @@ describe('the transport itself', () => {
   it('a client cannot send a server frame, or the reverse', () => {
     expect(safeParseClientFrame(SERVER_FRAME_EXAMPLES.message).ok).toBe(false);
     expect(safeParseServerFrame(CLIENT_FRAME_EXAMPLES.concede).ok).toBe(false);
+  });
+});
+
+describe('the envelope parse: a frame checked by its outer shape only', () => {
+  const turn = (t: string) => ({
+    kind: 'notify',
+    method: 'applyDelta',
+    payload: {
+      packet: { seq: 5, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: { '805306369': { _type: 3, _id: 1, Turn: { t, v: 1 } } }, events: [] },
+    },
+  });
+
+  it('accepts every client and server example’s envelope', () => {
+    for (const frame of [...Object.values(SERVER_FRAME_EXAMPLES), ...Object.values(CLIENT_FRAME_EXAMPLES)]) {
+      expect([frame, FrameEnvelopeSchema.safeParse(frame).success]).toEqual([frame, true]);
+    }
+    for (const frame of Object.values(SERVER_FRAME_EXAMPLES)) expect([frame, safeParseServerEnvelope(frame).ok]).toEqual([frame, true]);
+  });
+
+  it('refuses a frame with no method, and junk', () => {
+    for (const junk of [null, 42, 'frame', [], {}, { kind: 'notify' }, { kind: 'notify', method: '' }, { kind: 'invented', method: 'applyDelta' }]) {
+      expect([junk, FrameEnvelopeSchema.safeParse(junk).success, safeParseServerEnvelope(junk).ok]).toEqual([junk, false, false]);
+    }
+  });
+
+  it('passes a state frame whose packet the full parse refuses, as the frame itself', () => {
+    const broken = turn('long');
+    expect(safeParseServerFrame(turn('int')).ok).toBe(true);
+    expect(safeParseServerFrame(broken).ok).toBe(false);
+    const outcome = safeParseServerEnvelope(broken);
+    expect(outcome.ok && outcome.value).toBe(broken);
+  });
+
+  it('refuses a state frame whose packet or tables a fold cannot walk', () => {
+    const good = turn('int');
+    const packet = good.payload.packet;
+    const cases = [
+      { kind: 'notify', method: 'applyDelta' },
+      { kind: 'notify', method: 'applyDelta', payload: { packet: null } },
+      { kind: 'ask', method: 'applyDelta', callId: 'c1', payload: { packet } },
+      { ...good, payload: { packet: { ...packet, newObjects: undefined } } },
+      { ...good, payload: { packet: { ...packet, objectDeltas: { '805306369': null } } } },
+      { kind: 'notify', method: 'setGameView', payload: { sequenceNumber: 1 } },
+      { kind: 'notify', method: 'setGameView', payload: { gameView: { '805306369': 'x' }, sequenceNumber: 1 } },
+    ];
+    for (const frame of cases) expect([frame, safeParseServerEnvelope(frame).ok]).toEqual([frame, false]);
   });
 });

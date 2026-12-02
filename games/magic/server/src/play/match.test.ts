@@ -1219,6 +1219,14 @@ describe('asks', () => {
 	});
 });
 
+/** Seat 0's last recorded applyDelta (the turn, the phase, who holds priority; no card), broken by a property outside the 211 if asked. */
+function seat0Delta(broken: boolean): BridgeLine {
+	const line = AFTER_PROBE.filter((l) => l.t === 'frame' && l.seat === 0 && (l.frame as { method: string }).method === 'applyDelta').at(-1) as Extract<BridgeLine, { t: 'frame' }>;
+	const frame = structuredClone(line.frame) as { payload: { packet: { objectDeltas: Record<string, Record<string, unknown>> } } };
+	if (broken) frame.payload.packet.objectDeltas[String(deltaKeyOf(DELTA_TYPE.player, 1))]!.NotAProperty = { t: 'int', v: 1 };
+	return { t: 'frame', seat: 0, frame };
+}
+
 describe('what Forge sends that forge-wire refuses', () => {
 	it('is dropped and counted, never forwarded', () => {
 		const h = harness();
@@ -1231,6 +1239,24 @@ describe('what Forge sends that forge-wire refuses', () => {
 		expect(h.sent.length).toBe(before);
 		expect(h.match.session.invalidFrames).toBe(1);
 		expect(h.logs.some((l) => l.evt === 'frame-invalid')).toBe(true);
+	});
+
+	it('a broken state packet is dropped and counted on a seat’s first and every 16th of its method; an unsampled broken packet is forwarded and not counted', () => {
+		const h = harness();
+		h.host.push(...OPENING);
+		// The opening held seat 0's first applyDelta, parsed whole; this is its second.
+		const before = h.sent.length;
+		h.host.push(seat0Delta(true));
+		expect(JSON.stringify(h.sent.slice(before).map((s) => s.envelope.frame))).toContain('NotAProperty');
+		for (let n = 3; n <= 16; n++) h.host.push(seat0Delta(false));
+		expect(h.match.session.invalidFrames).toBe(0);
+		expect(h.logs.some((l) => l.evt === 'frame-invalid')).toBe(false);
+		// The 17th: the 16th after the first.
+		const at17 = h.sent.length;
+		h.host.push(seat0Delta(true));
+		expect(h.sent.length).toBe(at17);
+		expect(h.match.session.invalidFrames).toBe(1);
+		expect(h.logs.find((l) => l.evt === 'frame-invalid')).toMatchObject({ seat: 0, method: 'applyDelta' });
 	});
 
 	it('an ask it refuses is shown as a pick of its whole answers, and the pick reaches Forge as the real method\'s answer (prod m-24f69e2e0b7e)', () => {
@@ -1973,6 +1999,16 @@ describe('a match that outlives its server', () => {
 		for (const seat of written.spec?.seats ?? []) Object.assign(seat, { avatarId: 'stale' });
 		const resumed = createMatchRegistry(deps).adopt(written);
 		expect(resumed?.session.seatIdentities().map((s) => s.avatarId)).toEqual(['sage', 'rogue']);
+	});
+
+	it('replays every state frame parsed whole: a broken packet the live run forwarded unsampled is dropped and counted', () => {
+		const r = running();
+		r.state.push(seat0Delta(true));
+		expect(r.first.session.invalidFrames).toBe(0);
+		r.first.handOver();
+		const { match, logs } = r.next();
+		expect(match?.session.invalidFrames).toBe(1);
+		expect(logs.find((l) => l.evt === 'frame-invalid')).toMatchObject({ seat: 0, method: 'applyDelta' });
 	});
 
 	it('comes back on the same epoch, at the same seats, with a snapshot identical to the one it had', () => {
