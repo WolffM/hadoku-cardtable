@@ -276,8 +276,13 @@ function awayOf(members: readonly { id: string }[], seen: (memberId: string) => 
 	return away;
 }
 
+/** A route's refusal: `status` with a body of exactly `{ error }`. A handler ends on it: `if (…) return refuse(res, 409, '…');`. */
+export function refuse(res: Response, status: number, error: string): void {
+	res.status(status).json({ error });
+}
+
 export function badRequest(res: Response, error: string): void {
-	res.status(400).json({ error });
+	refuse(res, 400, error);
 }
 
 export function noMatch(res: Response): void {

@@ -552,3 +552,47 @@ describe('a friends-only room (`minTier`)', () => {
 		}
 	});
 });
+
+describe('`refuse`', () => {
+	/** One route that refuses with whatever status and error the query names, and otherwise answers `{ ok: true }`. */
+	async function refusing(): Promise<{ port: number; close: () => Promise<void> }> {
+		const app = express();
+		app.get('/x', (req, res) => {
+			const status = Number(req.query.status);
+			if (Number.isInteger(status)) return roomCoreMod.refuse(res, status, String(req.query.error));
+			res.json({ ok: true });
+		});
+		app.get('/bad', (_req, res) => {
+			roomCoreMod.badRequest(res, 'count must be an integer');
+		});
+		const server = createServer(app);
+		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+		return { port: (server.address() as AddressInfo).port, close: () => new Promise<void>((done) => server.close(() => done())) };
+	}
+
+	it('answers the status it is given with a JSON body of exactly `{ error }`, and the handler that returns it stops there', async () => {
+		const s = await refusing();
+		try {
+			const res = await fetch(`http://127.0.0.1:${s.port}/x?status=409&error=${encodeURIComponent('that seat is already taken')}`);
+			expect(res.status).toBe(409);
+			expect(res.headers.get('content-type')).toMatch(/^application\/json/);
+			expect(await res.json()).toStrictEqual({ error: 'that seat is already taken' });
+			const forbidden = await fetch(`http://127.0.0.1:${s.port}/x?status=403&error=no`);
+			expect([forbidden.status, await forbidden.json()]).toStrictEqual([403, { error: 'no' }]);
+			const passed = await fetch(`http://127.0.0.1:${s.port}/x`);
+			expect([passed.status, await passed.json()]).toStrictEqual([200, { ok: true }]);
+		} finally {
+			await s.close();
+		}
+	});
+
+	it('is what `badRequest` answers at 400', async () => {
+		const s = await refusing();
+		try {
+			const res = await fetch(`http://127.0.0.1:${s.port}/bad`);
+			expect([res.status, await res.json()]).toStrictEqual([400, { error: 'count must be an integer' }]);
+		} finally {
+			await s.close();
+		}
+	});
+});
