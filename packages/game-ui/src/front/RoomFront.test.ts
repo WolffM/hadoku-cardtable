@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /*
- * The front-page module's own contract: a caller that passes none of the three slots gets no
- * banner, no nav and no featured markup — no wrapper element for any of them (the settled
- * contract's own words, `docs/planning/wave120-2026-11-17.md` §F).
+ * The front-page module's own contract: the list is its one element (no nav, nothing before its
+ * section), and the create dialog is `Modal` with this module's panel class.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -49,64 +48,13 @@ function toyClient(rooms: ToyRoom[] = []): RoomFrontClient<ToyRoom> {
   };
 }
 
-describe('RoomFront with no slots', () => {
-  it('draws no banner, no nav and no featured element — only the list itself', async () => {
+describe('RoomFront', () => {
+  it('draws no nav and nothing before its section: the list is its one element', async () => {
     const { container } = render(
       createElement(RoomFront<ToyRoom>, {
         rooms: toyClient(),
         gameTypes: [{ id: 'toy', label: 'Toy' }],
         onOpenRoom: () => undefined,
-      }),
-    );
-    await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
-
-    expect(container.querySelector('nav')).toBeNull();
-    expect(screen.queryByTestId('front-banner')).toBeNull();
-    // The rooms section is the only thing drawn: no extra wrapper around it, for either slot.
-    expect(container.children).toHaveLength(1);
-    expect(screen.getByTestId('rooms')).toBe(container.firstElementChild);
-  });
-
-  it('draws exactly what it is given for each slot, and nothing more', async () => {
-    render(
-      createElement(RoomFront<ToyRoom>, {
-        rooms: toyClient(),
-        gameTypes: [{ id: 'toy', label: 'Toy' }],
-        onOpenRoom: () => undefined,
-        navTools: createElement('button', { 'data-testid': 'toy-nav' }, 'Nav'),
-        banner: createElement('div', { 'data-testid': 'toy-banner' }, 'Banner'),
-        featured: createElement('div', { 'data-testid': 'toy-featured' }, 'Featured'),
-      }),
-    );
-    await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
-
-    expect(screen.getByTestId('toy-nav')).toBeTruthy();
-    expect(screen.getByTestId('toy-banner')).toBeTruthy();
-    expect(screen.getByTestId('toy-featured')).toBeTruthy();
-    expect(container_order()).toEqual(['toy-nav', 'toy-featured', 'toy-banner', 'rooms']);
-
-    function container_order(): (string | null)[] {
-      return [...document.body.querySelectorAll('[data-testid="toy-nav"], [data-testid="toy-featured"], [data-testid="toy-banner"], [data-testid="rooms"]')].map((el) =>
-        el.getAttribute('data-testid'),
-      );
-    }
-  });
-
-  // "Empty or absent renders nothing": `undefined` is one way a caller omits a slot, but a caller
-  // that computes one conditionally hands `null` or `false` just as often — each must draw no
-  // wrapper either, same as leaving the prop out entirely.
-  it.each([
-    ['null', null],
-    ['false', false],
-  ] as const)('draws no nav, no banner section and no featured element for %s', async (_label, empty) => {
-    const { container } = render(
-      createElement(RoomFront<ToyRoom>, {
-        rooms: toyClient(),
-        gameTypes: [{ id: 'toy', label: 'Toy' }],
-        onOpenRoom: () => undefined,
-        navTools: empty,
-        banner: empty,
-        featured: empty,
       }),
     );
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
@@ -129,7 +77,7 @@ describe('createPanelClassName', () => {
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
     screen.getByTestId('room-create-open').click();
     await waitFor(() => expect(screen.getByTestId('room-create')).toBeTruthy());
-    expect(screen.getByTestId('room-create').className).toBe('room-front-create');
+    expect(screen.getByTestId('room-create').className).toBe('ct-modal__panel room-front-create');
     unmount();
 
     render(
@@ -143,7 +91,7 @@ describe('createPanelClassName', () => {
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
     screen.getByTestId('room-create-open').click();
     await waitFor(() => expect(screen.getByTestId('room-create')).toBeTruthy());
-    expect(screen.getByTestId('room-create').className).toBe('room-front-create ct-surface ct-panel');
+    expect(screen.getByTestId('room-create').className).toBe('ct-modal__panel room-front-create ct-surface ct-panel');
   });
 });
 

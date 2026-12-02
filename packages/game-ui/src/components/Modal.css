@@ -1,4 +1,4 @@
-/* `Modal.tsx`: the room list's create form's look (`../rooms/rooms.css`), for any modal. */
+/* `Modal.tsx`'s look; the room front's create dialog retunes it (`../front/RoomFront.css`). */
 
 .ct-modal {
   position: fixed;

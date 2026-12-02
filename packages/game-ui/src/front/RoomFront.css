@@ -568,32 +568,25 @@
 /* ── the create dialog ───────────────────────────────────────────────── */
 
 /*
- * Not under `.rooms`: the dialog portals into `<body>` (`OverPage`), so no rule here may be scoped
- * under the page, and its custom properties are read from `:root`.
+ * `Modal` (`../components/Modal.tsx`) with `room-front-create` on its panel. Not under `.rooms`: it
+ * portals into `<body>` (`OverPage`), so no rule here may be scoped under the page, and its custom
+ * properties are read from `:root`. Each rule out-ranks `Modal.css`'s own by a class, whichever
+ * sheet loads first. The backdrop's rule names this panel first: it reaches only the backdrop that
+ * holds it, so it is this block's (`css-ownership.test.ts`), not `Modal`'s.
  */
-.rooms__backdrop {
-  position: fixed;
-  inset: 0;
+:has(> .room-front-create).ct-modal {
   z-index: var(--room-front-create-z, var(--z-modal, 50));
-  display: flex;
-  align-items: center;
-  justify-content: center;
   padding: var(--room-front-create-inset, 16px);
-  background: var(--color-bg-overlay);
 }
 
 /*
  * The panel. Its surface (fill, edge, shadow) is `:where()`-light, so a game's own raised-surface
  * class passed as `createPanelClassName` draws over it regardless of which sheet loads first.
  */
-.room-front-create {
-  display: flex;
-  flex-direction: column;
+.room-front-create.ct-modal__panel {
   gap: var(--room-front-create-gap, 6px);
   box-sizing: var(--room-front-create-box, border-box);
   width: min(420px, 100%);
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
   padding: var(--room-front-create-padding, 16px 20px 20px);
   border-radius: var(--room-front-create-radius, var(--hdk-radius-lg));
   color: var(--room-front-create-ink, inherit);
@@ -606,33 +599,28 @@
   box-shadow: var(--room-front-create-shadow, var(--hdk-shadow-lg));
 }
 
-.rooms__create-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+/* Its fields are the panel's own flex items, after the head. */
+.room-front-create__form {
+  display: contents;
+}
+
+.room-front-create .ct-modal__head {
   margin-bottom: var(--room-front-create-head-gap, 4px);
 }
 
-.rooms__create-head h3 {
-  margin: 0;
+.room-front-create .ct-modal__head h3 {
   font-size: var(--room-front-create-title-size, 16px);
   font-weight: var(--room-front-create-title-weight, 600);
 }
 
-.rooms__create-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.room-front-create .ct-modal__close {
   padding: var(--room-front-create-close-padding, 4px);
   border: var(--room-front-create-close-border, 1px solid transparent);
-  border-radius: var(--hdk-radius-sm);
-  background: transparent;
   color: var(--room-front-create-close-ink, inherit);
-  cursor: pointer;
 }
 
-.rooms__create-close:hover,
-.rooms__create-close:focus-visible {
+.room-front-create .ct-modal__close:hover,
+.room-front-create .ct-modal__close:focus-visible {
   border-color: var(--room-front-create-close-hover-border, var(--color-border));
   background: var(--room-front-create-close-hover-bg, transparent);
   color: var(--room-front-create-close-hover-ink, inherit);
@@ -664,7 +652,7 @@
 }
 
 .room-front-create input:focus-visible,
-.room-front-create .rooms__create-close:focus-visible {
+.room-front-create .ct-modal__close:focus-visible {
   outline-style: var(--room-front-create-focus-outline, solid);
   box-shadow: var(--room-front-create-focus-shadow, none);
 }

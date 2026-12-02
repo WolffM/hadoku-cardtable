@@ -21,13 +21,11 @@
  */
 
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Icon } from '@wolffm/themes';
 
 import { Avatar, faceOf } from '../components/Avatar.tsx';
-import { OverPage } from '../components/OverPage.tsx';
+import { Modal } from '../components/Modal.tsx';
 import { RadioCards, type RadioCard } from '../components/RadioCards.tsx';
 import { TopLayer } from '../topLayer.tsx';
-import { uiLength } from '@hadoku/ui-shell/settings';
 import { Reveal } from '@hadoku/ui-shell/components';
 import * as storage from '@hadoku/ui-shell/storage';
 import { FrontGateContext, usePartShown } from './gate.ts';
@@ -144,12 +142,6 @@ export interface RoomFrontProps<V extends RoomFrontRoom> {
   gameTypes: readonly RoomFrontGameType[];
   createFields?: (kind: string) => RoomFrontCreateSlot | null;
   rowExtras?: (room: V) => RoomFrontRowExtras;
-  /** A Twitch-like banner above the list — omitted draws none of its markup (no wrapper element). */
-  banner?: ReactNode;
-  /** The header's own tools row — omitted draws no `<nav>` at all. */
-  navTools?: ReactNode;
-  /** A slot beside `banner`, for a caller with no fused banner of its own — omitted draws nothing. */
-  featured?: ReactNode;
   onOpenRoom: (id: string) => void;
   /** Extra content in the list's own head row, beside the title and before Create room (a game's own filter bar, say). */
   headExtras?: ReactNode;
@@ -214,20 +206,6 @@ const DEFAULT_NAME_MAX = 60;
 const DEFAULT_PASSWORD_MAX = 200;
 const DEFAULT_TESTING_KEY = 'room-front.testingFolded';
 
-/**
- * Whether `node` is one of React's own "renders nothing" values — `null`, `undefined`, `false`,
- * `''`, or an array holding only such values — rather than merely `!== undefined`. The settled
- * contract's own words: "empty or absent renders nothing (no wrapper element)" for `banner`,
- * `navTools` and `featured` — `undefined` is one way a caller omits a slot, but `null`, `false`
- * and `[]` are the others a caller passes when it computes the slot conditionally (`cond && <X/>`,
- * or `cond ? <X/> : null`), and each must draw no wrapper of its own either.
- */
-function isRenderable(node: ReactNode): boolean {
-  if (node === null || node === undefined || node === false || node === '') return false;
-  if (Array.isArray(node)) return node.some(isRenderable);
-  return true;
-}
-
 /** Whether the viewer is already a member — a room never hides its own occupant's name from them. */
 const isMine = <V extends RoomFrontRoom>(room: V): boolean => room.members.some((m) => m.id === room.you.id);
 
@@ -244,9 +222,6 @@ export function RoomFront<V extends RoomFrontRoom>({
   gameTypes,
   createFields,
   rowExtras,
-  banner,
-  navTools,
-  featured,
   onOpenRoom,
   headExtras,
   actionsExtras,
@@ -319,107 +294,102 @@ export function RoomFront<V extends RoomFrontRoom>({
   }, [drawnRooms, remember]);
 
   return (
-    <>
-      {isRenderable(navTools) && <nav className="shell__tools">{navTools}</nav>}
-      {isRenderable(featured) && featured}
-      {isRenderable(banner) && banner}
-      <section className="rooms ct-panel" data-testid="rooms" aria-labelledby="rooms-title" aria-busy={!shown} ref={onSectionRef}>
-        <div className="rooms__head">
-          <h2 id="rooms-title" className="rooms__title ct-panel__title">
-            Rooms
-          </h2>
-          {headExtras}
-          <span className="rooms__actions">
-            <button
-              type="button"
-              className="room-front__go"
-              data-testid="room-create-open"
-              aria-haspopup="dialog"
-              onClick={() => {
-                playRole('ui.select');
-                setCreating(true);
-              }}
-            >
-              Create room
+    <section className="rooms ct-panel" data-testid="rooms" aria-labelledby="rooms-title" aria-busy={!shown} ref={onSectionRef}>
+      <div className="rooms__head">
+        <h2 id="rooms-title" className="rooms__title ct-panel__title">
+          Rooms
+        </h2>
+        {headExtras}
+        <span className="rooms__actions">
+          <button
+            type="button"
+            className="room-front__go"
+            data-testid="room-create-open"
+            aria-haspopup="dialog"
+            onClick={() => {
+              playRole('ui.select');
+              setCreating(true);
+            }}
+          >
+            Create room
+          </button>
+          {actionsExtras}
+        </span>
+      </div>
+
+      <Reveal name="rooms" shown={shown} skeleton={<RoomGhosts count={shape.rooms} />} layerClassName="rooms__layer">
+        {state.kind === 'failed' && (
+          <div className="rooms__status rooms__status--bad" role="alert" data-testid="rooms-error">
+            <p>{state.message}</p>
+            <button type="button" data-testid="rooms-retry" onClick={retry}>
+              Retry
             </button>
-            {actionsExtras}
-          </span>
-        </div>
-
-        <Reveal name="rooms" shown={shown} skeleton={<RoomGhosts count={shape.rooms} />} layerClassName="rooms__layer">
-          {state.kind === 'failed' && (
-            <div className="rooms__status rooms__status--bad" role="alert" data-testid="rooms-error">
-              <p>{state.message}</p>
-              <button type="button" data-testid="rooms-retry" onClick={retry}>
-                Retry
-              </button>
-            </div>
-          )}
-
-          {state.kind === 'ready' && normal.length === 0 && testing.length === 0 && (
-            <p className="rooms__status" data-testid="rooms-empty">
-              No rooms yet.
-            </p>
-          )}
-
-          {state.kind === 'ready' && normal.length > 0 && (
-            <ul className="rooms__list" data-testid="room-list">
-              {orderedNormal.map((room) => (
-                <RoomRow key={room.id} room={room} client={client} rowExtras={rowExtras} matches={matches} onGone={() => void refresh()} onOpenRoom={onOpenRoom} beforeOpenRoom={beforeOpenRoom} passwordMaxLength={passwordMaxLength} />
-              ))}
-            </ul>
-          )}
-
-          {state.kind === 'ready' && testing.length > 0 && (
-            <div data-testid="rooms-testing">
-              <h3 className="rooms__title ct-panel__title">
-                <button
-                  type="button"
-                  className="rooms__fold"
-                  aria-expanded={!testingFolded}
-                  aria-controls="room-list-testing"
-                  data-testid="rooms-testing-fold"
-                  onClick={toggleTesting}
-                >
-                  <svg className="rooms__fold-chevron" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M9 5l7 7-7 7" />
-                  </svg>
-                  Testing
-                </button>
-              </h3>
-              {!testingFolded && (
-                <ul className="rooms__list" id="room-list-testing" data-testid="room-list-testing">
-                  {orderedTesting.map((room) => (
-                    <RoomRow key={room.id} room={room} client={client} rowExtras={rowExtras} matches={matches} onGone={() => void refresh()} onOpenRoom={onOpenRoom} beforeOpenRoom={beforeOpenRoom} passwordMaxLength={passwordMaxLength} />
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {state.kind === 'ready' && state.stale !== null && (
-            <p className="rooms__stale" data-testid="rooms-stale">
-              List may be out of date.
-            </p>
-          )}
-        </Reveal>
-
-        {creating && (
-          <CreateRoomDialog
-            client={client}
-            gameTypes={gameTypes}
-            createFields={createFields}
-            onClose={() => setCreating(false)}
-            onOpenRoom={onOpenRoom}
-            beforeOpenRoom={beforeOpenRoom}
-            nameMaxLength={nameMaxLength}
-            defaultName={defaultName}
-            surfaceClassName={createPanelClassName === undefined ? 'room-front-create' : `room-front-create ${createPanelClassName}`}
-          />
+          </div>
         )}
-        <TopLayer fixed />
-      </section>
-    </>
+
+        {state.kind === 'ready' && normal.length === 0 && testing.length === 0 && (
+          <p className="rooms__status" data-testid="rooms-empty">
+            No rooms yet.
+          </p>
+        )}
+
+        {state.kind === 'ready' && normal.length > 0 && (
+          <ul className="rooms__list" data-testid="room-list">
+            {orderedNormal.map((room) => (
+              <RoomRow key={room.id} room={room} client={client} rowExtras={rowExtras} matches={matches} onGone={() => void refresh()} onOpenRoom={onOpenRoom} beforeOpenRoom={beforeOpenRoom} passwordMaxLength={passwordMaxLength} />
+            ))}
+          </ul>
+        )}
+
+        {state.kind === 'ready' && testing.length > 0 && (
+          <div data-testid="rooms-testing">
+            <h3 className="rooms__title ct-panel__title">
+              <button
+                type="button"
+                className="rooms__fold"
+                aria-expanded={!testingFolded}
+                aria-controls="room-list-testing"
+                data-testid="rooms-testing-fold"
+                onClick={toggleTesting}
+              >
+                <svg className="rooms__fold-chevron" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 5l7 7-7 7" />
+                </svg>
+                Testing
+              </button>
+            </h3>
+            {!testingFolded && (
+              <ul className="rooms__list" id="room-list-testing" data-testid="room-list-testing">
+                {orderedTesting.map((room) => (
+                  <RoomRow key={room.id} room={room} client={client} rowExtras={rowExtras} matches={matches} onGone={() => void refresh()} onOpenRoom={onOpenRoom} beforeOpenRoom={beforeOpenRoom} passwordMaxLength={passwordMaxLength} />
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {state.kind === 'ready' && state.stale !== null && (
+          <p className="rooms__stale" data-testid="rooms-stale">
+            List may be out of date.
+          </p>
+        )}
+      </Reveal>
+
+      {creating && (
+        <CreateRoomDialog
+          client={client}
+          gameTypes={gameTypes}
+          createFields={createFields}
+          onClose={() => setCreating(false)}
+          onOpenRoom={onOpenRoom}
+          beforeOpenRoom={beforeOpenRoom}
+          nameMaxLength={nameMaxLength}
+          defaultName={defaultName}
+          surfaceClassName={createPanelClassName === undefined ? 'room-front-create' : `room-front-create ${createPanelClassName}`}
+        />
+      )}
+      <TopLayer fixed />
+    </section>
   );
 }
 
@@ -761,14 +731,6 @@ function CreateRoomDialog<V extends RoomFrontRoom>({
   // one place the two meet.
   const kindOptions: readonly RadioCard<string>[] = gameTypes.map((g) => ({ value: g.id, label: g.label }));
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose();
-    };
-    globalThis.document?.addEventListener('keydown', onKey);
-    return () => globalThis.document?.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   const opened = async (outcome: RoomFrontCreateOutcome<V>): Promise<void> => {
     if (!outcome.ok) {
       setBusy(false);
@@ -803,70 +765,47 @@ function CreateRoomDialog<V extends RoomFrontRoom>({
   };
 
   return (
-    <OverPage>
-      <div
-        className="rooms__backdrop"
-        data-testid="room-create-backdrop"
-        onPointerDown={(e) => {
-          if (e.target === e.currentTarget) onClose();
-        }}
-      >
-        <form
-          className={surfaceClassName}
-          data-testid="room-create"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="room-create-title"
-          autoComplete="off"
-          onSubmit={(e) => void submit(e)}
-        >
-          <div className="rooms__create-head">
-            <h3 id="room-create-title">Create a room</h3>
-            <button type="button" className="rooms__create-close" aria-label="Close" data-testid="room-create-close" onClick={onClose}>
-              <Icon name="close" size={uiLength('1rem')} />
-            </button>
-          </div>
+    <Modal title="Create a room" testId="room-create" onClose={onClose} panelClassName={surfaceClassName}>
+      <form className="room-front-create__form" autoComplete="off" onSubmit={(e) => void submit(e)}>
+        {/* One type is no choice: a game with a single room type asks nothing (the operator, 2026-11-18). */}
+        {kindOptions.length > 1 && (
+          <>
+            <span className="rooms__caption">Game type</span>
+            <RadioCards name="room-create-type" label="Game type" options={kindOptions} value={kind} onChange={setKind} testId="room-create-type" />
+          </>
+        )}
 
-          {/* One type is no choice: a game with a single room type asks nothing (the operator, 2026-11-18). */}
-          {kindOptions.length > 1 && (
-            <>
-              <span className="rooms__caption">Game type</span>
-              <RadioCards name="room-create-type" label="Game type" options={kindOptions} value={kind} onChange={setKind} testId="room-create-type" />
-            </>
-          )}
+        {!nameless && (
+          <>
+            <label htmlFor="room-create-name">Name</label>
+            <input
+              id="room-create-name"
+              data-testid="room-create-name"
+              value={name}
+              maxLength={nameMaxLength}
+              placeholder="Friday night"
+              autoComplete="nickname"
+              autoFocus
+              onChange={(e) => {
+                setTyped(e.target.value);
+                setError(null);
+              }}
+            />
+          </>
+        )}
 
-          {!nameless && (
-            <>
-              <label htmlFor="room-create-name">Name</label>
-              <input
-                id="room-create-name"
-                data-testid="room-create-name"
-                value={name}
-                maxLength={nameMaxLength}
-                placeholder="Friday night"
-                autoComplete="nickname"
-                autoFocus
-                onChange={(e) => {
-                  setTyped(e.target.value);
-                  setError(null);
-                }}
-              />
-            </>
-          )}
+        {slot?.node}
 
-          {slot?.node}
+        <button type="submit" className="room-front__go" data-testid="room-create-submit" disabled={busy || !ready}>
+          Create room
+        </button>
 
-          <button type="submit" className="room-front__go" data-testid="room-create-submit" disabled={busy || !ready}>
-            Create room
-          </button>
-
-          {error !== null && (
-            <p className="ct-error rooms__error" role="alert" data-testid="room-create-error">
-              {error}
-            </p>
-          )}
-        </form>
-      </div>
-    </OverPage>
+        {error !== null && (
+          <p className="ct-error rooms__error" role="alert" data-testid="room-create-error">
+            {error}
+          </p>
+        )}
+      </form>
+    </Modal>
   );
 }

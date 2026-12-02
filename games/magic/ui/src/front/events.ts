@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { EventListSchema, EventViewSchema, ROOM_KIND_LABELS, type EventKind, type EventView } from '@hadoku/shared';
 
 import { apiUrl, bodyOf, getJson, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
-import { rereadWhileVisible } from '@hadoku/game-ui/visible.ts';
+import { createSharedList } from '@hadoku/game-ui/front/shared-list.ts';
 
 /** What each kind of event is called; the server sends only these (an event is always a room's). */
 export const EVENT_KIND_LABELS: Readonly<Partial<Record<EventKind, string>>> = {
@@ -53,52 +53,33 @@ export type EventsClient = ReturnType<typeof eventsClient>;
 
 /* ── the shared store ────────────────────────────────────────────────── */
 
-/** `null` until the first read answers; the last good list after a failed read. */
-let current: EventView[] | null = null;
-const listeners = new Set<(events: EventView[] | null) => void>();
 let client: EventsClient = eventsClient();
+/** How often a mounted reader re-reads the list, so another friend's event shows without a reload. */
+const REFRESH_MS = 60_000;
+const events = createSharedList<EventView>(() => client.list(), REFRESH_MS);
 
 /** Tests swap the client (and reset the store) here. */
 export function setEventsClient(next: EventsClient): void {
   client = next;
-  current = null;
+  events.reset();
 }
 
 export function eventsApi(): EventsClient {
   return client;
 }
 
-/** Re-read the list and tell every reader. A failed read keeps what they have. */
-export async function refreshEvents(): Promise<void> {
-  try {
-    current = await client.list();
-  } catch {
-    // Unreachable for a moment: the card keeps the list it has and the next refresh tries again.
-    // Never read at all: an empty list, so the card draws rather than stand as its skeleton.
-    if (current !== null) return;
-    current = [];
-  }
-  for (const listener of listeners) listener(current);
-}
-
-/** How often a mounted reader re-reads the list, so another friend's event shows without a reload. */
-const REFRESH_MS = 60_000;
+/** Re-read the list and tell every reader. A failed read keeps what they have; a read overtaken by a newer one changes nothing. */
+export const refreshEvents = events.refresh;
 
 /** The events, kept fresh while mounted and shown (`../visible.ts`), and the clock their countdowns read (ticking each half minute). */
 export function useEvents(): { events: EventView[] | null; now: number } {
-  const [events, setEvents] = useState<EventView[] | null>(current);
+  const list = events.use();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    listeners.add(setEvents);
-    const stopReread = rereadWhileVisible(() => void refreshEvents(), REFRESH_MS);
     const tick = setInterval(() => setNow(Date.now()), 30_000);
-    return () => {
-      listeners.delete(setEvents);
-      stopReread();
-      clearInterval(tick);
-    };
+    return () => clearInterval(tick);
   }, []);
-  return { events, now };
+  return { events: list, now };
 }
 
 /* ── what the card draws ─────────────────────────────────────────────── */

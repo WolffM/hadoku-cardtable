@@ -259,7 +259,7 @@ describe('the list', () => {
     // Form history is skipped when the FORM says off (FormHistoryChild.sys.mjs); the password
     // manager pairs a field with the password below it unless its token is outside this set
     // (LoginManager.shared.sys.mjs `isUsernameFieldType`), and "off" is inside it.
-    expect(screen.getByTestId('room-create').getAttribute('autocomplete')).toBe('off');
+    expect(screen.getByTestId('room-create').querySelector('form')?.getAttribute('autocomplete')).toBe('off');
     const token = screen.getByTestId('room-create-name').getAttribute('autocomplete') ?? '';
     expect(['', 'on', 'off', 'username', 'webauthn', 'email', 'tel', 'tel-national']).not.toContain(token);
   });

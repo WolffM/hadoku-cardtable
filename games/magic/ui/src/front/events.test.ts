@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { EventView } from '@hadoku/shared';
 
 import { countdown } from '@hadoku/game-ui/front/countdown.ts';
-import { fromLocalInput, toLocalInput, upcoming } from './events.ts';
+import { eventsClient, fromLocalInput, refreshEvents, setEventsClient, toLocalInput, upcoming, useEvents } from './events.ts';
 
 const at = (iso: string, title = iso): EventView => ({ id: title, kind: 'room', title, startsAt: iso, organizer: 'alice', mine: false, joined: false, roomId: null, room: null, signups: [] });
 
@@ -11,6 +13,34 @@ describe('upcoming', () => {
     const events = [at('2026-11-04T20:00:00Z'), at('2026-11-01T20:00:00Z'), at('2026-11-03T20:00:00Z'), at('2026-11-02T20:00:00Z')];
     expect(upcoming(events).map((e) => e.startsAt)).toEqual(['2026-11-01T20:00:00Z', '2026-11-02T20:00:00Z', '2026-11-03T20:00:00Z', '2026-11-04T20:00:00Z']);
     expect(upcoming([])).toEqual([]);
+  });
+});
+
+describe('refreshEvents', () => {
+  afterEach(() => {
+    cleanup();
+    setEventsClient(eventsClient());
+  });
+
+  it('ends every reader on the newer list when an older read answers after it', async () => {
+    const reads: ((events: EventView[]) => void)[] = [];
+    const list = () =>
+      new Promise<EventView[]>((resolve) => {
+        reads.push(resolve);
+      });
+    setEventsClient({ ...eventsClient(), list });
+    const readers = [renderHook(() => useEvents()), renderHook(() => useEvents())];
+    await act(async () => {
+      for (const answer of reads.splice(0)) answer([]);
+    });
+
+    void refreshEvents();
+    void refreshEvents();
+    const [older, newer] = reads;
+    await act(async () => newer!([at('2026-11-02T20:00:00Z', 'newer')]));
+    await act(async () => older!([at('2026-11-01T20:00:00Z', 'older')]));
+
+    for (const reader of readers) expect(reader.result.current.events?.map((e) => e.id)).toEqual(['newer']);
   });
 });
 

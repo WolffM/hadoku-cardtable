@@ -1,5 +1,5 @@
 /*
- * A titled panel over a dimmed page, drawn the way the room list's create form is (`../rooms/RoomList.tsx`):
+ * A titled panel over a dimmed page (the room front's create dialog is one, `../front/RoomFront.tsx`):
  * Escape, its close button and a press on the backdrop close it. With no `onClose` it cannot be put
  * away, only answered: no close button, and Escape and the backdrop do nothing. Its `actions`, when it
  * has any, sit along its foot, the affirmative last (bottom right).
@@ -21,6 +21,7 @@ export function Modal({
   children,
   actions,
   wide = false,
+  panelClassName = 'ct-surface ct-panel',
 }: {
   title: string;
   testId: string;
@@ -30,6 +31,8 @@ export function Modal({
   actions?: ReactNode;
   /** A reading panel (long text) rather than a short question: wider than the default. */
   wide?: boolean;
+  /** The panel's surface classes, after its own `ct-modal__panel`: a caller with its own paint (the room front's create dialog) passes its own. */
+  panelClassName?: string;
 }) {
   const titleId = useId();
   useEffect(() => {
@@ -50,7 +53,7 @@ export function Modal({
           if (e.target === e.currentTarget) onClose?.();
         }}
       >
-        <div className="ct-modal__panel ct-surface ct-panel" data-wide={wide || undefined} data-testid={testId} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className={`ct-modal__panel ${panelClassName}`} data-wide={wide || undefined} data-testid={testId} role="dialog" aria-modal="true" aria-labelledby={titleId}>
           <div className="ct-modal__head">
             <h3 id={titleId}>{title}</h3>
             {onClose !== undefined && (
