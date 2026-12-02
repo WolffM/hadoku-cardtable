@@ -85,6 +85,13 @@
   gap: 8px;
   max-height: calc(100dvh - 220px);
   overflow-y: auto;
+  /* The art is `width: 100%` with a card aspect ratio, so a tile's height is exactly its column
+     width divided by that ratio — the column width is the only thing that can size it. Without a
+     reserved gutter, a classic scrollbar appears the moment the printings overflow and steals ~15px
+     from the grid, `auto-fill` then fits a different number of columns, and every tile changes height
+     with the count. Reserving the gutter whether or not the strip scrolls keeps the width — and so
+     the art height — the same for one printing as for six hundred. */
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 
