@@ -59,7 +59,7 @@ import type { DeckEntry, DeckFile } from '@hadoku/carddata/dck';
 
 import { writeDck, type DckSpelling } from '../dck-write.ts';
 import { PREBUILT_DATE_KEY, PREBUILT_FORMAT_KEY } from '../prebuilt.ts';
-import { DECKS_ROOT, LIBRARY, slugifyForLibrary, type FormatFamily, type LibraryCollection } from './catalog.ts';
+import { LIBRARY, eraDirectory, slugifyForLibrary, type FormatFamily, type LibraryCollection } from './catalog.ts';
 
 /** mtgtop8's own format codes, verified directly against the site (wave 48 §T handshake). */
 const MTGTOP8_FORMAT_CODE: Readonly<Record<FormatFamily, string>> = {
@@ -378,26 +378,23 @@ interface Job {
   readonly chosen: readonly ChosenDeck[];
   /** The era's legal sets, Forge codes, as its format file lists them. */
   readonly eraSets: readonly string[];
-  /** The catalogued collection, so file names can be checked for drift — `null` for an era `--family` is transcribing ahead of T's integration step (wave 48 §T step 4). */
+  /** The catalogued collection, so file names can be checked for drift — `null` for an era `--family` transcribes before it is catalogued. */
   readonly catalogued: LibraryCollection | null;
 }
 
-/**
- * `--family=standard` (the default) loops every catalogued Standard era,
- * exactly as this script always has — `--only` is unchanged, byte for byte
- * the same selection and output paths as before `--family` existed.
- *
- * `--family=modern`, `legacy` or `vintage` transcribes era(s) NOT YET in
- * `catalog.ts` — lanes M and L run this, against their own
- * `selections/selection-<family>-<year>.json` and `decks/<family>-<year>/`,
- * before T's integration step adds them to `LIBRARY`. `--only` is then
- * required (there is no `LIBRARY` entry to discover years from) and may be a
- * comma list: `--family=modern --only=2012,2013`.
- */
 function setsOf(selection: SelectionFile): string[] {
   return selection.era.sets.split(',').map((code) => code.trim().toUpperCase());
 }
 
+/**
+ * `--family=standard` (the default) loops every catalogued Standard era, or
+ * the `--only` years among them.
+ *
+ * `--family=modern`, `legacy` or `vintage` transcribes the `--only` years
+ * (required, and may be a comma list: `--family=modern --only=2012,2013`)
+ * from `selections/selection-<family>-<year>.json` into the era's directory,
+ * whether or not `LIBRARY` lists the era yet.
+ */
 function buildJobs(family: FormatFamily, only: string | null): Job[] {
   if (family === 'standard') {
     const wanted = only === null ? null : only.split(',');
@@ -431,7 +428,7 @@ function buildJobs(family: FormatFamily, only: string | null): Job[] {
     const selection = JSON.parse(readFileSync(selectionPath, 'utf8')) as SelectionFile;
     return {
       label: catalogued?.id ?? `${family}-${year}`,
-      directory: catalogued?.directory ?? `${DECKS_ROOT}/${family}-${year}`,
+      directory: catalogued?.directory ?? eraDirectory(family, Number(year)),
       format: catalogued?.format ?? selection.era.format,
       date: catalogued?.date ?? selection.era.start,
       chosen: selection.chosen,
