@@ -75,7 +75,7 @@ test('a full 1v1 table with a third member standing by counts its two players', 
     const name = `e2e w132a duel count ${Date.now()}`;
     const roomUrl = await create(alice, name, 'constructed-1v1');
     await join(bob, roomUrl);
-    await expect(alice.page.getByTestId('room-seat-1'), 'bob is auto-seated opposite alice').toContainText(FRIENDS.bob!.name, { timeout: UI_TIMEOUT });
+    await expect(alice.page.getByTestId('pod-seat-1'), 'bob is auto-seated opposite alice').toContainText(FRIENDS.bob!.name, { timeout: UI_TIMEOUT });
     await join(carol, roomUrl);
     await expect(alice.page.locator('[data-testid="room-spectator"]').filter({ hasText: FRIENDS.carol!.name }), 'carol stands by, a member with no seat').toBeVisible({ timeout: UI_TIMEOUT });
 

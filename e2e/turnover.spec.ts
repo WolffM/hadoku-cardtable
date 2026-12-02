@@ -64,17 +64,17 @@ test(titled('embed turnover: the loser and a watcher press Main menu and are bac
     // The loser leaves to the menu: in the embed that is the bound room, and her seat is gone.
     await alice.getByTestId('game-result-menu').click();
     await expect(alice.getByTestId('constructed'), 'alice is back at the table').toBeVisible({ timeout: 30_000 });
-    await expect(alice.getByTestId('seat-sit'), 'one seat is free again (bob still holds his)').toHaveCount(1, { timeout: 15_000 });
-    await expect(alice.getByTestId('seat-sit')).toBeEnabled();
+    await expect(alice.getByTestId('pod-seat-sit'), 'one seat is free again (bob still holds his)').toHaveCount(1, { timeout: 15_000 });
+    await expect(alice.getByTestId('pod-seat-sit')).toBeEnabled();
 
     // The watcher does the same and takes the free seat.
     await carol.getByTestId('game-result-menu').click();
     await expect(carol.getByTestId('constructed'), 'carol is back at the table').toBeVisible({ timeout: 30_000 });
-    await expect(carol.getByTestId('seat-sit')).toHaveCount(1, { timeout: 15_000 });
-    await carol.getByTestId('seat-sit').click();
+    await expect(carol.getByTestId('pod-seat-sit')).toHaveCount(1, { timeout: 15_000 });
+    await carol.getByTestId('pod-seat-sit').click();
     await expect(carol.getByTestId('seat-stand'), 'carol holds the seat').toBeVisible({ timeout: 15_000 });
     await expect(carol.getByTestId('deck-mine'), 'and may pick a deck').toBeVisible();
-    await expect(alice.getByTestId('seat-sit'), 'alice sees no free seat now').toHaveCount(0, { timeout: 15_000 });
+    await expect(alice.getByTestId('pod-seat-sit'), 'alice sees no free seat now').toHaveCount(0, { timeout: 15_000 });
   } finally {
     await stack.stop();
   }

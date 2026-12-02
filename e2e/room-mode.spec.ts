@@ -128,7 +128,7 @@ test.describe('the room decides which client', () => {
     // No mode line under the name (only a streamed room has one), and the deck picker a builtin room has always had.
     await expect(alice.page.getByTestId('room-client-mode')).toHaveCount(0);
     await expect(alice.page.getByTestId('deck-mine')).toBeVisible();
-    await expect(alice.page.getByTestId('room-players')).toBeVisible();
+    await expect(alice.page.getByTestId('pod-seats')).toBeVisible();
     await expect(alice.page.getByTestId('room-streams')).toHaveCount(0);
 
     /* ── Forge's full client ──────────────────────────────────────────── */

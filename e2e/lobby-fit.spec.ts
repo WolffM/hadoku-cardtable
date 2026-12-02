@@ -205,11 +205,11 @@ test(titled('the page and the chat stay the window’s height on the front page 
     }
     await alice.page.getByTestId('ready-toggle').click();
     await expect(alice.page.getByTestId('ready-toggle')).toHaveAttribute('aria-pressed', 'true');
-    await expect(bob.page.getByTestId('room-seat-1-empty')).toHaveCount(0);
+    await expect(bob.page.locator('[data-testid="pod-seat-1"][data-seat-open]')).toHaveCount(0);
     const decks = await alice.page.getByTestId('deck-mine').locator('[data-deck-id]').count();
     console.log(`[lobby-fit] room in Free play: ${decks} decks drawn; chat aside drawn: ${await alice.page.locator('.wp-room-chrome').count()}`);
 
-    const mustShow = '[data-testid="ready-toggle"], [data-testid="room-players"]';
+    const mustShow = '[data-testid="ready-toggle"], [data-testid="pod-seats"]';
     await fitsAt(alice.page, 'alice', 'room', mustShow, ROOM_MAY_SCROLL, failures);
     await fitsAt(bob.page, 'bob', 'room', mustShow, ROOM_MAY_SCROLL, failures);
 

@@ -770,19 +770,19 @@ test(LIVE_TITLE, async ({ browser }) => {
     // (`routes.ts` `playersOf`, by `seatedAt`), so this is what puts her deck
     // in seat 1 and makes the seat/deck mapping below a claim and not a flip.
     await loadOwnDeck(alice, choice.decks[0].id);
-    await expect(alice.page.getByTestId('room-seat-0')).toHaveAttribute('data-mine', '');
-    await expect(alice.page.getByTestId('room-seat-0')).toContainText('e2e-alice');
+    await expect(alice.page.getByTestId('pod-seat-0')).toHaveAttribute('data-mine', '');
+    await expect(alice.page.getByTestId('pod-seat-0')).toContainText('e2e-alice');
     await loadOwnDeck(bob, choice.decks[1].id);
-    await expect(bob.page.getByTestId('room-seat-1')).toHaveAttribute('data-mine', '');
+    await expect(bob.page.getByTestId('pod-seat-1')).toHaveAttribute('data-mine', '');
     // Each sees the other at the other seat, and each page says who is waited on.
-    await expect(alice.page.getByTestId('room-seat-1')).toContainText('e2e-bob');
-    await expect(alice.page.getByTestId('room-seat-1')).not.toHaveAttribute('data-mine');
-    await expect(alice.page.getByTestId('room-players'), 'no (you) beside a name').not.toContainText('(you)');
-    await expect(bob.page.getByTestId('room-seat-0')).toContainText('e2e-alice');
+    await expect(alice.page.getByTestId('pod-seat-1')).toContainText('e2e-bob');
+    await expect(alice.page.getByTestId('pod-seat-1')).not.toHaveAttribute('data-mine');
+    await expect(alice.page.getByTestId('pod-seats'), 'no (you) beside a name').not.toContainText('(you)');
+    await expect(bob.page.getByTestId('pod-seat-0')).toContainText('e2e-alice');
     // The leader is marked, not explained: a crown on her seat, on both screens.
     for (const f of [alice, bob]) {
-      await expect(f.page.getByTestId('room-seat-0').getByTestId('room-leader'), `${f.name}: alice's seat wears the crown`).toBeVisible();
-      await expect(f.page.getByTestId('room-seat-1').getByTestId('room-leader'), `${f.name}: bob's does not`).toHaveCount(0);
+      await expect(f.page.getByTestId('pod-seat-0').getByTestId('pod-seat-0-leader'), `${f.name}: alice's seat wears the crown`).toBeVisible();
+      await expect(f.page.getByTestId('pod-seat-1').getByTestId('pod-seat-1-leader'), `${f.name}: bob's does not`).toHaveCount(0);
     }
 
     // Nobody can pick anybody else's deck. The controls that used to let them

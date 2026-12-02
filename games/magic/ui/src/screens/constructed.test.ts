@@ -93,7 +93,8 @@ vi.mock('./constructed-mode/freePlaySearch.ts', async (importOriginal) => {
 });
 
 import type { DraftCard, GauntletView, RoomMode } from '@hadoku/shared';
-import { DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS, roomLiveFeedKey } from '@hadoku/shared';
+import { CONSTRUCTED_GAME_TYPE, DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS, roomLiveFeedKey } from '@hadoku/shared';
+import { registerGameRoomUi } from '@hadoku/game-ui/rooms/game-setup.ts';
 import { parseDck } from '@hadoku/carddata/dck';
 import { BASIC_LAND_NAMES, deckColorsByName, mainDeckSize, manaValueOf } from '@hadoku/deck';
 import {
@@ -813,7 +814,7 @@ async function mountRoom(table: Table, rand?: () => number, feed: RoomFeed = eve
       ...(rand === undefined ? {} : { rand }),
     }),
   );
-  await screen.findByTestId('room-players');
+  await screen.findByTestId('pod-seats');
   return server;
 }
 
@@ -858,9 +859,12 @@ const rowName = (row: HTMLElement): string =>
 /** Which deck the chooser says is chosen, or `''`. The same fact `aria-checked` carries. */
 const chosen = (): string => screen.getByTestId('deck-mine').dataset['chosen'] ?? '';
 
+/** Seat `seat` at the table while nobody holds it (`data-seat-open`), or null. */
+const openSeat = (seat: number): HTMLElement | null => document.querySelector<HTMLElement>(`[data-testid="pod-seat-${seat}"][data-seat-open]`);
+
 /** YOUR row at the table: the pool your deck was checked in, and whether it is legal there. */
 const myRow = (): HTMLElement => {
-  const row = screen.getByTestId('room-players').querySelector<HTMLElement>('li[data-mine]') ?? undefined;
+  const row = screen.getByTestId('pod-seats').querySelector<HTMLElement>('li[data-mine]') ?? undefined;
   if (row === undefined) throw new Error('no row of yours at the table');
   return row;
 };
@@ -1001,7 +1005,7 @@ describe('a room the list read before navigating (rooms/warm.ts)', () => {
     render(createElement(ConstructedScreen, { client: server.client, deckRecords: server.deckRecords, rooms: server.rooms, roomId: ROOM, feed: everyMs(10_000) }));
     // No await between the render and these: the first paint is the whole page.
     expect(screen.getByTestId('room-name').textContent).toBe('Friday night');
-    expect(screen.getByTestId('room-seat-0').textContent).toContain('user-bob');
+    expect(screen.getByTestId('pod-seat-0').textContent).toContain('user-bob');
     expect(screen.getByTestId('deck-mine').getAttribute('aria-disabled')).toBeNull();
     expect(offered().length).toBeGreaterThan(0);
     await act(async () => {});
@@ -1030,9 +1034,9 @@ describe('a room’s table', () => {
   // The operator, 2026-10-22: "lets get rid of the 'Waiting for Hadoku.' this is unecessary. i dont need it in either room."
   it('shows both players, and no line saying who is being waited on', async () => {
     await mountRoom({ players: [opponent()], matchId: null });
-    expect(screen.getByTestId('room-seat-0').textContent).toContain('user-bob');
-    expect(screen.getByTestId('room-seat-0-ready').textContent).toBe('not ready');
-    expect(screen.getByTestId('room-seat-1-empty')).toBeTruthy();
+    expect(screen.getByTestId('pod-seat-0').textContent).toContain('user-bob');
+    expect(screen.getByTestId('pod-seat-0-ready').textContent).toBe('not ready');
+    expect(openSeat(1)).not.toBeNull();
     expect(screen.queryByTestId('start-state')).toBeNull();
   });
 
@@ -1044,10 +1048,10 @@ describe('a room’s table', () => {
    */
   it('draws another player’s seat as their name and whether they are ready, nothing of their deck', async () => {
     await mountRoom({ players: [{ seat: 0, name: 'user-bob', you: false, ready: true } as RoomPlayer], matchId: null });
-    const row = screen.getByTestId('room-seat-0');
+    const row = screen.getByTestId('pod-seat-0');
     expect([...row.children].map((c) => c.className.split(' ')[0])).toEqual(['pod-seats__avatar-wrap', 'pod-seats__label', 'pill']);
-    for (const cell of ['deck', 'rules']) expect(screen.queryByTestId(`room-seat-0-${cell}`)).toBeNull();
-    expect(screen.getByTestId('room-seat-0-ready').textContent).toBe('ready');
+    for (const cell of ['deck', 'rules']) expect(screen.queryByTestId(`pod-seat-0-${cell}`)).toBeNull();
+    expect(screen.getByTestId('pod-seat-0-ready').textContent).toBe('ready');
   });
 
   it('a table’s turn reads the room once for its table cards, and never the table, the gauntlet or the pod again', async () => {
@@ -1099,23 +1103,23 @@ describe('a room’s table', () => {
    */
   it('an empty seat offers Sit here; sitting draws a seat with no deck yet, and the picker stays (choosing a deck still seats you)', async () => {
     const server = await mountRoom({ players: [], matchId: null });
-    expect(screen.getAllByTestId('seat-sit')).toHaveLength(2);
+    expect(screen.getAllByTestId('pod-seat-sit')).toHaveLength(2);
     expect(screen.getByTestId('deck-mine'), 'a free seat: choosing a deck is still the one-click way in').toBeTruthy();
     expect(screen.queryByTestId('seat-stand')).toBeNull();
-    fireEvent.click(screen.getAllByTestId('seat-sit')[0]!);
+    fireEvent.click(screen.getAllByTestId('pod-seat-sit')[0]!);
     await screen.findByTestId('seat-stand');
     expect(lastCall(server.calls, `/tables/rooms/${ROOM}/sit`)).toMatchObject({ method: 'POST', body: { seat: 0 } });
-    expect(screen.getByTestId('room-seat-0').hasAttribute('data-mine')).toBe(true);
-    expect(screen.getByTestId('room-seat-0').querySelector('.pod-seats__label')?.textContent, 'my name, and no (you) beside it').toBe('user-alice');
+    expect(screen.getByTestId('pod-seat-0').hasAttribute('data-mine')).toBe(true);
+    expect(screen.getByTestId('pod-seat-0').querySelector('.pod-seats__label')?.textContent, 'my name, and no (you) beside it').toBe('user-alice');
     // My own seat's ready state is the button that sets it.
-    const ready = within(screen.getByTestId('room-seat-0')).getByTestId('ready-toggle');
+    const ready = within(screen.getByTestId('pod-seat-0')).getByTestId('ready-toggle');
     expect(ready.dataset.state).toBe('no');
     expect(ready.getAttribute('aria-pressed')).toBe('false');
     await screen.findByTestId('deck-mine');
-    expect(screen.getAllByTestId('seat-sit'), 'the other seat stays on offer').toHaveLength(1);
-    expect((screen.getByTestId('seat-sit') as HTMLButtonElement).disabled, 'to me too: a seated player moves, as in a pod').toBe(false);
+    expect(screen.getAllByTestId('pod-seat-sit'), 'the other seat stays on offer').toHaveLength(1);
+    expect((screen.getByTestId('pod-seat-sit') as HTMLButtonElement).disabled, 'to me too: a seated player moves, as in a pod').toBe(false);
     expect(
-      within(screen.getByTestId('room-seat-1-empty')).queryByTestId('play-vs-bot'),
+      within(openSeat(1)!).queryByTestId('play-vs-bot'),
       'the only one seated may put Forge’s AI in the empty seat',
     ).not.toBeNull();
   });
@@ -1123,36 +1127,47 @@ describe('a room’s table', () => {
   // The operator, 2026-11-08: "non-draft rooms don't seem to respect what seat you tried to join".
   it('sits me in the seat I press, the second as well as the first, and moves me when I press the other', async () => {
     const server = await mountRoom({ players: [], matchId: null });
-    fireEvent.click(screen.getByTestId('room-seat-1-empty').querySelector('[data-testid="seat-sit"]') as HTMLElement);
-    await waitFor(() => expect(screen.getByTestId('room-seat-1').hasAttribute('data-mine')).toBe(true));
+    fireEvent.click(openSeat(1)!.querySelector('[data-testid="pod-seat-sit"]') as HTMLElement);
+    await waitFor(() => expect(screen.getByTestId('pod-seat-1').hasAttribute('data-mine')).toBe(true));
     expect(lastCall(server.calls, `/tables/rooms/${ROOM}/sit`)?.body).toEqual({ seat: 1 });
-    expect(screen.getByTestId('room-seat-0-empty'), 'the first seat stays open').toBeTruthy();
-    expect(within(screen.getByTestId('room-seat-0-empty')).queryByTestId('play-vs-bot'), 'the AI is offered the seat I left').not.toBeNull();
-    fireEvent.click(screen.getByTestId('room-seat-0-empty').querySelector('[data-testid="seat-sit"]') as HTMLElement);
-    await waitFor(() => expect(screen.getByTestId('room-seat-0').hasAttribute('data-mine')).toBe(true));
+    expect(openSeat(0), 'the first seat stays open').not.toBeNull();
+    expect(within(openSeat(0)!).queryByTestId('play-vs-bot'), 'the AI is offered the seat I left').not.toBeNull();
+    fireEvent.click(openSeat(0)!.querySelector('[data-testid="pod-seat-sit"]') as HTMLElement);
+    await waitFor(() => expect(screen.getByTestId('pod-seat-0').hasAttribute('data-mine')).toBe(true));
     expect(lastCall(server.calls, `/tables/rooms/${ROOM}/sit`)?.body).toEqual({ seat: 0 });
-    expect(screen.getByTestId('room-seat-1-empty')).toBeTruthy();
+    expect(openSeat(1)).not.toBeNull();
   });
 
   // The operator, 2026-11-08: "make sure that the 'AI' button also shows for the first seat. all seats should be treated the same".
   it('offers the AI on every open seat: both while the table is empty, and whichever one I leave open', async () => {
     const server = await mountRoom({ players: [], matchId: null });
-    for (const seat of [0, 1]) expect(within(screen.getByTestId(`room-seat-${seat}-empty`)).queryByTestId('play-vs-bot'), `seat ${seat + 1}`).not.toBeNull();
-    fireEvent.click(screen.getByTestId('room-seat-1-empty').querySelector('[data-testid="seat-sit"]') as HTMLElement);
-    await waitFor(() => expect(screen.getByTestId('room-seat-1').hasAttribute('data-mine')).toBe(true));
+    for (const seat of [0, 1]) expect(within(openSeat(seat)!).queryByTestId('play-vs-bot'), `seat ${seat + 1}`).not.toBeNull();
+    fireEvent.click(openSeat(1)!.querySelector('[data-testid="pod-seat-sit"]') as HTMLElement);
+    await waitFor(() => expect(screen.getByTestId('pod-seat-1').hasAttribute('data-mine')).toBe(true));
     expect(lastCall(server.calls, `/tables/rooms/${ROOM}/sit`)?.body).toEqual({ seat: 1 });
     expect(screen.getAllByTestId('play-vs-bot')).toHaveLength(1);
-    expect(within(screen.getByTestId('room-seat-0-empty')).queryByTestId('play-vs-bot'), 'on the first seat').not.toBeNull();
+    expect(within(openSeat(0)!).queryByTestId('play-vs-bot'), 'on the first seat').not.toBeNull();
+    // The table's own AI, not a pod's: the leader gets no AI or Close of the seat strip's own.
+    expect(screen.queryByTestId('pod-seat-ai')).toBeNull();
+    expect(screen.queryByTestId('pod-seat-close')).toBeNull();
+  });
+
+  it('offers the AI to whoever is alone at the table, a member who does not lead the room as well', async () => {
+    await mountRoom({ players: [], matchId: null, leader: false });
+    for (const seat of [0, 1]) expect(within(openSeat(seat)!).queryByTestId('play-vs-bot'), `seat ${seat + 1}`).not.toBeNull();
+    fireEvent.click(openSeat(1)!.querySelector('[data-testid="pod-seat-sit"]') as HTMLElement);
+    await waitFor(() => expect(screen.getByTestId('pod-seat-1').hasAttribute('data-mine')).toBe(true));
+    expect(within(openSeat(0)!).queryByTestId('play-vs-bot'), 'seated, I am still offered the seat opposite').not.toBeNull();
   });
 
   // The operator, 2026-10-28 (room r-ae1712d0df3d): the AI's seat drew as an open one through a game against it.
   it('a game against the AI draws its seat as the AI’s own character, not an open seat', async () => {
     await mountRoom({ players: [opponent({ you: true, name: 'user-alice' })], matchId: 'm-live', ai: { name: 'Sage', avatarId: 'owl' } });
-    const seat = screen.getByTestId('room-seat-1');
+    const seat = screen.getByTestId('pod-seat-1');
     expect(seat.hasAttribute('data-ai')).toBe(true);
     expect(seat.querySelector('.pod-seats__label')?.textContent).toBe('Sage');
     expect(seat.querySelector('img')?.getAttribute('src')).toMatch(/square_owl\.png$/);
-    expect(screen.queryByTestId('room-seat-1-empty')).toBeNull();
+    expect(openSeat(1)).toBeNull();
     expect(screen.queryByTestId('play-vs-bot')).toBeNull();
   });
 
@@ -1161,12 +1176,12 @@ describe('a room’s table', () => {
     const server = await mountRoom({ players: [opponent({ you: true, name: 'user-alice' })], matchId: null });
     const stand = screen.getByTestId('seat-stand') as HTMLButtonElement;
     expect(screen.getByTestId('room-spectators').contains(stand), 'on the spectators’ side, not on my seat').toBe(true);
-    expect(screen.getByTestId('room-players').textContent).not.toMatch(/Stand/);
+    expect(screen.getByTestId('pod-seats').textContent).not.toMatch(/Stand/);
     expect(stand.disabled).toBe(false);
     fireEvent.click(stand);
     await waitFor(() => expect(screen.queryByTestId('seat-stand')).toBeNull());
     expect(lastCall(server.calls, `/tables/rooms/${ROOM}/stand`)?.method).toBe('POST');
-    expect(screen.getAllByTestId('seat-sit')).toHaveLength(2);
+    expect(screen.getAllByTestId('pod-seat-sit')).toHaveLength(2);
     expect(screen.getByTestId('deck-mine'), 'stood up with a seat free: the picker stays').toBeTruthy();
     await waitFor(() => expect(screen.getByTestId('room-spectators').querySelector('[data-testid="room-spectator"][data-mine]')).not.toBeNull());
   });
@@ -1174,7 +1189,7 @@ describe('a room’s table', () => {
   it('Spectate and Sit here are dead once the table is locked (both ready, or a match live)', async () => {
     await mountRoom({ players: [opponent({ you: true, name: 'user-alice', ready: true })], matchId: null, locked: true });
     expect((screen.getByTestId('seat-stand') as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId('seat-sit') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('pod-seat-sit') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('the bot button is gated on the seat, not the room: a second member who has not sat down leaves it', async () => {
@@ -1201,7 +1216,7 @@ describe('a room’s table', () => {
     });
     await waitFor(() => expect(screen.getByTestId('constructed').getAttribute('data-members')).toBe('3'));
     expect(screen.getAllByTestId('room-spectator').map((li) => li.querySelector('.pod-seats__label')?.textContent)).toEqual(['user-watcher']);
-    expect(screen.getByTestId('room-players').textContent).not.toContain('user-watcher');
+    expect(screen.getByTestId('pod-seats').textContent).not.toContain('user-watcher');
   });
 
   // Every new account is named "Player" and a number until its owner renames it, and nothing keeps two from sharing one.
@@ -1220,10 +1235,10 @@ describe('a room’s table', () => {
     const spectators = screen.getAllByTestId('room-spectator');
     expect(spectators.map((li) => li.querySelector('.pod-seats__label')?.textContent), 'the member watching is among the spectators').toEqual(['Player 1']);
     expect(spectators[0]!.querySelector('img')?.getAttribute('src'), 'with their own face').toMatch(/square_owl\.png$/);
-    expect(screen.getByTestId('room-seat-1').querySelector('img')?.getAttribute('src'), 'the seat draws the member who holds it').toMatch(/square_fox\.png$/);
+    expect(screen.getByTestId('pod-seat-1').querySelector('img')?.getAttribute('src'), 'the seat draws the member who holds it').toMatch(/square_fox\.png$/);
     const pageFetch = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => server.fetch(String(input), init));
     onTestFinished(() => pageFetch.mockRestore());
-    fireEvent.click(within(screen.getByTestId('room-seat-1')).getByTestId('room-seat-make-leader'));
+    fireEvent.click(within(screen.getByTestId('pod-seat-1')).getByTestId('pod-seat-make-leader'));
     fireEvent.click(await screen.findByTestId('leader-ask-yes'));
     await waitFor(() => expect(lastCall(server.calls, `/rooms/${ROOM}/leader`)?.body, 'Make leader on the seat passes the room to the member in it').toEqual({ memberId: 'p-seated' }));
   });
@@ -1236,7 +1251,7 @@ describe('a room’s table', () => {
   // The operator, 2026-10-22: "remove the two lines below the character portrait at table … just Ready and stand are good enough".
   it('draws each seat as a draft seat: avatar, name, the ready state — no Stand, no deck lines, no middots, every state a shape AND a colour', async () => {
     await mountRoom({ players: [mySeat(), opponent({ seat: 1, ready: true })], matchId: null });
-    const row = screen.getByTestId('room-seat-0');
+    const row = screen.getByTestId('pod-seat-0');
     // No separator characters anywhere in the seat: the lines are the separation.
     expect(row.textContent).not.toMatch(/[·—]/);
     expect(row.className).toContain('pod-seats__seat');
@@ -1245,12 +1260,12 @@ describe('a room’s table', () => {
       'pod-seats__label',
       'pill',
     ]);
-    for (const line of ['deck', 'rules']) expect(screen.queryByTestId(`room-seat-0-${line}`), `no ${line} line`).toBeNull();
-    expect(screen.getByTestId('room-seat-1').querySelector('.pod-seats__avatar')?.getAttribute('data-ready'), 'a ready seat is ringed').toBe('true');
+    for (const line of ['deck', 'rules']) expect(screen.queryByTestId(`pod-seat-0-${line}`), `no ${line} line`).toBeNull();
+    expect(screen.getByTestId('pod-seat-1').querySelector('.pod-seats__avatar')?.getAttribute('data-ready'), 'a ready seat is ringed').toBe('true');
 
     // Each state carries a drawn mark of its own, so colour is never the only
     // difference. Ready is a tick; not ready is an open ring.
-    const ready = screen.getByTestId('room-seat-1-ready');
+    const ready = screen.getByTestId('pod-seat-1-ready');
     expect(ready.dataset.state).toBe('yes');
     expect(ready.dataset.mark).toBe('tick');
     expect(ready.querySelector('svg path')).not.toBeNull();
@@ -1260,8 +1275,8 @@ describe('a room’s table', () => {
   /* The operator, 2026-10-21, of the legal / no deck pill: "it's ugly and unecessary". */
   it('my unready, illegal seat draws no legality of its own: only its Ready, unpressed', async () => {
     await mountRoom({ players: [mySeat({ legal: false, issueCount: 3 })], matchId: null });
-    expect(screen.queryByTestId('room-seat-0-legal')).toBeNull();
-    expect(screen.getByTestId('room-seat-0').textContent).not.toMatch(/illegal|legal|no deck/);
+    expect(screen.queryByTestId('pod-seat-0-legal')).toBeNull();
+    expect(screen.getByTestId('pod-seat-0').textContent).not.toMatch(/illegal|legal|no deck/);
     const ready = screen.getByTestId('ready-toggle');
     expect(ready.dataset.state).toBe('no');
     expect(ready.dataset.mark).toBe('ring');
@@ -1292,7 +1307,7 @@ describe('a room’s table', () => {
     });
     expect(chosen()).toBe(SECOND_DECK);
     expect(myReadyOpen()).toBe(true);
-    expect(screen.getByTestId('room-seat-1').hasAttribute('data-mine')).toBe(true);
+    expect(screen.getByTestId('pod-seat-1').hasAttribute('data-mine')).toBe(true);
     expect((screen.getByTestId('ready-toggle') as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -1315,7 +1330,7 @@ describe('a room’s table', () => {
     // The other player was stood down BY THE POOL MOVING, which is the server's
     // rule and not this deck's fault: what they readied with is not what the
     // table is on any more.
-    await waitFor(() => expect(screen.getByTestId('room-seat-0-ready').textContent).toBe('not ready'));
+    await waitFor(() => expect(screen.getByTestId('pod-seat-0-ready').textContent).toBe('not ready'));
     // And nothing was started.
     expect(lastCall(server.calls, '/play/matches')).toBeUndefined();
     expect(currentRoute()).toEqual({ kind: 'lobby' });
@@ -1486,7 +1501,7 @@ describe('a room’s table', () => {
     // The read that followed the join is the one that matters: the screen
     // recovers rather than sitting on the refusal it started with.
     server.table.missing = false;
-    await screen.findByTestId('room-players');
+    await screen.findByTestId('pod-seats');
   });
 
   it('asks for the password instead of sending an invite link back to the list', async () => {
@@ -1514,7 +1529,7 @@ describe('a room’s table', () => {
     fireEvent.change(screen.getByTestId('room-password'), { target: { value: 'hunter2' } });
     fireEvent.submit(screen.getByTestId('room-password-submit').closest('form') as HTMLFormElement);
 
-    await screen.findByTestId('room-players');
+    await screen.findByTestId('pod-seats');
     expect(rooms.passwords).toEqual([undefined, 'hunter2']);
   });
 
@@ -1556,7 +1571,7 @@ describe('a room’s table', () => {
     await waitFor(() => expect(screen.getByTestId('room-spectators').querySelector('[data-mine]')).not.toBeNull());
     expect(screen.queryByTestId('seat-stand'), 'no seat of mine to give back').toBeNull();
     expect(screen.queryByTestId('deck-mine')).toBeNull();
-    expect(screen.getByTestId('room-seat-1').textContent).toContain('user-carol');
+    expect(screen.getByTestId('pod-seat-1').textContent).toContain('user-carol');
   });
 
   it('says when the server refuses the start, and asks again only when told to', async () => {
@@ -1637,7 +1652,7 @@ describe('the deck picker', () => {
 
     await pick(SECOND_DECK);
     const ready = (await screen.findByTestId('ready-toggle')) as HTMLButtonElement;
-    expect(ready.closest('[data-testid="room-seat-1"]')).not.toBeNull();
+    expect(ready.closest('[data-testid="pod-seat-1"]')).not.toBeNull();
     // My own pill reads as everyone else's does: the state it is in (the operator, 2026-11-05).
     expect(ready.textContent).toBe('not ready');
     await waitFor(() => expect((screen.getByTestId('ready-toggle') as HTMLButtonElement).disabled).toBe(false));
@@ -1658,7 +1673,7 @@ describe('the deck picker', () => {
         feed: everyMs(10),
       }),
     );
-    await screen.findByTestId('room-players');
+    await screen.findByTestId('pod-seats');
     await deckPicker();
     await waitFor(() => expect(offered()).toEqual([SECOND_DECK, UG_POLYMORPH]));
   });
@@ -1826,7 +1841,7 @@ describe('the deck picker', () => {
           feed: everyMs(10),
         }),
       );
-      await screen.findByTestId('room-players');
+      await screen.findByTestId('pod-seats');
       await deckPicker();
       const tile = screen.getByTestId('deck-mine').querySelector<HTMLElement>(`[data-deck-id="${SECOND_DECK}"]`)!;
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -2389,7 +2404,7 @@ describe('the table’s pool', () => {
     expect(screen.queryByTestId('table-seats')).toBeNull();
     expect(screen.queryByTestId('room-name')).toBeNull();
     expect(screen.queryByTestId('match-rules')).toBeNull();
-    expect(screen.queryByTestId('room-players')).toBeNull();
+    expect(screen.queryByTestId('pod-seats')).toBeNull();
     // With the room's chrome gone, the step carries the in-game one's own ways off, or a player who
     // opened it from the room had no way back but the browser's.
     expect(screen.getByTestId('game-result-menu')).toBeTruthy();
@@ -2419,24 +2434,24 @@ describe('the table’s pool', () => {
   it('crowns the leader’s own seat, beside the name, and draws no leader chip on the format row', async () => {
     await mountRoom({ players: [opponent(), opponent({ name: 'user-alice', you: true, seat: 1 })], matchId: null });
     await deckPicker();
-    const crown = screen.getByTestId('room-leader');
-    expect(crown.closest('[data-testid="room-seat-1"]'), 'on my seat, the leader’s').not.toBeNull();
+    const crown = screen.getByTestId('pod-seat-1-leader');
+    expect(crown.closest('[data-testid="pod-seat-1"]'), 'on my seat, the leader’s').not.toBeNull();
     expect(crown.getAttribute('aria-label')).toBe('Room owner');
     expect(crown.querySelector('path')).not.toBeNull();
-    expect(screen.getByTestId('room-seat-1').querySelector('.pod-seats__label')?.textContent).toBe('user-alice');
+    expect(screen.getByTestId('pod-seat-1').querySelector('.pod-seats__label')?.textContent).toBe('user-alice');
     // No prose: nothing on the deck card explains what a leader is or may do.
     const card = screen.getByTestId('deck-mine').closest('section') as HTMLElement;
-    expect(card.querySelector('[data-testid="room-leader"]')).toBeNull();
+    expect(card.querySelector('[data-testid^="pod-seat-"][data-testid$="-leader"]')).toBeNull();
     expect(card.textContent).not.toMatch(/room leader|can change|only the/i);
   });
 
   it('crowns the seat of a leader who is somebody else, and no seat while the leader is not seated', async () => {
     await mountRoom({ players: [opponent()], matchId: null, leader: false });
     await deckPicker();
-    expect(screen.queryByTestId('room-leader'), 'the leader holds no seat').toBeNull();
+    expect(document.querySelector('[data-testid^="pod-seat-"][data-testid$="-leader"]'), 'the leader holds no seat').toBeNull();
     cleanup();
     await mountRoom({ players: [opponent({ name: 'user-alice' })], matchId: null, leader: false });
-    expect((await screen.findByTestId('room-leader')).closest('[data-testid="room-seat-0"]')).not.toBeNull();
+    expect((await screen.findByTestId('pod-seat-0-leader')).closest('[data-testid="pod-seat-0"]')).not.toBeNull();
   });
 
   it('falls back to the NEWEST pool, not the oldest, when the room does not say', async () => {
@@ -2533,7 +2548,7 @@ describe('a draft room', () => {
     // And none of the constructed table's furniture either.
     expect(screen.queryByTestId('deck-mine')).toBeNull();
     expect(screen.queryByTestId('format')).toBeNull();
-    expect(screen.queryByTestId('room-players')).toBeNull();
+    expect(screen.queryByTestId('pod-seats')).toBeNull();
 
     // The legality sweep — one `GET /tables/legal/:format` per era — never runs. (The two catalogue GETs start at mount,
     // before the room's own type is known, and their answer is discarded rather
@@ -2855,7 +2870,7 @@ describe('tournament mode', () => {
 
   it('replaces the 1v1 "At the table" seats with the pod seat strip while the pod is in its lobby', async () => {
     await mountTournament();
-    expect(screen.queryByTestId('room-players')).toBeNull();
+    expect(document.querySelector('[data-testid="pod-seats"].table-seats')).toBeNull();
     expect(screen.getByTestId('tournament-lobby')).not.toBeNull();
     expect(screen.getByTestId('pod-seats')).not.toBeNull();
     // The AI button is offered on an open seat, same as a draft pod's (the operator, 2026-10-22).
@@ -2907,7 +2922,7 @@ describe('tournament mode', () => {
     });
     await screen.findByTestId('pod-tables');
     expect(screen.queryByTestId('tournament-lobby')).toBeNull();
-    expect(screen.queryByTestId('room-players')).toBeNull();
+    expect(document.querySelector('[data-testid="pod-seats"].table-seats')).toBeNull();
     expect(screen.getByTestId('pod-round').textContent).toBe('Round 1 of 1');
     expect(screen.queryByTestId('pod-lock-seats')).toBeNull();
   });
@@ -3054,7 +3069,7 @@ describe('a streamed room', () => {
     expect(screen.queryByTestId('deck-mine')).toBeNull();
     expect(screen.queryByTestId('format')).toBeNull();
     expect(screen.queryByTestId('ready-toggle')).toBeNull();
-    expect(screen.queryByTestId('room-players')).toBeNull();
+    expect(screen.queryByTestId('pod-seats')).toBeNull();
   });
 
   it('frames a seat that IS up, same-origin, at the room-keyed stream path', async () => {
@@ -3115,7 +3130,7 @@ describe('the room’s mode', () => {
       [false, false],
     ]);
     expect(screen.getByTestId('constructed-mode').textContent).toBe('ClassicFree playGauntletAll Random');
-    expect(screen.queryByTestId('room-players')).toBeNull();
+    expect(screen.queryByTestId('pod-seats')).toBeNull();
     expect(screen.queryByTestId('deck-mine')).toBeNull();
     expect(screen.queryByTestId('format-tabs')).toBeNull();
   });
@@ -3133,7 +3148,7 @@ describe('the room’s mode', () => {
     expect(server.calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ mode: 'classic', modeOptions: {} }]);
     expect(radio('classic').checked).toBe(true);
     expect(screen.getByTestId('format-tabs')).toBeTruthy();
-    expect(screen.getByTestId('room-players')).toBeTruthy();
+    expect(screen.getByTestId('pod-seats')).toBeTruthy();
   });
 
   it('the leader picks Free play: the room moves to it, and the search takes the format row’s place', async () => {
@@ -3149,7 +3164,7 @@ describe('the room’s mode', () => {
   it('All Random deals the decks: no deck picker, and my seat may ready without one', async () => {
     const server = await mountModeRoom({ players: [], matchId: null, mode: null });
     fireEvent.click(radio('random'));
-    await screen.findByTestId('room-players');
+    await screen.findByTestId('pod-seats');
     expect(server.calls.filter((c) => c.method === 'PATCH').map((c) => c.body)[0]).toEqual({ mode: 'random', modeOptions: { pool: 'full' } });
     expect(screen.queryByTestId('deck-mine')).toBeNull();
     expect(screen.queryByTestId('format-tabs')).toBeNull();
@@ -3356,10 +3371,10 @@ describe('the room’s mode', () => {
         winner: null,
       },
     });
-    const seat = await screen.findByTestId('room-seat-1');
+    const seat = await screen.findByTestId('pod-seat-1');
     expect(seat.hasAttribute('data-ai')).toBe(true);
     expect(seat.querySelector('.pod-seats__label')?.textContent).toBe('Mentor');
-    expect(screen.queryByTestId('room-seat-1-empty')).toBeNull();
+    expect(openSeat(1)).toBeNull();
   });
 
   /** A Gauntlet between two people, in `phase`, as the server's view for alice. */
@@ -3389,7 +3404,7 @@ describe('the room’s mode', () => {
     expect(screen.queryByTestId('gauntlet-playing')).toBeNull();
     expect(screen.queryByTestId('gauntlet-game')).toBeNull();
     // The room around it is the one the choice was made on: its mode row and its seats stay put.
-    expect(screen.getByTestId('room-players')).toBeTruthy();
+    expect(screen.getByTestId('pod-seats')).toBeTruthy();
     expect(radio('gauntlet').checked).toBe(true);
   });
 
@@ -3524,7 +3539,7 @@ describe('a builtin room is what it has always been', () => {
     expect(screen.queryByTestId('draft-rule')).toBeNull();
     expect(screen.queryByTestId('pod')).toBeNull();
     // The one shared id belongs to my seat's own toggle here.
-    expect(screen.getByTestId('ready-toggle').closest('[data-testid="room-seat-1"]')).not.toBeNull();
+    expect(screen.getByTestId('ready-toggle').closest('[data-testid="pod-seat-1"]')).not.toBeNull();
     // The room's readiness and start routes are the draft's; this path uses the
     // table's, and asks neither of the new ones.
     expect(server.calls.filter((c) => c.url.endsWith(`/api/rooms/${ROOM}/ready`))).toHaveLength(0);
@@ -4222,7 +4237,7 @@ describe('Ready and Random come before the deck list, and the era note is not pr
     await pick(SECOND_DECK);
     const ready = await screen.findByTestId('ready-toggle');
     const random = screen.getByTestId('deck-random');
-    expect(ready.closest('[data-testid="room-seat-0"]')).not.toBeNull();
+    expect(ready.closest('[data-testid="pod-seat-0"]')).not.toBeNull();
     expect(random.parentElement).toBe(screen.getByTestId('deck-filter').parentElement);
     // DOCUMENT_POSITION_FOLLOWING (4): the list comes after each button.
     expect(ready.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -4238,7 +4253,7 @@ describe('Ready and Random come before the deck list, and the era note is not pr
     await pickPool('2011-07-15');
     await waitFor(() => expect(myReadyOpen()).toBe(false));
     expect(screen.queryByTestId('verdict-mine')).toBeNull();
-    expect(screen.queryByTestId('room-seat-0-legal')).toBeNull();
+    expect(screen.queryByTestId('pod-seat-0-legal')).toBeNull();
     expect(document.body.textContent).not.toContain('Jace, the Mind Sculptor');
     expect(document.body.textContent).not.toContain('built for');
   });
@@ -4660,5 +4675,24 @@ describe('the catalogue', () => {
     await visit();
     const reads = (path: string): number => server.calls.filter((c) => c.method === 'GET' && c.url.endsWith(path)).length;
     expect({ formats: reads('/tables/formats'), decks: reads('/tables/decks') }).toEqual({ formats: 1, decks: 1 });
+  });
+});
+
+/*
+ * Magic draws its own two game types itself: the room registry is for games Magic does not play.
+ * Last in the file, because the registry has no way to take an entry back out.
+ */
+describe('a Magic room draws its own parts, whatever the registry holds for its type', () => {
+  it('the mode row, the seats and the draft lobby draw with empty entries registered for both types', async () => {
+    registerGameRoomUi(CONSTRUCTED_GAME_TYPE, { setup: () => null, game: () => null });
+    registerGameRoomUi('draft', { setup: () => null, game: () => null });
+    const constructed = stubServer({ players: [opponent()], matchId: null });
+    render(createElement(ConstructedScreen, { client: constructed.client, deckRecords: constructed.deckRecords, rooms: constructed.rooms, myDecks: constructed.myDecks, roomId: ROOM, feed: everyMs(10) }));
+    await screen.findByTestId('constructed-mode');
+    await screen.findByTestId('pod-seats');
+    cleanup();
+    const draft = stubServer({ players: [], matchId: null, gameType: 'draft', members: [{ id: 'p-alice', name: 'user-alice' }] });
+    render(createElement(ConstructedScreen, { client: draft.client, deckRecords: draft.deckRecords, rooms: draft.rooms, roomId: ROOM, feed: everyMs(10), makeTransport: () => ({ on: () => {}, emit: () => {}, disconnect: () => {} }) }));
+    await screen.findByTestId('draft-lobby');
   });
 });

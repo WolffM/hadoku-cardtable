@@ -50,7 +50,7 @@ test(titled('a picture, an overlay and a name effect show on the room seat, on t
     await seatBoth(alice, bob, stack.origin);
 
     // The room: alice's seat, as bob sees it.
-    const seat = bob.page.locator('[data-testid^="room-seat-"]').filter({ has: bob.page.locator(`img[src="${PICTURE}"]`) });
+    const seat = bob.page.locator('li[data-testid^="pod-seat-"]').filter({ has: bob.page.locator(`img[src="${PICTURE}"]`) });
     await expect(seat, 'bob sees alice’s picture on her seat').toHaveCount(1, { timeout: 30_000 });
     await expectDecorOver(bob.page, seat.locator(`img[src="${PICTURE}"]`), 'bob, alice’s seat');
     await expect(bob.page.locator('style#hadoku-cosmetics'), 'the app put the renderer’s sheet in the page, once').toHaveCount(1);
@@ -58,7 +58,7 @@ test(titled('a picture, an overlay and a name effect show on the room seat, on t
     await expect(seat.locator('.pod-seats__label'), 'alice’s name is plain on her seat').toHaveText(FRIENDS.alice.name);
     await expect(seat.locator('[data-dressed]')).toHaveCount(0);
     // Bob wears nothing: his own seat is his character and a plain name.
-    const bobSeat = bob.page.locator('[data-testid^="room-seat-"][data-mine]');
+    const bobSeat = bob.page.locator('li[data-testid^="pod-seat-"][data-mine]');
     await expect(bobSeat.locator('img')).toHaveAttribute('src', /square_[a-z]+\.png(\?v=\d+)?$/);
     await expect(bobSeat.locator('[data-dressed]')).toHaveCount(0);
 

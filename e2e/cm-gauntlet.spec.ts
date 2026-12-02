@@ -86,7 +86,7 @@ test(titled('a Gauntlet vs the AI to its end: the draw, the snake, both choices 
           const has = (sel: string): boolean => document.querySelector(sel) !== null;
           const sig = [
             (location.hash === '' ? location.pathname.split('/').at(-2) : location.hash.split('/')[1]) ?? '',
-            has('[data-testid="room-players"]') ? 'seats' : '',
+            has('[data-testid="pod-seats"]') ? 'seats' : '',
             document.querySelector('section.gauntlet')?.getAttribute('data-testid') ?? '',
             has('[data-testid="gauntlet-game"]') ? 'versus' : '',
             has('[aria-label="Game board"]') ? 'board' : '',
@@ -236,7 +236,7 @@ test(titled('a Gauntlet vs the AI to its end: the draw, the snake, both choices 
     expect(done.body.room, 'a decided Gauntlet leaves the table unlocked').toMatchObject({ locked: false, matchId: null });
     await expect(alice.page.getByTestId('constructed-mode-classic')).toBeEnabled();
     await alice.page.getByTestId('seat-stand').click();
-    await expect(alice.page.getByTestId('room-seat-0-empty')).toBeVisible({ timeout: 10_000 });
+    await expect(alice.page.locator('[data-testid="pod-seat-0"][data-seat-open]')).toBeVisible({ timeout: 10_000 });
     await expect(alice.page.getByTestId('table-error')).toHaveCount(0);
     await alice.page.getByTestId('constructed-mode-classic').click();
     await expect(alice.page.getByTestId('constructed-mode-classic')).toBeChecked({ timeout: 10_000 });

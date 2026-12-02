@@ -32,7 +32,7 @@ test('created as Classic, the room opens on the deck picker', async ({ browser }
     await expect(alice.page.getByTestId('constructed')).toBeVisible();
     await expect(modeRadio(alice.page, 'classic')).toBeChecked();
     await expect(alice.page.getByTestId('deck-mine')).toBeVisible();
-    await expect(alice.page.getByTestId('room-players')).toBeVisible();
+    await expect(alice.page.getByTestId('pod-seats')).toBeVisible();
   } finally {
     await alice.context.close();
   }
@@ -51,7 +51,7 @@ test('created with no mode, only the mode row shows; the leader picks Classic an
       await expect(page.getByTestId('constructed-mode')).toBeVisible();
       for (const mode of ['classic', 'freeplay', 'gauntlet', 'random'] as const) await expect(modeRadio(page, mode)).not.toBeChecked();
       await expect(page.getByTestId('deck-mine')).toHaveCount(0);
-      await expect(page.getByTestId('room-players')).toHaveCount(0);
+      await expect(page.getByTestId('pod-seats')).toHaveCount(0);
     }
     await expect(modeRadio(alice.page, 'classic')).toBeEnabled();
     await expect(modeRadio(bob.page, 'classic'), 'only the leader chooses the mode').toBeDisabled();

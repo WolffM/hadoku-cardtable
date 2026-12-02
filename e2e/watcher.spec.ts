@@ -70,7 +70,7 @@ function faceNames(payloads: unknown[]): string[] {
 
 const forge = forgeAvailability();
 
-const seatSit = (page: Page) => page.getByTestId('seat-sit');
+const seatSit = (page: Page) => page.getByTestId('pod-seat-sit');
 const seatStand = (page: Page) => page.getByTestId('seat-stand');
 const viewerName = (page: Page) => page.locator('[data-testid="player"][data-viewer] .face__name');
 

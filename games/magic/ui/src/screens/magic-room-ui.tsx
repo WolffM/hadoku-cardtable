@@ -129,29 +129,22 @@
  * `#/play` has nothing left to do: a match against a person starts in a room.
  * It points back at the room list rather than rendering a table with no room.
  *
- * ## Where this sits in the room shell (w106 §M)
+ * ## Where this sits in the room shell
  *
- * `screens/ConstructedScreen.tsx` is now the thin route entry point only: it builds the room's
+ * `screens/ConstructedScreen.tsx` is the thin route entry point only: it builds the room's
  * injected clients (the table client, the room feed, …) and provides them through
  * `rooms/game-clients.tsx`'s generic context, then renders {@link RoomTableScreen} from here.
  * Everything below — the whole room screen, Magic's deck/mode/tournament/gauntlet state
  * included — reads those clients back with `useGameClients`, never as function parameters.
  *
- * `registerGameRoomUi('draft', …)` and `registerGameRoomUi('constructed-1v1', …)` run once, at
- * this module's import, the same way `@hadoku/game-ui/rooms/external-games.tsx` registers each
- * configured external game — not on every render, which is what both did before this move. What
- * they register are small
- * context-reading components ({@link DraftSetup}, {@link DraftGame}, {@link ConstructedSetup},
- * {@link ConstructedGame}): `RoomTableScreen` is still the one place that owns the state, because
- * `constructed-1v1`'s `setup` and `game` are drawn TOGETHER, in the same render, and only ONE
- * stateful owner can answer both without running every effect below twice. What those four
- * components own is reading that state back out — `useMagicRoomUi()`, a React context of its own
- * (Magic's, not `game-clients.tsx`'s: it is not what the room shell hands in, it is what this
- * module hands its OWN four registrants) — rather than closing over `RoomTableScreen`'s locals
- * the way the two inline `registerGameRoomUi` calls here used to.
+ * Magic's own two game types are drawn here directly, from this component's own state: the
+ * constructed table's setup and its seats draw together, in one render, from one owner. The room
+ * registry (`@hadoku/game-ui/rooms/game-setup.ts`) is for the games Magic does not play — each
+ * external game registers itself there — and a room of one of those is drawn by the platform's
+ * room screen (`PlatformRoomScreen`, the registry's reader), from this screen's own read of the room.
  */
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { CONSTRUCTED_LIMITS, LIMITED_MIN_MAIN_DECK_SIZE, mainDeckSize } from '@hadoku/deck';
 /**
@@ -169,7 +162,7 @@ import { enterMatch, followMatchOnce } from '../play/live/matchStart.ts';
 import { PodScreen } from './PodScreen.tsx';
 import { DraftLobby } from './DraftLobby.tsx';
 import { ActionButton } from '@hadoku/game-ui/components/ActionButton.tsx';
-import { Avatar, faceOf, NO_FACE, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
+import { faceOf, NO_FACE, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
 import { artReady, cardImageUrl, prefetchCardImages } from '../draft/cardImage.ts';
 import { poolNeighbours } from './deckNeighbours.ts';
@@ -183,7 +176,6 @@ import {
   type ClientMode,
   type Fetch,
   type GameType,
-  type JoinOutcome,
   type RoomMember,
   type RoomOutcome,
   type RoomView,
@@ -191,10 +183,10 @@ import {
 } from '../rooms/api.ts';
 import { MatchRules } from '../rooms/MatchRules.tsx';
 import { RoomHeader } from '../rooms/RoomHeader.tsx';
-import { gameRoomUiFor, registerGameRoomUi, type GameRoomUi, type GameSetupProps } from '@hadoku/game-ui/rooms/game-setup.ts';
 import { useGameClients } from '@hadoku/game-ui/rooms/game-clients.tsx';
 import { RoomShell } from '@hadoku/game-ui/rooms/screen/RoomShell.tsx';
-import { leaveRoomThen, useRoomHome } from '@hadoku/game-ui/rooms/screen/room-exit.tsx';
+import { useRoomJoin } from '@hadoku/game-ui/rooms/screen/useRoomJoin.ts';
+import { PlatformRoomScreen } from '@hadoku/game-ui/rooms/screen/PlatformRoomScreen.tsx';
 import { RoomSignups } from '../front/Signups.tsx';
 import { ClassicOptions } from './constructed-mode/ClassicOptions.tsx';
 import { FreePlayPicker } from './constructed-mode/FreePlayPicker.tsx';
@@ -203,11 +195,11 @@ import { AllRandomOptions } from './random/AllRandomOptions.tsx';
 import { GauntletScreen } from './gauntlet/GauntletScreen.tsx';
 import { seatFaces } from './gauntlet/seats.tsx';
 import { membersHere } from '@hadoku/game-ui/seats/platform.ts';
-import { SEAT_CROWN_PATH } from '@hadoku/game-ui/seats/SeatChip.tsx';
+import { SeatList, type SeatSlot } from '@hadoku/game-ui/seats/SeatChip.tsx';
 import { RoomSpectators } from './RoomSpectators.tsx';
 import './pod/PodSeats.css';
 import { freshRoomMode, ModeRow } from './constructed-mode/ModeRow.tsx';
-import { StatusPill, TICK } from '@hadoku/game-ui/components/StatusPill.tsx';
+import { TICK } from '@hadoku/game-ui/components/StatusPill.tsx';
 import { useLeaderAsk } from './leader/LeaderAsk.tsx';
 import { entrantLookup, heldFor, myCurrentTable, passRoomLeader, relayedPodSource, type HeldAt } from './pod/client.ts';
 import { TablePage, type TableReady } from './pod/TablePage.tsx';
@@ -229,7 +221,6 @@ import {
   pickRandom,
   type DeckRef,
   type LegalSweep,
-  type RoomPlayer,
   type RoomTable,
   type TableDeck,
   type GauntletEraOption,
@@ -311,19 +302,6 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   /** The table's reads and this screen's own writes of it, latest-wins (`../rooms/latest.ts`). */
   const [tableReads] = useState(latestReads);
   const [tableError, setTableError] = useState<string | null>(null);
-  /**
-   * The same refusal `tableError` holds, for a room of a game type Magic does not play. There is
-   * no table to read for one (`http/routes.ts`'s `tableFor` 404s every room Magic does not play,
-   * member or not) — joining it is the generic room read's own job, below, not this table read's.
-   */
-  const [genericJoinError, setGenericJoinError] = useState<string | null>(null);
-  /**
-   * The game type's own UI says a match is being played in it (`GameSetupProps.onLive`; an
-   * external game's bundle, through `BundleSlot`): the room's head row steps aside until it says
-   * otherwise, and the game offers the way out itself (`gameUiProps.leave`).
-   */
-  const [gameLive, setGameLive] = useState(false);
-  const home = useRoomHome();
   const [actionError, setActionError] = useState<string | null>(null);
   const [deckId, setDeckId] = useState('');
   /**
@@ -361,40 +339,39 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const asked = useRef(false);
   /** The picker is set from the server's copy of your choice exactly once. */
   const restored = useRef(false);
+  /** Latched on the first read. A room does not change mode under its players. */
+  const modeRef = useRef<ClientMode | null>(warm === undefined ? null : magicGame(warm.view).clientMode);
   /**
-   * The join was refused. `need` is the first refusal, sent without a
-   * password; `wrong` is a refusal for one we sent. The two are different
-   * sentences to a person and the same response from the server, which cannot
-   * tell us which it was without telling an outsider that the room exists.
+   * The room's own record (`useRoomJoin`) on the live feed key: which client the room runs and who
+   * is in it, so a streamed room is drawn from it alone, and `resolved` (its first answer) gates the
+   * body so a streamed room never flashes the builtin table. For a room of a game Magic does not
+   * play it is also the join; Magic's own rooms join through the table read's refusal.
    */
-  const [locked, setLocked] = useState<null | 'need' | 'wrong' | 'rate-limited'>(null);
-  const [password, setPassword] = useState('');
-  /** Bumped to re-run the join with whatever `passwordRef` now holds. */
-  const [attempt, setAttempt] = useState(0);
-  const passwordRef = useRef('');
-  /**
-   * The room's own record: which client it runs, and who is in it. Streamed
-   * rooms are drawn entirely from this — there is no deck to load and no
-   * `players` list to read, so `table` says nothing useful about them.
-   *
-   * `resolved` flips on the first answer the screen keeps, success or failure, and
-   * gates the body below so a streamed room never flashes the builtin table on
-   * the way in. It is one extra concurrent request alongside the table read,
-   * not a second round trip after it.
-   */
-  const [view, setView] = useState<RoomView | null>(warm?.view ?? null);
+  const roomJoin = useRoomJoin<RoomView>(roomId, {
+    core: rooms,
+    feed,
+    feedKey: roomLiveFeedKey(roomId),
+    ...(warm === undefined ? {} : { initial: warm.view }),
+    shouldJoin: (room) => !isMagicGameType(room.gameType),
+    onRead: (room) => {
+      modeRef.current ??= magicGame(room).clientMode;
+      // The record names me among its members: proof enough of membership for the room's chat (`rooms/joined.ts`).
+      if (room.members.some((m) => m.id === room.you.id)) markJoined(roomId);
+    },
+    onGone: () => {
+      // Its owner closed the room: so is this tab's membership.
+      clearJoined(roomId);
+      if (modeRef.current !== null) navigate({ kind: 'lobby' }, { replace: true });
+    },
+  });
+  const { view, resolved, locked } = roomJoin;
   /** Magic's part of the room, once it has been read. */
   const game = view === null ? null : magicGame(view);
-  /** The room record's reads and this screen's own writes of it, latest-wins (`../rooms/latest.ts`). */
-  const [roomReads] = useState(latestReads);
-  const [resolved, setResolved] = useState(warm !== undefined);
   /** The pod's reads of the room are this screen's own (`relayedPodSource`): one read per ping, not one for each. */
   const podSource = useMemo(() => relayedPodSource(roomId), [roomId]);
   useEffect(() => {
     if (view !== null) podSource.land(view);
   }, [podSource, view]);
-  /** Latched on the first read. A room does not change mode under its players. */
-  const modeRef = useRef<ClientMode | null>(warm === undefined ? null : magicGame(warm.view).clientMode);
   /** A refusal from `ready` or `start`, in the server's own words. */
   const [draftError, setDraftError] = useState<string | null>(null);
   const [dealing, setDealing] = useState(false);
@@ -541,15 +518,12 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   // `GET /api/tables/rooms/:roomId` is not game-type gated, so the read is a
   // real answer and the join is a real join.
   //
-  // **A room of a game Magic does not play never runs this.** `tableFor`
-  // (`http/routes.ts`) 404s every such room, for every caller, member or not —
-  // that is not a refusal this join-on-refusal dance can ever clear, and
-  // retrying it forever is exactly the "no such room" the operator saw on a
-  // bomberman room (2026-11-16). The generic room read below does the joining
-  // for one of these instead, through `rooms.join`, the same mechanism this
-  // effect uses — just never through this Magic-only table route. Before the
-  // room's own type is known this still runs, same as it always has; it stops
-  // only once `isKnownNonMagicRoom` says so.
+  // **A room of a game Magic does not play stops this** once its type is known:
+  // `tableFor` (`http/routes.ts`) 404s every such room, a refusal no join can
+  // clear, and the room record's read (`roomJoin`) joins it instead. A refused
+  // join here raises that read's password gate (`refuse`); a password submitted
+  // there is the next attempt of both.
+  const { attempt, sentPassword, refuse } = roomJoin;
   useEffect(() => {
     if (isKnownNonMagicRoom) return;
     let live = true;
@@ -585,16 +559,15 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
           return;
         }
         joined = true;
-        const join = await rooms.join(roomId, passwordRef.current === '' ? undefined : passwordRef.current);
+        const join = await rooms.join(roomId, sentPassword === '' ? undefined : sentPassword);
         if (!live) return;
         if (join.ok) {
           read();
           return;
         }
         stop = true;
-        const refused = joinRefused(join, passwordRef.current);
-        if ('locked' in refused) setLocked(refused.locked);
-        else setTableError(refused.message);
+        const refused = refuse(join);
+        if (refused !== null) setTableError(refused);
       });
     };
     const stopFollowing = feed.follow({ room: roomId }, read);
@@ -602,78 +575,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
       live = false;
       stopFollowing();
     };
-  }, [client, rooms, roomId, feed, attempt, tableReads, isKnownNonMagicRoom]);
-
-  // The room record, read beside the table on the same feed. The mode is
-  // latched on the first read; the membership keeps moving, because a streamed
-  // room's seats appear as people arrive.
-  //
-  // For a room of a game Magic does not play, this is ALSO the join: the
-  // table read above never runs for one (`isKnownNonMagicRoom`), and
-  // `GET /api/rooms/:id` answers any caller, member or not, so a refusal can
-  // never signal "join me" the way the table route's 404 does. What signals
-  // it instead is the room's own member list not naming `you.id` yet — true
-  // for a fresh invite link, false forever after `rooms.join` lands one.
-  useEffect(() => {
-    let live = true;
-    let joined = false;
-    let stop = false;
-    const read = (): void => {
-      if (stop) return;
-      // Latest-wins (`../rooms/latest.ts`): a dropped read decides nothing, opening the body included.
-      const landed = roomReads.read();
-      rooms.get(roomId).then(
-        (room) => {
-          if (!live) return;
-          const verdict = landed();
-          if (verdict === 'drop') return;
-          if (room === null) {
-            setResolved(true);
-            // The room was here and is not any more: its owner closed it — so is this tab's
-            // membership, and the next room this id names (ids are not reused, but a stale mark
-            // costs nothing to clear and nothing to keep).
-            clearJoined(roomId);
-            if (modeRef.current !== null) navigate({ kind: 'lobby' }, { replace: true });
-            return;
-          }
-          if (verdict === 'reread') {
-            read();
-            return;
-          }
-          modeRef.current ??= magicGame(room).clientMode;
-          setView(room);
-          setResolved(true);
-          setGenericJoinError(null);
-          if (isMagicGameType(room.gameType) || joined || room.members.some((m) => m.id === room.you.id)) return;
-          joined = true;
-          void rooms.join(roomId, passwordRef.current === '' ? undefined : passwordRef.current).then((join) => {
-            if (!live) return;
-            if (join.ok) {
-              read();
-              return;
-            }
-            stop = true;
-            const refused = joinRefused(join, passwordRef.current);
-            if ('locked' in refused) setLocked(refused.locked);
-            else setGenericJoinError(refused.message);
-          });
-        },
-        () => {
-          // The room could not be read. That is the same server the table read
-          // is asking, and `tableError` below already says so in words; adding
-          // a second sentence about it would say it twice. What this must not
-          // do is stay silent AND keep the body hidden, so the gate opens.
-          if (live && landed() !== 'drop') setResolved(true);
-        },
-      );
-    };
-    // The live key: a table's turn or a life total moves its card, and nothing else on this screen.
-    const stopFollowing = feed.follow({ room: roomLiveFeedKey(roomId) }, read);
-    return () => {
-      live = false;
-      stopFollowing();
-    };
-  }, [rooms, roomId, feed, roomReads, attempt]);
+  }, [client, rooms, roomId, feed, attempt, sentPassword, refuse, tableReads, isKnownNonMagicRoom]);
 
   const players = table?.players ?? [];
   const mine = players.find((p) => p.you) ?? null;
@@ -802,16 +704,8 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const streamed = modeRef.current === 'streamed';
   /** The room's name as soon as either read has it; the id is never a title. */
   const roomTitle = streamed ? view?.name : (table?.room.name ?? view?.name);
-  /**
-   * The table read's refusal, while it still means anything. Once the room's own read says Magic
-   * does not play it, the table route's 404 is that fact, not a missing room: a refusal that landed
-   * before the type did (the table read races the room read, and its join's re-read can 404 first)
-   * must not stay up as "no such room" over the game it plays. Joining such a room is the generic
-   * read's job, and `genericJoinError` says when that fails.
-   */
-  const tableRefusal = isKnownNonMagicRoom ? null : tableError;
   /** The room answered with a refusal rather than a table: there is nothing more to wait for. */
-  const settled = locked !== null || tableRefusal !== null || genericJoinError !== null;
+  const settled = roomJoin.settled || tableError !== null;
   /** The empty seats Forge's AI is offered on: every one, while nobody but me is seated, as a pod offers it on every open seat. */
   const botSeats = players.every((p) => p.you) ? [0, 1].filter((seat) => !players.some((p) => p.seat === seat)) : [];
   /**
@@ -826,15 +720,44 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const gauntletAi = gauntlet?.players?.find((p) => p.memberId === null);
   const aiHolds = !tournament && players.length === 1 && (matchId !== null || (gauntletAi !== undefined && gauntlet?.phase !== 'done'));
   const aiSeat = aiHolds && botSeats.length === 1 ? { seat: botSeats[0]!, name: gauntletAi?.name ?? roomAi?.name ?? 'AI', avatarId: gauntletAi?.avatarId ?? roomAi?.avatarId } : null;
-  /** Nothing of the room's own to draw yet: its skeleton instead. */
   /**
-   * Whether this room ever has a table to wait on at all: a draft room never has, by the same
-   * reasoning as below, and neither does a room of a game Magic does not play — treated as
-   * "unknown, so assume yes" (`isKnownNonMagicRoom` false) until the room's own type says
-   * otherwise, so a Magic room's existing wait for its table is unchanged either way.
+   * The table's two seats as the platform's seat strip draws them (`SeatList`, as a pod's are): the
+   * AI holding one, an open one, or the member in it, found by id because two members may share a
+   * name. My own seat is marked by `data-mine`, never in words beside my name, and carries no deck
+   * line: the deck card shows the deck I chose, and Ready is what an unplayable one holds back.
+   * Giving the seat back is the spectators' open slot beside the seats, not a button on it.
    */
-  const needsTable = !draftRoom && !isKnownNonMagicRoom;
-  const pending = !streamed && !settled && (!resolved || (needsTable && table === null));
+  const tableSlots: SeatSlot[] = [0, 1].map((seat): SeatSlot => {
+    const player = players.find((p) => p.seat === seat);
+    const member = members.find((m) => m.id === view?.seats[seat]);
+    if (aiSeat?.seat === seat) return { seat, occupant: { kind: 'bot', name: aiSeat.name, ...(typeof aiSeat.avatarId === 'string' ? { avatarId: aiSeat.avatarId } : {}) } };
+    if (player === undefined) return { seat, occupant: { kind: 'open' } };
+    const face = faceOf(member);
+    return {
+      seat,
+      occupant: {
+        kind: 'member',
+        id: member?.id ?? '',
+        name: player.name,
+        ...(typeof face.id === 'string' ? { avatarId: face.id } : {}),
+        ...(face.look === undefined ? {} : { look: face.look }),
+        ready: readyAt(players.indexOf(player)),
+        // The crown: mine when I lead; on another seat only when its member leads and I do not.
+        leader: player.you ? iAmLeader : !iAmLeader && member === leaderMember,
+        mine: player.you,
+      },
+    };
+  });
+  /**
+   * The leader hands the room over from another player's seat, once the room's member list names
+   * whoever sits there: a seat whose member has not been read yet draws no button that does nothing.
+   */
+  const othersSeated = tableSlots.flatMap(({ occupant }) => (occupant.kind === 'member' && !occupant.mine ? [occupant.id] : []));
+  const handOver = othersSeated.length > 0 && othersSeated.every((id) => id !== '');
+  /** My own seat's readiness: the Gauntlet's own, else the table's. */
+  const myReady = mine !== null && readyAt(players.indexOf(mine));
+  /** Nothing of the room's own to draw yet: its skeleton instead. A draft room has no table to wait on. */
+  const pending = !streamed && !settled && (!resolved || (!draftRoom && table === null));
   /** Whether the deck card is on the screen at all: nothing below asks for it otherwise. */
   const picking =
     !streamed && !draftRoom && picksOwnDeck(mode) && resolved && locked === null && table !== null && !spectating && loaded !== null;
@@ -1198,8 +1121,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
       .start(roomId)
       .then((outcome) => {
         if (outcome.ok) {
-          roomReads.wrote();
-          setView(outcome.room);
+          roomJoin.wrote(outcome.room);
           setDraftError(null);
         } else {
           setDraftError(outcome.message);
@@ -1314,8 +1236,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
           setActionError(outcome.message);
           return;
         }
-        roomReads.wrote();
-        setView(outcome.room);
+        roomJoin.wrote(outcome.room);
       })
       .catch((err: unknown) => setActionError(messageOf(err)))
       .finally(() => {
@@ -1547,8 +1468,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
           setDraftError(outcome.message);
           return;
         }
-        roomReads.wrote();
-          setView(outcome.room);
+        roomJoin.wrote(outcome.room);
       })
       .catch((err: unknown) => setDraftError(messageOf(err)))
       .finally(() => setBusy(false));
@@ -1653,29 +1573,8 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
       </section>
     ) : undefined;
 
-  /*
-   * Magic's own rendering, reached from here through `gameRoomUiFor` rather than an inline
-   * branch on `gameType` — but the two entries THEMSELVES are registered once, at this module's
-   * import, at the bottom of this file ({@link DraftSetup} and friends). `draftUi`/`constructedUi`
-   * below still close over this render's own locals (`view`, `table`, every piece of state
-   * above): this component is the one state owner `constructed-1v1`'s `setup` and `game` share
-   * (they draw together, in the same render), so what the two registered entries actually call is
-   * `useMagicRoomUi()`, reading the LATEST `draftUi`/`constructedUi` this render just built,
-   * through `MagicRoomUiContext` — never a closure captured once and left stale.
-   */
-  const gameUiProps: GameSetupProps = {
-    view,
-    me: { userId: view?.you.id ?? '', seat: mine?.seat ?? null, isLeader: iAmLeader },
-    underway,
-    onLive: setGameLive,
-    // The head row's own Leave, for a game that hides it: leave the room, then go home.
-    ...(home === null ? {} : { leave: () => void leaveRoomThen(home) }),
-  };
-  const draftUi: GameRoomUi = {
-    // `locked === null`: the original JSX gated this whole section on it (a locked room asks
-    // for its password first, in the body above, and draws nothing of the draft lobby below it
-    // until that is answered).
-    setup: () =>
+  /** A draft room before its deal: drawn only once the room has let me in (a locked room asks for its password first). */
+  const draftLobby = (): ReactNode =>
       locked === null && (
         <>
           <section className="lobby__card">
@@ -1706,15 +1605,13 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
             }}
           />
         </>
-      ),
-    game: () => <PodScreen draftId={roomId} tableId={tableId} makeTransport={makeTransport} podSource={podSource} roomPhase={game?.pod?.phase} />,
-  };
+      );
   /** Free play's search and grid, wherever this screen picks a deck: the table's, a pod's lobby, a tournament round's. */
   const freePlayPicker = (value: string, disabled: boolean, onChoose: (value: string) => void): ReactNode => (
     <FreePlayPicker options={deckOptions} eraOfDeck={eraOfDeck} value={value} disabled={disabled} onChoose={onChoose} rand={rand} />
   );
-  const constructedUi: GameRoomUi = {
-    setup: () => (
+  /** The constructed table's settings card: what it plays, its mode and the mode's options. */
+  const constructedSetup = (): ReactNode => (
       <>
         {loadError !== null && (
           <p className="ct-error" role="alert" data-testid="tables-load-error">
@@ -1763,8 +1660,9 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
           </section>
         )}
       </>
-    ),
-    game: () =>
+    );
+  /** The constructed table itself: its seats and deck card, a tournament's lobby or rounds, or a table's page. */
+  const constructedTable = (): ReactNode =>
       table === null ? null : (
         <>
           {mode !== null && tournamentLobby ? (
@@ -1870,80 +1768,55 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
             <div className="table-sides">
               <div className="table-side">
                 <h3 className="table-side__heading">Players</h3>
-                <ul className="pod-seats pod-seats--table table-seats" data-testid="room-players">
-                  {[0, 1].map((seat) => {
-                    const player = players.find((p) => p.seat === seat);
-                    // The seat's member by id: two members may share a name.
-                    const member = members.find((m) => m.id === view?.seats[seat]);
-                    if (aiSeat?.seat === seat) {
-                      return (
-                        <li key={seat} className="pod-seats__seat" data-testid={`room-seat-${seat}`} data-ai="">
-                          <span className="pod-seats__avatar pod-seats__avatar--ai">
-                            <Avatar id={aiSeat.avatarId} fallback="mark" className="pod-seats__avatar-img" fallbackClassName="pod-seats__avatar-fallback" />
-                          </span>
-                          <span className="pod-seats__label">{aiSeat.name}</span>
-                        </li>
-                      );
-                    }
-                    return player === undefined ? (
-                      <li key={seat} className="pod-seats__seat" data-testid={`room-seat-${seat}-empty`}>
-                        {/* Sitting is its own act (2026-10-12), in the seat pressed; seated, it moves me there, as a pod's seats do. Dead once the table is locked or a match is under way. */}
-                        <ActionButton
-                          action="sit"
-                          className="pod-seats__avatar pod-seats__avatar--open"
-                          data-testid="seat-sit"
-                          data-seat={seat}
-                          aria-label={`Sit in seat ${seat + 1}`}
-                          disabled={tableLocked || underway || seatsShutUntil !== null}
-                          onPress={() => sitDown(seat)}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-                            <path d="M12 5v14M5 12h14" />
-                          </svg>
-                        </ActionButton>
-                        <span className="pod-seats__label">Open</span>
-                        {/*
-                         * Forge's AI takes this seat (the operator, 2026-10-02 and
-                         * 2026-10-16): offered on every empty seat while nobody ELSE is
-                         * seated, the first as well as the second (2026-11-08: "all
-                         * seats should be treated the same"). Live once I am seated with
-                         * a legal deck; the server plays a random library deck legal in
-                         * this room's pool, and holds the same gate.
-                         */}
-                        {botSeats.includes(seat) && (
-                          <span className="pod-seats__actions">
-                            <ActionButton
-                              action="vs-bot"
-                              className="pod-seats__action"
-                              data-testid="play-vs-bot"
-                              aria-label="Play the AI"
-                              disabled={!canReady || underway}
-                              onPress={mode === 'gauntlet' ? () => gauntletMove(() => client.gauntletReady(roomId, true, true)) : startVsBot}
-                            >
-                              AI
-                            </ActionButton>
-                          </span>
-                        )}
-                      </li>
-                    ) : (
-                      <PlayerRow
-                        key={seat}
-                        seat={seat}
-                        player={{ ...player, ready: readyAt(players.indexOf(player)) }}
-                        face={faceOf(member)}
-                        leader={player.you ? iAmLeader : !iAmLeader && member === leaderMember}
-                        {...(iAmLeader && !player.you && member !== undefined ? { onMakeLeader: () => makeLeader(member.id) } : {})}
-                        {...(player.you
-                          ? {
-                              onReady: () =>
-                                mode === 'gauntlet' ? gauntletMove(() => client.gauntletReady(roomId, !readyAt(players.indexOf(player)))) : setReady(!player.ready),
-                              readyDisabled: !canReady || underway,
-                            }
-                          : {})}
-                      />
-                    );
-                  })}
-                </ul>
+                {/* Sitting is its own act, in the seat pressed; seated, it moves me there, as a pod's seats do. Dead once the table is locked or a match is under way. */}
+                <SeatList
+                  className="pod-seats--table table-seats"
+                  slots={tableSlots}
+                  iLead={iAmLeader}
+                  // The table's two seats are its whole field: none is grown, closed or handed to the AI by the leader.
+                  fieldFixed
+                  shut={tableLocked || underway || seatsShutUntil !== null}
+                  realSeatCount={2}
+                  mySeat={mine?.seat ?? null}
+                  onSit={sitDown}
+                  {...(iAmLeader && handOver ? { onMakeLeader: makeLeader } : {})}
+                  openAction={(seat) =>
+                    // Forge's AI takes an empty seat while nobody else is seated, offered to whoever is seated, leader
+                    // or not, live once my deck is legal; the server plays a library deck legal in the room's pool.
+                    botSeats.includes(seat) && (
+                      <ActionButton
+                        action="vs-bot"
+                        className="pod-seats__action"
+                        data-testid="play-vs-bot"
+                        aria-label="Play the AI"
+                        disabled={!canReady || underway}
+                        onPress={mode === 'gauntlet' ? () => gauntletMove(() => client.gauntletReady(roomId, true, true)) : startVsBot}
+                      >
+                        AI
+                      </ActionButton>
+                    )
+                  }
+                  mineAction={
+                    // My own seat's ready state is the button that sets it.
+                    mine !== null && (
+                      <ActionButton
+                        action={myReady ? 'unready' : 'ready'}
+                        className="pill pill--button"
+                        data-testid="ready-toggle"
+                        data-state={myReady ? 'yes' : 'no'}
+                        data-mark={myReady ? 'tick' : 'ring'}
+                        aria-pressed={myReady}
+                        disabled={!canReady || underway}
+                        onPress={() => (mode === 'gauntlet' ? gauntletMove(() => client.gauntletReady(roomId, !myReady)) : setReady(!mine.ready))}
+                      >
+                        <svg className="pill__mark" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+                          {myReady ? <path d={TICK} /> : <circle cx="6" cy="6" r="3.4" />}
+                        </svg>
+                        {myReady ? 'ready' : 'not ready'}
+                      </ActionButton>
+                    )
+                  }
+                />
               </div>
               <RoomSpectators
                 spectators={membersHere(members, view?.here, view?.you.id ?? null).filter((m) => !view?.seats.includes(m.id))}
@@ -2039,9 +1912,26 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
             )
           )}
         </>
-      ),
-  };
-  const magicRoomUi: MagicRoomUi = { draft: draftUi, constructed1v1: constructedUi };
+      );
+  /*
+   * A room of a game Magic does not play is the platform's room screen, drawn from the same read:
+   * its title, Leave, the password gate, and what that game registered for its type. Every hook
+   * above has run, so a room whose type turns out not to be Magic's changes no hook order.
+   */
+  if (isKnownNonMagicRoom) {
+    return (
+      <PlatformRoomScreen
+        join={roomJoin}
+        leave={() => rooms.leave(roomId)}
+        headerTools={
+          <>
+            {iAmLeader && <CloseRoom roomId={roomId} rooms={rooms} resettable={draftStartedAt === null} />}
+            <SettingsGear />
+          </>
+        }
+      />
+    );
+  }
   /**
    * A table's sideboard step is its own full screen, in every kind of room (a draft pod's too): the
    * in-game step's own panel in the match's own frame, with nothing of the room around it. The
@@ -2050,23 +1940,18 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
    */
   if (!streamed && atSideboard && stepTable !== null && locked === null) {
     return (
-      <MagicRoomUiContext.Provider value={magicRoomUi}>
-        {/* The match's own frame (`MatchScreen.tsx`'s `.shell.shell--match`, one viewport tall), so
-            `.table-sideboard-frame` fills it as `.live` does and the panel is the in-game one's size. */}
-        <div className="shell shell--match" data-testid="table-sideboard-page">
-          <TableSideboard key={`${stepTable.id}:${stepTable.series.games.length}`} roomId={roomId} tableId={stepTable.id} refresh={view} tables={client} />
-        </div>
-      </MagicRoomUiContext.Provider>
+      // The match's own frame (`MatchScreen.tsx`'s `.shell.shell--match`, one viewport tall), so
+      // `.table-sideboard-frame` fills it as `.live` does and the panel is the in-game one's size.
+      <div className="shell shell--match" data-testid="table-sideboard-page">
+        <TableSideboard key={`${stepTable.id}:${stepTable.series.games.length}`} roomId={roomId} tableId={stepTable.id} refresh={view} tables={client} />
+      </div>
     );
   }
   if (!streamed && draftRoom && draftStartedAt !== null && locked === null) {
-    return (
-      <MagicRoomUiContext.Provider value={magicRoomUi}>{gameRoomUiFor('draft')!.game(gameUiProps)}</MagicRoomUiContext.Provider>
-    );
+    return <PodScreen draftId={roomId} tableId={tableId} makeTransport={makeTransport} podSource={podSource} roomPhase={game?.pod?.phase} />;
   }
 
   return (
-    <MagicRoomUiContext.Provider value={magicRoomUi}>
     <RoomShell
       shellRef={shellRef}
       dataMembers={view?.members.length ?? undefined}
@@ -2124,102 +2009,29 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
         </>
       }
       locked={locked}
-      password={password}
-      onPasswordChange={setPassword}
+      password={roomJoin.password}
+      onPasswordChange={roomJoin.setPassword}
       onPasswordSubmit={() => {
-        passwordRef.current = password;
-        setLocked(null);
         setTableError(null);
-        setAttempt((n) => n + 1);
+        roomJoin.submitPassword();
       }}
-      roomMissingMessage={locked === null && table === null ? (tableRefusal ?? genericJoinError) : null}
-      live={gameLive}
+      roomMissingMessage={locked === null && table === null ? tableError : null}
     >
-      {/* The game type's own UI, through the registry: what it draws before the room is
-          underway (`setup`), and what it draws once it is (`game`). `gameUiProps` is built
-          above, right before this screen's early return for a dealt draft pod; `registerGameRoomUi`
-          and `gameRoomUiFor` are `rooms/game-setup.ts`'s, and Magic's own two entries are
-          registered once, at this module's bottom.
-
-          `game` is NOT called here for a draft room: a dealt pod is a full-screen replacement
-          (no room chrome at all — the early return above), never something drawn inside the
-          shell's `<main>`, so draft's own `game` (`PodScreen`) is reached only from there. Here,
-          a draft room draws only its `setup` (the lobby). */}
-      {gameRoomUiFor(view?.gameType ?? gameType)?.setup?.(gameUiProps)}
-      {!draftRoom && gameRoomUiFor(view?.gameType ?? gameType)?.game(gameUiProps)}
+      {/* A draft room draws its lobby here; its dealt pod is the full screen above, with no room
+          around it. A constructed room draws its settings card, then its table. */}
+      {draftRoom ? (
+        draftLobby()
+      ) : (
+        <>
+          {constructedSetup()}
+          {constructedTable()}
+        </>
+      )}
       {leaderAsk.sheet}
     </RoomShell>
-    </MagicRoomUiContext.Provider>
   );
 }
 
-/* ── Magic's two `GameRoomUi` registrations (w106 §M) ────────────────────
- *
- * `RoomTableScreen` above is the one state owner: it builds `draftUi`/`constructedUi` fresh every
- * render and publishes them through this context. The four components below are the ones
- * actually handed to `registerGameRoomUi` — each reads the LATEST value back with
- * `useMagicRoomUi()` and delegates to it, so a gameType switch (the leader may change it) just
- * swaps which of these four is mounted, with no hook-order hazard: none of the four holds any
- * state of its own, so nothing is lost when React unmounts one and mounts another.
- */
-
-/** What `RoomTableScreen` hands its own two registered game types, this render. */
-interface MagicRoomUi {
-  draft: GameRoomUi;
-  constructed1v1: GameRoomUi;
-}
-
-const MagicRoomUiContext = createContext<MagicRoomUi | null>(null);
-
-function useMagicRoomUi(): MagicRoomUi {
-  const ui = useContext(MagicRoomUiContext);
-  if (ui === null) throw new Error('Magic room UI read outside RoomTableScreen');
-  return ui;
-}
-
-function DraftSetup(p: GameSetupProps): ReactNode {
-  return useMagicRoomUi().draft.setup?.(p) ?? null;
-}
-
-function DraftGame(p: GameSetupProps): ReactNode {
-  return useMagicRoomUi().draft.game(p);
-}
-
-function ConstructedSetup(p: GameSetupProps): ReactNode {
-  return useMagicRoomUi().constructed1v1.setup?.(p) ?? null;
-}
-
-function ConstructedGame(p: GameSetupProps): ReactNode {
-  return useMagicRoomUi().constructed1v1.game(p);
-}
-
-registerGameRoomUi('draft', {
-  setup: (p) => <DraftSetup {...p} />,
-  game: (p) => <DraftGame {...p} />,
-});
-registerGameRoomUi(CONSTRUCTED_GAME_TYPE, {
-  setup: (p) => <ConstructedSetup {...p} />,
-  game: (p) => <ConstructedGame {...p} />,
-});
-
-/* ── a draft room, before the cards exist ─────────────────────────────── */
-
-/**
- * The draft room's lobby: who is here, who is ready, and the rule a person
- * would otherwise have to guess — *"every member ready, then bots take the
- * rest of the eight seats"*, the operator's own design and the difference
- * between this and the pod button it replaced, which auto-started against
- * seven bots.
- *
- * The toggle carries `ready-toggle`, the same id the constructed table's does:
- * one room plays one game, so exactly one of the two is ever on the screen.
- *
- * The leader is marked on their own row — `leaderId` is `RoomView.leader`, and a
- * member's id is the one thing that identifies them, since the display name is
- * not unique. A mark, not a sentence (operator: *"i dont need prose in my ui"*).
- *
- * Nothing here draws a mana symbol, a set symbol, a tap symbol or a card frame.
- */
 /* ── the streamed room's face ─────────────────────────────────────────── */
 
 /**
@@ -2331,19 +2143,6 @@ function startStateText(starting: boolean, matchId: string | null, place: number
   return null;
 }
 
-/**
- * Where a refused join leaves the room's screen, for both reads that join (the table's and the room's):
- * asking for its password (`need`, or `wrong` once one was given) for a room that is locked or not
- * there — the server will not say which, and should not, and an invite link that hits a locked room
- * must not send its follower back to the list (the operator's dead end, 2026-09-19) — waiting out a
- * rate limit, or the server's own sentence.
- */
-function joinRefused(join: Exclude<JoinOutcome, { ok: true }>, password: string): { locked: 'need' | 'wrong' | 'rate-limited' } | { message: string } {
-  if (join.reason === 'refused') return { locked: password === '' ? 'need' : 'wrong' };
-  if (join.reason === 'rate-limited') return { locked: 'rate-limited' };
-  return { message: join.message };
-}
-
 /** A start's answer, for every way this screen starts a match: into the match it made, or its refusal in words. */
 function startInto(start: Promise<StartOutcome>, refuse: (sentence: string) => void, setStarting: (starting: boolean) => void): void {
   start
@@ -2359,94 +2158,6 @@ function startInto(start: Promise<StartOutcome>, refuse: (sentence: string) => v
       refuse(messageOf(err));
       setStarting(false);
     });
-}
-
-/** A seat's ready state in words: the same on my own pill, which sets it, as on everyone else's. */
-const readyLabel = (ready: boolean): string => (ready ? 'ready' : 'not ready');
-
-/**
- * One seat at the table, drawn as a draft seat is (`pod/PodSeats.tsx`, the operator, 2026-10-22: "can
- * we also show seats the same way we show seats then in draft?"): the member's avatar, ringed once
- * ready and crowned for the room's owner, their name under it, then the ready state as a
- * `StatusPill` (a button on my own seat). Giving the seat back is the spectators' open slot beside
- * the seats (`RoomSpectators.tsx`), not a button on it (the operator, 2026-11-02).
- *
- * My own seat says so by `data-mine`, never in words beside my name (the operator, 2026-10-22:
- * "remove the (you) from the constructed table too").
- *
- * No deck lines under the name, mine included (the operator, 2026-10-22: "remove the two lines
- * below the character portrait at table … just Ready and stand are good enough"; Stand has since
- * moved to the spectators' side): the deck card
- * shows the deck I chose, and Ready is what an unplayable one holds back.
- */
-function PlayerRow({
-  seat,
-  player,
-  face,
-  leader = false,
-  onReady,
-  readyDisabled = false,
-  onMakeLeader,
-}: {
-  seat: number;
-  player: RoomPlayer;
-  /** The seated member's face, the one `Avatar` draws everywhere else. */
-  face: Face;
-  /** My own row only: the ready state is a button that sets it. */
-  onReady?: () => void;
-  readyDisabled?: boolean;
-  /** This seat's player sets the table: a crown on their avatar. */
-  leader?: boolean;
-  /** Given to the leader on another player's row: hands them the room. */
-  onMakeLeader?: () => void;
-}) {
-  return (
-    <li className="pod-seats__seat" data-testid={`room-seat-${seat}`} data-mine={player.you ? '' : undefined}>
-      <span className="pod-seats__avatar-wrap">
-        <span className="pod-seats__avatar" data-ready={player.ready ? 'true' : 'false'}>
-          <Avatar {...face} fallback="initial" name={player.name} className="pod-seats__avatar-img" fallbackClassName="pod-seats__avatar-fallback" />
-        </span>
-        {leader && (
-          <svg className="pod-seats__crown" data-testid="room-leader" viewBox="0 0 12 12" role="img" aria-label="Room owner">
-            <title>Room owner</title>
-            <path d={SEAT_CROWN_PATH} />
-          </svg>
-        )}
-      </span>
-      <PlayerName name={player.name} className="pod-seats__label" />
-      {onReady === undefined ? (
-        <StatusPill
-          testId={`room-seat-${seat}-ready`}
-          state={player.ready ? 'yes' : 'no'}
-          mark={player.ready ? 'tick' : 'ring'}
-          label={readyLabel(player.ready)}
-        />
-      ) : (
-        <ActionButton
-          action={player.ready ? 'unready' : 'ready'}
-          className="pill pill--button"
-          data-testid="ready-toggle"
-          data-state={player.ready ? 'yes' : 'no'}
-          data-mark={player.ready ? 'tick' : 'ring'}
-          aria-pressed={player.ready}
-          disabled={readyDisabled}
-          onPress={onReady}
-        >
-          <svg className="pill__mark" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-            {player.ready ? <path d={TICK} /> : <circle cx="6" cy="6" r="3.4" />}
-          </svg>
-          {readyLabel(player.ready)}
-        </ActionButton>
-      )}
-      {onMakeLeader !== undefined && (
-        <span className="pod-seats__actions">
-          <ActionButton action="make-leader" className="pod-seats__action" data-testid="room-seat-make-leader" data-seat={seat} aria-label={`Make ${player.name} the room leader`} onPress={onMakeLeader}>
-            <svg className="pod-seats__action-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d={SEAT_CROWN_PATH} /></svg>
-          </ActionButton>
-        </span>
-      )}
-    </li>
-  );
 }
 
 /*

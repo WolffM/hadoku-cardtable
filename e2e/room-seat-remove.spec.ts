@@ -74,10 +74,10 @@ test('A leads a plain constructed-1v1 table, B joins and is auto-seated; A remov
     const roomId = new URL(roomUrl).pathname.split('/').pop()!;
 
     // Alice (the table's creator) is auto-seated at seat 0; Bob joining takes the other.
-    await expect(alice.page.getByTestId('room-seat-0')).toContainText(FRIENDS.alice!.name, { timeout: UI_TIMEOUT });
+    await expect(alice.page.getByTestId('pod-seat-0')).toContainText(FRIENDS.alice!.name, { timeout: UI_TIMEOUT });
     await bob.page.goto(roomUrl);
     await expect(bob.page.locator('.room-shell'), 'bob is a member').toBeVisible({ timeout: UI_TIMEOUT });
-    await expect(alice.page.getByTestId('room-seat-1'), 'bob is auto-seated opposite alice').toContainText(FRIENDS.bob!.name, { timeout: UI_TIMEOUT });
+    await expect(alice.page.getByTestId('pod-seat-1'), 'bob is auto-seated opposite alice').toContainText(FRIENDS.bob!.name, { timeout: UI_TIMEOUT });
     await expect(alice.page.getByTestId('room-spectator'), 'nobody watches yet: alice and bob both hold a seat').toHaveCount(0);
 
     // Alice (the leader) removes Bob from his seat over the route — no UI control for a 1v1's own remove yet.

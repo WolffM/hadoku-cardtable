@@ -161,3 +161,49 @@ describe('a room whose game says a match is live', () => {
     expect(home).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * The platform's room screen draws such a room, from the room screen's own read: the game's own
+ * setup and game, the leader's Close and the settings beside Leave, and nothing of Magic's — no
+ * match rules, no deck chooser, no table skeleton waiting on a table the room will never have.
+ */
+const SETUP_GAME = 'setup-test-game';
+registerGameRoomUi(SETUP_GAME, {
+  setup: (p) => createElement('div', { 'data-testid': 'other-setup', 'data-leader': String(p.me.isLeader) }),
+  game: () => createElement('div', { 'data-testid': 'other-game' }),
+});
+
+describe('a room of a game Magic does not play, on the platform room screen', () => {
+  async function open(you: { id: string; leader: boolean }): Promise<void> {
+    const room = { ...otherGameRoom(SETUP_GAME), you: { ...otherGameRoom(SETUP_GAME).you, ...you } };
+    const clients: MagicRoomClients = {
+      client: stub<TablesClient>({ table: () => Promise.resolve({ ok: false, error: 'No such room.', status: 404 }) }),
+      rooms: stub<RoomsClient>({ get: () => Promise.resolve(room), join: () => Promise.resolve({ ok: true, room }) }),
+      feed: { follow: (_target, refresh) => (refresh(), () => {}) },
+      rand: () => 0.5,
+      deckRecords: pending,
+    };
+    render(createElement(GameClientsProvider<MagicRoomClients>, { value: clients, children: createElement(RoomTableScreen, { roomId: ROOM_ID, tableId: undefined }) }));
+    await act(async () => {});
+  }
+
+  it('gives its leader Close and the settings beside the game’s own setup and game', async () => {
+    await open({ id: 'alice', leader: true });
+    expect(screen.getByTestId('other-setup').dataset['leader']).toBe('true');
+    expect(screen.getByTestId('other-game')).toBeTruthy();
+    expect(screen.getByTestId('room-close')).toBeTruthy();
+    expect(screen.getByTestId('room-name').textContent).toBe('another game');
+  });
+
+  it('gives anyone else no Close', async () => {
+    await open({ id: 'bob', leader: false });
+    expect(screen.getByTestId('other-setup').dataset['leader']).toBe('false');
+    expect(screen.queryByTestId('room-close')).toBeNull();
+  });
+
+  it('mounts nothing of Magic’s: no match rules, no deck chooser, no table skeleton', async () => {
+    await open({ id: 'alice', leader: true });
+    expect(screen.getByTestId('other-game')).toBeTruthy();
+    for (const id of ['match-rules', 'deck-mine', 'deck-skeleton', 'room-skeleton', 'constructed-mode', 'room-missing']) expect(screen.queryByTestId(id), id).toBeNull();
+  });
+});
