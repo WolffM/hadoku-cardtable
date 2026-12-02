@@ -145,7 +145,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
           {cards.map((card) => {
             const picked = pickOf(card);
             return (
-              <div key={card.cardId} className="library-cards__result" data-testid="library-card" data-name={card.name} data-open={open?.name === card.name ? '' : undefined}>
+              <div key={card.cardId} className="library-cards__result" data-testid="library-card" data-name={card.name} data-open={open?.cardId === card.cardId ? '' : undefined}>
                 <CardTile card={picked === undefined ? card : { ...card, scryfallId: picked }} onPick={choose} />
                 {picked !== undefined && (
                   <span className="library-cards__mark" data-testid="library-card-picked">
