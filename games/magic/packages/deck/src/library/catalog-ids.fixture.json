@@ -1,12 +1,12 @@
 [
   {
-    "id": "power-summer-1995",
     "family": "standard",
+    "id": "power-summer-1995",
     "directory": "decks/standard-1995",
-    "source": "docs/planning/deck-selection/review/1995.md",
+    "event": "1995 power summer — Type 2 (CHR), 1995-07-01 → 1995-11-01",
     "format": "Type 2 (CHR)",
     "date": "1995-07-01",
-    "event": "1995 power summer — Type 2 (CHR), 1995-07-01 → 1995-11-01",
+    "source": "docs/planning/deck-selection/review/1995.md",
     "decks": [
       {
         "id": "power-1995-1-mark-justice-gruul-aggro",
@@ -47,13 +47,13 @@
     ]
   },
   {
-    "id": "power-summer-1996",
     "family": "standard",
+    "id": "power-summer-1996",
     "directory": "decks/standard-1996",
-    "source": "docs/planning/deck-selection/review/1996.md",
+    "event": "1996 power summer — Type 2 (ALL), 1996-07-10 → 1996-10-01",
     "format": "Type 2 (ALL)",
     "date": "1996-07-10",
-    "event": "1996 power summer — Type 2 (ALL), 1996-07-10 → 1996-10-01",
+    "source": "docs/planning/deck-selection/review/1996.md",
     "decks": [
       {
         "id": "power-1996-1-dennis-bentley-necropotence",
@@ -106,13 +106,13 @@
     ]
   },
   {
-    "id": "power-summer-1997",
     "family": "standard",
+    "id": "power-summer-1997",
     "directory": "decks/standard-1997",
-    "source": "docs/planning/deck-selection/review/1997.md",
+    "event": "1997 power summer — Standard (WTH), 1997-07-01 → 1997-11-01",
     "format": "Standard (WTH)",
     "date": "1997-07-01",
-    "event": "1997 power summer — Standard (WTH), 1997-07-01 → 1997-11-01",
+    "source": "docs/planning/deck-selection/review/1997.md",
     "decks": [
       {
         "id": "power-1997-1-justin-gary-ur-aggro",
@@ -165,13 +165,13 @@
     ]
   },
   {
-    "id": "power-summer-1998",
     "family": "standard",
+    "id": "power-summer-1998",
     "directory": "decks/standard-1998",
-    "source": "docs/planning/deck-selection/review/1998.md",
+    "event": "1998 power summer — Standard (EXO), 1998-07-01 → 1998-11-01",
     "format": "Standard (EXO)",
     "date": "1998-07-01",
-    "event": "1998 power summer — Standard (EXO), 1998-07-01 → 1998-11-01",
+    "source": "docs/planning/deck-selection/review/1998.md",
     "decks": [
       {
         "id": "power-1998-1-matt-linde-white-weenie",
@@ -200,13 +200,13 @@
     ]
   },
   {
-    "id": "power-summer-1999",
     "family": "standard",
+    "id": "power-summer-1999",
     "directory": "decks/standard-1999",
-    "source": "docs/planning/deck-selection/review/1999.md",
+    "event": "1999 power summer — Standard (UDS), 1999-07-01 → 1999-11-01",
     "format": "Standard (UDS)",
     "date": "1999-07-01",
-    "event": "1999 power summer — Standard (UDS), 1999-07-01 → 1999-11-01",
+    "source": "docs/planning/deck-selection/review/1999.md",
     "decks": [
       {
         "id": "power-1999-1-marc-rajotte-suicide-black",
@@ -271,13 +271,13 @@
     ]
   },
   {
-    "id": "power-summer-2000",
     "family": "standard",
+    "id": "power-summer-2000",
     "directory": "decks/standard-2000",
-    "source": "docs/planning/deck-selection/review/2000.md",
+    "event": "2000 power summer — Standard (PCY), 2000-07-01 → 2000-11-01",
     "format": "Standard (PCY)",
     "date": "2000-07-01",
-    "event": "2000 power summer — Standard (PCY), 2000-07-01 → 2000-11-01",
+    "source": "docs/planning/deck-selection/review/2000.md",
     "decks": [
       {
         "id": "power-2000-1-john-stevens-trinity-green",
@@ -346,13 +346,13 @@
     ]
   },
   {
-    "id": "power-summer-2001",
     "family": "standard",
+    "id": "power-summer-2001",
     "directory": "decks/standard-2001",
-    "source": "docs/planning/deck-selection/review/2001.md",
+    "event": "2001 power summer — Standard (APC), 2001-07-01 → 2001-11-01",
     "format": "Standard (APC)",
     "date": "2001-07-01",
-    "event": "2001 power summer — Standard (APC), 2001-07-01 → 2001-11-01",
+    "source": "docs/planning/deck-selection/review/2001.md",
     "decks": [
       {
         "id": "power-2001-1-terry-tsang-blue-skies",
@@ -437,13 +437,13 @@
     ]
   },
   {
-    "id": "power-summer-2002",
     "family": "standard",
+    "id": "power-summer-2002",
     "directory": "decks/standard-2002",
-    "source": "docs/planning/deck-selection/review/2002.md",
+    "event": "2002 power summer — Standard (JUD), 2002-07-01 → 2002-11-01",
     "format": "Standard (JUD)",
     "date": "2002-07-01",
-    "event": "2002 power summer — Standard (JUD), 2002-07-01 → 2002-11-01",
+    "source": "docs/planning/deck-selection/review/2002.md",
     "decks": [
       {
         "id": "power-2002-1-gabriel-caligaris-psychatog",
@@ -532,13 +532,13 @@
     ]
   },
   {
-    "id": "power-summer-2003",
     "family": "standard",
+    "id": "power-summer-2003",
     "directory": "decks/standard-2003",
-    "source": "docs/planning/deck-selection/review/2003.md",
+    "event": "2003 power summer — Standard (8ED), 2003-09-01 → 2003-10-20",
     "format": "Standard (8ED)",
     "date": "2003-09-01",
-    "event": "2003 power summer — Standard (8ED), 2003-09-01 → 2003-10-20",
+    "source": "docs/planning/deck-selection/review/2003.md",
     "decks": [
       {
         "id": "power-2003-1-marco-blume-wake",
@@ -575,13 +575,13 @@
     ]
   },
   {
-    "id": "power-summer-2004",
     "family": "standard",
+    "id": "power-summer-2004",
     "directory": "decks/standard-2004",
-    "source": "docs/planning/deck-selection/review/2004.md",
+    "event": "2004 power summer — Standard (5DN), 2004-06-20 → 2004-10-20",
     "format": "Standard (5DN)",
     "date": "2004-06-20",
-    "event": "2004 power summer — Standard (5DN), 2004-06-20 → 2004-10-20",
+    "source": "docs/planning/deck-selection/review/2004.md",
     "decks": [
       {
         "id": "power-2004-1-masahiko-morita-affinity",
@@ -682,13 +682,13 @@
     ]
   },
   {
-    "id": "power-summer-2005",
     "family": "standard",
+    "id": "power-summer-2005",
     "directory": "decks/standard-2005",
-    "source": "docs/planning/deck-selection/review/2005.md",
+    "event": "2005 power summer — Standard (9ED), 2005-08-20 → 2005-10-20",
     "format": "Standard (9ED)",
     "date": "2005-08-20",
-    "event": "2005 power summer — Standard (9ED), 2005-08-20 → 2005-10-20",
+    "source": "docs/planning/deck-selection/review/2005.md",
     "decks": [
       {
         "id": "power-2005-1-jason-olynyk-viridian-rats",
@@ -721,13 +721,13 @@
     ]
   },
   {
-    "id": "power-summer-2006",
     "family": "standard",
+    "id": "power-summer-2006",
     "directory": "decks/standard-2006",
-    "source": "docs/planning/deck-selection/review/2006.md",
+    "event": "2006 power summer — Standard (CSP), 2006-08-20 → 2006-10-20",
     "format": "Standard (CSP)",
     "date": "2006-08-20",
-    "event": "2006 power summer — Standard (CSP), 2006-08-20 → 2006-10-20",
+    "source": "docs/planning/deck-selection/review/2006.md",
     "decks": [
       {
         "id": "power-2006-1-katsuhiro-mori-structure-and-force",
@@ -828,13 +828,13 @@
     ]
   },
   {
-    "id": "power-summer-2007",
     "family": "standard",
+    "id": "power-summer-2007",
     "directory": "decks/standard-2007",
-    "source": "docs/planning/deck-selection/review/2007.md",
+    "event": "2007 power summer — Standard (10E), 2007-07-20 → 2007-10-20",
     "format": "Standard (10E)",
     "date": "2007-07-20",
-    "event": "2007 power summer — Standard (10E), 2007-07-20 → 2007-10-20",
+    "source": "docs/planning/deck-selection/review/2007.md",
     "decks": [
       {
         "id": "power-2007-1-masaya-kitayama-goyf-rack",
@@ -935,13 +935,13 @@
     ]
   },
   {
-    "id": "power-summer-2008",
     "family": "standard",
+    "id": "power-summer-2008",
     "directory": "decks/standard-2008",
-    "source": "docs/planning/deck-selection/review/2008.md",
+    "event": "2008 power summer — Standard (EVE), 2008-07-25 → 2008-10-03",
     "format": "Standard (EVE)",
     "date": "2008-07-25",
-    "event": "2008 power summer — Standard (EVE), 2008-07-25 → 2008-10-03",
+    "source": "docs/planning/deck-selection/review/2008.md",
     "decks": [
       {
         "id": "power-2008-1-michael-jacob-red-deck-wins",
@@ -1042,13 +1042,13 @@
     ]
   },
   {
-    "id": "power-summer-2009",
     "family": "standard",
+    "id": "power-summer-2009",
     "directory": "decks/standard-2009",
-    "source": "docs/planning/deck-selection/review/2009.md",
+    "event": "2009 power summer — Standard (M10), 2009-07-17 → 2009-10-02",
     "format": "Standard (M10)",
     "date": "2009-07-17",
-    "event": "2009 power summer — Standard (M10), 2009-07-17 → 2009-10-02",
+    "source": "docs/planning/deck-selection/review/2009.md",
     "decks": [
       {
         "id": "power-2009-1-enric-marti-cruel-control",
@@ -1097,13 +1097,13 @@
     ]
   },
   {
-    "id": "power-summer-2010",
     "family": "standard",
+    "id": "power-summer-2010",
     "directory": "decks/standard-2010",
-    "source": "docs/planning/deck-selection/review/2010.md",
+    "event": "2010 power summer — Standard (M11), 2010-07-16 → 2010-10-01",
     "format": "Standard (M11)",
     "date": "2010-07-16",
-    "event": "2010 power summer — Standard (M11), 2010-07-16 → 2010-10-01",
+    "source": "docs/planning/deck-selection/review/2010.md",
     "decks": [
       {
         "id": "power-2010-1-julien-parez-uw-control",
@@ -1204,13 +1204,13 @@
     ]
   },
   {
-    "id": "power-summer-2011",
     "family": "standard",
+    "id": "power-summer-2011",
     "directory": "decks/standard-2011",
-    "source": "docs/planning/deck-selection/review/2011.md",
+    "event": "2011 power summer — Standard (M12), 2011-07-15 → 2011-09-30",
     "format": "Standard (M12)",
     "date": "2011-07-15",
-    "event": "2011 power summer — Standard (M12), 2011-07-15 → 2011-09-30",
+    "source": "docs/planning/deck-selection/review/2011.md",
     "decks": [
       {
         "id": "power-2011-1-marcello-calvetta-caw-blade",
@@ -1311,13 +1311,13 @@
     ]
   },
   {
-    "id": "power-summer-2012",
     "family": "standard",
+    "id": "power-summer-2012",
     "directory": "decks/standard-2012",
-    "source": "docs/planning/deck-selection/review/2012.md",
+    "event": "2012 power summer — Standard (M13), 2012-07-13 → 2012-10-05",
     "format": "Standard (M13)",
     "date": "2012-07-13",
-    "event": "2012 power summer — Standard (M13), 2012-07-13 → 2012-10-05",
+    "source": "docs/planning/deck-selection/review/2012.md",
     "decks": [
       {
         "id": "power-2012-1-todd-anderson-uw-delver",
@@ -1418,13 +1418,13 @@
     ]
   },
   {
-    "id": "power-summer-2013",
     "family": "standard",
+    "id": "power-summer-2013",
     "directory": "decks/standard-2013",
-    "source": "docs/planning/deck-selection/review/2013.md",
+    "event": "2013 power summer — Standard (M14), 2013-07-19 → 2013-09-27",
     "format": "Standard (M14)",
     "date": "2013-07-19",
-    "event": "2013 power summer — Standard (M14), 2013-07-19 → 2013-09-27",
+    "source": "docs/planning/deck-selection/review/2013.md",
     "decks": [
       {
         "id": "power-2013-1-sean-weihe-jund-midrange",
@@ -1525,13 +1525,13 @@
     ]
   },
   {
-    "id": "power-summer-2014",
     "family": "standard",
+    "id": "power-summer-2014",
     "directory": "decks/standard-2014",
-    "source": "docs/planning/deck-selection/review/2014.md",
+    "event": "2014 power summer — Standard (M15), 2014-07-18 → 2014-09-26",
     "format": "Standard (M15)",
     "date": "2014-07-18",
-    "event": "2014 power summer — Standard (M15), 2014-07-18 → 2014-09-26",
+    "source": "docs/planning/deck-selection/review/2014.md",
     "decks": [
       {
         "id": "power-2014-1-mik-red-devotion-to-blue",
@@ -1632,13 +1632,13 @@
     ]
   },
   {
-    "id": "power-summer-2015",
     "family": "standard",
+    "id": "power-summer-2015",
     "directory": "decks/standard-2015",
-    "source": "docs/planning/deck-selection/review/2015.md",
+    "event": "2015 power summer — Standard (ORI), 2015-07-17 → 2015-10-02",
     "format": "Standard (ORI)",
     "date": "2015-07-17",
-    "event": "2015 power summer — Standard (ORI), 2015-07-17 → 2015-10-02",
+    "source": "docs/planning/deck-selection/review/2015.md",
     "decks": [
       {
         "id": "power-2015-1-andrea-mengucci-abzan-midrange",
@@ -1739,13 +1739,13 @@
     ]
   },
   {
-    "id": "power-summer-2016",
     "family": "standard",
+    "id": "power-summer-2016",
     "directory": "decks/standard-2016",
-    "source": "docs/planning/deck-selection/review/2016.md",
+    "event": "2016 power summer — Standard (EMN), 2016-07-22 → 2016-09-30",
     "format": "Standard (EMN)",
     "date": "2016-07-22",
-    "event": "2016 power summer — Standard (EMN), 2016-07-22 → 2016-09-30",
+    "source": "docs/planning/deck-selection/review/2016.md",
     "decks": [
       {
         "id": "power-2016-1-finespoo-collected-bant",
@@ -1846,13 +1846,13 @@
     ]
   },
   {
-    "id": "power-summer-2017",
     "family": "standard",
+    "id": "power-summer-2017",
     "directory": "decks/standard-2017",
-    "source": "docs/planning/deck-selection/review/2017.md",
+    "event": "2017 power summer — Standard (HOU), 2017-07-14 → 2017-09-29",
     "format": "Standard (HOU)",
     "date": "2017-07-14",
-    "event": "2017 power summer — Standard (HOU), 2017-07-14 → 2017-09-29",
+    "source": "docs/planning/deck-selection/review/2017.md",
     "decks": [
       {
         "id": "power-2017-1-evgeniy-schetka-mardu-vehicles",
@@ -1953,13 +1953,13 @@
     ]
   },
   {
-    "id": "power-summer-2018",
     "family": "standard",
+    "id": "power-summer-2018",
     "directory": "decks/standard-2018",
-    "source": "docs/planning/deck-selection/review/2018.md",
+    "event": "2018 power summer — Standard (M19), 2018-07-13 → 2018-10-05",
     "format": "Standard (M19)",
     "date": "2018-07-13",
-    "event": "2018 power summer — Standard (M19), 2018-07-13 → 2018-10-05",
+    "source": "docs/planning/deck-selection/review/2018.md",
     "decks": [
       {
         "id": "power-2018-1-terribad-rakdos-aggro",
@@ -2060,13 +2060,13 @@
     ]
   },
   {
-    "id": "power-summer-2019",
     "family": "standard",
+    "id": "power-summer-2019",
     "directory": "decks/standard-2019",
-    "source": "docs/planning/deck-selection/review/2019.md",
+    "event": "2019 power summer — Standard (2019-08-30), 2019-08-30 → 2019-10-04",
     "format": "Standard (2019-08-30)",
     "date": "2019-08-30",
-    "event": "2019 power summer — Standard (2019-08-30), 2019-08-30 → 2019-10-04",
+    "source": "docs/planning/deck-selection/review/2019.md",
     "decks": [
       {
         "id": "power-2019-1-carlos-romao-esper-control",
@@ -2167,13 +2167,13 @@
     ]
   },
   {
-    "id": "power-summer-2020",
     "family": "standard",
+    "id": "power-summer-2020",
     "directory": "decks/standard-2020",
-    "source": "docs/planning/deck-selection/review/2020.md",
+    "event": "2020 power summer — Standard (2020-08-03), 2020-08-03 → 2020-09-25",
     "format": "Standard (2020-08-03)",
     "date": "2020-08-03",
-    "event": "2020 power summer — Standard (2020-08-03), 2020-08-03 → 2020-09-25",
+    "source": "docs/planning/deck-selection/review/2020.md",
     "decks": [
       {
         "id": "power-2020-1-ari-lax-sultai-control",
@@ -2274,13 +2274,13 @@
     ]
   },
   {
-    "id": "power-summer-2021",
     "family": "standard",
+    "id": "power-summer-2021",
     "directory": "decks/standard-2021",
-    "source": "docs/planning/deck-selection/review/2021.md",
+    "event": "2021 power summer — Standard (AFR), 2021-07-23 → 2021-09-24",
     "format": "Standard (AFR)",
     "date": "2021-07-23",
-    "event": "2021 power summer — Standard (AFR), 2021-07-23 → 2021-09-24",
+    "source": "docs/planning/deck-selection/review/2021.md",
     "decks": [
       {
         "id": "power-2021-1-alexander-rosdahl-sultai-yorion-ultimatum",
@@ -2381,13 +2381,13 @@
     ]
   },
   {
-    "id": "power-summer-2022",
     "family": "standard",
+    "id": "power-summer-2022",
     "directory": "decks/standard-2022",
-    "source": "docs/planning/deck-selection/review/2022.md",
+    "event": "2022 power summer — Standard (SNC), 2022-04-29 → 2022-09-09",
     "format": "Standard (SNC)",
     "date": "2022-04-29",
-    "event": "2022 power summer — Standard (SNC), 2022-04-29 → 2022-09-09",
+    "source": "docs/planning/deck-selection/review/2022.md",
     "decks": [
       {
         "id": "power-2022-1-sayama-tatsunosuke-jeskai-hinata",
@@ -2488,13 +2488,13 @@
     ]
   },
   {
-    "id": "power-summer-2023",
     "family": "standard",
+    "id": "power-summer-2023",
     "directory": "decks/standard-2023",
-    "source": "docs/planning/deck-selection/review/2023.md",
+    "event": "2023 power summer — Standard (2023-05-29), 2023-05-29 → 2023-09-08",
     "format": "Standard (2023-05-29)",
     "date": "2023-05-29",
-    "event": "2023 power summer — Standard (2023-05-29), 2023-05-29 → 2023-09-08",
+    "source": "docs/planning/deck-selection/review/2023.md",
     "decks": [
       {
         "id": "power-2023-1-prophetoffire-esper-raffine",
@@ -2595,13 +2595,13 @@
     ]
   },
   {
-    "id": "power-summer-2024",
     "family": "standard",
+    "id": "power-summer-2024",
     "directory": "decks/standard-2024",
-    "source": "docs/planning/deck-selection/review/2024.md",
+    "event": "2024 power summer — Standard (OTJ), 2024-04-19 → 2024-08-02",
     "format": "Standard (OTJ)",
     "date": "2024-04-19",
-    "event": "2024 power summer — Standard (OTJ), 2024-04-19 → 2024-08-02",
+    "source": "docs/planning/deck-selection/review/2024.md",
     "decks": [
       {
         "id": "power-2024-1-kenta-harane-esper-raffine",
@@ -2702,13 +2702,13 @@
     ]
   },
   {
-    "id": "power-summer-2025",
     "family": "standard",
+    "id": "power-summer-2025",
     "directory": "decks/standard-2025",
-    "source": "docs/planning/deck-selection/review/2025.md",
+    "event": "2025 power summer — Standard (2025-06-30), 2025-06-30 → 2025-08-01",
     "format": "Standard (2025-06-30)",
     "date": "2025-06-30",
-    "event": "2025 power summer — Standard (2025-06-30), 2025-06-30 → 2025-08-01",
+    "source": "docs/planning/deck-selection/review/2025.md",
     "decks": [
       {
         "id": "power-2025-1-patxi-dimir-aggro",
@@ -2809,13 +2809,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2011",
     "family": "modern",
+    "id": "power-summer-modern-2011",
     "directory": "decks/modern-2011",
-    "source": "docs/planning/deck-selection/review/modern-2011.md",
+    "event": "2011 Modern power summer — Modern (M12), 2011-07-15 → 2011-09-30",
     "format": "Modern (M12)",
     "date": "2011-07-15",
-    "event": "2011 Modern power summer — Modern (M12), 2011-07-15 → 2011-09-30",
+    "source": "docs/planning/deck-selection/review/modern-2011.md",
     "decks": [
       {
         "id": "power-modern-2011-1-ero-sennin-zoo",
@@ -2916,13 +2916,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2012",
     "family": "modern",
+    "id": "power-summer-modern-2012",
     "directory": "decks/modern-2012",
-    "source": "docs/planning/deck-selection/review/modern-2012.md",
+    "event": "2012 Modern power summer — Modern (M13), 2012-07-13 → 2012-10-05",
     "format": "Modern (M13)",
     "date": "2012-07-13",
-    "event": "2012 Modern power summer — Modern (M13), 2012-07-13 → 2012-10-05",
+    "source": "docs/planning/deck-selection/review/modern-2012.md",
     "decks": [
       {
         "id": "power-modern-2012-1-david-d-esposito-jund",
@@ -3023,13 +3023,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2013",
     "family": "modern",
+    "id": "power-summer-modern-2013",
     "directory": "decks/modern-2013",
-    "source": "docs/planning/deck-selection/review/modern-2013.md",
+    "event": "2013 Modern power summer — Modern (M14), 2013-07-19 → 2013-09-27",
     "format": "Modern (M14)",
     "date": "2013-07-19",
-    "event": "2013 Modern power summer — Modern (M14), 2013-07-19 → 2013-09-27",
+    "source": "docs/planning/deck-selection/review/modern-2013.md",
     "decks": [
       {
         "id": "power-modern-2013-1-caprioli-davide-affinity",
@@ -3130,13 +3130,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2014",
     "family": "modern",
+    "id": "power-summer-modern-2014",
     "directory": "decks/modern-2014",
-    "source": "docs/planning/deck-selection/review/modern-2014.md",
+    "event": "2014 Modern power summer — Modern (M15), 2014-07-18 → 2014-09-26",
     "format": "Modern (M15)",
     "date": "2014-07-18",
-    "event": "2014 Modern power summer — Modern (M15), 2014-07-18 → 2014-09-26",
+    "source": "docs/planning/deck-selection/review/modern-2014.md",
     "decks": [
       {
         "id": "power-modern-2014-1-michele-ancona-birthing-pod",
@@ -3237,13 +3237,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2015",
     "family": "modern",
+    "id": "power-summer-modern-2015",
     "directory": "decks/modern-2015",
-    "source": "docs/planning/deck-selection/review/modern-2015.md",
+    "event": "2015 Modern power summer — Modern (ORI), 2015-07-17 → 2015-10-02",
     "format": "Modern (ORI)",
     "date": "2015-07-17",
-    "event": "2015 Modern power summer — Modern (ORI), 2015-07-17 → 2015-10-02",
+    "source": "docs/planning/deck-selection/review/modern-2015.md",
     "decks": [
       {
         "id": "power-modern-2015-1-michael-sjamputra-affinity",
@@ -3344,13 +3344,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2016",
     "family": "modern",
+    "id": "power-summer-modern-2016",
     "directory": "decks/modern-2016",
-    "source": "docs/planning/deck-selection/review/modern-2016.md",
+    "event": "2016 Modern power summer — Modern (EMN), 2016-07-22 → 2016-09-30",
     "format": "Modern (EMN)",
     "date": "2016-07-22",
-    "event": "2016 Modern power summer — Modern (EMN), 2016-07-22 → 2016-09-30",
+    "source": "docs/planning/deck-selection/review/modern-2016.md",
     "decks": [
       {
         "id": "power-modern-2016-1-steven-martin-affinity",
@@ -3451,13 +3451,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2017",
     "family": "modern",
+    "id": "power-summer-modern-2017",
     "directory": "decks/modern-2017",
-    "source": "docs/planning/deck-selection/review/modern-2017.md",
+    "event": "2017 Modern power summer — Modern (HOU), 2017-07-14 → 2017-09-29",
     "format": "Modern (HOU)",
     "date": "2017-07-14",
-    "event": "2017 Modern power summer — Modern (HOU), 2017-07-14 → 2017-09-29",
+    "source": "docs/planning/deck-selection/review/modern-2017.md",
     "decks": [
       {
         "id": "power-modern-2017-1-jonas-nieke-affinity",
@@ -3558,13 +3558,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2018",
     "family": "modern",
+    "id": "power-summer-modern-2018",
     "directory": "decks/modern-2018",
-    "source": "docs/planning/deck-selection/review/modern-2018.md",
+    "event": "2018 Modern power summer — Modern (M19), 2018-07-13 → 2018-10-05",
     "format": "Modern (M19)",
     "date": "2018-07-13",
-    "event": "2018 Modern power summer — Modern (M19), 2018-07-13 → 2018-10-05",
+    "source": "docs/planning/deck-selection/review/modern-2018.md",
     "decks": [
       {
         "id": "power-modern-2018-1-william-courson-humans",
@@ -3665,13 +3665,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2019",
     "family": "modern",
+    "id": "power-summer-modern-2019",
     "directory": "decks/modern-2019",
-    "source": "docs/planning/deck-selection/review/modern-2019.md",
+    "event": "2019 Modern power summer — Modern (2019-08-30), 2019-08-30 → 2019-10-04",
     "format": "Modern (2019-08-30)",
     "date": "2019-08-30",
-    "event": "2019 Modern power summer — Modern (2019-08-30), 2019-08-30 → 2019-10-04",
+    "source": "docs/planning/deck-selection/review/modern-2019.md",
     "decks": [
       {
         "id": "power-modern-2019-1-jan-stadler-dredge",
@@ -3772,13 +3772,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2020",
     "family": "modern",
+    "id": "power-summer-modern-2020",
     "directory": "decks/modern-2020",
-    "source": "docs/planning/deck-selection/review/modern-2020.md",
+    "event": "2020 Modern power summer — Modern (2020-07-13), 2020-08-03 → 2020-09-25",
     "format": "Modern (2020-07-13)",
     "date": "2020-08-03",
-    "event": "2020 Modern power summer — Modern (2020-07-13), 2020-08-03 → 2020-09-25",
+    "source": "docs/planning/deck-selection/review/modern-2020.md",
     "decks": [
       {
         "id": "power-modern-2020-1-lavaridge-temur-reclamation",
@@ -3879,13 +3879,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2021",
     "family": "modern",
+    "id": "power-summer-modern-2021",
     "directory": "decks/modern-2021",
-    "source": "docs/planning/deck-selection/review/modern-2021.md",
+    "event": "2021 Modern power summer — Modern (AFR), 2021-07-23 → 2021-09-24",
     "format": "Modern (AFR)",
     "date": "2021-07-23",
-    "event": "2021 Modern power summer — Modern (AFR), 2021-07-23 → 2021-09-24",
+    "source": "docs/planning/deck-selection/review/modern-2021.md",
     "decks": [
       {
         "id": "power-modern-2021-1-oscar-franco-living-end",
@@ -3986,13 +3986,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2022",
     "family": "modern",
+    "id": "power-summer-modern-2022",
     "directory": "decks/modern-2022",
-    "source": "docs/planning/deck-selection/review/modern-2022.md",
+    "event": "2022 Modern power summer — Modern (SNC), 2022-04-29 → 2022-09-09",
     "format": "Modern (SNC)",
     "date": "2022-04-29",
-    "event": "2022 Modern power summer — Modern (SNC), 2022-04-29 → 2022-09-09",
+    "source": "docs/planning/deck-selection/review/modern-2022.md",
     "decks": [
       {
         "id": "power-modern-2022-1-maxx-kominowski-ur-aggro",
@@ -4093,13 +4093,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2023",
     "family": "modern",
+    "id": "power-summer-modern-2023",
     "directory": "decks/modern-2023",
-    "source": "docs/planning/deck-selection/review/modern-2023.md",
+    "event": "2023 Modern power summer — Modern (MAT), 2023-05-29 → 2023-09-08",
     "format": "Modern (MAT)",
     "date": "2023-05-29",
-    "event": "2023 Modern power summer — Modern (MAT), 2023-05-29 → 2023-09-08",
+    "source": "docs/planning/deck-selection/review/modern-2023.md",
     "decks": [
       {
         "id": "power-modern-2023-1-alessandro-stanizi-creativity",
@@ -4200,13 +4200,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2024",
     "family": "modern",
+    "id": "power-summer-modern-2024",
     "directory": "decks/modern-2024",
-    "source": "docs/planning/deck-selection/review/modern-2024.md",
+    "event": "2024 Modern power summer — Modern (OTJ), 2024-04-19 → 2024-08-02",
     "format": "Modern (OTJ)",
     "date": "2024-04-19",
-    "event": "2024 Modern power summer — Modern (OTJ), 2024-04-19 → 2024-08-02",
+    "source": "docs/planning/deck-selection/review/modern-2024.md",
     "decks": [
       {
         "id": "power-modern-2024-1-stefan-schutz-chord-toolbox",
@@ -4307,13 +4307,13 @@
     ]
   },
   {
-    "id": "power-summer-modern-2025",
     "family": "modern",
+    "id": "power-summer-modern-2025",
     "directory": "decks/modern-2025",
-    "source": "docs/planning/deck-selection/review/modern-2025.md",
+    "event": "2025 Modern power summer — Modern (FIN), 2025-06-30 → 2025-08-01",
     "format": "Modern (FIN)",
     "date": "2025-06-30",
-    "event": "2025 Modern power summer — Modern (FIN), 2025-06-30 → 2025-08-01",
+    "source": "docs/planning/deck-selection/review/modern-2025.md",
     "decks": [
       {
         "id": "power-modern-2025-1-mcwinsauce-esper-taxes",
@@ -4414,13 +4414,13 @@
     ]
   },
   {
-    "id": "tournament-modern-2026-02-07",
     "family": "modern",
+    "id": "tournament-modern-2026-02-07",
     "directory": "decks/tournament-modern-2026-02-07-modern-challenge-32",
-    "source": "https://github.com/fbettega/MTG_decklistcache (Tournaments/MTGO/2026/02/07/modern-challenge-32-2026-02-0712832522.json)",
+    "event": "Modern Challenge 32 — 2026-02-07, MTGO (the whole 32-deck field)",
     "format": "Modern (ECL)",
     "date": "2026-02-07",
-    "event": "Modern Challenge 32 — 2026-02-07, MTGO (the whole 32-deck field)",
+    "source": "https://github.com/fbettega/MTG_decklistcache (Tournaments/MTGO/2026/02/07/modern-challenge-32-2026-02-0712832522.json)",
     "decks": [
       {
         "id": "tourney-2026-02-07-1-azax",
@@ -4553,13 +4553,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2005",
     "family": "legacy",
+    "id": "power-summer-legacy-2005",
     "directory": "decks/legacy-2005",
-    "source": "docs/planning/deck-selection/review/legacy-2005.md",
+    "event": "2005 Legacy power summer — Legacy (9ED), 2005-08-20 → 2005-10-20",
     "format": "Legacy (9ED)",
     "date": "2005-08-20",
-    "event": "2005 Legacy power summer — Legacy (9ED), 2005-08-20 → 2005-10-20",
+    "source": "docs/planning/deck-selection/review/legacy-2005.md",
     "decks": [
       {
         "id": "power-legacy-2005-1-michael-riley-r-vial-goblins",
@@ -4600,13 +4600,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2006",
     "family": "legacy",
+    "id": "power-summer-legacy-2006",
     "directory": "decks/legacy-2006",
-    "source": "docs/planning/deck-selection/review/legacy-2006.md",
+    "event": "2006 Legacy power summer — Legacy (CSP), 2006-08-20 → 2006-10-20",
     "format": "Legacy (CSP)",
     "date": "2006-08-20",
-    "event": "2006 Legacy power summer — Legacy (CSP), 2006-08-20 → 2006-10-20",
+    "source": "docs/planning/deck-selection/review/legacy-2006.md",
     "decks": [
       {
         "id": "power-legacy-2006-1-mike-herbig-herbig-solidarity",
@@ -4679,13 +4679,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2007",
     "family": "legacy",
+    "id": "power-summer-legacy-2007",
     "directory": "decks/legacy-2007",
-    "source": "docs/planning/deck-selection/review/legacy-2007.md",
+    "event": "2007 Legacy power summer — Legacy (10E), 2007-07-20 → 2007-10-20",
     "format": "Legacy (10E)",
     "date": "2007-07-20",
-    "event": "2007 Legacy power summer — Legacy (10E), 2007-07-20 → 2007-10-20",
+    "source": "docs/planning/deck-selection/review/legacy-2007.md",
     "decks": [
       {
         "id": "power-legacy-2007-1-makuta-eiji-thresh",
@@ -4786,13 +4786,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2008",
     "family": "legacy",
+    "id": "power-summer-legacy-2008",
     "directory": "decks/legacy-2008",
-    "source": "docs/planning/deck-selection/review/legacy-2008.md",
+    "event": "2008 Legacy power summer — Legacy (EVE), 2008-07-25 → 2008-10-03",
     "format": "Legacy (EVE)",
     "date": "2008-07-25",
-    "event": "2008 Legacy power summer — Legacy (EVE), 2008-07-25 → 2008-10-03",
+    "source": "docs/planning/deck-selection/review/legacy-2008.md",
     "decks": [
       {
         "id": "power-legacy-2008-1-blake-patrow-meathooks",
@@ -4893,13 +4893,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2009",
     "family": "legacy",
+    "id": "power-summer-legacy-2009",
     "directory": "decks/legacy-2009",
-    "source": "docs/planning/deck-selection/review/legacy-2009.md",
+    "event": "2009 Legacy power summer — Legacy (M10), 2009-07-17 → 2009-10-02",
     "format": "Legacy (M10)",
     "date": "2009-07-17",
-    "event": "2009 Legacy power summer — Legacy (M10), 2009-07-17 → 2009-10-02",
+    "source": "docs/planning/deck-selection/review/legacy-2009.md",
     "decks": [
       {
         "id": "power-legacy-2009-1-frederic-joe-la-loose-perez-goyfslight",
@@ -5000,13 +5000,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2010",
     "family": "legacy",
+    "id": "power-summer-legacy-2010",
     "directory": "decks/legacy-2010",
-    "source": "docs/planning/deck-selection/review/legacy-2010.md",
+    "event": "2010 Legacy power summer — Legacy (M11), 2010-07-16 → 2010-10-01",
     "format": "Legacy (M11)",
     "date": "2010-07-16",
-    "event": "2010 Legacy power summer — Legacy (M11), 2010-07-16 → 2010-10-01",
+    "source": "docs/planning/deck-selection/review/legacy-2010.md",
     "decks": [
       {
         "id": "power-legacy-2010-1-stork-gw-survival",
@@ -5107,13 +5107,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2011",
     "family": "legacy",
+    "id": "power-summer-legacy-2011",
     "directory": "decks/legacy-2011",
-    "source": "docs/planning/deck-selection/review/legacy-2011.md",
+    "event": "2011 Legacy power summer — Legacy (M12), 2011-07-15 → 2011-09-30",
     "format": "Legacy (M12)",
     "date": "2011-07-15",
-    "event": "2011 Legacy power summer — Legacy (M12), 2011-07-15 → 2011-09-30",
+    "source": "docs/planning/deck-selection/review/legacy-2011.md",
     "decks": [
       {
         "id": "power-legacy-2011-1-gerry-thompson-team-america",
@@ -5214,13 +5214,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2012",
     "family": "legacy",
+    "id": "power-summer-legacy-2012",
     "directory": "decks/legacy-2012",
-    "source": "docs/planning/deck-selection/review/legacy-2012.md",
+    "event": "2012 Legacy power summer — Legacy (M13), 2012-07-13 → 2012-10-05",
     "format": "Legacy (M13)",
     "date": "2012-07-13",
-    "event": "2012 Legacy power summer — Legacy (M13), 2012-07-13 → 2012-10-05",
+    "source": "docs/planning/deck-selection/review/legacy-2012.md",
     "decks": [
       {
         "id": "power-legacy-2012-1-alex-del-valle-reanimator",
@@ -5321,13 +5321,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2013",
     "family": "legacy",
+    "id": "power-summer-legacy-2013",
     "directory": "decks/legacy-2013",
-    "source": "docs/planning/deck-selection/review/legacy-2013.md",
+    "event": "2013 Legacy power summer — Legacy (M14), 2013-07-19 → 2013-09-27",
     "format": "Legacy (M14)",
     "date": "2013-07-19",
-    "event": "2013 Legacy power summer — Legacy (M14), 2013-07-19 → 2013-09-27",
+    "source": "docs/planning/deck-selection/review/legacy-2013.md",
     "decks": [
       {
         "id": "power-legacy-2013-1-reid-duke-elves",
@@ -5428,13 +5428,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2014",
     "family": "legacy",
+    "id": "power-summer-legacy-2014",
     "directory": "decks/legacy-2014",
-    "source": "docs/planning/deck-selection/review/legacy-2014.md",
+    "event": "2014 Legacy power summer — Legacy (M15), 2014-07-18 → 2014-09-26",
     "format": "Legacy (M15)",
     "date": "2014-07-18",
-    "event": "2014 Legacy power summer — Legacy (M15), 2014-07-18 → 2014-09-26",
+    "source": "docs/planning/deck-selection/review/legacy-2014.md",
     "decks": [
       {
         "id": "power-legacy-2014-1-shane-remelt-uw-miracles",
@@ -5535,13 +5535,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2015",
     "family": "legacy",
+    "id": "power-summer-legacy-2015",
     "directory": "decks/legacy-2015",
-    "source": "docs/planning/deck-selection/review/legacy-2015.md",
+    "event": "2015 Legacy power summer — Legacy (ORI), 2015-07-17 → 2015-10-02",
     "format": "Legacy (ORI)",
     "date": "2015-07-17",
-    "event": "2015 Legacy power summer — Legacy (ORI), 2015-07-17 → 2015-10-02",
+    "source": "docs/planning/deck-selection/review/legacy-2015.md",
     "decks": [
       {
         "id": "power-legacy-2015-1-josh-pelrine-omni-show",
@@ -5642,13 +5642,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2016",
     "family": "legacy",
+    "id": "power-summer-legacy-2016",
     "directory": "decks/legacy-2016",
-    "source": "docs/planning/deck-selection/review/legacy-2016.md",
+    "event": "2016 Legacy power summer — Legacy (EMN), 2016-07-22 → 2016-09-30",
     "format": "Legacy (EMN)",
     "date": "2016-07-22",
-    "event": "2016 Legacy power summer — Legacy (EMN), 2016-07-22 → 2016-09-30",
+    "source": "docs/planning/deck-selection/review/legacy-2016.md",
     "decks": [
       {
         "id": "power-legacy-2016-1-brandon-osborne-storm",
@@ -5749,13 +5749,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2017",
     "family": "legacy",
+    "id": "power-summer-legacy-2017",
     "directory": "decks/legacy-2017",
-    "source": "docs/planning/deck-selection/review/legacy-2017.md",
+    "event": "2017 Legacy power summer — Legacy (HOU), 2017-07-14 → 2017-09-29",
     "format": "Legacy (HOU)",
     "date": "2017-07-14",
-    "event": "2017 Legacy power summer — Legacy (HOU), 2017-07-14 → 2017-09-29",
+    "source": "docs/planning/deck-selection/review/legacy-2017.md",
     "decks": [
       {
         "id": "power-legacy-2017-1-kobayashi-tatsuumi-miracles",
@@ -5856,13 +5856,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2018",
     "family": "legacy",
+    "id": "power-summer-legacy-2018",
     "directory": "decks/legacy-2018",
-    "source": "docs/planning/deck-selection/review/legacy-2018.md",
+    "event": "2018 Legacy power summer — Legacy (M19), 2018-07-13 → 2018-10-05",
     "format": "Legacy (M19)",
     "date": "2018-07-13",
-    "event": "2018 Legacy power summer — Legacy (M19), 2018-07-13 → 2018-10-05",
+    "source": "docs/planning/deck-selection/review/legacy-2018.md",
     "decks": [
       {
         "id": "power-legacy-2018-1-yohan-blanchard-miracles",
@@ -5963,13 +5963,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2019",
     "family": "legacy",
+    "id": "power-summer-legacy-2019",
     "directory": "decks/legacy-2019",
-    "source": "docs/planning/deck-selection/review/legacy-2019.md",
+    "event": "2019 Legacy power summer — Legacy (C19), 2019-08-30 → 2019-10-04",
     "format": "Legacy (C19)",
     "date": "2019-08-30",
-    "event": "2019 Legacy power summer — Legacy (C19), 2019-08-30 → 2019-10-04",
+    "source": "docs/planning/deck-selection/review/legacy-2019.md",
     "decks": [
       {
         "id": "power-legacy-2019-1-aiden-brier-grixis-control",
@@ -6070,13 +6070,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2020",
     "family": "legacy",
+    "id": "power-summer-legacy-2020",
     "directory": "decks/legacy-2020",
-    "source": "docs/planning/deck-selection/review/legacy-2020.md",
+    "event": "2020 Legacy power summer — Legacy (JMP), 2020-08-03 → 2020-09-25",
     "format": "Legacy (JMP)",
     "date": "2020-08-03",
-    "event": "2020 Legacy power summer — Legacy (JMP), 2020-08-03 → 2020-09-25",
+    "source": "docs/planning/deck-selection/review/legacy-2020.md",
     "decks": [
       {
         "id": "power-legacy-2020-1-nammersquats-hogaak",
@@ -6177,13 +6177,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2021",
     "family": "legacy",
+    "id": "power-summer-legacy-2021",
     "directory": "decks/legacy-2021",
-    "source": "docs/planning/deck-selection/review/legacy-2021.md",
+    "event": "2021 Legacy power summer — Legacy (AFR), 2021-07-23 → 2021-09-24",
     "format": "Legacy (AFR)",
     "date": "2021-07-23",
-    "event": "2021 Legacy power summer — Legacy (AFR), 2021-07-23 → 2021-09-24",
+    "source": "docs/planning/deck-selection/review/legacy-2021.md",
     "decks": [
       {
         "id": "power-legacy-2021-1-julian23-patriot-aggro",
@@ -6284,13 +6284,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2022",
     "family": "legacy",
+    "id": "power-summer-legacy-2022",
     "directory": "decks/legacy-2022",
-    "source": "docs/planning/deck-selection/review/legacy-2022.md",
+    "event": "2022 Legacy power summer — Legacy (SNC), 2022-04-29 → 2022-09-09",
     "format": "Legacy (SNC)",
     "date": "2022-04-29",
-    "event": "2022 Legacy power summer — Legacy (SNC), 2022-04-29 → 2022-09-09",
+    "source": "docs/planning/deck-selection/review/legacy-2022.md",
     "decks": [
       {
         "id": "power-legacy-2022-1-theo-jung-ur-aggro",
@@ -6391,13 +6391,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2023",
     "family": "legacy",
+    "id": "power-summer-legacy-2023",
     "directory": "decks/legacy-2023",
-    "source": "docs/planning/deck-selection/review/legacy-2023.md",
+    "event": "2023 Legacy power summer — Legacy (MAT), 2023-05-29 → 2023-09-08",
     "format": "Legacy (MAT)",
     "date": "2023-05-29",
-    "event": "2023 Legacy power summer — Legacy (MAT), 2023-05-29 → 2023-09-08",
+    "source": "docs/planning/deck-selection/review/legacy-2023.md",
     "decks": [
       {
         "id": "power-legacy-2023-1-john-ryan-hamilton-death-taxes",
@@ -6498,13 +6498,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2024",
     "family": "legacy",
+    "id": "power-summer-legacy-2024",
     "directory": "decks/legacy-2024",
-    "source": "docs/planning/deck-selection/review/legacy-2024.md",
+    "event": "2024 Legacy power summer — Legacy (OTJ), 2024-04-19 → 2024-08-02",
     "format": "Legacy (OTJ)",
     "date": "2024-04-19",
-    "event": "2024 Legacy power summer — Legacy (OTJ), 2024-04-19 → 2024-08-02",
+    "source": "docs/planning/deck-selection/review/legacy-2024.md",
     "decks": [
       {
         "id": "power-legacy-2024-1-karatedom-ub-reanimator",
@@ -6605,13 +6605,13 @@
     ]
   },
   {
-    "id": "power-summer-legacy-2025",
     "family": "legacy",
+    "id": "power-summer-legacy-2025",
     "directory": "decks/legacy-2025",
-    "source": "docs/planning/deck-selection/review/legacy-2025.md",
+    "event": "2025 Legacy power summer — Legacy (FIN), 2025-06-30 → 2025-08-01",
     "format": "Legacy (FIN)",
     "date": "2025-06-30",
-    "event": "2025 Legacy power summer — Legacy (FIN), 2025-06-30 → 2025-08-01",
+    "source": "docs/planning/deck-selection/review/legacy-2025.md",
     "decks": [
       {
         "id": "power-legacy-2025-1-skpchino-ub-reanimator",
@@ -6712,13 +6712,287 @@
     ]
   },
   {
-    "id": "tournament-legacy-2026-02-07",
     "family": "legacy",
+    "id": "tournament-legacy-2026-02-01",
+    "directory": "decks/tournament-legacy-2026-02-01-legacy-challenge-32",
+    "event": "Legacy Challenge 32 — 2026-02-01, MTGO (the whole 32-deck field)",
+    "format": "Legacy (2026-01-26)",
+    "date": "2026-02-01",
+    "source": "https://github.com/fbettega/MTG_decklistcache (Tournaments/MTGO/2026/02/01/legacy-2026-02-01.json)",
+    "decks": [
+      {
+        "id": "tourney-legacy-2026-02-01-1-selfeisek",
+        "file": "2-selfeisek.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-2-ford0076",
+        "file": "1-ford0076.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-3-kozz27",
+        "file": "3-kozz27.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-4-katuo079595",
+        "file": "5-katuo079595.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-5-azmyk1231",
+        "file": "4-azmyk1231.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-6-fuzzy-meow",
+        "file": "6-fuzzy-meow.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-7-trohck",
+        "file": "7-trohck.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-8-riddle0423",
+        "file": "8-riddle0423.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-9-musasabi",
+        "file": "9-musasabi.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-10-spaghettifingers",
+        "file": "10-spaghettifingers.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-11-fuya",
+        "file": "11-fuya.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-12-tonyscapone",
+        "file": "12-tonyscapone.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-13-venom1",
+        "file": "13-venom1.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-14-janosh12345",
+        "file": "14-janosh12345.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-15-jankyb",
+        "file": "15-jankyb.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-16-goblink1ng",
+        "file": "16-goblink1ng.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-17-mypotatoes",
+        "file": "17-mypotatoes.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-18-responsiblystupid",
+        "file": "18-responsiblystupid.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-19-xdinguskhan",
+        "file": "19-xdinguskhan.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-21-schmeckles",
+        "file": "21-schmeckles.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-22-lord-beerus",
+        "file": "22-lord-beerus.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-23-babbuja",
+        "file": "23-babbuja.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-24-basicwitch",
+        "file": "24-basicwitch.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-25-doctor-x",
+        "file": "25-doctor-x.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-26-matiuzzzo",
+        "file": "26-matiuzzzo.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-27-mikeegan",
+        "file": "27-mikeegan.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-28-stardustpigeon",
+        "file": "28-stardustpigeon.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-29-isacconoli",
+        "file": "29-isacconoli.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-30-minyafriend",
+        "file": "30-minyafriend.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-31-cachorrowo",
+        "file": "31-cachorrowo.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-01-32-kyataoka",
+        "file": "32-kyataoka.dck"
+      }
+    ]
+  },
+  {
+    "family": "legacy",
+    "id": "tournament-legacy-2026-02-04",
+    "directory": "decks/tournament-legacy-2026-02-04-legacy-challenge-32",
+    "event": "Legacy Challenge 32 — 2026-02-04, MTGO (the whole 32-deck field)",
+    "format": "Legacy (2026-01-26)",
+    "date": "2026-02-04",
+    "source": "https://github.com/fbettega/MTG_decklistcache (Tournaments/MTGO/2026/02/04/legacy-2026-02-04.json)",
+    "decks": [
+      {
+        "id": "tourney-legacy-2026-02-04-1-crazymorango",
+        "file": "3-crazymorango.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-2-sprouts",
+        "file": "5-sprouts.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-3-giabella",
+        "file": "4-giabella.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-4-andrewwa",
+        "file": "6-andrewwa.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-5-xfile",
+        "file": "1-xfile.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-6-meninooney",
+        "file": "7-meninooney.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-7-o-danielakos",
+        "file": "2-o-danielakos.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-8-i-b-true",
+        "file": "8-i-b-true.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-9-thegrimlavamancer",
+        "file": "9-thegrimlavamancer.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-10-cachorrowo",
+        "file": "10-cachorrowo.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-11-venom1",
+        "file": "11-venom1.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-12-nao-xx",
+        "file": "12-nao-xx.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-13-tonyscapone",
+        "file": "13-tonyscapone.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-14-choutin",
+        "file": "14-choutin.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-15-xdinguskhan",
+        "file": "15-xdinguskhan.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-16-dominiquetutor",
+        "file": "16-dominiquetutor.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-17-bawer",
+        "file": "17-bawer.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-18-drpp",
+        "file": "18-drpp.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-19-otazz",
+        "file": "19-otazz.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-20-amigo",
+        "file": "20-amigo.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-21-ecoscuro",
+        "file": "21-ecoscuro.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-22-olbeda",
+        "file": "22-olbeda.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-23-parkss",
+        "file": "23-parkss.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-24-lord-beerus",
+        "file": "24-lord-beerus.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-25-rpsbonjwa",
+        "file": "25-rpsbonjwa.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-26-batutinha",
+        "file": "26-batutinha.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-27-4funnowin",
+        "file": "27-4funnowin.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-28-supercow12653",
+        "file": "28-supercow12653.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-29-mmapson125",
+        "file": "29-mmapson125.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-30-lasvegaschaos",
+        "file": "30-lasvegaschaos.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-31-dogeminer02",
+        "file": "31-dogeminer02.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-04-32-karatedom",
+        "file": "32-karatedom.dck"
+      }
+    ]
+  },
+  {
+    "family": "legacy",
+    "id": "tournament-legacy-2026-02-07",
     "directory": "decks/tournament-legacy-2026-02-07-legacy-challenge-32",
-    "source": "https://github.com/fbettega/MTG_decklistcache (Tournaments/MTGO/2026/02/07/legacy-challenge-32-2026-02-0712832521.json)",
+    "event": "Legacy Challenge 32 — 2026-02-07, MTGO (the whole 32-deck field)",
     "format": "Legacy (2026-01-26)",
     "date": "2026-02-07",
-    "event": "Legacy Challenge 32 — 2026-02-07, MTGO (the whole 32-deck field)",
+    "source": "https://github.com/fbettega/MTG_decklistcache (Tournaments/MTGO/2026/02/07/legacy-challenge-32-2026-02-0712832521.json)",
     "decks": [
       {
         "id": "tourney-leg-2026-02-07-1-ozymandias17",
@@ -6851,13 +7125,148 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2002",
+    "family": "legacy",
+    "id": "tournament-legacy-2026-02-08",
+    "directory": "decks/tournament-legacy-2026-02-08-legacy-challenge-32",
+    "event": "Legacy Challenge 32 — 2026-02-08, MTGO (the whole 32-deck field)",
+    "format": "Legacy (2026-01-26)",
+    "date": "2026-02-08",
+    "source": "https://github.com/fbettega/MTG_decklistcache (Tournaments/MTGO/2026/02/08/legacy-2026-02-08.json)",
+    "decks": [
+      {
+        "id": "tourney-legacy-2026-02-08-1-dominiquetutor",
+        "file": "5-dominiquetutor.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-2-mypotatoes",
+        "file": "6-mypotatoes.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-3-sil3ntgoat",
+        "file": "1-sil3ntgoat.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-4-matiuzzzo",
+        "file": "7-matiuzzzo.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-5-azmyk1231",
+        "file": "2-azmyk1231.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-6-kyataoka",
+        "file": "8-kyataoka.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-7-stardustpigeon",
+        "file": "3-stardustpigeon.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-8-xdinguskhan",
+        "file": "4-xdinguskhan.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-9-sautay",
+        "file": "9-sautay.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-10-thedingoking",
+        "file": "10-thedingoking.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-11-nekoyama2",
+        "file": "11-nekoyama2.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-12-vitocorleone",
+        "file": "12-vitocorleone.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-13-jankyb",
+        "file": "13-jankyb.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-14-habsburger",
+        "file": "14-habsburger.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-15-ejk",
+        "file": "15-ejk.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-16-ayukawa",
+        "file": "16-ayukawa.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-17-prima-plum",
+        "file": "17-prima-plum.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-18-choutin",
+        "file": "18-choutin.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-19-harry1232",
+        "file": "19-harry1232.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-20-riddle0423",
+        "file": "20-riddle0423.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-21-lilianna1989",
+        "file": "21-lilianna1989.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-22-oosunq",
+        "file": "22-oosunq.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-24-hamandcheese",
+        "file": "24-hamandcheese.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-25-golfsapao",
+        "file": "25-golfsapao.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-26-nanovo",
+        "file": "26-nanovo.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-27-rockenoma222",
+        "file": "27-rockenoma222.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-28-giabella",
+        "file": "28-giabella.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-29-inf",
+        "file": "29-inf.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-30-trohck",
+        "file": "30-trohck.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-31-lord-beerus",
+        "file": "31-lord-beerus.dck"
+      },
+      {
+        "id": "tourney-legacy-2026-02-08-32-mc-amp2267",
+        "file": "32-mc-amp2267.dck"
+      }
+    ]
+  },
+  {
     "family": "vintage",
+    "id": "power-summer-vintage-2002",
     "directory": "decks/vintage-2002",
-    "source": "docs/planning/deck-selection/review/vintage-2002.md",
+    "event": "2002 Vintage power summer — Type 1 (JUD), 2002-07-01 → 2002-11-01",
     "format": "Type 1 (JUD)",
     "date": "2002-07-01",
-    "event": "2002 Vintage power summer — Type 1 (JUD), 2002-07-01 → 2002-11-01",
+    "source": "docs/planning/deck-selection/review/vintage-2002.md",
     "decks": [
       {
         "id": "power-vintage-2002-1-benjamin-ribbeck-survival",
@@ -6890,13 +7299,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2003",
     "family": "vintage",
+    "id": "power-summer-vintage-2003",
     "directory": "decks/vintage-2003",
-    "source": "docs/planning/deck-selection/review/vintage-2003.md",
+    "event": "2003 Vintage power summer — Type 1 (8ED), 2003-09-01 → 2003-10-20",
     "format": "Type 1 (8ED)",
     "date": "2003-09-01",
-    "event": "2003 Vintage power summer — Type 1 (8ED), 2003-09-01 → 2003-10-20",
+    "source": "docs/planning/deck-selection/review/vintage-2003.md",
     "decks": [
       {
         "id": "power-vintage-2003-1-sylvain-lauriol-yes-i-forgot-that-tundra-keeper",
@@ -6965,13 +7374,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2004",
     "family": "vintage",
+    "id": "power-summer-vintage-2004",
     "directory": "decks/vintage-2004",
-    "source": "docs/planning/deck-selection/review/vintage-2004.md",
+    "event": "2004 Vintage power summer — Type 1 (5DN), 2004-06-20 → 2004-10-20",
     "format": "Type 1 (5DN)",
     "date": "2004-06-20",
-    "event": "2004 Vintage power summer — Type 1 (5DN), 2004-06-20 → 2004-10-20",
+    "source": "docs/planning/deck-selection/review/vintage-2004.md",
     "decks": [
       {
         "id": "power-vintage-2004-1-mike-panas-keeper",
@@ -6996,13 +7405,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2005",
     "family": "vintage",
+    "id": "power-summer-vintage-2005",
     "directory": "decks/vintage-2005",
-    "source": "docs/planning/deck-selection/review/vintage-2005.md",
+    "event": "2005 Vintage power summer — Vintage (9ED), 2005-08-20 → 2005-10-20",
     "format": "Vintage (9ED)",
     "date": "2005-08-20",
-    "event": "2005 Vintage power summer — Vintage (9ED), 2005-08-20 → 2005-10-20",
+    "source": "docs/planning/deck-selection/review/vintage-2005.md",
     "decks": [
       {
         "id": "power-vintage-2005-1-mike-zaun-food-chain-goblins",
@@ -7059,13 +7468,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2006",
     "family": "vintage",
+    "id": "power-summer-vintage-2006",
     "directory": "decks/vintage-2006",
-    "source": "docs/planning/deck-selection/review/vintage-2006.md",
+    "event": "2006 Vintage power summer — Vintage (CSP), 2006-08-20 → 2006-10-20",
     "format": "Vintage (CSP)",
     "date": "2006-08-20",
-    "event": "2006 Vintage power summer — Vintage (CSP), 2006-08-20 → 2006-10-20",
+    "source": "docs/planning/deck-selection/review/vintage-2006.md",
     "decks": [
       {
         "id": "power-vintage-2006-1-mitchell-talpe-storm",
@@ -7090,13 +7499,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2007",
     "family": "vintage",
+    "id": "power-summer-vintage-2007",
     "directory": "decks/vintage-2007",
-    "source": "docs/planning/deck-selection/review/vintage-2007.md",
+    "event": "2007 Vintage power summer — Vintage (10E), 2007-07-20 → 2007-10-20",
     "format": "Vintage (10E)",
     "date": "2007-07-20",
-    "event": "2007 Vintage power summer — Vintage (10E), 2007-07-20 → 2007-10-20",
+    "source": "docs/planning/deck-selection/review/vintage-2007.md",
     "decks": [
       {
         "id": "power-vintage-2007-1-miguel-alcoriza-bomberman",
@@ -7197,13 +7606,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2008",
     "family": "vintage",
+    "id": "power-summer-vintage-2008",
     "directory": "decks/vintage-2008",
-    "source": "docs/planning/deck-selection/review/vintage-2008.md",
+    "event": "2008 Vintage power summer — Vintage (EVE), 2008-07-25 → 2008-10-03",
     "format": "Vintage (EVE)",
     "date": "2008-07-25",
-    "event": "2008 Vintage power summer — Vintage (EVE), 2008-07-25 → 2008-10-03",
+    "source": "docs/planning/deck-selection/review/vintage-2008.md",
     "decks": [
       {
         "id": "power-vintage-2008-1-pablo-diaz-diaz-slaver",
@@ -7304,13 +7713,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2010",
     "family": "vintage",
+    "id": "power-summer-vintage-2010",
     "directory": "decks/vintage-2010",
-    "source": "docs/planning/deck-selection/review/vintage-2010.md",
+    "event": "2010 Vintage power summer — Vintage (M11), 2010-07-16 → 2010-10-01",
     "format": "Vintage (M11)",
     "date": "2010-07-16",
-    "event": "2010 Vintage power summer — Vintage (M11), 2010-07-16 → 2010-10-01",
+    "source": "docs/planning/deck-selection/review/vintage-2010.md",
     "decks": [
       {
         "id": "power-vintage-2010-1-fabian-moyschewitz-aggro-mud",
@@ -7335,13 +7744,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2011",
     "family": "vintage",
+    "id": "power-summer-vintage-2011",
     "directory": "decks/vintage-2011",
-    "source": "docs/planning/deck-selection/review/vintage-2011.md",
+    "event": "2011 Vintage power summer — Vintage (M12), 2011-07-15 → 2011-09-30",
     "format": "Vintage (M12)",
     "date": "2011-07-15",
-    "event": "2011 Vintage power summer — Vintage (M12), 2011-07-15 → 2011-09-30",
+    "source": "docs/planning/deck-selection/review/vintage-2011.md",
     "decks": [
       {
         "id": "power-vintage-2011-1-edu-castro-mud",
@@ -7442,13 +7851,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2012",
     "family": "vintage",
+    "id": "power-summer-vintage-2012",
     "directory": "decks/vintage-2012",
-    "source": "docs/planning/deck-selection/review/vintage-2012.md",
+    "event": "2012 Vintage power summer — Vintage (M13), 2012-07-13 → 2012-10-05",
     "format": "Vintage (M13)",
     "date": "2012-07-13",
-    "event": "2012 Vintage power summer — Vintage (M13), 2012-07-13 → 2012-10-05",
+    "source": "docs/planning/deck-selection/review/vintage-2012.md",
     "decks": [
       {
         "id": "power-vintage-2012-1-marc-lanigra-snapcaster-control",
@@ -7549,13 +7958,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2013",
     "family": "vintage",
+    "id": "power-summer-vintage-2013",
     "directory": "decks/vintage-2013",
-    "source": "docs/planning/deck-selection/review/vintage-2013.md",
+    "event": "2013 Vintage power summer — Vintage (M14), 2013-07-19 → 2013-09-27",
     "format": "Vintage (M14)",
     "date": "2013-07-19",
-    "event": "2013 Vintage power summer — Vintage (M14), 2013-07-19 → 2013-09-27",
+    "source": "docs/planning/deck-selection/review/vintage-2013.md",
     "decks": [
       {
         "id": "power-vintage-2013-1-jordi-carbonell-dredge",
@@ -7628,13 +8037,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2014",
     "family": "vintage",
+    "id": "power-summer-vintage-2014",
     "directory": "decks/vintage-2014",
-    "source": "docs/planning/deck-selection/review/vintage-2014.md",
+    "event": "2014 Vintage power summer — Vintage (M15), 2014-07-18 → 2014-09-26",
     "format": "Vintage (M15)",
     "date": "2014-07-18",
-    "event": "2014 Vintage power summer — Vintage (M15), 2014-07-18 → 2014-09-26",
+    "source": "docs/planning/deck-selection/review/vintage-2014.md",
     "decks": [
       {
         "id": "power-vintage-2014-1-niels-thiim-stax",
@@ -7735,13 +8144,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2015",
     "family": "vintage",
+    "id": "power-summer-vintage-2015",
     "directory": "decks/vintage-2015",
-    "source": "docs/planning/deck-selection/review/vintage-2015.md",
+    "event": "2015 Vintage power summer — Vintage (ORI), 2015-07-17 → 2015-10-02",
     "format": "Vintage (ORI)",
     "date": "2015-07-17",
-    "event": "2015 Vintage power summer — Vintage (ORI), 2015-07-17 → 2015-10-02",
+    "source": "docs/planning/deck-selection/review/vintage-2015.md",
     "decks": [
       {
         "id": "power-vintage-2015-1-sam-berse-dredge",
@@ -7842,13 +8251,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2016",
     "family": "vintage",
+    "id": "power-summer-vintage-2016",
     "directory": "decks/vintage-2016",
-    "source": "docs/planning/deck-selection/review/vintage-2016.md",
+    "event": "2016 Vintage power summer — Vintage (EMN), 2016-07-22 → 2016-09-30",
     "format": "Vintage (EMN)",
     "date": "2016-07-22",
-    "event": "2016 Vintage power summer — Vintage (EMN), 2016-07-22 → 2016-09-30",
+    "source": "docs/planning/deck-selection/review/vintage-2016.md",
     "decks": [
       {
         "id": "power-vintage-2016-1-cageykg-monastery",
@@ -7949,13 +8358,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2017",
     "family": "vintage",
+    "id": "power-summer-vintage-2017",
     "directory": "decks/vintage-2017",
-    "source": "docs/planning/deck-selection/review/vintage-2017.md",
+    "event": "2017 Vintage power summer — Vintage (HOU), 2017-07-14 → 2017-09-29",
     "format": "Vintage (HOU)",
     "date": "2017-07-14",
-    "event": "2017 Vintage power summer — Vintage (HOU), 2017-07-14 → 2017-09-29",
+    "source": "docs/planning/deck-selection/review/vintage-2017.md",
     "decks": [
       {
         "id": "power-vintage-2017-1-julian-knab-mud",
@@ -8056,13 +8465,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2018",
     "family": "vintage",
+    "id": "power-summer-vintage-2018",
     "directory": "decks/vintage-2018",
-    "source": "docs/planning/deck-selection/review/vintage-2018.md",
+    "event": "2018 Vintage power summer — Vintage (M19), 2018-07-13 → 2018-10-05",
     "format": "Vintage (M19)",
     "date": "2018-07-13",
-    "event": "2018 Vintage power summer — Vintage (M19), 2018-07-13 → 2018-10-05",
+    "source": "docs/planning/deck-selection/review/vintage-2018.md",
     "decks": [
       {
         "id": "power-vintage-2018-1-phillip-nicholson-dredge",
@@ -8163,13 +8572,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2019",
     "family": "vintage",
+    "id": "power-summer-vintage-2019",
     "directory": "decks/vintage-2019",
-    "source": "docs/planning/deck-selection/review/vintage-2019.md",
+    "event": "2019 Vintage power summer — Vintage (2019-08-30), 2019-08-30 → 2019-10-04",
     "format": "Vintage (2019-08-30)",
     "date": "2019-08-30",
-    "event": "2019 Vintage power summer — Vintage (2019-08-30), 2019-08-30 → 2019-10-04",
+    "source": "docs/planning/deck-selection/review/vintage-2019.md",
     "decks": [
       {
         "id": "power-vintage-2019-1-tomizawa-shin-jeskai-xerox",
@@ -8266,13 +8675,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2020",
     "family": "vintage",
+    "id": "power-summer-vintage-2020",
     "directory": "decks/vintage-2020",
-    "source": "docs/planning/deck-selection/review/vintage-2020.md",
+    "event": "2020 Vintage power summer — Vintage (JMP), 2020-08-03 → 2020-09-25",
     "format": "Vintage (JMP)",
     "date": "2020-08-03",
-    "event": "2020 Vintage power summer — Vintage (JMP), 2020-08-03 → 2020-09-25",
+    "source": "docs/planning/deck-selection/review/vintage-2020.md",
     "decks": [
       {
         "id": "power-vintage-2020-1-unicornparadise-mud",
@@ -8373,13 +8782,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2021",
     "family": "vintage",
+    "id": "power-summer-vintage-2021",
     "directory": "decks/vintage-2021",
-    "source": "docs/planning/deck-selection/review/vintage-2021.md",
+    "event": "2021 Vintage power summer — Vintage (AFR), 2021-07-23 → 2021-09-24",
     "format": "Vintage (AFR)",
     "date": "2021-07-23",
-    "event": "2021 Vintage power summer — Vintage (AFR), 2021-07-23 → 2021-09-24",
+    "source": "docs/planning/deck-selection/review/vintage-2021.md",
     "decks": [
       {
         "id": "power-vintage-2021-1-ozymandias17-bug-midrange",
@@ -8480,13 +8889,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2022",
     "family": "vintage",
+    "id": "power-summer-vintage-2022",
     "directory": "decks/vintage-2022",
-    "source": "docs/planning/deck-selection/review/vintage-2022.md",
+    "event": "2022 Vintage power summer — Vintage (SNC), 2022-04-29 → 2022-09-09",
     "format": "Vintage (SNC)",
     "date": "2022-04-29",
-    "event": "2022 Vintage power summer — Vintage (SNC), 2022-04-29 → 2022-09-09",
+    "source": "docs/planning/deck-selection/review/vintage-2022.md",
     "decks": [
       {
         "id": "power-vintage-2022-1-mentalmisstep-esper-control",
@@ -8587,13 +8996,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2023",
     "family": "vintage",
+    "id": "power-summer-vintage-2023",
     "directory": "decks/vintage-2023",
-    "source": "docs/planning/deck-selection/review/vintage-2023.md",
+    "event": "2023 Vintage power summer — Vintage (MAT), 2023-05-29 → 2023-09-08",
     "format": "Vintage (MAT)",
     "date": "2023-05-29",
-    "event": "2023 Vintage power summer — Vintage (MAT), 2023-05-29 → 2023-09-08",
+    "source": "docs/planning/deck-selection/review/vintage-2023.md",
     "decks": [
       {
         "id": "power-vintage-2023-1-patv-doomsday",
@@ -8694,13 +9103,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2024",
     "family": "vintage",
+    "id": "power-summer-vintage-2024",
     "directory": "decks/vintage-2024",
-    "source": "docs/planning/deck-selection/review/vintage-2024.md",
+    "event": "2024 Vintage power summer — Vintage (OTJ), 2024-04-19 → 2024-08-02",
     "format": "Vintage (OTJ)",
     "date": "2024-04-19",
-    "event": "2024 Vintage power summer — Vintage (OTJ), 2024-04-19 → 2024-08-02",
+    "source": "docs/planning/deck-selection/review/vintage-2024.md",
     "decks": [
       {
         "id": "power-vintage-2024-1-etoustar-oath-of-druids",
@@ -8801,13 +9210,13 @@
     ]
   },
   {
-    "id": "power-summer-vintage-2025",
     "family": "vintage",
+    "id": "power-summer-vintage-2025",
     "directory": "decks/vintage-2025",
-    "source": "docs/planning/deck-selection/review/vintage-2025.md",
+    "event": "2025 Vintage power summer — Vintage (FIN), 2025-06-30 → 2025-08-01",
     "format": "Vintage (FIN)",
     "date": "2025-06-30",
-    "event": "2025 Vintage power summer — Vintage (FIN), 2025-06-30 → 2025-08-01",
+    "source": "docs/planning/deck-selection/review/vintage-2025.md",
     "decks": [
       {
         "id": "power-vintage-2025-1-hank-zhong-esper-lurrus",

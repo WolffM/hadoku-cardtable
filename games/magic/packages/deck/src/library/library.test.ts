@@ -468,8 +468,8 @@ describe('the library as a whole', () => {
   // has no Vintage list from that season at all), and thin 2002 (7), 2003
   // (16), 2004 (5), 2005 (13), 2006 (5), 2010 (5), 2013 (17) and 2019 (23,
   // the Mental Misstep / Karn restrictions refused most of that summer). With
-  // the three February tournament imports on top: 95 eras, 2069 decks.
-  it('is ninety-five eras across four families and 2069 decks, oldest first within each family', () => {
+  // the three February tournament imports on top: 95 eras, 2068 decks.
+  it('is ninety-five eras across four families and 2068 decks, oldest first within each family', () => {
     expect(LIBRARY.map((c) => [c.id, c.family, c.format, c.date, c.decks.length])).toEqual([
       ['power-summer-1995', 'standard', 'Type 2 (CHR)', '1995-07-01', 9],
       ['power-summer-1996', 'standard', 'Type 2 (ALL)', '1996-07-10', 12],
@@ -567,8 +567,8 @@ describe('the library as a whole', () => {
       ['power-summer-vintage-2024', 'vintage', 'Vintage (OTJ)', '2024-04-19', 24],
       ['power-summer-vintage-2025', 'vintage', 'Vintage (FIN)', '2025-06-30', 24],
     ]);
-    expect(ALL_DECKS).toHaveLength(1974);
-    expect(libraryDeckPaths()).toHaveLength(1974);
+    expect(ALL_DECKS).toHaveLength(2068);
+    expect(libraryDeckPaths()).toHaveLength(2068);
   });
 
   it('is oldest-first WITHIN each family, in Standard/Modern/Legacy/Vintage order', () => {
