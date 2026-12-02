@@ -4,7 +4,8 @@ Who can fix things: the room's **leader**, and anyone the edge names **wife** or
 *operator*), in any room, without being its leader, a player or even a member. Friend and member
 cannot. Everything below is the **⋯ on a live match** in the room's bracket (`#/room/<id>`), or a
 **seat chip's button** in the lobby before the seats lock. Every press, done or refused, is an
-`admin-act` server event naming who did it and their tier:
+`admin-act` server event naming who did it and their tier (a seat chip's only when an operator
+presses it, as `seats-remove`, `seats-bot`, …):
 
 ```sh
 K=$(node -p "require('./.devvault.local.json').key")

@@ -198,6 +198,8 @@ export interface RoomCoreDeps<V extends RoomViewCore, C, P extends object, G = n
 	 * Absent: only the leader.
 	 */
 	operator?: (req: Request) => boolean;
+	/** An operator's seat op, done or refused, as `act` (the route, `-` for `/`) and the body with `ok` and `reason`. Never a leader's own: filling a pod with the AI makes a dozen. */
+	audit?: (req: Request, act: string, roomId: string, outcome: Record<string, unknown>) => void;
 	lobby: LobbyCore<V, C>;
 	wire: RoomCoreWire<C, P>;
 	/** Structured log lines. Never carries a password, hash or salt. */
@@ -499,7 +501,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 
 	/**
 	 * One seat route. `leader`: the leader's op, so an operator (`deps.operator`) may act in the
-	 * leader's place; a member's own sit and stand are not. `limited`: it spends `SEAT_OP_RATE_LIMIT`
+	 * leader's place, reported to `deps.audit`; a member's own sit and stand are not. `limited`: it spends `SEAT_OP_RATE_LIMIT`
 	 * (an op on another person or on the room's size); one that touches only the caller's own seat or
 	 * an open one never does, as a leader filling a pod with the AI makes a dozen of them in a row.
 	 */
@@ -515,7 +517,10 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 			if (!body.ok) return void res.status(400).json({ error: body.error });
 			const caller = callerOf(req);
 			if (how.limited && !seatOpLimit(caller.id, res)) return;
-			const result = run(String(req.params.id), caller.id, body.value, how.leader && deps.operator?.(req) === true);
+			const id = String(req.params.id);
+			const override = how.leader && deps.operator?.(req) === true;
+			const result = run(id, caller.id, body.value, override);
+			if (override) deps.audit?.(req, path.replaceAll('/', '-'), id, { ...(body.value as object), ok: result.ok, ...(result.ok ? {} : { reason: result.reason }) });
 			if (!result.ok) return seatOpStatus(res, result.reason);
 			res.json({ ...roomBody(result.room, caller.id), ...('evicted' in result ? { evicted: result.evicted } : {}) });
 		});

@@ -66,6 +66,7 @@ import {
 	type TableGame,
 } from '@hadoku/shared';
 import { podForPeople, SEATS_SHUT } from '../room/pods.js';
+import { adminActs } from './table-actions.js';
 import type { Challenges } from '../room/challenge.js';
 import type { DraftRooms } from '../room/draftRooms.js';
 import type { Lobby, RoomView } from '../room/lobby.js';
@@ -277,8 +278,9 @@ export function attachRooms(api: Router, deps: RoomsDeps): void {
 	// This is the SAME router `room-core.ts` built (and already ran its own
 	// `.param('id', …)` guard on), not a second one at the same prefix.
 	// `{ settings }` is room-core's generic arm, answered with Magic's own words for its locks.
-	// An operator (the edge's wife or admin, the operator's 2026-11-27 ruling) has the leader's seat ops in every room.
-	const core = attachRoomCore(api, { ...deps, wire, seatRoutes: deps.lobby, operator: isOperator, settings: { refusal: (reason) => refusal('settings', reason) }, bodyView: forPeople }, {
+	// An operator (the edge's wife or admin, the operator's 2026-11-27 ruling) has the leader's seat ops in every room,
+	// each reported as an `admin-act` like the table actions' own.
+	const core = attachRoomCore(api, { ...deps, wire, seatRoutes: deps.lobby, operator: isOperator, audit: deps.audit ?? adminActs({ log: deps.log }), settings: { refusal: (reason) => refusal('settings', reason) }, bodyView: forPeople }, {
 		beforeWildcard: (router) => {
 			// Challenge rooms (`room/challenge.ts`): the catalogued real events, and a room
 			// replaying one with the caller in the seat of the player they chose.

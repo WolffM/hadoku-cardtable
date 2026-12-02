@@ -22,7 +22,7 @@ import * as lobbyMod from '../room/lobby.ts';
 import { NO_BUSY_HOOK } from '../room/room-list.ts';
 import type { PlatformRoomView, RoomCreateInput, RoomTypeHooks } from '../room/lobby.ts';
 import * as roomCoreMod from './room-core.ts';
-import type { RoomCoreWire } from './room-core.ts';
+import type { RoomCoreDeps, RoomCoreWire } from './room-core.ts';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -121,7 +121,9 @@ interface Harness {
 const dirs: string[] = [];
 let http: HttpServer | undefined;
 
-async function boot(opts: { seatRoutes?: boolean; away?: (memberId: string) => number | null | undefined; here?: (roomId: string) => ReadonlySet<string> } = {}): Promise<Harness> {
+async function boot(
+	opts: { seatRoutes?: boolean; away?: (memberId: string) => number | null | undefined; here?: (roomId: string) => ReadonlySet<string> } & Pick<RoomCoreDeps<ToyView, RoomCreateInput, never>, 'operator' | 'audit'> = {},
+): Promise<Harness> {
 	const dir = await mkdtemp(join(tmpdir(), 'w119s-room-core-test-'));
 	dirs.push(dir);
 	const lobby = new lobbyMod.RoomLobby<ToyView, RoomCreateInput>({
@@ -146,6 +148,8 @@ async function boot(opts: { seatRoutes?: boolean; away?: (memberId: string) => n
 		...(opts.seatRoutes === true ? { seatRoutes: lobby } : {}),
 		...(opts.away === undefined ? {} : { away: opts.away }),
 		...(opts.here === undefined ? {} : { here: opts.here }),
+		...(opts.operator === undefined ? {} : { operator: opts.operator }),
+		...(opts.audit === undefined ? {} : { audit: opts.audit }),
 		wire: {
 			roomIdRe: ROOM_ID_RE,
 			createRoomBody: CREATE_BODY,
@@ -475,6 +479,54 @@ describe('the seat routes’ refusals and the AI on an open seat', () => {
 			expect(on.status).toBe(200);
 			expect(on.json.seats).toEqual([alice, 'ai']);
 			expect((await post(h, `/${id}/seats/bot-on`, edgeHeaders('alice'), { seat: 0 })).status).toBe(409);
+		} finally {
+			await h.close();
+		}
+	});
+});
+
+describe('an operator’s seat ops are audited (`audit`)', () => {
+	interface Audit {
+		act: string;
+		roomId: string;
+		outcome: Record<string, unknown>;
+	}
+	/** Alice leads, Bob sits at 1; anyone the edge names admin is an operator, and every `audit` call is kept. */
+	async function audited(): Promise<{ h: Harness; id: string; alice: string; bob: string; audits: Audit[] }> {
+		const audits: Audit[] = [];
+		const h = await boot({ seatRoutes: true, operator: (req) => req.headers['x-hadoku-tier'] === 'admin', audit: (_req, act, roomId, outcome) => void audits.push({ act, roomId, outcome }) });
+		const alice = participantIdFor('alice');
+		const bob = participantIdFor('bob');
+		const made = h.lobby.create({ id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY });
+		if (!made.ok) throw new Error('not made');
+		h.lobby.join(made.room.id, { id: bob, name: 'bob', userId: 'u-bob' });
+		expect(h.lobby.get(made.room.id)?.seats).toEqual([alice, bob]);
+		return { h, id: made.room.id, alice, bob, audits };
+	}
+
+	it('an override calls `audit` once with the act, the body and the outcome, done or refused', async () => {
+		const { h, id, bob, audits } = await audited();
+		try {
+			expect((await post(h, `/${id}/seats/remove`, edgeHeaders('carol', 'admin'), { memberId: bob })).status).toBe(200);
+			expect(audits).toEqual([{ act: 'seats-remove', roomId: id, outcome: { memberId: bob, ok: true } }]);
+			expect((await post(h, `/${id}/seats/bot-on`, edgeHeaders('carol', 'admin'), { seat: 0 })).status).toBe(409);
+			expect(audits.slice(1)).toEqual([{ act: 'seats-bot-on', roomId: id, outcome: { seat: 0, ok: false, reason: 'seat-taken' } }]);
+		} finally {
+			await h.close();
+		}
+	});
+
+	it('a leader’s own act is not audited, nor a member’s sit', async () => {
+		const { h, id, bob, audits } = await audited();
+		try {
+			expect((await post(h, `/${id}/seats/remove`, edgeHeaders('alice'), { memberId: bob })).status).toBe(200);
+			expect((await post(h, `/${id}/seats/bot-on`, edgeHeaders('alice'), { seat: 1 })).status).toBe(200);
+			// An operator sitting in a room they are in is a member's own act, not an override.
+			const carol = participantIdFor('carol');
+			h.lobby.join(id, { id: carol, name: 'carol', userId: 'u-carol' });
+			expect((await post(h, `/${id}/seats/stand`, edgeHeaders('carol', 'admin'), {})).status).toBe(200);
+			expect((await post(h, `/${id}/seats/sit`, edgeHeaders('carol', 'admin'), {})).status).toBe(200);
+			expect(audits).toEqual([]);
 		} finally {
 			await h.close();
 		}

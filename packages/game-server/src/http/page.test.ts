@@ -104,3 +104,15 @@ describe('page loads, per caller', () => {
 		expect(page).toContain('Served by the cardtable loopback server');
 	});
 });
+
+describe('the embed bundle’s directory', () => {
+	it("a missing `/embed/*` file is a 404 'no such embed file', never the page", async () => {
+		const base = await openPage({});
+		for (const path of ['/embed/cardtable-embed.js', '/embed/assets/chunk-0000.js', '/embed']) {
+			const res = await load(base, 'watchparty', path);
+			expect(res.status, path).toBe(404);
+			expect(await res.text(), path).toBe('no such embed file');
+		}
+		expect((await load(base, 'watchparty', '/embedded')).status, 'a path that only begins with the word is the page').toBe(200);
+	});
+});

@@ -325,10 +325,6 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 					else res.status(503).type('text').send(s.missing);
 				});
 			}
-			// The embed's own files are the static bundle's; anything else under it is no page.
-			ctx.app.use('/embed', (_req: Request, res: Response) => {
-				res.status(404).type('text').send('no such embed file');
-			});
 			attachPage(ctx.app, {
 				indexHtml: join(config.webDir, 'index.html'),
 				basePath: ctx.bundle,

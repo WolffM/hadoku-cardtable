@@ -24,7 +24,8 @@
  * (`isOperator`). Seating before the lock — a no-show stood up or replaced by the AI — is the room's own
  * seat routes (`room-core.ts`'s `/seats/remove`, `/seats/bot`), which take an operator the same way. A reset's games are stopped, with no result; a DQ'd entrant's game, or an
  * awarded one, is conceded for its loser (`endForfeitedGame`), so the other screen ends on its win.
- * Every one of them, done or refused, is reported as an `admin-act` server event naming who did it.
+ * Every one of them, done or refused, is reported as an `admin-act` server event naming who did it
+ * (`adminActs`), and so is an operator's seat op (room-core's `audit`: `seats-remove`, `seats-bot`, …).
  *
  * A concede here is the board's own (`ForgeSession.fromClient`'s `concede` act, Forge's concede): the other seat
  * wins the game, and the series goes on from it as it does from any game (a Bo3 to its sideboarding).
@@ -119,10 +120,25 @@ const REFUSED: Record<string, [number, string]> = {
 	'nothing-to-drop': [409, 'this match is already over'],
 };
 
-export function attachTableActions(api: Router, deps: TableActionsDeps): void {
+/** One leader or operator act, done or refused: the server log, and an `admin-act` server event naming who did it and their tier. */
+export function adminActs(deps: Pick<TableActionsDeps, 'log' | 'report' | 'callerOf'>): (req: Request, act: string, roomId: string, outcome: Record<string, unknown>) => void {
 	const log = deps.log ?? jsonLogger('cardtable-tables');
 	const callerOf = deps.callerOf ?? httpCaller;
 	const post = deps.report ?? report;
+	return (req, act, roomId, outcome) => {
+		const by = callerOf(req);
+		const tier = edgeTierOf(req);
+		log({ evt: act, room: roomId, by, tier, ...outcome });
+		const flat = (v: unknown): string | number | boolean | null => (v === undefined ? null : typeof v === 'object' && v !== null ? JSON.stringify(v) : (v as string | number | boolean | null));
+		// Its own key, so no act is folded into another of the same minute (`monitoringSink`'s window).
+		post('admin-act', { act, roomId, by, tier, key: `${act}:${roomId}:${String(Date.now())}:${Math.random().toString(36).slice(2, 8)}`, ...Object.fromEntries(Object.entries(outcome).map(([k, v]) => [k, flat(v)])) });
+	};
+}
+
+export function attachTableActions(api: Router, deps: TableActionsDeps): void {
+	const log = deps.log ?? jsonLogger('cardtable-tables');
+	const callerOf = deps.callerOf ?? httpCaller;
+	const audit = adminActs({ log, report: deps.report, callerOf });
 	const router = Router();
 
 	/**
@@ -138,16 +154,6 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 			return null;
 		}
 		return { me, override };
-	};
-
-	/** One leader or operator act, done or refused: the server log, and a server event naming who did it. */
-	const acted = (req: Request, act: string, roomId: string, outcome: Record<string, unknown>): void => {
-		const by = callerOf(req);
-		const tier = edgeTierOf(req);
-		log({ evt: act, room: roomId, by, tier, ...outcome });
-		const flat = (v: unknown): string | number | boolean | null => (v === undefined ? null : typeof v === 'object' && v !== null ? JSON.stringify(v) : (v as string | number | boolean | null));
-		// Its own key, so no act is folded into another of the same minute (`monitoringSink`'s window).
-		post('admin-act', { act, roomId, by, tier, key: `${act}:${roomId}:${String(Date.now())}:${Math.random().toString(36).slice(2, 8)}`, ...Object.fromEntries(Object.entries(outcome).map(([k, v]) => [k, flat(v)])) });
 	};
 
 	/** A refusal of the lobby's, as its status and words. */
@@ -202,7 +208,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const who = authority(req, res, roomId);
 		if (who === null) return;
 		const done = deps.lobby.resetGame(roomId, who.me, tableId, who.override);
-		acted(req, 'game-reset', roomId, { table: tableId, ok: done.ok, ...(done.ok ? { matchId: done.matchId } : { reason: done.reason }) });
+		audit(req, 'game-reset', roomId, { table: tableId, ok: done.ok, ...(done.ok ? { matchId: done.matchId } : { reason: done.reason }) });
 		if (!done.ok) return refuse(res, done.reason);
 		if (done.matchId !== null) deps.match(done.matchId)?.stop();
 		res.json({ ok: true });
@@ -213,7 +219,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const who = authority(req, res, roomId);
 		if (who === null) return;
 		const done = deps.lobby.resetRoom(roomId, who.me, who.override);
-		acted(req, 'room-reset', roomId, { ok: done.ok, ...(done.ok ? { matchIds: done.matchIds } : { reason: done.reason }) });
+		audit(req, 'room-reset', roomId, { ok: done.ok, ...(done.ok ? { matchIds: done.matchIds } : { reason: done.reason }) });
 		if (!done.ok) return refuse(res, done.reason);
 		for (const matchId of done.matchIds) deps.match(matchId)?.stop();
 		for (const tableId of done.tableIds) deps.seriesEnded(roomId, tableId);
@@ -231,7 +237,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const timer = PickTimerSchema.safeParse(req.body);
 		if (!timer.success) return res.status(400).json({ error: `body: { on: boolean, speed: ${PICK_TIMER_SPEED_MIN}–${PICK_TIMER_SPEED_MAX} }` });
 		const done = deps.lobby.setPickTimer(roomId, who.me, timer.data, who.override);
-		acted(req, 'pick-timer-set', roomId, { ...timer.data, ok: done.ok, ...(done.ok ? {} : { reason: done.reason }) });
+		audit(req, 'pick-timer-set', roomId, { ...timer.data, ok: done.ok, ...(done.ok ? {} : { reason: done.reason }) });
 		if (!done.ok) return refuse(res, done.reason);
 		res.json({ ok: true });
 	});
@@ -248,11 +254,11 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 			return res.status(400).json({ error: 'body: { memberId, on? } and nothing else' });
 		}
 		if (!who.override && magicView(deps.lobby.get(roomId))?.leader !== who.me) {
-			acted(req, 'pick-for', roomId, { memberId, on, ok: false, reason: 'not-leader' });
+			audit(req, 'pick-for', roomId, { memberId, on, ok: false, reason: 'not-leader' });
 			return refuse(res, 'not-leader');
 		}
 		const done = deps.draft?.()?.pickFor(roomId, memberId, on) ?? 'not-drafting';
-		acted(req, 'pick-for', roomId, { memberId, on, ok: done === 'ok', ...(done === 'ok' ? {} : { reason: done }) });
+		audit(req, 'pick-for', roomId, { memberId, on, ok: done === 'ok', ...(done === 'ok' ? {} : { reason: done }) });
 		if (done !== 'ok') return refuse(res, done);
 		res.json({ ok: true });
 	});
@@ -264,7 +270,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		if (who === null) return;
 		if (typeof req.body === 'object' && req.body !== null && Object.keys(req.body as object).length > 0) return res.status(400).json({ error: 'body: {} and nothing else' });
 		const done = deps.lobby.endAfterRound(roomId, who.me, who.override);
-		acted(req, 'pod-ends-early', roomId, { ok: done.ok, ...(done.ok ? { lastRound: done.lastRound } : { reason: done.reason }) });
+		audit(req, 'pod-ends-early', roomId, { ok: done.ok, ...(done.ok ? { lastRound: done.lastRound } : { reason: done.reason }) });
 		if (!done.ok) return refuse(res, done.reason);
 		res.json({ ok: true, lastRound: done.lastRound });
 	});
@@ -276,7 +282,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const memberId = onlyField(req.body, 'memberId');
 		if (typeof memberId !== 'string' || memberId === '') return res.status(400).json({ error: 'body: { memberId } and nothing else' });
 		const done = deps.lobby.dqPlayer(roomId, who.me, memberId, who.override);
-		acted(req, 'player-dq', roomId, { memberId, ok: done.ok, ...(done.ok ? { table: done.tableId, matchIds: done.matchIds } : { reason: done.reason }) });
+		audit(req, 'player-dq', roomId, { memberId, ok: done.ok, ...(done.ok ? { table: done.tableId, matchIds: done.matchIds } : { reason: done.reason }) });
 		if (!done.ok) return refuse(res, done.reason);
 		for (const matchId of done.matchIds) endForfeitedGame(deps.match(matchId), memberId);
 		if (done.tableId !== null) deps.seriesEnded(roomId, done.tableId);
@@ -303,7 +309,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const loserSeat = seat === 0 ? 1 : 0;
 		if (whole) {
 			const done = deps.lobby.awardMatch(roomId, who.me, tableId, seat, who.override);
-			acted(req, 'match-awarded', roomId, { table: tableId, seat, ok: done.ok, ...(done.ok ? { matchId: done.matchId, wins: done.wins } : { reason: done.reason }) });
+			audit(req, 'match-awarded', roomId, { table: tableId, seat, ok: done.ok, ...(done.ok ? { matchId: done.matchId, wins: done.wins } : { reason: done.reason }) });
 			if (!done.ok) return refuse(res, done.reason);
 			if (done.matchId !== null) {
 				const match = deps.match(done.matchId);
@@ -314,13 +320,13 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 			return res.json({ ok: true, wins: done.wins });
 		}
 		if (!who.override && magicView(deps.lobby.get(roomId))?.leader !== who.me) {
-			acted(req, 'game-awarded', roomId, { table: tableId, seat, ok: false, reason: 'not-leader' });
+			audit(req, 'game-awarded', roomId, { table: tableId, seat, ok: false, reason: 'not-leader' });
 			return refuse(res, 'not-leader');
 		}
 		const table = tableOf(roomId, tableId);
 		if (table === undefined) return refuse(res, 'no-such-table');
 		if (table.series.phase === 'done') {
-			acted(req, 'game-awarded', roomId, { table: tableId, seat, ok: false, reason: 'already-over' });
+			audit(req, 'game-awarded', roomId, { table: tableId, seat, ok: false, reason: 'already-over' });
 			return res.status(409).json({ error: 'this match is already over: award the match instead' });
 		}
 		// A match's seats are its table's, in order (`seatOrder`), so the losing seat is the same number in both.
@@ -330,7 +336,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 			deps.awardGame(roomId, tableId, seat);
 			match?.stop();
 		}
-		acted(req, 'game-awarded', roomId, { table: tableId, seat, ok: true, matchId: table.matchId, how: conceded ? 'concede' : 'recorded' });
+		audit(req, 'game-awarded', roomId, { table: tableId, seat, ok: true, matchId: table.matchId, how: conceded ? 'concede' : 'recorded' });
 		res.json({ ok: true });
 	});
 
@@ -341,7 +347,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const who = authority(req, res, roomId);
 		if (who === null) return;
 		if (!who.override && magicView(deps.lobby.get(roomId))?.leader !== who.me) {
-			acted(req, 'game-restored', roomId, { table: tableId, ok: false, reason: 'not-leader' });
+			audit(req, 'game-restored', roomId, { table: tableId, ok: false, reason: 'not-leader' });
 			return refuse(res, 'not-leader');
 		}
 		const table = tableOf(roomId, tableId);
@@ -349,11 +355,11 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		// A turn its snapshot cannot hold is never restored, as a player's Restart turn refuses it (`restorable`).
 		const lossy = table.matchId === null ? [] : (deps.match(table.matchId)?.inspect().restoreLossy ?? []);
 		if (lossy.length > 0) {
-			acted(req, 'game-restored', roomId, { table: tableId, matchId: table.matchId, ok: false, reason: 'lossy', lossy });
+			audit(req, 'game-restored', roomId, { table: tableId, matchId: table.matchId, ok: false, reason: 'lossy', lossy });
 			return res.status(409).json({ error: `this turn cannot be restored exactly (${lossy.join(', ')}): reset the game or award it` });
 		}
 		const restored = table.matchId === null ? null : deps.restore(table.matchId);
-		acted(req, 'game-restored', roomId, { table: tableId, matchId: table.matchId, ok: restored !== null, ...(restored === null ? { reason: 'no-game' } : { from: restored.from, turn: 'turn' in restored ? restored.turn : null }) });
+		audit(req, 'game-restored', roomId, { table: tableId, matchId: table.matchId, ok: restored !== null, ...(restored === null ? { reason: 'no-game' } : { from: restored.from, turn: 'turn' in restored ? restored.turn : null }) });
 		if (restored === null) return refuse(res, 'no-game');
 		res.json({ ok: true, from: restored.from, ...('turn' in restored ? { turn: restored.turn } : {}) });
 	});
@@ -368,7 +374,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const who = authority(req, res, roomId);
 		if (who === null) return undefined;
 		if (!who.override && magicView(deps.lobby.get(roomId))?.leader !== who.me) {
-			acted(req, act, roomId, { table: tableId, ...asked, ok: false, reason: 'not-leader' });
+			audit(req, act, roomId, { table: tableId, ...asked, ok: false, reason: 'not-leader' });
 			refuse(res, 'not-leader');
 			return undefined;
 		}
@@ -396,7 +402,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const at = leaderMatch(req, res, 'clock-added', { seat, ms });
 		if (at === undefined) return;
 		const ok = at.match.addClockTime(seat, ms);
-		acted(req, 'clock-added', at.roomId, { table: at.tableId, matchId: at.matchId, seat, ms, ok, ...(ok ? {} : { reason: 'no-clock' }) });
+		audit(req, 'clock-added', at.roomId, { table: at.tableId, matchId: at.matchId, seat, ms, ok, ...(ok ? {} : { reason: 'no-clock' }) });
 		if (!ok) return refuse(res, 'no-clock');
 		res.json({ ok: true });
 	});
@@ -408,7 +414,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const at = leaderMatch(req, res, 'clock-paused', { paused });
 		if (at === undefined) return;
 		const ok = at.match.pauseClock(paused);
-		acted(req, 'clock-paused', at.roomId, { table: at.tableId, matchId: at.matchId, paused, ok, ...(ok ? {} : { reason: 'no-clock' }) });
+		audit(req, 'clock-paused', at.roomId, { table: at.tableId, matchId: at.matchId, paused, ok, ...(ok ? {} : { reason: 'no-clock' }) });
 		if (!ok) return refuse(res, 'no-clock');
 		res.json({ ok: true });
 	});
@@ -425,7 +431,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const who = authority(req, res, roomId);
 		if (who === null) return;
 		if (!who.override && magicView(deps.lobby.get(roomId))?.leader !== who.me) {
-			acted(req, 'asks-resent', roomId, { table: tableId, ok: false, reason: 'not-leader' });
+			audit(req, 'asks-resent', roomId, { table: tableId, ok: false, reason: 'not-leader' });
 			return refuse(res, 'not-leader');
 		}
 		const table = tableOf(roomId, tableId);
@@ -433,7 +439,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const match = table.matchId === null ? undefined : deps.match(table.matchId);
 		if (match === undefined) return refuse(res, 'no-game');
 		const seats = await match.unstick();
-		acted(req, 'asks-resent', roomId, { table: tableId, matchId: table.matchId, ok: true, seats });
+		audit(req, 'asks-resent', roomId, { table: tableId, matchId: table.matchId, ok: true, seats });
 		res.json({ ok: true, seats });
 	});
 
@@ -443,7 +449,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const who = authority(req, res, roomId);
 		if (who === null) return;
 		const done = deps.lobby.replayMatch(roomId, who.me, tableId, who.override);
-		acted(req, 'match-replayed', roomId, { table: tableId, ok: done.ok, ...(done.ok ? { matchId: done.matchId } : { reason: done.reason }) });
+		audit(req, 'match-replayed', roomId, { table: tableId, ok: done.ok, ...(done.ok ? { matchId: done.matchId } : { reason: done.reason }) });
 		if (!done.ok) return refuse(res, done.reason);
 		if (done.matchId !== null) deps.match(done.matchId)?.stop();
 		deps.seriesEnded(roomId, tableId);

@@ -16,7 +16,7 @@ import { openLobby, type Lobby } from '../room/lobby.js';
 import type { GameHooks } from '../room/pods.js';
 import { newGauntlet } from '../room/gauntlet.ts';
 import { attachRooms } from './rooms.js';
-import { attachTableActions } from './table-actions.js';
+import { adminActs, attachTableActions } from './table-actions.js';
 import { magicView } from '../room/magic-view.js';
 import { isPodAi } from '@hadoku/shared';
 
@@ -493,10 +493,12 @@ describe('GET /api/rooms/:roomId/admin/live', () => {
 });
 
 describe('the room’s seat routes take an operator as the leader (before the lock)', () => {
-	it('an operator stands a no-show up, puts the AI in their seat, closes a seat; a member or friend may not', async () => {
+	/** A tournament pod before the lock: alice leads it watching, bob and carol sit; the room routes alone, every admin-act they post kept. */
+	async function seatRoom() {
 		// The room routes derive each caller from the edge's headers, as in production.
 		const idOf = (user: string) => httpCaller({ headers: { 'x-user-id': user } } as unknown as Request);
-		const [ALICE, BOB, CAROL, OUTSIDER] = ['user-alice', 'user-bob', 'user-carol', 'user-outsider'].map(idOf) as [ParticipantId, ParticipantId, ParticipantId, ParticipantId];
+		const users = ['user-alice', 'user-bob', 'user-carol', 'user-outsider'];
+		const [ALICE, BOB, CAROL, OUTSIDER] = users.map(idOf) as [ParticipantId, ParticipantId, ParticipantId, ParticipantId];
 		const dir = await mkdtemp(join(tmpdir(), 'cardtable-admin-seats-'));
 		const lobby = await openLobby({ dir });
 		const made = lobby.create({ id: ALICE, name: 'alice', userId: null }, { name: 'sunday', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
@@ -506,10 +508,16 @@ describe('the room’s seat routes take an operator as the leader (before the lo
 		expect(lobby.setSettings(roomId, ALICE, { tournament: true }).ok).toBe(true);
 		standAll(lobby, roomId);
 		expect(lobby.sitSeat(roomId, BOB, 0).ok && lobby.sitSeat(roomId, CAROL, 1).ok).toBe(true);
+		const events: Record<string, unknown>[] = [];
 		const app = express();
 		const api = express.Router();
 		api.use(express.json());
-		attachRooms(api, { lobby, log: () => undefined, checkPlan: async () => ({ ok: true, cards: 0 }) });
+		attachRooms(api, {
+			lobby,
+			log: () => undefined,
+			checkPlan: async () => ({ ok: true, cards: 0 }),
+			audit: adminActs({ log: () => undefined, report: (event, context) => void events.push({ event, ...context }) }),
+		});
 		app.use('/api', api);
 		const server = createServer(app);
 		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -518,12 +526,17 @@ describe('the room’s seat routes take an operator as the leader (before the lo
 			await snapshotWriter().idle();
 			await rm(dir, { recursive: true, force: true });
 		});
-		const h = { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, roomId } as Harness;
+		const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 		const seats = () => lobby.get(roomId)!.game!.pod!.seats.map((s) => (s === null ? null : isPodAi(s.memberId) ? 'ai' : s.memberId));
-		const userOf: Record<string, string> = { [BOB]: 'user-bob', [OUTSIDER]: 'user-outsider' };
+		const userOf: Record<string, string> = Object.fromEntries(users.map((user) => [idOf(user), user]));
 		const as = (who: string, tier: string) => ({ 'x-user-id': userOf[who]!, 'x-hadoku-tier': tier });
 		const post = (path: string, body: unknown, headers: Record<string, string>) =>
-			fetch(`${h.base}/api/rooms/${roomId}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+			fetch(`${base}/api/rooms/${roomId}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+		return { lobby, roomId, seats, as, post, events, ALICE, BOB, CAROL, OUTSIDER };
+	}
+
+	it('an operator stands a no-show up, puts the AI in their seat, closes a seat; a member or friend may not', async () => {
+		const { lobby, roomId, seats, as, post, BOB, CAROL, OUTSIDER } = await seatRoom();
 		expect((await post('seats/remove', { memberId: CAROL }, as(BOB, 'member'))).status).toBe(403);
 		expect((await post('seats/bot', { seat: 1 }, as(BOB, 'friend'))).status).toBe(403);
 		expect(seats().slice(0, 2)).toEqual([BOB, CAROL]);
@@ -533,6 +546,15 @@ describe('the room’s seat routes take an operator as the leader (before the lo
 		expect(seats()[0]).toBe('ai');
 		expect((await post('seats/close', { seat: 1, closed: true }, as(OUTSIDER, 'wife'))).status).toBe(200);
 		expect(lobby.get(roomId)!.members.map((m) => m.id), 'evicted to the spectator row, still in the room').toContain(BOB);
+	});
+
+	it('an operator removing a member from a room they are not in posts admin-act', async () => {
+		const { roomId, seats, as, post, events, ALICE, BOB, CAROL, OUTSIDER } = await seatRoom();
+		expect((await post('seats/remove', { memberId: CAROL }, as(OUTSIDER, 'admin'))).status).toBe(200);
+		expect(events).toMatchObject([{ event: 'admin-act', act: 'seats-remove', roomId, by: OUTSIDER, tier: 'admin', ok: true, memberId: CAROL }]);
+		expect((await post('seats/remove', { memberId: BOB }, as(ALICE, 'member'))).status).toBe(200);
+		expect(seats().slice(0, 2)).toEqual([null, null]);
+		expect(events, 'the leader’s own remove posts nothing').toHaveLength(1);
 	});
 });
 

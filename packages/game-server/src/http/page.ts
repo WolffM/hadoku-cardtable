@@ -3,7 +3,9 @@
  *
  * Scoped to GET/HEAD: a POST to a path that does not exist is a bug in the
  * caller, and answering it with an HTML page hides that. Mounted LAST, below
- * every route that owns a path, or it answers for them.
+ * every route that owns a path, or it answers for them. A missing `/embed/*`
+ * file is a 404, never the page: a module `import()` handed HTML fails with a
+ * MIME error that names nothing.
  *
  * Per caller, a page load is a costly act: each one boots the whole app, about
  * eight requests, each a line in this server's log and a row in the edge's. A
@@ -39,6 +41,9 @@ export function attachPage(app: Express, deps: PageDeps): void {
 	const limit = perCallerLimit(deps.rateLimit === undefined ? PAGE_LOAD_RATE_LIMIT : deps.rateLimit, 'too many page loads; wait a moment and reload', {
 		act: 'page-load',
 		now: deps.now,
+	});
+	app.use('/embed', (_req: Request, res: Response) => {
+		res.status(404).type('text').send('no such embed file');
 	});
 	app.get(/.*/, (req: Request, res: Response, next: NextFunction) => {
 		if (!deps.basePath.ok) {

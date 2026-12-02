@@ -3,7 +3,6 @@
  * behind the avatars, the rooms, tournaments, card art, events (and their Discord mirror), Discord, sounds and the relays.
  */
 import { resolve } from 'node:path';
-import type { Request, Response } from 'express';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { CONFIG, indexHtml } from '@hadoku/game-server/config';
 import { MAGIC_CONFIG } from '../config.js';
@@ -41,11 +40,6 @@ export const routesPlugin: CardtablePlugin = {
 		const { app, api, state } = ctx;
 		// The game picker's tile in watchparty: our own drawing of card backs.
 		app.get('/cover', serveCover);
-		// The embed bundle watchparty imports (D21): a path under `/embed/` that is not on disk is a
-		// 404, never the SPA page, since an `import()` handed HTML fails with a MIME error that names nothing.
-		app.use('/embed', (_req: Request, res: Response) => {
-			res.status(404).type('text').send('no such embed file');
-		});
 		// Every client-routed path serves the same index.html, per caller within a limit (`http/page.ts`).
 		attachPage(app, {
 			indexHtml: indexHtml(),
