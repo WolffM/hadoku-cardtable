@@ -19,6 +19,7 @@
 /* The phase, as a colour. Never the only signal — the label says it in words. */
 .conn--connecting,
 .conn--reconnecting,
+.conn--updating,
 .conn--resyncing {
   border-left-color: var(--color-primary);
 }
@@ -45,6 +46,7 @@
    who asked the browser not to animate. */
 .conn--connecting .conn__dot,
 .conn--reconnecting .conn__dot,
+.conn--updating .conn__dot,
 .conn--resyncing .conn__dot {
   animation: conn-pulse 1.4s ease-in-out infinite;
 }

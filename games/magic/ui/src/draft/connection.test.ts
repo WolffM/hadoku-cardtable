@@ -31,6 +31,7 @@ function healthy(over: Partial<ConnectionFacts> = {}): ConnectionFacts {
   return {
     connected: true,
     everConnected: true,
+    serverUpdating: false,
     joins: 1,
     applied: 3,
     appliedAtLastJoin: 0,
@@ -66,6 +67,13 @@ describe('the phases', () => {
     expect(state.label).toContain('held');
     expect(state.detail).toContain('seat held');
     expect(isWorthShowing(state)).toBe(true);
+  });
+
+  it('updating — a drop the server announced holds the seat and the cards, and outranks offline', () => {
+    const state = connectionState(healthy({ connected: false, serverUpdating: true }));
+    expect(state).toMatchObject({ phase: 'updating', seatHeld: true, stalled: true, label: 'Updating…' });
+    expect(isWorthShowing(state)).toBe(true);
+    expect(connectionState(healthy({ connected: false, serverUpdating: true, seatId: null })).seatHeld).toBe(false);
   });
 
   it('offline as a spectator — nothing is held, because there is no seat', () => {

@@ -75,6 +75,7 @@ import {
 } from '@hadoku/shared';
 import { classifySeq, needsResync, type SeqVerdict } from '@wolffm/rooms-protocol';
 
+import { watchRestart } from '@hadoku/game-ui/restart-notice.ts';
 import { defaultSocketPath, openSocket, socketOptions } from '@hadoku/game-ui/room/socket-options.ts';
 import { withSettledTabId } from '@hadoku/game-ui/room/tab-id.ts';
 import type { ConnectionFacts } from './connection.ts';
@@ -137,6 +138,8 @@ export interface SocketDraft {
   /** The verdict on the most recent envelope. Diagnostic. */
   lastVerdict: SeqVerdict | null;
   connected: boolean;
+  /** Dropped by a planned server restart, inside its quiet window (`restart-notice.ts`). */
+  serverUpdating: boolean;
   stats: SocketStats;
   /** Bumped on every observable change, so React has something to key on. */
   revision: number;
@@ -148,12 +151,11 @@ export interface SocketDraft {
   /**
    * `stats.applied` as it stood when the most recent RE-join went out.
    *
-   * The one piece of state added for the connection banner, and it is a
-   * sample rather than a new fact: `stats.applied - appliedAtLastJoin` is
-   * "has anything arrived since we came back", which no single existing
-   * counter answers and which is the difference between telling a player
-   * "reconnected, waiting" and "reconnected, you are back". See
-   * `connection.ts`. Zero until a reconnect happens.
+   * For the connection banner, and a sample rather than a new fact:
+   * `stats.applied - appliedAtLastJoin` is "has anything arrived since we
+   * came back", which no single existing counter answers and which is the
+   * difference between telling a player "reconnected, waiting" and
+   * "reconnected, you are back". See `connection.ts`. Zero until a reconnect.
    */
   appliedAtLastJoin: number;
   /** The lean waiting out {@link LEAN_DEBOUNCE_MS}, and the last one sent (`leanOn`). */
@@ -247,6 +249,7 @@ export function startDraft(options: SocketDraftOptions): SocketDraft {
     lastInvalid: null,
     lastVerdict: null,
     connected: false,
+    serverUpdating: false,
     stats: emptyStats(),
     revision: 0,
     transport: options.transport ?? socketIoTransport(),
@@ -260,6 +263,11 @@ export function startDraft(options: SocketDraftOptions): SocketDraft {
 
   draft.transport.on(DRAFT_CHANNEL.serverToClient, (payload) => {
     ingest(draft, payload);
+  });
+
+  watchRestart(draft.transport, (updating) => {
+    draft.serverUpdating = updating;
+    notify(draft);
   });
 
   draft.transport.on('connect', () => {
@@ -379,6 +387,7 @@ export function connectionFacts(draft: SocketDraft): ConnectionFacts {
   return {
     connected: draft.connected,
     everConnected: draft.everConnected,
+    serverUpdating: draft.serverUpdating,
     joins: draft.stats.joins,
     applied: draft.stats.applied,
     appliedAtLastJoin: draft.appliedAtLastJoin,

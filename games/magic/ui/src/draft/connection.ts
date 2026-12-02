@@ -1,22 +1,11 @@
 /*
- * The six things a connection can be doing, as a value.
+ * What a draft's connection is doing, as a value: the banner over the table and the pod's dot both read it.
  *
- * ## Why this is a separate module and not three ternaries in a component
- *
- * "A draft that silently freezes for 30 seconds looks broken even when it is
- * working perfectly" is the whole §B.2 brief, and the freeze is not a bug to
- * fix — it is a socket reconnecting and a server holding your seat, both
- * working. What is missing is that nothing on screen says so.
- *
- * Every fact needed to say so is ALREADY on `SocketDraft` (`socket.ts`):
- * `connected`, `everConnected`, `resyncPending`, `lastVerdict` and a `stats`
- * object counting joins and applied payloads. So this is a projection of state
- * that exists, not new state — which matters, because a second copy of "are we
- * connected" is a second thing that can be wrong.
- *
- * It takes a plain record rather than a `SocketDraft` so it is testable without
- * a transport, and so the in-process and fixture sources can render the same
- * banner by describing themselves honestly (they are never offline).
+ * A socket reconnecting, a server restarting and a server holding your seat are all the system working,
+ * and a draft that stops moving for thirty seconds still looks broken unless the screen says which it is.
+ * Every fact needed is already on `SocketDraft` (`socket.ts`), so this is a projection of state that
+ * exists, not new state: a second copy of "are we connected" is a second thing that can be wrong. It takes
+ * a plain record rather than a `SocketDraft` so it is testable without a transport.
  *
  * ## The one derived counter
  *
@@ -41,6 +30,8 @@ export interface ConnectionFacts {
   connected: boolean;
   /** Whether a connection has EVER been established. Distinguishes first-connect from a drop. */
   everConnected: boolean;
+  /** The drop followed the server's own restart notice and is inside its quiet window. */
+  serverUpdating: boolean;
   /** Join messages sent. `> 1` means at least one reconnect has happened. */
   joins: number;
   /** Payloads applied, in total. */
@@ -73,6 +64,16 @@ export function connectionState(facts: ConnectionFacts): ConnectionState {
       stalled: true,
       label: 'Connecting',
       detail: 'Joining…',
+    };
+  }
+
+  if (!facts.connected && facts.serverUpdating) {
+    return {
+      phase: 'updating',
+      seatHeld: seated,
+      stalled: true,
+      label: 'Updating…',
+      detail: seated ? 'Server updating — seat held.' : 'Server updating.',
     };
   }
 

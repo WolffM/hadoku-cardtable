@@ -60,6 +60,7 @@ function facts(over: Partial<ConnectionFacts> = {}): ConnectionFacts {
   return {
     connected: true,
     everConnected: true,
+    serverUpdating: false,
     joins: 1,
     applied: 2,
     appliedAtLastJoin: 0,

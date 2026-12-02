@@ -9,6 +9,8 @@ export type ConnectionPhase =
   | 'resyncing'
   /** We were connected and are not now. The seat is held for the TTL. */
   | 'offline'
+  /** Not connected because the server said it is restarting; it is coming back on its own. The seat is held. */
+  | 'updating'
   /** Connected again; nothing has arrived since the re-join. */
   | 'reconnecting'
   /** Connected again and the first payload has landed. */
