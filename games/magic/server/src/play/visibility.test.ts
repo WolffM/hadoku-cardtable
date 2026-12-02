@@ -638,6 +638,141 @@ describe('damage', () => {
 	});
 });
 
+/*
+ * Both state frames carry the same siblings beside their state, and the projector answers each the
+ * same way on either frame: one frame of each with every sibling and the journal set, for a seat
+ * that sees one of the other seat's cards whole, one face down and one not at all.
+ */
+describe('the siblings beside both state frames', () => {
+	it('are answered alike on setGameView and applyDelta, each filtered by its own rule or passed through', () => {
+		const raw = fold(fixtureFrames());
+		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
+		const [onField, faceDown] = ids(1, 'Battlefield') as [number, number];
+		const inTheirHand = ids(1, 'Hand')[0]!;
+		const turned = { ...(raw.get(deltaKey(DELTA_TYPE.card, faceDown)) as WireObj), Facedown: { t: 'bool', v: true } };
+		const gameView = { ...Object.fromEntries(raw), [deltaKey(DELTA_TYPE.card, faceDown)]: turned };
+		const land = { t: 'cardtype' as const, sup: [], core: ['Land'], sub: [], all: false, exc: [] };
+		const sent: Omit<Extract<StateFrame, { method: 'applyDelta' }>['payload'], 'packet'> = {
+			stackTargetSpells: [[50, 49]],
+			stackTriggeredBy: [
+				[50, onField],
+				[51, faceDown],
+				[52, inTheirHand],
+			],
+			pendingTriggers: [
+				{ id: 900, hostCard: onField, controller: 1, key: 'whole', triggeredBy: [onField, faceDown, inTheirHand] },
+				{ id: 901, hostCard: faceDown, controller: 1, key: 'face down' },
+				{ id: 902, hostCard: inTheirHand, controller: 1, key: 'hidden' },
+			],
+			waitingEffects: [
+				{ source: onField, kind: 'trigger', text: 'whole' },
+				{ source: faceDown, kind: 'effect', text: 'face down' },
+				{ source: inTheirHand, kind: 'effect', text: 'hidden' },
+			],
+			tokenSources: [
+				[200, onField],
+				[201, faceDown],
+				[202, inTheirHand],
+			],
+			keywordSources: [
+				[onField, 'Flying', onField],
+				[onField, 'Trample', inTheirHand],
+				[faceDown, 'Haste', onField],
+			],
+			effectSources: [
+				[300, onField],
+				[301, faceDown],
+				[302, inTheirHand],
+			],
+			cantBlock: [onField, faceDown, inTheirHand],
+			canBlock: [
+				[onField, [onField, faceDown, inTheirHand]],
+				[inTheirHand, [onField]],
+			],
+			printedTypes: [
+				[onField, land, false],
+				[faceDown, land, false],
+				[inTheirHand, land, false],
+			],
+			printedPT: [
+				[onField, 2, 2],
+				[faceDown, 2, 2],
+				[inTheirHand, 1, 1],
+			],
+			lifePaying: [
+				[0, 2],
+				[1, 4],
+			],
+			conditionMet: [onField, faceDown, inTheirHand],
+			damage: [
+				[onField, inTheirHand, 3],
+				[inTheirHand, onField, 1],
+			],
+			deaths: [
+				[onField, 'DESTROYED'],
+				[inTheirHand, 'SACRIFICED'],
+			],
+			faceDamage: [
+				[0, inTheirHand, 1, false],
+				[1, onField, 2, true],
+			],
+			counteredStackItems: [50],
+		};
+		const besideTheState = (payload: object) => Object.fromEntries(Object.entries(payload).filter(([key]) => !['gameView', 'sequenceNumber', 'packet'].includes(key)));
+		const answers = (viewer: number) => {
+			const view = createProjector(viewer).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1, ...sent } });
+			const seat = createProjector(viewer);
+			seat.project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } });
+			const delta = seat.project({
+				kind: 'notify',
+				method: 'applyDelta',
+				payload: { packet: { seq: 2, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: {}, events: [] }, ...sent },
+			});
+			return { view: besideTheState(view.payload), delta: besideTheState(delta.payload), seen: [onField, faceDown, inTheirHand].map((id) => seat.visibilityOf(id)) };
+		};
+
+		const opponent = answers(0);
+		expect(opponent.seen).toEqual(['full', 'faceOnly', 'hidden']);
+		expect(opponent.view).toEqual(opponent.delta);
+		expect(opponent.view).toEqual({
+			stackTargetSpells: [[50, 49]],
+			stackTriggeredBy: [[50, onField]],
+			pendingTriggers: [{ id: 900, hostCard: onField, controller: 1, key: 'whole', triggeredBy: [onField] }],
+			waitingEffects: [{ source: onField, kind: 'trigger', text: 'whole' }],
+			tokenSources: [[200, onField]],
+			keywordSources: [[onField, 'Flying', onField]],
+			effectSources: [[300, onField]],
+			cantBlock: [onField, faceDown],
+			canBlock: [[onField, [onField, faceDown]]],
+			printedTypes: [
+				[onField, land, false],
+				[faceDown, land, false],
+			],
+			printedPT: [
+				[onField, 2, 2],
+				[faceDown, 2, 2],
+			],
+			lifePaying: [
+				[0, 2],
+				[1, 4],
+			],
+			conditionMet: [onField],
+			damage: [[onField, -1, 3]],
+			deaths: [[onField, 'DESTROYED']],
+			faceDamage: [
+				[0, -1, 1, false],
+				[1, onField, 2, true],
+			],
+			counteredStackItems: [50],
+		});
+
+		const owner = answers(1);
+		expect(owner.seen).toEqual(['full', 'full', 'full']);
+		expect(owner.view).toEqual(owner.delta);
+		expect(owner.view).toEqual(sent);
+	});
+});
+
 describe('a face-down permanent (real battlefield card, turned face down)', () => {
 	it('shows the table its face-down face and nothing of the card underneath; its controller sees it all', () => {
 		const frames = fixtureFrames();

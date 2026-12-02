@@ -3,12 +3,12 @@
  *
  * ## Every ask frame here is SYNTHETIC
  *
- * No blocking ask has been captured from a real match yet. The Tier C harness
- * (`scripts/spike/tierc/`) records the STATE channel only: its receiving GUI
- * (`CapturePhase.CapturingGui`) overrides `applyDelta`, `handleGameEvents`,
- * `openView` and `setGameView`, and nothing that blocks. Capturing asks needs
- * a GUI that records `getChoices`, `order`, … and a seat Forge treats as human,
- * which is an edit to that tooling — not this lane's to make. So each frame
+ * No blocking ask has been captured from a real match yet. The Tier C spike's
+ * harness (in commit `149c19b4e` under `scripts/spike/tierc/`) recorded the STATE
+ * channel only: its receiving GUI (`CapturePhase.CapturingGui`) overrode
+ * `applyDelta`, `handleGameEvents`, `openView` and `setGameView`, and nothing
+ * that blocks. Capturing asks needs a GUI that records `getChoices`, `order`, …
+ * and a seat Forge treats as human, which that harness never had. So each frame
  * below was written by hand, and each says which Forge call site its shape and
  * wording were taken from (paths under `forge/`, at `2ad70eb4`).
  *

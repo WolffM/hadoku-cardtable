@@ -15,21 +15,18 @@
  *    is either a Forge `FPref.YIELD_*` value or a Forge `skipPhases` set — the
  *    exact Forge mechanism each one maps to is in the field's own doc, on the
  *    interface below. **Nothing here translates the policy to Forge's own
- *    `YieldUpdate` frames**: wave 64 §S deleted `toYieldUpdates` (S2), the
- *    function that used to do it, because nothing could call it — the bridge's
- *    `sendYieldUpdate` act takes a trigger decision only (see "What the next
- *    wave must add" below) —
- *    and a translation with no caller is not a safety net, it is a second copy
- *    of the mapping table that can drift from the one the fields themselves
- *    carry.
+ *    `YieldUpdate` frames**: the bridge's `sendYieldUpdate` act takes an
+ *    optional trigger's decision only, so nothing could call such a
+ *    translation, and one with no caller is not a safety net, it is a second
+ *    copy of the mapping table that can drift from the one the fields
+ *    themselves carry.
  * 2. **{@link PromptFacts} are structured facts** about one window: a
  *    `PhaseType`, whose turn it is, whether the stack is empty, Forge's
  *    actionable multiset, the cost being paid. No prose.
  * 3. **{@link readPromptFacts} is the ONE named adapter.** It is the only place
  *    in this file — and the only place above the wire — that reads Forge's
- *    human-readable prompt. It exists because the bridge does not yet send these
- *    facts structurally; see "What the next wave must add" below. **Nothing
- *    above it matches a string.**
+ *    human-readable prompt. It exists because the bridge does not send these
+ *    facts structurally. **Nothing above it matches a string.**
  * 4. **{@link judgeStop} and {@link decidePay} are pure over facts and the
  *    policy.** They contain no pattern, no card name and no phase spelling. A
  *    new shortcut request is a new POLICY VALUE, not a new branch here.
@@ -90,8 +87,7 @@
  * read at all, and setting the policy to {@link FULL_CONTROL_POLICY} reaches
  * the same place the long way round — item 5's "it clears the yields, so every
  * stop comes back" is true of the flag today; it will also be true of the
- * policy value once something maps it to Forge's own `YieldUpdate` frames (see
- * "What the next wave must add" below).
+ * policy value once something maps it to Forge's own `YieldUpdate` frames.
  *
  * ## The rule the whole file still obeys
  *
@@ -104,50 +100,6 @@
  * **When in doubt the player is asked.** A stop they did not want is an
  * annoyance; a stop they did not get is a lost game. Every unclassified window
  * is a stop.
- *
- * ## What the next wave must add, outside this lane
- *
- * - `games/magic/server/src/play/bridge/PlayBridge.java` — `act()`'s `sendYieldUpdate`
- *   case takes the `triggerDecision` arm only (an optional trigger's "Always",
- *   `ForgeSession.setTriggerDecision`), so nothing this file computes can reach Forge yet.
- *   `IGameController.sendYieldUpdate(YieldUpdate)` exists
- *   (`IGameController.java:84-86`) and routes to `applyYieldUpdate`. **No
- *   function here turns a {@link StopPolicy} into those frames any more**
- *   (wave 64 §S deleted the unreachable `toYieldUpdates`, S2) — writing one is
- *   this bullet's job once the bridge has somewhere to send it, from the
- *   mapping table on {@link StopPolicy}'s own fields.
- * - `PlayBridge.java:1172` — `isUiSetToSkipPhase` returns a hardcoded `false`,
- *   and our GUI is not a `RemoteClientGuiGame`, so
- *   `PlayerControllerHuman.isUiSetToSkipPhase` asks the GUI rather than the
- *   `YieldController`. Until that delegates to
- *   `getYieldController().isSkippingPhase(turnPlayer, phase)`, a `SkipPhase`
- *   envelope is inert on our bridge.
- * - **The per-seat `StopPolicy` this list used
- *   to ask for landed in wave 26 §E**: `SeatState.policy`, set through
- *   `ForgeSession.setStopPolicy`, and every decision below is asked of THAT seat's
- *   policy rather than of {@link DEFAULT_STOP_POLICY}. Nothing yet lets a
- *   PLAYER choose one — there is no wire message for it, and that is still
- *   true. What wave 27 §C added is the hatch BESIDE that: a name
- *   ({@link NAMED_STOP_POLICIES}) read off the environment by
- *   `socket.ts`'s `CARDTABLE_PLAY_STOP_POLICY` and handed to every new match's
- *   seats through `MatchDeps.stopPolicy`. Unset in production, exactly like
- *   `CARDTABLE_PLAY_SEED`; it exists so a spec and a screenshot of a live
- *   payment can be taken from outside the process.
- * - `packages/game-server/src/play/host.ts` — `FORGE_PREFERENCES` does not set
- *   `UI_SHOW_AUTOTAP_PREVIEW`, so Forge's auto-tap PLAN never reaches us and
- *   {@link PromptFacts.plannedSources} is empty in production. Wave 25 §D
- *   measured that against a real Forge. Turning it on is a one-line edit there
- *   and it widens `'auto'` to #22's two-source case; it does NOT close item 6,
- *   for the reason {@link StopPolicy.unambiguousPayment} records.
- * - The bridge names no set of "cards that can pay THIS cost". `InputPayMana`
- *   knows it (`autoPayManaSources`, `InputPayMana.java:438-452`) and Forge's own
- *   desktop UI reads it through `getActivateAction`; neither is on our wire. That
- *   set, sent as a payment window's `setSelectables`, is what would let `'auto'`
- *   answer item 6 without anything here knowing what red mana is.
- * - `games/magic/packages/forge-wire/src/{envelope,examples,index}.ts` — `sendYieldUpdate`
- *   is modelled in `tier-b.ts` (`SendYieldUpdateSchema`) but is deliberately NOT
- *   in `TIER_B_METHODS`: `envelope.test.ts` pins the census at 23 Tier B methods
- *   and 41 required, and that file is not this lane's.
  */
 
 import { PHASE_TYPES, PRIORITY_PROMPT, REPLY_SCHEMAS, type ClientFrame, type PhaseType, type ServerFrame, type ZoneType } from '@hadoku/forge-wire';
@@ -220,8 +172,7 @@ export type SkipScope = 'never' | 'theirTurn' | 'always';
 /**
  * The player's stop preferences. **This is the model.**
  *
- * Each field names a Forge concept, and {@link toYieldUpdates} maps it to the
- * `YieldUpdate` arm that carries it:
+ * Each field names a Forge concept, and the `YieldUpdate` arm that would carry it:
  *
  * | field | Forge |
  * | --- | --- |
@@ -1103,11 +1054,31 @@ export interface PromptFacts {
  * field of {@link StopPolicy}.
  */
 
-// Greedy to the line's last `)` before Forge's optional `  [Day]` marker
-// (`InputBase.getTurnPhasePriorityMessage`): a player name may hold parentheses of its own.
-const TURN_OWNER = /^Turn: \d+ \((.*)\)(?: {2}\[[^\]\n]*\])?$/m;
-const STACK_EMPTY = /^Stack: Empty$/m;
-const PHASE_LINE = /^Phase: (.+)$/m;
+/** Forge's priority block, read: null for a line the message does not carry. */
+export interface PriorityStatus {
+	turn: number | null;
+	/** Whose turn it is, as Forge names the player. */
+	owner: string | null;
+	/** The phase's UI name, `PhaseType.nameForUi`. */
+	phase: string | null;
+	/** How many items wait on the stack: 0 for `Stack: Empty`, N for `Stack: N to Resolve.` */
+	stack: number | null;
+}
+
+/**
+ * The `Turn:`, `Phase:` and `Stack:` lines of a priority prompt. The owner is greedy to the line's
+ * last `)` before Forge's optional `  [Day]` marker: a player name may hold parentheses of its own.
+ */
+export function priorityStatus(message: string): PriorityStatus {
+	const turn = /^Turn: (\d+)(?: \((.*)\)(?: {2}\[[^\]\n]*\])?$)?/m.exec(message);
+	const stack = /^Stack: (?:(Empty)$|(\d+))/m.exec(message);
+	return {
+		turn: turn === null ? null : Number(turn[1]),
+		owner: turn?.[2] ?? null,
+		phase: /^Phase: (.+)$/m.exec(message)?.[1] ?? null,
+		stack: stack === null ? null : stack[1] === undefined ? Number(stack[2]) : 0,
+	};
+}
 
 /** `Pay Mana Cost: {U}` — Forge's own payment line (`en-US.properties:1797`). */
 export const PAY_MANA = /^Pay Mana Cost: (.+)$/m;
@@ -1219,8 +1190,7 @@ export function readPromptFacts(notes: SeatNotes): PromptFacts {
 		notes.playerId !== null && prompt.player.id === notes.playerId && buttons.owner.id === notes.playerId;
 
 	const priority = PRIORITY_PROMPT.exec(message)?.[1];
-	const owner = TURN_OWNER.exec(message)?.[1];
-	const phaseLabel = PHASE_LINE.exec(message)?.[1] ?? null;
+	const { owner, phase: phaseLabel, stack } = priorityStatus(message);
 	const cost = PAY_MANA.exec(message)?.[1]?.trim() ?? null;
 
 	// A payment window is Forge's payment input: it names a mana cost AND its
@@ -1234,8 +1204,8 @@ export function readPromptFacts(notes: SeatNotes): PromptFacts {
 		window,
 		phase: phaseLabel === null ? null : (PHASE_BY_UI_NAME[phaseLabel] ?? null),
 		phaseLabel,
-		myTurn: priority !== undefined && owner !== undefined && priority === owner,
-		stackEmpty: STACK_EMPTY.test(message),
+		myTurn: priority !== undefined && owner !== null && priority === owner,
+		stackEmpty: stack === 0,
 		mine,
 		confirmLive: buttons.enable1 === true,
 		cost,

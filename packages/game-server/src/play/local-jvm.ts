@@ -433,8 +433,7 @@ export const LAUNCH_RECORD_FILE = 'launch.json';
  * Forge resolves `res/` against the working directory (`ForgeConstants.RES_DIR`
  * is "res/" when the version string carries no "git"), and reads its user and
  * cache dirs from `forge.profile.properties` there. So each match gets its own
- * directory — the same staging `scripts/spike/tierc/run.sh` does — and
- * nothing is written into the Forge build it reads from. Exported for
+ * directory, and nothing is written into the Forge build it reads from. Exported for
  * `multi-match.jvm.test.ts`, which stages a `--host` JVM itself.
  */
 export function stageRunDir(config: JvmHostConfig, name: string): string {

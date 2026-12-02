@@ -617,6 +617,8 @@ Each re-derived by the Wave 7 manager against the vendored tree at the pin.
 
 ### The state channel, measured — Wave 7 lane A
 
+> The code under `scripts/spike/tierc/{src,run.sh}` was deleted on 2026-12-02; it is in commit `149c19b4e`: `git show 149c19b4e:<path>`. Its evidence under `scripts/spike/tierc/out/` stays where this section cites it.
+
 `docs/spikes/tier-c.md` is the full report: two AI players, real matches over a
 real socket, every `DeltaPacket` round-tripped through JSON inside `applyDelta`.
 These are the lines it owed this file. The manager re-derived the source

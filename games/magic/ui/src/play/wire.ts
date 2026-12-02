@@ -1,12 +1,13 @@
 /*
  * Tier C state, as this renderer reads it.
  *
- * This is the JSON encoding of Forge's `DeltaPacket` that Wave 7's spike
- * produced and measured (`scripts/spike/tierc/src/JsonDelta.java`,
- * `docs/spikes/tier-c.md`). The delta keys and the tagged-value readers are
- * `@hadoku/forge-wire`'s (`state.ts`), shared with the server's projector; the
- * types here narrow its untyped property bags to the tags this renderer draws,
- * and the fixtures in `./fixtures/` are validated against its schema.
+ * This is the JSON encoding of Forge's `DeltaPacket` that the Tier C spike's
+ * `JsonDelta` produced and measured (`docs/spikes/tier-c.md`; the spike's code
+ * is in commit `149c19b4e` under `scripts/spike/tierc/`). The delta keys and
+ * the tagged-value readers are `@hadoku/forge-wire`'s (`state.ts`), shared
+ * with the server's projector; the types here narrow its untyped property bags
+ * to the tags this renderer draws, and the fixtures in `./fixtures/` are
+ * validated against its schema.
  *
  * ## The shape, in one paragraph
  *

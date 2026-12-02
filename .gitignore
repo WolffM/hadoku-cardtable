@@ -12,9 +12,8 @@ dist/
 # measured against. It used to be listed here as a gitignored plain clone,
 # because there was nothing to fork from until PR-4 needed to commit Java.
 #
-# Build output inside it is covered by Forge's OWN .gitignore, which is why
-# `git status` there cannot see a stray Maven build — see
-# scripts/spike/tierc/run.sh's assert_forge_pristine.
+# Build output inside it is covered by Forge's OWN .gitignore, so `git status`
+# there cannot see a stray Maven build: look for its `target/` directories.
 
 # local state
 .env

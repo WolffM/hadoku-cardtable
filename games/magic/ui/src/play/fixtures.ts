@@ -6,18 +6,17 @@
  *
  * `fixtures/tierc-game1-seq1-27.json` is the first 27 `DeltaPacket`s a real
  * Forge client received in one real two-player match, in the exact JSON
- * encoding of Wave 7's spike (`scripts/spike/tierc/src/JsonDelta.java`,
- * `packetToJson` with no object limit). One packet per line.
+ * encoding of the Tier C spike (`docs/spikes/tier-c.md`): its `JsonDelta`'s
+ * `packetToJson` with no object limit. One packet per line.
  *
- * - **Harness:** `scripts/spike/tierc/run.sh capture -Dtierc.games=1`, the
- *   committed spike, unmodified except for one added hook in
- *   `CapturePhase.CapturingGui.applyDelta` that writes every packet whole
- *   (the committed `sample-*.json` keep 3–4 objects per map and carry no
- *   `CardView` at all, so no board can be drawn from them). Run 2026-09-17
- *   against Forge `2cd497cf`, 0 failed / 8 passed, every value round-tripped.
- *   The hook is `fixtures/capture-hook.patch` (apply it to a scratch copy of
- *   the spike, never to `scripts/spike/`, and pass `-Dlanec.dumpDir=<dir>` —
- *   it has no null-guard and throws without the property).
+ * - **Harness:** that spike's `run.sh capture -Dtierc.games=1`, unmodified
+ *   except for one added hook in `CapturePhase.CapturingGui.applyDelta` that
+ *   wrote every packet whole (the committed `sample-*.json` keep 3–4 objects
+ *   per map and carry no `CardView` at all, so no board can be drawn from
+ *   them), against Forge `2cd497cf`: 0 failed / 8 passed, every value
+ *   round-tripped. The spike's code and that hook (`fixtures/` held it as a
+ *   patch) are deleted; both are in commit `149c19b4e`, under
+ *   `scripts/spike/tierc/` and beside this file.
  * - **Since the pin moved to upstream Forge of 2026-11-08** the stream has lost
  *   two flags Forge stopped sending (`NeedsTapAnimation`, `NeedsUntapAnimation`;
  *   Forge #12500 derives animations in its GUI). They were dropped from every

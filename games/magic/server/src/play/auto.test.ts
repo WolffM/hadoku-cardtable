@@ -1991,6 +1991,13 @@ describe('the adapter is the ONLY prose reader', () => {
 		expect(read.window).toBe('priority');
 	});
 
+	it('reads a stack with items waiting as not empty, and no phase or turn off a prompt with no priority block', () => {
+		const waiting = readPromptFacts(notesFor('Priority: B\nTurn: 4 (B)\nPhase: Declare Blockers Step\nStack: 2 to Resolve.', buttons(true), []));
+		expect(waiting).toMatchObject({ window: 'priority', phase: 'COMBAT_DECLARE_BLOCKERS', myTurn: true, stackEmpty: false });
+		const bare = readPromptFacts(notesFor('Choose a card to discard', buttons(true), []));
+		expect(bare).toMatchObject({ window: 'other', phase: null, phaseLabel: null, myTurn: false, stackEmpty: false });
+	});
+
 	it('reads the turn owner whole when the player name has its own parentheses', () => {
 		const prompt = (turn: string, marker = '') => `Priority: ohmusama (猫様)\nTurn: 1 (${turn})${marker}\nPhase: Main phase, precombat\nStack: Empty`;
 		const mine = readPromptFacts(notesFor(prompt('ohmusama (猫様)'), buttons(true), []));

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { type ChoiceOption, type ClientFrame, type ServerFrame, currentFace, deltaKey, DELTA_TYPE, gameOf, idsOf, intOf, isPriorityPrompt, strOf } from '@hadoku/forge-wire';
 
-import { PAY_MANA, type StopWindow } from '../auto.js';
+import { PAY_MANA, priorityStatus, type PriorityStatus, type StopWindow } from '../auto.js';
 import type { SeatState } from './forge-session.js';
 import type { WireObj } from '../visibility.js';
 
@@ -14,19 +14,12 @@ export function answersAnInput(frame: unknown): boolean {
 	return f?.kind === 'ask' || f?.method === 'showPromptMessage' || f?.method === 'updateButtons' || f?.method === 'setSelectables';
 }
 
-/** Where the game stood at a window, read off Forge's own priority line ("Turn: 16 (…)", "Phase: …", "Stack: Empty" / "Stack: 1 to Resolve."). */
-export interface WindowMark {
-	turn: number | null;
-	phase: string | null;
-	stack: number | null;
-}
+/** Where the game stood at a window, read off Forge's own priority block. */
+export type WindowMark = Pick<PriorityStatus, 'turn' | 'phase' | 'stack'>;
 
 export function windowMark(prompt: { message?: unknown } | null): WindowMark {
-	const message = typeof prompt?.message === 'string' ? prompt.message : '';
-	const turn = /^Turn: (\d+)/m.exec(message)?.[1];
-	const phase = /^Phase: (.+)$/m.exec(message)?.[1] ?? null;
-	const stack = /^Stack: Empty$/m.test(message) ? 0 : /^Stack: (\d+)/m.exec(message)?.[1];
-	return { turn: turn === undefined ? null : Number(turn), phase, stack: stack === undefined ? null : Number(stack) };
+	const { turn, phase, stack } = priorityStatus(typeof prompt?.message === 'string' ? prompt.message : '');
+	return { turn, phase, stack };
 }
 
 /** Forge putting a question or a selection to the seat: an input of its own, never a priority window. */

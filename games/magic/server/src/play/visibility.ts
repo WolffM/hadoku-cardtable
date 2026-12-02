@@ -209,22 +209,13 @@ import {
 	intOf,
 	strOf,
 	tagOf,
-	type CantBlock,
 	type CanBlock,
-	type ConditionMet,
 	type CounteredStackItems,
 	type Damage,
 	type Deaths,
 	type FaceDamage,
 	type PendingTriggers,
-	type StackTriggeredBy,
-	type EffectSources,
-	type PrintedPT,
-	type PrintedTypes,
 	type StateSiblings,
-	type TokenSources,
-	type KeywordSources,
-	type WaitingEffects,
 } from '@hadoku/forge-wire';
 
 import type { ArtIds, CardArt } from './art-ids.js';
@@ -1114,83 +1105,66 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 	 * The waiting triggers this seat may see: one whose card it may not see would name that card
 	 * (`key` is the card's words), so it is dropped here, as the card's name is everywhere else.
 	 */
-	function pendingSeen(pending: PendingTriggers | undefined): { pendingTriggers?: PendingTriggers } {
-		if (pending === undefined) return {};
-		return {
-			pendingTriggers: pending
-				.filter((t) => seen(t.hostCard) === 'full')
-				.map(({ triggeredBy, ...t }) => {
-					const shown = triggeredBy?.filter((id) => seen(id) === 'full');
-					return shown === undefined || shown.length === 0 ? t : { ...t, triggeredBy: shown };
-				}),
-		};
+	function pendingSeen(pending: PendingTriggers): PendingTriggers {
+		return pending
+			.filter((t) => seen(t.hostCard) === 'full')
+			.map(({ triggeredBy, ...t }) => {
+				const shown = triggeredBy?.filter((id) => seen(id) === 'full');
+				return shown === undefined || shown.length === 0 ? t : { ...t, triggeredBy: shown };
+			});
 	}
 
-	/** Which card made each effect, for the sources this seat may see: the source's id says where that card is. */
-	function effectSourcesSeen(pairs: EffectSources | undefined): { effectSources?: EffectSources } {
-		if (pairs === undefined) return {};
-		return { effectSources: pairs.filter(([, source]) => seen(source) === 'full') };
-	}
-
-	/** Which card set each stack trigger off, for the cards this seat may see: an id it may not would say where that card is. */
-	function triggeredBySeen(pairs: StackTriggeredBy | undefined): { stackTriggeredBy?: StackTriggeredBy } {
-		if (pairs === undefined) return {};
-		return { stackTriggeredBy: pairs.filter(([, card]) => seen(card) === 'full') };
-	}
-
-	/** The waiting effects this seat may see: the same rule, by the card that made each one (its words name it). */
-	function effectsSeen(effects: WaitingEffects | undefined): { waitingEffects?: WaitingEffects } {
-		if (effects === undefined) return {};
-		return { waitingEffects: effects.filter((e) => granted(e.source) === 'full') };
-	}
-
-	/** Which card made each token, for the sources this seat may see: the pair names that card. */
-	function tokensSeen(tokens: TokenSources | undefined): { tokenSources?: TokenSources; cantBlock?: CantBlock } {
-		if (tokens === undefined) return {};
-		return { tokenSources: tokens.filter(([, source]) => granted(source) === 'full') };
-	}
-
-	/** The keywords an effect gave, for the cards this seat may read, from sources it may read. */
-	function keywordSourcesSeen(rows: KeywordSources | undefined): { keywordSources?: KeywordSources } {
-		if (rows === undefined) return {};
-		return { keywordSources: rows.filter(([card, , source]) => granted(card) === 'full' && granted(source) === 'full') };
-	}
-
-	/**
-	 * The creatures that can't block, for the cards this seat is sent at all: a battlefield creature
-	 * is public, and a face-down one's restriction is its face-down card's, so it reads as itself.
-	 */
-	function cantBlockSeen(ids: CantBlock | undefined): { cantBlock?: CantBlock } {
-		if (ids === undefined) return {};
-		return { cantBlock: ids.filter((id) => granted(id) !== 'hidden') };
+	/** A card this seat is sent at all, face down or whole: a battlefield permanent is public, and the bridge never names a face-down one. */
+	function sentAtAll(id: number): boolean {
+		return granted(id) !== 'hidden';
 	}
 
 	/** Who may block whom, for the cards this seat is sent at all: attackers and blockers are on a battlefield, so public; the rule is cantBlock's. */
-	function canBlockSeen(pairs: CanBlock | undefined): { canBlock?: CanBlock } {
-		if (pairs === undefined) return {};
-		const sent = (id: number): boolean => granted(id) !== 'hidden';
-		return { canBlock: pairs.filter(([attacker]) => sent(attacker)).map(([attacker, blockers]) => [attacker, blockers.filter(sent)]) };
-	}
-
-	/** The printed type lines, for the cards this seat is sent at all: a battlefield permanent is public, and the bridge never names a face-down one. */
-	function printedTypesSeen(pairs: PrintedTypes | undefined): { printedTypes?: PrintedTypes } {
-		if (pairs === undefined) return {};
-		return { printedTypes: pairs.filter(([id]) => granted(id) !== 'hidden') };
-	}
-
-	/** The printed power and toughness, for the cards this seat is sent at all: a battlefield creature is public, and the bridge never names a face-down one. */
-	function printedPTSeen(rows: PrintedPT | undefined): { printedPT?: PrintedPT } {
-		if (rows === undefined) return {};
-		return { printedPT: rows.filter(([id]) => granted(id) !== 'hidden') };
+	function canBlockSeen(pairs: CanBlock): CanBlock {
+		return pairs.filter(([attacker]) => sentAtAll(attacker)).map(([attacker, blockers]) => [attacker, blockers.filter(sentAtAll)]);
 	}
 
 	/**
-	 * The cards whose condition is on, for the faces this seat may read: a card in the other seat's
-	 * hand, or a face-down one, says nothing — whether its condition is on would say what it is.
+	 * Each sibling beside a state frame, as this seat may see it: a pair or row naming a card it may
+	 * not see would say where that card is, or what it is. One rule per key of `StateSiblings`, so a
+	 * sibling added to the schema without a rule here does not compile.
 	 */
-	function conditionMetSeen(ids: ConditionMet | undefined): { conditionMet?: ConditionMet } {
-		if (ids === undefined) return {};
-		return { conditionMet: ids.filter((id) => granted(id) === 'full') };
+	const siblingRules: { [K in keyof StateSiblings]-?: (value: NonNullable<StateSiblings[K]>) => StateSiblings[K] } = {
+		// Passed through UNREDACTED: both ids name stack items, and the Stack zone is in `PUBLIC_ZONES`,
+		// so a pairing of two ids already on the public stack hides nothing a card redaction elsewhere in
+		// this same frame has not already hidden (the SOURCE card of a face-down spell on the stack, say:
+		// this pairing never carries a name, only ids the client already has).
+		stackTargetSpells: (pairs) => pairs,
+		// Which card set each stack trigger off, for the cards this seat may see.
+		stackTriggeredBy: (pairs) => pairs.filter(([, card]) => seen(card) === 'full'),
+		pendingTriggers: pendingSeen,
+		// The waiting effects this seat may see, by the card that made each one (its words name it).
+		waitingEffects: (effects) => effects.filter((e) => granted(e.source) === 'full'),
+		// Which card made each token, for the sources this seat may see: the pair names that card.
+		tokenSources: (pairs) => pairs.filter(([, source]) => granted(source) === 'full'),
+		// The keywords an effect gave, for the cards this seat may read, from sources it may read.
+		keywordSources: (rows) => rows.filter(([card, , source]) => granted(card) === 'full' && granted(source) === 'full'),
+		// Which card made each effect, for the sources this seat may see.
+		effectSources: (pairs) => pairs.filter(([, source]) => seen(source) === 'full'),
+		// A face-down creature's restriction is its face-down card's, so it reads as itself.
+		cantBlock: (ids) => ids.filter(sentAtAll),
+		canBlock: canBlockSeen,
+		printedTypes: (rows) => rows.filter(([id]) => sentAtAll(id)),
+		printedPT: (rows) => rows.filter(([id]) => sentAtAll(id)),
+		// The life each player has committed to a payment: every player is public.
+		lifePaying: (rows) => rows,
+		// Whether a card's condition is on would say what it is, so only for the faces this seat may read.
+		conditionMet: (ids) => ids.filter((id) => granted(id) === 'full'),
+	};
+
+	function siblingsSeen(payload: StateSiblings): StateSiblings {
+		const out: Record<string, unknown> = {};
+		// Each rule takes its own key's value; the table's type is what pairs them.
+		for (const [key, rule] of Object.entries(siblingRules) as [keyof StateSiblings, (value: never) => unknown][]) {
+			const value = payload[key];
+			if (value !== undefined) out[key] = rule(value as never);
+		}
+		return out as StateSiblings;
 	}
 
 	/**
@@ -1263,27 +1237,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 						payload: {
 							gameView: projectTable(frame.payload.gameView, vis, true),
 							sequenceNumber: frame.payload.sequenceNumber,
-							// Passed through UNREDACTED: both
-							// ids name stack items, and the Stack zone is in `PUBLIC_ZONES`, so a
-							// pairing of two ids already on the public stack hides nothing a card
-							// redaction elsewhere in this same frame has not already hidden (the
-							// SOURCE card of a face-down spell on the stack, say — this pairing
-							// never carries a name, only ids the client already has).
-							...(frame.payload.stackTargetSpells === undefined
-								? {}
-								: { stackTargetSpells: frame.payload.stackTargetSpells }),
-							...triggeredBySeen(frame.payload.stackTriggeredBy),
-							...pendingSeen(frame.payload.pendingTriggers),
-							...effectsSeen(frame.payload.waitingEffects),
-							...tokensSeen(frame.payload.tokenSources),
-							...keywordSourcesSeen(frame.payload.keywordSources),
-							...effectSourcesSeen(frame.payload.effectSources),
-							...cantBlockSeen(frame.payload.cantBlock),
-							...canBlockSeen(frame.payload.canBlock),
-							...printedTypesSeen(frame.payload.printedTypes),
-							...printedPTSeen(frame.payload.printedPT),
-							...(frame.payload.lifePaying === undefined ? {} : { lifePaying: frame.payload.lifePaying }),
-							...conditionMetSeen(frame.payload.conditionMet),
+							...siblingsSeen(frame.payload),
 							...journalSeen(frame.payload),
 						},
 					};
@@ -1294,21 +1248,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 						method: 'applyDelta',
 						payload: {
 							packet: projectPacket(frame.payload.packet),
-							...(frame.payload.stackTargetSpells === undefined
-								? {}
-								: { stackTargetSpells: frame.payload.stackTargetSpells }),
-							...triggeredBySeen(frame.payload.stackTriggeredBy),
-							...pendingSeen(frame.payload.pendingTriggers),
-							...effectsSeen(frame.payload.waitingEffects),
-							...tokensSeen(frame.payload.tokenSources),
-							...keywordSourcesSeen(frame.payload.keywordSources),
-							...effectSourcesSeen(frame.payload.effectSources),
-							...cantBlockSeen(frame.payload.cantBlock),
-							...canBlockSeen(frame.payload.canBlock),
-							...printedTypesSeen(frame.payload.printedTypes),
-							...printedPTSeen(frame.payload.printedPT),
-							...(frame.payload.lifePaying === undefined ? {} : { lifePaying: frame.payload.lifePaying }),
-							...conditionMetSeen(frame.payload.conditionMet),
+							...siblingsSeen(frame.payload),
 							...journalSeen(frame.payload),
 						},
 					};

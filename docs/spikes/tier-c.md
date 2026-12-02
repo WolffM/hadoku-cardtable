@@ -1,5 +1,7 @@
 # PR-4 spike 3 — Tier C: does the delta stream survive a JSON round trip?
 
+> The code under `scripts/spike/tierc/{src,run.sh}` was deleted on 2026-12-02; it is in commit `149c19b4e`: `git show 149c19b4e:<path>`. Its evidence under `scripts/spike/tierc/out/` stays where this page cites it.
+
 Wave 7, lane A. The experiment `docs/spikes/itoclient.md` (Wave 6, lane F) named
 as the one that could change the plan:
 

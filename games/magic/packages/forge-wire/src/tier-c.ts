@@ -21,10 +21,11 @@
  *   constants in declaration order, with each one's declared `TrackableType`.
  *
  * `tier-c.test.ts` loads all four and checks this file against them in both
- * directions. The JSON form itself is the one `JsonDelta.java` in that spike
- * wrote and read back (`scripts/spike/tierc/src/JsonDelta.java`, `encode` /
- * `decode`): every value is a small object tagged by `t`, because bare JSON
- * cannot tell an `Integer` from a `Long` and the round trip had to be exact.
+ * directions. The JSON form itself is the one that spike's `JsonDelta.java`
+ * wrote and read back (`encode` / `decode`; deleted since, it is in commit
+ * `149c19b4e` under `scripts/spike/tierc/`): every value is a small object
+ * tagged by `t`, because bare JSON cannot tell an `Integer` from a `Long` and
+ * the round trip had to be exact.
  *
  * ## What is NOT here, on purpose
  *
