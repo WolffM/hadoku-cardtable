@@ -3,7 +3,7 @@
  *
  * The engine runs on the server, and this browser renders what it is sent.
  *
- * ## Mounting this no longer creates anything (w23)
+ * ## Mounting this creates nothing
  *
  * It used to: `#/draft/<id>` was its own route, the id was minted in the
  * browser, and the server's `join` handler opened the room and dealt the draft
@@ -66,12 +66,14 @@ import {
   applyUse,
   leanOn,
   closeDraft,
+  connectionFacts,
   isComplete,
   startDraft,
   watchSeat,
   type DraftTransport,
   type SocketDraft,
 } from '../draft/socket.ts';
+import { connectionState, type ConnectionPhase, type ConnectionState } from '../draft/connection.ts';
 import { tallySeats } from '../draft/seatStatus.ts';
 import { initialState, nextTable, type TableState } from '../draft/table.ts';
 import { DraftScreen, DraftSkeleton, PackTools } from '../components/DraftScreen.tsx';
@@ -173,6 +175,7 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
   const seats = view?.seats ?? [];
   const { humans, bots, open } = tallySeats(seats);
   const done = draft !== null && isComplete(draft);
+  const connection = draft && connectionState(connectionFacts(draft));
   // The draft's frame rate, in the server's log (`rooms/page-frames.ts`): a summary every few picks, the frames split by
   // whether a pack waits on this seat.
   const myPack = view?.viewer.kind === 'seat' ? view.viewer.pack.length : 0;
@@ -180,7 +183,7 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
   usePageFrames('draft', view !== null && !done, () => ({ pick: picked, pack: myPack, seats: seats.length, bots }), picked < 0 ? undefined : Math.floor(picked / 3), myPack > 0 ? 'pick' : 'wait');
 
   // This seat's visible cards, warmed in the background as each new pack or pool arrives
-  // (wave 73 §B: the plan's own cards, since no bundled file names them any more — see `art-preload.ts`'s header).
+  // (the plan's own cards, since no bundled file names them any more — see `art-preload.ts`'s header).
   useEffect(() => {
     if (view !== null) preloadCubeArt(viewerCards(view));
   }, [view]);
@@ -263,8 +266,7 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
         {/* The plan by name, from the pod itself: one source's, or the three rounds' joined. */}
         {ctx?.pod?.plan != null && ctx.pod.roundNames !== null && <span className="pod__cube">{planDisplayName(ctx.pod.plan, ctx.pod.roundNames)}</span>}
         <PodSeats
-          connected={draft?.connected === true}
-          everConnected={draft?.everConnected === true}
+          connection={connection}
           seated={seats.length}
           humans={humans}
           bots={bots}
@@ -359,6 +361,7 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
             nextPayload={null}
             buildStore={buildStore}
             arrivedWhole={draft?.arrivedWhole ?? false}
+            connection={connection}
             side={side}
             onWatch={(seatId) => {
               if (draft !== null) watchSeat(draft, seatId);
@@ -374,29 +377,35 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
 /* ── who is at the table ─────────────────────────────────────────────── */
 
 interface PodSeatsProps {
-  connected: boolean;
-  everConnected: boolean;
+  connection: ConnectionState | null;
   seated: number;
   humans: number;
   bots: number;
   open: number;
 }
 
+/** The dot's word for a phase: the socket is up, or why it is not. */
+function dotState(phase: ConnectionPhase | undefined): 'connected' | 'connecting' | 'reconnecting' | 'updating' {
+  if (phase === undefined || phase === 'connecting' || phase === 'updating') return phase ?? 'connecting';
+  return phase === 'offline' ? 'reconnecting' : 'connected';
+}
+
 /**
- * The connection, as a dot, and who is at the table, from the server's
+ * The connection, as a dot (the phase the banner shows), and who is at the table, from the server's
  * snapshot and from nothing else — nothing at all before the first payload.
  */
 function PodSeats(props: PodSeatsProps) {
-  const { connected, everConnected, seated, humans, bots, open } = props;
+  const { connection, seated, humans, bots, open } = props;
+  const state = dotState(connection?.phase);
 
   return (
     <div className="pod__seats" data-testid="pod-seats">
       <span
-        className={connected ? 'pod__dot pod__dot--on' : 'pod__dot'}
+        className={state === 'connected' ? 'pod__dot pod__dot--on' : 'pod__dot'}
         data-testid="pod-conn"
-        data-state={connected ? 'connected' : everConnected ? 'reconnecting' : 'connecting'}
+        data-state={state}
         role="img"
-        aria-label={connected ? 'connected' : everConnected ? 'reconnecting' : 'connecting'}
+        aria-label={state}
       />
       {seated > 0 && (
         <span className="pod__tally" data-testid="pod-tally">
