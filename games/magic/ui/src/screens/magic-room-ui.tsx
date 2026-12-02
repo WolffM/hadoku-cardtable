@@ -165,7 +165,7 @@ import { clockOn, picksOwnDeck, roomLiveFeedKey, type ClockStart, type Construct
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
 import { myDecksClient, type MyDeck, type MyDecksClient } from '../deck/myDecks.ts';
 import { listBuiltDecks, type BuiltDeck } from '../deck/builtDecks.ts';
-import { followMatchOnce, openNewMatch } from '../play/live/matchStart.ts';
+import { enterMatch, followMatchOnce } from '../play/live/matchStart.ts';
 import { PodScreen } from './PodScreen.tsx';
 import { DraftLobby } from './DraftLobby.tsx';
 import { ActionButton } from '@hadoku/game-ui/components/ActionButton.tsx';
@@ -1109,7 +1109,9 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
    * In a plain room, only a game my own press in this room started is followed into: a series' FIRST
    * game (my Ready), and each of a Gauntlet's, whose next game is set up in the room (its pick, its
    * Ready). Every other later game is entered by my own press on the table's door (`tableDoor.ts`):
-   * the room's record says which game this is, so a reload or a slow read cannot walk me in.
+   * the room's record says which game this is, so a reload or a slow read cannot walk me in. A game
+   * this page has entered by any way (`enterMatch`: a door, the list, a board going on to the game
+   * that replaced its own) is never followed into again.
    */
   const firstGame = myTable !== null && myTable.matchId === matchId && (myTable.series.games.length === 0 || mode === 'gauntlet');
   const follow = podRoom ? roundFollow : matchId !== null && firstGame ? matchId : null;
@@ -1163,7 +1165,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
     // Never while `sideboarding`: `bothReady` is the SAME per-player `ready` flag the sideboard
     // step's own Ready sets (`SideboardStep`'s `onReady` → `tables.ready`), so once both have
     // readied the SIDEBOARD, this effect saw `bothReady` again and started the match itself,
-    // calling `openNewMatch` with no press — the exact flash `SeriesEnterNext` exists to stop,
+    // calling `enterMatch` with no press — the exact flash `SeriesEnterNext` exists to stop,
     // just from a THIRD caller `TableSideboard.tsx`/`GameResultScreen.tsx` never touched. A
     // Gauntlet's `between` phase is untouched: its next round genuinely IS "set up in the room"
     // by this same effect (`GameResultScreen`'s own "starts nothing" case).
@@ -1871,6 +1873,8 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
                 <ul className="pod-seats pod-seats--table table-seats" data-testid="room-players">
                   {[0, 1].map((seat) => {
                     const player = players.find((p) => p.seat === seat);
+                    // The seat's member by id: two members may share a name.
+                    const member = members.find((m) => m.id === view?.seats[seat]);
                     if (aiSeat?.seat === seat) {
                       return (
                         <li key={seat} className="pod-seats__seat" data-testid={`room-seat-${seat}`} data-ai="">
@@ -1926,11 +1930,9 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
                         key={seat}
                         seat={seat}
                         player={{ ...player, ready: readyAt(players.indexOf(player)) }}
-                        face={faceOf(members.find((m) => m.name === player.name))}
-                        leader={player.you ? iAmLeader : !iAmLeader && player.name === leaderMember?.name}
-                        {...(iAmLeader && !player.you && members.some((m) => m.name === player.name)
-                          ? { onMakeLeader: () => makeLeader(members.find((m) => m.name === player.name)!.id) }
-                          : {})}
+                        face={faceOf(member)}
+                        leader={player.you ? iAmLeader : !iAmLeader && member === leaderMember}
+                        {...(iAmLeader && !player.you && member !== undefined ? { onMakeLeader: () => makeLeader(member.id) } : {})}
                         {...(player.you
                           ? {
                               onReady: () =>
@@ -1944,7 +1946,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
                 </ul>
               </div>
               <RoomSpectators
-                spectators={membersHere(members, view?.here, view?.you.id ?? null).filter((m) => !players.some((p) => p.name === m.name))}
+                spectators={membersHere(members, view?.here, view?.you.id ?? null).filter((m) => !view?.seats.includes(m.id))}
                 myId={view?.you.id ?? null}
                 leaderId={view?.leader ?? ''}
                 {...(seated ? { onWatch: standUp } : {})}
@@ -2347,7 +2349,7 @@ function startInto(start: Promise<StartOutcome>, refuse: (sentence: string) => v
   start
     .then((outcome) => {
       if (outcome.ok) {
-        openNewMatch(outcome.matchId);
+        enterMatch(outcome.matchId, { sound: true });
         return;
       }
       refuse(outcome.error);

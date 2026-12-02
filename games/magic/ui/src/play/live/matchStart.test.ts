@@ -4,27 +4,35 @@ import { closeMatch, subscribe, type LiveMatch } from './match.ts';
 
 const played: string[] = [];
 const navigated: unknown[] = [];
+/** The routes navigated to in the place of the page's current entry (`{ replace: true }`). */
+const replaced: unknown[] = [];
 vi.mock('@hadoku/game-ui/sound/index.ts', () => ({ playRole: (role: string) => played.push(role) }));
-vi.mock('@hadoku/game-ui/screens/route.ts', () => ({ navigate: (route: unknown) => navigated.push(route) }));
+vi.mock('@hadoku/game-ui/screens/route.ts', () => ({
+  navigate: (route: unknown, options?: { replace?: boolean }) => {
+    navigated.push(route);
+    if (options?.replace === true) replaced.push(route);
+  },
+}));
 /** Each match's room, answered when the test resolves it. */
 const roomAnswers = new Map<string, (room: unknown) => void>();
 vi.mock('../../rooms/api.ts', () => ({
   roomsClient: () => ({ roomOfMatch: (matchId: string) => new Promise((resolve) => roomAnswers.set(matchId, resolve)) }),
 }));
 
-const { BOARD_WAIT_MS, forgetMatchesFollowed, holdOnScreen, knownRoomOfMatch, matchStartSounded, openNewMatch, takeWarmMatch, warmMatchesFrom, warmMatchesWith } = await import(
+const { BOARD_WAIT_MS, enterMatch, followMatchOnce, forgetMatchesFollowed, holdOnScreen, knownRoomOfMatch, matchStartSounded, takeWarmMatch, warmMatchesFrom, warmMatchesWith } = await import(
   './matchStart.ts'
 );
 
-describe('openNewMatch', () => {
+describe('enterMatch', () => {
   beforeEach(() => {
     played.length = 0;
     navigated.length = 0;
+    replaced.length = 0;
   });
 
   it('sounds the game start once per match, however many paths open it', () => {
-    openNewMatch('m-1');
-    openNewMatch('m-1');
+    enterMatch('m-1', { sound: true });
+    enterMatch('m-1', { sound: true });
     expect(played).toEqual(['g.match-start']);
     expect(navigated).toEqual([
       { kind: 'match', matchId: 'm-1' },
@@ -34,9 +42,26 @@ describe('openNewMatch', () => {
   });
 
   it('a rematch is a new match and sounds again', () => {
-    openNewMatch('m-2');
+    enterMatch('m-2', { sound: true });
     expect(played).toEqual(['g.match-start']);
     expect(matchStartSounded('m-3')).toBe(false);
+  });
+
+  it('a game that replaces the board’s own sounds its start, is followed, and takes the board’s place in the history', () => {
+    enterMatch('m-4', { sound: true, replace: true });
+    expect(played).toEqual(['g.match-start']);
+    expect(navigated).toEqual([{ kind: 'match', matchId: 'm-4' }]);
+    expect(replaced).toEqual([{ kind: 'match', matchId: 'm-4' }]);
+    followMatchOnce('m-4', true);
+    expect(navigated, 'followed: the room never carries this page in again').toHaveLength(1);
+  });
+
+  it('a game already under way (Return to game, Watch) walks in the same way, with no start sound', () => {
+    enterMatch('m-5', { sound: false });
+    expect(played).toEqual([]);
+    expect(matchStartSounded('m-5')).toBe(false);
+    expect(navigated).toEqual([{ kind: 'match', matchId: 'm-5' }]);
+    expect(replaced).toEqual([]);
   });
 });
 
@@ -87,8 +112,8 @@ describe('the walk from the room to the board (w79d, item 5)', () => {
   });
 
   it('keeps the room up until the board has a state and its room is known, then hands the same handle to the match screen', async () => {
-    openNewMatch('m-10');
-    openNewMatch('m-10');
+    enterMatch('m-10', { sound: true });
+    enterMatch('m-10', { sound: true });
     expect(opened).toHaveLength(1);
     expect(navigated).toEqual([]);
     changed(opened[0]!, { connected: true });
@@ -105,7 +130,7 @@ describe('the walk from the room to the board (w79d, item 5)', () => {
   });
 
   it('a refusal hands over as soon as the room is answered, so the board can say it', async () => {
-    openNewMatch('m-11');
+    enterMatch('m-11', { sound: true });
     roomAnswers.get('m-11')!(null);
     await Promise.resolve();
     expect(navigated).toEqual([]);
@@ -115,7 +140,7 @@ describe('the walk from the room to the board (w79d, item 5)', () => {
   });
 
   it('a board that never draws hands over after the wait, and a handle nobody adopts is closed', () => {
-    openNewMatch('m-12');
+    enterMatch('m-12', { sound: true });
     vi.advanceTimersByTime(BOARD_WAIT_MS - 1);
     expect(navigated).toEqual([]);
     vi.advanceTimersByTime(1);
@@ -127,11 +152,11 @@ describe('the walk from the room to the board (w79d, item 5)', () => {
 
   it('a match the screen already holds is not opened again: the second socket would replace the screen\'s', () => {
     const release = holdOnScreen('m-13');
-    openNewMatch('m-13');
+    enterMatch('m-13', { sound: true });
     expect(opened).toHaveLength(0);
     expect(navigated).toEqual([{ kind: 'match', matchId: 'm-13' }]);
     release();
-    openNewMatch('m-13');
+    enterMatch('m-13', { sound: true });
     expect(opened).toHaveLength(1);
   });
 
@@ -139,7 +164,7 @@ describe('the walk from the room to the board (w79d, item 5)', () => {
     warmMatchesWith(null);
     let landed: (loaded: typeof opener) => void = () => undefined;
     warmMatchesFrom(() => new Promise((resolve) => (landed = resolve)));
-    openNewMatch('m-14');
+    enterMatch('m-14', { sound: true });
     expect(navigated, 'not in cold while the board is on its way').toEqual([]);
     landed(opener);
     await vi.waitFor(() => expect(opened).toHaveLength(1));
@@ -153,7 +178,7 @@ describe('the walk from the room to the board (w79d, item 5)', () => {
     warmMatchesWith(null);
     warmMatchesFrom(() => Promise.reject(new Error('chunk gone')));
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    openNewMatch('m-15');
+    enterMatch('m-15', { sound: true });
     await vi.waitFor(() => expect(navigated).toEqual([{ kind: 'match', matchId: 'm-15' }]));
     expect(opened).toHaveLength(0);
     expect(warned).toHaveBeenCalledOnce();

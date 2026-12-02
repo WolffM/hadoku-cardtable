@@ -66,6 +66,11 @@ export function pickFeatured(candidates: readonly FeaturedCandidate[], now: numb
 	return best === null ? null : { matchId: best.matchId, roomId: best.roomId };
 }
 
+/** The pick as `caller` is offered it: never their own game, as the front page joins it and a seat holder's join takes their seat. */
+export function featuredFor(pick: FeaturedPick | null, seatOf: (matchId: string, caller: string) => number | null, caller: string): FeaturedPick | null {
+	return pick !== null && seatOf(pick.matchId, caller) !== null ? null : pick;
+}
+
 /** The candidates among the server's matches: live games between two people, in a room that is not a testing room. */
 export function featuredCandidates(matches: readonly Match[], roomOf: (matchId: string) => { id: string; testing?: boolean } | undefined, now: number): FeaturedCandidate[] {
 	const out: FeaturedCandidate[] = [];

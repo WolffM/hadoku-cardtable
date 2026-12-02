@@ -42,7 +42,7 @@ import {
 } from '@hadoku/game-ui/front/RoomFront.tsx';
 import { ConstructedIcon, DecksFacingScene, DieIcon, DraftIcon, PodScene, StaircaseIcon, SwordsIcon, TrophyIcon } from '@hadoku/game-ui/front/icons.tsx';
 import { tablesClient } from '../screens/tables.ts';
-import { openNewMatch } from '../play/live/matchStart.ts';
+import { enterMatch } from '../play/live/matchStart.ts';
 import { warmRoom } from './warm.ts';
 import type { RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import { getPlayPrefsClient, PLAY_PREFS_DEFAULTS } from '../play/live/prefs.ts';
@@ -294,7 +294,7 @@ export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
     if (scenario !== undefined && pod === null) {
       const started = await tablesClient().startVsBot(room.id);
       if (started.ok) {
-        openNewMatch(started.matchId);
+        enterMatch(started.matchId, { sound: true });
         return true;
       }
     }

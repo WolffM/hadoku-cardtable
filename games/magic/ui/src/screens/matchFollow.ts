@@ -10,6 +10,7 @@
  */
 import { useEffect } from 'react';
 
+import { enterMatch } from '../play/live/matchStart.ts';
 import { roomsClient, type RoomView } from '../rooms/api.ts';
 import { roomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import { navigate, type Route } from '@hadoku/game-ui/screens/route.ts';
@@ -40,7 +41,9 @@ export function useFollowReplacedGame(matchId: string, roomId: string | null, ov
             if (!live || room === null) return;
             tableId ??= room.tables.find((t) => t.matchId === matchId)?.id ?? null;
             const next = tableId === null ? null : replacedGameRoute(room, matchId, tableId);
-            if (next !== null) navigate(next, { replace: true });
+            // The next game is walked into as every new game is, in the place of the board it replaces.
+            if (next?.kind === 'match') enterMatch(next.matchId, { sound: true, replace: true });
+            else if (next !== null) navigate(next, { replace: true });
           },
           // An unanswered read is asked again at the room's next change or the feed's fallback read.
           () => undefined,

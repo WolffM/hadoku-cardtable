@@ -335,6 +335,8 @@ interface Table {
   draftStartedAt?: string | null;
   /** Who the ROOM says is in it — a streamed room's seats come from here. */
   members?: { id: string; name: string; ready?: boolean; avatarId?: string }[];
+  /** `RoomView.seats`: the member id in each seat. Absent ⇒ each seated player's member, found by name. */
+  seats?: (string | null)[];
   /** `POST /api/rooms/:id/ready` and `…/start` refuse with this sentence. */
   refuseRoomWrite?: { status: number; error: string };
   /** The room record read fails, while the table read still works. */
@@ -410,6 +412,18 @@ function stubServer(table: Table) {
    */
   /** The room's members. `p-alice` is the caller, and the leader by default. */
   const membersOf = () => table.members ?? [{ id: 'p-alice', name: 'user-alice' }];
+  /** Each seat's member, a player at the first free seat from their own: a fixture may put two players in one. */
+  const seatsOf = (players: readonly RoomPlayer[]): (string | null)[] => {
+    const seats: (string | null)[] = [null, null];
+    for (const p of [...players].sort((a, b) => a.seat - b.seat)) {
+      const free = seats.findIndex((held, i) => held === null && i >= p.seat);
+      const at = free === -1 ? seats.indexOf(null) : free;
+      if (at !== -1) seats[at] = seatHolder(p);
+    }
+    return seats;
+  };
+  /** The member in a player's seat: the room's own seat list, else the member of that name. */
+  const seatHolder = (p: RoomPlayer): string => table.seats?.[p.seat] ?? membersOf().find((m) => m.name === p.name)?.id ?? `p-${p.name}`;
   /**
    * `RoomView.locks`, as `room/lobby.ts`'s `roomLocks` answers it: a dealt pod freezes everything; a
    * Ready (the table's, or a Gauntlet seat's, which is the same seat) or a game freezes what the room
@@ -448,6 +462,8 @@ function stubServer(table: Table) {
       ready: m.ready === true,
       joinedAt: '',
     })),
+    // Who holds each of the table's seats, by member id, as the server sends it.
+    seats: table.seats ?? seatsOf(table.players),
     matchId: table.matchId,
     draftStartedAt: table.draftStartedAt ?? null,
     ...(table.pod === undefined ? {} : { pod: table.pod }),
@@ -457,7 +473,7 @@ function stubServer(table: Table) {
       {
         id: 't-stub0001',
         // The seated players as members, as `http/rooms.ts` sends them: who holds a seat is what tells a spectator apart.
-        players: table.players.map((p) => ({ memberId: membersOf().find((m) => m.name === p.name)?.id ?? `p-${p.name}`, name: p.name })),
+        players: table.players.map((p) => ({ memberId: seatHolder(p), name: p.name })),
         matchId: table.matchId,
         series: table.series ?? { length: 1, wins: [0, 0], games: [], phase: 'seating' },
       },
@@ -1186,6 +1202,30 @@ describe('a room’s table', () => {
     await waitFor(() => expect(screen.getByTestId('constructed').getAttribute('data-members')).toBe('3'));
     expect(screen.getAllByTestId('room-spectator').map((li) => li.querySelector('.pod-seats__label')?.textContent)).toEqual(['user-watcher']);
     expect(screen.getByTestId('room-players').textContent).not.toContain('user-watcher');
+  });
+
+  // Every new account is named "Player" and a number until its owner renames it, and nothing keeps two from sharing one.
+  it('two members with one name: the one watching is a spectator, the one seated has the seat, its face and its Make leader', async () => {
+    const server = await mountRoom({
+      players: [opponent({ you: true, name: 'user-alice' }), opponent({ seat: 1, name: 'Player 1' })],
+      matchId: null,
+      members: [
+        { id: 'p-alice', name: 'user-alice' },
+        { id: 'p-watching', name: 'Player 1', avatarId: 'owl' },
+        { id: 'p-seated', name: 'Player 1', avatarId: 'fox' },
+      ],
+      seats: ['p-alice', 'p-seated'],
+    });
+    await waitFor(() => expect(screen.getByTestId('constructed').getAttribute('data-members')).toBe('3'));
+    const spectators = screen.getAllByTestId('room-spectator');
+    expect(spectators.map((li) => li.querySelector('.pod-seats__label')?.textContent), 'the member watching is among the spectators').toEqual(['Player 1']);
+    expect(spectators[0]!.querySelector('img')?.getAttribute('src'), 'with their own face').toMatch(/square_owl\.png$/);
+    expect(screen.getByTestId('room-seat-1').querySelector('img')?.getAttribute('src'), 'the seat draws the member who holds it').toMatch(/square_fox\.png$/);
+    const pageFetch = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => server.fetch(String(input), init));
+    onTestFinished(() => pageFetch.mockRestore());
+    fireEvent.click(within(screen.getByTestId('room-seat-1')).getByTestId('room-seat-make-leader'));
+    fireEvent.click(await screen.findByTestId('leader-ask-yes'));
+    await waitFor(() => expect(lastCall(server.calls, `/rooms/${ROOM}/leader`)?.body, 'Make leader on the seat passes the room to the member in it').toEqual({ memberId: 'p-seated' }));
   });
 
   /*

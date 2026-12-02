@@ -10,7 +10,7 @@
  */
 import type { RoomTable, TableGame } from '@hadoku/shared';
 
-import { openNewMatch } from '../play/live/matchStart.ts';
+import { enterMatch } from '../play/live/matchStart.ts';
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
 import type { TableCardGo } from './TableCard.tsx';
 
@@ -65,6 +65,6 @@ export function doorGo(door: TableDoor | null, roomId: string, tableId: string, 
   if (door.kind === 'sideboard') return { label, href: routeHash({ kind: 'room', roomId, tableId, step: 'sideboard' }), testId, door: door.kind };
   const { matchId } = door;
   const href = routeHash({ kind: 'match', matchId });
-  // A game entered for the first time opens the way every new game does: its start sound, and its board ready before the page turns.
-  return door.kind === 'enter' ? { label, href, testId, door: door.kind, onPress: () => openNewMatch(matchId) } : { label, href, testId, door: door.kind };
+  // Every door walks in the one way, its board ready before the page turns; a game entered for the first time with its start sound.
+  return { label, href, testId, door: door.kind, onPress: () => enterMatch(matchId, { sound: door.kind === 'enter' }) };
 }

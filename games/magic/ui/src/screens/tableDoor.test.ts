@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RoomTable, TableGame } from '@hadoku/shared';
+
+const entered = vi.hoisted(() => [] as unknown[]);
+vi.mock('../play/live/matchStart.ts', () => ({ enterMatch: (...args: unknown[]) => entered.push(args) }));
 
 import { doorGo, firstGameToFollow, seatAt, tableDoor } from './tableDoor.ts';
 
@@ -43,12 +46,21 @@ describe('a table’s one way in', () => {
 
   it('draws as one action: the sideboard’s own screen, or the game', () => {
     expect(doorGo({ kind: 'sideboard' }, 'r-1', 't-1', 'go')).toEqual({ label: 'Sideboard', href: '#/room/r-1/table/t-1/sideboard', testId: 'go', door: 'sideboard' });
-    expect(doorGo({ kind: 'return', matchId: 'm-2' }, 'r-1', 't-1', 'go')).toEqual({ label: 'Return to game', href: '#/match/m-2', testId: 'go', door: 'return' });
-    expect(doorGo({ kind: 'watch', matchId: 'm-2' }, 'r-1', 't-1', 'go')).toMatchObject({ label: 'Watch', href: '#/match/m-2' });
+    expect(doorGo({ kind: 'return', matchId: 'm-2' }, 'r-1', 't-1', 'go')).toEqual({ label: 'Return to game', href: '#/match/m-2', testId: 'go', door: 'return', onPress: expect.any(Function) });
+    expect(doorGo({ kind: 'watch', matchId: 'm-2' }, 'r-1', 't-1', 'go')).toMatchObject({ label: 'Watch', href: '#/match/m-2', onPress: expect.any(Function) });
     const enter = doorGo({ kind: 'enter', matchId: 'm-2' }, 'r-1', 't-1', 'go')!;
     expect(enter).toMatchObject({ label: 'Enter game', href: '#/match/m-2', door: 'enter' });
     expect(enter.onPress, 'a first entry opens the game the way every new game opens').toBeTypeOf('function');
     expect(doorGo(null, 'r-1', 't-1', 'go')).toBeNull();
+  });
+
+  it('every door into a game walks in the one way: Enter game with its start sound, Return to game and Watch without', () => {
+    for (const kind of ['enter', 'return', 'watch'] as const) doorGo({ kind, matchId: `m-${kind}` }, 'r-1', 't-1', 'go')!.onPress!();
+    expect(entered).toEqual([
+      ['m-enter', { sound: true }],
+      ['m-return', { sound: false }],
+      ['m-watch', { sound: false }],
+    ]);
   });
 });
 

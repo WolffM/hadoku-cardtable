@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { FEATURED_IDLE_MS, createFeatured, featuredCandidates, featuredScore, pickFeatured, type FeaturedCandidate, type FeaturedPick } from './featured.js';
+import { FEATURED_IDLE_MS, createFeatured, featuredCandidates, featuredFor, featuredScore, pickFeatured, type FeaturedCandidate, type FeaturedPick } from './featured.js';
 import type { Match } from './match.js';
 
 const NOW = 10_000_000;
@@ -100,5 +100,22 @@ describe('createFeatured', () => {
 		} finally {
 			featured.stop();
 		}
+	});
+});
+
+describe('featuredFor', () => {
+	const pick: FeaturedPick = { matchId: 'm-a', roomId: 'r-a' };
+	/** `m-a`'s seats: seat 0 held by `alice`, seat 1 by `bob`. */
+	const seatOf = (matchId: string, caller: string): number | null => (matchId === 'm-a' ? ({ alice: 0, bob: 1 } as Record<string, number>)[caller] ?? null : null);
+
+	it('is the pick for anyone who holds no seat in it', () => {
+		expect(featuredFor(pick, seatOf, 'carol')).toEqual(pick);
+		expect(featuredFor(null, seatOf, 'carol')).toBeNull();
+	});
+
+	// The front page joins the match it features as a watcher, and a seat holder's join takes their seat from the board they play on.
+	it('is never the caller’s own game, whichever seat they hold', () => {
+		expect(featuredFor(pick, seatOf, 'alice')).toBeNull();
+		expect(featuredFor(pick, seatOf, 'bob')).toBeNull();
 	});
 });

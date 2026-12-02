@@ -749,6 +749,33 @@ describe('two seats over the socket', () => {
 		expect(again.arrangements[0]).toEqual({ ...message, seat: 0 });
 	});
 
+	// A restored game numbers its cards afresh: an echo kept from before it names cards that are not there.
+	it('lets go of what it kept for a joiner when the match moves to a new epoch, and keeps what the seats send after it', async () => {
+		const { h, matchId, alice, bob } = await twoSeats();
+		await alice.request('forge:join', { matchId });
+		const joined = (await bob.request('forge:join', { matchId })) as { cursor: { epoch: string } };
+		const before = { matchId, type: 'arrangement', layout: 'single', rows: { all: [[3, 4]] } };
+		alice.socket.emit('forge:arrangement', before);
+		alice.socket.emit('forge:offered', { matchId, type: 'offered', cards: [] });
+		await vi.waitFor(() => expect(bob.arrangements).toHaveLength(1), { timeout: 5_000 });
+
+		const hostsBefore = h.hosts.length;
+		expect(h.handle.matches.restore(matchId), 'restored from its spec').not.toBeNull();
+		await waitUntil(() => h.hosts.length > hostsBefore, 'the restored match’s host');
+		(h.hosts.at(-1) as ReplayHost).push(...OPENING);
+		await waitUntil(() => bob.frames.some((f) => (f as { cursor: { epoch: string } }).cursor.epoch !== joined.cursor.epoch), 'an envelope of the new epoch');
+
+		const reloaded = await connect(h.port, edgeHeaders('bob'));
+		await reloaded.request('forge:join', { matchId });
+		await new Promise((r) => setTimeout(r, 100));
+		expect(reloaded.arrangements, 'nothing from before the restore').toEqual([]);
+		expect(reloaded.offereds, 'nothing from before the restore').toEqual([]);
+
+		const after = { ...before, rows: { all: [[11]] } };
+		alice.socket.emit('forge:arrangement', after);
+		await vi.waitFor(() => expect(reloaded.arrangements).toEqual([{ ...after, seat: 0 }]), { timeout: 5_000 });
+	});
+
 	/*
 	 * Offered (the operator, 2026-11-02): the battlefield cards a seat's board draws clickable,
 	 * so the other screen's chips keep clear of them. Only cards every other seat sees face up on

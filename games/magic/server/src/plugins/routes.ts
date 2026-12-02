@@ -30,6 +30,7 @@ import { attachUsage } from '@hadoku/game-server/http/usage';
 import { attachPeople, createPeople } from '@hadoku/game-server/people';
 import { discordEvents, SWEEP_MS } from '@hadoku/game-server/room/discord-events';
 import { createArtIds } from '../play/art-ids.js';
+import { featuredFor } from '../play/featured.js';
 import { tableGamesOf, type TableGameSource } from '../play/table-game.js';
 import type { CardtablePlugin } from './state.js';
 
@@ -73,12 +74,7 @@ export const routesPlugin: CardtablePlugin = {
 			challenges: state.challenges,
 			checkPlan: state.checkDraftPlan,
 			...(CONFIG.testNoRateLimits ? { createRateLimit: null } : {}),
-			// Never the caller's own game: the front page joins the match it features, and a seat
-			// holder's join takes their seat from the board they play on.
-			featured: (caller) => {
-				const pick = state.featured.current();
-				return pick !== null && (state.play?.matches.get(pick.matchId)?.seatOf(caller) ?? null) !== null ? null : pick;
-			},
+			featured: (caller) => featuredFor(state.featured.current(), (matchId, who) => state.play?.matches.get(matchId)?.seatOf(who) ?? null, caller),
 			closed: state.roomClosed,
 			forfeited: state.roomForfeited,
 			// Who has no cardtable screen open, from the one presence tracker (`plugins/rooms.ts`).

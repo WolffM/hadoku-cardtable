@@ -727,6 +727,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 			io.to(roomFor(match).roomId).emit(MATCH_EVENTS.restartState, state);
 		},
 		emit: (match, seat, envelope) => {
+			enterEpoch(match.id, envelope.cursor.epoch);
 			deps.onEnvelope?.(match.id, seat, envelope);
 			// Every watcher is sent the same envelope: to their own socket.io room, encoded once.
 			if (seat === WATCHER_SEAT) {
@@ -1035,6 +1036,13 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 	const grips = perMatch.map<{ seat: number; at: PlacedEcho['at'] }[]>();
 	/** Each seat's last `forge:offered`, by `seatKey`, for whoever joins next (`arrangements`' own shape). */
 	const offered = perMatch.map<OfferedEcho>();
+	/** Each match's epoch as its last envelope carried it. A restore starts a new one, its cards numbered afresh, so what was kept for a joiner goes. */
+	const epochs = perMatch.map<string>();
+	const enterEpoch = (matchId: string, epoch: string): void => {
+		const at = `${matchId}#`;
+		if (![undefined, epoch].includes(epochs.get(at))) for (const kept of [arrangements, placements, placed, grips, offered]) for (const key of kept.keys()) if (key.startsWith(at)) kept.delete(key);
+		epochs.set(at, epoch);
+	};
 	const seatKey = (matchId: string, seat: number): string => `${matchId}#${seat}`;
 	const isController = (matchId: string, seat: number, socketId: string): boolean =>
 		seat !== WATCHER_SEAT && connected.get(seatKey(matchId, seat)) === socketId;

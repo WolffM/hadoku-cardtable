@@ -1,5 +1,5 @@
 /**
- * Into a match the room has just started, with its `g.match-start` sound (the
+ * Into a match, and into one the room has just started with its `g.match-start` sound (the
  * operator, 2026-10-11: *"a 'start of game' sound that plays before the
  * coinflip … when both players are ready and the room is initiated"*).
  *
@@ -15,7 +15,7 @@ import { playRole } from '@hadoku/game-ui/sound/index.ts';
 import type { LiveMatch } from './match.ts';
 
 const sounded = new Set<string>();
-/** Every match this page has been carried into, by a room or a start. */
+/** Every match this page has entered: a room carries it into none of them again. */
 const followed = new Set<string>();
 
 /**
@@ -25,21 +25,20 @@ const followed = new Set<string>();
  * room's own link. A reload is a new page, and is carried in once again.
  */
 export function followMatchOnce(matchId: string, isNew: boolean): void {
-  if (followed.has(matchId)) return;
-  if (isNew) openNewMatch(matchId);
-  else {
-    followed.add(matchId);
-    enter(matchId);
-  }
+  if (!followed.has(matchId)) enterMatch(matchId, { sound: isNew });
 }
 
-export function openNewMatch(matchId: string): void {
+/**
+ * Into a match, by every way in, so the room never carries this page in again. `sound`: a new game's, once per match;
+ * `replace`: in the place of the page's current entry, as a board going on to the game that replaced its own.
+ */
+export function enterMatch(matchId: string, { sound, replace = false }: { sound: boolean; replace?: boolean }): void {
   followed.add(matchId);
-  if (!sounded.has(matchId)) {
+  if (sound && !sounded.has(matchId)) {
     sounded.add(matchId);
     playRole('g.match-start');
   }
-  enter(matchId);
+  enter(matchId, replace);
 }
 
 /*
@@ -56,8 +55,8 @@ export function openNewMatch(matchId: string): void {
  * holds a match's board back until it knows the match's room (`App.tsx`, `useMatchRoomId`), so that
  * is asked here too and the route changes with both answers in hand ({@link roomOfMatch}).
  * Every way into
- * a new match — both Ready, a table's pairing, Rematch, a bot game, the room list — comes through
- * {@link enter}, so they all walk the same way. A page opened on a match URL (a reload, a link)
+ * a match — both Ready, a table's pairing, Rematch, a bot game, the room list, the game that replaced
+ * a board's own, Return to game and Watch — comes through {@link enterMatch}, so they all walk the same way. A page opened on a match URL (a reload, a link)
  * has no room to keep up and still says "Connecting…" while it joins.
  */
 
@@ -99,7 +98,7 @@ export function knownRoomOfMatch(matchId: string): RoomView | null | undefined {
 }
 
 /**
- * Which room started `matchId`, asked once for the page: the walk in from a room ({@link enter}),
+ * Which room started `matchId`, asked once for the page: the walk in from a room ({@link enterMatch}),
  * the page's chat (`App.tsx`) and the board's way back (`MatchScreen.tsx`) all take this one
  * answer. A failed ask is not "no room", so it is not kept: the next asker asks again.
  */
@@ -136,30 +135,30 @@ export function holdOnScreen(matchId: string): () => void {
   return () => onScreen.delete(matchId);
 }
 
-/** The handle {@link enter} opened for this match, handed over once: the screen owns it from here. */
+/** The handle {@link enterMatch} opened for this match, handed over once: the screen owns it from here. */
 export function takeWarmMatch(matchId: string): LiveMatch | null {
   const match = warm.get(matchId)?.match ?? null;
   warm.delete(matchId);
   return match;
 }
 
-function enter(matchId: string): void {
+function enter(matchId: string, replace: boolean): void {
   if (opener === null && loadOpener !== null && !onScreen.has(matchId)) {
     // The match screen's chunk is still on its way: wait for it, so this match walks in warm too.
     loadOpener().then(
       (loaded) => {
         opener ??= loaded;
-        enter(matchId);
+        enter(matchId, replace);
       },
       (err: unknown) => {
         console.warn('[match] the board did not load ahead of its match; going in cold', err);
-        navigate({ kind: 'match', matchId });
+        navigate({ kind: 'match', matchId }, { replace });
       },
     );
     return;
   }
   if (opener === null || onScreen.has(matchId)) {
-    navigate({ kind: 'match', matchId });
+    navigate({ kind: 'match', matchId }, { replace });
     return;
   }
   if (warm.has(matchId)) return;
@@ -173,7 +172,7 @@ function enter(matchId: string): void {
     gone = true;
     stop();
     clearTimeout(timer);
-    navigate({ kind: 'match', matchId });
+    navigate({ kind: 'match', matchId }, { replace });
     // Still not adopted long after: the page went somewhere else, and the handle is nobody's.
     setTimeout(() => {
       if (warm.get(matchId)?.match === match) by.close(takeWarmMatch(matchId)!);
