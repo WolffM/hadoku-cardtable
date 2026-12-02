@@ -5,7 +5,7 @@
  */
 
 /*
- * The constructed table's two seats, drawn as the pod's (`magic-room-ui.tsx`'s `PlayerRow`), whose
+ * The constructed table's two seats, drawn as the pod's (`magic-room-ui.tsx`'s `SeatList`), whose
  * paint is `@hadoku/game-ui/seats/SeatChip.css`: wider, for the Ready button under the name.
  */
 .table-seats {

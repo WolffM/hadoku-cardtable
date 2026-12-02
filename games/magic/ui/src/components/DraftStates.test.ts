@@ -181,6 +181,17 @@ describe('a seat that has picked and waits for the pass', () => {
     expect(within(screen.getByTestId('pack')).queryAllByTestId('card')).toHaveLength(0);
     expect(screen.getByTestId('pack').textContent).toContain('Waiting for the next pack.');
   });
+
+  it('says what the connection is doing in place of the wait while it holds the seat', () => {
+    const view = seatView();
+    if (view.viewer.kind !== 'seat') throw new Error('expected a seat viewer');
+    const { seatId } = view.viewer;
+    const waiting = { ...view, waitingOn: view.waitingOn.filter((s) => s !== seatId) };
+    const { rerender } = mount(initialState(waiting), { connection: connectionState(facts({ connected: false, serverUpdating: true, seatId })) });
+    expect(screen.getByTestId('pack').textContent).toContain('Server updating — seat held.');
+    rerender(createElement(DraftScreen, { state: initialState(waiting), onChange: () => {}, connection: connectionState(facts({ connected: false, seatId })) } as never));
+    expect(screen.getByTestId('pack').textContent).toContain('Connection dropped — seat held. Reconnecting.');
+  });
 });
 
 describe('a seat the table is holding', () => {

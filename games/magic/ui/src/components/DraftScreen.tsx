@@ -745,8 +745,8 @@ export function DraftScreen({
     ? "Spectating."
     : watching
       ? "Waiting for the next pack."
-      : stalled
-        ? "Reconnecting — seat held."
+      : connection?.stalled
+        ? connection.detail
         : awaiting || waiting
           ? "Waiting for the next pack."
           : hidden > 0
