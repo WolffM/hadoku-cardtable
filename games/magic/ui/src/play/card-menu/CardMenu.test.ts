@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
-import { Board, forgetArrangements, onOwnArrangement, type BoardLayout } from '../Board.tsx';
+import { Board } from '../Board.tsx';
+import type { BoardLayout } from '../arrangement.ts';
+import { forgetArrangements, onOwnArrangement } from '../arrangement-store.ts';
 import type { BoardCard, BoardView } from '../adapter.ts';
 import { boardFromFixture, PLAY_FIXTURES } from '../fixtures.ts';
 import { CARD_LONG_PRESS } from '../inspect/index.ts';

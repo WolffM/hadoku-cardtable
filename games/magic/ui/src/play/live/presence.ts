@@ -82,7 +82,7 @@ import { OFFERED_EVENT, OfferedEchoSchema,
 } from '@hadoku/shared';
 
 import { newArrow, positionArrow } from './gestures/arrow.ts';
-import { endPlacement, expectPlacement, holdPlacementOf, pendingPlacementFor, renewPlacement, type PlayEnd } from '../Board.tsx';
+import { endPlacement, expectPlacement, holdPlacementOf, pendingPlacementFor, renewPlacement, type PlayEnd } from '../placement.ts';
 import { CAST_LANDING_ATTR, expectedGapBox, landCastGhost } from './gestures/cast.ts';
 import type { EntryWeight } from './entries.ts';
 import { drawnCentreOf, PRESENCE_CARD_ATTR, reportHandover, type HandoverFacts, type Report } from './handover-report.ts';
@@ -133,7 +133,7 @@ const NOT_YET = (): void => undefined;
  * just committed, told to every live `installPresence` instance so it can
  * send at once, outside the throttle — `sendRelease`'s own reason, a release
  * with no further movement should not wait on a move that may never come.
- * Module-level, the same shape `Board.tsx`'s `carryCastOffStack` listeners
+ * Module-level, the same shape `placement.ts`'s `carryCastOffStack` listeners
  * use: there is only ever one live board, but the gesture layer and this
  * module are separate lanes with no import of each other's internals.
  */
@@ -150,7 +150,7 @@ export interface PresenceHost {
   readonly transport: Pick<MatchTransport, 'on' | 'emit'>;
   /** The display name of the player a seat holds, for the tag on that seat's cursor. */
   readonly nameOfSeat: (seat: number) => string | null;
-  /** The other seat's player id, for the column their release reserves (`Board`'s `expectPlacement`). Absent: nothing is reserved. */
+  /** The other seat's player id, for the column their release reserves (`placement.ts`'s `expectPlacement`). Absent: nothing is reserved. */
   readonly theirPlayerId?: () => number | null;
   /**
    * The Forge player a SEAT holds (`match.ts`'s `playerIdOfSeat`), so a placement

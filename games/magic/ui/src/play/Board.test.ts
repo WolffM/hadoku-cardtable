@@ -33,35 +33,32 @@ import {
   type BoardView,
   type StackEntry,
 } from './adapter.ts';
-import { expectPlacement, pendingPlacementFor, applyTheirArrangement, onOwnArrangement, type OwnArrangementListener,
-  Board,
-  clearPlacementColumns,
-  commitHandMove,
-  copiesIn,
-  drawnRows,
-  forgetArrangements,
-  forgetPendingPlacements,
+import { Board, groupedStack } from './Board.tsx';
+import {
   group,
-  groupedStack,
-  portraitGroup,
   handOrder,
-  notePlayedTo,
-  placementAt,
-  previewPlayedTo,
-  showPlacementColumns,
+  portraitGroup,
   slotKey,
-  snapTo,
-  virtualColumns,
-  withColumnsToWidth,
   withHandMove,
   withMove,
   type Arrangement,
-  type BoardInteraction,
-  type Grouped,
   type BoardLayout,
   type DropTarget,
-  type SlotGeometry,
-} from './Board.tsx';
+  type Grouped,
+} from './arrangement.ts';
+import { applyTheirArrangement, commitHandMove, forgetArrangements, onOwnArrangement, type OwnArrangementListener } from './arrangement-store.ts';
+import type { BoardInteraction } from './interaction.ts';
+import {
+  clearPlacementColumns,
+  expectPlacement,
+  forgetPendingPlacements,
+  notePlayedTo,
+  pendingPlacementFor,
+  placementAt,
+  previewPlayedTo,
+  showPlacementColumns,
+} from './placement.ts';
+import { snapTo, virtualColumns, withColumnsToWidth, type SlotGeometry } from './snap.ts';
 import { boardFromFixture, loadPackets, PLAY_FIXTURES } from './fixtures.ts';
 import { foldPackets, type WireState } from './fold.ts';
 import { expectWirePackets, isAnnotationKey, type WireObject } from './wire.ts';
@@ -5373,10 +5370,12 @@ describe('wave 32 §B — Q4b: the drag that is ours', () => {
     const li = container.querySelector<HTMLElement>('.seat[data-viewer] [data-card-id="8"]')!;
     expect(li.hasAttribute('data-arrange-card'), 'the seam the gestures layer stands down on').toBe(true);
     expect(li.hasAttribute('draggable'), 'the browser is never asked to drag it').toBe(false);
-    const source = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', 'Board.tsx'), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/^\s*\/\/.*$/gm, '');
-    expect(source).not.toMatch(/draggable=|dataTransfer|onDrag|onDrop\b|dropEffect|effectAllowed|DragEvent/);
+    for (const file of ['Board.tsx', 'interaction.ts', 'arrangement.ts', 'arrangement-store.ts', 'snap.ts', 'placement.ts']) {
+      const source = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', file), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/^\s*\/\/.*$/gm, '');
+      expect(source, file).not.toMatch(/draggable=|dataTransfer|onDrag|onDrop\b|dropEffect|effectAllowed|DragEvent/);
+    }
   });
 
 });
@@ -6086,93 +6085,6 @@ describe('wave 36 §B — T10: the arrangement survives a reload (D1)', () => {
     } finally {
       Object.defineProperty(globalThis, 'sessionStorage', { value: real, configurable: true });
     }
-  });
-});
-
-describe('drawnRows: an attacker is drawn on its own, never inside a pile', () => {
-  // The operator, 2026-10-28: "when a 'stack' of tokens attacks … let's have them split up into individual
-  // cards and not show the 9x pill while the attack is happening."
-  const token = (id: number, attacking = false) =>
-    ({ id, token: true, attacking, card: { name: 'Goblin', typeLine: 'Token Creature — Goblin' } }) as BoardCard;
-  const ids = (g: Grouped, row: 'front' | 'creatures') => g[row].map((pile) => pile.map((c) => c.id));
-  const nine = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-
-  it('a pile of N with k attacking: k single columns and one pile of N−k', () => {
-    const arranged: Arrangement = { [slotKey(0, 'front')]: [[20], nine, [21]] };
-    const cards = [token(20), ...nine.map((id) => token(id, id <= 3)), token(21)];
-    const rows = drawnRows(group(cards, 0, arranged, 'single'), 'single');
-    expect(ids(rows, 'front')).toEqual([[20], [4, 5, 6, 7, 8, 9], [1], [2], [3], [21]]);
-    expect(rows.front.map(copiesIn)).toEqual([null, 6, null, null, null, null]);
-  });
-
-  it('every copy attacking: N singles, no pile and no ×N', () => {
-    const arranged: Arrangement = { [slotKey(0, 'creatures')]: [nine] };
-    const rows = drawnRows(group(nine.map((id) => token(id, true)), 0, arranged, 'type-separated'), 'type-separated');
-    expect(ids(rows, 'creatures')).toEqual(nine.map((id) => [id]));
-    expect(rows.creatures.every((p) => copiesIn(p) === null)).toBe(true);
-  });
-
-  it('one left behind is a lone card, without a ×1', () => {
-    const arranged: Arrangement = { [slotKey(0, 'front')]: [[1, 2]] };
-    const rows = drawnRows(group([token(1, true), token(2)], 0, arranged, 'single'), 'single');
-    expect(ids(rows, 'front')).toEqual([[2], [1]]);
-    expect(copiesIn(rows.front[0]!)).toBeNull();
-  });
-
-  it('nobody attacking: the rows as grouped, the same object', () => {
-    const arranged: Arrangement = { [slotKey(0, 'front')]: [[], nine] };
-    const grouped = group(nine.map((id) => token(id)), 0, arranged, 'single');
-    expect(drawnRows(grouped, 'single')).toBe(grouped);
-    expect(ids(grouped, 'front')).toEqual([[], nine]);
-  });
-
-  it('an attacker keeps the gear attached to it', () => {
-    const sword = { id: 30, card: { name: 'Sword', typeLine: 'Artifact — Equipment' } } as BoardCard;
-    const host = { ...token(1, true), attachedCardIds: [30] };
-    const arranged: Arrangement = { [slotKey(0, 'front')]: [[1, 2, 3]] };
-    const rows = drawnRows(group([host, token(2), token(3), sword], 0, arranged, 'single'), 'single');
-    expect(ids(rows, 'front')).toEqual([[2, 3], [1, 30]]);
-  });
-
-  it('a drawing rule: the arrangement store is never written', () => {
-    const arranged: Arrangement = { [slotKey(0, 'front')]: [nine] };
-    const before = JSON.stringify(arranged);
-    drawnRows(group(nine.map((id) => token(id, true)), 0, arranged, 'single'), 'single');
-    expect(JSON.stringify(arranged)).toBe(before);
-    // Combat over: the same arrangement draws the one pile again.
-    expect(ids(drawnRows(group(nine.map((id) => token(id)), 0, arranged, 'single'), 'single'), 'front')).toEqual([nine]);
-  });
-});
-
-describe('copiesIn: the ×N a pile of copies wears', () => {
-  const seed = boardFromFixture(fixture).players.find((p) => p.isViewer)!.battlefield.find((c) => c.id === 8)!;
-  const copy = (id: number, over: Partial<BoardCard> = {}): BoardCard => ({ ...seed, id, ...over });
-
-  it('counts a pile of two or more of the same card', () => {
-    expect(copiesIn([copy(1), copy(2)])).toBe(2);
-    expect(copiesIn([copy(1), copy(2), copy(3)])).toBe(3);
-  });
-
-  it('counts nothing for a lone card or an empty column', () => {
-    expect(copiesIn([copy(1)])).toBeNull();
-    expect(copiesIn([])).toBeNull();
-  });
-
-  it('counts nothing when the pile mixes cards', () => {
-    expect(copiesIn([copy(1), copy(2), copy(3, { card: { ...seed.card, name: 'Grizzly Bears' } })])).toBeNull();
-  });
-
-  it('a token is not the card of the same name', () => {
-    expect(copiesIn([copy(1, { token: true }), copy(2, { token: true })])).toBe(2);
-    expect(copiesIn([copy(1, { token: true }), copy(2, { token: false })])).toBeNull();
-  });
-
-  it('counts nothing when a card in the pile is hidden from this seat', () => {
-    expect(copiesIn([copy(1, { hidden: true }), copy(2, { hidden: true })])).toBeNull();
-  });
-
-  it('a tapped, damaged or countered copy is still a copy', () => {
-    expect(copiesIn([copy(1, { tapped: true }), copy(2, { damage: 2 }), copy(3, { counters: [{ name: 'P1P1', count: 1 }] })])).toBe(3);
   });
 });
 

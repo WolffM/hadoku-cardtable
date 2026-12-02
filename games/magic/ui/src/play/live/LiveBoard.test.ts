@@ -32,7 +32,8 @@ import { setRolePlayer } from '@hadoku/game-ui/sound/index.ts';
 import { withMagicGame } from '../../rooms/room-body.testing.ts';
 import type { SoundEvent } from '@hadoku/ui-shell/sound';
 
-import type { BoardInteraction, BoardLayout } from '../Board.tsx';
+import type { BoardLayout } from '../arrangement.ts';
+import type { BoardInteraction } from '../interaction.ts';
 import { PHASE_LABEL, viewerOf, type BoardPlayer, type BoardView, type StackEntry } from '../adapter.ts';
 import { PROMPT_FIXTURES, askFor } from '../prompts/fixtures.ts';
 import { PROMPT_COMPONENTS, PROMPT_METHODS } from '../prompts/index.ts';

@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 
-import type { Arrangement, BoardLayout } from '../Board.tsx';
+import type { Arrangement, BoardLayout } from '../arrangement.ts';
 import type { BoardCard } from '../adapter.ts';
 import { eventTarget, scopeOf } from '@hadoku/game-ui/dom.ts';
 import { clampSpan, useDismiss } from '@hadoku/game-ui/popover.ts';

@@ -45,7 +45,7 @@ import { Board } from '../../Board.tsx';
 // call across the lane boundary (`b.md`) without reaching into lane B's own
 // `PENDING_PLACEMENTS` or its hit-testing — this file's job is "did G call
 // the seam right", never "did B's geometry answer right".
-import * as BoardModule from '../../Board.tsx';
+import * as Placement from '../../placement.ts';
 import * as CastModule from './cast.ts';
 import {
   answerAsk,
@@ -2929,7 +2929,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
 
   it('a no-target card released over the viewer’s own battlefield is played, once, at the release point', async () => {
     const { s, m, canvas } = await gestureBoard();
-    const noteSpy = vi.spyOn(BoardModule, 'notePlayedTo');
+    const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
     for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
@@ -2960,7 +2960,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     // an invalid location, just have the card land in the next avaliable board space." Before w80d this
     // floated the card back and sent nothing.
     const { s, m, canvas } = await gestureBoard();
-    const noteSpy = vi.spyOn(BoardModule, 'notePlayedTo');
+    const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
     for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
@@ -3066,7 +3066,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
 
   it('a click lifts the card with no button held; the next press is the release, at its own point', async () => {
     const { s, m, canvas } = await gestureBoard();
-    const noteSpy = vi.spyOn(BoardModule, 'notePlayedTo');
+    const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
     for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
@@ -4106,23 +4106,23 @@ describe('a played card waits where it was let go until Forge has it on the batt
 
   it('a play that floats home gives up the column it reserved: the row closes the gap at once', async () => {
     // jsdom has no geometry for `placementAt`: the release reserves the row's end through the same store.
-    vi.spyOn(BoardModule, 'notePlayedTo').mockImplementation((id) => BoardModule.expectPlacement(0, 'back', { kind: 'end' }, id));
+    vi.spyOn(Placement, 'notePlayedTo').mockImplementation((id) => Placement.expectPlacement(0, 'back', { kind: 'end' }, id));
     const { m, canvas, card } = await play(undefined, { holdClock: true });
     const me = mineOf(m).id;
     expect(me, 'the seat the stub reserved for').toBe(0);
     const reserved = () => canvas.querySelector('[data-zone="battlefield"][data-owner="you"] li.zone__gap[data-expected]');
-    expect(BoardModule.pendingPlacementFor(me)?.cardId, 'the release reserved its column').toBe(card);
+    expect(Placement.pendingPlacementFor(me)?.cardId, 'the release reserved its column').toBe(card);
     expect(reserved(), 'and the row draws the gap').not.toBeNull();
     const standIn = canvas.querySelector<HTMLElement>(`[data-cast-ghost="${card}"]`)!;
     vi.advanceTimersByTime(PARK_UNANSWERED_MS);
     expect(standIn.getAttribute('data-cast-lift')).toBe('returning');
-    expect(BoardModule.pendingPlacementFor(me), 'the card is going home: nothing is arriving').toBeNull();
+    expect(Placement.pendingPlacementFor(me), 'the card is going home: nothing is arriving').toBeNull();
     await waitFor(() => expect(reserved(), 'the gap closes with it').toBeNull());
   });
 
   it('a play on the stack keeps the column it reserved through the next cast, and resolves into it', async () => {
     // CI run 39563790118 (w59-stack): Keiga on the stack lost its gap the moment the viewer cast Remand.
-    vi.spyOn(BoardModule, 'notePlayedTo').mockImplementation((id) => BoardModule.expectPlacement(0, 'back', { kind: 'end' }, id));
+    vi.spyOn(Placement, 'notePlayedTo').mockImplementation((id) => Placement.expectPlacement(0, 'back', { kind: 'end' }, id));
     const { s, m, canvas, card, rest, battlefield, arrive } = await play();
     const me = mineOf(m).id;
     const reserved = () => canvas.querySelector('[data-zone="battlefield"][data-owner="you"] li.zone__gap[data-expected]');
@@ -4140,11 +4140,11 @@ describe('a played card waits where it was let go until Forge has it on the batt
     fireEvent.pointerMove(canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!, { clientX: 500, clientY: 300 });
     fireEvent.pointerUp(canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!, { clientX: 500, clientY: 300 });
     await s.untilClientFrames(2);
-    expect(BoardModule.pendingPlacementFor(me)?.cardId, 'the spell on the stack is still coming to its column').toBe(card);
+    expect(Placement.pendingPlacementFor(me)?.cardId, 'the spell on the stack is still coming to its column').toBe(card);
     expect(reserved(), 'and the row still draws its gap').not.toBeNull();
     s.send(stackIs([]));
     arrive();
-    await waitFor(() => expect(BoardModule.pendingPlacementFor(me), 'it arrived: the column is its').toBeNull());
+    await waitFor(() => expect(Placement.pendingPlacementFor(me), 'it arrived: the column is its').toBeNull());
   });
 
   /*
@@ -4384,7 +4384,7 @@ describe('a hand card named by an open selection or ask is an ordinary click, ne
 /*
  * `selectCard` alone never told `Board` WHERE the player put a card, so a
  * newly-arrived permanent always appended to the end of its row.
- * `Board.tsx` exports `notePlayedTo`/`previewPlayedTo` for exactly this; these
+ * `placement.ts` exports `notePlayedTo`/`previewPlayedTo` for exactly this; these
  * cases are about THIS lane's half of the contract — that the seam is called
  * at the right moments with the right arguments — never about `Board`'s own
  * hit-testing geometry, which is its own suite's job (`Board.test.ts`).
@@ -4392,7 +4392,7 @@ describe('a hand card named by an open selection or ask is an ordinary click, ne
 describe('a cast tells Board where it landed, through the seam Board provides', () => {
   it('calls notePlayedTo exactly once, at the release, with the release’s own point', async () => {
     const { s, m, canvas } = await gestureBoard();
-    const noteSpy = vi.spyOn(BoardModule, 'notePlayedTo');
+    const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
     for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
@@ -4409,7 +4409,7 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
 
   it('previewPlayedTo tracks the pointer for a no-target card over the viewer’s own battlefield, and goes null off it', async () => {
     const { s, m, canvas } = await gestureBoard();
-    const previewSpy = vi.spyOn(BoardModule, 'previewPlayedTo');
+    const previewSpy = vi.spyOn(Placement, 'previewPlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
     for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
@@ -4433,7 +4433,7 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
     // The operator, 2026-10-07: the lifted card "gets stuck" the moment it crosses onto the battlefield.
     // previewPlayedTo measures every slot and pile; per move it forced a layout per move.
     const { s, m, canvas } = await gestureBoard();
-    const previewSpy = vi.spyOn(BoardModule, 'previewPlayedTo');
+    const previewSpy = vi.spyOn(Placement, 'previewPlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
     for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
@@ -4451,7 +4451,7 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
 
   it('previewPlayedTo is never called for a card that needs a target — it never lands in a row', async () => {
     const { s, m, canvas } = await gestureBoard();
-    const previewSpy = vi.spyOn(BoardModule, 'previewPlayedTo');
+    const previewSpy = vi.spyOn(Placement, 'previewPlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
     for (const f of notify([prompt('Priority'), actionable([hand[2]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
@@ -4465,7 +4465,7 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
 
   it('previewPlayedTo is cleared on Escape, same as the lift itself', async () => {
     const { s, m, canvas } = await gestureBoard();
-    const previewSpy = vi.spyOn(BoardModule, 'previewPlayedTo');
+    const previewSpy = vi.spyOn(Placement, 'previewPlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
     for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
@@ -4482,8 +4482,8 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
 
   it('neither function is ever called for a BATTLEFIELD card (a land tapped for mana, say)', async () => {
     const { s, m, canvas } = await gestureBoard();
-    const noteSpy = vi.spyOn(BoardModule, 'notePlayedTo');
-    const previewSpy = vi.spyOn(BoardModule, 'previewPlayedTo');
+    const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
+    const previewSpy = vi.spyOn(Placement, 'previewPlayedTo');
     const mine = mineOf(m).battlefield.map((c) => c.id);
     for (const f of notify([prompt('Priority'), actionable([mine[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
@@ -4632,7 +4632,7 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
 
   it('dragging a hand card past the hand’s edge still plays it, on touch exactly as on mouse', async () => {
     const { s, m, canvas } = await gestureBoard();
-    const noteSpy = vi.spyOn(BoardModule, 'notePlayedTo');
+    const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
     for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());

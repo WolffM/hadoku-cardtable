@@ -10,7 +10,7 @@
  * the viewer's own hand card, offered or not, is this gesture, and
  * `install.ts` keeps reusing its own existing `drag`/`resolveLift` machinery
  * end to end — this module supplies only what is NEW: the hand's own
- * geometry, the board sizing, the FLIP, and the bridge into `Board.tsx`'s
+ * geometry, the board sizing, the FLIP, and the bridge into `arrangement-store.ts`'s
  * arrangement store and `presence.ts`'s wire.
  *
  * ## Which gesture a press becomes
@@ -39,7 +39,7 @@
  *
  * A release back inside the hand (`install.ts`'s `resolveLift`, its own
  * `overHome(node, 'hand')` branch) calls
- * `commitHandReorder`: `Board.tsx`'s `withHandMove`/`commitHandMove` write the
+ * `commitHandReorder`: `arrangement-store.ts`'s `commitHandMove` writes the
  * new order into the arrangement store (never Forge — nothing is sent),
  * `presence.ts`'s `queueHandMove` tells the other seat which two INDICES
  * swapped (never an id, never a name), and every hand `<li>` whose box moved
@@ -66,8 +66,8 @@
  * hold that slot open until the card is put down, cast, or floats home.
  */
 import type { Point } from './types.ts';
-import type { DropTarget } from '../../Board.tsx';
-import { commitHandMove, holdHandSlot } from '../../Board.tsx';
+import type { DropTarget } from '../../arrangement.ts';
+import { commitHandMove, holdHandSlot } from '../../arrangement-store.ts';
 import { queueHandMove } from '../presence.ts';
 import { CAST_LIFT_ATTR, clearCastLift } from './cast.ts';
 import { HOUSE_CURVE } from '../../lift.ts';
@@ -98,7 +98,7 @@ export function handCardPress(node: EventTarget | null): { id: number; li: HTMLE
   return Number.isFinite(id) ? { id, li } : null;
 }
 
-/** The viewer's own hand, in DOM order — the same order `Board.tsx`'s `handOrder` just rendered, read back rather than recomputed. */
+/** The viewer's own hand, in DOM order — the same order `Board` just drew with `handOrder`, read back rather than recomputed. */
 export function handOrderIds(canvas: ParentNode): number[] {
   const list = ownHandList(canvas);
   if (list === null) return [];
@@ -150,7 +150,7 @@ export function releaseLiftedSlot(now = false): void {
 }
 
 /**
- * Hold `li`'s slot in the hand open while it is picked up (`Board`'s `holdHandSlot`) — called at
+ * Hold `li`'s slot in the hand open while it is picked up (`arrangement-store.ts`'s `holdHandSlot`) — called at
  * the press, before the lift takes it out of the grid. The slot is let go by itself once the card
  * is neither lifted nor floating home (`./cast.ts`'s own attribute): cast, parked, or let go
  * wherever it was.

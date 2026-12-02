@@ -160,7 +160,7 @@
  *    the hand and nothing open) → it floats back, the same as a cancel.
  *
  * While it waits, its own spell is not drawn on the caster's stack
- * (`Board.tsx`'s `carryCastOffStack`): the parked card IS that spell, for as
+ * (`placement.ts`'s `carryCastOffStack`): the parked card IS that spell, for as
  * long as it is the only thing on the stack — the stack redesign (2026-10-06,
  * approved: https://claude.ai/artifact/BUeXnHbHkeqtxFccyHQSfd) draws a lone
  * spell as the card and the row only at two or more. The row takes it back
@@ -225,7 +225,7 @@
  *
  * `selectCard` alone tells Forge WHAT to cast, never WHERE the player put it,
  * so a newly-arrived permanent used to append to the end of its type row
- * every time. `Board.tsx` exports `notePlayedTo(cardId, point, typeLine)` for exactly
+ * every time. `placement.ts` exports `notePlayedTo(cardId, point, typeLine)` for exactly
  * this gap, read across the lane boundary like every other cross-lane import
  * in this file, never written to. This module calls it exactly once, from
  * `resolveLift`, at the release that actually plays the card: by the time
@@ -254,7 +254,7 @@ import {
 } from '../match.ts';
 // Where a cast lands on the battlefield — a plain function, not a component,
 // read across the lane boundary.
-import { carryCastOffStack, claimOwnLanding, endPlacement, notePlayedTo, placementAt, previewPlayedTo, type PlayEnd } from '../../Board.tsx';
+import { carryCastOffStack, claimOwnLanding, endPlacement, notePlayedTo, placementAt, previewPlayedTo, type PlayEnd } from '../../placement.ts';
 // §S's seam: the park registers the point every stack item draws at
 // (`placeSpell`); a drag of any stack item moves it (`gripStackItem`), which
 // is also what tells lane W to relay it; `onSpellDrawn` is the ghost's own

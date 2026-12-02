@@ -9,7 +9,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import * as BoardModule from '../../Board.tsx';
+import * as Store from '../../arrangement-store.ts';
 import * as presenceModule from '../presence.ts';
 import {
   clearHandIndicator,
@@ -86,7 +86,7 @@ afterEach(() => {
 
 describe('holdLiftedSlot — the slot a picked-up card leaves stays open', () => {
   it('has Board hold the slot at the card’s own height until the card is neither lifted nor floating home', async () => {
-    const hold = vi.spyOn(BoardModule, 'holdHandSlot');
+    const hold = vi.spyOn(Store, 'holdHandSlot');
     const { cards } = board(4);
     cards[1]!.setAttribute('data-cast-lift', 'lifted');
     holdLiftedSlot(cards[1]!, 101);
@@ -100,7 +100,7 @@ describe('holdLiftedSlot — the slot a picked-up card leaves stays open', () =>
   });
 
   it('a second lift moves the slot, and only its own lift lets it go', async () => {
-    const hold = vi.spyOn(BoardModule, 'holdHandSlot');
+    const hold = vi.spyOn(Store, 'holdHandSlot');
     const { cards } = board(4);
     cards[0]!.setAttribute('data-cast-lift', 'lifted');
     holdLiftedSlot(cards[0]!, 100);
@@ -170,7 +170,7 @@ describe('updateHandIndicator / clearHandIndicator — the row’s own data-arra
 describe('commitHandReorder — never Forge, always Board.tsx and presence.ts', () => {
   it('writes the order without the dragged card and the target it landed on, and queues the two indices', () => {
     const { canvas } = board(3);
-    const commit = vi.spyOn(BoardModule, 'commitHandMove').mockImplementation(() => {});
+    const commit = vi.spyOn(Store, 'commitHandMove').mockImplementation(() => {});
     const queue = vi.spyOn(presenceModule, 'queueHandMove').mockImplementation(() => {});
     // Card 102 (hand index 2), dropped in front of card 100 (index 0).
     commitHandReorder(canvas, 102, 2, { x: 5, y: 540 });
@@ -181,7 +181,7 @@ describe('commitHandReorder — never Forge, always Board.tsx and presence.ts', 
   /** Mutation: drop `queueHandMove`’s guard → this case fails, sending a no-op move. */
   it('a same-spot release commits (idempotent) but queues nothing — nothing actually moved', () => {
     const { canvas } = board(3);
-    const commit = vi.spyOn(BoardModule, 'commitHandMove').mockImplementation(() => {});
+    const commit = vi.spyOn(Store, 'commitHandMove').mockImplementation(() => {});
     const queue = vi.spyOn(presenceModule, 'queueHandMove').mockImplementation(() => {});
     commitHandReorder(canvas, 100, 0, { x: 5, y: 540 });
     expect(commit).toHaveBeenCalled();
@@ -194,7 +194,7 @@ describe('commitHandReorder — never Forge, always Board.tsx and presence.ts', 
    * commits and queues correctly either way; only the motion is gone.
    */
   it('FLIPs every hand card whose box moved, the dragged one included: each slides from its old box', async () => {
-    vi.spyOn(BoardModule, 'commitHandMove').mockImplementation(() => {});
+    vi.spyOn(Store, 'commitHandMove').mockImplementation(() => {});
     vi.spyOn(presenceModule, 'queueHandMove').mockImplementation(() => {});
     const { canvas, cards } = board(3);
     const slides = cards.map(animated);
@@ -217,7 +217,7 @@ describe('commitHandReorder — never Forge, always Board.tsx and presence.ts', 
 
   it('under reduced motion, every card just takes its new place: nothing slides, nothing is written inline', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(prefers-reduced-motion: reduce)' }));
-    vi.spyOn(BoardModule, 'commitHandMove').mockImplementation(() => {});
+    vi.spyOn(Store, 'commitHandMove').mockImplementation(() => {});
     vi.spyOn(presenceModule, 'queueHandMove').mockImplementation(() => {});
     const { canvas, cards } = board(3);
     commitHandReorder(canvas, 102, 2, { x: 5, y: 540 });
@@ -234,9 +234,9 @@ describe('commitHandReorder — never Forge, always Board.tsx and presence.ts', 
   });
 
   it('keeps the slot held through the new order, and lets it go in the frame the card takes its place', async () => {
-    vi.spyOn(BoardModule, 'commitHandMove').mockImplementation(() => {});
+    vi.spyOn(Store, 'commitHandMove').mockImplementation(() => {});
     vi.spyOn(presenceModule, 'queueHandMove').mockImplementation(() => {});
-    const hold = vi.spyOn(BoardModule, 'holdHandSlot');
+    const hold = vi.spyOn(Store, 'holdHandSlot');
     const { canvas, cards } = board(3);
     cards[0]!.setAttribute('data-cast-lift', 'lifted');
     holdLiftedSlot(cards[0]!, 100);
@@ -249,7 +249,7 @@ describe('commitHandReorder — never Forge, always Board.tsx and presence.ts', 
   });
 
   it('a hand with nobody left to flip against (no board at all) just clears the indicator and returns', () => {
-    const commit = vi.spyOn(BoardModule, 'commitHandMove').mockImplementation(() => {});
+    const commit = vi.spyOn(Store, 'commitHandMove').mockImplementation(() => {});
     const bare = document.createElement('div');
     expect(() => commitHandReorder(bare, 100, 0, { x: 0, y: 0 })).not.toThrow();
     expect(commit).not.toHaveBeenCalled();

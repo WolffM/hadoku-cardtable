@@ -18,7 +18,7 @@
  * animation when it returns home (`floatCastLiftHome`), and the cues drawn
  * on its own zone and the viewer's battlefield while a card is lifted.
  */
-import { clearPlacementColumns, showPlacementColumns } from '../../Board.tsx';
+import { clearPlacementColumns, showPlacementColumns } from '../../placement.ts';
 import { viewerOf } from '../../adapter.ts';
 import type { BoardView } from '../../adapter.ts';
 import type { LiveMatch } from '../match.ts';
@@ -90,7 +90,7 @@ export function overHome(node: EventTarget | null, zone: CastZone): boolean {
 /**
  * The two cues drawn while a card is lifted. Out of its zone, a card that
  * needs no target could land on the viewer's battlefield, so its rows show
- * their columns — `Board.tsx`'s placement scaffold, the same one a rearrange
+ * their columns — `placement.ts`'s placement scaffold, the same one a rearrange
  * draws (a card that needs a target never lands in a row, so it gets none).
  * Over its own zone, the cancel cue (`data-cancel-hint`, drawn by
  * `./gestures.css`): releasing there always returns the card, whatever it is.

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { resetFrames } from '@hadoku/ui-shell/motion';
 import { OFFERED_EVENT, PLACED_EVENT, PLACEMENT_EVENT, PRESENCE_EVENT, PRESENCE_SEND_MS } from '@hadoku/shared';
 
-import { forgetPendingPlacements, pendingPlacementFor } from '../Board.tsx';
+import { forgetPendingPlacements, pendingPlacementFor } from '../placement.ts';
 import { GLIDE_MS, PLACEMENT_WAIT_MS } from '../motion.ts';
 
 /*

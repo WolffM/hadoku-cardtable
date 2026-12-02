@@ -33,7 +33,7 @@ import { usePrefs } from '@wolffm/prefs-client/react';
 import { choiceInput } from '@hadoku/game-ui/components/choice.ts';
 
 import { artClient, changeArt, type ArtClient } from '../deck/artRules.ts';
-import type { BoardLayout } from '../play/Board.tsx';
+import type { BoardLayout } from '../play/arrangement.ts';
 import { GAME_SPEEDS, getPlayPrefsClient, PLAY_PREFS_DEFAULTS, type GameSpeed, type PlayPrefs } from '../play/live/prefs.ts';
 import { useLiveMatchSettings } from './liveMatchSettings.ts';
 import { uiLength } from '@hadoku/ui-shell/settings';

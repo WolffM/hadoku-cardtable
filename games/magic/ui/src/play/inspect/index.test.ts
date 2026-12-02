@@ -19,7 +19,8 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 
 import { cardImageUrl } from '../../draft/cardImage.ts';
 import type { BoardCard, BoardPlayer, BoardView } from '../adapter.ts';
-import { Board, type BoardInteraction } from '../Board.tsx';
+import { Board } from '../Board.tsx';
+import type { BoardInteraction } from '../interaction.ts';
 import { CARD_LONG_PRESS, LONG_PRESS_MS, mountInspector, OPEN_WINDOW, openCardView, PREF_W, type CardLongPress } from './index.ts';
 import { DRAG_SLOP_PX } from '../live/gestures/types.ts';
 

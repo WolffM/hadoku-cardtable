@@ -10,7 +10,8 @@ import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { boardFromFixture, PLAY_FIXTURES } from './fixtures.ts';
-import { Board, type BoardInteraction } from './Board.tsx';
+import { Board } from './Board.tsx';
+import type { BoardInteraction } from './interaction.ts';
 import { keepUnchangedCards, type BoardView } from './adapter.ts';
 
 const drawn = vi.hoisted(() => ({ cards: 0 }));

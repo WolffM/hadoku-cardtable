@@ -3,7 +3,7 @@
  * other seat, and theirs comes here, so both screens draw each side as its
  * owner placed it (`@hadoku/shared`'s `arrangement.ts` says why and what).
  *
- * Sending: `Board`'s store tells `onOwnArrangement` of every change this seat
+ * Sending: the arrangement store tells `onOwnArrangement` of every change this seat
  * makes to its rows (never its hand); each goes out at once — a placement is
  * one message, and the server bounds a runaway sender. Receiving: an echo
  * from the other seat is written under their player id with
@@ -28,7 +28,8 @@
  */
 import { ARRANGEMENT_EVENT, ArrangementEchoSchema, type ArrangementMessage } from '@hadoku/shared';
 import { viewerOf, type BoardView } from '../adapter.ts';
-import { applyTheirArrangement, onOwnArrangement, type BoardLayout } from '../Board.tsx';
+import { applyTheirArrangement, onOwnArrangement } from '../arrangement-store.ts';
+import type { BoardLayout } from '../arrangement.ts';
 import type { MatchTransport } from './match.ts';
 
 export interface ArrangementHost {

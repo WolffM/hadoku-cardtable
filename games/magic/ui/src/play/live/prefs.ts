@@ -46,7 +46,7 @@ import { createPrefsClient, type PrefsClient } from '@wolffm/prefs-client';
 import { GainSchema, SeqCursorSchema } from '@hadoku/shared';
 import { CallIdSchema, ShowConfirmDialogReplySchema } from '@hadoku/forge-wire';
 
-import type { BoardLayout } from '../Board.tsx';
+import type { BoardLayout } from '../arrangement.ts';
 import type { PackLayout } from '../../components/PackView.tsx';
 import { UI_SCALE } from '@hadoku/ui-shell/settings';
 

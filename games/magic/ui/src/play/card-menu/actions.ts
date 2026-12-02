@@ -10,11 +10,11 @@
  * is one more entry here, with a unit test beside it.
  *
  * Every action so far is the player's own LAYOUT, never a game action: it
- * writes the arrangement (`Board.tsx`'s store, which `live/arrangement-sync.ts`
+ * writes the arrangement (`arrangement-store.ts`, which `live/arrangement-sync.ts`
  * mirrors to the other screen) and sends nothing to Forge.
  */
 
-import { group, sameCard, withMove, type Arrangement, type BoardLayout, type BoardRow, type Grouped } from '../Board.tsx';
+import { group, sameCard, withMove, type Arrangement, type BoardLayout, type BoardRow, type Grouped } from '../arrangement.ts';
 import type { BoardCard } from '../adapter.ts';
 
 /** Cards to gather into the pile `onto` is in. */

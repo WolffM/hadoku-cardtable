@@ -12,7 +12,7 @@ const board = vi.hoisted(() => ({
   applyTheirArrangement: vi.fn(),
   onOwnArrangement: vi.fn(() => () => undefined),
 }));
-vi.mock('../Board.tsx', () => board);
+vi.mock('../arrangement-store.ts', () => board);
 
 import { forgetHeldArrangements, installArrangementSync, type ArrangementHost } from './arrangement-sync.ts';
 

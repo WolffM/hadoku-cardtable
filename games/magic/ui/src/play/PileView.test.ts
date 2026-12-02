@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
-import { Board, type BoardInteraction } from './Board.tsx';
+import { Board } from './Board.tsx';
+import type { BoardInteraction } from './interaction.ts';
 import { boardFromFixture, PLAY_FIXTURES } from './fixtures.ts';
 import { closePileView, fitPile, placePile, PILE_GAP, PILE_MIN_CARD_W, roomBeside } from './PileView.tsx';
 
