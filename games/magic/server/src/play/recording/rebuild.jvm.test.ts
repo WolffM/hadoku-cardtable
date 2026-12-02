@@ -308,6 +308,7 @@ describe('rebuild: where it settles', () => {
 		const r = await rebuild(matchId, { recordingsDir: dir, host, log: () => {}, deckCosts, positionBudgetMs: 10_000, running: { pin: 'p', bridge: 'b' } });
 		expect(r.ok, r.ok ? '' : r.reason).toBe(true);
 		expect(sent).toHaveLength(sends);
+		if (r.ok) expect(r.perSeatBoard, 'each seat ends on the board the live run ended on').toEqual(boards);
 	}, 20_000);
 
 	// Stopping a match concedes every seat, then lets go of every ask a seat is parked on, unlogged
@@ -585,11 +586,14 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 		}
 		await waitUntil(() => Date.now() - lastLineAt > 1500, 'the played match to settle', 30_000);
 		const playedMs = Date.now() - t0;
-		const liveBoard: [string, string] = [boardDigest(raw, 0), boardDigest(raw, 1)];
 		const matchId = match.id;
 		match.stop();
 		await waitUntil(() => liveJvmCount() === 0, 'the played match\'s JVM to exit', 20_000);
 		jvmA.close?.();
+		// The live game's final boards are where its JVM left them, not where they stood before the stop:
+		// stopping concedes, and when Forge applies that concede before it exits, its board reaches the
+		// live run and the recording's end line, and the log keeps the concede for the rebuild to replay.
+		const liveBoard: [string, string] = [boardDigest(raw, 0), boardDigest(raw, 1)];
 		console.log(`[rebuild] played: turn ${turn}, ${raw.length} lines, ${playedMs} ms`);
 
 		// ---- The real recorder flushes on the host's own exit: wait for its action log on disk. ----
@@ -603,6 +607,8 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 		if (header === undefined || header.t !== 'header') throw new Error('no header in what was just written');
 		expect(header.v).toBe(2);
 		expect(canRebuild(header)).toEqual({ ok: true });
+		const end = written.find((l): l is Extract<(typeof written)[number], { t: 'end' }> => l.t === 'end');
+		expect(end?.boards, 'the recording ends on the boards the live run ended on').toEqual(liveBoard);
 		const cmdCount = written.filter((l) => l.t === 'cmd').length;
 		expect(cmdCount).toBeGreaterThan(10);
 		const dump = process.env.CARDTABLE_REBUILD_DUMP;

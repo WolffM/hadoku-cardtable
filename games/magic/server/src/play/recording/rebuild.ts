@@ -339,9 +339,10 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	// is over, whatever that seat's screen has yet to receive). Such a trailing concede is the live run's teardown,
 	// not its game: a seat the rebuild already shows on its live final board before it is settled there, and once
 	// every seat is, it is not sent. Every command before it is, and a concede some live board shows is too.
-	const heldBeforeTeardown: [boolean, boolean] = [false, false];
+	// A held seat's board is the one it was held on: whatever the concede does to it after is not the live game's.
+	const heldBeforeTeardown: [string | null, string | null] = [null, null];
 	const atRecorded = (seat: 0 | 1) => recorded !== undefined && positions[seat].digest() === recorded[seat];
-	const seatSettled = (seat: 0 | 1) => heldBeforeTeardown[seat] || atRecorded(seat);
+	const seatSettled = (seat: 0 | 1) => heldBeforeTeardown[seat] !== null || atRecorded(seat);
 	const reachedRecorded = () => recorded !== undefined && seatSettled(0) && seatSettled(1);
 	const trailingConcede = (from: number) => cmds.slice(from).every(({ cmd: x }) => x.t === 'act' && (x.frame as { method?: string }).method === 'concede');
 	let diverged: string | null = null;
@@ -369,8 +370,7 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 			if (trailingConcede(i)) {
 				const boardDeadline = Date.now() + Math.min(budget, 5_000);
 				while (exited === null && Date.now() < boardDeadline && !reachedRecorded()) await sleep(10);
-				if (atRecorded(0)) heldBeforeTeardown[0] = true;
-				if (atRecorded(1)) heldBeforeTeardown[1] = true;
+				for (const s of [0, 1] as const) if (heldBeforeTeardown[s] === null && atRecorded(s)) heldBeforeTeardown[s] = positions[s].digest();
 				if (reachedRecorded()) break;
 			}
 			host.send(cmd);
@@ -485,12 +485,11 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	// Once, over the finished rebuild's own raw lines — never per command polled, unlike `v:1`'s
 	// gating use of the same fold (see `position.ts`'s own doc on why that distinction matters).
 	const settled = raw.slice(0, settledLines);
-	const perSeatBoard: [string, string] = [boardDigest(settled, 0), boardDigest(settled, 1)];
+	const perSeatBoard: [string, string] = [heldBeforeTeardown[0] ?? boardDigest(settled, 0), heldBeforeTeardown[1] ?? boardDigest(settled, 1)];
 	// The log does not yet reproduce every game (plan, "Wave 78 results": a claw rebuild finished
 	// clean and still differed). A rebuild that misses the live run's own final boards is refused,
 	// never written or served; a log without them (older) cannot be checked, so it is refused too.
-	// A seat settled before the teardown concede ends wherever that concede took it; the live run never showed it.
-	const matches = (seat: 0 | 1) => heldBeforeTeardown[seat] || recorded?.[seat] === perSeatBoard[seat];
+	const matches = (seat: 0 | 1) => recorded?.[seat] === perSeatBoard[seat];
 	if (recorded === undefined || !matches(0) || !matches(1)) {
 		const differing = ([0, 1] as const).filter((seat) => !matches(seat));
 		const reason =
