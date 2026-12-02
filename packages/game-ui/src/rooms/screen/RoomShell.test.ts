@@ -2,7 +2,8 @@
 /*
  * The room screen's head row steps aside while the game in its body says a match is live
  * (`RoomShellProps.live`, fed by `GameSetupProps.onLive`), and comes back when it is not. The
- * body — the game itself — stays mounted throughout.
+ * body — the game itself — stays mounted throughout. Given only what every room has (the title,
+ * the member count, `resolved`, the body), everything else is off.
  *
  * `.test.ts` with `createElement`, not `.test.tsx`: the root vitest config collects `.test.ts` only.
  */
@@ -73,5 +74,34 @@ describe('RoomShell while the game is live', () => {
     expect(head().tools).not.toBeNull();
     expect(screen.getByTestId('constructed').hasAttribute('data-live')).toBe(false);
     expect(screen.getByTestId('the-game')).toBe(game);
+  });
+});
+
+describe('RoomShell given only what every room has', () => {
+  it('draws the title and the game, with no gate, no missing-room line, no loading state and no streamed body', () => {
+    render(
+      createElement(RoomShell, {
+        dataMembers: 1,
+        roomTitle: 'Another game',
+        resolved: true,
+        children: createElement('div', { 'data-testid': 'the-game' }),
+      }),
+    );
+    expect(screen.getByTestId('room-name').textContent).toBe('Another game');
+    expect(screen.getByTestId('the-game')).not.toBeNull();
+    expect(screen.queryByTestId('room-locked')).toBeNull();
+    expect(screen.queryByTestId('room-missing')).toBeNull();
+    expect(screen.queryByTestId('room-client-mode')).toBeNull();
+    expect(screen.getByTestId('constructed').querySelector('main')?.hasAttribute('aria-busy')).toBe(false);
+    // No home to leave to and no tools given: the tool row is empty.
+    expect(screen.getByTestId('constructed').querySelector('.shell__tools')?.childElementCount).toBe(0);
+  });
+
+  it('draws a skeleton title until the room answers, and "Room" once it has refused', () => {
+    const props = { dataMembers: undefined, roomTitle: undefined, resolved: false, children: null };
+    const { rerender } = render(createElement(RoomShell, props));
+    expect(screen.getByTestId('constructed').querySelector('.skeleton--title')).not.toBeNull();
+    rerender(createElement(RoomShell, { ...props, resolved: true, settled: true }));
+    expect(screen.getByTestId('constructed').querySelector('h1')?.textContent).toBe('Room');
   });
 });

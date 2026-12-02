@@ -10,6 +10,10 @@
  * streamed — a streamed room draws `streamedBody` instead, and neither draws until the room record
  * has answered.
  *
+ * Only the member count, the title, `resolved` and the body are always given. Every other prop is
+ * off when absent: no tools, no streamed mode, no loading body, no password gate, no missing-room
+ * message. A game with none of those passes nothing for them.
+ *
  * While the game in the body says a match is live (`live`), the head row is not drawn at all —
  * no title, no Leave, no tools — so the game has the room to itself, and its own menu offers the
  * way out (`GameSetupProps.leave`). It comes back the moment `live` is false again. The room's
@@ -22,7 +26,7 @@ import '../../components/Button.css';
 import './RoomShell.css';
 
 export interface RoomShellProps {
-  shellRef: RefCallback<HTMLElement>;
+  shellRef?: RefCallback<HTMLElement>;
   /** `view.members.length` once the room record has one; the room screen's own `data-members`. */
   dataMembers: number | undefined;
   /** The room's own name, once either read has it. */
@@ -31,7 +35,7 @@ export interface RoomShellProps {
   titleAside?: ReactNode;
   /** The room answered with a refusal rather than useful data: nothing more to wait for, so the
    * title falls back to "Room" instead of staying a skeleton. */
-  settled: boolean;
+  settled?: boolean;
   /**
    * The game's `/leave` for this room. Given, and the host has a way home (`RoomHomeProvider`), the
    * head row draws Leave, and the page's top bar leaves through it too (`room-exit.tsx`).
@@ -43,24 +47,24 @@ export interface RoomShellProps {
    */
   leaveAsks?: string;
   /** Close, Settings, and whatever the game type's own settings panel wants beside them. */
-  headerTools: ReactNode;
-  streamed: boolean;
+  headerTools?: ReactNode;
+  streamed?: boolean;
   /** A streamed room says so under its name; absent for a builtin one. */
-  streamedSubLine: ReactNode;
+  streamedSubLine?: ReactNode;
   /** The room record has answered, success or failure. */
   resolved: boolean;
   /** Neither read has answered enough to draw anything real yet. */
-  pending: boolean;
+  pending?: boolean;
   /** What a loading room draws while `pending`. */
-  pendingBody: ReactNode;
+  pendingBody?: ReactNode;
   /** A streamed room's own body — one container per seat, each a stream. */
-  streamedBody: ReactNode;
-  locked: 'need' | 'wrong' | 'rate-limited' | null;
-  password: string;
-  onPasswordChange: (value: string) => void;
-  onPasswordSubmit: () => void;
+  streamedBody?: ReactNode;
+  locked?: 'need' | 'wrong' | 'rate-limited' | null;
+  password?: string;
+  onPasswordChange?: (value: string) => void;
+  onPasswordSubmit?: () => void;
   /** The table could not be read at all, and no password prompt is standing between here and it. */
-  roomMissingMessage: string | null;
+  roomMissingMessage?: string | null;
   /** The game in the body is playing a match (`GameSetupProps.onLive`): the head row steps aside until it is not. */
   live?: boolean;
   /** The game type's own content: its setup, its game, in that order. */
@@ -72,21 +76,21 @@ export function RoomShell({
   dataMembers,
   roomTitle,
   titleAside,
-  settled,
+  settled = false,
   leave,
   leaveAsks,
-  headerTools,
-  streamed,
-  streamedSubLine,
+  headerTools = null,
+  streamed = false,
+  streamedSubLine = null,
   resolved,
-  pending,
-  pendingBody,
-  streamedBody,
-  locked,
-  password,
+  pending = false,
+  pendingBody = null,
+  streamedBody = null,
+  locked = null,
+  password = '',
   onPasswordChange,
   onPasswordSubmit,
-  roomMissingMessage,
+  roomMissingMessage = null,
   live = false,
   children,
 }: RoomShellProps) {
@@ -130,7 +134,7 @@ export function RoomShell({
                 data-testid="room-locked"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  onPasswordSubmit();
+                  onPasswordSubmit?.();
                 }}
               >
                 <p role="alert">
@@ -143,7 +147,7 @@ export function RoomShell({
                   type="password"
                   autoComplete="off"
                   value={password}
-                  onChange={(e) => onPasswordChange(e.target.value)}
+                  onChange={(e) => onPasswordChange?.(e.target.value)}
                 />
                 <button type="submit" data-testid="room-password-submit" disabled={locked === 'rate-limited'}>
                   Join
