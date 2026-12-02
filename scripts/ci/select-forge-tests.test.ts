@@ -614,10 +614,9 @@ describe('the hot-path table', () => {
 });
 
 /**
- * Real ranges landed on main, read against this checkout. Each replay reads git
- * history and walks the tree's imports, up to 3 s on a quiet host and several
- * times that on a loaded one, so these and the replays below get 20 s rather than
- * the default 5.
+ * Real ranges landed on main, read against this checkout. Each replay walks the
+ * tree's imports and scans every Forge spec, under 4 s on a loaded CI runner, so
+ * these and the replays below get 20 s rather than the default 5.
  */
 describe('real landed ranges', { timeout: SLOW_TIMEOUT }, () => {
   const ranges = new Map<string, { range: string; files: Change[] }>();
