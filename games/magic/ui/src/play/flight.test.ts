@@ -172,7 +172,7 @@ describe('the loop as flight.css draws it', () => {
   });
 
   it('runs four loops to an iteration, so a flyer wakes the main thread once in four loops', () => {
-    const card = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', 'card.css'), 'utf8');
+    const card = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', 'card-badges.css'), 'utf8');
     expect(card).toMatch(/--fly-iteration:\s*calc\(var\(--fly-loop\) \* 4\)/);
     for (const name of ['fly-figure', 'fly-tilt', 'fly-shadow']) {
       expect(card, `${name} runs on the iteration`).toMatch(new RegExp(`${name} var\\(--fly-iteration\\) linear var\\(--fly-start\\) infinite`));

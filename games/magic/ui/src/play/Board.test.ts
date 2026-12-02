@@ -1197,7 +1197,8 @@ describe('marks', () => {
  */
 
 const BOARD_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', 'board.css'), 'utf8');
-const CARD_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', 'card.css'), 'utf8');
+/** The card's three sheets, in the order `Board.tsx` imports them. */
+const CARD_CSS = ['card.css', 'card-badges.css', 'face.css'].map((f) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', f), 'utf8')).join('\n');
 /** The flight loop's keyframes, sampled from its curves (`flight.test.ts` reads them against those). */
 const FLIGHT_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', 'flight.css'), 'utf8');
 const MANA_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', '../symbols/mana.css'), 'utf8');
@@ -5370,7 +5371,7 @@ describe('wave 32 §B — Q4b: the drag that is ours', () => {
     const li = container.querySelector<HTMLElement>('.seat[data-viewer] [data-card-id="8"]')!;
     expect(li.hasAttribute('data-arrange-card'), 'the seam the gestures layer stands down on').toBe(true);
     expect(li.hasAttribute('draggable'), 'the browser is never asked to drag it').toBe(false);
-    for (const file of ['Board.tsx', 'interaction.ts', 'arrangement.ts', 'arrangement-store.ts', 'snap.ts', 'placement.ts']) {
+    for (const file of ['Board.tsx', 'CardOnBoard.tsx', 'useArrangeDrag.ts', 'interaction.ts', 'arrangement.ts', 'arrangement-store.ts', 'snap.ts', 'placement.ts']) {
       const source = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', file), 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '');

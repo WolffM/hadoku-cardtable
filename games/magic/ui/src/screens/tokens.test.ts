@@ -191,7 +191,7 @@ describe('danger and success as text', () => {
   }
 
   it('nothing on the board says danger, success or emphasis in a colour-pie hue any more', () => {
-    const play = ['../play/card.css', '../play/live/live.css', '../play/live/gestures/gestures.css'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'));
+    const play = ['../play/card.css', '../play/card-badges.css', '../play/face.css', '../play/live/live.css', '../play/live/gestures/gestures.css'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'));
     for (const css of play) expect(css).not.toMatch(/var\(--c-(red|green|blue|white|black)\)/);
     // board.css keeps them for exactly one thing, the mana pool's pips, which ARE the colour pie.
     const board = readFileSync(new URL('../play/board.css', import.meta.url), 'utf8');

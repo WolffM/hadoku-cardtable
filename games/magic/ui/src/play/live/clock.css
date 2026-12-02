@@ -40,20 +40,6 @@
   border-color: var(--accent);
 }
 
-/*
- * Enemy colour consistency: the running state above drew in the accent for BOTH seats, so the
- * opponent's ran in whatever hue the theme's accent happens to be rather than danger — the same
- * slip the priority ring once had (`card.css`'s `.seat[data-priority]:not([data-viewer])
- * .seat__ring`, which made the same fix for "enemy has a circle, make it danger"). `.face` itself
- * carries `data-viewer` (`Board.tsx`'s `PlayerFace`) in every place this badge is drawn, seated or
- * in the portrait chip alike, so this needs no `.seat` ancestor the chip doesn't have.
- * `:not([data-low]):not([data-out])` keeps this from outranking the urgency colours below on
- * specificity alone — a low or out clock is already warn/danger on both seats, and stays so.
- */
-.face:not([data-viewer]) .match-clock[data-running]:not([data-low]):not([data-out]) {
-  border-color: var(--danger);
-}
-
 .match-clock[data-low] {
   color: var(--warn);
   border-color: var(--warn);
