@@ -1259,15 +1259,18 @@ describe('forge:seats: item 4’s server half', () => {
 		const bob = await connect(h.port, edgeHeaders('bob'));
 		await alice.request('forge:join', { matchId });
 		await bob.request('forge:join', { matchId });
-		await waitUntil(() => alice.seatsEvents.length > 0 && bob.seatsEvents.length > 0, 'both seats to have been told once');
-		const before = { alice: alice.seatsEvents.length, bob: bob.seatsEvents.length };
 
 		faces.set('alice', 'wanderer');
 		(h.handle.matches.get(matchId) as import('./match.ts').Match).session.seatAvatarChanged(0);
 
-		await waitUntil(() => alice.seatsEvents.length > before.alice && bob.seatsEvents.length > before.bob, 'every socket to hear the change');
+		// Wait on the frame the change itself sends, not on a count: seat 1's wait is told the room
+		// `WAITING_ON_GRACE_MS` after the match opens, and on a loaded runner that roster goes out
+		// before the change, with the old face, and can still be in flight to Alice when a count is read.
+		type Seats = { matchId: string; seats: { seat: number; avatarId?: string }[] };
+		const heard = (peer: Peer) => peer.seatsEvents.some((e) => (e as Seats).seats[0]?.avatarId === 'wanderer');
+		await waitUntil(() => heard(alice) && heard(bob), 'every socket to hear the change');
 		for (const peer of [alice, bob]) {
-			const event = peer.seatsEvents.at(-1) as { matchId: string; seats: { seat: number; avatarId?: string }[] };
+			const event = peer.seatsEvents.at(-1) as Seats;
 			expect(event.matchId).toBe(matchId);
 			expect(event.seats.map((x) => x.avatarId)).toEqual(['wanderer', 'herald']);
 		}
