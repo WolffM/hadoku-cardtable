@@ -4,14 +4,19 @@
  * screen that carries it). Mid-event, leaving drops a player from the event: the Major, 2026-11-29, three
  * players pressed Main menu between rounds and were refused "leaving now drops you from the tournament".
  * There Main menu goes home and sends no leave; anywhere else it leaves the room, then goes home.
+ *
+ * And the result screen of a board that holds no seat (a watcher, a replay, the front page's card): it
+ * says who won, and offers only the ways off.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 
 import { currentRoute, navigate } from '@hadoku/game-ui/screens/route.ts';
+import type { BoardPlayer, BoardView } from '../../adapter.ts';
 import type { PodView } from '../../../screens/pod/wire.ts';
-import { MatchEndedNotice } from './GameResultScreen.tsx';
+import type { LiveMatch } from '../match.ts';
+import { GameResultScreen, MatchEndedNotice } from './GameResultScreen.tsx';
 
 const rooms = vi.hoisted(() => ({
   leave: vi.fn(async (_roomId: string) => ({ ok: true as const, room: {} as never })),
@@ -21,6 +26,9 @@ vi.mock('../../../rooms/api.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../rooms/api.ts')>()),
   roomsClient: () => ({ leave: rooms.leave, get: async () => rooms.room }),
 }));
+
+const feed = vi.hoisted(() => ({ follow: vi.fn((_target: unknown, _refresh: () => void) => () => undefined) }));
+vi.mock('@hadoku/game-ui/rooms/feed.ts', () => ({ roomFeed: () => ({ follow: feed.follow }) }));
 
 const ME = 'me';
 const pod = (over: Partial<PodView> & { phase: PodView['phase'] }): PodView => ({
@@ -73,5 +81,49 @@ describe('Main menu', () => {
     pressMainMenu();
     await waitFor(() => expect(rooms.leave).toHaveBeenCalledWith('r-1'));
     await waitFor(() => expect(currentRoute()).toEqual({ kind: 'lobby' }));
+  });
+});
+
+describe('a watcher’s result screen', () => {
+  const player = (id: number, name: string, over: Partial<BoardPlayer> = {}): BoardPlayer => ({
+    id,
+    name,
+    isViewer: false,
+    isActive: false,
+    hasPriority: false,
+    hasLost: false,
+    life: 20,
+    hand: null,
+    handCount: 0,
+    libraryCount: 40,
+    battlefield: [],
+    graveyard: [],
+    exile: [],
+    ...over,
+  });
+  /** A finished game watched from the side of `bottom`, the player drawn at the bottom. */
+  const watched = (bottom: BoardPlayer, top: BoardPlayer): LiveMatch => {
+    const view: BoardView = { seq: 1, title: 't', turn: 5, phase: null, phaseLabel: '', activePlayerId: null, players: [bottom, top], stack: [], gameOver: true, missingCardIds: [] };
+    return { matchId: 'm-watched', view, role: 'watcher', source: 'socket', finished: true, losers: null, lost: null, endedBy: null, clockByPlayerId: null } as unknown as LiveMatch;
+  };
+
+  it('names the winner when the bottom player lost, offers only the ways off, and follows no table', async () => {
+    feed.follow.mockClear();
+    const match = watched(player(0, 'Ash', { isViewer: true, hasLost: true, life: 0 }), player(1, 'Birch'));
+    const { getByTestId, queryByTestId } = render(createElement(GameResultScreen, { match, roomId: 'r-1' }));
+    await waitFor(() => expect(getByTestId('game-result').getAttribute('data-result')).toBe('won'));
+    expect(getByTestId('game-result').querySelector('h2')?.textContent).toBe('Birch wins');
+    expect(queryByTestId('game-result-rematch'), 'a watcher has no Rematch').toBeNull();
+    expect(queryByTestId('game-result-next')).toBeNull();
+    expect(getByTestId('game-result-room')).toBeTruthy();
+    expect(getByTestId('game-result-menu')).toBeTruthy();
+    expect(feed.follow, 'no table to follow').not.toHaveBeenCalled();
+  });
+
+  it('reads Draw when both players lost', async () => {
+    const match = watched(player(0, 'Ash', { isViewer: true, hasLost: true, life: 0 }), player(1, 'Birch', { hasLost: true, life: 0 }));
+    const { getByTestId } = render(createElement(GameResultScreen, { match, roomId: 'r-1' }));
+    await waitFor(() => expect(getByTestId('game-result').getAttribute('data-result')).toBe('draw'));
+    expect(getByTestId('game-result').querySelector('h2')?.textContent).toBe('Draw');
   });
 });

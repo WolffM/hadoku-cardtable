@@ -58,7 +58,8 @@ test(titled('embed turnover: the loser and a watcher press Main menu and are bac
     for (const [name, page] of Object.entries(pages)) {
       await expect(page.getByTestId('game-result-menu'), `${name} sees the result screen`).toBeVisible({ timeout: 30_000 });
     }
-    await expect(carol.getByTestId('game-result-rematch'), 'a watcher cannot rematch').toBeDisabled();
+    await expect(carol.getByTestId('game-result-rematch'), 'a watcher has no Rematch').toHaveCount(0);
+    await expect(carol.getByTestId('game-result').getByRole('heading'), 'the watcher is told who won').toHaveText(/bob.* wins$/i);
 
     // The loser leaves to the menu: in the embed that is the bound room, and her seat is gone.
     await alice.getByTestId('game-result-menu').click();

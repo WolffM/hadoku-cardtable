@@ -57,7 +57,7 @@ import { GoLink } from '../../../screens/GoLink.tsx';
 import { doorGo } from '../../../screens/tableDoor.ts';
 import { leavingDrops } from '../../../screens/pod/wire.ts';
 import { gameOutcome, lostPlayers, type GameOutcome } from '../LiveBoard.tsx';
-import type { LiveMatch } from '../match.ts';
+import { playsSeat, type LiveMatch } from '../match.ts';
 
 /** The ways the board alone can tell a game ended, for a notice that does not say. */
 export type GameEndReason = 'life' | 'poison' | 'decking' | 'concede';
@@ -587,12 +587,17 @@ export function MatchEndedNotice({ ended, roomId }: { ended: { title: string; me
  * all** (`room.pod !== null`), nor once a Gauntlet is decided — Back to room already opens the pod
  * (`#/room/<id>` renders `PodScreen` for a draft room), so there is nothing
  * else for this button to do.
+ *
+ * **A board with no seat** (a watcher, a replay, the front card) reads "<name> wins" or "Draw", with
+ * only the ways off: no Rematch, Next or sideboard step, and no table followed.
  */
 export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: string | null }) {
   const view = match.view!;
   const outcome = gameOutcome(match)!;
   const viewer = viewerOf(view);
   const opponent = opponentOf(view);
+  const seat = playsSeat(match);
+  const winner = outcome === 'draw' ? undefined : outcome === 'victory' ? viewer : opponent;
   const ending = endingSentence(match, view);
   const titleId = useId();
   const [busy, setBusy] = useState(false);
@@ -672,7 +677,7 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
   /** The table's reads and this screen's own Rematch writes of it, latest-wins (`../../rooms/latest.ts`). */
   const [tableReads] = useState(latestReads);
   useEffect(() => {
-    if (roomId === null) return;
+    if (roomId === null || !seat) return;
     let live = true;
     // This screen writes no room, so a room read is kept or dropped.
     const roomReads = latestReads();
@@ -737,7 +742,7 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
       live = false;
       stopFollowing();
     };
-  }, [roomId, tables, tableReads, match.matchId]);
+  }, [roomId, seat, tables, tableReads, match.matchId]);
 
   /**
    * Nothing is drawn until what it would show is settled (the operator,
@@ -753,6 +758,7 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
   const sideboardChoice = useMemo(() => (choiceKey === null ? null : (JSON.parse(choiceKey) as SeatChoice | null)), [choiceKey]);
   const sideboardInputs = useSideboardInputs(sideboardChoice, tables);
   const settled =
+    !seat ||
     roomId === null ||
     (table !== null &&
       roomAnswered &&
@@ -885,10 +891,10 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
   }
 
   return (
-    <section className="board__over" data-testid="game-result" data-result={outcome} role="dialog" aria-labelledby={titleId}>
+    <section className="board__over" data-testid="game-result" data-result={seat ? outcome : winner === undefined ? 'draw' : 'won'} role="dialog" aria-labelledby={titleId}>
       <div className="confirm live__result">
         <h2 className="confirm__title" id={titleId}>
-          {OUTCOME_TITLE[outcome]}
+          {seat ? OUTCOME_TITLE[outcome] : winner === undefined ? 'Draw' : `${winner.name} wins`}
         </h2>
         {ending !== null && <p className="confirm__message live__result-ending">{ending}</p>}
         <div className="live__result-faces">
@@ -906,7 +912,7 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
               Next
             </button>
           )}
-          {!showSideboard && (nextInRoom ? !inPod : rematchable) && (
+          {seat && !showSideboard && (nextInRoom ? !inPod : rematchable) && (
             <ActionButton
               action={nextInRoom ? 'next-game' : rematch.mine ? 'rematch-withdraw' : 'rematch'}
               className="button"

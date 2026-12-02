@@ -347,6 +347,7 @@ import {
   setAutoYield,
   otherSeat,
   playerIdOfSeat,
+  playsSeat,
   setFullControl,
   setPhaseStop,
   sameTargetOffered,
@@ -811,7 +812,7 @@ export function clearOfStack(pop: Rect, items: readonly Rect[], board: Rect, gap
  * seat to wait on.
  */
 export function isWaitingForOpponent(match: LiveMatch): boolean {
-  if (match.spectator) return false;
+  if (!playsSeat(match)) return false;
   const view = match.view;
   if (view === null || match.over) return false;
   return theirWaitingOn(match) !== null || theyLeft(match);
@@ -836,7 +837,7 @@ function theyLeft(match: LiveMatch): boolean {
  */
 function opponentHoldsAWindow(match: LiveMatch): boolean {
   const other = otherSeat(match);
-  if (match.spectator || other === null || match.waitingOn === null) return false;
+  if (!playsSeat(match) || other === null || match.waitingOn === null) return false;
   const view = match.view;
   if (view === null || view.gameOver) return false;
   return match.waitingOn.has(other);
@@ -947,7 +948,7 @@ export function isMatchGone(match: LiveMatch): boolean {
 export function liveStatus(match: LiveMatch): LiveStatus {
   if (isMatchGone(match)) return 'match-gone';
   // Before `connected`: the server let this socket go when the newer window took the seat.
-  if (match.elsewhere) return 'elsewhere';
+  if (match.role === 'elsewhere') return 'elsewhere';
   if (refusalOf(match) !== null) return 'refused';
   if (!match.connected) return !match.everConnected ? 'connecting' : match.serverUpdating ? 'updating' : 'reconnecting';
   // Connected again, and the server has not answered the join: still away from the match.
@@ -2096,8 +2097,8 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * nothing: no ask is drawn or auto-answered, no button presses, no click or drag
    * reaches Forge, Concede is inert; hover, the inspector and the log stay.
    */
-  const spectator = match.spectator;
-  const watcher = match.watcher;
+  const acts = playsSeat(match);
+  const watcher = match.role === 'watcher';
   const over = match.over;
   const pending = currentAsk(match);
   /*
@@ -2129,7 +2130,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     if (soundView === null) return;
     const prev = lastSoundView.current;
     lastSoundView.current = soundView;
-    if (spectator && !watcher) return;
+    if (!acts && !watcher) return;
     try {
       const ending = stillEndingTurn(match, soundView);
       const all = deriveSoundEvents(prev, soundView);
@@ -2152,7 +2153,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       // Sound must never take the board down; say so in the console instead.
       console.error('[cardtable] sound events for this view failed', err);
     }
-  }, [soundView, spectator, watcher, match, stage]);
+  }, [soundView, acts, watcher, match, stage]);
   // The game's end sounds with its result screen, once the board has drawn what ended it.
   useEffect(() => {
     const end = endSound.current;
@@ -2172,7 +2173,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    */
   // So is the colour inside a mana ability the seat already picked on the mana ring (`./mana-ring.ts`).
   // And the ability, when the ring was drawn on the press before Forge asked for it.
-  const auto = pending === null || spectator ? null : (selfAnswer(pending) ?? intentReply(pending, match.manaIntent));
+  const auto = pending === null || !acts ? null : (selfAnswer(pending) ?? intentReply(pending, match.manaIntent));
   const autoCallId = auto === null || pending === null ? null : pending.callId;
   useEffect(() => {
     if (autoCallId === null || auto === null || pending === null) return;
@@ -2184,7 +2185,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     answerAsk(match, autoCallId, auto.method, auto.reply);
   }, [match, autoCallId, auto, pending]);
   /* Nothing renders for an ask that answers itself — not even for a frame. */
-  const ask = auto === null && !spectator ? pending : null;
+  const ask = auto === null && acts ? pending : null;
   const bar = liveBar(match);
   const status = liveStatus(match);
   /* `null` while the match is live, which is the whole of §B.5. */
@@ -2207,7 +2208,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * question is in front of it (items 7 and 13) and this is one of the two
    * things that can be.
    */
-  const paying = !spectator && !askOpen && payingMana(match);
+  const paying = acts && !askOpen && payingMana(match);
   /*
    * R2: the coin toss / play-draw question. Not an `ask` — Forge resolves the
    * toss itself and asks only the winner one question through the same
@@ -2216,7 +2217,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * `isPlayOrDrawPrompt` (`../prompts/ConfirmPrompt.tsx`, presentational
    * only) reads it off `bar` alone, the same field `barRoute` reads.
    */
-  const playOrDraw = !spectator && !askOpen && isPlayOrDrawPrompt(bar);
+  const playOrDraw = acts && !askOpen && isPlayOrDrawPrompt(bar);
   /*
    * The coin toss on both screens (AE17 — `CoinToss.tsx`): the server's fact,
    * resolved to the winner's face and name by the roster the same `forge:seats`
@@ -2245,7 +2246,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    */
   // The room's hand-off sounded `g.match-start` before this screen existed; the log hears of it once the match is reachable.
   useEffect(() => {
-    if (!spectator && matchStartSounded(match.matchId)) reportSound(match, 'start', [{ role: 'g.match-start' }]);
+    if (acts && matchStartSounded(match.matchId)) reportSound(match, 'start', [{ role: 'g.match-start' }]);
   }, [match.matchId]);
   const tossAt = coinToss?.at ?? null;
   // The winner's Play/Draw question waits for the coin to land (the operator, 2026-10-11:
@@ -2253,7 +2254,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const coinFlipping = useCoinFlipping(tossAt);
   const tossTurn = match.view?.turn ?? 0;
   useEffect(() => {
-    if ((spectator && !watcher) || !tossSounds(tossAt, tossTurn, Date.now()) || !firstSounding(`${match.matchId}:toss:${String(tossAt)}`)) return;
+    if ((!acts && !watcher) || !tossSounds(tossAt, tossTurn, Date.now()) || !firstSounding(`${match.matchId}:toss:${String(tossAt)}`)) return;
     playRole('g.game-start');
     reportSound(match, 'toss', [{ role: 'g.game-start' }]);
     // Once per toss: the turn moving on later must not sound it again.
@@ -2261,7 +2262,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   // The interface sounds this screen raised, folded into the log every half minute and when it closes (`takeUiTally`).
   useEffect(() => {
     takeUiTally(); // the lobby's clicks are not this match's
-    if (spectator) return;
+    if (!acts) return;
     const flush = (): void => {
       const tally = takeUiTally();
       if (Object.keys(tally).length === 0) return;
@@ -2279,7 +2280,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * nothing, so what one saw could not be read). A replay and the front page's card tell nobody.
    */
   const seated = match.stats.snapshots > 0;
-  const tells = !spectator || (watcher && !match.followsTurn && seated);
+  const tells = acts || (watcher && match.source === 'socket' && !match.followsTurn && seated);
   // The frame rate, in the match's log (`./frame-watch.ts`): its bad stretches, what the board was doing, and a summary every few turns.
   const frameWatch = useRef<FrameWatch | null>(null);
   useEffect(() => {
@@ -2321,7 +2322,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * here is belt-and-suspenders, not a real race: the two can never both be
    * true for the same bar.
    */
-  const confirmPrompt = !spectator && !askOpen && !playOrDraw && isConfirmPrompt(bar);
+  const confirmPrompt = acts && !askOpen && !playOrDraw && isConfirmPrompt(bar);
   const carriedColour = confirmPrompt && match.promptManaColors !== null && match.manaIntent !== null ? answerFromIntent({ manaColors: match.promptManaColors }, match.manaIntent.colors) : null;
   useEffect(() => {
     if (carriedColour === null || carriedColour.kind !== 'button') return;
@@ -2351,7 +2352,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const priorityCue = useRef<PriorityCue>(NO_PRIORITY_CUE);
   const priorityTurn = match.view?.turn ?? -1;
   const priorityMine = match.view !== null && whoseTurn(match.view) === 'yours';
-  const priorityLive = !spectator && !askOpen && isPriorityPrompt(match.prompt ?? '') && bar !== null && bar.enable1;
+  const priorityLive = acts && !askOpen && isPriorityPrompt(match.prompt ?? '') && bar !== null && bar.enable1;
   useEffect(() => {
     const next = nextPriorityCue(priorityCue.current, { turn: priorityTurn, mine: priorityMine, live: priorityLive });
     priorityCue.current = next.cue;
@@ -2366,7 +2367,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   }, [confirmPrompt]);
   /* "Same target for all" on a trigger's or a spell copy's target question while identical ones wait behind it (the operator, 2026-10-11 and 2026-10-14). */
   const sameTargetCheck =
-    !spectator && sameTargetOffered(match)
+    acts && sameTargetOffered(match)
       ? { label: 'Same target for all', testId: 'live-same-target', checked: match.sameTarget, onChange: (on: boolean) => setSameTarget(match, on) }
       : undefined;
   // The decision goes BEFORE the press, so the server still holds this confirm as the seat's prompt when it checks the key.
@@ -2387,7 +2388,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * ordinary bar confirm, already handled by `confirmPrompt` above — there
    * is no `'confirm'` selection shape to mount here.
    */
-  const selectionKind: SelectionKind = !spectator && !askOpen ? classifySelection(match.selectables, battlefieldCardIds(match.view)) : 'none';
+  const selectionKind: SelectionKind = acts && !askOpen ? classifySelection(match.selectables, battlefieldCardIds(match.view)) : 'none';
   // Drawn once its own buttons have come (`LiveMatch.selectionAwaitsBar`), never in two steps.
   const selectionPopup = (selectionKind === 'off-board' || selectionKind === 'on-board') && match.selectionAwaitsBar === null;
   /** The board cards an on-board pick offers: its pop-up is never drawn over them (`QuestionHost`'s `keepClearOf`). */
@@ -2414,7 +2415,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * above keeps the input it already owned; whatever is left with an enabled
    * button is the decision pop-up, in the same slot.
    */
-  const route = spectator
+  const route = !acts
     ? 'none'
     : barRoute(bar, (match.view?.stack.length ?? 0) === 0, askOpen || paying || selectionPopup || pregameWait);
   // The bottom pick (Z2): Forge's own instruction ("Return N card(s) to the bottom of your library") in the
@@ -2427,7 +2428,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const context = lines.context === null ? null : promptText(lines.context);
   /** A yes/no's line under its question: the ability's text, or at a Keep/Mulligan where each other player's hand stands. */
   const confirmContext = [context, mulligansSoFar(match)].filter((line) => line !== null).join('\n') || null;
-  const mulliganPick = !spectator && bar !== null && choosingMulligan(match) && !isConfirmPrompt(bar);
+  const mulliganPick = acts && bar !== null && choosingMulligan(match) && !isConfirmPrompt(bar);
   /** The one sentence held for the whole bottom pick — see the note below. */
   const mulliganPickText = useRef<string | null>(null);
   /*
@@ -2512,7 +2513,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * reload, and no repro failed to draw it (`e2e/tk-tinker.spec.ts`). What the board draws for a pick, and
    * every condition that decides it, as the pick opens and again 3 s later.
    */
-  const pickKey = spectator || match.selectables === null ? null : `${match.prompt ?? ''}|${[...match.selectables.cards].join(',')}`;
+  const pickKey = !acts || match.selectables === null ? null : `${match.prompt ?? ''}|${[...match.selectables.cards].join(',')}`;
   const pickFacts = useRef<() => ClientEvent['data']>(() => ({}));
   pickFacts.current = () => {
     const barText = (b: typeof bar): string => (b === null ? 'none' : `${b.label1}:${b.enable1}|${b.label2}:${b.enable2}`);
@@ -2573,7 +2574,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * seat's hold is told at once (`holds`), not after its sentence's grace: a pass however quick halted it.
    * This seat's own open selection is a decision too, even with a dead bar and no pop-up: a trigger's
    * target among players only (Valakut's "any target" with no creature out) offers no card to pop up. */
-  const chainHalted = viewerOpen || opponentOpen || (!match.spectator && (match.othersHold || match.selectables !== null));
+  const chainHalted = viewerOpen || opponentOpen || (acts && (match.othersHold || match.selectables !== null));
   const halts = match.othersHalted;
   useEffect(() => setChainHalted(chainHalted, halts), [chainHalted, halts]);
   useEffect(() => () => setChainHalted(null), []);
@@ -2583,34 +2584,34 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const theirName = opponentOf(match.view)?.name ?? null;
   /** R11: the turn counter moved off the rail and into the logbook. */
   const whoseTurnNow = match.view === null ? 'nobody' : whoseTurn(match.view);
-  const turnCue = useYourTurnCue(match.view, !spectator, match.matchId);
+  const turnCue = useYourTurnCue(match.view, acts, match.matchId);
   // What is DRAWN offered: Forge's offer, held through the silence after a click (`./offer-hold.ts`).
   // The callbacks below send through `boardInteraction`, Forge's real state, whatever is drawn.
-  const offered = spectator ? INERT_CLICKABLES : drawnOffer(match);
+  const offered = acts ? drawnOffer(match) : INERT_CLICKABLES;
   // Stable across commits, so a card that changed nothing does not draw again (`Board.tsx`'s `sameCardProps`).
   const onSelectCard = useCallback(
     (cardId: number) => {
-      if (!spectator) clickCard(match, cardId);
+      if (acts) clickCard(match, cardId);
     },
-    [match, spectator],
+    [match, acts],
   );
   const onRefusedCard = useCallback(
     (cardId: number) => {
-      if (!spectator) reportRefusedClick(match, cardId);
+      if (acts) reportRefusedClick(match, cardId);
     },
-    [match, spectator],
+    [match, acts],
   );
   const onSelectPlayer = useCallback(
     (playerId: number) => {
-      if (!spectator) selectPlayer(match, playerId);
+      if (acts) selectPlayer(match, playerId);
     },
-    [match, spectator],
+    [match, acts],
   );
   const onPayFromPool = useCallback(
     (color: PoolColor) => {
-      if (!spectator) payFromPool(match, color);
+      if (acts) payFromPool(match, color);
     },
-    [match, spectator],
+    [match, acts],
   );
   /*
    * The last commit's own object while this one says the same: most envelopes change nothing in it (a bar, a
@@ -2661,8 +2662,8 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
      */
     actionable: offered.selectionOpen ? EMPTY_CARD_IDS : offered.selectable,
     refused: match.refused ?? undefined,
-    castForbidden: spectator ? undefined : castForbiddenTips(match),
-    held: spectator ? undefined : heldTags(match),
+    castForbidden: acts ? castForbiddenTips(match) : undefined,
+    held: acts ? heldTags(match) : undefined,
     /*
      * The operator, Playtest 10: *"hard to tell when i have a card selected
      * because the background for all cards is green."* Forge's own
@@ -2676,13 +2677,13 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     highlighted: pickedOf(match),
     blockFocus: blockFocusOf(match) ?? undefined,
     damagePreview: damagePreviewOf(match),
-    combatReady: spectator ? undefined : combatCandidates(match),
+    combatReady: acts ? combatCandidates(match) : undefined,
     /*
      * AF397's doom marking: what the open choice in front of this seat would send off the
      * battlefield as it now stands (`./match.ts`'s `doomAskOf`'s own note). A spectator has no
      * choice open on their own account, so nothing of theirs is at stake either.
      */
-    doomAsk: spectator ? undefined : doomAskOf(match),
+    doomAsk: acts ? doomAskOf(match) : undefined,
     /*
      * Item 17.2's staging area: the hand card this seat clicked to cast,
      * while Forge is asking for its target and nothing else is on top of the
@@ -2696,8 +2697,8 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     onSelectCard,
     onRefusedCard,
     onSelectPlayer,
-    poolPays: spectator ? undefined : poolPays(match),
-    poolChoice: !spectator && poolChoice(match),
+    poolPays: acts ? poolPays(match) : undefined,
+    poolChoice: acts && poolChoice(match),
     onPayFromPool,
   });
 
@@ -2860,7 +2861,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * only while Forge names its button two `End Turn` (`InputPassPriority`'s
    * cancel slot, `offersEndTurn`).
    */
-  const endTurnEnabled = !spectator && !askOpen && offersEndTurn(bar);
+  const endTurnEnabled = acts && !askOpen && offersEndTurn(bar);
   /*
    * R5: End Turn is highlighted when there is nothing left to decide.
    * `nothingToDecide` (`./match.ts`, shape 3) is the one place "nothing left to
@@ -2871,7 +2872,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const highlightEndTurn = endTurnEnabled && nothingToDecide(match);
   useBarStuckReport(
     match,
-    !spectator && status === 'live'
+    acts && status === 'live'
       ? {
           endTurn: endTurnEnabled,
           decisionOk,
@@ -2906,7 +2907,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const yieldMode = whoseTurnNow === 'theirs';
   const restartAction = restartPress(match.restart, match.seat, match.view?.turn ?? null, whoseTurnNow === 'yours');
   const undoAction = undoPress(match.restart, match.seat);
-  const takeBackAsked = !spectator && !over && match.restart !== null && match.restart.ask !== null && match.restart.ask.from !== match.seat
+  const takeBackAsked = acts && !over && match.restart !== null && match.restart.ask !== null && match.restart.ask.from !== match.seat
     ? (match.restart.ask.kind === 'undo' || match.restart.turn === (match.view?.turn ?? null) ? match.restart.ask.kind : null)
     : null;
   const autoYieldOn = isAutoYieldOn(match);
@@ -2966,9 +2967,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   }, [match, fastMode, gameSpeed]);
   // Whose acts go out as Forge sends them (`./pace.ts`, "The seat's own acts"): this seat's player, never a watcher's.
   useEffect(() => {
-    if (isPacedTransport(match.transport)) match.transport.setSeatPlayer(() => (match.spectator ? null : match.playerId));
+    if (isPacedTransport(match.transport)) match.transport.setSeatPlayer(() => (playsSeat(match) ? match.playerId : null));
   }, [match]);
-  usePublishLiveMatchSettings(match, !spectator);
+  usePublishLiveMatchSettings(match, acts);
   // The seat's settings, in the match's log: once they have been read and the seat has joined, and on
   // every change — with the window they are laid out in, so a layout report is read from the log rather
   // than guessed. The server keeps a joined socket's reports only, so one sent before the join's
@@ -2992,9 +2993,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     // would fire on mount, before the socket has so much as connected, and
     // then fire AGAIN the moment the real join lands (`stats.snapshots`
     // 0 → 1), which is a real double-send and not merely a wasted one.
-    if (spectator || !prefsRead || match.stats.snapshots === 0) return;
+    if (!acts || !prefsRead || match.stats.snapshots === 0) return;
     sendStopPreference(match, endStepStop, true, endStepAlways);
-  }, [match, prefsRead, endStepStop, endStepAlways, spectator, match.stats.snapshots]);
+  }, [match, prefsRead, endStepStop, endStepAlways, acts, match.stats.snapshots]);
 
   /*
    * The pointer layer is lane B's (`./gestures/`), and the element is the whole
@@ -3009,15 +3010,15 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     const canvas = rootRef.current;
     if (canvas === null) return undefined;
     // A watcher's pointer belongs to nobody: no drag, no box, no aim. The combat it watches is drawn all the same.
-    if (spectator) return watchCombat(canvas, match);
+    if (!acts) return watchCombat(canvas, match);
     // Read through a ref, so toggling Fast Mode mid-match does not tear the layer down mid-gesture.
     const handle = installGestures({ canvas, match, report: (kind, data) => reportClient(match.transport, match.matchId, kind, data) });
     return () => handle.dispose();
-  }, [match, spectator]);
+  }, [match, acts]);
   useEffect(() => {
-    if (spectator) return undefined;
+    if (!acts) return undefined;
     return reportStackDrags((data) => reportClient(match.transport, match.matchId, 'drag', data));
-  }, [match, spectator]);
+  }, [match, acts]);
 
   /*
    * The other seat's presence (ledger Z5, `presence.ts`): their pointer, a
@@ -3032,7 +3033,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     const handle = installArrangementSync({
       matchId: match.matchId,
       get seat() {
-        return spectator ? null : match.seat;
+        return acts ? match.seat : null;
       },
       playerOfSeat: (seat) => playerIdOfSeat(match, seat),
       transport: match.transport,
@@ -3041,7 +3042,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       watch: (onChange) => subscribe(match, onChange),
     });
     return () => handle.dispose();
-  }, [match, spectator]);
+  }, [match, acts]);
 
   useEffect(() => {
     const canvas = rootRef.current;
@@ -3051,7 +3052,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       host: {
         matchId: match.matchId,
         get seat() {
-          return spectator ? null : match.seat;
+          return acts ? match.seat : null;
         },
         transport: match.transport,
         nameOfSeat: (seat) => {
@@ -3075,11 +3076,11 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
         stackCardsOf: (side) => (match.view === null ? [] : stackCardsOf(match.view, side)),
         landingWeightOf: (cardId) => castLandingWeight(match.view, cardId),
         // A watcher sends no presence of its own, so it has none to report on.
-        report: spectator ? undefined : (kind, data) => reportClient(match.transport, match.matchId, kind, data),
+        report: acts ? (kind, data) => reportClient(match.transport, match.matchId, kind, data) : undefined,
       },
     });
     return () => handle.dispose();
-  }, [match, spectator]);
+  }, [match, acts]);
 
   /*
    * `--live-h`: `.live`'s own real resolved height, in pixels, kept current on
@@ -3295,21 +3296,21 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * own fact when it has one, else the same genuine hold that rings their avatar (`opponentOpen`). The
    * desktop pop keeps to the fact alone.
    */
-  const barWaiting = waitingSaid ?? (!spectator && !over && !viewerOpen && coinToss === null && opponentOpen ? `Waiting for ${theirName ?? 'the other player'}…` : null);
+  const barWaiting = waitingSaid ?? (acts && !over && !viewerOpen && coinToss === null && opponentOpen ? `Waiting for ${theirName ?? 'the other player'}…` : null);
 
   return (
     <OffersHandContext.Provider value={offersHand}>
     <div
       className="live"
       ref={rootRef}
-      data-spectator={spectator ? '' : undefined}
+      data-spectator={acts ? undefined : ''}
       data-role={watcher ? 'watcher' : undefined}
       /* Forge's own selection is open (a target, a choice): what a held offer draws never sets it. */
-      data-selection-open={!spectator && match.selectables !== null ? '' : undefined}
+      data-selection-open={acts && match.selectables !== null ? '' : undefined}
       onPointerOver={hoverControl}
       // The board's own arranging drag is HTML5 and is lane A's; a watcher's
       // window refuses it here, at the root, rather than teaching the board.
-      onDragStartCapture={spectator ? (event) => event.preventDefault() : undefined}
+      onDragStartCapture={acts ? undefined : (event) => event.preventDefault()}
     >
       {/* No seat (2026-10-12): the one word and the switch, between the two avatars (`WatcherStatus.tsx`). Not on the front page's card. */}
       {watcher && !match.followsTurn && <WatcherStatus match={match} />}
@@ -3352,17 +3353,17 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
           onRoll={(roll) => soundThrow(match, roll)}
           boardLayout={boardLayout}
           fastMode={fastMode}
-          handAsked={!spectator && choosingMulligan(match)}
-          onOpenDeck={spectator ? undefined : toggleOwnDeck}
+          handAsked={acts && choosingMulligan(match)}
+          onOpenDeck={acts ? toggleOwnDeck : undefined}
           onEffect={tells ? (data) => reportClient(match.transport, match.matchId, 'effect', data) : undefined}
         />
       )}
       {/* The seat's own avatar says what it got wrong; a spectator or watcher has no mistakes to say. */}
-      {visualView !== null && !spectator && <MistakeBubble mistake={match.mistake} enabled={mistakeBubbles} />}
+      {visualView !== null && acts && <MistakeBubble mistake={match.mistake} enabled={mistakeBubbles} />}
       {turnCue !== null && <TurnCue turn={turnCue} />}
       {/* Out of flow, over the board's right edge: it moves no canvas box. */}
       {match.view !== null && (
-        <PhaseRail view={match.view} stop={match.phaseStop} onStop={spectator ? null : (phase) => setPhaseStop(match, phase)} />
+        <PhaseRail view={match.view} stop={match.phaseStop} onStop={acts ? (phase) => setPhaseStop(match, phase) : null} />
       )}
       {/*
        * The logbook (§C.3): Forge's current message and the server's says, a
@@ -3530,7 +3531,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
             data-highlight={endTurnHighlighted ? '' : undefined}
             data-nudge={nudgeEndTurn ? '' : undefined}
             data-yield={yieldMode ? (autoYieldOn ? 'on' : 'off') : undefined}
-            disabled={yieldMode ? spectator : !endTurnEnabled}
+            disabled={!yieldMode && !endTurnEnabled}
             onPress={() => (yieldMode ? setAutoYield(match, !autoYieldOn) : passOrAsk('end-turn'))}
           >
             {yieldMode ? (autoYieldOn ? 'Cancel Yield' : 'Auto Yield') : 'End Turn'}
@@ -3540,7 +3541,6 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
             className="live__toggle"
             data-testid="live-full-control"
             aria-pressed={match.fullControl}
-            disabled={spectator}
             onPress={() => setFullControl(match, !match.fullControl)}
           >
             Full control
@@ -3561,7 +3561,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
               aria-label="Undo"
               title="Undo"
               aria-pressed={undoAction === 'cancel'}
-              disabled={spectator || over || undoAction === null}
+              disabled={over || undoAction === null}
               onPress={() => {
                 if (undoAction !== null) restartTurn(match, undoAction, 'undo');
               }}
@@ -3574,7 +3574,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
               className="live__toggle"
               data-testid="live-restart-turn"
               aria-pressed={restartAction === 'asked'}
-              disabled={spectator || over || restartAction === null}
+              disabled={over || restartAction === null}
               onPress={() => {
                 if (restartAction === 'ask') restartTurn(match, 'ask');
               }}
@@ -3596,7 +3596,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
             className="live__concede"
             data-testid="live-concede"
             aria-expanded={conceding}
-            disabled={spectator || over}
+            disabled={over}
             onClick={() => setConceding(true)}
           >
             Concede
@@ -3702,7 +3702,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
           </div>
         </div>
       )}
-      {!spectator && (
+      {acts && (
         <ManaRings
           match={match}
           ask={ask}
@@ -3877,7 +3877,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
         </QuestionHost>
       )}
       {waitingSaid !== null && !(portrait && !watcher) && <WaitingPop sentence={waitingSaid} />}
-      {manaAsk !== null && !spectator && !over && (
+      {manaAsk !== null && acts && !over && (
         <ManaFloatingAsk canUntap={offersUndo(bar)} onUntap={() => passWithMana('untap')} onPass={() => passWithMana('pass')} onStay={() => passWithMana('stay')} />
       )}
       {takeBackAsked !== null && (
@@ -3889,7 +3889,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
           onDecline={() => restartTurn(match, 'decline', takeBackAsked)}
         />
       )}
-      {conceding && !spectator && !over && (
+      {conceding && acts && !over && (
         <ConcedeAsk
           onConcede={() => {
             concede(match);

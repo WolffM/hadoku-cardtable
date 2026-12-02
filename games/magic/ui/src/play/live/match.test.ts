@@ -69,6 +69,7 @@ import {
   reportSwallowedClick,
   selectCard,
   viewerPlayerIdOf,
+  playsSeat,
   flipPerspective,
   replayMatch,
   selectPlayer,
@@ -4411,17 +4412,16 @@ describe('holds: the other seat halts the chain, told at once', () => {
 describe('role, names and the end of the game', () => {
   it('a joining page is told player, and holds spectator = false', async () => {
     const { m } = await fullGame();
-    await until('forge:role to land', () => m.stats.snapshots >= 1);
-    expect(m.spectator).toBe(false);
+    await until('forge:role to land', () => m.role === 'player');
+    expect(playsSeat(m)).toBe(true);
   });
 
   it('forge:role elsewhere: a newer window took the seat, so this page can act on nothing and says so', async () => {
     const { s, m } = await fullGame();
     const before = m.revision;
     s.sendRole('elsewhere');
-    await until('the flag', () => m.elsewhere);
-    expect(m.spectator, 'every gate that keeps hands off the table holds').toBe(true);
-    expect(m.watcher).toBe(false);
+    await until('the role', () => m.role === 'elsewhere');
+    expect(playsSeat(m), 'every gate that keeps hands off the table holds').toBe(false);
     expect(m.revision, 'subscribers are told').toBeGreaterThan(before);
   });
 
@@ -4442,8 +4442,8 @@ describe('role, names and the end of the game', () => {
     const bottom = viewerOf(m.view)!.id;
     expect(viewerOf(m.view)!.hand, 'a seat sees its own hand').not.toBeNull();
     s.sendRole('watcher');
-    await until('the flag', () => m.watcher);
-    expect(m.spectator, 'a watcher is also a spectator: every gate holds').toBe(true);
+    await until('the role', () => m.role === 'watcher');
+    expect(playsSeat(m), 'every gate that keeps hands off the table holds').toBe(false);
     expect(m.view!.players.every((p) => p.hand === null), 'a watcher holds no hand: both are drawn as someone else’s').toBe(true);
     expect(viewerOf(m.view)!.id, 'the seat the snapshot names (seat 0) is at the bottom').toBe(m.playerId);
     const other = opponentOf(m.view)!.id;
@@ -4454,8 +4454,8 @@ describe('role, names and the end of the game', () => {
     await passTurn(s, m, m.playerId!, 29);
     expect(viewerOf(m.view)!.id).toBe(m.playerId);
     s.sendRole('player');
-    await until('the promotion', () => !m.watcher);
-    expect(m.spectator).toBe(false);
+    await until('the promotion', () => m.role === 'player');
+    expect(playsSeat(m)).toBe(true);
     expect(viewerOf(m.view)!.id, 'a seat is always drawn as its own player').toBe(bottom);
     expect(viewerOf(m.view)!.hand).not.toBeNull();
   });
@@ -4465,7 +4465,7 @@ describe('role, names and the end of the game', () => {
     expect(flipPerspective(m), 'a seat’s own window cannot turn the table').toBe(false);
     expect(viewerOf(m.view)!.id).toBe(m.playerId);
     s.sendRole('watcher');
-    await until('the flag', () => m.watcher);
+    await until('the role', () => m.role === 'watcher');
     const first = viewerOf(m.view)!.id;
     const other = opponentOf(m.view)!.id;
     const before = m.revision;
@@ -4484,7 +4484,7 @@ describe('role, names and the end of the game', () => {
     // A promotion puts the seat's own player at the bottom, whatever the watcher chose.
     expect(flipPerspective(m)).toBe(true);
     s.sendRole('player');
-    await until('the promotion', () => !m.watcher);
+    await until('the promotion', () => m.role === 'player');
     expect(viewerOf(m.view)!.id).toBe(m.playerId);
   });
 
@@ -4494,7 +4494,7 @@ describe('role, names and the end of the game', () => {
     try {
       const { s, m } = await fullGame();
       s.sendRole('watcher');
-      await until('the flag', () => m.watcher);
+      await until('the role', () => m.role === 'watcher');
       const other = opponentOf(m.view)!.id;
       flipPerspective(m);
       expect(viewerOf(m.view)!.id).toBe(other);
@@ -4503,7 +4503,7 @@ describe('role, names and the end of the game', () => {
       const again = await connect(s);
       await sendAndApply(s, again, FRAMES);
       s.sendRole('watcher');
-      await until('the flag', () => again.watcher);
+      await until('the role', () => again.role === 'watcher');
       expect(viewerOf(again.view)!.id, 'opens on the side it was left on').toBe(other);
       // Another match id: the default, seat 0's player.
       expect(replayMatch(s.matchId, 0).match.perspective, 'a replay of the same match too').toBe(other);
@@ -4520,7 +4520,7 @@ describe('role, names and the end of the game', () => {
     await until('the join snapshot', () => m.stats.snapshots === 1);
     await sendAndApply(s, m, FRAMES);
     s.sendRole('watcher');
-    await until('the flag', () => m.watcher);
+    await until('the role', () => m.role === 'watcher');
     const active = m.view!.activePlayerId!;
     expect(viewerOf(m.view)!.id, 'whoever’s turn it is is drawn at the bottom').toBe(active);
     const other = opponentOf(m.view)!.id;
@@ -4534,7 +4534,7 @@ describe('role, names and the end of the game', () => {
     const { s, m } = await fullGame();
     s.sendRole('admin');
     await until('the refusal', () => m.lastInvalid !== null);
-    expect(m.spectator).toBe(false);
+    expect(m.role).toBe('player');
   });
 
   it('carries the seat name onto nameByPlayerId, only for a seat that has one', async () => {

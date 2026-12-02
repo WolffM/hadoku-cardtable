@@ -24,8 +24,19 @@ import type { MatchTransport } from '../play/live/match.ts';
 import type { ReplayData } from '../replay/transport.ts';
 import { FeaturedMatch } from './FeaturedMatch.tsx';
 
+/** While set, readying a replay fails, as a recording the player cannot fold would. */
+const ready = vi.hoisted(() => ({ fails: false }));
+vi.mock('../replay/load.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../replay/load.ts')>();
+  return {
+    ...actual,
+    readyPlayer: (...args: Parameters<typeof actual.readyPlayer>) => (ready.fails ? Promise.reject(new Error('the first board would not fold')) : actual.readyPlayer(...args)),
+  };
+});
+
 afterEach(() => {
   cleanup();
+  ready.fails = false;
   resetMutedForTests();
   resetRolePlayerForTests();
 });
@@ -95,6 +106,36 @@ describe('FeaturedMatch', () => {
     expect(getByTestId('featured-match').textContent).not.toContain('Connecting');
     expect(getByTestId('featured-match-watch').getAttribute('href')).toBe('#/replay/m-replay');
     await waitFor(() => expect(getByTestId('featured-match').textContent).toContain('Alice'));
+  });
+
+  it('with no pick, a replay that will not ready settles the slot as not drawn, and reports it', async () => {
+    ready.fails = true;
+    const data = replayData('m-replay', ['Alice', 'Bob']);
+    const reports: unknown[] = [];
+    const fetchImpl: Fetch = (input, init) => {
+      const url = String(input);
+      if (url.includes('replays/report')) {
+        reports.push(JSON.parse(String(init?.body)));
+        return Promise.resolve(json(200, {}));
+      }
+      if (url.includes('limit=')) return Promise.resolve(json(200, { replays: [{ matchId: 'm-replay', roomId: null, players: ['Alice', 'Bob'], decks: [], startedAt: data.header.startedAt, endedAt: null, winner: null, source: 'stream' }] }));
+      return Promise.resolve(json(200, data));
+    };
+    const escaped: unknown[] = [];
+    const onEscape = (reason: unknown): void => void escaped.push(reason);
+    process.on('unhandledRejection', onEscape);
+    try {
+      const onSettled = vi.fn();
+      const { queryByTestId } = render(createElement(FeaturedMatch, { pick: null, fetchImpl, onSettled }));
+      await waitFor(() => expect(onSettled).toHaveBeenCalledWith(false));
+      expect(onSettled).toHaveBeenCalledTimes(1);
+      expect(queryByTestId('featured-match-loading'), 'the slot gives its place back').toBeNull();
+      expect(queryByTestId('featured-match')).toBeNull();
+      await waitFor(() => expect(reports).toContainEqual(expect.objectContaining({ what: 'load-failed', matchId: 'm-replay' })));
+      expect(escaped, 'no rejection escapes').toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onEscape);
+    }
   });
 
   it('with a pick, joins live, tagged LIVE, linking to #/match/<id>, and shows the players once the board folds', async () => {

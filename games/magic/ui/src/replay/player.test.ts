@@ -82,7 +82,7 @@ describe('createReplayPlayer', () => {
     // `at: 0`'s two frames are on the board before anything plays, as the openView's player's watcher.
     expect(match.view?.players.map((p) => p.life)).toEqual([20, 20]);
     expect(match.playerId).toBe(0);
-    expect(match.watcher).toBe(true);
+    expect(match.role).toBe('watcher');
     expect(clock.durationMs).toBe(1000);
     expect(clock.playing()).toBe(false);
     clock.play();

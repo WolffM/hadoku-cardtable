@@ -4,8 +4,8 @@
  * convention `screens/lobby.test.ts` uses for a screen with no `fetchImpl`
  * seam of its own. `./player.test.ts` already proves the clock and
  * the fold; this proves the SCREEN: it fetches the right URL, shows the
- * board and the transport bar on success, an error line on a 404, and tears
- * the match down cleanly on unmount.
+ * board and the transport bar on success, an error line on a 404 or a failure,
+ * which it reports, and tears the match down cleanly on unmount.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -53,5 +53,19 @@ describe('ReplayScreen', () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'boom' }), { status: 500 }));
     const { getByText } = render(createElement(ReplayScreen, { matchId: 'm-1' }));
     await waitFor(() => expect(getByText(/boom/)).toBeTruthy());
+  });
+
+  it('a replay that will not load is reported to the server once, by its match', async () => {
+    const reports: unknown[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (String(url).includes('replays/report')) {
+        reports.push(JSON.parse(String(init?.body)));
+        return new Response('{}', { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: 'boom' }), { status: 500 });
+    });
+    const { getByText } = render(createElement(ReplayScreen, { matchId: 'm-1' }));
+    await waitFor(() => expect(getByText(/boom/)).toBeTruthy());
+    await waitFor(() => expect(reports).toEqual([expect.objectContaining({ what: 'load-failed', matchId: 'm-1' })]));
   });
 });

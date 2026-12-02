@@ -58,16 +58,10 @@ let featured: Promise<ReplayData | null> | null = null;
 
 /**
  * A random recent replay's recording, chosen and fetched once per page (a test's own `fetchImpl` fetches afresh).
- * `null`: there is none to show, or it could not be loaded, which is reported, never drawn.
+ * `null`: there is none to show. A failure rejects, for its opener to report (`./useReplayPlayer.ts`).
  */
 export function featuredReplay(fetchImpl?: Fetch): Promise<ReplayData | null> {
-  const load = (): Promise<ReplayData | null> =>
-    fetchRandomReplay(fetchImpl)
-      .then((listing) => (listing === null ? null : fetchReplay(listing.matchId, fetchImpl)))
-      .catch((err: unknown) => {
-        reportReplayTrouble('load-failed', null, { error: err instanceof Error ? err.message : String(err) }, fetchImpl);
-        return null;
-      });
+  const load = (): Promise<ReplayData | null> => fetchRandomReplay(fetchImpl).then((listing) => (listing === null ? null : fetchReplay(listing.matchId, fetchImpl)));
   if (fetchImpl !== undefined) return load();
   featured ??= load();
   return featured;

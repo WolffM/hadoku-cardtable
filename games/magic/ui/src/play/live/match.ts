@@ -296,6 +296,7 @@ import {
   TriggerDecisionsSchema,
   type ClientEnvelope,
   type MatchRequest,
+  type MatchRole,
   type MatchSnapshot,
   type StopPhase,
   type TransportIssue,
@@ -1035,29 +1036,15 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    */
   coinToss: { winner: number; playerId: number | null; at: number } | null;
   /**
-   * Nothing this connection does reaches Forge: a {@link watcher}, a seat a newer
-   * window took ({@link elsewhere}), or a replay. Every gate that keeps hands off
-   * the table reads this one flag. False until the server says otherwise.
+   * This connection's seat, as `forge:role` last said; `null` until it has (a join's role follows its
+   * snapshot), which acts as a seat does ({@link playsSeat}). `elsewhere`: a newer window took the seat,
+   * so the page offers Play here instead of a board (a reconnect or reload carries {@link tabId}, and is
+   * not another window). `watcher`: no seat, every hand shown, nothing sent, no controls, and the table
+   * can be turned ({@link flipPerspective}); a replay is one too.
    */
-  spectator: boolean;
-  /**
-   * A newer window of this player took the seat (`forge:role` `elsewhere`), and
-   * the server let this connection go. The board is not drawn: the page says the
-   * game is open in another window and offers Play here, a fresh join that takes
-   * the seat back (the operator, 2026-11-05: players never spectate their own game).
-   * The same tab coming back (a reconnect, a reload) is not another window: its
-   * join carries {@link tabId}.
-   */
-  elsewhere: boolean;
-  /**
-   * This connection holds NO seat: it was sent the watchers' projection
-   * (`forge:role` `watcher`, 2026-10-12), which sees every hand (2026-10-28).
-   * No prompt ever arrives, and nothing it does is sent. A watcher is also a
-   * `spectator` (every gate that keeps hands off the table holds for it); this flag is what the board reads for the differences — the
-   * controls are not drawn at all, both hands are face up, and the table can
-   * be turned around ({@link flipPerspective}).
-   */
-  watcher: boolean;
+  role: MatchRole['role'] | null;
+  /** Where the frames come from: a server's socket, or a finished match's recording ({@link replayMatch}). */
+  source: 'socket' | 'recording';
   /**
    * The Forge player a watcher drew at the BOTTOM when it is not the snapshot's own
    * ({@link flipPerspective}), remembered per match on this browser. Client-only: a watcher's wire
@@ -1379,9 +1366,8 @@ function newMatch(options: LiveMatchOptions): LiveMatch {
     othersHalted: 0,
     clockByPlayerId: null,
     coinToss: null,
-    spectator: false,
-    elsewhere: false,
-    watcher: false,
+    role: null,
+    source: 'socket',
     perspective: options.followTurn === true ? null : rememberedPerspective(options.matchId),
     followsTurn: options.followTurn === true,
     attackLocked: false,
@@ -1605,7 +1591,7 @@ function startAskClock(match: LiveMatch, callId: string, rx: number | null): voi
 function reportAskTiming(match: LiveMatch, ask: LiveAsk, how: 'answered' | 'aborted'): void {
   const clock = match.askClock.get(ask.callId);
   match.askClock.delete(ask.callId);
-  if (clock === undefined || match.watcher) return;
+  if (clock === undefined || match.role === 'watcher') return;
   const now = Date.now();
   match.transport.emit(CLIENT_EVENT, {
     matchId: match.matchId,
@@ -1998,17 +1984,17 @@ function adoptRole(match: LiveMatch, payload: unknown): void {
     otherMatch(match, 'role', parsed.value.matchId);
     return;
   }
-  const spectator = parsed.value.role !== 'player';
-  const elsewhere = parsed.value.role === 'elsewhere';
-  const watcher = parsed.value.role === 'watcher';
-  if (match.spectator === spectator && match.elsewhere === elsewhere && match.watcher === watcher) return;
-  match.spectator = spectator;
-  match.elsewhere = elsewhere;
-  match.watcher = watcher;
+  if (match.role === parsed.value.role) return;
+  match.role = parsed.value.role;
   // The role lands AFTER the snapshot's frames drew a view: a watcher's is
   // re-drawn now, from the side it chose.
   redraw(match);
   notify(match);
+}
+
+/** Whatever this window presses reaches Forge: a seat, or a page not yet told its role; never a watcher or `elsewhere`. */
+export function playsSeat(match: Pick<LiveMatch, 'role'>): boolean {
+  return match.role === null || match.role === 'player';
 }
 
 /**
@@ -2017,7 +2003,7 @@ function adoptRole(match: LiveMatch, payload: unknown): void {
  * instead ({@link LiveMatch.followsTurn}), and the snapshot's before Forge has said whose it is.
  */
 export function viewerPlayerIdOf(match: LiveMatch): number | null {
-  if (!match.watcher) return match.playerId;
+  if (match.role !== 'watcher') return match.playerId;
   if (match.followsTurn) {
     const game = [...match.state.values()].find((o) => o._type === DELTA_TYPE.game);
     return intOf(game, 'PlayerTurn') ?? match.playerId;
@@ -2034,7 +2020,7 @@ export function viewerPlayerIdOf(match: LiveMatch): number | null {
  * for the front page's card (it follows the turn), and while there is nothing to turn to.
  */
 export function flipPerspective(match: LiveMatch): boolean {
-  if (!match.watcher || match.followsTurn || match.view === null) return false;
+  if (match.role !== 'watcher' || match.followsTurn || match.view === null) return false;
   const other = opponentOf(match.view);
   if (other === undefined) return false;
   match.perspective = other.id;
@@ -2491,7 +2477,7 @@ function refusal(match: LiveMatch, cardId: number): string {
  * dropped the whole event (#20).
  */
 export function reportRefusedClick(match: LiveMatch, cardId: number): void {
-  if (match.watcher) return;
+  if (match.role === 'watcher') return;
   const reason = refusal(match, cardId);
   const said = mistakeOfClick(match.view, reason, cardId, match.unaffordable);
   setMistake(match, said);
@@ -2520,7 +2506,7 @@ export function reportRefusedClick(match: LiveMatch, cardId: number): void {
  * else and the match log could not say the card was ever pressed. `by`: the branch that claimed it.
  */
 export function reportSwallowedClick(match: LiveMatch, cardId: number, by: string): void {
-  if (match.watcher) return;
+  if (match.role === 'watcher') return;
   match.transport.emit(CLIENT_EVENT, {
     matchId: match.matchId,
     kind: 'info',
@@ -3694,28 +3680,10 @@ function adoptSnapshot(match: LiveMatch, snapshot: MatchSnapshot): void {
   // seat's own presses (`actCard`, `manaIntent`, `lastSelectedCard`, the held offer) still stand, as
   // on a board that lost nothing: a re-sent question is answered and drawn with them.
   dropForgeInput(match);
-  // The log: the snapshot carries the server's kept says, so a line that
-  // survives from before is not trusted.
-  match.says = [];
-  match.rolls = [];
-  match.flips = [];
-  match.over = false;
-  match.finished = false;
-  match.ended = null;
-  match.losers = null;
-  match.lost = null;
-  match.endedBy = null;
-  unspend(match);
+  forgetGame(match);
   match.lastError = null;
   match.lastInvalid = null;
-  // A snapshot's history holds every fight this game has had, all of them drawn already, or (a fresh
-  // page) none of them owed: its damage is not news. Re-noting it would number it above every hit
-  // the board has seen, and a board still mounted across a reconnect would ram the last fight again.
-  // `nextHitSeq` keeps counting, so the first hit after the snapshot is still above them all.
-  match.hits = [];
-  match.faceHits = [];
-  foldFrames(match, snapshot.frames, 'history');
-  for (const frame of snapshot.frames) if (frame.kind === 'notify' && frame.method === 'message') foldSay(match, frame);
+  foldHistory(match, snapshot.frames);
   match.stats.snapshots += 1;
 
   const held = match.buffer;
@@ -3865,7 +3833,7 @@ function redraw(match: LiveMatch): void {
           counteredStackItems: match.counteredStackItems,
           promptCards: promptCardsOf(match),
           heldGrants: heldGrants(match),
-          watcher: match.watcher,
+          watcher: match.role === 'watcher',
           attackLocked: match.attackLocked,
         }));
   match.attackLocked = match.view?.phase === 'COMBAT_DECLARE_ATTACKERS' && (match.attackLocked || attackLockedIn(match.view.players));
@@ -3996,7 +3964,7 @@ function dropDeferredSelect(match: LiveMatch, why: 'bar-pressed' | 'hold-ended' 
   const kept = match.deferredSelect;
   if (kept === null) return;
   match.deferredSelect = null;
-  if (match.watcher) return;
+  if (match.role === 'watcher') return;
   if (why !== 'bar-pressed') refuse(match, kept.cardId);
   const chosen = match.selectables === null ? [] : [...match.selectables.cards];
   const onView = match.view === null ? new Set<number>() : cardIdsInView(match.view);
@@ -4423,6 +4391,31 @@ function foldSay(match: LiveMatch, frame: MessageFrame): void {
   }
 }
 
+/**
+ * What the game told this board, forgotten before a snapshot or a seek draws it again from frames that
+ * re-tell what still holds. Its hits are drawn already or not owed; `nextHitSeq` keeps counting.
+ */
+function forgetGame(match: LiveMatch): void {
+  match.says = [];
+  match.rolls = [];
+  match.flips = [];
+  match.hits = [];
+  match.faceHits = [];
+  match.over = false;
+  match.finished = false;
+  match.ended = null;
+  match.losers = null;
+  match.lost = null;
+  match.endedBy = null;
+  unspend(match);
+}
+
+/** Frames that already happened: their state (no hit drawn) and the log as it stood; not their dice and coins. */
+function foldHistory(match: LiveMatch, frames: readonly ServerFrame[]): void {
+  foldFrames(match, frames, 'history');
+  for (const frame of frames) if (frame.kind === 'notify' && frame.method === 'message') foldSay(match, frame);
+}
+
 function discardLocal(match: LiveMatch): void {
   match.cursor = null;
   const { seq, ...empty } = foldPackets([]);
@@ -4431,11 +4424,7 @@ function discardLocal(match: LiveMatch): void {
   match.view = null;
   dropOpenInput(match);
   match.settled.clear();
-  match.says = [];
-  match.rolls = [];
-  match.flips = [];
-  match.hits = [];
-  match.faceHits = [];
+  forgetGame(match);
   match.deathCauses = new Map();
   match.counteredStackItems = new Set();
   match.avatarByPlayerId = null;
@@ -4443,13 +4432,6 @@ function discardLocal(match: LiveMatch): void {
   match.unclaimedAvatar = null;
   match.nameByPlayerId = null;
   match.playerIdBySeat = null;
-  match.over = false;
-  match.finished = false;
-  match.ended = null;
-  match.losers = null;
-  match.lost = null;
-  match.endedBy = null;
-  unspend(match);
 }
 
 /* ── A replay ────────────────────────────────────────────────────────── */
@@ -4530,8 +4512,8 @@ export function replayMatch(matchId: string, playerId: number, options: { pointe
   match.playerId = playerId;
   match.connected = true;
   match.everConnected = true;
-  match.spectator = true;
-  match.watcher = true;
+  match.role = 'watcher';
+  match.source = 'recording';
   restoreSeats();
   return {
     match,
@@ -4539,12 +4521,7 @@ export function replayMatch(matchId: string, playerId: number, options: { pointe
       if (from === 'start') {
         discardLocal(match);
         restoreSeats();
-        match.reveal = null;
-        match.revealed = null;
-        foldFrames(match, frames.map((f) => f.frame), 'history');
-        // The log as it stood: a live board is re-sent its kept lines after a snapshot, a replay has only its frames.
-        // Its dice and coins are not: they were shown when they happened, not where a seek lands.
-        for (const { frame } of frames) if (frame.kind === 'notify' && frame.method === 'message') foldSay(match, frame);
+        foldHistory(match, frames.map((f) => f.frame));
         for (const { frame } of frames) if (endsTheGame(frame)) applyFrame(match, frame);
         const reveal = openRevealOf(frames);
         if (reveal !== null && !match.finished) showReveal(match, reveal.frame, reveal.forceNotice === true);

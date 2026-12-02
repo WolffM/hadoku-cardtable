@@ -65,9 +65,10 @@ import {
 } from '../play/live/match.ts';
 import type { Fetch } from '@hadoku/game-ui/http.ts';
 import { holdMatchQuiet } from '@hadoku/game-ui/sound/index.ts';
-import { featuredReplay, readyPlayer } from '../replay/load.ts';
+import { featuredReplay } from '../replay/load.ts';
 import type { ReplayClock } from '../replay/player.ts';
 import { ReplayBoard } from '../replay/ReplayBoard.tsx';
+import { useReplayPlayer } from '../replay/useReplayPlayer.ts';
 import { heldTransport, type HeldTransport } from './held.ts';
 import { BOARD_HEIGHT, BOARD_WIDTH, cameraConfigFromHash, defaultRegion, initialCamera, stepCamera, type CameraConfig, type Point } from '@hadoku/game-ui/front/camera.ts';
 import './FeaturedMatch.css';
@@ -207,7 +208,7 @@ function TitleBar({ source, watchHref, paused, onPause }: { source: Source; watc
 }
 
 export function FeaturedMatch({ pick, makeTransport, fetchImpl, onSettled }: FeaturedMatchProps) {
-  const [source, setSource] = useState<Source | 'loading' | null>(null);
+  const [live, setLive] = useState<Source | null>(null);
   const settledRef = useRef(onSettled);
   settledRef.current = onSettled;
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -219,6 +220,28 @@ export function FeaturedMatch({ pick, makeTransport, fetchImpl, onSettled }: Fea
   pausedRef.current = paused;
   /** Bumped to join a live match again: a pause that held more than it would keep (`./held.ts`). */
   const [session, setSession] = useState(0);
+  // With no pick, a random recent replay, looping: a failure to load or ready it is the slot not drawn.
+  const replay = useReplayPlayer(pick === null ? () => featuredReplay(fetchImpl) : null, {
+    matchId: null,
+    loop: true,
+    followTurn: true,
+    skipIdle: true,
+    paused: () => pausedRef.current,
+    fetchImpl,
+  });
+  const source: Source | 'loading' | null =
+    pick !== null ? live : replay.player !== null ? { kind: 'replay', ...replay.player } : replay.error === null ? 'loading' : null;
+  const pickId = pick === null ? null : pick.matchId;
+  /** The pick last told what came of it (`null`: the replay), so each is told once. */
+  const toldFor = useRef<string | null | undefined>(undefined);
+  const settle = (drawn: boolean): void => {
+    if (toldFor.current === pickId) return;
+    toldFor.current = pickId;
+    settledRef.current?.(drawn);
+  };
+  useEffect(() => {
+    if (pickId === null && (replay.player !== null || replay.error !== null)) settle(replay.player !== null);
+  }, [pickId, replay.player, replay.error]);
   const scale = useFitScale(viewportRef, source !== null && source !== 'loading', config.corner);
   useCamera(viewportRef, frameRef, source === null || source === 'loading' ? null : source.match, scale, config, paused);
   useFrozen(frameRef, paused);
@@ -238,61 +261,24 @@ export function FeaturedMatch({ pick, makeTransport, fetchImpl, onSettled }: Fea
   useEffect(() => holdMatchQuiet(), []);
 
   useEffect(() => {
-    let live = true;
-    let built: LiveMatch | null = null;
-    let clock: ReplayClock | null = null;
-    let stopWatching = (): void => undefined;
-    let told = false;
-    const settle = (drawn: boolean): void => {
-      if (told || !live) return;
-      told = true;
-      settledRef.current?.(drawn);
-    };
-    setSource(null);
-
-    if (pick !== null) {
-      const held = heldTransport(makeTransport?.() ?? socketIoMatchTransport());
-      if (pausedRef.current) held.hold();
-      const match = startMatch({ matchId: pick.matchId, followTurn: true, transport: held.transport });
-      built = match;
-      setSource({ kind: 'live', match, held });
-      // Drawn once the first view arrives: until then the card would read "Connecting…".
-      stopWatching = subscribe(match, () => {
-        if (match.view !== null) settle(true);
-      });
-    } else {
-      setSource('loading');
-      void featuredReplay(fetchImpl).then(async (data) => {
-        if (!live) return;
-        if (data === null) {
-          setSource(null);
-          settle(false);
-          return;
-        }
-        const player = await readyPlayer(data, { loop: true, followTurn: true, skipIdle: true });
-        built = player.match;
-        clock = player.clock;
-        if (!live) {
-          closeMatch(player.match);
-          player.clock.dispose();
-          return;
-        }
-        if (!pausedRef.current) player.clock.play();
-        setSource({ kind: 'replay', match: player.match, clock: player.clock });
-        settle(true);
-      });
-    }
-
+    setLive(null);
+    if (pick === null) return undefined;
+    const held = heldTransport(makeTransport?.() ?? socketIoMatchTransport());
+    if (pausedRef.current) held.hold();
+    const match = startMatch({ matchId: pick.matchId, followTurn: true, transport: held.transport });
+    setLive({ kind: 'live', match, held });
+    // Drawn once the first view arrives: until then the card would read "Connecting…".
+    const stopWatching = subscribe(match, () => {
+      if (match.view !== null) settle(true);
+    });
     return () => {
-      live = false;
       stopWatching();
-      if (built !== null) closeMatch(built);
-      clock?.dispose();
+      closeMatch(match);
     };
-    // `makeTransport`/`fetchImpl` are intentionally not deps: they are test-only
-    // stubs production never passes, and re-running on their identity would
-    // rejoin on every render of a test that inlines one.
-  }, [pick === null ? null : pick.matchId, session]);
+    // `makeTransport` is intentionally not a dep: it is a test-only stub production
+    // never passes, and re-running on its identity would rejoin on every render of
+    // a test that inlines one.
+  }, [pickId, session]);
 
   if (source === null) return null;
   // Held in place, never drawn: the slot keeps its size while the replay readies, and shows nothing.

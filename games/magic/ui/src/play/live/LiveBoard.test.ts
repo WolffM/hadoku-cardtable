@@ -3209,9 +3209,8 @@ describe('the match settings (items 4-7, 2026-10-30)', () => {
 /*
  * ── Wave 31 lane L — the watching window, the rail, the finished game ──────
  *
- * `LiveMatch.spectator` and `LiveMatch.over` are lane S's (shapes 3 and 4) and
- * are set here directly on the handle, then the board is re-rendered: this file
- * reads the fields, it does not own how they get set.
+ * `LiveMatch.role`, `.source` and `.over` are set here directly on the handle, then the board is
+ * re-rendered: this file reads the fields, `match.test.ts` proves how they get set.
  */
 describe('wave 31 §L — a watching window, the combat rail, and Concede after the end', () => {
   const notify = (raw: unknown) => parseServerFrame(raw);
@@ -3250,7 +3249,7 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
       enable2: true,
       focus1: true,
     });
-  const flag = (m: LiveMatch, patch: { spectator?: boolean; watcher?: boolean; over?: boolean; followsTurn?: boolean }, rerender: (ui: ReturnType<typeof createElement>) => void) => {
+  const flag = (m: LiveMatch, patch: Partial<Pick<LiveMatch, 'role' | 'source' | 'over' | 'followsTurn'>>, rerender: (ui: ReturnType<typeof createElement>) => void) => {
     Object.assign(m, patch);
     rerender(createElement(LiveBoard, { match: m }));
   };
@@ -3268,16 +3267,13 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
     await untilMatch(m, () => expect(m.buttons?.enable1).toBe(true));
     const frames = (await s.framesFrom(m)).length;
 
-    flag(m, { spectator: true }, rerender);
+    flag(m, { role: 'watcher' }, rerender);
     expect(queryByTestId('confirm-dialog'), 'a watcher is asked nothing').toBeNull();
     expect(queryByTestId('live-prompt')).toBeNull();
     for (const id of ['live-button-end-turn', 'live-full-control', 'live-concede']) {
-      expect((getByTestId(id) as HTMLButtonElement).disabled, `${id} is inert`).toBe(true);
+      expect(queryByTestId(id), `${id}: nothing to press`).toBeNull();
     }
     expect(queryByTestId('live-decision'), 'a watcher is offered no decision').toBeNull();
-    fireEvent.click(getByTestId('live-full-control'));
-    fireEvent.click(getByTestId('live-concede'));
-    expect(queryByTestId('live-concede-ask')).toBeNull();
     expect(m.fullControl).toBe(false);
     // Clicks and drags on the table reach nobody.
     expect(captured.interaction!.selectable.size).toBe(0);
@@ -3292,8 +3288,8 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
     expect(getByTestId('live-logbook').hidden).toBe(false);
     expect(await s.framesFrom(m)).toHaveLength(frames);
 
-    // The flag lifts: no reload, the prompt comes back and the controls live.
-    flag(m, { spectator: false }, rerender);
+    // The role lifts: no reload, the prompt comes back and the controls live.
+    flag(m, { role: 'player' }, rerender);
     await waitFor(() => getByTestId('confirm-dialog'));
     expect((getByTestId('live-concede') as HTMLButtonElement).disabled).toBe(false);
     expect((getByTestId('live-full-control') as HTMLButtonElement).disabled).toBe(false);
@@ -3303,7 +3299,7 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
   it('elsewhere (2026-11-05): a seat a newer window took draws no table, only where the game is and Play here', async () => {
     const { m, getByTestId, queryByTestId, rerender } = await liveBoard();
     const playHere = vi.fn();
-    Object.assign(m, { spectator: true, elsewhere: true, connected: false });
+    Object.assign(m, { role: 'elsewhere', connected: false });
     rerender(createElement(LiveBoard, { match: m, onPlayHere: playHere }));
     expect(getByTestId('live-elsewhere')).toBeTruthy();
     expect(getByTestId('live-status').textContent).toBe('Open in another window.');
@@ -3323,7 +3319,7 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
     await untilMatch(m, () => expect(m.buttons?.enable1).toBe(true));
     const frames = (await s.framesFrom(m)).length;
 
-    flag(m, { spectator: true, watcher: true }, rerender);
+    flag(m, { role: 'watcher' }, rerender);
     expect(queryByTestId('live-buttons'), 'nothing to grey: the box is not drawn').toBeNull();
     expect(getByTestId('watcher-status').getAttribute('data-role')).toBe('watcher');
     expect(getByTestId('watcher-status').textContent).toContain('Watching');
@@ -3353,12 +3349,12 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
     flag(m, { followsTurn: false }, rerender);
 
     // Promotion to a seat: the box is back and the table is the seat’s way round. A seat never sees the switch.
-    flag(m, { spectator: false, watcher: false }, rerender);
+    flag(m, { role: 'player' }, rerender);
     expect(getByTestId('live-buttons')).toBeTruthy();
     expect(queryByTestId('watcher-status')).toBeNull();
     expect(queryByTestId('watcher-leave'), 'a seat leaves by Concede').toBeNull();
     expect(queryByTestId('perspective-flip')).toBeNull();
-    flag(m, { spectator: true }, rerender);
+    flag(m, { role: 'elsewhere' }, rerender);
     expect(queryByTestId('perspective-flip'), 'nor a seat watching from another window').toBeNull();
   });
 
@@ -3369,11 +3365,11 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     const replies = m.stats.replies;
 
-    flag(m, { spectator: true }, rerender);
+    flag(m, { role: 'watcher' }, rerender);
     captured.interaction!.onSelectCard(offeredId);
     expect(m.stats.replies, 'the watcher’s click went nowhere').toBe(replies);
 
-    flag(m, { spectator: false }, rerender);
+    flag(m, { role: 'player' }, rerender);
     captured.interaction!.onSelectCard(offeredId);
     expect(m.stats.replies, 'the same click from the seat’s own window is an answer').toBe(replies + 1);
   });
@@ -3384,11 +3380,11 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
     const { s, m, rerender } = await liveBoard();
     const told = (kind: string) => s.received.filter((r) => r.event === 'forge:client' && (r.payload as { kind: string }).kind === kind);
     await waitFor(() => expect(told('info')).toHaveLength(1));
-    flag(m, { spectator: true }, rerender);
-    flag(m, { spectator: true, watcher: true, followsTurn: true }, rerender);
+    flag(m, { role: 'watcher', source: 'recording' }, rerender);
+    flag(m, { source: 'socket', followsTurn: true }, rerender);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(told('info'), 'the front page’s card says nothing').toHaveLength(1);
-    flag(m, { spectator: true, watcher: true, followsTurn: false }, rerender);
+    expect(told('info'), 'a replay and the front page’s card say nothing').toHaveLength(1);
+    flag(m, { followsTurn: false }, rerender);
     await waitFor(() => expect(told('info'), 'the watcher’s settings and window').toHaveLength(2));
     for (const r of told('info')) expect(ClientEventSchema.safeParse(r.payload).success).toBe(true);
   });
@@ -3396,7 +3392,7 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
   // Draft Major #1: spectators never saw an attack or a block, because the pointer layer that draws them was skipped.
   it('a watcher sees the combat it watches: each attack and each block as its arrow, and none once combat ends', async () => {
     const { s, m, rerender } = await liveBoard();
-    flag(m, { spectator: true, watcher: true }, rerender);
+    flag(m, { role: 'watcher' }, rerender);
     const mine = m.view!.players.find((p) => p.isViewer)!;
     const theirs = m.view!.players.find((p) => !p.isViewer)!;
     const attacker = theirs.battlefield[0]!.id;
@@ -3429,7 +3425,7 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
 
   it('spectator: hover and the inspector still work', async () => {
     const { m, container, rerender } = await liveBoard();
-    flag(m, { spectator: true }, rerender);
+    flag(m, { role: 'watcher' }, rerender);
     const tile = container.querySelector<HTMLElement>('.board [data-card-id]')!;
     fireEvent.pointerOver(tile, { pointerType: 'mouse' });
     await waitFor(() => expect(container.querySelector('[data-inspect]')).not.toBeNull());
@@ -5519,7 +5515,7 @@ describe('T2 — a calm "waiting for the other player"', () => {
 
   it('never shows for a spectator, even with nothing enabled for the viewer', async () => {
     const { m, rerender, queryByTestId } = await liveBoard();
-    Object.assign(m, { spectator: true });
+    Object.assign(m, { role: 'watcher' });
     rerender(createElement(LiveBoard, { match: m }));
     expect(isWaitingForOpponent(m)).toBe(false);
     expect(queryByTestId('live-waiting-pop')).toBeNull();

@@ -189,7 +189,7 @@ export async function runPvp(opts: RunPvpOptions): Promise<PvpResult> {
 
   // The watcher has had its frames: what it shows now is what the seats show.
   await until(() => w.match.view?.turn === a.match.view?.turn && JSON.stringify(lives(w.match)) === JSON.stringify(lives(a.match)), 5_000);
-  const watcher = { isWatcher: w.match.watcher, turn: w.match.view?.turn ?? null, lives: lives(w.match), seatTurn: a.match.view?.turn ?? null, seatLives: lives(a.match) };
+  const watcher = { isWatcher: w.match.role === 'watcher', turn: w.match.view?.turn ?? null, lives: lives(w.match), seatTurn: a.match.view?.turn ?? null, seatLives: lives(a.match) };
   const turns = a.match.view?.turn ?? null;
   const outcome: PvpResult['outcome'] = lost !== null ? 'crashed' : a.match.over ? 'over' : timedOut ? 'timed-out' : reason === 'turn-cap' ? 'turn-capped' : reason === 'budget' ? 'cut-short' : 'crashed';
   if (!a.match.over && a.match.ended === null) await giveUp(a.match);
