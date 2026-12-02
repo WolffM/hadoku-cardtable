@@ -5,7 +5,8 @@
  */
 
 export { attachPlay, type PlayDeps, type PlayHandle, type PlayLog } from './socket.js';
-export { MAX_CONCURRENT_MATCHES, jvmHostFactory, type JvmHostFactory, type JvmPoolOptions, type MatchHostFactory } from '@hadoku/game-server/play/host';
+export { MAX_CONCURRENT_MATCHES, jvmHostFactory, type JvmHostFactory, type JvmPoolOptions } from '@hadoku/game-server/play/host';
+export type { MatchHostFactory } from '@hadoku/game-server/play/match-host';
 export { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 export { coldStartsFrom } from '@hadoku/game-server/play/start-queue';
 export { roomFormatNames } from './names.js';

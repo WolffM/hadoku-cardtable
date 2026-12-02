@@ -4,7 +4,7 @@
  * placed match talks to while a failed start is placed again (`placement/coordinator.ts`).
  */
 
-import type { MatchHost } from './host.js';
+import type { MatchHost } from './match-host.js';
 
 type Remembered = Parameters<NonNullable<MatchHost<{ t: string }>['remember']>>[0];
 

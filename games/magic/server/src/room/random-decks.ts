@@ -15,7 +15,7 @@
 import type { RandomPool } from '@hadoku/shared';
 
 import type { TableDeck } from '../http/library.js';
-import { randomFormat, type CatalogFormat, type FormatId } from './lobby.js';
+import { randomFormat, type CatalogFormat, type FormatId } from './format-id.js';
 
 interface RandomCatalog {
 	readonly formats: readonly CatalogFormat[];

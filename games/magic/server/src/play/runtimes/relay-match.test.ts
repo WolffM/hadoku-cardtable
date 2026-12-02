@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerGameType, type GameTypeSpec } from '@hadoku/shared';
+import { registerGameType, type GameTypeSpec } from '@hadoku/platform-wire/game-type-spec';
 
 import { openLobby } from '../../room/lobby.ts';
 import { createRelayMatch, createRelayMatchRegistry, relayMatches, type RelayMatchDeps } from '@hadoku/game-server/play/runtimes/relay-match';
@@ -408,18 +408,12 @@ describe("room/lobby.ts's own hook (the ≤30-line start call site)", () => {
 		id: 'relay-lobby-test',
 		runtime: 'relay',
 		seats: { min: 2, max: 2 },
-		ready: false,
-		series: { length: 1 },
-		canStart: (seated) => (seated >= 2 ? { ok: true } : { ok: false, reason: 'not-enough-players' }),
 	};
 	registerGameType(RELAY_LOBBY_TEST_TYPE);
 
 	const NON_RELAY_TEST_TYPE: GameTypeSpec = {
 		id: 'non-relay-lobby-test',
 		seats: { min: 2, max: 2 },
-		ready: false,
-		series: { length: 1 },
-		canStart: (seated) => (seated >= 2 ? { ok: true } : { ok: false, reason: 'not-enough-players' }),
 	};
 	registerGameType(NON_RELAY_TEST_TYPE);
 

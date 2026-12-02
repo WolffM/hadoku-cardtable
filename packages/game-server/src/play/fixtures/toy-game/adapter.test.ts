@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { MatchSpec } from '../../host.js';
+import type { MatchSpec } from '../../match-host.js';
 import { toyAdapter, type ToyFrame } from './adapter.js';
 
 const SPEC: MatchSpec = { seats: [{ ai: false, name: 'Alice' }, { ai: false, name: 'Bob' }] };

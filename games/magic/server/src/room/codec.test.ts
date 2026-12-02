@@ -12,7 +12,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FileRoomStore, type RoomSnapshot } from '@wolffm/rooms-server/store';
-import { externalGameSpec, MAGIC_ROOM_STORED_KEYS, registerGameType } from '@hadoku/shared';
+import { MAGIC_ROOM_STORED_KEYS } from '@hadoku/shared';
+import { externalGameSpec } from '@hadoku/platform-wire/external-game-spec';
+import { registerGameType } from '@hadoku/platform-wire/game-type-spec';
 import { EXTERNAL_GAMES } from '@hadoku/game-ui/rooms/external-games-config.ts';
 
 import { openLobby } from './lobby.ts';

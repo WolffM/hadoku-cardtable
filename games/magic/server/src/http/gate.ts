@@ -71,7 +71,7 @@ import { libraryPoolMismatch, type LibraryDeck } from '@hadoku/deck/library';
 import { FREE_PICK, MAX_DCK_BYTES, RulesetDeckSchema, type DeckIssueRow, type DeckRef, type DeckRules, type DraftCard, type RulesetDeck, type VerdictRow } from '@hadoku/shared';
 
 import { poolLabel } from '../pools/pool-label.js';
-import { draftPoolId } from '../room/lobby.js';
+import { draftPoolId } from '../room/format-id.js';
 import type { TablesLibrary } from './library.js';
 
 export type { DeckRef, DeckRules };

@@ -19,7 +19,8 @@ import { ClientFrameSchema, coreTypes, currentFace, deltaKey, deltaKeyId, deltaK
 import { afterEach } from 'vitest';
 
 import { playWorkDir } from '@hadoku/game-server/play/local-jvm';
-import { jvmHostFactory, matchStderrPath, type HostEvents, type MatchHost } from '@hadoku/game-server/play/host';
+import { jvmHostFactory, matchStderrPath } from '@hadoku/game-server/play/host';
+import type { HostEvents, MatchHost } from '@hadoku/game-server/play/match-host';
 import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import type { SeatIdentity } from '@hadoku/shared';

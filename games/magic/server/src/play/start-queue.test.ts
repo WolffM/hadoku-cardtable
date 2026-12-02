@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { HostEvents, MatchHost, MatchHostFactory, MatchSpec } from '@hadoku/game-server/play/host';
+import type { HostEvents, MatchHost, MatchHostFactory, MatchSpec } from '@hadoku/game-server/play/match-host';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { COLD_STARTS, coldStartsFrom, queueColdStarts, type StartEvents } from '@hadoku/game-server/play/start-queue';
 

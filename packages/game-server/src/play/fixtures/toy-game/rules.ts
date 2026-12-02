@@ -15,7 +15,7 @@
  * is `ForgeMatchSpec.scenario`). A spec with no `.resumeData` starts fresh at 0–0, same as ever.
  */
 
-import type { MatchSpec } from '../../host.js';
+import type { MatchSpec } from '../../match-host.js';
 import type { InProcessEngine } from '../../runtimes/in-process.js';
 
 /** First to this many points wins. Three, so a whole-match test plays it out in a handful of commands. */

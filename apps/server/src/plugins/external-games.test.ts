@@ -15,6 +15,8 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { externalGameSpec } from '@hadoku/platform-wire/external-game-spec';
+import { DEFAULT_SEAT_REJOIN_GRACE_MS } from '@hadoku/platform-wire/external-game-manifest';
 import { EXTERNAL_GAMES as EXTERNAL_GAMES_CONFIG } from '@hadoku/game-ui/rooms/external-games-config.ts';
 
 const EDGE_SECRET = 'test-edge-auth-secret';
@@ -50,7 +52,7 @@ async function boot(mod: typeof import('./external-games.ts'), opts: import('./e
 let roomsMod: typeof import('@hadoku/magic-server/http/rooms');
 let lobbyMod: typeof import('@hadoku/magic-server/room/lobby');
 let edgeMod: typeof import('@hadoku/game-server/edge-auth');
-let sharedMod: typeof import('@hadoku/shared');
+let registry: typeof import('@hadoku/platform-wire/game-type-spec');
 let EXTERNAL_GAME_TYPE: string;
 let externalGamesMod: typeof import('./external-games.ts');
 let hostedGames: Awaited<ReturnType<typeof boot>>;
@@ -67,10 +69,10 @@ beforeAll(async () => {
 	roomsMod = await import('@hadoku/magic-server/http/rooms');
 	lobbyMod = await import('@hadoku/magic-server/room/lobby');
 	edgeMod = await import('@hadoku/game-server/edge-auth');
-	sharedMod = await import('@hadoku/shared');
+	registry = await import('@hadoku/platform-wire/game-type-spec');
 	// `external-games.ts` imported fresh, in the SAME `resetModules` graph as the above: a module
 	// imported before `resetModules` (a static top-level import) would register into a
-	// `@hadoku/shared` instance `rooms.ts`'s own import of it never sees, and every create would
+	// registry instance `rooms.ts`'s own import of it never sees, and every create would
 	// read back "not a registered game type" — the registry is a plain module-level `Map`, one
 	// per graph.
 	externalGamesMod = await import('./external-games.ts');
@@ -258,19 +260,14 @@ describe('an external game is a registered game type', () => {
 });
 
 describe("each game's own manifest.json decides its seats, its hold and its name", () => {
-	it.each([
-		['bomberman', 2],
-		['crossover-cards', 1],
-	])('%s starts at its manifest\'s seats.min (%i) seated, not one fewer', (id, min) => {
-		const spec = sharedMod.gameTypeSpec(id);
-		expect(spec, `${id} is not registered`).toBeDefined();
-		expect(spec!.canStart(min)).toEqual({ ok: true });
-		if (min > 1) expect(spec!.canStart(min - 1)).toEqual({ ok: false, reason: 'not-enough-players' });
+	it('crossover-cards starts with its leader alone, for a game against its own in-bundle bots', () => {
+		expect(registry.gameTypeSpec('crossover-cards')!.seats).toEqual({ min: 1, max: 4 });
 	});
 
-	it('crossover-cards starts with its leader alone, for a game against its own in-bundle bots', () => {
-		expect(sharedMod.gameTypeSpec('crossover-cards')!.canStart(1)).toEqual({ ok: true });
-		expect(sharedMod.gameTypeSpec('crossover-cards')!.seats).toEqual({ min: 1, max: 4 });
+	it("registers exactly what externalGameSpec makes of the host's entry and the game's manifest", () => {
+		const entry = EXTERNAL_GAMES_CONFIG.find((g) => g.id === 'crossover-cards')!;
+		const manifest = { label: 'Crossover Cards', seats: { min: 1, max: 4 }, seatRejoinGraceMs: DEFAULT_SEAT_REJOIN_GRACE_MS };
+		expect(registry.gameTypeSpec('crossover-cards')).toEqual(externalGameSpec(entry, manifest));
 	});
 
 	it("lists the games a caller may play, named by their manifests, and a friends-only one only to a friend", async () => {
@@ -285,12 +282,12 @@ describe("each game's own manifest.json decides its seats, its hold and its name
 		MANIFESTS.set('/games/crossover-cards/manifest.json', { label: 'Crossover Cards', seats: { min: 1, max: 6 }, seatRejoinGraceMs: 30_000 });
 		try {
 			await hostedGames.refresh();
-			expect(sharedMod.gameTypeSpec('crossover-cards')).toMatchObject({ seats: { min: 1, max: 6 }, seatRejoinGraceMs: 30_000 });
+			expect(registry.gameTypeSpec('crossover-cards')).toMatchObject({ seats: { min: 1, max: 6 }, seatRejoinGraceMs: 30_000 });
 		} finally {
 			MANIFESTS.set('/games/crossover-cards/manifest.json', { label: 'Crossover Cards', seats: { min: 1, max: 4 } });
 			await hostedGames.refresh();
 		}
-		expect(sharedMod.gameTypeSpec('crossover-cards')!.seats).toEqual({ min: 1, max: 4 });
+		expect(registry.gameTypeSpec('crossover-cards')!.seats).toEqual({ min: 1, max: 4 });
 	});
 
 	it('keeps a game registered from its saved copy when the edge cannot be reached, and alerts on one never read', async () => {
@@ -298,21 +295,21 @@ describe("each game's own manifest.json decides its seats, its hold and its name
 		await boot(externalGamesMod, { cacheDir: dir });
 		const entries: Record<string, unknown>[] = [];
 		vi.resetModules();
-		const shared = await import('@hadoku/shared');
+		const types = await import('@hadoku/platform-wire/game-type-spec');
 		const fresh = await import('./external-games.ts');
 		await boot(fresh, { cacheDir: dir, origin: 'http://127.0.0.1:1', log: (e) => entries.push(e) });
-		expect(shared.gameTypeSpec('crossover-cards')!.seats).toEqual({ min: 1, max: 4 });
+		expect(types.gameTypeSpec('crossover-cards')!.seats).toEqual({ min: 1, max: 4 });
 		expect(entries.filter((e) => e.evt === 'external-game-registered').map((e) => [e.gameType, e.source])).toEqual([
 			['bomberman', 'cached'],
 			['crossover-cards', 'cached'],
 		]);
 
 		vi.resetModules();
-		const shared2 = await import('@hadoku/shared');
+		const types2 = await import('@hadoku/platform-wire/game-type-spec');
 		const never = await import('./external-games.ts');
 		const alerts: Record<string, unknown>[] = [];
 		await boot(never, { origin: 'http://127.0.0.1:1', log: (e) => alerts.push(e) });
-		expect(shared2.isRegisteredGameType('crossover-cards')).toBe(false);
+		expect(types2.isRegisteredGameType('crossover-cards')).toBe(false);
 		expect(alerts.filter((e) => e.evt === 'alert').map((e) => e.key)).toEqual(['external-game-unavailable:bomberman', 'external-game-unavailable:crossover-cards']);
 	});
 });
@@ -400,26 +397,26 @@ describe('an e2eOnly entry needs its own second gate (w120 §K)', () => {
 	it('is not registered under CARDTABLE_EXPERIMENTAL_GAMES=1 alone — CARDTABLE_E2E_TOY_GAMES is unset', async () => {
 		delete process.env.CARDTABLE_E2E_TOY_GAMES;
 		vi.resetModules();
-		const shared = await import('@hadoku/shared');
+		const types = await import('@hadoku/platform-wire/game-type-spec');
 		const externalGamesMod = await import('./external-games.ts');
 		const e2eEntry = externalGamesMod.EXTERNAL_GAMES.find((g) => g.e2eOnly === true);
 		expect(e2eEntry, 'external-games-config.ts still has an e2eOnly entry to test against').toBeDefined();
 		const nonE2eEntry = externalGamesMod.EXTERNAL_GAMES.find((g) => g.e2eOnly !== true);
 		expect(nonE2eEntry, 'and at least one entry without the flag, to prove the filter is selective').toBeDefined();
 		await boot(externalGamesMod);
-		expect(shared.isRegisteredGameType(e2eEntry!.id)).toBe(false);
+		expect(types.isRegisteredGameType(e2eEntry!.id)).toBe(false);
 		// The ordinary gate alone still works: a non-`e2eOnly` entry registers as it always did.
-		expect(shared.isRegisteredGameType(nonE2eEntry!.id)).toBe(true);
+		expect(types.isRegisteredGameType(nonE2eEntry!.id)).toBe(true);
 	});
 
 	it('registers only with CARDTABLE_E2E_TOY_GAMES=1 on top of CARDTABLE_EXPERIMENTAL_GAMES=1', async () => {
 		process.env.CARDTABLE_E2E_TOY_GAMES = '1';
 		vi.resetModules();
-		const shared = await import('@hadoku/shared');
+		const types = await import('@hadoku/platform-wire/game-type-spec');
 		const externalGamesMod = await import('./external-games.ts');
 		const e2eEntry = externalGamesMod.EXTERNAL_GAMES.find((g) => g.e2eOnly === true)!;
 		await boot(externalGamesMod);
-		expect(shared.isRegisteredGameType(e2eEntry.id)).toBe(true);
+		expect(types.isRegisteredGameType(e2eEntry.id)).toBe(true);
 	});
 
 	it('registers nothing at all with CARDTABLE_E2E_TOY_GAMES=1 but CARDTABLE_EXPERIMENTAL_GAMES unset — the first gate still rules', async () => {
@@ -427,11 +424,11 @@ describe('an e2eOnly entry needs its own second gate (w120 §K)', () => {
 		const saved = process.env.CARDTABLE_EXPERIMENTAL_GAMES;
 		delete process.env.CARDTABLE_EXPERIMENTAL_GAMES;
 		vi.resetModules();
-		const shared = await import('@hadoku/shared');
+		const types = await import('@hadoku/platform-wire/game-type-spec');
 		const externalGamesMod = await import('./external-games.ts');
 		const e2eEntry = externalGamesMod.EXTERNAL_GAMES.find((g) => g.e2eOnly === true)!;
 		await boot(externalGamesMod);
-		expect(shared.isRegisteredGameType(e2eEntry.id)).toBe(false);
+		expect(types.isRegisteredGameType(e2eEntry.id)).toBe(false);
 		if (saved !== undefined) process.env.CARDTABLE_EXPERIMENTAL_GAMES = saved;
 	});
 });

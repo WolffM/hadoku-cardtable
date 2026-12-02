@@ -22,11 +22,9 @@ import {
 	readJvmRecord,
 	streamFile,
 	type AiCutoff,
-	type HostEvents,
 	type JvmHostFactory,
-	type MatchHost,
-	type ReapResult,
 } from '@hadoku/game-server/play/host';
+import type { HostEvents, MatchHost, ReapResult } from '@hadoku/game-server/play/match-host';
 import { bridgeDiagnostics } from '@hadoku/game-server/play/diagnostics';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import type { ForgeMatchSpec } from './forge-spec.js';

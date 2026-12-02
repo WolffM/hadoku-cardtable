@@ -8,7 +8,7 @@
 
 import { type ParticipantId } from '@wolffm/rooms-protocol';
 
-import type { MatchSpec } from '../../host.js';
+import type { MatchSpec } from '../../match-host.js';
 import { HostedMatch, type HostedMatchDeps } from '../../match/hosted.js';
 import type { ShellSeat } from '../../match/shell.js';
 import { toyAdapter, type ToyFrame } from './adapter.js';

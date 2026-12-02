@@ -129,7 +129,7 @@ import { artOf } from './art.js';
 import type { ArtCatalog } from './art-ids.js';
 import { deckListOf, seatDeckColors, type DeckCosts } from './deck-colors.js';
 import { namedStopPolicy, STOP_POLICY_NAMES, withEndStepStop, type StopPolicy } from './auto.js';
-import { type MatchHostFactory, type ReapResult } from '@hadoku/game-server/play/host';
+import type { MatchHostFactory, ReapResult } from '@hadoku/game-server/play/match-host';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';
 import type { ForgeMatchSpec } from './forge-spec.js';

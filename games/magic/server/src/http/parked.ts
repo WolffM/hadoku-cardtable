@@ -19,7 +19,8 @@
 import type { Request, Response, Router } from 'express';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
 import { CONSTRUCTED_GAME_TYPE, currentMode } from '@hadoku/shared';
-import { draftIdOfPool, type Lobby } from '../room/lobby.js';
+import { draftIdOfPool } from '../room/format-id.js';
+import type { Lobby } from '../room/lobby.js';
 import type { ParkedStore, ParkedSummary } from '../play/parked.js';
 import type { PlayHandle } from '../play/socket.js';
 import { callerOf, httpCaller, perCallerLimit } from '@hadoku/game-server/http/request';

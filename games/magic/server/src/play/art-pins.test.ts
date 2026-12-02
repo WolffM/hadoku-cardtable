@@ -17,7 +17,7 @@ import { loadCardCatalog, type CardCatalog } from '../pools/catalog.ts';
 import { createMagicUserStore, type MagicUserStore } from '../users/index.ts';
 import { artPinKey, createArtIds } from './art-ids.ts';
 import { applyArtPins, artRulesOf, pinArtAtStart, resolveArtPins, type ArtPinSeat, type ArtRulesReader } from './art-pins.ts';
-import type { HostEvents, MatchHost, MatchHostFactory } from '@hadoku/game-server/play/host';
+import type { HostEvents, MatchHost, MatchHostFactory } from '@hadoku/game-server/play/match-host';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from '@hadoku/game-server/play/recording/retention';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.ts';
 import type { ForgeMatchSpec, ForgeSeatSpec } from './forge-spec.ts';

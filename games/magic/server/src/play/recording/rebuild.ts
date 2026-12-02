@@ -51,7 +51,7 @@ import { isBlocking, safeParseServerFrame, type ServerFrame } from '@hadoku/forg
 import { artOf } from '../art.js';
 import { seatDeckColors, type DeckCosts } from '../deck-colors.js';
 import { winnerSeatFromLosers } from '@hadoku/game-server/play/match/outcome';
-import { type MatchHost, type MatchHostFactory } from '@hadoku/game-server/play/host';
+import type { MatchHost, MatchHostFactory } from '@hadoku/game-server/play/match-host';
 import { jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';

@@ -43,7 +43,7 @@ import { artOf } from '../art.js';
 import { createArtIds, type ArtCatalog } from '../art-ids.js';
 import type { DeckCosts } from '../deck-colors.js';
 import { seatDeckColors } from '../deck-colors.js';
-import type { HostEvents, MatchHost, MatchHostFactory } from '@hadoku/game-server/play/host';
+import type { HostEvents, MatchHost, MatchHostFactory } from '@hadoku/game-server/play/match-host';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec, ForgeSeatSpec } from '../forge-spec.js';
 import { gameOutcome } from '../match.js';

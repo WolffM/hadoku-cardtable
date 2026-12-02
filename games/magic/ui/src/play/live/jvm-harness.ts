@@ -39,7 +39,8 @@ import { expect } from 'vitest';
 import { isTierC, safeParseClientFrame, type ClientFrame, type ServerFrame } from '@hadoku/forge-wire';
 import { ARRANGEMENT_EVENT, CLIENT_EVENT, OFFERED_EVENT, PLACED_EVENT, PRESENCE_EVENT } from '@hadoku/shared';
 
-import { jvmHostFactory, matchStderrPath, type MatchSpec, type SeatSpec } from '@hadoku/game-server/play/host';
+import { jvmHostFactory, matchStderrPath } from '@hadoku/game-server/play/host';
+import type { MatchSpec, SeatSpec } from '@hadoku/game-server/play/match-host';
 import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 
 /**

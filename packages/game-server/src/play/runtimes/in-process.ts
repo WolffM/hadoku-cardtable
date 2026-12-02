@@ -13,7 +13,7 @@
  * further step, for a game whose config is not a `MatchSpec` at all.
  */
 
-import type { HostEvents, MatchHost } from '../host.js';
+import type { HostEvents, MatchHost } from '../match-host.js';
 
 /** A line or a command from any engine: `t` is the one thing every engine's own vocabulary agrees on. */
 type EngineMsg = { t: string };

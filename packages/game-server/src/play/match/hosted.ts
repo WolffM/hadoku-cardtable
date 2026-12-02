@@ -12,7 +12,7 @@
  * rewritten, no shim): `match.ts` keeps `Match`, Forge's own `HostedMatch`.
  */
 
-import type { HostEvents, MatchHost, MatchHostFactory, MatchSpec, TurnSnapshot } from '../host.js';
+import type { HostEvents, MatchHost, MatchHostFactory, MatchSpec, TurnSnapshot } from '../match-host.js';
 import type { StartEvents } from '../start-queue.js';
 import { MatchShell, type ShellDeps } from './shell.js';
 

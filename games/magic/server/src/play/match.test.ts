@@ -25,7 +25,7 @@ import {
 } from '@hadoku/shared';
 
 import { STRICT_PAYMENT_POLICY } from './auto.js';
-import type { HostEvents, MatchRecord, MatchHost, MatchHostFactory, TurnSnapshot } from '@hadoku/game-server/play/host';
+import type { HostEvents, MatchRecord, MatchHost, MatchHostFactory, TurnSnapshot } from '@hadoku/game-server/play/match-host';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry, NEW_GAME_CLOCK_GRACE_MS, type Match, type MatchSpecWithIdentity } from './match.js';

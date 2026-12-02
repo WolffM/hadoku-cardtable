@@ -20,7 +20,7 @@ import { FREE_PICK, VerdictRowSchema, type DeckIssueRow } from '@hadoku/shared';
 import { DRAFT, POOL, POWER_2012, UW_DELVER, ctx, drafted, draftedDeckText, library } from './gate-fixture.js';
 import { checkSeat, publicVerdict, refusalLine, splitBasicLands, type SeatVerdict, type ShapeIssueKind } from './gate.js';
 import { poolLabel } from '../pools/pool-label.js';
-import { draftPoolId } from '../room/lobby.js';
+import { draftPoolId } from '../room/format-id.js';
 
 /** Put `line` at the top of the main section, as a hand-edited file would. */
 function withMain(text: string, line: string): string {

@@ -1,5 +1,5 @@
 /**
- * Proves the `GameTypeSpec` registry (`@hadoku/shared`'s `game-type-spec.ts`)
+ * Proves the `GameTypeSpec` registry (`@hadoku/platform-wire/game-type-spec`)
  * actually opens the lobby to a game Magic never wrote: register a
  * bomberman-shaped spec — up to 10 seats, its own bots, no ready step,
  * started on a countdown — and run it through the lobby's game seats
@@ -19,33 +19,40 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, describe, expect, it } from 'vitest';
-import { registerGameType, type GameTypeSpec } from '@hadoku/shared';
+import { registerGameType, type GameTypeSpec } from '@hadoku/platform-wire/game-type-spec';
 import type { TablesLibrary } from '../http/library.ts';
 import { attachTables } from '../http/routes.ts';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { openLobby, type Lobby } from './lobby.ts';
 import { FileRoomStore } from '@wolffm/rooms-server/store';
 
-/** This game's own bot marker — opaque to the registry, which never reads it; only this spec's own `bots.fill` and the test assign it meaning. */
+/** This game's own bot marker — opaque to the registry and the lobby; only the game's own rules and the test assign it meaning. */
 const BOMBERMAN_BOT = 'bomberman-bot';
 
 /**
- * A game Magic never wrote: a free-for-all of 1 to 10, no 1v1 pairing, no
- * ready step (it starts on its own countdown instead), one game per
- * "series", and a trivial bot-fill — every field a `GameTypeSpec` asks a
- * STATIC game type for, with no server instance or runtime service behind
- * any of it (unlike Magic's own `GameHooks`, which `lobby.ts` wires in for
- * every Magic room through `Lobby.useGameHooks`).
+ * A game Magic never wrote: a free-for-all of 1 to 10, no 1v1 pairing — the
+ * only fields a `GameTypeSpec` asks a STATIC game type for, with no server
+ * instance or runtime service behind any of it (unlike Magic's own
+ * `GameHooks`, which `lobby.ts` wires in for every Magic room through
+ * `Lobby.useGameHooks`).
  */
 const BOMBERMAN: GameTypeSpec = {
 	id: 'bomberman',
 	seats: { min: 1, max: 10 },
-	ready: false,
-	bots: { fill: (seats) => seats.map((s) => s ?? BOMBERMAN_BOT) },
-	series: { length: 1 },
-	canStart: (seated) => (seated >= 1 ? { ok: true } : { ok: false, reason: 'not-enough-players' }),
 };
 registerGameType(BOMBERMAN);
+/** The game's own rules, which no spec holds: its bot fill and whether enough are seated to start. */
+const BOMBERMAN_RULES = {
+	fill: (seats: readonly (string | null)[]) => seats.map((s) => s ?? BOMBERMAN_BOT),
+	canStart: (seated: number) => (seated >= 1 ? { ok: true } : { ok: false, reason: 'not-enough-players' }),
+};
+// When a game may start is its own rules' to say: a spec carries no start verdict.
+registerGameType({
+	id: 'starts-on-its-own-rules',
+	seats: { min: 1, max: 4 },
+	// @ts-expect-error canStart is not a GameTypeSpec field
+	canStart: () => ({ ok: true }),
+});
 
 const ALICE = { id: 'fk:aaaaaaaaaaaaaaaa', name: 'user-alice', userId: 'uid-user-alice' };
 const BOB = { id: 'fk:bbbbbbbbbbbbbbbb', name: 'user-bob', userId: 'uid-user-bob' };
@@ -76,9 +83,9 @@ describe('a registered game type Magic never wrote', () => {
 		expect(lobby.sitSeat(roomId, ALICE.id, 7).ok).toBe(true);
 		expect(lobby.get(roomId)?.seats[7]).toBe(ALICE.id);
 
-		// fill bots — this game's OWN spec decides the marker; the lobby only ever sees a member id string.
+		// fill bots — this game's OWN rules decide the marker; the lobby only ever sees a member id string.
 		const seated = lobby.get(roomId)!.seats;
-		const filled = BOMBERMAN.bots!.fill(seated);
+		const filled = BOMBERMAN_RULES.fill(seated);
 		let bots = 0;
 		filled.forEach((occupant, seat) => {
 			if (occupant !== BOMBERMAN_BOT || seated[seat] !== null) return;
@@ -91,8 +98,8 @@ describe('a registered game type Magic never wrote', () => {
 
 		// start — this game's own seat-count verdict, with no Magic-specific gate (deck legality,
 		// a draft's own completion, …) anywhere on its path.
-		expect(BOMBERMAN.canStart(filledCount)).toEqual({ ok: true });
-		expect(BOMBERMAN.canStart(0)).toEqual({ ok: false, reason: 'not-enough-players' });
+		expect(BOMBERMAN_RULES.canStart(filledCount)).toEqual({ ok: true });
+		expect(BOMBERMAN_RULES.canStart(0)).toEqual({ ok: false, reason: 'not-enough-players' });
 	});
 
 	it('an unregistered game type still quarantines on restore, exactly as a type outside the old closed enum always did', async () => {
@@ -112,7 +119,7 @@ describe('a registered game type Magic never wrote', () => {
 	it('a type of fewer than eight seats survives a restart, its pod read back at its own size', async () => {
 		// The hosted room type opens a small type's seats at its own `seats.max`, and reads them
 		// back against the same type's range, not Magic's eight.
-		registerGameType({ id: 'four-seat', seats: { min: 2, max: 4 }, ready: false, series: { length: 1 }, canStart: () => ({ ok: true }) });
+		registerGameType({ id: 'four-seat', seats: { min: 2, max: 4 } });
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir });
 		const made = lobby.create(ALICE, { name: 'Four of us', gameType: 'four-seat', clientMode: 'builtin' });

@@ -36,13 +36,9 @@ import { singlePoolResolver } from './draftRooms.testing.ts';
 import { loadPool } from './pool.ts';
 import { roundNamesOf } from './plan.ts';
 import { AVATAR_ID_MAX, clockOn, CLIENT_MODES, DEFAULT_CLIENT_MODE, DEFAULT_ROOM_SETTINGS, FREE_PICK, POD_SEATS, ROOM_CONTROLS, SEATS_OPEN_BEFORE_MS, type ClientMode, type RoomLocks, type GauntletPlayer, type PoolVerdict, type Tournament } from '@hadoku/shared';
+import { draftIdOfPool, draftPoolId } from './format-id.ts';
 import {
-	draftIdOfPool,
-	draftPoolId,
-	newestFormat,
-	NO_FORMAT,
 	openLobby,
-	randomFormat,
 	CASUAL_ROOM_IDLE_MS,
 	POD_SPARED_MS,
 	ROOM_IDLE_MS,
@@ -334,16 +330,6 @@ describe('clientMode is immutable once a room exists', () => {
 /* ── the room's pool (wave 25 §A) ────────────────────────────────────── */
 
 describe('a room’s format', () => {
-	it('newestFormat() is the newest Standard era of the real catalog, not the oldest', () => {
-		// Both ends are read off the real pool directory, so a new frozen pool moves
-		// this test instead of failing it.
-		expect(POOLS.length).toBeGreaterThan(1);
-		expect(newestFormat(CATALOG)).toBe(POOLS[POOLS.length - 1]);
-		expect(newestFormat(CATALOG)).not.toBe(POOLS[0]);
-		// AF41 put Type 2's 1995 summer at the front of the catalog.
-		expect(POOLS[0]).toBe('1995-07-01');
-	});
-
 	/*
 	 * The operator, 2026-10-16: "when the room opens, pick a random format from
 	 * (standard/modern/legacy) and pick a random year to open to on default".
@@ -367,25 +353,6 @@ describe('a room’s format', () => {
 		expect(lobby.get(first.room.id)?.game!.format).toBe(first.room.game!.format);
 	});
 
-	it('draws the family before the era, so the family with the most eras is no likelier', () => {
-		const catalog = [
-			{ id: '2012-07-13', family: 'standard' as const },
-			{ id: '2013-07-19', family: 'standard' as const },
-			{ id: '2014-07-18', family: 'standard' as const },
-			{ id: 'modern-2012-07-13', family: 'modern' as const },
-			{ id: 'legacy-2016-07-22', family: 'legacy' as const },
-		];
-		const at = (...draws: number[]) => randomFormat(() => draws.shift()!, catalog);
-		// A family is a third of [0, 1) whatever its era count.
-		expect(at(0, 0)).toBe('2012-07-13');
-		expect(at(0.33, 0.99)).toBe('2014-07-18');
-		expect(at(0.34, 0.99)).toBe('modern-2012-07-13');
-		expect(at(0.67, 0)).toBe('legacy-2016-07-22');
-		// Within a family, an era is a share of [0, 1) by its count.
-		expect(at(0, 0.34)).toBe('2013-07-19');
-		expect(randomFormat(() => 0, [])).toBe(NO_FORMAT);
-	});
-
 	it('a fixed defaultFormat wins over the draw, for every new room', async () => {
 		const lobby = await openLobby({ dir: await tempDir(), defaultFormat: POOLS[0], random: () => 0.999999 });
 		for (const name of ['One', 'Two']) {
@@ -393,29 +360,6 @@ describe('a room’s format', () => {
 			if (!made.ok) throw new Error(made.reason);
 			expect(made.room.game!.format).toBe(POOLS[0]);
 		}
-	});
-
-	/*
-	 * Wave 48 §U: *"can we go backwards another 5yrs for standard decks? and
-	 * then also backfill modern & legacy as well?"* Modern and Legacy eras now
-	 * sit in the same catalog as Standard's, so `newestFormat` must stay the
-	 * newest STANDARD era even when the catalog's last entry, by insertion
-	 * order, is a Legacy or Modern one. Built against a FIXTURE
-	 * `formats` list, never the real catalog, so this is true regardless of
-	 * what order T's `LIBRARY` ends up declaring eras in.
-	 */
-	it('picks the newest STANDARD era even when a Legacy era sorts after it (w48 §U)', () => {
-		const mixed = [
-			{ id: '2012-07-13', family: 'standard' as const },
-			{ id: '2014-07-18', family: 'standard' as const }, // the newest Standard era here
-			{ id: 'modern-2012-07-13', family: 'modern' as const },
-			{ id: 'legacy-2016-07-22', family: 'legacy' as const }, // the catalog's LAST entry
-		];
-		expect(newestFormat(mixed)).toBe('2014-07-18');
-		// Pinned directly against "last element": the fixture's last entry is a
-		// Legacy era, so a reverted implementation (`formats.at(-1)?.id`) would
-		// answer that instead of the newest Standard one.
-		expect(newestFormat(mixed)).not.toBe(mixed.at(-1)!.id);
 	});
 
 	/*
@@ -439,11 +383,6 @@ describe('a room’s format', () => {
 		const made = lobby.create(ALICE, { name: 'Fresh', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		if (!made.ok) throw new Error(made.reason);
 		expect(made.room.game!.format).toBe('2012-07-13');
-	});
-
-	it('answers NO_FORMAT for a catalog with no Standard era at all', () => {
-		expect(newestFormat([{ id: 'modern-2012-07-13', family: 'modern' as const }])).toBe(NO_FORMAT);
-		expect(newestFormat([])).toBe(NO_FORMAT);
 	});
 
 	it('survives a restart, because the decks it checked survive with it', async () => {

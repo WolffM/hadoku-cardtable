@@ -62,6 +62,9 @@ importers:
       '@hadoku/magic-server':
         specifier: workspace:*
         version: link:../../games/magic/server
+      '@hadoku/platform-wire':
+        specifier: workspace:*
+        version: link:../../packages/platform-wire
       '@hadoku/service-kernel':
         specifier: workspace:*
         version: link:../../packages/service-kernel
@@ -232,6 +235,9 @@ importers:
       '@hadoku/host-wire':
         specifier: workspace:*
         version: link:../../../packages/host-wire
+      '@hadoku/platform-wire':
+        specifier: workspace:*
+        version: link:../../../packages/platform-wire
       '@hadoku/service-kernel':
         specifier: workspace:*
         version: link:../../../packages/service-kernel

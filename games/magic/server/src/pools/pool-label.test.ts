@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { FREE_PICK, MATCH_FORMAT, ROOM_KIND_LABELS } from '@hadoku/shared';
 
-import { draftPoolId } from '../room/lobby.js';
+import { draftPoolId } from '../room/format-id.js';
 import { poolLabel, type NamedFormats } from './pool-label.js';
 
 const POD = 'r-0123456789ab';

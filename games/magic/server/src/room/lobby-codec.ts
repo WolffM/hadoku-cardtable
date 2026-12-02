@@ -44,7 +44,7 @@ import {
 } from './pods.ts';
 import type { GameSeats, PlatformRoomRecord } from '@hadoku/game-server/room/record';
 import type { LobbyMember, StoredRoomApp } from '@hadoku/game-server/room/lobby';
-import type { FormatId } from './lobby.ts';
+import type { FormatId } from './format-id.ts';
 
 // ── the stored record ────────────────────────────────────────────────────────
 

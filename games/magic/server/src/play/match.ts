@@ -110,7 +110,8 @@ import {
 
 import { type StopPolicy } from './auto.js';
 import { type ArtCatalog } from './art-ids.js';
-import { MAX_CONCURRENT_MATCHES, type MatchRecord, type TurnSnapshot } from '@hadoku/game-server/play/host';
+import { MAX_CONCURRENT_MATCHES } from '@hadoku/game-server/play/host';
+import type { MatchRecord, TurnSnapshot } from '@hadoku/game-server/play/match-host';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { runBotGame, type BotGameInput, type BotGameOutcome } from './botgames.js';

@@ -11,7 +11,8 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { registerGameType, ROOM_ID_RE, type ParticipantId } from '@hadoku/shared';
+import { ROOM_ID_RE, type ParticipantId } from '@hadoku/shared';
+import { registerGameType } from '@hadoku/platform-wire/game-type-spec';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { playsIn } from '@hadoku/game-server/room/session';
 import { placeOfKey } from '@hadoku/game-server/room/serve';
@@ -23,7 +24,7 @@ import { tableGamesOf } from '../play/table-game.ts';
 import { openLobby, type Lobby, type RoomView } from './lobby.ts';
 import { magicView } from './magic-view.ts';
 
-registerGameType({ id: 'hosted-paths-game', seats: { min: 1, max: 4 }, ready: false, series: { length: 1 }, canStart: () => ({ ok: true }) });
+registerGameType({ id: 'hosted-paths-game', seats: { min: 1, max: 4 } });
 
 const EMPTY_LIBRARY: TablesLibrary = { formats: [], decks: [], faults: [], format: () => undefined, deck: () => undefined };
 

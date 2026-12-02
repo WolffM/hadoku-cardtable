@@ -8,7 +8,7 @@
  *
  * Read by both sides, which never import each other:
  * - `apps/server/src/plugins/external-games.ts` (the site) reads each entry's manifest, builds the
- *   pair into a `GameTypeSpec` (`@hadoku/shared`'s `externalGameSpec`) and registers it, gated on
+ *   pair into a `GameTypeSpec` (`@hadoku/platform-wire`'s `externalGameSpec`) and registers it, gated on
  *   `CARDTABLE_EXPERIMENTAL_GAMES=1`, and answers `GET /api/external-games` with the labels.
  * - `./external-games.tsx` (platform) registers each entry's room UI, a `BundleSlot` (on the relay
  *   for a `runtime: 'relay'` entry), unconditionally: a room already made keeps rendering whatever today's deployment flag says.

@@ -72,7 +72,7 @@ import { chosenTargetConfirm, pickedBy, sameTargetAct, targetAbilityOf, type Sam
 import { matchCards } from '../art.js';
 import { createArtIds, type ArtIds } from '../art-ids.js';
 import { fallbackFor, type Fallback } from '../unparsed.js';
-import { type MatchHost } from '@hadoku/game-server/play/host';
+import type { MatchHost } from '@hadoku/game-server/play/match-host';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 import { type BridgeCommand, type BridgeLine } from '../bridge-protocol.js';
 import { faceNames, namesForFormat } from '../names.js';

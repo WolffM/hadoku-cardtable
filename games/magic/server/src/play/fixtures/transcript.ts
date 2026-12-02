@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 
 import { DELTA_TYPE, boolOf, cardIdOfState, deltaKey, intOf } from '@hadoku/forge-wire';
 
-import type { HostEvents, MatchHost, MatchHostFactory } from '@hadoku/game-server/play/host';
+import type { HostEvents, MatchHost, MatchHostFactory } from '@hadoku/game-server/play/match-host';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import { type DeltaPacketJson, type StateFrame, type WireObj } from '../visibility.js';

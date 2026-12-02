@@ -21,7 +21,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { jvmHostFactory as jvmHostFactoryGeneric, type AiCutoff, type HostEvents, type JvmHostFactory, type MatchHost } from '@hadoku/game-server/play/host';
+import { jvmHostFactory as jvmHostFactoryGeneric, type AiCutoff, type JvmHostFactory } from '@hadoku/game-server/play/host';
+import type { HostEvents, MatchHost } from '@hadoku/game-server/play/match-host';
 import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';

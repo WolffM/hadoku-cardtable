@@ -102,7 +102,7 @@ export const roomBaseFields = {
   leader: z.string().catch(''),
   /**
    * What the room plays: any id a `GameTypeSpec` registers
-   * (`game-type-spec.ts`) — Magic's own two, always, or a game this build
+   * (`@hadoku/platform-wire/game-type-spec`) — Magic's own two, always, or a game this build
    * does not know, kept as the string it is rather than refused.
    */
   gameType: z.string(),

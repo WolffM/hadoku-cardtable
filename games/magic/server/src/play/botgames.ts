@@ -14,7 +14,7 @@
  */
 
 import { report } from '@hadoku/game-server/telemetry';
-import type { MatchHostFactory } from '@hadoku/game-server/play/host';
+import type { MatchHostFactory } from '@hadoku/game-server/play/match-host';
 import type { BridgeLine, BridgeCommand } from './bridge-protocol.js';
 import type { ForgeMatchSpec } from './forge-spec.js';
 

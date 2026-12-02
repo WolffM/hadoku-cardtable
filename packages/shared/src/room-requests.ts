@@ -12,8 +12,8 @@ import { z } from 'zod';
 import { AVATAR_ID_MAX } from '@hadoku/platform-wire/look';
 import { choice, custom, defineRoomSettings, toggle, type SettingsOf } from '@hadoku/platform-wire/room-settings';
 import { ROOM_FLOOR_TIERS } from '@hadoku/platform-wire/tiers';
+import { isRegisteredGameType } from '@hadoku/platform-wire/game-type-spec';
 
-import { isRegisteredGameType } from './game-type-spec.ts';
 import { CONSTRUCTED_GAME_TYPE, CONSTRUCTED_MODES, DEFAULT_GAME_TYPE, GAME_TYPES, GameTypeSchema, RoomModeSchema, type RoomMode } from './room-modes.ts';
 import { RulesetSchema, type Ruleset } from './ruleset.ts';
 
@@ -194,7 +194,7 @@ function body<S extends z.ZodRawShape>(shape: S) {
 
 const oneOf = (field: string, values: readonly string[]): string => `${field} must be one of: ${values.join(', ')}`;
 /**
- * Any game type a `GameTypeSpec` has registered (`game-type-spec.ts`), not Magic's own closed
+ * Any game type a `GameTypeSpec` has registered (`@hadoku/platform-wire/game-type-spec`), not Magic's own closed
  * list: a game that registers a spec may open a room exactly as Magic's two types do, with no
  * change here. A game's OWN fields (Magic's `mode`, below) are still refused on a type that is
  * not that game's own — this gate only says the type itself is one the server knows how to seat.

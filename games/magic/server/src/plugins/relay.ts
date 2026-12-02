@@ -14,7 +14,7 @@
  * testing room's match, a match every seat walked out of, and a lone player's are not reported.
  */
 import { randomUUID } from 'node:crypto';
-import { gameTypeSpec } from '@hadoku/shared';
+import { gameTypeSpec } from '@hadoku/platform-wire/game-type-spec';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { CONFIG } from '@hadoku/game-server/config';
 import { gateSocketIo } from '@hadoku/game-server/gate';

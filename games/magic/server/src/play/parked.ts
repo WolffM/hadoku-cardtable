@@ -30,7 +30,7 @@ import { atomicWriteJsonSync } from '@hadoku/service-kernel/state';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { RoomMode, RoomSettings } from '@hadoku/shared';
 
-import type { TurnSnapshot } from '@hadoku/game-server/play/host';
+import type { TurnSnapshot } from '@hadoku/game-server/play/match-host';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { Match } from './match.js';
 import { carryOf, type MatchCarry } from './match/carry.js';

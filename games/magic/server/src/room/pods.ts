@@ -553,7 +553,7 @@ export interface BotGameAsk {
  *
  * **The per-room-instance half of a game's hooks into the lobby** (the
  * static half, true of a game type on its own with no server behind it, is
- * `@hadoku/shared`'s `GameTypeSpec`). Wired once (`useGameHooks`), not
+ * `@hadoku/platform-wire`'s `GameTypeSpec`). Wired once (`useGameHooks`), not
  * baked into any one `Lobby` instance's own code: `http/routes.ts`'s
  * `attachTables` — which already holds `draftRooms`, the gate's `checkSeat`,
  * and this very `Lobby` (as `TablesRooms`) — builds Magic's own

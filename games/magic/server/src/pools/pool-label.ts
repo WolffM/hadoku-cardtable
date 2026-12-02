@@ -5,7 +5,7 @@
  */
 
 import { FREE_PICK, ROOM_KIND_LABELS } from '@hadoku/shared';
-import { draftIdOfPool } from '../room/lobby.js';
+import { draftIdOfPool } from '../room/format-id.js';
 
 /**
  * How a drafted pool reads: `their` in a sentence about another seat ("their own pool from

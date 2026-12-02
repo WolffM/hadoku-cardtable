@@ -30,7 +30,8 @@
  * label their manifest gives: the create form's radio.
  */
 import { join } from 'node:path';
-import { externalGameSpec, registerGameType } from '@hadoku/shared';
+import { externalGameSpec } from '@hadoku/platform-wire/external-game-spec';
+import { registerGameType } from '@hadoku/platform-wire/game-type-spec';
 import { edgeTierOf } from '@hadoku/game-server/edge-auth';
 import { jsonLogger, type JsonLog } from '@hadoku/service-kernel/log';
 import { CONFIG } from '@hadoku/game-server/config';

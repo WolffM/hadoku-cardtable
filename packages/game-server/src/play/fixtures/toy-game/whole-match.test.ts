@@ -1,7 +1,7 @@
 import type { ParticipantId } from '@wolffm/rooms-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { MatchSpec } from '../../host.js';
+import type { MatchSpec } from '../../match-host.js';
 import { inProcessHost } from '../../runtimes/in-process.js';
 import { toyAdapter, type ToyFrame } from './adapter.js';
 import { ToyMatch, type ToyMatchDeps } from './match.js';

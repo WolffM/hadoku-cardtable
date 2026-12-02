@@ -20,8 +20,8 @@
 
 import { z } from 'zod';
 import type { FormatFamily } from '@hadoku/carddata/formats';
+import { isRegisteredGameType, registerGameType } from '@hadoku/platform-wire/game-type-spec';
 
-import { isRegisteredGameType, registerGameType } from './game-type-spec.ts';
 import { POD_MAX_SEATS } from './pod.ts';
 
 /** A Constructed room's game type: the wire id every reader compares with. */
@@ -29,9 +29,9 @@ export const CONSTRUCTED_GAME_TYPE = 'constructed-1v1' as const;
 /** Magic's own two game types — still a closed list for `isMagicGameType` and the HTTP create/patch gate, which stay Magic-only. */
 export const GAME_TYPES = [CONSTRUCTED_GAME_TYPE, 'draft'] as const;
 /**
- * Any game type a `GameTypeSpec` has registered (`game-type-spec.ts`) —
+ * Any game type a `GameTypeSpec` has registered (`@hadoku/platform-wire/game-type-spec`) —
  * open, not a closed union. Magic's own two are registered immediately
- * below, in THIS file rather than a Magic one: `game-type-spec.ts`'s
+ * below, in THIS file rather than a Magic one: the spec's
  * registry is a plain module-level `Map`, populated only by whatever
  * imports actually ran, so registering here — the one file every reader of
  * `GameTypeSchema` necessarily imports — means the registration has always
@@ -50,19 +50,14 @@ export type GameType = string;
  * meaning across every registered type); `table.seats` is the smaller
  * group it actually plays a game WITH, when that differs from the room
  * (both of Magic's own types play a Forge match of two, however many sit
- * in the room). `canStart` mirrors `games/magic/server/src/room/lobby.ts`'s own
- * `MIN_OPEN_SEATS` (2, `@hadoku/game-server/room/lobby`): the fewest seats either one is ever started with.
- * Magic's deeper rules (deck legality, a draft's own completion, locked
- * decks, bot play, …) are `GameHooks` in that same file, built in
+ * in the room). Magic's deeper rules (deck legality, a draft's own completion, locked
+ * decks, bot play, …) are `GameHooks` (`games/magic/server/src/room/pods.ts`), built in
  * `http/routes.ts` and wired in for every Magic room through `Lobby.useGameHooks`.
  */
 registerGameType({
   id: CONSTRUCTED_GAME_TYPE,
   seats: { min: 2, max: 2 },
   table: { seats: 2 },
-  ready: true,
-  series: { length: 1 },
-  canStart: (seated) => (seated >= 2 ? { ok: true } : { ok: false, reason: 'not-enough-players' }),
 });
 registerGameType({
   id: 'draft',
@@ -73,9 +68,6 @@ registerGameType({
   seats: { min: 2, max: POD_MAX_SEATS },
   // Every ROUND still pairs two at a table, whatever the pod's own size.
   table: { seats: 2 },
-  ready: true,
-  series: { length: 3 },
-  canStart: (seated) => (seated >= 2 ? { ok: true } : { ok: false, reason: 'not-enough-players' }),
 });
 /**
  * Kept as the literal `'constructed-1v1'`, not widened to `GameType`: it is

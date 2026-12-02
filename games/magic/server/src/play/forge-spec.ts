@@ -15,7 +15,7 @@
  * `match/{registry,forge-session}.ts`, `socket.ts`, `http/routes.ts`.
  */
 
-import type { MatchSpec, SeatSpec } from '@hadoku/game-server/play/host';
+import type { MatchSpec, SeatSpec } from '@hadoku/game-server/play/match-host';
 
 /** A seat's art pins: a card's canonical normalised name (`normaliseName` of the catalog's full name) → the Scryfall id to draw it as. */
 export type ArtPins = Readonly<Record<string, string>>;

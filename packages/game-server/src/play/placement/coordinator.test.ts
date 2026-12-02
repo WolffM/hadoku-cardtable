@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import type { HostEvents, MatchHost, MatchSpec } from '../host.js';
+import type { HostEvents, MatchHost, MatchSpec } from '../match-host.js';
 import type { JvmHostConfig } from '../local-jvm.js';
 import type { JvmLauncher, JvmTransport } from '../jvm-transport.js';
 import { Alerts } from './alerts.js';

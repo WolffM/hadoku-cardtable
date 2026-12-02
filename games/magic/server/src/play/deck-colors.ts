@@ -11,7 +11,7 @@ import { parseDck } from '@hadoku/carddata/dck';
 import { deckColorsByName, type DeckColor } from '@hadoku/deck';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 
-import { draftIdOfPool } from '../room/lobby.js';
+import { draftIdOfPool } from '../room/format-id.js';
 import type { ForgeMatchSpec } from './forge-spec.js';
 
 /** Scryfall cost strings by card name, for a match's format. */

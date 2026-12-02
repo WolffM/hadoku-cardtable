@@ -14,7 +14,7 @@ import { isDurableParticipantId, type ParticipantId } from '@wolffm/rooms-protoc
 import { report } from '../../telemetry.js';
 import { ChessClock } from '../clock.js';
 import type { GameSession } from '../game-adapter.js';
-import type { MatchHost, MatchSpec, TurnSnapshot } from '../host.js';
+import type { MatchHost, MatchSpec, TurnSnapshot } from '../match-host.js';
 import type { MatchStatus } from './outcome.js';
 
 export type ClaimOutcome = { ok: true; seat: number; fresh: boolean } | { ok: false; error: string };

@@ -16,6 +16,7 @@
     "@hadoku/game-server": "workspace:*",
     "@hadoku/game-ui": "workspace:*",
     "@hadoku/magic-server": "workspace:*",
+    "@hadoku/platform-wire": "workspace:*",
     "@hadoku/service-kernel": "workspace:*",
     "@hadoku/shared": "workspace:*",
     "@resvg/resvg-js": "^2.6.2",

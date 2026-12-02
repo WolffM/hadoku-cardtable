@@ -28,7 +28,7 @@
 
 import { positiveInt } from './engine-runtime.js';
 import { DeferredHost } from './deferred-host.js';
-import type { HostEvents, MatchHost, MatchHostFactory, MatchSpec } from './host.js';
+import type { HostEvents, MatchHost, MatchHostFactory, MatchSpec } from './match-host.js';
 
 /**
  * JVMs booting at once before a start that needs another waits. A lone boot on a claw under CI

@@ -70,7 +70,8 @@ describe('relayPlugin', () => {
 
 	it("a relay room's match gets its game type's own seat rejoin grace: the game's seat hold reaches the match", async () => {
 		const { relayMatches } = await import('@hadoku/game-server/play/runtimes/relay-match');
-		const { externalGameSpec, registerGameType } = await import('@hadoku/shared');
+		const { externalGameSpec } = await import('@hadoku/platform-wire/external-game-spec');
+		const { registerGameType } = await import('@hadoku/platform-wire/game-type-spec');
 		// Built the way the site builds every external game (`externalGameSpec`), from the host's
 		// half of a relay entry in `EXTERNAL_GAMES` (the e2e toy, never a real game by name) and a
 		// manifest as a game publishes it.

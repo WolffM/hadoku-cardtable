@@ -51,21 +51,8 @@ import { rename } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 
-import {
-	isLifecycle,
-	jvmHostFactory,
-	type AiCutoff,
-	type HostEvents,
-	type JvmHostFactory,
-	type MatchHost,
-	type MatchHostFactory,
-	type MatchRecord,
-	type MatchSpec,
-	type ReapResult,
-	MAX_CONCURRENT_MATCHES,
-	ORPHAN_MAX_MS,
-	PLAYED_OUT,
-} from '../host.js';
+import { jvmHostFactory, type AiCutoff, type JvmHostFactory, MAX_CONCURRENT_MATCHES, ORPHAN_MAX_MS } from '../host.js';
+import { isLifecycle, type HostEvents, type MatchHost, type MatchHostFactory, type MatchRecord, type MatchSpec, type ReapResult, PLAYED_OUT } from '../match-host.js';
 import { DeferredHost } from '../deferred-host.js';
 import { MATCHES_PER_JVM, JVM_HEAP_MB, type JvmHostConfig } from '../local-jvm.js';
 import type { JvmLauncher } from '../jvm-transport.js';

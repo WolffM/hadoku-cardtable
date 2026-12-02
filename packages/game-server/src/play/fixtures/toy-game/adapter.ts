@@ -6,7 +6,7 @@
  */
 
 import type { ClassifiedLine, GameAdapter, GameSession } from '../../game-adapter.js';
-import type { MatchSpec } from '../../host.js';
+import type { MatchSpec } from '../../match-host.js';
 import { type ToyCheckpoint, type ToyCmd, type ToyLine } from './rules.js';
 
 /** What a seat or a watcher is shown. The toy game's whole vocabulary: a score moved, or a line of text. */

@@ -15,7 +15,7 @@ import { busyReport } from './busy.js';
 import { endForfeitedGame } from '../http/table-actions.js';
 import { DEFAULT_PLAN, stateOf, type PoolSourceResolver, type DraftRooms } from '../room/draftRooms.js';
 import { emitDraftUpdate, draftEmitPolicy } from '../room/emit.js';
-import { newestFormat } from '../room/lobby.js';
+import { newestFormat } from '../room/format-id.js';
 import { createSeatPresence, SEAT_RELEASE_MS } from '../room/socket.js';
 import { seedTestingRooms, TESTING_STAND_IN } from '../room/testing-rooms.js';
 import { seatOf } from '@wolffm/rooms-protocol';

@@ -1,7 +1,7 @@
 import type { ParticipantId } from '@wolffm/rooms-protocol';
 import type { RestartState, SeatIdentity, ServerEnvelope, StopPhase } from '@hadoku/shared';
 
-import type { HostEvents, MatchHost, MatchRecord, TurnSnapshot } from '@hadoku/game-server/play/host';
+import type { HostEvents, MatchHost, MatchRecord, TurnSnapshot } from '@hadoku/game-server/play/match-host';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 import type { Match, MatchDeps } from '../match.js';

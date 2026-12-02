@@ -24,7 +24,7 @@ import type { ParticipantId } from '@wolffm/rooms-protocol';
 
 import { HostedMatch, type HostedMatchDeps } from '../match/hosted.js';
 import type { ShellSeat } from '../match/shell.js';
-import type { MatchHostFactory, MatchSpec } from '../host.js';
+import type { MatchHostFactory, MatchSpec } from '../match-host.js';
 import type { RelayRoster } from '../relay-socket.js';
 import { inProcessHost } from './in-process.js';
 import { RelaySession, type RelayCommand, type RelayLine, type RelayOutcome, type RelaySink } from './relay.js';

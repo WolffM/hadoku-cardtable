@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DeferredHost } from './deferred-host.js';
-import type { MatchHost } from './host.js';
+import type { MatchHost } from './match-host.js';
 
 type Cmd = { t: string };
 

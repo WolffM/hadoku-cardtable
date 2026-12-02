@@ -7,7 +7,7 @@
  */
 import { isValidElement } from 'react';
 import { describe, expect, it } from 'vitest';
-import { gameTypeSpec } from '../../../../packages/shared/src/game-type-spec.ts';
+import { gameTypeSpec } from '@hadoku/platform-wire/game-type-spec';
 
 import { BundleSlot } from './BundleSlot.tsx';
 import { gameRoomUiFor } from './game-setup.ts';

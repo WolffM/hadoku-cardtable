@@ -9,10 +9,10 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
-import type { HostEvents, MatchSpec } from '@hadoku/game-server/play/host';
+import type { HostEvents, MatchSpec } from '@hadoku/game-server/play/match-host';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
-import { PLAYED_OUT } from '@hadoku/game-server/play/host';
+import { PLAYED_OUT } from '@hadoku/game-server/play/match-host';
 import type { JvmLauncher, JvmTransport } from '@hadoku/game-server/play/jvm-transport';
 import type { JvmHealth, ToAgent } from '@hadoku/host-wire';
 import { Alerts, type AlertSink } from '@hadoku/game-server/play/placement/alerts';
