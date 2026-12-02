@@ -46,7 +46,7 @@ describe('ModeRow', () => {
       expect(img.getAttribute('alt'), 'decoration: the name says which mode').toBe('');
     }
     expect(screen.getByTestId('constructed-mode-freeplay').closest('.radio-cards__card')!.querySelector('img')).toBeNull();
-    expect(group().textContent).toBe('ClassicFree playGauntletAll Random');
+    expect(group().textContent).toBe('ClassicGauntletAll RandomFree play');
   });
 
   it('is the compact row once a mode is chosen, its art still in the page for the cards to grow back with', () => {

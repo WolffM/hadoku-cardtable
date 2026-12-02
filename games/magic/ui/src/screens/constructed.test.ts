@@ -3132,7 +3132,7 @@ describe('the room’s mode', () => {
       [false, false],
       [false, false],
     ]);
-    expect(screen.getByTestId('constructed-mode').textContent).toBe('ClassicFree playGauntletAll Random');
+    expect(screen.getByTestId('constructed-mode').textContent).toBe('ClassicGauntletAll RandomFree play');
     expect(screen.queryByTestId('pod-seats')).toBeNull();
     expect(screen.queryByTestId('deck-mine')).toBeNull();
     expect(screen.queryByTestId('format-tabs')).toBeNull();
