@@ -1221,6 +1221,68 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	);
 
 	it(
+		"a spell Wishing Well cast from the graveyard comes back exiled by its caster, and a Kitnapped Fish token comes back able to attack",
+		async () => {
+			if (!available.ok) return;
+			// forge-pvp 46159833850 (#111): Wishing Well's "exile it instead" is an Effect that exiles itself once
+			// the spell leaves the stack, so the turn-start text wrote `ExiledWith:<a card no line wrote>` and
+			// Restart turn dropped the link, and with it who exiled the card. The same run's Kitnapped Fish (a
+			// token another player owns, held by an Aura's static) came back summoning sick, on a pin before
+			// c2f7baaf. Seat 0 casts Raise the Alarm with the Well on turn 3 and has held the Fish since then.
+			const fish = 't:Fish Token,P:1,T:1,Cost:no cost,Color:U,Types:Creature-Fish,Keywords:,Image:u_1_1_fish%7CBLB%7C7%7C1';
+			const scenario = [
+				'turn=3',
+				'activeplayer=human',
+				'activephase=MAIN1',
+				'humanlife=20',
+				'ailife=20',
+				'humanbattlefield=Wishing Well|Counters:COIN=1;Kitnap|AttachedTo:601',
+				'humangraveyard=Raise the Alarm',
+				'humanlibrary=' + Array.from({ length: 20 }, () => 'Island').join(';'),
+				`aibattlefield=Island;${fish}|Id:601`,
+				'ailibrary=' + Array.from({ length: 20 }, () => 'Island').join(';'),
+			].join('\n');
+			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			try {
+				await waitUntil(() => inOwnMain(s, 0, 3), 'turn 3, its first main', 60_000, s);
+				s.select(0, s.zone(0, 'Battlefield').find((c) => c.name === 'Wishing Well')!.id);
+				// The Well's trigger, its target, "Do you want to play Raise the Alarm?", and the spell: each pressed once.
+				await waitUntil(
+					() => {
+						s.answerAsks();
+						if (s.zone(0, 'Exile').some((c) => c.name === 'Raise the Alarm')) return true;
+						const at = s.sent.findLastIndex((x) => x.seat === 0 && x.envelope.frame.method === 'showPromptMessage');
+						if (at >= 0 && !s.pressed.has(at) && !/^Stack: Empty$/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true) s.ok(0);
+						return false;
+					},
+					'Raise the Alarm, cast by the Well, in exile',
+					180_000,
+					s,
+				);
+				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 5) && inOwnMain(s, 0, 5)), 'turn 5, its first main', 180_000);
+				const from = snapshots(s).find((l) => l.turn === 5)!;
+				expect(from.lossy).toBeUndefined();
+				const p = normalized(from.state);
+				expect(p.p0exile, 'no link to the gone Effect, and who exiled it').toEqual([expect.stringMatching(/^Raise the Alarm\|.*\|ExiledBy:P0$/)]);
+				expect(p.p0exile?.[0]).not.toMatch(/ExiledWith/);
+				const held = (state: string) => (normalized(state).p0battlefield ?? []).filter((e) => e.startsWith('t:Fish Token,'));
+				expect(held(from.state), 'held since turn 3: not sick on turn 5').toEqual([expect.stringMatching(/\|Owner:P1\|BaseController:P1$/)]);
+
+				const lines = s.lines.length;
+				expect(s.match.restartAct(0, 'ask')).toEqual({ ok: true });
+				expect(s.match.restartAct(1, 'allow')).toEqual({ ok: true });
+				await waitUntil(() => s.lines.slice(lines).some((l) => l.t === 'snapshot'), "the restarted turn's own snapshot", 120_000, s);
+				const again = s.lines.slice(lines).find((l): l is Snapshot & { hostT: number } => l.t === 'snapshot')!;
+				expect(held(again.state), 'not sick after the restart either').toEqual(held(from.state));
+				expect(normalized(again.state)).toEqual(p);
+			} finally {
+				await s.stop();
+			}
+		},
+		420_000,
+	);
+
+	it(
 		'declined: the game goes on untouched, on the same match, and the active seat cannot ask again this turn',
 		async () => {
 			if (!available.ok) return;
