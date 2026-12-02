@@ -30,7 +30,7 @@ import { jsonLogger } from '@hadoku/service-kernel/log';
 import { z } from 'zod';
 
 import { cardsNamed, printingsOf, searchCatalog, SEARCH_MAX, type CardCatalog } from '../pools/catalog.js';
-import { tokenPrintings } from '../play/art-ids.js';
+import { tokenPrintings, tokenSearch } from '../play/art-ids.js';
 
 export interface CardsDeps {
 	catalog: CardCatalog;
@@ -93,7 +93,15 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 			if (text === null || sets.length > SETS_MAX || sets.some((s) => !SET_CODE.test(s))) return refuse(res, 400, `sets is a comma-separated list of at most ${SETS_MAX} set codes`);
 		}
 		if (!searchLimit(req, res)) return;
-		res.json({ cards: searchCatalog(deps.catalog, q, { ...(sets === undefined ? {} : { sets }), ...(limit === undefined ? {} : { limit }) }) });
+		const cards = searchCatalog(deps.catalog, q, { ...(sets === undefined ? {} : { sets }), ...(limit === undefined ? {} : { limit }) });
+		// Token results join the cards when NO era narrows the search (a token is
+		// every era's), after the cards the catalog matched, to the same limit.
+		// `q` already answered card names; the token index answers the same query
+		// against Forge's own token names ("Zombie Token 2/2" — what a tokenscript
+		// calls itself), so one word finds both the card Zombie-making cards and
+		// every Zombie token variant.
+		const tokenCards = sets === undefined || sets.length === 0 ? tokenSearch(q, limit) : [];
+		res.json({ cards: [...cards, ...tokenCards].slice(0, limit ?? cards.length + tokenCards.length) });
 	});
 
 	api.post('/cards/named', express.json({ limit: '64kb' }), (req: Request, res: Response) => {

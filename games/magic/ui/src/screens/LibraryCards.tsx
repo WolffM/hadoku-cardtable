@@ -97,14 +97,16 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
     if (open === null) return;
     let live = true;
     setPrintings(null);
-    art.printings(open.name).then(
+    // A token result opens its printings by its script (`t:<script>` — its
+    // cardId), a card by its name: the same `art.printings` ask, the same strip.
+    art.printings(open.cardId.startsWith('t:') ? open.cardId : open.name).then(
       (p) => live && setPrintings(p),
       (err: unknown) => live && setError(messageOf(err)),
     );
     return () => {
       live = false;
     };
-  }, [art, open?.name]);
+  }, [art, open?.name, open?.cardId]);
 
   const choose = useCallback((cardId: string) => setOpen(cards.find((c) => c.cardId === cardId) ?? null), [cards]);
 
@@ -123,9 +125,10 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
     });
   };
 
-  const pickOf = (name: string): string | undefined => rules?.picks[pickKey(name)];
+  const pickOf = (card: { name: string; cardId: string }): string | undefined =>
+    card.cardId.startsWith('t:') ? rules?.tokenPicks?.[card.cardId] : rules?.picks[pickKey(card.name)];
   const defaultId = open === null ? undefined : deckCardArtId(open.name);
-  const strip = printings === null || open === null ? null : printingStrip(printings, pickOf(open.name), defaultId);
+  const strip = printings === null || open === null ? null : printingStrip(printings, pickOf(open), defaultId);
 
   return (
     <section className="lobby__card library-cards" data-testid="library-cards">
@@ -140,7 +143,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
       <div className="library-cards__body">
         <div className="library-cards__grid" data-testid="library-cards-grid">
           {cards.map((card) => {
-            const picked = pickOf(card.name);
+            const picked = pickOf(card);
             return (
               <div key={card.cardId} className="library-cards__result" data-testid="library-card" data-name={card.name} data-open={open?.name === card.name ? '' : undefined}>
                 <CardTile card={picked === undefined ? card : { ...card, scryfallId: picked }} onPick={choose} />
@@ -190,7 +193,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
                 </button>
               ))}
             </div>
-            <button type="button" className="ct-action library-cards__reset" data-testid="library-art-reset" disabled={rules === null || pickOf(open.name) === undefined} onClick={() => pick(open.name, null)}>
+            <button type="button" className="ct-action library-cards__reset" data-testid="library-art-reset" disabled={rules === null || pickOf(open) === undefined} onClick={() => pick(open.cardId.startsWith('t:') ? open.cardId : open.name, null)}>
               <span className="ct-action__label">Reset to default</span>
             </button>
           </aside>

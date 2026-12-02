@@ -43,6 +43,7 @@ import { artIdIndex, artIdIndexFromTable, artIdKey, BACK_FACE, backFaceNames, me
 import { toScryfallSetCode } from '@hadoku/carddata/set-codes';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DraftCard } from '@hadoku/shared';
+import tokenIndex from './token-index.json' with { type: 'json' };
 import type { ArtPins } from './forge-spec.js';
 
 import pool from '../../../ui/src/draft/pool.json' with { type: 'json' };
@@ -134,6 +135,44 @@ export function artPinsSealed(seats: object): boolean {
  * the package's barrel is the only path to it, and it would pull the Scryfall ingest into the UI's
  * typecheck, which reads this file through `ui/src/play/art.testing.ts`.
  */
+/**
+ * Token search results for the card search (`GET /api/cards/search`): every
+ * tokenscript whose Forge name matches `q` (case- and accent-folded, substring
+ * as the card search is), as a `DraftCard` so the picker's grid draws it like
+ * a card. `cardId` is the script itself (`t:<script>`) — the picker asks the
+ * printings route with it, and a pick keys on it. The tile's art is the
+ * script's default (bare) row; `typeLine` carries the tokenscript's own
+ * Types: line so the tile reads "Creature — Zombie" as Forge names it.
+ * Capped to the same limit the cards answer.
+ */
+export function tokenSearch(q: string, limit?: number): DraftCard[] {
+	const needle = q.trim().toLowerCase();
+	if (needle === '') return [];
+	const cap = Math.max(1, Math.min(200, Math.floor(limit ?? 30)));
+	const out: DraftCard[] = [];
+	for (const [script, [name, pt, types]] of Object.entries(tokenIndex.tokens)) {
+		if (out.length >= cap) break;
+		if (!name.toLowerCase().includes(needle)) continue;
+		const bare = TABLE.get(`t:${script}`);
+		out.push({
+			cardId: `t:${script}`,
+			scryfallId: bare,
+			name,
+			manaCost: [],
+			manaValue: 0,
+			colors: [],
+			typeLine: `Token Creature — ${types}`,
+			oracleText: '',
+			power: pt === '' ? undefined : pt.split('/')[0],
+			toughness: pt === '' ? undefined : pt.split('/')[1],
+			setCode: '',
+			collectorNumber: '',
+			rarity: 'common',
+		});
+	}
+	return out;
+}
+
 /**
  * A tokenscript's printings, from the art table's own token rows: every
  * `t:<script>|<SET>` variant (and the bare row), as the art picker offers them.
