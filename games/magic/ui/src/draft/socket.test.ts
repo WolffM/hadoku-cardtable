@@ -20,6 +20,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DRAFT_CHANNEL,
+  SERVER_RESTARTING_EVENT,
   safeParseClientMessage,
   stateMessage,
   updateMessage,
@@ -30,10 +31,12 @@ import {
 
 import { settledTabId } from '@hadoku/game-ui/room/tab-id.ts';
 import { socketPath } from '@hadoku/game-ui/room/socket-options.ts';
+import { connectionState } from './connection.ts';
 import { loadFixtures } from './fixtures.ts';
 import {
   applyPick,
   closeDraft,
+  connectionFacts,
   cubeName,
   ingest,
   isComplete,
@@ -652,6 +655,43 @@ describe('the lean', () => {
       const types = outbound(stub).map((m) => m.type);
       expect(types.slice(-2)).toEqual(['join', 'lean']);
       expect(countOf(stub, 'lean')).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('a planned restart', () => {
+  const phaseOf = (draft: SocketDraft) => connectionState(connectionFacts(draft)).phase;
+
+  it('the driver hears the server announce it on its own transport, so the drop that follows is updating', () => {
+    vi.useFakeTimers();
+    try {
+      const stub = makeStub();
+      const draft = connect(stub);
+      stub.fire('connect');
+      ingest(draft, stateMessage(at(1)));
+      const before = draft.revision;
+      stub.fire(SERVER_RESTARTING_EVENT);
+      stub.fire('disconnect');
+      expect(phaseOf(draft)).toBe('updating');
+      expect(draft.revision, 'the screen is told').toBeGreaterThan(before);
+      stub.fire('connect');
+      expect(phaseOf(draft)).toBe('reconnecting');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a drop the server did not announce is a lost connection', () => {
+    vi.useFakeTimers();
+    try {
+      const stub = makeStub();
+      const draft = connect(stub);
+      stub.fire('connect');
+      ingest(draft, stateMessage(at(1)));
+      stub.fire('disconnect');
+      expect(phaseOf(draft)).toBe('offline');
     } finally {
       vi.useRealTimers();
     }

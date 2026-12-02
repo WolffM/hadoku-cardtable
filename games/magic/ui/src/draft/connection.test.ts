@@ -12,8 +12,9 @@
  *     that the literals are consistent with themselves.
  */
 
-import { describe, expect, it } from 'vitest';
-import { stateMessage, updateMessage, type DraftView } from '@hadoku/shared';
+import { describe, expect, it, vi } from 'vitest';
+import { SERVER_RESTARTING_EVENT, stateMessage, updateMessage, type DraftView } from '@hadoku/shared';
+import { QUIET_RECONNECT_MS } from '@hadoku/game-ui/restart-notice.ts';
 
 import { connectionState, isWorthShowing, type ConnectionFacts } from './connection.ts';
 import { loadFixtures } from './fixtures.ts';
@@ -198,5 +199,49 @@ describe('a drop and a reconnect, driven through the real socket driver', () => 
     expect(facts.connected).toBe(draft.connected);
     expect(facts.appliedAtLastJoin).toBe(draft.appliedAtLastJoin);
     expect(facts.lastVerdict).toBe(draft.lastVerdict);
+  });
+});
+
+describe('a deploy, driven through the real socket driver', () => {
+  it('walks live → updating(seat held) → reconnecting → recovered → live', () => {
+    vi.useFakeTimers();
+    try {
+      const stub = makeStub();
+      const draft = startDraft({ draftId: 'draft:test', transport: stub.transport });
+      stub.fire('connect');
+      ingest(draft, stateMessage(at(1)));
+      ingest(draft, updateMessage(at(2)));
+
+      // The server says it is restarting, then its sockets close: the draft is updating, not dropped.
+      stub.fire(SERVER_RESTARTING_EVENT);
+      stub.fire('disconnect');
+      expect(connectionState(connectionFacts(draft))).toMatchObject({ phase: 'updating', seatHeld: true, stalled: true, label: 'Updating…' });
+
+      stub.fire('connect');
+      expect(phaseOf(draft)).toBe('reconnecting');
+      ingest(draft, stateMessage(at(9)));
+      expect(phaseOf(draft)).toBe('recovered');
+      ingest(draft, updateMessage(at(10)));
+      expect(phaseOf(draft)).toBe('live');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a restart that outlasts the quiet window reads as a lost connection', () => {
+    vi.useFakeTimers();
+    try {
+      const stub = makeStub();
+      const draft = startDraft({ draftId: 'draft:test', transport: stub.transport });
+      stub.fire('connect');
+      ingest(draft, stateMessage(at(1)));
+      stub.fire(SERVER_RESTARTING_EVENT);
+      stub.fire('disconnect');
+      expect(phaseOf(draft)).toBe('updating');
+      vi.advanceTimersByTime(QUIET_RECONNECT_MS);
+      expect(phaseOf(draft)).toBe('offline');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

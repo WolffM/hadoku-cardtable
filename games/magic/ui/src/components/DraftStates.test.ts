@@ -18,18 +18,20 @@
  * inside the gate that runs in CI. `@vitest-environment jsdom` has to be line 1.
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { parseDck } from '@hadoku/carddata/dck';
 
-import { parseDraftView } from '@hadoku/shared';
+import { DRAFT_CHANNEL, SERVER_RESTARTING_EVENT, parseDraftView, stateMessage } from '@hadoku/shared';
 
 import burnStep from '../draft/fixtures/seat0-burn-step.json';
 import { connectionState, type ConnectionFacts } from '../draft/connection.ts';
 import { loadFixtures } from '../draft/fixtures.ts';
 import { initialState, type TableState } from '../draft/table.ts';
+import type { DraftTransport } from '../draft/socket.ts';
 import type { DraftView } from '../draft/types.ts';
+import { PodScreen } from '../screens/PodScreen.tsx';
 import { DraftScreen } from './DraftScreen.tsx';
 
 afterEach(cleanup);
@@ -263,6 +265,58 @@ describe('the connection banner', () => {
     // Everything the player could already see stays on screen. The banner says
     // it is not moving; it does not take the draft away.
     expect(screen.getAllByTestId('card').length).toBeGreaterThan(0);
+  });
+});
+
+describe('the pod feeds the banner from its own socket', () => {
+  /** The draft socket as `PodScreen` opens it, with no server behind it: a case fires what socket.io would. */
+  function mountPod() {
+    const handlers = new Map<string, ((payload: unknown) => void)[]>();
+    const transport: DraftTransport = {
+      on(event, handler) {
+        handlers.set(event, [...(handlers.get(event) ?? []), handler]);
+      },
+      emit() {},
+      disconnect() {},
+    };
+    const fire = (event: string, payload?: unknown) =>
+      act(() => {
+        for (const h of handlers.get(event) ?? []) h(payload);
+      });
+    render(createElement(PodScreen, { draftId: 'r-pod', makeTransport: () => transport, podSource: { follow: () => () => {} } }));
+    fire('connect');
+    fire(DRAFT_CHANNEL.serverToClient, stateMessage(seatView()));
+    return fire;
+  }
+
+  const cardsDisabled = () =>
+    screen.getAllByTestId('card').every((card) => card.hasAttribute('disabled') || card.getAttribute('aria-disabled') === 'true');
+
+  it('says nothing while the socket is healthy, and shows the held seat when it drops', () => {
+    const fire = mountPod();
+    expect(screen.queryByTestId('connection')).toBeNull();
+    expect(screen.getByTestId('pod-conn').dataset.state).toBe('connected');
+    expect(cardsDisabled()).toBe(false);
+
+    fire('disconnect');
+    expect(screen.getByTestId('connection').dataset.phase).toBe('offline');
+    expect(screen.getByTestId('pod-conn').dataset.state).toBe('reconnecting');
+    expect(cardsDisabled()).toBe(true);
+  });
+
+  it('a planned restart reads as updating on the banner and the dot, and holds the cards', () => {
+    vi.useFakeTimers();
+    try {
+      const fire = mountPod();
+      fire(SERVER_RESTARTING_EVENT);
+      fire('disconnect');
+      expect(screen.getByTestId('connection').dataset.phase).toBe('updating');
+      expect(screen.getByTestId('connection-label').textContent).toBe('Updating…');
+      expect(screen.getByTestId('pod-conn').dataset.state).toBe('updating');
+      expect(cardsDisabled()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
