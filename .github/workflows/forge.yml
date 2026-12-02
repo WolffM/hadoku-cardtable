@@ -151,7 +151,7 @@ jobs:
     outputs:
       e2e: ${{ steps.pick.outputs.e2e }}
       e2e_specs: ${{ steps.pick.outputs.e2e_specs }}
-      shards: ${{ steps.pick.outputs.shards }}
+      shards: ${{ steps.e2e_shards.outputs.shards }}
       jvm: ${{ steps.pick.outputs.jvm }}
       jvm_files: ${{ steps.pick.outputs.jvm_files }}
       jvm_full: ${{ steps.pick.outputs.jvm_full }}
@@ -184,8 +184,8 @@ jobs:
         run: |
           set -uo pipefail
           emit() { printf '%s\n' "$@" >> "$GITHUB_OUTPUT"; printf '%s\n' "$@"; }
-          all() { echo "running everything: $1"; emit e2e=true e2e_specs= 'shards=[1, 2, 3, 4, 5, 6, 7, 8, 9]' jvm=true jvm_files= jvm_full=true "nightly=$2"; exit 0; }
-          none() { echo "running nothing: $1"; emit e2e=false e2e_specs= 'shards=[1]' jvm=false jvm_files= jvm_full=false nightly=false; exit 0; }
+          all() { echo "running everything: $1"; emit e2e=true e2e_specs= jvm=true jvm_files= jvm_full=true "nightly=$2"; exit 0; }
+          none() { echo "running nothing: $1"; emit e2e=false e2e_specs= jvm=false jvm_files= jvm_full=false nightly=false; exit 0; }
           api() { curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/$1"; }
           case "$EVENT" in
             pull_request) all "event is a pull request" true ;;
@@ -211,7 +211,7 @@ jobs:
               if [ -n "$SPECS_OVERRIDE$JVM_OVERRIDE" ]; then
                 echo "dispatch override: specs='$SPECS_OVERRIDE' jvm='$JVM_OVERRIDE'"
                 # A proof runs what it names: specs alone run no JVM suite, and suites alone no browser.
-                emit "e2e=$([ -n "$SPECS_OVERRIDE" ] && echo true || echo false)" e2e_specs= "shards=[1]" \
+                emit "e2e=$([ -n "$SPECS_OVERRIDE" ] && echo true || echo false)" e2e_specs= \
                   "jvm=$([ -n "$JVM_OVERRIDE" ] && echo true || echo false)" "jvm_files=$JVM_OVERRIDE" jvm_full=false nightly=true
                 exit 0
               fi
@@ -253,6 +253,21 @@ jobs:
           shards=$(node scripts/ci/jvm-shards.ts count $files)
           echo "jvm: $(wc -w <<<"$files") suites in shards $shards"
           echo "jvm_shards=$shards" >> "$GITHUB_OUTPUT"
+      # How many forge-e2e shards, by each spec's measured seconds (`scripts/ci/e2e-shards.ts` has
+      # why). Each shard picks its own share from the same list: the selection, else every
+      # Forge-gated spec. A dispatch's `specs` are Playwright arguments, not files: one shard.
+      - name: Shard the e2e specs
+        id: e2e_shards
+        env:
+          E2E: ${{ steps.pick.outputs.e2e }}
+          SELECTED: ${{ steps.pick.outputs.e2e_specs }}
+          SPECS_OVERRIDE: ${{ inputs.specs }}
+        run: |
+          set -euo pipefail
+          if [ "$E2E" != true ] || [ -n "$SPECS_OVERRIDE" ]; then echo 'shards=[1]' >> "$GITHUB_OUTPUT"; exit 0; fi
+          shards=$(node scripts/ci/e2e-shards.ts count $SELECTED)
+          echo "e2e: ${SELECTED:-every Forge-gated spec} in shards $shards"
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
 
   # ── The Forge e2e: run it, and prove it RAN ─────────────────────────────────
   #
@@ -314,33 +329,19 @@ jobs:
     # The suite is serial by design (`e2e/playwright.config.ts`: one worker, one
     # stack at a time), so a full run is ~30 min on one claw however idle the
     # claw is (measured 2026-10-08 by the fleet tracker: load 6 of 12 cores).
-    # Nine shards are nine jobs, each on its own runner with its own ports and
-    # JVMs, and Playwright's `--shard` splits the file list. Three stopped
-    # fitting on 2026-10-22: run 39752707376's third shard hit the 55 min
-    # budget at its 94th test with nothing red, and its second took 53.5 min.
-    # Four stopped fitting on 2026-11-06: at ~139 tests a shard, the ones on
-    # claw-9 (which takes two or three Forge jobs at once) ran 64–75 min across
-    # four full runs (42168734049, 42177647592, 42191831219, 42204349837), and
-    # run 42204349837's fourth was cut off at 75 min two tests short with
-    # nothing red; the same shards ran 35–61 min on claw-4, claw-8 and hokon.
-    # Five stopped fitting on 2026-11-20: at ~125 tests a shard (625 in all, ~30 s
-    # a test on a warm claw, ~40 on a loaded one), full runs 44718701807,
-    # 44792627500, 44828404697 and 44845468480 each had one to three shards cut
-    # off at 75 min (claw-4, claw-9 and hokon alike; 44845468480's third had run
-    # 110 of 124), and no one spec dominates (the slowest file is ~6 min). Seven
-    # was ~90 tests a shard, ~60 min at the loaded rate. Eight since 2026-11-26:
-    # at 86–94 tests a shard, the three nightlies of 11-24..26 ran 22–80 min a
-    # shard (11-24's fourth cut off at 75 on hokon while still passing tests,
-    # 11-26's sixth 60 min green), and the run's own deadline below
-    # (`--global-timeout`) leaves the tests ~64 of the 75. Nine since 2026-12-01:
-    # still 83–91 tests a shard (the suite had not grown), but with hokon out of
-    # cardtable's pool since 11-30 claw-9 took three or four forge jobs at once and
-    # ran 33–44 s a test against claw-8's 22–27, so full runs 46571975776 and
-    # 46622970125 had five shards cut off at 65–68 min with nothing red (four on
-    # claw-9 at 3.5–3.8 forge jobs on average, two on claw-8). ~78 tests a shard
-    # at claw-9's worst rate is ~57 min. `changes`
-    # picks one shard for a short selection, and a targeted dispatch (`specs`
-    # given) is one shard: its list is already short.
+    # So the run is split into shards, one job each on its own runner with its
+    # own ports and JVMs, and every shard is handed its own file list, packed by
+    # each file's measured seconds (`scripts/ci/e2e-shards.ts`, its table
+    # `e2e-seconds.json` in claw-4 seconds). Playwright's `--shard` split by
+    # file count, and the files differ ~20×, so nine count shards held 37–58
+    # claw-4 minutes each and the heavy ones were cut off with nothing red
+    # whenever a claw was loaded: five rounds of "add a shard" since 2026-10-22
+    # never fixed that. A full run is ten shards of ~37 min today: the run's own
+    # deadline below (`--global-timeout`) leaves the tests ~63 of the 75, and the
+    # slowest shard measured ran at 1.46× claw-4 (claw-9 beside three other
+    # forge jobs), 55 min. A short selection is one shard, a targeted dispatch
+    # (`specs` given) always one. When shards run long again, refresh the table
+    # (`e2e-seconds.ts`); `changes` adds a shard as the specs grow.
     strategy:
       fail-fast: false
       matrix:
@@ -367,9 +368,8 @@ jobs:
     # dies at 45 instead of holding a claw for 75. Measured over 2026-10-17..24, green jobs only,
     # by job: one shard p50 3–13, p95 20.5, max 36.0 min (a cold jar build plus a loaded claw);
     # 45 clears that max. A full set stays at 75: its green shards reached p95 63, max 65, and its
-    # reds run as long as its greens (Playwright finishes the shard), so they are not hangs. When
-    # the suite outgrows that again, add a shard rather than raise this: a fifth cut the
-    # claw-9 worst case of ~75 min to ~60.
+    # reds run as long as its greens (Playwright finishes the shard), so they are not hangs. A
+    # one-shard run is sized to fit 45 (`ONE_SHARD_SECONDS`), a shard of several to fit 75.
     timeout-minutes: ${{ needs.changes.outputs.shards == '[1]' && 45 || 75 }}
     steps:
       # When this job began, so the e2e step can give Playwright a deadline
@@ -440,17 +440,19 @@ jobs:
       - name: E2E — pick this run's own ports
         run: node scripts/ci/pick-e2e-ports.mjs | tee -a "$GITHUB_ENV"
 
-      # ONLY the Forge specs; the draft already ran in `check`. The file names
+      # ONLY the Forge specs; the draft already ran in `check`. The arguments
       # are appended by pnpm to the END of the package script, so they reach
       # `playwright test` (the script's last command), not `node --test`.
       # The draft harness still boots as Playwright's `webServer` — that is the
       # config's, not the spec filter's.
       #
-      # The list is derived in the step below, not hand-kept here: any spec
-      # that starts a real Forge stack (`forge.ok`, `startPlayStack` or
-      # `startScenarioMatch`) is included automatically, so a new Forge-gated
-      # spec file is covered the moment it is added instead of by a second
-      # edit to a list that is easy to forget.
+      # The list is derived, not hand-kept here: any spec that starts a real
+      # Forge stack (`forge.ok`, `startPlayStack` or `startScenarioMatch`;
+      # `universe` in `scripts/ci/select-forge-tests.ts`) is included
+      # automatically, so a new Forge-gated spec file is covered the moment it
+      # is added instead of by a second edit to a list that is easy to forget.
+      # This shard's share of it goes to Playwright as a `--test-list` of exact
+      # paths (`scripts/ci/e2e-shards.ts` says why not as arguments).
       # This run's own ports (chosen above) are exported via `GITHUB_ENV`, so
       # the harness reads them the same way it reads the local 19xxx default —
       # no job-wide `env:` holds a fixed range any more.
@@ -462,6 +464,8 @@ jobs:
           # Every stack's JVM run dir survives the run (see `harness.ts`), so
           # the evidence step below can send the failing one's stderr.
           CARDTABLE_E2E_WORK_DIRS_KEPT: '96'
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
           # '' on every push/PR/schedule — see the `on:` block above.
           SPECS_OVERRIDE: ${{ inputs.specs }}
           # What `changes` selected; '' = every Forge-gated spec.
@@ -495,35 +499,20 @@ jobs:
           [ "$deadline" -gt 300 ] || { echo "::error::$deadline s left of the job before the tests start"; exit 1; }
           echo "forge-e2e: the run stops in $(( deadline / 60 )) min (--global-timeout)"
           if [ -n "$SPECS_OVERRIDE" ]; then
-          # A targeted dispatch (`-f specs='table-fit -g "a live match fits"'`):
-          # skip the derivation below entirely, so a narrow override can never
-          # trip "no Forge-gated spec found". `eval` is deliberate — the
-          # override can carry its own quoting (a `-g` pattern with spaces),
-          # and this value only ever comes from a manual `workflow_dispatch`
-          # by someone who could already dispatch this workflow, the same
-          # trust boundary `workflow_dispatch` itself sits behind. (Not
-          # further indented: the heredoc below needs its `NONE` terminator at
-          # column 0 after YAML's own dedent, so this whole script is kept
-          # flush rather than nested under `if`/`else`.)
-          echo "forge-e2e: spec override: $SPECS_OVERRIDE"
-          eval "pnpm --filter @hadoku/e2e test --global-timeout=$(( deadline * 1000 )) $SPECS_OVERRIDE" || echo "forge-e2e: the run exited $? — judged from its report below"
+            # A targeted dispatch (`-f specs='table-fit -g "a live match fits"'`):
+            # Playwright's own arguments, never sharded. `eval` is deliberate — the
+            # override can carry its own quoting (a `-g` pattern with spaces),
+            # and this value only ever comes from a manual `workflow_dispatch`
+            # by someone who could already dispatch this workflow, the same
+            # trust boundary `workflow_dispatch` itself sits behind.
+            echo "forge-e2e: spec override: $SPECS_OVERRIDE"
+            eval "pnpm --filter @hadoku/e2e test --global-timeout=$(( deadline * 1000 )) $SPECS_OVERRIDE" || echo "forge-e2e: the run exited $? — judged from its report below"
           else
-          # Specs held OUT of the derived list, one per line as `<file>  # <why>`.
-          # Empty means every Forge-gated spec runs; an entry is a known red
-          # with its reason, never a quiet way to drop a spec.
-          excluded=$(cat <<'NONE'
-          NONE
-          )
-          specs=$(grep -lE 'forge\.ok|startPlayStack|startScenarioMatch' e2e/*.spec.ts | xargs -n1 basename | sort)
-          [ -z "$SELECTED" ] || specs=$(printf '%s\n' $SELECTED)
-          for x in $(printf '%s\n' "$excluded" | sed -E 's/#.*//'); do
-            echo "::warning::$x is excluded from forge-e2e: $(printf '%s\n' "$excluded" | grep -F "$x")"
-            specs=$(printf '%s\n' "$specs" | grep -vxF "$x" || true)
-          done
-          [ -n "$specs" ] || { echo "::error::no Forge-gated spec found — the grep matched nothing"; exit 1; }
-          echo "forge-gated specs ($([ -n "$SELECTED" ] && echo selected || echo derived)), shard ${{ matrix.shard }}/${{ strategy.job-total }}:"
-          echo "$specs"
-          pnpm --filter @hadoku/e2e test --global-timeout=$(( deadline * 1000 )) --shard=${{ matrix.shard }}/${{ strategy.job-total }} $specs || echo "forge-e2e: the run exited $? — judged from its report below"
+            files=$(node scripts/ci/e2e-shards.ts pick "$SHARD" "$SHARDS" $SELECTED)
+            [ -n "$files" ] || { echo "::error::shard $SHARD of $SHARDS holds no spec"; exit 1; }
+            echo "forge-gated specs ($([ -n "$SELECTED" ] && echo selected || echo derived)), shard $SHARD of $SHARDS ($(wc -l <<<"$files") files):"
+            echo "$files" | tee "$RUNNER_TEMP/forge-e2e-shard.txt"
+            pnpm --filter @hadoku/e2e test --global-timeout=$(( deadline * 1000 )) --test-list "$RUNNER_TEMP/forge-e2e-shard.txt" || echo "forge-e2e: the run exited $? — judged from its report below"
           fi
           jq -e '.stats.skipped == 0 and .stats.unexpected == 0 and .stats.expected > 0' "$PLAYWRIGHT_JSON_OUTPUT_FILE" > /dev/null && exit 0
           echo "e2e report: $(jq -c .stats "$PLAYWRIGHT_JSON_OUTPUT_FILE" 2>&1)"

@@ -31,8 +31,9 @@
  * a full run's `✓ <file> (N tests) <ms>ms` lines when the split drifts.
  */
 
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { type Seconds, assign, loadSeconds as load, shardCli, shardCount as count } from './shards.ts';
 
 /**
  * A shard's budget in claw-8 seconds. claw-9 alone runs these suites ~1.8×
@@ -59,68 +60,22 @@ export const SHARD_SECONDS = 900;
  */
 export const MAX_SHARDS = 4;
 
-export type Seconds = Readonly<Record<string, number>>;
+const BUDGET = { seconds: SHARD_SECONDS, one: SHARD_SECONDS, max: MAX_SHARDS };
+
+export { assign };
+export type { Seconds };
 
 export function loadSeconds(path = join(import.meta.dirname, 'jvm-seconds.json')): Seconds {
-  return JSON.parse(readFileSync(path, 'utf8')) as Seconds;
+  return load(path);
 }
 
-function median(xs: number[]): number {
-  const s = [...xs].sort((a, b) => a - b);
-  if (s.length === 0) throw new Error('jvm-seconds.json is empty');
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
-
-function weigh(files: string[], seconds: Seconds): Map<string, number> {
-  const fallback = median(Object.values(seconds));
-  return new Map([...new Set(files)].map((f) => [f, seconds[f] ?? fallback]));
-}
-
-/** How many shards these files need: one per {@link SHARD_SECONDS}, never more than {@link MAX_SHARDS} or than there are files. */
+/** How many shards these suites need: one per {@link SHARD_SECONDS}, never more than {@link MAX_SHARDS} or than there are suites. */
 export function shardCount(files: string[], seconds: Seconds): number {
-  const w = weigh(files, seconds);
-  if (w.size === 0) throw new Error('no jvm suites to shard');
-  const total = [...w.values()].reduce((a, b) => a + b, 0);
-  return Math.max(1, Math.min(MAX_SHARDS, w.size, Math.ceil(total / SHARD_SECONDS)));
-}
-
-/**
- * Longest file first, each onto the lightest shard so far (ties: path, then the
- * lower shard). Deterministic for a given file set, so every shard job computes
- * the same split independently. Each shard's files come back in path order.
- */
-export function assign(files: string[], seconds: Seconds, n: number): string[][] {
-  const w = weigh(files, seconds);
-  if (!Number.isInteger(n) || n < 1 || n > w.size) throw new Error(`cannot split ${w.size} suites into ${n} shards`);
-  const shards = Array.from({ length: n }, () => ({ files: [] as string[], total: 0 }));
-  const order = [...w].sort(([a, wa], [b, wb]) => wb - wa || a.localeCompare(b));
-  for (const [file, sec] of order) {
-    const lightest = shards.reduce((best, s) => (s.total < best.total ? s : best));
-    lightest.files.push(file);
-    lightest.total += sec;
-  }
-  return shards.map((s) => s.files.sort());
+  return count(files, seconds, BUDGET);
 }
 
 const USAGE = 'usage: jvm-shards.ts count <files...> | jvm-shards.ts pick <shard> <of> <files...>';
 
-function main([cmd, ...rest]: string[]): void {
-  const seconds = loadSeconds();
-  if (cmd === 'count') {
-    const n = shardCount(rest, seconds);
-    console.log(JSON.stringify(Array.from({ length: n }, (_, i) => i + 1)).replaceAll(',', ', '));
-    return;
-  }
-  if (cmd === 'pick') {
-    const [shard, of, ...files] = rest;
-    const i = Number(shard);
-    const split = assign(files, seconds, Number(of));
-    if (!Number.isInteger(i) || i < 1 || i > split.length) throw new Error(`shard ${shard} of ${of}`);
-    console.log(split[i - 1].join('\n'));
-    return;
-  }
-  throw new Error(USAGE);
+if (import.meta.filename === process.argv[1]) {
+  console.log(shardCli(process.argv.slice(2), loadSeconds(), BUDGET, USAGE));
 }
-
-if (import.meta.filename === process.argv[1]) main(process.argv.slice(2));

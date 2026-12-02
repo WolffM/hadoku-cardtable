@@ -1388,15 +1388,11 @@ export function select(repo: Repo, changes: Change[], { deferFull = false, fullS
 
 /* ── the CLI `forge.yml` runs ─────────────────────────────────────────── */
 
-/** Specs beyond which a run is split across nine CI runners (`forge.yml`'s full set). */
-const ONE_SHARD_MAX = 12;
-
+/** How many runners the specs take is `e2e-shards.ts`'s, by their measured seconds. */
 export function outputs(sel: Selection): Record<string, string> {
-  const shards = sel.specs === null || sel.specs.length > ONE_SHARD_MAX ? '[1, 2, 3, 4, 5, 6, 7, 8, 9]' : '[1]';
   return {
     e2e: String(sel.e2e),
     e2e_specs: sel.specs === null ? '' : sel.specs.join(' '),
-    shards,
     jvm: String(sel.jvm),
     jvm_files: sel.jvmFiles === null ? '' : sel.jvmFiles.join(' '),
     jvm_full: String(sel.jvm && sel.jvmFiles === null),
