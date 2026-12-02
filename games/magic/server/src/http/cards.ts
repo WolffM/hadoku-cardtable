@@ -44,6 +44,9 @@ export const CARDS_RATE_LIMIT: RateLimitConfig = { capacity: 60, refillAmount: 4
 
 /** The longest query or card name a route reads. */
 const TEXT_MAX = 200;
+/** The card search's own page size (`catalog.ts` keeps its copy private). */
+const SEARCH_DEFAULT = 40;
+
 /** The most names one `named` ask holds: a 100-card deck and its sideboard, each line its own name, with room to spare. */
 export const NAMED_MAX = 250;
 /** The most sets one era names. */
@@ -93,15 +96,17 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 			if (text === null || sets.length > SETS_MAX || sets.some((s) => !SET_CODE.test(s))) return refuse(res, 400, `sets is a comma-separated list of at most ${SETS_MAX} set codes`);
 		}
 		if (!searchLimit(req, res)) return;
-		const cards = searchCatalog(deps.catalog, q, { ...(sets === undefined ? {} : { sets }), ...(limit === undefined ? {} : { limit }) });
+		const cap = limit ?? SEARCH_DEFAULT;
 		// Token results join the cards when NO era narrows the search (a token is
-		// every era's), after the cards the catalog matched, to the same limit.
-		// `q` already answered card names; the token index answers the same query
-		// against Forge's own token names ("Zombie Token 2/2" — what a tokenscript
-		// calls itself), so one word finds both the card Zombie-making cards and
-		// every Zombie token variant.
-		const tokenCards = sets === undefined || sets.length === 0 ? tokenSearch(q, limit) : [];
-		res.json({ cards: [...cards, ...tokenCards].slice(0, limit ?? cards.length + tokenCards.length) });
+		// every era's). They take a RESERVED share of the page — a third, at least
+		// one, at most eight — rather than the leftovers: the cards answer with
+		// fewer results so both share the page, and a full card page can never
+		// push every token off the end (appending after a complete page and
+		// slicing was exactly that bug, twice: once by slice, once by shortfall).
+		const tokenShare = sets === undefined || sets.length === 0 ? Math.min(Math.max(Math.floor(cap / 3), 1), 8) : 0;
+		const cards = searchCatalog(deps.catalog, q, { ...(sets === undefined ? {} : { sets }), limit: cap - tokenShare });
+		const tokens = tokenShare > 0 ? tokenSearch(q, tokenShare) : [];
+		res.json({ cards: [...cards, ...tokens] });
 	});
 
 	api.post('/cards/named', express.json({ limit: '64kb' }), (req: Request, res: Response) => {
