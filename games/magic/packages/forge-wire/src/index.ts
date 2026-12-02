@@ -292,6 +292,7 @@ export {
   formatPath,
   orThrow,
   safeParseClientFrame,
+  safeParseServerEnvelope,
   safeParseServerFrame,
   type RequiredMethod,
   type BlockingMethod,

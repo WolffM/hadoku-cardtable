@@ -261,6 +261,26 @@ export function safeParseServerFrame(raw: unknown): ParseOutcome<ServerFrame> {
   return { ok: false, errors: issuesOf(result.error) };
 }
 
+/** Every frame's outer shape, either direction: its kind and its method, nothing inside. */
+export const FrameEnvelopeSchema = z.looseObject({ kind: z.enum(['notify', 'ask', 'act', 'reply']), method: z.string().min(1) });
+
+const ServerEnvelopeSchema = FrameEnvelopeSchema.extend({ kind: z.enum(['notify', 'ask']) });
+const isObject = (v: unknown): v is object => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** An object table as a fold walks it: an object of objects, their properties unread and nothing copied. */
+const FoldableTable = z.custom<object>((v) => isObject(v) && Object.values(v).every(isObject), 'an object table of objects');
+/** A state frame as the projector folds it without throwing part way. */
+const STATE_ENVELOPES: Readonly<Record<string, z.ZodType>> = {
+  applyDelta: z.looseObject({ kind: z.literal('notify'), payload: z.looseObject({ packet: z.looseObject({ newObjects: FoldableTable, objectDeltas: FoldableTable }) }) }),
+  setGameView: z.looseObject({ kind: z.literal('notify'), payload: z.looseObject({ gameView: FoldableTable }) }),
+};
+
+/** A server frame checked by its envelope (a state frame's: its tables are objects of objects), and the frame itself back. */
+export function safeParseServerEnvelope(raw: unknown): ParseOutcome<ServerFrame> {
+  const head = FrameEnvelopeSchema.safeParse(raw);
+  const result = head.success ? (STATE_ENVELOPES[head.data.method] ?? ServerEnvelopeSchema).safeParse(raw) : head;
+  return result.success ? { ok: true, value: raw as ServerFrame } : { ok: false, errors: issuesOf(result.error) };
+}
+
 /** Validate or throw, naming what was being parsed. */
 export function parseServerFrame(raw: unknown, label = 'server frame'): ServerFrame {
   return orThrow(safeParseServerFrame(raw), label, 'ServerFrame');
