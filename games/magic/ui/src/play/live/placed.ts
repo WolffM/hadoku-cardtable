@@ -101,7 +101,7 @@ import { artistsReady } from '../../draft/artists.ts';
 import { artReady, cardImageUrl } from '../../draft/cardImage.ts';
 import { battlefieldCardWidth, handCardWidth, onCardWidthsChanged, sizeAsCard } from '../card-size.ts';
 import { CUE, GLIDE_MS, HOUSE_DURATIONS, PLACEMENT_WAIT_MS } from '../motion.ts';
-import { nextFrame, prefersReducedMotion, Stage, timerSet, writeDurations } from '@hadoku/ui-shell/motion';
+import { nextFrame, prefersReducedMotion, restartMark, Stage, timerSet, writeDurations } from '@hadoku/ui-shell/motion';
 import { AbilityChip } from './AbilityChip.tsx';
 import { resolvedTempo } from './tempo.ts';
 import { HiddenCard } from '../HiddenCard.tsx';
@@ -136,7 +136,11 @@ export const COUNTER_HOLD_MS = 1000;
 export const STACK_MOVE_MS = 360;
 /** A placed card easing to the opacity its state draws it at. */
 const FADE_MS = 250;
-/** The lengths `placed.css` animates over, set on the canvas so the sheet never restates one. */
+/** One turn of the sheen round a card whose ability resolved with nobody stopping it (`card.css`'s `--shimmer-ms`). */
+const SHIMMER_TURN_MS = 1_000;
+/** When a shimmer's mark goes if its sheen never ran to its end (a card not shown): a little past one turn. */
+export const SHIMMER_MS = SHIMMER_TURN_MS + 100;
+/** The lengths `placed.css` and the shimmer in `card.css` animate over, set on the canvas so no sheet restates one. */
 const DURATIONS = [
   ...HOUSE_DURATIONS,
   ['--fade-ms', FADE_MS],
@@ -144,6 +148,7 @@ const DURATIONS = [
   ['--resolve-blink-ms', RESOLVE_BLINK_MS],
   ['--countered-ms', COUNTERED_MS],
   ['--stack-move-ms', STACK_MOVE_MS],
+  ['--shimmer-ms', SHIMMER_TURN_MS],
 ] as const;
 /** On a permanent's own board card once it resolves off the stack, until its settle has run (`placed.css`'s `stack-settle`). */
 export const STACK_SETTLE_ATTR = 'data-stack-settle';
@@ -153,8 +158,6 @@ export const STACK_SETTLE_ATTR = 'data-stack-settle';
  * game at 25 fps for thirteen seconds (match m-0a1c953741c7, 2026-10-25).
  */
 export const STACK_HOVER_MAX = 4;
-/** One turn of the sheen round a card whose ability resolved with nobody stopping it (`card.css`). */
-export const SHIMMER_MS = 1100;
 
 /**
  * AE26 (2026-10-09, the Mana Leak screenshot): a spell of THEIRS that reaches the
@@ -1133,9 +1136,6 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
   const awaitingCounter = new Set<number>();
   /** Abilities on the stack never drawn (nobody stopped), by stack id → their source card's id. */
   const undrawn = new Map<number, number | null>();
-  /** The latest shimmer on each board card, so an earlier one's timer never cuts a fresh one short. */
-  const shimmers = new WeakMap<Element, number>();
-  const settles = new WeakMap<Element, number>();
   /** Spells that left the stack, by card id → when: each settles once Forge draws it on a battlefield. */
   const resolvedOff = new Map<number, number>();
   const timers = timerSet();
@@ -1565,23 +1565,9 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
   /** A permanent just resolved off the stack: its shadow settles onto the table, once. */
   function settle(el: Element | null): void {
     if (el === null || reduced()) return;
-    const turn = (settles.get(el) ?? 0) + 1;
-    settles.set(el, turn);
-    el.removeAttribute(STACK_SETTLE_ATTR);
-    void (el as HTMLElement).offsetWidth;
-    el.setAttribute(STACK_SETTLE_ATTR, '');
     // The settle runs once the card is shown (`placed.css` holds it while a landing still hides the
     // card), so it ends on its own `animationend`; the clock is only the backstop for one never shown.
-    el.addEventListener(
-      'animationend',
-      (e) => {
-        if ((e as AnimationEvent).animationName === 'stack-settle' && settles.get(el) === turn) el.removeAttribute(STACK_SETTLE_ATTR);
-      },
-      { once: true },
-    );
-    schedule(() => {
-      if (settles.get(el) === turn) el.removeAttribute(STACK_SETTLE_ATTR);
-    }, PLACEMENT_WAIT_MS);
+    restartMark(el, STACK_SETTLE_ATTR, { ms: PLACEMENT_WAIT_MS, after: schedule, onEnd: 'stack-settle' });
   }
 
   /** The element a resolved spell's card is drawn in now: the card itself, else the pile or hand that holds it. */
@@ -1710,15 +1696,8 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     if (cardId === null || !onBattlefieldNow(cardId)) return;
     const el = cardBox(canvas, cardId);
     if (el === null) return;
-    const turn = (shimmers.get(el) ?? 0) + 1;
-    shimmers.set(el, turn);
-    // Off and on again in one task restarts the animation for a second ability of the same card.
-    el.removeAttribute('data-shimmer');
-    void (el as HTMLElement).offsetWidth;
-    el.setAttribute('data-shimmer', '');
-    schedule(() => {
-      if (shimmers.get(el) === turn) el.removeAttribute('data-shimmer');
-    }, SHIMMER_MS);
+    // Restarted for a second ability of the same card; it ends with the sweep, or the still glow under reduced motion.
+    restartMark(el, 'data-shimmer', { ms: SHIMMER_MS, after: schedule, onEnd: reduced() ? 'card-shimmer-still' : 'card-shimmer' });
   }
 
   /** Every arrow's ends read first, then every arrow written: one layout for the lot, and none with nothing aimed. */

@@ -28,7 +28,7 @@ import { artReady, cardImageUrl } from '../draft/cardImage.ts';
 import type { PeekList } from './DeckPeek.tsx';
 import { namedArtAnswered, unansweredArt, useNamedArt } from './libraryPeek.ts';
 
-/** How long the old tiles take to fade out over the new (`.deckpick__ghost` in `screens.css`). */
+/** How long the old tiles take to fade out over the new: `DeckChooser` hands it to `screens.css` as `--swap-out-ms`. */
 export const FADE_MS = 180;
 /** How many of the new list's faces must decode before it draws: the first screen of tiles and more. */
 export const ART_FIRST = 24;

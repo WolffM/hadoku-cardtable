@@ -410,3 +410,42 @@ select:disabled {
 .colorsym {
   position: relative;
 }
+
+/*
+ * ── keyframes more than one sheet runs ────────────────────────────────
+ * One copy each (`css-truths.test.ts` refuses a second body). Every Magic entry loads this sheet, so
+ * any of its sheets may name these.
+ */
+
+/* From clear to the element's own opacity. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* From clear to fully opaque, both ends written, so it also runs in reverse as a fade out. */
+@keyframes fade-in-full {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* A heading lands: it drops in large and widely set, and settles to its own size and spacing. */
+@keyframes title-land {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(1.25);
+    letter-spacing: 0.3em;
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+    letter-spacing: 0.02em;
+  }
+}

@@ -272,7 +272,7 @@
 
 .board-departure[data-exit-go] > .board-departure__speck {
   animation: board-exit-speck calc(700ms / var(--tempo, 1)) cubic-bezier(0.2, 0.6, 0.4, 1) forwards;
-  animation-delay: calc((var(--at) * var(--exit-ms, 1600ms) + 60ms) / var(--tempo, 1));
+  animation-delay: calc((var(--at) * var(--exit-ms) + 60ms) / var(--tempo, 1));
 }
 
 @keyframes board-exit-speck {

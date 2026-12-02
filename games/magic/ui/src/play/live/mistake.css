@@ -83,20 +83,11 @@
 @media (prefers-reduced-motion: reduce) {
   .mistake,
   .mistake[data-leaving] {
-    animation-name: mistake-fade;
+    animation-name: fade-in-full;
     animation-direction: normal;
   }
 
   .mistake[data-leaving] {
     animation-direction: reverse;
-  }
-
-  @keyframes mistake-fade {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
   }
 }

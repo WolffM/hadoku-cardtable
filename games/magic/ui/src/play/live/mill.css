@@ -5,7 +5,7 @@
  * written by `mill.ts`; the pile card it lands on is hidden until then (`[data-departure-landing]`).
  */
 .board-mill {
-  animation: board-mill-fly calc(var(--mill-ms, 560ms) / var(--tempo, 1)) forwards;
+  animation: board-mill-fly calc(var(--mill-ms) / var(--tempo, 1)) forwards;
 }
 
 @keyframes board-mill-fly {
@@ -41,11 +41,5 @@
 
 /* Reduced motion: no flight, the pile card fades in at its turn. */
 [data-mill-fade] {
-  animation: board-mill-fade calc(240ms / var(--tempo, 1)) ease-out;
-}
-
-@keyframes board-mill-fade {
-  from {
-    opacity: 0;
-  }
+  animation: fade-in calc(240ms / var(--tempo, 1)) ease-out;
 }

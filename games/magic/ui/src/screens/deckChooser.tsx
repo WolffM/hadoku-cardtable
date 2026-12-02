@@ -29,7 +29,7 @@ import type { DraftCard } from '../draft/types.ts';
 import { byWinRate, type DeckRecords } from '../stats/deckOrder.ts';
 import { assignDeckArt, libraryDeckArt, rankDeckArt, traitsOfDraftCard, withCover, type DeckArtChoice } from './deckArt.ts';
 import { DeckPeek, usePeekHover, useTouchPeek, type PeekLine, type PeekList } from './DeckPeek.tsx';
-import { useDeckSwap } from './deckSwap.ts';
+import { FADE_MS, useDeckSwap } from './deckSwap.ts';
 import { DeckTile } from './DeckTile.tsx';
 import { libraryPeekList, namedPeekLine } from './libraryPeek.ts';
 import type { TableDeck, TableFormat } from './tables.ts';
@@ -714,6 +714,7 @@ export function DeckChooser({
       aria-labelledby="deck-mine-label"
       aria-disabled={disabled ? 'true' : undefined}
       data-chosen={value}
+      style={{ '--swap-out-ms': `${FADE_MS}ms` } as CSSProperties}
       ref={grid}
       onKeyDown={disabled ? undefined : onKeyDown}
       onPointerMove={(event) => {

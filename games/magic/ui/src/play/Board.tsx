@@ -3152,12 +3152,12 @@ function roomDoors(entry: BoardCard): readonly [TileCard, TileCard] | null {
  * same doors (`prompts/ChoicePrompts.tsx`'s `facedAbilities`).
  *
  * A door that unlocks while drawn plays a beat (`data-unlocking`, `card.css`) for
- * {@link UNLOCK_BEAT_MS}. A door already open when the Room arrives does not: the cast is its own beat.
+ * {@link UNLOCK_BEAT_MS}, which the sheet reads as `--unlock-ms`. A door already open when the Room arrives does not: the cast is its own beat.
  */
 function RoomDoors({ doors, state }: { doors: readonly [TileCard, TileCard]; state: readonly [BoardDoor, BoardDoor] }) {
   const opening = useUnlockBeat(state);
   return (
-    <span className="board-card__doors">
+    <span className="board-card__doors" style={{ '--unlock-ms': `${UNLOCK_BEAT_MS}ms` } as CSSProperties}>
       {doors.map((door, i) => (
         <span key={door.name} className="board-card__door" data-door-side={i === 0 ? 'left' : 'right'} data-unlocking={opening.has(door.name) || undefined}>
           <CardTile card={door} />

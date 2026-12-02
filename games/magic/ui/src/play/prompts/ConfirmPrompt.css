@@ -11,17 +11,11 @@
   height: auto;
 }
 
-/* A question left alone (`idle.ts`): the table dims around it, as around a prompt sheet (`prompts.css`). */
+/* A question left alone (`idle.ts`): the table dims around it, as around a prompt sheet (`prompts.css`, whose `prompt-idle-dim` it runs). */
 .confirm[data-idle] {
   outline: 100vmax solid var(--scrim);
   outline-offset: 0;
-  animation: confirm-idle-dim 600ms ease-out;
-}
-
-@keyframes confirm-idle-dim {
-  from {
-    outline-color: transparent;
-  }
+  animation: prompt-idle-dim 600ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

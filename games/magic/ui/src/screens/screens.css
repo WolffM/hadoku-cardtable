@@ -982,7 +982,7 @@
 }
 
 .deckpick__option--grow {
-  animation-name: deckpick-fade-in;
+  animation-name: fade-in;
 }
 
 .deckpick__option--leaving {
@@ -992,7 +992,7 @@
 .deckpick__ghost {
   position: absolute;
   z-index: 1;
-  animation: deckpick-out 180ms ease-in forwards;
+  animation: deckpick-out var(--swap-out-ms) ease-in forwards;
   pointer-events: none;
 }
 
@@ -1005,12 +1005,6 @@
   from {
     opacity: 0;
     transform: translateY(-6px);
-  }
-}
-
-@keyframes deckpick-fade-in {
-  from {
-    opacity: 0;
   }
 }
 
@@ -1056,7 +1050,7 @@
 
 /* Decoded before it is placed (`DeckArt`): a face arriving after its tile eases in rather than snapping. */
 .deckpick__art--late img {
-  animation: deckpick-fade-in 160ms ease-out both;
+  animation: fade-in 160ms ease-out both;
 }
 
 /* The slice drops the card's printed credit line, so the band carries it. */

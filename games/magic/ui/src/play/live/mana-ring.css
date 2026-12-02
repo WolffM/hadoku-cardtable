@@ -37,7 +37,7 @@
   gap: 2px;
   align-items: center;
   justify-content: center;
-  animation: mana-ring-fade calc(200ms / var(--tempo, 1)) both;
+  animation: fade-in calc(200ms / var(--tempo, 1)) both;
 }
 
 .mana-ring__hub--tally {
@@ -171,12 +171,6 @@
   }
 }
 
-@keyframes mana-ring-fade {
-  from {
-    opacity: 0;
-  }
-}
-
 /* The ring Forge asked for, where the press's own ring already stood: it is the same ring, so it does not bloom again. */
 .mana-ring__ring--still .mana-ring__disc,
 .mana-ring__ring--still .mana-ring__hub {
@@ -186,6 +180,6 @@
 @media (prefers-reduced-motion: reduce) {
   .mana-ring__disc,
   .mana-ring__hub {
-    animation: mana-ring-fade calc(120ms / var(--tempo, 1)) ease both;
+    animation: fade-in calc(120ms / var(--tempo, 1)) ease both;
   }
 }

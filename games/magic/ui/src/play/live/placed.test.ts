@@ -1507,6 +1507,38 @@ describe('installPlaced: an ability is drawn only when the chain halts over it',
     handle.dispose();
   });
 
+  it('the shimmer ends with its own last frame, not a backstop later', () => {
+    setChainHalted(false); // a live match that has said: nobody is stopped
+    vi.useFakeTimers();
+    const { canvas } = board();
+    const source = canvas.querySelector('[data-card-id="201"]')!;
+    const face = source.appendChild(document.createElement('div'));
+    face.className = 'board-card__face';
+    let reduce = false;
+    const handle = installPlaced(canvas, { reducedMotion: () => reduce });
+    const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
+    handle.notify(view([trigger], [{ id: 201 }]));
+    handle.notify(view([], [{ id: 201 }]));
+    expect(source.hasAttribute('data-shimmer'), 'the source shimmers as it resolves').toBe(true);
+    // The sheen is the face's `::after`, so its end arrives from the face.
+    const ended = (animationName: string): boolean => face.dispatchEvent(Object.assign(new Event('animationend', { bubbles: true }), { animationName }));
+    ended('stack-settle');
+    expect(source.hasAttribute('data-shimmer'), 'another animation ending leaves it').toBe(true);
+    ended('card-shimmer');
+    expect(source.hasAttribute('data-shimmer'), 'gone as the sheen ends').toBe(false);
+    // Under reduced motion the sheet runs the still glow instead.
+    reduce = true;
+    const again = stackItem(10, { isAbility: true, sourceCardId: 201 });
+    handle.notify(view([again], [{ id: 201 }]));
+    handle.notify(view([], [{ id: 201 }]));
+    expect(source.hasAttribute('data-shimmer'), 'a second ability shimmers again').toBe(true);
+    ended('card-shimmer');
+    expect(source.hasAttribute('data-shimmer'), 'the sweep it does not run ends nothing').toBe(true);
+    ended('card-shimmer-still');
+    expect(source.hasAttribute('data-shimmer'), 'gone as the still glow ends').toBe(false);
+    handle.dispose();
+  });
+
   it('a source no longer on the battlefield does not shimmer', () => {
     const { canvas } = board();
     const handle = installPlaced(canvas);

@@ -6465,6 +6465,8 @@ describe('a Room on the battlefield', () => {
     expect(unlocking(), 'nothing unlocked yet').toEqual([]);
     rerender(createElement(Board, { view: withRoom(true, true).view, boardLayout: 'type-separated' }));
     expect(unlocking()).toEqual(['right']);
+    const doors = roomLi(container, before.id).querySelector<HTMLElement>('.board-card__doors')!;
+    expect(doors.style.getPropertyValue('--unlock-ms'), 'the sheet’s beat is the timer’s length').toBe(`${UNLOCK_BEAT_MS}ms`);
     expect(doorStates(roomLi(container, before.id)).map((d) => d.door)).toEqual(['unlocked', 'unlocked']);
     act(() => {
       vi.advanceTimersByTime(UNLOCK_BEAT_MS);

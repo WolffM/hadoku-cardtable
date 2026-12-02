@@ -452,7 +452,7 @@
 
 .board-card__pt[data-pt-impact][data-pt-impact-reduced][data-pt-moved~='power'] > [data-pt-of='power'],
 .board-card__pt[data-pt-impact][data-pt-impact-reduced][data-pt-moved~='toughness'] > [data-pt-of='toughness'] {
-  animation: pt-fade-in calc(300ms / var(--tempo, 1)) linear both;
+  animation: fade-in-full calc(300ms / var(--tempo, 1)) linear both;
 }
 
 @keyframes pt-roll-up {
@@ -470,15 +470,6 @@
   }
   100% {
     transform: none;
-  }
-}
-
-@keyframes pt-fade-in {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
   }
 }
 
@@ -1612,7 +1603,7 @@
  * The operator, 2026-10-09: *"abilities don't really need to go on the stack … if there is no
  * response. … just making the actual card do a shimmering glow effect as to indicate their effect
  * triggered would be good."* `live/placed.ts` puts `data-shimmer` on the source card for
- * `SHIMMER_MS`: an accent sheen runs once round the card's edge (`ae29-options.html`, option 3 — a
+ * one turn: an accent sheen runs once round the card's edge (`ae29-options.html`, option 3 — a
  * conic gradient masked to the border). The face is the box in either orientation, so a tapped card's
  * sheen follows its landscape edge. Reduced motion: a still glow that fades, never a sweep.
  */
@@ -1633,7 +1624,7 @@
     linear-gradient(var(--accent) 0 0) content-box exclude,
     linear-gradient(var(--accent) 0 0);
   pointer-events: none;
-  animation: card-shimmer 1s linear forwards;
+  animation: card-shimmer var(--shimmer-ms) linear forwards;
 }
 
 @keyframes card-shimmer {
@@ -1658,7 +1649,7 @@
   .board-card[data-shimmer] > .board-card__face::after {
     background: none;
     box-shadow: 0 0 0 2px var(--accent), 0 0 14px color-mix(in srgb, var(--accent) 60%, transparent);
-    animation: card-shimmer-still 1s ease-out forwards;
+    animation: card-shimmer-still var(--shimmer-ms) ease-out forwards;
   }
 }
 
@@ -2208,7 +2199,7 @@ button.face__hit:focus-visible .seat__ring {
  * success ink — layers over the image, never a filter on it.
  */
 .board-card__door[data-unlocking] > .card {
-  animation: door-unlock 1.2s ease-out;
+  animation: door-unlock var(--unlock-ms) ease-out;
 }
 
 .board-card__door[data-unlocking] > .card::after {
@@ -2220,11 +2211,11 @@ button.face__hit:focus-visible .seat__ring {
   background: color-mix(in srgb, var(--scrim) 70%, transparent);
   opacity: 0;
   pointer-events: none;
-  animation: door-scrim-lifts 1.2s ease-out;
+  animation: door-scrim-lifts var(--unlock-ms) ease-out;
 }
 
 .board-card__door[data-unlocking] .card__door {
-  animation: door-mark-unlock 1.2s ease-out;
+  animation: door-mark-unlock var(--unlock-ms) ease-out;
 }
 
 @keyframes door-unlock {

@@ -1,8 +1,8 @@
 /*
  * A table's two players, face to face (`FaceOff.tsx`, whose beats arrive as custom properties). At rest:
  * the title, the two avatars apart with the score between them, each one's name and Ready under it.
- * Revealing (`[data-revealing]`): the title lands as a Gauntlet's era does (`gauntlet.css`'s
- * `gauntlet-title`, the same keyframes here so neither tree reads the other's sheet), the avatars rush in
+ * Revealing (`[data-revealing]`): the title lands as a Gauntlet's era does (`title-land`, which both run
+ * from `styles.css`), the avatars rush in
  * from either side, clash in the middle (a flash and a shake) and bounce apart to rest, and the score and
  * the Readys come in once they have.
  */
@@ -128,7 +128,7 @@
 }
 
 .face-off[data-revealing] .face-off__title {
-  animation: face-off-title var(--title-ms) cubic-bezier(0.3, 0.7, 0.3, 1) both;
+  animation: title-land var(--title-ms) cubic-bezier(0.3, 0.7, 0.3, 1) both;
 }
 
 .face-off[data-revealing] .face-off__arena {
@@ -149,7 +149,7 @@
 }
 
 .face-off[data-revealing] :is(.face-off__score, .face-off__name, .face-off__ready) {
-  animation: face-off-in 250ms ease-out var(--rest-at) both;
+  animation: fade-in-full 250ms ease-out var(--rest-at) both;
 }
 
 /*
@@ -181,20 +181,6 @@
   100% {
     opacity: 1;
     transform: translateX(calc(var(--dir) * var(--rest))) scale(1);
-  }
-}
-
-@keyframes face-off-title {
-  from {
-    opacity: 0;
-    transform: translateY(-14px) scale(1.25);
-    letter-spacing: 0.3em;
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-    letter-spacing: 0.02em;
   }
 }
 
@@ -230,16 +216,6 @@
 
   80% {
     transform: translateX(2px);
-  }
-}
-
-@keyframes face-off-in {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
   }
 }
 

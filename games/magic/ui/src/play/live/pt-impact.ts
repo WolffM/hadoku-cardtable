@@ -20,7 +20,7 @@
 
 import type { BoardCard, BoardView } from '../adapter.ts';
 import './pt-impact.css';
-import { markTempo } from '@hadoku/ui-shell/motion';
+import { markTempo, restartMark } from '@hadoku/ui-shell/motion';
 import { placeOver } from './departures.ts';
 
 /** A creature's two numbers, as Forge has them now (damage not taken off). */
@@ -101,26 +101,23 @@ export function ptBadge(root: ParentNode, cardId: number): HTMLElement | null {
 
 /**
  * The impact itself, on the badge as it is drawn now: restarted if one is already running, and cleared after
- * {@link PT_IMPACT_MS} at `tempo` (`./tempo.ts`). `after` runs on the wall's clock.
+ * {@link PT_IMPACT_MS} at `tempo` (`./tempo.ts`), unless a newer impact has the badge by then. `after` runs on the
+ * wall's clock.
  */
-/** Each badge's newest impact: an older one's clear never ends a newer one early. */
-const latest = new WeakMap<HTMLElement, number>();
-let impacts = 0;
-
 export function impactBadge(badge: HTMLElement, change: PTChange, reduced: boolean, after: (fn: () => void, ms: number) => void, tempo = 1): void {
-  clearImpact(badge);
-  const mine = ++impacts;
-  latest.set(badge, mine);
-  // A style flush between, so an impact already running starts over.
-  void badge.offsetWidth;
   markTempo(badge, tempo);
-  badge.setAttribute(PT_IMPACT_ATTR, ptDirection(change));
-  if (reduced) badge.setAttribute(PT_IMPACT_REDUCED_ATTR, '');
+  badge.toggleAttribute(PT_IMPACT_REDUCED_ATTR, reduced);
   const moved = [change.from.power !== change.to.power ? 'power' : '', change.from.toughness !== change.to.toughness ? 'toughness' : ''].filter(Boolean);
   badge.setAttribute(PT_MOVED_ATTR, moved.join(' '));
-  after(() => {
-    if (latest.get(badge) === mine) clearImpact(badge);
-  }, PT_IMPACT_MS / tempo);
+  restartMark(badge, PT_IMPACT_ATTR, {
+    value: ptDirection(change),
+    ms: PT_IMPACT_MS / tempo,
+    after: (end, ms) =>
+      after(() => {
+        end();
+        if (!badge.hasAttribute(PT_IMPACT_ATTR)) clearImpact(badge);
+      }, ms),
+  });
 }
 
 /** The badge as it was before any impact: what a board being torn down calls on every badge still marked. */

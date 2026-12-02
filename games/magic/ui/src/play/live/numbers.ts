@@ -141,7 +141,7 @@ import {
   REVEAL_BEAT_MS,
   type BoardSound,
 } from '../motion.ts';
-import { at, hold, markTempo, moment, particleShare, prefersReducedMotion, Stage, timerSet, together, writeDurations, type Running, type Timed } from '@hadoku/ui-shell/motion';
+import { at, hold, markTempo, moment, particleShare, prefersReducedMotion, restartMark, Stage, timerSet, together, writeDurations, type Running, type Timed } from '@hadoku/ui-shell/motion';
 import { battlefieldCard, faceBox, overlayOf, zoneOf } from './board-dom.ts';
 import { DEPARTURE_ATTR, departureCause, departuresOf, exitMotionFor, exitMs, LEAVING_GAP_ATTR, type Departure } from './departures.ts';
 import { ALIGN_MS, bendOf, BLAST_MS, blast, boxIn, contactMs, fanOf, ram, RAM_STAGGER_MS, ramMs, strikeOffset, windUpOf, type Point, type RamEnd, type RamKind } from './ram.ts';
@@ -740,10 +740,8 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     else letGo(delayMs);
     return (delta: number) => {
       dress(el, delta, isReduced);
-      // Restarted on every change: the attribute off, a style flush, and on again, so the bump replays.
-      delete el.dataset.numberBump;
-      void el.offsetWidth;
-      el.dataset.numberBump = '';
+      // Replayed on every change, and never taken off: off while the count runs, the sheet would replay its appear.
+      restartMark(el, 'data-number-bump', { ms: 0, after: () => undefined });
     };
   }
 
@@ -769,15 +767,16 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     lifeSpan.textContent = String(to);
     lifeSpan.dataset.numberLifeColour = lifeColour(delta);
     markTempo(lifeSpan, tempo);
-    // Restarted on every instance: off, a style flush, and on again, so each one punches.
-    delete lifeSpan.dataset.lifeLanded;
-    void lifeSpan.offsetWidth;
-    lifeSpan.dataset.lifeLanded = reduced() ? 'fade' : 'punch';
-    schedule(() => {
-      if (lifeLanded.get(playerId) !== order) return;
-      delete lifeSpan.dataset.numberLifeColour;
-      delete lifeSpan.dataset.lifeLanded;
-    }, LIFE_COLOUR_MS / tempo);
+    // Each instance punches; the ink goes when the newest one's mark does.
+    restartMark(lifeSpan, 'data-life-landed', {
+      value: reduced() ? 'fade' : 'punch',
+      ms: LIFE_COLOUR_MS / tempo,
+      after: (end, ms) =>
+        schedule(() => {
+          end();
+          if (!lifeSpan.hasAttribute('data-life-landed')) delete lifeSpan.dataset.numberLifeColour;
+        }, ms),
+    });
   }
 
   /**
@@ -792,12 +791,9 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     // — the piece, so the flash never replaces the copy's own exit animation.
     const leavingId = target.getAttribute(LEAVING_GAP_ATTR);
     const el = (leavingId === null ? null : canvas.querySelector(`[${DEPARTURE_ATTR}="${leavingId}"] .board-departure__piece`)) ?? target;
-    el.removeAttribute('data-hit-flash');
-    void (el as HTMLElement).offsetWidth;
     markTempo(el, tempo);
-    el.setAttribute('data-hit-flash', colour);
+    restartMark(el, 'data-hit-flash', { value: colour, ms: HIT_FLASH_MS / tempo, after: schedule });
     mark(el);
-    schedule(() => el.removeAttribute('data-hit-flash'), HIT_FLASH_MS / tempo);
   }
 
   /** Where a resolving item's effects come from: its source on the battlefield, else where it was drawn on the stack. */
