@@ -8,7 +8,7 @@ import { differences, differenceText, expectedOf, RECORDED_SEED, signatureOf, sw
 import type { CardResult } from './run-cards.ts';
 
 function result(over: Partial<CardResult>): CardResult {
-  return { card: 'Parting Gust', rarity: 'U', variant: 'accept', matchId: 'm-1', with: [], seed: 1, cast: 'resolved', endedIn: 'graveyard', board: null, asks: [], uses: 0, attacked: false, server: [], turns: 5, decisions: 9, ended: 'done', ms: 1, flags: [], ...over };
+  return { card: 'Parting Gust', rarity: 'U', variant: 'accept', matchId: 'm-1', with: [], seed: 1, cast: 'resolved', endedIn: 'graveyard', board: null, asks: [], uses: 0, attacked: false, server: [], turns: 5, decisions: 9, ended: 'done', ms: 1, flags: [], host: null, ...over };
 }
 
 const play = { during: 'play' as const, method: 'getAbilityToPlay', shape: {}, declined: false };

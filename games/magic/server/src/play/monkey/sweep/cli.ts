@@ -24,6 +24,7 @@ import { RUN_STACK_ENV, runPool } from '../pool.ts';
 import { makeRng, seedFrom } from '../rng.ts';
 
 import { differences, differenceText, expectedOf, RECORDED_SEED, signatureOf, sweepExit, sweepSeed, type Expected } from './expected.ts';
+import { hostExplains, hostText, starved } from './host.ts';
 import { mechanicProblems } from './mechanics.ts';
 import type { Variant } from './policy.ts';
 import { runCards, type CardResult } from './run-cards.ts';
@@ -102,16 +103,23 @@ async function main(): Promise<void> {
       workDir: stack.workDir,
     });
     const first = results[0]!;
-    console.log(`[sweep] ${variant}: ${results.map((r) => `${r.card} ${r.cast}`).join(', ')} — ended ${first.ended}, ${first.flags.length} flag(s) [${first.flags.map((f) => f.kind).join(',')}] ${Math.round(first.ms / 1000)}s`);
+    const host = starved(first.host) ? ` (${hostText(first.host)})` : '';
+    console.log(`[sweep] ${variant}: ${results.map((r) => `${r.card} ${r.cast}`).join(', ')} — ended ${first.ended}, ${first.flags.length} flag(s) [${first.flags.map((f) => f.kind).join(',')}] ${Math.round(first.ms / 1000)}s${host}`);
     // A shared play that flags is played again alone and its report keeps the replay, so the log is
     // where a flag of the first match is kept.
     for (const f of first.flags) console.log(`[sweep]   ${f.kind} ${f.matchId} seed ${f.seed} turn ${f.turn ?? '?'} ${f.phase ?? ''}: ${f.detail}\n${f.context.map((c) => `[sweep]     ${c}`).join('\n')}`);
     keep(results);
   };
-  /** A play stands when it asked what is recorded for it and, out of a shared match, also resolved and flagged nothing. */
-  const stands = (r: CardResult, shared: boolean): boolean => differences([r], recorded).length === 0 && (!shared || (r.flags.length === 0 && r.cast === 'resolved'));
+  /**
+   * A play stands when it asked what is recorded for it and, out of a shared match, also resolved and
+   * flagged nothing. A play whose flag the starved host explains (`./host.ts`) does not stand either:
+   * it is played again alone, and its flag counts only if it comes back.
+   */
+  const stands = (r: CardResult, shared: boolean): boolean => differences([r], recorded).length === 0 && (!shared || (r.flags.length === 0 && r.cast === 'resolved')) && !hostExplains(r);
   /** Plays that matched what is recorded only when played again. */
   const unsteady = new Set<string>();
+  /** Plays first flagged on a starved host, by card and variant, as that first run ended. */
+  const starvedFirst = new Map<string, CardResult>();
 
   try {
     const first = variants.flatMap((variant) => chunks(cards, perMatch).map((group) => play(group, variant)));
@@ -123,7 +131,10 @@ async function main(): Promise<void> {
       const again = [...final.values()].filter((r) => !stands(r, round === 0 && perMatch > 1));
       if (again.length === 0) break;
       console.log(`[sweep] ${final.size - again.length} of ${final.size} stand; playing ${again.length} again alone`);
-      for (const r of again) unsteady.add(`${r.card} (${r.variant})`);
+      for (const r of again) {
+        if (!hostExplains(r)) unsteady.add(`${r.card} (${r.variant})`);
+        else if (!starvedFirst.has(`${r.card}:${r.variant}`)) starvedFirst.set(`${r.card}:${r.variant}`, r);
+      }
       const alone = again.map((r) => play([cards.find((c) => c.name === r.card)!], r.variant));
       await runPool(alone, concurrency, () => null, () => false);
     }
@@ -131,7 +142,12 @@ async function main(): Promise<void> {
     const results = [...final.values()];
     const flagged = results.filter((r) => r.flags.length > 0);
     const unplayed = results.filter((r) => r.cast !== 'resolved');
-    for (const r of flagged) for (const f of r.flags) console.log(`[sweep] FLAG ${r.card} (${r.variant}) ${f.kind}: ${f.detail}`);
+    for (const r of flagged) for (const f of r.flags) console.log(`[sweep] FLAG ${r.card} (${r.variant}) ${f.kind}: ${f.detail} [${hostText(r.host)}]`);
+    // What the host explained is printed, not failed: the log above keeps each first run's flag and context.
+    for (const [key, r] of starvedFirst) {
+      if (final.get(key)?.flags.length !== 0) continue;
+      console.log(`[sweep] HOST ${r.card} (${r.variant}): ${r.flags.map((f) => f.kind).join(', ')} with the ${hostText(r.host)}; played again alone, it finished`);
+    }
     for (const r of unplayed) console.log(`[sweep] NOT PLAYED ${r.card} (${r.variant}): ${r.cast}`);
 
     // What a keyword promises is checked on what was just played, recorded or not.

@@ -141,6 +141,17 @@ and variant.
 | `server` | what the server answered for the seat (`ask-auto-answered`, `auto-picked`, `auto-confirmed`, `ask-unanswerable`), with its reason |
 | `board` | the board when the run ended, by card name: the difference from `board.ts` is what the card did |
 | `flags` | the monkey's flags, plus `no-finish` when the card was not played and followed inside `--timeout-ms` |
+| `host` | the share of the match's wall during which some task on the host waited for a CPU (`cpuSome`) or for memory (`memorySome`), from the kernel's `/proc/pressure` totals (`host.ts`); `null` where the kernel keeps none |
+
+**A flag the host explains is played again.** `no-finish` and `stuck` are measured on the wall clock,
+and a starved claw spends that clock without the card doing anything wrong. Three red nightlies
+(#120: 11-30 and 12-01) flagged twelve different cards `no-finish`, none twice. Each one ran at cpu
+PSI 32–65 % (claw-9) or memory PSI 82–87 % (claw-8, where the sweep went 27.6 minutes without a
+tick), against 1–10 % for the green 11-29 sweep. So a play whose every flag is a wall-clock one, out
+of a match that ran out of time rather than crashing, on a host past 25 % CPU or 10 % memory stall,
+is played again alone (three times at most). If it finishes there, it prints as `HOST`, not as a
+flag. A wall-clock flag on a calm or unmeasured host, any other kind of flag, or one that comes back
+on every replay fails the run, and its `FLAG` line says how starved the host was.
 
 A `decline` run that cancels the cast itself (Forge asks a spell's target and its X in the same
 optional shape as a cost) casts the card again and takes the question it refused last.
@@ -270,15 +281,17 @@ cron), two matches at a time with each Forge JVM capped at `-Xmx1g`
 (`CARDTABLE_PLAY_JVM_OPTS`), on the per-pin bundle `scripts/forge-bundle.sh`
 resolves for whatever commit is on `main` that night. A manual dispatch of that
 workflow runs a sample of 8 by default (`monkey_sample`/`monkey_seed`/`monkey_deck`
-inputs to narrow or reproduce). It gates nothing and reaches no fleet alert: a
-flag shows red on the Actions tab and in the workflow's own history; that
-alerting decision is the operator's to make.
+inputs to narrow or reproduce). It gates nothing, and fleet-manager's ci-alerts
+watches it (`alsoWatch`, hadoku_site#695, 2026-12-01): a red run pages, and every
+red run is investigated. A flag is either a defect to fix or a quirk to prove, and a
+proven quirk stops being flagged in code, with its evidence beside it, as the sweep's
+starved-host replay above was.
 
 The same workflow has a second job, `forge-sweep`: the card sweep on every set with a
 `sweep/expected/<SET>.json`, nightly after the same cron, two matches at a time. A dispatch with
 `sweep_set=BLB` runs the sweep on that set instead of the monkey, and `sweep_args` adds sweep flags
 (`--seed 1129 --per-match 3`). Its report is the `sweep-report`
-artifact, and like the monkey it gates nothing.
+artifact. Like the monkey it gates nothing, and its red pages the same way.
 
 Both stacks keep a finished match's game on its JVM for 10 s (`CARDTABLE_PLAY_OVER_GRACE_MS`,
 `RUN_STACK_ENV` in `monkey/pool.ts`), not play's ten minutes. At ten minutes, a run that

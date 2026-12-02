@@ -15,6 +15,7 @@ import { driveSeat } from '../seat-driver.ts';
 import { joinSeat } from '../wire-transport.ts';
 
 import { boardFor } from './board.ts';
+import { pressureMark, pressureSince, type HostPressure } from './host.ts';
 import { sweeper, type CardTrace, type Variant } from './policy.ts';
 import type { SetCard } from './set-cards.ts';
 
@@ -64,6 +65,8 @@ export interface CardResult {
   ended: 'done' | 'game-over' | 'timed-out' | 'crashed' | 'unstarted';
   ms: number;
   flags: Flag[];
+  /** How starved the host was over the match's wall (`./host.ts`); null where it could not be read. */
+  host: HostPressure | null;
 }
 
 export interface BoardSeen {
@@ -102,6 +105,7 @@ function zoneOf(match: LiveMatch, name: string): CardResult['endedIn'] {
 
 export async function runCards(opts: RunCardsOptions): Promise<CardResult[]> {
   const startedAt = Date.now();
+  const pressureAtStart = pressureMark();
   const names = opts.cards.map((c) => c.name);
   const deck = { seat0: `${names.join(' + ')} (${opts.variant})`, seat1: 'Forge AI' };
   const traces: CardTrace[] = opts.cards.map(() => ({ cast: 'pending', asks: [], uses: 0, attacked: false }));
@@ -118,8 +122,9 @@ export async function runCards(opts: RunCardsOptions): Promise<CardResult[]> {
     context,
     at: new Date().toISOString(),
   });
-  const results = (matchId: string, match: LiveMatch | null, rest: Pick<CardResult, 'turns' | 'decisions' | 'ended' | 'flags'>): CardResult[] =>
-    opts.cards.map((card, i) => ({
+  const results = (matchId: string, match: LiveMatch | null, rest: Pick<CardResult, 'turns' | 'decisions' | 'ended' | 'flags'>): CardResult[] => {
+    const host = pressureSince(pressureAtStart, pressureMark());
+    return opts.cards.map((card, i) => ({
       card: card.name,
       rarity: card.rarity,
       variant: opts.variant,
@@ -135,8 +140,10 @@ export async function runCards(opts: RunCardsOptions): Promise<CardResult[]> {
       attacked: traces[i]!.attacked,
       server: server[i]!,
       ms: Date.now() - startedAt,
+      host,
       ...rest,
     }));
+  };
 
   const logStart = logEnd(opts.serverLogFile);
   const res = await fetch(`${opts.origin}${opts.prefix}/api/play/matches`, {

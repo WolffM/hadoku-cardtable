@@ -25,10 +25,11 @@ name: Forge monkey
 # own branch in that job and its own concurrency group; a workflow of its own
 # is simpler.
 #
-# Gates nothing, and reports to no fleet alert: a flagged run shows red on the
-# Actions tab and in this workflow's own history. That alerting policy is for the
-# operator to decide; today it would alert on EVERY flag, including one that
-# turns out to be a deck-specific Forge quirk rather than a UI soft lock.
+# Gates nothing, and fleet-manager's ci-alerts watches it: the operator put it in
+# ci-watch's alsoWatch on 2026-12-01 (hadoku_site#695), so a red run pages and
+# every red run is investigated. A flag is a defect to fix or a quirk to prove; a
+# proven quirk stops being flagged in code, with its evidence (the sweep's
+# starved-host replay, `sweep/host.ts`, is one).
 
 on:
   schedule:
