@@ -95,6 +95,33 @@ const mount = () => render(createElement(OnFixtures));
 const packCards = () => within(screen.getByTestId('pack')).queryAllByTestId('card');
 const poolCards = () => within(screen.getByTestId('pool')).queryAllByTestId('card');
 
+/**
+ * Web Animations for the length of `run` (jsdom has none): every animation asked for, by element, its
+ * keyframes and options, finished by `end` or cancelled by the page.
+ */
+async function withAnimations(run: (asked: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions; end: () => void; cancelled: () => boolean }[]) => Promise<void> | void): Promise<void> {
+  const asked: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions; end: () => void; cancelled: () => boolean }[] = [];
+  HTMLElement.prototype.animate = function (this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
+    let end = (): void => undefined;
+    let fail = (_: Error): void => undefined;
+    let cancelled = false;
+    const finished = new Promise<void>((resolve, reject) => ((end = resolve), (fail = reject)));
+    asked.push({ el: this, frames, options, end: () => end(), cancelled: () => cancelled });
+    return {
+      finished,
+      currentTime: 0,
+      playbackRate: 1,
+      effect: { getComputedTiming: () => ({ endTime: options.duration }) },
+      cancel: () => ((cancelled = true), fail(new Error('cancelled'))),
+    } as unknown as Animation;
+  } as HTMLElement['animate'];
+  try {
+    await run(asked);
+  } finally {
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+  }
+}
+
 /** Click the fixture button whose title is that file name. */
 function chooseFixture(file: string) {
   fireEvent.click(screen.getByTitle(file));
@@ -287,13 +314,16 @@ describe('the draft screen, on committed fixtures', () => {
       expect(screen.getByTestId('pool').textContent).toContain('Nothing picked yet.');
     });
 
-    it('flies into the picks from where it was let go, not from the slot it left', () => {
-      mount();
-      const id = dragOnto(1, () => screen.getByTestId('pool'));
-      const tile = screen.getByTestId('pool').querySelector<HTMLElement>(`.pool__tile:has([data-card-id="${id}"])`)!;
-      expect(tile.className).toContain('pool__tile--enter');
-      // The copy was 20 right and 200 below the slot (at 0,0 in a DOM with no layout) when it was let go.
-      expect(tile.style.transform).toContain('translate(20px, 200px)');
+    it('flies into the picks from where it was let go, not from the slot it left', async () => {
+      await withAnimations((asked) => {
+        mount();
+        const id = dragOnto(1, () => screen.getByTestId('pool'));
+        const tile = screen.getByTestId('pool').querySelector<HTMLElement>(`.pool__tile:has([data-card-id="${id}"])`)!;
+        expect(tile.className).toContain('pool__tile--enter');
+        // The copy was 20 right and 200 below the slot (at 0,0 in a DOM with no layout) when it was let go.
+        const flight = asked.find((a) => a.el === tile);
+        expect(flight?.frames[0]?.transform).toBe('translate(20px, 200px)');
+      });
     });
   });
 
@@ -307,58 +337,54 @@ describe('the draft screen, on committed fixtures', () => {
   });
 
   it('a pick is a FLIP, not a pop: the pool tile is set to the pack slot’s position, then eased back, then drops the class', async () => {
-    // `setTimeout` only — a real `requestAnimationFrame` is what turns the
-    // transform back off, and faking it too would mean nothing here ever runs.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
+    await withAnimations(async (asked) => {
       mount();
+      // The pack slot as the screen would lay it out; the pool tile is the zero rect jsdom gives everything.
+      packCards()[4]!.getBoundingClientRect = () => new DOMRect(40, 60, 100, 140);
       fireEvent.doubleClick(packCards()[4]);
 
       const tile = poolCards()[0].closest('.pool__tile') as HTMLElement | null;
       expect(tile).not.toBeNull();
       expect(tile?.classList.contains('pool__tile--enter')).toBe(true);
-      // The FLIP's "invert": a transform is on the tile before the browser
-      // ever paints it at its real position. jsdom lays nothing out, so the
-      // pack slot and the pool tile are both the zero rect — the interesting
-      // assertion is that a transform exists at all, not its exact values.
-      expect(tile?.style.transform).not.toBe('');
-
-      // The real rAF clears it — "play".
-      await act(async () => {
-        await new Promise((r) => requestAnimationFrame(r));
-      });
+      // The FLIP's "invert": its first keyframe stands the tile on the pack slot's centre, before the browser
+      // ever paints it at its real position; its last is the tile's own place. Nothing is written inline.
+      const flight = asked.find((a) => a.el === tile)!;
+      expect(flight.frames).toEqual([{ transform: 'translate(90px, 130px)' }, { transform: 'none' }]);
+      expect(flight.options.duration).toBe(POOL_ENTER_MS);
       expect(tile?.style.transform).toBe('');
 
-      act(() => {
-        vi.advanceTimersByTime(POOL_ENTER_MS);
+      // The slide over, the class goes.
+      await act(async () => {
+        flight.end();
+        for (let i = 0; i < 10; i++) await Promise.resolve();
       });
       expect(poolCards()[0].closest('.pool__tile')?.classList.contains('pool__tile--enter')).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    });
   });
 
-  it('a pick whose frame never comes before the arrival clears is not left inverted over the pack', () => {
+  it('a pick whose frame never comes before the arrival clears is not left inverted over the pack', async () => {
     // A loaded browser can run DraftScreen's own POOL_ENTER_MS timer (which
-    // clears the arrival) before the FLIP's requestAnimationFrame. The tile
+    // clears the arrival) before the slide's last frame. The tile
     // must still end at its own place with its class dropped — a tile left
     // `display: block` at the pack slot's offset takes the next pick's click
     // (draft.spec.ts:518 on CI, 120e763e: "pool subtree intercepts pointer events").
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
     try {
-      mount();
-      fireEvent.doubleClick(packCards()[4]);
-      expect(poolCards()[0].closest('.pool__tile')?.classList.contains('pool__tile--enter')).toBe(true);
+      await withAnimations((asked) => {
+        mount();
+        packCards()[4]!.getBoundingClientRect = () => new DOMRect(40, 60, 100, 140);
+        fireEvent.doubleClick(packCards()[4]);
+        expect(poolCards()[0].closest('.pool__tile')?.classList.contains('pool__tile--enter')).toBe(true);
 
-      act(() => {
-        vi.advanceTimersByTime(POOL_ENTER_MS);
+        act(() => {
+          vi.advanceTimersByTime(POOL_ENTER_MS);
+        });
+        const tile = poolCards()[0].closest('.pool__tile') as HTMLElement | null;
+        expect(tile?.classList.contains('pool__tile--enter')).toBe(false);
+        expect(asked.find((a) => a.el === tile)?.cancelled(), 'the slide is over, at its own place').toBe(true);
+        expect(tile?.style.transform).toBe('');
       });
-      const tile = poolCards()[0].closest('.pool__tile') as HTMLElement | null;
-      expect(tile?.classList.contains('pool__tile--enter')).toBe(false);
-      expect(tile?.style.transform).toBe('');
     } finally {
-      raf.mockRestore();
       vi.useRealTimers();
     }
   });

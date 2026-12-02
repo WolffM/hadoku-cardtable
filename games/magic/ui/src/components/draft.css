@@ -884,19 +884,11 @@
 }
 
 /*
- * A pick is a FLIP, not a pop (`PoolView.tsx`'s `PoolTile`, which does the
- * actual inverting): the just-added card wears this class for
- * `POOL_ENTER_MS`. The TRANSITION lives
- * here, not a keyframe — `PoolTile` sets the inverted `transform` inline with
- * no transition, forces layout, then clears both inline properties; clearing
- * `transition` falls through to this rule, which is what actually animates
- * the fall from the inverted value back to `transform: none`.
+ * A pick is a FLIP, not a pop (`PoolView.tsx`'s `PoolTile`, the motion kit's
+ * `flip`): the just-added card wears this class while it flies, from the pack
+ * slot's box to its own, scaled about its centre.
  */
 .pool__tile--enter {
-  transition: transform 280ms ease;
-  /* `PoolTile` inverts from the tile's top-left corner, so it scales from there too: from the
-     centre, the first frame stood off the pack slot by half the size it was scaled by. */
-  transform-origin: 0 0;
   /* Drawn over everything it crosses on the way: the pack, the rope, the pool's head and the cards
      and piles after it, which drew on top of it while it flew. */
   position: relative;

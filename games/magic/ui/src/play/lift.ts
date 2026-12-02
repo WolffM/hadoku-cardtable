@@ -1,8 +1,9 @@
 /*
- * The phantom and the slide: the two pieces every drag that MOVES a thing
- * within a row of things shares — the board's own rearrange (`Board.tsx`'s
- * `useArrangeDrag`), the hand's reorder (`live/gestures/hand.ts`) and every
- * prompt that asks for an order (`prompts/row-drag.ts`).
+ * The phantom: what every drag that MOVES a thing within a row of things
+ * shares — the board's own rearrange (`Board.tsx`'s `useArrangeDrag`), the
+ * hand's reorder (`live/gestures/hand.ts`) and every prompt that asks for an
+ * order (`prompts/row-drag.ts`). When the order changes, each of them slides
+ * what moved with the motion kit's `flip`, on `HOUSE_CURVE`.
  *
  * ## The phantom (`liftGhost`)
  *
@@ -18,16 +19,7 @@
  * containing block of a fixed box anyway (a transform, a filter, layout
  * containment), the copy's first measured box says where that block's origin
  * is, and every move is corrected by it.
- *
- * ## The slide (`flip`)
- *
- * When the order changes, every element that moved glides from where it was to
- * where it is now: FLIP (First, Last, Invert, Play) — the old position as an
- * inverse transform with no transition, then the same transform cleared with
- * one, so the browser animates the delta rather than snapping.
  */
-import { GLIDE_MS } from './motion.ts';
-import { nextFrame } from '@hadoku/ui-shell/motion';
 import './lift.css';
 
 /** A point in viewport coordinates. */
@@ -65,8 +57,6 @@ export interface Ghost {
   readonly el: HTMLElement;
   /** Follow the pointer, keeping the spot it was grabbed at under it. */
   move(at: At): void;
-  /** The copy's centre now, in viewport coordinates — where a slide of the real thing starts from. */
-  centre(): At;
   remove(): void;
 }
 
@@ -142,7 +132,6 @@ export function liftGhost(source: HTMLElement, host: Element, press: At, id: str
   return {
     el,
     move,
-    centre: () => centreOf(el),
     remove: () => el.remove(),
   };
 }
@@ -151,38 +140,4 @@ export function liftGhost(source: HTMLElement, host: Element, press: At, id: str
 export function centreOf(el: Element): At {
   const r = el.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-}
-
-/**
- * The slide: each element in `moved` glides from the centre it had (`was`) to
- * where it is drawn now. `flag`, if given, marks it for the length of the
- * glide, for a stylesheet that must keep it out of the pointer's way meanwhile.
- */
-export function flip(moved: Iterable<readonly [HTMLElement, At]>, flag?: string): void {
-  const moving: HTMLElement[] = [];
-  for (const [el, was] of moved) {
-    const now = centreOf(el);
-    const dx = was.x - now.x;
-    const dy = was.y - now.y;
-    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
-    if (flag !== undefined) el.setAttribute(flag, '');
-    el.style.transition = 'none';
-    el.style.transform = `translate(${dx}px, ${dy}px)`;
-    moving.push(el);
-  }
-  if (moving.length === 0) return;
-  // The start transform has to be a painted style before the transition replaces it.
-  void moving[0]!.getBoundingClientRect();
-  nextFrame(() => {
-    for (const el of moving) {
-      el.style.transition = `transform ${GLIDE_MS}ms ${HOUSE_CURVE}`;
-      el.style.transform = '';
-    }
-    setTimeout(() => {
-      for (const el of moving) {
-        el.style.transition = '';
-        if (flag !== undefined) el.removeAttribute(flag);
-      }
-    }, GLIDE_MS);
-  });
 }

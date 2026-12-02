@@ -29,9 +29,10 @@
  *    an edge the card is being carried away from; and a row the pointer comes
  *    over with its top scrolled out of sight has its top scrolled back, so the
  *    half of it that means "before it" can always be pointed at;
- *  - on release the rows that moved slide into their new places (`flip`, the
- *    hand's slide), the dropped one from where it was let go; a release that
- *    changes nothing glides the phantom back to its row.
+ *  - on release the rows that moved slide into their new places (the motion
+ *    kit's `flip`, the hand's slide), the dropped one from where it was let go;
+ *    a release that changes nothing glides the phantom back to its row. Under
+ *    reduced motion nothing slides: the rows take their places, the phantom goes.
  *
  * The caller names its drop targets by test id. A `rows` target is a list whose
  * order is the answer: a drop lands between two of its rows. A target that is
@@ -51,9 +52,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 
-import { centreOf, flip, liftGhost, pinFixed, type At, type Ghost } from '../lift.ts';
+import { HOUSE_CURVE, liftGhost, pinFixed, type At, type Ghost } from '../lift.ts';
 import { GLIDE_MS } from '../motion.ts';
-import { everyFrame, prefersReducedMotion } from '@hadoku/ui-shell/motion';
+import { everyFrame, flip, type Box } from '@hadoku/ui-shell/motion';
 import { clickLatch, pastSlop } from '../live/gestures/types.ts';
 import { eventTarget, hitAt, scopeOf } from '@hadoku/game-ui/dom.ts';
 
@@ -228,8 +229,8 @@ export function useRowDrag(opts: RowDragOptions): RowDrag {
   const latest = useRef(opts);
   latest.current = opts;
   const pressRef = useRef<Press | null>(null);
-  /** Every row's centre just before a drop changed the order, keyed by id: the slide's starting points. */
-  const pendingFlip = useRef<{ root: HTMLElement; before: Map<number, At> } | null>(null);
+  /** Every row's box just before a drop changed the order, keyed by id: the slide's starting points. */
+  const pendingFlip = useRef<{ root: HTMLElement; before: Map<number, Box> } | null>(null);
   const [clicks] = useState(clickLatch);
 
   // After the render a drop caused: slide whatever moved.
@@ -237,13 +238,13 @@ export function useRowDrag(opts: RowDragOptions): RowDrag {
     const pending = pendingFlip.current;
     if (pending === null) return;
     pendingFlip.current = null;
-    const moved: (readonly [HTMLElement, At])[] = [];
+    const moved: (readonly [HTMLElement, Box])[] = [];
     for (const li of pending.root.querySelectorAll<HTMLElement>('li[data-card-id]')) {
       const was = pending.before.get(idOf(li));
       if (was !== undefined) moved.push([li, was]);
     }
     // No flag: a row still sliding can be picked up again at once.
-    flip(moved);
+    flip(moved, { ms: GLIDE_MS, easing: HOUSE_CURVE });
   });
 
   /** Every trace of the drag away. */
@@ -374,9 +375,9 @@ export function useRowDrag(opts: RowDragOptions): RowDrag {
     // The click this release leaves behind arrives in the same task; one that never comes must not eat a later one.
     clicks.arm('row-drag');
     setTimeout(clicks.reset, 0);
-    const before = new Map<number, At>();
-    for (const li of p.root.querySelectorAll<HTMLElement>('li[data-card-id]')) before.set(idOf(li), centreOf(li));
-    before.set(p.id, p.ghost.centre());
+    const before = new Map<number, Box>();
+    for (const li of p.root.querySelectorAll<HTMLElement>('li[data-card-id]')) before.set(idOf(li), li.getBoundingClientRect());
+    before.set(p.id, p.ghost.el.getBoundingClientRect());
     const changed = p.slot !== null && latest.current.onDrop(p.id, p.slot);
     if (changed) {
       pendingFlip.current = { root: p.root, before };
@@ -387,10 +388,9 @@ export function useRowDrag(opts: RowDragOptions): RowDrag {
     const ghost = p.ghost;
     p.ghost = null;
     end();
-    ghost.el.style.transition = `left ${GLIDE_MS}ms ease-out, top ${GLIDE_MS}ms ease-out`;
+    const was = ghost.el.getBoundingClientRect();
     ghost.move(p.press);
-    if (prefersReducedMotion()) ghost.remove();
-    else setTimeout(() => ghost.remove(), GLIDE_MS);
+    void flip([[ghost.el, was]], { ms: GLIDE_MS, easing: 'ease-out' }).finished.then(() => ghost.remove());
   }
 
   function onKey(event: KeyboardEvent): void {

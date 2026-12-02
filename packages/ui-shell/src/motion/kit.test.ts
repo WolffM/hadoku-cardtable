@@ -568,6 +568,32 @@ describe('restartMark', () => {
     expect(el.hasAttribute('data-settle'), 'never shown: the backstop ends it').toBe(false);
   });
 
+  it('a restart a newer one superseded lets go of its animationend listener once its end reaches it', () => {
+    const el = document.createElement('div');
+    const added = vi.spyOn(el, 'addEventListener');
+    const removed = vi.spyOn(el, 'removeEventListener');
+    /** The animationend listeners added and not yet taken off. */
+    const listening = {
+      get size() {
+        const of = (spy: typeof added | typeof removed) => spy.mock.calls.filter(([type]) => type === 'animationend').map(([, fn]) => fn);
+        const gone = new Set(of(removed));
+        return of(added).filter((fn) => !gone.has(fn)).length;
+      },
+    };
+    const t = timer();
+    restartMark(el, 'data-settle', { ms: 900, after: t.after, onEnd: 'settle' });
+    restartMark(el, 'data-settle', { ms: 900, after: t.after, onEnd: 'settle' });
+    expect(listening.size).toBe(2);
+    end(el, 'settle');
+    expect(listening.size, 'both ends reached: no listener is left').toBe(0);
+    expect(el.hasAttribute('data-settle')).toBe(false);
+    restartMark(el, 'data-settle', { ms: 900, after: t.after, onEnd: 'settle' });
+    restartMark(el, 'data-settle', { ms: 900, after: t.after, onEnd: 'settle' });
+    t.due[2]!();
+    expect(listening.size, 'the superseded one’s backstop drops its own listener').toBe(1);
+    expect(el.getAttribute('data-settle'), 'and leaves the newer mark on').toBe('');
+  });
+
   it('cancel takes the mark off at once, unless a newer restart has it', () => {
     const el = document.createElement('div');
     const t = timer();

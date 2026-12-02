@@ -59,11 +59,29 @@ function board(n = 4): { canvas: HTMLElement; cards: HTMLElement[] } {
   return { canvas, cards };
 }
 
+/** `el` with Web Animations (jsdom has none): the slide it is asked for, as its first keyframe's `transform`, finished by `end`. */
+function animated(el: HTMLElement): { readonly from: string | undefined; end: () => void } {
+  let from: string | undefined;
+  let end = (): void => undefined;
+  el.animate = ((frames: Keyframe[], options: KeyframeAnimationOptions) => {
+    from = String(frames[0]?.transform);
+    const finished = new Promise<void>((resolve) => (end = resolve));
+    return { finished, currentTime: 0, playbackRate: 1, effect: { getComputedTiming: () => ({ endTime: options.duration }) }, cancel: () => undefined } as unknown as Animation;
+  }) as HTMLElement['animate'];
+  return {
+    get from() {
+      return from;
+    },
+    end: () => end(),
+  };
+}
+
 afterEach(() => {
   document.body.innerHTML = '';
   clearHandIndicator();
   releaseLiftedSlot();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('holdLiftedSlot — the slot a picked-up card leaves stays open', () => {
@@ -175,26 +193,43 @@ describe('commitHandReorder — never Forge, always Board.tsx and presence.ts', 
    * `commitHandReorder`) and only THIS case fails — the reorder still
    * commits and queues correctly either way; only the motion is gone.
    */
-  it('FLIPs every hand card whose box moved, the dragged one included: no transition first, then one', async () => {
+  it('FLIPs every hand card whose box moved, the dragged one included: each slides from its old box', async () => {
     vi.spyOn(BoardModule, 'commitHandMove').mockImplementation(() => {});
     vi.spyOn(presenceModule, 'queueHandMove').mockImplementation(() => {});
     const { canvas, cards } = board(3);
+    const slides = cards.map(animated);
     commitHandReorder(canvas, 102, 2, { x: 5, y: 540 }); // captures the ORIGINAL boxes as "before", synchronously
     // `Board.tsx`'s own re-render moved card 102 to the front — simulate the
-    // new layout landing before this module's own `requestAnimationFrame` reads it.
+    // new layout landing before this module's next frame reads it.
     stubBox(cards[2]!, { left: 0, top: 500, width: 60, height: 84 });
     stubBox(cards[0]!, { left: 70, top: 500, width: 60, height: 84 });
     stubBox(cards[1]!, { left: 140, top: 500, width: 60, height: 84 });
     await new Promise((r) => requestAnimationFrame(r));
+    expect(slides.map((s) => s.from), 'each from its old box to its new one').toEqual(['translate(-70px, 0px)', 'translate(-70px, 0px)', 'translate(140px, 0px)']);
     for (const li of cards) {
       expect(li.getAttribute(HAND_FLIP_ATTR), `card ${li.dataset.cardId} is mid-FLIP`).toBe('');
-      expect(li.style.transform, 'the inverse offset, before the transition swaps in').not.toBe('');
-      expect(li.style.transition).toBe('none');
+      expect([li.style.transform, li.style.transition], 'nothing written inline').toEqual(['', '']);
     }
-    await new Promise((r) => requestAnimationFrame(r));
-    for (const li of cards) {
-      expect(li.style.transition, 'the house-curve transition now runs').toContain('cubic-bezier');
-      expect(li.style.transform, 'cleared — the transition carries it the rest of the way').toBe('');
+    for (const s of slides) s.end();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    for (const li of cards) expect(li.hasAttribute(HAND_FLIP_ATTR), `card ${li.dataset.cardId} has landed`).toBe(false);
+  });
+
+  it('under reduced motion, every card just takes its new place: nothing slides, nothing is written inline', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(prefers-reduced-motion: reduce)' }));
+    vi.spyOn(BoardModule, 'commitHandMove').mockImplementation(() => {});
+    vi.spyOn(presenceModule, 'queueHandMove').mockImplementation(() => {});
+    const { canvas, cards } = board(3);
+    commitHandReorder(canvas, 102, 2, { x: 5, y: 540 });
+    stubBox(cards[2]!, { left: 0, top: 500, width: 60, height: 84 });
+    stubBox(cards[0]!, { left: 70, top: 500, width: 60, height: 84 });
+    stubBox(cards[1]!, { left: 140, top: 500, width: 60, height: 84 });
+    for (let frame = 0; frame < 2; frame++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      for (const li of cards) {
+        expect(li.style.transform, `card ${li.dataset.cardId}, frame ${frame + 1}: no slide`).toBe('');
+        expect(li.hasAttribute(HAND_FLIP_ATTR), `card ${li.dataset.cardId}, frame ${frame + 1}: not marked as sliding`).toBe(false);
+      }
     }
   });
 

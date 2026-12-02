@@ -10,7 +10,7 @@
  * release a hand makes.
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { createElement } from 'react';
 
@@ -23,7 +23,10 @@ import { DRAG_SLOP_PX } from '../live/gestures/types.ts';
 import { PromptFor } from './index.ts';
 import type { AskOf } from './types.ts';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const keysIn = (list: HTMLElement) => [...list.querySelectorAll<HTMLElement>(':scope > li')].map((li) => li.dataset.key);
 const rowsOf = (list: HTMLElement) => [...list.querySelectorAll<HTMLElement>(':scope > li')];
@@ -89,6 +92,17 @@ describe('an order that places everything: one zone, ready', () => {
     expect(keysIn(dest())).toEqual(['sa-9103', 'sa-9101', 'sa-9102']);
     fireEvent.click(submit());
     expect(answers).toEqual([{ ordered: ['sa-9103', 'sa-9101', 'sa-9102'], rememberDecision: false }]);
+  });
+
+  it('under reduced motion, a drop that reorders moves the rows without sliding: nothing is written inline', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(prefers-reduced-motion: reduce)' }));
+    const { dest } = triggers();
+    dragRow(rowsOf(dest())[2]!, rowsOf(dest())[0]!);
+    expect(keysIn(dest())).toEqual(['sa-9103', 'sa-9101', 'sa-9102']);
+    const slid = () => rowsOf(dest()).filter((li) => li.style.transform !== '' || li.style.transition !== '').map((li) => li.dataset.key);
+    expect(slid(), 'at the drop').toEqual([]);
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(slid(), 'a frame later').toEqual([]);
   });
 
   it('a click does not take an item out of the only zone', () => {

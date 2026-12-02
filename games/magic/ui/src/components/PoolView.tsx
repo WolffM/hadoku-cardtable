@@ -69,7 +69,7 @@ import type { DraftCard } from '../draft/types.ts';
 import { arrangePiles, CARD_TYPES, DEFAULT_LAYOUT, mvLabel, passesColors, PICK_PILE, placeCard, type CardType, type GroupId, type Layout } from '../deck/cardOrder.ts';
 import { DraggableCard, DropArea, useCardSplit, type Area } from '../deck/dragMove.tsx';
 import { uiPx } from '@hadoku/ui-shell/settings';
-import { nextFrame } from '@hadoku/ui-shell/motion';
+import { flip, STILL } from '@hadoku/ui-shell/motion';
 import { CardPile, pileChrome } from './CardPile.tsx';
 import { CardTile } from './CardTile.tsx';
 import { cssPx, fitPiles, useBox } from './cardFit.ts';
@@ -96,10 +96,9 @@ export function GroupHead({ id }: { id: GroupId }) {
 const POOL_ID_OFFSET = 1000;
 
 /**
- * How long a tile's entrance FLIP runs — the one duration `draft.css`'s
- * `pool__tile--enter` transition, this file's own cleanup timer, and
- * `DraftScreen.tsx`'s own (which clears `recentlyAdded` so the NEXT pick can
- * set it again) all read, so the three can never drift apart.
+ * How long a tile's entrance FLIP runs — the one duration the tile's slide and
+ * `DraftScreen.tsx`'s own timer (which clears `recentlyAdded` so the NEXT pick
+ * can set it again) both read, so the two can never drift apart.
  */
 export const POOL_ENTER_MS = 280;
 
@@ -238,64 +237,32 @@ export function PoolView({ cards, recentlyAdded, owner = null, sideboard, onMove
 }
 
 /**
- * One pool tile, and the FLIP that plays once if it just arrived.
- *
- * `enterFrom` is read in a LAYOUT effect — before the browser paints the tile
- * where it now sits — so the FIRST frame ever painted already shows the
- * INVERTED position: transform set to slide it back to the pack slot's rect,
- * transition off. The next frame (`nextFrame`, with the frame's writes, after that paint
- * has had a chance to happen) turns the transition back on and clears the
- * transform, so the browser PLAYs the move from there to here. A card is
- * never visible at its real position without having been asked to animate
- * into it first.
+ * One pool tile, and the FLIP that plays once if it just arrived: the motion
+ * kit's `flip` from the pack slot's box (`enterFrom`), size too, started in a
+ * LAYOUT effect so the first frame painted already shows it at the slot.
  *
  * It plays when `enterFrom` changes to a rect, and only then: the `null` that
- * clears `DraftScreen`'s own state after `POOL_ENTER_MS` plays nothing. A run
- * that was cleaned up and runs again (StrictMode mounts every effect twice in
- * development) plays again from the top, so the flight is the same in dev.
- * `pool__tile--enter` carries the transition and lets a click through the
- * tile in flight (`draft.css`); nothing reads the class once React drops it
- * on the state-driven re-render.
+ * clears `DraftScreen`'s own state after `POOL_ENTER_MS` ends a flight still
+ * under way at the tile's own place, never over the pack slot to take the next
+ * pick's click. StrictMode's second run plays again from the top.
+ * `pool__tile--enter`, worn while it flies, draws it over what it crosses and
+ * lets a click through it (`draft.css`).
  */
 function PoolTile({ card, tileId, enterFrom, from, pile }: { card: DraftCard; tileId: string; enterFrom: PoolEnterRect | null; from: Area | null; pile: GroupId | null }) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const [entering, setEntering] = useState(enterFrom !== null);
+  const [entering, setEntering] = useState(false);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null || enterFrom === null) return;
-    // Its cleanup cleared it; a run after a cleanup (StrictMode's second) needs it back.
+    const flight = flip([[el, enterFrom]], { ms: POOL_ENTER_MS, easing: 'ease', scale: true });
+    if (flight === STILL) return;
     setEntering(true);
-
-    // Measured where it lies, not wherever a transition has it: a cleaned-up run (StrictMode's
-    // first) leaves it sliding home, and a rect read mid-slide inverts by next to nothing.
-    el.style.transition = 'none';
-    el.style.transform = 'none';
-    const to = el.getBoundingClientRect();
-    const dx = enterFrom.left - to.left;
-    const dy = enterFrom.top - to.top;
-    const scale = to.width > 0 ? enterFrom.width / to.width : 1;
-
-    el.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
-    // Force the browser to commit the line above before the next one asks it
-    // to animate away from it — without this the two writes coalesce into one
-    // frame and nothing ever appears to move.
-    void el.getBoundingClientRect();
-
-    const stop = nextFrame(() => {
-      el.style.transition = '';
-      el.style.transform = '';
-    });
-    const timer = setTimeout(() => setEntering(false), POOL_ENTER_MS);
-    // Cut short (the arrival cleared before this frame or timer ran — a
-    // loaded browser, or a remount late in the window), the tile still ends
-    // at its own place: left inverted, it sits over the pack slot and takes
-    // the next pick's click.
+    let current = true;
+    void flight.finished.then(() => current && setEntering(false));
     return () => {
-      stop();
-      clearTimeout(timer);
-      el.style.transition = '';
-      el.style.transform = '';
+      current = false;
+      flight.cancel();
       setEntering(false);
     };
   }, [enterFrom]);

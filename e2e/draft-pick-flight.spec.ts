@@ -7,9 +7,10 @@
  * (the pool and its row clipped it, and nothing raised it), and it set off from beside its slot rather
  * than from it (scaled from its centre, inverted from its corner).
  *
- * On the real screen (`apps/ui/src/fit/draft-load.html?picks=1`). The flight is a CSS transition, so the
- * spec pauses it and seeks it rather than sampling frames: what it reads does not depend on the host's
- * speed. Needs no server. `[pick-flight]` lines are the evidence.
+ * On the real screen (`apps/ui/src/fit/draft-load.html?picks=1`). The flight is a Web Animation of the
+ * tile's `transform` (the motion kit's `flip`), so the spec pauses it and seeks it rather than sampling
+ * frames: what it reads does not depend on the host's speed. Needs no server. `[pick-flight]` lines are
+ * the evidence.
  */
 
 import { expect, test } from '@playwright/test';
@@ -61,12 +62,15 @@ for (const layout of ['grid', 'fan'] as const) {
       () =>
         new Promise<Sample[]>((resolve, reject) => {
           const timer = setTimeout(() => reject(new Error('no flight started')), 5000);
-          const onRun = (event: TransitionEvent): void => {
-            const el = event.target;
-            if (!(el instanceof HTMLElement) || !el.classList.contains('pool__tile--enter') || event.propertyName !== 'transform') return;
-            const flight = el.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === 'transform');
+          // The tile wears `pool__tile--enter` while it flies; its flight is the animation of its `transform`.
+          const flightOf = (el: Element): Animation | undefined =>
+            el.getAnimations().find((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition) && a.effect instanceof KeyframeEffect && a.effect.getKeyframes().some((k) => k.transform !== undefined));
+          const onRun = (): void => {
+            const el = document.querySelector('.pool__tile--enter');
+            if (!(el instanceof HTMLElement)) return;
+            const flight = flightOf(el);
             if (flight === undefined) return;
-            document.removeEventListener('transitionrun', onRun, true);
+            watch.disconnect();
             clearTimeout(timer);
             flight.pause();
             const total = Number(flight.effect!.getTiming().duration);
@@ -97,7 +101,8 @@ for (const layout of ['grid', 'fan'] as const) {
             flight.finish();
             resolve(out);
           };
-          document.addEventListener('transitionrun', onRun, true);
+          const watch = new MutationObserver(onRun);
+          watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
         }),
     );
     await pickFromPack(page, card);

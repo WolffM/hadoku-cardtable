@@ -72,10 +72,9 @@ export function timerSet(): { after: (fn: () => void, ms: number) => void; clear
 const marks = new WeakMap<Element, Map<string, object>>();
 
 /**
- * `attr` (set to `value`, else empty) on `el` once more, its animation replayed from the start even if it is still
- * running: off, one style flush, and on again. It comes off after `ms` on `after` (the layer's timer, so taking the
- * layer down clears it), or at the end of the animation named `onEnd`, `ms` then being only the backstop for one
- * never shown. Returns the cancel, which takes the mark off now unless a newer restart has it.
+ * `attr` (= `value`, else empty) on `el` again, its animation replayed from the start: off, one style flush, on. It
+ * comes off after `ms` on `after` (the layer's timer, so teardown clears it), or at the end of the animation named
+ * `onEnd`, `ms` then the backstop. Returns the cancel: off now, unless a newer restart has it.
  */
 export function restartMark(el: Element, attr: string, o: { value?: string; ms: number; after: (fn: () => void, ms: number) => void; onEnd?: string }): () => void {
   const mine = {};
@@ -84,14 +83,12 @@ export function restartMark(el: Element, attr: string, o: { value?: string; ms: 
   el.removeAttribute(attr);
   void (el as HTMLElement).offsetWidth;
   el.setAttribute(attr, o.value ?? '');
+  const ended = (e: Event): void => void ((e as AnimationEvent).animationName === o.onEnd && end());
   const end = (): void => {
+    el.removeEventListener('animationend', ended);
     if (own.get(attr) !== mine) return;
     own.delete(attr);
     el.removeAttribute(attr);
-    el.removeEventListener('animationend', ended);
-  };
-  const ended = (e: Event): void => {
-    if ((e as AnimationEvent).animationName === o.onEnd) end();
   };
   if (o.onEnd !== undefined) el.addEventListener('animationend', ended);
   o.after(end, o.ms);

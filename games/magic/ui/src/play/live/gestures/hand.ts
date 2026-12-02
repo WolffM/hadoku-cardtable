@@ -43,9 +43,9 @@
  * new order into the arrangement store (never Forge — nothing is sent),
  * `presence.ts`'s `queueHandMove` tells the other seat which two INDICES
  * swapped (never an id, never a name), and every hand `<li>` whose box moved
- * — the dragged one included — glides there with a FLIP (`flipHand`): the
- * position is set to where it already was with no transition, then cleared
- * with one, so the browser animates the DELTA rather than snapping.
+ * — the dragged one included — glides there (`flipHand`, the motion kit's
+ * `flip`): from the box it was drawn in to its new one, unless motion is
+ * reduced, when it simply takes its place.
  *
  * A release outside the hand is untouched: `install.ts`'s existing cast flow
  * takes it exactly as it always has.
@@ -70,7 +70,9 @@ import type { DropTarget } from '../../Board.tsx';
 import { commitHandMove, holdHandSlot } from '../../Board.tsx';
 import { queueHandMove } from '../presence.ts';
 import { CAST_LIFT_ATTR, clearCastLift } from './cast.ts';
-import { centreOf, flip } from '../../lift.ts';
+import { HOUSE_CURVE } from '../../lift.ts';
+import { GLIDE_MS } from '../../motion.ts';
+import { flip, nextFrame, type Box } from '@hadoku/ui-shell/motion';
 import './hand.css';
 
 /** Set on a hand card while it FLIPs into its new slot; `./hand.css` reads it to keep the card out of the player's way mid-flight. */
@@ -263,24 +265,24 @@ export function scrollHandToward(canvas: ParentNode, point: Point, ms: number): 
 }
 
 /**
- * The slide: every hand `<li>` whose centre moved between `before` (captured
+ * The slide: every hand `<li>` whose box moved between `before` (captured
  * just ahead of the commit, the dragged card's own last on-screen box included
  * — wherever the pointer let it go, fixed-position and all) and now (after
- * `Board.tsx`'s re-render put the new order on the page) glides there —
- * `../../lift.ts`'s `flip`, the same slide an ordering prompt gives its rows.
+ * `Board.tsx`'s re-render put the new order on the page) glides there — the
+ * motion kit's `flip`, the same slide an ordering prompt gives its rows.
  * Mutation: skip this function and the hand still reorders correctly; only the
  * motion is gone — which is exactly `hand.test`'s own "drop the FLIP" case.
  */
-export function flipHand(canvas: ParentNode, before: ReadonlyMap<number, Point>): void {
+export function flipHand(canvas: ParentNode, before: ReadonlyMap<number, Box>): void {
   const list = ownHandList(canvas);
   if (list === null) return;
-  const moved: (readonly [HTMLElement, Point])[] = [];
+  const moved: (readonly [HTMLElement, Box])[] = [];
   for (const li of list.querySelectorAll<HTMLElement>(':scope > li.board-card')) {
     const raw = li.getAttribute('data-board-card') ?? li.getAttribute('data-card-id');
     const prev = before.get(raw === null ? Number.NaN : Number(raw));
     if (prev !== undefined) moved.push([li, prev]);
   }
-  flip(moved, HAND_FLIP_ATTR);
+  flip(moved, { ms: GLIDE_MS, easing: HOUSE_CURVE, flag: HAND_FLIP_ATTR });
 }
 
 /**
@@ -301,11 +303,11 @@ export function commitHandReorder(canvas: ParentNode, cardId: number, fromIndex:
     clearHandIndicator();
     return;
   }
-  const before = new Map<number, Point>();
+  const before = new Map<number, Box>();
   for (const li of list.querySelectorAll<HTMLElement>(':scope > li.board-card')) {
     const raw = li.getAttribute('data-board-card') ?? li.getAttribute('data-card-id');
     const id = raw === null ? Number.NaN : Number(raw);
-    if (Number.isFinite(id)) before.set(id, centreOf(li));
+    if (Number.isFinite(id)) before.set(id, li.getBoundingClientRect());
   }
   const order = handOrderIds(canvas);
   const withoutDragged = order.filter((id) => id !== cardId);
@@ -315,7 +317,7 @@ export function commitHandReorder(canvas: ParentNode, cardId: number, fromIndex:
   // the row is already its final shape while the card is still pinned at the release point.
   commitHandMove(withoutDragged, cardId, target);
   if (toIndex !== fromIndex) queueHandMove(fromIndex, toIndex);
-  requestAnimationFrame(() => {
+  nextFrame(() => {
     // The dragged card is still pinned at the release point (`position: fixed`,
     // `./cast.ts`'s own attribute). Its slot goes and it takes its place in one
     // frame, so its box now reflects where `Board.tsx`'s re-render actually put

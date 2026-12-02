@@ -718,10 +718,10 @@ export function DraftScreen({
       setMessage(null);
       // Read the clicked tile's rect NOW, synchronously, before `onChange`
       // below schedules the re-render that removes it from the pack — this is
-      // the one moment the DOM still shows where it was. Neither a snapshot
-      // restore nor a reduced-motion viewer reaches this call with a real
-      // rect, and both read as "no animation" the same way: `null`.
-      const tile = prefersReducedMotion()
+      // the one moment the DOM still shows where it was. A snapshot restore
+      // never reaches this call with a real rect: `null`, "no animation". The
+      // pool's slide answers reduced motion itself; a burn's flight does not.
+      const tile = burn && prefersReducedMotion()
         ? null
         : mainRef.current?.querySelector<HTMLElement>(
             `.pack [data-testid="card"][data-card-id="${CSS.escape(cardId)}"]`,

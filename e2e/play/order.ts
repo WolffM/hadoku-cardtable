@@ -66,8 +66,8 @@ export const beforePoint = async (row: Locator): Promise<Point> =>
 
 /**
  * True when no ordering row moved across two animation frames and none is sliding: a drop's slide
- * (`lift.ts`'s `flip`) holds a row at its start for a frame before its transition runs, which two
- * frames of stillness alone read as settled.
+ * (the motion kit's `flip`, a Web Animation of `transform`) can sit at its start for a frame before
+ * it plays, which two frames of stillness alone read as settled.
  */
 export const rowsSettled = (page: Page): Promise<boolean> =>
   page.evaluate(

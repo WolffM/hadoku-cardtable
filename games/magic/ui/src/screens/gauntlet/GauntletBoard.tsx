@@ -6,7 +6,7 @@
  * The reveal (`reveal.ts`) lands the title, flips the room's coin for P1 over the empty pool
  * (`CoinToss.tsx`), then deals the ten decks into their slots one by one. A ban greys its tile and
  * crosses it where it lies; a pick slides the tile from its slot to the picker's column (the
- * house glide, `lift.ts`'s `flip`), and its slot stays, empty, so nothing else in the pool moves.
+ * house glide, the motion kit's `flip`), and its slot stays, empty, so nothing else in the pool moves.
  *
  * `leaving`: the board as the snake's last pick left it, drawn under the choose screen while that
  * screen arrives (`arrive.ts`). Nothing on it can be pressed or found: no test ids, no peek, inert.
@@ -18,8 +18,9 @@ import { useContext, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import type { GauntletDeck, GauntletSeatIndex, GauntletView } from '@hadoku/shared';
 
 import { TossCoin } from '../../play/live/CoinToss.tsx';
-import { centreOf, flip, type At } from '../../play/lift.ts';
-import { prefersReducedMotion } from '@hadoku/ui-shell/motion';
+import { HOUSE_CURVE } from '../../play/lift.ts';
+import { GLIDE_MS } from '../../play/motion.ts';
+import { flip, prefersReducedMotion, type Box } from '@hadoku/ui-shell/motion';
 import type { DeckOption } from '../deckChooser.tsx';
 import { DeckTile } from '../DeckTile.tsx';
 import { useTilePeek } from './peek.tsx';
@@ -54,16 +55,16 @@ export function GauntletBoard({
   const { bind, tiles, peek } = useTilePeek(options);
 
   // A pick slides its tile from where it was drawn to where it is drawn now.
-  const was = useRef<ReadonlyMap<string, At>>(new Map());
+  const was = useRef<ReadonlyMap<string, Box>>(new Map());
   const standing = useRef<string | null>(null);
   const standingNow = view.decks.map((d) => `${d.status}${d.by ?? ''}`).join();
   useLayoutEffect(() => {
-    const now = new Map([...tiles].map(([id, el]) => [id, centreOf(el)] as const));
-    if (standing.current !== null && standing.current !== standingNow && !prefersReducedMotion()) {
+    const now = new Map([...tiles].map(([id, el]) => [id, el.getBoundingClientRect()] as const));
+    if (standing.current !== null && standing.current !== standingNow) {
       flip([...tiles].flatMap(([id, el]) => {
         const from = was.current.get(id);
         return from === undefined ? [] : [[el, from] as const];
-      }));
+      }), { ms: GLIDE_MS, easing: HOUSE_CURVE });
     }
     standing.current = standingNow;
     was.current = now;
