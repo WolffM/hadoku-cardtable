@@ -898,7 +898,9 @@ const reexportsIn = memo((repo, importer): Map<string | null, Map<string, string
   return byFile;
 });
 
-const mentions = (text: string, name: string): boolean => pattern(`(?<![\\w$.])${escape(name)}(?![\\w$])`).test(text);
+/** A name used as itself, not as part of a longer name or as a property, compiled once per name: a walk tests one name against every line it reaches. */
+const mentionOf = new Map<string, RegExp>();
+const mention = (name: string): RegExp => mentionOf.get(name) ?? mentionOf.set(name, new RegExp(`(?<![\\w$.])${escape(name)}(?![\\w$])`)).get(name)!;
 
 export interface Reached {
   /** Rendered by what the diff touched itself. */
@@ -938,7 +940,10 @@ const topLevel = memo((repo, f): string =>
  * `interface` and `type` declarations are erased at build and lead nowhere.
  */
 function walkUses(repo: Repo, importers: Map<string, string[]>, file: string, patch: string | undefined, visit: (u: Use, start: boolean) => boolean): { typesOnly: boolean } {
-  const mentionLines = (d: Decl, name: string): number[] => d.text.split('\n').flatMap((l, i) => (mentions(l, name) ? [d.start + i] : []));
+  const mentionLines = (d: Decl, name: string): number[] => {
+    const re = mention(name);
+    return d.text.split('\n').flatMap((l, i) => (re.test(l) ? [d.start + i] : []));
+  };
   const own = declsIn(repo, file);
   const lines = patch ? changedLines(patch, repo.read(file) ?? undefined) : [];
   const hit = own.filter((d) => lines.some((l) => l >= d.start && l <= d.end));
@@ -954,13 +959,13 @@ function walkUses(repo: Repo, importers: Map<string, string[]>, file: string, pa
     seen.add(id);
     if (visit(u, start.includes(u))) continue;
     const name = u.decl?.name;
-    if (u.decl) for (const d of declsIn(repo, u.file)) if (d !== u.decl && d.start > 0 && mentions(d.text, name!)) todo.push({ file: u.file, decl: d, lines: mentionLines(d, name!), depth: u.depth });
+    if (u.decl) for (const d of declsIn(repo, u.file)) if (d !== u.decl && d.start > 0 && mention(name!).test(d.text)) todo.push({ file: u.file, decl: d, lines: mentionLines(d, name!), depth: u.depth });
     for (const g of importers.get(u.file) ?? []) {
       const b = bindings(repo, g, u.file);
       const local = u.decl === null ? [...b.values()] : [b.get(name!), u.decl.isDefault ? b.get('default') : undefined, b.get('*')].filter((x): x is string => Boolean(x));
-      const users = declsIn(repo, g).filter((d) => local.some((x) => mentions(d.text, x)));
+      const users = declsIn(repo, g).filter((d) => local.some((x) => mention(x).test(d.text)));
       for (const d of users) todo.push({ file: g, decl: d, lines: local.flatMap((x) => mentionLines(d, x)), depth: u.depth + 1 });
-      if (!users.length && local.some((x) => mentions(topLevel(repo, g), x))) todo.push({ file: g, decl: null, lines: null, depth: u.depth + 1 });
+      if (!users.length && local.some((x) => mention(x).test(topLevel(repo, g)))) todo.push({ file: g, decl: null, lines: null, depth: u.depth + 1 });
       const rx = reexports(repo, g, u.file);
       const out = u.decl === null ? [...rx.values()] : [rx.get(name!) ?? (rx.has('*') ? name! : undefined)].filter((x): x is string => Boolean(x));
       for (const x of out) todo.push({ file: g, decl: x === '*' ? null : { name: x, start: 0, end: 0, text: '', isDefault: false, isType: false }, lines: [], depth: u.depth + 1 });
