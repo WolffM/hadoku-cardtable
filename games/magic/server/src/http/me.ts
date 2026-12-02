@@ -62,6 +62,9 @@ const ArtBodySchema = z.strictObject({
 	picks: z
 		.record(z.string().min(1).max(200), z.string().regex(SCRYFALL_ID_PATTERN, 'a pick is a Scryfall id'))
 		.refine((p) => Object.keys(p).length <= ART_PICKS_MAX, `at most ${ART_PICKS_MAX} picks`),
+	tokenPicks: z
+		.record(z.string().min(3).max(200), z.string().regex(SCRYFALL_ID_PATTERN, 'a pick is a Scryfall id'))
+		.refine((p) => Object.keys(p).length <= ART_PICKS_MAX, `at most ${ART_PICKS_MAX} token picks`),
 });
 
 export interface BuiltDeckView {
@@ -93,6 +96,8 @@ export interface MeDeps {
 	 * players, so an id for some other card (or one the catalog never heard of) is refused.
 	 */
 	printings: (name: string) => { printings: readonly { scryfallId: string }[] } | null;
+	/** A tokenscript's printings (`t:b_2_2_zombie` → its set variants), null for a script the art table does not know. */
+	tokenPicks: (script: string) => readonly { scryfallId: string }[] | null;
 	/** Overrides {@link ME_WRITE_RATE_LIMIT}; `null` is none (`perCallerLimit`). */
 	rateLimit?: RateLimitConfig | null;
 	log?: (entry: Record<string, unknown>) => void;
@@ -228,9 +233,14 @@ export function attachMe(api: Router, deps: MeDeps): void {
 			if (body === null) return;
 			const wrong = Object.entries(body.picks).find(([name, id]) => !(deps.printings(name)?.printings.some((p) => p.scryfallId === id) ?? false));
 			if (wrong !== undefined) return refuse(res, 400, `${JSON.stringify(wrong[1])} is not a printing of ${JSON.stringify(wrong[0])}`);
+			// A token pick is kept only when its id is one of its tokenscript's printings: the same
+			// discipline as the card picks, checked against the token printing rows the picker is
+			// offered (`tokenPicks` dep).
+			const wrongToken = Object.entries(body.tokenPicks).find(([script, id]) => !(deps.tokenPicks(script)?.some((p) => p.scryfallId === id) ?? false));
+			if (wrongToken !== undefined) return refuse(res, 400, `${JSON.stringify(wrongToken[1])} is not a printing of the token ${JSON.stringify(wrongToken[0])}`);
 			if (!writeLimit(req, res)) return;
 			const doc = await deps.users.update(userId, (d) => {
-				d.art = { oldest: body.oldest, picks: normalisePicks(body.picks) };
+				d.art = { oldest: body.oldest, picks: normalisePicks(body.picks), tokenPicks: body.tokenPicks };
 			});
 			res.json(doc.art);
 		}),

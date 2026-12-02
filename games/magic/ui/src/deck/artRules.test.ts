@@ -25,23 +25,23 @@ function server(stored: ArtRules, put?: (body: ArtRules) => Response) {
 
 describe('withPick', () => {
   it('sets a pick under the normalised name, and clears it with null', () => {
-    const rules: ArtRules = { oldest: true, picks: { 'lightning bolt': 'a' } };
-    expect(withPick(rules, ' Counterspell ', 'c')).toEqual({ oldest: true, picks: { 'lightning bolt': 'a', counterspell: 'c' } });
-    expect(withPick(rules, 'Lightning Bolt', null)).toEqual({ oldest: true, picks: {} });
+    const rules: ArtRules = { oldest: true, picks: { 'lightning bolt': 'a' }, tokenPicks: {} };
+    expect(withPick(rules, ' Counterspell ', 'c')).toEqual({ oldest: true, picks: { 'lightning bolt': 'a', counterspell: 'c' }, tokenPicks: {} });
+    expect(withPick(rules, 'Lightning Bolt', null)).toEqual({ oldest: true, picks: {}, tokenPicks: {} });
   });
 });
 
 describe('changeArt', () => {
   it('reads the rules fresh before it writes, so another tab’s change survives', async () => {
-    // This page drew `{ oldest: false, picks: {} }`; another tab has since picked Counterspell and turned "oldest" on.
-    const { client, asked } = server({ oldest: true, picks: { counterspell: 'c' } });
+    // This page drew `{ oldest: false, picks: {}, tokenPicks: {} }`; another tab has since picked Counterspell and turned "oldest" on.
+    const { client, asked } = server({ oldest: true, picks: { counterspell: 'c' }, tokenPicks: {} });
     const r = await changeArt(client, (rules) => withPick(rules, 'Lightning Bolt', 'b'));
-    expect(r).toEqual({ ok: true, rules: { oldest: true, picks: { counterspell: 'c', 'lightning bolt': 'b' } } });
-    expect(asked).toEqual(['GET /api/me/art', 'PUT /api/me/art {"oldest":true,"picks":{"counterspell":"c","lightning bolt":"b"}}']);
+    expect(r).toEqual({ ok: true, rules: { oldest: true, picks: { counterspell: 'c', 'lightning bolt': 'b' }, tokenPicks: {} } });
+    expect(asked).toEqual(['GET /api/me/art', 'PUT /api/me/art {"oldest":true,"picks":{"counterspell":"c","lightning bolt":"b"},"tokenPicks":{}}']);
   });
 
   it('says why the server refused, and keeps nothing', async () => {
-    const { client } = server({ oldest: false, picks: {} }, () => answer(400, { error: '"x" is not a printing of "lightning bolt"' }));
+    const { client } = server({ oldest: false, picks: {}, tokenPicks: {} }, () => answer(400, { error: '"x" is not a printing of "lightning bolt"' }));
     expect(await changeArt(client, (rules) => withPick(rules, 'Lightning Bolt', 'x'))).toEqual({ ok: false, message: '"x" is not a printing of "lightning bolt"' });
   });
 

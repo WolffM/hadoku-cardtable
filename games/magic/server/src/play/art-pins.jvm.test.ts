@@ -121,11 +121,11 @@ describe.skipIf(!available.ok)(title, () => {
 				const catalog = loadCardCatalog(catalogPath);
 				const store = createMagicUserStore(join(dir, 'users'), () => undefined);
 				await store.update('player-zero', (doc) => {
-					doc.art = { oldest: false, picks: { 'lightning bolt': BOLT_LEA } };
+					doc.art = { oldest: false, picks: { 'lightning bolt': BOLT_LEA }, tokenPicks: {} };
 				});
 				// The other player pinned nothing: an opponent's rules never reach your cards, nor yours theirs.
 				await store.update('player-one', (doc) => {
-					doc.art = { oldest: false, picks: {} };
+					doc.art = { oldest: false, picks: {}, tokenPicks: {} };
 				});
 				const unpinned = createArtIds(catalog, [DECK, DECK]).face({ name: 'Lightning Bolt', set: 'M10' })?.scryfallId;
 				expect(unpinned, "seat 1's default must differ from the pin, or this proves nothing").not.toBe(BOLT_LEA);

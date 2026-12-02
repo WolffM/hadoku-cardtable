@@ -77,7 +77,7 @@ async function openApp(opts: { rateLimit?: RateLimitConfig | null; now?: () => n
 	app.use(edgeMod.edgeProvenance);
 	app.use(edgeMod.requireMinTier);
 	const api = express.Router();
-	meMod.attachMe(api, { users, printings: (name) => printingsOf(catalog, name), rateLimit: opts.rateLimit === undefined ? null : opts.rateLimit, log: () => undefined, ...(opts.now ? { now: opts.now } : {}) });
+	meMod.attachMe(api, { users, printings: (name) => printingsOf(catalog, name), tokenPicks: () => null, rateLimit: opts.rateLimit === undefined ? null : opts.rateLimit, log: () => undefined, ...(opts.now ? { now: opts.now } : {}) });
 	app.use('/api', api);
 	const server = createServer(app);
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -195,23 +195,23 @@ describe('/api/me', () => {
 
 	it('keeps art rules, picks keyed by the normalised card name', async () => {
 		const { base } = await openApp();
-		expect(await call(base, 'GET', '/api/me/art')).toEqual({ status: 200, json: { oldest: false, picks: {} } });
-		const put = await call(base, 'PUT', '/api/me/art', ALICE, { oldest: true, picks: { ' Lightning Bolt': BOLT_LEA } });
-		expect(put).toEqual({ status: 200, json: { oldest: true, picks: { 'lightning bolt': BOLT_LEA } } });
-		expect((await call(base, 'GET', '/api/me/art')).json).toEqual({ oldest: true, picks: { 'lightning bolt': BOLT_LEA } });
-		expect((await call(base, 'GET', '/api/me/art', BOB)).json).toEqual({ oldest: false, picks: {} });
-		expect((await call(base, 'PUT', '/api/me/art', ALICE, { oldest: true, picks: { Bolt: 'not-an-id' } })).status).toBe(400);
+		expect(await call(base, 'GET', '/api/me/art')).toEqual({ status: 200, json: { oldest: false, picks: {}, tokenPicks: {} } });
+		const put = await call(base, 'PUT', '/api/me/art', ALICE, { oldest: true, picks: { ' Lightning Bolt': BOLT_LEA }, tokenPicks: {} });
+		expect(put).toEqual({ status: 200, json: { oldest: true, picks: { 'lightning bolt': BOLT_LEA }, tokenPicks: {} } });
+		expect((await call(base, 'GET', '/api/me/art')).json).toEqual({ oldest: true, picks: { 'lightning bolt': BOLT_LEA }, tokenPicks: {} });
+		expect((await call(base, 'GET', '/api/me/art', BOB)).json).toEqual({ oldest: false, picks: {}, tokenPicks: {} });
+		expect((await call(base, 'PUT', '/api/me/art', ALICE, { oldest: true, picks: { Bolt: 'not-an-id' }, tokenPicks: {} })).status).toBe(400);
 	});
 
 	it('refuses a pick that is not a printing of its card, and keeps the rules it had', async () => {
 		const { base } = await openApp();
-		expect((await call(base, 'PUT', '/api/me/art', ALICE, { oldest: false, picks: { 'Lightning Bolt': BOLT_M10 } })).status).toBe(200);
+		expect((await call(base, 'PUT', '/api/me/art', ALICE, { oldest: false, picks: { 'Lightning Bolt': BOLT_M10 }, tokenPicks: {} })).status).toBe(200);
 		// Another card's printing, a card the catalog does not know, an id no card has.
 		for (const picks of [{ 'Lightning Bolt': SHOCK_M10 }, { 'Not A Card': BOLT_LEA }, { 'Lightning Bolt': '00000000-0000-4000-8000-000000000000' }]) {
-			const refused = await call(base, 'PUT', '/api/me/art', ALICE, { oldest: true, picks: { Shock: SHOCK_M10, ...picks } });
+			const refused = await call(base, 'PUT', '/api/me/art', ALICE, { oldest: true, picks: { Shock: SHOCK_M10, ...picks }, tokenPicks: {} });
 			expect(refused.status, JSON.stringify(picks)).toBe(400);
 		}
-		expect((await call(base, 'GET', '/api/me/art', ALICE)).json).toEqual({ oldest: false, picks: { 'lightning bolt': BOLT_M10 } });
+		expect((await call(base, 'GET', '/api/me/art', ALICE)).json).toEqual({ oldest: false, picks: { 'lightning bolt': BOLT_M10 }, tokenPicks: {} });
 	});
 
 	it('limits writes per caller, never reads', async () => {

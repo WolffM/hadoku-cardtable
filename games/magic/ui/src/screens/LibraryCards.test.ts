@@ -79,19 +79,19 @@ async function openBolt(art: ArtClient): Promise<HTMLElement[]> {
 
 describe('LibraryCards', () => {
   it('draws the printings in the server’s order, and a pick pressed once the server keeps it', async () => {
-    const art = artStub({ oldest: false, picks: {} }, true);
+    const art = artStub({ oldest: false, picks: {}, tokenPicks: {} }, true);
     const strip = await openBolt(art);
     expect(strip.map((el) => el.getAttribute('data-scryfall-id'))).toEqual(['lea', 'm10', 'a25', 'sld']);
     expect(strip.map((el) => el.hasAttribute('data-oldest'))).toEqual([true, false, false, false]);
     await waitFor(() => expect(screen.getAllByTestId('library-printing').map((el) => el.hasAttribute('data-default'))).toEqual([false, true, false, false]));
     fireEvent.click(strip[2]!);
     await waitFor(() => expect(screen.getAllByTestId('library-printing')[2]!.getAttribute('aria-pressed')).toBe('true'));
-    expect(art.puts).toEqual([{ oldest: false, picks: { 'lightning bolt': 'a25' } }]);
+    expect(art.puts).toEqual([{ oldest: false, picks: { 'lightning bolt': 'a25' }, tokenPicks: {} }]);
     expect(screen.getByTestId('library-card-picked')).toBeTruthy();
   });
 
   it('draws the pick it held again when the server refuses the change', async () => {
-    const art = artStub({ oldest: false, picks: { 'lightning bolt': 'm10' } }, false);
+    const art = artStub({ oldest: false, picks: { 'lightning bolt': 'm10' }, tokenPicks: {} }, false);
     const strip = await openBolt(art);
     await waitFor(() => expect(strip[1]!.getAttribute('aria-pressed')).toBe('true'));
     fireEvent.click(strip[3]!);
@@ -104,12 +104,12 @@ describe('LibraryCards', () => {
 
 describe('OldestArtToggle', () => {
   it('shows the stored rule, and draws it back when the server refuses a change', async () => {
-    const art = artStub({ oldest: true, picks: {} }, false);
+    const art = artStub({ oldest: true, picks: {}, tokenPicks: {} }, false);
     render(createElement(OldestArtToggle, { client: art }));
     const toggle = screen.getByTestId<HTMLInputElement>('settings-art-oldest');
     await waitFor(() => expect(toggle.checked).toBe(true));
     fireEvent.click(toggle);
-    await waitFor(() => expect(art.puts).toEqual([{ oldest: false, picks: {} }]));
+    await waitFor(() => expect(art.puts).toEqual([{ oldest: false, picks: {}, tokenPicks: {} }]));
     await waitFor(() => expect(toggle.checked).toBe(true));
   });
 });

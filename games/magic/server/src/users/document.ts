@@ -39,6 +39,14 @@ export const ArtRulesSchema = z.object({
 	oldest: z.boolean(),
 	/** Normalised card name (`normaliseName`) → the Scryfall id of the printing they picked. */
 	picks: z.record(z.string(), z.string()),
+	/**
+	 * Token picks, keyed the way the art table does (`t:<tokenscript>`, `t:b_2_2_zombie`): the
+	 * Scryfall id of the printing they picked. A token's NAME cannot pick its art (deathtouch and
+	 * toxic Wurms are all "Phyrexian Wurm Token"), so the tokenscript is the key — Forge's own
+	 * ImageKey names it, and the art table rows are keyed by it. Absent on every stored document:
+	 * no token has ever been pinnable, so the default is none.
+	 */
+	tokenPicks: z.record(z.string(), z.string()).default({}),
 });
 export type ArtRules = z.infer<typeof ArtRulesSchema>;
 
@@ -46,13 +54,13 @@ export const MagicUserDocSchema = z.object({
 	favourites: z.record(z.string(), z.number()).default({}),
 	decks: z.record(z.string(), z.object({ lastPlayedAt: z.number() })).default({}),
 	built: z.record(z.string(), BuiltDeckDocSchema).default({}),
-	art: ArtRulesSchema.default({ oldest: false, picks: {} }),
+	art: ArtRulesSchema.default({ oldest: false, picks: {}, tokenPicks: {} }),
 	poolFavourites: z.record(z.string(), z.number()).default({}),
 });
 export type MagicUserDoc = z.infer<typeof MagicUserDocSchema>;
 
 export function emptyMagicUserDoc(): MagicUserDoc {
-	return { favourites: {}, decks: {}, built: {}, art: { oldest: false, picks: {} }, poolFavourites: {} };
+	return { favourites: {}, decks: {}, built: {}, art: { oldest: false, picks: {}, tokenPicks: {} }, poolFavourites: {} };
 }
 
 /** Art picks keyed the way every reader looks them up. */
@@ -78,7 +86,7 @@ export function mergeMagicUserDocs(from: MagicUserDoc, into: MagicUserDoc): Magi
 		favourites: under(into.favourites, from.favourites),
 		decks,
 		built: under(into.built, from.built),
-		art: { oldest: into.art.oldest, picks: under(into.art.picks, from.art.picks) },
+		art: { oldest: into.art.oldest, picks: under(into.art.picks, from.art.picks), tokenPicks: under(into.art.tokenPicks ?? {}, from.art.tokenPicks ?? {}) },
 		poolFavourites: under(into.poolFavourites, from.poolFavourites),
 	};
 }

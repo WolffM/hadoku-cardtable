@@ -84,7 +84,7 @@ describe('resolving a seat\'s pins: the settled order', () => {
 	it('a hand pick beats "always oldest"; oldest covers every card the player did not pick', async () => {
 		const { catalog, store, read } = await setup();
 		await store.update('alice', (doc) => {
-			doc.art = { oldest: true, picks: { 'lightning bolt': BOLT_M11.id } };
+			doc.art = { oldest: true, picks: { 'lightning bolt': BOLT_M11.id }, tokenPicks: {} };
 		});
 		const [pins] = await resolveArtPins([seat('alice')], { read, catalog });
 		expect(pins).toEqual({
@@ -97,7 +97,7 @@ describe('resolving a seat\'s pins: the settled order', () => {
 	it('a pick alone, with oldest off: only the picked card is pinned', async () => {
 		const { catalog, store, read } = await setup();
 		await store.update('alice', (doc) => {
-			doc.art = { oldest: false, picks: { 'lightning bolt': BOLT_LEA.id } };
+			doc.art = { oldest: false, picks: { 'lightning bolt': BOLT_LEA.id }, tokenPicks: {} };
 		});
 		expect(await resolveArtPins([seat('alice')], { read, catalog })).toEqual([{ 'lightning bolt': BOLT_LEA.id }]);
 	});
@@ -105,7 +105,7 @@ describe('resolving a seat\'s pins: the settled order', () => {
 	it('a drafted deck still in its tournament ignores both the pick and oldest', async () => {
 		const { catalog, store, read } = await setup();
 		await store.update('alice', (doc) => {
-			doc.art = { oldest: true, picks: { 'lightning bolt': BOLT_LEA.id } };
+			doc.art = { oldest: true, picks: { 'lightning bolt': BOLT_LEA.id }, tokenPicks: {} };
 		});
 		expect(await resolveArtPins([seat('alice', true)], { read, catalog })).toEqual([undefined]);
 	});
@@ -113,7 +113,7 @@ describe('resolving a seat\'s pins: the settled order', () => {
 	it("a pick that is not a printing of the card is never honoured: another card's picture cannot stand in", async () => {
 		const { catalog, store, read } = await setup();
 		await store.update('alice', (doc) => {
-			doc.art = { oldest: false, picks: { 'lightning bolt': SHOCK_M10.id, shock: 'not-an-id' } };
+			doc.art = { oldest: false, picks: { 'lightning bolt': SHOCK_M10.id, shock: 'not-an-id' }, tokenPicks: {} };
 		});
 		expect(await resolveArtPins([seat('alice')], { read, catalog })).toEqual([undefined]);
 	});
@@ -121,7 +121,7 @@ describe('resolving a seat\'s pins: the settled order', () => {
 	it("a two-faced card picked by its front's name is pinned under its whole name, which the board's faces look up", async () => {
 		const { catalog, store, read } = await setup();
 		await store.update('alice', (doc) => {
-			doc.art = { oldest: false, picks: { 'delver of secrets': DELVER_MID.id } };
+			doc.art = { oldest: false, picks: { 'delver of secrets': DELVER_MID.id }, tokenPicks: {} };
 		});
 		const [pins] = await resolveArtPins([seat('alice')], { read, catalog });
 		expect(pins).toEqual({ 'delver of secrets // insectile aberration': DELVER_MID.id });
@@ -138,7 +138,7 @@ describe('resolving a seat\'s pins: the settled order', () => {
 	it('a document that cannot be read is default art for that seat, logged once; the other seat keeps its pins', async () => {
 		const { catalog, store } = await setup();
 		await store.update('bob', (doc) => {
-			doc.art = { oldest: true, picks: {} };
+			doc.art = { oldest: true, picks: {}, tokenPicks: {} };
 		});
 		const logs: Record<string, unknown>[] = [];
 		const read: ArtRulesReader = async (userId) => {
@@ -154,7 +154,7 @@ describe('resolving a seat\'s pins: the settled order', () => {
 	it('a document not read within the budget is default art for that seat, logged once', async () => {
 		const { catalog, store } = await setup();
 		await store.update('bob', (doc) => {
-			doc.art = { oldest: true, picks: {} };
+			doc.art = { oldest: true, picks: {}, tokenPicks: {} };
 		});
 		const logs: Record<string, unknown>[] = [];
 		const read: ArtRulesReader = (userId) => (userId === 'alice' ? new Promise(() => undefined) : store.get(userId).then((d) => d.art));
@@ -188,7 +188,7 @@ describe('what the match draws with the pins', () => {
 	it('pins written while the JVM boots are drawn; pins that arrive after the first face are dropped, never half-applied', async () => {
 		const { catalog, store, read } = await setup();
 		await store.update('alice', (doc) => {
-			doc.art = { oldest: false, picks: { 'lightning bolt': BOLT_LEA.id } };
+			doc.art = { oldest: false, picks: { 'lightning bolt': BOLT_LEA.id }, tokenPicks: {} };
 		});
 		const early: { seats: ForgeSeatSpec[] } = { seats: [{ name: 'A', ai: false, deck: DECK }, { name: 'B', ai: true, deck: DECK }] };
 		const earlyArt = createArtIds(catalog, [DECK, DECK], early.seats);

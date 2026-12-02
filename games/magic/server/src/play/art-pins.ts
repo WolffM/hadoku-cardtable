@@ -89,6 +89,14 @@ export function pinsFor(deck: string, rules: ArtRules, catalog: CatalogLike | nu
 		const id = picked?.scryfallId ?? (rules.oldest ? printings[0]!.scryfallId : undefined);
 		if (id !== undefined) pins[key] = id;
 	}
+	// Token pins ride the same map, their t: prefix their own namespace: a key
+	// beginning `t:` is a tokenscript, and a normalised card name (lowercased
+	// words, no colons) can never look like one. They are NOT filtered by the
+	// deck's names — a token is never in a decklist, and a match can make any
+	// token the table knows.
+	for (const [script, id] of Object.entries(rules.tokenPicks ?? {})) {
+		if (script.startsWith('t:') && !(script in pins)) pins[script] = id;
+	}
 	return Object.keys(pins).length === 0 ? undefined : pins;
 }
 

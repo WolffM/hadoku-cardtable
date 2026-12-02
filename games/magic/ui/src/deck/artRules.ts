@@ -19,7 +19,7 @@ import { z } from 'zod';
 
 import { apiBase, pageFetch, readJson, replyAs, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
 
-const ArtRulesSchema = z.object({ oldest: z.boolean(), picks: z.record(z.string(), z.string()) });
+const ArtRulesSchema = z.object({ oldest: z.boolean(), picks: z.record(z.string(), z.string()), tokenPicks: z.record(z.string(), z.string()).default({}) });
 export type ArtRules = z.infer<typeof ArtRulesSchema>;
 
 const PrintingSchema = z.object({
@@ -43,8 +43,14 @@ export interface ArtClient {
 /** The key a card's pick is stored under: the server's `normaliseName` (`@hadoku/carddata`, whose index reads files and stays out of the browser). */
 export const pickKey = (name: string): string => name.trim().toLowerCase();
 
-/** `rules` with `name`'s pick set to `scryfallId`, or cleared by `null`. */
+/** `rules` with `name`'s pick set to `scryfallId`, or cleared by `null`. A `t:` key is a
+ * tokenscript and picks a TOKEN printing: it routes to `tokenPicks` (its own map, the same
+ * discipline — a token's name cannot pick its art), a card name routes to `picks` as before. */
 export function withPick(rules: ArtRules, name: string, scryfallId: string | null): ArtRules {
+  if (name.startsWith('t:')) {
+    const { [name]: _droppedToken, ...tokenPicks } = rules.tokenPicks ?? {};
+    return { ...rules, tokenPicks: scryfallId === null ? tokenPicks : { ...tokenPicks, [name]: scryfallId } };
+  }
   const { [pickKey(name)]: _dropped, ...picks } = rules.picks;
   return { ...rules, picks: scryfallId === null ? picks : { ...picks, [pickKey(name)]: scryfallId } };
 }

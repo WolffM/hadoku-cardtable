@@ -86,6 +86,8 @@ const TABLE = mergeArtIdIndexes(artIdIndex((pool as { cards: ArtIdSource[] }).ca
 
 const EMBLEM_NAME = /^Emblem\s*[—–-]\s*/;
 const CARD_KEY = /^c:([^|]+)\|([A-Za-z0-9]+)/;
+/** A tokenscript an ImageKey names: `t:b_2_2_zombie|2XM|29|1` → `b_2_2_zombie`. */
+const TOKEN_SCRIPT = /^t:([a-z0-9_]+)/;
 
 /** A printing a deck's line names: its set, and its collector number when the line has one. */
 interface DeckPrinting {
@@ -132,6 +134,26 @@ export function artPinsSealed(seats: object): boolean {
  * the package's barrel is the only path to it, and it would pull the Scryfall ingest into the UI's
  * typecheck, which reads this file through `ui/src/play/art.testing.ts`.
  */
+/**
+ * A tokenscript's printings, from the art table's own token rows: every
+ * `t:<script>|<SET>` variant (and the bare row), as the art picker offers them.
+ * Null for a script the table has no row for. The set code is the row's own
+ * (`2XM`, `10E`), not Scryfall's — the picker labels with it and the wire key
+ * stays the script.
+ */
+export function tokenPrintings(script: string): readonly { scryfallId: string; set: string; collectorNumber: string; releasedAt: null; artist: null }[] | null {
+	const m = /^t:[a-z0-9_]+$/.exec(script.trim().toLowerCase());
+	if (m === null) return null;
+	const bare = TABLE.get(script);
+	const out: { scryfallId: string; set: string; collectorNumber: string; releasedAt: null; artist: null }[] = [];
+	if (bare !== undefined) out.push({ scryfallId: bare, set: '', collectorNumber: '', releasedAt: null, artist: null });
+	for (const [key, id] of TABLE) {
+		if (!key.startsWith(`${script}|`)) continue;
+		out.push({ scryfallId: id, set: key.slice(script.length + 1), collectorNumber: '', releasedAt: null, artist: null });
+	}
+	return out.length === 0 ? null : out;
+}
+
 export function artPinKey(catalog: Pick<ArtCatalog, 'byName'> | null, name: string): string {
 	return (catalog?.byName(name)?.name ?? name).trim().toLowerCase();
 }
@@ -214,6 +236,13 @@ export function createArtIds(catalog: ArtCatalog | null, decks: readonly (string
 				sealed = seats.map((s) => s.artPins);
 				SEALED.add(seats);
 			}
+			// A token's pin: the seat that owns it may have picked a printing for its
+			// tokenscript (pinsFor put it in the seat's map under its `t:` key). The
+			// table's default still answers for a seat with no pin — an opponent's
+			// pins never touch your tokens, exactly as your cards.
+			const script = TOKEN_SCRIPT.exec(imageKey ?? '')?.[1];
+			const pinnedToken = script === undefined || seat == null ? undefined : pinsOf(seat)?.[`t:${script}`];
+			if (pinnedToken !== undefined) return art(pinnedToken);
 			const token = tokenArtId(TABLE, imageKey);
 			if (token !== undefined) return art(token);
 			const other = front == null || front === name || front.trim() === '' ? undefined : otherFaceId(name, front, set, seat);

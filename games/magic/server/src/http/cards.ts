@@ -30,6 +30,7 @@ import { jsonLogger } from '@hadoku/service-kernel/log';
 import { z } from 'zod';
 
 import { cardsNamed, printingsOf, searchCatalog, SEARCH_MAX, type CardCatalog } from '../pools/catalog.js';
+import { tokenPrintings } from '../play/art-ids.js';
 
 export interface CardsDeps {
 	catalog: CardCatalog;
@@ -106,6 +107,24 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 		const name = one(req.query.name);
 		if (name === null || name.trim() === '' || name.length > TEXT_MAX) return refuse(res, 400, `name is a card name, 1 to ${TEXT_MAX} characters`);
 		if (!printingsLimit(req, res)) return;
+		// A tokenscript (`t:b_2_2_zombie`) is asked exactly the way a card name is —
+		// the same picker, the same strip — and answers from the art table's token
+		// rows rather than the catalog, whose NOT_A_DECK_CARD keeps token cards out.
+		// The set code on each row is the table's own (Forge's), the name given back
+		// is the script itself: the picker never reads it as a card name.
+		if (name.startsWith('t:')) {
+			const script = name.trim().toLowerCase();
+			const rows = tokenPrintings(script);
+			if (rows === null || rows.length === 0) {
+				res.status(404).json({ error: 'no token by that script' });
+				return;
+			}
+			const withBare = rows[0]?.set === '' ? rows : [...rows];
+			// The bare row (the table's default) first, as `printings[0]` is what
+			// "always use oldest art" reads; the set variants follow in table order.
+			res.json({ name: script, printings: withBare });
+			return;
+		}
 		const found = printingsOf(deps.catalog, name);
 		if (found === null) return refuse(res, 404, 'no card by that name');
 		res.json(found);
