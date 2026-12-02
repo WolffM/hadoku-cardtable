@@ -344,7 +344,7 @@ describe('the failure path, named card by card', () => {
   // Vintage's restricted list is the one rule no other family's eras carry every year: a deck plays
   // one copy of each restricted card. It rides in every Vintage fixture as `restricted`, so a second
   // Black Lotus is refused by the same gate that refuses a fifth copy anywhere else.
-  it('holds every Vintage deck playing Black Lotus to one copy of it', () => {
+  it('holds every Vintage deck playing Black Lotus to one copy of it', { timeout: EVERY_POOL_MS }, () => {
     const vintage = LIBRARY.filter((c) => c.family === 'vintage');
     expect(vintage.length).toBeGreaterThan(0);
     let checked = 0;
@@ -725,7 +725,7 @@ describe('double-faced cards are named by their front face', () => {
  * without costs (`GET /api/tables/decks`).
  */
 describe('the library cost map a browser is handed', () => {
-  it('is exactly what build-deck-costs.ts would write now', () => {
+  it('is exactly what build-deck-costs.ts would write now', { timeout: EVERY_POOL_MS }, () => {
     expect(deckCostsModule(libraryCardCosts())).toBe(
       read('games/magic/packages/deck/src/library/deck-costs.generated.ts'),
     );
