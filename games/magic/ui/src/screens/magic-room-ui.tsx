@@ -756,8 +756,14 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const handOver = othersSeated.length > 0 && othersSeated.every((id) => id !== '');
   /** My own seat's readiness: the Gauntlet's own, else the table's. */
   const myReady = mine !== null && readyAt(players.indexOf(mine));
-  /** Nothing of the room's own to draw yet: its skeleton instead. A draft room has no table to wait on. */
-  const pending = !streamed && !settled && (!resolved || (!draftRoom && table === null));
+  /**
+   * Nothing of the room's own to draw yet: its skeleton instead. A draft room has no table to wait
+   * on, but its lobby waits for the room to name me: the record can answer before the table read's
+   * refusal sends my join, and a lobby drawn then offers seats the server would refuse. The skeleton
+   * stands in until then; a refused join settles the room and says why instead.
+   */
+  const inRoom = view !== null && view.members.some((m) => m.id === view.you.id);
+  const pending = !streamed && !settled && (!resolved || (draftRoom ? !inRoom : table === null));
   /** Whether the deck card is on the screen at all: nothing below asks for it otherwise. */
   const picking =
     !streamed && !draftRoom && picksOwnDeck(mode) && resolved && locked === null && table !== null && !spectating && loaded !== null;
@@ -2017,10 +2023,11 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
       }}
       roomMissingMessage={locked === null && table === null ? tableError : null}
     >
-      {/* A draft room draws its lobby here; its dealt pod is the full screen above, with no room
-          around it. A constructed room draws its settings card, then its table. */}
+      {/* A draft room draws its lobby here, once the room names me (`inRoom`); its dealt pod is
+          the full screen above, with no room around it. A constructed room draws its settings
+          card, then its table. */}
       {draftRoom ? (
-        draftLobby()
+        inRoom && draftLobby()
       ) : (
         <>
           {constructedSetup()}
