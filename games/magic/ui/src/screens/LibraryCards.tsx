@@ -178,7 +178,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
                   data-oldest={p.oldest ? '' : undefined}
                   data-default={p.isDefault ? '' : undefined}
                   disabled={rules === null}
-                  onClick={() => pick(open.name, p.scryfallId)}
+                  onClick={() => pick(open.cardId.startsWith('t:') ? open.cardId : open.name, p.scryfallId)}
                 >
                   <img src={cardImageUrl(p.scryfallId) ?? undefined} alt="" loading="lazy" />
                   <span className="library-cards__marks">
