@@ -426,47 +426,37 @@ export function touchedNames(file: string, src: string, patch: string): string[]
 
 const IMPORT = /(?:^|\n)\s*(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|(?:^|\n)\s*import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g;
 
-/** `importsOf`'s answers, per repo: a repo is read once, so what a file imports is parsed once. */
-const importCache = new WeakMap<Repo, Map<string, string[]>>();
+/**
+ * `derive(repo, key)`, once per repo and key: a repo is read once, so what is parsed from it is parsed
+ * once. A select asks the same question of a file for every spec, change and use that reaches it, and
+ * asking afresh each time was most of a replay's time.
+ */
+function memo<T>(derive: (repo: Repo, key: string) => T): (repo: Repo, key: string) => T {
+  const byRepo = new WeakMap<Repo, Map<string, T>>();
+  return (repo, key) => {
+    let known = byRepo.get(repo);
+    if (known === undefined) byRepo.set(repo, (known = new Map()));
+    if (!known.has(key)) known.set(key, derive(repo, key));
+    return known.get(key)!;
+  };
+}
 
 /** The repo paths `file` imports: by relative specifier, or a workspace package by its name (npm modules are not followed). */
-export function importsOf(repo: Repo, file: string): string[] {
-  let byFile = importCache.get(repo);
-  if (byFile === undefined) importCache.set(repo, (byFile = new Map()));
-  let out = byFile.get(file);
-  if (out !== undefined) return out;
-  out = [];
-  for (const m of (repo.read(file) ?? '').matchAll(IMPORT)) {
-    const target = resolveImport(repo, file, m[1] ?? m[2] ?? m[3]);
-    if (target) out.push(target);
-  }
-  byFile.set(file, out);
-  return out;
-}
+export const importsOf = memo((repo, file): string[] =>
+  [...(repo.read(file) ?? '').matchAll(IMPORT)].flatMap((m) => resolveImport(repo, file, m[1] ?? m[2] ?? m[3]) || []),
+);
 
-/** The games under `games/`, read once per tree: a whole-tree walk per import resolved was most of a replay's time. */
-const gamesCache = new WeakMap<Repo, string[]>();
-function gamesOf(repo: Repo): string[] {
-  let games = gamesCache.get(repo);
-  if (games === undefined) {
-    games = [...new Set(repo.list('games').map((f) => f.split('/')[1]))];
-    gamesCache.set(repo, games);
-  }
-  return games;
-}
+/** The games under `dir` (`games`). */
+const gamesIn = memo((repo, dir): string[] => [...new Set(repo.list(dir).map((f) => f.slice(dir.length + 1).split('/')[0]))]);
 
 /**
  * Where workspace package `@hadoku/<name>` lives: `packages/<name>`, a game's `games/<game>/packages/<name>`,
  * or a game's server or UI, `games/<game>/{server,ui}`, whose directory is not its name (`@hadoku/magic-server`,
  * `@hadoku/magic-ui`).
  */
-const packageDirs = new WeakMap<Repo, Map<string, string | null>>();
-function packageDir(repo: Repo, name: string): string | null {
-  let known = packageDirs.get(repo);
-  if (known === undefined) packageDirs.set(repo, (known = new Map()));
-  if (known.has(name)) return known.get(name)!;
-  const games = gamesOf(repo);
-  const dir =
+const packageDir = memo((repo, name): string | null => {
+  const games = gamesIn(repo, 'games');
+  return (
     ['packages', ...games.map((g) => `games/${g}/packages`)].map((d) => `${d}/${name}`).find((d) => repo.read(`${d}/package.json`) !== null) ??
     games
       .flatMap((g) => [`games/${g}/server`, `games/${g}/ui`])
@@ -474,10 +464,9 @@ function packageDir(repo: Repo, name: string): string | null {
         const manifest = repo.read(`${d}/package.json`);
         return manifest !== null && (JSON.parse(manifest) as { name?: string }).name === `@hadoku/${name}`;
       }) ??
-    null;
-  known.set(name, dir);
-  return dir;
-}
+    null
+  );
+});
 
 /** The repo path a specifier in `from` names (`./x.js` may be `x.ts`; `@hadoku/deck/library` is what that package exports as `./library`), or null. */
 export function resolveImport(repo: Repo, from: string, spec: string): string | null {
@@ -700,7 +689,7 @@ export function cssChangeKeys(repo: Repo, file: string, patch: string | undefine
   if (direct.classes.size === 0) return { direct, reached, via, typesOnly: false };
   const uses = [...direct.classes].map((c) => new RegExp(`['"\`][^'"\`\n]*(?<![\\w-])${escape(c)}(?![\\w-])`));
   // The site, each game's UI and the platform's UI packages: a package's sheet is drawn by its own components.
-  for (const f of [...repo.list('apps/ui'), ...gamesOf(repo).flatMap((g) => repo.list(`games/${g}/ui`)), ...repo.list('packages')]) {
+  for (const f of [...repo.list('apps/ui'), ...gamesIn(repo, 'games').flatMap((g) => repo.list(`games/${g}/ui`)), ...repo.list('packages')]) {
     if (!f.endsWith('.tsx')) continue;
     const lines = (repo.read(f) ?? '').split('\n');
     const hits = lines.flatMap((l, i) => (uses.some((u) => u.test(l)) ? [i] : []));
@@ -740,61 +729,76 @@ export function declarations(src: string): Decl[] {
   return out;
 }
 
-const declsByName = (src: string): Map<string, string> => {
-  const out = new Map<string, string>();
-  for (const d of declarations(src)) out.set(d.name, (out.has(d.name) ? `${out.get(d.name)}\n` : '') + d.text);
-  return out;
-};
-
 /**
- * The text a spec effectively runs: its own source plus the bodies of the
- * e2e helper declarations it reaches, transitively. A helper file imported by
- * nearly every spec (`play/board.ts`) only counts for the functions a spec
- * calls, not for every test id the file happens to mention.
+ * The parts of the text a spec effectively runs: its own source (by path), then
+ * the e2e helper declarations it reaches, transitively (`<file>#<name>`). A
+ * helper file imported by nearly every spec (`play/board.ts`) only counts for
+ * the functions a spec calls, not for every test id the file happens to mention.
  */
-export function specText(repo: Repo, spec: string): string {
-  const parts: string[] = [repo.read(spec) ?? ''];
-  const decls = new Map<string, Map<string, string>>();
-  const declsOf = (f: string): Map<string, string> => {
-    if (!decls.has(f)) decls.set(f, declsByName(repo.read(f) ?? ''));
-    return decls.get(f)!;
-  };
+function specParts(repo: Repo, spec: string): string[] {
+  const parts = [spec];
   const seen = new Set<string>();
-  // Work items: a text, the file it lives in. Names it mentions are resolved
-  // against that file's own declarations and the e2e helpers it imports.
-  const todo: { text: string; file: string }[] = [{ text: parts[0], file: spec }];
+  const todo = [spec];
   while (todo.length) {
-    const { text, file } = todo.pop()!;
-    const words = new Set(text.match(/[A-Za-z_$][\w$]*/g) ?? []);
-    const scopes = [file, ...importsOf(repo, file).filter((f) => f.startsWith('e2e/'))];
-    for (const scope of scopes) {
-      for (const [name, body] of declsOf(scope)) {
-        const id = `${scope}#${name}`;
-        if (seen.has(id) || !words.has(name)) continue;
-        seen.add(id);
-        parts.push(body);
-        todo.push({ text: body, file: scope });
-      }
+    for (const id of namedFrom(repo, todo.pop()!)) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      parts.push(id);
+      todo.push(id);
     }
   }
-  return parts.join('\n');
+  return parts;
 }
+
+/** A file's top-level declarations, by name: a name declared twice is both its texts. */
+const declsByName = memo((repo, file): Map<string, string> => {
+  const out = new Map<string, string>();
+  for (const d of declarations(repo.read(file) ?? '')) out.set(d.name, (out.has(d.name) ? `${out.get(d.name)}\n` : '') + d.text);
+  return out;
+});
+
+/** A part's text (`specParts`). */
+function partText(repo: Repo, id: string): string {
+  const cut = id.lastIndexOf('#');
+  return cut < 0 ? (repo.read(id) ?? '') : declsByName(repo, id.slice(0, cut)).get(id.slice(cut + 1))!;
+}
+
+/**
+ * The declarations a part names, in its own file and then the e2e helpers that
+ * file imports: asked once per part, not once per spec reaching it.
+ */
+const namedFrom = memo((repo, from): string[] => {
+  const file = from.includes('#') ? from.slice(0, from.lastIndexOf('#')) : from;
+  const words = new Set(partText(repo, from).match(/[A-Za-z_$][\w$]*/g) ?? []);
+  return [file, ...importsOf(repo, file).filter((f) => f.startsWith('e2e/'))].flatMap((scope) => [...declsByName(repo, scope).keys()].filter((name) => words.has(name)).map((name) => `${scope}#${name}`));
+});
 
 /** What `touched` reads off a spec's text whatever the keys, so a spec is scanned once and not once per key. */
 interface SpecScan {
+  /** Its parts' texts, joined by line. */
   text: string;
-  /** Every short quoted string in it. */
-  quoted: string[];
+  /**
+   * Each part's maximal runs of word characters and dashes, and the `.name`s a selector can open with
+   * (`touched`'s class rule): the text's are theirs, since neither crosses a line.
+   */
+  parts: { words: Set<string>; classes: Set<string> }[];
   /** A selector's `[data-testid^="live-button"]` names every id it is a prefix of. */
   prefixSelectors: string[];
 }
 
-function scanSpec(text: string): SpecScan {
-  return {
-    text,
-    quoted: [...new Set([...text.matchAll(/(['"`])([^'"`\n]{2,80}?)\1/g)].map((m) => m[2]))],
-    prefixSelectors: [...text.matchAll(/data-testid[\^*]=\\?["']([^"'\\]+)/g)].map((m) => m[1]),
-  };
+/** A selector's `.name`, never a file name's extension: what may stand before the dot. */
+const CLASS_OPEN = `(?<=^|[\\s'"\`>,(+~:])\\.`;
+
+/** Once per part: a helper is part of most specs. */
+const partKeys = memo((repo, id): SpecScan['parts'][number] => {
+  const text = partText(repo, id);
+  return { words: new Set(text.match(/[\w-]+/g)), classes: new Set([...text.matchAll(new RegExp(`${CLASS_OPEN}([\\w-]+)`, 'g'))].map((m) => m[1])) };
+});
+
+function scanSpec(repo: Repo, spec: string): SpecScan {
+  const parts = specParts(repo, spec);
+  const text = parts.map((id) => partText(repo, id)).join('\n');
+  return { text, parts: parts.map((id) => partKeys(repo, id)), prefixSelectors: [...text.matchAll(/data-testid[\^*]=\\?["']([^"'\\]+)/g)].map((m) => m[1]) };
 }
 
 /** Each pattern `touched` builds, compiled once: the same key is tried against every spec. */
@@ -805,18 +809,17 @@ const pattern = (source: string): RegExp => {
   return re;
 };
 
+/** A key of word characters and dashes only (every class and attribute is): it stands alone exactly where it is one of a part's `words`. */
+const WORD = /^[\w-]+$/;
+
 /** Which of `keys` a spec touches, as printable names; empty if none. */
-export function touched({ text, quoted, prefixSelectors }: SpecScan, keys: Keys): string[] {
+export function touched({ text, parts, prefixSelectors }: SpecScan, keys: Keys): string[] {
+  const alone = (key: string): boolean => (WORD.test(key) ? parts.some((p) => p.words.has(key)) : pattern(`(?<![\\w-])${escape(key)}(?![\\w-])`).test(text));
   const hits: string[] = [];
-  for (const id of keys.testids) {
-    if (pattern(`(?<![\\w-])${escape(id)}(?![\\w-])`).test(text) || prefixSelectors.some((p) => id.startsWith(p))) hits.push(`testid ${id}`);
-  }
-  for (const p of keys.prefixes) {
-    if (quoted.some((q) => q.startsWith(p)) || text.includes(p)) hits.push(`testid ${p}*`);
-  }
-  for (const a of keys.attrs) if (pattern(`(?<![\\w-])${escape(a)}(?![\\w-])`).test(text)) hits.push(`attr ${a}`);
-  // A selector's `.name`, never a file name's extension.
-  for (const c of keys.classes) if (pattern(`(?<=^|[\\s'"\`>,(+~:])\\.${escape(c)}(?![\\w-])`).test(text)) hits.push(`class .${c}`);
+  for (const id of keys.testids) if (alone(id) || prefixSelectors.some((p) => id.startsWith(p))) hits.push(`testid ${id}`);
+  for (const p of keys.prefixes) if (text.includes(p)) hits.push(`testid ${p}*`);
+  for (const a of keys.attrs) if (alone(a)) hits.push(`attr ${a}`);
+  for (const c of keys.classes) if (WORD.test(c) ? parts.some((p) => p.classes.has(c)) : pattern(`${CLASS_OPEN}${escape(c)}(?![\\w-])`).test(text)) hits.push(`class .${c}`);
   return hits;
 }
 
@@ -852,13 +855,18 @@ function importersIn(repo: Repo, ...dirs: string[]): Map<string, string[]> {
   return rev;
 }
 
+/** `byKey`'s map under `key`, made empty on first use. */
+const entry = <K, V>(byKey: Map<K, Map<string, V>>, key: K): Map<string, V> => byKey.get(key) ?? byKey.set(key, new Map()).get(key)!;
+
 /** The names `importer` binds from `file`: imported name (`default` for a default import, `*` for a namespace) to local name. */
-export function bindings(repo: Repo, importer: string, file: string): Map<string, string> {
-  const out = new Map<string, string>();
+export const bindings = (repo: Repo, importer: string, file: string): Map<string, string> => bindingsIn(repo, importer).get(file) ?? new Map();
+const bindingsIn = memo((repo, importer): Map<string | null, Map<string, string>> => {
+  const byFile = new Map<string | null, Map<string, string>>();
   const src = repo.read(importer) ?? '';
   const re = /(?:^|\n)\s*import\s+(type\s+)?([^'"]*?)\s*from\s*['"]([^'"]+)['"]/g;
   for (const m of src.matchAll(re)) {
-    if (m[1] || resolveImport(repo, importer, m[3]) !== file) continue;
+    if (m[1]) continue;
+    const out = entry(byFile, resolveImport(repo, importer, m[3]));
     const clause = m[2];
     const def = /^([A-Za-z_$][\w$]*)\s*(?:,|$)/.exec(clause);
     if (def) out.set('default', def[1]);
@@ -870,25 +878,27 @@ export function bindings(repo: Repo, importer: string, file: string): Map<string
       if (orig && !/^type\s/.test(part.trim())) out.set(orig, local ?? orig);
     }
   }
-  return out;
-}
+  return byFile;
+});
 
 /** The names `importer` re-exports from `file` (`export { a as b } from`, `export * from`): original name to exported name, `*` for all. */
-export function reexports(repo: Repo, importer: string, file: string): Map<string, string> {
-  const out = new Map<string, string>();
+export const reexports = (repo: Repo, importer: string, file: string): Map<string, string> => reexportsIn(repo, importer).get(file) ?? new Map();
+const reexportsIn = memo((repo, importer): Map<string | null, Map<string, string>> => {
+  const byFile = new Map<string | null, Map<string, string>>();
   const src = repo.read(importer) ?? '';
   for (const m of src.matchAll(/(?:^|\n)\s*export\s+(type\s+)?(\*|\{[^}]*\})\s*from\s*['"]([^'"]+)['"]/g)) {
-    if (m[1] || resolveImport(repo, importer, m[3]) !== file) continue;
+    if (m[1]) continue;
+    const out = entry(byFile, resolveImport(repo, importer, m[3]));
     if (m[2] === '*') out.set('*', '*');
     for (const part of m[2] === '*' ? [] : m[2].slice(1, -1).split(',')) {
       const [orig, alias] = part.split(/\s+as\s+/).map((x) => x.trim());
       if (orig && !/^type\s/.test(orig)) out.set(orig, alias ?? orig);
     }
   }
-  return out;
-}
+  return byFile;
+});
 
-const mentions = (text: string, name: string): boolean => new RegExp(`(?<![\\w$.])${escape(name)}(?![\\w$])`).test(text);
+const mentions = (text: string, name: string): boolean => pattern(`(?<![\\w$.])${escape(name)}(?![\\w$])`).test(text);
 
 export interface Reached {
   /** Rendered by what the diff touched itself. */
@@ -910,6 +920,14 @@ interface Use {
   depth: number;
 }
 
+/** A module's top-level declarations; JSON has none. */
+const declsIn = memo((repo, f): Decl[] => (f.endsWith('.json') ? [] : declarations(repo.read(f) ?? '')));
+
+/** A module's top-level code before any declaration, imports aside: a test file's `describe`, an entry's render. */
+const topLevel = memo((repo, f): string =>
+  (repo.read(f) ?? '').split('\n').slice(0, (declsIn(repo, f)[0]?.start ?? Infinity) - 1).join('\n').replace(STATEMENT_FROM, ''),
+);
+
 /**
  * Walks from the top-level declarations a diff of `file` touches to whatever
  * uses them, by name: the declarations naming one in its own file, and in each
@@ -920,13 +938,8 @@ interface Use {
  * `interface` and `type` declarations are erased at build and lead nowhere.
  */
 function walkUses(repo: Repo, importers: Map<string, string[]>, file: string, patch: string | undefined, visit: (u: Use, start: boolean) => boolean): { typesOnly: boolean } {
-  const declCache = new Map<string, Decl[]>();
-  const declsOf = (f: string): Decl[] => {
-    if (!declCache.has(f)) declCache.set(f, f.endsWith('.json') ? [] : declarations(repo.read(f) ?? ''));
-    return declCache.get(f)!;
-  };
   const mentionLines = (d: Decl, name: string): number[] => d.text.split('\n').flatMap((l, i) => (mentions(l, name) ? [d.start + i] : []));
-  const own = declsOf(file);
+  const own = declsIn(repo, file);
   const lines = patch ? changedLines(patch, repo.read(file) ?? undefined) : [];
   const hit = own.filter((d) => lines.some((l) => l >= d.start && l <= d.end));
   const start: Use[] = !own.length
@@ -941,15 +954,13 @@ function walkUses(repo: Repo, importers: Map<string, string[]>, file: string, pa
     seen.add(id);
     if (visit(u, start.includes(u))) continue;
     const name = u.decl?.name;
-    if (u.decl) for (const d of declsOf(u.file)) if (d !== u.decl && d.start > 0 && mentions(d.text, name!)) todo.push({ file: u.file, decl: d, lines: mentionLines(d, name!), depth: u.depth });
+    if (u.decl) for (const d of declsIn(repo, u.file)) if (d !== u.decl && d.start > 0 && mentions(d.text, name!)) todo.push({ file: u.file, decl: d, lines: mentionLines(d, name!), depth: u.depth });
     for (const g of importers.get(u.file) ?? []) {
       const b = bindings(repo, g, u.file);
       const local = u.decl === null ? [...b.values()] : [b.get(name!), u.decl.isDefault ? b.get('default') : undefined, b.get('*')].filter((x): x is string => Boolean(x));
-      const users = declsOf(g).filter((d) => local.some((x) => mentions(d.text, x)));
+      const users = declsIn(repo, g).filter((d) => local.some((x) => mentions(d.text, x)));
       for (const d of users) todo.push({ file: g, decl: d, lines: local.flatMap((x) => mentionLines(d, x)), depth: u.depth + 1 });
-      // Top-level code before any declaration: a test file's `describe`, an entry's render.
-      const body = (repo.read(g) ?? '').split('\n').slice(0, (declsOf(g)[0]?.start ?? Infinity) - 1).join('\n').replace(STATEMENT_FROM, '');
-      if (!users.length && local.some((x) => mentions(body, x))) todo.push({ file: g, decl: null, lines: null, depth: u.depth + 1 });
+      if (!users.length && local.some((x) => mentions(topLevel(repo, g), x))) todo.push({ file: g, decl: null, lines: null, depth: u.depth + 1 });
       const rx = reexports(repo, g, u.file);
       const out = u.decl === null ? [...rx.values()] : [rx.get(name!) ?? (rx.has('*') ? name! : undefined)].filter((x): x is string => Boolean(x));
       for (const x of out) todo.push({ file: g, decl: x === '*' ? null : { name: x, start: 0, end: 0, text: '', isDefault: false, isType: false }, lines: [], depth: u.depth + 1 });
@@ -1117,7 +1128,7 @@ export function select(repo: Repo, changes: Change[], { deferFull = false, fullS
   };
   const specScans = new Map<string, SpecScan>();
   const scanOf = (s: string): SpecScan => {
-    if (!specScans.has(s)) specScans.set(s, scanSpec(specText(repo, `e2e/${s}`)));
+    if (!specScans.has(s)) specScans.set(s, scanSpec(repo, `e2e/${s}`));
     return specScans.get(s)!;
   };
   /** The specs using what `c` touched. */
@@ -1285,7 +1296,7 @@ export function select(repo: Repo, changes: Change[], { deferFull = false, fullS
       }
       for (const s of specsUsing(c)) addSpec(s, 2, `uses ${f}`, W.importer);
       // The site's UI, each game's UI and the packages they can import; a game's server is server code, as apps/server was.
-      uiImporters ??= importersIn(repo, 'apps/ui', 'packages', ...gamesOf(repo).flatMap((g) => [`games/${g}/ui`, `games/${g}/packages`]));
+      uiImporters ??= importersIn(repo, 'apps/ui', 'packages', ...gamesIn(repo, 'games').flatMap((g) => [`games/${g}/ui`, `games/${g}/packages`]));
       const r = f.endsWith('.css') ? cssChangeKeys(repo, f, c.patch) : reachedKeys(repo, uiImporters, f, c.patch);
       if (keyCount(r.direct) + keyCount(r.reached) === 0) {
         if (r.typesOnly) reasons.push(`${f}: type declarations only — tsc covers them`);
