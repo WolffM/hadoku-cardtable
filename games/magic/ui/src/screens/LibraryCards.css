@@ -81,12 +81,14 @@
 
 .library-cards__strip {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  /* Fixed tracks: the art is the track's width at a card's ratio, so a flexible track would make its height depend on how many columns fit, which the printing count and the scrollbar change. */
+  grid-template-columns: repeat(auto-fill, 140px);
   /* A tile clips its overflow, which drops its grid minimum to zero: auto rows past the max-height would share it out and clip each tile to its name bar. */
   grid-auto-rows: max-content;
   gap: 8px;
-  max-height: 60vh;
+  max-height: calc(100dvh - 220px);
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 
@@ -118,7 +120,8 @@
   display: block;
   width: 100%;
   aspect-ratio: var(--card-ratio);
-  object-fit: cover;
+  object-fit: contain;
+  background: var(--color-bg-card);
 }
 
 .library-cards__printing .library-cards__marks {

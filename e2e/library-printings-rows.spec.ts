@@ -66,7 +66,7 @@ const fits = (page: Page): Promise<TileFit[]> =>
     }),
   );
 
-async function expectWholeTiles(page: Page, what: string, shot: string): Promise<void> {
+async function expectWholeTiles(page: Page, what: string, shot: string): Promise<number> {
   const strip = page.getByTestId('library-printing');
   await expect(strip.first()).toBeVisible({ timeout: 15_000 });
   const measured = await fits(page);
@@ -77,6 +77,9 @@ async function expectWholeTiles(page: Page, what: string, shot: string): Promise
   // Soft, so a red names every strip that clips, the card's as well as the token's.
   expect.soft(measured.filter((f) => f.image <= f.imageWidth), `${what}: every image is card-shaped`).toEqual([]);
   expect.soft(measured.filter((f) => f.tile < f.set - 1), `${what}: every tile holds its whole image and set line`).toEqual([]);
+  const art = measured[0]!.image;
+  expect.soft(measured.filter((f) => Math.abs(f.image - art) > 1), `${what}: every image is the same height`).toEqual([]);
+  return art;
 }
 
 withScrollbars(titled('every printing tile in the Library holds its whole image, for a token with many printings and for a card in a short window'), async ({ browser, stack }) => {
@@ -99,7 +102,7 @@ withScrollbars(titled('every printing tile in the Library holds its whole image,
   const tokenCount = await printings('t:b_2_2_zombie');
   expect(tokenCount, 'more printings than the strip shows at once').toBeGreaterThan(20);
   await expect(page.getByTestId('library-printing')).toHaveCount(tokenCount, { timeout: 15_000 });
-  await expectWholeTiles(page, 'the Zombie token', 'token-zombie-1280x800');
+  const tokenArt = await expectWholeTiles(page, 'the Zombie token', 'token-zombie-1280x800');
 
   // A card: Mountain's printings in a window too short for two rows of them.
   await resizeWindow(page, { width: 1280, height: 420 });
@@ -109,5 +112,6 @@ withScrollbars(titled('every printing tile in the Library holds its whole image,
   await card.click();
   await expect(page.locator('[data-testid="library-printings"][aria-label="Mountain"]')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('library-printing')).toHaveCount(await printings('Mountain'), { timeout: 15_000 });
-  await expectWholeTiles(page, 'Mountain', 'card-mountain-1280x420');
+  const cardArt = await expectWholeTiles(page, 'Mountain', 'card-mountain-1280x420');
+  expect(Math.abs(cardArt - tokenArt), 'the art is as tall in a short strip as in a long one').toBeLessThanOrEqual(1);
 });
