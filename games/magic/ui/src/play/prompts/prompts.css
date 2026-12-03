@@ -927,7 +927,7 @@
 }
 
 /*
- * A card that has just been dropped slides from where it was let go to its place (`../lift.ts`'s
+ * A card that has just been dropped slides from where it was let go to its place (the motion kit's
  * `flip`), and a transform counts toward its box's scroll overflow: the body drew a sideways scroll
  * bar for the length of every slide across a zone. The sheet never scrolls sideways; nothing it holds
  * is ever outside it once still.

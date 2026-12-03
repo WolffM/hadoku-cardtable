@@ -58,7 +58,7 @@
  *
  * In the alternate, the four groups are drawn as LANES ACROSS the slot rather than bands down it, and that
  * was measured, not chosen: the slot is 840 × 130 at 1280×800, where four
- * bands are a 21px card and four lanes are a 100px one. `board.css` has the
+ * bands are a 21px card and four lanes are a 100px one. `zones.css` has the
  * arithmetic. The attribute stays `data-board-row` — a row of the table, which
  * is what it is — and which axis the stylesheet draws it on is the
  * stylesheet's business.
@@ -101,7 +101,7 @@
  * The operator, 2026-09-26: *"use a vertical bar for showing the players
  * health, avatar, name, hand, library. horizontal space is precious"*. So the
  * avatar, the life on it, the name, the mana pool and the library count stack
- * in ONE narrow column at the seat's left edge (`board.css`, `--who-w`), and
+ * in ONE narrow column at the seat's left edge (`seat.css`, `--who-w`), and
  * the width a header strip would spend goes to the battlefield.
  *
  * Ours still reads as ours (the operator, 2026-09-25: *"avatar and number looks
@@ -153,7 +153,7 @@
  * The operator, 2026-09-26: *"vertical words are impossible to read, lets try
  * it differently"*. Nothing on this board is set rotated. A battlefield lane's
  * label is a horizontal strip across the top of its own lane, a FIXED track
- * (`board.css`), so it reads straight and still cannot be pushed by what the lane
+ * (`zones.css`), so it reads straight and still cannot be pushed by what the lane
  * holds. `Board.test.ts` greps the stylesheet for `writing-mode` and `rotate` to
  * keep it that way; the one rotation left on the board is a TAPPED CARD, which is
  * a card turned sideways and not a word (`card.css`).
@@ -216,7 +216,7 @@
  *     `[data-card-id="<id>"]` still finds exactly one element anywhere on the
  *     board, and a `:scope >` query still measures one card's box;
  *
- *     **A battlefield writes `--cols` in three places and `board.css` sizes the
+ *     **A battlefield writes `--cols` in three places and `zones.css` sizes the
  *     zone from it**: on `ul.zone__rows`, every pile on that battlefield; on
  *     each lane's `<li>`, that lane's piles; and on the viewer's own hand list,
  *     its cards. The stylesheet cannot take these itself — a lane is `contain:
@@ -407,7 +407,7 @@ function Zone({
       <ul
         className={portrait && zone === 'hand' ? 'zone__cards edge-cue' : 'zone__cards'}
         /*
-         * The count `board.css` sizes this list from — see `Battlefield` below.
+         * The count `zones.css` sizes this list from — see `Battlefield` below.
          * A HAND only: a graveyard and an exile are piles, sized by their own box
          * and not by a row count, so writing it there would be dead markup.
          */
@@ -436,7 +436,7 @@ function Zone({
  * table works and why it needs no captions. So this draws no `<h4>`, no border
  * and no fill; the fill each row still has is its SURFACE (a battlefield is
  * sunken, a hand is raised), which is a different instruction of the operator's
- * and is `board.css`'s.
+ * and is `zones.css`'s.
  *
  * Two things survive the deletion and neither is cosmetic:
  *
@@ -469,7 +469,7 @@ function ZoneShell({
   /**
    * A pile holding a card Forge offers to be played from it (flashback, a library top under
    * Courser). A library wears the ring on its box; a graveyard or exile pile only says so
-   * (`data-can-act`), the ring being on the offered card's own strip (`board.css`).
+   * (`data-can-act`), the ring being on the offered card's own strip (`zones.css`).
    */
   canAct?: boolean;
   /** A pile's opener — see `Zone`'s `onOpen`. */
@@ -620,7 +620,7 @@ function Battlefield({
         </div>
       ) : (
         /*
-         * `--cols` is the count `board.css` cannot take for itself: a lane is
+         * `--cols` is the count `zones.css` cannot take for itself: a lane is
          * `contain: size`, so nothing inside it contributes to its width, and the
          * zone-wide row count has to be summed across the four lanes, which no
          * selector can do. The stylesheet turns these two numbers into the row
@@ -678,7 +678,7 @@ function Battlefield({
  * `[data-owner="them"]` is how the presence layer finds the OTHER seat's hand,
  * and a strip at the bottom claiming to be theirs would be found first — and
  * `zone--backs` is what the stylesheet sizes the strip by on either side
- * (`board.css`), never the side it happens to be on.
+ * (`zones.css`), never the side it happens to be on.
  */
 function HiddenHand({ player, ownerSide, interaction }: { player: BoardPlayer; ownerSide: ZoneOwner; interaction: BoardInteraction | undefined }) {
   return (
@@ -767,7 +767,7 @@ function PlayerArea({
       data-player-id={player.id}
       data-viewer={player.isViewer || undefined}
       data-selectable={selectable || undefined}
-      // The active side's edge light and the other's shade (`board.css`'s `.seat[data-active]`),
+      // The active side's edge light and the other's shade (`seat.css`'s `.seat[data-active]`),
       // and the ring of the seat Forge is waiting on (`card.css`'s `.seat[data-priority]`).
       data-active={player.isActive || undefined}
       data-priority={player.hasPriority || undefined}
@@ -778,7 +778,7 @@ function PlayerArea({
        * avatar with its life, the name, its status, the counts, then the mana pool — and,
        * on the viewer's side, the one control on this board that is ours.
        *
-       * A column in this order (`board.css`'s `.seat__who`), with the avatar block at
+       * A column in this order (`seat.css`'s `.seat__who`), with the avatar block at
        * the seat's OUTER end so the two faces stay at opposite ends of the canvas and
        * nothing arriving mid-game moves one. Only the pool keeps its room while empty;
        * the status and the counts take what they draw, the graveyard the rest.
@@ -850,7 +850,7 @@ function PlayerArea({
           {/*
            * The piles, in the REST of the seat's one left column — under the avatar and
            * the counts, with everything they leave. The opponent's column
-           * is the vertical mirror (`board.css`, `column-reverse`): exile strip,
+           * is the vertical mirror (`seat.css`, `column-reverse`): exile strip,
            * graveyard, counts, avatar nearest the centre. Graveyard first: it is the
            * one that fills up, and the one that gets the space.
            */}
@@ -924,7 +924,7 @@ function PlayerArea({
        * but an emblem, which is a medallion on the face. At the end of the hand row, the board's
        * bottom right on yours and the mirror on theirs (the operator, 2026-10-22: "for command zone
        * i guess we need a place for that. maybe by default we use the bottom right of the board?").
-       * Drawn only while it holds a card, and the hand alone gives it room (`board.css`). Its cards
+       * Drawn only while it holds a card, and the hand alone gives it room (`seat.css`). Its cards
        * overlap past two cards' width, and a click opens them all as a pile, as a graveyard does (the
        * operator, 2026-10-22: "ideally it is expandable just liky gy/exile").
        *
@@ -938,7 +938,7 @@ function PlayerArea({
   );
 }
 
-/** Every box `board.css` sizes cards from, measured (`zone-box.ts`) — the boxes a render added, from that render's own commit. */
+/** Every box `seat.css` and `zones.css` size cards from, measured (`zone-box.ts`) — the boxes a render added, from that render's own commit. */
 function useZoneBoxes(root: { readonly current: HTMLElement | null }): void {
   const boxes = useRef<ZoneBoxes | null | undefined>(undefined);
   useLayoutEffect(() => {
@@ -1580,7 +1580,7 @@ export function Board({
          * No game-over banner here: `LiveBoard` draws a full result screen over
          * the board when `view.gameOver`, as
          * `<section data-testid="game-result" class="board__over">`, styled
-         * entirely in `live.css`. `Board` itself draws no game-over text and
+         * entirely in `live/series/result.css`. `Board` itself draws no game-over text and
          * owns no `.board__over` rule — see `Board.test.ts`'s
          * "the turn bar is deleted" describe block.
          */}

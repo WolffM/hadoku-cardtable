@@ -1,7 +1,7 @@
 /*
  * Portrait's one bottom bar (Mockup 2): the open decision's own buttons in OK's place, with its question as
  * one line; the other seat's turn as one status line; and ⋯, which holds Chat, Menu and the zoom (pinch
- * still zooms). Every control in it is a control drawn nowhere else in portrait. `live.css` leaves it
+ * still zooms). Every control in it is a control drawn nowhere else in portrait. `action-bar.css` leaves it
  * `display: none` outside `:root[data-layout="portrait"]`, so it draws nothing on desktop and costs the
  * table no layout there.
  *
@@ -76,7 +76,6 @@ export function ActionBar({ answer, waiting, menuOpen, onMenu, chatOpen, onChat 
       <div className="action-bar__sheet" data-open={moreOpen ? '' : undefined} data-testid="action-more-sheet">
         <button
           type="button"
-          className="action-bar__chat"
           data-testid="action-chat"
           aria-expanded={chatOpen}
           onClick={() => {
@@ -84,11 +83,6 @@ export function ActionBar({ answer, waiting, menuOpen, onMenu, chatOpen, onChat 
             onChat();
           }}
         >
-          {/* The unread badge (Settled 7) has no signal to show yet: `@wolffm/watchparty-ui`'s
-              `RoomChromeProps` exposes no unread-count callback, only `onLayoutChange` (width,
-              collapsed). The slot is here so the element exists and the CSS is written; it reads
-              zero until a cross-repo ask gives this a real count. */}
-          <span className="action-bar__badge" data-testid="action-chat-badge" hidden />
           <svg className="action-bar__art" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
           </svg>
@@ -96,7 +90,6 @@ export function ActionBar({ answer, waiting, menuOpen, onMenu, chatOpen, onChat 
         </button>
         <button
           type="button"
-          className="action-bar__menu-toggle"
           data-testid="action-menu"
           aria-expanded={menuOpen}
           onClick={() => {

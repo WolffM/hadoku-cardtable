@@ -1,7 +1,7 @@
 /**
  * The one answer to "how wide is a card on this table right now".
  *
- * `board.css` sizes battlefield cards with `--card-w`, a formula of the row's
+ * `zones.css` sizes battlefield cards with `--card-w`, a formula of the row's
  * own measured box (`--zone-w`/`--zone-h`, `zone-box.ts`) — so the value only
  * means something INSIDE a battlefield row, and copying the expression onto
  * another element (a lifted card, a stack card, the opponent's back) silently

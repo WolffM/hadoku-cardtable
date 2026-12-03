@@ -52,7 +52,7 @@ interface RailRow {
  * The rows the rail draws. **Combat is six steps only while the game is in it**
  * (asked twice: *"collapse the combat phases"*). Outside combat the
  * six are ONE row, `Combat`, and the rail's box does not change: its height is
- * definite in `live.css` and the rows share it out, so eight rows and thirteen
+ * definite in `phase-rail.css` and the rows share it out, so eight rows and thirteen
  * are the same box with taller and shorter rows (`e2e/table-fit.spec.ts` reads
  * `.live__step-name` for clipping, and taller rows clip nothing).
  */
@@ -99,7 +99,7 @@ export function nextStepName(view: BoardView): string | null {
  *    step at a time.
  *  - Every turn, crawled or not, passes through the six `combat` steps
  *    (`PHASE_ORDER` above) even with no attackers — so `inCombat` flips
- *    true-then-false on EVERY turn, and `.live__phases[data-combat]` (`live.css`)
+ *    true-then-false on EVERY turn, and `.live__phases[data-combat]` (`phase-rail.css`)
  *    changes `--rail-rows` under a `transition: height 0.3s ease` built for a
  *    human-paced combat.
  *  - During the crawl, that flip happens several times inside the transition's
@@ -121,7 +121,7 @@ export function nextStepName(view: BoardView): string | null {
  * `data-turn` and the row list are UNCHANGED, still computed straight off
  * `view` with no delay (every existing assertion about them is exact, not
  * eventual). What changes is `data-crawl` (`useCrawlGuard` below) — a
- * recently-retriggered-too-fast flag `live.css` reads to turn the TRANSITION
+ * recently-retriggered-too-fast flag `phase-rail.css` reads to turn the TRANSITION
  * off for exactly the span that would otherwise judder, so a crawl SNAPS
  * through its sizes instead of animating through all of them, and a real,
  * human-paced entry into combat still gets its smooth grow.
@@ -217,7 +217,7 @@ function rowHoldsStop(row: string, stop: StopPhase | null, myTurn: boolean): boo
  * The same element also carries a second, portrait-only row
  * (`.live__segments`): the five segments (Begin, Main, Combat, Main
  * 2, End), computed by `./phase-segments.ts`'s pure `phaseSegmentsOf` from the
- * same `view.phase`. It is not a second `PhaseRail`: `live.css` shows exactly
+ * same `view.phase`. It is not a second `PhaseRail`: `phase-rail.css` shows exactly
  * one of `.live__steps` / `.live__segments` depending on
  * `:root[data-layout]`, so desktop keeps drawing the thirteen-row column it
  * always has and portrait draws the five-box bar, off the same `data-whose` /
@@ -266,7 +266,7 @@ export function PhaseRail({ view, stop, onStop }: { view: BoardView; stop: StopP
         })}
       </ol>
       {/*
-       * Portrait only (`live.css` shows exactly one of this and `.live__steps`
+       * Portrait only (`phase-rail.css` shows exactly one of this and `.live__steps`
        * for a given `data-layout`); desktop never lays this out, so it costs
        * the rail nothing there. `display: none` already keeps it (and
        * `.live__steps` in portrait) out of the accessibility tree, so neither

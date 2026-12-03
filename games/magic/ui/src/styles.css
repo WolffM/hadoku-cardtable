@@ -114,7 +114,7 @@
    */
   --accent-ink: color-mix(in srgb, var(--accent) 35%, var(--ink));
   /*
-   * The viewer's edge light on their own turn (`play/board.css`): a line, so a non-text mark
+   * The viewer's edge light on their own turn (`play/seat.css`): a line, so a non-text mark
    * that must clear 3:1 on the seat (`--bg-raised`) in every theme. It is the theme's success,
    * the viewer's colour as danger is the other seat's; mixed toward the ink so it keeps the hue
    * and clears 3:1 in the worst theme (`screens/tokens.test.ts` measures it).

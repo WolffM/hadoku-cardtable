@@ -1,33 +1,17 @@
-/* ════════════════════════════════════════════════════════════════════════
- * Wave 89 §B — portrait match chrome
- * (Settled 1–9, `docs/planning/wave89-2026-11-01.md`)
+/*
+ * Portrait's match chrome: the action bar, the menu it opens, the room's chat column as a sheet and the
+ * site header hidden. Every rule is scoped to `:root[data-layout="portrait"]` (`portrait.ts`'s switch)
+ * except three defaults: `.live__menu-items` has no box of its own on desktop (`display: contents`, so
+ * `e2e/table-fit.spec.ts` reads `live-buttons`' box straight through it), the bar is not drawn, and its
+ * highlighted answer's glow.
  *
- * Everything below is scoped to `:root[data-layout="portrait"]` (lane A's
- * `portrait.ts` switch, Settled 1: ≤600 CSS px wide and taller than wide) and
- * changes nothing outside that guard — every rule above this line keeps
- * governing the desktop board exactly as it did before this wave. The one
- * unguarded rule is `.live__menu-items`'s own `display: contents` default,
- * just below: it gives that wrapper no box of its own on desktop (so
- * `e2e/table-fit.spec.ts` still reads `live-buttons`'s box straight through
- * it, unchanged), and only the guarded rule further down gives it a real one.
- *
- * Four custom properties this section reads are lane A's own, declared on
- * `:root[data-layout="portrait"]` in `games/magic/ui/src/play/portrait.css` — this
- * file never redeclares them, and carries no px fallback for any of them:
- * every rule that reads one is itself inside the `:root[data-layout="portrait"]`
- * guard, so there is no desktop case where the variable is undefined to fall
- * back FROM.
- *   --portrait-phase-h  30px. The row A reserves in its top band for
- *                        `.live__segments` below.
- *   --portrait-hud-h    A's top band's own total height (its padding + chip
- *                        row + `--portrait-phase-h`) — this lane's phase bar
- *                        starts right at it, not under A's chips.
- *   --portrait-bar-h    52px. The `action-bar`'s own row: its buttons.
- *   --portrait-bar-band The whole band the bar takes on the very bottom edge:
- *                        its row plus the device's bottom safe area (the
- *                        operator, 2026-11-02: "the bottom bar … isn't properly
- *                        anchored to the bottom of the screen"). The menu and
- *                        the chat sheet open on top of it, never over it.
+ * The four custom properties read here are `portrait.css`'s, declared on `:root[data-layout="portrait"]`,
+ * so no rule here redeclares one or gives it a fallback:
+ *   --portrait-phase-h  the row the top band reserves for the phase bar (`phase-rail.css`).
+ *   --portrait-hud-h    the top band's whole height; the phase bar starts right at it.
+ *   --portrait-bar-h    the bar's own row: its buttons.
+ *   --portrait-bar-band the band the bar takes on the bottom edge, its row plus the device's bottom
+ *                       safe area. The menu and the chat sheet open on top of it, never over it.
  */
 
 .live__menu-items {
@@ -395,21 +379,6 @@
   stroke: currentColor;
   stroke-width: 2;
   color: var(--ink-dim);
-}
-
-:root[data-layout='portrait'] .action-bar__badge {
-  position: absolute;
-  top: 2px;
-  left: 20px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 3px;
-  border-radius: 999px;
-  background: var(--danger, var(--warn));
-  color: var(--on-accent);
-  font-size: 10px;
-  line-height: 16px;
-  text-align: center;
 }
 
 :root[data-layout='portrait'] .action-bar__sheet > [aria-expanded='true'] {

@@ -4,10 +4,10 @@
  *
  * Deliberately almost empty: the lift itself is `[data-cast-lift]`
  * (`./gestures.css`, M's) and the drop preview is `[data-arrange-indicator]`/
- * `[data-arrange-target]` (`Board.tsx`'s own `board.css`, already drawn for
+ * `[data-arrange-target]` (`Board.tsx`'s own `zones.css`, already drawn for
  * the battlefield's rearrange) — this file reuses both rather than drawing
  * either again. The one thing that is new here is the FLIP `./hand.ts` runs
- * on commit: a bare inline `transform`/`transition` pair needs no stylesheet
+ * on commit (`flipHand`, the motion kit's `flip`): it needs no stylesheet
  * rule to animate, but a card mid-flight should not be picked up again before
  * it lands, and that is this file's one job.
  */
@@ -21,7 +21,7 @@
  * device. Written here, STATICALLY, rather than on `./cast.ts`'s `[data-cast-lift]` (`./gestures.css`):
  * the browser decides how to handle a touch gesture from its very first event, and `data-cast-lift`
  * is not set until `install.ts`'s own `pointerdown` handler runs — one event too late to change how
- * THAT gesture is already being classified. `board.css`'s `[data-arrange-card]` names the failure
+ * THAT gesture is already being classified. `zones.css`'s `[data-arrange-card]` names the failure
  * mode this exists to avoid: without `touch-action: none` from the first frame, the browser claims a
  * vertical drag on the card for scrolling and sends `pointercancel` instead of the `pointermove`s
  * `install.ts` needs to see it as a drag at all — measured on a real touch drag; a mouse has no

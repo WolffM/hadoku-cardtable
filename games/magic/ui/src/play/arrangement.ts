@@ -165,7 +165,7 @@ export const cardsIn = (piles: readonly Pile[]): number => piles.reduce((n, p) =
  * How many COLUMNS a whole battlefield draws — every pile in every lane the
  * layout on screen draws (all four in the alternate, the one lane by default).
  *
- * `board.css` sizes the zone from this (`--cols`) because nothing in CSS can
+ * `zones.css` sizes the zone from this (`--cols`) because nothing in CSS can
  * count across lanes: `:has(> li:nth-child(n))` counts inside ONE list, and a
  * lane is a size container whose contents contribute nothing to its box.
  */

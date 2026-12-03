@@ -9,10 +9,10 @@
  *
  * ## The next game opens only on a press
  *
- * `GameResultScreen` never calls `openNewMatch` on its own: once the room's table names a newer
+ * `GameResultScreen` never enters a newer game on its own: once the room's table names a newer
  * match (`next`), this screen stops showing the sideboard editor and shows {@link SeriesEnterNext}
  * instead — the same summary `TableCard` draws ("Return to game"), except it STAYS, with a press
- * ("Enter game") that is the only caller of `openNewMatch`. The room screen (`magic-room-ui.tsx`)
+ * ("Enter game"), and only that press (the table's door, `doorGo`) enters it. The room screen (`magic-room-ui.tsx`)
  * carries a player in by itself only to a series' first game, or a Gauntlet's next
  * (`followMatchOnce`, `firstGameToFollow`): every later game waits on a press, here or on the
  * table's door (`tableDoor.ts`).
@@ -164,7 +164,7 @@ const OUTCOME_TITLE: Readonly<Record<GameOutcome, string>> = {
 /**
  * A player's face, for the result screen. Not `Board.tsx`'s `PlayerFace`
  * (unexported, and drawn for a different job — a clickable target with a life
- * badge): the same `Avatar`, sized by `live.css`.
+ * badge): the same `Avatar`, sized by `result.css`.
  *
  * `rematch`: this player has pressed Rematch — a check over their face.
  */
@@ -479,8 +479,8 @@ export function SeriesSideboardPanel({
 
 /**
  * The screen a next game stays on until it is pressed into: the table's own Enter game
- * (`tableDoor.ts`'s door, drawn as the table's page draws it), whose press is the only caller of
- * `openNewMatch`; nothing here, or in `GameResultScreen`/`TableSideboard`, calls it on its own.
+ * (`tableDoor.ts`'s door, drawn as the table's page draws it), whose press is the only way into
+ * the next game; nothing here, or in `GameResultScreen`/`TableSideboard`, enters it on its own.
  */
 export function SeriesEnterNext({
   title,
@@ -593,7 +593,7 @@ export function MatchEndedNotice({ ended, roomId }: { ended: { title: string; me
  * the match (`startRoom`; the server answers one match to both). **Neither screen
  * jumps in on its own any more**: once the room's table names the new
  * match this screen draws {@link SeriesEnterNext} instead, and ONLY a press
- * there calls `openNewMatch`. In a game played alone against the bot there is
+ * there enters it. In a game played alone against the bot there is
  * nobody to wait for, so Rematch still reaches the SAME enter-to-play screen at once.
  *
  * **Back to room** opens the room's own screen and changes nothing at its
@@ -833,7 +833,7 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
     setRefusal(error);
   };
   const started = (answer: StartOutcome): void => {
-    // `openNewMatch` is not called here: only the player's own press on
+    // Nothing enters the next game here: only the player's own press on
     // `SeriesEnterNext` does, once it has a next game id — this screen's own, right away, or the
     // next table read's, for whichever screen did not ask.
     if (answer.ok) setReadyMatchId(answer.matchId);

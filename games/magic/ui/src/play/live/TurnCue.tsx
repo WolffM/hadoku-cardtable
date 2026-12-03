@@ -1,6 +1,6 @@
 /*
  * "Your turn", for a moment, as your turn begins — the operator, 2026-10-14: *"'your turn' pop up on
- * the screen"*. The edge light (`board.css`'s `.seat[data-active]`) says whose turn it is for the
+ * the screen"*. The edge light (`seat.css`'s `.seat[data-active]`) says whose turn it is for the
  * whole turn; this says that it has just become yours, once, and goes. It sits on the centre line
  * between the two seats, clear of the hand and the controls, takes no pointer, and fades out on its
  * own (`live.css`); reduced motion keeps the fade and drops the movement.

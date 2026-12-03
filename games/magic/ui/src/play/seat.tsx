@@ -34,7 +34,7 @@ export interface SeatCounters {
  * interaction lane can anchor an arrow on it without reading this file.
  *
  * It sits at the OUTER end of its seat's vertical bar — the top of the board
- * for the opponent, the bottom for the viewer (`board.css`) — because the
+ * for the opponent, the bottom for the viewer (`seat.css`) — because the
  * operator could not tell the two apart when both were in the centre band.
  *
  * The badge on the mark is the seat's one life total: `data-testid="life"` is
@@ -57,7 +57,7 @@ export interface SeatCounters {
  * `data-priority`: the seat Forge is waiting on to act (the operator,
  * 2026-10-13: *"the circle around the avatar should indicate priority"*).
  * Whose turn it is is the seat's own edge light and the other side's shade
- * (`data-active`, `board.css`), never a ring. Both hooks are the section's, so an e2e spec
+ * (`data-active`, `seat.css`), never a ring. Both hooks are the section's, so an e2e spec
  * selects them without reaching into this component's own markup.
  */
 export function PlayerFace({
@@ -217,7 +217,7 @@ function SeatEmblems({ emblems }: { emblems: readonly BoardEmblem[] }) {
  *
  * It takes no room while it is empty (the operator, 2026-10-22: "reclaim the other space if its not
  * used"), so the deck mark sits under the name; a chip arriving moves the counts and the graveyard's
- * top down a line, never a face (`board.css`'s `.seat__who`). The tracks it holds:
+ * top down a line, never a face (`seat.css`'s `.seat__who`). The tracks it holds:
  *
  *   - the storm count (`BoardPlayer.storm`): your own seat only, only while your hand holds a Storm
  *     card, printed or given (the operator, 2026-10-14; Ral, Crackling Wit's emblem, 2026-11-28) — it was the last medallion round the avatar until this zone;
@@ -263,11 +263,11 @@ export function SeatStatus({ player }: { player: BoardPlayer }) {
  * nothing to hide here.
  *
  * Each entry is the Mana font's symbol and a count, on a chip that carries no
- * colour of its own (`board.css`). Colour is never the only signal: `data-mana`
+ * colour of its own (`seat.css`). Colour is never the only signal: `data-mana`
  * carries the letter, the symbol is the colour's own glyph, and the whole pool
  * is in the list's accessible name in words.
  *
- * Its track is a FIXED one (`--mana-h`, `board.css`), so mana arriving mid-turn
+ * Its track is a FIXED one (`--mana-h`, `seat.css`), so mana arriving mid-turn
  * cannot move the portrait above it — the same rule every other track here
  * obeys. An empty pool draws an empty list in that same box.
  */

@@ -472,7 +472,7 @@ export function useIdleNudge(on: boolean, state: readonly unknown[], after: numb
   return on && nudgedSpan === n;
 }
 
-/** `value`, or the one this hook last returned while `value` says the same (`../adapter.ts`'s `sameValue`). */
+/** `value`, or the one this hook last returned while `value` says the same (`../board-view.ts`'s `sameValue`). */
 function useSame<T>(value: T): T {
   const last = useRef(value);
   if (!sameValue(last.current, value)) last.current = value;
@@ -1275,14 +1275,14 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * Wave 89 §B: the portrait action bar's own menu (Settled 7 — Game log, End
    * turn, Full control, Concede, behind one disclosure). Local state, a
    * preference about what is on screen like `logOpen` above, not a `LiveMatch`
-   * field. `live.css` only lays this out under `:root[data-layout="portrait"]`
+   * field. `action-bar.css` only lays this out under `:root[data-layout="portrait"]`
    * (`display: contents` elsewhere), so toggling it on desktop costs nothing —
    * the same four controls just sit where they always have.
    */
   const [menuOpen, setMenuOpen] = useState(false);
   /*
    * The room's chat column, as a portrait sheet (Settled 7, §B.3): closed by
-   * default during a match, opened only from `action-chat`. `live.css`
+   * default during a match, opened only from `action-chat`. `action-bar.css`
    * reads this off `document.documentElement`'s `data-chat-sheet` rather than
    * through a prop, because the chat column is rendered by
    * `@wolffm/watchparty-ui`'s `RoomChrome` — an ancestor of this component,
@@ -1300,7 +1300,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     };
   }, [chatOpen]);
   /*
-   * Manager follow-up, wave 89: `live.css` hides the fleet header
+   * Manager follow-up, wave 89: `action-bar.css` hides the fleet header
    * (`.app-header`) in portrait during a match, and that header is the
    * STANDALONE app's only route to Settings (`SettingsGear` itself draws
    * nothing there — `App.tsx` forces `HostDrawsSettingsProvider value`). The
@@ -1537,8 +1537,6 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * off `match.revision` above, and the arrow is drawn in the overlay by the
    * gesture layer itself, so there is nothing here for a callback to do.
    */
-  const fastModeNow = useRef(fastMode);
-  fastModeNow.current = fastMode;
   useEffect(() => {
     const canvas = rootRef.current;
     if (canvas === null) return undefined;
@@ -1617,13 +1615,13 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
 
   /*
    * `--live-h`: `.live`'s own real resolved height, in pixels, kept current on
-   * this element so `live.css`'s `--rail-row-h` (wave 33 §L1) can read it; and
+   * this element so `phase-rail.css`'s `--rail-row-h` (wave 33 §L1) can read it; and
    * `--live-w`, its width, which the decision column's `--live-col-x` /
    * `--live-col-w` are fractions of wherever they are read.
    *
    * Why this exists rather than a CSS length: `.live` is `height: 100dvh` on
    * the bare/dev-harness route, but on the MATCH route (`.shell--match` is an
-   * ancestor) `live.css` overrides that to `height: auto` and sizes it by
+   * ancestor) `phase-rail.css` overrides that to `height: auto` and sizes it by
    * flex instead — under the real header (`AppHeader`, ~80px with its own
    * margin) and, in production, possibly inside watchparty's room frame too.
    * `.live` is shorter than the viewport in both of those real shapes, so a
@@ -1983,7 +1981,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
        * cluster below (NOT a copy of either — the same two elements, just
        * given one more ancestor) so portrait can re-lay them into
        * `action-menu`'s popover (Settled 7's "Game log, End turn, Full
-       * control, Concede") without a second render of any of them. `live.css`
+       * control, Concede") without a second render of any of them. `action-bar.css`
        * makes the wrapper `display: contents` outside portrait, so desktop's
        * box model is exactly what it was before this wrapper existed —
        * `e2e/table-fit.spec.ts`'s per-frame box reads straight through it.
@@ -2059,7 +2057,6 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
            */}
           <ActionButton
             action={yieldMode ? (autoYieldOn ? 'yield-cancel' : 'yield') : 'end-turn'}
-            className="live__end-turn"
             data-testid="live-button-end-turn"
             data-highlight={endTurnHighlighted ? '' : undefined}
             data-nudge={nudgeEndTurn ? '' : undefined}
@@ -2137,7 +2134,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
         </div>
         )}
       </div>
-      {/* Portrait only (`live.css` hides it elsewhere), and absent for a watcher, who presses none of it. */}
+      {/* Portrait only (`action-bar.css` hides it elsewhere), and absent for a watcher, who presses none of it. */}
       {!watcher && (
         <ActionBar
           answer={barAnswer}
