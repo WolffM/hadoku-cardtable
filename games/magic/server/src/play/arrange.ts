@@ -36,9 +36,16 @@
  * at, the chosen group its answer and the rest its `rest`; Forge is sent the
  * chosen cards, and its order questions after it are answered from the same
  * reply (`pendingOrders`, `answerPending`).
+ *
+ * A split into two piles (`TwoPilesEffect`: Fact or Fiction and the rest) is
+ * Forge's `many` of every card, any number taken, the answer pile 1 and its
+ * caption "Chosen Cards". Those words read as the chooser's pick, so the split
+ * is asked with the names the chooser then picks between (`PILE_NAMES`): the
+ * answer is Pile 1, the cards left Pile 2. Forge's three captions open it, and
+ * only in that shape.
  */
 
-import type { ChoiceOption, ServerFrame } from '@hadoku/forge-wire';
+import { PILE_NAMES, type ChoiceOption, type ServerFrame } from '@hadoku/forge-wire';
 
 import type { AutoAnswer } from './auto.js';
 
@@ -60,6 +67,9 @@ export interface PendingOrder {
 /** Forge's captions for the first question of a scry and of a surveil. */
 const ARRANGEMENTS: ReadonlySet<string> = new Set(['Cards to put on the bottom', 'Cards to put in the graveyard']);
 
+/** Forge's captions for a split into two piles (`TwoPilesEffect.java`). */
+const SPLITS: ReadonlySet<string> = new Set(['Divide cards into two piles', 'Select cards for the left pile', 'Select cards for a face down pile']);
+
 /**
  * Where the cards a scry or surveil leaves go: back on top of the library, the
  * group's first card highest — `GameAction.scry` and `Player.surveil` reverse
@@ -72,10 +82,16 @@ const cardIdOf = (c: ChoiceOption): number | null => (c.ref !== null && c.ref.ki
 /**
  * The first question of a scry or surveil, as the seat is asked it: the same
  * ask with the cards it leaves a group of their own, going back on top and
- * ordered by the reply's `rest`. Null for any other ask.
+ * ordered by the reply's `rest`. A split into two piles, with its zones named
+ * as the piles. Null for any other ask.
  */
 export function arrangeAsk(frame: Extract<ServerFrame, { kind: 'ask' }>): OrderAsk | null {
 	if (frame.method !== 'order' || frame.rest !== undefined) return null;
+	if (SPLITS.has(frame.title)) {
+		const n = frame.sourceChoices.length;
+		const split = frame.remainingObjectsMin === 0 && frame.remainingObjectsMax === n && frame.destChoices.length === 0 && n > 0 && frame.sourceChoices.every((c) => cardIdOf(c) !== null);
+		return split ? { ...frame, top: PILE_NAMES[0], sourceName: PILE_NAMES[1] } : null;
+	}
 	if (!ARRANGEMENTS.has(frame.top)) return null;
 	const shaped =
 		frame.remainingObjectsMin === -1 &&

@@ -846,6 +846,9 @@ export const GetChoicesReplySchema = z.array(z.string());
  * `question` is ours too: the action the seat takes, in the card's own words,
  * for an order the server composed from another question (a `Dig`'s,
  * `arrange.ts`'s `digQuestion`). The sheet leads with it.
+ *
+ * `sourceName` is ours too: the name of the zone the cards start in, when the
+ * server knows it (a split into two piles, {@link PILE_NAMES}).
  */
 export const OrderSchema = z.strictObject({
   kind: z.literal('ask'),
@@ -866,7 +869,14 @@ export const OrderSchema = z.strictObject({
   locked: z.array(z.string()).optional(),
   oneEach: z.array(z.strictObject({ type: z.string().min(1), keys: z.array(z.string()) })).optional(),
   question: z.string().min(1).optional(),
+  sourceName: z.string().min(1).optional(),
 });
+
+/**
+ * A split into two piles' names (`TwoPilesEffect`): the divider's answer is pile 1, the cards left
+ * pile 2, and the chooser picks between the two by these same names.
+ */
+export const PILE_NAMES = ['Pile 1', 'Pile 2'] as const;
 
 export const OrderReplySchema = z.strictObject({
   ordered: z.array(z.string()),

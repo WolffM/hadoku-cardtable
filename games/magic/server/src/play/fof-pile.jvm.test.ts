@@ -12,6 +12,8 @@
  * revealed cards sit in the Library zone). `fof-pile.state` gives BOTH seats
  * the spell and a known top five, so the test swaps which one casts to prove
  * the opposite seat too — chooser and separator trade seats, not just roles.
+ * The separator's ask is the one the seat is shown, after the server names its
+ * zones (`arrange.ts`): "Pile 1" for the answer, "Pile 2" for the rest.
  *
  *   CARDTABLE_FORGE_JAR=… CARDTABLE_FORGE_RES=… CARDTABLE_PLAY_WORK_DIR=$HOME/.cache/cardtable-play-work/fof \
  *   pnpm exec vitest run games/magic/server/src/play/fof-pile.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
@@ -45,15 +47,17 @@ function pilesOf(choices: Choice[]): [number, number] {
  * (the first two cards revealed into pile 1, the rest into pile 2), and
  * `caster` answers the pile-choice ask with `wantPile`.
  */
-async function castAndChoose(config: JvmHostConfig, caster: 0 | 1, wantPile: 1 | 2): Promise<{ hand: string[]; graveyard: string[]; sawHeaders: boolean }> {
+async function castAndChoose(config: JvmHostConfig, caster: 0 | 1, wantPile: 1 | 2): Promise<{ hand: string[]; graveyard: string[]; sawHeaders: boolean; splitNames: unknown[] }> {
 	const text = caster === 0 ? scenarioText('fof-pile') : scenarioText('fof-pile').replace('activeplayer=human', 'activeplayer=ai');
 	let sawHeaders = false;
+	let splitNames: unknown[] = [];
 	const s = await startScenario(config, {
 		seed: 2602,
 		decks: DECKS,
 		scenario: text,
 		reply: (f) => {
 			if (f.method === 'order' && /Divide cards into two piles/i.test(String(f.title))) {
+				splitNames = [f.top, f.sourceName];
 				const source = f.sourceChoices as Choice[];
 				// Pile 1 is whatever the separator "ordered" (moved) — never the trivial
 				// all-or-nothing default, so the test proves a real split actually lands.
@@ -90,7 +94,7 @@ async function castAndChoose(config: JvmHostConfig, caster: 0 | 1, wantPile: 1 |
 		);
 		const hand = s.zone(caster, 'Hand').map((c) => c.name).sort();
 		const graveyard = s.zone(caster, 'Graveyard').map((c) => c.name).filter((n) => n !== 'Fact or Fiction').sort();
-		return { hand, graveyard, sawHeaders };
+		return { hand, graveyard, sawHeaders, splitNames };
 	} finally {
 		await s.stop();
 	}
@@ -100,7 +104,8 @@ forgeDescribe('Fact or Fiction’s pile choice, against real Forge', (config) =>
 	it(
 		'the caster casts, the opponent separates, the caster picks the full pile: it reaches their hand',
 		async () => {
-			const { hand, graveyard, sawHeaders } = await castAndChoose(config, 0, 1);
+			const { hand, graveyard, sawHeaders, splitNames } = await castAndChoose(config, 0, 1);
+			expect(splitNames, 'the separator’s zones are named as the piles: the answer Pile 1, the rest Pile 2').toEqual(['Pile 1', 'Pile 2']);
 			expect(sawHeaders, 'the pile-choice ask carried Forge’s own two sentinel headers, in order').toBe(true);
 			// The separator's reply moved the first two revealed cards (Llanowar Elves, Lightning Bolt) into pile 1.
 			expect(hand).toEqual(['Lightning Bolt', 'Llanowar Elves']);
@@ -122,7 +127,8 @@ forgeDescribe('Fact or Fiction’s pile choice, against real Forge', (config) =>
 	it(
 		'the opposite seat: seat 1 casts, seat 0 separates (still a real chooseCardsForEffect), seat 1 chooses',
 		async () => {
-			const { hand, graveyard, sawHeaders } = await castAndChoose(config, 1, 1);
+			const { hand, graveyard, sawHeaders, splitNames } = await castAndChoose(config, 1, 1);
+			expect(splitNames, 'the separator’s zones are named as the piles on the other seat too').toEqual(['Pile 1', 'Pile 2']);
 			expect(sawHeaders, 'the pile-choice ask carried Forge’s own two sentinel headers, in order').toBe(true);
 			expect(hand).toEqual(['Lightning Bolt', 'Llanowar Elves']);
 			expect(graveyard).toEqual(['Brainstorm', 'Opt', 'Ponder']);

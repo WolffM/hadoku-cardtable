@@ -23,7 +23,7 @@
  */
 
 import { deckIssues, newDeck, type Deck } from '@hadoku/deck';
-import { oneEachFit, searchRuleProblems, type BlockingMethod, type CardRef } from '@hadoku/forge-wire';
+import { oneEachFit, PILE_NAMES, searchRuleProblems, type BlockingMethod, type CardRef } from '@hadoku/forge-wire';
 import type { CombatAssignment, CombatDamageRules } from '@hadoku/shared';
 
 import type { AskOf, ReplyOf } from './types.ts';
@@ -190,8 +190,8 @@ export function pileChoiceOf(ask: AskOf<'getChoices'>): readonly PileChoice[] | 
   const cardsBetween = (from: number, to: number): CardRef[] =>
     choices.slice(from, to).flatMap((c) => (c.ref !== null && c.ref.kind === 'card' ? [c.ref] : []));
   return [
-    { key: choices[h1]!.key, label: 'Pile 1', cards: cardsBetween(h1 + 1, h2) },
-    { key: choices[h2]!.key, label: 'Pile 2', cards: cardsBetween(h2 + 1, choices.length) },
+    { key: choices[h1]!.key, label: PILE_NAMES[0], cards: cardsBetween(h1 + 1, h2) },
+    { key: choices[h2]!.key, label: PILE_NAMES[1], cards: cardsBetween(h2 + 1, choices.length) },
   ];
 }
 

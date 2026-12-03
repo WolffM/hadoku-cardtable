@@ -24,7 +24,8 @@
  * A zone is named by where its cards go — Top, Bottom, Graveyard, Hand — from the ask's
  * `destination` (the answer) and `rest` (what is left), and then the sheet's title is the
  * library's ("Your library", or the other player's for a fateseal). A group with nowhere
- * named keeps Forge's own caption (`top`, e.g. "Damaged first"). No sentence explains it.
+ * named keeps Forge's own caption (`top`, e.g. "Damaged first") or the server's name for
+ * it (`sourceName`, a split's "Pile 2"). No sentence explains it.
  *
  * Forge's bounds on how many go where gate OK (`rules.ts` `orderProblems`), drawn rather
  * than written: a zone that must hold an exact count shows it, and a zone short of or
@@ -238,7 +239,7 @@ function ZonesSheet({
     const Tag = ordered ? 'ol' : 'ul';
     const destination = destinationOf[side];
     const ghost = anyCards && destination?.zone === 'library' ? destination : undefined;
-    const name = destination !== undefined ? zoneName(destination) : side === 'dest' ? ask.top : 'Not chosen';
+    const name = destination !== undefined ? zoneName(destination) : side === 'dest' ? ask.top : (ask.sourceName ?? 'Not chosen');
     const click = (key: string) => (single ? undefined : () => move(key, other(side), null));
     const list = (
       <Tag

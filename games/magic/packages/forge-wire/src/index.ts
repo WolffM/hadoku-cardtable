@@ -155,6 +155,7 @@ export {
   GetChoicesReplySchema,
   OrderSchema,
   OrderReplySchema,
+  PILE_NAMES,
   SideboardSchema,
   SideboardReplySchema,
   ChooseSingleEntityForEffectSchema,
