@@ -17,17 +17,7 @@ import type { MatchDeps, SeatSpecWithIdentity } from '../match.js';
 import { targetAbilityOf, type SameTarget } from '../trigger-targets.js';
 import type { Fallback } from '../unparsed.js';
 import { createProjector, type SeatProjector, type StateFrame } from '../visibility.js';
-import {
-	type ButtonsFrame,
-	type PromptFrame,
-	type RevealFrame,
-	stackTopHostCardId,
-	type StuckWindow,
-	TARGET_QUESTION,
-	WAITING_ON_GRACE_MS,
-	type WindowMark,
-	type WireSend,
-} from './forge-frames.js';
+import { type ButtonsFrame, type PromptFrame, type RevealFrame, stackTopHostCardId, type StuckWindow, TARGET_QUESTION, WAITING_ON_GRACE_MS, type WindowMark, type WireSend } from './forge-frames.js';
 import { AI_SEAT_OWNER } from './forge-session.js';
 import type { LogHold } from './watcher-channel.js';
 
@@ -58,21 +48,12 @@ export interface SeatState extends ShellSeat {
 	/**
 	 * The prompt frame this seat's stop was last PASSED on — a prompt earns one press.
 	 *
-	 * Forge's inputs do not agree on the order they say things in: a
-	 * priority window sends the prompt and then its buttons, but `InputBlock` (and
-	 * the payment input, which `maybeAutoPay` already knew) sends its BUTTONS first
-	 * and its prompt after. A pass decided on the buttons alone therefore read the
-	 * PREVIOUS window's prompt — the seat's last `Priority: … Declare Attackers
-	 * Step`, which had already been passed — found a phase nobody asked to stop in,
-	 * and pressed OK a second time, on the block input that had just opened. The
-	 * block input ended in under 10 ms, the seat was never offered its creatures, and
-	 * the log said `auto-passed` for a phase it was not in. That is the operator's
-	 * *"i was not able to assign blockers at all"*, reproduced against a real Forge in
-	 * `blockers.jvm.test.ts`.
-	 *
-	 * So a prompt that has been passed on is not passed on again: the second press
-	 * would answer whatever Forge asks NEXT. Compared by frame identity — Forge
-	 * re-sending the same words is a new frame and a new window, and is decided afresh.
+	 * Forge's inputs do not agree on the order they say things in: a priority window sends its prompt
+	 * and then its buttons, but `InputBlock` and the payment input send their BUTTONS first. A pass
+	 * decided on those buttons alone reads the previous window's prompt (the `Priority: … Declare
+	 * Attackers Step` already passed) and presses OK again, on the block input that just opened: the
+	 * seat is never offered its blockers (`blockers.jvm.test.ts`). So a prompt passed on is not passed
+	 * on again. Compared by frame identity: Forge re-sending the same words is a new window.
 	 */
 	passedOn: ServerFrame | null;
 	deck: string | null;
@@ -227,31 +208,16 @@ export interface SeatState extends ShellSeat {
 	/** Lines of Forge's game log waiting for this seat's board to show the cards they name ({@link onGameLog}). */
 	logHold: LogHold;
 	/**
-	 * The host card + ability id of the last `getAbilityToPlay`
-	 * this seat was actually given an answer for, whether the browser answered
-	 * it or {@link onFrame}'s own repeat-collapse did.
+	 * The host card + ability id of the last `getAbilityToPlay` this seat was given an answer for,
+	 * whether the browser answered it or {@link onFrame}'s own repeat-collapse did.
 	 *
-	 * Forge's own engine asks `getAbilityToPlay` TWICE (sometimes more) for one
-	 * real decision: once from whatever `Input` read the click
-	 * (`InputPassPriority.onCardSelected`, or `InputPayMana`'s mana-ability
-	 * path), and again, unconditionally, from forge-game's `PlaySpellAbility.
-	 * chooseOptionalAdditionalCosts` — which calls `getAbilityToPlay` a SECOND
-	 * time with a singleton list holding the exact ability already chosen, to
-	 * cover an "alternate additional cost" keyword almost no card has. Measured
-	 * against a real jar for a spell cast, an AI's own cast, and a land's mana
-	 * ability alike — never fewer than two rounds, sometimes three, always with
-	 * NO client act in between the rounds. See
-	 * `docs/planning/wave34-evidence/s4-repeated-ask.md`.
-	 *
-	 * Tracked here so a repeat round that offers the SAME single ability this
-	 * seat was just given an answer for can be answered the same way without a
-	 * second click — regardless of full control, because it is not a second
-	 * decision, it is Forge re-asking the first one. `null` until the first
-	 * `getAbilityToPlay` of the match is answered, and overwritten by every one
-	 * after — a stale match is harmless: the ability id only ever repeats for
-	 * the SAME physical card object while it is still being cast, and a
-	 * genuinely new ask for that id, later, having survived every other ask and
-	 * act in between, offers no different an answer than the one already given.
+	 * Forge asks `getAbilityToPlay` at least twice for one decision, with no client act between:
+	 * once from the `Input` that read the click (`InputPassPriority.onCardSelected`, `InputPayMana`'s
+	 * mana-ability path), and again from `PlaySpellAbility.chooseOptionalAdditionalCosts`, with a
+	 * singleton list holding the ability already chosen. A repeat round offering the SAME single
+	 * ability is answered the same way, whatever full control says: it is Forge re-asking the first
+	 * decision, not a second one. `null` until the first answer, overwritten by every one after; the id
+	 * repeats only for the same card object while it is being cast, so an older value is harmless.
 	 */
 	lastAbilityToPlay: { hostCard: number; abilityId: number } | null;
 	/**
@@ -540,67 +506,31 @@ export function newSeat(seat: number, s: SeatSpecWithIdentity, art: ArtIds, poli
 }
 
 /**
- * This seat's own live input, as the fact it is — a
- * method and (when Forge named one, and the OTHER seat may see it) a
- * card's name. `null` whenever this seat has nothing open.
+ * This seat's own live input, as the fact it is: a method and (when Forge named one, and the OTHER
+ * seat may see it) a card's name. `null` whenever this seat has nothing open.
  *
- * **Payment first, asks second, never both**: `InputPayMana` is not one of
- * the 13 blocking methods (`payingMana`'s own note, `games/magic/ui/src/play/live/match.ts`) —
- * it runs on the ordinary prompt/buttons channel, so `s.payment` and
- * `s.asks` never hold at once for the same seat.
+ * **Payment first**: `InputPayMana` is no blocking method, it runs on the prompt/buttons channel,
+ * so `s.payment` and `s.asks` never hold at once. **A selection next, before a plain ask**:
+ * `setSelectables` is never an {@link OpenAsk} (no `callId`) but is as much the seat's decision;
+ * Thirst for Knowledge's two-of-five discard reaches the wire as `setSelectables(min:2, max:2, …)`,
+ * not a `getChoices`. `min === max === 1` reads as `chooseSingleEntityForEffect` ("choose"), anything
+ * else as `getChoices` ("choose cards"): real wire methods already in the client's table.
  *
- * **A selection counts too, and comes before a plain ask.** `setSelectables`
- * is never an {@link OpenAsk} (it carries no `callId`; `InputSelectManyBase`
- * is not one of the 13 blocking methods) but it is this seat's own live
- * decision exactly as much as one is — the client's own rule, before this
- * wave's fix replaced it (`games/magic/ui/src/play/live/LiveBoard.tsx`'s deleted
- * `myMoveNow`). Measured against the real jar for Thirst for Knowledge's
- * discard (`docs/planning/wave60-evidence/B/waiting.md`): the two-of-five
- * choice reaches the wire as `setSelectables(min:2, max:2, …)`, not a
- * `getChoices` ask, so a selection is checked FIRST and wins. `min === max
- * === 1` reuses `chooseSingleEntityForEffect`'s own verb ("choose");
- * anything else reuses `getChoices`'s ("choose cards") — both real wire
- * methods already in the client's table, not a label invented for this.
+ * **Last, {@link SeatState.wireButtonsLive}, ordinary priority included**: the coin toss and the
+ * opening Keep/Mulligan answer through `updateButtons` alone, and so does a priority window the
+ * server did not pass. `wireButtonsLive` tracks the browser's bar through every auto-pass correction;
+ * raw `s.buttons` does not (`decideWindow` sends a disabled bar but keeps `s.buttons`). It is the
+ * broadest signal, so every more specific branch returns first.
  *
- * **Last, {@link SeatState.wireButtonsLive} — ordinary priority included.**
- * The coin toss's Play/Draw and the opening Keep/Mulligan answer through
- * `updateButtons` alone, with an `act`, never a `reply`: no ask, no
- * selection, no payment. So does an ORDINARY priority window with
- * something castable — `getAbilityToPlay`'s own ask is the thing a seat
- * answers there, but this server auto-passes it the instant nothing
- * interesting is on offer, which is the common case and leaves no
- * `OpenAsk` behind at all. `wireButtonsLive` is the one fact that already
- * tracks "the browser's current bar has a live button" correctly through
- * every auto-pass correction (`Match.send`'s own note), which raw
- * `s.buttons.enable1` does not: `decideWindow` sends a DISABLED bar to the
- * browser when it auto-answers a window, but never corrects `s.buttons`
- * itself, so reading that field directly would read the stale, still-
- * enabled original. Checked last because it is the broadest signal —
- * true for the two pregame bars above AND for ordinary mid-game priority
- * — and every more specific branch above already returned first when it
- * applies.
+ * The host card is `s.prompt`'s own `card` (Forge sends it fresh with an ask's or a payment's
+ * prompt), then the seat's {@link SeatState.chosenAbility} while it casts, then
+ * {@link stackTopHostCardId}: the "Priority: … Stack: 1 to Resolve." prompt before Thirst for
+ * Knowledge's discard carries `card: null` and clears `chosenAbility`, but the spell is on the stack
+ * while its discard resolves. Read through the OTHER seat's board: a card only this seat can see
+ * resolves to `null`, the stack and a battlefield to a name.
  *
- * The host card comes off `s.prompt`'s own `card` — `showPromptMessage`'s
- * third argument, which Forge sends fresh with an ask or a payment prompt
- * alike (`InputPayMana.updateMessage`, `InputConfirm.showMessage`,
- * `InputPassPriority`'s own prompt ahead of `getAbilityToPlay`) — then the
- * seat's own {@link SeatState.chosenAbility} while it is still casting, and
- * {@link stackTopHostCardId} when the prompt is stale or card-less,
- * which is exactly `setSelectables`' own case: measured against the real
- * jar, the one-shot "Priority: … Stack: 1 to Resolve." prompt Forge sends
- * the caster right before Thirst for Knowledge resolves carries `card:
- * null` (an ordinary priority prompt, not an announcement), and
- * {@link SeatState.chosenAbility} is already cleared by then — that exact
- * prompt (an `isPriorityPrompt` one) is what clears it, a few lines
- * below. The spell is still ON the stack while its own discard resolves
- * (nothing passes priority to remove it mid-resolution), so the stack's
- * top is the one fact that survives to read. Resolved through the OTHER
- * seat's folded history, never this seat's: a card only this seat can see
- * (its own hand) is absent from that fold and resolves to `null`; the
- * stack and a battlefield are public either way and resolve to a name.
- *
- * **An ask the browser answers on its own is nobody's decision** —
- * `@hadoku/shared`'s `selfAnswer`, the one rule both sides read.
+ * **An ask the browser answers on its own is nobody's decision**: `@hadoku/shared`'s `selfAnswer`,
+ * the one rule both sides read.
  */
 export function waitingOnFor(s: SeatState, seats: readonly SeatState[]): { method: string; hostCard: string | null } | null {
 	// An ask the seat's browser answers by itself (`selfAnswer`, the browser's own rule) is nobody's
@@ -691,23 +621,15 @@ export class Roster {
 	private coinToss: { winner: number; at: number } | null = null;
 
 	/**
-	 * Every seat's identity — the server half of *"i
-	 * noticed you're still not pulling in the watchparty selected avatars"*.
+	 * Every seat's identity: the holder's avatar, face, name, wait, halt, coin toss, absence and clock.
 	 *
-	 * **Deliberately NOT folded into {@link snapshot}.** `MatchSnapshot`
-	 * is `.strict()` (`transport.ts`'s `MatchSnapshotSchema`, mirrored byte for
-	 * byte in `games/magic/ui/src/play/live/transport.ts`), and neither file is this
-	 * lane's to widen this wave — `match.test.ts` and `socket.test.ts` both
-	 * validate a live snapshot against that schema, so an extra key there
-	 * reds them for a reason that has nothing to do with this feature. This is
-	 * sent instead as its own event, `forge:seats` (`socket.ts`'s `answer`), on
-	 * the same "a fresh page needs this" list `resendAfterSnapshot`'s header
-	 * names for the prompt and the full-control echo.
+	 * Not part of {@link ForgeSession.snapshot}: `MatchSnapshot` is `.strict()`
+	 * (`transport.ts`'s `MatchSnapshotSchema`, mirrored in `games/magic/ui/src/play/live/transport.ts`),
+	 * so this is sent as its own event, `forge:seats` (`socket.ts`'s `answer`), on the list a fresh page needs.
 	 *
-	 * Both seats, always — not caller-scoped, the same reasoning `routes.ts`'s
-	 * `tableView` gives for `avatarId`: a face is not hidden information. A
-	 * seat with none has the key ABSENT rather than `avatarId: undefined`, so
-	 * an in-process reader and a JSON reader agree (`D-avatar-field.md` §3).
+	 * Both seats, always, not caller-scoped: a face is not hidden information (`routes.ts`'s `tableView`).
+	 * A seat with none has the key ABSENT rather than `avatarId: undefined`, so an in-process reader and a
+	 * JSON reader agree.
 	 */
 	seatIdentities(waitingOnTold = false): SeatIdentity[] {
 		const told = waitingOnTold && this.lastWaitingOnKey !== '' ? (JSON.parse(this.lastWaitingOnKey) as ({ method: string; hostCard: string | null } | null)[]) : null;

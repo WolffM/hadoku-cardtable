@@ -26,22 +26,8 @@ import {
 	DELTA_TYPE,
 	idsOf,
 } from '@hadoku/forge-wire';
-import {
-	type RememberedTrigger,
-	type StopPhase,
-	type MatchSnapshot,
-	type SeatIdentity,
-	type TableGameLive,
-	type WireCursor,
-} from '@hadoku/shared';
-import {
-	answerability,
-	DEFAULT_STOP_POLICY,
-	forcedSet,
-	owing,
-	type StopPolicy,
-	type StopWindow,
-} from '../auto.js';
+import { type RememberedTrigger, type StopPhase, type MatchSnapshot, type SeatIdentity, type TableGameLive, type WireCursor } from '@hadoku/shared';
+import { answerability, DEFAULT_STOP_POLICY, forcedSet, owing, type StopPolicy, type StopWindow } from '../auto.js';
 import { answerPending, digAnswer, pendingOrders, restOrder } from '../arrange.js';
 import { firstEachType, nextEachType } from '../each-type.js';
 import { firstMode, nextMode } from '../modes.js';
@@ -1430,31 +1416,13 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 	}
 
 	/**
-	 * Whether `frame`'s revealed cards must be SHOWN to the seat even though
-	 * `games/magic/ui/src/play/board-view.ts`'s `drawsFaceUp` or `adapter.ts`'s `knownTop` might otherwise
-	 * read them as already visible on the board: `frame.staysVisible === false`
-	 * — a fact `PlayBridge.java`'s `revealStaysAtLibraryTop` computes directly
-	 * off Forge's LIVE state (the resolving ability's own destination
-	 * parameter), not off anything synced to the wire yet.
-	 *
-	 * An earlier version of this read `s.behindReveal` instead — whatever
-	 * state frames had ALREADY arrived for this seat by the time its reveal
-	 * was shown — and was seat-dependent and flaky: only one of a match's two
-	 * seats gets an immediate re-sync right behind a reveal (whichever the
-	 * NEXT ask, the reflexive trigger's target selection, happens to address),
-	 * so for the other seat `behindReveal` was often still empty at this
-	 * point not because the cards were safe, but because Forge simply had not
-	 * re-synced to that connection yet. `staysVisible` has no such window: it
-	 * is computed on the SAME call that builds the reveal, before either
-	 * seat's reply unblocks Forge's game thread.
-	 *
-	 * `staysVisible` is absent for a reveal with nothing in a library at all
-	 * (a hand, Secluded Glen, Fact or Fiction's initial five) — those have no
-	 * "transient top, about to move" shape, and `drawsFaceUp` already reads
-	 * them correctly unaided — so this is `false` only on the one case that
-	 * needs it, and never second-guesses a genuinely persistent look grant
-	 * (Courser of Kruphix): nothing moves those cards, so Forge's own
-	 * destination read comes back "stays on top".
+	 * Whether `frame`'s revealed cards must be SHOWN to the seat even though `games/magic/ui/src/play/board-view.ts`'s
+	 * `drawsFaceUp` or `adapter.ts`'s `knownTop` might read them as already on the board: `frame.staysVisible === false`,
+	 * which `PlayBridge.java`'s `revealStaysAtLibraryTop` computes off Forge's live state (the resolving ability's own
+	 * destination) on the same call that builds the reveal, before either seat's reply unblocks Forge. What the seat's wire
+	 * already holds cannot say it: only one of the two seats is re-synced right behind a reveal. `staysVisible` is absent
+	 * for a reveal with nothing in a library (a hand, Fact or Fiction's five), and a lasting look grant (Courser of
+	 * Kruphix) reads "stays on top", so this is `false` only where a card is about to move.
 	 */
 	private revealMustForceNotice(s: SeatState, frame: RevealFrame): boolean {
 		return frame.staysVisible === false;

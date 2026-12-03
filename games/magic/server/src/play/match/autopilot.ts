@@ -6,13 +6,7 @@
  * {@link Autopilot.openAsk} before the seat is shown it.
  */
 
-import {
-	cardName,
-	type ChoiceOption,
-	type ClientFrame,
-	type ServerFrame,
-	type TriggerDecision,
-} from '@hadoku/forge-wire';
+import { cardName, type ChoiceOption, type ClientFrame, type ServerFrame, type TriggerDecision } from '@hadoku/forge-wire';
 import { stopAt, stopCovers, type StopPhase } from '@hadoku/shared';
 import type { ClientOutcome, MatchShell } from '@hadoku/game-server/play/match/shell';
 
@@ -336,44 +330,19 @@ export class Autopilot {
 	}
 
 	/**
-	 * The swallowed first OK press, chased to its cause.
+	 * Decline Forge's YIELD SUGGESTION the instant it appears, before a human or a script sees it.
 	 *
-	 * `InputPassPriority.showMessage` (`forge-gui/.../InputPassPriority.java`)
-	 * does not always show the normal "Priority: …" prompt: when the seat has
-	 * no available action, it can show a YIELD SUGGESTION instead — Forge's
-	 * own "You have no available actions. Yield until your turn?" /
-	 * "You cannot respond to the stack. Yield until stack clears?" — with
-	 * buttons labelled **"Accept"/"Decline"**, not "OK"/"End Turn"
-	 * (`en-US.properties`: `lblAccept`, `lblDecline`). Button 1 is still wired
-	 * to the SAME `selectButtonOk` act, but `InputPassPriority.onOk()` branches
-	 * on its own `pendingSuggestion` field: while a suggestion is pending,
-	 * pressing button 1 does not pass priority at all — it records the
-	 * suggestion's accept/decline bookkeeping and then calls `showNormalPrompt()`
-	 * AGAIN, re-showing the real "Priority: …" / "OK"/"End Turn" prompt without
-	 * ever calling `stop()`. A seat that presses "OK" meaning "pass priority" —
-	 * because, in every ordinary window, OK always means that — spends that
-	 * press on a question it never knew it was being asked, and the window
-	 * looks exactly as it did: `scenario-ability-repeat.jvm.test.ts`'s Ponder
-	 * case measured this directly (5 of 10 runs stuck at "Stack: 1 to Resolve"
-	 * after one press, every one unstuck by a second). `maybeAutoPass`'s own
-	 * window classification cannot catch this upstream: the suggestion's
-	 * prompt text is never forge-wire's `isPriorityPrompt`,
-	 * so `readPromptFacts` already calls it `'other'` and refuses to press
-	 * anything there — this is a DIFFERENT button bar, not a misclassified one.
+	 * With no available action, `InputPassPriority.showMessage` can show "You have no available
+	 * actions. Yield until your turn?" (or "… until stack clears?") instead of its priority prompt,
+	 * with **"Accept"/"Decline"** (`lblAccept`, `lblDecline`) on the same buttons. Button 1 is still the
+	 * `selectButtonOk` act, but while a suggestion is pending `InputPassPriority.onOk()` only records
+	 * it and re-shows the priority prompt, never `stop()`: a seat's OK meant as "pass" is spent on a
+	 * question it never saw, and the window looks unchanged (`scenario-ability-repeat.jvm.test.ts`'s
+	 * Ponder case). `readPromptFacts` reads the suggestion as `'other'`, so no other decider presses it.
 	 *
-	 * The fix: decline it, unconditionally and the instant it appears, before
-	 * either a human or a script can ever see it. **Not gated on
-	 * `s.fullControl`** — unlike every other shortcut in this file, this one
-	 * is not "an answer with fewer than two options" or "a stop with nothing to
-	 * do"; it is Forge SILENTLY reinterpreting the next ordinary press as an
-	 * answer to a question nobody asked for. Declining is the policy-neutral
-	 * choice regardless: it leaves the seat exactly where "ask me every time"
-	 * (full control's own default) already puts it — Forge's own
-	 * `onCancel()` branch for a pending suggestion calls `declineSuggestion`
-	 * and then `showNormalPrompt()`, the SAME re-show `onOk()`'s accept branch
-	 * reaches — so nothing about the real decision changes, only the
-	 * confusing extra button bar never reaches the wire's `updateButtons`
-	 * consumer disguised as an ordinary one.
+	 * **Not gated on `s.fullControl`**: this is no shortcut but Forge reinterpreting the next ordinary
+	 * press. Declining is policy-neutral: `onCancel()` for a pending suggestion declines it and shows
+	 * the same priority prompt `onOk()`'s accept would, so the real decision is unchanged.
 	 */
 	maybeDeclineYieldSuggestion(s: SeatState): void {
 		if (s.ai || this.session.shell.status !== 'running') return;
@@ -386,25 +355,11 @@ export class Autopilot {
 	}
 
 	/**
-	 * The "transient-stack race", diagnosed past the `maybeAutoPass` ordering fix
-	 * (which closes a DIFFERENT gap and was not, on its own, enough — measured
-	 * directly: the race still reproduced 1/1 with only that fix in place).
-	 *
-	 * The actual mechanism: Forge tells the client the STACK changed (an
-	 * `applyDelta` carrying the new zone) before it tells the client anything
-	 * about the NEXT priority window's buttons — that only arrives once
-	 * `InputPassPriority` runs again, a separate, later step. So the instant a
-	 * seat plays a card, the board can already show it on the stack while the
-	 * buttons still read whatever `updateButtons` last said — which, for an
-	 * `own main phase` stop, is a REAL, correctly-enabled OK (that phase is
-	 * always a stop). Nothing was wrong with that
-	 * frame when it arrived; it is just stale the moment this seat acts on it.
-	 *
-	 * The fix: the instant this seat's own act is forwarded, whatever buttons
-	 * it was just shown are no longer trustworthy — Forge has not spoken since
-	 * — so they are disabled here, locally, before the act even reaches the
-	 * bridge. Forge's own next `updateButtons` (whatever it says) overwrites
-	 * this the moment it arrives, same as any other frame.
+	 * The seat's own act makes the bar it was shown stale: Forge tells the client the STACK changed
+	 * (an `applyDelta`) before anything about the next priority window's buttons, which come only when
+	 * `InputPassPriority` runs again. Until then the board can show the card on the stack under a live
+	 * OK (an `own main phase` stop's), so the instant the act is forwarded the bar is disabled here,
+	 * before the act reaches the bridge. Forge's own next `updateButtons` replaces it.
 	 */
 	disableStaleButtons(s: SeatState): void {
 		const buttons = s.buttons;

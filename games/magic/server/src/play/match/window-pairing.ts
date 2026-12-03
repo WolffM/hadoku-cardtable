@@ -13,17 +13,7 @@ import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { MatchDeps } from '../match.js';
 import type { Autopilot } from './autopilot.js';
 import { ANSWER_SILENCE_MS } from './forge-session.js';
-import {
-	type ButtonsFrame,
-	buttonsShape,
-	type PromptFrame,
-	PROMPT_HOLD_FLUSH_MS,
-	promptShape,
-	STUCK_WINDOW_MS,
-	type StuckWindow,
-	windowKey,
-	windowMark,
-} from './forge-frames.js';
+import { type ButtonsFrame, buttonsShape, type PromptFrame, PROMPT_HOLD_FLUSH_MS, promptShape, STUCK_WINDOW_MS, type StuckWindow, windowKey, windowMark } from './forge-frames.js';
 import type { SeatState } from './seat-state.js';
 
 /** What window pairing reads and moves of its game: the log, the clock, the frames it sends a seat, and the seat's own act. */

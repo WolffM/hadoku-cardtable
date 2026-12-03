@@ -38,26 +38,15 @@ export class GameLog {
 	}
 
 	/**
-	 * One entry of Forge's own game log, to every seat, in the words the bridge
-	 * chose for that seat's player (`BridgeGui.GameLogForward`).
+	 * One entry of Forge's own game log (`GameLog`, the panel of its desktop client), to every seat, in
+	 * the words the bridge chose for that seat's player (`BridgeGui.GameLogForward`).
 	 *
-	 * The operator, 2026-10-12: *"the log still sucks. there are tons of game
-	 * actions it still doesn't track."* The log was this repo's own lines — what a
-	 * payment tapped, a trigger arriving on the stack, a client-side `played …` —
-	 * re-derived from state, and nothing else. Forge already writes the whole
-	 * game's log (`GameLog`, the panel of its own desktop client); the bridge
-	 * forwards each entry as it is written.
+	 * **Hidden information is settled in the bridge, not here**: it holds the live game, checks every
+	 * card a line names against Forge's own `canBeShownTo` for each player as the line is written, and
+	 * sends each player their own wording (`text: null` when a line cannot be worded for them).
 	 *
-	 * **Hidden information is settled in the bridge, not here**: it holds the live
-	 * game, checks every card a line names against Forge's own `canBeShownTo` for
-	 * each player at the moment the line was written, and sends each player their
-	 * own wording (`text: null` when a line cannot be worded for them). This only
-	 * hands each seat the copy meant for its player.
-	 *
-	 * The watchers get the line in the words of the player whose turn it is — the
-	 * player they watch as — held, as a seat's is, until their board shows the
-	 * cards it names ({@link WatcherChannel.log}). A line that player is not
-	 * told is not the watchers' either.
+	 * The watchers get the line in the words of the player whose turn it is, the player they watch as,
+	 * held as a seat's is until their board shows the cards it names ({@link WatcherChannel.log}).
 	 */
 	onGameLog(line: Extract<BridgeLine, { t: 'log' }>): void {
 		const n = this.session.watcher.log(line);
