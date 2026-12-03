@@ -62,13 +62,12 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { openFriend } from './play/browser.ts';
 import { resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { twoLegalDecks } from './play/enter.ts';
 import { choosePool } from './play/pool.ts';
 
 const PREFIX = '/cardtable';
-const forge = forgeAvailability();
 
 async function sendJson(page: Page, method: 'POST' | 'PUT', url: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
   return page.evaluate(
@@ -119,113 +118,106 @@ async function watchRoomChromeJoins(page: Page): Promise<string[]> {
   return keys;
 }
 
-test('a room with two live tables: a watcher is carried in once, stays in the room by choice, and every board keeps the room’s one chat', async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest('a room with two live tables: a watcher is carried in once, stays in the room by choice, and every board keeps the room’s one chat', async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    const choice = await twoLegalDecks(alice.context.request, stack.origin);
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  const choice = await twoLegalDecks(alice.context.request, stack.origin);
 
-    // ── the room, and its second table ──────────────────────────────────
-    await alice.page.goto(`${stack.origin}${PREFIX}/`);
-    await submitCreateRoom(alice.page, { name: `e2e w71 boards ${Date.now()}` });
-    await alice.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
-    const roomUrl = alice.page.url();
-    const roomId = roomUrl.split('/room/')[1]!;
+  // ── the room, and its second table ──────────────────────────────────
+  await alice.page.goto(`${stack.origin}${PREFIX}/`);
+  await submitCreateRoom(alice.page, { name: `e2e w71 boards ${Date.now()}` });
+  await alice.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
+  const roomUrl = alice.page.url();
+  const roomId = roomUrl.split('/room/')[1]!;
 
-    const added = await sendJson(alice.page, 'POST', `${stack.origin}${PREFIX}/api/tables/rooms/${roomId}/tables`, {});
-    expect(added.status, `adding a second table: ${JSON.stringify(added.body)}`).toBe(201);
-    const table2 = added.body.id as string;
-    expect(table2, 'the new table carries an id').toBeTruthy();
+  const added = await sendJson(alice.page, 'POST', `${stack.origin}${PREFIX}/api/tables/rooms/${roomId}/tables`, {});
+  expect(added.status, `adding a second table: ${JSON.stringify(added.body)}`).toBe(201);
+  const table2 = added.body.id as string;
+  expect(table2, 'the new table carries an id').toBeTruthy();
 
-    // ── table 1: alice vs the AI, through the product ───────────────────
-    await choosePool(alice.page, choice.format);
-    await expect(alice.page.getByTestId('deck-mine')).toBeEnabled({ timeout: 15_000 });
-    await alice.page.getByTestId('deck-mine').locator(`[data-deck-id="${choice.decks[0]}"]`).click();
-    await expect(alice.page.getByTestId('play-vs-bot'), 'alice may start the AI once her deck is legal').toBeEnabled({ timeout: 15_000 });
-    await alice.page.getByTestId('play-vs-bot').click();
-    const matchRe1 = /#\/match\/(m-[0-9a-f]{12})$/;
-    await alice.page.waitForURL(matchRe1, { timeout: 60_000 });
-    const matchId1 = matchRe1.exec(alice.page.url())?.[1];
-    if (matchId1 === undefined) throw new Error(`no match id in ${alice.page.url()}`);
-    await expect(alice.page.locator('[aria-label="Game board"]'), 'alice’s own board came up at table 1').toBeVisible({ timeout: 30_000 });
+  // ── table 1: alice vs the AI, through the product ───────────────────
+  await choosePool(alice.page, choice.format);
+  await expect(alice.page.getByTestId('deck-mine')).toBeEnabled({ timeout: 15_000 });
+  await alice.page.getByTestId('deck-mine').locator(`[data-deck-id="${choice.decks[0]}"]`).click();
+  await expect(alice.page.getByTestId('play-vs-bot'), 'alice may start the AI once her deck is legal').toBeEnabled({ timeout: 15_000 });
+  await alice.page.getByTestId('play-vs-bot').click();
+  const matchRe1 = /#\/match\/(m-[0-9a-f]{12})$/;
+  await alice.page.waitForURL(matchRe1, { timeout: 60_000 });
+  const matchId1 = matchRe1.exec(alice.page.url())?.[1];
+  if (matchId1 === undefined) throw new Error(`no match id in ${alice.page.url()}`);
+  await expect(alice.page.locator('[aria-label="Game board"]'), 'alice’s own board came up at table 1').toBeVisible({ timeout: 30_000 });
 
-    // ── table 2: bob vs the AI, through the API — no UI offers table 2 yet
-    // (wave 72's multi-table lobby), so this is the same bypass
-    // `createRoomByApi` already uses for a shape the form does not make.
-    //
-    // `goto` only waits for the page to load, not for `ConstructedScreen`'s own
-    // join-on-mount effect (`ConstructedScreen.tsx`'s "Entering a room joins
-    // it") to resolve — every table-scoped route 404s "no such room" for a
-    // caller who is not a member yet (`routes.ts`'s `tableFor`), and the very
-    // first run of this spec raced exactly that and 404'd on the deck PUT. So
-    // this joins explicitly, through the same `POST …/join` the UI's own
-    // effect calls, and gates the PUT on THAT answering rather than on a
-    // timer — a join is idempotent (`rooms.ts`'s `/join` handler re-joins a
-    // member who asks again), so this never fights the UI's own background join.
-    await bob.page.goto(roomUrl);
-    const joined = await sendJson(bob.page, 'POST', `${stack.origin}${PREFIX}/api/rooms/${roomId}/join`, {});
-    expect(joined.status, `bob joining the room: ${JSON.stringify(joined.body)}`).toBe(200);
-    const deckLoad = await sendJson(bob.page, 'PUT', `${stack.origin}${PREFIX}/api/tables/rooms/${roomId}/deck`, {
-      deck: { library: choice.decks[1] },
-      table: table2,
-    });
-    expect(deckLoad.status, `bob’s deck at table 2: ${JSON.stringify(deckLoad.body)}`).toBe(200);
-    const vsBot = await sendJson(bob.page, 'POST', `${stack.origin}${PREFIX}/api/play/matches`, { room: roomId, bot: true, table: table2 });
-    expect(vsBot.status, `bob vs the AI at table 2: ${JSON.stringify(vsBot.body)}`).toBe(201);
-    const matchId2 = vsBot.body.matchId as string;
-    expect(matchId2, 'table 2’s match carries an id').toBeTruthy();
-    await bob.page.goto(`${stack.origin}${PREFIX}/#/match/${matchId2}`);
-    await expect(bob.page.locator('[aria-label="Game board"]'), 'bob’s own board came up at table 2').toBeVisible({ timeout: 30_000 });
+  // ── table 2: bob vs the AI, through the API — no UI offers table 2 yet
+  // (wave 72's multi-table lobby), so this is the same bypass
+  // `createRoomByApi` already uses for a shape the form does not make.
+  //
+  // `goto` only waits for the page to load, not for `ConstructedScreen`'s own
+  // join-on-mount effect (`ConstructedScreen.tsx`'s "Entering a room joins
+  // it") to resolve — every table-scoped route 404s "no such room" for a
+  // caller who is not a member yet (`routes.ts`'s `tableFor`), and the very
+  // first run of this spec raced exactly that and 404'd on the deck PUT. So
+  // this joins explicitly, through the same `POST …/join` the UI's own
+  // effect calls, and gates the PUT on THAT answering rather than on a
+  // timer — a join is idempotent (`rooms.ts`'s `/join` handler re-joins a
+  // member who asks again), so this never fights the UI's own background join.
+  await bob.page.goto(roomUrl);
+  const joined = await sendJson(bob.page, 'POST', `${stack.origin}${PREFIX}/api/rooms/${roomId}/join`, {});
+  expect(joined.status, `bob joining the room: ${JSON.stringify(joined.body)}`).toBe(200);
+  const deckLoad = await sendJson(bob.page, 'PUT', `${stack.origin}${PREFIX}/api/tables/rooms/${roomId}/deck`, {
+    deck: { library: choice.decks[1] },
+    table: table2,
+  });
+  expect(deckLoad.status, `bob’s deck at table 2: ${JSON.stringify(deckLoad.body)}`).toBe(200);
+  const vsBot = await sendJson(bob.page, 'POST', `${stack.origin}${PREFIX}/api/play/matches`, { room: roomId, bot: true, table: table2 });
+  expect(vsBot.status, `bob vs the AI at table 2: ${JSON.stringify(vsBot.body)}`).toBe(201);
+  const matchId2 = vsBot.body.matchId as string;
+  expect(matchId2, 'table 2’s match carries an id').toBeTruthy();
+  await bob.page.goto(`${stack.origin}${PREFIX}/#/match/${matchId2}`);
+  await expect(bob.page.locator('[aria-label="Game board"]'), 'bob’s own board came up at table 2').toBeVisible({ timeout: 30_000 });
 
-    // ── carol: unseated, carried to table 1 once, the room's chat beside the board ──
-    const carol = await openFriend(browser, 'carol');
-    await resizeWindow(carol.page, { width: 1280, height: 800 });
-    const roomChromeJoins = await watchRoomChromeJoins(carol.page);
-    await carol.page.goto(roomUrl);
-    await carol.page.waitForURL(new RegExp(`#/match/${matchId1}$`), { timeout: 60_000 });
-    await expect(carol.page.locator('[aria-label="Game board"]'), 'carol was carried to table 1, as a watcher').toBeVisible({ timeout: 30_000 });
-    await expect(chatBoxOf(carol.page), 'carol’s chat panel is up on table 1’s board').toBeVisible({ timeout: 30_000 });
-    await expect(carol.page.getByTestId('board-strip'), 'no strip over the board (the operator, 2026-10-19)').toHaveCount(0);
+  // ── carol: unseated, carried to table 1 once, the room's chat beside the board ──
+  const carol = await openFriend(browser, 'carol');
+  await resizeWindow(carol.page, { width: 1280, height: 800 });
+  const roomChromeJoins = await watchRoomChromeJoins(carol.page);
+  await carol.page.goto(roomUrl);
+  await carol.page.waitForURL(new RegExp(`#/match/${matchId1}$`), { timeout: 60_000 });
+  await expect(carol.page.locator('[aria-label="Game board"]'), 'carol was carried to table 1, as a watcher').toBeVisible({ timeout: 30_000 });
+  await expect(chatBoxOf(carol.page), 'carol’s chat panel is up on table 1’s board').toBeVisible({ timeout: 30_000 });
+  await expect(carol.page.getByTestId('board-strip'), 'no strip over the board (the operator, 2026-10-19)').toHaveCount(0);
 
-    // Back in the room by choice (in-page, as a link would): she stays there, with the way back in.
-    // The operator, 2026-10-19: "the initial force into the game should only happen once".
-    await carol.page.evaluate((hash) => (window.location.hash = hash), `#/room/${roomId}`);
-    await expect(carol.page.getByTestId('room-match-link'), 'the room offers the game it is playing').toBeVisible({ timeout: 15_000 });
-    await expect(carol.page.getByTestId('room-match-link')).toHaveText('Watch');
-    await carol.page.waitForTimeout(2_000);
-    expect(carol.page.url(), 'not carried back into the game').toMatch(new RegExp(`/room/${roomId}$`));
+  // Back in the room by choice (in-page, as a link would): she stays there, with the way back in.
+  // The operator, 2026-10-19: "the initial force into the game should only happen once".
+  await carol.page.evaluate((hash) => (window.location.hash = hash), `#/room/${roomId}`);
+  await expect(carol.page.getByTestId('room-match-link'), 'the room offers the game it is playing').toBeVisible({ timeout: 15_000 });
+  await expect(carol.page.getByTestId('room-match-link')).toHaveText('Watch');
+  await carol.page.waitForTimeout(2_000);
+  expect(carol.page.url(), 'not carried back into the game').toMatch(new RegExp(`/room/${roomId}$`));
 
-    // Table 2's board, by its own link.
-    const toTable2 = Date.now();
-    await carol.page.evaluate((hash) => (window.location.hash = hash), `#/match/${matchId2}`);
-    await expect(carol.page.locator('[aria-label="Game board"]'), 'carol’s board is now table 2’s').toBeVisible({ timeout: 15_000 });
-    console.log(`[w71-switch-ms] ${Date.now() - toTable2}`);
-    // Switching away from table 1 did not touch alice's own game.
-    await expect(alice.page.locator('[aria-label="Game board"]'), 'alice’s own board is untouched by carol’s switch').toBeVisible();
+  // Table 2's board, by its own link.
+  const toTable2 = Date.now();
+  await carol.page.evaluate((hash) => (window.location.hash = hash), `#/match/${matchId2}`);
+  await expect(carol.page.locator('[aria-label="Game board"]'), 'carol’s board is now table 2’s').toBeVisible({ timeout: 15_000 });
+  console.log(`[w71-switch-ms] ${Date.now() - toTable2}`);
+  // Switching away from table 1 did not touch alice's own game.
+  await expect(alice.page.locator('[aria-label="Game board"]'), 'alice’s own board is untouched by carol’s switch').toBeVisible();
 
-    // ── alice, her own game live, watches table 2 and comes back to hers ──
-    // The operator, 2026-10-23: "even people who are seated and have an active game to play should be able
-    // to spectate other people and their games". Watching is a watcher's board; her own seat waits for her.
-    await alice.page.evaluate((hash) => (window.location.hash = hash), `#/match/${matchId2}`);
-    await expect(alice.page.locator('.live[data-role="watcher"]'), 'alice watches table 2').toBeVisible({ timeout: 30_000 });
-    await expect(alice.page.getByTestId('live-concede'), 'nothing of a seat at a table she is not at').toHaveCount(0);
-    await alice.page.evaluate((hash) => (window.location.hash = hash), `#/match/${matchId1}`);
-    await expect(alice.page.locator('[aria-label="Game board"]'), 'alice is back at table 1').toBeVisible({ timeout: 30_000 });
-    await expect(alice.page.locator('.live[data-role="watcher"]'), 'her own seat, not a watcher’s').toHaveCount(0);
-    await expect(alice.page.getByTestId('live-concede'), 'her seat’s own controls are back').toBeVisible({ timeout: 30_000 });
+  // ── alice, her own game live, watches table 2 and comes back to hers ──
+  // The operator, 2026-10-23: "even people who are seated and have an active game to play should be able
+  // to spectate other people and their games". Watching is a watcher's board; her own seat waits for her.
+  await alice.page.evaluate((hash) => (window.location.hash = hash), `#/match/${matchId2}`);
+  await expect(alice.page.locator('.live[data-role="watcher"]'), 'alice watches table 2').toBeVisible({ timeout: 30_000 });
+  await expect(alice.page.getByTestId('live-concede'), 'nothing of a seat at a table she is not at').toHaveCount(0);
+  await alice.page.evaluate((hash) => (window.location.hash = hash), `#/match/${matchId1}`);
+  await expect(alice.page.locator('[aria-label="Game board"]'), 'alice is back at table 1').toBeVisible({ timeout: 30_000 });
+  await expect(alice.page.locator('.live[data-role="watcher"]'), 'her own seat, not a watcher’s').toHaveCount(0);
+  await expect(alice.page.getByTestId('live-concede'), 'her seat’s own controls are back').toBeVisible({ timeout: 30_000 });
 
-    // ── one chat for the room, lobby and both tables ────────────────────
-    // The operator, 2026-11-11: "lets persist the chat between lobby and game. rooms should maintain their chat"
-    // See the header: watchparty's own debug log is read, not the wire.
-    expect(roomChromeJoins.length, 'carol’s chat joined at all').toBeGreaterThan(0);
-    expect(new Set(roomChromeJoins), `carol’s chat joins: ${JSON.stringify(roomChromeJoins)}`).toEqual(new Set([`cardtable-${roomId}`]));
-    console.log(`[w71-boards] carol’s RoomChrome join log: ${JSON.stringify(roomChromeJoins)}`);
-  } finally {
-    await stack.stop();
-  }
+  // ── one chat for the room, lobby and both tables ────────────────────
+  // The operator, 2026-11-11: "lets persist the chat between lobby and game. rooms should maintain their chat"
+  // See the header: watchparty's own debug log is read, not the wire.
+  expect(roomChromeJoins.length, 'carol’s chat joined at all').toBeGreaterThan(0);
+  expect(new Set(roomChromeJoins), `carol’s chat joins: ${JSON.stringify(roomChromeJoins)}`).toEqual(new Set([`cardtable-${roomId}`]));
+  console.log(`[w71-boards] carol’s RoomChrome join log: ${JSON.stringify(roomChromeJoins)}`);
 });

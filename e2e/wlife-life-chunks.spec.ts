@@ -16,53 +16,43 @@
 import { expect, test } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { lifeSeen, playLifeChunks, watchLife } from './play/life-chunks.ts';
 import { turnFastModeOff } from './play/prefs.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-test(
+forgeTest(
   titled('each burn, drain, blow and lifelink gain lands on the life counter whole, on both screens, never counted down'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack, seat }) => {
     test.setTimeout(4 * 60_000);
 
-    const stack = await startPlayStack(forge);
-    let seated: ScenarioMatch | null = null;
-    try {
-      seated = await startScenarioMatch(browser, stack, 'wlife-chunks');
-      const { alice, bob } = seated;
-      await turnFastModeOff(alice.page, stack, 0);
-      await turnFastModeOff(bob.page, stack, 1);
-      await Promise.all([watchLife(alice.page), watchLife(bob.page)]);
+    const seated = seat(await startScenarioMatch(browser, stack, 'wlife-chunks'));
+    const { alice, bob } = seated;
+    await turnFastModeOff(alice.page, stack, 0);
+    await turnFastModeOff(bob.page, stack, 1);
+    await Promise.all([watchLife(alice.page), watchLife(bob.page)]);
 
-      await playLifeChunks(seated, stack);
-      // The last blow's number and punch play out; nothing more may move.
-      await alice.page.waitForTimeout(1_500);
+    await playLifeChunks(seated, stack);
+    // The last blow's number and punch play out; nothing more may move.
+    await alice.page.waitForTimeout(1_500);
 
-      for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
-        const seen = await lifeSeen(page);
-        console.log(`[wlife] ${who} ${JSON.stringify(seen)}`);
-        const sequences = Object.values(seen).map((values) => values.map(Number));
-        const bobs = sequences.find((s) => s[s.length - 1] === 7);
-        const alices = sequences.find((s) => s[s.length - 1] === 25);
-        expect(bobs, `${who}: bob's counter ends on 7`).toBeDefined();
-        expect(alices, `${who}: alice's counter ends on 25`).toBeDefined();
-        for (const [whose, values] of [['bob', bobs!], ['alice', alices!]] as const) {
-          const steps = values.slice(1).map((v, i) => v - values[i]!);
-          expect(steps.filter((d) => Math.abs(d) < 2), `${who}: ${whose}'s counter never moves by a single point (${values.join(' → ')})`).toEqual([]);
-        }
-        expect(bobs!.filter((v) => v < 14 && v > 7), `${who}: the blows land one by one, not as one jump of 7 (${bobs!.join(' → ')})`).not.toEqual([]);
-        expect(alices, `${who}: alice gains the drain, then the lifelink, each whole`).toEqual([20, 23, 25]);
+    for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+      const seen = await lifeSeen(page);
+      console.log(`[wlife] ${who} ${JSON.stringify(seen)}`);
+      const sequences = Object.values(seen).map((values) => values.map(Number));
+      const bobs = sequences.find((s) => s[s.length - 1] === 7);
+      const alices = sequences.find((s) => s[s.length - 1] === 25);
+      expect(bobs, `${who}: bob's counter ends on 7`).toBeDefined();
+      expect(alices, `${who}: alice's counter ends on 25`).toBeDefined();
+      for (const [whose, values] of [['bob', bobs!], ['alice', alices!]] as const) {
+        const steps = values.slice(1).map((v, i) => v - values[i]!);
+        expect(steps.filter((d) => Math.abs(d) < 2), `${who}: ${whose}'s counter never moves by a single point (${values.join(' → ')})`).toEqual([]);
       }
-    } finally {
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
+      expect(bobs!.filter((v) => v < 14 && v > 7), `${who}: the blows land one by one, not as one jump of 7 (${bobs!.join(' → ')})`).not.toEqual([]);
+      expect(alices, `${who}: alice gains the drain, then the lifelink, each whole`).toEqual([20, 23, 25]);
     }
   },
 );

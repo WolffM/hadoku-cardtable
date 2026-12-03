@@ -26,7 +26,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 import { grindPriority, makeTitled, turnMarks } from './play/board.ts';
-import { forgeAvailability, matchStreams, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, matchStreams } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -76,98 +76,91 @@ function screenOf(page: Page): Promise<Screen> {
   }));
 }
 
-test(titled('the active seat’s edge light follows Forge’s turn on both screens, across three turns, in the success colour on your turn and the danger on theirs'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the active seat’s edge light follows Forge’s turn on both screens, across three turns, in the success colour on your turn and the danger on theirs'), async ({ browser, stack }) => {
   test.setTimeout(8 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'own-spell');
-    await alice.page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), DARK);
-    const screens = [
-      ['alice', alice.page],
-      ['bob', bob.page],
-    ] as const;
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'own-spell');
+  await alice.page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), DARK);
+  const screens = [
+    ['alice', alice.page],
+    ['bob', bob.page],
+  ] as const;
 
-    const started = Date.now();
-    const torn: unknown[] = [];
-    /** Per screen and Forge turn, the first and last sample where the screen's active seat was not Forge's. */
-    const lags = new Map<string, { from: number; to: number }>();
-    /** Forge's turn and both screens, now; records a torn frame or a screen behind Forge. */
-    const sample = async (): Promise<{ forge: ForgeTurn | null; seen: Record<string, Screen> }> => {
-      const f = forgeTurn(stack.workDir);
-      const seen: Record<string, Screen> = {};
-      for (const [who, page] of screens) {
-        const s = await screenOf(page);
-        seen[who] = s;
-        const want = s.active.length !== 1 ? null : s.active[0] === s.viewer ? 'yours' : 'theirs';
-        if (want !== null && s.whose !== want) torn.push({ ms: Date.now() - started, who, ...s });
-        if (f !== null && (s.active.length !== 1 || s.active[0] !== String(f.player))) {
-          const key = `${who} turn ${f.turn}`;
-          const ms = Date.now() - started;
-          lags.set(key, { from: lags.get(key)?.from ?? ms, to: ms });
-        }
+  const started = Date.now();
+  const torn: unknown[] = [];
+  /** Per screen and Forge turn, the first and last sample where the screen's active seat was not Forge's. */
+  const lags = new Map<string, { from: number; to: number }>();
+  /** Forge's turn and both screens, now; records a torn frame or a screen behind Forge. */
+  const sample = async (): Promise<{ forge: ForgeTurn | null; seen: Record<string, Screen> }> => {
+    const f = forgeTurn(stack.workDir);
+    const seen: Record<string, Screen> = {};
+    for (const [who, page] of screens) {
+      const s = await screenOf(page);
+      seen[who] = s;
+      const want = s.active.length !== 1 ? null : s.active[0] === s.viewer ? 'yours' : 'theirs';
+      if (want !== null && s.whose !== want) torn.push({ ms: Date.now() - started, who, ...s });
+      if (f !== null && (s.active.length !== 1 || s.active[0] !== String(f.player))) {
+        const key = `${who} turn ${f.turn}`;
+        const ms = Date.now() - started;
+        lags.set(key, { from: lags.get(key)?.from ?? ms, to: ms });
       }
-      return { forge: f, seen };
-    };
+    }
+    return { forge: f, seen };
+  };
 
-    const turns: ForgeTurn[] = [];
-    for (let boundary = 0; ; boundary++) {
-      let at: Awaited<ReturnType<typeof sample>> | null = null;
+  const turns: ForgeTurn[] = [];
+  for (let boundary = 0; ; boundary++) {
+    let at: Awaited<ReturnType<typeof sample>> | null = null;
+    try {
+      await expect
+        .poll(async () => {
+          at = await sample();
+          const f = at.forge;
+          return f !== null && Object.values(at.seen).every((s) => s.active.length === 1 && s.active[0] === String(f.player));
+        }, { timeout: 15_000, message: `turn boundary ${boundary}: both screens mark Forge’s active player, and only it` })
+        .toBe(true);
+    } finally {
+      log(`boundary ${boundary}`, at);
+    }
+    const now = (at as unknown as Awaited<ReturnType<typeof sample>>).forge!;
+    turns.push(now);
+    const active = String(now.player);
+
+    for (const [who, page] of screens) {
+      const viewer = (await screenOf(page)).viewer;
+      const seats = await page.locator('[data-testid="player"]').evaluateAll((all) => all.map((s) => s.getAttribute('data-player-id') ?? '?'));
+      const hue = active === viewer ? 'success' : 'danger';
+      let marks: Awaited<ReturnType<typeof turnMarks>> = [];
       try {
         await expect
           .poll(async () => {
-            at = await sample();
-            const f = at.forge;
-            return f !== null && Object.values(at.seen).every((s) => s.active.length === 1 && s.active[0] === String(f.player));
-          }, { timeout: 15_000, message: `turn boundary ${boundary}: both screens mark Forge’s active player, and only it` })
-          .toBe(true);
+            marks = await turnMarks(page);
+            return {
+              lit: marks.filter((m) => m.lit).map((m) => m.id),
+              hue: marks.filter((m) => m.lit).map((m) => m.hue),
+              shaded: marks.filter((m) => m.shaded).map((m) => m.id),
+            };
+          }, { timeout: 10_000, message: `turn ${now.turn}, ${who}’s screen: player ${active}’s seat alone is lit, in the ${hue}` })
+          .toEqual({ lit: [active], hue: [hue], shaded: seats.filter((id) => id !== active) });
       } finally {
-        log(`boundary ${boundary}`, at);
+        log(`turn ${now.turn} marks (${who})`, marks);
       }
-      const now = (at as unknown as Awaited<ReturnType<typeof sample>>).forge!;
-      turns.push(now);
-      const active = String(now.player);
-
-      for (const [who, page] of screens) {
-        const viewer = (await screenOf(page)).viewer;
-        const seats = await page.locator('[data-testid="player"]').evaluateAll((all) => all.map((s) => s.getAttribute('data-player-id') ?? '?'));
-        const hue = active === viewer ? 'success' : 'danger';
-        let marks: Awaited<ReturnType<typeof turnMarks>> = [];
-        try {
-          await expect
-            .poll(async () => {
-              marks = await turnMarks(page);
-              return {
-                lit: marks.filter((m) => m.lit).map((m) => m.id),
-                hue: marks.filter((m) => m.lit).map((m) => m.hue),
-                shaded: marks.filter((m) => m.shaded).map((m) => m.id),
-              };
-            }, { timeout: 10_000, message: `turn ${now.turn}, ${who}’s screen: player ${active}’s seat alone is lit, in the ${hue}` })
-            .toEqual({ lit: [active], hue: [hue], shaded: seats.filter((id) => id !== active) });
-        } finally {
-          log(`turn ${now.turn} marks (${who})`, marks);
-        }
-      }
-
-      if (boundary === BOUNDARIES) break;
-      // OK only, never End Turn: a press that lands as the next turn begins must not end that turn too.
-      await grindPriority(
-        [alice.page, bob.page],
-        async () => {
-          const f = (await sample()).forge;
-          return f !== null && f.turn > now.turn;
-        },
-        { timeoutMs: 2 * 60_000 },
-      );
     }
 
-    log('turns', turns);
-    log('lag', Object.fromEntries([...lags].map(([key, { from, to }]) => [key, { atMs: from, forMs: to - from }])));
-    expect(turns.map((t) => t.turn - turns[0]!.turn), 'three boundaries, one turn apart').toEqual([0, 1, 2, 3]);
-    expect(new Set(turns.map((t) => t.player)).size, 'the turn went to both players').toBe(2);
-    expect(torn, 'no frame where the phase rail and the active seat disagree').toEqual([]);
-  } finally {
-    await stack.stop();
+    if (boundary === BOUNDARIES) break;
+    // OK only, never End Turn: a press that lands as the next turn begins must not end that turn too.
+    await grindPriority(
+      [alice.page, bob.page],
+      async () => {
+        const f = (await sample()).forge;
+        return f !== null && f.turn > now.turn;
+      },
+      { timeoutMs: 2 * 60_000 },
+    );
   }
+
+  log('turns', turns);
+  log('lag', Object.fromEntries([...lags].map(([key, { from, to }]) => [key, { atMs: from, forMs: to - from }])));
+  expect(turns.map((t) => t.turn - turns[0]!.turn), 'three boundaries, one turn apart').toEqual([0, 1, 2, 3]);
+  expect(new Set(turns.map((t) => t.player)).size, 'the turn went to both players').toBe(2);
+  expect(torn, 'no frame where the phase rail and the active seat disagree').toEqual([]);
 });

@@ -21,7 +21,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { battlefieldNamed, makeTitled, says } from './play/board.ts';
 import { passDeclareAttackers } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -75,58 +75,48 @@ function overlay(page: Page, id: number): Promise<Overlay> {
 
 const NOTHING_OVER_ART = 'content:none background:none';
 
-test(titled('declaring blockers: a printed keyword wears no tag, a granted one does, and a sick creature wears its mark with nothing over its art'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('declaring blockers: a printed keyword wears no tag, a granted one does, and a sick creature wears its mark with nothing over its art'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, SCENARIO, { beforeBob: solidArt });
-    const { alice, bob } = seated;
-    const angel = await battlefieldNamed(bob.page, 'you', 'Serra Angel');
-    const bears = await battlefieldNamed(bob.page, 'you', 'Grizzly Bears');
-    const giant = await battlefieldNamed(bob.page, 'you', 'Hill Giant');
+  const seated = seat(await startScenarioMatch(browser, stack, SCENARIO, { beforeBob: solidArt }));
+  const { alice, bob } = seated;
+  const angel = await battlefieldNamed(bob.page, 'you', 'Serra Angel');
+  const bears = await battlefieldNamed(bob.page, 'you', 'Grizzly Bears');
+  const giant = await battlefieldNamed(bob.page, 'you', 'Hill Giant');
 
-    await passDeclareAttackers(alice.page);
-    await expect.poll(() => says(bob.page), { timeout: 90_000, message: 'the block window is open for bob' }).toMatch(/select creatures to block/i);
+  await passDeclareAttackers(alice.page);
+  await expect.poll(() => says(bob.page), { timeout: 90_000, message: 'the block window is open for bob' }).toMatch(/select creatures to block/i);
 
-    for (const [who, page, owner] of [
-      ['bob', bob.page, 'you'],
-      ['alice', alice.page, 'them'],
-    ] as const) {
-      await battlefieldNamed(page, owner, 'Serra Angel');
-      let bearsSeen: Awaited<ReturnType<typeof tagsOf>> = null;
-      try {
-        await expect
-          .poll(async () => (bearsSeen = await tagsOf(page, bears))?.tags, { timeout: 15_000, message: `${who}: the Bears wear the Flying Arcane Flight grants` })
-          .toEqual(['flying']);
-      } finally {
-        log(`bears (${who})`, { bears, seen: bearsSeen });
-      }
-      const angelSeen = await tagsOf(page, angel);
-      log(`serra angel (${who})`, { angel, ...angelSeen });
-      expect.soft(angelSeen?.tags, `${who}: Serra Angel's printed flying and vigilance wear no tag`).toEqual([]);
-      expect.soft(angelSeen?.flying, `${who}: and Serra Angel still floats`).toBe(true);
+  for (const [who, page, owner] of [
+    ['bob', bob.page, 'you'],
+    ['alice', alice.page, 'them'],
+  ] as const) {
+    await battlefieldNamed(page, owner, 'Serra Angel');
+    let bearsSeen: Awaited<ReturnType<typeof tagsOf>> = null;
+    try {
+      await expect
+        .poll(async () => (bearsSeen = await tagsOf(page, bears))?.tags, { timeout: 15_000, message: `${who}: the Bears wear the Flying Arcane Flight grants` })
+        .toEqual(['flying']);
+    } finally {
+      log(`bears (${who})`, { bears, seen: bearsSeen });
     }
-
-    const atRest = await overlay(bob.page, giant);
-    log('hill giant at rest (bob)', { giant, ...atRest });
-    expect(atRest.sick, 'the Hill Giant wears the summoning-sick mark').toBe(true);
-    expect(atRest.artDecoded, 'its art is decoded').toBe(true);
-    expect.soft(atRest.layer, 'nothing is laid over its art at rest').toBe(NOTHING_OVER_ART);
-
-    const box = await bob.page.locator(`[data-board-card="${giant}"] > .board-card__face`).boundingBox();
-    expect(box, 'the Hill Giant has a face').not.toBeNull();
-    await bob.page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
-    await bob.page.waitForTimeout(400);
-    const hovered = await overlay(bob.page, giant);
-    log('hill giant under the pointer (bob)', { giant, ...hovered });
-    expect.soft(hovered.layer, 'and nothing under the pointer').toBe(NOTHING_OVER_ART);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+    const angelSeen = await tagsOf(page, angel);
+    log(`serra angel (${who})`, { angel, ...angelSeen });
+    expect.soft(angelSeen?.tags, `${who}: Serra Angel's printed flying and vigilance wear no tag`).toEqual([]);
+    expect.soft(angelSeen?.flying, `${who}: and Serra Angel still floats`).toBe(true);
   }
+
+  const atRest = await overlay(bob.page, giant);
+  log('hill giant at rest (bob)', { giant, ...atRest });
+  expect(atRest.sick, 'the Hill Giant wears the summoning-sick mark').toBe(true);
+  expect(atRest.artDecoded, 'its art is decoded').toBe(true);
+  expect.soft(atRest.layer, 'nothing is laid over its art at rest').toBe(NOTHING_OVER_ART);
+
+  const box = await bob.page.locator(`[data-board-card="${giant}"] > .board-card__face`).boundingBox();
+  expect(box, 'the Hill Giant has a face').not.toBeNull();
+  await bob.page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await bob.page.waitForTimeout(400);
+  const hovered = await overlay(bob.page, giant);
+  log('hill giant under the pointer (bob)', { giant, ...hovered });
+  expect.soft(hovered.layer, 'and nothing under the pointer').toBe(NOTHING_OVER_ART);
 });

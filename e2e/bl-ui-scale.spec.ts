@@ -20,7 +20,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { openFriend } from './play/browser.ts';
 import { clickHandCard, handCardNamed, makeTitled, offeredNamed, ownNamed, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
 
@@ -74,115 +74,94 @@ const scaleOf = (page: Page): Promise<string> => page.evaluate(() => getComputed
 /** The side column's drawn width: one of the lengths the scale multiplies. */
 const columnWidth = (page: Page): Promise<number> => page.evaluate(() => Math.round(document.querySelector('.seat[data-viewer] .seat__side')?.getBoundingClientRect().width ?? 0));
 
-test(titled("the revealed top of alice's library is drawn a little larger than her graveyard's cards on both screens, and short of her battlefield"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("the revealed top of alice's library is drawn a little larger than her graveyard's cards on both screens, and short of her battlefield"), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'bl-ui-scale');
-    await expect.poll(() => offeredNamed(alice.page, 'Divination'), { timeout: 60_000, message: 'alice has priority at her main phase' }).not.toBeUndefined();
-    for (const size of SIZES) {
-      for (const [who, page, owner] of [['alice', alice.page, 'you'], ['bob', bob.page, 'them']] as const) {
-        await resizeWindow(page, size);
-        await expect.poll(() => column(page, owner).then((c) => typeof c), { timeout: 30_000, message: `${who}'s screen draws alice's top card and graveyard` }).toBe('object');
-        const c = (await column(page, owner)) as Column;
-        console.log(`[bl] ${who} ${size.width}x${size.height}: top ${c.top.toFixed(1)}px, graveyard ${c.pile.toFixed(1)}px, ${c.clear.toFixed(1)}px short of the battlefield`);
-        expect(c.top, `${who} ${size.width}x${size.height}: the revealed top is wider than a graveyard card`).toBeGreaterThan(c.pile * 1.05);
-        expect(c.top, `${who} ${size.width}x${size.height}: by a little`).toBeLessThanOrEqual(c.pile * 1.15);
-        expect(c.clear, `${who} ${size.width}x${size.height}: and it does not reach the battlefield`).toBeGreaterThanOrEqual(0);
-      }
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'bl-ui-scale');
+  await expect.poll(() => offeredNamed(alice.page, 'Divination'), { timeout: 60_000, message: 'alice has priority at her main phase' }).not.toBeUndefined();
+  for (const size of SIZES) {
+    for (const [who, page, owner] of [['alice', alice.page, 'you'], ['bob', bob.page, 'them']] as const) {
+      await resizeWindow(page, size);
+      await expect.poll(() => column(page, owner).then((c) => typeof c), { timeout: 30_000, message: `${who}'s screen draws alice's top card and graveyard` }).toBe('object');
+      const c = (await column(page, owner)) as Column;
+      console.log(`[bl] ${who} ${size.width}x${size.height}: top ${c.top.toFixed(1)}px, graveyard ${c.pile.toFixed(1)}px, ${c.clear.toFixed(1)}px short of the battlefield`);
+      expect(c.top, `${who} ${size.width}x${size.height}: the revealed top is wider than a graveyard card`).toBeGreaterThan(c.pile * 1.05);
+      expect(c.top, `${who} ${size.width}x${size.height}: by a little`).toBeLessThanOrEqual(c.pile * 1.15);
+      expect(c.clear, `${who} ${size.width}x${size.height}: and it does not reach the battlefield`).toBeGreaterThanOrEqual(0);
     }
-  } finally {
-    await stack.stop();
   }
 });
 
-test(titled('a UI scale slider in the settings: at either end the table fits the window and a card click lands, and the scale survives a reload'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a UI scale slider in the settings: at either end the table fits the window and a card click lands, and the scale survives a reload'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    // Signed in, as the edge answers a friend: a preference is kept for a viewer the client can name.
-    const signIn = async (page: Page): Promise<void> => void (await page.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: 'e2e-alice', userType: 'guest', name: 'alice' } })));
-    const { alice } = await startScenarioMatch(browser, stack, 'bl-ui-scale', { beforeAlice: signIn });
-    const page = alice.page;
-    await expect.poll(() => offeredNamed(page, 'Divination'), { timeout: 60_000, message: 'alice has priority at her main phase' }).not.toBeUndefined();
-    await resizeWindow(page, SIZES[0]);
-    const atOne = await columnWidth(page);
+  // Signed in, as the edge answers a friend: a preference is kept for a viewer the client can name.
+  const signIn = async (page: Page): Promise<void> => void (await page.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: 'e2e-alice', userType: 'guest', name: 'alice' } })));
+  const { alice } = await startScenarioMatch(browser, stack, 'bl-ui-scale', { beforeAlice: signIn });
+  const page = alice.page;
+  await expect.poll(() => offeredNamed(page, 'Divination'), { timeout: 60_000, message: 'alice has priority at her main phase' }).not.toBeUndefined();
+  await resizeWindow(page, SIZES[0]);
+  const atOne = await columnWidth(page);
 
-    const choose = async (key: 'Home' | 'End'): Promise<string> => {
-      const slider = (await openSettings(page, 'Display')).getByTestId('settings-ui-scale');
-      await expect(slider, 'the settings have a UI scale slider').toBeVisible();
-      await slider.focus();
-      await page.keyboard.press(key);
-      const value = await slider.inputValue();
-      await closeSettings(page);
-      return value;
-    };
+  const choose = async (key: 'Home' | 'End'): Promise<string> => {
+    const slider = (await openSettings(page, 'Display')).getByTestId('settings-ui-scale');
+    await expect(slider, 'the settings have a UI scale slider').toBeVisible();
+    await slider.focus();
+    await page.keyboard.press(key);
+    const value = await slider.inputValue();
+    await closeSettings(page);
+    return value;
+  };
 
-    let chosen = '';
-    for (const [key, end] of [['Home', 'min'], ['End', 'max']] as const) {
-      const value = await choose(key);
-      const scale = String(Number(value) / 100);
-      chosen = scale;
-      await expect.poll(() => scaleOf(page), { timeout: 5_000, message: `the page is drawn at the slider's ${end}, ${value}%` }).toBe(scale);
-      const width = await columnWidth(page);
-      console.log(`[bl] scale ${scale}: the side column is ${width}px (${atOne}px at 1)`);
-      expect(Math.abs(width - atOne * Number(scale)), `the side column scales with it (${width}px at ${scale}, ${atOne}px at 1)`).toBeLessThanOrEqual(1.5);
-      for (const size of SIZES) {
-        await resizeWindow(page, size);
-        await expect.poll(() => misfit(page), { timeout: 10_000, message: `scale ${scale} at ${size.width}x${size.height}: the table fits the window` }).toEqual([]);
-        console.log(`[bl] scale ${scale} at ${size.width}x${size.height}: fits`);
-      }
-      const forests = (await ownNamed(page, 'Forest')).length;
-      const forest = await handCardNamed(page, 'Forest');
-      expect(forest, 'a Forest in her hand').not.toBeUndefined();
-      expect(await clickHandCard(page, forest!), `scale ${scale}: the press on the Forest in her hand arms it`).toBe(true);
-      await expect.poll(async () => (await ownNamed(page, 'Forest')).length, { timeout: 15_000, message: `scale ${scale}: the clicked Forest is played` }).toBe(forests + 1);
-      console.log(`[bl] scale ${scale}: a hand click played Forest`);
+  let chosen = '';
+  for (const [key, end] of [['Home', 'min'], ['End', 'max']] as const) {
+    const value = await choose(key);
+    const scale = String(Number(value) / 100);
+    chosen = scale;
+    await expect.poll(() => scaleOf(page), { timeout: 5_000, message: `the page is drawn at the slider's ${end}, ${value}%` }).toBe(scale);
+    const width = await columnWidth(page);
+    console.log(`[bl] scale ${scale}: the side column is ${width}px (${atOne}px at 1)`);
+    expect(Math.abs(width - atOne * Number(scale)), `the side column scales with it (${width}px at ${scale}, ${atOne}px at 1)`).toBeLessThanOrEqual(1.5);
+    for (const size of SIZES) {
+      await resizeWindow(page, size);
+      await expect.poll(() => misfit(page), { timeout: 10_000, message: `scale ${scale} at ${size.width}x${size.height}: the table fits the window` }).toEqual([]);
+      console.log(`[bl] scale ${scale} at ${size.width}x${size.height}: fits`);
     }
-
-    await page.reload();
-    await expect(page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 30_000 });
-    await expect.poll(() => scaleOf(page), { timeout: 10_000, message: 'after a reload the page is still drawn at the scale she chose' }).toBe(chosen);
-    expect(await (await openSettings(page, 'Display')).getByTestId('settings-ui-scale').inputValue(), 'and the slider shows it').toBe(String(Number(chosen) * 100));
-    console.log(`[bl] reload: still ${chosen}`);
-  } finally {
-    await stack.stop();
+    const forests = (await ownNamed(page, 'Forest')).length;
+    const forest = await handCardNamed(page, 'Forest');
+    expect(forest, 'a Forest in her hand').not.toBeUndefined();
+    expect(await clickHandCard(page, forest!), `scale ${scale}: the press on the Forest in her hand arms it`).toBe(true);
+    await expect.poll(async () => (await ownNamed(page, 'Forest')).length, { timeout: 15_000, message: `scale ${scale}: the clicked Forest is played` }).toBe(forests + 1);
+    console.log(`[bl] scale ${scale}: a hand click played Forest`);
   }
+
+  await page.reload();
+  await expect(page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => scaleOf(page), { timeout: 10_000, message: 'after a reload the page is still drawn at the scale she chose' }).toBe(chosen);
+  expect(await (await openSettings(page, 'Display')).getByTestId('settings-ui-scale').inputValue(), 'and the slider shows it').toBe(String(Number(chosen) * 100));
+  console.log(`[bl] reload: still ${chosen}`);
 });
 
-test(titled('the UI scale from the header’s settings on the front page: at either end the front page does not scroll'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the UI scale from the header’s settings on the front page: at either end the front page does not scroll'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    await alice.page.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: 'e2e-alice', userType: 'guest', name: 'alice' } }));
-    for (let i = 1; i <= 12; i++) {
-      const made = await alice.context.request.post(`${stack.origin}/cardtable/api/rooms`, { data: { name: `open table ${i}`, gameType: 'constructed-1v1' } });
-      expect(made.status()).toBe(201);
+  const alice = await openFriend(browser, 'alice');
+  await alice.page.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: 'e2e-alice', userType: 'guest', name: 'alice' } }));
+  for (let i = 1; i <= 12; i++) {
+    const made = await alice.context.request.post(`${stack.origin}/cardtable/api/rooms`, { data: { name: `open table ${i}`, gameType: 'constructed-1v1' } });
+    expect(made.status()).toBe(201);
+  }
+  const page = alice.page;
+  await page.goto(`${stack.origin}/cardtable/`);
+  await expect(page.getByTestId('room-row').first()).toBeVisible({ timeout: 30_000 });
+  for (const key of ['Home', 'End'] as const) {
+    const slider = (await openSettings(page, 'Display')).getByTestId('settings-ui-scale');
+    await slider.focus();
+    await page.keyboard.press(key);
+    const scale = String(Number(await slider.inputValue()) / 100);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => scaleOf(page), { timeout: 5_000, message: `the front page is drawn at ${scale}` }).toBe(scale);
+    for (const size of SIZES) {
+      await resizeWindow(page, size);
+      await expect.poll(() => misfit(page), { timeout: 10_000, message: `scale ${scale} at ${size.width}x${size.height}: the front page fits` }).toEqual([]);
+      console.log(`[bl] front page at ${scale}, ${size.width}x${size.height}: fits`);
     }
-    const page = alice.page;
-    await page.goto(`${stack.origin}/cardtable/`);
-    await expect(page.getByTestId('room-row').first()).toBeVisible({ timeout: 30_000 });
-    for (const key of ['Home', 'End'] as const) {
-      const slider = (await openSettings(page, 'Display')).getByTestId('settings-ui-scale');
-      await slider.focus();
-      await page.keyboard.press(key);
-      const scale = String(Number(await slider.inputValue()) / 100);
-      await page.keyboard.press('Escape');
-      await expect.poll(() => scaleOf(page), { timeout: 5_000, message: `the front page is drawn at ${scale}` }).toBe(scale);
-      for (const size of SIZES) {
-        await resizeWindow(page, size);
-        await expect.poll(() => misfit(page), { timeout: 10_000, message: `scale ${scale} at ${size.width}x${size.height}: the front page fits` }).toEqual([]);
-        console.log(`[bl] front page at ${scale}, ${size.width}x${size.height}: fits`);
-      }
-    }
-  } finally {
-    await stack.stop();
   }
 });

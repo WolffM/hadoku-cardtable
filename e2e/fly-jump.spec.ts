@@ -41,7 +41,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, makeTitled, ownNamed } from './play/board.ts';
 import { clickCombat, passToDeclareAttackers } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioVsAi } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -251,12 +251,9 @@ async function judge(page: Page, when: string): Promise<{ outlineSamples: number
   return { outlineSamples };
 }
 
-test(titled("a flyer keeps its loop through the other seat's turn: no jump, no remount, no restart"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("a flyer keeps its loop through the other seat's turn: no jump, no remount, no restart"), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
 
-  const stack = await startPlayStack(forge);
   let alice: Awaited<ReturnType<typeof startScenarioVsAi>>['alice'] | null = null;
   try {
     ({ alice } = await startScenarioVsAi(browser, stack, SCENARIO, { fastMode: false, beforeKeep: (f) => watch(f.page) }));
@@ -268,16 +265,12 @@ test(titled("a flyer keeps its loop through the other seat's turn: no jump, no r
     await judge(page, 'their turn');
   } finally {
     await alice?.context.close();
-    await stack.stop();
   }
 });
 
-test(titled('a flyer keeps its loop through its own turn: priority, the pointer over it and the board, the attack window'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a flyer keeps its loop through its own turn: priority, the pointer over it and the board, the attack window'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
 
-  const stack = await startPlayStack(forge);
   let alice: Awaited<ReturnType<typeof startScenarioVsAi>>['alice'] | null = null;
   try {
     ({ alice } = await startScenarioVsAi(browser, stack, MINE, { fastMode: false, beforeKeep: (f) => watch(f.page) }));
@@ -311,6 +304,5 @@ test(titled('a flyer keeps its loop through its own turn: priority, the pointer 
     expect(outlineSamples, 'the attacking flyer’s outline was actually sampled').toBeGreaterThan(0);
   } finally {
     await alice?.context.close();
-    await stack.stop();
   }
 });

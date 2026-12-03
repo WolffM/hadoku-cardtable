@@ -21,7 +21,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { BUTTON_ONE, castByDrag, dragHandCard, makeTitled, offeredNamed, says, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -113,43 +113,29 @@ async function playFromHand(page: Page, name: string): Promise<void> {
     .toBe(0);
 }
 
-test(titled('after suspending Ancestral Vision, Next Phase is pressable and a press reaches the server'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('after suspending Ancestral Vision, Next Phase is pressable and a press reaches the server'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'dead-bar');
-    await expect.poll(() => pressable(alice.page), { timeout: 30_000, message: 'alice holds a live bar in her main phase' }).toBe(true);
-    console.log(`[dead-bar] before: ${await barState(alice.page)}`);
+  const { alice } = await startScenarioMatch(browser, stack, 'dead-bar');
+  await expect.poll(() => pressable(alice.page), { timeout: 30_000, message: 'alice holds a live bar in her main phase' }).toBe(true);
+  console.log(`[dead-bar] before: ${await barState(alice.page)}`);
 
-    await playFromHand(alice.page, 'Ancestral Vision');
-    await expect(alice.page.locator('.seat[data-viewer] [data-zone="exile"] li.board-card'), 'Ancestral Vision is in her exile').toHaveCount(1, { timeout: 10_000 });
-    await mustPressNextPhase(alice.page, stack, 'suspend');
-  } finally {
-    await stack.stop();
-  }
+  await playFromHand(alice.page, 'Ancestral Vision');
+  await expect(alice.page.locator('.seat[data-viewer] [data-zone="exile"] li.board-card'), 'Ancestral Vision is in her exile').toHaveCount(1, { timeout: 10_000 });
+  await mustPressNextPhase(alice.page, stack, 'suspend');
 });
 
-test(titled('after a land drop whose window repeats the last one, Next Phase is pressable and a press reaches the server'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('after a land drop whose window repeats the last one, Next Phase is pressable and a press reaches the server'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'dead-bar');
-    await expect.poll(() => pressable(alice.page), { timeout: 30_000, message: 'alice holds a live bar in her main phase' }).toBe(true);
+  const { alice } = await startScenarioMatch(browser, stack, 'dead-bar');
+  await expect.poll(() => pressable(alice.page), { timeout: 30_000, message: 'alice holds a live bar in her main phase' }).toBe(true);
 
-    await playFromHand(alice.page, 'Ancestral Vision');
-    await playFromHand(alice.page, 'Ghost Quarter');
-    await expect(
-      alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Ghost Quarter' }),
-      'Ghost Quarter is on her battlefield',
-    ).toHaveCount(1, { timeout: 10_000 });
-    await mustPressNextPhase(alice.page, stack, 'suspend-then-land');
-  } finally {
-    await stack.stop();
-  }
+  await playFromHand(alice.page, 'Ancestral Vision');
+  await playFromHand(alice.page, 'Ghost Quarter');
+  await expect(
+    alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Ghost Quarter' }),
+    'Ghost Quarter is on her battlefield',
+  ).toHaveCount(1, { timeout: 10_000 });
+  await mustPressNextPhase(alice.page, stack, 'suspend-then-land');
 });
 
 /**
@@ -178,54 +164,40 @@ async function pickNone(page: Page, name: string): Promise<void> {
   await expect(picker, 'the picker closed').toHaveCount(0, { timeout: 5_000 });
 }
 
-test(titled('after the ability picker is answered None in her own main phase, Next Phase is pressable and a press reaches the server'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('after the ability picker is answered None in her own main phase, Next Phase is pressable and a press reaches the server'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'dead-bar-picker');
-    await expect.poll(() => pressable(alice.page), { timeout: 30_000, message: 'alice holds a live bar in her main phase' }).toBe(true);
-    await pickNone(alice.page, 'Ghost Quarter');
-    await mustPressNextPhase(alice.page, stack, 'picker-none-main');
-  } finally {
-    await stack.stop();
-  }
+  const { alice } = await startScenarioMatch(browser, stack, 'dead-bar-picker');
+  await expect.poll(() => pressable(alice.page), { timeout: 30_000, message: 'alice holds a live bar in her main phase' }).toBe(true);
+  await pickNone(alice.page, 'Ghost Quarter');
+  await mustPressNextPhase(alice.page, stack, 'picker-none-main');
 });
 
-test(titled('holding priority over a spell, a seat keeps a live bar while it thinks, and after the ability picker is answered None can still let the spell resolve'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('holding priority over a spell, a seat keeps a live bar while it thinks, and after the ability picker is answered None can still let the spell resolve'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'dead-bar-picker');
-    // Full control: no stop policy passes bob's priority over her spell for him.
-    await bob.page.getByTestId('live-full-control').click();
-    await expect(bob.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => offeredNamed(alice.page, 'Storm Crow'), { timeout: 30_000, message: 'alice is offered Storm Crow' }).not.toBeUndefined();
-    const crow = (await offeredNamed(alice.page, 'Storm Crow'))!;
-    const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-    await castByDrag(alice.page, stack, crow, { x: field.x + field.width * 0.5, y: field.y + field.height * 0.5 });
-    await expect.poll(() => pressable(bob.page, BUTTON_ONE), { timeout: 15_000, message: 'bob holds priority over Storm Crow' }).toBe(true);
-    console.log(`[dead-bar] bob over the crow: ${await barState(bob.page)}`);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'dead-bar-picker');
+  // Full control: no stop policy passes bob's priority over her spell for him.
+  await bob.page.getByTestId('live-full-control').click();
+  await expect(bob.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => offeredNamed(alice.page, 'Storm Crow'), { timeout: 30_000, message: 'alice is offered Storm Crow' }).not.toBeUndefined();
+  const crow = (await offeredNamed(alice.page, 'Storm Crow'))!;
+  const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
+  await castByDrag(alice.page, stack, crow, { x: field.x + field.width * 0.5, y: field.y + field.height * 0.5 });
+  await expect.poll(() => pressable(bob.page, BUTTON_ONE), { timeout: 15_000, message: 'bob holds priority over Storm Crow' }).toBe(true);
+  console.log(`[dead-bar] bob over the crow: ${await barState(bob.page)}`);
 
-    // "these decisions should never timeout": a seat that only thinks keeps its window.
-    const THINK_MS = 65_000;
-    await bob.page.waitForTimeout(THINK_MS);
-    const stillLive = await pressable(bob.page, BUTTON_ONE);
-    console.log(`[dead-bar] bob after ${THINK_MS} ms of thinking: pressable=${stillLive}; ${await barState(bob.page)}`);
-    expect(stillLive, `bob's window over the crow is still pressable after ${THINK_MS} ms with no input — ${await barState(bob.page)}`).toBe(true);
+  // "these decisions should never timeout": a seat that only thinks keeps its window.
+  const THINK_MS = 65_000;
+  await bob.page.waitForTimeout(THINK_MS);
+  const stillLive = await pressable(bob.page, BUTTON_ONE);
+  console.log(`[dead-bar] bob after ${THINK_MS} ms of thinking: pressable=${stillLive}; ${await barState(bob.page)}`);
+  expect(stillLive, `bob's window over the crow is still pressable after ${THINK_MS} ms with no input — ${await barState(bob.page)}`).toBe(true);
 
-    await pickNone(bob.page, 'Ghost Quarter');
-    await mustPressNextPhase(bob.page, stack, 'picker-none-over-spell', 1, BUTTON_ONE);
-    await expect(
-      bob.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Storm Crow' }),
-      'Storm Crow resolved onto alice’s battlefield',
-    ).toHaveCount(1, { timeout: 10_000 });
-  } finally {
-    await stack.stop();
-  }
+  await pickNone(bob.page, 'Ghost Quarter');
+  await mustPressNextPhase(bob.page, stack, 'picker-none-over-spell', 1, BUTTON_ONE);
+  await expect(
+    bob.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Storm Crow' }),
+    'Storm Crow resolved onto alice’s battlefield',
+  ).toHaveCount(1, { timeout: 10_000 });
 });
 
 /** A deploy mid-match: the server restarts, resumes the match by replay, and both pages rejoin on their own. */
@@ -238,43 +210,29 @@ async function deployMidMatch(stack: PlayStack, pages: Page[], label: string): P
   console.log(`[dead-bar] ${label}: deployed; ${resumed.map((r) => `${String(r.evt)}${r.seat === undefined ? '' : ` s${String(r.seat)}`}`).join(', ')}`);
 }
 
-test(titled('after a deploy mid-match, the seat holding priority in its own main phase has a pressable bar and a press reaches the server'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('after a deploy mid-match, the seat holding priority in its own main phase has a pressable bar and a press reaches the server'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'dead-bar-picker');
-    await expect.poll(() => pressable(alice.page), { timeout: 30_000, message: 'alice holds a live bar in her main phase' }).toBe(true);
-    await deployMidMatch(stack, [alice.page, bob.page], 'resume-main');
-    await mustPressNextPhase(alice.page, stack, 'resume-main');
-  } finally {
-    await stack.stop();
-  }
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'dead-bar-picker');
+  await expect.poll(() => pressable(alice.page), { timeout: 30_000, message: 'alice holds a live bar in her main phase' }).toBe(true);
+  await deployMidMatch(stack, [alice.page, bob.page], 'resume-main');
+  await mustPressNextPhase(alice.page, stack, 'resume-main');
 });
 
-test(titled('after a deploy mid-match, a seat holding priority over a spell can still let it resolve'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('after a deploy mid-match, a seat holding priority over a spell can still let it resolve'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'dead-bar-picker');
-    await bob.page.getByTestId('live-full-control').click();
-    await expect(bob.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => offeredNamed(alice.page, 'Storm Crow'), { timeout: 30_000, message: 'alice is offered Storm Crow' }).not.toBeUndefined();
-    const crow = (await offeredNamed(alice.page, 'Storm Crow'))!;
-    const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-    await castByDrag(alice.page, stack, crow, { x: field.x + field.width * 0.5, y: field.y + field.height * 0.5 });
-    await expect.poll(() => pressable(bob.page, BUTTON_ONE), { timeout: 15_000, message: 'bob holds priority over Storm Crow' }).toBe(true);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'dead-bar-picker');
+  await bob.page.getByTestId('live-full-control').click();
+  await expect(bob.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => offeredNamed(alice.page, 'Storm Crow'), { timeout: 30_000, message: 'alice is offered Storm Crow' }).not.toBeUndefined();
+  const crow = (await offeredNamed(alice.page, 'Storm Crow'))!;
+  const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
+  await castByDrag(alice.page, stack, crow, { x: field.x + field.width * 0.5, y: field.y + field.height * 0.5 });
+  await expect.poll(() => pressable(bob.page, BUTTON_ONE), { timeout: 15_000, message: 'bob holds priority over Storm Crow' }).toBe(true);
 
-    await deployMidMatch(stack, [alice.page, bob.page], 'resume-over-spell');
-    await mustPressNextPhase(bob.page, stack, 'resume-over-spell', 1, BUTTON_ONE);
-    await expect(
-      bob.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Storm Crow' }),
-      'Storm Crow resolved onto alice’s battlefield',
-    ).toHaveCount(1, { timeout: 10_000 });
-  } finally {
-    await stack.stop();
-  }
+  await deployMidMatch(stack, [alice.page, bob.page], 'resume-over-spell');
+  await mustPressNextPhase(bob.page, stack, 'resume-over-spell', 1, BUTTON_ONE);
+  await expect(
+    bob.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Storm Crow' }),
+    'Storm Crow resolved onto alice’s battlefield',
+  ).toHaveCount(1, { timeout: 10_000 });
 });

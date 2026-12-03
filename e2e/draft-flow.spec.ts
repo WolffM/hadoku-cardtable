@@ -18,7 +18,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { dealPod, PACK_TIMEOUT, packCards, packNames, packOfSize, pickFromPack, pickNamed, seedCube, UI_TIMEOUT } from './draftActions.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -86,82 +86,81 @@ async function draftByName(page: Page, name: string): Promise<number> {
   throw new Error(`no ${name} in the first ${SEARCH} packs`);
 }
 
-test(
-  titled('Archdemon of Paliano hides its drafter\'s packs: one button drafts a card at random, three times, and then it is face down'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(10 * 60_000);
-
+forgeTest.describe(() => {
+  forgeTest.beforeEach(() => {
     seedCube(ARCHDEMON, 0, COPIES);
+  });
 
-    let bobDrafts: ReturnType<typeof draftAlong> | undefined;
-    const stack = await startPlayStack(forge);
-    try {
-      const alice: Player = await openFriend(browser, 'alice');
-      const bob: Player = await openFriend(browser, 'bob');
-      const players = [alice, bob];
-      await dealPod(alice, bob, stack.origin);
+  forgeTest(
+    titled('Archdemon of Paliano hides its drafter\'s packs: one button drafts a card at random, three times, and then it is face down'),
+    async ({ browser, stack }) => {
+      test.setTimeout(10 * 60_000);
 
-      /* ── alice drafts one by name: face up in front of her seat, on both screens ── */
-      await expect(alice.page.getByTestId('draft-blind-pick'), 'she sees her packs until she holds one').toHaveCount(0);
-      let picks = await draftByName(alice.page, ARCHDEMON);
-      for (const p of players) await expect(p.page.getByTestId('face-up-0'), `${p.name}: sees alice's Archdemon face up`).toContainText(ARCHDEMON, { timeout: UI_TIMEOUT });
-      await expect(bob.page.getByTestId('draft-blind-pick'), 'bob still sees his packs').toHaveCount(0);
+      let bobDrafts: ReturnType<typeof draftAlong> | undefined;
+      try {
+        const alice: Player = await openFriend(browser, 'alice');
+        const bob: Player = await openFriend(browser, 'bob');
+        const players = [alice, bob];
+        await dealPod(alice, bob, stack.origin);
 
-      bobDrafts = draftAlong(bob.page, ARCHDEMON);
+        /* ── alice drafts one by name: face up in front of her seat, on both screens ── */
+        await expect(alice.page.getByTestId('draft-blind-pick'), 'she sees her packs until she holds one').toHaveCount(0);
+        let picks = await draftByName(alice.page, ARCHDEMON);
+        for (const p of players) await expect(p.page.getByTestId('face-up-0'), `${p.name}: sees alice's Archdemon face up`).toContainText(ARCHDEMON, { timeout: UI_TIMEOUT });
+        await expect(bob.page.getByTestId('draft-blind-pick'), 'bob still sees his packs').toHaveCount(0);
 
-      /* ── every pack after it is a count and one button; a press is one card in her pool ── */
-      // What each face-up Archdemon still demands: the one she named owes three,
-      // and one a press drafts at random owes three of its own.
-      let owed = [3];
-      let faceUp = 1;
-      const blind = alice.page.getByTestId('draft-blind-pick');
-      while (owed.length > 0) {
-        if (picks >= PACK - 2) throw new Error(`still drafting at random after ${picks} picks: the round would end inside this test`);
-        const cards = PACK - picks;
-        await expect(blind, `pick ${picks + 1}: the pack is a button`).toBeVisible({ timeout: PACK_TIMEOUT });
-        await expect(blind, 'that says how many cards it holds').toHaveAttribute('data-cards', String(cards));
-        await expect(packCards(alice.page), 'and no card of it is drawn').toHaveCount(0);
-        await expect(alice.page.getByTestId('pack'), 'the pack is its count, not an empty pack').toHaveText(`${cards} cards`);
-        await blind.click();
-        picks += 1;
-        await expect(poolCount(alice.page), 'one press, one card in her pool').toHaveText(String(picks), { timeout: UI_TIMEOUT });
+        bobDrafts = draftAlong(bob.page, ARCHDEMON);
 
-        // The card counted for every Archdemon face up; one at its third is turned face down.
-        const turned = owed.filter((n) => n === 1).length;
-        owed = owed.map((n) => n - 1).filter((n) => n > 0);
-        const now = await faceUpAtSeat0(alice.page, ARCHDEMON);
-        const drafted = now - (faceUp - turned);
-        expect([0, 1], `pick ${picks}: ${now} face up after ${faceUp}, with ${turned} turned down`).toContain(drafted);
-        if (drafted === 1) owed.push(3);
-        faceUp = now;
+        /* ── every pack after it is a count and one button; a press is one card in her pool ── */
+        // What each face-up Archdemon still demands: the one she named owes three,
+        // and one a press drafts at random owes three of its own.
+        let owed = [3];
+        let faceUp = 1;
+        const blind = alice.page.getByTestId('draft-blind-pick');
+        while (owed.length > 0) {
+          if (picks >= PACK - 2) throw new Error(`still drafting at random after ${picks} picks: the round would end inside this test`);
+          const cards = PACK - picks;
+          await expect(blind, `pick ${picks + 1}: the pack is a button`).toBeVisible({ timeout: PACK_TIMEOUT });
+          await expect(blind, 'that says how many cards it holds').toHaveAttribute('data-cards', String(cards));
+          await expect(packCards(alice.page), 'and no card of it is drawn').toHaveCount(0);
+          await expect(alice.page.getByTestId('pack'), 'the pack is its count, not an empty pack').toHaveText(`${cards} cards`);
+          await blind.click();
+          picks += 1;
+          await expect(poolCount(alice.page), 'one press, one card in her pool').toHaveText(String(picks), { timeout: UI_TIMEOUT });
+
+          // The card counted for every Archdemon face up; one at its third is turned face down.
+          const turned = owed.filter((n) => n === 1).length;
+          owed = owed.map((n) => n - 1).filter((n) => n > 0);
+          const now = await faceUpAtSeat0(alice.page, ARCHDEMON);
+          const drafted = now - (faceUp - turned);
+          expect([0, 1], `pick ${picks}: ${now} face up after ${faceUp}, with ${turned} turned down`).toContain(drafted);
+          if (drafted === 1) owed.push(3);
+          faceUp = now;
+        }
+
+        /* ── the last one is face down: nothing is face up in front of her, and the next pack is drawn ── */
+        for (const p of players) await expect(p.page.getByTestId('face-up-0'), `${p.name}: no Archdemon is face up in front of alice`).toHaveCount(0, { timeout: UI_TIMEOUT });
+        await packOfSize(alice.page, PACK - picks, 'the next pack, hers to look at');
+        await expect(blind, 'and the button is gone').toHaveCount(0);
+        await pickFromPack(alice.page, 0);
+        await expect(poolCount(alice.page), 'she names a card again').toHaveText(String(picks + 1), { timeout: UI_TIMEOUT });
+      } finally {
+        await bobDrafts?.stop();
       }
+    },
+  );
+});
 
-      /* ── the last one is face down: nothing is face up in front of her, and the next pack is drawn ── */
-      for (const p of players) await expect(p.page.getByTestId('face-up-0'), `${p.name}: no Archdemon is face up in front of alice`).toHaveCount(0, { timeout: UI_TIMEOUT });
-      await packOfSize(alice.page, PACK - picks, 'the next pack, hers to look at');
-      await expect(blind, 'and the button is gone').toHaveCount(0);
-      await pickFromPack(alice.page, 0);
-      await expect(poolCount(alice.page), 'she names a card again').toHaveText(String(picks + 1), { timeout: UI_TIMEOUT });
-    } finally {
-      await bobDrafts?.stop();
-      await stack.stop();
-    }
-  },
-);
-
-test(
-  titled('Canal Dredger: its drafter keeps her own pack\'s last card and is passed other seats\' last cards'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(12 * 60_000);
-
+forgeTest.describe(() => {
+  forgeTest.beforeEach(() => {
     seedCube(DREDGER, 0, COPIES);
+  });
 
-    const stack = await startPlayStack(forge);
-    try {
+  forgeTest(
+    titled('Canal Dredger: its drafter keeps her own pack\'s last card and is passed other seats\' last cards'),
+    async ({ browser, stack }) => {
+      test.setTimeout(12 * 60_000);
+
       const alice: Player = await openFriend(browser, 'alice');
       const bob: Player = await openFriend(browser, 'bob');
       const players = [alice, bob];
@@ -208,8 +207,6 @@ test(
       const hers = Number(await poolCount(alice.page).innerText());
       expect(hers, 'alice holds last cards beside her own picks').toBeGreaterThanOrEqual(PACK - 1 + 2);
       expect(hers, "and no more than every pack's last card").toBeLessThanOrEqual(PACK - 1 + 8);
-    } finally {
-      await stack.stop();
-    }
-  },
-);
+    },
+  );
+});

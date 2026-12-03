@@ -12,7 +12,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { PHONE } from './play/phone.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -60,20 +60,13 @@ for (const size of [
   { width: 360, height: 800 },
 ]) {
   for (const scenario of ['promo-valakut', 'w54-b-two-blockers', 'tr-bigboard']) {
-    test(titled(`${scenario} at ${size.width}×${size.height}: no card is clipped by the other half or its own lane, on either screen`), async ({ browser }) => {
-      test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-      if (!forge.ok) return;
+    forgeTest(titled(`${scenario} at ${size.width}×${size.height}: no card is clipped by the other half or its own lane, on either screen`), async ({ browser, stack }) => {
       test.setTimeout(3 * 60_000);
-      const stack = await startPlayStack(forge);
-      try {
-        const { alice, bob } = await startScenarioMatch(browser, stack, scenario);
-        for (const [f, who] of [[alice, 'alice'], [bob, 'bob']] as const) {
-          await resizeWindow(f.page, size);
-          await f.page.waitForTimeout(800);
-          await expectNothingClipped(f.page, `${scenario} ${size.width}×${size.height} ${who}`);
-        }
-      } finally {
-        await stack.stop();
+      const { alice, bob } = await startScenarioMatch(browser, stack, scenario);
+      for (const [f, who] of [[alice, 'alice'], [bob, 'bob']] as const) {
+        await resizeWindow(f.page, size);
+        await f.page.waitForTimeout(800);
+        await expectNothingClipped(f.page, `${scenario} ${size.width}×${size.height} ${who}`);
       }
     });
   }

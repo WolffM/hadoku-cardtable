@@ -9,7 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { openFriend } from './play/browser.ts';
 import { makeTitled, offeredNamed } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
 
@@ -44,38 +44,31 @@ async function clickScale(page: Page, wanted: string): Promise<string> {
   return slider.inputValue();
 }
 
-test(titled('the UI scale by a mouse click: the value clicked is the value kept, though the slider re-scales under the pointer'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the UI scale by a mouse click: the value clicked is the value kept, though the slider re-scales under the pointer'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const signIn = async (page: Page): Promise<void> => void (await page.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: 'e2e-alice', userType: 'guest', name: 'alice' } })));
-    const front = await openFriend(browser, 'alice');
-    await signIn(front.page);
-    await front.page.goto(`${stack.origin}/cardtable/`);
-    for (const wanted of ['110', '90', '125', '100']) {
-      await openSettings(front.page, 'Display');
-      const kept = await clickScale(front.page, wanted);
-      console.log(`[bl] front page, clicked ${wanted}%: slider ${kept}, page ${await scaleOf(front.page)}`);
-      expect(kept, `front page: the slider still shows the clicked ${wanted}%`).toBe(wanted);
-      await expect.poll(() => scaleOf(front.page), { timeout: 5_000, message: `front page: drawn at the clicked ${wanted}%` }).toBe(String(Number(wanted) / 100));
-      await front.page.keyboard.press('Escape');
-    }
-    await front.context.close();
+  const signIn = async (page: Page): Promise<void> => void (await page.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: 'e2e-alice', userType: 'guest', name: 'alice' } })));
+  const front = await openFriend(browser, 'alice');
+  await signIn(front.page);
+  await front.page.goto(`${stack.origin}/cardtable/`);
+  for (const wanted of ['110', '90', '125', '100']) {
+    await openSettings(front.page, 'Display');
+    const kept = await clickScale(front.page, wanted);
+    console.log(`[bl] front page, clicked ${wanted}%: slider ${kept}, page ${await scaleOf(front.page)}`);
+    expect(kept, `front page: the slider still shows the clicked ${wanted}%`).toBe(wanted);
+    await expect.poll(() => scaleOf(front.page), { timeout: 5_000, message: `front page: drawn at the clicked ${wanted}%` }).toBe(String(Number(wanted) / 100));
+    await front.page.keyboard.press('Escape');
+  }
+  await front.context.close();
 
-    const { alice } = await startScenarioMatch(browser, stack, 'bl-ui-scale', { beforeAlice: signIn });
-    const page = alice.page;
-    await expect.poll(() => offeredNamed(page, 'Divination'), { timeout: 60_000, message: 'alice has priority at her main phase' }).not.toBeUndefined();
-    for (const wanted of ['110', '90', '125', '100']) {
-      await openSettings(page, 'Display');
-      const kept = await clickScale(page, wanted);
-      console.log(`[bl] in a match, clicked ${wanted}%: slider ${kept}, page ${await scaleOf(page)}`);
-      expect(kept, `in a match: the slider still shows the clicked ${wanted}%`).toBe(wanted);
-      await expect.poll(() => scaleOf(page), { timeout: 5_000, message: `in a match: drawn at the clicked ${wanted}%` }).toBe(String(Number(wanted) / 100));
-      await closeSettings(page);
-    }
-  } finally {
-    await stack.stop();
+  const { alice } = await startScenarioMatch(browser, stack, 'bl-ui-scale', { beforeAlice: signIn });
+  const page = alice.page;
+  await expect.poll(() => offeredNamed(page, 'Divination'), { timeout: 60_000, message: 'alice has priority at her main phase' }).not.toBeUndefined();
+  for (const wanted of ['110', '90', '125', '100']) {
+    await openSettings(page, 'Display');
+    const kept = await clickScale(page, wanted);
+    console.log(`[bl] in a match, clicked ${wanted}%: slider ${kept}, page ${await scaleOf(page)}`);
+    expect(kept, `in a match: the slider still shows the clicked ${wanted}%`).toBe(wanted);
+    await expect.poll(() => scaleOf(page), { timeout: 5_000, message: `in a match: drawn at the clicked ${wanted}%` }).toBe(String(Number(wanted) / 100));
+    await closeSettings(page);
   }
 });

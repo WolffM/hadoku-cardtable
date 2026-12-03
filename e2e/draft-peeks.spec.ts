@@ -15,7 +15,7 @@ import { expect, test } from '@playwright/test';
 import { dealPod, logLines, packNames, packOfSize, pickNamed, seedCube, UI_TIMEOUT, useOf } from './draftActions.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -32,17 +32,16 @@ function another(names: readonly string[], not: string): string {
   return name;
 }
 
-test(
-  titled('Cogwork Spy is revealed as it is drafted, and shows its drafter alone the next card drafted from that pack'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(8 * 60_000);
-
+forgeTest.describe(() => {
+  forgeTest.beforeEach(() => {
     seedCube(SPY);
+  });
 
-    const stack = await startPlayStack(forge);
-    try {
+  forgeTest(
+    titled('Cogwork Spy is revealed as it is drafted, and shows its drafter alone the next card drafted from that pack'),
+    async ({ browser, stack }) => {
+      test.setTimeout(8 * 60_000);
+
       const alice: Player = await openFriend(browser, 'alice');
       const bob: Player = await openFriend(browser, 'bob');
       const players = [alice, bob];
@@ -72,23 +71,20 @@ test(
       await expect(bob.page.getByTestId('pool-count'), "bob's second pick is in").toHaveText('2', { timeout: UI_TIMEOUT });
       await expect(bob.page.getByTestId('draft-seen'), 'bob is shown nothing').toHaveCount(0);
       for (const p of players) await expect(logLines(p.page).filter({ hasText: taken }), `${p.name}: the card is in no public line`).toHaveCount(0);
-    } finally {
-      await stack.stop();
-    }
-  },
-);
+    },
+  );
+});
 
-test(
-  titled('Illusionary Informant is turned face down on a seat from its own control, and shows its user alone that seat\'s next pick'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(8 * 60_000);
-
+forgeTest.describe(() => {
+  forgeTest.beforeEach(() => {
     seedCube(INFORMANT);
+  });
 
-    const stack = await startPlayStack(forge);
-    try {
+  forgeTest(
+    titled('Illusionary Informant is turned face down on a seat from its own control, and shows its user alone that seat\'s next pick'),
+    async ({ browser, stack }) => {
+      test.setTimeout(8 * 60_000);
+
       const alice: Player = await openFriend(browser, 'alice');
       const bob: Player = await openFriend(browser, 'bob');
       const players = [alice, bob];
@@ -133,8 +129,6 @@ test(
       await pickNamed(bob.page, another(next, INFORMANT));
       await expect(bob.page.getByTestId('pool-count')).toHaveText('2', { timeout: UI_TIMEOUT });
       await expect(seenLines(alice), 'still the one line').toHaveCount(1);
-    } finally {
-      await stack.stop();
-    }
-  },
-);
+    },
+  );
+});

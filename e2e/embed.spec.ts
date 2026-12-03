@@ -29,7 +29,7 @@ import { twoLegalDecks } from './play/enter.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { chooseClassic, embedContext, embedHostUrl, mountEmbed } from './play/embed.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { TURN_TEXT } from './play/turn.ts';
 import { choosePool } from './play/pool.ts';
 
@@ -296,41 +296,34 @@ test('the embed binds one watchparty room to one table and leaves the host page 
   }
 });
 
-test(titled('the embed plays a match against Forge’s AI, and unmount closes its sockets'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the embed plays a match against Forge’s AI, and unmount closes its sockets'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    await alice.context.addInitScript(instrument);
-    const page = alice.page;
-    const choice = await twoLegalDecks(alice.context.request, stack.origin);
-    await page.goto(embedHostUrl(stack.origin, `embed-ai-${Date.now()}`));
-    await page.waitForFunction(() => 'embedHost' in window);
-    const before = await leaks(page);
-    await mountEmbed(page);
-    await expect(page.getByTestId('constructed')).toBeVisible({ timeout: 30_000 });
-    await chooseClassic(page);
-    await choosePool(page, choice.format);
-    await expect(page.getByTestId('deck-mine')).toBeEnabled();
-    await page.getByTestId('deck-mine').locator(`[data-deck-id="${choice.decks[0]}"]`).click();
-    await page.getByTestId('play-vs-bot').click();
-    await expect(page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 120_000 });
-    await expect(page.getByTestId('live-turn-n')).toHaveText(TURN_TEXT, { timeout: 60_000 });
-    // No host draws the settings here yet (docs/requests/SETTINGS_WATCHPARTY_SLOT.md): our own gear does, beside the Log.
-    await expect(page.getByTestId('settings-gear'), 'the match settings open from our own gear, no header needed').toBeVisible();
-    await expect(page.getByTestId('seat-settings')).toHaveCount(0);
-    expect((await residue(page)).hash).toBe('#/host-route');
-    const playing = await leaks(page);
-    expect(playing.openSockets, 'the match is on a live socket').toBeGreaterThan(0);
+  const alice = await openFriend(browser, 'alice');
+  await alice.context.addInitScript(instrument);
+  const page = alice.page;
+  const choice = await twoLegalDecks(alice.context.request, stack.origin);
+  await page.goto(embedHostUrl(stack.origin, `embed-ai-${Date.now()}`));
+  await page.waitForFunction(() => 'embedHost' in window);
+  const before = await leaks(page);
+  await mountEmbed(page);
+  await expect(page.getByTestId('constructed')).toBeVisible({ timeout: 30_000 });
+  await chooseClassic(page);
+  await choosePool(page, choice.format);
+  await expect(page.getByTestId('deck-mine')).toBeEnabled();
+  await page.getByTestId('deck-mine').locator(`[data-deck-id="${choice.decks[0]}"]`).click();
+  await page.getByTestId('play-vs-bot').click();
+  await expect(page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByTestId('live-turn-n')).toHaveText(TURN_TEXT, { timeout: 60_000 });
+  // No host draws the settings here yet (docs/requests/SETTINGS_WATCHPARTY_SLOT.md): our own gear does, beside the Log.
+  await expect(page.getByTestId('settings-gear'), 'the match settings open from our own gear, no header needed').toBeVisible();
+  await expect(page.getByTestId('seat-settings')).toHaveCount(0);
+  expect((await residue(page)).hash).toBe('#/host-route');
+  const playing = await leaks(page);
+  expect(playing.openSockets, 'the match is on a live socket').toBeGreaterThan(0);
 
-    await unmount(page);
-    await expect.poll(async () => (await leaks(page)).openSockets, { timeout: 10_000 }).toBe(0);
-    const after = await leaks(page);
-    console.log(`[embed] match sockets=${playing.sockets} open-while-playing=${playing.openSockets} open-after=${after.openSockets} listeners ${before.listeners.length}->${after.listeners.length}`);
-    expect(added(before.listeners, after.listeners)).toEqual(ONCE_PER_PAGE);
-  } finally {
-    await stack.stop();
-  }
+  await unmount(page);
+  await expect.poll(async () => (await leaks(page)).openSockets, { timeout: 10_000 }).toBe(0);
+  const after = await leaks(page);
+  console.log(`[embed] match sockets=${playing.sockets} open-while-playing=${playing.openSockets} open-after=${after.openSockets} listeners ${before.listeners.length}->${after.listeners.length}`);
+  expect(added(before.listeners, after.listeners)).toEqual(ONCE_PER_PAGE);
 });

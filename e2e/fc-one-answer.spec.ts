@@ -19,7 +19,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castByDrag, enabledOk, handCardNamed, makeTitled, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -48,59 +48,52 @@ const seenOn = (page: Page): Promise<string[]> => page.evaluate(() => (window as
 const battlefieldCard = (page: Page, name: string) =>
   page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card]', { has: page.locator('.card__name', { hasText: name }) });
 
-test(titled('full control: casting Time Walk and tapping Black Lotus draw no ability picker and no sacrifice confirm'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('full control: casting Time Walk and tapping Black Lotus draw no ability picker and no sacrifice confirm'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'fc-lotus-walk');
-    const page = alice.page;
-    await page.getByTestId('live-full-control').click();
-    await expect(page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
-    await recordPrompts(page);
+  const { alice } = await startScenarioMatch(browser, stack, 'fc-lotus-walk');
+  const page = alice.page;
+  await page.getByTestId('live-full-control').click();
+  await expect(page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+  await recordPrompts(page);
 
-    /* ── Time Walk: one ability, so the cast asks nothing before its payment ── */
-    const walk = await handCardNamed(page, 'Time Walk');
-    expect(walk, 'Time Walk is in alice’s hand').not.toBeUndefined();
-    const field = (await page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-    await castByDrag(page, stack, walk!, { x: field.x + field.width * 0.5, y: field.y + field.height * 0.5 });
-    console.log(`[fc] after Time Walk: seen=${JSON.stringify(await seenOn(page))}`);
+  /* ── Time Walk: one ability, so the cast asks nothing before its payment ── */
+  const walk = await handCardNamed(page, 'Time Walk');
+  expect(walk, 'Time Walk is in alice’s hand').not.toBeUndefined();
+  const field = (await page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
+  await castByDrag(page, stack, walk!, { x: field.x + field.width * 0.5, y: field.y + field.height * 0.5 });
+  console.log(`[fc] after Time Walk: seen=${JSON.stringify(await seenOn(page))}`);
 
-    /* ── Black Lotus: tap it; the colour is the only question ── */
-    const lotus = battlefieldCard(page, 'Black Lotus');
-    await expect(lotus).toHaveCount(1);
-    await expect
-      .poll(
-        async () => {
-          if ((await lotus.count()) === 0) return true;
-          const asked = await answerPrompt(page);
-          if (asked === null) {
-            // Anything Forge put to her that is not an ask (a confirm's Yes) is answered too, so a red
-            // run reaches the assertions below and names what was asked.
-            const decision = page.getByTestId('live-decision-host');
-            if ((await decision.count()) > 0 && /Sacrifice/i.test((await decision.textContent()) ?? '')) {
-              await enabledOk(page).first().click({ timeout: 1_500 }).catch(() => undefined);
-            } else {
-              const box = await lotus.first().boundingBox();
-              if (box !== null && (await page.locator('[data-testid="live-prompt"], [data-testid="mana-ring"]').count()) === 0) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-            }
+  /* ── Black Lotus: tap it; the colour is the only question ── */
+  const lotus = battlefieldCard(page, 'Black Lotus');
+  await expect(lotus).toHaveCount(1);
+  await expect
+    .poll(
+      async () => {
+        if ((await lotus.count()) === 0) return true;
+        const asked = await answerPrompt(page);
+        if (asked === null) {
+          // Anything Forge put to her that is not an ask (a confirm's Yes) is answered too, so a red
+          // run reaches the assertions below and names what was asked.
+          const decision = page.getByTestId('live-decision-host');
+          if ((await decision.count()) > 0 && /Sacrifice/i.test((await decision.textContent()) ?? '')) {
+            await enabledOk(page).first().click({ timeout: 1_500 }).catch(() => undefined);
+          } else {
+            const box = await lotus.first().boundingBox();
+            if (box !== null && (await page.locator('[data-testid="live-prompt"], [data-testid="mana-ring"]').count()) === 0) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
           }
-          return false;
-        },
-        { timeout: 30_000, intervals: [400], message: 'Black Lotus left alice’s battlefield' },
-      )
-      .toBe(true);
+        }
+        return false;
+      },
+      { timeout: 30_000, intervals: [400], message: 'Black Lotus left alice’s battlefield' },
+    )
+    .toBe(true);
 
-    // The colour is asked after the sacrifice: the Lotus leaves first (run 39845586028, 130 ms apart).
-    await expect.poll(() => seenOn(page), { timeout: 15_000, message: 'the colour is still hers to choose' }).toContain('getChoices');
-    const seen = await seenOn(page);
-    const confirmed = serverLog(stack).filter((r) => r.evt === 'auto-confirmed' && r.seat === 0);
-    console.log(`[fc] seen=${JSON.stringify(seen)} autoConfirmed=${JSON.stringify(confirmed.map((r) => r.why))}`);
-    expect(seen.filter((s) => s === 'getAbilityToPlay'), 'no ability picker was drawn').toEqual([]);
-    expect(seen.filter((s) => /Sacrifice/i.test(s)), 'no sacrifice confirm was drawn').toEqual([]);
-    expect(confirmed.map((r) => r.why), 'the server answered the sacrifice for her').toContain('the seat chose this ability just before');
-  } finally {
-    await stack.stop();
-  }
+  // The colour is asked after the sacrifice: the Lotus leaves first (run 39845586028, 130 ms apart).
+  await expect.poll(() => seenOn(page), { timeout: 15_000, message: 'the colour is still hers to choose' }).toContain('getChoices');
+  const seen = await seenOn(page);
+  const confirmed = serverLog(stack).filter((r) => r.evt === 'auto-confirmed' && r.seat === 0);
+  console.log(`[fc] seen=${JSON.stringify(seen)} autoConfirmed=${JSON.stringify(confirmed.map((r) => r.why))}`);
+  expect(seen.filter((s) => s === 'getAbilityToPlay'), 'no ability picker was drawn').toEqual([]);
+  expect(seen.filter((s) => /Sacrifice/i.test(s)), 'no sacrifice confirm was drawn').toEqual([]);
+  expect(confirmed.map((r) => r.why), 'the server answered the sacrifice for her').toContain('the seat chose this ability just before');
 });

@@ -133,7 +133,7 @@ import { openFriend, type Friend } from './play/browser.ts';
 import { confirmYes } from './play/confirm.ts';
 import { seatBoth } from './play/enter.ts';
 import { connectHands, type Hands } from './play/hands.ts';
-import { forgeAvailability, RUN_DIR, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, RUN_DIR, startPlayStack } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { turnNumber } from './play/turn.ts';
@@ -2457,140 +2457,119 @@ async function scrollingElements(page: import('@playwright/test').Page): Promise
   });
 }
 
-test(W6_TITLE, async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(W6_TITLE, async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'w43-stack-lands');
-    const page = alice.page;
-    await resizeWindow(page, { width: 1280, height: 800 });
+  const { alice } = await startScenarioMatch(browser, stack, 'w43-stack-lands');
+  const page = alice.page;
+  await resizeWindow(page, { width: 1280, height: 800 });
 
-    const piles = page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-tier="back"] > li.board-card');
-    await expect(piles, 'the scenario’s eight Plains, each its own pile').toHaveCount(8);
-    const ids = (await piles.evaluateAll((els) => els.map((e) => e.getAttribute('data-card-id')))).filter(
-      (id): id is string => id !== null,
-    );
-    const base = ids[0]!;
-    const baseEl = () => page.locator(`[data-card-id="${base}"]`);
+  const piles = page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-tier="back"] > li.board-card');
+  await expect(piles, 'the scenario’s eight Plains, each its own pile').toHaveCount(8);
+  const ids = (await piles.evaluateAll((els) => els.map((e) => e.getAttribute('data-card-id')))).filter(
+    (id): id is string => id !== null,
+  );
+  const base = ids[0]!;
+  const baseEl = () => page.locator(`[data-card-id="${base}"]`);
 
-    expect(await scrollingElements(page), 'baseline, before any stacking').toEqual([]);
-    for (let n = 2; n <= 8; n++) {
-      const box = await boxOf(baseEl());
-      await pointerDrag(page, page.locator(`[data-card-id="${ids[n - 1]}"]`), onTopPoint(box));
-      await expect(baseEl(), `pile of ${n}`).toHaveAttribute('data-pile-size', String(n));
-      if (n === 2 || n === 3 || n === 4 || n === 8) {
-        expect(await scrollingElements(page), `a pile of ${n}: no element under .board scrolls`).toEqual([]);
-      }
+  expect(await scrollingElements(page), 'baseline, before any stacking').toEqual([]);
+  for (let n = 2; n <= 8; n++) {
+    const box = await boxOf(baseEl());
+    await pointerDrag(page, page.locator(`[data-card-id="${ids[n - 1]}"]`), onTopPoint(box));
+    await expect(baseEl(), `pile of ${n}`).toHaveAttribute('data-pile-size', String(n));
+    if (n === 2 || n === 3 || n === 4 || n === 8) {
+      expect(await scrollingElements(page), `a pile of ${n}: no element under .board scrolls`).toEqual([]);
     }
-    // The page itself, too — the operator's original claim.
-    const pageScroll = await page.evaluate(() => ({
-      w: document.scrollingElement!.scrollWidth,
-      h: document.scrollingElement!.scrollHeight,
-      iw: window.innerWidth,
-      ih: window.innerHeight,
-    }));
-    expect(pageScroll.w, 'the page itself does not scroll sideways').toBeLessThanOrEqual(pageScroll.iw + 1);
-    expect(pageScroll.h, 'the page itself does not scroll vertically').toBeLessThanOrEqual(pageScroll.ih + 1);
-  } finally {
-    await stack.stop();
   }
+  // The page itself, too — the operator's original claim.
+  const pageScroll = await page.evaluate(() => ({
+    w: document.scrollingElement!.scrollWidth,
+    h: document.scrollingElement!.scrollHeight,
+    iw: window.innerWidth,
+    ih: window.innerHeight,
+  }));
+  expect(pageScroll.w, 'the page itself does not scroll sideways').toBeLessThanOrEqual(pageScroll.iw + 1);
+  expect(pageScroll.h, 'the page itself does not scroll vertically').toBeLessThanOrEqual(pageScroll.ih + 1);
 });
 
-test(W15_TITLE, async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(W15_TITLE, async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'w43-planeswalker');
-    const page = alice.page;
-    await resizeWindow(page, { width: 1280, height: 800 });
+  const { alice } = await startScenarioMatch(browser, stack, 'w43-planeswalker');
+  const page = alice.page;
+  await resizeWindow(page, { width: 1280, height: 800 });
 
-    // The scenario's own precondition: Elspeth is on the board at loyalty 2,
-    // read off the SAME badge a creature's P/T draws in — there is no
-    // separate "loyalty" markup to check instead. Scoped to HER
-    // card specifically, by id — not just ".board-card__pt" on the
-    // battlefield: her +1 creates three 1/1 Soldier tokens, each with its own
-    // P/T badge, so an unscoped locator is a strict-mode violation (several
-    // elements) the moment her ability resolves.
-    const elspeth = await page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-card-id]').first().getAttribute('data-card-id');
-    const badge = page.locator(`[data-card-id="${elspeth}"] > .board-card__pt`);
-    await expect(badge, 'Elspeth’s loyalty badge is on the board before anything is activated').toHaveText('2');
+  // The scenario's own precondition: Elspeth is on the board at loyalty 2,
+  // read off the SAME badge a creature's P/T draws in — there is no
+  // separate "loyalty" markup to check instead. Scoped to HER
+  // card specifically, by id — not just ".board-card__pt" on the
+  // battlefield: her +1 creates three 1/1 Soldier tokens, each with its own
+  // P/T badge, so an unscoped locator is a strict-mode violation (several
+  // elements) the moment her ability resolves.
+  const elspeth = await page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-card-id]').first().getAttribute('data-card-id');
+  const badge = page.locator(`[data-card-id="${elspeth}"] > .board-card__pt`);
+  await expect(badge, 'Elspeth’s loyalty badge is on the board before anything is activated').toHaveText('2');
 
-    // At loyalty 2 her other two abilities (costing 3 and 7) are unaffordable, so Forge offers exactly
-    // one: +1 ("Create three 1/1 white Soldier creature tokens"). The activate, resolve and auto-pass are
-    // too fast for a `stackCount` poll to catch the stack non-empty (the transient-stack race
-    // `wave33-evidence`'s Full Control note describes for Mana Leak). The one thing that is NOT
-    // transient is the number this item is about, so that is what is polled.
-    await expect.poll(() => offered(page), { timeout: 15_000, message: 'Elspeth is offered — the only legal ability' }).not.toEqual([]);
-    await page.locator(`[data-board-card="${elspeth}"] button`).first().click();
-    // The picker opens with her −3 and −7 greyed (the operator, 2026-11-27: every planeswalker lists all
-    // its abilities, only the payable ones clickable); the one enabled row is the +1.
-    await page.locator('[data-testid="prompt-choice"]:not(:disabled)').click();
+  // At loyalty 2 her other two abilities (costing 3 and 7) are unaffordable, so Forge offers exactly
+  // one: +1 ("Create three 1/1 white Soldier creature tokens"). The activate, resolve and auto-pass are
+  // too fast for a `stackCount` poll to catch the stack non-empty (the transient-stack race
+  // `wave33-evidence`'s Full Control note describes for Mana Leak). The one thing that is NOT
+  // transient is the number this item is about, so that is what is polled.
+  await expect.poll(() => offered(page), { timeout: 15_000, message: 'Elspeth is offered — the only legal ability' }).not.toEqual([]);
+  await page.locator(`[data-board-card="${elspeth}"] button`).first().click();
+  // The picker opens with her −3 and −7 greyed (the operator, 2026-11-27: every planeswalker lists all
+  // its abilities, only the payable ones clickable); the one enabled row is the +1.
+  await page.locator('[data-testid="prompt-choice"]:not(:disabled)').click();
 
-    // The cost of a loyalty ability is paid on activation, not on resolution
-    // (`AddCounter<1/LOYALTY>` is Elspeth's own `Cost$`), so the number on the
-    // board moves whether or not her token-creating EFFECT has resolved yet —
-    // the SAME badge a creature's P/T uses, a changed number.
-    await expect(badge, 'W15: the loyalty on the board moved from 2 to 3 when the ability activated').toHaveText('3', {
-      timeout: 10_000,
-    });
-  } finally {
-    await stack.stop();
-  }
+  // The cost of a loyalty ability is paid on activation, not on resolution
+  // (`AddCounter<1/LOYALTY>` is Elspeth's own `Cost$`), so the number on the
+  // board moves whether or not her token-creating EFFECT has resolved yet —
+  // the SAME badge a creature's P/T uses, a changed number.
+  await expect(badge, 'W15: the loyalty on the board moved from 2 to 3 when the ability activated').toHaveText('3', {
+    timeout: 10_000,
+  });
 });
 
-test(W19_TITLE, async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(W19_TITLE, async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'w43-stack-lands');
-    const page = alice.page;
-    await resizeWindow(page, { width: 1280, height: 800 });
+  const { alice } = await startScenarioMatch(browser, stack, 'w43-stack-lands');
+  const page = alice.page;
+  await resizeWindow(page, { width: 1280, height: 800 });
 
-    // The priority ring is in the markup for both seats at all times
-    // (`.seat[data-priority] .seat__ring` is what `card.css` lights); whichever
-    // one Forge is waiting on, both rings exist in the DOM and both are
-    // measured — a clip is a property of the MARKUP and the bar's clip box,
-    // not of which one happens to glow.
-    const measurements = await page.evaluate(() => {
-      const out: { viewer: string | null; clippedTop: number; clippedBottom: number; clippedLeft: number; clippedRight: number }[] = [];
-      for (const ring of Array.from(document.querySelectorAll<HTMLElement>('.seat__ring'))) {
-        const seat = ring.closest('[data-testid="player"]');
-        const markBox = ring.getBoundingClientRect();
-        // The painted extent: the mark's own box, plus the ring's 6px (`card.css`: a 2px gap plus a 4px accent, both outset).
-        const painted = { left: markBox.left - 6, top: markBox.top - 6, right: markBox.right + 6, bottom: markBox.bottom + 6 };
-        // The nearest ancestor that actually clips (`overflow` not `visible` on either axis) — `.seat__who`, today.
-        let clipEl: Element | null = ring.parentElement;
-        while (clipEl !== null) {
-          const cs = getComputedStyle(clipEl);
-          if (cs.overflow !== 'visible' || cs.overflowX !== 'visible' || cs.overflowY !== 'visible') break;
-          clipEl = clipEl.parentElement;
-        }
-        const clipBox = clipEl === null ? null : clipEl.getBoundingClientRect();
-        out.push({
-          viewer: seat === null ? null : seat.getAttribute('data-viewer'),
-          clippedTop: clipBox === null ? 0 : Math.max(0, clipBox.top - painted.top),
-          clippedBottom: clipBox === null ? 0 : Math.max(0, painted.bottom - clipBox.bottom),
-          clippedLeft: clipBox === null ? 0 : Math.max(0, clipBox.left - painted.left),
-          clippedRight: clipBox === null ? 0 : Math.max(0, painted.right - clipBox.right),
-        });
+  // The priority ring is in the markup for both seats at all times
+  // (`.seat[data-priority] .seat__ring` is what `card.css` lights); whichever
+  // one Forge is waiting on, both rings exist in the DOM and both are
+  // measured — a clip is a property of the MARKUP and the bar's clip box,
+  // not of which one happens to glow.
+  const measurements = await page.evaluate(() => {
+    const out: { viewer: string | null; clippedTop: number; clippedBottom: number; clippedLeft: number; clippedRight: number }[] = [];
+    for (const ring of Array.from(document.querySelectorAll<HTMLElement>('.seat__ring'))) {
+      const seat = ring.closest('[data-testid="player"]');
+      const markBox = ring.getBoundingClientRect();
+      // The painted extent: the mark's own box, plus the ring's 6px (`card.css`: a 2px gap plus a 4px accent, both outset).
+      const painted = { left: markBox.left - 6, top: markBox.top - 6, right: markBox.right + 6, bottom: markBox.bottom + 6 };
+      // The nearest ancestor that actually clips (`overflow` not `visible` on either axis) — `.seat__who`, today.
+      let clipEl: Element | null = ring.parentElement;
+      while (clipEl !== null) {
+        const cs = getComputedStyle(clipEl);
+        if (cs.overflow !== 'visible' || cs.overflowX !== 'visible' || cs.overflowY !== 'visible') break;
+        clipEl = clipEl.parentElement;
       }
-      return out;
-    });
-    expect(measurements, 'both seats have a ring in the markup').toHaveLength(2);
-    for (const m of measurements) {
-      const who = m.viewer === 'true' ? 'the viewer’s own (bottom) bar' : 'the opponent’s (top) bar';
-      expect(m.clippedTop, `${who}: the ring’s top is not clipped`).toBe(0);
-      expect(m.clippedBottom, `${who}: the ring’s bottom is not clipped`).toBe(0);
-      expect(m.clippedLeft, `${who}: the ring’s left side is not clipped`).toBe(0);
-      expect(m.clippedRight, `${who}: the ring’s right side is not clipped`).toBe(0);
+      const clipBox = clipEl === null ? null : clipEl.getBoundingClientRect();
+      out.push({
+        viewer: seat === null ? null : seat.getAttribute('data-viewer'),
+        clippedTop: clipBox === null ? 0 : Math.max(0, clipBox.top - painted.top),
+        clippedBottom: clipBox === null ? 0 : Math.max(0, painted.bottom - clipBox.bottom),
+        clippedLeft: clipBox === null ? 0 : Math.max(0, clipBox.left - painted.left),
+        clippedRight: clipBox === null ? 0 : Math.max(0, painted.right - clipBox.right),
+      });
     }
-  } finally {
-    await stack.stop();
+    return out;
+  });
+  expect(measurements, 'both seats have a ring in the markup').toHaveLength(2);
+  for (const m of measurements) {
+    const who = m.viewer === 'true' ? 'the viewer’s own (bottom) bar' : 'the opponent’s (top) bar';
+    expect(m.clippedTop, `${who}: the ring’s top is not clipped`).toBe(0);
+    expect(m.clippedBottom, `${who}: the ring’s bottom is not clipped`).toBe(0);
+    expect(m.clippedLeft, `${who}: the ring’s left side is not clipped`).toBe(0);
+    expect(m.clippedRight, `${who}: the ring’s right side is not clipped`).toBe(0);
   }
 });

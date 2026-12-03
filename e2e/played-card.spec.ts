@@ -36,7 +36,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 import { dragHandCard, makeTitled, offered, offeredCard, pressPaymentAuto, says, serverLog } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { setGameSpeed } from './play/prefs.ts';
 
@@ -327,95 +327,81 @@ for (const fast of [true, false]) {
 }
 
 for (const fast of [true, false]) {
-  test(titled(`a creature nobody responds to never shows on its caster's stack, and lands from where it was let go (Fast Mode ${fast ? 'on' : 'off'})`), async ({ browser }, testInfo) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest(titled(`a creature nobody responds to never shows on its caster's stack, and lands from where it was let go (Fast Mode ${fast ? 'on' : 'off'})`), async ({ browser, stack }, testInfo) => {
     test.setTimeout(2 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice } = await startScenarioMatch(browser, stack, 'land-only-pass');
-      if (!fast) await setFastMode(alice.page, false);
-      // The untapped Mountains are offered too (for their mana): the creature is the offered card in the hand.
-      const inHand = await alice.page
-        .locator('[data-zone="hand"][data-owner="you"] [data-board-card]')
-        .evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
-      const creature = (await offered(alice.page)).find((id) => inHand.includes(id));
-      if (creature === undefined) throw new Error(`no creature in hand to cast: ${await says(alice.page)}`);
-      const to = await releasePoint(alice.page);
-      await record(alice.page, creature);
-      const logFrom = serverLog(stack).length;
-      expect(await dragHandCard(alice.page, creature, to), 'the press lifted the creature').toBe(true);
+    const { alice } = await startScenarioMatch(browser, stack, 'land-only-pass');
+    if (!fast) await setFastMode(alice.page, false);
+    // The untapped Mountains are offered too (for their mana): the creature is the offered card in the hand.
+    const inHand = await alice.page
+      .locator('[data-zone="hand"][data-owner="you"] [data-board-card]')
+      .evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
+    const creature = (await offered(alice.page)).find((id) => inHand.includes(id));
+    if (creature === undefined) throw new Error(`no creature in hand to cast: ${await says(alice.page)}`);
+    const to = await releasePoint(alice.page);
+    await record(alice.page, creature);
+    const logFrom = serverLog(stack).length;
+    expect(await dragHandCard(alice.page, creature, to), 'the press lifted the creature').toBe(true);
 
-      // {R} from one of three Mountains: Forge's own Auto pays it.
-      await expect
-        .poll(
-          async () => {
-            await pressPaymentAuto(alice.page);
-            return onMyBattlefield(alice.page, creature).count();
-          },
-          { timeout: 20_000, intervals: [50], message: 'the creature resolved onto the battlefield' },
-        )
-        .toBe(1);
-      await expect(alice.page.locator('[data-cast-ghost], [data-cast-lift], [data-cast-landing]'), 'nothing is left over the board').toHaveCount(0, { timeout: 5_000 });
+    // {R} from one of three Mountains: Forge's own Auto pays it.
+    await expect
+      .poll(
+        async () => {
+          await pressPaymentAuto(alice.page);
+          return onMyBattlefield(alice.page, creature).count();
+        },
+        { timeout: 20_000, intervals: [50], message: 'the creature resolved onto the battlefield' },
+      )
+      .toBe(1);
+    await expect(alice.page.locator('[data-cast-ghost], [data-cast-lift], [data-cast-landing]'), 'nothing is left over the board').toHaveCount(0, { timeout: 5_000 });
 
-      const frames = await recording(alice.page);
-      await attach(testInfo, `creature-fast-${fast}`, frames);
-      const flight = expectWaitedThere(frames, to);
-      // §S: the zone draws nothing at all now, so this is a trivial 0 — kept as the regression guard
-      // against a row ever coming back. `live/placed.ts`'s own card, found through `seenAt` above, is
-      // where "the caster's stack stays aside" actually lives now.
-      expect(Math.max(...flight.map((f) => f.stack)), `the caster's stack zone draws nothing\n${timeline(flight)}`).toBe(0);
-      // Not vacuous: Forge did have the spell on the stack. Read off the server's record of every
-      // priority it decided (`stop-decided`, the probe trace), never off the sampled frames: in Fast
-      // Mode the spell can come and go between two of them (208 → 331 ms on a busy CI runner).
-      const withSpell = serverLog(stack)
-        .slice(logFrom)
-        .filter((r) => r.evt === 'stop-decided' && r.window === 'priority' && r.stackEmpty === false);
-      console.log(`[played-card] fast=${fast}: ${withSpell.length} priority decision(s) with the spell on Forge's stack: ${withSpell.map((r) => `seat ${String(r.seat)} ${String(r.decision)}`).join(', ')}`);
-      expect(withSpell.length, `the spell was on Forge's stack while the card stood in for it\n${timeline(flight)}`).toBeGreaterThan(0);
-      // Fast Mode is pacing, not motion: the card travels either way (2026-10-08) — by its stand-in's
-      // glide into the gap it lands in (the landing is then a swap in place), or by a flight.
-      expect(travelledFrom(flight, to), 'it travels from the hover to its place, Fast Mode or not').toBe(true);
-    } finally {
-      await stack.stop();
-    }
+    const frames = await recording(alice.page);
+    await attach(testInfo, `creature-fast-${fast}`, frames);
+    const flight = expectWaitedThere(frames, to);
+    // §S: the zone draws nothing at all now, so this is a trivial 0 — kept as the regression guard
+    // against a row ever coming back. `live/placed.ts`'s own card, found through `seenAt` above, is
+    // where "the caster's stack stays aside" actually lives now.
+    expect(Math.max(...flight.map((f) => f.stack)), `the caster's stack zone draws nothing\n${timeline(flight)}`).toBe(0);
+    // Not vacuous: Forge did have the spell on the stack. Read off the server's record of every
+    // priority it decided (`stop-decided`, the probe trace), never off the sampled frames: in Fast
+    // Mode the spell can come and go between two of them (208 → 331 ms on a busy CI runner).
+    const withSpell = serverLog(stack)
+      .slice(logFrom)
+      .filter((r) => r.evt === 'stop-decided' && r.window === 'priority' && r.stackEmpty === false);
+    console.log(`[played-card] fast=${fast}: ${withSpell.length} priority decision(s) with the spell on Forge's stack: ${withSpell.map((r) => `seat ${String(r.seat)} ${String(r.decision)}`).join(', ')}`);
+    expect(withSpell.length, `the spell was on Forge's stack while the card stood in for it\n${timeline(flight)}`).toBeGreaterThan(0);
+    // Fast Mode is pacing, not motion: the card travels either way (2026-10-08) — by its stand-in's
+    // glide into the gap it lands in (the landing is then a swap in place), or by a flight.
+    expect(travelledFrom(flight, to), 'it travels from the hover to its place, Fast Mode or not').toBe(true);
   });
 }
 
-test(titled('a creature the opponent can answer stays the card where it was let go, however long they take: no row for one spell'), async ({ browser }, testInfo) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a creature the opponent can answer stays the card where it was let go, however long they take: no row for one spell'), async ({ browser, stack }, testInfo) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'w49-a-counterspell-opponent');
-    const memnite = await offeredCard(alice.page, 'Memnite', { zone: 'hand' });
-    const to = await releasePoint(alice.page);
-    await record(alice.page, memnite);
-    expect(await dragHandCard(alice.page, memnite, to), 'the press lifted Memnite').toBe(true);
+  const { alice } = await startScenarioMatch(browser, stack, 'w49-a-counterspell-opponent');
+  const memnite = await offeredCard(alice.page, 'Memnite', { zone: 'hand' });
+  const to = await releasePoint(alice.page);
+  await record(alice.page, memnite);
+  expect(await dragHandCard(alice.page, memnite, to), 'the press lifted Memnite').toBe(true);
 
-    // Bob holds Counterspell with two Islands up and is never auto-passed: the
-    // spell sits on the stack, alone, for as long as he likes. The stack
-    // redesign (2026-10-06): one item is drawn as the card, never as a row, so
-    // the caster's stack keeps standing aside and Memnite keeps waiting.
-    await expect
-      .poll(() => alice.page.locator('[data-zone="stack"]').getAttribute('data-carried'), { timeout: 15_000, message: 'the stack is leaving the spell to the card' })
-      .toBe('1');
-    await alice.page.waitForTimeout(4000);
-    const frames = await recording(alice.page);
-    await attach(testInfo, 'contested', frames);
-    const flight = afterRelease(frames);
-    const story = timeline(flight);
-    expect(flight.length, 'recorded well past any old stand-in time').toBeGreaterThan(60);
-    const first = flight.findIndex((f) => f.carried === 1);
-    expect(first, `the stack stood aside once Forge had the spell\n${story}`).toBeGreaterThanOrEqual(0);
-    expect(flight.slice(first).every((f) => f.carried === 1), `and kept standing aside the whole time\n${story}`).toBe(true);
-    expect(Math.max(...flight.map((f) => f.stack)), `and drew no row\n${story}`).toBe(0);
-    for (const { f, gap } of withGaps(flight)) {
-      const seen = seenAt(f);
-      expect(seen !== null && waitingAt(seen, to, gap), `Memnite waits over the board the whole time (t=${f.t})\n${story}`).toBe(true);
-    }
-  } finally {
-    await stack.stop();
+  // Bob holds Counterspell with two Islands up and is never auto-passed: the
+  // spell sits on the stack, alone, for as long as he likes. The stack
+  // redesign (2026-10-06): one item is drawn as the card, never as a row, so
+  // the caster's stack keeps standing aside and Memnite keeps waiting.
+  await expect
+    .poll(() => alice.page.locator('[data-zone="stack"]').getAttribute('data-carried'), { timeout: 15_000, message: 'the stack is leaving the spell to the card' })
+    .toBe('1');
+  await alice.page.waitForTimeout(4000);
+  const frames = await recording(alice.page);
+  await attach(testInfo, 'contested', frames);
+  const flight = afterRelease(frames);
+  const story = timeline(flight);
+  expect(flight.length, 'recorded well past any old stand-in time').toBeGreaterThan(60);
+  const first = flight.findIndex((f) => f.carried === 1);
+  expect(first, `the stack stood aside once Forge had the spell\n${story}`).toBeGreaterThanOrEqual(0);
+  expect(flight.slice(first).every((f) => f.carried === 1), `and kept standing aside the whole time\n${story}`).toBe(true);
+  expect(Math.max(...flight.map((f) => f.stack)), `and drew no row\n${story}`).toBe(0);
+  for (const { f, gap } of withGaps(flight)) {
+    const seen = seenAt(f);
+    expect(seen !== null && waitingAt(seen, to, gap), `Memnite waits over the board the whole time (t=${f.t})\n${story}`).toBe(true);
   }
 });

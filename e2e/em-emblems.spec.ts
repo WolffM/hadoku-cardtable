@@ -23,7 +23,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 import { battlefieldNamed, clickPermanent, makeTitled, passOverStack, resizeWindow, stackCount } from './play/board.ts';
-import { forgeAvailability, matchStreams, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, matchStreams } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -120,78 +120,71 @@ const inside = (a: Box, b: Box): boolean => a.x >= b.x - 0.5 && a.y >= b.y - 0.5
 const clearOfRing = (m: Box, art: Box): boolean =>
   Math.hypot(m.x + m.w / 2 - (art.x + art.w / 2), m.y + m.h / 2 - (art.y + art.h / 2)) >= art.w / 2 + 6 + m.w / 2;
 
-test(titled('emblems ring their owner’s avatar on both screens, clear of the priority ring, and hovering it shows every emblem as its trigger’s chip'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('emblems ring their owner’s avatar on both screens, clear of the priority ring, and hovering it shows every emblem as its trigger’s chip'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'em-emblems');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
-    // Alice's seat, from each screen: hers is the viewer's seat, on Bob's it is the opponent's.
-    const screens = [
-      ['alice', alice.page, 'you'],
-      ['bob', bob.page, 'them'],
-    ] as const;
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'em-emblems');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
+  // Alice's seat, from each screen: hers is the viewer's seat, on Bob's it is the opponent's.
+  const screens = [
+    ['alice', alice.page, 'you'],
+    ['bob', bob.page, 'them'],
+  ] as const;
 
-    const before = new Map<string, Box | null>();
+  const before = new Map<string, Box | null>();
+  for (const [who, page, owner] of screens) {
+    const seen = await emblemsOf(page, owner);
+    log(`before (${who})`, seen);
+    expect(seen.medallions, `${who}: no emblem yet`).toEqual([]);
+    before.set(who, seen.art);
+  }
+
+  for (const [n, walker] of WALKERS.entries()) {
+    const id = await battlefieldNamed(alice.page, 'you', walker.name);
+    expect(await clickPermanent(alice.page, id), `${walker.name} is offered`).toBe(true);
+    const emblem = alice.page.locator('section[data-prompt="getAbilityToPlay"] [data-testid="prompt-choice"]').filter({ hasText: 'You get an emblem' });
+    await expect(emblem, `${walker.name}: the emblem ability is among its abilities`).toHaveCount(1, { timeout: 15_000 });
+    await emblem.click();
+    // Paid and resolved — loyalty less the cost, and an empty stack. Both pass if asked.
+    await expect
+      .poll(
+        async () => {
+          for (const p of [alice.page, bob.page]) await passOverStack(p);
+          const loyalty = await alice.page.locator(`[data-board-card="${id}"] > .board-card__face .card__stat`).textContent();
+          return `${loyalty?.trim()} | stack ${await stackCount(alice.page)}`;
+        },
+        { timeout: 30_000, message: `${walker.name}: the emblem ability resolved` },
+      )
+      .toBe(`${walker.to} | stack 0`);
+
+    const want = WALKERS.slice(0, n + 1);
+    if (n === 0) log('the wire', emblemFrames(stack.workDir));
     for (const [who, page, owner] of screens) {
-      const seen = await emblemsOf(page, owner);
-      log(`before (${who})`, seen);
-      expect(seen.medallions, `${who}: no emblem yet`).toEqual([]);
-      before.set(who, seen.art);
-    }
-
-    for (const [n, walker] of WALKERS.entries()) {
-      const id = await battlefieldNamed(alice.page, 'you', walker.name);
-      expect(await clickPermanent(alice.page, id), `${walker.name} is offered`).toBe(true);
-      const emblem = alice.page.locator('section[data-prompt="getAbilityToPlay"] [data-testid="prompt-choice"]').filter({ hasText: 'You get an emblem' });
-      await expect(emblem, `${walker.name}: the emblem ability is among its abilities`).toHaveCount(1, { timeout: 15_000 });
-      await emblem.click();
-      // Paid and resolved — loyalty less the cost, and an empty stack. Both pass if asked.
-      await expect
-        .poll(
-          async () => {
-            for (const p of [alice.page, bob.page]) await passOverStack(p);
-            const loyalty = await alice.page.locator(`[data-board-card="${id}"] > .board-card__face .card__stat`).textContent();
-            return `${loyalty?.trim()} | stack ${await stackCount(alice.page)}`;
-          },
-          { timeout: 30_000, message: `${walker.name}: the emblem ability resolved` },
-        )
-        .toBe(`${walker.to} | stack 0`);
-
-      const want = WALKERS.slice(0, n + 1);
-      if (n === 0) log('the wire', emblemFrames(stack.workDir));
-      for (const [who, page, owner] of screens) {
-        let seen: Emblems = await emblemsOf(page, owner);
-        try {
-          await expect.poll(async () => (seen = await emblemsOf(page, owner)).medallions.length, { timeout: 15_000, message: `${who}: one medallion per emblem around alice’s avatar` }).toBe(want.length);
-        } finally {
-          log(`after ${walker.name} (${who})`, seen);
-        }
-        const art = seen.art!;
-        expect(art, `${who}: alice’s avatar did not move`).toEqual(before.get(who));
-        for (const [i, m] of seen.medallions.entries()) {
-          expect(clearOfRing(m.box, art), `${who}: medallion ${i} is clear of the priority ring`).toBe(true);
-          expect(inside(m.box, seen.bar!), `${who}: medallion ${i} is inside the seat’s bar`).toBe(true);
-          expect(m.hit, `${who}: medallion ${i} is painted on top`).toBe(true);
-        }
-
-        // Hover the avatar, then a medallion: the one expanded view shows every emblem as its trigger's chip.
-        const onFace = await inspectAt(page, art.x + art.w / 2, art.y + art.h / 2);
-        const m = seen.medallions.at(-1)!.box;
-        const onMedallion = await inspectAt(page, m.x + m.w / 2, m.y + m.h / 2);
-        log(`hover after ${walker.name} (${who})`, { onFace, onMedallion });
-        const chips = want.map((w) => ({ name: `Emblem — ${w.name}`, text: w.says }));
-        for (const shown of [onFace, onMedallion]) {
-          expect(shown.chips.map((c) => ({ name: c.name.replace(/^Emblem\s*[—–-]\s*/, 'Emblem — ').replace(/[’']/g, '’'), text: c.text })), `${who}: one chip per emblem`).toEqual(chips);
-          expect(inside(shown.box, { x: 0, y: 0, w: 1280, h: 800 }), `${who}: the chips fit the window`).toBe(true);
-        }
-        await page.mouse.move(0, 0);
-        await expect(page.locator('[data-inspect]'), `${who}: leaving the avatar puts the chips away`).toHaveCount(0);
+      let seen: Emblems = await emblemsOf(page, owner);
+      try {
+        await expect.poll(async () => (seen = await emblemsOf(page, owner)).medallions.length, { timeout: 15_000, message: `${who}: one medallion per emblem around alice’s avatar` }).toBe(want.length);
+      } finally {
+        log(`after ${walker.name} (${who})`, seen);
       }
+      const art = seen.art!;
+      expect(art, `${who}: alice’s avatar did not move`).toEqual(before.get(who));
+      for (const [i, m] of seen.medallions.entries()) {
+        expect(clearOfRing(m.box, art), `${who}: medallion ${i} is clear of the priority ring`).toBe(true);
+        expect(inside(m.box, seen.bar!), `${who}: medallion ${i} is inside the seat’s bar`).toBe(true);
+        expect(m.hit, `${who}: medallion ${i} is painted on top`).toBe(true);
+      }
+
+      // Hover the avatar, then a medallion: the one expanded view shows every emblem as its trigger's chip.
+      const onFace = await inspectAt(page, art.x + art.w / 2, art.y + art.h / 2);
+      const m = seen.medallions.at(-1)!.box;
+      const onMedallion = await inspectAt(page, m.x + m.w / 2, m.y + m.h / 2);
+      log(`hover after ${walker.name} (${who})`, { onFace, onMedallion });
+      const chips = want.map((w) => ({ name: `Emblem — ${w.name}`, text: w.says }));
+      for (const shown of [onFace, onMedallion]) {
+        expect(shown.chips.map((c) => ({ name: c.name.replace(/^Emblem\s*[—–-]\s*/, 'Emblem — ').replace(/[’']/g, '’'), text: c.text })), `${who}: one chip per emblem`).toEqual(chips);
+        expect(inside(shown.box, { x: 0, y: 0, w: 1280, h: 800 }), `${who}: the chips fit the window`).toBe(true);
+      }
+      await page.mouse.move(0, 0);
+      await expect(page.locator('[data-inspect]'), `${who}: leaving the avatar puts the chips away`).toHaveCount(0);
     }
-  } finally {
-    await stack.stop();
   }
 });

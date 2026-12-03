@@ -15,7 +15,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { enterMyGames, makeTitled } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { PHONE } from './play/phone.ts';
 import { matchUrl } from './play/scenario.ts';
 import { enableTournament, openRoomWithLeader, sitPickReady } from './play/tournament.ts';
@@ -44,48 +44,41 @@ async function expectOnHub(page: Page, roomId: string, matchId: string, label: s
   await expect(page.locator('.live'), `${label}: no board behind the hub`).toHaveCount(0);
 }
 
-test(titled('a tournament hub’s watcher, at a desk and on a phone, leaves back to the hub, and one who came by the match’s link lands on it too'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a tournament hub’s watcher, at a desk and on a phone, leaves back to the hub, and one who came by the match’s link lands on it too'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob, roomId, roomUrl } = await openRoomWithLeader(browser, stack.origin, `e2e watcher leave pod ${Date.now()}`);
-    await enableTournament(alice, bob, 'locked');
-    await sitPickReady(alice, 0);
-    await sitPickReady(bob, 1);
-    await enterMyGames([alice.page, bob.page], MATCH, UI_TIMEOUT);
-    const matchId = MATCH.exec(alice.page.url())![1]!;
-    await expect(alice.page.locator('[aria-label="Game board"]'), 'round 1 is live').toBeVisible({ timeout: UI_TIMEOUT });
+  const { alice, bob, roomId, roomUrl } = await openRoomWithLeader(browser, stack.origin, `e2e watcher leave pod ${Date.now()}`);
+  await enableTournament(alice, bob, 'locked');
+  await sitPickReady(alice, 0);
+  await sitPickReady(bob, 1);
+  await enterMyGames([alice.page, bob.page], MATCH, UI_TIMEOUT);
+  const matchId = MATCH.exec(alice.page.url())![1]!;
+  await expect(alice.page.locator('[aria-label="Game board"]'), 'round 1 is live').toBeVisible({ timeout: UI_TIMEOUT });
 
-    const watchers: [Friend, boolean][] = [
-      [await openFriend(browser, 'carol'), false],
-      [await openFriend(browser, 'erin', PHONE), true],
-    ];
-    for (const [w, phone] of watchers) {
-      const label = `${w.name} (${phone ? 'phone' : 'desktop'})`;
-      // From the hub: the round's live table, by its Watch.
-      await w.page.goto(roomUrl);
-      await expect(w.page.getByTestId('pod-tables'), `${label}: the hub shows the round`).toBeVisible({ timeout: UI_TIMEOUT });
-      await press(w.page, 'pod-tables-watch', phone);
-      await w.page.waitForURL(new RegExp(`#/match/${matchId}$`), { timeout: UI_TIMEOUT });
-      await expect(w.page.locator('.live[data-role="watcher"]'), `${label}: watching`).toBeVisible({ timeout: 60_000 });
-      await expect(w.page.locator('[data-testid="watcher-status"][data-placed]'), `${label}: the watching line is placed`).toBeVisible();
-      await expectLeaveBesideLog(w.page, label);
-      await press(w.page, 'watcher-leave', phone);
-      await expectOnHub(w.page, roomId, matchId, `${label}, from the hub`);
+  const watchers: [Friend, boolean][] = [
+    [await openFriend(browser, 'carol'), false],
+    [await openFriend(browser, 'erin', PHONE), true],
+  ];
+  for (const [w, phone] of watchers) {
+    const label = `${w.name} (${phone ? 'phone' : 'desktop'})`;
+    // From the hub: the round's live table, by its Watch.
+    await w.page.goto(roomUrl);
+    await expect(w.page.getByTestId('pod-tables'), `${label}: the hub shows the round`).toBeVisible({ timeout: UI_TIMEOUT });
+    await press(w.page, 'pod-tables-watch', phone);
+    await w.page.waitForURL(new RegExp(`#/match/${matchId}$`), { timeout: UI_TIMEOUT });
+    await expect(w.page.locator('.live[data-role="watcher"]'), `${label}: watching`).toBeVisible({ timeout: 60_000 });
+    await expect(w.page.locator('[data-testid="watcher-status"][data-placed]'), `${label}: the watching line is placed`).toBeVisible();
+    await expectLeaveBesideLog(w.page, label);
+    await press(w.page, 'watcher-leave', phone);
+    await expectOnHub(w.page, roomId, matchId, `${label}, from the hub`);
 
-      // By the match's link alone, in a page of its own: Leave finds the match's room.
-      const direct = await w.context.newPage();
-      await direct.goto(matchUrl(stack.origin, matchId));
-      await expect(direct.locator('.live[data-role="watcher"]'), `${label}: watching by the link`).toBeVisible({ timeout: 60_000 });
-      await expectLeaveBesideLog(direct, `${label}, by the link`);
-      await press(direct, 'watcher-leave', phone);
-      await expectOnHub(direct, roomId, matchId, `${label}, by the link`);
-      await direct.close();
-    }
-    await expect(alice.page.locator('[aria-label="Game board"]'), 'the match goes on').toBeVisible();
-  } finally {
-    await stack.stop();
+    // By the match's link alone, in a page of its own: Leave finds the match's room.
+    const direct = await w.context.newPage();
+    await direct.goto(matchUrl(stack.origin, matchId));
+    await expect(direct.locator('.live[data-role="watcher"]'), `${label}: watching by the link`).toBeVisible({ timeout: 60_000 });
+    await expectLeaveBesideLog(direct, `${label}, by the link`);
+    await press(direct, 'watcher-leave', phone);
+    await expectOnHub(direct, roomId, matchId, `${label}, by the link`);
+    await direct.close();
   }
+  await expect(alice.page.locator('[aria-label="Game board"]'), 'the match goes on').toBeVisible();
 });

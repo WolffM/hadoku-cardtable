@@ -15,7 +15,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickOnce, handCardNamed, liftAndParkOutsideHand, makeTitled, offered, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -46,141 +46,121 @@ async function chooseRow(page: Page, label: RegExp): Promise<boolean> {
 }
 
 test.describe(titled('a modal spell draws its arrows'), () => {
-  test('Izzet Charm countering a spell draws its arrow to that spell on both screens', async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest('Izzet Charm countering a spell draws its arrow to that spell on both screens', async ({ browser, stack, seat }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-    try {
-      seated = await startScenarioMatch(browser, stack, 'modal-charm');
-      const { alice, bob } = seated;
-      for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
+    const seated = seat(await startScenarioMatch(browser, stack, 'modal-charm'));
+    const { alice, bob } = seated;
+    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
 
-      // Full control for alice: she holds priority with both spells on the stack, so neither resolves before the read.
-      await alice.page.getByTestId('live-full-control').click();
-      await expect(alice.page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
+    // Full control for alice: she holds priority with both spells on the stack, so neither resolves before the read.
+    await alice.page.getByTestId('live-full-control').click();
+    await expect(alice.page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
 
-      let ponder: number | undefined;
-      await expect.poll(async () => (ponder = await handCardNamed(alice.page, 'Ponder')), { timeout: 30_000, message: 'Ponder is in alice’s hand' }).not.toBeUndefined();
-      await liftAndParkOutsideHand(alice.page, ponder!);
-      await expect
-        .poll(
-          async () => {
-            await pressPaymentAuto(alice.page);
-            return stackCount(alice.page);
-          },
-          { timeout: 20_000, message: 'Ponder reached the stack' },
-        )
-        .toBe(1);
-      await expect
-        .poll(async () => (/^Priority:/.test(await says(alice.page)) ? await clickOnce(alice.page, await says(alice.page), 'ok') : false), {
-          timeout: 10_000,
-          message: 'alice passes priority on her own Ponder',
-        })
-        .toBe(true);
+    let ponder: number | undefined;
+    await expect.poll(async () => (ponder = await handCardNamed(alice.page, 'Ponder')), { timeout: 30_000, message: 'Ponder is in alice’s hand' }).not.toBeUndefined();
+    await liftAndParkOutsideHand(alice.page, ponder!);
+    await expect
+      .poll(
+        async () => {
+          await pressPaymentAuto(alice.page);
+          return stackCount(alice.page);
+        },
+        { timeout: 20_000, message: 'Ponder reached the stack' },
+      )
+      .toBe(1);
+    await expect
+      .poll(async () => (/^Priority:/.test(await says(alice.page)) ? await clickOnce(alice.page, await says(alice.page), 'ok') : false), {
+        timeout: 10_000,
+        message: 'alice passes priority on her own Ponder',
+      })
+      .toBe(true);
 
-      const charm = await handCardNamed(bob.page, 'Izzet Charm');
-      expect(charm, 'Izzet Charm is in bob’s hand').not.toBeUndefined();
-      await expect.poll(() => offered(bob.page), { timeout: 15_000, message: 'bob is offered Izzet Charm' }).toContain(charm);
-      await liftAndParkOutsideHand(bob.page, charm!);
-      // The mode is bob's one question; Ponder is the counter's only legal target, so that ask answers itself.
-      await expect
-        .poll(
-          async () => {
-            if (await chooseRow(bob.page, /Counter target noncreature spell/i)) return stackCount(bob.page);
-            await pressPaymentAuto(bob.page);
-            return stackCount(bob.page);
-          },
-          { timeout: 30_000, message: 'Izzet Charm reached the stack' },
-        )
-        .toBe(2);
+    const charm = await handCardNamed(bob.page, 'Izzet Charm');
+    expect(charm, 'Izzet Charm is in bob’s hand').not.toBeUndefined();
+    await expect.poll(() => offered(bob.page), { timeout: 15_000, message: 'bob is offered Izzet Charm' }).toContain(charm);
+    await liftAndParkOutsideHand(bob.page, charm!);
+    // The mode is bob's one question; Ponder is the counter's only legal target, so that ask answers itself.
+    await expect
+      .poll(
+        async () => {
+          if (await chooseRow(bob.page, /Counter target noncreature spell/i)) return stackCount(bob.page);
+          await pressPaymentAuto(bob.page);
+          return stackCount(bob.page);
+        },
+        { timeout: 30_000, message: 'Izzet Charm reached the stack' },
+      )
+      .toBe(2);
 
-      for (const [name, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
-        const charmItem = page.locator('[data-stack-id][aria-label*="Izzet Charm"]');
-        const ponderItem = page.locator('[data-stack-id][aria-label*="Ponder"]');
-        await expect(charmItem, `${name}: Izzet Charm is on the stack`).toHaveCount(1, { timeout: 10_000 });
-        await expect(ponderItem, `${name}: Ponder is still on the stack`).toHaveCount(1);
-        const key = `${await charmItem.getAttribute('data-stack-id')}:stack:${await ponderItem.getAttribute('data-stack-id')}`;
-        const drawn = await page
-          .locator(`[data-testid="placed-arrow"][data-key="${key}"]`)
-          .waitFor({ timeout: 10_000 })
-          .then(() => true, () => false);
-        console.log(`[modal-arrows] charm ${name}: want ${key} drawn=${drawn} arrows=[${(await arrowKeys(page)).join(' ')}]`);
-        expect(drawn, `${name}: Izzet Charm draws its arrow to Ponder, the spell it counters`).toBe(true);
-      }
-    } finally {
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
+    for (const [name, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+      const charmItem = page.locator('[data-stack-id][aria-label*="Izzet Charm"]');
+      const ponderItem = page.locator('[data-stack-id][aria-label*="Ponder"]');
+      await expect(charmItem, `${name}: Izzet Charm is on the stack`).toHaveCount(1, { timeout: 10_000 });
+      await expect(ponderItem, `${name}: Ponder is still on the stack`).toHaveCount(1);
+      const key = `${await charmItem.getAttribute('data-stack-id')}:stack:${await ponderItem.getAttribute('data-stack-id')}`;
+      const drawn = await page
+        .locator(`[data-testid="placed-arrow"][data-key="${key}"]`)
+        .waitFor({ timeout: 10_000 })
+        .then(() => true, () => false);
+      console.log(`[modal-arrows] charm ${name}: want ${key} drawn=${drawn} arrows=[${(await arrowKeys(page)).join(' ')}]`);
+      expect(drawn, `${name}: Izzet Charm draws its arrow to Ponder, the spell it counters`).toBe(true);
     }
   });
 
-  test('Kolaghan’s Command draws one arrow per chosen mode’s target — the creature and the player — on both screens', async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest('Kolaghan’s Command draws one arrow per chosen mode’s target — the creature and the player — on both screens', async ({ browser, stack, seat }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-    try {
-      seated = await startScenarioMatch(browser, stack, 'modal-command');
-      const { alice, bob } = seated;
-      for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
+    const seated = seat(await startScenarioMatch(browser, stack, 'modal-command'));
+    const { alice, bob } = seated;
+    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
 
-      // Full control for bob: he holds priority over alice's Command, so it does not resolve before the read.
-      await bob.page.getByTestId('live-full-control').click();
-      await expect(bob.page.getByTestId('live-full-control'), 'full control is on for bob').toHaveAttribute('aria-pressed', 'true');
+    // Full control for bob: he holds priority over alice's Command, so it does not resolve before the read.
+    await bob.page.getByTestId('live-full-control').click();
+    await expect(bob.page.getByTestId('live-full-control'), 'full control is on for bob').toHaveAttribute('aria-pressed', 'true');
 
-      const bobFace = alice.page.locator('[data-player-face]:not([data-viewer])');
-      const bobId = await bobFace.getAttribute('data-player-id');
-      let bears: number | undefined;
-      await expect.poll(async () => (bears = await theirBattlefieldCard(alice.page, 'Grizzly Bears')), { timeout: 30_000, message: 'bob’s Grizzly Bears are on the battlefield' }).not.toBeUndefined();
-      let command: number | undefined;
-      await expect.poll(async () => (command = await handCardNamed(alice.page, "Kolaghan's Command")), { timeout: 30_000, message: 'the Command is in alice’s hand' }).not.toBeUndefined();
-      await expect.poll(() => offered(alice.page), { timeout: 45_000, message: 'alice is offered the Command' }).toContain(command);
+    const bobFace = alice.page.locator('[data-player-face]:not([data-viewer])');
+    const bobId = await bobFace.getAttribute('data-player-id');
+    let bears: number | undefined;
+    await expect.poll(async () => (bears = await theirBattlefieldCard(alice.page, 'Grizzly Bears')), { timeout: 30_000, message: 'bob’s Grizzly Bears are on the battlefield' }).not.toBeUndefined();
+    let command: number | undefined;
+    await expect.poll(async () => (command = await handCardNamed(alice.page, "Kolaghan's Command")), { timeout: 30_000, message: 'the Command is in alice’s hand' }).not.toBeUndefined();
+    await expect.poll(() => offered(alice.page), { timeout: 45_000, message: 'alice is offered the Command' }).toContain(command);
 
-      await liftAndParkOutsideHand(alice.page, command!);
-      // Its two legal modes are both taken; each asks for its own target: the Bears when they are offered, else bob.
-      const answered: string[] = [];
-      await expect
-        .poll(
-          async () => {
-            const text = await says(alice.page);
-            if ((await offered(alice.page)).includes(bears!)) {
-              await alice.page.locator(`[data-board-card="${bears}"]`).click().catch(() => undefined);
-              answered.push('bears');
-            } else if (/target/i.test(text) && !/Pay Mana Cost/i.test(text)) {
-              await bobFace.click().catch(() => undefined);
-              answered.push('bob');
-            } else {
-              await pressPaymentAuto(alice.page);
-            }
-            return stackCount(alice.page);
-          },
-          { timeout: 30_000, message: 'the Command reached the stack' },
-        )
-        .toBe(1);
-      console.log(`[modal-arrows] command answers: ${answered.join(' ')}`);
+    await liftAndParkOutsideHand(alice.page, command!);
+    // Its two legal modes are both taken; each asks for its own target: the Bears when they are offered, else bob.
+    const answered: string[] = [];
+    await expect
+      .poll(
+        async () => {
+          const text = await says(alice.page);
+          if ((await offered(alice.page)).includes(bears!)) {
+            await alice.page.locator(`[data-board-card="${bears}"]`).click().catch(() => undefined);
+            answered.push('bears');
+          } else if (/target/i.test(text) && !/Pay Mana Cost/i.test(text)) {
+            await bobFace.click().catch(() => undefined);
+            answered.push('bob');
+          } else {
+            await pressPaymentAuto(alice.page);
+          }
+          return stackCount(alice.page);
+        },
+        { timeout: 30_000, message: 'the Command reached the stack' },
+      )
+      .toBe(1);
+    console.log(`[modal-arrows] command answers: ${answered.join(' ')}`);
 
-      for (const [name, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
-        const item = page.locator('[data-stack-id][aria-label*="Kolaghan"]');
-        await expect(item, `${name}: the Command is on the stack`).toHaveCount(1, { timeout: 10_000 });
-        const id = await item.getAttribute('data-stack-id');
-        const want = [`${id}:card:${bears}`, `${id}:player:${bobId}`];
-        const drawn = await expect
-          .poll(async () => {
-            const keys = await arrowKeys(page);
-            return want.every((k) => keys.includes(k));
-          }, { timeout: 10_000 })
-          .toBe(true)
-          .then(() => true, () => false);
-        console.log(`[modal-arrows] command ${name}: want [${want.join(' ')}] drawn=${drawn} arrows=[${(await arrowKeys(page)).join(' ')}]`);
-        expect(drawn, `${name}: the Command draws an arrow to the Bears and one to bob`).toBe(true);
-      }
-    } finally {
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
+    for (const [name, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+      const item = page.locator('[data-stack-id][aria-label*="Kolaghan"]');
+      await expect(item, `${name}: the Command is on the stack`).toHaveCount(1, { timeout: 10_000 });
+      const id = await item.getAttribute('data-stack-id');
+      const want = [`${id}:card:${bears}`, `${id}:player:${bobId}`];
+      const drawn = await expect
+        .poll(async () => {
+          const keys = await arrowKeys(page);
+          return want.every((k) => keys.includes(k));
+        }, { timeout: 10_000 })
+        .toBe(true)
+        .then(() => true, () => false);
+      console.log(`[modal-arrows] command ${name}: want [${want.join(' ')}] drawn=${drawn} arrows=[${(await arrowKeys(page)).join(' ')}]`);
+      expect(drawn, `${name}: the Command draws an arrow to the Bears and one to bob`).toBe(true);
     }
   });
 });

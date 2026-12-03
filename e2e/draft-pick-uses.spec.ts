@@ -16,7 +16,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { dealPod, logLines, packCards, packOfSize, pickNamed, seedCube, UI_TIMEOUT, useOf } from './draftActions.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -35,17 +35,16 @@ async function bobTakesTwo(bob: Page, seeded: string): Promise<void> {
   await pickNamed(bob, others(passed, seeded)[0] ?? seeded);
 }
 
-test(
-  titled('Cogwork Grinder removes the picked card from the draft: no pool, no pack, and the table is not told which'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(8 * 60_000);
-
+forgeTest.describe(() => {
+  forgeTest.beforeEach(() => {
     seedCube(GRINDER);
+  });
 
-    const stack = await startPlayStack(forge);
-    try {
+  forgeTest(
+    titled('Cogwork Grinder removes the picked card from the draft: no pool, no pack, and the table is not told which'),
+    async ({ browser, stack }) => {
+      test.setTimeout(8 * 60_000);
+
       const alice: Player = await openFriend(browser, 'alice');
       const bob: Player = await openFriend(browser, 'bob');
       const players = [alice, bob];
@@ -90,23 +89,20 @@ test(
       /* ── her third pack: the Grinder offers itself again ── */
       await packOfSize(alice.page, 13, "alice's third pack");
       await expect(useOf(alice.page, GRINDER), 'the Grinder is used on every later pick').toHaveAttribute('aria-pressed', 'false', { timeout: UI_TIMEOUT });
-    } finally {
-      await stack.stop();
-    }
-  },
-);
+    },
+  );
+});
 
-test(
-  titled('Agent of Acquisitions takes a whole pack, passes nothing from it, and its drafter passes every later pack of the round on whole'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(8 * 60_000);
-
+forgeTest.describe(() => {
+  forgeTest.beforeEach(() => {
     seedCube(AGENT);
+  });
 
-    const stack = await startPlayStack(forge);
-    try {
+  forgeTest(
+    titled('Agent of Acquisitions takes a whole pack, passes nothing from it, and its drafter passes every later pack of the round on whole'),
+    async ({ browser, stack }) => {
+      test.setTimeout(8 * 60_000);
+
       const alice: Player = await openFriend(browser, 'alice');
       const bob: Player = await openFriend(browser, 'bob');
       const players = [alice, bob];
@@ -158,8 +154,6 @@ test(
       await packOfSize(bob.page, 12, 'the next pack, passed through alice whole');
       await expect(packCards(alice.page), 'she still has no pack').toHaveCount(0);
       await expect(alice.page.getByTestId('pool-count'), 'her pool still has not grown').toHaveText('15');
-    } finally {
-      await stack.stop();
-    }
-  },
-);
+    },
+  );
+});

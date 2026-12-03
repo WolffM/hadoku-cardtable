@@ -22,7 +22,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, enabledOk, makeTitled, resizeWindow, says } from './play/board.ts';
 import { clickCombat, passToDeclareAttackers, phaseOf } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -55,39 +55,32 @@ function theirs(page: Page): Promise<Drawn[]> {
 
 const clickable = (d: Drawn): boolean => d.selectable || d.canAct || d.cursor === 'pointer';
 
-test(titled('the opponent’s permanents are drawn clickable only while Forge takes the click: Jace in InputAttack, nothing at the priority stop after it'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the opponent’s permanents are drawn clickable only while Forge takes the click: Jace in InputAttack, nothing at the priority stop after it'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'st-enemy-clickable');
-    const page = alice.page;
-    await resizeWindow(page, { width: 1280, height: 800 });
+  const { alice } = await startScenarioMatch(browser, stack, 'st-enemy-clickable');
+  const page = alice.page;
+  await resizeWindow(page, { width: 1280, height: 800 });
 
-    await expect.poll(async () => (await theirs(page)).length, { timeout: 30_000, message: 'bob’s four permanents are drawn' }).toBe(4);
-    const memnite = Number(await page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').filter({ hasText: 'Memnite' }).first().getAttribute('data-board-card'));
-    const jace = (await theirs(page)).find((d) => d.name === 'Jace Beleren')!.id;
-    log('start', { memnite, jace, theirs: await theirs(page) });
+  await expect.poll(async () => (await theirs(page)).length, { timeout: 30_000, message: 'bob’s four permanents are drawn' }).toBe(4);
+  const memnite = Number(await page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').filter({ hasText: 'Memnite' }).first().getAttribute('data-board-card'));
+  const jace = (await theirs(page)).find((d) => d.name === 'Jace Beleren')!.id;
+  log('start', { memnite, jace, theirs: await theirs(page) });
 
-    await passToDeclareAttackers(page);
-    // InputAttack: a click on a planeswalker picks it as the defender (`InputAttack.java:230-235`).
-    await expect(page.locator(`[data-board-card="${jace}"]`), 'Jace is offered while InputAttack runs').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
-    log('input-attack', { theirs: await theirs(page) });
+  await passToDeclareAttackers(page);
+  // InputAttack: a click on a planeswalker picks it as the defender (`InputAttack.java:230-235`).
+  await expect(page.locator(`[data-board-card="${jace}"]`), 'Jace is offered while InputAttack runs').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+  log('input-attack', { theirs: await theirs(page) });
 
-    await clickCombat(boardCard(page, memnite));
-    await expect(page.locator(`[data-board-card="${memnite}"]`), 'Memnite is declared attacking').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
-    await enabledOk(page).first().click();
+  await clickCombat(boardCard(page, memnite));
+  await expect(page.locator(`[data-board-card="${memnite}"]`), 'Memnite is declared attacking').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  await enabledOk(page).first().click();
 
-    // The attacker's own priority stop in declare attackers: Forge's bar is OK / End Turn now.
-    await expect
-      .poll(async () => `${(await phaseOf(page))?.phase ?? ''} | ${await says(page)}`, { timeout: 25_000, message: 'alice holds her declare-attackers priority' })
-      .toMatch(/^COMBAT_DECLARE_ATTACKERS \| Priority:/);
-    await expect(page.getByTestId('live-button-end-turn'), 'the priority stop’s own bar').toBeEnabled({ timeout: 10_000 });
-    const atStop = await theirs(page);
-    log('priority-stop', { says: await says(page), theirs: atStop });
-    expect(atStop.filter(clickable), 'nothing of bob’s is drawn clickable at alice’s priority stop').toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  // The attacker's own priority stop in declare attackers: Forge's bar is OK / End Turn now.
+  await expect
+    .poll(async () => `${(await phaseOf(page))?.phase ?? ''} | ${await says(page)}`, { timeout: 25_000, message: 'alice holds her declare-attackers priority' })
+    .toMatch(/^COMBAT_DECLARE_ATTACKERS \| Priority:/);
+  await expect(page.getByTestId('live-button-end-turn'), 'the priority stop’s own bar').toBeEnabled({ timeout: 10_000 });
+  const atStop = await theirs(page);
+  log('priority-stop', { says: await says(page), theirs: atStop });
+  expect(atStop.filter(clickable), 'nothing of bob’s is drawn clickable at alice’s priority stop').toEqual([]);
 });

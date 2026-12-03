@@ -20,7 +20,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, clickOnce, enabledOk, makeTitled, says } from './play/board.ts';
 import { clickCombat, decisionOk, decisionOkTip, ownBattlefieldCards, passToDeclareAttackers } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -56,50 +56,40 @@ async function refused(page: Page, step: string): Promise<void> {
   expect(tip, 'the hover says why, in Forge’s words').toBe('Attack declaration invalid');
 }
 
-test(titled('Juggernaut must attack: Done Attacking is off and says why until Juggernaut is declared, then Forge takes the attack'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Juggernaut must attack: Done Attacking is off and says why until Juggernaut is declared, then Forge takes the attack'), async ({ browser, stack, seat }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'must-attack');
-    const alice = seated.alice.page;
-    const bob = seated.bob.page;
-    await expect(ownBattlefieldCards(alice), 'alice holds Juggernaut and the Bears').toHaveCount(2);
-    const juggernaut = await ownNamed(alice, 'Juggernaut');
-    const bears = await ownNamed(alice, 'Grizzly Bears');
-    await passToDeclareAttackers(alice);
-    await expect(decisionOk(alice)).toHaveText('Done Attacking');
+  const seated = seat(await startScenarioMatch(browser, stack, 'must-attack'));
+  const alice = seated.alice.page;
+  const bob = seated.bob.page;
+  await expect(ownBattlefieldCards(alice), 'alice holds Juggernaut and the Bears').toHaveCount(2);
+  const juggernaut = await ownNamed(alice, 'Juggernaut');
+  const bears = await ownNamed(alice, 'Grizzly Bears');
+  await passToDeclareAttackers(alice);
+  await expect(decisionOk(alice)).toHaveText('Done Attacking');
 
-    await refused(alice, 'nothing declared');
+  await refused(alice, 'nothing declared');
 
-    await clickCombat(boardCard(alice, bears));
-    await expect(alice.locator(`[data-board-card="${bears}"]`), 'the Bears are declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
-    await refused(alice, 'bears only');
+  await clickCombat(boardCard(alice, bears));
+  await expect(alice.locator(`[data-board-card="${bears}"]`), 'the Bears are declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  await refused(alice, 'bears only');
 
-    await clickCombat(boardCard(alice, juggernaut));
-    await expect(alice.locator(`[data-board-card="${juggernaut}"]`), 'Juggernaut is declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
-    await expect(decisionOk(alice), 'Juggernaut attacking: Done Attacking is on').toBeEnabled({ timeout: 5_000 });
-    const tip = await decisionOkTip(alice);
-    log('juggernaut declared', { disabled: await decisionOk(alice).isDisabled(), tip });
-    expect(tip, 'nothing to explain').toBeNull();
+  await clickCombat(boardCard(alice, juggernaut));
+  await expect(alice.locator(`[data-board-card="${juggernaut}"]`), 'Juggernaut is declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  await expect(decisionOk(alice), 'Juggernaut attacking: Done Attacking is on').toBeEnabled({ timeout: 5_000 });
+  const tip = await decisionOkTip(alice);
+  log('juggernaut declared', { disabled: await decisionOk(alice).isDisabled(), tip });
+  expect(tip, 'nothing to explain').toBeNull();
 
-    await decisionOk(alice).click();
-    await expect
-      .poll(
-        async () => {
-          const line = await says(alice);
-          if (/^Priority:/.test(line) && (await enabledOk(alice).count()) > 0) await clickOnce(alice, line, 'ok');
-          return ownLife(bob);
-        },
-        { timeout: 30_000, message: 'Juggernaut and the Bears deal bob 7' },
-      )
-      .toBe('13');
-    log('declared', { bobLife: await ownLife(bob) });
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  await decisionOk(alice).click();
+  await expect
+    .poll(
+      async () => {
+        const line = await says(alice);
+        if (/^Priority:/.test(line) && (await enabledOk(alice).count()) > 0) await clickOnce(alice, line, 'ok');
+        return ownLife(bob);
+      },
+      { timeout: 30_000, message: 'Juggernaut and the Bears deal bob 7' },
+    )
+    .toBe('13');
+  log('declared', { bobLife: await ownLife(bob) });
 });

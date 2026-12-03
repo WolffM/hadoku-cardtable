@@ -28,7 +28,7 @@ import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { confirmYes } from './play/confirm.ts';
 import { enterMatch } from './play/enter.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 
 const forge = forgeAvailability();
@@ -79,72 +79,65 @@ const timeline = (page: Page): Promise<Seen[]> => page.evaluate(() => (window as
 const line = (list: Seen[]): string =>
   list.map((s) => `${s.at}ms:${s.status ?? '-'}${s.text === null ? '' : `("${s.text}")`}${s.board ? '+board' : ''}${s.decision === null ? '' : `+${s.decision}`}`).join(' ');
 
-test(titled('no "Connecting…" while the opening Keep/Mulligan (or any opening decision) is on the screen'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('no "Connecting…" while the opening Keep/Mulligan (or any opening decision) is on the screen'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    for (const f of [alice, bob]) {
-      // Production's default: frames paced, as the operator plays.
-      await setPlayFastModeDefault(f.context, false);
-      await record(f);
-    }
-    await enterMatch(alice, bob, stack.origin);
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  for (const f of [alice, bob]) {
+    // Production's default: frames paced, as the operator plays.
+    await setPlayFastModeDefault(f.context, false);
+    await record(f);
+  }
+  await enterMatch(alice, bob, stack.origin);
 
-    // The winner chooses; then both are asked Keep/Mulligan and both keep.
-    await expect
-      .poll(async () => (await alice.page.getByTestId('live-play-or-draw-play').count()) + (await bob.page.getByTestId('live-play-or-draw-play').count()), {
-        timeout: 45_000,
-        message: 'the coin winner is asked to play or draw',
-      })
-      .toBe(1);
-    const winner = (await alice.page.getByTestId('live-play-or-draw-play').count()) > 0 ? alice : bob;
-    await winner.page.getByTestId('live-play-or-draw-play').click();
-    await expect
-      .poll(async () => (await confirmYes(alice.page).count()) + (await confirmYes(bob.page).count()), {
-        timeout: 30_000,
-        message: 'the first Keep/Mulligan is open',
-      })
-      .toBeGreaterThan(0);
-    // The deploy, while the question is open.
-    await stack.restart();
-    console.log('[af27] server restarted while Keep/Mulligan was open');
-    for (const f of [alice, bob]) {
-      await expect(f.page.getByTestId('live-status'), `${f.name} is back in the match after the restart`).toHaveCount(0, { timeout: 60_000 });
-    }
-    const kept = new Set<string>();
-    await expect
-      .poll(
-        async () => {
-          for (const f of [alice, bob]) {
-            if (kept.has(f.name) || (await confirmYes(f.page).count()) === 0) continue;
-            // A person reads the hand before answering.
-            await f.page.waitForTimeout(1_500);
-            await confirmYes(f.page).click({ timeout: 2_000 }).catch(() => undefined);
-            if ((await confirmYes(f.page).count()) === 0) kept.add(f.name);
-          }
-          return kept.size;
-        },
-        { timeout: 60_000, message: 'both players are asked Keep/Mulligan and keep' },
-      )
-      .toBe(2);
-    await alice.page.waitForTimeout(1_000);
+  // The winner chooses; then both are asked Keep/Mulligan and both keep.
+  await expect
+    .poll(async () => (await alice.page.getByTestId('live-play-or-draw-play').count()) + (await bob.page.getByTestId('live-play-or-draw-play').count()), {
+      timeout: 45_000,
+      message: 'the coin winner is asked to play or draw',
+    })
+    .toBe(1);
+  const winner = (await alice.page.getByTestId('live-play-or-draw-play').count()) > 0 ? alice : bob;
+  await winner.page.getByTestId('live-play-or-draw-play').click();
+  await expect
+    .poll(async () => (await confirmYes(alice.page).count()) + (await confirmYes(bob.page).count()), {
+      timeout: 30_000,
+      message: 'the first Keep/Mulligan is open',
+    })
+    .toBeGreaterThan(0);
+  // The deploy, while the question is open.
+  await stack.restart();
+  console.log('[af27] server restarted while Keep/Mulligan was open');
+  for (const f of [alice, bob]) {
+    await expect(f.page.getByTestId('live-status'), `${f.name} is back in the match after the restart`).toHaveCount(0, { timeout: 60_000 });
+  }
+  const kept = new Set<string>();
+  await expect
+    .poll(
+      async () => {
+        for (const f of [alice, bob]) {
+          if (kept.has(f.name) || (await confirmYes(f.page).count()) === 0) continue;
+          // A person reads the hand before answering.
+          await f.page.waitForTimeout(1_500);
+          await confirmYes(f.page).click({ timeout: 2_000 }).catch(() => undefined);
+          if ((await confirmYes(f.page).count()) === 0) kept.add(f.name);
+        }
+        return kept.size;
+      },
+      { timeout: 60_000, message: 'both players are asked Keep/Mulligan and keep' },
+    )
+    .toBe(2);
+  await alice.page.waitForTimeout(1_000);
 
-    for (const f of [alice, bob]) {
-      const list = await timeline(f.page);
-      console.log(`[af27] ${f.name}: ${line(list)}`);
-      const connectingOnBoard = list.filter((s) => s.board && s.status === 'connecting');
-      const dropped = (s: Seen) => s.status === 'updating' || s.status === 'reconnecting';
-      const besideDecision = list.filter((s) => s.decision !== null && s.status !== null && !dropped(s));
-      expect(connectingOnBoard.map((s) => `${s.at}ms:${s.text}`), `${f.name}: never "Connecting…" once the board is drawn`).toEqual([]);
-      expect(besideDecision.map((s) => `${s.decision}:${s.text}`), `${f.name}: beside an opening decision, only the dropped connection's own line`).toEqual([]);
-      // The server said it was restarting before it closed the socket, so the board's first word is the quiet one.
-      expect(list.find((s) => s.board && dropped(s))?.status, `${f.name}: the restart dropped the socket, and the board said it was updating`).toBe('updating');
-    }
-  } finally {
-    await stack.stop();
+  for (const f of [alice, bob]) {
+    const list = await timeline(f.page);
+    console.log(`[af27] ${f.name}: ${line(list)}`);
+    const connectingOnBoard = list.filter((s) => s.board && s.status === 'connecting');
+    const dropped = (s: Seen) => s.status === 'updating' || s.status === 'reconnecting';
+    const besideDecision = list.filter((s) => s.decision !== null && s.status !== null && !dropped(s));
+    expect(connectingOnBoard.map((s) => `${s.at}ms:${s.text}`), `${f.name}: never "Connecting…" once the board is drawn`).toEqual([]);
+    expect(besideDecision.map((s) => `${s.decision}:${s.text}`), `${f.name}: beside an opening decision, only the dropped connection's own line`).toEqual([]);
+    // The server said it was restarting before it closed the socket, so the board's first word is the quiet one.
+    expect(list.find((s) => s.board && dropped(s))?.status, `${f.name}: the restart dropped the socket, and the board said it was updating`).toBe('updating');
   }
 });

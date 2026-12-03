@@ -16,7 +16,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickHandCard, handCardNamed, makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -49,62 +49,55 @@ async function facesOf(page: Page, name: string): Promise<DrawnFace[]> {
   return drawn;
 }
 
-test(titled('a split card’s faces are offered as its own halves, upright; an adventure as its own inset'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a split card’s faces are offered as its own halves, upright; an adventure as its own inset'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'split-halves');
-    const page = alice.page;
+  const { alice } = await startScenarioMatch(browser, stack, 'split-halves');
+  const page = alice.page;
 
-    expect(await facesOf(page, 'Fire // Ice')).toEqual([
-      { face: 'Fire', crop: 'split-left', turn: 'rotate(90deg)' },
-      { face: 'Ice', crop: 'split-right', turn: 'rotate(90deg)' },
-    ]);
+  expect(await facesOf(page, 'Fire // Ice')).toEqual([
+    { face: 'Fire', crop: 'split-left', turn: 'rotate(90deg)' },
+    { face: 'Ice', crop: 'split-right', turn: 'rotate(90deg)' },
+  ]);
 
-    const fuse = await facesOf(page, 'Wear // Tear');
-    expect(new Map(fuse.map((f) => [f.face, f.crop])), 'each half its own; both halves the whole card').toEqual(
-      new Map([
-        ['Wear', 'split-left'],
-        ['Tear', 'split-right'],
-        ['Wear // Tear', null],
-      ]),
-    );
+  const fuse = await facesOf(page, 'Wear // Tear');
+  expect(new Map(fuse.map((f) => [f.face, f.crop])), 'each half its own; both halves the whole card').toEqual(
+    new Map([
+      ['Wear', 'split-left'],
+      ['Tear', 'split-right'],
+      ['Wear // Tear', null],
+    ]),
+  );
 
-    expect(await facesOf(page, 'Bonecrusher Giant')).toEqual([
-      { face: 'Bonecrusher Giant', crop: null, turn: null },
-      { face: 'Stomp', crop: 'adventure', turn: 'rotate(0deg)' },
-    ]);
+  expect(await facesOf(page, 'Bonecrusher Giant')).toEqual([
+    { face: 'Bonecrusher Giant', crop: null, turn: null },
+    { face: 'Stomp', crop: 'adventure', turn: 'rotate(0deg)' },
+  ]);
 
-    expect((await facesOf(page, 'Unholy Annex // Ritual Chamber')).map((f) => [f.face, f.crop])).toEqual([
-      ['Unholy Annex', 'split-left'],
-      ['Ritual Chamber', 'split-right'],
-    ]);
+  expect((await facesOf(page, 'Unholy Annex // Ritual Chamber')).map((f) => [f.face, f.crop])).toEqual([
+    ['Unholy Annex', 'split-left'],
+    ['Ritual Chamber', 'split-right'],
+  ]);
 
-    // Aftermath, on the inspector's wheel: the same crop the picker draws.
-    const cut = await handCardNamed(page, 'Cut // Ribbons');
-    expect(cut, 'Cut // Ribbons is in alice’s hand').not.toBeUndefined();
-    await page.locator(`[data-board-card="${cut}"]`).hover();
-    await expect(page.locator('[data-inspect]')).toBeVisible();
-    const shown = () =>
-      page.locator('[data-inspect] .card').evaluate((e) => ({
-        face: e.querySelector('.card__name')?.textContent ?? null,
-        crop: e.getAttribute('data-face-crop'),
-        turn: e.querySelector<HTMLImageElement>('img.card__art')?.style.transform || null,
-      }));
-    const seen = [await shown()];
-    for (let i = 0; i < 2; i += 1) {
-      await page.mouse.wheel(0, 120);
-      seen.push(await shown());
-    }
-    log('wheel', seen);
-    expect(seen).toEqual([
-      { face: 'Cut // Ribbons', crop: null, turn: null },
-      { face: 'Cut', crop: 'aftermath-top', turn: 'rotate(0deg)' },
-      { face: 'Ribbons', crop: 'aftermath-bottom', turn: 'rotate(-90deg)' },
-    ]);
-  } finally {
-    await stack.stop();
+  // Aftermath, on the inspector's wheel: the same crop the picker draws.
+  const cut = await handCardNamed(page, 'Cut // Ribbons');
+  expect(cut, 'Cut // Ribbons is in alice’s hand').not.toBeUndefined();
+  await page.locator(`[data-board-card="${cut}"]`).hover();
+  await expect(page.locator('[data-inspect]')).toBeVisible();
+  const shown = () =>
+    page.locator('[data-inspect] .card').evaluate((e) => ({
+      face: e.querySelector('.card__name')?.textContent ?? null,
+      crop: e.getAttribute('data-face-crop'),
+      turn: e.querySelector<HTMLImageElement>('img.card__art')?.style.transform || null,
+    }));
+  const seen = [await shown()];
+  for (let i = 0; i < 2; i += 1) {
+    await page.mouse.wheel(0, 120);
+    seen.push(await shown());
   }
+  log('wheel', seen);
+  expect(seen).toEqual([
+    { face: 'Cut // Ribbons', crop: null, turn: null },
+    { face: 'Cut', crop: 'aftermath-top', turn: 'rotate(0deg)' },
+    { face: 'Ribbons', crop: 'aftermath-bottom', turn: 'rotate(-90deg)' },
+  ]);
 });

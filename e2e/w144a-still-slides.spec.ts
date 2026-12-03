@@ -10,7 +10,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castCard, handIds, makeTitled, offered, offeredCard, promptMethod, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { dragRowOnto } from './play/order.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -76,74 +76,60 @@ async function slidesSeen(page: Page): Promise<Watch> {
 const HAND_CARDS = '[data-zone="hand"][data-owner="you"] li.board-card';
 const ORDER_ROWS = '[data-testid="live-prompt"] li[data-card-id]';
 
-test(titled('reduced motion: a hand card put down in a new place moves there without sliding, and so does every card it pushed along'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('reduced motion: a hand card put down in a new place moves there without sliding, and so does every card it pushed along'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'hc-hand-click-own');
-    const page = alice.page;
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await resizeWindow(page, { width: 1280, height: 800 });
+  const { alice } = await startScenarioMatch(browser, stack, 'hc-hand-click-own');
+  const page = alice.page;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await resizeWindow(page, { width: 1280, height: 800 });
 
-    const before = await handIds(page);
-    expect(before.length, 'the scenario’s five-card hand').toBe(5);
-    await expect.poll(async () => (await offered(page)).filter((id) => before.includes(id)).length, { timeout: 30_000, message: 'Forge offers every card in her hand' }).toBe(5);
-    const [a, b, c, d, e] = before as [number, number, number, number, number];
+  const before = await handIds(page);
+  expect(before.length, 'the scenario’s five-card hand').toBe(5);
+  await expect.poll(async () => (await offered(page)).filter((id) => before.includes(id)).length, { timeout: 30_000, message: 'Forge offers every card in her hand' }).toBe(5);
+  const [a, b, c, d, e] = before as [number, number, number, number, number];
 
-    const box = async (id: number) => (await page.locator(`[data-board-card="${id}"]`).boundingBox())!;
-    const from = await box(a);
-    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-    await page.mouse.down();
-    await page.mouse.up();
-    await expect(page.locator(`[data-board-card="${a}"]`), 'picked up').toHaveAttribute('data-cast-lift', 'lifted');
-    const [cBox, dBox] = [await box(c), await box(d)];
-    await page.mouse.move((cBox.x + cBox.width + dBox.x) / 2, cBox.y + cBox.height / 2, { steps: 10 });
-    await expect(page.locator(`[data-board-card="${d}"]`), 'in front of the fourth card').toHaveAttribute('data-arrange-target', 'before');
+  const box = async (id: number) => (await page.locator(`[data-board-card="${id}"]`).boundingBox())!;
+  const from = await box(a);
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page.locator(`[data-board-card="${a}"]`), 'picked up').toHaveAttribute('data-cast-lift', 'lifted');
+  const [cBox, dBox] = [await box(c), await box(d)];
+  await page.mouse.move((cBox.x + cBox.width + dBox.x) / 2, cBox.y + cBox.height / 2, { steps: 10 });
+  await expect(page.locator(`[data-board-card="${d}"]`), 'in front of the fourth card').toHaveAttribute('data-arrange-target', 'before');
 
-    await watchSlides(page, HAND_CARDS, WATCH_MS);
-    await page.mouse.down();
-    await page.mouse.up();
-    const watch = await slidesSeen(page);
-    console.log(`[still-slides] hand ${JSON.stringify(watch)}`);
-    expect(watch.changed, 'the hand took the new order').toBe(true);
-    expect(await handIds(page), 'it landed between the third and fourth cards').toEqual([b, c, a, d, e]);
-    expect(watch.seen, `nothing slid in the ${WATCH_MS} ms after the order changed`).toEqual([]);
-    await expect(page.locator(`${HAND_CARDS}[data-hand-flip]`), 'no card is marked as sliding').toHaveCount(0);
-  } finally {
-    await stack.stop();
-  }
+  await watchSlides(page, HAND_CARDS, WATCH_MS);
+  await page.mouse.down();
+  await page.mouse.up();
+  const watch = await slidesSeen(page);
+  console.log(`[still-slides] hand ${JSON.stringify(watch)}`);
+  expect(watch.changed, 'the hand took the new order').toBe(true);
+  expect(await handIds(page), 'it landed between the third and fourth cards').toEqual([b, c, a, d, e]);
+  expect(watch.seen, `nothing slid in the ${WATCH_MS} ms after the order changed`).toEqual([]);
+  await expect(page.locator(`${HAND_CARDS}[data-hand-flip]`), 'no card is marked as sliding').toHaveCount(0);
 });
 
-test(titled('reduced motion: an ordering row dropped in a new place moves there without sliding, and so do the rows it pushed along'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('reduced motion: an ordering row dropped in a new place moves there without sliding, and so do the rows it pushed along'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'order-drag-ponder');
-    const page = alice.page;
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await resizeWindow(page, { width: 1280, height: 800 });
+  const { alice } = await startScenarioMatch(browser, stack, 'order-drag-ponder');
+  const page = alice.page;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await resizeWindow(page, { width: 1280, height: 800 });
 
-    const ponder = await offeredCard(page, 'Ponder', { zone: 'hand', timeout: 30_000, message: 'alice is offered Ponder' });
-    await castCard(page, ponder!);
-    await expect.poll(() => promptMethod(page), { timeout: 20_000, message: 'Ponder’s order opened' }).toBe('order');
-    const dest = page.getByTestId('zone-dest');
-    const ids = () => dest.locator(':scope > li').evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-card-id'))));
-    await expect(dest.locator(':scope > li'), 'the three looked-at cards').toHaveCount(3);
-    const [a, b, c] = (await ids()) as [number, number, number];
-    const card = (id: number) => page.getByTestId('live-prompt').locator(`li[data-card-id="${id}"]`);
+  const ponder = await offeredCard(page, 'Ponder', { zone: 'hand', timeout: 30_000, message: 'alice is offered Ponder' });
+  await castCard(page, ponder!);
+  await expect.poll(() => promptMethod(page), { timeout: 20_000, message: 'Ponder’s order opened' }).toBe('order');
+  const dest = page.getByTestId('zone-dest');
+  const ids = () => dest.locator(':scope > li').evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-card-id'))));
+  await expect(dest.locator(':scope > li'), 'the three looked-at cards').toHaveCount(3);
+  const [a, b, c] = (await ids()) as [number, number, number];
+  const card = (id: number) => page.getByTestId('live-prompt').locator(`li[data-card-id="${id}"]`);
 
-    await watchSlides(page, ORDER_ROWS, WATCH_MS);
-    await dragRowOnto(page, card(c), card(a), 'before');
-    const watch = await slidesSeen(page);
-    console.log(`[still-slides] rows ${JSON.stringify(watch)}`);
-    expect(watch.changed, 'the rows took the new order').toBe(true);
-    expect(await ids(), 'the third card is first').toEqual([c, a, b]);
-    expect(watch.seen, `nothing slid in the ${WATCH_MS} ms after the order changed`).toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  await watchSlides(page, ORDER_ROWS, WATCH_MS);
+  await dragRowOnto(page, card(c), card(a), 'before');
+  const watch = await slidesSeen(page);
+  console.log(`[still-slides] rows ${JSON.stringify(watch)}`);
+  expect(watch.changed, 'the rows took the new order').toBe(true);
+  expect(await ids(), 'the third card is first').toEqual([c, a, b]);
+  expect(watch.seen, `nothing slid in the ${WATCH_MS} ms after the order changed`).toEqual([]);
 });

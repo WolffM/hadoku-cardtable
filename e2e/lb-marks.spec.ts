@@ -19,7 +19,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -71,38 +71,31 @@ function marks(page: Page): Promise<Marks> {
   });
 }
 
-test(titled('a raised number is green from Forge’s own printed base, and the other seat’s priority ring and phase are danger — on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a raised number is green from Forge’s own printed base, and the other seat’s priority ring and phase are danger — on both screens'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'lb-anthem');
-    for (const [who, page, holder] of [
-      ['alice', alice.page, 'you'],
-      ['bob', bob.page, 'them'],
-    ] as const) {
-      let m: Marks | null = null;
-      try {
-        await expect
-          .poll(async () => {
-            m = await marks(page);
-            return m.pt['Hill Giant']?.power === 'buffed' && m.ring[holder] !== 'none';
-          }, { timeout: 20_000, message: `${who}: the Giant reads buffed and Alice’s ring is lit` })
-          .toBe(true);
-      } finally {
-        log(`marks (${who})`, m);
-      }
-      const got = m as unknown as Marks;
-      const giant = got.pt['Hill Giant']!;
-      expect([giant.power, giant.toughness], `${who}: the Giant, printed 3/3, is 4/4`).toEqual(['buffed', 'buffed']);
-      expect([giant.powerColor, giant.toughnessColor], `${who}: both numbers in the success ink`).toEqual([got.tokens.success, got.tokens.success]);
-      expect([got.pt['Grizzly Bears']?.power, got.pt['Grizzly Bears']?.toughness], `${who}: the Bears is untouched`).toEqual([null, null]);
-      const want = holder === 'them' ? got.tokens.danger : got.tokens.accent;
-      expect(got.ring[holder], `${who}: Alice’s ring`).toBe(want);
-      expect(got.step, `${who}: the current step`).toBe(want);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'lb-anthem');
+  for (const [who, page, holder] of [
+    ['alice', alice.page, 'you'],
+    ['bob', bob.page, 'them'],
+  ] as const) {
+    let m: Marks | null = null;
+    try {
+      await expect
+        .poll(async () => {
+          m = await marks(page);
+          return m.pt['Hill Giant']?.power === 'buffed' && m.ring[holder] !== 'none';
+        }, { timeout: 20_000, message: `${who}: the Giant reads buffed and Alice’s ring is lit` })
+        .toBe(true);
+    } finally {
+      log(`marks (${who})`, m);
     }
-  } finally {
-    await stack.stop();
+    const got = m as unknown as Marks;
+    const giant = got.pt['Hill Giant']!;
+    expect([giant.power, giant.toughness], `${who}: the Giant, printed 3/3, is 4/4`).toEqual(['buffed', 'buffed']);
+    expect([giant.powerColor, giant.toughnessColor], `${who}: both numbers in the success ink`).toEqual([got.tokens.success, got.tokens.success]);
+    expect([got.pt['Grizzly Bears']?.power, got.pt['Grizzly Bears']?.toughness], `${who}: the Bears is untouched`).toEqual([null, null]);
+    const want = holder === 'them' ? got.tokens.danger : got.tokens.accent;
+    expect(got.ring[holder], `${who}: Alice’s ring`).toBe(want);
+    expect(got.step, `${who}: the current step`).toBe(want);
   }
 });

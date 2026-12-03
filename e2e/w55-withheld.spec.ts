@@ -28,7 +28,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -114,62 +114,52 @@ async function readFlashes(page: Page): Promise<Flash[]> {
   return page.evaluate(() => (window as unknown as { __w55Flashes: Flash[] }).__w55Flashes ?? []);
 }
 
-test(
+forgeTest(
   titled(
     'End Turn with a creature already out skips declare-attackers at once: the opponent’s board and player never carry data-selectable, and no declare-attackers prompt reaches the attacker',
   ),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack, seat }) => {
     test.setTimeout(2 * 60_000);
 
-    const stack = await startPlayStack(forge);
-    let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-    try {
-      seated = await startScenarioMatch(browser, stack, 'attackers-declared');
-      const { alice, bob } = seated;
-      void bob;
+    const seated = seat(await startScenarioMatch(browser, stack, 'attackers-declared'));
+    const { alice, bob } = seated;
+    void bob;
 
-      const memnite = Number(
-        await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').first().getAttribute('data-board-card'),
-      );
-      expect(Number.isInteger(memnite), 'the scenario’s creature is on alice’s own battlefield').toBe(true);
+    const memnite = Number(
+      await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').first().getAttribute('data-board-card'),
+    );
+    expect(Number.isInteger(memnite), 'the scenario’s creature is on alice’s own battlefield').toBe(true);
 
-      await expect(alice.page.getByTestId('live-phases'), 'the scenario lands at alice’s own Main Phase 1').toHaveAttribute('data-phase', 'MAIN1', {
-        timeout: 15_000,
-      });
-      await expect(alice.page.getByTestId('live-phases'), 'and it is alice’s own turn').toHaveAttribute('data-whose', 'yours');
-      await expect(alice.page.getByTestId('live-button-end-turn'), 'End Turn is pressable at the empty-stack pass').toBeEnabled({ timeout: 15_000 });
+    await expect(alice.page.getByTestId('live-phases'), 'the scenario lands at alice’s own Main Phase 1').toHaveAttribute('data-phase', 'MAIN1', {
+      timeout: 15_000,
+    });
+    await expect(alice.page.getByTestId('live-phases'), 'and it is alice’s own turn').toHaveAttribute('data-whose', 'yours');
+    await expect(alice.page.getByTestId('live-button-end-turn'), 'End Turn is pressable at the empty-stack pass').toBeEnabled({ timeout: 15_000 });
 
-      await watchForWithheldWindow(alice.page);
-      await alice.page.getByTestId('live-button-end-turn').click();
+    await watchForWithheldWindow(alice.page);
+    await alice.page.getByTestId('live-button-end-turn').click();
 
-      // Run until the turn has visibly passed to the opponent — the whole of
-      // alice's own turn, including the declare-attackers step this click
-      // skips, has gone by watched the whole time.
-      await expect
-        .poll(() => alice.page.getByTestId('live-phases').getAttribute('data-whose'), {
-          timeout: 45_000,
-          message: 'End Turn ran the rest of alice’s own turn out, into the opponent’s turn',
-        })
-        .toBe('theirs');
+    // Run until the turn has visibly passed to the opponent — the whole of
+    // alice's own turn, including the declare-attackers step this click
+    // skips, has gone by watched the whole time.
+    await expect
+      .poll(() => alice.page.getByTestId('live-phases').getAttribute('data-whose'), {
+        timeout: 45_000,
+        message: 'End Turn ran the rest of alice’s own turn out, into the opponent’s turn',
+      })
+      .toBe('theirs');
 
-      const flashes = await readFlashes(alice.page);
-      for (const f of flashes) console.log(`[w55-ab9] ${f.kind}: ${f.detail} at ${Math.round(f.t)}ms`);
-      console.log(`[w55-ab9] flashes=${flashes.length}`);
+    const flashes = await readFlashes(alice.page);
+    for (const f of flashes) console.log(`[w55-ab9] ${f.kind}: ${f.detail} at ${Math.round(f.t)}ms`);
+    console.log(`[w55-ab9] flashes=${flashes.length}`);
 
-      expect(
-        flashes.filter((f) => f.kind === 'opponent-selectable'),
-        'the opponent’s board or player target never carried data-selectable while the declare-attackers step was skipped',
-      ).toEqual([]);
-      expect(
-        flashes.filter((f) => f.kind === 'declare-attackers-prompt'),
-        'no declare-attackers prompt or pop-up reached the attacking seat either',
-      ).toEqual([]);
-    } finally {
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
-    }
+    expect(
+      flashes.filter((f) => f.kind === 'opponent-selectable'),
+      'the opponent’s board or player target never carried data-selectable while the declare-attackers step was skipped',
+    ).toEqual([]);
+    expect(
+      flashes.filter((f) => f.kind === 'declare-attackers-prompt'),
+      'no declare-attackers prompt or pop-up reached the attacking seat either',
+    ).toEqual([]);
   },
 );

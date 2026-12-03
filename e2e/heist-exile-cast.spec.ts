@@ -13,9 +13,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castCard, makeTitled, offered, offeredCard, ownNamed, passOverStack, pressPaymentAuto, serverLog, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -38,54 +38,44 @@ const BOARDS = [
 ] as const;
 
 for (const { scenario, taken, paid } of BOARDS) {
-  test(titled(`Cruelclaw's Heist, gift promised: ${taken} is offered from the opponent's exile and cast ${paid}`), async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest(titled(`Cruelclaw's Heist, gift promised: ${taken} is offered from the opponent's exile and cast ${paid}`), async ({ browser, stack, seat }) => {
     test.setTimeout(4 * 60_000);
-    const stack = await startPlayStack(forge);
-    let seated: ScenarioMatch | null = null;
-    try {
-      seated = await startScenarioMatch(browser, stack, scenario);
-      const page = seated.alice.page;
-      const other = seated.bob.page;
+    const seated = seat(await startScenarioMatch(browser, stack, scenario));
+    const page = seated.alice.page;
+    const other = seated.bob.page;
 
-      // The cast answers its own asks with their first option: the gift is promised.
-      await castCard(page, await offeredCard(page, "Cruelclaw's Heist", { zone: 'hand' }));
-      await expect
-        .poll(
-          async () => {
-            await passOverStack(page);
-            await passOverStack(other);
-            await answerPrompt(page);
-            return [(await inTheirExile(page, taken)).length, await stackCount(page)];
-          },
-          { timeout: 60_000, message: `the Heist resolved: ${taken} is in bob's exile` },
-        )
-        .toEqual([1, 0]);
-      const card = (await inTheirExile(page, taken))[0]!;
+    // The cast answers its own asks with their first option: the gift is promised.
+    await castCard(page, await offeredCard(page, "Cruelclaw's Heist", { zone: 'hand' }));
+    await expect
+      .poll(
+        async () => {
+          await passOverStack(page);
+          await passOverStack(other);
+          await answerPrompt(page);
+          return [(await inTheirExile(page, taken)).length, await stackCount(page)];
+        },
+        { timeout: 60_000, message: `the Heist resolved: ${taken} is in bob's exile` },
+      )
+      .toEqual([1, 0]);
+    const card = (await inTheirExile(page, taken))[0]!;
 
-      await expect.poll(() => lastOffer(stack), { timeout: 30_000, message: `Forge offers alice ${taken} (card ${card}) from bob's exile` }).toContain(card);
-      await expect.poll(() => offered(page), { timeout: 15_000, message: 'and her board draws it as offered' }).toContain(card);
+    await expect.poll(() => lastOffer(stack), { timeout: 30_000, message: `Forge offers alice ${taken} (card ${card}) from bob's exile` }).toContain(card);
+    await expect.poll(() => offered(page), { timeout: 15_000, message: 'and her board draws it as offered' }).toContain(card);
 
-      const button = await page.locator(`[data-zone="exile"][data-owner="them"] [data-board-card="${card}"] button`).first().boundingBox();
-      expect(button, `${taken} is drawn in bob's exile`).not.toBeNull();
-      await page.mouse.click(button!.x + button!.width / 2, button!.y + button!.height / 2);
-      await expect
-        .poll(
-          async () => {
-            await answerPrompt(page);
-            await pressPaymentAuto(page);
-            await passOverStack(page);
-            await passOverStack(other);
-            return ownNamed(page, taken);
-          },
-          { timeout: 60_000, message: `${taken} is cast from bob's exile and enters under alice` },
-        )
-        .toEqual([card]);
-    } finally {
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
-    }
+    const button = await page.locator(`[data-zone="exile"][data-owner="them"] [data-board-card="${card}"] button`).first().boundingBox();
+    expect(button, `${taken} is drawn in bob's exile`).not.toBeNull();
+    await page.mouse.click(button!.x + button!.width / 2, button!.y + button!.height / 2);
+    await expect
+      .poll(
+        async () => {
+          await answerPrompt(page);
+          await pressPaymentAuto(page);
+          await passOverStack(page);
+          await passOverStack(other);
+          return ownNamed(page, taken);
+        },
+        { timeout: 60_000, message: `${taken} is cast from bob's exile and enters under alice` },
+      )
+      .toEqual([card]);
   });
 }

@@ -24,7 +24,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { cpuSpeedAround, describeCpu } from './cpu-speed.ts';
 import { clickHandCard, makeTitled, offeredNamed, pressPaymentAuto, says, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { turnFastModeOff } from './play/prefs.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -213,12 +213,8 @@ async function topFunctions(page: Page, profile: { nodes: ProfileNode[]; samples
   return out;
 }
 
-test(titled('Valakut’s ten triggers resolve at normal pace: the caster’s screen lists the board’s animations at most once a message, and its frames are measured'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Valakut’s ten triggers resolve at normal pace: the caster’s screen lists the board’s animations at most once a message, and its frames are measured'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
     const { alice, bob } = await startScenarioMatch(browser, stack, 'wperf3-valakut', { beforeAlice: async (page) => void (await page.addInitScript(instrument)) });
     await turnFastModeOff(alice.page, stack, 0);
     await turnFastModeOff(bob.page, stack, 1);
@@ -293,7 +289,4 @@ test(titled('Valakut’s ten triggers resolve at normal pace: the caster’s scr
     console.log(`[wperf3] frames ${JSON.stringify(rec.frames.map((f) => [f.ms, `render:${f.render}`, ...f.scripts.map((s) => `${s.invoker}:${s.ms}/${s.forced}`)]))}`);
     for (const line of await topFunctions(alice.page, profile, 30, rec.messages)) console.log(`[wperf3] ${line}`);
     expect(rec.lists, `the board's animations listed at most once a message (${rec.messages} messages)`).toBeLessThanOrEqual(rec.messages);
-  } finally {
-    await stack.stop();
-  }
 });

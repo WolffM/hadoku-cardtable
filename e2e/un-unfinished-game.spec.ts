@@ -18,7 +18,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { livePrompt, makeTitled, serverLog } from './play/board.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { pressInMenu } from './play/phone.ts';
 
 const PREFIX = '/cardtable';
@@ -86,43 +86,36 @@ async function againstTheAi(page: Page, stack: PlayStack, name: string): Promise
   return { roomId, matchId };
 }
 
-test(titled('a game the player walked away from is not finished: no report, no series game; a concede still records the loss'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a game the player walked away from is not finished: no report, no series game; a concede still records the loss'), async ({ browser, stack }) => {
   test.setTimeout(10 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const api = `${stack.origin}${PREFIX}/api`;
+  const alice = await openFriend(browser, 'alice');
+  const api = `${stack.origin}${PREFIX}/api`;
 
-    // ── She leaves mid-game ──
-    const left = await againstTheAi(alice.page, stack, 'e2e walked away');
-    console.log(`[un] leaving ${left.matchId} on turn ${await alice.page.getByTestId('live-turn-n').textContent()}`);
-    const leave = await sendJson(alice.page, 'POST', `${api}/rooms/${left.roomId}/leave`, {});
-    expect(leave.status, `leaving: ${JSON.stringify(leave.body)}`).toBe(200);
-    await alice.page.goto('about:blank');
-    await expect
-      .poll(() => evts(rowsOf(stack, left.matchId)), { message: 'the server stops the match nobody came back to', timeout: 7 * 60_000, intervals: [5_000] })
-      .toContain('match-not-rejoined');
-    await alice.page.waitForTimeout(2_000);
-    const walked = rowsOf(stack, left.matchId);
-    console.log(`[un] walked away: ${JSON.stringify(story(walked))}`);
-    expect(evts(walked), 'Forge declared no winner').not.toContain('game-over');
-    expect(evts(walked), 'the table records no game').not.toContain('table-game-over');
-    expect(evts(walked), 'the lobby records no game').not.toContain('table-game-recorded');
-    expect(evts(serverLog(stack)), 'no game report was built').not.toContain('stats-disabled');
+  // ── She leaves mid-game ──
+  const left = await againstTheAi(alice.page, stack, 'e2e walked away');
+  console.log(`[un] leaving ${left.matchId} on turn ${await alice.page.getByTestId('live-turn-n').textContent()}`);
+  const leave = await sendJson(alice.page, 'POST', `${api}/rooms/${left.roomId}/leave`, {});
+  expect(leave.status, `leaving: ${JSON.stringify(leave.body)}`).toBe(200);
+  await alice.page.goto('about:blank');
+  await expect
+    .poll(() => evts(rowsOf(stack, left.matchId)), { message: 'the server stops the match nobody came back to', timeout: 7 * 60_000, intervals: [5_000] })
+    .toContain('match-not-rejoined');
+  await alice.page.waitForTimeout(2_000);
+  const walked = rowsOf(stack, left.matchId);
+  console.log(`[un] walked away: ${JSON.stringify(story(walked))}`);
+  expect(evts(walked), 'Forge declared no winner').not.toContain('game-over');
+  expect(evts(walked), 'the table records no game').not.toContain('table-game-over');
+  expect(evts(walked), 'the lobby records no game').not.toContain('table-game-recorded');
+  expect(evts(serverLog(stack)), 'no game report was built').not.toContain('stats-disabled');
 
-    // ── She concedes ──
-    const conceded = await againstTheAi(alice.page, stack, 'e2e conceded');
-    await pressInMenu(alice.page, 'live-concede');
-    await alice.page.getByTestId('live-concede-yes').click();
-    await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
-    await expect.poll(() => evts(rowsOf(stack, conceded.matchId)), { timeout: 15_000 }).toContain('table-game-over');
-    const rows = rowsOf(stack, conceded.matchId);
-    console.log(`[un] conceded: ${JSON.stringify(story(rows))} ${JSON.stringify(rows.find((r) => r.evt === 'table-game-over'))}`);
-    expect(rows.find((r) => r.evt === 'table-game-over')?.winner, 'the AI seat won the game she conceded').toBe(1);
-    await expect.poll(() => evts(serverLog(stack)), { message: 'a game report was built', timeout: 10_000 }).toContain('stats-disabled');
-  } finally {
-    await stack.stop();
-  }
+  // ── She concedes ──
+  const conceded = await againstTheAi(alice.page, stack, 'e2e conceded');
+  await pressInMenu(alice.page, 'live-concede');
+  await alice.page.getByTestId('live-concede-yes').click();
+  await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
+  await expect.poll(() => evts(rowsOf(stack, conceded.matchId)), { timeout: 15_000 }).toContain('table-game-over');
+  const rows = rowsOf(stack, conceded.matchId);
+  console.log(`[un] conceded: ${JSON.stringify(story(rows))} ${JSON.stringify(rows.find((r) => r.evt === 'table-game-over'))}`);
+  expect(rows.find((r) => r.evt === 'table-game-over')?.winner, 'the AI seat won the game she conceded').toBe(1);
+  await expect.poll(() => evts(serverLog(stack)), { message: 'a game report was built', timeout: 10_000 }).toContain('stats-disabled');
 });

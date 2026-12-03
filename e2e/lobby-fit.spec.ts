@@ -38,7 +38,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { enterMyGame, makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { trimMainDeck } from './deckBuilder.ts';
 import { draftUntilDone, fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
@@ -155,68 +155,61 @@ async function fitsAt(
   }
 }
 
-test(titled('the page and the chat stay the window’s height on the front page and in a Free play room; only each screen scrolls, never the deck grid, tiles at full size'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the page and the chat stay the window’s height on the front page and in a Free play room; only each screen scrolls, never the deck grid, tiles at full size'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    await signIn(alice);
-    await signIn(bob);
-    const failures: string[] = [];
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  await signIn(alice);
+  await signIn(bob);
+  const failures: string[] = [];
 
-    for (let i = 1; i <= ROOMS_OPEN; i++) {
-      const made = await bob.context.request.post(`${stack.origin}${PREFIX}/api/rooms`, {
-        data: { name: `open table ${i}`, gameType: i % 2 === 0 ? 'draft' : 'constructed-1v1' },
-      });
-      expect(made.status()).toBe(201);
-    }
-    await alice.page.goto(`${stack.origin}${PREFIX}/`);
-    await expect(alice.page.getByTestId('room-create-open')).toBeVisible();
-    await expect(alice.page.getByTestId('room-row')).toHaveCount(ROOMS_OPEN);
-    // The banner lands inside the window unscrolled (every card it draws: the live slot is not drawn,
-    // `data-present="false"`, while no match is live and no replay is kept); the room list is what scrolls.
-    await expect(alice.page.locator('[data-reveal]:not([data-phase="shown"])')).toHaveCount(0);
-    await fitsAt(alice.page, 'alice', 'front', '[data-testid="front-banner"] > :not([data-present="false"])', FRONT_MAY_SCROLL, failures);
-
-    await submitCreateRoom(alice.page, { name: `lobby fit ${Date.now()}` });
-    await alice.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
-    await bob.page.goto(alice.page.url());
-    await expect(bob.page.getByTestId('constructed')).toBeVisible({ timeout: 30_000 });
-    // Each takes a deck of the room's own era, then the leader moves the room to
-    // Free play: the whole library on offer, the longest list a room can draw, a page at a time.
-    for (const [f, n] of [
-      [alice, 0],
-      [bob, 1],
-    ] as const) {
-      await expect(f.page.getByTestId('deck-mine')).toBeEnabled();
-      await f.page.getByTestId('deck-mine').locator('[data-deck-id]').nth(n).click();
-      await expect(f.page.getByTestId('ready-toggle')).toBeEnabled();
-    }
-    await alice.page.getByTestId('constructed-mode-freeplay').click();
-    await expect(bob.page.getByTestId('constructed-mode-freeplay')).toBeChecked({ timeout: 30_000 });
-    for (const f of [alice, bob]) {
-      await expect(f.page.getByTestId('freeplay-more'), 'more of the library than one page').toBeAttached({ timeout: 30_000 });
-      await expect.poll(() => f.page.getByTestId('deck-mine').locator('[data-deck-id]').count(), { timeout: 30_000 }).toBeGreaterThan(0);
-      // The held deck is re-sent under the new pool and is legal in Free play.
-      await expect(f.page.getByTestId('ready-toggle')).toBeEnabled({ timeout: 30_000 });
-    }
-    await alice.page.getByTestId('ready-toggle').click();
-    await expect(alice.page.getByTestId('ready-toggle')).toHaveAttribute('aria-pressed', 'true');
-    await expect(bob.page.locator('[data-testid="pod-seat-1"][data-seat-open]')).toHaveCount(0);
-    const decks = await alice.page.getByTestId('deck-mine').locator('[data-deck-id]').count();
-    console.log(`[lobby-fit] room in Free play: ${decks} decks drawn; chat aside drawn: ${await alice.page.locator('.wp-room-chrome').count()}`);
-
-    const mustShow = '[data-testid="ready-toggle"], [data-testid="pod-seats"]';
-    await fitsAt(alice.page, 'alice', 'room', mustShow, ROOM_MAY_SCROLL, failures);
-    await fitsAt(bob.page, 'bob', 'room', mustShow, ROOM_MAY_SCROLL, failures);
-
-    expect(failures, 'the page is the window’s height, only each screen scrolls and never the deck grid, every tile is full size, and no verdict').toEqual([]);
-  } finally {
-    await stack.stop();
+  for (let i = 1; i <= ROOMS_OPEN; i++) {
+    const made = await bob.context.request.post(`${stack.origin}${PREFIX}/api/rooms`, {
+      data: { name: `open table ${i}`, gameType: i % 2 === 0 ? 'draft' : 'constructed-1v1' },
+    });
+    expect(made.status()).toBe(201);
   }
+  await alice.page.goto(`${stack.origin}${PREFIX}/`);
+  await expect(alice.page.getByTestId('room-create-open')).toBeVisible();
+  await expect(alice.page.getByTestId('room-row')).toHaveCount(ROOMS_OPEN);
+  // The banner lands inside the window unscrolled (every card it draws: the live slot is not drawn,
+  // `data-present="false"`, while no match is live and no replay is kept); the room list is what scrolls.
+  await expect(alice.page.locator('[data-reveal]:not([data-phase="shown"])')).toHaveCount(0);
+  await fitsAt(alice.page, 'alice', 'front', '[data-testid="front-banner"] > :not([data-present="false"])', FRONT_MAY_SCROLL, failures);
+
+  await submitCreateRoom(alice.page, { name: `lobby fit ${Date.now()}` });
+  await alice.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
+  await bob.page.goto(alice.page.url());
+  await expect(bob.page.getByTestId('constructed')).toBeVisible({ timeout: 30_000 });
+  // Each takes a deck of the room's own era, then the leader moves the room to
+  // Free play: the whole library on offer, the longest list a room can draw, a page at a time.
+  for (const [f, n] of [
+    [alice, 0],
+    [bob, 1],
+  ] as const) {
+    await expect(f.page.getByTestId('deck-mine')).toBeEnabled();
+    await f.page.getByTestId('deck-mine').locator('[data-deck-id]').nth(n).click();
+    await expect(f.page.getByTestId('ready-toggle')).toBeEnabled();
+  }
+  await alice.page.getByTestId('constructed-mode-freeplay').click();
+  await expect(bob.page.getByTestId('constructed-mode-freeplay')).toBeChecked({ timeout: 30_000 });
+  for (const f of [alice, bob]) {
+    await expect(f.page.getByTestId('freeplay-more'), 'more of the library than one page').toBeAttached({ timeout: 30_000 });
+    await expect.poll(() => f.page.getByTestId('deck-mine').locator('[data-deck-id]').count(), { timeout: 30_000 }).toBeGreaterThan(0);
+    // The held deck is re-sent under the new pool and is legal in Free play.
+    await expect(f.page.getByTestId('ready-toggle')).toBeEnabled({ timeout: 30_000 });
+  }
+  await alice.page.getByTestId('ready-toggle').click();
+  await expect(alice.page.getByTestId('ready-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(bob.page.locator('[data-testid="pod-seat-1"][data-seat-open]')).toHaveCount(0);
+  const decks = await alice.page.getByTestId('deck-mine').locator('[data-deck-id]').count();
+  console.log(`[lobby-fit] room in Free play: ${decks} decks drawn; chat aside drawn: ${await alice.page.locator('.wp-room-chrome').count()}`);
+
+  const mustShow = '[data-testid="ready-toggle"], [data-testid="pod-seats"]';
+  await fitsAt(alice.page, 'alice', 'room', mustShow, ROOM_MAY_SCROLL, failures);
+  await fitsAt(bob.page, 'bob', 'room', mustShow, ROOM_MAY_SCROLL, failures);
+
+  expect(failures, 'the page is the window’s height, only each screen scrolls and never the deck grid, every tile is full size, and no verdict').toEqual([]);
 });
 
 /*
@@ -229,46 +222,39 @@ test(titled('the page and the chat stay the window’s height on the front page 
  */
 const POD_SIZES = [{ width: 1440, height: 900 }, ...SIZES] as const;
 
-test(titled('in a draft pod’s room the chat is the window’s height on the pick screen and on the rounds hub; the pick screen never scrolls, the hub scrolls only inside the frame'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('in a draft pod’s room the chat is the window’s height on the pick screen and on the rounds hub; the pick screen never scrolls, the hub scrolls only inside the frame'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const page = alice.page;
-    await resizeWindow(page, POD_SIZES[0]);
-    await page.goto(`${stack.origin}${PREFIX}/`);
-    await submitCreateRoom(page, { name: `pod fit ${Date.now()}`, gameType: 'draft' });
-    const roomId = await roomIdFromAddress(page);
-    await expect(page.getByTestId('draft-lobby')).toBeVisible({ timeout: 30_000 });
-    // The chat aside is drawn for a signed-in viewer, and the pod's own seat is found by the room's id for her.
-    const room = (await page.evaluate((id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()), roomId)) as {
-      members: { id: string; name: string }[];
-    };
-    const me = room.members.find((m) => m.name === 'e2e-alice');
-    if (me === undefined) throw new Error('alice is not among the room’s members');
-    await page.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: 'e2e-alice' } }));
-    await page.reload();
-    await sitPodAt(page, 0);
-    await readyPod(page);
-    await fillWithAi(page, 30_000);
-    await expect(page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('.wp-room-chrome'), 'the chat is drawn').toBeVisible();
-    const failures: string[] = [];
-    await fitsAt(page, 'alice', 'pod pick', '[data-testid="pack"]', [], failures, { sizes: POD_SIZES });
+  const alice = await openFriend(browser, 'alice');
+  const page = alice.page;
+  await resizeWindow(page, POD_SIZES[0]);
+  await page.goto(`${stack.origin}${PREFIX}/`);
+  await submitCreateRoom(page, { name: `pod fit ${Date.now()}`, gameType: 'draft' });
+  const roomId = await roomIdFromAddress(page);
+  await expect(page.getByTestId('draft-lobby')).toBeVisible({ timeout: 30_000 });
+  // The chat aside is drawn for a signed-in viewer, and the pod's own seat is found by the room's id for her.
+  const room = (await page.evaluate((id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()), roomId)) as {
+    members: { id: string; name: string }[];
+  };
+  const me = room.members.find((m) => m.name === 'e2e-alice');
+  if (me === undefined) throw new Error('alice is not among the room’s members');
+  await page.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: 'e2e-alice' } }));
+  await page.reload();
+  await sitPodAt(page, 0);
+  await readyPod(page);
+  await fillWithAi(page, 30_000);
+  await expect(page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.wp-room-chrome'), 'the chat is drawn').toBeVisible();
+  const failures: string[] = [];
+  await fitsAt(page, 'alice', 'pod pick', '[data-testid="pack"]', [], failures, { sizes: POD_SIZES });
 
-    await draftUntilDone(page);
-    await trimMainDeck(page, 40, 'alice');
-    await page.getByTestId('play-deck').click();
-    // Play goes to the room's page; her lit card, then Enter game on her table's page, are her own presses.
-    await enterMyGame(page, /#\/match\//);
-    await page.goto(`${stack.origin}${PREFIX}/#/room/${roomId}`);
-    await expect(page.getByTestId('pod-tables'), 'the rounds hub').toBeVisible({ timeout: 30_000 });
-    await fitsAt(page, 'alice', 'pod hub', '[data-testid="pod-name"]', ['wp-room-chrome-frame__content'], failures, { sizes: POD_SIZES, sideways: ['pod-tables'] });
+  await draftUntilDone(page);
+  await trimMainDeck(page, 40, 'alice');
+  await page.getByTestId('play-deck').click();
+  // Play goes to the room's page; her lit card, then Enter game on her table's page, are her own presses.
+  await enterMyGame(page, /#\/match\//);
+  await page.goto(`${stack.origin}${PREFIX}/#/room/${roomId}`);
+  await expect(page.getByTestId('pod-tables'), 'the rounds hub').toBeVisible({ timeout: 30_000 });
+  await fitsAt(page, 'alice', 'pod hub', '[data-testid="pod-name"]', ['wp-room-chrome-frame__content'], failures, { sizes: POD_SIZES, sideways: ['pod-tables'] });
 
-    expect(failures, 'in a pod the page is the window’s height, the chat reaches its bottom, and only the hub scrolls, inside the frame').toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  expect(failures, 'in a pod the page is the window’s height, the chat reaches its bottom, and only the hub scrolls, inside the frame').toEqual([]);
 });

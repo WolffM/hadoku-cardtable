@@ -24,8 +24,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { dragHandCard, handCardNamed, makeTitled, offered, ownNamed, pressPaymentAuto, resizeWindow, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -117,98 +117,88 @@ async function stopSampler(page: Page): Promise<Frame[]> {
   });
 }
 
-test(titled('Batterskull: the Germ arrives and Batterskull joins its pile without the board changing size in any frame'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Batterskull: the Germ arrives and Batterskull joins its pile without the board changing size in any frame'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'bs-batterskull');
-    const page = seated.alice.page;
-    await resizeWindow(page, { width: 1280, height: 800 });
-    await expect.poll(() => ownNamed(page, 'Plains'), { timeout: 30_000, message: 'alice has her eight Plains out' }).toHaveLength(8);
-    const batterskull = await handCardNamed(page, 'Batterskull');
-    expect(batterskull, 'Batterskull is in alice’s hand').not.toBeUndefined();
+  const seated = seat(await startScenarioMatch(browser, stack, 'bs-batterskull'));
+  const page = seated.alice.page;
+  await resizeWindow(page, { width: 1280, height: 800 });
+  await expect.poll(() => ownNamed(page, 'Plains'), { timeout: 30_000, message: 'alice has her eight Plains out' }).toHaveLength(8);
+  const batterskull = await handCardNamed(page, 'Batterskull');
+  expect(batterskull, 'Batterskull is in alice’s hand').not.toBeUndefined();
 
-    // Let go in the front tier, over the sixth Plains: a column the board already draws, whatever the
-    // window's width leaves the battlefield. A release past the busiest tier's last column adds a column
-    // (the player's own gap), which is not what this case is about.
-    const at = await page.evaluate(() => {
-      const zone = document.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
-      const front = zone.querySelector<HTMLElement>('.zone__cards[data-tier="front"]')!.getBoundingClientRect();
-      const plains = Array.from(zone.querySelectorAll<HTMLElement>('.zone__cards[data-tier="back"] > li.board-card'))
-        .map((el) => el.getBoundingClientRect())
-        .sort((a, b) => a.left - b.left);
-      const column = plains[5]!;
-      return { x: Math.round(column.left + column.width / 2), y: Math.round(front.top + front.height / 2) };
+  // Let go in the front tier, over the sixth Plains: a column the board already draws, whatever the
+  // window's width leaves the battlefield. A release past the busiest tier's last column adds a column
+  // (the player's own gap), which is not what this case is about.
+  const at = await page.evaluate(() => {
+    const zone = document.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
+    const front = zone.querySelector<HTMLElement>('.zone__cards[data-tier="front"]')!.getBoundingClientRect();
+    const plains = Array.from(zone.querySelectorAll<HTMLElement>('.zone__cards[data-tier="back"] > li.board-card'))
+      .map((el) => el.getBoundingClientRect())
+      .sort((a, b) => a.left - b.left);
+    const column = plains[5]!;
+    return { x: Math.round(column.left + column.width / 2), y: Math.round(front.top + front.height / 2) };
+  });
+  await startSampler(page);
+  // Cast by a real drag. Nobody holds priority over it, so it can reach the stack and resolve
+  // between two polls: the proof it was cast is that it left the hand.
+  const inHand = () => page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${batterskull!}"]`).count();
+  await expect.poll(() => offered(page), { timeout: 45_000, message: 'Batterskull is offered' }).toContain(batterskull!);
+  expect(await dragHandCard(page, batterskull!, at), 'Batterskull lifted out of alice’s hand').toBe(true);
+  await expect
+    .poll(
+      async () => {
+        await pressPaymentAuto(page);
+        return inHand();
+      },
+      { timeout: 15_000, message: 'Batterskull was cast' },
+    )
+    .toBe(0);
+
+  // The trigger resolves: the Germ is on the battlefield with Batterskull in its pile, nothing is
+  // on the stack, and no landing is still in flight. Then a second more, for anything that settles late.
+  const settled = () =>
+    page.evaluate(() => {
+      const germ = Array.from(document.querySelectorAll<HTMLElement>('[data-zone="battlefield"] li.board-card')).find(
+        (el) => el.querySelector(':scope > .board-card__face .card__name')?.textContent?.includes('Germ') ?? false,
+      );
+      if (germ === undefined) return 'no Germ';
+      if (germ.getAttribute('data-pile-size') !== '2') return `Germ pile ${germ.getAttribute('data-pile-size')}`;
+      if (document.querySelector('[data-cast-ghost], [data-cast-landing], [data-arriving-from]') !== null) return 'landing';
+      return 'settled';
     });
-    await startSampler(page);
-    // Cast by a real drag. Nobody holds priority over it, so it can reach the stack and resolve
-    // between two polls: the proof it was cast is that it left the hand.
-    const inHand = () => page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${batterskull!}"]`).count();
-    await expect.poll(() => offered(page), { timeout: 45_000, message: 'Batterskull is offered' }).toContain(batterskull!);
-    expect(await dragHandCard(page, batterskull!, at), 'Batterskull lifted out of alice’s hand').toBe(true);
-    await expect
-      .poll(
-        async () => {
-          await pressPaymentAuto(page);
-          return inHand();
-        },
-        { timeout: 15_000, message: 'Batterskull was cast' },
-      )
-      .toBe(0);
+  await expect.poll(settled, { timeout: 30_000, message: 'the Germ is out, carrying Batterskull' }).toBe('settled');
+  expect(await stackCount(page), 'the stack is empty').toBe(0);
+  await page.waitForTimeout(1_000);
+  const frames = await stopSampler(page);
 
-    // The trigger resolves: the Germ is on the battlefield with Batterskull in its pile, nothing is
-    // on the stack, and no landing is still in flight. Then a second more, for anything that settles late.
-    const settled = () =>
-      page.evaluate(() => {
-        const germ = Array.from(document.querySelectorAll<HTMLElement>('[data-zone="battlefield"] li.board-card')).find(
-          (el) => el.querySelector(':scope > .board-card__face .card__name')?.textContent?.includes('Germ') ?? false,
-        );
-        if (germ === undefined) return 'no Germ';
-        if (germ.getAttribute('data-pile-size') !== '2') return `Germ pile ${germ.getAttribute('data-pile-size')}`;
-        if (document.querySelector('[data-cast-ghost], [data-cast-landing], [data-arriving-from]') !== null) return 'landing';
-        return 'settled';
-      });
-    await expect.poll(settled, { timeout: 30_000, message: 'the Germ is out, carrying Batterskull' }).toBe('settled');
-    expect(await stackCount(page), 'the stack is empty').toBe(0);
-    await page.waitForTimeout(1_000);
-    const frames = await stopSampler(page);
-
-    // The evidence: the first frame in full, then every frame where a size, a scroll or the cards' state changed.
-    const first = frames[0]!;
-    console.log(`[bs] ${frames.length} frames over ${frames.at(-1)!.t} ms; first: ${JSON.stringify(first.sizes)}`);
-    let prev = first;
-    const changed: string[] = [];
-    for (const f of frames.slice(1)) {
-      const diffs = Object.keys(f.sizes).filter((k) => f.sizes[k] !== prev.sizes[k]);
-      const scroll = f.scrolls.join('; ') !== prev.scrolls.join('; ');
-      if (diffs.length > 0 || scroll || f.state !== prev.state) {
-        console.log(`[bs] t=${f.t} ${diffs.map((k) => `${k}: ${prev.sizes[k]} -> ${f.sizes[k]}`).join(', ')}${f.scrolls.length > 0 ? ` SCROLL ${f.scrolls.join('; ')}` : ''} || ${f.state}`);
-      }
-      for (const k of Object.keys(f.sizes)) if (f.sizes[k] !== first.sizes[k]) changed.push(`t=${f.t} ${k}: ${first.sizes[k]} -> ${f.sizes[k]}`);
-      prev = f;
+  // The evidence: the first frame in full, then every frame where a size, a scroll or the cards' state changed.
+  const first = frames[0]!;
+  console.log(`[bs] ${frames.length} frames over ${frames.at(-1)!.t} ms; first: ${JSON.stringify(first.sizes)}`);
+  let prev = first;
+  const changed: string[] = [];
+  for (const f of frames.slice(1)) {
+    const diffs = Object.keys(f.sizes).filter((k) => f.sizes[k] !== prev.sizes[k]);
+    const scroll = f.scrolls.join('; ') !== prev.scrolls.join('; ');
+    if (diffs.length > 0 || scroll || f.state !== prev.state) {
+      console.log(`[bs] t=${f.t} ${diffs.map((k) => `${k}: ${prev.sizes[k]} -> ${f.sizes[k]}`).join(', ')}${f.scrolls.length > 0 ? ` SCROLL ${f.scrolls.join('; ')}` : ''} || ${f.state}`);
     }
-    expect(frames.length, 'the sampler saw the resolution').toBeGreaterThan(30);
-    expect(frames.some((f) => f.state.includes('arriving-from')), 'the Germ arrived from Batterskull while sampled').toBe(true);
-    expect(
-      frames.filter((f) => f.scrolls.length > 0).map((f) => `t=${f.t} ${f.scrolls.join('; ')}`),
-      'no frame has a scrolling page or battlefield',
-    ).toEqual([]);
-    expect(changed, 'every board size holds its first value in every frame').toEqual([]);
-    // Batterskull stays in the column it was let go at, and the Germ that carries it arrives there.
-    const left = (state: string, name: string): number | null => {
-      const m = new RegExp(`${name} (-?\\d+),`).exec(state);
-      return m === null ? null : Number(m[1]);
-    };
-    const landed = frames.find((f) => /batterskull \d+,\d+ \S+ front cast-landing=/.test(f.state));
-    expect(landed, 'Batterskull was drawn landing').not.toBeUndefined();
-    console.log(`[bs] let go at x=${at.x}; landed ${left(landed!.state, 'batterskull')}; germ ${left(frames.at(-1)!.state, 'germ')}`);
-    expect(left(frames.at(-1)!.state, 'germ'), 'the Germ is in the column Batterskull landed in').toBe(left(landed!.state, 'batterskull'));
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+    for (const k of Object.keys(f.sizes)) if (f.sizes[k] !== first.sizes[k]) changed.push(`t=${f.t} ${k}: ${first.sizes[k]} -> ${f.sizes[k]}`);
+    prev = f;
   }
+  expect(frames.length, 'the sampler saw the resolution').toBeGreaterThan(30);
+  expect(frames.some((f) => f.state.includes('arriving-from')), 'the Germ arrived from Batterskull while sampled').toBe(true);
+  expect(
+    frames.filter((f) => f.scrolls.length > 0).map((f) => `t=${f.t} ${f.scrolls.join('; ')}`),
+    'no frame has a scrolling page or battlefield',
+  ).toEqual([]);
+  expect(changed, 'every board size holds its first value in every frame').toEqual([]);
+  // Batterskull stays in the column it was let go at, and the Germ that carries it arrives there.
+  const left = (state: string, name: string): number | null => {
+    const m = new RegExp(`${name} (-?\\d+),`).exec(state);
+    return m === null ? null : Number(m[1]);
+  };
+  const landed = frames.find((f) => /batterskull \d+,\d+ \S+ front cast-landing=/.test(f.state));
+  expect(landed, 'Batterskull was drawn landing').not.toBeUndefined();
+  console.log(`[bs] let go at x=${at.x}; landed ${left(landed!.state, 'batterskull')}; germ ${left(frames.at(-1)!.state, 'germ')}`);
+  expect(left(frames.at(-1)!.state, 'germ'), 'the Germ is in the column Batterskull landed in').toBe(left(landed!.state, 'batterskull'));
 });

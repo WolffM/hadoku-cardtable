@@ -13,8 +13,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { castUntilOnStack, handCardNamed, makeTitled, says } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
 import { openFriend, type Friend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { matchUrl, startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { matchUrl, startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -29,15 +29,11 @@ async function landed(page: Page): Promise<{ outcome: string; won: string; flipp
   });
 }
 
-test(titled('Stitch in Time’s called flip: both screens flip the toss’s coin and land it on Forge’s face'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Stitch in Time’s called flip: both screens flip the toss’s coin and land it on Forge’s face'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
   let watcher: Friend | null = null;
   try {
-    seated = await startScenarioMatch(browser, stack, 'wd-coin');
+    const seated = seat(await startScenarioMatch(browser, stack, 'wd-coin'));
     const alice = seated.alice.page;
     const bob = seated.bob.page;
     watcher = await openFriend(browser, 'carol');
@@ -70,8 +66,5 @@ test(titled('Stitch in Time’s called flip: both screens flip the toss’s coin
     await expect(alice.getByTestId('coin-flip'), 'the coin leaves a moment after it lands').toHaveCount(0, { timeout: 10_000 });
   } finally {
     await watcher?.context.close();
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
   }
 });

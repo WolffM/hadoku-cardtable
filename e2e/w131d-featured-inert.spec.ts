@@ -16,56 +16,49 @@ import { expect, test } from '@playwright/test';
 import { PREFIX } from './identities.ts';
 import { makeTitled, resizeWindow } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-test(titled('hovering a stacked card in the front page’s featured match opens nothing, and nothing in it is hit'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('hovering a stacked card in the front page’s featured match opens nothing, and nothing in it is hit'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob, matchId } = await startScenarioMatch(browser, stack, 'tp-tooltips');
-    await expect(alice.page.locator('.board-card__pile > .board-card').first(), 'alice’s aura is stacked on her bears').toBeAttached({ timeout: 30_000 });
-    await bob.page.getByTestId('live-concede').click();
-    await bob.page.getByTestId('live-concede-yes').click();
-    await expect(alice.page.getByTestId('game-result'), 'the game is over').toBeVisible({ timeout: 30_000 });
-    await expect.poll(async () => (await alice.context.request.get(`${stack.origin}${PREFIX}/api/replays/${matchId}`)).status(), { timeout: 30_000, message: 'the recording is there' }).toBe(200);
+  const { alice, bob, matchId } = await startScenarioMatch(browser, stack, 'tp-tooltips');
+  await expect(alice.page.locator('.board-card__pile > .board-card').first(), 'alice’s aura is stacked on her bears').toBeAttached({ timeout: 30_000 });
+  await bob.page.getByTestId('live-concede').click();
+  await bob.page.getByTestId('live-concede-yes').click();
+  await expect(alice.page.getByTestId('game-result'), 'the game is over').toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => (await alice.context.request.get(`${stack.origin}${PREFIX}/api/replays/${matchId}`)).status(), { timeout: 30_000, message: 'the recording is there' }).toBe(200);
 
-    const carol = await openFriend(browser, 'carol');
-    const front = carol.page;
-    await resizeWindow(front, { width: 1280, height: 800 });
-    await front.goto(`${stack.origin}${PREFIX}/`);
-    const featured = front.getByTestId('featured-match');
-    await expect(featured.getByTestId('featured-match-tag')).toHaveText('REPLAY', { timeout: 30_000 });
+  const carol = await openFriend(browser, 'carol');
+  const front = carol.page;
+  await resizeWindow(front, { width: 1280, height: 800 });
+  await front.goto(`${stack.origin}${PREFIX}/`);
+  const featured = front.getByTestId('featured-match');
+  await expect(featured.getByTestId('featured-match-tag')).toHaveText('REPLAY', { timeout: 30_000 });
 
-    // A stacked card the card's window shows: its middle, on the page.
-    const stacked = featured.locator('.board-card__pile > .board-card');
-    const middle = async (): Promise<{ x: number; y: number } | null> => {
-      const view = await featured.locator('.featured-match__viewport').boundingBox();
-      for (const box of await Promise.all((await stacked.all()).map((c) => c.boundingBox()))) {
-        if (box === null || view === null) continue;
-        const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-        if (at.x > view.x && at.x < view.x + view.width && at.y > view.y && at.y < view.y + view.height) return at;
-      }
-      return null;
-    };
-    await expect.poll(middle, { timeout: 60_000, message: 'the featured board shows a stacked card' }).not.toBeNull();
-    const at = (await middle())!;
+  // A stacked card the card's window shows: its middle, on the page.
+  const stacked = featured.locator('.board-card__pile > .board-card');
+  const middle = async (): Promise<{ x: number; y: number } | null> => {
+    const view = await featured.locator('.featured-match__viewport').boundingBox();
+    for (const box of await Promise.all((await stacked.all()).map((c) => c.boundingBox()))) {
+      if (box === null || view === null) continue;
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      if (at.x > view.x && at.x < view.x + view.width && at.y > view.y && at.y < view.y + view.height) return at;
+    }
+    return null;
+  };
+  await expect.poll(middle, { timeout: 60_000, message: 'the featured board shows a stacked card' }).not.toBeNull();
+  const at = (await middle())!;
 
-    const hit = await front.evaluate(({ x, y }) => {
-      const el = document.elementFromPoint(x, y);
-      return el === null || el.closest('.featured-match__frame') === null ? 'outside the board' : `${el.tagName.toLowerCase()}.${el.className}`;
-    }, at);
-    expect(hit, 'the pointer over the stacked card reaches nothing inside the featured board').toBe('outside the board');
+  const hit = await front.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    return el === null || el.closest('.featured-match__frame') === null ? 'outside the board' : `${el.tagName.toLowerCase()}.${el.className}`;
+  }, at);
+  expect(hit, 'the pointer over the stacked card reaches nothing inside the featured board').toBe('outside the board');
 
-    await front.mouse.move(at.x, at.y);
-    await front.waitForTimeout(800);
-    await expect(front.locator('[data-inspect]'), 'no card view opens on the front page').toHaveCount(0);
-  } finally {
-    await stack.stop();
-  }
+  await front.mouse.move(at.x, at.y);
+  await front.waitForTimeout(800);
+  await expect(front.locator('[data-inspect]'), 'no card view opens on the front page').toHaveCount(0);
 });

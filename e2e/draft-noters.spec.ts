@@ -17,7 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { dealPod, logLines, packOfSize, pickNamed, seedCube, UI_TIMEOUT } from './draftActions.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -45,17 +45,16 @@ async function settledLog(page: Page): Promise<string[]> {
 /** The log's last `n` lines. */
 const tail = async (page: Page, n: number): Promise<string[]> => (await logLines(page).allTextContents()).slice(-n);
 
-test(
-  titled('Lurking Automaton is revealed to the table and notes how many cards its drafter has taken this round'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(8 * 60_000);
-
+forgeTest.describe(() => {
+  forgeTest.beforeEach(() => {
     seedCube(AUTOMATON);
+  });
 
-    const stack = await startPlayStack(forge);
-    try {
+  forgeTest(
+    titled('Lurking Automaton is revealed to the table and notes how many cards its drafter has taken this round'),
+    async ({ browser, stack }) => {
+      test.setTimeout(8 * 60_000);
+
       const alice: Player = await openFriend(browser, 'alice');
       const bob: Player = await openFriend(browser, 'bob');
       const players = [alice, bob];
@@ -83,23 +82,20 @@ test(
       await expect(alice.page.getByTestId('pool-count')).toHaveText('2');
       await expect(alice.page.getByTestId('draft-ask'), 'it asks nothing').toHaveCount(0);
       await expect(alice.page.getByTestId('draft-use'), 'and offers nothing to use').toHaveCount(0);
-    } finally {
-      await stack.stop();
-    }
-  },
-);
+    },
+  );
+});
 
-test(
-  titled('Aether Searcher is revealed, and the next card its drafter takes is revealed to the table by name'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(8 * 60_000);
-
+forgeTest.describe(() => {
+  forgeTest.beforeEach(() => {
     seedCube(SEARCHER);
+  });
 
-    const stack = await startPlayStack(forge);
-    try {
+  forgeTest(
+    titled('Aether Searcher is revealed, and the next card its drafter takes is revealed to the table by name'),
+    async ({ browser, stack }) => {
+      test.setTimeout(8 * 60_000);
+
       const alice: Player = await openFriend(browser, 'alice');
       const bob: Player = await openFriend(browser, 'bob');
       const players = [alice, bob];
@@ -137,8 +133,6 @@ test(
         expect(await tail(p.page, 1)).toEqual([`e2e-alice revealed and noted ${next} for ${SEARCHER}`]);
       }
       await expect(bob.page.getByTestId('pool'), "bob's own pool shows none of it").not.toContainText(hidden);
-    } finally {
-      await stack.stop();
-    }
-  },
-);
+    },
+  );
+});

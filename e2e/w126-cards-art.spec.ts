@@ -21,7 +21,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { ART_ROUTE } from './art.ts';
 import { PREFIX } from './identities.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { handTiles, keepHandWith, playBuiltDeckVsBot } from './play/vs-bot.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
 
@@ -51,83 +51,76 @@ async function openPrintings(page: Page, origin: string): Promise<string[]> {
   return strip.evaluateAll((els) => els.map((el) => el.getAttribute('data-scryfall-id') ?? ''));
 }
 
-test(forge.ok ? 'a picked printing survives a reload and beats "always use oldest"; an unpicked card draws its oldest printing' : `SKIPPED: ${forge.reason}`, async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(forge.ok ? 'a picked printing survives a reload and beats "always use oldest"; an unpicked card draws its oldest printing' : `SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const page = alice.page;
-    const api = alice.context.request;
-    await page.route(ART_ROUTE, (route) => route.fulfill({ contentType: 'image/svg+xml', body: ART_STAND_IN }));
+  const alice = await openFriend(browser, 'alice');
+  const page = alice.page;
+  const api = alice.context.request;
+  await page.route(ART_ROUTE, (route) => route.fulfill({ contentType: 'image/svg+xml', body: ART_STAND_IN }));
 
-    const printings = ((await (await api.get(`${stack.origin}${PREFIX}/api/cards/printings?name=${CARD}`)).json()) as { printings: Printing[] }).printings.map((p) => p.scryfallId);
-    const art = (await (await api.get(`${stack.origin}${PREFIX}/api/cards/art?n=${CARD}`)).json()) as { art: Record<string, { scryfallId: string }> };
-    const defaultId = art.art[CARD]?.scryfallId;
-    const picked = printings.findLast((id, i) => i > 0 && id !== defaultId);
-    expect(picked, `${CARD} has a printing that is neither its oldest nor its default`).toBeDefined();
-    console.log(`[w126-cards] ${CARD}: ${printings.length} printings, oldest ${printings[0]}, default ${String(defaultId)}, picking ${picked}`);
+  const printings = ((await (await api.get(`${stack.origin}${PREFIX}/api/cards/printings?name=${CARD}`)).json()) as { printings: Printing[] }).printings.map((p) => p.scryfallId);
+  const art = (await (await api.get(`${stack.origin}${PREFIX}/api/cards/art?n=${CARD}`)).json()) as { art: Record<string, { scryfallId: string }> };
+  const defaultId = art.art[CARD]?.scryfallId;
+  const picked = printings.findLast((id, i) => i > 0 && id !== defaultId);
+  expect(picked, `${CARD} has a printing that is neither its oldest nor its default`).toBeDefined();
+  console.log(`[w126-cards] ${CARD}: ${printings.length} printings, oldest ${printings[0]}, default ${String(defaultId)}, picking ${picked}`);
 
-    // The card nobody picks: with "always use oldest" on, it must draw its oldest printing, not its default.
-    let other: { name: string; oldest: string; defaultId: string | undefined } | undefined;
-    for (const name of UNPICKED_CANDIDATES) {
-      const its = ((await (await api.get(`${stack.origin}${PREFIX}/api/cards/printings?name=${name}`)).json()) as { printings?: Printing[] }).printings ?? [];
-      const itsDefault = ((await (await api.get(`${stack.origin}${PREFIX}/api/cards/art?n=${name}`)).json()) as { art: Record<string, { scryfallId: string }> }).art[name]?.scryfallId;
-      if (its.length > 1 && its[0]!.scryfallId !== itsDefault) {
-        other = { name, oldest: its[0]!.scryfallId, defaultId: itsDefault };
-        break;
-      }
+  // The card nobody picks: with "always use oldest" on, it must draw its oldest printing, not its default.
+  let other: { name: string; oldest: string; defaultId: string | undefined } | undefined;
+  for (const name of UNPICKED_CANDIDATES) {
+    const its = ((await (await api.get(`${stack.origin}${PREFIX}/api/cards/printings?name=${name}`)).json()) as { printings?: Printing[] }).printings ?? [];
+    const itsDefault = ((await (await api.get(`${stack.origin}${PREFIX}/api/cards/art?n=${name}`)).json()) as { art: Record<string, { scryfallId: string }> }).art[name]?.scryfallId;
+    if (its.length > 1 && its[0]!.scryfallId !== itsDefault) {
+      other = { name, oldest: its[0]!.scryfallId, defaultId: itsDefault };
+      break;
     }
-    expect(other, `one of ${UNPICKED_CANDIDATES.join(', ')} has an oldest printing that is not its default`).toBeDefined();
-    console.log(`[w126-cards] unpicked ${other!.name}: oldest ${other!.oldest}, default ${String(other!.defaultId)}`);
+  }
+  expect(other, `one of ${UNPICKED_CANDIDATES.join(', ')} has an oldest printing that is not its default`).toBeDefined();
+  console.log(`[w126-cards] unpicked ${other!.name}: oldest ${other!.oldest}, default ${String(other!.defaultId)}`);
 
-    // The strip is the server's order: oldest first, and the oldest is marked.
-    expect(await openPrintings(page, stack.origin), 'the printings, oldest first').toEqual(printings);
-    const strip = page.getByTestId('library-printing');
-    await expect(strip.first()).toHaveAttribute('data-oldest', '');
-    await expect(strip.locator('[aria-pressed="true"]'), 'no pick yet').toHaveCount(0);
+  // The strip is the server's order: oldest first, and the oldest is marked.
+  expect(await openPrintings(page, stack.origin), 'the printings, oldest first').toEqual(printings);
+  const strip = page.getByTestId('library-printing');
+  await expect(strip.first()).toHaveAttribute('data-oldest', '');
+  await expect(strip.locator('[aria-pressed="true"]'), 'no pick yet').toHaveCount(0);
 
-    // A pick is pressed, and the server holds it.
-    const tile = page.locator(`[data-testid="library-printing"][data-scryfall-id="${picked}"]`);
-    await tile.click();
-    await expect(tile).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(async () => ((await (await api.get(`${stack.origin}${PREFIX}/api/me/art`)).json()) as { picks: Record<string, string> }).picks[CARD.toLowerCase()]).toBe(picked);
+  // A pick is pressed, and the server holds it.
+  const tile = page.locator(`[data-testid="library-printing"][data-scryfall-id="${picked}"]`);
+  await tile.click();
+  await expect(tile).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => ((await (await api.get(`${stack.origin}${PREFIX}/api/me/art`)).json()) as { picks: Record<string, string> }).picks[CARD.toLowerCase()]).toBe(picked);
 
-    // A reload reads it back.
-    await page.reload();
-    await openPrintings(page, stack.origin);
-    await expect(tile, 'the pick survives a reload').toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+  // A reload reads it back.
+  await page.reload();
+  await openPrintings(page, stack.origin);
+  await expect(tile, 'the pick survives a reload').toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
 
-    // Always use oldest art: on, and still on after a reload.
-    const oldest = (await openSettings(page)).getByTestId('settings-art-oldest');
-    await expect(oldest).toBeEnabled({ timeout: 15_000 });
-    await expect(oldest).not.toBeChecked();
-    await oldest.click();
-    await expect(oldest).toBeChecked();
-    await expect.poll(async () => ((await (await api.get(`${stack.origin}${PREFIX}/api/me/art`)).json()) as { oldest: boolean }).oldest).toBe(true);
-    await closeSettings(page);
-    await page.reload();
-    await expect((await openSettings(page)).getByTestId('settings-art-oldest'), '"always use oldest" survives a reload').toBeChecked({ timeout: 15_000 });
-    await closeSettings(page);
+  // Always use oldest art: on, and still on after a reload.
+  const oldest = (await openSettings(page)).getByTestId('settings-art-oldest');
+  await expect(oldest).toBeEnabled({ timeout: 15_000 });
+  await expect(oldest).not.toBeChecked();
+  await oldest.click();
+  await expect(oldest).toBeChecked();
+  await expect.poll(async () => ((await (await api.get(`${stack.origin}${PREFIX}/api/me/art`)).json()) as { oldest: boolean }).oldest).toBe(true);
+  await closeSettings(page);
+  await page.reload();
+  await expect((await openSettings(page)).getByTestId('settings-art-oldest'), '"always use oldest" survives a reload').toBeChecked({ timeout: 15_000 });
+  await closeSettings(page);
 
-    // A deck of the picked card and the unpicked one, against the AI, to turn 1.
-    await playBuiltDeckVsBot(page, api, stack.origin, DECK_NAME, `[metadata]\nName=${DECK_NAME}\n[Main]\n30 ${CARD}\n30 ${other!.name}\n`);
-    await keepHandWith(page, { [CARD]: 1, [other!.name]: 1 });
+  // A deck of the picked card and the unpicked one, against the AI, to turn 1.
+  await playBuiltDeckVsBot(page, api, stack.origin, DECK_NAME, `[metadata]\nName=${DECK_NAME}\n[Main]\n30 ${CARD}\n30 ${other!.name}\n`);
+  await keepHandWith(page, { [CARD]: 1, [other!.name]: 1 });
 
-    // Each card in my hand is drawn by the settled order: the picked card as my pick (a pick beats
-    // "always use oldest"), the unpicked one as its oldest printing (never its default).
-    const drawn = await handTiles(page).evaluateAll((els) =>
-      els.map((el) => ({ name: el.querySelector('.card__name')?.textContent ?? '', src: el.querySelector('img.card__art')?.getAttribute('src') ?? '' })),
-    );
-    console.log(`[w126-cards] my hand at turn 1 draws: ${drawn.map((d) => `${d.name} ${d.src}`).join(', ')}`);
-    expect(drawn.map((d) => d.name), 'my hand holds both cards').toEqual(expect.arrayContaining([CARD, other!.name]));
-    for (const { name, src } of drawn) {
-      if (name === CARD) expect(src, `${CARD} is drawn as the picked printing`).toContain(`/api/art/${picked}`);
-      else expect(src, `${name} is drawn as its oldest printing, not its default`).toContain(`/api/art/${other!.oldest}`);
-    }
-  } finally {
-    await stack.stop();
+  // Each card in my hand is drawn by the settled order: the picked card as my pick (a pick beats
+  // "always use oldest"), the unpicked one as its oldest printing (never its default).
+  const drawn = await handTiles(page).evaluateAll((els) =>
+    els.map((el) => ({ name: el.querySelector('.card__name')?.textContent ?? '', src: el.querySelector('img.card__art')?.getAttribute('src') ?? '' })),
+  );
+  console.log(`[w126-cards] my hand at turn 1 draws: ${drawn.map((d) => `${d.name} ${d.src}`).join(', ')}`);
+  expect(drawn.map((d) => d.name), 'my hand holds both cards').toEqual(expect.arrayContaining([CARD, other!.name]));
+  for (const { name, src } of drawn) {
+    if (name === CARD) expect(src, `${CARD} is drawn as the picked printing`).toContain(`/api/art/${picked}`);
+    else expect(src, `${name} is drawn as its oldest printing, not its default`).toContain(`/api/art/${other!.oldest}`);
   }
 });

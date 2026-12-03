@@ -30,8 +30,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickPermanent, clickTarget, enabledOk, isOffered, makeTitled, ownNamed, resizeWindow, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -286,174 +286,164 @@ function finalFracDisagreementPx(a: readonly [number, number, number][], b: read
   return Math.hypot((x - nearest[1]) * refBox.width, (y - nearest[2]) * refBox.height);
 }
 
-test(titled('either seat drags any stack item; both at once neither flicker nor strand it; an item resolving while held lets go'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('either seat drags any stack item; both at once neither flicker nor strand it; an item resolving while held lets go'), async ({ browser, stack, seat }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'chips-clickable');
-    const alice = seated.alice.page;
-    const bob = seated.bob.page;
-    const errors: string[] = [];
-    for (const [who, page] of [['alice', alice], ['bob', bob]] as const) {
-      page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
-      // Every stack-item move on the wire, both ways, as each page saw it.
-      page.on('websocket', (ws) => {
-        const tap = (dir: string) => (f: { payload: string | Buffer }) => {
-          const text = String(f.payload);
-          if (text.includes('forge:placed')) console.log(`[drag] wire ${who} ${dir} ${text.slice(0, 220)}`);
-        };
-        ws.on('framesent', tap('sent'));
-        ws.on('framereceived', tap('got'));
-      });
-    }
-    // The operator's two clients are never the same size. These are the operator's OWN windows
-    // from the two real matches the operator reported on (m-3967095cc641, m-dadc9e87cb11,
-    // 2026-11-17): `"kind":"info"` lines in the prod log name each seat's `window` — alice's
-    // 1536x729, bob's 1863x1324, not a guess.
-    await resizeWindow(alice, { width: 1536, height: 729 });
-    await resizeWindow(bob, { width: 1863, height: 1324 });
-    await expect.poll(() => ownNamed(alice, 'Nomads en-Kor'), { timeout: 30_000, message: 'Nomads en-Kor is out' }).toHaveLength(1);
-    const nomads = (await ownNamed(alice, 'Nomads en-Kor'))[0]!;
-    const illusionist = (await ownNamed(alice, 'Cephalid Illusionist'))[0]!;
-    await alice.getByTestId('live-full-control').click();
-    await expect(alice.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
-    for (let round = 1; round <= 2; round++) {
-      expect(await clickPermanent(alice, nomads), `round ${round}: Nomads is pressed`).toBe(true);
-      expect(await clickTarget(alice, illusionist), `round ${round}: the Illusionist is offered as its target, and pressed`).toBe(true);
-      await expect.poll(() => stackCount(alice), { timeout: 20_000, message: `round ${round} on the stack` }).toBeGreaterThanOrEqual(2 * round);
-    }
-    await expect.poll(() => isOffered(alice, nomads), { timeout: 20_000, message: 'alice holds priority again' }).toBe(true);
-    // Chips pile, so one can lie wholly under others: the item is the first of alice's that both screens can take hold of.
-    const ids = await alice.locator('[data-placed-spell]:not([data-placed-leaving])').evaluateAll((els) => els.map((e) => e.getAttribute('data-placed-spell')!));
-    let top = '';
-    await expect
-      .poll(
-        async () => {
-          for (const id of ids) if ((await pickable(alice, id)) !== null && (await pickable(bob, id)) !== null) return (top = id);
-          return '';
-        },
-        { timeout: 10_000, message: 'a stack item both screens can take hold of' },
-      )
-      .not.toBe('');
-    console.log(`[drag] the item: ${top} of ${ids.join(',')}`);
-    await expect(bob.locator(`[data-placed-spell="${top}"]`), 'bob draws it too').toBeVisible({ timeout: 10_000 });
-    expect(await bob.locator(`[data-placed-spell="${top}"]`).getAttribute('data-mine'), 'it is alice’s, not bob’s').toBeNull();
-
-    // 1. Bob drags alice's chip; alice's screen follows.
-    const aliceBefore = (await itemAt(alice, top))!;
-    const bobFrom = await grab(bob, top);
-    const under = await bob.evaluate(([x, y]) => { const el = document.elementFromPoint(x!, y!); return `${el?.tagName}.${String(el?.className).slice(0, 40)} in ${el?.closest('[data-placed-spell]')?.getAttribute('data-placed-spell') ?? 'no stack item'}`; }, [bobFrom.x, bobFrom.y]);
-    console.log(`[drag] 1: bob presses ${top} at ${JSON.stringify(bobFrom)} on ${under}`);
-    // Both screens' own fraction-space read of this item, for as long as bob holds it — alice
-    // is the owner (mirrored: false on her own screen), bob is not (mirrored: true on his).
-    await startFracTrack(alice, top, false);
-    await startFracTrack(bob, top, true);
-    await pull(bob, bobFrom, 160, 40);
-    console.log(`[drag] 1: bob's own copy of ${top} is now at ${JSON.stringify(await itemAt(bob, top))}`);
-    await bob.mouse.up();
-    await expect.poll(async () => Math.hypot(((await itemAt(alice, top))?.x ?? aliceBefore.x) - aliceBefore.x, ((await itemAt(alice, top))?.y ?? aliceBefore.y) - aliceBefore.y), { timeout: 5_000, message: 'alice’s screen follows bob’s drag of her chip' }).toBeGreaterThan(40);
-    console.log(`[drag] 1: bob moved alice's ${top} from ${JSON.stringify(aliceBefore)} to ${JSON.stringify(await itemAt(alice, top))} on her screen`);
-    await alice.waitForTimeout(1_200);
-    const [aliceFrac1, bobFrac1] = [await stopFracTrack(alice), await stopFracTrack(bob)];
-    const [aliceBox1, bobBox1] = [await boardBoxOf(alice), await boardBoxOf(bob)];
-    const worstOnAlice1 = maxFracDisagreementPx(aliceFrac1, bobFrac1, aliceBox1, 300);
-    const worstOnBob1 = maxFracDisagreementPx(bobFrac1, aliceFrac1, bobBox1, 300);
-    const finalOnAlice1 = finalFracDisagreementPx(aliceFrac1, bobFrac1, aliceBox1);
-    const finalOnBob1 = finalFracDisagreementPx(bobFrac1, aliceFrac1, bobBox1);
-    const [dragOnAlice1, dragOnBob1] = [dragLengthPx(bobFrac1, aliceBox1), dragLengthPx(bobFrac1, bobBox1)];
-    console.log(
-      `[drag] 1 position: bob's drag went ${dragOnAlice1.toFixed(1)}px on alice's board, ${dragOnBob1.toFixed(1)}px on his own; alice's board ${aliceBox1.width}x${aliceBox1.height}, bob's ${bobBox1.width}x${bobBox1.height}; ` +
-        `worst disagreement read on alice's board = ${worstOnAlice1.px.toFixed(1)}px at +${worstOnAlice1.at}ms; on bob's board = ${worstOnBob1.px.toFixed(1)}px at +${worstOnBob1.at}ms; ` +
-        `FINAL (settled, ~1.2s after mouse-up) on alice's board = ${finalOnAlice1.toFixed(1)}px; on bob's board = ${finalOnBob1.toFixed(1)}px`,
-    );
-    // The operator: "dragging opponents effect around is glitchy". While bob's hand moves it, alice's
-    // copy follows it (`gripStackItem`'s relayed catch-up and extrapolation) rather than waiting for
-    // the drop; how closely is `placed.test.ts`'s to bound (see `IN_FLIGHT_SHARE`).
-    expect(dragOnAlice1, 'bob’s drag moved the item').toBeGreaterThan(40);
-    expect(worstOnAlice1.px / dragOnAlice1, `alice’s copy follows bob’s drag while it moves, on her board`).toBeLessThan(IN_FLIGHT_SHARE);
-    expect(worstOnBob1.px / dragOnBob1, `and read on bob’s board, a different size from alice’s`).toBeLessThan(IN_FLIGHT_SHARE);
-    // Whatever the transient relay lag is while bob's hand is still moving it, the two screens' own
-    // read of where it finally stands must agree — a regression guard on the position CONTRACT
-    // itself, proved here on two screens of deliberately DIFFERENT sizes (the operator's own, from
-    // the real matches above), not just two identical windows.
-    expect(finalOnAlice1, 'alice’s and bob’s screens agree on where bob’s drag of her chip finally stands').toBeLessThan(3);
-    expect(finalOnBob1, 'read on bob’s board too, a different size from alice’s').toBeLessThan(3);
-
-    // 2. Both take hold of it at once and pull opposite ways.
-    await startTrack(alice, top);
-    await startTrack(bob, top);
-    const aliceFrom = await grab(alice, top);
-    const bobAt = await grab(bob, top);
-    // Both hold it once each grab has crossed the wire (a relay, plus room); until bob lets go.
-    let bothHold: [number, number] = [0, 0];
-    await Promise.all([
-      pull(alice, aliceFrom, -200, 60, 20, 35),
-      pull(bob, bobAt, 200, -60, 20, 35),
-      alice.waitForTimeout(250).then(async () => (bothHold = [await clock(alice), await clock(bob)])),
-    ]);
-    const letGo: [number, number] = [await clock(alice), await clock(bob)];
-    await bob.mouse.up();
-    await alice.mouse.move(aliceFrom.x - 230, aliceFrom.y + 60);
-    await alice.waitForTimeout(300);
-    await alice.mouse.up();
-    // Both screens show it where the last hand let go, alice's: on hers at once, on bob's once it has
-    // glided there, while it stands there (`DRAG_HOLD_MS`). After that each board brings it to rest
-    // clear of its own cards, which is each board's own layout.
-    const aliceSpot = (await spotOn(alice, top, false))!;
-    let bobSpot: Box | null = null;
-    await expect
-      .poll(
-        async () => {
-          bobSpot = await spotOn(bob, top, true);
-          return bobSpot === null ? 1 : Math.hypot(aliceSpot.x - bobSpot.x, aliceSpot.y - bobSpot.y);
-        },
-        { timeout: 1_000, intervals: [30], message: 'both screens show it where the last hand let go' },
-      )
-      .toBeLessThan(0.02);
-    console.log(`[drag] 2: let go at ${JSON.stringify(aliceSpot)} on alice's screen, ${JSON.stringify(bobSpot)} on bob's`);
-    await alice.waitForTimeout(800);
-    const [aliceTrack, bobTrack] = [await stopTrack(alice, bothHold[0], letGo[0]), await stopTrack(bob, bothHold[1], letGo[1])];
-    console.log(`[drag] 2: while both held it, alice ${aliceTrack.frames} frames, back and forth ${aliceTrack.jitter.toFixed(1)} px/s; bob ${bobTrack.frames} frames, ${bobTrack.jitter.toFixed(1)} px/s`);
-    console.log(`[drag] 2: alice's track (~ outside the hold) ${aliceTrack.xs}`);
-    console.log(`[drag] 2: bob's track (~ outside the hold) ${bobTrack.xs}`);
-    expect(aliceTrack.frames, 'alice’s screen drew frames while both held it').toBeGreaterThan(10);
-    expect(bobTrack.frames, 'and bob’s').toBeGreaterThan(10);
-    expect(aliceTrack.jitter, 'on alice’s screen it never jumps back and forth while both hold it (px/s)').toBeLessThan(20);
-    expect(bobTrack.jitter, 'nor on bob’s').toBeLessThan(20);
-    // Free once both let go: a new drag of bob's moves it on alice's screen.
-    const settled = (await itemAt(alice, top))!;
-    const again = await grab(bob, top);
-    await pull(bob, again, 0, 120);
-    await bob.mouse.up();
-    await expect.poll(async () => Math.abs(((await itemAt(alice, top))?.y ?? settled.y) - settled.y), { timeout: 5_000, message: 'nobody is left holding it: bob’s next drag moves it on alice’s screen' }).toBeGreaterThan(40);
-
-    // 3. Alice passes, takes hold of the top item, and bob passes with her hand still on it: it resolves while held.
-    await enabledOk(alice).first().click();
-    await expect(enabledOk(bob).first(), 'bob holds priority').toBeVisible({ timeout: 20_000 });
-    const before = await stackCount(alice);
-    const resolving = (await alice.locator('[data-placed-next]:not([data-placed-leaving])').first().getAttribute('data-placed-spell'))!;
-    const held = await grab(alice, resolving);
-    await pull(alice, held, 30, 30, 4);
-    await enabledOk(bob).first().click();
-    await expect.poll(() => stackCount(alice), { timeout: 20_000, message: 'the top resolves under alice’s hand' }).toBe(before - 1);
-    await pull(alice, { x: held.x + 30, y: held.y + 30 }, 40, 0, 4);
-    await alice.mouse.up();
-    await expect(alice.locator(`[data-placed-spell="${resolving}"]:not([data-placed-leaving])`), 'it is gone from her screen').toHaveCount(0, { timeout: 5_000 });
-    // The next item still drags, both ways.
-    await expect.poll(() => isOffered(alice, nomads), { timeout: 20_000, message: 'alice has priority again' }).toBe(true);
-    const next = (await alice.locator('[data-placed-next]:not([data-placed-leaving])').first().getAttribute('data-placed-spell'))!;
-    const bobSees = (await itemAt(bob, next))!;
-    const nextFrom = await grab(alice, next);
-    await pull(alice, nextFrom, 100, 0);
-    await alice.mouse.up();
-    await expect.poll(async () => Math.abs(((await itemAt(bob, next))?.x ?? bobSees.x) - bobSees.x), { timeout: 5_000, message: 'the next item still drags across' }).toBeGreaterThan(30);
-    expect(errors, 'no page error on either screen').toEqual([]);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+  const seated = seat(await startScenarioMatch(browser, stack, 'chips-clickable'));
+  const alice = seated.alice.page;
+  const bob = seated.bob.page;
+  const errors: string[] = [];
+  for (const [who, page] of [['alice', alice], ['bob', bob]] as const) {
+    page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
+    // Every stack-item move on the wire, both ways, as each page saw it.
+    page.on('websocket', (ws) => {
+      const tap = (dir: string) => (f: { payload: string | Buffer }) => {
+        const text = String(f.payload);
+        if (text.includes('forge:placed')) console.log(`[drag] wire ${who} ${dir} ${text.slice(0, 220)}`);
+      };
+      ws.on('framesent', tap('sent'));
+      ws.on('framereceived', tap('got'));
+    });
   }
+  // The operator's two clients are never the same size. These are the operator's OWN windows
+  // from the two real matches the operator reported on (m-3967095cc641, m-dadc9e87cb11,
+  // 2026-11-17): `"kind":"info"` lines in the prod log name each seat's `window` — alice's
+  // 1536x729, bob's 1863x1324, not a guess.
+  await resizeWindow(alice, { width: 1536, height: 729 });
+  await resizeWindow(bob, { width: 1863, height: 1324 });
+  await expect.poll(() => ownNamed(alice, 'Nomads en-Kor'), { timeout: 30_000, message: 'Nomads en-Kor is out' }).toHaveLength(1);
+  const nomads = (await ownNamed(alice, 'Nomads en-Kor'))[0]!;
+  const illusionist = (await ownNamed(alice, 'Cephalid Illusionist'))[0]!;
+  await alice.getByTestId('live-full-control').click();
+  await expect(alice.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+  for (let round = 1; round <= 2; round++) {
+    expect(await clickPermanent(alice, nomads), `round ${round}: Nomads is pressed`).toBe(true);
+    expect(await clickTarget(alice, illusionist), `round ${round}: the Illusionist is offered as its target, and pressed`).toBe(true);
+    await expect.poll(() => stackCount(alice), { timeout: 20_000, message: `round ${round} on the stack` }).toBeGreaterThanOrEqual(2 * round);
+  }
+  await expect.poll(() => isOffered(alice, nomads), { timeout: 20_000, message: 'alice holds priority again' }).toBe(true);
+  // Chips pile, so one can lie wholly under others: the item is the first of alice's that both screens can take hold of.
+  const ids = await alice.locator('[data-placed-spell]:not([data-placed-leaving])').evaluateAll((els) => els.map((e) => e.getAttribute('data-placed-spell')!));
+  let top = '';
+  await expect
+    .poll(
+      async () => {
+        for (const id of ids) if ((await pickable(alice, id)) !== null && (await pickable(bob, id)) !== null) return (top = id);
+        return '';
+      },
+      { timeout: 10_000, message: 'a stack item both screens can take hold of' },
+    )
+    .not.toBe('');
+  console.log(`[drag] the item: ${top} of ${ids.join(',')}`);
+  await expect(bob.locator(`[data-placed-spell="${top}"]`), 'bob draws it too').toBeVisible({ timeout: 10_000 });
+  expect(await bob.locator(`[data-placed-spell="${top}"]`).getAttribute('data-mine'), 'it is alice’s, not bob’s').toBeNull();
+
+  // 1. Bob drags alice's chip; alice's screen follows.
+  const aliceBefore = (await itemAt(alice, top))!;
+  const bobFrom = await grab(bob, top);
+  const under = await bob.evaluate(([x, y]) => { const el = document.elementFromPoint(x!, y!); return `${el?.tagName}.${String(el?.className).slice(0, 40)} in ${el?.closest('[data-placed-spell]')?.getAttribute('data-placed-spell') ?? 'no stack item'}`; }, [bobFrom.x, bobFrom.y]);
+  console.log(`[drag] 1: bob presses ${top} at ${JSON.stringify(bobFrom)} on ${under}`);
+  // Both screens' own fraction-space read of this item, for as long as bob holds it — alice
+  // is the owner (mirrored: false on her own screen), bob is not (mirrored: true on his).
+  await startFracTrack(alice, top, false);
+  await startFracTrack(bob, top, true);
+  await pull(bob, bobFrom, 160, 40);
+  console.log(`[drag] 1: bob's own copy of ${top} is now at ${JSON.stringify(await itemAt(bob, top))}`);
+  await bob.mouse.up();
+  await expect.poll(async () => Math.hypot(((await itemAt(alice, top))?.x ?? aliceBefore.x) - aliceBefore.x, ((await itemAt(alice, top))?.y ?? aliceBefore.y) - aliceBefore.y), { timeout: 5_000, message: 'alice’s screen follows bob’s drag of her chip' }).toBeGreaterThan(40);
+  console.log(`[drag] 1: bob moved alice's ${top} from ${JSON.stringify(aliceBefore)} to ${JSON.stringify(await itemAt(alice, top))} on her screen`);
+  await alice.waitForTimeout(1_200);
+  const [aliceFrac1, bobFrac1] = [await stopFracTrack(alice), await stopFracTrack(bob)];
+  const [aliceBox1, bobBox1] = [await boardBoxOf(alice), await boardBoxOf(bob)];
+  const worstOnAlice1 = maxFracDisagreementPx(aliceFrac1, bobFrac1, aliceBox1, 300);
+  const worstOnBob1 = maxFracDisagreementPx(bobFrac1, aliceFrac1, bobBox1, 300);
+  const finalOnAlice1 = finalFracDisagreementPx(aliceFrac1, bobFrac1, aliceBox1);
+  const finalOnBob1 = finalFracDisagreementPx(bobFrac1, aliceFrac1, bobBox1);
+  const [dragOnAlice1, dragOnBob1] = [dragLengthPx(bobFrac1, aliceBox1), dragLengthPx(bobFrac1, bobBox1)];
+  console.log(
+    `[drag] 1 position: bob's drag went ${dragOnAlice1.toFixed(1)}px on alice's board, ${dragOnBob1.toFixed(1)}px on his own; alice's board ${aliceBox1.width}x${aliceBox1.height}, bob's ${bobBox1.width}x${bobBox1.height}; ` +
+      `worst disagreement read on alice's board = ${worstOnAlice1.px.toFixed(1)}px at +${worstOnAlice1.at}ms; on bob's board = ${worstOnBob1.px.toFixed(1)}px at +${worstOnBob1.at}ms; ` +
+      `FINAL (settled, ~1.2s after mouse-up) on alice's board = ${finalOnAlice1.toFixed(1)}px; on bob's board = ${finalOnBob1.toFixed(1)}px`,
+  );
+  // The operator: "dragging opponents effect around is glitchy". While bob's hand moves it, alice's
+  // copy follows it (`gripStackItem`'s relayed catch-up and extrapolation) rather than waiting for
+  // the drop; how closely is `placed.test.ts`'s to bound (see `IN_FLIGHT_SHARE`).
+  expect(dragOnAlice1, 'bob’s drag moved the item').toBeGreaterThan(40);
+  expect(worstOnAlice1.px / dragOnAlice1, `alice’s copy follows bob’s drag while it moves, on her board`).toBeLessThan(IN_FLIGHT_SHARE);
+  expect(worstOnBob1.px / dragOnBob1, `and read on bob’s board, a different size from alice’s`).toBeLessThan(IN_FLIGHT_SHARE);
+  // Whatever the transient relay lag is while bob's hand is still moving it, the two screens' own
+  // read of where it finally stands must agree — a regression guard on the position CONTRACT
+  // itself, proved here on two screens of deliberately DIFFERENT sizes (the operator's own, from
+  // the real matches above), not just two identical windows.
+  expect(finalOnAlice1, 'alice’s and bob’s screens agree on where bob’s drag of her chip finally stands').toBeLessThan(3);
+  expect(finalOnBob1, 'read on bob’s board too, a different size from alice’s').toBeLessThan(3);
+
+  // 2. Both take hold of it at once and pull opposite ways.
+  await startTrack(alice, top);
+  await startTrack(bob, top);
+  const aliceFrom = await grab(alice, top);
+  const bobAt = await grab(bob, top);
+  // Both hold it once each grab has crossed the wire (a relay, plus room); until bob lets go.
+  let bothHold: [number, number] = [0, 0];
+  await Promise.all([
+    pull(alice, aliceFrom, -200, 60, 20, 35),
+    pull(bob, bobAt, 200, -60, 20, 35),
+    alice.waitForTimeout(250).then(async () => (bothHold = [await clock(alice), await clock(bob)])),
+  ]);
+  const letGo: [number, number] = [await clock(alice), await clock(bob)];
+  await bob.mouse.up();
+  await alice.mouse.move(aliceFrom.x - 230, aliceFrom.y + 60);
+  await alice.waitForTimeout(300);
+  await alice.mouse.up();
+  // Both screens show it where the last hand let go, alice's: on hers at once, on bob's once it has
+  // glided there, while it stands there (`DRAG_HOLD_MS`). After that each board brings it to rest
+  // clear of its own cards, which is each board's own layout.
+  const aliceSpot = (await spotOn(alice, top, false))!;
+  let bobSpot: Box | null = null;
+  await expect
+    .poll(
+      async () => {
+        bobSpot = await spotOn(bob, top, true);
+        return bobSpot === null ? 1 : Math.hypot(aliceSpot.x - bobSpot.x, aliceSpot.y - bobSpot.y);
+      },
+      { timeout: 1_000, intervals: [30], message: 'both screens show it where the last hand let go' },
+    )
+    .toBeLessThan(0.02);
+  console.log(`[drag] 2: let go at ${JSON.stringify(aliceSpot)} on alice's screen, ${JSON.stringify(bobSpot)} on bob's`);
+  await alice.waitForTimeout(800);
+  const [aliceTrack, bobTrack] = [await stopTrack(alice, bothHold[0], letGo[0]), await stopTrack(bob, bothHold[1], letGo[1])];
+  console.log(`[drag] 2: while both held it, alice ${aliceTrack.frames} frames, back and forth ${aliceTrack.jitter.toFixed(1)} px/s; bob ${bobTrack.frames} frames, ${bobTrack.jitter.toFixed(1)} px/s`);
+  console.log(`[drag] 2: alice's track (~ outside the hold) ${aliceTrack.xs}`);
+  console.log(`[drag] 2: bob's track (~ outside the hold) ${bobTrack.xs}`);
+  expect(aliceTrack.frames, 'alice’s screen drew frames while both held it').toBeGreaterThan(10);
+  expect(bobTrack.frames, 'and bob’s').toBeGreaterThan(10);
+  expect(aliceTrack.jitter, 'on alice’s screen it never jumps back and forth while both hold it (px/s)').toBeLessThan(20);
+  expect(bobTrack.jitter, 'nor on bob’s').toBeLessThan(20);
+  // Free once both let go: a new drag of bob's moves it on alice's screen.
+  const settled = (await itemAt(alice, top))!;
+  const again = await grab(bob, top);
+  await pull(bob, again, 0, 120);
+  await bob.mouse.up();
+  await expect.poll(async () => Math.abs(((await itemAt(alice, top))?.y ?? settled.y) - settled.y), { timeout: 5_000, message: 'nobody is left holding it: bob’s next drag moves it on alice’s screen' }).toBeGreaterThan(40);
+
+  // 3. Alice passes, takes hold of the top item, and bob passes with her hand still on it: it resolves while held.
+  await enabledOk(alice).first().click();
+  await expect(enabledOk(bob).first(), 'bob holds priority').toBeVisible({ timeout: 20_000 });
+  const before = await stackCount(alice);
+  const resolving = (await alice.locator('[data-placed-next]:not([data-placed-leaving])').first().getAttribute('data-placed-spell'))!;
+  const held = await grab(alice, resolving);
+  await pull(alice, held, 30, 30, 4);
+  await enabledOk(bob).first().click();
+  await expect.poll(() => stackCount(alice), { timeout: 20_000, message: 'the top resolves under alice’s hand' }).toBe(before - 1);
+  await pull(alice, { x: held.x + 30, y: held.y + 30 }, 40, 0, 4);
+  await alice.mouse.up();
+  await expect(alice.locator(`[data-placed-spell="${resolving}"]:not([data-placed-leaving])`), 'it is gone from her screen').toHaveCount(0, { timeout: 5_000 });
+  // The next item still drags, both ways.
+  await expect.poll(() => isOffered(alice, nomads), { timeout: 20_000, message: 'alice has priority again' }).toBe(true);
+  const next = (await alice.locator('[data-placed-next]:not([data-placed-leaving])').first().getAttribute('data-placed-spell'))!;
+  const bobSees = (await itemAt(bob, next))!;
+  const nextFrom = await grab(alice, next);
+  await pull(alice, nextFrom, 100, 0);
+  await alice.mouse.up();
+  await expect.poll(async () => Math.abs(((await itemAt(bob, next))?.x ?? bobSees.x) - bobSees.x), { timeout: 5_000, message: 'the next item still drags across' }).toBeGreaterThan(30);
+  expect(errors, 'no page error on either screen').toEqual([]);
 });

@@ -56,7 +56,7 @@ import { fillWithAi, readyPod, selectCustomRound, sitPodAt } from './podSeats.ts
 import { PREFIX } from './identities.ts';
 import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { pickFromPack } from './draftActions.ts';
 
@@ -277,131 +277,117 @@ async function sitAndReady(alice: Player, bob: Player): Promise<void> {
   for (const p of [alice, bob]) await readyPod(p.page);
 }
 
-test(
+forgeTest(
   titled('the leader picks a set source (realistic), live for everyone seated, and the first pack is the set’s own Forge collation'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(6 * 60_000);
 
-    const stack = await startPlayStack(forge);
     const origin = stack.origin;
     let alice: Player | undefined;
     let bob: Player | undefined;
-    try {
-      const entered = await enterTwoPlayerDraftRoom(browser, origin, `e2e draft-sets isd ${Date.now()}`);
-      alice = entered.alice;
-      bob = entered.bob;
-      const players = [alice, bob];
-      // Attached now, well before the pod deals — see attachPackCapture's own note.
-      const alicePack = attachPackCapture(alice.page);
+    const entered = await enterTwoPlayerDraftRoom(browser, origin, `e2e draft-sets isd ${Date.now()}`);
+    alice = entered.alice;
+    bob = entered.bob;
+    const players = [alice, bob];
+    // Attached now, well before the pod deals — see attachPackCapture's own note.
+    const alicePack = attachPackCapture(alice.page);
 
-      /* ── alice (the leader) opens the Set tab and picks Innistrad · Realistic ── */
-      for (const p of players) await expect(p.page.getByTestId('pool-picker'), `${p.name}: the pool picker is up`).toBeVisible({ timeout: UI_TIMEOUT });
-      await alice.page.getByTestId('pool-picker-tab-set').click();
-      await expect(alice.page.getByTestId('pool-picker-sets'), 'the set list is up').toBeVisible({ timeout: UI_TIMEOUT });
-      await setRadio(alice.page, ISD.code).click();
-      await styleRadio(alice.page, 'realistic').click();
-      await expect(alice.page.getByTestId('pool-picker-verdict'), "alice's pick checks out").toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
+    /* ── alice (the leader) opens the Set tab and picks Innistrad · Realistic ── */
+    for (const p of players) await expect(p.page.getByTestId('pool-picker'), `${p.name}: the pool picker is up`).toBeVisible({ timeout: UI_TIMEOUT });
+    await alice.page.getByTestId('pool-picker-tab-set').click();
+    await expect(alice.page.getByTestId('pool-picker-sets'), 'the set list is up').toBeVisible({ timeout: UI_TIMEOUT });
+    await setRadio(alice.page, ISD.code).click();
+    await styleRadio(alice.page, 'realistic').click();
+    await expect(alice.page.getByTestId('pool-picker-verdict'), "alice's pick checks out").toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
 
-      /* ── bob, who never touched a tab, sees the same set live ── */
-      await expect(bob.page.getByTestId('pool-picker-tab-set'), 'bob’s picker followed alice onto the Set tab, with no reload').toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
-      await expect(setRadio(bob.page, ISD.code), 'bob sees Innistrad chosen').toBeChecked({ timeout: UI_TIMEOUT });
-      await expect(styleRadio(bob.page, 'realistic'), 'bob sees Realistic chosen').toBeChecked();
+    /* ── bob, who never touched a tab, sees the same set live ── */
+    await expect(bob.page.getByTestId('pool-picker-tab-set'), 'bob’s picker followed alice onto the Set tab, with no reload').toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
+    await expect(setRadio(bob.page, ISD.code), 'bob sees Innistrad chosen').toBeChecked({ timeout: UI_TIMEOUT });
+    await expect(styleRadio(bob.page, 'realistic'), 'bob sees Realistic chosen').toBeChecked();
 
-      /* ── both sit, ready, and the rest of the pod fills with AI ── */
-      await sitAndReady(alice, bob);
-      await fillWithAi(alice.page, UI_TIMEOUT);
-      for (const p of players) await expect(p.page.getByTestId('pod'), `${p.name}: the pod is dealt`).toBeVisible({ timeout: UI_TIMEOUT });
+    /* ── both sit, ready, and the rest of the pod fills with AI ── */
+    await sitAndReady(alice, bob);
+    await fillWithAi(alice.page, UI_TIMEOUT);
+    for (const p of players) await expect(p.page.getByTestId('pod'), `${p.name}: the pod is dealt`).toBeVisible({ timeout: UI_TIMEOUT });
 
-      /*
-       * ── alice's first pack is Forge's ISD collation: 1 rare/mythic, 3
-       * uncommon, 1 DFC — from the catalog, never the screen ──
-       *
-       * Innistrad's own recipe (`Booster=9 Common:!dfc, 3 Uncommon:!dfc, 1
-       * RareMythic:!dfc, 1 dfc, 1 BasicLand`): the three rarity-named slots
-       * are each `:!dfc` — they never emit the pack's own DFC — but the
-       * `dfc` slot itself draws from a sheet with NO rarity filter, so the
-       * double-faced card can itself be common, uncommon, rare or mythic,
-       * independently. Counting "every card whose rarity is uncommon" over
-       * the WHOLE 15 therefore double-counts whenever the DFC happens to
-       * land on "uncommon" (seen live: Gatstaf Shepherd // Gatstaf Howler,
-       * an uncommon DFC, made 4 "uncommon" cards look like a wrong pack).
-       *
-       * The DFC is found FIRST and set aside (`collationCounts`); the three
-       * rarity counts are checked over what is left. The pool service leaves
-       * Forge's basic land and any foil out and tops the pack up with
-       * commons (`draft-sets.collation.ts`'s header), so there is none of
-       * either.
-       */
-      await waitForPack(alice.page, "alice's first pack");
-      const names = await packCardNames(alice.page);
-      expect(names.length, 'the pack drew cards at all (DOM)').toBe(15);
-      const entries = await capturedPack(alice.page, alicePack);
-      expect(entries.length, `the pack drew cards at all (wire): ${JSON.stringify(entries.map((e) => e.name))}`).toBe(15);
-      const summary = entries.map((e) => e.name).join(', ');
-      const counts = collationCounts(entries);
-      expect(counts.dfcCount, `exactly one double-faced card (names: ${summary})`).toBe(1);
-      expect(counts.foilCount, `no foil card (names: ${summary})`).toBe(0);
-      expect(counts.basicCount, `no basic land (names: ${summary})`).toBe(0);
-      expect(counts.rareOrMythicCount, `exactly one non-DFC rare/mythic (names: ${summary})`).toBe(1);
-      expect(counts.uncommonCount, `exactly three non-DFC uncommons (names: ${summary})`).toBe(3);
-    } finally {
-      await stack.stop();
-    }
+    /*
+     * ── alice's first pack is Forge's ISD collation: 1 rare/mythic, 3
+     * uncommon, 1 DFC — from the catalog, never the screen ──
+     *
+     * Innistrad's own recipe (`Booster=9 Common:!dfc, 3 Uncommon:!dfc, 1
+     * RareMythic:!dfc, 1 dfc, 1 BasicLand`): the three rarity-named slots
+     * are each `:!dfc` — they never emit the pack's own DFC — but the
+     * `dfc` slot itself draws from a sheet with NO rarity filter, so the
+     * double-faced card can itself be common, uncommon, rare or mythic,
+     * independently. Counting "every card whose rarity is uncommon" over
+     * the WHOLE 15 therefore double-counts whenever the DFC happens to
+     * land on "uncommon" (seen live: Gatstaf Shepherd // Gatstaf Howler,
+     * an uncommon DFC, made 4 "uncommon" cards look like a wrong pack).
+     *
+     * The DFC is found FIRST and set aside (`collationCounts`); the three
+     * rarity counts are checked over what is left. The pool service leaves
+     * Forge's basic land and any foil out and tops the pack up with
+     * commons (`draft-sets.collation.ts`'s header), so there is none of
+     * either.
+     */
+    await waitForPack(alice.page, "alice's first pack");
+    const names = await packCardNames(alice.page);
+    expect(names.length, 'the pack drew cards at all (DOM)').toBe(15);
+    const entries = await capturedPack(alice.page, alicePack);
+    expect(entries.length, `the pack drew cards at all (wire): ${JSON.stringify(entries.map((e) => e.name))}`).toBe(15);
+    const summary = entries.map((e) => e.name).join(', ');
+    const counts = collationCounts(entries);
+    expect(counts.dfcCount, `exactly one double-faced card (names: ${summary})`).toBe(1);
+    expect(counts.foilCount, `no foil card (names: ${summary})`).toBe(0);
+    expect(counts.basicCount, `no basic land (names: ${summary})`).toBe(0);
+    expect(counts.rareOrMythicCount, `exactly one non-DFC rare/mythic (names: ${summary})`).toBe(1);
+    expect(counts.uncommonCount, `exactly three non-DFC uncommons (names: ${summary})`).toBe(3);
   },
 );
 
-test(
+forgeTest(
   titled('a custom plan gives each round its own set source: round 1 and 2 deal Shards of Alara, round 3 deals Alara Reborn'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(8 * 60_000);
 
-    const stack = await startPlayStack(forge);
     const origin = stack.origin;
     let alice: Player | undefined;
     let bob: Player | undefined;
-    try {
-      const entered = await enterTwoPlayerDraftRoom(browser, origin, `e2e draft-sets custom ${Date.now()}`);
-      alice = entered.alice;
-      bob = entered.bob;
+    const entered = await enterTwoPlayerDraftRoom(browser, origin, `e2e draft-sets custom ${Date.now()}`);
+    alice = entered.alice;
+    bob = entered.bob;
 
-      /* ── alice builds the custom plan: ALA realistic / ALA realistic / ARB realistic ── */
-      await expect(alice.page.getByTestId('pool-picker'), 'the pool picker is up').toBeVisible({ timeout: UI_TIMEOUT });
-      await alice.page.getByTestId('pool-picker-tab-custom').click();
-      await expect(alice.page.getByTestId('pool-picker-custom-round-0'), 'the custom rounds are up').toBeVisible({ timeout: UI_TIMEOUT });
+    /* ── alice builds the custom plan: ALA realistic / ALA realistic / ARB realistic ── */
+    await expect(alice.page.getByTestId('pool-picker'), 'the pool picker is up').toBeVisible({ timeout: UI_TIMEOUT });
+    await alice.page.getByTestId('pool-picker-tab-custom').click();
+    await expect(alice.page.getByTestId('pool-picker-custom-round-0'), 'the custom rounds are up').toBeVisible({ timeout: UI_TIMEOUT });
 
-      const rounds: { round: number; set: typeof ALA }[] = [
-        { round: 0, set: ALA },
-        { round: 1, set: ALA },
-        { round: 2, set: ARB },
-      ];
-      for (const { round, set } of rounds) {
-        // AF305 §B: only the ACTIVE round's picker is mounted — select its slot first.
-        await selectCustomRound(alice.page, round as 0 | 1 | 2);
-        await alice.page.getByTestId(`pool-picker-custom-round-${round}-type-set`).click();
-        await alice.page.getByTestId(`pool-picker-custom-round-${round}-sets-${set.code}`).click();
-        await alice.page.getByTestId(`pool-picker-custom-round-${round}-style-realistic`).click();
-      }
-      await expect(alice.page.getByTestId('pool-picker-verdict'), 'the custom plan checks out').toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
-
-      /* ── both sit, ready, and the rest of the pod fills with AI ── */
-      await sitAndReady(alice, bob);
-      await fillWithAi(alice.page, UI_TIMEOUT);
-      for (const p of [alice, bob]) await expect(p.page.getByTestId('pod'), `${p.name}: the pod is dealt`).toBeVisible({ timeout: UI_TIMEOUT });
-
-      /* ── round 1's first pack is every card printed in ALA ── */
-      await waitForPackFromSet(alice.page, "alice's round-1 pack", ALA.code);
-
-      /* ── pick every card of rounds 1 and 2 (30 picks) to reach round 3 ── */
-      await Promise.all([pickUntil(alice.page, 30), pickUntil(bob.page, 30)]);
-
-      /* ── round 3's first pack is every card printed in ARB ── */
-      await waitForPackFromSet(alice.page, "alice's round-3 pack", ARB.code);
-    } finally {
-      await stack.stop();
+    const rounds: { round: number; set: typeof ALA }[] = [
+      { round: 0, set: ALA },
+      { round: 1, set: ALA },
+      { round: 2, set: ARB },
+    ];
+    for (const { round, set } of rounds) {
+      // AF305 §B: only the ACTIVE round's picker is mounted — select its slot first.
+      await selectCustomRound(alice.page, round as 0 | 1 | 2);
+      await alice.page.getByTestId(`pool-picker-custom-round-${round}-type-set`).click();
+      await alice.page.getByTestId(`pool-picker-custom-round-${round}-sets-${set.code}`).click();
+      await alice.page.getByTestId(`pool-picker-custom-round-${round}-style-realistic`).click();
     }
+    await expect(alice.page.getByTestId('pool-picker-verdict'), 'the custom plan checks out').toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
+
+    /* ── both sit, ready, and the rest of the pod fills with AI ── */
+    await sitAndReady(alice, bob);
+    await fillWithAi(alice.page, UI_TIMEOUT);
+    for (const p of [alice, bob]) await expect(p.page.getByTestId('pod'), `${p.name}: the pod is dealt`).toBeVisible({ timeout: UI_TIMEOUT });
+
+    /* ── round 1's first pack is every card printed in ALA ── */
+    await waitForPackFromSet(alice.page, "alice's round-1 pack", ALA.code);
+
+    /* ── pick every card of rounds 1 and 2 (30 picks) to reach round 3 ── */
+    await Promise.all([pickUntil(alice.page, 30), pickUntil(bob.page, 30)]);
+
+    /* ── round 3's first pack is every card printed in ARB ── */
+    await waitForPackFromSet(alice.page, "alice's round-3 pack", ARB.code);
   },
 );

@@ -16,7 +16,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castByDrag, grindPriority, handCardNamed, makeTitled, passOverStack, resizeWindow, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -132,104 +132,97 @@ async function hideaway(alice: Page, bob: Page, stack: { serverLogFile: string }
   });
 }
 
-test(titled("cards Hideaway exiles face down are each their own card back named 'Hidden card' on the screen that may not see them, and themselves on the one that may"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("cards Hideaway exiles face down are each their own card back named 'Hidden card' on the screen that may not see them, and themselves on the one that may"), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w69-hidden');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w69-hidden');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
 
-    await hideaway(alice.page, bob.page, stack, 0);
-    await hideaway(alice.page, bob.page, stack, 1);
-    const ids = await tuckedIds(alice.page);
-    expect(ids, 'two cards under alice’s Heights').toHaveLength(2);
-    await expect.poll(() => tuckedIds(bob.page), { timeout: 10_000, message: "both are under alice's Heights on bob's screen" }).toEqual(ids);
-    for (const p of [alice.page, bob.page]) {
-      await expect(p.locator(`.seat [data-zone="exile"] li[data-card-id]`), 'the exile pile draws only the face-up Shock, not the hidden two again').toHaveCount(1);
-    }
-
-    const mine = TUCKED;
-    const theirs = TUCKED;
-    const seen: Record<string, Record<number, Drawn | null>> = { aliceBoard: {}, bobBoard: {}, aliceView: {}, bobView: {} };
-    const inspectedOn: Record<string, Record<number, Awaited<ReturnType<typeof inspected>>>> = { aliceBoard: {}, bobBoard: {}, bobView: {} };
-    for (const id of ids) {
-      seen.aliceBoard![id] = await drawnIn(alice.page, mine, id);
-      seen.bobBoard![id] = await drawnIn(bob.page, theirs, id);
-      console.log(`[w69-hidden] exiled #${id} on alice's board: ${JSON.stringify(seen.aliceBoard![id])}; on bob's: ${JSON.stringify(seen.bobBoard![id])}`);
-    }
-    // The inspector on the board, each screen, each hidden card under its Heights.
-    for (const [who, page, scope] of [['aliceBoard', alice.page, mine], ['bobBoard', bob.page, theirs]] as const) {
-      for (const id of ids) {
-        await hover(page, scope, id);
-        await expect(inspector(page)).toHaveCount(1, { timeout: 3_000 });
-        inspectedOn[who]![id] = await inspected(page);
-        console.log(`[w69-hidden] inspector on ${who} for #${id}: ${JSON.stringify(inspectedOn[who]![id])}`);
-        await page.mouse.move(640, 400);
-        await expect(inspector(page)).toHaveCount(0, { timeout: 3_000 });
-      }
-    }
-
-    // The expanded exile view, on each screen.
-    const viewIdLabels: Record<string, string[]> = {};
-    for (const [who, page, owner] of [['aliceView', alice.page, 'you'], ['bobView', bob.page, 'them']] as const) {
-      const pile = (await exile(page, owner).locator('li[data-card-id]').first().boundingBox())!;
-      await page.mouse.click(pile.x + pile.width / 2, pile.y + 4);
-      await expect(pileView(page), `clicking alice's exile opens its pile view on ${who}`).toHaveCount(1, { timeout: 5_000 });
-      // Every exiled card: the hidden two and the Shock it was opened by.
-      await expect(pileView(page).locator('li[data-card-id]')).toHaveCount(3);
-      await expect(pileView(page).locator('.card__name', { hasText: OPENER }), `${who}: the face-up Shock is itself`).toHaveCount(1);
-      for (const id of ids) {
-        seen[who]![id] = await drawnIn(page, VIEW, id);
-        console.log(`[w69-hidden] exiled #${id} in ${who}: ${JSON.stringify(seen[who]![id])}`);
-      }
-      if (who === 'bobView') {
-        for (const id of ids) {
-          await hover(page, VIEW, id);
-          await expect(inspector(page)).toHaveCount(1, { timeout: 3_000 });
-          inspectedOn.bobView![id] = await inspected(page);
-          console.log(`[w69-hidden] inspector in bobView for #${id}: ${JSON.stringify(inspectedOn.bobView![id])}`);
-        }
-      }
-      viewIdLabels[who] = await cardIdLabels(page);
-      console.log(`[w69-hidden] "card <id>" anywhere with ${who} open: [${viewIdLabels[who]!.join(' | ')}]`);
-      await page.keyboard.press('Escape');
-      await expect(pileView(page)).toHaveCount(0, { timeout: 2_000 });
-    }
-
-    const aliceIds = await cardIdLabels(alice.page);
-    const bobIds = await cardIdLabels(bob.page);
-    console.log(`[w69-hidden] "card <id>" anywhere: alice [${aliceIds.join(' | ')}], bob [${bobIds.join(' | ')}]`);
-
-    // Bob may not see them: each its own back, named "Hidden card", on the board and in the expanded view.
-    for (const where of ['bobBoard', 'bobView'] as const) {
-      for (const id of ids) {
-        expect(seen[where]![id], `${where}: #${id} is its own back named 'Hidden card'`).toMatchObject({ back: true, label: HIDDEN, art: false });
-        expect(seen[where]![id]!.drawn, `${where}: #${id}'s back fills the card's own face`).toBe(seen[where]![id]!.face);
-      }
-    }
-    // On the board each is under its own Heights; the expanded view lays every card out side by side.
-    await expect(bob.page.locator(`${TUCKED} li[data-tucked] [data-card-back]`), "bob's board draws one back per hidden card, under the Heights").toHaveCount(2);
-    expect(new Set(ids.map((id) => seen.bobBoard![id]!.box)).size, 'bobBoard: the two backs are two places, not one').toBe(2);
-    expect(new Set(ids.map((id) => seen.bobView![id]!.box)).size, 'bobView: the two backs are two places, not one').toBe(2);
-    for (const result of [...Object.values(inspectedOn.bobBoard!), ...Object.values(inspectedOn.bobView!)]) {
-      expect(result, "bob's inspector shows a back named 'Hidden card'").toEqual({ back: true, label: HIDDEN, name: null });
-    }
-    // Alice may: each card itself, with its art.
-    for (const where of ['aliceBoard', 'aliceView'] as const) {
-      for (const id of ids) {
-        expect(seen[where]![id]?.back, `${where}: #${id} is drawn as itself`).toBe(false);
-        expect(TOP_EIGHT, `${where}: #${id} is named`).toContain(seen[where]![id]?.name);
-      }
-    }
-    for (const id of ids) expect(seen.aliceView![id]?.art, `aliceView: #${id} draws its art`).toBe(true);
-    for (const id of ids) expect(inspectedOn.aliceBoard![id]?.name, "alice's inspector names it").toBe(seen.aliceBoard![id]?.name);
-    // And nothing anywhere reads "card <id>", the expanded views open or not.
-    for (const [who, labels] of Object.entries(viewIdLabels)) expect(labels, `${who}: the screen reads "card <id>" somewhere`).toEqual([]);
-    expect(aliceIds, 'alice\'s screen reads "card <id>" somewhere').toEqual([]);
-    expect(bobIds, 'bob\'s screen reads "card <id>" somewhere').toEqual([]);
-  } finally {
-    await stack.stop();
+  await hideaway(alice.page, bob.page, stack, 0);
+  await hideaway(alice.page, bob.page, stack, 1);
+  const ids = await tuckedIds(alice.page);
+  expect(ids, 'two cards under alice’s Heights').toHaveLength(2);
+  await expect.poll(() => tuckedIds(bob.page), { timeout: 10_000, message: "both are under alice's Heights on bob's screen" }).toEqual(ids);
+  for (const p of [alice.page, bob.page]) {
+    await expect(p.locator(`.seat [data-zone="exile"] li[data-card-id]`), 'the exile pile draws only the face-up Shock, not the hidden two again').toHaveCount(1);
   }
+
+  const mine = TUCKED;
+  const theirs = TUCKED;
+  const seen: Record<string, Record<number, Drawn | null>> = { aliceBoard: {}, bobBoard: {}, aliceView: {}, bobView: {} };
+  const inspectedOn: Record<string, Record<number, Awaited<ReturnType<typeof inspected>>>> = { aliceBoard: {}, bobBoard: {}, bobView: {} };
+  for (const id of ids) {
+    seen.aliceBoard![id] = await drawnIn(alice.page, mine, id);
+    seen.bobBoard![id] = await drawnIn(bob.page, theirs, id);
+    console.log(`[w69-hidden] exiled #${id} on alice's board: ${JSON.stringify(seen.aliceBoard![id])}; on bob's: ${JSON.stringify(seen.bobBoard![id])}`);
+  }
+  // The inspector on the board, each screen, each hidden card under its Heights.
+  for (const [who, page, scope] of [['aliceBoard', alice.page, mine], ['bobBoard', bob.page, theirs]] as const) {
+    for (const id of ids) {
+      await hover(page, scope, id);
+      await expect(inspector(page)).toHaveCount(1, { timeout: 3_000 });
+      inspectedOn[who]![id] = await inspected(page);
+      console.log(`[w69-hidden] inspector on ${who} for #${id}: ${JSON.stringify(inspectedOn[who]![id])}`);
+      await page.mouse.move(640, 400);
+      await expect(inspector(page)).toHaveCount(0, { timeout: 3_000 });
+    }
+  }
+
+  // The expanded exile view, on each screen.
+  const viewIdLabels: Record<string, string[]> = {};
+  for (const [who, page, owner] of [['aliceView', alice.page, 'you'], ['bobView', bob.page, 'them']] as const) {
+    const pile = (await exile(page, owner).locator('li[data-card-id]').first().boundingBox())!;
+    await page.mouse.click(pile.x + pile.width / 2, pile.y + 4);
+    await expect(pileView(page), `clicking alice's exile opens its pile view on ${who}`).toHaveCount(1, { timeout: 5_000 });
+    // Every exiled card: the hidden two and the Shock it was opened by.
+    await expect(pileView(page).locator('li[data-card-id]')).toHaveCount(3);
+    await expect(pileView(page).locator('.card__name', { hasText: OPENER }), `${who}: the face-up Shock is itself`).toHaveCount(1);
+    for (const id of ids) {
+      seen[who]![id] = await drawnIn(page, VIEW, id);
+      console.log(`[w69-hidden] exiled #${id} in ${who}: ${JSON.stringify(seen[who]![id])}`);
+    }
+    if (who === 'bobView') {
+      for (const id of ids) {
+        await hover(page, VIEW, id);
+        await expect(inspector(page)).toHaveCount(1, { timeout: 3_000 });
+        inspectedOn.bobView![id] = await inspected(page);
+        console.log(`[w69-hidden] inspector in bobView for #${id}: ${JSON.stringify(inspectedOn.bobView![id])}`);
+      }
+    }
+    viewIdLabels[who] = await cardIdLabels(page);
+    console.log(`[w69-hidden] "card <id>" anywhere with ${who} open: [${viewIdLabels[who]!.join(' | ')}]`);
+    await page.keyboard.press('Escape');
+    await expect(pileView(page)).toHaveCount(0, { timeout: 2_000 });
+  }
+
+  const aliceIds = await cardIdLabels(alice.page);
+  const bobIds = await cardIdLabels(bob.page);
+  console.log(`[w69-hidden] "card <id>" anywhere: alice [${aliceIds.join(' | ')}], bob [${bobIds.join(' | ')}]`);
+
+  // Bob may not see them: each its own back, named "Hidden card", on the board and in the expanded view.
+  for (const where of ['bobBoard', 'bobView'] as const) {
+    for (const id of ids) {
+      expect(seen[where]![id], `${where}: #${id} is its own back named 'Hidden card'`).toMatchObject({ back: true, label: HIDDEN, art: false });
+      expect(seen[where]![id]!.drawn, `${where}: #${id}'s back fills the card's own face`).toBe(seen[where]![id]!.face);
+    }
+  }
+  // On the board each is under its own Heights; the expanded view lays every card out side by side.
+  await expect(bob.page.locator(`${TUCKED} li[data-tucked] [data-card-back]`), "bob's board draws one back per hidden card, under the Heights").toHaveCount(2);
+  expect(new Set(ids.map((id) => seen.bobBoard![id]!.box)).size, 'bobBoard: the two backs are two places, not one').toBe(2);
+  expect(new Set(ids.map((id) => seen.bobView![id]!.box)).size, 'bobView: the two backs are two places, not one').toBe(2);
+  for (const result of [...Object.values(inspectedOn.bobBoard!), ...Object.values(inspectedOn.bobView!)]) {
+    expect(result, "bob's inspector shows a back named 'Hidden card'").toEqual({ back: true, label: HIDDEN, name: null });
+  }
+  // Alice may: each card itself, with its art.
+  for (const where of ['aliceBoard', 'aliceView'] as const) {
+    for (const id of ids) {
+      expect(seen[where]![id]?.back, `${where}: #${id} is drawn as itself`).toBe(false);
+      expect(TOP_EIGHT, `${where}: #${id} is named`).toContain(seen[where]![id]?.name);
+    }
+  }
+  for (const id of ids) expect(seen.aliceView![id]?.art, `aliceView: #${id} draws its art`).toBe(true);
+  for (const id of ids) expect(inspectedOn.aliceBoard![id]?.name, "alice's inspector names it").toBe(seen.aliceBoard![id]?.name);
+  // And nothing anywhere reads "card <id>", the expanded views open or not.
+  for (const [who, labels] of Object.entries(viewIdLabels)) expect(labels, `${who}: the screen reads "card <id>" somewhere`).toEqual([]);
+  expect(aliceIds, 'alice\'s screen reads "card <id>" somewhere').toEqual([]);
+  expect(bobIds, 'bob\'s screen reads "card <id>" somewhere').toEqual([]);
 });

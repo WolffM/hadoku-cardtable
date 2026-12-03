@@ -25,7 +25,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, press, pressIntoGame2, resizeWindow, serverLog, twoLegalDecks } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { choosePool } from './play/pool.ts';
 
@@ -36,148 +36,141 @@ const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 
 const say = (line: string): void => console.log(`[w122f-lobby] ${line}`);
 
-test(
+forgeTest(
   titled(
     'sideboarding from the room lobby is the same panel as the in-game step, and neither screen opens game 2 by itself',
   ),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(6 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const alice = await openFriend(browser, 'alice');
-      const bob = await openFriend(browser, 'bob');
+    const alice = await openFriend(browser, 'alice');
+    const bob = await openFriend(browser, 'bob');
 
-      const choice = await twoLegalDecks(alice.context.request, stack.origin);
-      await alice.page.goto(`${stack.origin}${PREFIX}/`);
-      await submitCreateRoom(alice.page, { name: `e2e w122f-lobby ${Date.now()}` });
-      await alice.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
-      const roomUrl = alice.page.url();
-      const roomId = /\/room\/(r-[0-9a-f]{12})$/.exec(roomUrl)?.[1];
-      if (roomId === undefined) throw new Error(`no room id in ${roomUrl}`);
+    const choice = await twoLegalDecks(alice.context.request, stack.origin);
+    await alice.page.goto(`${stack.origin}${PREFIX}/`);
+    await submitCreateRoom(alice.page, { name: `e2e w122f-lobby ${Date.now()}` });
+    await alice.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
+    const roomUrl = alice.page.url();
+    const roomId = /\/room\/(r-[0-9a-f]{12})$/.exec(roomUrl)?.[1];
+    if (roomId === undefined) throw new Error(`no room id in ${roomUrl}`);
 
-      await bob.page.goto(roomUrl);
-      await expect(alice.page.getByTestId('constructed')).toBeVisible();
-      await expect(bob.page.getByTestId('constructed'), 'bob is in the room alice made').toBeVisible({ timeout: 30_000 });
-      await choosePool(alice.page, choice.format);
-      await expect(bob.page.getByTestId('format-fixed')).toHaveAttribute('data-format', choice.format);
-      for (const [f, deck] of [
-        [alice, choice.decks[0]],
-        [bob, choice.decks[1]],
-      ] as const) {
-        await expect(f.page.getByTestId('deck-mine')).toBeEnabled();
-        await f.page.getByTestId('deck-mine').locator(`[data-deck-id="${deck}"]`).click();
-        await expect(f.page.getByTestId('ready-toggle'), `${f.name}: their own deck is legal`).toBeEnabled();
-      }
-      await alice.page.getByTestId('ready-toggle').click();
-      await bob.page.getByTestId('ready-toggle').click();
-      const matchUrl = MATCH_URL;
-      await alice.page.waitForURL(matchUrl, { timeout: 120_000 });
-      await bob.page.waitForURL(matchUrl, { timeout: 120_000 });
-      const match1 = matchUrl.exec(alice.page.url())?.[1];
-      if (match1 === undefined) throw new Error(`no match id in ${alice.page.url()}`);
-      for (const f of [alice, bob]) await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
-      say(`game 1 live: ${match1}`);
-
-      /* ── game 1 ends; both press Rematch (bob is the loser) ──────────── */
-      await bob.page.getByTestId('live-concede').click();
-      await bob.page.getByTestId('live-concede-yes').click();
-      for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result'), `${f.name}: result`).toBeVisible({ timeout: 45_000 });
-      for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result-rematch'), `${f.name}: Rematch offered`).toBeEnabled({ timeout: 15_000 });
-      for (const f of [alice, bob]) await press(f.page, 'game-result-rematch');
-      say('game 1 ended, bob conceded; both pressed Rematch');
-
-      /* ── alice stays on the match screen: in-game sideboard ───────────── */
-      await expect(alice.page.getByTestId('game-result-next'), 'alice: outcome with Next').toBeVisible({ timeout: 20_000 });
-      await press(alice.page, 'game-result-next');
-      await expect(alice.page.getByTestId('sideboard-step'), 'alice: in-game sideboard step').toBeVisible({ timeout: 20_000 });
-      const aliceDom = await alice.page.getByTestId('game-result').evaluate((el) => ({
-        tag: el.tagName,
-        className: el.className,
-        panel: el.querySelector('.live__sideboard')?.className ?? null,
-        hasStep: el.querySelector('[data-testid="sideboard-step"]') !== null,
-      }));
-      say(`alice (in-game) panel: ${JSON.stringify(aliceDom)}`);
-      await alice.page.screenshot({ path: fileURLToPath(new URL('../docs/handoff/w122-F2/desktop-ingame-sideboard.png', import.meta.url)) });
-
-      /* ── bob leaves to the room, then presses "Sideboard" on the table card ── */
-      await bob.page.goto(roomUrl);
-      await expect(bob.page.getByTestId('room-table-link'), 'bob: the room draws Sideboard, not the board').toBeVisible({ timeout: 20_000 });
-      // A real `<a href>`, same as `e2e/af33-back-to-room.spec.ts` and `e2e/w71-bo3.spec.ts` click it:
-      // a plain Playwright `.click()`, not the `press()` helper above (that one is for the ActionButtons
-      // `w69-rematch.spec.ts`'s own discipline covers; a synthetic mouse click at a computed bounding box
-      // does not reliably carry an anchor's own navigation).
-      await expect(bob.page.getByTestId('room-table-link'), 'bob: the card’s way on is the sideboard step').toHaveAttribute('data-door', 'sideboard');
-      await bob.page.getByTestId('room-table-link').click();
-      await bob.page.waitForURL(new RegExp(`/room/${roomId}/table/[^/]+/sideboard$`), { timeout: 20_000 });
-      await expect(bob.page.getByTestId('table-sideboard-page').getByTestId('table-sideboard'), 'bob: the sideboard step, on its own screen').toBeVisible({ timeout: 20_000 });
-      await expect(bob.page.getByTestId('table-page'), 'bob: the step is not held by the table page').toHaveCount(0);
-      await expect(bob.page.getByTestId('sideboard-step'), 'bob: the lobby path reaches the same sideboard step').toBeVisible({ timeout: 20_000 });
-      const bobDom = await bob.page.getByTestId('game-result').evaluate((el) => ({
-        tag: el.tagName,
-        className: el.className,
-        panel: el.querySelector('.live__sideboard')?.className ?? null,
-        hasStep: el.querySelector('[data-testid="sideboard-step"]') !== null,
-      }));
-      say(`bob (room lobby) panel: ${JSON.stringify(bobDom)}`);
-      await bob.page.screenshot({ path: fileURLToPath(new URL('../docs/handoff/w122-F2/desktop-lobby-sideboard.png', import.meta.url)) });
-
-      // The SAME panel, not a lookalike — same tag, same class on the outer section and the inner
-      // `.live__sideboard`, both carrying a `sideboard-step`.
-      expect(bobDom, "bob's lobby-entered panel matches alice's in-game one").toEqual(aliceDom);
-
-      /* ── the site header: not drawn while the sideboard step is, on either path, a phone included ──
-       * (`@hadoku/game-ui`'s toolbar page: its controls are in the chat's toolbar). */
-      const header = (page: Page) => page.locator('.cardtable-chrome[data-shell="match"] > .app-header');
-      const aliceViewport = alice.page.viewportSize();
-      const bobViewport = bob.page.viewportSize();
-      const phone = { width: 390, height: 844 };
-      await resizeWindow(alice.page, phone);
-      await resizeWindow(bob.page, phone);
-      await expect(header(alice.page), 'alice (in-game): no header on a narrow phone').toBeHidden({ timeout: 10_000 });
-      await expect(header(bob.page), 'bob (room lobby): none there either').toBeHidden({ timeout: 10_000 });
-      await alice.page.screenshot({ path: fileURLToPath(new URL('../docs/handoff/w122-F2/phone-ingame-sideboard.png', import.meta.url)) });
-      await bob.page.screenshot({ path: fileURLToPath(new URL('../docs/handoff/w122-F2/phone-lobby-sideboard.png', import.meta.url)) });
-      say('both paths hide the top bar on a narrow phone');
-      if (aliceViewport !== null) await resizeWindow(alice.page, aliceViewport);
-      if (bobViewport !== null) await resizeWindow(bob.page, bobViewport);
-
-      /* ── both ready: game 2 exists, but neither screen opens it by itself ── */
-      for (const f of [alice, bob]) await f.page.getByTestId('sideboard-step').getByTestId('sideboard-ready').click();
-      for (const f of [alice, bob]) {
-        await expect(f.page.getByTestId('sideboard-step').getByTestId('sideboard-ready'), `${f.name}: Ready took`).toHaveAttribute('aria-pressed', 'true', {
-          timeout: 15_000,
-        });
-      }
-      say('both readied the sideboard step');
-
-      // Alice draws `SeriesEnterNext` off the match screen's own table read.
-      const aliceEnter = alice.page.getByTestId('game-result-enter');
-      await expect(aliceEnter, 'alice: Enter game is offered').toBeVisible({ timeout: 90_000 });
-
-      // Bob's sideboard screen draws the same `SeriesEnterNext`, off its own feed-driven table read.
-      await expect(bob.page.getByTestId('game-result-enter'), 'bob: Enter game is offered').toBeVisible({ timeout: 90_000 });
-      // Alice is still on game 1's URL; bob is still on the room's.
-      expect(alice.page.url(), 'alice: no auto-navigate from the match screen').not.toMatch(/#\/match\/(?!m-[0-9a-f]{12}$)/);
-      expect(MATCH_URL.exec(alice.page.url())?.[1], 'alice: still game 1’s own URL').toBe(match1);
-      expect(bob.page.url(), 'bob: no auto-navigate from the sideboard screen').toMatch(new RegExp(`/room/${roomId}/table/[^/]+/sideboard$`));
-      say('game 2 exists; neither screen navigated — each offers its own way in');
-
-      await Promise.all([aliceEnter.click(), pressIntoGame2(bob.page, MATCH_URL, 60_000)]);
-      const isNewMatch = (url: string): boolean => {
-        const id = MATCH_URL.exec(url)?.[1];
-        return id !== undefined && id !== match1;
-      };
-      await alice.page.waitForURL((u) => isNewMatch(u.href), { timeout: 60_000 });
-      await bob.page.waitForURL((u) => isNewMatch(u.href), { timeout: 60_000 });
-      const match2 = MATCH_URL.exec(alice.page.url())?.[1];
-      expect(match2, 'a fresh match, not game 1 again').not.toBe(match1);
-      expect(MATCH_URL.exec(bob.page.url())?.[1]).toBe(match2);
-      say(`game 2 live: ${match2}, after both pressed their own way in`);
-      expect(serverLog(stack).find((r) => r.evt === 'room-match-started' && r.matchId === match2), 'the server actually started game 2').toBeTruthy();
-    } finally {
-      await stack.stop();
+    await bob.page.goto(roomUrl);
+    await expect(alice.page.getByTestId('constructed')).toBeVisible();
+    await expect(bob.page.getByTestId('constructed'), 'bob is in the room alice made').toBeVisible({ timeout: 30_000 });
+    await choosePool(alice.page, choice.format);
+    await expect(bob.page.getByTestId('format-fixed')).toHaveAttribute('data-format', choice.format);
+    for (const [f, deck] of [
+      [alice, choice.decks[0]],
+      [bob, choice.decks[1]],
+    ] as const) {
+      await expect(f.page.getByTestId('deck-mine')).toBeEnabled();
+      await f.page.getByTestId('deck-mine').locator(`[data-deck-id="${deck}"]`).click();
+      await expect(f.page.getByTestId('ready-toggle'), `${f.name}: their own deck is legal`).toBeEnabled();
     }
+    await alice.page.getByTestId('ready-toggle').click();
+    await bob.page.getByTestId('ready-toggle').click();
+    const matchUrl = MATCH_URL;
+    await alice.page.waitForURL(matchUrl, { timeout: 120_000 });
+    await bob.page.waitForURL(matchUrl, { timeout: 120_000 });
+    const match1 = matchUrl.exec(alice.page.url())?.[1];
+    if (match1 === undefined) throw new Error(`no match id in ${alice.page.url()}`);
+    for (const f of [alice, bob]) await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
+    say(`game 1 live: ${match1}`);
+
+    /* ── game 1 ends; both press Rematch (bob is the loser) ──────────── */
+    await bob.page.getByTestId('live-concede').click();
+    await bob.page.getByTestId('live-concede-yes').click();
+    for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result'), `${f.name}: result`).toBeVisible({ timeout: 45_000 });
+    for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result-rematch'), `${f.name}: Rematch offered`).toBeEnabled({ timeout: 15_000 });
+    for (const f of [alice, bob]) await press(f.page, 'game-result-rematch');
+    say('game 1 ended, bob conceded; both pressed Rematch');
+
+    /* ── alice stays on the match screen: in-game sideboard ───────────── */
+    await expect(alice.page.getByTestId('game-result-next'), 'alice: outcome with Next').toBeVisible({ timeout: 20_000 });
+    await press(alice.page, 'game-result-next');
+    await expect(alice.page.getByTestId('sideboard-step'), 'alice: in-game sideboard step').toBeVisible({ timeout: 20_000 });
+    const aliceDom = await alice.page.getByTestId('game-result').evaluate((el) => ({
+      tag: el.tagName,
+      className: el.className,
+      panel: el.querySelector('.live__sideboard')?.className ?? null,
+      hasStep: el.querySelector('[data-testid="sideboard-step"]') !== null,
+    }));
+    say(`alice (in-game) panel: ${JSON.stringify(aliceDom)}`);
+    await alice.page.screenshot({ path: fileURLToPath(new URL('../docs/handoff/w122-F2/desktop-ingame-sideboard.png', import.meta.url)) });
+
+    /* ── bob leaves to the room, then presses "Sideboard" on the table card ── */
+    await bob.page.goto(roomUrl);
+    await expect(bob.page.getByTestId('room-table-link'), 'bob: the room draws Sideboard, not the board').toBeVisible({ timeout: 20_000 });
+    // A real `<a href>`, same as `e2e/af33-back-to-room.spec.ts` and `e2e/w71-bo3.spec.ts` click it:
+    // a plain Playwright `.click()`, not the `press()` helper above (that one is for the ActionButtons
+    // `w69-rematch.spec.ts`'s own discipline covers; a synthetic mouse click at a computed bounding box
+    // does not reliably carry an anchor's own navigation).
+    await expect(bob.page.getByTestId('room-table-link'), 'bob: the card’s way on is the sideboard step').toHaveAttribute('data-door', 'sideboard');
+    await bob.page.getByTestId('room-table-link').click();
+    await bob.page.waitForURL(new RegExp(`/room/${roomId}/table/[^/]+/sideboard$`), { timeout: 20_000 });
+    await expect(bob.page.getByTestId('table-sideboard-page').getByTestId('table-sideboard'), 'bob: the sideboard step, on its own screen').toBeVisible({ timeout: 20_000 });
+    await expect(bob.page.getByTestId('table-page'), 'bob: the step is not held by the table page').toHaveCount(0);
+    await expect(bob.page.getByTestId('sideboard-step'), 'bob: the lobby path reaches the same sideboard step').toBeVisible({ timeout: 20_000 });
+    const bobDom = await bob.page.getByTestId('game-result').evaluate((el) => ({
+      tag: el.tagName,
+      className: el.className,
+      panel: el.querySelector('.live__sideboard')?.className ?? null,
+      hasStep: el.querySelector('[data-testid="sideboard-step"]') !== null,
+    }));
+    say(`bob (room lobby) panel: ${JSON.stringify(bobDom)}`);
+    await bob.page.screenshot({ path: fileURLToPath(new URL('../docs/handoff/w122-F2/desktop-lobby-sideboard.png', import.meta.url)) });
+
+    // The SAME panel, not a lookalike — same tag, same class on the outer section and the inner
+    // `.live__sideboard`, both carrying a `sideboard-step`.
+    expect(bobDom, "bob's lobby-entered panel matches alice's in-game one").toEqual(aliceDom);
+
+    /* ── the site header: not drawn while the sideboard step is, on either path, a phone included ──
+     * (`@hadoku/game-ui`'s toolbar page: its controls are in the chat's toolbar). */
+    const header = (page: Page) => page.locator('.cardtable-chrome[data-shell="match"] > .app-header');
+    const aliceViewport = alice.page.viewportSize();
+    const bobViewport = bob.page.viewportSize();
+    const phone = { width: 390, height: 844 };
+    await resizeWindow(alice.page, phone);
+    await resizeWindow(bob.page, phone);
+    await expect(header(alice.page), 'alice (in-game): no header on a narrow phone').toBeHidden({ timeout: 10_000 });
+    await expect(header(bob.page), 'bob (room lobby): none there either').toBeHidden({ timeout: 10_000 });
+    await alice.page.screenshot({ path: fileURLToPath(new URL('../docs/handoff/w122-F2/phone-ingame-sideboard.png', import.meta.url)) });
+    await bob.page.screenshot({ path: fileURLToPath(new URL('../docs/handoff/w122-F2/phone-lobby-sideboard.png', import.meta.url)) });
+    say('both paths hide the top bar on a narrow phone');
+    if (aliceViewport !== null) await resizeWindow(alice.page, aliceViewport);
+    if (bobViewport !== null) await resizeWindow(bob.page, bobViewport);
+
+    /* ── both ready: game 2 exists, but neither screen opens it by itself ── */
+    for (const f of [alice, bob]) await f.page.getByTestId('sideboard-step').getByTestId('sideboard-ready').click();
+    for (const f of [alice, bob]) {
+      await expect(f.page.getByTestId('sideboard-step').getByTestId('sideboard-ready'), `${f.name}: Ready took`).toHaveAttribute('aria-pressed', 'true', {
+        timeout: 15_000,
+      });
+    }
+    say('both readied the sideboard step');
+
+    // Alice draws `SeriesEnterNext` off the match screen's own table read.
+    const aliceEnter = alice.page.getByTestId('game-result-enter');
+    await expect(aliceEnter, 'alice: Enter game is offered').toBeVisible({ timeout: 90_000 });
+
+    // Bob's sideboard screen draws the same `SeriesEnterNext`, off its own feed-driven table read.
+    await expect(bob.page.getByTestId('game-result-enter'), 'bob: Enter game is offered').toBeVisible({ timeout: 90_000 });
+    // Alice is still on game 1's URL; bob is still on the room's.
+    expect(alice.page.url(), 'alice: no auto-navigate from the match screen').not.toMatch(/#\/match\/(?!m-[0-9a-f]{12}$)/);
+    expect(MATCH_URL.exec(alice.page.url())?.[1], 'alice: still game 1’s own URL').toBe(match1);
+    expect(bob.page.url(), 'bob: no auto-navigate from the sideboard screen').toMatch(new RegExp(`/room/${roomId}/table/[^/]+/sideboard$`));
+    say('game 2 exists; neither screen navigated — each offers its own way in');
+
+    await Promise.all([aliceEnter.click(), pressIntoGame2(bob.page, MATCH_URL, 60_000)]);
+    const isNewMatch = (url: string): boolean => {
+      const id = MATCH_URL.exec(url)?.[1];
+      return id !== undefined && id !== match1;
+    };
+    await alice.page.waitForURL((u) => isNewMatch(u.href), { timeout: 60_000 });
+    await bob.page.waitForURL((u) => isNewMatch(u.href), { timeout: 60_000 });
+    const match2 = MATCH_URL.exec(alice.page.url())?.[1];
+    expect(match2, 'a fresh match, not game 1 again').not.toBe(match1);
+    expect(MATCH_URL.exec(bob.page.url())?.[1]).toBe(match2);
+    say(`game 2 live: ${match2}, after both pressed their own way in`);
+    expect(serverLog(stack).find((r) => r.evt === 'room-match-started' && r.matchId === match2), 'the server actually started game 2').toBeTruthy();
   },
 );

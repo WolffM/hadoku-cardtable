@@ -30,7 +30,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, cancelCast, clickHandCard, handCardNamed, isOffered, makeTitled, offered, ownNamed, pressOffered, says, serverLog, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -104,83 +104,69 @@ async function resolved(page: Page): Promise<void> {
   await expect(page.locator('[data-testid="stack-target-arrow"][data-role="aim"]'), 'nothing aimed is left behind').toHaveCount(0);
 }
 
-test(titled('Bone Shards with two creatures: the sacrifice is asked before the target; cancelling at the target sacrifices nothing; cast again it destroys the target'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Bone Shards with two creatures: the sacrifice is asked before the target; cancelling at the target sacrifices nothing; cast again it destroys the target'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'bo-bone-shards-two');
-    const page = alice.page;
-    const { giant, bears } = await setUp(page);
-    const clicksBefore = serverLog(stack).filter((r) => r.evt === 'click' && r.seat === 0).length;
+  const { alice } = await startScenarioMatch(browser, stack, 'bo-bone-shards-two');
+  const page = alice.page;
+  const { giant, bears } = await setUp(page);
+  const clicksBefore = serverLog(stack).filter((r) => r.evt === 'click' && r.seat === 0).length;
 
-    // Cast, choose the sacrifice, then cancel at the target: the cast rolls back with nothing paid.
-    let shards = await cast(page, 'first cast');
-    await sacrificeTheBears(page, 'first cast', giant, bears);
-    await targetAsked(page, 'first cast', shards, giant, bears);
-    await cancelCast(page);
-    await expect.poll(() => handCardNamed(page, 'Bone Shards'), { timeout: 20_000, message: 'the cancelled Bone Shards is back in her hand' }).not.toBeUndefined();
-    expect(await ownNamed(page, 'Grizzly Bears'), 'cancelling at the target sacrificed nothing').toEqual([bears]);
-    expect((await ownNamed(page, 'Llanowar Elves')).length, 'nor the Elves').toBe(1);
-    expect(await theirNamed(page, 'Hill Giant'), 'the Giant is untouched').toEqual([giant]);
-    expect(await stackCount(page), 'nothing reached the stack').toBe(0);
-    console.log(`[bo] cancelled at the target: bears=${JSON.stringify(await ownNamed(page, 'Grizzly Bears'))} hand=${String(await handCardNamed(page, 'Bone Shards'))}`);
+  // Cast, choose the sacrifice, then cancel at the target: the cast rolls back with nothing paid.
+  let shards = await cast(page, 'first cast');
+  await sacrificeTheBears(page, 'first cast', giant, bears);
+  await targetAsked(page, 'first cast', shards, giant, bears);
+  await cancelCast(page);
+  await expect.poll(() => handCardNamed(page, 'Bone Shards'), { timeout: 20_000, message: 'the cancelled Bone Shards is back in her hand' }).not.toBeUndefined();
+  expect(await ownNamed(page, 'Grizzly Bears'), 'cancelling at the target sacrificed nothing').toEqual([bears]);
+  expect((await ownNamed(page, 'Llanowar Elves')).length, 'nor the Elves').toBe(1);
+  expect(await theirNamed(page, 'Hill Giant'), 'the Giant is untouched').toEqual([giant]);
+  expect(await stackCount(page), 'nothing reached the stack').toBe(0);
+  console.log(`[bo] cancelled at the target: bears=${JSON.stringify(await ownNamed(page, 'Grizzly Bears'))} hand=${String(await handCardNamed(page, 'Bone Shards'))}`);
 
-    // Cast again and finish it: sacrifice the Bears, target the Giant.
-    shards = await cast(page, 'second cast');
-    await sacrificeTheBears(page, 'second cast', giant, bears);
-    await targetAsked(page, 'second cast', shards, giant, bears);
-    expect(await pressOffered(boardCard(page, giant)), 'alice picks the Giant').toBe(true);
-    await resolved(page);
-    expect((await ownNamed(page, 'Llanowar Elves')).length, 'the Elves stayed').toBe(1);
+  // Cast again and finish it: sacrifice the Bears, target the Giant.
+  shards = await cast(page, 'second cast');
+  await sacrificeTheBears(page, 'second cast', giant, bears);
+  await targetAsked(page, 'second cast', shards, giant, bears);
+  expect(await pressOffered(boardCard(page, giant)), 'alice picks the Giant').toBe(true);
+  await resolved(page);
+  expect((await ownNamed(page, 'Llanowar Elves')).length, 'the Elves stayed').toBe(1);
 
-    // Nothing was chosen for her: the sacrifices and the target are her own clicks, and the only ask
-    // the server answered is the one-way choice of the additional cost.
-    const rows = serverLog(stack).filter((r) => r.seat === 0);
-    const clicks = rows.filter((r) => r.evt === 'click').slice(clicksBefore).map((r) => Number(r.card));
-    const auto = rows.filter((r) => r.evt === 'ask-auto-answered').map((r) => `${String(r.method)}:${String(r.why)}`);
-    console.log(`[bo] resolved: clicks=${JSON.stringify(clicks)} auto=${JSON.stringify(auto)}`);
-    expect(clicks.filter((id) => id === giant || id === bears), 'her clicks chose the Bears, the Bears again, then the Giant').toEqual([bears, bears, giant]);
-    expect(auto.every((a) => a.startsWith('getAbilityToPlay:')), `no question but an ability choice was answered for her: ${JSON.stringify(auto)}`).toBe(true);
-    expect(rows.filter((r) => r.evt === 'auto-picked'), 'no pick was made for her').toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  // Nothing was chosen for her: the sacrifices and the target are her own clicks, and the only ask
+  // the server answered is the one-way choice of the additional cost.
+  const rows = serverLog(stack).filter((r) => r.seat === 0);
+  const clicks = rows.filter((r) => r.evt === 'click').slice(clicksBefore).map((r) => Number(r.card));
+  const auto = rows.filter((r) => r.evt === 'ask-auto-answered').map((r) => `${String(r.method)}:${String(r.why)}`);
+  console.log(`[bo] resolved: clicks=${JSON.stringify(clicks)} auto=${JSON.stringify(auto)}`);
+  expect(clicks.filter((id) => id === giant || id === bears), 'her clicks chose the Bears, the Bears again, then the Giant').toEqual([bears, bears, giant]);
+  expect(auto.every((a) => a.startsWith('getAbilityToPlay:')), `no question but an ability choice was answered for her: ${JSON.stringify(auto)}`).toBe(true);
+  expect(rows.filter((r) => r.evt === 'auto-picked'), 'no pick was made for her').toEqual([]);
 });
 
-test(titled('Bone Shards with one creature: the only legal sacrifice is taken for her before the target — never asked — and the target dies'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Bone Shards with one creature: the only legal sacrifice is taken for her before the target — never asked — and the target dies'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'bo-bone-shards');
-    const page = alice.page;
-    const { giant, bears } = await setUp(page);
-    const clicksBefore = serverLog(stack).filter((r) => r.evt === 'click' && r.seat === 0).length;
-    const casting = serverLog(stack).length;
-    const shards = await cast(page, 'cast');
-    await targetAsked(page, 'cast', shards, giant, bears);
+  const { alice } = await startScenarioMatch(browser, stack, 'bo-bone-shards');
+  const page = alice.page;
+  const { giant, bears } = await setUp(page);
+  const clicksBefore = serverLog(stack).filter((r) => r.evt === 'click' && r.seat === 0).length;
+  const casting = serverLog(stack).length;
+  const shards = await cast(page, 'cast');
+  await targetAsked(page, 'cast', shards, giant, bears);
 
-    // From the cast until the server took the Bears, no selection reached her wire (the probe trace's
-    // `wire-frame` rows): the sacrifice was never offered to her, and it was taken before the target.
-    const all = serverLog(stack);
-    const at = all.findIndex((r) => r.evt === 'auto-picked' && r.seat === 0);
-    expect(at, 'the server took the sacrifice before the target was asked').toBeGreaterThanOrEqual(casting);
-    expect(all.slice(casting, at).filter((r) => r.evt === 'wire-frame' && r.seat === 0 && r.method === 'setSelectables'), 'the sacrifice never reached her').toEqual([]);
+  // From the cast until the server took the Bears, no selection reached her wire (the probe trace's
+  // `wire-frame` rows): the sacrifice was never offered to her, and it was taken before the target.
+  const all = serverLog(stack);
+  const at = all.findIndex((r) => r.evt === 'auto-picked' && r.seat === 0);
+  expect(at, 'the server took the sacrifice before the target was asked').toBeGreaterThanOrEqual(casting);
+  expect(all.slice(casting, at).filter((r) => r.evt === 'wire-frame' && r.seat === 0 && r.method === 'setSelectables'), 'the sacrifice never reached her').toEqual([]);
 
-    expect(await pressOffered(boardCard(page, giant)), 'alice picks the Giant').toBe(true);
-    await resolved(page);
+  expect(await pressOffered(boardCard(page, giant)), 'alice picks the Giant').toBe(true);
+  await resolved(page);
 
-    const rows = serverLog(stack).filter((r) => r.seat === 0);
-    const picked = rows.filter((r) => r.evt === 'auto-picked');
-    const clicks = rows.filter((r) => r.evt === 'click').slice(clicksBefore).map((r) => Number(r.card));
-    console.log(`[bo] resolved: clicks=${JSON.stringify(clicks)} picked=${JSON.stringify(picked)}`);
-    expect(picked, 'the server took the Bears, and said why').toEqual([expect.objectContaining({ why: 'the only legal sacrifice', cards: [{ id: bears, name: 'Grizzly Bears' }] })]);
-    // Every act the server sends Forge is watched as a click too: the one on the Bears is its own pick, made first.
-    expect(clicks.filter((id) => id === giant || id === bears), 'the Bears were picked once, by the server, then she chose the Giant').toEqual([bears, giant]);
-  } finally {
-    await stack.stop();
-  }
+  const rows = serverLog(stack).filter((r) => r.seat === 0);
+  const picked = rows.filter((r) => r.evt === 'auto-picked');
+  const clicks = rows.filter((r) => r.evt === 'click').slice(clicksBefore).map((r) => Number(r.card));
+  console.log(`[bo] resolved: clicks=${JSON.stringify(clicks)} picked=${JSON.stringify(picked)}`);
+  expect(picked, 'the server took the Bears, and said why').toEqual([expect.objectContaining({ why: 'the only legal sacrifice', cards: [{ id: bears, name: 'Grizzly Bears' }] })]);
+  // Every act the server sends Forge is watched as a click too: the one on the Bears is its own pick, made first.
+  expect(clicks.filter((id) => id === giant || id === bears), 'the Bears were picked once, by the server, then she chose the Giant').toEqual([bears, giant]);
 });

@@ -31,7 +31,7 @@ import { expect, test, type Browser, type CDPSession, type Page } from '@playwri
 
 import { enabledOk, makeTitled, ownNamed, resizeWindow, says } from './play/board.ts';
 import { assignBlock, attackingCards, clickCombat, passToDeclareAttackers } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, type ForgeFixtures, forgeTest, type PlayStack } from './play/harness.ts';
 import { CATEGORIES, f1, f2, framesOf, pct, selfByName, spansOf, threadsOf, tickEveryFrame, topOf, topSelf, worstFrames, type CpuProfile, type Kind, type Span, type Threads, type TraceEvent } from './play/perf-trace.ts';
 import { turnFastModeOff } from './play/prefs.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -274,96 +274,86 @@ async function gpuOf(page: Page): Promise<string> {
   });
 }
 
-async function attack(browser: Browser, jar: Extract<ReturnType<typeof forgeAvailability>, { ok: true }>, variant: Variant): Promise<void> {
-  const stack = await startPlayStack(jar);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'combat-perf');
-    const { alice, bob } = seated;
-    await turnFastModeOff(alice.page, stack, 0);
-    await turnFastModeOff(bob.page, stack, 1);
-    for (const p of [alice.page, bob.page]) {
-      await resizeWindow(p, { width: 1920, height: 1080 });
-      await applyVariant(p, variant);
-      await installRecorder(p);
-      await tickEveryFrame(p);
+async function attack(browser: Browser, stack: PlayStack, seat: ForgeFixtures['seat'], variant: Variant): Promise<void> {
+  const seated = seat(await startScenarioMatch(browser, stack, 'combat-perf'));
+  const { alice, bob } = seated;
+  await turnFastModeOff(alice.page, stack, 0);
+  await turnFastModeOff(bob.page, stack, 1);
+  for (const p of [alice.page, bob.page]) {
+    await resizeWindow(p, { width: 1920, height: 1080 });
+    await applyVariant(p, variant);
+    await installRecorder(p);
+    await tickEveryFrame(p);
+  }
+  log(`${variant} gpu: ${await gpuOf(alice.page)}`);
+  const browserCdp = await browser.newBrowserCDPSession();
+  const screens: Screen[] = [];
+  for (const [name, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Profiler.enable');
+    screens.push({ name, page, cdp });
+  }
+
+  await passToDeclareAttackers(alice.page);
+  const creatures = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card[data-selectable]');
+  await expect(creatures, 'every creature is offered to attack').toHaveCount(6, { timeout: 10_000 });
+  await alice.page.waitForTimeout(1000);
+  await measure(browserCdp, screens, `${variant}/idle`, () => alice.page.waitForTimeout(2000));
+
+  await measure(browserCdp, screens, `${variant}/declare`, async () => {
+    for (const id of await creatures.evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-board-card'))))) {
+      const card = alice.page.locator(`[data-board-card="${id}"]`);
+      await clickCombat(card);
+      await expect(card, `Forge declared ${id} attacking`).toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
     }
-    log(`${variant} gpu: ${await gpuOf(alice.page)}`);
-    const browserCdp = await browser.newBrowserCDPSession();
-    const screens: Screen[] = [];
-    for (const [name, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send('Profiler.enable');
-      screens.push({ name, page, cdp });
-    }
+    await alice.page.locator('[data-testid="live-decision-ok"]:enabled').click();
+    await alice.page.waitForTimeout(1200);
+  });
 
-    await passToDeclareAttackers(alice.page);
-    const creatures = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card[data-selectable]');
-    await expect(creatures, 'every creature is offered to attack').toHaveCount(6, { timeout: 10_000 });
-    await alice.page.waitForTimeout(1000);
-    await measure(browserCdp, screens, `${variant}/idle`, () => alice.page.waitForTimeout(2000));
+  // bob's block window: past alice's own priority at Declare Attackers, if she keeps one.
+  await expect
+    .poll(
+      async () => {
+        if (/select creatures to block/i.test(await says(bob.page))) return 'open';
+        if ((await enabledOk(alice.page).count()) > 0) await enabledOk(alice.page).click().catch(() => undefined);
+        return await says(bob.page);
+      },
+      { timeout: 60_000, intervals: [200], message: "bob's block window opens" },
+    )
+    .toBe('open');
+  const attacker = async (name: string): Promise<number> => {
+    const ids = await attackingCards(bob.page).evaluateAll((els, want) => els.filter((e) => e.querySelector('.card__name')?.textContent?.trim() === want).map((e) => Number(e.getAttribute('data-board-card'))), name);
+    expect(ids.length, `alice's ${name} attacks`).toBeGreaterThan(0);
+    return ids[0]!;
+  };
+  await assignBlock(bob.page, (await ownNamed(bob.page, 'Runeclaw Bear'))[0]!, await attacker('Grizzly Bears'));
+  await assignBlock(bob.page, (await ownNamed(bob.page, 'Balduvian Bears'))[0]!, await attacker('Hill Giant'));
+  await expect(bob.page.locator('li.board-card[data-blocking]'), 'both bears block').toHaveCount(2, { timeout: 10_000 });
+  await bob.page.waitForTimeout(800);
 
-    await measure(browserCdp, screens, `${variant}/declare`, async () => {
-      for (const id of await creatures.evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-board-card'))))) {
-        const card = alice.page.locator(`[data-board-card="${id}"]`);
-        await clickCombat(card);
-        await expect(card, `Forge declared ${id} attacking`).toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
-      }
-      await alice.page.locator('[data-testid="live-decision-ok"]:enabled').click();
-      await alice.page.waitForTimeout(1200);
-    });
-
-    // bob's block window: past alice's own priority at Declare Attackers, if she keeps one.
+  await measure(browserCdp, screens, `${variant}/ram`, async () => {
+    await enabledOk(bob.page).click(); // Done blocking.
     await expect
       .poll(
         async () => {
-          if (/select creatures to block/i.test(await says(bob.page))) return 'open';
-          if ((await enabledOk(alice.page).count()) > 0) await enabledOk(alice.page).click().catch(() => undefined);
-          return await says(bob.page);
+          const ended = await Promise.all([alice.page, bob.page].map(ramDone));
+          if (ended.every(Boolean)) return true;
+          const out = await Promise.all([alice.page, bob.page].map((p) => p.evaluate(() => (window as unknown as { __cperf: { ramStart?: number } }).__cperf.ramStart !== undefined)));
+          // Press through priority only until the blows start: nothing then may add work to the window.
+          if (!out.some(Boolean)) for (const p of [alice.page, bob.page]) if ((await enabledOk(p).count()) > 0) await enabledOk(p).click().catch(() => undefined);
+          return false;
         },
-        { timeout: 60_000, intervals: [200], message: "bob's block window opens" },
+        { timeout: 45_000, intervals: [100], message: 'every ram copy went out and came home on both screens' },
       )
-      .toBe('open');
-    const attacker = async (name: string): Promise<number> => {
-      const ids = await attackingCards(bob.page).evaluateAll((els, want) => els.filter((e) => e.querySelector('.card__name')?.textContent?.trim() === want).map((e) => Number(e.getAttribute('data-board-card'))), name);
-      expect(ids.length, `alice's ${name} attacks`).toBeGreaterThan(0);
-      return ids[0]!;
-    };
-    await assignBlock(bob.page, (await ownNamed(bob.page, 'Runeclaw Bear'))[0]!, await attacker('Grizzly Bears'));
-    await assignBlock(bob.page, (await ownNamed(bob.page, 'Balduvian Bears'))[0]!, await attacker('Hill Giant'));
-    await expect(bob.page.locator('li.board-card[data-blocking]'), 'both bears block').toHaveCount(2, { timeout: 10_000 });
-    await bob.page.waitForTimeout(800);
-
-    await measure(browserCdp, screens, `${variant}/ram`, async () => {
-      await enabledOk(bob.page).click(); // Done blocking.
-      await expect
-        .poll(
-          async () => {
-            const ended = await Promise.all([alice.page, bob.page].map(ramDone));
-            if (ended.every(Boolean)) return true;
-            const out = await Promise.all([alice.page, bob.page].map((p) => p.evaluate(() => (window as unknown as { __cperf: { ramStart?: number } }).__cperf.ramStart !== undefined)));
-            // Press through priority only until the blows start: nothing then may add work to the window.
-            if (!out.some(Boolean)) for (const p of [alice.page, bob.page]) if ((await enabledOk(p).count()) > 0) await enabledOk(p).click().catch(() => undefined);
-            return false;
-          },
-          { timeout: 45_000, intervals: [100], message: 'every ram copy went out and came home on both screens' },
-        )
-        .toBe(true);
-      await alice.page.waitForTimeout(600);
-    });
-    log(`${variant} life: bob ${await alice.page.locator('[data-player-face]:not([data-viewer]) [data-testid="life"]').textContent()}`);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+      .toBe(true);
+    await alice.page.waitForTimeout(600);
+  });
+  log(`${variant} life: bob ${await alice.page.locator('[data-player-face]:not([data-viewer]) [data-testid="life"]').textContent()}`);
 }
 
 for (const variant of ['as-is', 'no-shake'] as const) {
-  test(titled(`combat perf (${variant}): six attackers declared, two blocked, four charge — frame intervals and where each frame goes, on both screens`), async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest(titled(`combat perf (${variant}): six attackers declared, two blocked, four charge — frame intervals and where each frame goes, on both screens`), async ({ browser, stack, seat }) => {
     test.setTimeout(4 * 60_000);
-    await attack(browser, forge, variant);
+    await attack(browser, stack, seat, variant);
   });
 }

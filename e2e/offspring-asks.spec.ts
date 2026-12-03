@@ -13,8 +13,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { castLiftOf, clickHandCard, drawnText, makeTitled, offeredCard, ownNamed, passOverStack, pressPaymentAuto, serverLog, stackCount } from './play/board.ts';
 import { answerConfirm } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -54,29 +54,19 @@ async function resolveUntil(page: Page, other: Page, count: number, message: str
     .toEqual([count, 0]);
 }
 
-test(titled('Offspring is asked of the player: No casts the creature alone, Yes makes its copy'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Offspring is asked of the player: No casts the creature alone, Yes makes its copy'), async ({ browser, stack, seat }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'offspring-asks');
-    const page = seated.alice.page;
-    const answeredForHer = () => serverLog(stack).filter((r) => r.evt === 'auto-confirmed' && r.seat === 0).map((r) => r.why);
+  const seated = seat(await startScenarioMatch(browser, stack, 'offspring-asks'));
+  const page = seated.alice.page;
+  const answeredForHer = () => serverLog(stack).filter((r) => r.evt === 'auto-confirmed' && r.seat === 0).map((r) => r.why);
 
-    await castUntilAsked(page);
-    expect(answeredForHer(), 'the server answered nothing for her').toEqual([]);
-    await answerConfirm(page, 'no');
-    await resolveUntil(page, seated.bob.page, 1, 'No: one Augur entered and nothing came after it');
+  await castUntilAsked(page);
+  expect(answeredForHer(), 'the server answered nothing for her').toEqual([]);
+  await answerConfirm(page, 'no');
+  await resolveUntil(page, seated.bob.page, 1, 'No: one Augur entered and nothing came after it');
 
-    await castUntilAsked(page);
-    await answerConfirm(page, 'yes');
-    await resolveUntil(page, seated.bob.page, 3, 'Yes: the second Augur entered and its copy after it');
-    expect(answeredForHer(), 'the server answered neither question').toEqual([]);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  await castUntilAsked(page);
+  await answerConfirm(page, 'yes');
+  await resolveUntil(page, seated.bob.page, 3, 'Yes: the second Augur entered and its copy after it');
+  expect(answeredForHer(), 'the server answered neither question').toEqual([]);
 });

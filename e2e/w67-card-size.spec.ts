@@ -10,7 +10,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, offeredNamed, resizeWindow, says } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { installSizeOf, type SizeOfWindow } from './play/w32.ts';
 
@@ -54,53 +54,46 @@ const handCard = (page: Page) =>
     return Math.round(width * 10) / 10;
   });
 
-test(titled('on a squeezed window a released spell is drawn at a hand card’s size from lift to stack — the lift, the stack card and the opponent’s back are one size'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('on a squeezed window a released spell is drawn at a hand card’s size from lift to stack — the lift, the stack card and the opponent’s back are one size'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'bolt-player');
-    // Squeezed horizontally: the operator's window.
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 900, height: 800 });
-    let bolt: number | undefined;
-    await expect.poll(async () => (bolt = await offeredNamed(alice.page, 'Lightning Bolt')), { timeout: 60_000, message: 'alice is offered the Bolt' }).not.toBeUndefined();
-    const cardW = await handCard(alice.page);
-    const bobCardW = await handCard(bob.page);
-    await recordWidths(alice.page);
-    await recordWidths(bob.page);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'bolt-player');
+  // Squeezed horizontally: the operator's window.
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 900, height: 800 });
+  let bolt: number | undefined;
+  await expect.poll(async () => (bolt = await offeredNamed(alice.page, 'Lightning Bolt')), { timeout: 60_000, message: 'alice is offered the Bolt' }).not.toBeUndefined();
+  const cardW = await handCard(alice.page);
+  const bobCardW = await handCard(bob.page);
+  await recordWidths(alice.page);
+  await recordWidths(bob.page);
 
-    const from = (await alice.page.locator(`[data-board-card="${bolt}"]`).boundingBox())!;
-    const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-    await alice.page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-    await alice.page.mouse.down();
-    await alice.page.mouse.move(field.x + field.width * 0.6, field.y + field.height * 0.4, { steps: 12 });
-    await alice.page.mouse.up();
-    // Parked on its target ask; aimed at bob's face it goes to the stack where it was let go.
-    await expect.poll(() => says(alice.page), { timeout: 15_000, message: 'the Bolt asks for its target' }).toMatch(/Lightning Bolt.*target/is);
-    await alice.page.locator('[data-player-face]:not([data-viewer])').click();
-    await expect(alice.page.locator('[data-placed-spell]'), 'the Bolt is a stack card at the release point').toHaveCount(1, { timeout: 15_000 });
-    await alice.page.waitForTimeout(1500);
+  const from = (await alice.page.locator(`[data-board-card="${bolt}"]`).boundingBox())!;
+  const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
+  await alice.page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await alice.page.mouse.down();
+  await alice.page.mouse.move(field.x + field.width * 0.6, field.y + field.height * 0.4, { steps: 12 });
+  await alice.page.mouse.up();
+  // Parked on its target ask; aimed at bob's face it goes to the stack where it was let go.
+  await expect.poll(() => says(alice.page), { timeout: 15_000, message: 'the Bolt asks for its target' }).toMatch(/Lightning Bolt.*target/is);
+  await alice.page.locator('[data-player-face]:not([data-viewer])').click();
+  await expect(alice.page.locator('[data-placed-spell]'), 'the Bolt is a stack card at the release point').toHaveCount(1, { timeout: 15_000 });
+  await alice.page.waitForTimeout(1500);
 
-    const mine = await widthsOf(alice.page);
-    const theirs = await widthsOf(bob.page);
-    const widths = (rows: { what: string; width: number }[], what: string) => rows.filter((r) => r.what === what).map((r) => r.width);
-    const widest = (rows: { what: string; width: number }[], what: string) => Math.max(0, ...widths(rows, what));
-    const narrowest = (rows: { what: string; width: number }[], what: string) => Math.min(Infinity, ...widths(rows, what));
-    console.log(
-      `[card-size] hand card alice=${cardW} bob=${bobCardW}; alice lifted=${narrowest(mine, 'lifted')}–${widest(mine, 'lifted')} stack=${narrowest(mine, 'stack')}–${widest(mine, 'stack')}; bob back=${narrowest(theirs, 'back')}–${widest(theirs, 'back')} stack=${narrowest(theirs, 'stack')}–${widest(theirs, 'stack')}`,
-    );
-    for (const [rows, what, hand, says] of [
-      [mine, 'lifted', cardW, 'the lifted card is a hand card'],
-      [mine, 'stack', cardW, 'the stack card is a hand card, never a flash larger'],
-      [theirs, 'back', bobCardW, 'the opponent’s back is a hand card'],
-      [theirs, 'stack', bobCardW, 'and so is the opponent’s view of the stack card'],
-    ] as const) {
-      expect(widths(rows, what).length, `${says}: drawn`).toBeGreaterThan(0);
-      expect(widest(rows, what), says).toBeLessThanOrEqual(hand + 2);
-      expect(narrowest(rows, what), `${says}, never a step smaller`).toBeGreaterThanOrEqual(hand - 2);
-    }
-  } finally {
-    await stack.stop();
+  const mine = await widthsOf(alice.page);
+  const theirs = await widthsOf(bob.page);
+  const widths = (rows: { what: string; width: number }[], what: string) => rows.filter((r) => r.what === what).map((r) => r.width);
+  const widest = (rows: { what: string; width: number }[], what: string) => Math.max(0, ...widths(rows, what));
+  const narrowest = (rows: { what: string; width: number }[], what: string) => Math.min(Infinity, ...widths(rows, what));
+  console.log(
+    `[card-size] hand card alice=${cardW} bob=${bobCardW}; alice lifted=${narrowest(mine, 'lifted')}–${widest(mine, 'lifted')} stack=${narrowest(mine, 'stack')}–${widest(mine, 'stack')}; bob back=${narrowest(theirs, 'back')}–${widest(theirs, 'back')} stack=${narrowest(theirs, 'stack')}–${widest(theirs, 'stack')}`,
+  );
+  for (const [rows, what, hand, says] of [
+    [mine, 'lifted', cardW, 'the lifted card is a hand card'],
+    [mine, 'stack', cardW, 'the stack card is a hand card, never a flash larger'],
+    [theirs, 'back', bobCardW, 'the opponent’s back is a hand card'],
+    [theirs, 'stack', bobCardW, 'and so is the opponent’s view of the stack card'],
+  ] as const) {
+    expect(widths(rows, what).length, `${says}: drawn`).toBeGreaterThan(0);
+    expect(widest(rows, what), says).toBeLessThanOrEqual(hand + 2);
+    expect(narrowest(rows, what), `${says}, never a step smaller`).toBeGreaterThanOrEqual(hand - 2);
   }
 });

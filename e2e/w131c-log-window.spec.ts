@@ -18,7 +18,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { makeTitled, says } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { decisionOk, passDeclareAttackers } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { matchUrl, startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -41,37 +41,30 @@ async function popOut(page: Page, label: string): Promise<Page> {
 /** How many lines a log draws. */
 const lines = (page: Page): Promise<number> => page.getByTestId('live-log').locator('[data-log-line]').count();
 
-test(titled('the log pops out into a window of its own, keeps up with the game, and closes with the match'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the log pops out into a window of its own, keeps up with the game, and closes with the match'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const seated = await startScenarioMatch(browser, stack, 'menace-block');
-    const alice = seated.alice.page;
-    const bob = seated.bob.page;
-    const aliceLog = await popOut(alice, 'alice');
+  const seated = await startScenarioMatch(browser, stack, 'menace-block');
+  const alice = seated.alice.page;
+  const bob = seated.bob.page;
+  const aliceLog = await popOut(alice, 'alice');
 
-    const carol = await openFriend(browser, 'carol');
-    await carol.page.goto(matchUrl(stack.origin, seated.matchId));
-    await expect(carol.page.locator('.live[data-role="watcher"]'), 'carol watches').toBeVisible({ timeout: 60_000 });
-    const carolLog = await popOut(carol.page, 'carol');
+  const carol = await openFriend(browser, 'carol');
+  await carol.page.goto(matchUrl(stack.origin, seated.matchId));
+  await expect(carol.page.locator('.live[data-role="watcher"]'), 'carol watches').toBeVisible({ timeout: 60_000 });
+  const carolLog = await popOut(carol.page, 'carol');
 
-    const before = [await lines(aliceLog), await lines(carolLog)];
-    console.log(`[w131c log window] before ${JSON.stringify(before)}`);
-    await passDeclareAttackers(bob);
-    await expect.poll(() => says(alice), { timeout: 90_000, message: 'the block window is open for alice' }).toMatch(/select creatures to block/i);
-    await expect(decisionOk(alice)).toHaveText('Done Blocking');
-    await decisionOk(alice).click();
-    await expect.poll(() => lines(aliceLog), { timeout: 15_000, message: "alice's window keeps up" }).toBeGreaterThan(before[0]!);
-    await expect.poll(() => lines(carolLog), { timeout: 15_000, message: "and so does the watcher's" }).toBeGreaterThan(before[1]!);
-    await aliceLog.screenshot({ path: test.info().outputPath('alice-log-window.png') });
+  const before = [await lines(aliceLog), await lines(carolLog)];
+  console.log(`[w131c log window] before ${JSON.stringify(before)}`);
+  await passDeclareAttackers(bob);
+  await expect.poll(() => says(alice), { timeout: 90_000, message: 'the block window is open for alice' }).toMatch(/select creatures to block/i);
+  await expect(decisionOk(alice)).toHaveText('Done Blocking');
+  await decisionOk(alice).click();
+  await expect.poll(() => lines(aliceLog), { timeout: 15_000, message: "alice's window keeps up" }).toBeGreaterThan(before[0]!);
+  await expect.poll(() => lines(carolLog), { timeout: 15_000, message: "and so does the watcher's" }).toBeGreaterThan(before[1]!);
+  await aliceLog.screenshot({ path: test.info().outputPath('alice-log-window.png') });
 
-    // The watcher leaves the match: its window goes with it.
-    await carol.page.getByTestId('watcher-leave').click();
-    await expect.poll(() => carolLog.isClosed(), { timeout: 10_000, message: "the watcher's log window closes with the match" }).toBe(true);
-    await expect(alice.locator('[aria-label="Game board"]'), 'the match goes on').toBeVisible();
-  } finally {
-    await stack.stop();
-  }
+  // The watcher leaves the match: its window goes with it.
+  await carol.page.getByTestId('watcher-leave').click();
+  await expect.poll(() => carolLog.isClosed(), { timeout: 10_000, message: "the watcher's log window closes with the match" }).toBe(true);
+  await expect(alice.locator('[aria-label="Game board"]'), 'the match goes on').toBeVisible();
 });

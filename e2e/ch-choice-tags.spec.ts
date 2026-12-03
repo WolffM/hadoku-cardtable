@@ -16,7 +16,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { battlefieldNamed, castAndPassUntil, livePrompt, makeTitled, offeredCard, resizeWindow, says } from './play/board.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -46,66 +46,59 @@ async function castUntilAsked(stack: PlayStack, alice: Page, bob: Page, name: st
   expect(await asked(), `${name}: Forge asks alice its choice`).toBe(true);
 }
 
-test(titled('a permanent wears what was chosen for it: Prism Ring its colour, Pithing Needle its name, on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a permanent wears what was chosen for it: Prism Ring its colour, Pithing Needle its name, on both screens'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'ch-choice-tags', { format: FORMAT });
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'ch-choice-tags', { format: FORMAT });
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
 
-    // Prism Ring: the colour ask, answered blue.
-    const blue = livePrompt(alice.page).getByRole('checkbox', { name: /^blue$/i });
-    await castUntilAsked(stack, alice.page, bob.page, 'Prism Ring', async () => (await blue.count()) > 0);
-    await blue.first().dispatchEvent('click');
-    await livePrompt(alice.page).getByTestId('prompt-submit').click();
-    await expect(livePrompt(alice.page), 'the colour ask closed once answered').toHaveCount(0, { timeout: 15_000 });
+  // Prism Ring: the colour ask, answered blue.
+  const blue = livePrompt(alice.page).getByRole('checkbox', { name: /^blue$/i });
+  await castUntilAsked(stack, alice.page, bob.page, 'Prism Ring', async () => (await blue.count()) > 0);
+  await blue.first().dispatchEvent('click');
+  await livePrompt(alice.page).getByTestId('prompt-submit').click();
+  await expect(livePrompt(alice.page), 'the colour ask closed once answered').toHaveCount(0, { timeout: 15_000 });
 
-    for (const [who, page, owner] of [
-      ['alice', alice.page, 'you'],
-      ['bob', bob.page, 'them'],
-    ] as const) {
-      const ring = await battlefieldNamed(page, owner, 'Prism Ring');
-      let seen: Awaited<ReturnType<typeof choiceTags>> = [];
-      try {
-        await expect
-          .poll(async () => (seen = await choiceTags(page, ring)).map((t) => t.kind), { timeout: 15_000, message: `${who}: Prism Ring wears its chosen colour` })
-          .toEqual(['color']);
-      } finally {
-        log(`prism ring (${who})`, { ring, seen });
-      }
-      expect(seen[0]!.glyph, `${who}: the colour is drawn as its mana symbol`).toMatch(/\bms-u\b/);
-      expect(seen[0]!.tip, `${who}: the tip says what was chosen`).toBe('Chosen colour: Blue');
+  for (const [who, page, owner] of [
+    ['alice', alice.page, 'you'],
+    ['bob', bob.page, 'them'],
+  ] as const) {
+    const ring = await battlefieldNamed(page, owner, 'Prism Ring');
+    let seen: Awaited<ReturnType<typeof choiceTags>> = [];
+    try {
+      await expect
+        .poll(async () => (seen = await choiceTags(page, ring)).map((t) => t.kind), { timeout: 15_000, message: `${who}: Prism Ring wears its chosen colour` })
+        .toEqual(['color']);
+    } finally {
+      log(`prism ring (${who})`, { ring, seen });
     }
+    expect(seen[0]!.glyph, `${who}: the colour is drawn as its mana symbol`).toMatch(/\bms-u\b/);
+    expect(seen[0]!.tip, `${who}: the tip says what was chosen`).toBe('Chosen colour: Blue');
+  }
 
-    // Pithing Needle: the name ask, answered Llanowar Elves.
-    const search = alice.page.getByTestId('prompt-name-search');
-    await castUntilAsked(stack, alice.page, bob.page, 'Pithing Needle', async () => (await search.count()) > 0);
-    await search.pressSequentially('llanowar elves');
-    const options = alice.page.getByTestId('prompt-name-option');
-    await expect(options.first(), 'the picker finds it').toHaveText('Llanowar Elves').catch(async (e: unknown) => {
-      log('name options', await options.allTextContents());
-      throw e;
-    });
-    await search.press('Enter');
-    await expect(livePrompt(alice.page), 'the name ask closed once answered').toHaveCount(0, { timeout: 15_000 });
+  // Pithing Needle: the name ask, answered Llanowar Elves.
+  const search = alice.page.getByTestId('prompt-name-search');
+  await castUntilAsked(stack, alice.page, bob.page, 'Pithing Needle', async () => (await search.count()) > 0);
+  await search.pressSequentially('llanowar elves');
+  const options = alice.page.getByTestId('prompt-name-option');
+  await expect(options.first(), 'the picker finds it').toHaveText('Llanowar Elves').catch(async (e: unknown) => {
+    log('name options', await options.allTextContents());
+    throw e;
+  });
+  await search.press('Enter');
+  await expect(livePrompt(alice.page), 'the name ask closed once answered').toHaveCount(0, { timeout: 15_000 });
 
-    for (const [who, page, owner] of [
-      ['alice', alice.page, 'you'],
-      ['bob', bob.page, 'them'],
-    ] as const) {
-      const needle = await battlefieldNamed(page, owner, 'Pithing Needle');
-      let seen: Awaited<ReturnType<typeof choiceTags>> = [];
-      try {
-        await expect
-          .poll(async () => (seen = await choiceTags(page, needle)), { timeout: 15_000, message: `${who}: Pithing Needle wears the name chosen` })
-          .toEqual([{ kind: 'card', text: 'Llanowar Elves', glyph: '', tip: 'Named card: Llanowar Elves' }]);
-      } finally {
-        log(`pithing needle (${who})`, { needle, seen });
-      }
+  for (const [who, page, owner] of [
+    ['alice', alice.page, 'you'],
+    ['bob', bob.page, 'them'],
+  ] as const) {
+    const needle = await battlefieldNamed(page, owner, 'Pithing Needle');
+    let seen: Awaited<ReturnType<typeof choiceTags>> = [];
+    try {
+      await expect
+        .poll(async () => (seen = await choiceTags(page, needle)), { timeout: 15_000, message: `${who}: Pithing Needle wears the name chosen` })
+        .toEqual([{ kind: 'card', text: 'Llanowar Elves', glyph: '', tip: 'Named card: Llanowar Elves' }]);
+    } finally {
+      log(`pithing needle (${who})`, { needle, seen });
     }
-  } finally {
-    await stack.stop();
   }
 });

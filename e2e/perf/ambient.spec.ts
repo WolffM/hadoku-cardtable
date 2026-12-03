@@ -33,7 +33,7 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 import { castCard, makeTitled, offeredCard, passOverStack, pressPaymentAuto, stackCount } from '../play/board.ts';
-import { forgeAvailability, startPlayStack } from '../play/harness.ts';
+import { forgeAvailability, forgeTest } from '../play/harness.ts';
 import { startScenarioMatch } from '../play/scenario.ts';
 import { serveRealArt } from './real-art.ts';
 import { emulateScreen, logThreads, runningAnimations, traceSeats, type ThreadReport } from './threads.ts';
@@ -83,67 +83,60 @@ const pause = (page: Page, paused: boolean, names?: readonly string[]): Promise<
 const STACK_LOOPS = ['stack-float', 'stack-drift-x', 'stack-drift-turn'];
 const OK_PULSE = ['live-ok-pulse'];
 
-test(titled('[nightly] perf: a crowded board left alone, with its loops and without, a spell waiting, and a hover'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('[nightly] perf: a crowded board left alone, with its loops and without, a spell waiting, and a hover'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const prepare = async (page: Page): Promise<void> => {
-      await serveRealArt(page);
-      await emulateScreen(page, SCREEN, DPR);
-    };
-    const { alice: a, bob: b } = await startScenarioMatch(browser, stack, 'perf-ambient', { beforeAlice: prepare, beforeBob: prepare });
-    const alice = a.page;
-    const bob = b.page;
-    const both: Seats = [
-      { label: 'alice', page: alice },
-      { label: 'bob', page: bob },
-    ];
-    // Alice's turn, her main phase, Divination offered: the board is drawn and waiting on her.
-    const divination = await offeredCard(alice, 'Divination', { zone: 'hand' });
-    for (const page of [alice, bob]) await page.mouse.move(4, 4);
-    await alice.waitForTimeout(1_500);
+  const prepare = async (page: Page): Promise<void> => {
+    await serveRealArt(page);
+    await emulateScreen(page, SCREEN, DPR);
+  };
+  const { alice: a, bob: b } = await startScenarioMatch(browser, stack, 'perf-ambient', { beforeAlice: prepare, beforeBob: prepare });
+  const alice = a.page;
+  const bob = b.page;
+  const both: Seats = [
+    { label: 'alice', page: alice },
+    { label: 'bob', page: bob },
+  ];
+  // Alice's turn, her main phase, Divination offered: the board is drawn and waiting on her.
+  const divination = await offeredCard(alice, 'Divination', { zone: 'hand' });
+  for (const page of [alice, bob]) await page.mouse.move(4, 4);
+  await alice.waitForTimeout(1_500);
 
-    await window('board', both, WINDOW_MS);
-    for (const { page } of both) await pause(page, true);
-    await window('board-paused', both, WINDOW_MS);
-    for (const { page } of both) await pause(page, false);
+  await window('board', both, WINDOW_MS);
+  for (const { page } of both) await pause(page, true);
+  await window('board-paused', both, WINDOW_MS);
+  for (const { page } of both) await pause(page, false);
 
-    await castCard(alice, divination);
-    await pressPaymentAuto(alice);
-    await expect.poll(() => stackCount(alice), { message: 'Divination waits on the stack', timeout: 30_000 }).toBeGreaterThan(0);
-    await alice.mouse.move(4, 4);
-    await alice.waitForTimeout(1_000);
-    await window('stack', both, WINDOW_MS);
-    // Which of the two groups the waiting spell's cost is: each paused in turn, the other still running.
-    for (const [name, group] of [
-      ['stack-without-pulse', OK_PULSE],
-      ['stack-without-loops', STACK_LOOPS],
-    ] as const) {
-      for (const { page } of both) await pause(page, true, group);
-      await window(name, both, WINDOW_MS);
-      for (const { page } of both) await pause(page, false, group);
-    }
-    await passOverStack(bob);
-    await expect.poll(() => stackCount(alice), { message: 'Divination resolves', timeout: 30_000 }).toBe(0);
-    await alice.waitForTimeout(1_000);
-
-    const cards = await alice.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card]').all();
-    const centres = (await Promise.all(cards.map((c) => c.boundingBox()))).flatMap((box) => (box === null ? [] : [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }]));
-    expect(centres.length, 'alice has cards to hover').toBeGreaterThan(4);
-    await window('hover', [{ label: 'alice', page: alice }], HOVER_MS, async () => {
-      const each = HOVER_MS / centres.length;
-      for (const c of centres) {
-        await alice.mouse.move(c.x, c.y, { steps: 4 });
-        await alice.waitForTimeout(each);
-      }
-    });
-
-    const dir = resolve(import.meta.dirname, '../.run/perf');
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(resolve(dir, 'ambient.json'), JSON.stringify(results, null, 1));
-  } finally {
-    await stack.stop();
+  await castCard(alice, divination);
+  await pressPaymentAuto(alice);
+  await expect.poll(() => stackCount(alice), { message: 'Divination waits on the stack', timeout: 30_000 }).toBeGreaterThan(0);
+  await alice.mouse.move(4, 4);
+  await alice.waitForTimeout(1_000);
+  await window('stack', both, WINDOW_MS);
+  // Which of the two groups the waiting spell's cost is: each paused in turn, the other still running.
+  for (const [name, group] of [
+    ['stack-without-pulse', OK_PULSE],
+    ['stack-without-loops', STACK_LOOPS],
+  ] as const) {
+    for (const { page } of both) await pause(page, true, group);
+    await window(name, both, WINDOW_MS);
+    for (const { page } of both) await pause(page, false, group);
   }
+  await passOverStack(bob);
+  await expect.poll(() => stackCount(alice), { message: 'Divination resolves', timeout: 30_000 }).toBe(0);
+  await alice.waitForTimeout(1_000);
+
+  const cards = await alice.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card]').all();
+  const centres = (await Promise.all(cards.map((c) => c.boundingBox()))).flatMap((box) => (box === null ? [] : [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }]));
+  expect(centres.length, 'alice has cards to hover').toBeGreaterThan(4);
+  await window('hover', [{ label: 'alice', page: alice }], HOVER_MS, async () => {
+    const each = HOVER_MS / centres.length;
+    for (const c of centres) {
+      await alice.mouse.move(c.x, c.y, { steps: 4 });
+      await alice.waitForTimeout(each);
+    }
+  });
+
+  const dir = resolve(import.meta.dirname, '../.run/perf');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(resolve(dir, 'ambient.json'), JSON.stringify(results, null, 1));
 });

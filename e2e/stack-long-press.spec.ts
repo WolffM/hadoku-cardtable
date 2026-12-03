@@ -15,7 +15,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { boxOf, onTopPoint, pointerDrag, pressPoint } from './play/w32.ts';
 
@@ -31,50 +31,43 @@ async function piles(page: Page): Promise<string[][]> {
   );
 }
 
-test(titled('a long press on a pile lifts the whole pile; a press that moves at once still lifts one card'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a long press on a pile lifts the whole pile; a press that moves at once still lifts one card'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'w43-stack-lands');
-    const page = alice.page;
-    await resizeWindow(page, { width: 1280, height: 800 });
-    await expect(page.locator(PILES), 'the scenario’s eight Plains, each its own pile').toHaveCount(8);
-    const ids = (await piles(page)).map((p) => p[0]!);
-    const [a, b, c] = ids;
-    const card = (id: string) => page.locator(`[data-card-id="${id}"]`);
+  const { alice } = await startScenarioMatch(browser, stack, 'w43-stack-lands');
+  const page = alice.page;
+  await resizeWindow(page, { width: 1280, height: 800 });
+  await expect(page.locator(PILES), 'the scenario’s eight Plains, each its own pile').toHaveCount(8);
+  const ids = (await piles(page)).map((p) => p[0]!);
+  const [a, b, c] = ids;
+  const card = (id: string) => page.locator(`[data-card-id="${id}"]`);
 
-    // b and c stacked on a: one pile of three, then five lone lands.
-    for (const id of [b!, c!]) await pointerDrag(page, card(id), onTopPoint(await boxOf(card(a!))));
-    await expect(card(a!)).toHaveAttribute('data-pile-size', '3');
-    const [pile, ...rest] = await piles(page);
-    expect(rest, 'five lone lands after the pile').toEqual(ids.slice(3).map((id) => [id]));
-    expect([...pile!].sort(), 'the pile is a, b and c').toEqual([a, b, c].sort());
-    expect(pile![0], 'on a').toBe(a);
-    const top = pile![pile!.length - 1]!;
+  // b and c stacked on a: one pile of three, then five lone lands.
+  for (const id of [b!, c!]) await pointerDrag(page, card(id), onTopPoint(await boxOf(card(a!))));
+  await expect(card(a!)).toHaveAttribute('data-pile-size', '3');
+  const [pile, ...rest] = await piles(page);
+  expect(rest, 'five lone lands after the pile').toEqual(ids.slice(3).map((id) => [id]));
+  expect([...pile!].sort(), 'the pile is a, b and c').toEqual([a, b, c].sort());
+  expect(pile![0], 'on a').toBe(a);
+  const top = pile![pile!.length - 1]!;
 
-    // Held still on the pile's top card, then carried past the last land's right edge.
-    const last = ids[ids.length - 1]!;
-    const from = await pressPoint(card(top));
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.waitForTimeout(800);
-    const to = await boxOf(card(last));
-    await page.mouse.move(to.x + to.width * 0.95, to.y + to.height / 2, { steps: 12 });
-    await page.mouse.up();
-    const moved = [...ids.slice(3).map((id) => [id]), pile];
-    await expect.poll(() => piles(page), { timeout: 5_000, message: `the whole pile moved after the last land, still ${pile!.join(', ')}` }).toEqual(moved);
-    console.log(`[stack] long press: ${JSON.stringify(await piles(page))}`);
+  // Held still on the pile's top card, then carried past the last land's right edge.
+  const last = ids[ids.length - 1]!;
+  const from = await pressPoint(card(top));
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.waitForTimeout(800);
+  const to = await boxOf(card(last));
+  await page.mouse.move(to.x + to.width * 0.95, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+  const moved = [...ids.slice(3).map((id) => [id]), pile];
+  await expect.poll(() => piles(page), { timeout: 5_000, message: `the whole pile moved after the last land, still ${pile!.join(', ')}` }).toEqual(moved);
+  console.log(`[stack] long press: ${JSON.stringify(await piles(page))}`);
 
-    // A press that moves at once is the one card: the top card alone leaves the pile, before the first land.
-    const first = await boxOf(card(ids[3]!));
-    await pointerDrag(page, card(top), { x: first.x + first.width * 0.05, y: first.y + first.height / 2 });
-    await expect
-      .poll(() => piles(page), { timeout: 5_000, message: 'a quick drag of the top card takes only that card' })
-      .toEqual([[top], ...ids.slice(3).map((id) => [id]), pile!.slice(0, -1)]);
-    console.log(`[stack] quick drag: ${JSON.stringify(await piles(page))}`);
-  } finally {
-    await stack.stop();
-  }
+  // A press that moves at once is the one card: the top card alone leaves the pile, before the first land.
+  const first = await boxOf(card(ids[3]!));
+  await pointerDrag(page, card(top), { x: first.x + first.width * 0.05, y: first.y + first.height / 2 });
+  await expect
+    .poll(() => piles(page), { timeout: 5_000, message: 'a quick drag of the top card takes only that card' })
+    .toEqual([[top], ...ids.slice(3).map((id) => [id]), pile!.slice(0, -1)]);
+  console.log(`[stack] quick drag: ${JSON.stringify(await piles(page))}`);
 });

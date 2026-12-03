@@ -21,7 +21,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 
 const PREFIX = '/cardtable';
 const forge = forgeAvailability();
@@ -51,48 +51,41 @@ function rows(stack: PlayStack, evt: string): Record<string, unknown>[] {
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 }
 
-test(titled('All Random Modern against the AI deals two different decks of one Modern era and starts the match'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('All Random Modern against the AI deals two different decks of one Modern era and starts the match'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    await alice.page.goto(`${stack.origin}${PREFIX}/`);
-    const api = `${stack.origin}${PREFIX}/api`;
+  const alice = await openFriend(browser, 'alice');
+  await alice.page.goto(`${stack.origin}${PREFIX}/`);
+  const api = `${stack.origin}${PREFIX}/api`;
 
-    const made = await sendJson(alice.page, 'POST', `${api}/rooms`, { name: `e2e all random ${Date.now()}`, mode: 'random', modeOptions: { pool: 'modern' } });
-    expect(made.status, `creating the room: ${JSON.stringify(made.body)}`).toBe(201);
-    const roomId = made.body.id as string;
-    const sat = await sendJson(alice.page, 'POST', `${api}/tables/rooms/${roomId}/sit`, {});
-    expect(sat.status, `sitting: ${JSON.stringify(sat.body)}`).toBe(200);
+  const made = await sendJson(alice.page, 'POST', `${api}/rooms`, { name: `e2e all random ${Date.now()}`, mode: 'random', modeOptions: { pool: 'modern' } });
+  expect(made.status, `creating the room: ${JSON.stringify(made.body)}`).toBe(201);
+  const roomId = made.body.id as string;
+  const sat = await sendJson(alice.page, 'POST', `${api}/tables/rooms/${roomId}/sit`, {});
+  expect(sat.status, `sitting: ${JSON.stringify(sat.body)}`).toBe(200);
 
-    const started = await sendJson(alice.page, 'POST', `${api}/play/matches`, { room: roomId, bot: true });
-    expect(started.status, `starting against the AI with no deck loaded: ${JSON.stringify(started.body)}`).toBe(201);
-    const matchId = started.body.matchId as string;
-    await alice.page.goto(`${stack.origin}${PREFIX}/#/match/${matchId}`);
-    await expect(alice.page.locator('[aria-label="Game board"]'), "alice's board came up").toBeVisible({ timeout: 60_000 });
+  const started = await sendJson(alice.page, 'POST', `${api}/play/matches`, { room: roomId, bot: true });
+  expect(started.status, `starting against the AI with no deck loaded: ${JSON.stringify(started.body)}`).toBe(201);
+  const matchId = started.body.matchId as string;
+  await alice.page.goto(`${stack.origin}${PREFIX}/#/match/${matchId}`);
+  await expect(alice.page.locator('[aria-label="Game board"]'), "alice's board came up").toBeVisible({ timeout: 60_000 });
 
-    const deal = rows(stack, 'room-random-dealt').find((r) => r.room === roomId);
-    const start = rows(stack, 'room-match-started').find((r) => r.matchId === matchId);
-    console.log(`[ar] deal ${JSON.stringify(deal)}`);
-    console.log(`[ar] start ${JSON.stringify(start)}`);
-    expect(deal, 'the server dealt the table').toBeDefined();
-    expect(deal!.pool).toBe('modern');
-    expect(deal!.opponent).toBe('ai');
-    const [a, b] = deal!.decks as string[];
-    expect(a, 'two different decks').not.toBe(b);
+  const deal = rows(stack, 'room-random-dealt').find((r) => r.room === roomId);
+  const start = rows(stack, 'room-match-started').find((r) => r.matchId === matchId);
+  console.log(`[ar] deal ${JSON.stringify(deal)}`);
+  console.log(`[ar] start ${JSON.stringify(start)}`);
+  expect(deal, 'the server dealt the table').toBeDefined();
+  expect(deal!.pool).toBe('modern');
+  expect(deal!.opponent).toBe('ai');
+  const [a, b] = deal!.decks as string[];
+  expect(a, 'two different decks').not.toBe(b);
 
-    const catalog = await sendJson(alice.page, 'GET', `${api}/tables/decks`);
-    const byId = new Map((catalog.body.decks as { id: string; era: string; name: string }[]).map((d) => [d.id, d]));
-    expect([byId.get(a!)?.era, byId.get(b!)?.era], 'both decks are of the dealt era').toEqual([deal!.era, deal!.era]);
-    expect(String(deal!.era)).toMatch(/^modern-/);
-    expect(start?.opponent).toBe('ai');
-    // The start names the human seats' decks; the AI's is the deal's second (`tables.test.ts` reads it off the spec).
-    expect(start?.decks, 'alice plays the first dealt deck').toEqual([byId.get(a!)?.name]);
-  } finally {
-    await stack.stop();
-  }
+  const catalog = await sendJson(alice.page, 'GET', `${api}/tables/decks`);
+  const byId = new Map((catalog.body.decks as { id: string; era: string; name: string }[]).map((d) => [d.id, d]));
+  expect([byId.get(a!)?.era, byId.get(b!)?.era], 'both decks are of the dealt era').toEqual([deal!.era, deal!.era]);
+  expect(String(deal!.era)).toMatch(/^modern-/);
+  expect(start?.opponent).toBe('ai');
+  // The start names the human seats' decks; the AI's is the deal's second (`tables.test.ts` reads it off the spec).
+  expect(start?.decks, 'alice plays the first dealt deck').toEqual([byId.get(a!)?.name]);
 });
 
 /**
@@ -101,44 +94,37 @@ test(titled('All Random Modern against the AI deals two different decks of one M
  * Alice, against the AI in an unlocked All Random room, concedes game 1 and presses Rematch: the sideboard
  * step, and game 2 of the series plays the same two decks: the server deals once, and the AI's deck hash holds.
  */
-test(titled('All Random against the AI: a Rematch sideboards and game 2 plays the same two decks'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('All Random against the AI: a Rematch sideboards and game 2 plays the same two decks'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    await alice.page.goto(`${stack.origin}${PREFIX}/`);
-    const api = `${stack.origin}${PREFIX}/api`;
-    const made = await sendJson(alice.page, 'POST', `${api}/rooms`, { name: `e2e all random rematch ${Date.now()}`, mode: 'random', modeOptions: { pool: 'modern' } });
-    expect(made.status, `creating the room: ${JSON.stringify(made.body)}`).toBe(201);
-    const roomId = made.body.id as string;
-    expect((await sendJson(alice.page, 'POST', `${api}/tables/rooms/${roomId}/sit`, {})).status).toBe(200);
-    const started = await sendJson(alice.page, 'POST', `${api}/play/matches`, { room: roomId, bot: true });
-    expect(started.status, JSON.stringify(started.body)).toBe(201);
-    const game1 = started.body.matchId as string;
-    await alice.page.goto(`${stack.origin}${PREFIX}/#/match/${game1}`);
-    await expect(alice.page.locator('[aria-label="Game board"]'), 'game 1').toBeVisible({ timeout: 60_000 });
+  const alice = await openFriend(browser, 'alice');
+  await alice.page.goto(`${stack.origin}${PREFIX}/`);
+  const api = `${stack.origin}${PREFIX}/api`;
+  const made = await sendJson(alice.page, 'POST', `${api}/rooms`, { name: `e2e all random rematch ${Date.now()}`, mode: 'random', modeOptions: { pool: 'modern' } });
+  expect(made.status, `creating the room: ${JSON.stringify(made.body)}`).toBe(201);
+  const roomId = made.body.id as string;
+  expect((await sendJson(alice.page, 'POST', `${api}/tables/rooms/${roomId}/sit`, {})).status).toBe(200);
+  const started = await sendJson(alice.page, 'POST', `${api}/play/matches`, { room: roomId, bot: true });
+  expect(started.status, JSON.stringify(started.body)).toBe(201);
+  const game1 = started.body.matchId as string;
+  await alice.page.goto(`${stack.origin}${PREFIX}/#/match/${game1}`);
+  await expect(alice.page.locator('[aria-label="Game board"]'), 'game 1').toBeVisible({ timeout: 60_000 });
 
-    await alice.page.getByTestId('live-concede').click();
-    await alice.page.getByTestId('live-concede-yes').click();
-    await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
-    await alice.page.getByTestId('game-result-rematch').click();
-    await alice.page.getByTestId('game-result-next').click({ timeout: 30_000 });
-    await alice.page.getByTestId('sideboard-ready').click({ timeout: 30_000 });
-    await expect
-      .poll(() => rows(stack, 'room-match-started').filter((r) => r.room === roomId).length, { timeout: 60_000, message: 'game 2 starts' })
-      .toBe(2);
-    const [first, second] = rows(stack, 'room-match-started').filter((r) => r.room === roomId);
-    console.log(`[ar] rematch starts ${JSON.stringify([first, second])}`);
-    console.log(`[ar] deals ${JSON.stringify(rows(stack, 'room-random-dealt').filter((r) => r.room === roomId))}`);
-    expect(second!.matchId).not.toBe(game1);
-    expect(rows(stack, 'room-random-dealt').filter((r) => r.room === roomId), 'one deal for the series').toHaveLength(1);
-    // Alice's game 2 is her sideboard step's re-submission of the same 75 (a hold the server takes in
-    // sideboarding only when it is the series' own cards, `sideboardIssue`), so its text is hers, not the deal's.
-    expect(second!.botDeck, 'the AI plays the same deck').toBe(first!.botDeck);
-    expect(second!.decks, 'her sideboarded 75 keeps its name').toEqual(first!.decks);
-  } finally {
-    await stack.stop();
-  }
+  await alice.page.getByTestId('live-concede').click();
+  await alice.page.getByTestId('live-concede-yes').click();
+  await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
+  await alice.page.getByTestId('game-result-rematch').click();
+  await alice.page.getByTestId('game-result-next').click({ timeout: 30_000 });
+  await alice.page.getByTestId('sideboard-ready').click({ timeout: 30_000 });
+  await expect
+    .poll(() => rows(stack, 'room-match-started').filter((r) => r.room === roomId).length, { timeout: 60_000, message: 'game 2 starts' })
+    .toBe(2);
+  const [first, second] = rows(stack, 'room-match-started').filter((r) => r.room === roomId);
+  console.log(`[ar] rematch starts ${JSON.stringify([first, second])}`);
+  console.log(`[ar] deals ${JSON.stringify(rows(stack, 'room-random-dealt').filter((r) => r.room === roomId))}`);
+  expect(second!.matchId).not.toBe(game1);
+  expect(rows(stack, 'room-random-dealt').filter((r) => r.room === roomId), 'one deal for the series').toHaveLength(1);
+  // Alice's game 2 is her sideboard step's re-submission of the same 75 (a hold the server takes in
+  // sideboarding only when it is the series' own cards, `sideboardIssue`), so its text is hers, not the deal's.
+  expect(second!.botDeck, 'the AI plays the same deck').toBe(first!.botDeck);
+  expect(second!.decks, 'her sideboarded 75 keeps its name').toEqual(first!.decks);
 });

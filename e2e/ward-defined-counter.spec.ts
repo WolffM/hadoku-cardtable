@@ -23,7 +23,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { dragHandCard, makeTitled, offeredCard, pressOffered, resizeWindow, says } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -62,55 +62,48 @@ async function watchDoomBladeMarks(page: Page): Promise<void> {
 
 const doomBladeMarks = (page: Page): Promise<Mark[]> => page.evaluate(() => (window as unknown as { __wardMarks: () => Mark[] }).__wardMarks());
 
-test(
+forgeTest(
   titled('ward counters a mandatory single-target spell by a Defined reference — the countered beat still plays, never a bare vanish'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(2 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice, bob } = await startScenarioMatch(browser, stack, 'ward-defined-counter');
-      void bob;
-      await resizeWindow(alice.page, { width: 1600, height: 1000 });
+    const { alice, bob } = await startScenarioMatch(browser, stack, 'ward-defined-counter');
+    void bob;
+    await resizeWindow(alice.page, { width: 1600, height: 1000 });
 
-      const blade = await offeredCard(alice.page, 'Doom Blade', { zone: 'hand', timeout: 45_000, message: 'alice is offered Doom Blade' });
-      const armadillo = alice.page.locator('[data-zone="battlefield"][data-owner="them"] [data-board-card]');
-      await expect(armadillo, "bob's warded Armored Armadillo is on his battlefield").toHaveCount(1);
+    const blade = await offeredCard(alice.page, 'Doom Blade', { zone: 'hand', timeout: 45_000, message: 'alice is offered Doom Blade' });
+    const armadillo = alice.page.locator('[data-zone="battlefield"][data-owner="them"] [data-board-card]');
+    await expect(armadillo, "bob's warded Armored Armadillo is on his battlefield").toHaveCount(1);
 
-      await watchDoomBladeMarks(alice.page);
+    await watchDoomBladeMarks(alice.page);
 
-      // Released over alice's own battlefield: a targeted card, so anywhere
-      // outside the hand is a legal park spot (`drag.spec.ts`'s own pattern for
-      // this exact scenario shape).
-      const battlefield = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-      const armed = await dragHandCard(alice.page, blade, { x: battlefield.x + battlefield.width / 2, y: battlefield.y + battlefield.height / 2 });
-      expect(armed, 'the press armed the Arena gesture').toBe(true);
+    // Released over alice's own battlefield: a targeted card, so anywhere
+    // outside the hand is a legal park spot (`drag.spec.ts`'s own pattern for
+    // this exact scenario shape).
+    const battlefield = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
+    const armed = await dragHandCard(alice.page, blade, { x: battlefield.x + battlefield.width / 2, y: battlefield.y + battlefield.height / 2 });
+    expect(armed, 'the press armed the Arena gesture').toBe(true);
 
-      await expect.poll(() => says(alice.page), { timeout: 10_000, message: 'the cast reached Forge: it opened a targeting ask' }).toMatch(/Doom Blade.*target/is);
-      await expect(armadillo, "Forge's ask offers Armored Armadillo").toHaveAttribute('data-selectable', /.*/, { timeout: 10_000 });
-      expect(await pressOffered(armadillo.first()), 'Armored Armadillo pressed as the target').toBe(true);
+    await expect.poll(() => says(alice.page), { timeout: 10_000, message: 'the cast reached Forge: it opened a targeting ask' }).toMatch(/Doom Blade.*target/is);
+    await expect(armadillo, "Forge's ask offers Armored Armadillo").toHaveAttribute('data-selectable', /.*/, { timeout: 10_000 });
+    expect(await pressOffered(armadillo.first()), 'Armored Armadillo pressed as the target').toBe(true);
 
-      // Settled when Doom Blade's own element has left the stack. Not "no placed spell": that is
-      // also true before the cast is drawn at all.
-      const doomBlade = alice.page.locator('[data-placed-spell][aria-label*="Doom Blade"]');
-      await expect(doomBlade, 'Doom Blade is drawn on the stack').not.toHaveCount(0, { timeout: 20_000 });
-      await expect
-        .poll(() => doomBlade.count(), {
-          timeout: 20_000,
-          message: 'Doom Blade left the stack',
-        })
-        .toBe(0);
+    // Settled when Doom Blade's own element has left the stack. Not "no placed spell": that is
+    // also true before the cast is drawn at all.
+    const doomBlade = alice.page.locator('[data-placed-spell][aria-label*="Doom Blade"]');
+    await expect(doomBlade, 'Doom Blade is drawn on the stack').not.toHaveCount(0, { timeout: 20_000 });
+    await expect
+      .poll(() => doomBlade.count(), {
+        timeout: 20_000,
+        message: 'Doom Blade left the stack',
+      })
+      .toBe(0);
 
-      await expect(armadillo, 'Armored Armadillo took no damage — Doom Blade never resolved').toHaveCount(1);
+    await expect(armadillo, 'Armored Armadillo took no damage — Doom Blade never resolved').toHaveCount(1);
 
-      const marks = await doomBladeMarks(alice.page);
-      console.log(`[ward-defined-counter] alice: ${marks.map((m) => `${m.t}ms ${m.mark}`).join(' → ')}`);
-      const first = (mark: string): number | undefined => marks.find((m) => m.mark === mark)?.t;
-      expect(first('countered'), 'Doom Blade got the countered beat — never a bare vanish').not.toBeUndefined();
-      expect(first('gone')!, 'Doom Blade’s element is removed only after the countered mark, never before').toBeGreaterThanOrEqual(first('countered')!);
-    } finally {
-      await stack.stop();
-    }
+    const marks = await doomBladeMarks(alice.page);
+    console.log(`[ward-defined-counter] alice: ${marks.map((m) => `${m.t}ms ${m.mark}`).join(' → ')}`);
+    const first = (mark: string): number | undefined => marks.find((m) => m.mark === mark)?.t;
+    expect(first('countered'), 'Doom Blade got the countered beat — never a bare vanish').not.toBeUndefined();
+    expect(first('gone')!, 'Doom Blade’s element is removed only after the countered mark, never before').toBeGreaterThanOrEqual(first('countered')!);
   },
 );

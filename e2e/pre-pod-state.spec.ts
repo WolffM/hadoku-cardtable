@@ -20,7 +20,7 @@ import { PREFIX } from './identities.ts';
 import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
 import { enterMyGames, makeTitled, pressIntoGame2, resizeWindow, roomIdFromAddress, ROOM_PAGE, sideboardFromTablePage } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { openHub, openMyTable, submitCreateRoom } from './play/rooms.ts';
 import { pickFromPack } from './draftActions.ts';
 
@@ -101,149 +101,142 @@ function placedOnce(pod: PodRead, active: string[], round: number): void {
  * One cell of the matrix on real Forge: `names` sit at seats 0.., the rest close, `leaver` presses Leave mid-draft,
  * the server restarts mid-draft and mid-round 1, and the leader (`names[0]`) DQs someone at a round-2 table.
  */
-async function podCell(browser: Browser, jar: { jar: string; res: string }, names: string[], leaver: string): Promise<void> {
-  const stack = await startPlayStack(jar);
+async function podCell(browser: Browser, stack: PlayStack, names: string[], leaver: string): Promise<void> {
   const origin = stack.origin;
-  try {
-    const players: Friend[] = [];
-    for (const n of names) players.push(await openFriend(browser, n));
-    const [leader] = players as [Friend];
-    const gone = players.find((p) => p.name === leaver)!;
-    const staying = players.filter((p) => p !== gone);
+  const players: Friend[] = [];
+  for (const n of names) players.push(await openFriend(browser, n));
+  const [leader] = players as [Friend];
+  const gone = players.find((p) => p.name === leaver)!;
+  const staying = players.filter((p) => p !== gone);
 
-    /* ── the leader makes the pod, the others come in, the field sits, the rest close ── */
-    await leader.page.goto(`${origin}${PREFIX}/`);
-    await submitCreateRoom(leader.page, { name: `e2e pre-pod ${names.length} ${Date.now()}`, gameType: 'draft' });
-    const roomId = await roomIdFromAddress(leader.page);
-    const roomUrl = `${origin}${PREFIX}/#/room/${roomId}`;
-    for (const p of players.slice(1)) {
-      await p.page.goto(roomUrl);
-      await expect(p.page.getByTestId('draft-lobby'), `${p.name}: joined the room`).toBeVisible({ timeout: UI_TIMEOUT });
-    }
-    // The lobby draws before its join lands, so wait on the room naming everyone.
-    const wanted = players.map((p) => `e2e-${p.name}`);
-    await expect
-      .poll(async () => {
-        const { members } = await roomOf(leader, origin, roomId);
-        return wanted.filter((n) => !members.some((m) => m.name === n));
-      }, { timeout: UI_TIMEOUT, message: 'every drafter is a member' })
-      .toEqual([]);
-    // `useWhoami()` reads the real `fk:` id, which this edge serves no `/session/whoami` for (`w72-pod.spec.ts`).
-    const members = (await roomOf(leader, origin, roomId)).members;
-    const idOf = new Map<Friend, string>();
-    const friendOf = new Map<string, Friend>();
-    for (const p of players) {
-      const me = members.find((m) => m.name === `e2e-${p.name}`);
-      if (me === undefined) throw new Error(`${p.name}: not among the room's members`);
-      idOf.set(p, me.id);
-      friendOf.set(me.id, p);
-      await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
-      await p.page.reload();
-      await resizeWindow(p.page, { width: 1280, height: 800 });
-    }
-    for (const p of players) await expect(p.page.getByTestId('pod-seats'), `${p.name}: the pod's seats are up`).toBeVisible({ timeout: UI_TIMEOUT });
-    await arrangePod(players.map((p, seat) => [p.page, seat] as [Page, number]));
-    const closed = Array.from({ length: 8 - players.length }, (_, k) => players.length + k);
-    for (const seat of closed) await leader.page.locator(`[data-testid="pod-seat-close"][data-seat="${seat}"]`).click();
-    await expect(leader.page.locator('[data-testid^="pod-seat-"][data-closed]')).toHaveCount(closed.length);
-    for (const p of players) await readyPod(p.page);
-    for (const p of players) await expect(p.page.getByTestId('pod'), `${p.name}: the pod is dealt`).toBeVisible({ timeout: UI_TIMEOUT });
-
-    /* ── a few picks, then a deploy mid-draft ─────────────────────────── */
-    await Promise.all(players.map((p) => pickSome(p.page, 2)));
-    await stack.restart();
-    for (const p of players) {
-      await expect(p.page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first(), `${p.name}: back on a pick after the restart`).toBeVisible({ timeout: 60_000 });
-    }
-    console.log(`[pre-pod] ${names.length}: restart mid-draft, all ${names.length} back on a pick`);
-
-    /* ── the leaver presses Leave mid-draft; the pick timer is off ────── */
-    // Off the room screen first, as the real Leave does (`leaveRoomThen`): a room screen still drawn
-    // when its viewer stops being a member joins them again on the next read.
-    await gone.page.goto('about:blank');
-    expect((await api(gone, origin, 'POST', `/rooms/${roomId}/leave?drop=1`)).status, `${leaver} leaves`).toBe(200);
-    await gone.page.close();
-    // Their seat is picked for (the draft bot), or this never finishes and the test times out.
-    await Promise.all(staying.map((p) => draftUntilDone(p.page)));
-    console.log(`[pre-pod] ${names.length}: the draft finished without ${leaver}`);
-    for (const p of staying) {
-      await expect(p.page.getByTestId('deck-editor'), `${p.name}: the editor`).toBeVisible({ timeout: UI_TIMEOUT });
-      await trimMainDeck(p.page, 40, p.name);
-      await p.page.getByTestId('play-deck').click();
-      await p.page.waitForURL(ROOM_PAGE, { timeout: UI_TIMEOUT });
-    }
-
-    /* ── round 1: the leaver is out and no table waits for them ───────── */
-    let pod = (await roomOf(leader, origin, roomId)).game.pod;
-    console.log(`[pre-pod] ${names.length}: round 1 pairings ${JSON.stringify(pod.pairings)} results ${JSON.stringify(pod.results)} dropped ${JSON.stringify(pod.dropped)}`);
-    const goneId = idOf.get(gone)!;
-    expect(pod.dropped, `${leaver} is out from round 1`).toContain(goneId);
-    expect(pod.pairings.some((x) => x.players.includes(goneId)), `no table waits for ${leaver}`).toBe(false);
-    placedOnce(pod, staying.map((p) => idOf.get(p)!), 1);
-    const tables = tablesOf(pod, friendOf);
-    const seated = tables.flat();
-    await enterMyGames(seated.map((p) => p.page), matchUrl, UI_TIMEOUT);
-    for (const p of seated) await expect(board(p), `${p.name}: on round 1's board`).toBeVisible({ timeout: UI_TIMEOUT });
-    const matchOf = new Map(seated.map((p) => [p, matchUrl.exec(p.page.url())![1]!]));
-
-    /* ── a deploy mid-round ───────────────────────────────────────────── */
-    await stack.restart();
-    for (const p of seated) {
-      await expect(p.page.getByTestId('live-status'), `${p.name}: rejoined after the restart`).toHaveCount(0, { timeout: 60_000 });
-      await expect(board(p)).toBeVisible({ timeout: UI_TIMEOUT });
-      expect(matchUrl.exec(p.page.url())?.[1], `${p.name}: the same match`).toBe(matchOf.get(p));
-    }
-    console.log(`[pre-pod] ${names.length}: restart mid-round, ${seated.length} back on their matches`);
-    for (const [a, b] of tables) await concedeMatch(a, b, roomUrl);
-
-    /* ── round 2, and the leader DQs someone at a table before their game ── */
-    await expect.poll(async () => (await roomOf(leader, origin, roomId)).game.pod.round, { timeout: UI_TIMEOUT, message: 'round 2 pairs' }).toBe(2);
-    pod = (await roomOf(leader, origin, roomId)).game.pod;
-    console.log(`[pre-pod] ${names.length}: round 2 pairings ${JSON.stringify(pod.pairings)} results ${JSON.stringify(pod.results)}`);
-    placedOnce(pod, staying.map((p) => idOf.get(p)!), 2);
-    const target = pod.pairings.flatMap((x) => x.players).find((id) => id !== idOf.get(leader));
-    if (target === undefined) throw new Error('round 2 has no table without the leader');
-    const dq = await api<{ tableId: string | null }>(leader, origin, 'POST', `/rooms/${roomId}/pod/dq`, { memberId: target });
-    expect(dq.status, 'the leader DQs a player').toBe(200);
-    pod = (await roomOf(leader, origin, roomId)).game.pod;
-    expect(pod.dropped, 'the DQ is out').toContain(target);
-    // Their forfeited table stays in the round's pairings until the round ends, settled; a pairing of theirs with no result would wait.
-    const after = pod;
-    const waiting = after.pairings.filter((x) => x.players.includes(target) && !after.results.some((r) => r.round === after.round && (r.playerA === target || r.playerB === target)));
-    expect(waiting, 'no table waits for the DQ').toEqual([]);
-    const theirs = pod.results.find((r) => r.round === 2 && (r.playerA === target || r.playerB === target));
-    expect(theirs, 'the DQ concedes their round-2 match').toBeDefined();
-    const own = theirs!.playerA === target ? theirs!.gamesA : theirs!.gamesB;
-    const other = theirs!.playerA === target ? theirs!.gamesB : theirs!.gamesA;
-    expect(other, 'the DQ concedes their round-2 match').toBeGreaterThan(own);
-    console.log(`[pre-pod] ${names.length}: after DQ results ${JSON.stringify(pod.results)} dropped ${JSON.stringify(pod.dropped)}`);
-
-    /* ── the hub names everyone, gone or not ─────────────────────────── */
-    await openHub(leader.page, roomUrl);
-    const standings = leader.page.getByTestId('pod-standings');
-    await expect(standings, 'standings on the hub').toBeVisible({ timeout: UI_TIMEOUT });
-    await expect(leader.page.getByTestId(/^pod-standings-row-\d+$/)).toHaveCount(players.length);
-    for (const p of players) await expect(standings, `${p.name} is named`).toContainText(`e2e-${p.name}`);
-    await expect(standings, 'no raw id').not.toContainText('fk:');
-  } finally {
-    await stack.stop();
+  /* ── the leader makes the pod, the others come in, the field sits, the rest close ── */
+  await leader.page.goto(`${origin}${PREFIX}/`);
+  await submitCreateRoom(leader.page, { name: `e2e pre-pod ${names.length} ${Date.now()}`, gameType: 'draft' });
+  const roomId = await roomIdFromAddress(leader.page);
+  const roomUrl = `${origin}${PREFIX}/#/room/${roomId}`;
+  for (const p of players.slice(1)) {
+    await p.page.goto(roomUrl);
+    await expect(p.page.getByTestId('draft-lobby'), `${p.name}: joined the room`).toBeVisible({ timeout: UI_TIMEOUT });
   }
+  // The lobby draws before its join lands, so wait on the room naming everyone.
+  const wanted = players.map((p) => `e2e-${p.name}`);
+  await expect
+    .poll(async () => {
+      const { members } = await roomOf(leader, origin, roomId);
+      return wanted.filter((n) => !members.some((m) => m.name === n));
+    }, { timeout: UI_TIMEOUT, message: 'every drafter is a member' })
+    .toEqual([]);
+  // `useWhoami()` reads the real `fk:` id, which this edge serves no `/session/whoami` for (`w72-pod.spec.ts`).
+  const members = (await roomOf(leader, origin, roomId)).members;
+  const idOf = new Map<Friend, string>();
+  const friendOf = new Map<string, Friend>();
+  for (const p of players) {
+    const me = members.find((m) => m.name === `e2e-${p.name}`);
+    if (me === undefined) throw new Error(`${p.name}: not among the room's members`);
+    idOf.set(p, me.id);
+    friendOf.set(me.id, p);
+    await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
+    await p.page.reload();
+    await resizeWindow(p.page, { width: 1280, height: 800 });
+  }
+  for (const p of players) await expect(p.page.getByTestId('pod-seats'), `${p.name}: the pod's seats are up`).toBeVisible({ timeout: UI_TIMEOUT });
+  await arrangePod(players.map((p, seat) => [p.page, seat] as [Page, number]));
+  const closed = Array.from({ length: 8 - players.length }, (_, k) => players.length + k);
+  for (const seat of closed) await leader.page.locator(`[data-testid="pod-seat-close"][data-seat="${seat}"]`).click();
+  await expect(leader.page.locator('[data-testid^="pod-seat-"][data-closed]')).toHaveCount(closed.length);
+  for (const p of players) await readyPod(p.page);
+  for (const p of players) await expect(p.page.getByTestId('pod'), `${p.name}: the pod is dealt`).toBeVisible({ timeout: UI_TIMEOUT });
+
+  /* ── a few picks, then a deploy mid-draft ─────────────────────────── */
+  await Promise.all(players.map((p) => pickSome(p.page, 2)));
+  await stack.restart();
+  for (const p of players) {
+    await expect(p.page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first(), `${p.name}: back on a pick after the restart`).toBeVisible({ timeout: 60_000 });
+  }
+  console.log(`[pre-pod] ${names.length}: restart mid-draft, all ${names.length} back on a pick`);
+
+  /* ── the leaver presses Leave mid-draft; the pick timer is off ────── */
+  // Off the room screen first, as the real Leave does (`leaveRoomThen`): a room screen still drawn
+  // when its viewer stops being a member joins them again on the next read.
+  await gone.page.goto('about:blank');
+  expect((await api(gone, origin, 'POST', `/rooms/${roomId}/leave?drop=1`)).status, `${leaver} leaves`).toBe(200);
+  await gone.page.close();
+  // Their seat is picked for (the draft bot), or this never finishes and the test times out.
+  await Promise.all(staying.map((p) => draftUntilDone(p.page)));
+  console.log(`[pre-pod] ${names.length}: the draft finished without ${leaver}`);
+  for (const p of staying) {
+    await expect(p.page.getByTestId('deck-editor'), `${p.name}: the editor`).toBeVisible({ timeout: UI_TIMEOUT });
+    await trimMainDeck(p.page, 40, p.name);
+    await p.page.getByTestId('play-deck').click();
+    await p.page.waitForURL(ROOM_PAGE, { timeout: UI_TIMEOUT });
+  }
+
+  /* ── round 1: the leaver is out and no table waits for them ───────── */
+  let pod = (await roomOf(leader, origin, roomId)).game.pod;
+  console.log(`[pre-pod] ${names.length}: round 1 pairings ${JSON.stringify(pod.pairings)} results ${JSON.stringify(pod.results)} dropped ${JSON.stringify(pod.dropped)}`);
+  const goneId = idOf.get(gone)!;
+  expect(pod.dropped, `${leaver} is out from round 1`).toContain(goneId);
+  expect(pod.pairings.some((x) => x.players.includes(goneId)), `no table waits for ${leaver}`).toBe(false);
+  placedOnce(pod, staying.map((p) => idOf.get(p)!), 1);
+  const tables = tablesOf(pod, friendOf);
+  const seated = tables.flat();
+  await enterMyGames(seated.map((p) => p.page), matchUrl, UI_TIMEOUT);
+  for (const p of seated) await expect(board(p), `${p.name}: on round 1's board`).toBeVisible({ timeout: UI_TIMEOUT });
+  const matchOf = new Map(seated.map((p) => [p, matchUrl.exec(p.page.url())![1]!]));
+
+  /* ── a deploy mid-round ───────────────────────────────────────────── */
+  await stack.restart();
+  for (const p of seated) {
+    await expect(p.page.getByTestId('live-status'), `${p.name}: rejoined after the restart`).toHaveCount(0, { timeout: 60_000 });
+    await expect(board(p)).toBeVisible({ timeout: UI_TIMEOUT });
+    expect(matchUrl.exec(p.page.url())?.[1], `${p.name}: the same match`).toBe(matchOf.get(p));
+  }
+  console.log(`[pre-pod] ${names.length}: restart mid-round, ${seated.length} back on their matches`);
+  for (const [a, b] of tables) await concedeMatch(a, b, roomUrl);
+
+  /* ── round 2, and the leader DQs someone at a table before their game ── */
+  await expect.poll(async () => (await roomOf(leader, origin, roomId)).game.pod.round, { timeout: UI_TIMEOUT, message: 'round 2 pairs' }).toBe(2);
+  pod = (await roomOf(leader, origin, roomId)).game.pod;
+  console.log(`[pre-pod] ${names.length}: round 2 pairings ${JSON.stringify(pod.pairings)} results ${JSON.stringify(pod.results)}`);
+  placedOnce(pod, staying.map((p) => idOf.get(p)!), 2);
+  const target = pod.pairings.flatMap((x) => x.players).find((id) => id !== idOf.get(leader));
+  if (target === undefined) throw new Error('round 2 has no table without the leader');
+  const dq = await api<{ tableId: string | null }>(leader, origin, 'POST', `/rooms/${roomId}/pod/dq`, { memberId: target });
+  expect(dq.status, 'the leader DQs a player').toBe(200);
+  pod = (await roomOf(leader, origin, roomId)).game.pod;
+  expect(pod.dropped, 'the DQ is out').toContain(target);
+  // Their forfeited table stays in the round's pairings until the round ends, settled; a pairing of theirs with no result would wait.
+  const after = pod;
+  const waiting = after.pairings.filter((x) => x.players.includes(target) && !after.results.some((r) => r.round === after.round && (r.playerA === target || r.playerB === target)));
+  expect(waiting, 'no table waits for the DQ').toEqual([]);
+  const theirs = pod.results.find((r) => r.round === 2 && (r.playerA === target || r.playerB === target));
+  expect(theirs, 'the DQ concedes their round-2 match').toBeDefined();
+  const own = theirs!.playerA === target ? theirs!.gamesA : theirs!.gamesB;
+  const other = theirs!.playerA === target ? theirs!.gamesB : theirs!.gamesA;
+  expect(other, 'the DQ concedes their round-2 match').toBeGreaterThan(own);
+  console.log(`[pre-pod] ${names.length}: after DQ results ${JSON.stringify(pod.results)} dropped ${JSON.stringify(pod.dropped)}`);
+
+  /* ── the hub names everyone, gone or not ─────────────────────────── */
+  await openHub(leader.page, roomUrl);
+  const standings = leader.page.getByTestId('pod-standings');
+  await expect(standings, 'standings on the hub').toBeVisible({ timeout: UI_TIMEOUT });
+  await expect(leader.page.getByTestId(/^pod-standings-row-\d+$/)).toHaveCount(players.length);
+  for (const p of players) await expect(standings, `${p.name} is named`).toContainText(`e2e-${p.name}`);
+  await expect(standings, 'no raw id').not.toContainText('fk:');
 }
 
 const title = (what: string): string => titled(`a draft pod (${what}) through a deploy mid-draft, the leaver, a deploy mid-round and a DQ between rounds: nobody is stranded and everyone is named`);
 
-/** One cell: the forge check, then the run. Each cell's `test()` is its own line, since forge.yml re-runs a red by its file and line. */
-async function runCell(browser: Browser, field: string[], leaver: string): Promise<void> {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+/** One cell: its time budget, then the run. Each cell's `test()` is its own line, since forge.yml re-runs a red by its file and line. */
+async function runCell(browser: Browser, stack: PlayStack, field: string[], leaver: string): Promise<void> {
   test.setTimeout(16 * 60_000);
-  await podCell(browser, forge, field, leaver);
+  await podCell(browser, stack, field, leaver);
 }
 
 // The leaver is never paired (`#pairRound`): three play on, one table and a bye each round.
-test(title('four drafters, one leaves'), ({ browser }) => runCell(browser, ['alice', 'bob', 'carol', 'erin'], 'carol'));
+forgeTest(title('four drafters, one leaves'), ({ browser, stack }) => runCell(browser, stack, ['alice', 'bob', 'carol', 'erin'], 'carol'));
 // Four play on: two tables, no bye.
-test(title('five drafters, one leaves: four play on'), ({ browser }) => runCell(browser, ['alice', 'bob', 'carol', 'erin', 'drafter3'], 'carol'));
+forgeTest(title('five drafters, one leaves: four play on'), ({ browser, stack }) => runCell(browser, stack, ['alice', 'bob', 'carol', 'erin', 'drafter3'], 'carol'));
 // Sunday's pod: eight humans and no bots, one leaves mid-draft; seven play on, three tables and a bye each round.
-test(title('eight drafters, one leaves: a full pod, seven play on'), ({ browser }) =>
-  runCell(browser, ['alice', 'bob', 'carol', 'erin', 'drafter3', 'drafter4', 'drafter5', 'drafter6'], 'carol'));
+forgeTest(title('eight drafters, one leaves: a full pod, seven play on'), ({ browser, stack }) =>
+  runCell(browser, stack, ['alice', 'bob', 'carol', 'erin', 'drafter3', 'drafter4', 'drafter5', 'drafter6'], 'carol'));

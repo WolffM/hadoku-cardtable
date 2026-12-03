@@ -49,7 +49,7 @@ import { fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
 import { PREFIX } from './identities.ts';
 import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, PLAY_CUBES_DIR, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, PLAY_CUBES_DIR } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 
 const forge = forgeAvailability();
@@ -126,110 +126,102 @@ function seedUnplayableCube(): void {
   );
 }
 
-test(
+forgeTest.beforeEach(() => {
+  seedUnplayableCube();
+});
+
+forgeTest(
   titled("the leader picks the pod's cube, it is live for everyone seated, the first pack is drawn from it, and a Forge-unplayable cube is refused at selection"),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(6 * 60_000);
 
-    seedUnplayableCube();
-
-    const stack = await startPlayStack(forge);
     const origin = stack.origin;
     let alice: Player | undefined;
     let bob: Player | undefined;
-    try {
-      alice = await openFriend(browser, 'alice');
-      bob = await openFriend(browser, 'bob');
-      const players = [alice, bob];
+    alice = await openFriend(browser, 'alice');
+    bob = await openFriend(browser, 'bob');
+    const players = [alice, bob];
 
-      /* ── alice makes the draft room, bob finds it ────────────────────── */
-      await alice.page.goto(`${origin}${PREFIX}/`);
-      const roomName = `e2e draft-pools ${Date.now()}`;
-      await submitCreateRoom(alice.page, { name: roomName, gameType: 'draft' });
-      const roomId = await roomIdFromAddress(alice.page);
-      const roomUrl = `${origin}${PREFIX}/#/room/${roomId}`;
-      await bob.page.goto(roomUrl);
-      for (const p of players) await expect(p.page.getByTestId('draft-lobby'), `${p.name}: joined the room`).toBeVisible({ timeout: UI_TIMEOUT });
+    /* ── alice makes the draft room, bob finds it ────────────────────── */
+    await alice.page.goto(`${origin}${PREFIX}/`);
+    const roomName = `e2e draft-pools ${Date.now()}`;
+    await submitCreateRoom(alice.page, { name: roomName, gameType: 'draft' });
+    const roomId = await roomIdFromAddress(alice.page);
+    const roomUrl = `${origin}${PREFIX}/#/room/${roomId}`;
+    await bob.page.goto(roomUrl);
+    for (const p of players) await expect(p.page.getByTestId('draft-lobby'), `${p.name}: joined the room`).toBeVisible({ timeout: UI_TIMEOUT });
 
-      // "Which seat is mine" (and who the leader is) reads the room's own
-      // member ids, not the harness's `e2e-<name>-id` — `w72-pod.spec.ts`'s own note.
-      const roomBody = (await alice.page.evaluate(
-        (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-        roomId,
-      )) as { members: { id: string; name: string }[] };
-      for (const p of players) {
-        const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
-        if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
-        await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
-        await p.page.reload();
-        await resizeWindow(p.page, { width: 1280, height: 800 });
-      }
-
-      /* ── alice (the leader) picks a shortlisted cube; bob sees it live ── */
-      for (const p of players) await expect(p.page.getByTestId('pool-picker-cubes'), `${p.name}: the pool picker is up`).toBeVisible({ timeout: UI_TIMEOUT });
-      await cubeRadio(alice.page, LEGACY_CUBE).click();
-      await expect(alice.page.getByTestId('pool-picker-verdict'), "alice's pick checks out").toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
-      await expect(cubeRadio(alice.page, LEGACY_CUBE), 'the picker shows it chosen').toBeChecked();
-      await expect(cubeRadio(bob.page, LEGACY_CUBE), 'bob sees the same choice, with no reload').toBeChecked({ timeout: UI_TIMEOUT });
-
-      /*
-       * ── a cube Forge cannot play is refused at selection ──────────────
-       *
-       * Before the deal: once a plan is dealt it is final for the pod (the
-       * picker is a LOBBY control), so "the previous choice is still the
-       * room's plan" after a refused pick has to be proven here, not after
-       * drafting has already started. `bob` never attempted anything, so HIS
-       * screen — reading the room's own broadcast plan, not a local attempt —
-       * is the proof that the real plan never moved.
-       */
-      await expect(alice.page.getByTestId(`pool-picker-cubes-${UNPLAYABLE_ID}`), 'the injected test cube is listed').toBeVisible({ timeout: UI_TIMEOUT });
-      await cubeRadio(alice.page, UNPLAYABLE_NAME).click();
-      await expect(alice.page.getByTestId('pool-picker-verdict'), 'refused, naming the card Forge does not know').toHaveAttribute('data-state', 'refused', {
-        timeout: UI_TIMEOUT,
-      });
-      // Named in a modal over the page (the operator, 2026-10-22: "this error should appear as a popout modal"),
-      // answered "Draft without them" or "Cancel"; Cancel first, so the refused attempt can be checked below.
-      await expect(alice.page.getByTestId('pool-picker-refusal')).toContainText(UNPLAYABLE_NAME);
-      await alice.page.getByTestId('pool-picker-refusal-cancel').click();
-      await expect(alice.page.getByTestId('pool-picker-refusal')).toHaveCount(0);
-      await expect(cubeRadio(alice.page, UNPLAYABLE_NAME), 'the picker shows the attempted name').toBeChecked();
-      await expect(alice.page.getByTestId('ready-toggle'), 'Start is disabled').toBeDisabled();
-      await expect(cubeRadio(bob.page, LEGACY_CUBE), 'the room’s own plan is untouched by alice’s refused attempt').toBeChecked();
-
-      // Draft without them: the same cube, less the card Forge refused, becomes the room's plan.
-      await alice.page.getByTestId('pool-picker-refusal-show').click();
-      await alice.page.getByTestId('pool-picker-refusal-without').click();
-      await expect(alice.page.getByTestId('pool-picker-verdict'), 'the cube less its refused card checks out').toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
-      await expect(alice.page.getByTestId('pool-picker-verdict')).toHaveText('2 cards');
-      await expect(alice.page.getByTestId('pool-picker-refusal')).toHaveCount(0);
-      await expect(cubeRadio(bob.page, UNPLAYABLE_NAME), 'bob sees the room move to it').toBeChecked({ timeout: UI_TIMEOUT });
-
-      // Alice picks the Legacy cube again, whole, for the deal below.
-      await cubeRadio(alice.page, LEGACY_CUBE).click();
-      await expect(alice.page.getByTestId('pool-picker-verdict'), 'ready again').toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
-
-      /* ── both sit, ready, and the rest of the pod fills with AI ────────── */
-      await sitPodAt(alice.page, 0);
-      await sitPodAt(bob.page, 1);
-      for (const p of players) await expect(p.page.getByTestId('seat-stand'), `${p.name}: holds their own seat`).toBeVisible({ timeout: UI_TIMEOUT });
-      for (const p of players) await readyPod(p.page);
-      await fillWithAi(alice.page, UI_TIMEOUT);
-      for (const p of players) await expect(p.page.getByTestId('pod'), `${p.name}: the pod is dealt`).toBeVisible({ timeout: UI_TIMEOUT });
-
-      /* ── every card in alice's first pack is in the Legacy Cube's own list ── */
-      await expect(alice.page.locator('[data-testid="pack"] [data-testid="card"]').first(), "alice's first pack is up").toBeVisible({ timeout: UI_TIMEOUT });
-      const legacyCube = cubeFileNamed(LEGACY_CUBE);
-      const legacyNames = new Set(legacyCube.cards.map((c) => c.name));
-      const firstPack = await packCardNames(alice.page);
-      expect(firstPack.length, 'the pack drew cards at all').toBeGreaterThan(0);
-      for (const name of firstPack) expect(legacyNames.has(name), `${name} is in ${LEGACY_CUBE} (${legacyCube.size} cards)`).toBe(true);
-    } finally {
-      // `stack.stop()` closes every open `openFriend` context itself and renames
-      // its video under `CARDTABLE_E2E_VIDEO=1` (`w72-pod.spec.ts`'s own note);
-      // closing them here first would leave that footage unrenamed.
-      await stack.stop();
+    // "Which seat is mine" (and who the leader is) reads the room's own
+    // member ids, not the harness's `e2e-<name>-id` — `w72-pod.spec.ts`'s own note.
+    const roomBody = (await alice.page.evaluate(
+      (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
+      roomId,
+    )) as { members: { id: string; name: string }[] };
+    for (const p of players) {
+      const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
+      if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
+      await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
+      await p.page.reload();
+      await resizeWindow(p.page, { width: 1280, height: 800 });
     }
+
+    /* ── alice (the leader) picks a shortlisted cube; bob sees it live ── */
+    for (const p of players) await expect(p.page.getByTestId('pool-picker-cubes'), `${p.name}: the pool picker is up`).toBeVisible({ timeout: UI_TIMEOUT });
+    await cubeRadio(alice.page, LEGACY_CUBE).click();
+    await expect(alice.page.getByTestId('pool-picker-verdict'), "alice's pick checks out").toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
+    await expect(cubeRadio(alice.page, LEGACY_CUBE), 'the picker shows it chosen').toBeChecked();
+    await expect(cubeRadio(bob.page, LEGACY_CUBE), 'bob sees the same choice, with no reload').toBeChecked({ timeout: UI_TIMEOUT });
+
+    /*
+     * ── a cube Forge cannot play is refused at selection ──────────────
+     *
+     * Before the deal: once a plan is dealt it is final for the pod (the
+     * picker is a LOBBY control), so "the previous choice is still the
+     * room's plan" after a refused pick has to be proven here, not after
+     * drafting has already started. `bob` never attempted anything, so HIS
+     * screen — reading the room's own broadcast plan, not a local attempt —
+     * is the proof that the real plan never moved.
+     */
+    await expect(alice.page.getByTestId(`pool-picker-cubes-${UNPLAYABLE_ID}`), 'the injected test cube is listed').toBeVisible({ timeout: UI_TIMEOUT });
+    await cubeRadio(alice.page, UNPLAYABLE_NAME).click();
+    await expect(alice.page.getByTestId('pool-picker-verdict'), 'refused, naming the card Forge does not know').toHaveAttribute('data-state', 'refused', {
+      timeout: UI_TIMEOUT,
+    });
+    // Named in a modal over the page (the operator, 2026-10-22: "this error should appear as a popout modal"),
+    // answered "Draft without them" or "Cancel"; Cancel first, so the refused attempt can be checked below.
+    await expect(alice.page.getByTestId('pool-picker-refusal')).toContainText(UNPLAYABLE_NAME);
+    await alice.page.getByTestId('pool-picker-refusal-cancel').click();
+    await expect(alice.page.getByTestId('pool-picker-refusal')).toHaveCount(0);
+    await expect(cubeRadio(alice.page, UNPLAYABLE_NAME), 'the picker shows the attempted name').toBeChecked();
+    await expect(alice.page.getByTestId('ready-toggle'), 'Start is disabled').toBeDisabled();
+    await expect(cubeRadio(bob.page, LEGACY_CUBE), 'the room’s own plan is untouched by alice’s refused attempt').toBeChecked();
+
+    // Draft without them: the same cube, less the card Forge refused, becomes the room's plan.
+    await alice.page.getByTestId('pool-picker-refusal-show').click();
+    await alice.page.getByTestId('pool-picker-refusal-without').click();
+    await expect(alice.page.getByTestId('pool-picker-verdict'), 'the cube less its refused card checks out').toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
+    await expect(alice.page.getByTestId('pool-picker-verdict')).toHaveText('2 cards');
+    await expect(alice.page.getByTestId('pool-picker-refusal')).toHaveCount(0);
+    await expect(cubeRadio(bob.page, UNPLAYABLE_NAME), 'bob sees the room move to it').toBeChecked({ timeout: UI_TIMEOUT });
+
+    // Alice picks the Legacy cube again, whole, for the deal below.
+    await cubeRadio(alice.page, LEGACY_CUBE).click();
+    await expect(alice.page.getByTestId('pool-picker-verdict'), 'ready again').toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
+
+    /* ── both sit, ready, and the rest of the pod fills with AI ────────── */
+    await sitPodAt(alice.page, 0);
+    await sitPodAt(bob.page, 1);
+    for (const p of players) await expect(p.page.getByTestId('seat-stand'), `${p.name}: holds their own seat`).toBeVisible({ timeout: UI_TIMEOUT });
+    for (const p of players) await readyPod(p.page);
+    await fillWithAi(alice.page, UI_TIMEOUT);
+    for (const p of players) await expect(p.page.getByTestId('pod'), `${p.name}: the pod is dealt`).toBeVisible({ timeout: UI_TIMEOUT });
+
+    /* ── every card in alice's first pack is in the Legacy Cube's own list ── */
+    await expect(alice.page.locator('[data-testid="pack"] [data-testid="card"]').first(), "alice's first pack is up").toBeVisible({ timeout: UI_TIMEOUT });
+    const legacyCube = cubeFileNamed(LEGACY_CUBE);
+    const legacyNames = new Set(legacyCube.cards.map((c) => c.name));
+    const firstPack = await packCardNames(alice.page);
+    expect(firstPack.length, 'the pack drew cards at all').toBeGreaterThan(0);
+    for (const name of firstPack) expect(legacyNames.has(name), `${name} is in ${LEGACY_CUBE} (${legacyCube.size} cards)`).toBe(true);
   },
 );

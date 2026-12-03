@@ -25,7 +25,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { clickOnce, dragHandCard, handCardNamed, makeTitled, offered, pressPaymentAuto, resizeWindow, says, serverLog, stackCount, stackTwoSpells } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -123,122 +123,112 @@ function shootArrow(cardId: number): {
   };
 }
 
-test(
+forgeTest(
   titled('Cryptic Command: one prompt picks both modes, the card is never back in the hand while it is cast, and the target arrow leaves from it'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack, seat }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-    try {
-      seated = await startScenarioMatch(browser, stack, 'tt-cryptic');
-      const { alice, bob } = seated;
-      const page = alice.page;
-      await resizeWindow(page, { width: 1600, height: 1000 });
-      await page.getByTestId('live-full-control').click();
-      await expect(page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
+    const seated = seat(await startScenarioMatch(browser, stack, 'tt-cryptic'));
+    const { alice, bob } = seated;
+    const page = alice.page;
+    await resizeWindow(page, { width: 1600, height: 1000 });
+    await page.getByTestId('live-full-control').click();
+    await expect(page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
 
-      await stackTwoSpells(page, bob.page);
+    await stackTwoSpells(page, bob.page);
 
-      const cryptic = await handCardNamed(page, 'Cryptic Command');
-      expect(cryptic, 'Cryptic Command is in alice’s hand').not.toBeUndefined();
-      const id = cryptic!;
-      await expect.poll(() => offered(page), { timeout: 15_000, message: 'alice is offered Cryptic Command' }).toContain(id);
-      const handBefore = await page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]').count();
+    const cryptic = await handCardNamed(page, 'Cryptic Command');
+    expect(cryptic, 'Cryptic Command is in alice’s hand').not.toBeUndefined();
+    const id = cryptic!;
+    await expect.poll(() => offered(page), { timeout: 15_000, message: 'alice is offered Cryptic Command' }).toContain(id);
+    const handBefore = await page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]').count();
 
-      const bf = await page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox();
-      expect(bf, 'alice’s battlefield has a box').not.toBeNull();
-      const releaseAt = { x: bf!.x + bf!.width / 2, y: bf!.y + bf!.height / 2 };
-      const fromCast = serverLog(stack).length;
-      await sample(page, id);
-      await sample(bob.page, id);
-      const lift = () => page.locator(`[data-board-card="${id}"]`).getAttribute('data-cast-lift').catch(() => null);
-      for (let i = 0; i < 4 && (await lift()) !== 'parked'; i++) {
-        if (i > 0) await page.waitForTimeout(250);
-        await dragHandCard(page, id, releaseAt);
-      }
-      expect(await lift(), 'Cryptic Command is parked where it was let go — the cast went out').toBe('parked');
-
-      // Forge's own questions, in whatever order it asks them, until Cryptic Command is on the stack.
-      const modeCalls = new Set<string>();
-      const aimed: { arrow: ReturnType<typeof shootArrow> | null } = { arrow: null };
-      await expect
-        .poll(
-          async () => {
-            const mode = modePrompt(page);
-            if ((await mode.count()) > 0) {
-              const call = (await page.getByTestId('live-prompt').first().getAttribute('data-call-id')) ?? '?';
-              if (!modeCalls.has(call)) {
-                modeCalls.add(call);
-                await page.waitForTimeout(READING_MS);
-                await pickModes(page);
-              }
-              return stackCount(page);
-            }
-            const target = page.locator('section[data-prompt="getChoices"]').filter({ has: page.locator('li', { hasText: 'Memnite' }) });
-            if ((await target.count()) > 0) {
-              if (aimed.arrow === null) {
-                // Aim the way a person does: the pointer travels to Memnite on the stack.
-                const memniteItem = page.locator('[data-stack-id][aria-label*="Memnite"]').first();
-                const box = await memniteItem.boundingBox();
-                const to = box === null ? { x: releaseAt.x + 200, y: releaseAt.y - 200 } : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-                await page.mouse.move(to.x, to.y, { steps: 6 });
-                aimed.arrow = await page.evaluate(shootArrow, id);
-                console.log(`[tt] target ask: arrow ${JSON.stringify(aimed.arrow)}`);
-              }
-              const row = target.locator('li', { hasText: 'Memnite' }).first();
-              if (!(await row.locator('input[type="checkbox"]').isChecked().catch(() => true))) await row.locator('label').click().catch(() => undefined);
-              await target.locator('[data-testid="prompt-submit"]').click().catch(() => undefined);
-              return stackCount(page);
-            }
-            await pressPaymentAuto(page);
-            return stackCount(page);
-          },
-          { timeout: 60_000, message: 'Cryptic Command reached the stack' },
-        )
-        .toBe(3);
-      await expect(page.locator('[data-stack-id][aria-label*="Cryptic Command"]'), 'Cryptic Command is its own stack item').toHaveCount(1, { timeout: 10_000 });
-
-      const mine = await frames(page);
-      const his = await frames(bob.page);
-      const parkedAt = mine.findIndex((f) => f.hand === 'parked');
-      const drawnInHand = mine.slice(Math.max(0, parkedAt)).filter((f) => f.hand === 'in-row' || f.hand === 'returning');
-      console.log(`[tt] alice frames ${mine.length}: hand ${runs(mine, (f) => f.hand ?? 'none')} | ghost ${runs(mine, (f) => String(f.ghost))}`);
-      console.log(`[tt] bob frames ${his.length}: back ${runs(his, (f) => String(f.back))}`);
-      const after = serverLog(stack).slice(fromCast);
-      const wiredModes = after.filter((r) => r.evt === 'wire-frame' && r.seat === 0 && r.method === 'getChoices' && /Choose a mode/.test(String(r.message ?? '')));
-      const folded = after.filter((r) => r.evt === 'ask-auto-answered' && r.seat === 0 && r.method === 'getChoices');
-      console.log(`[tt] mode prompts shown ${modeCalls.size}; mode asks on alice's wire ${wiredModes.length}; answered by the server ${folded.length} ${folded.map((r) => String(r.why)).join(' | ')}`);
-
-      expect.soft(modeCalls.size, 'Cryptic Command is one step: one mode prompt picks two').toBe(1);
-      expect.soft(drawnInHand.length, `Cryptic Command was drawn back in the hand for ${drawnInHand.length} frames while it was being cast (first at ${drawnInHand[0]?.at ?? '-'} ms)`).toBe(0);
-      const arrow = aimed.arrow;
-      expect.soft(arrow, 'the target question drew an arrow').not.toBeNull();
-      expect.soft(arrow?.source, 'the target arrow leaves from Cryptic Command').toBe(String(id));
-      const inside =
-        arrow?.tail != null && arrow.card !== null && arrow.tail.x >= arrow.card.left - 1 && arrow.tail.x <= arrow.card.right + 1 && arrow.tail.y >= arrow.card.top - 1 && arrow.tail.y <= arrow.card.bottom + 1;
-      expect.soft(inside, 'the target arrow’s tail sits on the drawn Cryptic Command').toBe(true);
-
-      // It resolves as chosen: Memnite is countered and alice draws a card.
-      await expect
-        .poll(
-          async () => {
-            const text = await says(page);
-            if (/^Priority:/.test(text)) await clickOnce(page, text, 'ok');
-            return stackCount(page);
-          },
-          { timeout: 20_000, message: 'the stack resolved' },
-        )
-        .toBe(0);
-      const handAfter = await page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]').count();
-      console.log(`[tt] alice's hand ${handBefore} before the cast, ${handAfter} after it resolved`);
-      expect(handAfter, 'Cryptic Command left the hand and its draw added one').toBe(handBefore);
-      await expect(bob.page.locator('[data-zone="battlefield"][data-owner="you"] [data-board-card]', { hasText: 'Memnite' }), 'Memnite was countered').toHaveCount(0);
-    } finally {
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
+    const bf = await page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox();
+    expect(bf, 'alice’s battlefield has a box').not.toBeNull();
+    const releaseAt = { x: bf!.x + bf!.width / 2, y: bf!.y + bf!.height / 2 };
+    const fromCast = serverLog(stack).length;
+    await sample(page, id);
+    await sample(bob.page, id);
+    const lift = () => page.locator(`[data-board-card="${id}"]`).getAttribute('data-cast-lift').catch(() => null);
+    for (let i = 0; i < 4 && (await lift()) !== 'parked'; i++) {
+      if (i > 0) await page.waitForTimeout(250);
+      await dragHandCard(page, id, releaseAt);
     }
+    expect(await lift(), 'Cryptic Command is parked where it was let go — the cast went out').toBe('parked');
+
+    // Forge's own questions, in whatever order it asks them, until Cryptic Command is on the stack.
+    const modeCalls = new Set<string>();
+    const aimed: { arrow: ReturnType<typeof shootArrow> | null } = { arrow: null };
+    await expect
+      .poll(
+        async () => {
+          const mode = modePrompt(page);
+          if ((await mode.count()) > 0) {
+            const call = (await page.getByTestId('live-prompt').first().getAttribute('data-call-id')) ?? '?';
+            if (!modeCalls.has(call)) {
+              modeCalls.add(call);
+              await page.waitForTimeout(READING_MS);
+              await pickModes(page);
+            }
+            return stackCount(page);
+          }
+          const target = page.locator('section[data-prompt="getChoices"]').filter({ has: page.locator('li', { hasText: 'Memnite' }) });
+          if ((await target.count()) > 0) {
+            if (aimed.arrow === null) {
+              // Aim the way a person does: the pointer travels to Memnite on the stack.
+              const memniteItem = page.locator('[data-stack-id][aria-label*="Memnite"]').first();
+              const box = await memniteItem.boundingBox();
+              const to = box === null ? { x: releaseAt.x + 200, y: releaseAt.y - 200 } : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+              await page.mouse.move(to.x, to.y, { steps: 6 });
+              aimed.arrow = await page.evaluate(shootArrow, id);
+              console.log(`[tt] target ask: arrow ${JSON.stringify(aimed.arrow)}`);
+            }
+            const row = target.locator('li', { hasText: 'Memnite' }).first();
+            if (!(await row.locator('input[type="checkbox"]').isChecked().catch(() => true))) await row.locator('label').click().catch(() => undefined);
+            await target.locator('[data-testid="prompt-submit"]').click().catch(() => undefined);
+            return stackCount(page);
+          }
+          await pressPaymentAuto(page);
+          return stackCount(page);
+        },
+        { timeout: 60_000, message: 'Cryptic Command reached the stack' },
+      )
+      .toBe(3);
+    await expect(page.locator('[data-stack-id][aria-label*="Cryptic Command"]'), 'Cryptic Command is its own stack item').toHaveCount(1, { timeout: 10_000 });
+
+    const mine = await frames(page);
+    const his = await frames(bob.page);
+    const parkedAt = mine.findIndex((f) => f.hand === 'parked');
+    const drawnInHand = mine.slice(Math.max(0, parkedAt)).filter((f) => f.hand === 'in-row' || f.hand === 'returning');
+    console.log(`[tt] alice frames ${mine.length}: hand ${runs(mine, (f) => f.hand ?? 'none')} | ghost ${runs(mine, (f) => String(f.ghost))}`);
+    console.log(`[tt] bob frames ${his.length}: back ${runs(his, (f) => String(f.back))}`);
+    const after = serverLog(stack).slice(fromCast);
+    const wiredModes = after.filter((r) => r.evt === 'wire-frame' && r.seat === 0 && r.method === 'getChoices' && /Choose a mode/.test(String(r.message ?? '')));
+    const folded = after.filter((r) => r.evt === 'ask-auto-answered' && r.seat === 0 && r.method === 'getChoices');
+    console.log(`[tt] mode prompts shown ${modeCalls.size}; mode asks on alice's wire ${wiredModes.length}; answered by the server ${folded.length} ${folded.map((r) => String(r.why)).join(' | ')}`);
+
+    expect.soft(modeCalls.size, 'Cryptic Command is one step: one mode prompt picks two').toBe(1);
+    expect.soft(drawnInHand.length, `Cryptic Command was drawn back in the hand for ${drawnInHand.length} frames while it was being cast (first at ${drawnInHand[0]?.at ?? '-'} ms)`).toBe(0);
+    const arrow = aimed.arrow;
+    expect.soft(arrow, 'the target question drew an arrow').not.toBeNull();
+    expect.soft(arrow?.source, 'the target arrow leaves from Cryptic Command').toBe(String(id));
+    const inside =
+      arrow?.tail != null && arrow.card !== null && arrow.tail.x >= arrow.card.left - 1 && arrow.tail.x <= arrow.card.right + 1 && arrow.tail.y >= arrow.card.top - 1 && arrow.tail.y <= arrow.card.bottom + 1;
+    expect.soft(inside, 'the target arrow’s tail sits on the drawn Cryptic Command').toBe(true);
+
+    // It resolves as chosen: Memnite is countered and alice draws a card.
+    await expect
+      .poll(
+        async () => {
+          const text = await says(page);
+          if (/^Priority:/.test(text)) await clickOnce(page, text, 'ok');
+          return stackCount(page);
+        },
+        { timeout: 20_000, message: 'the stack resolved' },
+      )
+      .toBe(0);
+    const handAfter = await page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]').count();
+    console.log(`[tt] alice's hand ${handBefore} before the cast, ${handAfter} after it resolved`);
+    expect(handAfter, 'Cryptic Command left the hand and its draw added one').toBe(handBefore);
+    await expect(bob.page.locator('[data-zone="battlefield"][data-owner="you"] [data-board-card]', { hasText: 'Memnite' }), 'Memnite was countered').toHaveCount(0);
   },
 );

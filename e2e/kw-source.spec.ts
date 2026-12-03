@@ -12,7 +12,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, castAndPassUntil, makeTitled, offeredCard, ownNamed } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -22,32 +22,25 @@ const titled = makeTitled(forge);
 const flyingTip = (page: Page, id: number): Promise<string | null> =>
   page.evaluate((cardId) => document.querySelector(`[data-board-card="${cardId}"] > .board-card__tags > [data-keyword="flying"]`)?.getAttribute('data-tip') ?? null, id);
 
-test(titled('a granted keyword’s tip names the card that gave it: a static’s and a pump’s'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a granted keyword’s tip names the card that gave it: a static’s and a pump’s'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'kw-source');
-    const [bears] = await ownNamed(alice.page, 'Grizzly Bears');
-    if (bears === undefined) throw new Error('no Grizzly Bears on alice’s battlefield');
-    for (const [who, page] of [
-      ['alice', alice.page],
-      ['bob', bob.page],
-    ] as const) {
-      await expect.poll(() => flyingTip(page, bears), { timeout: 30_000, message: `${who}: the Bears’ Flying names Levitation` }).toMatch(/\(from Levitation\)$/);
-    }
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'kw-source');
+  const [bears] = await ownNamed(alice.page, 'Grizzly Bears');
+  if (bears === undefined) throw new Error('no Grizzly Bears on alice’s battlefield');
+  for (const [who, page] of [
+    ['alice', alice.page],
+    ['bob', bob.page],
+  ] as const) {
+    await expect.poll(() => flyingTip(page, bears), { timeout: 30_000, message: `${who}: the Bears’ Flying names Levitation` }).toMatch(/\(from Levitation\)$/);
+  }
 
-    const jump = await offeredCard(alice.page, 'Jump', { zone: 'hand', message: 'alice is offered Jump' });
-    const named = async (): Promise<boolean> => /\(from Levitation, Jump\)$/.test((await flyingTip(alice.page, bears)) ?? '');
-    await castAndPassUntil([alice.page, bob.page], stack, jump, [boardCard(alice.page, bears)], named);
-    for (const [who, page] of [
-      ['alice', alice.page],
-      ['bob', bob.page],
-    ] as const) {
-      await expect.poll(() => flyingTip(page, bears), { timeout: 15_000, message: `${who}: Jump resolved and the Bears’ Flying names both` }).toMatch(/\(from Levitation, Jump\)$/);
-    }
-  } finally {
-    await stack.stop();
+  const jump = await offeredCard(alice.page, 'Jump', { zone: 'hand', message: 'alice is offered Jump' });
+  const named = async (): Promise<boolean> => /\(from Levitation, Jump\)$/.test((await flyingTip(alice.page, bears)) ?? '');
+  await castAndPassUntil([alice.page, bob.page], stack, jump, [boardCard(alice.page, bears)], named);
+  for (const [who, page] of [
+    ['alice', alice.page],
+    ['bob', bob.page],
+  ] as const) {
+    await expect.poll(() => flyingTip(page, bears), { timeout: 15_000, message: `${who}: Jump resolved and the Bears’ Flying names both` }).toMatch(/\(from Levitation, Jump\)$/);
   }
 });

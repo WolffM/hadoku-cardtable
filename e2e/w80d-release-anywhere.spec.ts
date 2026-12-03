@@ -20,7 +20,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { dragHandCard, makeTitled, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 
@@ -82,64 +82,57 @@ async function settled(page: Page): Promise<void> {
   await expect.poll(() => page.locator('.board-entry, [data-cast-landing], [data-cast-ghost], .presence__handoff, .presence__back').count(), { timeout: 20_000, message: 'every stand-in is gone' }).toBe(0);
 }
 
-test(titled('a permanent released over the opponent, the stack or past the edge lands at its row’s next space, on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a permanent released over the opponent, the stack or past the edge lands at its row’s next space, on both screens'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    // With motion on: the glide from the release point is part of the claim.
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w80d-release-anywhere', {
-      beforeAlice: (page) => setPlayFastModeDefault(page.context(), false),
-      beforeBob: (page) => setPlayFastModeDefault(page.context(), false),
-    });
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
-    await expect(handCard(alice.page, 'Memnite')).toHaveCount(1, { timeout: 20_000 });
+  // With motion on: the glide from the release point is part of the claim.
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w80d-release-anywhere', {
+    beforeAlice: (page) => setPlayFastModeDefault(page.context(), false),
+    beforeBob: (page) => setPlayFastModeDefault(page.context(), false),
+  });
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
+  await expect(handCard(alice.page, 'Memnite')).toHaveCount(1, { timeout: 20_000 });
 
-    const theirField = async () => (await alice.page.locator('[data-zone="battlefield"][data-owner="them"]').boundingBox())!;
-    const stackZone = async () => (await alice.page.locator('[data-zone="stack"]').first().boundingBox())!;
-    const releases: { name: string; tier: 'front' | 'back'; where: string; to: () => Promise<{ x: number; y: number }> }[] = [
-      { name: 'Memnite', tier: 'front', where: "over bob's battlefield", to: async () => { const b = await theirField(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } },
-      { name: 'Ornithopter', tier: 'front', where: 'over the stack', to: async () => { const b = await stackZone(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } },
-      { name: 'Island', tier: 'back', where: "past the board's edge", to: async () => ({ x: 1600 - 4, y: 4 }) },
-    ];
+  const theirField = async () => (await alice.page.locator('[data-zone="battlefield"][data-owner="them"]').boundingBox())!;
+  const stackZone = async () => (await alice.page.locator('[data-zone="stack"]').first().boundingBox())!;
+  const releases: { name: string; tier: 'front' | 'back'; where: string; to: () => Promise<{ x: number; y: number }> }[] = [
+    { name: 'Memnite', tier: 'front', where: "over bob's battlefield", to: async () => { const b = await theirField(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } },
+    { name: 'Ornithopter', tier: 'front', where: 'over the stack', to: async () => { const b = await stackZone(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } },
+    { name: 'Island', tier: 'back', where: "past the board's edge", to: async () => ({ x: 1600 - 4, y: 4 }) },
+  ];
 
-    for (const r of releases) {
-      const card = handCard(alice.page, r.name);
-      // Offered first: a release before Forge offers the card is the offer moving on, not this rule.
-      await expect(card.and(alice.page.locator('[data-selectable]')), `${r.name} is offered`).toHaveCount(1, { timeout: 30_000 });
-      const id = Number(await card.getAttribute('data-board-card'));
-      const before = { alice: await rowNames(alice.page, 'you', r.tier), bob: await rowNames(bob.page, 'them', r.tier) };
-      log(`${r.name} before`, before);
-      const to = await r.to();
-      await record(alice.page, id);
-      expect(await dragHandCard(alice.page, id, to), `${r.name} lifted out of the hand`).toBe(true);
+  for (const r of releases) {
+    const card = handCard(alice.page, r.name);
+    // Offered first: a release before Forge offers the card is the offer moving on, not this rule.
+    await expect(card.and(alice.page.locator('[data-selectable]')), `${r.name} is offered`).toHaveCount(1, { timeout: 30_000 });
+    const id = Number(await card.getAttribute('data-board-card'));
+    const before = { alice: await rowNames(alice.page, 'you', r.tier), bob: await rowNames(bob.page, 'them', r.tier) };
+    log(`${r.name} before`, before);
+    const to = await r.to();
+    await record(alice.page, id);
+    expect(await dragHandCard(alice.page, id, to), `${r.name} lifted out of the hand`).toBe(true);
 
-      await expect
-        .poll(async () => (await rowNames(alice.page, 'you', r.tier)).includes(r.name), { timeout: 20_000, message: `alice: ${r.name}, released ${r.where}, is on her battlefield` })
-        .toBe(true);
-      await expect
-        .poll(async () => (await rowNames(bob.page, 'them', r.tier)).includes(r.name), { timeout: 20_000, message: `bob: alice's ${r.name} is on her battlefield` })
-        .toBe(true);
-      await settled(alice.page);
-      await settled(bob.page);
-      // The stand-in is taken at the release and exists only after it: its first frame is the release's.
-      const all = await frames(alice.page);
-      const seen = all.slice(Math.max(0, all.findIndex((f) => f.ghost !== null)));
+    await expect
+      .poll(async () => (await rowNames(alice.page, 'you', r.tier)).includes(r.name), { timeout: 20_000, message: `alice: ${r.name}, released ${r.where}, is on her battlefield` })
+      .toBe(true);
+    await expect
+      .poll(async () => (await rowNames(bob.page, 'them', r.tier)).includes(r.name), { timeout: 20_000, message: `bob: alice's ${r.name} is on her battlefield` })
+      .toBe(true);
+    await settled(alice.page);
+    await settled(bob.page);
+    // The stand-in is taken at the release and exists only after it: its first frame is the release's.
+    const all = await frames(alice.page);
+    const seen = all.slice(Math.max(0, all.findIndex((f) => f.ghost !== null)));
 
-      const after = { alice: await rowNames(alice.page, 'you', r.tier), bob: await rowNames(bob.page, 'them', r.tier) };
-      log(`${r.name} after`, { ...after, released: to, firstGhost: seen.find((f) => f.ghost !== null)?.ghost ?? null });
-      // The next free space of a row with no gap is its end: the row as it was, then the card.
-      expect.soft(after.alice, `alice: ${r.name} took the next space of her ${r.tier} row`).toEqual([...before.alice.filter((n) => n !== ''), r.name]);
-      expect.soft(after.bob.indexOf(r.name), `bob: ${r.name} is in the same column as on alice's screen`).toBe(after.alice.indexOf(r.name));
-      expect.soft(seen.filter((f) => f.inHand).map((f) => f.t), `alice: ${r.name} never floated back to the hand`).toEqual([]);
-      const first = seen.find((f) => f.ghost !== null)?.ghost ?? null;
-      expect.soft(first, `alice: ${r.name}'s stand-in is drawn after the release`).not.toBeNull();
-      // Past the edge, the card is held inside the window: its stand-in starts as near the point as it can be drawn.
-      if (first !== null && r.where !== "past the board's edge") expect.soft(Math.hypot(first.x - to.x, first.y - to.y), `alice: ${r.name}'s glide starts where she let go`).toBeLessThanOrEqual(24);
-    }
-    await expect(alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]')).toHaveCount(0);
-  } finally {
-    await stack.stop();
+    const after = { alice: await rowNames(alice.page, 'you', r.tier), bob: await rowNames(bob.page, 'them', r.tier) };
+    log(`${r.name} after`, { ...after, released: to, firstGhost: seen.find((f) => f.ghost !== null)?.ghost ?? null });
+    // The next free space of a row with no gap is its end: the row as it was, then the card.
+    expect.soft(after.alice, `alice: ${r.name} took the next space of her ${r.tier} row`).toEqual([...before.alice.filter((n) => n !== ''), r.name]);
+    expect.soft(after.bob.indexOf(r.name), `bob: ${r.name} is in the same column as on alice's screen`).toBe(after.alice.indexOf(r.name));
+    expect.soft(seen.filter((f) => f.inHand).map((f) => f.t), `alice: ${r.name} never floated back to the hand`).toEqual([]);
+    const first = seen.find((f) => f.ghost !== null)?.ghost ?? null;
+    expect.soft(first, `alice: ${r.name}'s stand-in is drawn after the release`).not.toBeNull();
+    // Past the edge, the card is held inside the window: its stand-in starts as near the point as it can be drawn.
+    if (first !== null && r.where !== "past the board's edge") expect.soft(Math.hypot(first.x - to.x, first.y - to.y), `alice: ${r.name}'s glide starts where she let go`).toBeLessThanOrEqual(24);
   }
+  await expect(alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]')).toHaveCount(0);
 });

@@ -15,7 +15,7 @@ import { expect, test } from '@playwright/test';
 import { dealPod, logLines, packCards, packNames, packOfSize, pickFromPack, pickNamed, seedCube, UI_TIMEOUT, useOf } from './draftActions.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -28,18 +28,17 @@ const HUMAN_FACE_UP = '[data-testid="face-up-0"], [data-testid="face-up-1"]';
 
 const librarians = (names: readonly string[]) => names.filter((n) => n === LIBRARIAN).length;
 
-test(
-  titled('Cogwork Librarian is drafted face up, buys a second card from a later pack, and goes into that pack for the next seat'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(8 * 60_000);
-
+forgeTest.describe(() => {
+  forgeTest.beforeEach(() => {
     seedCube(LIBRARIAN);
+  });
 
-    const stack = await startPlayStack(forge);
-    const origin = stack.origin;
-    try {
+  forgeTest(
+    titled('Cogwork Librarian is drafted face up, buys a second card from a later pack, and goes into that pack for the next seat'),
+    async ({ browser, stack }) => {
+      test.setTimeout(8 * 60_000);
+
+      const origin = stack.origin;
       const alice: Player = await openFriend(browser, 'alice');
       const bob: Player = await openFriend(browser, 'bob');
       const players = [alice, bob];
@@ -102,24 +101,22 @@ test(
         await expect(p.page.getByTestId('face-up-1'), `${p.name}: sees bob's Librarian face up`).toContainText(LIBRARIAN, { timeout: UI_TIMEOUT });
         await expect(p.page.getByTestId('face-up-0'), `${p.name}: and none in front of alice`).toHaveCount(0);
       }
-    } finally {
-      await stack.stop();
-    }
-  },
-);
+    },
+  );
+});
 
-test(
-  titled('Lore Seeker is revealed to the table, asks its drafter, and on Yes adds an unopened pack that is drafted that round'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(8 * 60_000);
-
-    // Fifteen cards more than the pod deals: one pack is left unopened.
+forgeTest.describe(() => {
+  forgeTest.beforeEach(() => {
     seedCube(SEEKER, 15);
+  });
 
-    const stack = await startPlayStack(forge);
-    try {
+  forgeTest(
+    titled('Lore Seeker is revealed to the table, asks its drafter, and on Yes adds an unopened pack that is drafted that round'),
+    async ({ browser, stack }) => {
+      test.setTimeout(8 * 60_000);
+
+      // Fifteen cards more than the pod deals: one pack is left unopened.
+
       const alice: Player = await openFriend(browser, 'alice');
       const bob: Player = await openFriend(browser, 'bob');
       const players = [alice, bob];
@@ -154,8 +151,6 @@ test(
       const rest = [...added];
       rest.splice(rest.indexOf(mine), 1);
       expect([...passedAdded].sort(), 'and otherwise the pack she opened').toEqual(rest.sort());
-    } finally {
-      await stack.stop();
-    }
-  },
-);
+    },
+  );
+});

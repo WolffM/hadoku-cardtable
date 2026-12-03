@@ -16,7 +16,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { BUTTON_ONE, makeTitled, says } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -72,75 +72,61 @@ async function aliceEndsHerTurn(page: Page): Promise<void> {
 }
 
 test.describe(titled('an ability nobody stopped'), () => {
-  test('is never drawn on the stack; its card shimmers on both screens', async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest('is never drawn on the stack; its card shimmers on both screens', async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice, bob } = await startScenarioMatch(browser, stack, 'w67-shimmer');
-      for (const p of [alice.page, bob.page]) await watch(p);
-      await aliceEndsHerTurn(alice.page);
+    const { alice, bob } = await startScenarioMatch(browser, stack, 'w67-shimmer');
+    for (const p of [alice.page, bob.page]) await watch(p);
+    await aliceEndsHerTurn(alice.page);
 
-      // The trigger came and went: the stack rose and fell again on both screens.
-      for (const [name, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
-        await expect
-          .poll(
-            async () => {
-              const counts = (await record(page)).filter((s) => s.kind === 'stack').map((s) => s.what);
-              return counts.includes('1') && counts.at(-1) === '0';
-            },
-            { timeout: 60_000, message: `${name}: the trigger reached the stack and left it — says "${await says(page)}"` },
-          )
-          .toBe(true);
-      }
-      await alice.page.waitForTimeout(1_500);
-      const seen = { alice: await record(alice.page), bob: await record(bob.page) };
-      for (const [name, r] of Object.entries(seen)) console.log(`[abilities] nobody stopped, ${name}: ${line(r)}`);
-      for (const [name, r] of Object.entries(seen)) {
-        expect(r.filter((s) => s.kind === 'placed'), `${name}: no stack item was ever drawn for the trigger nobody stopped`).toEqual([]);
-      }
-      for (const [name, r] of Object.entries(seen)) {
-        expect(r.filter((s) => s.kind === 'shimmer').map((s) => s.what), `${name}: Dark Confidant shimmered`).toContain('Dark Confidant');
-      }
-    } finally {
-      await stack.stop();
+    // The trigger came and went: the stack rose and fell again on both screens.
+    for (const [name, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+      await expect
+        .poll(
+          async () => {
+            const counts = (await record(page)).filter((s) => s.kind === 'stack').map((s) => s.what);
+            return counts.includes('1') && counts.at(-1) === '0';
+          },
+          { timeout: 60_000, message: `${name}: the trigger reached the stack and left it — says "${await says(page)}"` },
+        )
+        .toBe(true);
+    }
+    await alice.page.waitForTimeout(1_500);
+    const seen = { alice: await record(alice.page), bob: await record(bob.page) };
+    for (const [name, r] of Object.entries(seen)) console.log(`[abilities] nobody stopped, ${name}: ${line(r)}`);
+    for (const [name, r] of Object.entries(seen)) {
+      expect(r.filter((s) => s.kind === 'placed'), `${name}: no stack item was ever drawn for the trigger nobody stopped`).toEqual([]);
+    }
+    for (const [name, r] of Object.entries(seen)) {
+      expect(r.filter((s) => s.kind === 'shimmer').map((s) => s.what), `${name}: Dark Confidant shimmered`).toContain('Dark Confidant');
     }
   });
 
-  test('with bob holding priority on Full Control, the trigger is the chip on both screens', async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest('with bob holding priority on Full Control, the trigger is the chip on both screens', async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice, bob } = await startScenarioMatch(browser, stack, 'w67-shimmer');
-      await bob.page.getByTestId('live-full-control').click();
-      await expect(bob.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
-      for (const p of [alice.page, bob.page]) await watch(p);
-      await aliceEndsHerTurn(alice.page);
+    const { alice, bob } = await startScenarioMatch(browser, stack, 'w67-shimmer');
+    await bob.page.getByTestId('live-full-control').click();
+    await expect(bob.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+    for (const p of [alice.page, bob.page]) await watch(p);
+    await aliceEndsHerTurn(alice.page);
 
-      // Bob passes every window of alice's turn and, on Full Control, picks his trigger himself
-      // ("Choose ability to play"); he stops pressing the moment anything is on the stack.
-      const stackUp = (page: Page) => page.locator('[data-zone="stack"]').evaluate((el) => Number(el.getAttribute('data-count') ?? '0') > 0);
-      const deadline = Date.now() + 90_000;
-      while (Date.now() < deadline && !(await stackUp(bob.page))) {
-        const ok = bob.page.locator(BUTTON_ONE);
-        if ((await ok.count()) > 0 && !(await stackUp(bob.page))) await ok.first().click().catch(() => undefined);
-        await bob.page.waitForTimeout(150);
-      }
-      await expect(chip(bob.page), 'bob, holding priority, sees his trigger as the chip').toHaveCount(1, { timeout: 10_000 });
-      await expect(chip(alice.page), 'alice sees the same chip').toHaveCount(1, { timeout: 10_000 });
-      await expect(chip(bob.page).locator('.placed__chip-name')).toHaveText('Dark Confidant');
-      await expect(chip(alice.page).locator('.placed__chip-name')).toHaveText('Dark Confidant');
-      await expect(chip(bob.page), 'it is his to move').toHaveAttribute('data-mine', '');
-      for (const [name, page] of [['alice', alice.page], ['bob', bob.page]] as const) console.log(`[abilities] full control, ${name}: ${line(await record(page))}`);
-
-      // He passes: it resolves and goes.
-      await bob.page.locator(BUTTON_ONE).first().click();
-      for (const page of [alice.page, bob.page]) await expect(chip(page), 'the chip leaves once the trigger resolves').toHaveCount(0, { timeout: 10_000 });
-    } finally {
-      await stack.stop();
+    // Bob passes every window of alice's turn and, on Full Control, picks his trigger himself
+    // ("Choose ability to play"); he stops pressing the moment anything is on the stack.
+    const stackUp = (page: Page) => page.locator('[data-zone="stack"]').evaluate((el) => Number(el.getAttribute('data-count') ?? '0') > 0);
+    const deadline = Date.now() + 90_000;
+    while (Date.now() < deadline && !(await stackUp(bob.page))) {
+      const ok = bob.page.locator(BUTTON_ONE);
+      if ((await ok.count()) > 0 && !(await stackUp(bob.page))) await ok.first().click().catch(() => undefined);
+      await bob.page.waitForTimeout(150);
     }
+    await expect(chip(bob.page), 'bob, holding priority, sees his trigger as the chip').toHaveCount(1, { timeout: 10_000 });
+    await expect(chip(alice.page), 'alice sees the same chip').toHaveCount(1, { timeout: 10_000 });
+    await expect(chip(bob.page).locator('.placed__chip-name')).toHaveText('Dark Confidant');
+    await expect(chip(alice.page).locator('.placed__chip-name')).toHaveText('Dark Confidant');
+    await expect(chip(bob.page), 'it is his to move').toHaveAttribute('data-mine', '');
+    for (const [name, page] of [['alice', alice.page], ['bob', bob.page]] as const) console.log(`[abilities] full control, ${name}: ${line(await record(page))}`);
+
+    // He passes: it resolves and goes.
+    await bob.page.locator(BUTTON_ONE).first().click();
+    for (const page of [alice.page, bob.page]) await expect(chip(page), 'the chip leaves once the trigger resolves').toHaveCount(0, { timeout: 10_000 });
   });
 });

@@ -15,7 +15,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { dragHandCard, handCardNamed, makeTitled, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { ART_ROUTE } from './art.ts';
@@ -138,47 +138,40 @@ async function respond(seat: Page, other: Page, name: string, target: string | n
     .toBe(true);
 }
 
-test(titled('a six-deep counter war: every stack card face up, its core clear of the others, with an arrow per aimed spell — on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a six-deep counter war: every stack card face up, its core clear of the others, with an arrow per aimed spell — on both screens'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w79b-counterwar', { beforeAlice: serveArt, beforeBob: serveArt });
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
-    // Both hold priority over every stack item, so the six-deep moment stays put while it is read.
-    for (const p of [alice.page, bob.page]) {
-      await p.getByTestId('live-full-control').click();
-      await expect(p.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
-    }
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w79b-counterwar', { beforeAlice: serveArt, beforeBob: serveArt });
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
+  // Both hold priority over every stack item, so the six-deep moment stays put while it is read.
+  for (const p of [alice.page, bob.page]) {
+    await p.getByTestId('live-full-control').click();
+    await expect(p.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+  }
 
-    await respond(bob.page, alice.page, 'Oko, Thief of Crowns', null, 1);
-    await respond(alice.page, bob.page, 'Counterspell', 'Oko', 2);
-    await respond(bob.page, alice.page, 'Swan Song', 'Counterspell', 3);
-    await respond(alice.page, bob.page, 'Negate', 'Swan Song', 4);
-    await respond(bob.page, alice.page, 'Dispel', 'Negate', 5);
-    await respond(alice.page, bob.page, 'Counterspell', 'Dispel', 6);
-    // Settled: every glide and bump has run, every face's art has decoded.
-    await alice.page.waitForTimeout(2_500);
+  await respond(bob.page, alice.page, 'Oko, Thief of Crowns', null, 1);
+  await respond(alice.page, bob.page, 'Counterspell', 'Oko', 2);
+  await respond(bob.page, alice.page, 'Swan Song', 'Counterspell', 3);
+  await respond(alice.page, bob.page, 'Negate', 'Swan Song', 4);
+  await respond(bob.page, alice.page, 'Dispel', 'Negate', 5);
+  await respond(alice.page, bob.page, 'Counterspell', 'Dispel', 6);
+  // Settled: every glide and bump has run, every face's art has decoded.
+  await alice.page.waitForTimeout(2_500);
 
-    for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
-      const { items, arrows } = await readStack(page);
-      console.log(`[w79b-stack] ${who}: ${items.map((i) => `${i.id} ${i.label.split(' → ')[0]} @${Math.round(i.x)},${Math.round(i.y)} ${Math.round(i.w)}x${Math.round(i.h)}${i.back ? ' BACK' : ''}`).join(' | ')}`);
-      console.log(`[w79b-stack] ${who} arrows: ${arrows.map((a) => `${a.key} ${Math.round(a.length)}px seen`).join(' | ')}`);
-      expect.soft(items.length, `${who}: six stack cards drawn`).toBe(6);
-      expect.soft(items.filter((i) => i.back).map((i) => i.label), `${who}: no stack card is a back`).toEqual([]);
-      const covered: string[] = [];
-      for (let a = 0; a < items.length; a++) {
-        for (let b = a + 1; b < items.length; b++) {
-          const o = overlap(items[a]!, items[b]!);
-          if (o > 0) covered.push(`${items[a]!.label.split(' → ')[0]} × ${items[b]!.label.split(' → ')[0]}: ${Math.round(o * 100)}%`);
-        }
+  for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+    const { items, arrows } = await readStack(page);
+    console.log(`[w79b-stack] ${who}: ${items.map((i) => `${i.id} ${i.label.split(' → ')[0]} @${Math.round(i.x)},${Math.round(i.y)} ${Math.round(i.w)}x${Math.round(i.h)}${i.back ? ' BACK' : ''}`).join(' | ')}`);
+    console.log(`[w79b-stack] ${who} arrows: ${arrows.map((a) => `${a.key} ${Math.round(a.length)}px seen`).join(' | ')}`);
+    expect.soft(items.length, `${who}: six stack cards drawn`).toBe(6);
+    expect.soft(items.filter((i) => i.back).map((i) => i.label), `${who}: no stack card is a back`).toEqual([]);
+    const covered: string[] = [];
+    for (let a = 0; a < items.length; a++) {
+      for (let b = a + 1; b < items.length; b++) {
+        const o = overlap(items[a]!, items[b]!);
+        if (o > 0) covered.push(`${items[a]!.label.split(' → ')[0]} × ${items[b]!.label.split(' → ')[0]}: ${Math.round(o * 100)}%`);
       }
-      expect.soft(covered, `${who}: no stack card's core covers another's`).toEqual([]);
-      const aimed = arrows.filter((a) => a.key.includes(':stack:') && a.length >= ARROW_SEEN_MIN);
-      expect.soft(aimed.length, `${who}: an arrow, at least ${ARROW_SEEN_MIN} px of it in sight, from each of the five aimed spells`).toBe(5);
     }
-  } finally {
-    await stack.stop();
+    expect.soft(covered, `${who}: no stack card's core covers another's`).toEqual([]);
+    const aimed = arrows.filter((a) => a.key.includes(':stack:') && a.length >= ARROW_SEEN_MIN);
+    expect.soft(aimed.length, `${who}: an arrow, at least ${ARROW_SEEN_MIN} px of it in sight, from each of the five aimed spells`).toBe(5);
   }
 });

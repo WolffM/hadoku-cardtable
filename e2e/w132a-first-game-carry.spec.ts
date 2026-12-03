@@ -19,7 +19,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { PREFIX } from './identities.ts';
 import { litCard, makeTitled, ROOM_PAGE, toMyTable, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { routeRealIdentity, sitPickReady } from './play/tournament.ts';
 import { pickRadio } from './click-trail.ts';
@@ -68,77 +68,70 @@ async function recordTrail(p: Player): Promise<void> {
   });
 }
 
-test(titled('a round’s first game carries both its players onto its board once, from the table’s page and from the hub; a watcher is moved nowhere, and a player back on the hub stays there'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a round’s first game carries both its players onto its board once, from the table’s page and from the hub; a watcher is moved nowhere, and a player back on the hub stays there'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    const carol = await openFriend(browser, 'carol');
-    for (const p of [alice, bob, carol]) await recordTrail(p);
-    await alice.page.goto(`${stack.origin}${PREFIX}/`);
-    await submitCreateRoom(alice.page, { name: `e2e first game ${Date.now()}`, gameType: 'constructed-1v1', mode: 'classic' });
-    const roomId = await roomIdFromAddress(alice.page);
-    const roomUrl = `${stack.origin}${PREFIX}/#/room/${roomId}`;
-    for (const p of [bob, carol]) {
-      await p.page.goto(roomUrl);
-      await expect(p.page.getByTestId('constructed'), `${p.name}: joined the room`).toBeVisible({ timeout: UI_TIMEOUT });
-    }
-    for (const p of [alice, bob, carol]) await routeRealIdentity(p, roomId);
-
-    await pickRadio(alice.page, 'room-event-tournament', 'the app took the choice');
-    for (const p of [alice, bob]) await expect(p.page.getByTestId('tournament-lobby'), `${p.name}: the pod lobby`).toBeVisible({ timeout: UI_TIMEOUT });
-    await sitPickReady(alice, 0);
-    await sitPickReady(bob, 1);
-
-    /* ── paired: nobody is moved before a game exists ── */
-    for (const p of [alice, bob]) await expect(litCard(p.page), `${p.name}: their own table is lit on the hub`).toHaveCount(1, { timeout: UI_TIMEOUT });
-    await expect(carol.page.getByTestId('pod-rounds'), 'carol: the hub').toBeVisible({ timeout: UI_TIMEOUT });
-
-    /* ── alice at her table first, then back to the hub; bob's arrival starts the game ── */
-    expect(await toMyTable(alice.page, UI_TIMEOUT), 'alice: her card opens her table’s page').toBe('table');
-    await expect(alice.page.getByTestId('table-status-waiting'), 'alice: first at the table, it waits on bob').toContainText('e2e-bob', { timeout: UI_TIMEOUT });
-    await alice.page.getByTestId('table-hub').click();
-    await expect(alice.page, 'alice: back on the hub').toHaveURL(ROOM_PAGE, { timeout: UI_TIMEOUT });
-    expect(await toMyTable(bob.page, UI_TIMEOUT), 'bob: his card opens the same table’s page').not.toBe('sideboard');
-
-    /* ── both carried onto the board, with no press of a door ── */
-    for (const p of [alice, bob]) {
-      await p.page.waitForURL(matchUrl, { timeout: 2 * UI_TIMEOUT });
-      await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: on the board`).toBeVisible({ timeout: UI_TIMEOUT });
-      await expect(p.page.locator('.live[data-role="watcher"]'), `${p.name}: in their seat, not watching`).toHaveCount(0);
-    }
-    const matchId = matchUrl.exec(alice.page.url())![1]!;
-    expect(matchUrl.exec(bob.page.url())![1], 'the same game').toBe(matchId);
-    const [a, b] = await Promise.all([alice, bob].map((p) => trail(p.page)));
-    console.log(`[w132a] carried: alice ${JSON.stringify(a)} bob ${JSON.stringify(b)}`);
-    expect(a.doorPresses, 'alice pressed no way in').toBe(0);
-    expect(b.doorPresses, 'bob pressed no way in').toBe(0);
-    const intoGame = (t: Trail): string | undefined => t.hashes[t.hashes.findIndex((h) => matchUrl.test(h)) - 1];
-    expect(intoGame(a), 'alice was carried from the hub').toMatch(/\/room\/r-[0-9a-f]+(#\/room\/r-[0-9a-f]+)?$/);
-    expect(intoGame(b), 'bob was carried from the table’s page').toMatch(/\/table\/t-[0-9a-f]+$/);
-
-    /* ── carol, never seated: moved nowhere ── */
-    await carol.page.waitForTimeout(2_000);
-    const c = await trail(carol.page);
-    expect(c.hashes.some((h) => matchUrl.test(h)), 'carol was never carried into the game').toBe(false);
-    await expect(carol.page, 'carol: still on the hub').toHaveURL(ROOM_PAGE);
-    await expect(carol.page.getByTestId('pod-tables-watch'), 'carol watches from the hub').toHaveAttribute('href', `#/match/${matchId}`);
-
-    /* ── alice back on the hub by choice: she stays, through a reload ── */
-    await alice.page.evaluate((hash) => (window.location.hash = hash), `#/room/${roomId}`);
-    await expect(alice.page.getByTestId('pod-rounds'), 'alice: the hub').toBeVisible({ timeout: UI_TIMEOUT });
-    await alice.page.waitForTimeout(3_000);
-    await expect(alice.page, 'alice stays on the hub').toHaveURL(ROOM_PAGE);
-    await alice.page.reload();
-    await expect(alice.page.getByTestId('pod-rounds'), 'alice: the hub, after a reload').toBeVisible({ timeout: UI_TIMEOUT });
-    await expect(alice.page.getByTestId('pod-tables-play'), 'her way back is her own press').toHaveText('Return to game', { timeout: UI_TIMEOUT });
-    await alice.page.waitForTimeout(3_000);
-    await expect(alice.page, 'a game she has been at never walks her back in').toHaveURL(ROOM_PAGE);
-  } finally {
-    await stack.stop();
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  const carol = await openFriend(browser, 'carol');
+  for (const p of [alice, bob, carol]) await recordTrail(p);
+  await alice.page.goto(`${stack.origin}${PREFIX}/`);
+  await submitCreateRoom(alice.page, { name: `e2e first game ${Date.now()}`, gameType: 'constructed-1v1', mode: 'classic' });
+  const roomId = await roomIdFromAddress(alice.page);
+  const roomUrl = `${stack.origin}${PREFIX}/#/room/${roomId}`;
+  for (const p of [bob, carol]) {
+    await p.page.goto(roomUrl);
+    await expect(p.page.getByTestId('constructed'), `${p.name}: joined the room`).toBeVisible({ timeout: UI_TIMEOUT });
   }
+  for (const p of [alice, bob, carol]) await routeRealIdentity(p, roomId);
+
+  await pickRadio(alice.page, 'room-event-tournament', 'the app took the choice');
+  for (const p of [alice, bob]) await expect(p.page.getByTestId('tournament-lobby'), `${p.name}: the pod lobby`).toBeVisible({ timeout: UI_TIMEOUT });
+  await sitPickReady(alice, 0);
+  await sitPickReady(bob, 1);
+
+  /* ── paired: nobody is moved before a game exists ── */
+  for (const p of [alice, bob]) await expect(litCard(p.page), `${p.name}: their own table is lit on the hub`).toHaveCount(1, { timeout: UI_TIMEOUT });
+  await expect(carol.page.getByTestId('pod-rounds'), 'carol: the hub').toBeVisible({ timeout: UI_TIMEOUT });
+
+  /* ── alice at her table first, then back to the hub; bob's arrival starts the game ── */
+  expect(await toMyTable(alice.page, UI_TIMEOUT), 'alice: her card opens her table’s page').toBe('table');
+  await expect(alice.page.getByTestId('table-status-waiting'), 'alice: first at the table, it waits on bob').toContainText('e2e-bob', { timeout: UI_TIMEOUT });
+  await alice.page.getByTestId('table-hub').click();
+  await expect(alice.page, 'alice: back on the hub').toHaveURL(ROOM_PAGE, { timeout: UI_TIMEOUT });
+  expect(await toMyTable(bob.page, UI_TIMEOUT), 'bob: his card opens the same table’s page').not.toBe('sideboard');
+
+  /* ── both carried onto the board, with no press of a door ── */
+  for (const p of [alice, bob]) {
+    await p.page.waitForURL(matchUrl, { timeout: 2 * UI_TIMEOUT });
+    await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: on the board`).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(p.page.locator('.live[data-role="watcher"]'), `${p.name}: in their seat, not watching`).toHaveCount(0);
+  }
+  const matchId = matchUrl.exec(alice.page.url())![1]!;
+  expect(matchUrl.exec(bob.page.url())![1], 'the same game').toBe(matchId);
+  const [a, b] = await Promise.all([alice, bob].map((p) => trail(p.page)));
+  console.log(`[w132a] carried: alice ${JSON.stringify(a)} bob ${JSON.stringify(b)}`);
+  expect(a.doorPresses, 'alice pressed no way in').toBe(0);
+  expect(b.doorPresses, 'bob pressed no way in').toBe(0);
+  const intoGame = (t: Trail): string | undefined => t.hashes[t.hashes.findIndex((h) => matchUrl.test(h)) - 1];
+  expect(intoGame(a), 'alice was carried from the hub').toMatch(/\/room\/r-[0-9a-f]+(#\/room\/r-[0-9a-f]+)?$/);
+  expect(intoGame(b), 'bob was carried from the table’s page').toMatch(/\/table\/t-[0-9a-f]+$/);
+
+  /* ── carol, never seated: moved nowhere ── */
+  await carol.page.waitForTimeout(2_000);
+  const c = await trail(carol.page);
+  expect(c.hashes.some((h) => matchUrl.test(h)), 'carol was never carried into the game').toBe(false);
+  await expect(carol.page, 'carol: still on the hub').toHaveURL(ROOM_PAGE);
+  await expect(carol.page.getByTestId('pod-tables-watch'), 'carol watches from the hub').toHaveAttribute('href', `#/match/${matchId}`);
+
+  /* ── alice back on the hub by choice: she stays, through a reload ── */
+  await alice.page.evaluate((hash) => (window.location.hash = hash), `#/room/${roomId}`);
+  await expect(alice.page.getByTestId('pod-rounds'), 'alice: the hub').toBeVisible({ timeout: UI_TIMEOUT });
+  await alice.page.waitForTimeout(3_000);
+  await expect(alice.page, 'alice stays on the hub').toHaveURL(ROOM_PAGE);
+  await alice.page.reload();
+  await expect(alice.page.getByTestId('pod-rounds'), 'alice: the hub, after a reload').toBeVisible({ timeout: UI_TIMEOUT });
+  await expect(alice.page.getByTestId('pod-tables-play'), 'her way back is her own press').toHaveText('Return to game', { timeout: UI_TIMEOUT });
+  await alice.page.waitForTimeout(3_000);
+  await expect(alice.page, 'a game she has been at never walks her back in').toHaveURL(ROOM_PAGE);
 });

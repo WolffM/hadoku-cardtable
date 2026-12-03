@@ -13,8 +13,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, clickPermanent, makeTitled, ownNamed, pressOffered, pressPaymentAuto, says, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 import { abilityChoices, chooseAbility } from './play/prompts.ts';
 
 const forge = forgeAvailability();
@@ -31,62 +31,52 @@ const powerOf = (page: Page, id: number): Promise<number | null> =>
     return n === null ? null : Number(n[0]);
   }, id);
 
-test(titled('Kessig Wolf Run: the X slider reaches 20, marks the most mana alice can pay, and an X above 9 pumps'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Kessig Wolf Run: the X slider reaches 20, marks the most mana alice can pay, and an X above 9 pumps'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'xw-kessig');
-    const page = seated.alice.page;
-    await expect.poll(async () => (await ownNamed(page, 'Grizzly Bears')).length, { timeout: 45_000, message: 'alice has Grizzly Bears out' }).toBe(1);
-    const bears = (await ownNamed(page, 'Grizzly Bears'))[0]!;
-    const kessig = (await ownNamed(page, 'Kessig Wolf Run'))[0]!;
-    expect(kessig, 'alice has Kessig Wolf Run out').toBeDefined();
+  const seated = seat(await startScenarioMatch(browser, stack, 'xw-kessig'));
+  const page = seated.alice.page;
+  await expect.poll(async () => (await ownNamed(page, 'Grizzly Bears')).length, { timeout: 45_000, message: 'alice has Grizzly Bears out' }).toBe(1);
+  const bears = (await ownNamed(page, 'Grizzly Bears'))[0]!;
+  const kessig = (await ownNamed(page, 'Kessig Wolf Run'))[0]!;
+  expect(kessig, 'alice has Kessig Wolf Run out').toBeDefined();
 
-    expect(await clickPermanent(page, kessig), 'Kessig Wolf Run is offered with a live window').toBe(true);
-    await expect.poll(() => abilityChoices(page), { timeout: 15_000, message: 'a click on Kessig Wolf Run asks which ability' }).toContainEqual(expect.stringMatching(PUMP));
-    await chooseAbility(page, PUMP);
+  expect(await clickPermanent(page, kessig), 'Kessig Wolf Run is offered with a live window').toBe(true);
+  await expect.poll(() => abilityChoices(page), { timeout: 15_000, message: 'a click on Kessig Wolf Run asks which ability' }).toContainEqual(expect.stringMatching(PUMP));
+  await chooseAbility(page, PUMP);
 
-    const slider = page.getByTestId('prompt-slider');
-    await expect(slider, 'the X ask reaches alice as the slider').toBeVisible({ timeout: 15_000 });
-    const mark = page.getByTestId('prompt-slider-afford');
-    const read = async () => ({
-      min: await slider.getAttribute('min'),
-      max: await slider.getAttribute('max'),
-      value: await slider.inputValue(),
-      afford: (await mark.count()) > 0 ? await mark.getAttribute('data-value') : null,
-    });
-    console.log(`[xw] slider ${JSON.stringify(await read())}`);
-    expect(Number(await slider.getAttribute('max')), 'the slider reaches at least 20').toBeGreaterThanOrEqual(20);
-    await expect(mark, 'the slider marks the most X alice can pay').toHaveAttribute('data-value', String(AFFORDABLE));
-    expect(await slider.inputValue(), 'the slider still starts at its minimum').toBe('0');
+  const slider = page.getByTestId('prompt-slider');
+  await expect(slider, 'the X ask reaches alice as the slider').toBeVisible({ timeout: 15_000 });
+  const mark = page.getByTestId('prompt-slider-afford');
+  const read = async () => ({
+    min: await slider.getAttribute('min'),
+    max: await slider.getAttribute('max'),
+    value: await slider.inputValue(),
+    afford: (await mark.count()) > 0 ? await mark.getAttribute('data-value') : null,
+  });
+  console.log(`[xw] slider ${JSON.stringify(await read())}`);
+  expect(Number(await slider.getAttribute('max')), 'the slider reaches at least 20').toBeGreaterThanOrEqual(20);
+  await expect(mark, 'the slider marks the most X alice can pay').toHaveAttribute('data-value', String(AFFORDABLE));
+  expect(await slider.inputValue(), 'the slider still starts at its minimum').toBe('0');
 
-    await slider.evaluate((el: HTMLInputElement, x) => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, String(x));
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    }, AFFORDABLE);
-    await expect(page.getByTestId('prompt-slider-value')).toHaveText(String(AFFORDABLE));
-    await page.getByTestId('live-prompt').getByTestId('prompt-submit').click();
+  await slider.evaluate((el: HTMLInputElement, x) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, String(x));
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, AFFORDABLE);
+  await expect(page.getByTestId('prompt-slider-value')).toHaveText(String(AFFORDABLE));
+  await page.getByTestId('live-prompt').getByTestId('prompt-submit').click();
 
-    // Then the target (the Bears), then the payment, which Auto pays.
-    let targeted = false;
-    await expect
-      .poll(
-        async () => {
-          if (!targeted && (await pressOffered(boardCard(page, bears)))) targeted = true;
-          await pressPaymentAuto(page);
-          return powerOf(page, bears);
-        },
-        { timeout: 45_000, intervals: [100], message: `Kessig resolved with X=${AFFORDABLE} — says: "${await says(page)}"` },
-      )
-      .toBe(2 + AFFORDABLE);
-    console.log(`[xw] resolved: bears power ${await powerOf(page, bears)} stack ${await stackCount(page)}`);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  // Then the target (the Bears), then the payment, which Auto pays.
+  let targeted = false;
+  await expect
+    .poll(
+      async () => {
+        if (!targeted && (await pressOffered(boardCard(page, bears)))) targeted = true;
+        await pressPaymentAuto(page);
+        return powerOf(page, bears);
+      },
+      { timeout: 45_000, intervals: [100], message: `Kessig resolved with X=${AFFORDABLE} — says: "${await says(page)}"` },
+    )
+    .toBe(2 + AFFORDABLE);
+  console.log(`[xw] resolved: bears power ${await powerOf(page, bears)} stack ${await stackCount(page)}`);
 });

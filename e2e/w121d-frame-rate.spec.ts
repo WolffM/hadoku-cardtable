@@ -26,7 +26,7 @@ import { expect, test, type Browser, type CDPSession, type Page } from '@playwri
 
 import { enabledOk, makeTitled, resizeWindow, says } from './play/board.ts';
 import { passToDeclareAttackers } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { CATEGORIES, f1, f2, framesOf, pct, selfByName, spansOf, threadsOf, topOf, type Kind, type Threads, type TraceEvent } from './play/perf-trace.ts';
 import { turnFastModeOff } from './play/prefs.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -158,24 +158,17 @@ interface Table {
 }
 
 /** Scenario up, both screens real-paced and sized, the board settled before anything is measured. */
-async function sit(browser: Browser, run: (t: Table) => Promise<void>): Promise<void> {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+async function sit(browser: Browser, stack: PlayStack, run: (t: Table) => Promise<void>): Promise<void> {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w121d-frame-rate');
-    await turnFastModeOff(alice.page, stack, 0);
-    await turnFastModeOff(bob.page, stack, 1);
-    await resizeWindow(alice.page, { width: 1863, height: 1324 }); // the operator's own window
-    await resizeWindow(bob.page, { width: 1600, height: 900 });
-    log(`alice gpu: ${await gpuOf(alice.page)}`);
-    const browserCdp = await browser.newBrowserCDPSession();
-    await alice.page.context().newCDPSession(alice.page).then((cdp) => cdp.send('Profiler.enable').catch(() => undefined));
-    await run({ browser, alice: alice.page, bob: bob.page, browserCdp });
-  } finally {
-    await stack.stop();
-  }
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w121d-frame-rate');
+  await turnFastModeOff(alice.page, stack, 0);
+  await turnFastModeOff(bob.page, stack, 1);
+  await resizeWindow(alice.page, { width: 1863, height: 1324 }); // the operator's own window
+  await resizeWindow(bob.page, { width: 1600, height: 900 });
+  log(`alice gpu: ${await gpuOf(alice.page)}`);
+  const browserCdp = await browser.newBrowserCDPSession();
+  await alice.page.context().newCDPSession(alice.page).then((cdp) => cdp.send('Profiler.enable').catch(() => undefined));
+  await run({ browser, alice: alice.page, bob: bob.page, browserCdp });
 }
 
 /**
@@ -208,8 +201,8 @@ async function passToGameOver(t: Table): Promise<void> {
     .toBe(true);
 }
 
-test(titled('AF638 budget: 12-vs-8 combat damage, five flyers, then the result screen idle'), async ({ browser }) => {
-  await sit(browser, async (t) => {
+forgeTest(titled('AF638 budget: 12-vs-8 combat damage, five flyers, then the result screen idle'), async ({ browser, stack }) => {
+  await sit(browser, stack, async (t) => {
     const { report: combat } = await trace(t.browserCdp, t.alice, null, 'combat', async () => {
       await declareAttack(t);
       // Held here: nobody has passed priority yet, so nothing moves the game toward the lethal blow —

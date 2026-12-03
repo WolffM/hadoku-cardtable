@@ -21,7 +21,7 @@ import type { PodView } from '../packages/shared/src/pod.ts';
 import { PREFIX } from './identities.ts';
 import { enterFromTablePage, roomIdFromAddress } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const ROOM_NAME = 'Testing: Gauntlet tournament — round 2';
@@ -31,12 +31,9 @@ async function send<T>(request: APIRequestContext, origin: string, method: 'GET'
   return { status: res.status(), body: (await res.json()) as T };
 }
 
-test(forge.ok ? 'an admin opens the seeded Gauntlet round-2 room, sees round 1 decided, plays round 2 and lands in a real match' : `SKIPPED: ${forge.reason}`, async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(forge.ok ? 'an admin opens the seeded Gauntlet round-2 room, sees round 1 decided, plays round 2 and lands in a real match' : `SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
 
-  const stack = await startPlayStack(forge);
   const admin = await openFriend(browser, 'admin');
   try {
     const api = <T>(method: 'GET' | 'POST', path: string, data?: unknown) => send<T>(admin.context.request, stack.origin, method, path, data);
@@ -98,6 +95,5 @@ test(forge.ok ? 'an admin opens the seeded Gauntlet round-2 room, sees round 1 d
     await expect(admin.page.locator('[aria-label="Game board"]'), 'the admin is in a real match, playing round 2').toBeVisible({ timeout: 30_000 });
   } finally {
     await admin.context.close();
-    await stack.stop();
   }
 });

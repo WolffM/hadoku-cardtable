@@ -22,7 +22,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { dealPod, logLines, PACK_TIMEOUT, packCards, packNames, packOfSize, pickFromPack, pickNamed, seedCube, UI_TIMEOUT } from './draftActions.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -94,17 +94,16 @@ async function packPast(page: Page, size: number): Promise<string[]> {
   return packNames(page);
 }
 
-test(
-  titled('Paliano, the High City: the seat to the right, its drafter and the seat to the left each choose a colour, and the table is told the three'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(8 * 60_000);
-
+forgeTest.describe(() => {
+  forgeTest.beforeEach(() => {
     seedCube(PALIANO);
+  });
 
-    const stack = await startPlayStack(forge);
-    try {
+  forgeTest(
+    titled('Paliano, the High City: the seat to the right, its drafter and the seat to the left each choose a colour, and the table is told the three'),
+    async ({ browser, stack }) => {
+      test.setTimeout(8 * 60_000);
+
       const alice: Player = await openFriend(browser, 'alice');
       const bob: Player = await openFriend(browser, 'bob');
       const players = [alice, bob];
@@ -143,11 +142,9 @@ test(
 
       /* ── and bob drafts on ── */
       await pickPast(bob.page, (await packNames(bob.page)).find((n) => n !== PALIANO) ?? PALIANO, 1);
-    } finally {
-      await stack.stop();
-    }
-  },
-);
+    },
+  );
+});
 
 type Stop = 'done' | 'ask';
 
@@ -188,17 +185,16 @@ async function declineToTheEnd(page: Page): Promise<void> {
   }
 }
 
-test(
-  titled('Deal Broker: after the last pick its holder reveals a card, is shown another person’s offer alone, accepts it, and the room then goes on to deck building'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(20 * 60_000);
-
+forgeTest.describe(() => {
+  forgeTest.beforeEach(() => {
     seedCube(BROKER);
+  });
 
-    const stack = await startPlayStack(forge);
-    try {
+  forgeTest(
+    titled('Deal Broker: after the last pick its holder reveals a card, is shown another person’s offer alone, accepts it, and the room then goes on to deck building'),
+    async ({ browser, stack }) => {
+      test.setTimeout(20 * 60_000);
+
       const alice: Player = await openFriend(browser, 'alice');
       const bob: Player = await openFriend(browser, 'bob');
       const players = [alice, bob];
@@ -261,8 +257,6 @@ test(
       /* ── every Deal Broker left is declined, and only then does the room go on to deck building ── */
       await Promise.all(players.map((p) => declineToTheEnd(p.page)));
       for (const p of players) await expect(p.page, `${p.name}: is at the deck builder`).toHaveURL(/#\/deck\//, { timeout: UI_TIMEOUT });
-    } finally {
-      await stack.stop();
-    }
-  },
-);
+    },
+  );
+});

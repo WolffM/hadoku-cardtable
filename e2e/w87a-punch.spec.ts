@@ -27,7 +27,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { enabledOk, makeTitled } from './play/board.ts';
 import { passDeclareAttackers } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { turnFastModeOff } from './play/prefs.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -122,63 +122,53 @@ async function attackerNames(page: Page): Promise<Record<string, string>> {
 
 const POWER: Record<string, number> = { 'Grizzly Bears': 2, 'Spined Wurm': 5, 'Pelakka Wurm': 7, 'Ancient Brontodon': 9 };
 
-test(titled('a charge’s blow on a player shakes and knocks the table as a landing of its power would, never cracks it, and knocks the avatar back'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a charge’s blow on a player shakes and knocks the table as a landing of its power would, never cracks it, and knocks the avatar back'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'w87a-punch');
-    const { alice, bob } = seated;
-    await turnFastModeOff(alice.page, stack, 0);
-    await turnFastModeOff(bob.page, stack, 1);
-    const names = { alice: await attackerNames(alice.page), bob: await attackerNames(bob.page) };
-    expect(Object.values(names.bob).sort(), 'all four attack').toEqual(Object.keys(POWER).sort());
-    await Promise.all([record(alice.page), record(bob.page)]);
+  const seated = seat(await startScenarioMatch(browser, stack, 'w87a-punch'));
+  const { alice, bob } = seated;
+  await turnFastModeOff(alice.page, stack, 0);
+  await turnFastModeOff(bob.page, stack, 1);
+  const names = { alice: await attackerNames(alice.page), bob: await attackerNames(bob.page) };
+  expect(Object.values(names.bob).sort(), 'all four attack').toEqual(Object.keys(POWER).sort());
+  await Promise.all([record(alice.page), record(bob.page)]);
 
-    await passDeclareAttackers(bob.page);
-    // Whatever stop either seat is held at on the way through combat damage (alice declares no blocks), pressed through.
-    await expect
-      .poll(
-        async () => {
-          for (const page of [alice.page, bob.page]) if ((await enabledOk(page).count()) > 0) await enabledOk(page).click().catch(() => undefined);
-          return (await Promise.all([alice.page, bob.page].map((p) => p.evaluate(() => Object.keys((window as unknown as { __blows: object }).__blows).length)))).every((n) => n === 4);
-        },
-        { timeout: 60_000, intervals: [100], message: 'all four blows land on both screens' },
-      )
-      .toBe(true);
-    // The heaviest blow's knock-away runs on past the crash: give it time to be drawn.
-    await alice.page.waitForTimeout(2500);
+  await passDeclareAttackers(bob.page);
+  // Whatever stop either seat is held at on the way through combat damage (alice declares no blocks), pressed through.
+  await expect
+    .poll(
+      async () => {
+        for (const page of [alice.page, bob.page]) if ((await enabledOk(page).count()) > 0) await enabledOk(page).click().catch(() => undefined);
+        return (await Promise.all([alice.page, bob.page].map((p) => p.evaluate(() => Object.keys((window as unknown as { __blows: object }).__blows).length)))).every((n) => n === 4);
+      },
+      { timeout: 60_000, intervals: [100], message: 'all four blows land on both screens' },
+    )
+    .toBe(true);
+  // The heaviest blow's knock-away runs on past the crash: give it time to be drawn.
+  await alice.page.waitForTimeout(2500);
 
-    for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
-      const blows = await page.evaluate(() => (window as unknown as { __blows: Record<string, Blow> }).__blows);
-      const byPower = Object.entries(blows)
-        .map(([key, b]) => ({ name: names.bob[key.replace('crash:', '')] ?? names.alice[key.replace('crash:', '')] ?? key, ...b }))
-        .map((b) => ({ ...b, power: POWER[b.name] ?? -1 }))
-        .sort((x, y) => x.power - y.power);
-      console.log(`[w87a] blows ${who} ${JSON.stringify(byPower)}`);
-      expect(byPower.map((b) => b.power), `${who}: each blow is one attacker's`).toEqual([2, 5, 7, 9]);
-      // The operator, 2026-10-31: "have the creature attack in order of strength with the strongest creatures hitting at the end".
-      for (let i = 1; i < byPower.length; i++) expect(byPower[i]!.at, `${who}: the ${byPower[i]!.power} lands after the ${byPower[i - 1]!.power}`).toBeGreaterThan(byPower[i - 1]!.at);
-      const [two, five, seven, nine] = byPower as [typeof byPower[0], typeof byPower[0], typeof byPower[0], typeof byPower[0]];
-      expect([two.shakePx, two.shoved], `${who}: a blow of 2 moves no table`).toEqual([0, 0]);
-      expect(five.shakePx, `${who}: 5 shakes the table`).toBeGreaterThan(0);
-      expect(five.shoved, `${who}: 5 knocks nobody away`).toBe(0);
-      expect(seven.shakePx, `${who}: 7 shakes harder than 5`).toBeGreaterThan(five.shakePx);
-      expect(seven.shoved, `${who}: 7 knocks nobody away`).toBe(0);
-      expect(nine.shakePx, `${who}: 9 shakes harder than 7`).toBeGreaterThan(seven.shakePx);
-      expect(nine.shoved, `${who}: 9 knocks the cards around the avatar away`).toBeGreaterThan(0);
-      expect(byPower.map((b) => b.cracks), `${who}: no blow cracks the table`).toEqual([0, 0, 0, 0]);
-      for (const b of byPower) {
-        expect(b.recoilPx, `${who}: the ${b.power} knocks the avatar back`).toBeGreaterThan(0);
-        expect(Math.abs(b.recoilAt - b.at), `${who}: the ${b.power}'s recoil starts with its blow`).toBeLessThanOrEqual(50);
-      }
-      for (let i = 1; i < byPower.length; i++) expect(byPower[i]!.recoilPx, `${who}: the ${byPower[i]!.power} knocks it further than the ${byPower[i - 1]!.power}`).toBeGreaterThan(byPower[i - 1]!.recoilPx);
+  for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+    const blows = await page.evaluate(() => (window as unknown as { __blows: Record<string, Blow> }).__blows);
+    const byPower = Object.entries(blows)
+      .map(([key, b]) => ({ name: names.bob[key.replace('crash:', '')] ?? names.alice[key.replace('crash:', '')] ?? key, ...b }))
+      .map((b) => ({ ...b, power: POWER[b.name] ?? -1 }))
+      .sort((x, y) => x.power - y.power);
+    console.log(`[w87a] blows ${who} ${JSON.stringify(byPower)}`);
+    expect(byPower.map((b) => b.power), `${who}: each blow is one attacker's`).toEqual([2, 5, 7, 9]);
+    // The operator, 2026-10-31: "have the creature attack in order of strength with the strongest creatures hitting at the end".
+    for (let i = 1; i < byPower.length; i++) expect(byPower[i]!.at, `${who}: the ${byPower[i]!.power} lands after the ${byPower[i - 1]!.power}`).toBeGreaterThan(byPower[i - 1]!.at);
+    const [two, five, seven, nine] = byPower as [typeof byPower[0], typeof byPower[0], typeof byPower[0], typeof byPower[0]];
+    expect([two.shakePx, two.shoved], `${who}: a blow of 2 moves no table`).toEqual([0, 0]);
+    expect(five.shakePx, `${who}: 5 shakes the table`).toBeGreaterThan(0);
+    expect(five.shoved, `${who}: 5 knocks nobody away`).toBe(0);
+    expect(seven.shakePx, `${who}: 7 shakes harder than 5`).toBeGreaterThan(five.shakePx);
+    expect(seven.shoved, `${who}: 7 knocks nobody away`).toBe(0);
+    expect(nine.shakePx, `${who}: 9 shakes harder than 7`).toBeGreaterThan(seven.shakePx);
+    expect(nine.shoved, `${who}: 9 knocks the cards around the avatar away`).toBeGreaterThan(0);
+    expect(byPower.map((b) => b.cracks), `${who}: no blow cracks the table`).toEqual([0, 0, 0, 0]);
+    for (const b of byPower) {
+      expect(b.recoilPx, `${who}: the ${b.power} knocks the avatar back`).toBeGreaterThan(0);
+      expect(Math.abs(b.recoilAt - b.at), `${who}: the ${b.power}'s recoil starts with its blow`).toBeLessThanOrEqual(50);
     }
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+    for (let i = 1; i < byPower.length; i++) expect(byPower[i]!.recoilPx, `${who}: the ${byPower[i]!.power} knocks it further than the ${byPower[i - 1]!.power}`).toBeGreaterThan(byPower[i - 1]!.recoilPx);
   }
 });

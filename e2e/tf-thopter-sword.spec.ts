@@ -27,7 +27,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, makeTitled, ownNamed, pressOffered, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioVsAi } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -92,76 +92,69 @@ const whenLooped = (page: Page, foundry: number, loop: number, timeout: number) 
     { polling: 'raf', timeout },
   );
 
-test(titled('Thopter Foundry + Sword of the Meek: the server plays the Sword’s trigger, and the next loop is offered as Forge asks it while the last one’s beats still play'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Thopter Foundry + Sword of the Meek: the server plays the Sword’s trigger, and the next loop is offered as Forge asks it while the last one’s beats still play'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioVsAi(browser, stack, 'tf-thopter-sword', { fastMode: false });
-    const page = alice.page;
-    await expect.poll(() => ownNamed(page, 'Thopter Foundry'), { timeout: 60_000, message: 'alice has her Thopter Foundry' }).toHaveLength(1);
-    const [foundry] = await ownNamed(page, 'Thopter Foundry');
-    await expect(life(page)).toHaveText('20', { timeout: 30_000 });
-    await whenOffered(page, foundry!, 60_000);
-    await expect(page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card]'), 'the scenario’s 11 permanents, which `whenLooped` counts from').toHaveCount(11);
+  const { alice } = await startScenarioVsAi(browser, stack, 'tf-thopter-sword', { fastMode: false });
+  const page = alice.page;
+  await expect.poll(() => ownNamed(page, 'Thopter Foundry'), { timeout: 60_000, message: 'alice has her Thopter Foundry' }).toHaveLength(1);
+  const [foundry] = await ownNamed(page, 'Thopter Foundry');
+  await expect(life(page)).toHaveText('20', { timeout: 30_000 });
+  await whenOffered(page, foundry!, 60_000);
+  await expect(page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card]'), 'the scenario’s 11 permanents, which `whenLooped` counts from').toHaveCount(11);
 
-    const timed: { pickMs: number; nextMs: number; ownMs: number; held: string[] }[] = [];
-    let fromLoop = serverLog(stack).length;
-    for (let loop = 0; loop < LOOPS; loop++) {
-      const [sword] = await ownNamed(page, 'Sword of the Meek');
-      expect(sword, `loop ${loop}: the Sword is on the battlefield`).not.toBeUndefined();
-      const clickAt = Date.now();
-      expect(await pressOffered(boardCard(page, foundry!)), `loop ${loop}: the Foundry is pressed`).toBe(true);
-      // The pick is the selection sheet's: once the Sword rides a Thopter, its board card sits under the Thopter's.
-      const pick = page.locator(`[data-testid="live-selection-host"] li[data-card-id="${sword}"] label`);
-      await pick.waitFor({ timeout: 20_000 });
-      const pickAt = Date.now();
-      await pick.click();
-      const pickedAt = Date.now();
-      if (loop === 0) {
-        // The Sword's "may", once: Always + Yes, as the operator answered it in the live game.
-        const confirm = page.getByTestId('live-confirm');
-        await expect(confirm, 'the Sword asks its "may"').toHaveCount(1, { timeout: 20_000 });
-        await page.getByTestId('live-confirm-always').check();
-        await page.getByTestId('prompt-confirm-yes').click();
-      }
-      await whenLooped(page, foundry!, loop, 20_000);
-      const nextAt = Date.now();
-      // The server writes its log through a stream: the row of the window the browser just drew can
-      // still be on its way to the file, most of all after the server itself stalled.
-      await expect
-        .poll(() => serverNext(serverLog(stack).slice(fromLoop), sword!), { timeout: 15_000, message: `loop ${loop}: the server logged the pick and the next offer` })
-        .not.toBeNull();
-      const rows = serverLog(stack).slice(fromLoop);
-      fromLoop += rows.length;
-      const forwarded = rows.filter((r) => r.evt === 'ask-answered' && r.seat === 0 && r.method === 'getAbilityToPlay').map((r) => r.ms);
-      const played = rows.filter((r) => r.evt === 'ask-auto-answered' && r.seat === 0 && r.method === 'getAbilityToPlay' && r.why === 'one ability').length;
-      // The pacer's own word on each question it held behind the board (`games/magic/ui/src/play/live/pace.ts`, `input-held`).
-      const held = rows.filter((r) => r.evt === 'client' && r.seat === 0 && r.what === 'input-held').map((r) => `${String(r.method)} ${String(r.ms)}ms (board ${String(r.boardMs)}, gaps ${String(r.gapMs)}, ahead ${String(r.classes)} [${String(r.defaults)}])`);
-      const next = serverNext(rows, sword!)!;
-      console.log(
-        `[tf] loop ${loop}: click→pick ${pickAt - clickAt} ms, pick→next offer ${next.totalMs} ms on the server (the server's own ${next.ownMs}, Forge's ${next.totalMs - next.ownMs}; ${nextAt - pickedAt} ms in the browser), total ${nextAt - clickAt} ms; ` +
-          `getAbilityToPlay answered by the browser after ${JSON.stringify(forwarded)} ms, played by the server ${played}; held: ${held.join('; ') || 'none'}`,
-      );
-      if (loop > 0) timed.push({ pickMs: pickAt - clickAt, nextMs: next.totalMs, ownMs: next.ownMs, held });
+  const timed: { pickMs: number; nextMs: number; ownMs: number; held: string[] }[] = [];
+  let fromLoop = serverLog(stack).length;
+  for (let loop = 0; loop < LOOPS; loop++) {
+    const [sword] = await ownNamed(page, 'Sword of the Meek');
+    expect(sword, `loop ${loop}: the Sword is on the battlefield`).not.toBeUndefined();
+    const clickAt = Date.now();
+    expect(await pressOffered(boardCard(page, foundry!)), `loop ${loop}: the Foundry is pressed`).toBe(true);
+    // The pick is the selection sheet's: once the Sword rides a Thopter, its board card sits under the Thopter's.
+    const pick = page.locator(`[data-testid="live-selection-host"] li[data-card-id="${sword}"] label`);
+    await pick.waitFor({ timeout: 20_000 });
+    const pickAt = Date.now();
+    await pick.click();
+    const pickedAt = Date.now();
+    if (loop === 0) {
+      // The Sword's "may", once: Always + Yes, as the operator answered it in the live game.
+      const confirm = page.getByTestId('live-confirm');
+      await expect(confirm, 'the Sword asks its "may"').toHaveCount(1, { timeout: 20_000 });
+      await page.getByTestId('live-confirm-always').check();
+      await page.getByTestId('prompt-confirm-yes').click();
     }
-    const mean = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) / xs.length);
-    console.log(`[tf] mean of loops 1–${LOOPS - 1}: click→pick ${mean(timed.map((t) => t.pickMs))} ms, pick→next offer ${mean(timed.map((t) => t.nextMs))} ms on the server, ${mean(timed.map((t) => t.ownMs))} of it the server's own`);
-
-    // The loop's own frames wait on no beat and no gap: the next question is never held behind them.
-    expect(timed.flatMap((t) => t.held), 'no timed loop’s question waited on the board or a gap').toEqual([]);
-    for (const [i, t] of timed.entries()) expect(t.ownMs, `loop ${i + 1}: the server's own share of pick→next offer within ${SERVER_SHARE_BUDGET_MS} ms`).toBeLessThan(SERVER_SHARE_BUDGET_MS);
-    // However the loops overlapped, every life gained is drawn.
-    await expect(life(page), 'every loop’s life is drawn once the beats are over').toHaveText(String(20 + LOOPS), { timeout: 10_000 });
-
-    // The Sword's trigger is nobody's click: the server plays it every loop, and the browser is asked only the
-    // Foundry's own one-ability offer (the click's own), never the Sword's.
-    const all = serverLog(stack);
-    const swordAsks = all.filter((r) => r.evt === 'ask-auto-answered' && r.seat === 0 && r.method === 'getAbilityToPlay' && r.why === 'one ability');
-    expect(swordAsks.length, 'the server played the Sword’s trigger each loop').toBeGreaterThanOrEqual(LOOPS);
-    expect(all.filter((r) => r.evt === 'ask-forwarded' && r.seat === 0 && r.method === 'getAbilityToPlay').length, 'only the Foundry’s own offer reaches the browser').toBe(LOOPS);
-  } finally {
-    await stack.stop();
+    await whenLooped(page, foundry!, loop, 20_000);
+    const nextAt = Date.now();
+    // The server writes its log through a stream: the row of the window the browser just drew can
+    // still be on its way to the file, most of all after the server itself stalled.
+    await expect
+      .poll(() => serverNext(serverLog(stack).slice(fromLoop), sword!), { timeout: 15_000, message: `loop ${loop}: the server logged the pick and the next offer` })
+      .not.toBeNull();
+    const rows = serverLog(stack).slice(fromLoop);
+    fromLoop += rows.length;
+    const forwarded = rows.filter((r) => r.evt === 'ask-answered' && r.seat === 0 && r.method === 'getAbilityToPlay').map((r) => r.ms);
+    const played = rows.filter((r) => r.evt === 'ask-auto-answered' && r.seat === 0 && r.method === 'getAbilityToPlay' && r.why === 'one ability').length;
+    // The pacer's own word on each question it held behind the board (`games/magic/ui/src/play/live/pace.ts`, `input-held`).
+    const held = rows.filter((r) => r.evt === 'client' && r.seat === 0 && r.what === 'input-held').map((r) => `${String(r.method)} ${String(r.ms)}ms (board ${String(r.boardMs)}, gaps ${String(r.gapMs)}, ahead ${String(r.classes)} [${String(r.defaults)}])`);
+    const next = serverNext(rows, sword!)!;
+    console.log(
+      `[tf] loop ${loop}: click→pick ${pickAt - clickAt} ms, pick→next offer ${next.totalMs} ms on the server (the server's own ${next.ownMs}, Forge's ${next.totalMs - next.ownMs}; ${nextAt - pickedAt} ms in the browser), total ${nextAt - clickAt} ms; ` +
+        `getAbilityToPlay answered by the browser after ${JSON.stringify(forwarded)} ms, played by the server ${played}; held: ${held.join('; ') || 'none'}`,
+    );
+    if (loop > 0) timed.push({ pickMs: pickAt - clickAt, nextMs: next.totalMs, ownMs: next.ownMs, held });
   }
+  const mean = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) / xs.length);
+  console.log(`[tf] mean of loops 1–${LOOPS - 1}: click→pick ${mean(timed.map((t) => t.pickMs))} ms, pick→next offer ${mean(timed.map((t) => t.nextMs))} ms on the server, ${mean(timed.map((t) => t.ownMs))} of it the server's own`);
+
+  // The loop's own frames wait on no beat and no gap: the next question is never held behind them.
+  expect(timed.flatMap((t) => t.held), 'no timed loop’s question waited on the board or a gap').toEqual([]);
+  for (const [i, t] of timed.entries()) expect(t.ownMs, `loop ${i + 1}: the server's own share of pick→next offer within ${SERVER_SHARE_BUDGET_MS} ms`).toBeLessThan(SERVER_SHARE_BUDGET_MS);
+  // However the loops overlapped, every life gained is drawn.
+  await expect(life(page), 'every loop’s life is drawn once the beats are over').toHaveText(String(20 + LOOPS), { timeout: 10_000 });
+
+  // The Sword's trigger is nobody's click: the server plays it every loop, and the browser is asked only the
+  // Foundry's own one-ability offer (the click's own), never the Sword's.
+  const all = serverLog(stack);
+  const swordAsks = all.filter((r) => r.evt === 'ask-auto-answered' && r.seat === 0 && r.method === 'getAbilityToPlay' && r.why === 'one ability');
+  expect(swordAsks.length, 'the server played the Sword’s trigger each loop').toBeGreaterThanOrEqual(LOOPS);
+  expect(all.filter((r) => r.evt === 'ask-forwarded' && r.seat === 0 && r.method === 'getAbilityToPlay').length, 'only the Foundry’s own offer reaches the browser').toBe(LOOPS);
 });

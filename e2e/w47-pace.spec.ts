@@ -55,7 +55,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickHandCard, makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { openSettings } from './play/w32.ts';
@@ -190,33 +190,26 @@ async function castAndMeasure(bob: Page, alice: Page): Promise<{ id: number; lag
   return { id, lagMs: aliceAt - bobAt };
 }
 
-test(titled('w47 — Fast Mode off holds a resolving spell on the stack; on, it does not'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('w47 — Fast Mode off holds a resolving spell on the stack; on, it does not'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w47-pace');
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w47-pace');
 
-    await expect((await openSettings(alice.page)).getByTestId('live-settings-speed-instant'), 'the harness default is Instant').toBeChecked();
-    await setGameSpeed(alice.page, 'normal');
+  await expect((await openSettings(alice.page)).getByTestId('live-settings-speed-instant'), 'the harness default is Instant').toBeChecked();
+  await setGameSpeed(alice.page, 'normal');
 
-    /* ── Paced: bob's first cast must take noticeably longer to show on alice's board ── */
-    const first = await castAndMeasure(bob.page, alice.page);
-    expect(
-      first.lagMs,
-      `paced: alice's board should hold ${first.id} off the battlefield for roughly pace.ts's resolve delay after bob's shows it; it trailed by only ${first.lagMs}ms`,
-    ).toBeGreaterThanOrEqual(PACED_LOWER_BOUND_MS);
+  /* ── Paced: bob's first cast must take noticeably longer to show on alice's board ── */
+  const first = await castAndMeasure(bob.page, alice.page);
+  expect(
+    first.lagMs,
+    `paced: alice's board should hold ${first.id} off the battlefield for roughly pace.ts's resolve delay after bob's shows it; it trailed by only ${first.lagMs}ms`,
+  ).toBeGreaterThanOrEqual(PACED_LOWER_BOUND_MS);
 
-    /* ── Fast: bob's second cast must show on alice's board with no artificial hold ── */
-    await setGameSpeed(alice.page, 'instant');
+  /* ── Fast: bob's second cast must show on alice's board with no artificial hold ── */
+  await setGameSpeed(alice.page, 'instant');
 
-    const second = await castAndMeasure(bob.page, alice.page);
-    expect(
-      second.lagMs,
-      `fast: no artificial hold is allowed; alice's board showed ${second.id} resolved ${second.lagMs}ms after bob's`,
-    ).toBeLessThan(FAST_UPPER_BOUND_MS);
-  } finally {
-    await stack.stop();
-  }
+  const second = await castAndMeasure(bob.page, alice.page);
+  expect(
+    second.lagMs,
+    `fast: no artificial hold is allowed; alice's board showed ${second.id} resolved ${second.lagMs}ms after bob's`,
+  ).toBeLessThan(FAST_UPPER_BOUND_MS);
 });

@@ -18,8 +18,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { castUntilOnStack, clickPermanent, handCardNamed, makeTitled, ownNamed, pressOffered, says } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
 import { openFriend, type Friend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { matchUrl, startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { matchUrl, startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -34,15 +34,11 @@ async function landed(page: Page): Promise<{ result: string; face: string; sides
   });
 }
 
-test(titled("Wizard's Spellbook rolls a d20: both screens throw the die from the card and land it on Forge's roll"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("Wizard's Spellbook rolls a d20: both screens throw the die from the card and land it on Forge's roll"), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
   let watcher: Friend | null = null;
   try {
-    seated = await startScenarioMatch(browser, stack, 'wd-dice');
+    const seated = seat(await startScenarioMatch(browser, stack, 'wd-dice'));
     const alice = seated.alice.page;
     const bob = seated.bob.page;
     watcher = await openFriend(browser, 'carol');
@@ -117,8 +113,5 @@ test(titled("Wizard's Spellbook rolls a d20: both screens throw the die from the
     expect(watched, 'the same two dice on the watcher’s table').toEqual(two);
   } finally {
     await watcher?.context.close();
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
   }
 });

@@ -11,8 +11,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { clickHandCard, handCardNamed, makeTitled, offered, passOverStack, says } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -39,30 +39,20 @@ async function castUntilOffer(page: Page, name: string): Promise<{ message: stri
   return { message, card };
 }
 
-test(titled('cascade and discover draw the card they offer in the decision window'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('cascade and discover draw the card they offer in the decision window'), async ({ browser, stack, seat }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'cascade-discover');
-    const page = seated.alice.page;
+  const seated = seat(await startScenarioMatch(browser, stack, 'cascade-discover'));
+  const page = seated.alice.page;
 
-    const cascade = await castUntilOffer(page, 'Bloodbraid Elf');
-    console.log(`[cd] cascade: "${cascade.message}" card [${cascade.card.join(', ')}]`);
-    expect(cascade.card, 'the cascade offer draws Lightning Bolt').toEqual(['Lightning Bolt']);
-    await answerConfirm(page, 'no');
-    await expect.poll(() => confirmOpen(page), { timeout: 15_000 }).toBe(false);
+  const cascade = await castUntilOffer(page, 'Bloodbraid Elf');
+  console.log(`[cd] cascade: "${cascade.message}" card [${cascade.card.join(', ')}]`);
+  expect(cascade.card, 'the cascade offer draws Lightning Bolt').toEqual(['Lightning Bolt']);
+  await answerConfirm(page, 'no');
+  await expect.poll(() => confirmOpen(page), { timeout: 15_000 }).toBe(false);
 
-    const discover = await castUntilOffer(page, 'Geological Appraiser');
-    console.log(`[cd] discover: "${discover.message}" card [${discover.card.join(', ')}]`);
-    expect(discover.card, 'the discover offer draws Opt').toEqual(['Opt']);
-    await answerConfirm(page, 'no');
-    await expect.poll(async () => (await handCardNamed(page, 'Opt')) !== undefined, { timeout: 20_000, message: 'Opt went to alice’s hand' }).toBe(true);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  const discover = await castUntilOffer(page, 'Geological Appraiser');
+  console.log(`[cd] discover: "${discover.message}" card [${discover.card.join(', ')}]`);
+  expect(discover.card, 'the discover offer draws Opt').toEqual(['Opt']);
+  await answerConfirm(page, 'no');
+  await expect.poll(async () => (await handCardNamed(page, 'Opt')) !== undefined, { timeout: 20_000, message: 'Opt went to alice’s hand' }).toBe(true);
 });

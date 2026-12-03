@@ -31,7 +31,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castUntilOnStack, dragHandCard, makeTitled, pressPaymentAuto, resizeWindow, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
@@ -271,90 +271,76 @@ async function settled(page: Page): Promise<void> {
 const onBattlefield = (page: Page, owner: 'you' | 'them', name: string) =>
   page.locator(`[data-zone="battlefield"][data-owner="${owner}"] [data-board-card]`, { hasText: name });
 
-test(titled('a cast creature arrives once, by one element, where it rests — on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a cast creature arrives once, by one element, where it rests — on both screens'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    // The trailer was shot with motion on: Fast Mode skips the travel this spec is about.
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w79a-emrakul', {
-      beforeAlice: (page) => setPlayFastModeDefault(page.context(), false),
-      beforeBob: (page) => setPlayFastModeDefault(page.context(), false),
-    });
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
-    const name = 'Emrakul, the Aeons Torn';
-    const card = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: name });
-    await expect(card).toHaveCount(1, { timeout: 15_000 });
-    const id = Number(await card.getAttribute('data-board-card'));
-    const field = await alice.page.locator('[data-zone="battlefield"][data-owner="you"]').boundingBox();
-    if (field === null) throw new Error('alice has no battlefield');
-    await Promise.all([record(alice.page, 'Emrakul'), record(bob.page, 'Emrakul')]);
-    const logFrom = serverLog(stack).length;
-    const released = { alice: 0, bob: 0 };
-    const to = { x: field.x + field.width / 2, y: field.y + field.height * 0.35 };
-    expect(await dragHandCard(alice.page, id, to), 'Emrakul lifted out of the hand').toBe(true);
-    released.alice = await alice.page.evaluate(() => (window as unknown as { __arr: unknown[] }).__arr.length);
-    released.bob = await bob.page.evaluate(() => (window as unknown as { __arr: unknown[] }).__arr.length);
-    // Omniscience's "cast without paying?", then both seats pass the cast trigger and the spell.
-    const deadline = Date.now() + 90_000;
-    while ((await onBattlefield(alice.page, 'you', name).count()) === 0 || (await onBattlefield(bob.page, 'them', name).count()) === 0) {
-      if (Date.now() > deadline) throw new Error('Emrakul never reached the battlefield on both screens');
-      for (const page of [alice.page, bob.page]) {
-        await answerPrompt(page).catch(() => null);
-        await pressPaymentAuto(page);
-        const ok = page.locator('[data-testid="live-decision-ok"]:enabled');
-        if ((await ok.count()) > 0) await ok.first().click({ timeout: 1_000 }).catch(() => undefined);
-      }
-      await alice.page.waitForTimeout(150);
+  // The trailer was shot with motion on: Fast Mode skips the travel this spec is about.
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w79a-emrakul', {
+    beforeAlice: (page) => setPlayFastModeDefault(page.context(), false),
+    beforeBob: (page) => setPlayFastModeDefault(page.context(), false),
+  });
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
+  const name = 'Emrakul, the Aeons Torn';
+  const card = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: name });
+  await expect(card).toHaveCount(1, { timeout: 15_000 });
+  const id = Number(await card.getAttribute('data-board-card'));
+  const field = await alice.page.locator('[data-zone="battlefield"][data-owner="you"]').boundingBox();
+  if (field === null) throw new Error('alice has no battlefield');
+  await Promise.all([record(alice.page, 'Emrakul'), record(bob.page, 'Emrakul')]);
+  const logFrom = serverLog(stack).length;
+  const released = { alice: 0, bob: 0 };
+  const to = { x: field.x + field.width / 2, y: field.y + field.height * 0.35 };
+  expect(await dragHandCard(alice.page, id, to), 'Emrakul lifted out of the hand').toBe(true);
+  released.alice = await alice.page.evaluate(() => (window as unknown as { __arr: unknown[] }).__arr.length);
+  released.bob = await bob.page.evaluate(() => (window as unknown as { __arr: unknown[] }).__arr.length);
+  // Omniscience's "cast without paying?", then both seats pass the cast trigger and the spell.
+  const deadline = Date.now() + 90_000;
+  while ((await onBattlefield(alice.page, 'you', name).count()) === 0 || (await onBattlefield(bob.page, 'them', name).count()) === 0) {
+    if (Date.now() > deadline) throw new Error('Emrakul never reached the battlefield on both screens');
+    for (const page of [alice.page, bob.page]) {
+      await answerPrompt(page).catch(() => null);
+      await pressPaymentAuto(page);
+      const ok = page.locator('[data-testid="live-decision-ok"]:enabled');
+      if ((await ok.count()) > 0) await ok.first().click({ timeout: 1_000 }).catch(() => undefined);
     }
-    await settled(alice.page);
-    await settled(bob.page);
-    // A beat at rest, so a late move would be on the recording.
-    await alice.page.waitForTimeout(1_200);
-    const seen = { alice: await frames(alice.page), bob: await frames(bob.page) };
-    expectOneArrival('alice (caster)', seen.alice, released.alice, ['stack', 'hand']);
-    expectOneArrival('bob (opponent)', seen.bob, released.bob, ['stack']);
-    const reports = serverLog(stack).slice(logFrom);
-    expectStartsFromTheStack('alice (caster)', seen.alice, 'caster', reports);
-    expectStartsFromTheStack('bob (opponent)', seen.bob, 'receiver', reports);
-  } finally {
-    await stack.stop();
+    await alice.page.waitForTimeout(150);
   }
+  await settled(alice.page);
+  await settled(bob.page);
+  // A beat at rest, so a late move would be on the recording.
+  await alice.page.waitForTimeout(1_200);
+  const seen = { alice: await frames(alice.page), bob: await frames(bob.page) };
+  expectOneArrival('alice (caster)', seen.alice, released.alice, ['stack', 'hand']);
+  expectOneArrival('bob (opponent)', seen.bob, released.bob, ['stack']);
+  const reports = serverLog(stack).slice(logFrom);
+  expectStartsFromTheStack('alice (caster)', seen.alice, 'caster', reports);
+  expectStartsFromTheStack('bob (opponent)', seen.bob, 'receiver', reports);
 });
 
-test(titled('a reanimated creature arrives once, by one element, where it rests — on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a reanimated creature arrives once, by one element, where it rests — on both screens'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w79a-reanimate', {
-      beforeAlice: (page) => setPlayFastModeDefault(page.context(), false),
-      beforeBob: (page) => setPlayFastModeDefault(page.context(), false),
-    });
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
-    const reanimate = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: 'Reanimate' });
-    await expect(reanimate).toHaveCount(1, { timeout: 15_000 });
-    const id = Number(await reanimate.getAttribute('data-board-card'));
-    const inGraveyard = alice.page.locator('[data-zone="graveyard"][data-owner="you"] [data-board-card]', { hasText: 'Griselbrand' });
-    await Promise.all([record(alice.page, 'Griselbrand'), record(bob.page, 'Griselbrand')]);
-    await castUntilOnStack(alice.page, stack, id, [inGraveyard]);
-    const deadline = Date.now() + 60_000;
-    while ((await onBattlefield(alice.page, 'you', 'Griselbrand').count()) === 0 || (await onBattlefield(bob.page, 'them', 'Griselbrand').count()) === 0) {
-      if (Date.now() > deadline) throw new Error('Griselbrand never reached the battlefield on both screens');
-      const ok = bob.page.locator('[data-testid="live-decision-ok"]:enabled');
-      if ((await ok.count()) > 0) await ok.first().click({ timeout: 1_000 }).catch(() => undefined);
-      await alice.page.waitForTimeout(150);
-    }
-    await settled(alice.page);
-    await settled(bob.page);
-    await alice.page.waitForTimeout(1_200);
-    const seen = { alice: await frames(alice.page), bob: await frames(bob.page) };
-    // The graveyard pile draws Griselbrand until it leaves; the arrival is from there.
-    expectOneArrival('alice (caster)', seen.alice, 0, ['pile']);
-    expectOneArrival('bob (opponent)', seen.bob, 0, ['pile']);
-  } finally {
-    await stack.stop();
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w79a-reanimate', {
+    beforeAlice: (page) => setPlayFastModeDefault(page.context(), false),
+    beforeBob: (page) => setPlayFastModeDefault(page.context(), false),
+  });
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
+  const reanimate = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: 'Reanimate' });
+  await expect(reanimate).toHaveCount(1, { timeout: 15_000 });
+  const id = Number(await reanimate.getAttribute('data-board-card'));
+  const inGraveyard = alice.page.locator('[data-zone="graveyard"][data-owner="you"] [data-board-card]', { hasText: 'Griselbrand' });
+  await Promise.all([record(alice.page, 'Griselbrand'), record(bob.page, 'Griselbrand')]);
+  await castUntilOnStack(alice.page, stack, id, [inGraveyard]);
+  const deadline = Date.now() + 60_000;
+  while ((await onBattlefield(alice.page, 'you', 'Griselbrand').count()) === 0 || (await onBattlefield(bob.page, 'them', 'Griselbrand').count()) === 0) {
+    if (Date.now() > deadline) throw new Error('Griselbrand never reached the battlefield on both screens');
+    const ok = bob.page.locator('[data-testid="live-decision-ok"]:enabled');
+    if ((await ok.count()) > 0) await ok.first().click({ timeout: 1_000 }).catch(() => undefined);
+    await alice.page.waitForTimeout(150);
   }
+  await settled(alice.page);
+  await settled(bob.page);
+  await alice.page.waitForTimeout(1_200);
+  const seen = { alice: await frames(alice.page), bob: await frames(bob.page) };
+  // The graveyard pile draws Griselbrand until it leaves; the arrival is from there.
+  expectOneArrival('alice (caster)', seen.alice, 0, ['pile']);
+  expectOneArrival('bob (opponent)', seen.bob, 0, ['pile']);
 });

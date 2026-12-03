@@ -21,7 +21,7 @@ import { expect, test } from '@playwright/test';
 import { enterMatch, makeTitled, press, pressEnterGame, readyFromSideboard, serverLog } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { twoLegalDecks } from './play/enter.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { choosePool } from './play/pool.ts';
 
@@ -120,99 +120,78 @@ async function bobAgrees(stack: PlayStack, alice: Friend, bob: Friend, matchId: 
   expect(errors, 'no error text on either screen').toEqual([]);
 }
 
-test(titled('after a deploy mid-match, one Rematch starts nothing: a checkmark over alice, bob highlighted; bob pressing starts one new match'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('after a deploy mid-match, one Rematch starts nothing: a checkmark over alice, bob highlighted; bob pressing starts one new match'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    const { matchId } = await enterMatch(alice, bob, stack.origin);
-    await stack.restart();
-    for (const f of [alice, bob]) {
-      await expect(f.page.getByTestId('live-status'), `${f.name} is back in the match after the deploy`).toHaveCount(0, { timeout: 60_000 });
-    }
-    console.log(`[w69-rematch] deployed mid-match; ${matchId} carried on`);
-    await bobConcedes(alice, bob);
-    const errors: string[] = [];
-    await recordErrors(alice, errors);
-    await recordErrors(bob, errors);
-    const started = matchesStarted(stack);
-
-    await press(alice.page, 'game-result-rematch');
-    await aliceWaits(stack, alice, bob, matchId, started);
-    await bobAgrees(stack, alice, bob, matchId, started, errors);
-  } finally {
-    await stack.stop();
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  const { matchId } = await enterMatch(alice, bob, stack.origin);
+  await stack.restart();
+  for (const f of [alice, bob]) {
+    await expect(f.page.getByTestId('live-status'), `${f.name} is back in the match after the deploy`).toHaveCount(0, { timeout: 60_000 });
   }
+  console.log(`[w69-rematch] deployed mid-match; ${matchId} carried on`);
+  await bobConcedes(alice, bob);
+  const errors: string[] = [];
+  await recordErrors(alice, errors);
+  await recordErrors(bob, errors);
+  const started = matchesStarted(stack);
+
+  await press(alice.page, 'game-result-rematch');
+  await aliceWaits(stack, alice, bob, matchId, started);
+  await bobAgrees(stack, alice, bob, matchId, started, errors);
 });
 
-test(titled('Rematch toggles: alice presses, takes it back, presses again; bob pressing starts one new match'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Rematch toggles: alice presses, takes it back, presses again; bob pressing starts one new match'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    const { matchId } = await enterMatch(alice, bob, stack.origin);
-    await bobConcedes(alice, bob);
-    const errors: string[] = [];
-    await recordErrors(alice, errors);
-    await recordErrors(bob, errors);
-    const started = matchesStarted(stack);
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  const { matchId } = await enterMatch(alice, bob, stack.origin);
+  await bobConcedes(alice, bob);
+  const errors: string[] = [];
+  await recordErrors(alice, errors);
+  await recordErrors(bob, errors);
+  const started = matchesStarted(stack);
 
-    await press(alice.page, 'game-result-rematch');
-    await expect(check(bob, 'other'), "alice's checkmark reaches bob").toBeVisible({ timeout: 10_000 });
-    await press(alice.page, 'game-result-rematch');
-    for (const f of [alice, bob]) {
-      await expect(face(f, f === alice ? 'you' : 'other').getByTestId('game-result-check'), `${f.name}: alice took it back`).toHaveCount(0, { timeout: 10_000 });
-    }
-    await expect(rematch(bob), 'bob is no longer highlighted').not.toHaveAttribute('data-highlight', 'true');
-    await report(stack, alice, bob, 'alice pressed twice');
-
-    await press(alice.page, 'game-result-rematch');
-    await aliceWaits(stack, alice, bob, matchId, started);
-    await bobAgrees(stack, alice, bob, matchId, started, errors);
-  } finally {
-    await stack.stop();
+  await press(alice.page, 'game-result-rematch');
+  await expect(check(bob, 'other'), "alice's checkmark reaches bob").toBeVisible({ timeout: 10_000 });
+  await press(alice.page, 'game-result-rematch');
+  for (const f of [alice, bob]) {
+    await expect(face(f, f === alice ? 'you' : 'other').getByTestId('game-result-check'), `${f.name}: alice took it back`).toHaveCount(0, { timeout: 10_000 });
   }
+  await expect(rematch(bob), 'bob is no longer highlighted').not.toHaveAttribute('data-highlight', 'true');
+  await report(stack, alice, bob, 'alice pressed twice');
+
+  await press(alice.page, 'game-result-rematch');
+  await aliceWaits(stack, alice, bob, matchId, started);
+  await bobAgrees(stack, alice, bob, matchId, started, errors);
 });
 
-test(titled("alice presses Rematch, then Main menu: her checkmark and bob's highlight go, and the room stays alice's"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("alice presses Rematch, then Main menu: her checkmark and bob's highlight go, and the room stays alice's"), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice'); // the room's leader: she made it
-    const bob = await openFriend(browser, 'bob');
-    const { matchId, roomUrl } = await enterMatch(alice, bob, stack.origin);
-    await bobConcedes(alice, bob);
-    const started = matchesStarted(stack);
+  const alice = await openFriend(browser, 'alice'); // the room's leader: she made it
+  const bob = await openFriend(browser, 'bob');
+  const { matchId, roomUrl } = await enterMatch(alice, bob, stack.origin);
+  await bobConcedes(alice, bob);
+  const started = matchesStarted(stack);
 
-    await press(alice.page, 'game-result-rematch');
-    await expect(check(bob, 'other'), "alice's checkmark reaches bob").toBeVisible({ timeout: 10_000 });
-    await expect(rematch(bob)).toHaveAttribute('data-highlight', 'true');
-    await press(alice.page, 'game-result-menu');
-    await expect(alice.page.getByTestId('room-create-open'), 'alice is on the lobby list').toBeVisible({ timeout: 15_000 });
+  await press(alice.page, 'game-result-rematch');
+  await expect(check(bob, 'other'), "alice's checkmark reaches bob").toBeVisible({ timeout: 10_000 });
+  await expect(rematch(bob)).toHaveAttribute('data-highlight', 'true');
+  await press(alice.page, 'game-result-menu');
+  await expect(alice.page.getByTestId('room-create-open'), 'alice is on the lobby list').toBeVisible({ timeout: 15_000 });
 
-    await expect(check(bob, 'other'), "alice's checkmark is gone from bob's screen").toHaveCount(0, { timeout: 10_000 });
-    await expect(rematch(bob), "bob's highlight is gone").not.toHaveAttribute('data-highlight', 'true');
-    await expect(rematch(bob), 'there is nobody left to rematch').toBeDisabled();
-    await report(stack, alice, bob, 'alice left after pressing');
-    expect(matchesStarted(stack), 'nothing started').toBe(started);
-    expect(MATCH_URL.exec(bob.page.url())?.[1], 'bob is still on the result screen').toBe(matchId);
+  await expect(check(bob, 'other'), "alice's checkmark is gone from bob's screen").toHaveCount(0, { timeout: 10_000 });
+  await expect(rematch(bob), "bob's highlight is gone").not.toHaveAttribute('data-highlight', 'true');
+  await expect(rematch(bob), 'there is nobody left to rematch').toBeDisabled();
+  await report(stack, alice, bob, 'alice left after pressing');
+  expect(matchesStarted(stack), 'nothing started').toBe(started);
+  expect(MATCH_URL.exec(bob.page.url())?.[1], 'bob is still on the result screen').toBe(matchId);
 
-    // The leader left, and still leads (the lead is permanent): bob has no leader's format picker.
-    await bob.page.goto(roomUrl);
-    await expect(bob.page.getByTestId('constructed')).toBeVisible({ timeout: 15_000 });
-    await expect(bob.page.getByTestId('room-leave'), 'bob is in the room').toBeVisible({ timeout: 15_000 });
-    await expect(bob.page.getByTestId('format'), 'bob is not handed the leader\'s format picker').toHaveCount(0);
-  } finally {
-    await stack.stop();
-  }
+  // The leader left, and still leads (the lead is permanent): bob has no leader's format picker.
+  await bob.page.goto(roomUrl);
+  await expect(bob.page.getByTestId('constructed')).toBeVisible({ timeout: 15_000 });
+  await expect(bob.page.getByTestId('room-leave'), 'bob is in the room').toBeVisible({ timeout: 15_000 });
+  await expect(bob.page.getByTestId('format'), 'bob is not handed the leader\'s format picker').toHaveCount(0);
 });
 
 /*
@@ -226,72 +205,65 @@ test(titled("alice presses Rematch, then Main menu: her checkmark and bob's high
  * whether it was kept or drawn; a fresh draw can land on the same deck by
  * chance, so the rows' `botDeckFrom` is what this reads.
  */
-test(titled('against the AI in Classic: a Rematch keeps the bot’s deck, after a decided Bo3 too; Back to room and a new match draws a new one'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('against the AI in Classic: a Rematch keeps the bot’s deck, after a decided Bo3 too; Back to room and a new match draws a new one'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const choice = await twoLegalDecks(alice.context.request, stack.origin);
-    await alice.page.goto(`${stack.origin}/cardtable/`);
-    await submitCreateRoom(alice.page, { name: `e2e bot deck ${Date.now()}` });
-    await alice.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
-    await choosePool(alice.page, choice.format);
-    await expect(alice.page.getByTestId('deck-mine')).toBeEnabled({ timeout: 15_000 });
-    await alice.page.getByTestId('deck-mine').locator(`[data-deck-id="${choice.decks[0]}"]`).click();
+  const alice = await openFriend(browser, 'alice');
+  const choice = await twoLegalDecks(alice.context.request, stack.origin);
+  await alice.page.goto(`${stack.origin}/cardtable/`);
+  await submitCreateRoom(alice.page, { name: `e2e bot deck ${Date.now()}` });
+  await alice.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
+  await choosePool(alice.page, choice.format);
+  await expect(alice.page.getByTestId('deck-mine')).toBeEnabled({ timeout: 15_000 });
+  await alice.page.getByTestId('deck-mine').locator(`[data-deck-id="${choice.decks[0]}"]`).click();
 
-    const starts = (): Record<string, unknown>[] => serverLog(stack).filter((r) => r.evt === 'room-match-started');
-    const playBot = async (): Promise<string> => {
-      await expect(alice.page.getByTestId('play-vs-bot')).toBeEnabled({ timeout: 15_000 });
-      await alice.page.getByTestId('play-vs-bot').click();
-      return onNewBoard('');
-    };
-    const onNewBoard = async (previous: string): Promise<string> => {
-      await expect.poll(() => MATCH_URL.exec(alice.page.url())?.[1] ?? '', { message: 'alice reaches a new match', timeout: 120_000 }).not.toBe(previous);
-      await expect(alice.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
-      return MATCH_URL.exec(alice.page.url())![1]!;
-    };
-    const concede = async (): Promise<void> => {
-      await alice.page.getByTestId('live-concede').click();
-      await alice.page.getByTestId('live-concede-yes').click();
-      await expect(result(alice)).toBeVisible({ timeout: 45_000 });
-    };
-    const botOf = (matchId: string) => {
-      const row = starts().find((r) => r.matchId === matchId);
-      console.log(`[w69-rematch] bot ${matchId}: ${JSON.stringify({ botDeck: row?.botDeck, botDeckFrom: row?.botDeckFrom })}`);
-      return { deck: row?.botDeck, from: row?.botDeckFrom };
-    };
+  const starts = (): Record<string, unknown>[] => serverLog(stack).filter((r) => r.evt === 'room-match-started');
+  const playBot = async (): Promise<string> => {
+    await expect(alice.page.getByTestId('play-vs-bot')).toBeEnabled({ timeout: 15_000 });
+    await alice.page.getByTestId('play-vs-bot').click();
+    return onNewBoard('');
+  };
+  const onNewBoard = async (previous: string): Promise<string> => {
+    await expect.poll(() => MATCH_URL.exec(alice.page.url())?.[1] ?? '', { message: 'alice reaches a new match', timeout: 120_000 }).not.toBe(previous);
+    await expect(alice.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
+    return MATCH_URL.exec(alice.page.url())![1]!;
+  };
+  const concede = async (): Promise<void> => {
+    await alice.page.getByTestId('live-concede').click();
+    await alice.page.getByTestId('live-concede-yes').click();
+    await expect(result(alice)).toBeVisible({ timeout: 45_000 });
+  };
+  const botOf = (matchId: string) => {
+    const row = starts().find((r) => r.matchId === matchId);
+    console.log(`[w69-rematch] bot ${matchId}: ${JSON.stringify({ botDeck: row?.botDeck, botDeckFrom: row?.botDeckFrom })}`);
+    return { deck: row?.botDeck, from: row?.botDeckFrom };
+  };
 
-    const game1 = await playBot();
-    const first = botOf(game1);
-    expect(first.from, 'game 1 draws the bot a deck').toBe('drawn');
-    await concede();
+  const game1 = await playBot();
+  const first = botOf(game1);
+  expect(first.from, 'game 1 draws the bot a deck').toBe('drawn');
+  await concede();
 
-    await expect(rematch(alice)).toBeEnabled({ timeout: 15_000 });
-    await press(alice.page, 'game-result-rematch');
-    await readyFromSideboard(alice.page);
-    // Even alone against the AI, the next game does not open by itself.
-    await pressEnterGame(alice.page);
-    const game2 = await onNewBoard(game1);
-    expect(botOf(game2), 'game 2 of the Bo3 the Rematch made plays the same bot deck').toEqual({ deck: first.deck, from: 'kept' });
-    await concede();
+  await expect(rematch(alice)).toBeEnabled({ timeout: 15_000 });
+  await press(alice.page, 'game-result-rematch');
+  await readyFromSideboard(alice.page);
+  // Even alone against the AI, the next game does not open by itself.
+  await pressEnterGame(alice.page);
+  const game2 = await onNewBoard(game1);
+  expect(botOf(game2), 'game 2 of the Bo3 the Rematch made plays the same bot deck').toEqual({ deck: first.deck, from: 'kept' });
+  await concede();
 
-    // The AI took the Bo3 2-0. Rematch on its result screen: a new series, the same bot deck.
-    await expect(rematch(alice)).toBeEnabled({ timeout: 15_000 });
-    await press(alice.page, 'game-result-rematch');
-    await pressEnterGame(alice.page);
-    const game3 = await onNewBoard(game2);
-    expect(botOf(game3), 'a Rematch after a decided Bo3 plays the same bot deck').toEqual({ deck: first.deck, from: 'kept' });
-    await concede();
+  // The AI took the Bo3 2-0. Rematch on its result screen: a new series, the same bot deck.
+  await expect(rematch(alice)).toBeEnabled({ timeout: 15_000 });
+  await press(alice.page, 'game-result-rematch');
+  await pressEnterGame(alice.page);
+  const game3 = await onNewBoard(game2);
+  expect(botOf(game3), 'a Rematch after a decided Bo3 plays the same bot deck').toEqual({ deck: first.deck, from: 'kept' });
+  await concede();
 
-    await alice.page.getByTestId('game-result-room').click();
-    await expect(alice.page.getByTestId('constructed')).toBeVisible({ timeout: 15_000 });
-    const game4 = await playBot();
-    const fresh = botOf(game4);
-    expect(fresh.from, 'a new series draws the bot a new deck').toBe('drawn');
-    expect(starts().filter((r) => r.opponent === 'ai'), 'four bot games started').toHaveLength(4);
-  } finally {
-    await stack.stop();
-  }
+  await alice.page.getByTestId('game-result-room').click();
+  await expect(alice.page.getByTestId('constructed')).toBeVisible({ timeout: 15_000 });
+  const game4 = await playBot();
+  const fresh = botOf(game4);
+  expect(fresh.from, 'a new series draws the bot a new deck').toBe('drawn');
+  expect(starts().filter((r) => r.opponent === 'ai'), 'four bot games started').toHaveLength(4);
 });

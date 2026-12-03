@@ -15,7 +15,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { castUntilOnStack, makeTitled, offeredNamed, serverLog, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -50,40 +50,26 @@ async function firstJudgement(stack: PlayStack, from: number): Promise<string> {
   return first;
 }
 
-test(titled('a seat holding a playable Twincast keeps priority over its own Lightning Bolt'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a seat holding a playable Twincast keeps priority over its own Lightning Bolt'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'cpy-twincast');
-    const from = await aliceBolts(alice.page, stack);
-    const first = await firstJudgement(stack, from);
-    console.log(`[cpy] twincast: ${first}; rows [${aliceStops(stack, from).join(' | ')}]`);
-    expect(first, 'the window was kept for the copier, and the log names it').toMatch(/^prompt-forwarded copy-available .*"name":"Twincast"/);
-    await expect
-      .poll(async () => (await stackCount(alice.page)) === 1 && (await decisionOk(alice.page).count()) === 1, { timeout: 15_000, message: 'alice holds priority over her own Bolt' })
-      .toBe(true);
-    expect(await offeredNamed(alice.page, 'Twincast'), 'with Twincast offered').not.toBeUndefined();
-    await expect(opponentLife(alice.page), 'the Bolt has not resolved').toHaveText('20');
-  } finally {
-    await stack.stop();
-  }
+  const { alice } = await startScenarioMatch(browser, stack, 'cpy-twincast');
+  const from = await aliceBolts(alice.page, stack);
+  const first = await firstJudgement(stack, from);
+  console.log(`[cpy] twincast: ${first}; rows [${aliceStops(stack, from).join(' | ')}]`);
+  expect(first, 'the window was kept for the copier, and the log names it').toMatch(/^prompt-forwarded copy-available .*"name":"Twincast"/);
+  await expect
+    .poll(async () => (await stackCount(alice.page)) === 1 && (await decisionOk(alice.page).count()) === 1, { timeout: 15_000, message: 'alice holds priority over her own Bolt' })
+    .toBe(true);
+  expect(await offeredNamed(alice.page, 'Twincast'), 'with Twincast offered').not.toBeUndefined();
+  await expect(opponentLife(alice.page), 'the Bolt has not resolved').toHaveText('20');
 });
 
-test(titled('with no copier in hand, the seat’s own Lightning Bolt is passed on and resolves'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('with no copier in hand, the seat’s own Lightning Bolt is passed on and resolves'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'cpy-no-copier');
-    const from = await aliceBolts(alice.page, stack);
-    const first = await firstJudgement(stack, from);
-    console.log(`[cpy] no copier: ${first}; rows [${aliceStops(stack, from).join(' | ')}]`);
-    expect(first, 'the window was passed as her own spell').toBe('auto-passed own-spell');
-    await expect(opponentLife(alice.page), 'the Bolt resolved with no press from alice').toHaveText('17', { timeout: 20_000 });
-  } finally {
-    await stack.stop();
-  }
+  const { alice } = await startScenarioMatch(browser, stack, 'cpy-no-copier');
+  const from = await aliceBolts(alice.page, stack);
+  const first = await firstJudgement(stack, from);
+  console.log(`[cpy] no copier: ${first}; rows [${aliceStops(stack, from).join(' | ')}]`);
+  expect(first, 'the window was passed as her own spell').toBe('auto-passed own-spell');
+  await expect(opponentLife(alice.page), 'the Bolt resolved with no press from alice').toHaveText('17', { timeout: 20_000 });
 });

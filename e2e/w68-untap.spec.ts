@@ -27,7 +27,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickHandCard, clickPermanent, clickRecords, handCardNamed, holdsLiveWindow, isOffered, isTapped, makeTitled, manaPool, ownNamed } from './play/board.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -127,142 +127,128 @@ function drive(a: Page, b: Page, stack: PlayStack): { tapByClick: (id: number, w
   return { tapByClick, untapByClick };
 }
 
-test(titled('every mana source tapped for mana untaps on a click while its mana is unspent — last-tapped and out of order, on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('every mana source tapped for mana untaps on a click while its mana is unspent — last-tapped and out of order, on both screens'), async ({ browser, stack }) => {
   test.setTimeout(8 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w68-untap');
-    const a = alice.page;
-    const b = bob.page;
-    await expect.poll(async () => (await ownBoard(a)).length, { timeout: 45_000, message: 'alice’s scripted board is drawn' }).toBe(9);
-    const board = await ownBoard(a);
-    const idOf = (name: string): number => {
-      const found = board.find((c) => c.name === name);
-      if (found === undefined) throw new Error(`no ${name} on alice’s battlefield`);
-      return found.id;
-    };
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w68-untap');
+  const a = alice.page;
+  const b = bob.page;
+  await expect.poll(async () => (await ownBoard(a)).length, { timeout: 45_000, message: 'alice’s scripted board is drawn' }).toBe(9);
+  const board = await ownBoard(a);
+  const idOf = (name: string): number => {
+    const found = board.find((c) => c.name === name);
+    if (found === undefined) throw new Error(`no ${name} on alice’s battlefield`);
+    return found.id;
+  };
 
-    const { tapByClick, untapByClick } = drive(a, b, stack);
+  const { tapByClick, untapByClick } = drive(a, b, stack);
 
-    /** Undo whatever a failed row left tapped, by the same clicks, so the next row starts from the same board. */
-    const settle = async (before: ReadonlySet<number>): Promise<void> => {
-      for (const id of (await tappedIds(a)).reverse()) if (!before.has(id)) await untapByClick(id);
-    };
+  /** Undo whatever a failed row left tapped, by the same clicks, so the next row starts from the same board. */
+  const settle = async (before: ReadonlySet<number>): Promise<void> => {
+    for (const id of (await tappedIds(a)).reverse()) if (!before.has(id)) await untapByClick(id);
+  };
 
-    const results: string[] = [];
-    const row = (what: string, ok: boolean, detail: string): void => {
-      const line = `[w68-untap] ${ok ? 'ok  ' : 'FAIL'} ${what}: ${detail}`;
-      console.log(line);
-      results.push(line);
-      expect.soft(ok, line).toBe(true);
-    };
+  const results: string[] = [];
+  const row = (what: string, ok: boolean, detail: string): void => {
+    const line = `[w68-untap] ${ok ? 'ok  ' : 'FAIL'} ${what}: ${detail}`;
+    console.log(line);
+    results.push(line);
+    expect.soft(ok, line).toBe(true);
+  };
 
-    // What an earlier failed row left behind (its mana floats, its source stays tapped) is the baseline.
-    const baseline = async () => ({ pool: (await manaPool(a)).total, life: await life(a), tapped: new Set(await tappedIds(a)) });
-    type Baseline = Awaited<ReturnType<typeof baseline>>;
+  // What an earlier failed row left behind (its mana floats, its source stays tapped) is the baseline.
+  const baseline = async () => ({ pool: (await manaPool(a)).total, life: await life(a), tapped: new Set(await tappedIds(a)) });
+  type Baseline = Awaited<ReturnType<typeof baseline>>;
 
-    /**
-     * The row's end state against `base`, read once its pool, life and board are back where they
-     * were: the painland's life comes back in a frame after its untap. A row that never gets
-     * there is read as it stands after 10 s, so its line says what was left.
-     */
-    const backTo = async (base: Baseline, fresh: () => Promise<number[]>) => {
-      const now = async () => ({ pool: (await manaPool(a)).total - base.pool, life: (await life(a)) - base.life, tapped: await fresh() });
-      await expect.poll(async () => { const n = await now(); return n.pool === 0 && n.life === 0 && n.tapped.length === 0; }, { timeout: 10_000 }).toBe(true).then(() => true, () => false);
-      return now();
-    };
+  /**
+   * The row's end state against `base`, read once its pool, life and board are back where they
+   * were: the painland's life comes back in a frame after its untap. A row that never gets
+   * there is read as it stands after 10 s, so its line says what was left.
+   */
+  const backTo = async (base: Baseline, fresh: () => Promise<number[]>) => {
+    const now = async () => ({ pool: (await manaPool(a)).total - base.pool, life: (await life(a)) - base.life, tapped: await fresh() });
+    await expect.poll(async () => { const n = await now(); return n.pool === 0 && n.life === 0 && n.tapped.length === 0; }, { timeout: 10_000 }).toBe(true).then(() => true, () => false);
+    return now();
+  };
 
-    /** Tap it, click it: it untaps with its mana and life given back, and is offered again. */
-    const lastTapped = async (what: string, source: (typeof SOURCES)[number]): Promise<void> => {
-      const id = idOf(source.name);
-      const base = await baseline();
-      const fresh = async (): Promise<number[]> => (await tappedIds(a)).filter((t) => !base.tapped.has(t));
-      await tapByClick(id, source.name);
-      const paid = (await fresh()).filter((t) => t !== id);
-      const pool = await manaPool(a);
-      const floating = pool.total - base.pool;
-      const added = source.adds === undefined || pool[source.adds] === 1;
-      // The painland's damage comes after its mana: read its cost once it has landed.
-      await expect.poll(async () => base.life - (await life(a)), { timeout: 10_000 }).toBe(source.life ?? 0).then(() => true, () => false);
-      const lifeCost = base.life - (await life(a));
-      const back = await untapByClick(id);
-      const offeredAgain = back && (await expect.poll(() => isOffered(a, id), { timeout: 10_000 }).toBe(true).then(() => true, () => false));
-      const after = await backTo(base, fresh);
-      row(
-        what,
-        added && lifeCost === (source.life ?? 0) && back && offeredAgain && after.pool === 0 && after.life === 0 && after.tapped.length === 0,
-        `tapped (+${floating} mana${source.adds === undefined ? '' : ` {${source.adds}} ${added ? 'added' : 'NOT ADDED'}`}, ${lifeCost} life${paid.length > 0 ? `, paid by #${paid.join(',#')}` : ''}), click → ${back ? 'untapped' : 'STILL TAPPED'}${back ? (offeredAgain ? ', offered again' : ', NOT OFFERED AGAIN') : ''}, pool +${after.pool}, life ${after.life >= 0 ? '+' : ''}${after.life}, still tapped [${after.tapped.join(',')}]`,
-      );
-      await settle(base.tapped);
-    };
+  /** Tap it, click it: it untaps with its mana and life given back, and is offered again. */
+  const lastTapped = async (what: string, source: (typeof SOURCES)[number]): Promise<void> => {
+    const id = idOf(source.name);
+    const base = await baseline();
+    const fresh = async (): Promise<number[]> => (await tappedIds(a)).filter((t) => !base.tapped.has(t));
+    await tapByClick(id, source.name);
+    const paid = (await fresh()).filter((t) => t !== id);
+    const pool = await manaPool(a);
+    const floating = pool.total - base.pool;
+    const added = source.adds === undefined || pool[source.adds] === 1;
+    // The painland's damage comes after its mana: read its cost once it has landed.
+    await expect.poll(async () => base.life - (await life(a)), { timeout: 10_000 }).toBe(source.life ?? 0).then(() => true, () => false);
+    const lifeCost = base.life - (await life(a));
+    const back = await untapByClick(id);
+    const offeredAgain = back && (await expect.poll(() => isOffered(a, id), { timeout: 10_000 }).toBe(true).then(() => true, () => false));
+    const after = await backTo(base, fresh);
+    row(
+      what,
+      added && lifeCost === (source.life ?? 0) && back && offeredAgain && after.pool === 0 && after.life === 0 && after.tapped.length === 0,
+      `tapped (+${floating} mana${source.adds === undefined ? '' : ` {${source.adds}} ${added ? 'added' : 'NOT ADDED'}`}, ${lifeCost} life${paid.length > 0 ? `, paid by #${paid.join(',#')}` : ''}), click → ${back ? 'untapped' : 'STILL TAPPED'}${back ? (offeredAgain ? ', offered again' : ', NOT OFFERED AGAIN') : ''}, pool +${after.pool}, life ${after.life >= 0 ? '+' : ''}${after.life}, still tapped [${after.tapped.join(',')}]`,
+    );
+    await settle(base.tapped);
+  };
 
-    for (const source of SOURCES) {
-      const { name } = source;
-      const id = idOf(name);
-      await lastTapped(`${name} last-tapped`, source);
+  for (const source of SOURCES) {
+    const { name } = source;
+    const id = idOf(name);
+    await lastTapped(`${name} last-tapped`, source);
 
-      // Out of order: tap it, tap a basic after it, click the first.
-      if (await isTapped(a, id)) {
-        row(`${name} out-of-order`, false, 'not tried: still tapped from the last-tapped row');
-        continue;
-      }
-      const base = await baseline();
-      const fresh = async (): Promise<number[]> => (await tappedIds(a)).filter((t) => !base.tapped.has(t));
-      const basic = idOf(name === 'Island' || name === 'Forest' ? 'Island' : 'Forest');
-      await tapByClick(id, name);
-      const signetPayer = (await fresh()).filter((t) => t !== id);
-      const before = (await manaPool(a)).total - base.pool;
-      const control = signetPayer.includes(basic) ? idOf('Island') : basic;
-      await tapByClick(control, 'the basic tapped after it');
-      const backOut = await untapByClick(id);
-      const controlStays = await isTapped(a, control);
-      const poolOut = (await manaPool(a)).total - base.pool;
-      const controlBack = await untapByClick(control);
-      const end = await backTo(base, fresh);
-      row(
-        `${name} out-of-order`,
-        backOut && controlStays && controlBack && end.pool === 0 && end.life === 0 && end.tapped.length === 0,
-        `tapped (+${before}), then #${control}; click on ${name} → ${backOut ? 'untapped' : 'STILL TAPPED'} with #${control} ${controlStays ? 'still tapped' : 'UNTAPPED TOO'}, pool +${poolOut}; then #${control} → ${controlBack ? 'untapped' : 'STILL TAPPED'}; end pool +${end.pool}, life ${end.life >= 0 ? '+' : ''}${end.life}, still tapped [${end.tapped.join(',')}]`,
-      );
-      await settle(base.tapped);
+    // Out of order: tap it, tap a basic after it, click the first.
+    if (await isTapped(a, id)) {
+      row(`${name} out-of-order`, false, 'not tried: still tapped from the last-tapped row');
+      continue;
     }
-
-    // River of Tears adds {B} instead once a land was played — after its {U} rows above.
-    const island = await handCardNamed(a, 'Island');
-    if (island === undefined) throw new Error('alice holds no Island to play');
-    await clickHandCard(a, island);
-    await expect.poll(async () => (await ownBoard(a)).length, { timeout: 20_000, message: 'the Island is played' }).toBe(10);
-    await lastTapped('River of Tears after a land drop', { name: 'River of Tears', adds: 'B' });
-
-    console.log(`[w68-untap] summary: ${results.filter((l) => l.includes(' ok ')).length}/${results.length} rows ok`);
-  } finally {
-    await stack.stop();
+    const base = await baseline();
+    const fresh = async (): Promise<number[]> => (await tappedIds(a)).filter((t) => !base.tapped.has(t));
+    const basic = idOf(name === 'Island' || name === 'Forest' ? 'Island' : 'Forest');
+    await tapByClick(id, name);
+    const signetPayer = (await fresh()).filter((t) => t !== id);
+    const before = (await manaPool(a)).total - base.pool;
+    const control = signetPayer.includes(basic) ? idOf('Island') : basic;
+    await tapByClick(control, 'the basic tapped after it');
+    const backOut = await untapByClick(id);
+    const controlStays = await isTapped(a, control);
+    const poolOut = (await manaPool(a)).total - base.pool;
+    const controlBack = await untapByClick(control);
+    const end = await backTo(base, fresh);
+    row(
+      `${name} out-of-order`,
+      backOut && controlStays && controlBack && end.pool === 0 && end.life === 0 && end.tapped.length === 0,
+      `tapped (+${before}), then #${control}; click on ${name} → ${backOut ? 'untapped' : 'STILL TAPPED'} with #${control} ${controlStays ? 'still tapped' : 'UNTAPPED TOO'}, pool +${poolOut}; then #${control} → ${controlBack ? 'untapped' : 'STILL TAPPED'}; end pool +${end.pool}, life ${end.life >= 0 ? '+' : ''}${end.life}, still tapped [${end.tapped.join(',')}]`,
+    );
+    await settle(base.tapped);
   }
+
+  // River of Tears adds {B} instead once a land was played — after its {U} rows above.
+  const island = await handCardNamed(a, 'Island');
+  if (island === undefined) throw new Error('alice holds no Island to play');
+  await clickHandCard(a, island);
+  await expect.poll(async () => (await ownBoard(a)).length, { timeout: 20_000, message: 'the Island is played' }).toBe(10);
+  await lastTapped('River of Tears after a land drop', { name: 'River of Tears', adds: 'B' });
+
+  console.log(`[w68-untap] summary: ${results.filter((l) => l.includes(' ok ')).length}/${results.length} rows ok`);
 });
 
-test(titled('River of Tears after a land drop: its {B} sub-ability, tapped by a click, untaps on another with nothing left floating, on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('River of Tears after a land drop: its {B} sub-ability, tapped by a click, untaps on another with nothing left floating, on both screens'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'river-of-tears');
-    const a = alice.page;
-    const { tapByClick, untapByClick } = drive(a, bob.page, stack);
-    await expect.poll(async () => (await ownNamed(a, 'River of Tears')).length, { timeout: 45_000, message: 'the River is on alice’s battlefield' }).toBe(1);
-    const [river] = await ownNamed(a, 'River of Tears');
-    await expect.poll(() => handCardNamed(a, 'Island'), { timeout: 20_000, message: 'alice holds the Island' }).not.toBeUndefined();
-    await clickHandCard(a, (await handCardNamed(a, 'Island'))!);
-    await expect.poll(async () => (await ownNamed(a, 'Island')).length, { timeout: 20_000, message: 'the Island is played' }).toBe(1);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'river-of-tears');
+  const a = alice.page;
+  const { tapByClick, untapByClick } = drive(a, bob.page, stack);
+  await expect.poll(async () => (await ownNamed(a, 'River of Tears')).length, { timeout: 45_000, message: 'the River is on alice’s battlefield' }).toBe(1);
+  const [river] = await ownNamed(a, 'River of Tears');
+  await expect.poll(() => handCardNamed(a, 'Island'), { timeout: 20_000, message: 'alice holds the Island' }).not.toBeUndefined();
+  await clickHandCard(a, (await handCardNamed(a, 'Island'))!);
+  await expect.poll(async () => (await ownNamed(a, 'Island')).length, { timeout: 20_000, message: 'the Island is played' }).toBe(1);
 
-    await tapByClick(river!, 'River of Tears');
-    expect((await manaPool(a)).B, 'the River added {B}: a land was played').toBe(1);
-    expect(await untapByClick(river!), 'a click on the tapped River untapped it on both screens (Undo)').toBe(true);
-    await expect.poll(async () => (await manaPool(a)).total, { timeout: 10_000, message: 'Undo emptied the pool: no {B} left floating' }).toBe(0);
-    await expect.poll(() => isOffered(a, river!), { timeout: 10_000, message: 'the River is offered again after Undo' }).toBe(true);
-  } finally {
-    await stack.stop();
-  }
+  await tapByClick(river!, 'River of Tears');
+  expect((await manaPool(a)).B, 'the River added {B}: a land was played').toBe(1);
+  expect(await untapByClick(river!), 'a click on the tapped River untapped it on both screens (Undo)').toBe(true);
+  await expect.poll(async () => (await manaPool(a)).total, { timeout: 10_000, message: 'Undo emptied the pool: no {B} left floating' }).toBe(0);
+  await expect.poll(() => isOffered(a, river!), { timeout: 10_000, message: 'the River is offered again after Undo' }).toBe(true);
 });

@@ -10,7 +10,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { boxOf, centre } from './play/w32.ts';
 
@@ -38,48 +38,41 @@ function drift(from: Boxes, to: Boxes): number {
 const fmt = (b: Boxes): string => Object.entries(b).map(([id, p]) => `${id}@${p.x},${p.y}`).join(' ');
 
 for (const which of ['untapped Plains', 'tapped Plains'] as const) {
-  test(titled(`pressing and dragging the ${which} moves no tapped card until the release`), async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest(titled(`pressing and dragging the ${which} moves no tapped card until the release`), async ({ browser, stack }) => {
     test.setTimeout(2 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice } = await startScenarioMatch(browser, stack, 'w70-tapped-drag');
-      await resizeWindow(alice.page, { width: 1280, height: 800 });
-      const own = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]');
-      await expect.poll(async () => Object.keys(await tappedFaces(alice.page)).length, { timeout: 30_000, message: 'five tapped cards drawn' }).toBe(5);
-      const card = which === 'untapped Plains'
-        ? own.locator('[data-tier="back"] li.board-card[data-arrange-card]:not([data-tapped])').first()
-        : own.locator('[data-tier="back"] li.board-card[data-arrange-card][data-tapped]').first();
-      await expect(card, `the ${which} is arrangeable`).toHaveCount(1, { timeout: 15_000 });
-      await alice.page.waitForTimeout(600);
+    const { alice } = await startScenarioMatch(browser, stack, 'w70-tapped-drag');
+    await resizeWindow(alice.page, { width: 1280, height: 800 });
+    const own = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]');
+    await expect.poll(async () => Object.keys(await tappedFaces(alice.page)).length, { timeout: 30_000, message: 'five tapped cards drawn' }).toBe(5);
+    const card = which === 'untapped Plains'
+      ? own.locator('[data-tier="back"] li.board-card[data-arrange-card]:not([data-tapped])').first()
+      : own.locator('[data-tier="back"] li.board-card[data-arrange-card][data-tapped]').first();
+    await expect(card, `the ${which} is arrangeable`).toHaveCount(1, { timeout: 15_000 });
+    await alice.page.waitForTimeout(600);
 
-      const from = centre(await boxOf(card));
-      const steps: [string, Boxes][] = [['rest', await tappedFaces(alice.page)]];
-      await alice.page.mouse.move(from.x, from.y);
-      await alice.page.waitForTimeout(250);
-      steps.push(['hover', await tappedFaces(alice.page)]);
-      await alice.page.mouse.down();
-      await alice.page.waitForTimeout(250);
-      steps.push(['down', await tappedFaces(alice.page)]);
-      await alice.page.mouse.move(from.x + 10, from.y + 6, { steps: 3 });
-      await alice.page.waitForTimeout(250);
-      steps.push(['drag', await tappedFaces(alice.page)]);
-      await alice.page.mouse.move(from.x + 140, from.y - 20, { steps: 8 });
-      await alice.page.waitForTimeout(250);
-      steps.push(['carried', await tappedFaces(alice.page)]);
-      await alice.page.mouse.move(from.x, from.y, { steps: 8 });
-      await alice.page.mouse.up();
-      await alice.page.waitForTimeout(600);
-      steps.push(['released', await tappedFaces(alice.page)]);
+    const from = centre(await boxOf(card));
+    const steps: [string, Boxes][] = [['rest', await tappedFaces(alice.page)]];
+    await alice.page.mouse.move(from.x, from.y);
+    await alice.page.waitForTimeout(250);
+    steps.push(['hover', await tappedFaces(alice.page)]);
+    await alice.page.mouse.down();
+    await alice.page.waitForTimeout(250);
+    steps.push(['down', await tappedFaces(alice.page)]);
+    await alice.page.mouse.move(from.x + 10, from.y + 6, { steps: 3 });
+    await alice.page.waitForTimeout(250);
+    steps.push(['drag', await tappedFaces(alice.page)]);
+    await alice.page.mouse.move(from.x + 140, from.y - 20, { steps: 8 });
+    await alice.page.waitForTimeout(250);
+    steps.push(['carried', await tappedFaces(alice.page)]);
+    await alice.page.mouse.move(from.x, from.y, { steps: 8 });
+    await alice.page.mouse.up();
+    await alice.page.waitForTimeout(600);
+    steps.push(['released', await tappedFaces(alice.page)]);
 
-      const rest = steps[0]![1];
-      for (const [name, boxes] of steps) console.log(`[w70-tapped-drag] ${which}: ${name} drift ${drift(rest, boxes)}px | ${fmt(boxes)}`);
-      for (const [name, boxes] of steps.slice(1)) {
-        expect(drift(rest, boxes), `${which}: no tapped card moves at "${name}"`).toBeLessThanOrEqual(0.5);
-      }
-    } finally {
-      await stack.stop();
+    const rest = steps[0]![1];
+    for (const [name, boxes] of steps) console.log(`[w70-tapped-drag] ${which}: ${name} drift ${drift(rest, boxes)}px | ${fmt(boxes)}`);
+    for (const [name, boxes] of steps.slice(1)) {
+      expect(drift(rest, boxes), `${which}: no tapped card moves at "${name}"`).toBeLessThanOrEqual(0.5);
     }
   });
 }

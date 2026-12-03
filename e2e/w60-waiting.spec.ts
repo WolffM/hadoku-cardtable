@@ -22,55 +22,48 @@
 import { expect, test } from '@playwright/test';
 
 import { castCard, enabledOk, handCardNamed, says } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = (t: string) => (forge.ok ? t : `${t} — SKIPPED: ${forge.reason}`);
 
-test(titled('the T2 banner names the verb and the host card — "Waiting for Alice to choose cards for Thirst for Knowledge…"'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the T2 banner names the verb and the host card — "Waiting for Alice to choose cards for Thirst for Knowledge…"'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w60-thirst');
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w60-thirst');
 
-    // Alice's own page: nothing to wait for before she acts.
-    await expect(alice.page.getByTestId('live-waiting-pop')).toHaveCount(0);
+  // Alice's own page: nothing to wait for before she acts.
+  await expect(alice.page.getByTestId('live-waiting-pop')).toHaveCount(0);
 
-    const thirst = await handCardNamed(alice.page, 'Thirst for Knowledge');
-    expect(thirst, 'no "Thirst for Knowledge" in hand').toBeDefined();
-    await castCard(alice.page, thirst!);
+  const thirst = await handCardNamed(alice.page, 'Thirst for Knowledge');
+  expect(thirst, 'no "Thirst for Knowledge" in hand').toBeDefined();
+  await castCard(alice.page, thirst!);
 
-    // Bob's pop-up: the verb table (Settled) — `setSelectables` with min !== 1
-    // reuses `getChoices`'s own slot, "choose cards". One component, one
-    // testid, for both the pregame and the mid-game wait —
-    // there is no separate pregame shape left to compete with this fact.
-    const waiting = bob.page.getByTestId('live-waiting-pop');
-    await expect(waiting, `bob's own line: "${await says(bob.page)}"`).toHaveText('Waiting for Alice to choose cards for Thirst for Knowledge…', {
-      timeout: 30_000,
-    });
+  // Bob's pop-up: the verb table (Settled) — `setSelectables` with min !== 1
+  // reuses `getChoices`'s own slot, "choose cards". One component, one
+  // testid, for both the pregame and the mid-game wait —
+  // there is no separate pregame shape left to compete with this fact.
+  const waiting = bob.page.getByTestId('live-waiting-pop');
+  await expect(waiting, `bob's own line: "${await says(bob.page)}"`).toHaveText('Waiting for Alice to choose cards for Thirst for Knowledge…', {
+    timeout: 30_000,
+  });
 
-    // Isolation (`e2e/play.spec.ts`'s own check, the shape this spec exists to
-    // hold up against): the stack's own card is public, but nothing of
-    // alice's HAND — what she is about to discard — ever appears on bob's page.
-    for (const secret of ['Mountain']) await expect(bob.page.locator('body')).not.toContainText(`discard ${secret}`);
+  // Isolation (`e2e/play.spec.ts`'s own check, the shape this spec exists to
+  // hold up against): the stack's own card is public, but nothing of
+  // alice's HAND — what she is about to discard — ever appears on bob's page.
+  for (const secret of ['Mountain']) await expect(bob.page.locator('body')).not.toContainText(`discard ${secret}`);
 
-    // Alice answers: the five lands her draw left her, choose two.
-    const hand = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card][data-selectable]');
-    await expect(hand).toHaveCount(5, { timeout: 15_000 });
-    const ids = await hand.evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
-    for (const id of ids.slice(0, 2)) {
-      await alice.page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${id}"] button`).first().click();
-    }
-    await enabledOk(alice.page).click();
-
-    // The fact clears the instant she answers — gone for bob, same as every
-    // other open ask ("gone the instant it is the viewer's move",
-    // read from the OTHER seat this time).
-    await expect(waiting).toHaveCount(0, { timeout: 30_000 });
-  } finally {
-    await stack.stop();
+  // Alice answers: the five lands her draw left her, choose two.
+  const hand = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card][data-selectable]');
+  await expect(hand).toHaveCount(5, { timeout: 15_000 });
+  const ids = await hand.evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
+  for (const id of ids.slice(0, 2)) {
+    await alice.page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${id}"] button`).first().click();
   }
+  await enabledOk(alice.page).click();
+
+  // The fact clears the instant she answers — gone for bob, same as every
+  // other open ask ("gone the instant it is the viewer's move",
+  // read from the OTHER seat this time).
+  await expect(waiting).toHaveCount(0, { timeout: 30_000 });
 });

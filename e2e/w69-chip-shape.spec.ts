@@ -21,7 +21,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, resizeWindow } from './play/board.ts';
 import { chipOf, triggerOnStack } from './play/chip.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { installSizeOf, type SizeOfWindow } from './play/w32.ts';
 
@@ -92,53 +92,46 @@ async function settledShape(page: Page): Promise<Shape> {
 }
 
 for (const c of CASES) {
-  test(titled(`a ${c.name} trigger’s ability chip is as near square as its bounds allow, at every window, the same on both screens`), async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest(titled(`a ${c.name} trigger’s ability chip is as near square as its bounds allow, at every window, the same on both screens`), async ({ browser, stack }) => {
     test.setTimeout(4 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice, bob } = await startScenarioMatch(browser, stack, c.scenario);
-      await triggerOnStack(alice.page, bob.page, c.creature);
+    const { alice, bob } = await startScenarioMatch(browser, stack, c.scenario);
+    await triggerOnStack(alice.page, bob.page, c.creature);
 
-      for (const size of SIZES) {
-        for (const p of [alice.page, bob.page]) await resizeWindow(p, size);
-        const a = await settledShape(alice.page);
-        const b = await settledShape(bob.page);
-        for (const [who, s] of [['alice', a], ['bob', b]] as const) {
-          const aspect = s.w / s.h;
-          const bound = aspect > SQUARE_MAX ? 'min' : aspect < SQUARE_MIN ? 'max' : 'none';
-          console.log(
-            `[cc-chip] ${c.name} ${size.width}x${size.height} ${who} chip=${s.w}x${s.h} aspect=${aspect.toFixed(2)} card=${s.card} max=${s.max} text=${s.text} bound=${bound} inside=${s.inside}`,
-          );
-          const at = `${c.name}, ${who} at ${size.width}x${size.height}: ${s.w}×${s.h} (card ${s.card}, max ${s.max})`;
-          if (bound === 'min') expect.soft(s.w, `${at} — wider than square, so it must already be at its narrowest, one card`).toBeLessThanOrEqual(s.card + 1);
-          if (bound === 'max') expect.soft(s.w, `${at} — taller than square, so it must already be at its widest`).toBeGreaterThanOrEqual(s.max - 1);
-          expect.soft(s.w, `${at}: never narrower than a card`).toBeGreaterThanOrEqual(s.card - 1);
-          expect.soft(s.inside, `${at}: the chip stays on the board`).toBe(true);
-          expect.soft(Math.abs(s.sizedFrom - s.card), `${at}: sized from this window's own card (${s.card}), not the last one's (${s.sizedFrom})`).toBeLessThanOrEqual(1);
-        }
-        expect.soft(Math.abs(a.w - b.w), `${c.name} at ${size.width}: both screens draw it the same width (${a.w} / ${b.w})`).toBeLessThanOrEqual(2);
-        expect.soft(Math.abs(a.h - b.h), `${c.name} at ${size.width}: and the same height (${a.h} / ${b.h})`).toBeLessThanOrEqual(2);
+    for (const size of SIZES) {
+      for (const p of [alice.page, bob.page]) await resizeWindow(p, size);
+      const a = await settledShape(alice.page);
+      const b = await settledShape(bob.page);
+      for (const [who, s] of [['alice', a], ['bob', b]] as const) {
+        const aspect = s.w / s.h;
+        const bound = aspect > SQUARE_MAX ? 'min' : aspect < SQUARE_MIN ? 'max' : 'none';
+        console.log(
+          `[cc-chip] ${c.name} ${size.width}x${size.height} ${who} chip=${s.w}x${s.h} aspect=${aspect.toFixed(2)} card=${s.card} max=${s.max} text=${s.text} bound=${bound} inside=${s.inside}`,
+        );
+        const at = `${c.name}, ${who} at ${size.width}x${size.height}: ${s.w}×${s.h} (card ${s.card}, max ${s.max})`;
+        if (bound === 'min') expect.soft(s.w, `${at} — wider than square, so it must already be at its narrowest, one card`).toBeLessThanOrEqual(s.card + 1);
+        if (bound === 'max') expect.soft(s.w, `${at} — taller than square, so it must already be at its widest`).toBeGreaterThanOrEqual(s.max - 1);
+        expect.soft(s.w, `${at}: never narrower than a card`).toBeGreaterThanOrEqual(s.card - 1);
+        expect.soft(s.inside, `${at}: the chip stays on the board`).toBe(true);
+        expect.soft(Math.abs(s.sizedFrom - s.card), `${at}: sized from this window's own card (${s.card}), not the last one's (${s.sizedFrom})`).toBeLessThanOrEqual(1);
       }
+      expect.soft(Math.abs(a.w - b.w), `${c.name} at ${size.width}: both screens draw it the same width (${a.w} / ${b.w})`).toBeLessThanOrEqual(2);
+      expect.soft(Math.abs(a.h - b.h), `${c.name} at ${size.width}: and the same height (${a.h} / ${b.h})`).toBeLessThanOrEqual(2);
+    }
 
-      // Hover: the one expanded view, with the ability's whole text — on both screens.
-      for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
-        await chipOf(page).hover();
-        const panel = page.locator('[data-inspect] [data-ability-chip]');
-        await expect(panel, `${who}: hovering the chip opens the expanded view`).toHaveCount(1);
-        await expect(panel.locator('.placed__chip-text'), `${who}: with the ability's text`).toContainText(c.reads);
-        const fontOf = (sel: string) => page.locator(sel).first().evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
-        const readSize = await fontOf('[data-inspect] .placed__chip-text');
-        const chipSize = await fontOf('[data-placed-spell] .placed__chip-text');
-        const enlarged = (await panel.boundingBox())!;
-        console.log(`[cc-chip] ${c.name} ${who} hover panel=${Math.round(enlarged.width)}x${Math.round(enlarged.height)} text=${readSize}px (chip ${chipSize}px)`);
-        expect(readSize, `${who}: the expanded view's text is larger than the chip's`).toBeGreaterThan(chipSize);
-        await page.mouse.move(2, 2);
-        await expect(panel, `${who}: and it closes when the pointer leaves`).toHaveCount(0);
-      }
-    } finally {
-      await stack.stop();
+    // Hover: the one expanded view, with the ability's whole text — on both screens.
+    for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+      await chipOf(page).hover();
+      const panel = page.locator('[data-inspect] [data-ability-chip]');
+      await expect(panel, `${who}: hovering the chip opens the expanded view`).toHaveCount(1);
+      await expect(panel.locator('.placed__chip-text'), `${who}: with the ability's text`).toContainText(c.reads);
+      const fontOf = (sel: string) => page.locator(sel).first().evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+      const readSize = await fontOf('[data-inspect] .placed__chip-text');
+      const chipSize = await fontOf('[data-placed-spell] .placed__chip-text');
+      const enlarged = (await panel.boundingBox())!;
+      console.log(`[cc-chip] ${c.name} ${who} hover panel=${Math.round(enlarged.width)}x${Math.round(enlarged.height)} text=${readSize}px (chip ${chipSize}px)`);
+      expect(readSize, `${who}: the expanded view's text is larger than the chip's`).toBeGreaterThan(chipSize);
+      await page.mouse.move(2, 2);
+      await expect(panel, `${who}: and it closes when the pointer leaves`).toHaveCount(0);
     }
   });
 }

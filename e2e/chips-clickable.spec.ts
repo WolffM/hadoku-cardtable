@@ -21,8 +21,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickPermanent, clickTarget, enabledOk, isOffered, makeTitled, ownNamed, resizeWindow, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 
 const forge = forgeAvailability();
@@ -143,88 +143,78 @@ function peerCovers(screen: Sampled, other: Sampled, until: number): string[] {
   return out;
 }
 
-test(titled('Breakfast, six rounds deep against a seat with a window of its own: no ability chip covers a card either player can click, on either screen'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Breakfast, six rounds deep against a seat with a window of its own: no ability chip covers a card either player can click, on either screen'), async ({ browser, stack, seat }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    // As the operator plays: Fast Mode off, so each board draws every chip at its own pace.
-    const asTheOperatorPlays = (p: Page): Promise<void> => setPlayFastModeDefault(p.context(), false);
-    seated = await startScenarioMatch(browser, stack, 'chips-clickable', { beforeAlice: asTheOperatorPlays, beforeBob: asTheOperatorPlays });
-    const page = seated.alice.page;
-    const bob = seated.bob.page;
-    await resizeWindow(page, { width: 1600, height: 1000 });
-    await resizeWindow(bob, { width: 1600, height: 1000 });
-    await expect.poll(() => ownNamed(page, 'Nomads en-Kor'), { timeout: 30_000, message: 'Nomads en-Kor is out' }).toHaveLength(1);
-    const nomads = (await ownNamed(page, 'Nomads en-Kor'))[0]!;
-    const illusionist = (await ownNamed(page, 'Cephalid Illusionist'))[0]!;
-    await page.getByTestId('live-full-control').click();
-    await expect(page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
-    await startSampler(page);
-    await startSampler(bob);
+  // As the operator plays: Fast Mode off, so each board draws every chip at its own pace.
+  const asTheOperatorPlays = (p: Page): Promise<void> => setPlayFastModeDefault(p.context(), false);
+  const seated = seat(await startScenarioMatch(browser, stack, 'chips-clickable', { beforeAlice: asTheOperatorPlays, beforeBob: asTheOperatorPlays }));
+  const page = seated.alice.page;
+  const bob = seated.bob.page;
+  await resizeWindow(page, { width: 1600, height: 1000 });
+  await resizeWindow(bob, { width: 1600, height: 1000 });
+  await expect.poll(() => ownNamed(page, 'Nomads en-Kor'), { timeout: 30_000, message: 'Nomads en-Kor is out' }).toHaveLength(1);
+  const nomads = (await ownNamed(page, 'Nomads en-Kor'))[0]!;
+  const illusionist = (await ownNamed(page, 'Cephalid Illusionist'))[0]!;
+  await page.getByTestId('live-full-control').click();
+  await expect(page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
+  await startSampler(page);
+  await startSampler(bob);
 
-    /** Both screens so far: nothing over a card its own board draws clickable, nor over one the other seat's did. */
-    const check = async (when: string): Promise<void> => {
-      expect(await ownCovers(page, 'alice', when), `${when}: alice's screen drew no chip over a card she can click`).toEqual([]);
-      expect(await ownCovers(bob, 'bob', when), `${when}: bob's screen drew no chip over a card he can click`).toEqual([]);
-      const [a, b] = [await sampled(page), await sampled(bob)];
-      const now = Date.now();
-      for (const [screen, other, who] of [[a, b, 'alice'], [b, a, 'bob']] as const) {
-        for (const line of peerCovers(screen, other, now).slice(0, 2)) {
-          const m = /chip (\S+) over card (\d+) from (\d+)/.exec(line);
-          if (m === null) continue;
-          const from = Number(m[3]);
-          const near = screen.moves.filter((v) => (v.who === `chip ${m[1]}` || v.who === `card ${m[2]}`) && Math.abs((Math.round(v.at) % 100_000) - from) < 600);
-          console.log(`[chips] ${who} trajectory for ${line}:\n${near.map((v) => `  ${Math.round(v.at) % 100_000} ${v.who} ${v.box}`).join('\n')}`);
-        }
-      }
-      expect(peerCovers(a, b, now).slice(0, 8), `${when}: alice's screen drew no chip over a card bob can click`).toEqual([]);
-      expect(peerCovers(b, a, now).slice(0, 8), `${when}: bob's screen drew no chip over a card alice can click`).toEqual([]);
-    };
-
-    for (let round = 1; round <= ROUNDS; round++) {
-      const before = await stackCount(page);
-      expect(await clickPermanent(page, nomads), `round ${round}: Nomads en-Kor is pressed`).toBe(true);
-      expect(await clickTarget(page, illusionist), `round ${round}: the Illusionist is offered as its target, and pressed`).toBe(true);
-      // The activation, then the Illusionist's mill trigger, each a chip.
-      await expect.poll(() => stackCount(page), { timeout: 20_000, message: `round ${round}: the activation and its trigger are on the stack` }).toBeGreaterThanOrEqual(before + 2);
-      await expect.poll(() => isOffered(page, nomads), { timeout: 20_000, message: `round ${round}: priority is back with Nomads offered` }).toBe(true);
-      // Alice passes; bob holds a window of his own (his Bolt), his lands clickable, and passes; the top resolves.
-      await enabledOk(page).first().click();
-      await expect(enabledOk(bob).first(), `round ${round}: bob holds priority over the stack`).toBeVisible({ timeout: 20_000 });
-      await enabledOk(bob).first().click();
-      await expect.poll(() => stackCount(page), { timeout: 20_000, message: `round ${round}: the top resolves` }).toBe(before + 1);
-      await expect.poll(() => isOffered(page, nomads), { timeout: 20_000, message: `round ${round}: priority is back with alice` }).toBe(true);
-      await check(`round ${round}, stack ${await stackCount(page)}`);
-    }
-
-    // Both pass until the stack is dry, the chips leaving one by one.
-    await expect
-      .poll(
-        async () => {
-          if ((await stackCount(page)) === 0) return true;
-          for (const seat of [page, bob]) {
-            const ok = enabledOk(seat);
-            if ((await ok.count()) > 0) await ok.first().click({ timeout: 1_000 }).catch(() => undefined);
-          }
-          return false;
-        },
-        { timeout: 120_000, intervals: [250], message: 'the stack resolves' },
-      )
-      .toBe(true);
-    // Every chip's dwell and fade, and anything that would settle late.
-    await page.waitForTimeout(2_500);
+  /** Both screens so far: nothing over a card its own board draws clickable, nor over one the other seat's did. */
+  const check = async (when: string): Promise<void> => {
+    expect(await ownCovers(page, 'alice', when), `${when}: alice's screen drew no chip over a card she can click`).toEqual([]);
+    expect(await ownCovers(bob, 'bob', when), `${when}: bob's screen drew no chip over a card he can click`).toEqual([]);
     const [a, b] = [await sampled(page), await sampled(bob)];
-    expect(a.peak, 'alice saw the stack deep in chips').toBeGreaterThanOrEqual(ROUNDS);
-    expect(b.peak, 'and so did bob').toBeGreaterThanOrEqual(ROUNDS);
-    expect(new Set(a.clickable.flatMap((c) => c.ids)).size, 'alice could click cards').toBeGreaterThan(0);
-    expect(new Set(b.clickable.flatMap((c) => c.ids)).size, 'and so could bob').toBeGreaterThan(0);
-    await check('resolved');
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+    const now = Date.now();
+    for (const [screen, other, who] of [[a, b, 'alice'], [b, a, 'bob']] as const) {
+      for (const line of peerCovers(screen, other, now).slice(0, 2)) {
+        const m = /chip (\S+) over card (\d+) from (\d+)/.exec(line);
+        if (m === null) continue;
+        const from = Number(m[3]);
+        const near = screen.moves.filter((v) => (v.who === `chip ${m[1]}` || v.who === `card ${m[2]}`) && Math.abs((Math.round(v.at) % 100_000) - from) < 600);
+        console.log(`[chips] ${who} trajectory for ${line}:\n${near.map((v) => `  ${Math.round(v.at) % 100_000} ${v.who} ${v.box}`).join('\n')}`);
+      }
+    }
+    expect(peerCovers(a, b, now).slice(0, 8), `${when}: alice's screen drew no chip over a card bob can click`).toEqual([]);
+    expect(peerCovers(b, a, now).slice(0, 8), `${when}: bob's screen drew no chip over a card alice can click`).toEqual([]);
+  };
+
+  for (let round = 1; round <= ROUNDS; round++) {
+    const before = await stackCount(page);
+    expect(await clickPermanent(page, nomads), `round ${round}: Nomads en-Kor is pressed`).toBe(true);
+    expect(await clickTarget(page, illusionist), `round ${round}: the Illusionist is offered as its target, and pressed`).toBe(true);
+    // The activation, then the Illusionist's mill trigger, each a chip.
+    await expect.poll(() => stackCount(page), { timeout: 20_000, message: `round ${round}: the activation and its trigger are on the stack` }).toBeGreaterThanOrEqual(before + 2);
+    await expect.poll(() => isOffered(page, nomads), { timeout: 20_000, message: `round ${round}: priority is back with Nomads offered` }).toBe(true);
+    // Alice passes; bob holds a window of his own (his Bolt), his lands clickable, and passes; the top resolves.
+    await enabledOk(page).first().click();
+    await expect(enabledOk(bob).first(), `round ${round}: bob holds priority over the stack`).toBeVisible({ timeout: 20_000 });
+    await enabledOk(bob).first().click();
+    await expect.poll(() => stackCount(page), { timeout: 20_000, message: `round ${round}: the top resolves` }).toBe(before + 1);
+    await expect.poll(() => isOffered(page, nomads), { timeout: 20_000, message: `round ${round}: priority is back with alice` }).toBe(true);
+    await check(`round ${round}, stack ${await stackCount(page)}`);
   }
+
+  // Both pass until the stack is dry, the chips leaving one by one.
+  await expect
+    .poll(
+      async () => {
+        if ((await stackCount(page)) === 0) return true;
+        for (const seat of [page, bob]) {
+          const ok = enabledOk(seat);
+          if ((await ok.count()) > 0) await ok.first().click({ timeout: 1_000 }).catch(() => undefined);
+        }
+        return false;
+      },
+      { timeout: 120_000, intervals: [250], message: 'the stack resolves' },
+    )
+    .toBe(true);
+  // Every chip's dwell and fade, and anything that would settle late.
+  await page.waitForTimeout(2_500);
+  const [a, b] = [await sampled(page), await sampled(bob)];
+  expect(a.peak, 'alice saw the stack deep in chips').toBeGreaterThanOrEqual(ROUNDS);
+  expect(b.peak, 'and so did bob').toBeGreaterThanOrEqual(ROUNDS);
+  expect(new Set(a.clickable.flatMap((c) => c.ids)).size, 'alice could click cards').toBeGreaterThan(0);
+  expect(new Set(b.clickable.flatMap((c) => c.ids)).size, 'and so could bob').toBeGreaterThan(0);
+  await check('resolved');
 });

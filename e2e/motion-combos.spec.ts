@@ -23,7 +23,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { PREFIX, SESSION_COOKIE } from './identities.ts';
 import { castUntilOnStack, handCardNamed, lifeOf, makeTitled, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { setGameSpeed, type GameSpeed } from './play/prefs.ts';
 import { startScenarioMatch, startScenarioVsAi } from './play/scenario.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
@@ -148,55 +148,48 @@ const tempoOf = (n: number, speed: GameSpeed): number => Math.min(2.5, 1 + 0.25 
 const HIT_MS = 850;
 
 for (const speed of SPEEDS) {
-  test(titled(`motion switches on the board at ${speed} speed: every combination keeps the table whole, and shakes, throws and loops as it says`), async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest(titled(`motion switches on the board at ${speed} speed: every combination keeps the table whole, and shakes, throws and loops as it says`), async ({ browser, stack }) => {
     test.setTimeout(8 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice } = await startScenarioVsAi(browser, stack, 'motion-combos', { fastMode: false });
-      const page = alice.page;
-      await resizeWindow(page, { width: 1280, height: 800 });
-      await setGameSpeed(page, speed);
-      await installSampler(page);
-      const them = lifeOf(page, 'opp');
-      let life = 200;
-      for (const [i, combo] of BOARD_COMBOS.entries()) {
-        const where = `${speed}, ${label(combo)}`;
-        await setSwitches(page, combo);
-        await expectRootAttrs(page, combo, where);
+    const { alice } = await startScenarioVsAi(browser, stack, 'motion-combos', { fastMode: false });
+    const page = alice.page;
+    await resizeWindow(page, { width: 1280, height: 800 });
+    await setGameSpeed(page, speed);
+    await installSampler(page);
+    const them = lifeOf(page, 'opp');
+    let life = 200;
+    for (const [i, combo] of BOARD_COMBOS.entries()) {
+      const where = `${speed}, ${label(combo)}`;
+      await setSwitches(page, combo);
+      await expectRootAttrs(page, combo, where);
 
-        // Loops answer to Looping animations alone: Card animations off stills some (the flyer's), not all (the sweep).
-        const loops = await loopsOnCreatures(page);
-        console.log(`[motion-combos] ${where}: creature loops ${loops.running}/${loops.loops} running`);
-        if (!combo.ambientMotion) expect(loops.running, `${where}: looping animations off, each loop paused or drawn still`).toBe(0);
-        else {
-          expect(loops.loops, `${where}: the creatures loop`).toBeGreaterThan(0);
-          expect(loops.running, `${where}: looping animations run`).toBe(loops.loops);
-        }
-
-        await page.evaluate(() => (window as unknown as { __mcReset: () => void }).__mcReset());
-        await expect.poll(() => handCardNamed(page, 'Lava Axe'), { timeout: 30_000, message: `${where}: a Lava Axe in hand` }).not.toBeUndefined();
-        const axe = (await handCardNamed(page, 'Lava Axe'))!;
-        await castUntilOnStack(page, stack, axe, [page.locator('[data-player-face]:not([data-viewer])')]);
-        life -= 5;
-        await expect.poll(() => them.textContent(), { timeout: 30_000, message: `${where}: the Lava Axe resolved` }).toBe(String(life));
-        // Every beat of the blow played out: the bolt, its burst and the shake end well inside this.
-        await page.waitForTimeout(2_500);
-
-        const seen = await sample(page);
-        console.log(`[motion-combos] ${where}: ${seen.frames} frames, shake ${seen.shakeMax}, bolts planned ${JSON.stringify(seen.bolts)} shown ${JSON.stringify(seen.shown)}, breaches ${seen.breaches.length}`);
-        expect(seen.breaches, `${where}: the table never scrolls and its buttons stay in the window`).toEqual([]);
-        expect(seen.shakeMax > 0, `${where}: the table ${combo.cardMotion && combo.screenShake ? 'shakes' : 'stays still'}`).toBe(combo.cardMotion && combo.screenShake);
-        expect(seen.bolts.length > 0, `${where}: the bolt ${combo.cardMotion ? 'flies' : 'is not thrown'}`).toBe(combo.cardMotion);
-        if (combo.cardMotion) {
-          const expected = HIT_MS / tempoOf(i + 1, speed);
-          const flight = seen.bolts[0]!;
-          expect(Math.abs(flight - expected), `${where}: the ${i + 1}th bolt's flight (${flight} ms planned) at its tempo's ${Math.round(expected)} ms`).toBeLessThanOrEqual(1);
-        }
+      // Loops answer to Looping animations alone: Card animations off stills some (the flyer's), not all (the sweep).
+      const loops = await loopsOnCreatures(page);
+      console.log(`[motion-combos] ${where}: creature loops ${loops.running}/${loops.loops} running`);
+      if (!combo.ambientMotion) expect(loops.running, `${where}: looping animations off, each loop paused or drawn still`).toBe(0);
+      else {
+        expect(loops.loops, `${where}: the creatures loop`).toBeGreaterThan(0);
+        expect(loops.running, `${where}: looping animations run`).toBe(loops.loops);
       }
-    } finally {
-      await stack.stop();
+
+      await page.evaluate(() => (window as unknown as { __mcReset: () => void }).__mcReset());
+      await expect.poll(() => handCardNamed(page, 'Lava Axe'), { timeout: 30_000, message: `${where}: a Lava Axe in hand` }).not.toBeUndefined();
+      const axe = (await handCardNamed(page, 'Lava Axe'))!;
+      await castUntilOnStack(page, stack, axe, [page.locator('[data-player-face]:not([data-viewer])')]);
+      life -= 5;
+      await expect.poll(() => them.textContent(), { timeout: 30_000, message: `${where}: the Lava Axe resolved` }).toBe(String(life));
+      // Every beat of the blow played out: the bolt, its burst and the shake end well inside this.
+      await page.waitForTimeout(2_500);
+
+      const seen = await sample(page);
+      console.log(`[motion-combos] ${where}: ${seen.frames} frames, shake ${seen.shakeMax}, bolts planned ${JSON.stringify(seen.bolts)} shown ${JSON.stringify(seen.shown)}, breaches ${seen.breaches.length}`);
+      expect(seen.breaches, `${where}: the table never scrolls and its buttons stay in the window`).toEqual([]);
+      expect(seen.shakeMax > 0, `${where}: the table ${combo.cardMotion && combo.screenShake ? 'shakes' : 'stays still'}`).toBe(combo.cardMotion && combo.screenShake);
+      expect(seen.bolts.length > 0, `${where}: the bolt ${combo.cardMotion ? 'flies' : 'is not thrown'}`).toBe(combo.cardMotion);
+      if (combo.cardMotion) {
+        const expected = HIT_MS / tempoOf(i + 1, speed);
+        const flight = seen.bolts[0]!;
+        expect(Math.abs(flight - expected), `${where}: the ${i + 1}th bolt's flight (${flight} ms planned) at its tempo's ${Math.round(expected)} ms`).toBeLessThanOrEqual(1);
+      }
     }
   });
 }
@@ -252,20 +245,13 @@ async function frontPageSweep(browser: Browser, stack: PlayStack, viewport: { wi
   await context.close();
 }
 
-test(titled('motion switches on the front page: all 48 combinations, at a desktop window and a phone’s'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('motion switches on the front page: all 48 combinations, at a desktop window and a phone’s'), async ({ browser, stack }) => {
   test.setTimeout(12 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    // A real match, ended at once, kept as the replay the front page plays (`front-skeleton.spec.ts`'s own way).
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w67-outlines');
-    await bob.page.getByTestId('live-concede').click();
-    await bob.page.getByTestId('live-concede-yes').click();
-    await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 30_000 });
-    await frontPageSweep(browser, stack, { width: 1280, height: 800 });
-    await frontPageSweep(browser, stack, { width: 390, height: 844 });
-  } finally {
-    await stack.stop();
-  }
+  // A real match, ended at once, kept as the replay the front page plays (`front-skeleton.spec.ts`'s own way).
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w67-outlines');
+  await bob.page.getByTestId('live-concede').click();
+  await bob.page.getByTestId('live-concede-yes').click();
+  await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 30_000 });
+  await frontPageSweep(browser, stack, { width: 1280, height: 800 });
+  await frontPageSweep(browser, stack, { width: 390, height: 844 });
 });

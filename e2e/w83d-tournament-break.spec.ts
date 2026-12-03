@@ -16,7 +16,7 @@ import { expect, test, type Browser } from '@playwright/test';
 
 import { enterFromTablePage, enterMyGames, litCard, makeTitled, pressDoor, ROOM_PAGE, roomIdOfUrl, sideboardFromTablePage } from './play/board.ts';
 import { type Friend } from './play/browser.ts';
-import { forgeAvailability, matchPid, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, matchPid, type PlayStack } from './play/harness.ts';
 import { openMyTable } from './play/rooms.ts';
 import { concedeToResult, enableTournament, openRoomWithLeader, sitPickReady } from './play/tournament.ts';
 
@@ -85,81 +85,60 @@ async function finishRound(r: Round, loser: Friend, winner: Friend): Promise<voi
   }
 }
 
-test(titled('players reconnecting mid-round: a reload, then a tab closed for two minutes, and the round still settles'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('players reconnecting mid-round: a reload, then a tab closed for two minutes, and the round still settles'), async ({ browser, stack }) => {
   test.setTimeout(8 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const r = await intoRoundOne(browser, stack, 'reconnect');
+  const r = await intoRoundOne(browser, stack, 'reconnect');
 
-    await r.bob.page.reload();
-    await expect(board(r.bob), 'bob: back on the board after a reload').toBeVisible({ timeout: UI_TIMEOUT });
-    expect(matchUrl.exec(r.bob.page.url())?.[1], 'bob: the same match').toBe(r.matchId);
+  await r.bob.page.reload();
+  await expect(board(r.bob), 'bob: back on the board after a reload').toBeVisible({ timeout: UI_TIMEOUT });
+  expect(matchUrl.exec(r.bob.page.url())?.[1], 'bob: the same match').toBe(r.matchId);
 
-    await r.alice.page.close();
-    const closedAt = Date.now();
-    await r.bob.page.waitForTimeout(120_000);
-    r.alice.page = await r.alice.context.newPage();
-    await r.alice.page.goto(r.roomUrl);
-    // A fresh page stays on the room's page, her table lit: she had been at its game, so her card is Return to game.
-    await expect(litCard(r.alice.page).locator('a[data-door="return"]'), 'alice: her lit card is Return to game').toBeVisible({ timeout: UI_TIMEOUT });
-    await expect(r.alice.page, 'alice: not moved off the room’s page').toHaveURL(ROOM_PAGE);
-    await pressDoor(r.alice.page, 'return', UI_TIMEOUT);
-    await r.alice.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
-    await expect(board(r.alice), 'alice: back on the board after two minutes away').toBeVisible({ timeout: UI_TIMEOUT });
-    expect(matchUrl.exec(r.alice.page.url())?.[1], 'alice: the same match').toBe(r.matchId);
-    console.log(`[w83d] reconnect: alice back after ${Math.round((Date.now() - closedAt) / 1000)} s on ${r.matchId}`);
+  await r.alice.page.close();
+  const closedAt = Date.now();
+  await r.bob.page.waitForTimeout(120_000);
+  r.alice.page = await r.alice.context.newPage();
+  await r.alice.page.goto(r.roomUrl);
+  // A fresh page stays on the room's page, her table lit: she had been at its game, so her card is Return to game.
+  await expect(litCard(r.alice.page).locator('a[data-door="return"]'), 'alice: her lit card is Return to game').toBeVisible({ timeout: UI_TIMEOUT });
+  await expect(r.alice.page, 'alice: not moved off the room’s page').toHaveURL(ROOM_PAGE);
+  await pressDoor(r.alice.page, 'return', UI_TIMEOUT);
+  await r.alice.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
+  await expect(board(r.alice), 'alice: back on the board after two minutes away').toBeVisible({ timeout: UI_TIMEOUT });
+  expect(matchUrl.exec(r.alice.page.url())?.[1], 'alice: the same match').toBe(r.matchId);
+  console.log(`[w83d] reconnect: alice back after ${Math.round((Date.now() - closedAt) / 1000)} s on ${r.matchId}`);
 
-    await finishRound(r, r.bob, r.alice);
-  } finally {
-    await stack.stop();
-  }
+  await finishRound(r, r.bob, r.alice);
 });
 
-test(titled('a server restart mid-round: both entrants are back in their match, and the round settles with the same pairing'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a server restart mid-round: both entrants are back in their match, and the round settles with the same pairing'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const r = await intoRoundOne(browser, stack, 'restart');
-    await stack.restart();
-    for (const p of [r.alice, r.bob]) {
-      await expect(p.page.getByTestId('live-status'), `${p.name}: rejoined after the restart`).toHaveCount(0, { timeout: 60_000 });
-      await expect(board(p)).toBeVisible({ timeout: UI_TIMEOUT });
-      expect(matchUrl.exec(p.page.url())?.[1], `${p.name}: the same match`).toBe(r.matchId);
-    }
-    console.log(`[w83d] restart: both back on ${r.matchId}`);
-    await finishRound(r, r.alice, r.bob);
-  } finally {
-    await stack.stop();
+  const r = await intoRoundOne(browser, stack, 'restart');
+  await stack.restart();
+  for (const p of [r.alice, r.bob]) {
+    await expect(p.page.getByTestId('live-status'), `${p.name}: rejoined after the restart`).toHaveCount(0, { timeout: 60_000 });
+    await expect(board(p)).toBeVisible({ timeout: UI_TIMEOUT });
+    expect(matchUrl.exec(p.page.url())?.[1], `${p.name}: the same match`).toBe(r.matchId);
   }
+  console.log(`[w83d] restart: both back on ${r.matchId}`);
+  await finishRound(r, r.alice, r.bob);
 });
 
-test(titled('a tournament match whose Forge dies: both screens say so, the table plays the game again, and the round settles'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a tournament match whose Forge dies: both screens say so, the table plays the game again, and the round settles'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const r = await intoRoundOne(browser, stack, 'jvm-dies');
-    const pid = matchPid(stack.workDir, r.matchId);
-    console.log(`[w83d] jvm-dies: killing ${r.matchId}'s bridge JVM, pid ${pid}`);
-    process.kill(pid, 'SIGKILL');
-    for (const p of [r.alice, r.bob]) await expect(p.page.getByTestId('match-ended'), `${p.name}: told the match ended`).toBeVisible({ timeout: UI_TIMEOUT });
+  const r = await intoRoundOne(browser, stack, 'jvm-dies');
+  const pid = matchPid(stack.workDir, r.matchId);
+  console.log(`[w83d] jvm-dies: killing ${r.matchId}'s bridge JVM, pid ${pid}`);
+  process.kill(pid, 'SIGKILL');
+  for (const p of [r.alice, r.bob]) await expect(p.page.getByTestId('match-ended'), `${p.name}: told the match ended`).toBeVisible({ timeout: UI_TIMEOUT });
 
-    // The game had no result, so the series stands where it was and its table deals the game again.
-    for (const p of [r.alice, r.bob]) await openMyTable(p.page, r.roomUrl);
-    for (const p of [r.alice, r.bob]) {
-      await enterFromTablePage(p.page, matchUrl, 60_000);
-      await expect(board(p), `${p.name}: a new game at the same table`).toBeVisible({ timeout: UI_TIMEOUT });
-    }
-    const replay = matchUrl.exec(r.alice.page.url())![1]!;
-    expect(replay, 'a new match, not the dead one').not.toBe(r.matchId);
-    console.log(`[w83d] jvm-dies: the table dealt ${replay}`);
-    await finishRound({ ...r, matchId: replay }, r.bob, r.alice);
-  } finally {
-    await stack.stop();
+  // The game had no result, so the series stands where it was and its table deals the game again.
+  for (const p of [r.alice, r.bob]) await openMyTable(p.page, r.roomUrl);
+  for (const p of [r.alice, r.bob]) {
+    await enterFromTablePage(p.page, matchUrl, 60_000);
+    await expect(board(p), `${p.name}: a new game at the same table`).toBeVisible({ timeout: UI_TIMEOUT });
   }
+  const replay = matchUrl.exec(r.alice.page.url())![1]!;
+  expect(replay, 'a new match, not the dead one').not.toBe(r.matchId);
+  console.log(`[w83d] jvm-dies: the table dealt ${replay}`);
+  await finishRound({ ...r, matchId: replay }, r.bob, r.alice);
 });

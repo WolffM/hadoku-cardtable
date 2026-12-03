@@ -23,7 +23,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { castCard, clickHandCard, enterMatch, makeTitled, offeredCard, resizeWindow, stackCount } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { answerConfirm, confirmNo, confirmYes } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, startPlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { endOfSlot, pointerDrag, viewerSlot } from './play/w32.ts';
 
@@ -114,48 +114,41 @@ async function sitsAgainst(page: Page, hover: Locator, opts: { hand: boolean }, 
 
 /* ── T4 — every yes/no is the decision-area pop-up, never the control bar ── */
 
-test(titled('T4 — the opening Keep/Mulligan is a yes/no pop-up, and the control bar draws no Yes/No for it'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('T4 — the opening Keep/Mulligan is a yes/no pop-up, and the control bar draws no Yes/No for it'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    await enterMatch(alice, bob, stack.origin);
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  await enterMatch(alice, bob, stack.origin);
 
-    const playOrDraw = (f: Friend) => f.page.getByTestId('live-play-or-draw-play');
-    let decider: Friend | null = null;
-    for (let i = 0; i < 200 && decider === null; i++) {
-      for (const f of [alice, bob]) {
-        if ((await playOrDraw(f).count()) > 0) {
-          decider = f;
-          break;
-        }
+  const playOrDraw = (f: Friend) => f.page.getByTestId('live-play-or-draw-play');
+  let decider: Friend | null = null;
+  for (let i = 0; i < 200 && decider === null; i++) {
+    for (const f of [alice, bob]) {
+      if ((await playOrDraw(f).count()) > 0) {
+        decider = f;
+        break;
       }
-      if (decider === null) await alice.page.waitForTimeout(50);
     }
-    if (decider === null) throw new Error('neither board ever offered the opening Play/Draw choice');
-    await playOrDraw(decider).click();
-
-    // Operator: "i hate yes/no on control bar. should always be the big pop up."
-    await expect(decider.page.getByTestId('live-says'), 'the keep/mulligan question is up').toContainText(/keep your hand/i, { timeout: 30_000 });
-    await expect(decider.page.getByTestId('live-confirm-host'), 'it renders in the decision-area pop-up (shape 1)').toBeVisible();
-    await expect(confirmYes(decider.page), 'button 1 is Keep, Forge\'s own word').toHaveText('Keep');
-    await expect(confirmNo(decider.page), 'button 2 is Mulligan').toHaveText('Mulligan');
-    // The control box itself: its one game button greyed while the pop-up owns
-    // the question, in its own word — the operator's own rule, "never put
-    // yes/no there, always the big pop-up" — and no decision pop-up beside it
-    // (wave 75: the empty-stack pass pop-up is the next check, below).
-    await expect(decider.page.getByTestId('live-button-end-turn'), 'End Turn is greyed while the pop-up owns the question').toBeDisabled();
-    await expect(decider.page.getByTestId('live-buttons'), 'the box never says Forge\'s word').not.toContainText(/Keep|Mulligan/);
-    await expect(decider.page.getByTestId('live-decision'), 'one pop-up at a time').toHaveCount(0);
-
-    await answerConfirm(decider.page, 'yes');
-    await expect(decider.page.getByTestId('live-confirm-host'), 'answering it through the pop-up closes it').toHaveCount(0);
-  } finally {
-    await stack.stop();
+    if (decider === null) await alice.page.waitForTimeout(50);
   }
+  if (decider === null) throw new Error('neither board ever offered the opening Play/Draw choice');
+  await playOrDraw(decider).click();
+
+  // Operator: "i hate yes/no on control bar. should always be the big pop up."
+  await expect(decider.page.getByTestId('live-says'), 'the keep/mulligan question is up').toContainText(/keep your hand/i, { timeout: 30_000 });
+  await expect(decider.page.getByTestId('live-confirm-host'), 'it renders in the decision-area pop-up (shape 1)').toBeVisible();
+  await expect(confirmYes(decider.page), 'button 1 is Keep, Forge\'s own word').toHaveText('Keep');
+  await expect(confirmNo(decider.page), 'button 2 is Mulligan').toHaveText('Mulligan');
+  // The control box itself: its one game button greyed while the pop-up owns
+  // the question, in its own word — the operator's own rule, "never put
+  // yes/no there, always the big pop-up" — and no decision pop-up beside it
+  // (wave 75: the empty-stack pass pop-up is the next check, below).
+  await expect(decider.page.getByTestId('live-button-end-turn'), 'End Turn is greyed while the pop-up owns the question').toBeDisabled();
+  await expect(decider.page.getByTestId('live-buttons'), 'the box never says Forge\'s word').not.toContainText(/Keep|Mulligan/);
+  await expect(decider.page.getByTestId('live-decision'), 'one pop-up at a time').toHaveCount(0);
+
+  await answerConfirm(decider.page, 'yes');
+  await expect(decider.page.getByTestId('live-confirm-host'), 'answering it through the pop-up closes it').toHaveCount(0);
 });
 
 /**
@@ -172,33 +165,26 @@ test(titled('T4 — the opening Keep/Mulligan is a yes/no pop-up, and the contro
  * does, which is the correct "written but unrun" shape for a dependency
  * outside this lane (see the closing report for the exact file to add).
  */
-test(titled('T4 — a shockland\'s "pay 2 life?" is a yes/no pop-up, and the control box answers none of it'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('T4 — a shockland\'s "pay 2 life?" is a yes/no pop-up, and the control box answers none of it'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'shockland');
-    const land = await offeredCard(alice.page, 'Steam Vents', { zone: 'hand' });
-    // A land is not a spell — it never touches the stack, so its own ETB
-    // confirm is waited for directly, not via `castCard`'s cast-wait.
-    await clickHandCard(alice.page, land);
+  const { alice } = await startScenarioMatch(browser, stack, 'shockland');
+  const land = await offeredCard(alice.page, 'Steam Vents', { zone: 'hand' });
+  // A land is not a spell — it never touches the stack, so its own ETB
+  // confirm is waited for directly, not via `castCard`'s cast-wait.
+  await clickHandCard(alice.page, land);
 
-    await expect(alice.page.getByTestId('live-says'), 'the shockland asks to pay 2 life').toContainText(/pay 2 life/i, { timeout: 15_000 });
-    await expect(alice.page.getByTestId('live-confirm-host'), 'it renders in the decision-area pop-up').toBeVisible();
-    await expect(confirmYes(alice.page), 'Yes is Forge\'s own word (InputConfirm\'s default pair)').toHaveText('Yes');
-    await expect(confirmNo(alice.page), 'No beside it').toHaveText('No');
-    await expect(alice.page.getByTestId('live-button-end-turn'), 'End Turn is greyed for it').toBeDisabled();
-    await expect(alice.page.getByTestId('live-decision'), 'and no second pop-up opens').toHaveCount(0);
+  await expect(alice.page.getByTestId('live-says'), 'the shockland asks to pay 2 life').toContainText(/pay 2 life/i, { timeout: 15_000 });
+  await expect(alice.page.getByTestId('live-confirm-host'), 'it renders in the decision-area pop-up').toBeVisible();
+  await expect(confirmYes(alice.page), 'Yes is Forge\'s own word (InputConfirm\'s default pair)').toHaveText('Yes');
+  await expect(confirmNo(alice.page), 'No beside it').toHaveText('No');
+  await expect(alice.page.getByTestId('live-button-end-turn'), 'End Turn is greyed for it').toBeDisabled();
+  await expect(alice.page.getByTestId('live-decision'), 'and no second pop-up opens').toHaveCount(0);
 
-    await answerConfirm(alice.page, 'yes');
-    await expect(
-      alice.page.locator('[data-zone="battlefield"][data-owner="you"] li.board-card'),
-      'paying the life let it enter untapped',
-    ).toHaveCount(1);
-  } finally {
-    await stack.stop();
-  }
+  await answerConfirm(alice.page, 'yes');
+  await expect(
+    alice.page.locator('[data-zone="battlefield"][data-owner="you"] li.board-card'),
+    'paying the life let it enter untapped',
+  ).toHaveCount(1);
 });
 
 /* ── T7 — Cavern of Souls (and any ChosenType card) shows its chosen type ── */
@@ -218,67 +204,53 @@ test(titled('T4 — a shockland\'s "pay 2 life?" is a yes/no pop-up, and the con
  * was already open, which fooled `keepBothHands`'s text-only check. Fixed
  * there — see its own comment — not here.)
  */
-test(titled('T7 — Cavern of Souls shows the creature type it named, on the card'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('T7 — Cavern of Souls shows the creature type it named, on the card'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'cavern');
-    const dialog = alice.page.getByTestId('live-prompt');
-    await expect(dialog, 'Cavern\'s own ETB replacement asks which creature type to choose').toBeVisible({ timeout: 15_000 });
-    // The list is every creature type Forge knows (hundreds) in one
-    // scrollable box; "Goblin" sits far enough down it that a real,
-    // coordinate-based click (even `{ force: true }`, which still clicks
-    // wherever the pointer lands) hits the dialog's own section instead of
-    // the checkbox underneath it. `dispatchEvent` fires the click on the
-    // element itself, no coordinates involved — still a real DOM click
-    // (React's own listener sees it), never a React-internal shortcut.
-    await dialog.getByRole('checkbox', { name: 'Goblin', exact: true }).dispatchEvent('click');
-    await dialog.getByTestId('prompt-submit').click();
-    await expect(dialog, 'the ask closed once answered').toHaveCount(0, { timeout: 15_000 });
+  const { alice } = await startScenarioMatch(browser, stack, 'cavern');
+  const dialog = alice.page.getByTestId('live-prompt');
+  await expect(dialog, 'Cavern\'s own ETB replacement asks which creature type to choose').toBeVisible({ timeout: 15_000 });
+  // The list is every creature type Forge knows (hundreds) in one
+  // scrollable box; "Goblin" sits far enough down it that a real,
+  // coordinate-based click (even `{ force: true }`, which still clicks
+  // wherever the pointer lands) hits the dialog's own section instead of
+  // the checkbox underneath it. `dispatchEvent` fires the click on the
+  // element itself, no coordinates involved — still a real DOM click
+  // (React's own listener sees it), never a React-internal shortcut.
+  await dialog.getByRole('checkbox', { name: 'Goblin', exact: true }).dispatchEvent('click');
+  await dialog.getByTestId('prompt-submit').click();
+  await expect(dialog, 'the ask closed once answered').toHaveCount(0, { timeout: 15_000 });
 
-    const label = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] .board-card__tags > [data-choice="type"]');
-    await expect(label, 'Cavern of Souls draws its chosen type on the card').toBeVisible();
-    await expect(label, 'the type drawn is the one picked').toHaveText('Goblin');
-    await expect(label, 'the full value is in its tooltip too').toHaveAttribute('data-tip', 'Chosen type: Goblin');
-  } finally {
-    await stack.stop();
-  }
+  const label = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] .board-card__tags > [data-choice="type"]');
+  await expect(label, 'Cavern of Souls draws its chosen type on the card').toBeVisible();
+  await expect(label, 'the type drawn is the one picked').toHaveText('Goblin');
+  await expect(label, 'the full value is in its tooltip too').toHaveAttribute('data-tip', 'Chosen type: Goblin');
 });
 
 /* ── T10 — the arrangement (row AND order) survives a reload (D1) ───────── */
 
-test(titled('T10 — a card moved to a different row is still there, in the same order, after a reload'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('T10 — a card moved to a different row is still there, in the same order, after a reload'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'attackers-declared');
-    const card = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').first();
-    const cardId = await card.getAttribute('data-card-id');
-    if (cardId === null) throw new Error('attackers-declared: no permanent on the battlefield to move');
-    await expect(
-      viewerSlot(alice.page, 'front').locator(`li.board-card[data-card-id="${cardId}"]`),
-      'Memnite starts in the front row — the single-layout default for a non-land',
-    ).toHaveCount(1);
+  const { alice } = await startScenarioMatch(browser, stack, 'attackers-declared');
+  const card = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').first();
+  const cardId = await card.getAttribute('data-card-id');
+  if (cardId === null) throw new Error('attackers-declared: no permanent on the battlefield to move');
+  await expect(
+    viewerSlot(alice.page, 'front').locator(`li.board-card[data-card-id="${cardId}"]`),
+    'Memnite starts in the front row — the single-layout default for a non-land',
+  ).toHaveCount(1);
 
-    const to = await endOfSlot(viewerSlot(alice.page, 'back'));
-    await pointerDrag(alice.page, card, to);
-    await expect(viewerSlot(alice.page, 'back').locator(`li.board-card[data-card-id="${cardId}"]`), 'the drag moved it to the back row').toHaveCount(1);
-    await expect(viewerSlot(alice.page, 'front').locator(`li.board-card[data-card-id="${cardId}"]`), 'and it left the front row').toHaveCount(0);
+  const to = await endOfSlot(viewerSlot(alice.page, 'back'));
+  await pointerDrag(alice.page, card, to);
+  await expect(viewerSlot(alice.page, 'back').locator(`li.board-card[data-card-id="${cardId}"]`), 'the drag moved it to the back row').toHaveCount(1);
+  await expect(viewerSlot(alice.page, 'front').locator(`li.board-card[data-card-id="${cardId}"]`), 'and it left the front row').toHaveCount(0);
 
-    await alice.page.reload();
-    await expect(alice.page.locator('[aria-label="Game board"]'), 'the board redraws after the reload').toBeVisible({ timeout: 30_000 });
-    await expect(
-      viewerSlot(alice.page, 'back').locator(`li.board-card[data-card-id="${cardId}"]`),
-      'T10/D1: still in the back row after a reload — sessionStorage per match and seat restores it before the first paint',
-    ).toHaveCount(1);
-    await expect(viewerSlot(alice.page, 'front').locator(`li.board-card[data-card-id="${cardId}"]`), 'never slid back to the front row').toHaveCount(0);
-  } finally {
-    await stack.stop();
-  }
+  await alice.page.reload();
+  await expect(alice.page.locator('[aria-label="Game board"]'), 'the board redraws after the reload').toBeVisible({ timeout: 30_000 });
+  await expect(
+    viewerSlot(alice.page, 'back').locator(`li.board-card[data-card-id="${cardId}"]`),
+    'T10/D1: still in the back row after a reload — sessionStorage per match and seat restores it before the first paint',
+  ).toHaveCount(1);
+  await expect(viewerSlot(alice.page, 'front').locator(`li.board-card[data-card-id="${cardId}"]`), 'never slid back to the front row').toHaveCount(0);
 });
 
 /* ── T8 — the stack: art, no visible text; who/what/target lives in aria-label ── */
@@ -304,33 +276,26 @@ test(titled('T10 — a card moved to a different row is still there, in the same
  * ordinary, generic document-level inspector every other card on the board
  * already uses.
  */
-test(titled('T8 — the opponent’s placed card shows the real face, and hovering it opens the one inspector'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('T8 — the opponent’s placed card shows the real face, and hovering it opens the one inspector'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'lone-spell');
-    await castCard(bob.page, await offeredCard(bob.page, 'Memnite', { zone: 'hand', timeout: 150_000, message: 'bob is offered his free creature — the precondition "lone-spell" sets up' }));
-    await expect.poll(() => stackCount(alice.page), { timeout: 30_000, message: 'the cast reached the stack' }).toBe(1);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'lone-spell');
+  await castCard(bob.page, await offeredCard(bob.page, 'Memnite', { zone: 'hand', timeout: 150_000, message: 'bob is offered his free creature — the precondition "lone-spell" sets up' }));
+  await expect.poll(() => stackCount(alice.page), { timeout: 30_000, message: 'the cast reached the stack' }).toBe(1);
 
-    const item = alice.page.locator('[data-placed-spell]').first();
-    await expect(item, 'bob’s spell is drawn on alice’s own screen too').toHaveCount(1);
-    await expect(item.locator('.card__art'), 'CardTile draws the art element').toHaveCount(1);
-    await expect(item, 'who · what, Memnite named, in the accessible name').toHaveAttribute('aria-label', /memnite/i);
-    // Never alice's own — this is bob's spell, on her screen.
-    await expect(item, 'not drawn as alice’s own').not.toHaveAttribute('data-mine', '');
+  const item = alice.page.locator('[data-placed-spell]').first();
+  await expect(item, 'bob’s spell is drawn on alice’s own screen too').toHaveCount(1);
+  await expect(item.locator('.card__art'), 'CardTile draws the art element').toHaveCount(1);
+  await expect(item, 'who · what, Memnite named, in the accessible name').toHaveAttribute('aria-label', /memnite/i);
+  // Never alice's own — this is bob's spell, on her screen.
+  await expect(item, 'not drawn as alice’s own').not.toHaveAttribute('data-mine', '');
 
-    // Hovering it opens the one inspector the board has (the stack redesign,
-    // 2026-10-06; §S moved the card itself here, the inspector is untouched).
-    // Alice holds priority over the spell, so her decision window is up and the
-    // panel stands beside it, outside the board overlay.
-    await item.hover();
-    await expect(alice.page.locator('[data-inspect]'), 'the inspector opens for a placed card').toHaveCount(1);
-    await expect(alice.page.locator('[data-inspect] .card__name')).toHaveText(/memnite/i);
-  } finally {
-    await stack.stop();
-  }
+  // Hovering it opens the one inspector the board has (the stack redesign,
+  // 2026-10-06; §S moved the card itself here, the inspector is untouched).
+  // Alice holds priority over the spell, so her decision window is up and the
+  // panel stands beside it, outside the board overlay.
+  await item.hover();
+  await expect(alice.page.locator('[data-inspect]'), 'the inspector opens for a placed card').toHaveCount(1);
+  await expect(alice.page.locator('[data-inspect] .card__name')).toHaveText(/memnite/i);
 });
 
 /* ── T1 — the hover zoom sits against the hovered card ───────────────────── */
@@ -383,58 +348,51 @@ test(titled('T1 — the hover zoom sits against the hovered card: a hand card an
  * where one does is found first, then proved: every one of the viewer's lands is hovered at each width
  * until a panel crosses the rail.
  */
-test(titled('the hover zoom draws over the phase rail'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the hover zoom draws over the phase rail'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'w43-stack-lands');
-    const page = alice.page;
-    const lands = page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card');
-    await expect(lands, 'the scenario’s eight Plains').toHaveCount(8, { timeout: 30_000 });
-    const rail = page.getByTestId('live-phases');
-    let proved = false;
-    for (const width of [1280, 1152, 1024, 960]) {
-      await resizeWindow(page, { width, height: 800 });
-      await expect(rail).toBeVisible();
-      for (let i = (await lands.count()) - 1; i >= 0 && !proved; i -= 1) {
-        await page.mouse.move(0, 0);
-        await expect(page.locator('[data-inspect]')).toHaveCount(0);
-        await lands.nth(i).locator('.board-card__face').first().hover();
-        await expect(page.locator('[data-inspect]'), 'the hover opens the inspector').toHaveCount(1);
-        const read = await page.evaluate(() => {
-          const panel = document.querySelector<HTMLElement>('[data-inspect]')!;
-          const railEl = document.querySelector<HTMLElement>('[data-testid="live-phases"]')!;
-          const p = panel.getBoundingClientRect();
-          const r = railEl.getBoundingClientRect();
-          const left = Math.max(p.left, r.left);
-          const right = Math.min(p.right, r.right);
-          const top = Math.max(p.top, r.top);
-          const bottom = Math.min(p.bottom, r.bottom);
-          if (right - left < 12 || bottom - top < 12) return null;
-          const x = (left + right) / 2;
-          const y = (top + bottom) / 2;
-          const style = document.createElement('style');
-          style.textContent = '[data-inspect], [data-inspect] *, [data-testid="live-phases"], [data-testid="live-phases"] * { pointer-events: auto !important; }';
-          document.head.append(style);
-          const hit = document.elementFromPoint(x, y);
-          style.remove();
-          return {
-            x: Math.round(x),
-            y: Math.round(y),
-            onTop: hit === null ? 'nothing' : hit.closest('[data-inspect]') ? 'inspector' : hit.closest('[data-testid="live-phases"]') ? 'rail' : `${hit.tagName}.${hit.className.toString()}`,
-          };
-        });
-        if (read === null) continue;
-        console.log(`[w36] zoom over rail: ${width}x800, land #${i}, probe ${read.x},${read.y} → ${read.onTop} on top`);
-        expect(read.onTop, `${width}x800: the enlarged card is painted over the phase rail where they overlap`).toBe('inspector');
-        proved = true;
-      }
-      if (proved) break;
+  const { alice } = await startScenarioMatch(browser, stack, 'w43-stack-lands');
+  const page = alice.page;
+  const lands = page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card');
+  await expect(lands, 'the scenario’s eight Plains').toHaveCount(8, { timeout: 30_000 });
+  const rail = page.getByTestId('live-phases');
+  let proved = false;
+  for (const width of [1280, 1152, 1024, 960]) {
+    await resizeWindow(page, { width, height: 800 });
+    await expect(rail).toBeVisible();
+    for (let i = (await lands.count()) - 1; i >= 0 && !proved; i -= 1) {
+      await page.mouse.move(0, 0);
+      await expect(page.locator('[data-inspect]')).toHaveCount(0);
+      await lands.nth(i).locator('.board-card__face').first().hover();
+      await expect(page.locator('[data-inspect]'), 'the hover opens the inspector').toHaveCount(1);
+      const read = await page.evaluate(() => {
+        const panel = document.querySelector<HTMLElement>('[data-inspect]')!;
+        const railEl = document.querySelector<HTMLElement>('[data-testid="live-phases"]')!;
+        const p = panel.getBoundingClientRect();
+        const r = railEl.getBoundingClientRect();
+        const left = Math.max(p.left, r.left);
+        const right = Math.min(p.right, r.right);
+        const top = Math.max(p.top, r.top);
+        const bottom = Math.min(p.bottom, r.bottom);
+        if (right - left < 12 || bottom - top < 12) return null;
+        const x = (left + right) / 2;
+        const y = (top + bottom) / 2;
+        const style = document.createElement('style');
+        style.textContent = '[data-inspect], [data-inspect] *, [data-testid="live-phases"], [data-testid="live-phases"] * { pointer-events: auto !important; }';
+        document.head.append(style);
+        const hit = document.elementFromPoint(x, y);
+        style.remove();
+        return {
+          x: Math.round(x),
+          y: Math.round(y),
+          onTop: hit === null ? 'nothing' : hit.closest('[data-inspect]') ? 'inspector' : hit.closest('[data-testid="live-phases"]') ? 'rail' : `${hit.tagName}.${hit.className.toString()}`,
+        };
+      });
+      if (read === null) continue;
+      console.log(`[w36] zoom over rail: ${width}x800, land #${i}, probe ${read.x},${read.y} → ${read.onTop} on top`);
+      expect(read.onTop, `${width}x800: the enlarged card is painted over the phase rail where they overlap`).toBe('inspector');
+      proved = true;
     }
-    expect(proved, 'some hovered land’s enlargement crossed the rail at one of the widths').toBe(true);
-  } finally {
-    await stack.stop();
+    if (proved) break;
   }
+  expect(proved, 'some hovered land’s enlargement crossed the rail at one of the widths').toBe(true);
 });

@@ -16,7 +16,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { makeTitled, resizeWindow, roomIdOfUrl } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { pickFromPack } from './draftActions.ts';
 
@@ -111,17 +111,10 @@ test('the chat hides and shows with one control in the same place in the lobby, 
   }
 });
 
-test(titled('the chat hides and shows in a match with the same control'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the chat hides and shows in a match with the same control'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'af141-mox-opal');
-    await resizeWindow(alice.page, { width: 1280, height: 800 });
-    await expect(alice.page.locator('[aria-label="Game board"]'), 'the match').toBeVisible({ timeout: UI_TIMEOUT });
-    await hidesAndShows(alice.page, 'match');
-  } finally {
-    await stack.stop();
-  }
+  const { alice } = await startScenarioMatch(browser, stack, 'af141-mox-opal');
+  await resizeWindow(alice.page, { width: 1280, height: 800 });
+  await expect(alice.page.locator('[aria-label="Game board"]'), 'the match').toBeVisible({ timeout: UI_TIMEOUT });
+  await hidesAndShows(alice.page, 'match');
 });

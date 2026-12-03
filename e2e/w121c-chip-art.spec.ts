@@ -41,7 +41,7 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 import { chipOf, triggerOnStack } from './play/chip.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { grindPriority, makeTitled, resizeWindow } from './play/board.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -82,41 +82,36 @@ const chipArtDecoded = (chip: ReturnType<typeof chipOf>) =>
     return img !== null && img.complete && img.naturalWidth > 0;
   });
 
-test(titled('AF632 — Dragonologist and Betor, Kin to All: neither card is in any cube, both chips draw decoded art'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest.use({
+  stackEnv: {
+    CARDTABLE_CATALOG: resolve(import.meta.dirname, 'fixtures', 'w121c-catalog.json'),
+    // Never the host's: a claw has none, and the live `/artist` route (`card-art.ts`) must answer
+    // the same way everywhere. This is the one fixture both this spec AND `card-art.test.ts` read.
+    CARDTABLE_SCRYFALL_DIR: resolve(import.meta.dirname, 'fixtures', 'w121c-corpus'),
+  },
+});
+
+forgeTest(titled('AF632 — Dragonologist and Betor, Kin to All: neither card is in any cube, both chips draw decoded art'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge, {
-    env: {
-      CARDTABLE_CATALOG: resolve(import.meta.dirname, 'fixtures', 'w121c-catalog.json'),
-      // Never the host's: a claw has none, and the live `/artist` route (`card-art.ts`) must answer
-      // the same way everywhere. This is the one fixture both this spec AND `card-art.test.ts` read.
-      CARDTABLE_SCRYFALL_DIR: resolve(import.meta.dirname, 'fixtures', 'w121c-corpus'),
-    },
-  });
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w121c-chip-art', { beforeAlice: serveArt, beforeBob: serveArt });
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
-    const aliceArt = trackArtRequests(alice.page);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w121c-chip-art', { beforeAlice: serveArt, beforeBob: serveArt });
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
+  const aliceArt = trackArtRequests(alice.page);
 
-    // Dragonologist: cast from hand, its trigger sits on the stack as the chip (bob holds priority).
-    await triggerOnStack(alice.page, bob.page, 'Dragonologist');
-    const dragonologist = chipNamed(alice.page, 'Dragonologist');
-    await expect(dragonologist, 'Dragonologist’s chip is on screen, on both sides').toHaveCount(1);
-    await expect(chipNamed(bob.page, 'Dragonologist')).toHaveCount(1);
-    await expect.poll(() => chipArtDecoded(dragonologist), { timeout: 10_000, message: `art requests so far: ${aliceArt.join(', ')}` }).toBe(true);
-    expect(aliceArt.some((p) => p.endsWith('/artist')), `alice's page asked the live artist route at least once: ${aliceArt.join(', ')}`).toBe(true);
+  // Dragonologist: cast from hand, its trigger sits on the stack as the chip (bob holds priority).
+  await triggerOnStack(alice.page, bob.page, 'Dragonologist');
+  const dragonologist = chipNamed(alice.page, 'Dragonologist');
+  await expect(dragonologist, 'Dragonologist’s chip is on screen, on both sides').toHaveCount(1);
+  await expect(chipNamed(bob.page, 'Dragonologist')).toHaveCount(1);
+  await expect.poll(() => chipArtDecoded(dragonologist), { timeout: 10_000, message: `art requests so far: ${aliceArt.join(', ')}` }).toBe(true);
+  expect(aliceArt.some((p) => p.endsWith('/artist')), `alice's page asked the live artist route at least once: ${aliceArt.join(', ')}`).toBe(true);
 
-    // Let Dragonologist's own trigger resolve (decline the optional reveal), then walk the turn
-    // forward — combat, nobody attacks, into alice's end step — where Betor's trigger is the chip.
-    await answerPrompt(alice.page).catch(() => undefined);
-    await grindPriority([alice.page, bob.page], async () => (await chipNamed(alice.page, 'Betor, Kin to All').count()) > 0, { timeoutMs: 60_000 });
-    const betor = chipNamed(alice.page, 'Betor, Kin to All');
-    await expect(betor, 'Betor, Kin to All’s chip is on screen, on both sides').toHaveCount(1);
-    await expect(chipNamed(bob.page, 'Betor, Kin to All')).toHaveCount(1);
-    await expect.poll(() => chipArtDecoded(betor), { timeout: 10_000, message: `art requests so far: ${aliceArt.join(', ')}` }).toBe(true);
-    expect(aliceArt.filter((p) => p.endsWith('/artist')).length, `alice's page asked the live artist route for both cards: ${aliceArt.join(', ')}`).toBeGreaterThanOrEqual(2);
-  } finally {
-    await stack.stop();
-  }
+  // Let Dragonologist's own trigger resolve (decline the optional reveal), then walk the turn
+  // forward — combat, nobody attacks, into alice's end step — where Betor's trigger is the chip.
+  await answerPrompt(alice.page).catch(() => undefined);
+  await grindPriority([alice.page, bob.page], async () => (await chipNamed(alice.page, 'Betor, Kin to All').count()) > 0, { timeoutMs: 60_000 });
+  const betor = chipNamed(alice.page, 'Betor, Kin to All');
+  await expect(betor, 'Betor, Kin to All’s chip is on screen, on both sides').toHaveCount(1);
+  await expect(chipNamed(bob.page, 'Betor, Kin to All')).toHaveCount(1);
+  await expect.poll(() => chipArtDecoded(betor), { timeout: 10_000, message: `art requests so far: ${aliceArt.join(', ')}` }).toBe(true);
+  expect(aliceArt.filter((p) => p.endsWith('/artist')).length, `alice's page asked the live artist route for both cards: ${aliceArt.join(', ')}`).toBeGreaterThanOrEqual(2);
 });

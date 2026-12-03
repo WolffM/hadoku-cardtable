@@ -21,7 +21,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { boardCard, castCard, castUntilOnStack, enabledOk, makeTitled, offeredCard, ownNamed, passOverStack, pressOffered, pressPaymentAuto, says, stackCount } from '../play/board.ts';
 import { passToDeclareAttackers } from '../play/combat.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from '../play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from '../play/harness.ts';
 import { turnFastModeOff } from '../play/prefs.ts';
 import { answerPrompt } from '../play/prompts.ts';
 import { startScenarioMatch } from '../play/scenario.ts';
@@ -46,24 +46,17 @@ const lifeOf = async (page: Page, whose: 'mine' | 'theirs'): Promise<number> => 
 const prompts = async (t: Table): Promise<number> => (await t.alice.getByTestId('live-prompt').count()) + (await t.bob.getByTestId('live-prompt').count());
 
 /** A scenario match, both screens instrumented, Fast Mode off on both. */
-async function sit(browser: Browser, attribute: boolean, scenario: string, run: (t: Table) => Promise<void>): Promise<void> {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+async function sit(browser: Browser, stack: PlayStack, attribute: boolean, scenario: string, run: (t: Table) => Promise<void>): Promise<void> {
   test.setTimeout(10 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const arm = async (page: Page) => void (await page.addInitScript(instrument));
-    const { alice, bob } = await startScenarioMatch(browser, stack, scenario, {
-      beforeAlice: arm,
-      beforeBob: arm,
-    });
-    await turnFastModeOff(alice.page, stack, 0);
-    await turnFastModeOff(bob.page, stack, 1);
-    await alice.page.waitForLoadState('networkidle').catch(() => undefined);
-    await run({ attribute, browser, stack, alice: alice.page, bob: bob.page });
-  } finally {
-    await stack.stop();
-  }
+  const arm = async (page: Page) => void (await page.addInitScript(instrument));
+  const { alice, bob } = await startScenarioMatch(browser, stack, scenario, {
+    beforeAlice: arm,
+    beforeBob: arm,
+  });
+  await turnFastModeOff(alice.page, stack, 0);
+  await turnFastModeOff(bob.page, stack, 1);
+  await alice.page.waitForLoadState('networkidle').catch(() => undefined);
+  await run({ attribute, browser, stack, alice: alice.page, bob: bob.page });
 }
 
 /**
@@ -152,8 +145,8 @@ for (const [mode, attribute] of [
   ['', true],
   [' (clean)', false],
 ] as const) {
-  test(titled(`perf bench${mode}: worldfire`), async ({ browser }) => {
-    await sit(browser, attribute, 'wperf4-worldfire', async (t) => {
+  forgeTest(titled(`perf bench${mode}: worldfire`), async ({ browser, stack }) => {
+    await sit(browser, stack, attribute, 'wperf4-worldfire', async (t) => {
       judge(
         await moment(
           t,
@@ -165,8 +158,8 @@ for (const [mode, attribute] of [
     });
   });
 
-  test(titled(`perf bench${mode}: blasphemous`), async ({ browser }) => {
-    await sit(browser, attribute, 'w80c-blasphemous', async (t) => {
+  forgeTest(titled(`perf bench${mode}: blasphemous`), async ({ browser, stack }) => {
+    await sit(browser, stack, attribute, 'w80c-blasphemous', async (t) => {
       const creatures = () => t.alice.locator('[data-zone="battlefield"] [data-board-card]:has(.board-card__pt)').count();
       judge(
         await moment(
@@ -179,8 +172,8 @@ for (const [mode, attribute] of [
     });
   });
 
-  test(titled(`perf bench${mode}: pyroclasm, wrath`), async ({ browser }) => {
-    await sit(browser, attribute, 'wperf4-wipes', async (t) => {
+  forgeTest(titled(`perf bench${mode}: pyroclasm, wrath`), async ({ browser, stack }) => {
+    await sit(browser, stack, attribute, 'wperf4-wipes', async (t) => {
       judge(
         await moment(
           t,
@@ -201,8 +194,8 @@ for (const [mode, attribute] of [
     });
   });
 
-  test(titled(`perf bench${mode}: storm`), async ({ browser }) => {
-    await sit(browser, attribute, 'wperf4-storm', async (t) => {
+  forgeTest(titled(`perf bench${mode}: storm`), async ({ browser, stack }) => {
+    await sit(browser, stack, attribute, 'wperf4-storm', async (t) => {
       // Five Rites first, unmeasured: the storm count.
       for (let i = 0; i < 5; i++) {
         await castCard(t.alice, await offeredCard(t.alice, 'Rite of Flame', { zone: 'hand' }));
@@ -230,8 +223,8 @@ for (const [mode, attribute] of [
     });
   });
 
-  test(titled(`perf bench${mode}: valakut`), async ({ browser }) => {
-    await sit(browser, attribute, 'wperf3-valakut', async (t) => {
+  forgeTest(titled(`perf bench${mode}: valakut`), async ({ browser, stack }) => {
+    await sit(browser, stack, attribute, 'wperf3-valakut', async (t) => {
       judge(
         await moment(
           t,
@@ -244,8 +237,8 @@ for (const [mode, attribute] of [
     });
   });
 
-  test(titled(`perf bench${mode}: craterhoof, attack12`), async ({ browser }) => {
-    await sit(browser, attribute, 'wperf4-hoof', async (t) => {
+  forgeTest(titled(`perf bench${mode}: craterhoof, attack12`), async ({ browser, stack }) => {
+    await sit(browser, stack, attribute, 'wperf4-hoof', async (t) => {
       judge(
         await moment(
           t,
@@ -270,8 +263,8 @@ for (const [mode, attribute] of [
     });
   });
 
-  test(titled(`perf bench${mode}: tokens`), async ({ browser }) => {
-    await sit(browser, attribute, 'wperf4-tremors', async (t) => {
+  forgeTest(titled(`perf bench${mode}: tokens`), async ({ browser, stack }) => {
+    await sit(browser, stack, attribute, 'wperf4-tremors', async (t) => {
       // Six Warriors, each triggering two Impact Tremors (1) and Purphoros (2): 24 to bob.
       judge(
         await moment(
@@ -285,8 +278,8 @@ for (const [mode, attribute] of [
     });
   });
 
-  test(titled(`perf bench${mode}: gary`), async ({ browser }) => {
-    await sit(browser, attribute, 'wperf4-gary', async (t) => {
+  forgeTest(titled(`perf bench${mode}: gary`), async ({ browser, stack }) => {
+    await sit(browser, stack, attribute, 'wperf4-gary', async (t) => {
       judge(
         await moment(
           t,
@@ -298,8 +291,8 @@ for (const [mode, attribute] of [
     });
   });
 
-  test(titled(`perf bench${mode}: thopter`), async ({ browser }) => {
-    await sit(browser, attribute, 'tf-thopter-sword', async (t) => {
+  forgeTest(titled(`perf bench${mode}: thopter`), async ({ browser, stack }) => {
+    await sit(browser, stack, attribute, 'tf-thopter-sword', async (t) => {
       const page = t.alice;
       await expect
         .poll(() => ownNamed(page, 'Thopter Foundry'), {

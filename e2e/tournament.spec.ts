@@ -38,7 +38,7 @@ import type { PodView } from '../packages/shared/src/pod.ts';
 import { PREFIX } from './identities.ts';
 import { makeTitled } from './play/board.ts';
 import { type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { openMyTable } from './play/rooms.ts';
 import { enterFromTablePage, enterMyGames, litCard, ROOM_PAGE, sideboardFromTablePage, toMyTable } from './play/board.ts';
 import { concedeToResult, enableTournament, openRoomWithLeader, pickDeck, ready, sit, sitPickReady } from './play/tournament.ts';
@@ -54,140 +54,126 @@ const BOT_GAME_MS = 12 * 60_000;
 const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
 const tablePage = /#\/room\/[^/]+\/table\/t-[0-9a-f]+$/;
 
-test(
+forgeTest(
   titled('Alice leads a Classic tournament, locked decks: lock, round 1, a played result, and standings'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(8 * 60_000);
 
-    const stack = await startPlayStack(forge);
     let alice: Player | undefined;
     let bob: Player | undefined;
-    try {
-      const opened = await openRoomWithLeader(browser, stack.origin, `e2e tournament ${Date.now()}`);
-      alice = opened.alice;
-      bob = opened.bob;
-      const { roomUrl } = opened;
+    const opened = await openRoomWithLeader(browser, stack.origin, `e2e tournament ${Date.now()}`);
+    alice = opened.alice;
+    bob = opened.bob;
+    const { roomUrl } = opened;
 
-      /* ── the leader turns Tournament on, Classic stays, Decks stays Locked ── */
-      await enableTournament(alice, bob, 'locked');
+    /* ── the leader turns Tournament on, Classic stays, Decks stays Locked ── */
+    await enableTournament(alice, bob, 'locked');
 
-      /* ── both sit and pick a deck; Ready lights once it is legal ──────── */
-      await sitPickReady(alice, 0);
-      // Bob's own Ready is the last thing the field needed: it locks by
-      // itself, with nothing for anyone to press (ruling 7).
-      await sitPickReady(bob, 1);
+    /* ── both sit and pick a deck; Ready lights once it is legal ──────── */
+    await sitPickReady(alice, 0);
+    // Bob's own Ready is the last thing the field needed: it locks by
+    // itself, with nothing for anyone to press (ruling 7).
+    await sitPickReady(bob, 1);
 
-      /* ── round 1 pairs the only two entrants: both stay on the room's page, their table lit, and reach its game by their own presses ──── */
-      for (const p of [alice, bob]) {
-        await expect(litCard(p.page), `${p.name}: their own table is lit`).toHaveCount(1, { timeout: UI_TIMEOUT });
-        await expect(p.page, `${p.name}: paired, and not moved`).toHaveURL(ROOM_PAGE);
-      }
-      await enterMyGames([alice.page, bob.page], matchUrl, UI_TIMEOUT);
-      for (const p of [alice, bob]) await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: at the tournament table`).toBeVisible({ timeout: UI_TIMEOUT });
-
-      /* ── settle the round by concede, twice, the same winner — 2-0, no game 3 ── */
-      const winner = alice;
-      const loser = bob;
-      await concedeToResult(loser, winner);
-      for (const p of [winner, loser]) {
-        await p.page.getByTestId('game-result-next').click({ timeout: UI_TIMEOUT });
-        await expect(p.page.getByTestId('sideboard-step'), `${p.name}: Next opens the sideboard step`).toBeVisible({ timeout: UI_TIMEOUT });
-      }
-      // The loser leaves and comes back by their table's page: its one way on is the sideboard step.
-      await openMyTable(loser.page, roomUrl);
-      await sideboardFromTablePage(loser.page, UI_TIMEOUT);
-      for (const p of [winner, loser]) await p.page.getByTestId('sideboard-ready').click();
-      // The next game exists once both are ready, but neither screen opens it by itself.
-      for (const p of [winner, loser]) {
-        const enter = p.page.getByTestId('game-result-enter');
-        await expect(enter, `${p.name}: Enter game is offered`).toBeVisible({ timeout: UI_TIMEOUT });
-        await enter.click();
-      }
-      await loser.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
-      await expect(loser.page.locator('[aria-label="Game board"]'), 'game 2, back at the table').toBeVisible({ timeout: UI_TIMEOUT });
-      await concedeToResult(loser, winner);
-
-      /* ── the round settles; standings show ─────────────────────────── */
-      await winner.page.goto(roomUrl);
-      await expect(winner.page.getByTestId('pod-standings'), 'standings after round 1').toBeVisible({ timeout: UI_TIMEOUT });
-      await expect(winner.page.getByTestId(/^pod-standings-row-\d+$/)).toHaveCount(2);
-      // The seat strip is gone (replaced by the bracket/standings), but the
-      // header's Tournament choice stays visible, reading the room's actual
-      // state — just frozen (the plan's own "locked once seats lock", not hidden).
-      await expect(winner.page.getByTestId('pod-lock-seats')).toHaveCount(0);
-      await expect(winner.page.getByTestId('room-event-tournament')).toBeDisabled();
-    } finally {
-      await stack.stop();
+    /* ── round 1 pairs the only two entrants: both stay on the room's page, their table lit, and reach its game by their own presses ──── */
+    for (const p of [alice, bob]) {
+      await expect(litCard(p.page), `${p.name}: their own table is lit`).toHaveCount(1, { timeout: UI_TIMEOUT });
+      await expect(p.page, `${p.name}: paired, and not moved`).toHaveURL(ROOM_PAGE);
     }
+    await enterMyGames([alice.page, bob.page], matchUrl, UI_TIMEOUT);
+    for (const p of [alice, bob]) await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: at the tournament table`).toBeVisible({ timeout: UI_TIMEOUT });
+
+    /* ── settle the round by concede, twice, the same winner — 2-0, no game 3 ── */
+    const winner = alice;
+    const loser = bob;
+    await concedeToResult(loser, winner);
+    for (const p of [winner, loser]) {
+      await p.page.getByTestId('game-result-next').click({ timeout: UI_TIMEOUT });
+      await expect(p.page.getByTestId('sideboard-step'), `${p.name}: Next opens the sideboard step`).toBeVisible({ timeout: UI_TIMEOUT });
+    }
+    // The loser leaves and comes back by their table's page: its one way on is the sideboard step.
+    await openMyTable(loser.page, roomUrl);
+    await sideboardFromTablePage(loser.page, UI_TIMEOUT);
+    for (const p of [winner, loser]) await p.page.getByTestId('sideboard-ready').click();
+    // The next game exists once both are ready, but neither screen opens it by itself.
+    for (const p of [winner, loser]) {
+      const enter = p.page.getByTestId('game-result-enter');
+      await expect(enter, `${p.name}: Enter game is offered`).toBeVisible({ timeout: UI_TIMEOUT });
+      await enter.click();
+    }
+    await loser.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
+    await expect(loser.page.locator('[aria-label="Game board"]'), 'game 2, back at the table').toBeVisible({ timeout: UI_TIMEOUT });
+    await concedeToResult(loser, winner);
+
+    /* ── the round settles; standings show ─────────────────────────── */
+    await winner.page.goto(roomUrl);
+    await expect(winner.page.getByTestId('pod-standings'), 'standings after round 1').toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(winner.page.getByTestId(/^pod-standings-row-\d+$/)).toHaveCount(2);
+    // The seat strip is gone (replaced by the bracket/standings), but the
+    // header's Tournament choice stays visible, reading the room's actual
+    // state — just frozen (the plan's own "locked once seats lock", not hidden).
+    await expect(winner.page.getByTestId('pod-lock-seats')).toHaveCount(0);
+    await expect(winner.page.getByTestId('room-event-tournament')).toBeDisabled();
   },
 );
 
-test(
+forgeTest(
   titled('an AI entrant seats before Lock, counts toward it without blocking it, and no AI action exists once seats lock'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(5 * 60_000);
 
-    const stack = await startPlayStack(forge);
     let alice: Player | undefined;
     let bob: Player | undefined;
-    try {
-      const opened = await openRoomWithLeader(browser, stack.origin, `e2e tournament ai ${Date.now()}`);
-      alice = opened.alice;
-      bob = opened.bob;
+    const opened = await openRoomWithLeader(browser, stack.origin, `e2e tournament ai ${Date.now()}`);
+    alice = opened.alice;
+    bob = opened.bob;
 
-      await enableTournament(alice, bob, 'locked');
-      // Alice sits, with no deck yet: Classic's own readiness for the lock
-      // is the deck (`pickDeck`'s own doc), not the seat, so the field is
-      // nowhere near complete.
-      await sit(alice, 0);
+    await enableTournament(alice, bob, 'locked');
+    // Alice sits, with no deck yet: Classic's own readiness for the lock
+    // is the deck (`pickDeck`'s own doc), not the seat, so the field is
+    // nowhere near complete.
+    await sit(alice, 0);
 
-      /*
-       * ── the leader seats an AI on a second, still-open seat — ≥ 2
-       * entrants now, but it changes NOTHING about the lock: Alice herself
-       * has no deck yet ──────────────────────────────────────────────────
-       *
-       * `isPodAi` (tour-s's fix) is true for a tournament pod's own `ai:<seat>`
-       * entrant too, so `PodSeats.tsx` now draws the AI look and the Remove
-       * action for it, same as the draft pod's shared `ai` — asserted here.
-       */
-      const openSeats = alice.page.locator('[data-testid="pod-seat-sit"]');
-      const before = await openSeats.count();
-      await alice.page.getByTestId('pod-seat-ai').first().click();
-      await expect(openSeats, 'one fewer open seat: the AI took it').toHaveCount(before - 1, { timeout: UI_TIMEOUT });
-      await expect(alice.page.getByTestId('pod-seat-ai-remove'), 'the seat now offers Remove, not AI').toHaveCount(1, { timeout: UI_TIMEOUT });
-      await expect(alice.page.getByTestId('pod-tables'), 'the AI entrant alone never locks the field — Alice has no deck yet').toHaveCount(0);
+    /*
+     * ── the leader seats an AI on a second, still-open seat — ≥ 2
+     * entrants now, but it changes NOTHING about the lock: Alice herself
+     * has no deck yet ──────────────────────────────────────────────────
+     *
+     * `isPodAi` (tour-s's fix) is true for a tournament pod's own `ai:<seat>`
+     * entrant too, so `PodSeats.tsx` now draws the AI look and the Remove
+     * action for it, same as the draft pod's shared `ai` — asserted here.
+     */
+    const openSeats = alice.page.locator('[data-testid="pod-seat-sit"]');
+    const before = await openSeats.count();
+    await alice.page.getByTestId('pod-seat-ai').first().click();
+    await expect(openSeats, 'one fewer open seat: the AI took it').toHaveCount(before - 1, { timeout: UI_TIMEOUT });
+    await expect(alice.page.getByTestId('pod-seat-ai-remove'), 'the seat now offers Remove, not AI').toHaveCount(1, { timeout: UI_TIMEOUT });
+    await expect(alice.page.getByTestId('pod-tables'), 'the AI entrant alone never locks the field — Alice has no deck yet').toHaveCount(0);
 
-      // Bob holds the seat Tournament carried him into (seat 1, so the AI took 2), and both
-      // humans pick their decks — Classic's own readiness, still short of anything
-      // instrumented re-checking the lock.
-      await sit(bob, 1);
-      await pickDeck(alice);
-      await pickDeck(bob);
-      await expect(alice.page.getByTestId('pod-tables'), 'both decks held, but nothing has re-checked the lock yet').toHaveCount(0);
+    // Bob holds the seat Tournament carried him into (seat 1, so the AI took 2), and both
+    // humans pick their decks — Classic's own readiness, still short of anything
+    // instrumented re-checking the lock.
+    await sit(bob, 1);
+    await pickDeck(alice);
+    await pickDeck(bob);
+    await expect(alice.page.getByTestId('pod-tables'), 'both decks held, but nothing has re-checked the lock yet').toHaveCount(0);
 
-      // Bob's own Ready is the last thing the field needed: it locks by
-      // itself, with the AI entrant counted but never asked for its own.
-      await ready(bob);
+    // Bob's own Ready is the last thing the field needed: it locks by
+    // itself, with the AI entrant counted but never asked for its own.
+    await ready(bob);
 
-      /*
-       * Round 1 pairs two of the three entrants; which one gets the bye is
-       * the real Swiss engine's call (not proven here — see the file
-       * header), so this only asserts the pod moved past its lobby for
-       * both humans: no more seats, no more AI action, somewhere to watch.
-       */
-      for (const p of [alice, bob]) {
-        await expect(p.page.getByTestId('pod-seats'), `${p.name}: the seat strip is gone once seats lock`).toHaveCount(0, { timeout: UI_TIMEOUT });
-        await expect(p.page.getByTestId('pod-seat-ai'), `${p.name}: no AI action exists after lock`).toHaveCount(0);
-        // Paired or with the bye, everyone is on the hub.
-        await expect(p.page.getByTestId('pod-tables'), `${p.name}: the round is up`).toBeVisible({ timeout: UI_TIMEOUT });
-        await expect(p.page, `${p.name}: on the room’s page`).toHaveURL(ROOM_PAGE);
-      }
-    } finally {
-      await stack.stop();
+    /*
+     * Round 1 pairs two of the three entrants; which one gets the bye is
+     * the real Swiss engine's call (not proven here — see the file
+     * header), so this only asserts the pod moved past its lobby for
+     * both humans: no more seats, no more AI action, somewhere to watch.
+     */
+    for (const p of [alice, bob]) {
+      await expect(p.page.getByTestId('pod-seats'), `${p.name}: the seat strip is gone once seats lock`).toHaveCount(0, { timeout: UI_TIMEOUT });
+      await expect(p.page.getByTestId('pod-seat-ai'), `${p.name}: no AI action exists after lock`).toHaveCount(0);
+      // Paired or with the bye, everyone is on the hub.
+      await expect(p.page.getByTestId('pod-tables'), `${p.name}: the round is up`).toBeVisible({ timeout: UI_TIMEOUT });
+      await expect(p.page, `${p.name}: on the room’s page`).toHaveURL(ROOM_PAGE);
     }
   },
 );
@@ -207,100 +193,93 @@ test(
  * and its per-round deck chooser, never surfaced, and the match never
  * started. This is why that bug existed at all.
  */
-test(
+forgeTest(
   titled('a Classic, per-round, mostly-AI tournament: auto-lock, round 1’s own table and deck pick, a result, and round 2 again'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(8 * 60_000 + BOT_GAME_MS);
 
-    const stack = await startPlayStack(forge);
     let alice: Player | undefined;
     let bob: Player | undefined;
-    try {
-      const opened = await openRoomWithLeader(browser, stack.origin, `e2e tournament per-round ai ${Date.now()}`);
-      alice = opened.alice;
-      bob = opened.bob;
-      const { roomUrl, roomId } = opened;
+    const opened = await openRoomWithLeader(browser, stack.origin, `e2e tournament per-round ai ${Date.now()}`);
+    alice = opened.alice;
+    bob = opened.bob;
+    const { roomUrl, roomId } = opened;
 
-      await enableTournament(alice, bob, 'per-round');
-      // Bob spectates (entering seated him): one human, three AI — entrants enough for two rounds
-      // (`roundsFor(4) === 2`), none of Bob's own doing. Alice sits with NO
-      // deck yet (Classic's own readiness for the lock, `pickDeck`'s own
-      // doc) — otherwise the very first AI seated would already complete a
-      // 2-entrant field and lock before the loop seats the other two.
-      await spectate(bob.page, UI_TIMEOUT);
-      await sit(alice, 0);
-      // One AI at a time: a second click before the feed redraws lands on the same seat.
-      for (let seat = 1; seat <= 3; seat++) {
-        await alice.page.getByTestId('pod-seat-ai').first().click();
-        await expect(alice.page.getByTestId('pod-seat-ai-remove')).toHaveCount(seat, { timeout: UI_TIMEOUT });
-      }
-      await pickDeck(alice);
-
-      // Alice's own Ready is the last thing the field needed: it locks by itself.
-      await ready(alice);
-
-      /**
-       * Round N's own table, vs the AI: picks THAT round's deck, waits for
-       * the match, concedes — Bo3 with sideboarding (ruling 4), so ONE
-       * concede is a Bo1 and the series is not yet decided (`#settleSeries`'s
-       * own doc); a second, after the sideboard step, is what decides it
-       * 0–2. The AI's own "ready" for sideboarding is the server's, with
-       * nothing for a browser to press.
-       */
-      const playRound = async (round: number): Promise<void> => {
-        // Paired: her own table is lit on the room's page; her press opens its page, where the round's deck is picked.
-        expect(await toMyTable(alice!.page, UI_TIMEOUT), `round ${round}: no game before the deck is picked, so the card opens the table’s page`).toBe('table');
-        await alice!.page.waitForURL(tablePage, { timeout: UI_TIMEOUT });
-        await expect(alice!.page.getByTestId('table-round'), `round ${round} is current`).toHaveText(`Round ${round} of 2`, { timeout: UI_TIMEOUT });
-        await expect(alice!.page.getByTestId('deck-mine'), `round ${round}: the round’s OWN deck chooser — never tables[0]’s`).toBeVisible({ timeout: UI_TIMEOUT });
-        await alice!.page.getByTestId('deck-mine').getByTestId('deck-option').first().click();
-        // The pick starts the game; she enters it by her own press.
-        await enterFromTablePage(alice!.page, matchUrl, UI_TIMEOUT);
-        await expect(alice!.page.locator('[aria-label="Game board"]'), `round ${round}: at the round’s own table`).toBeVisible({ timeout: UI_TIMEOUT });
-        await alice!.page.getByTestId('live-concede').click();
-        await alice!.page.getByTestId('live-concede-yes').click();
-        await expect(alice!.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
-        await alice!.page.getByTestId('game-result-next').click({ timeout: UI_TIMEOUT });
-        await expect(alice!.page.getByTestId('sideboard-step'), `round ${round}: game 1 alone is a Bo1 — Next opens the sideboard step`).toBeVisible({ timeout: UI_TIMEOUT });
-        await openMyTable(alice!.page, roomUrl);
-        await sideboardFromTablePage(alice!.page, UI_TIMEOUT);
-        await alice!.page.getByTestId('sideboard-ready').click();
-        // Even alone against the AI, the next game does not open by itself.
-        const enter = alice!.page.getByTestId('game-result-enter');
-        await expect(enter, `round ${round}: Enter game is offered`).toBeVisible({ timeout: UI_TIMEOUT });
-        await enter.click();
-        await alice!.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
-        await expect(alice!.page.locator('[aria-label="Game board"]'), `round ${round}: game 2`).toBeVisible({ timeout: UI_TIMEOUT });
-        await alice!.page.getByTestId('live-concede').click();
-        await alice!.page.getByTestId('live-concede-yes').click();
-        await expect(alice!.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
-        await alice!.page.goto(roomUrl);
-      };
-
-      await playRound(1);
-      /*
-       * Round 1's other pairing is the two AIs', a bot game played out in Forge (the operator,
-       * 2026-11-07), and round 2 pairs only once it reports. The room's page is sent no game between
-       * two bots (the operator, 2026-11-29), so it is waited on by what is sent: while round 1 stands,
-       * every person's match has its result, and the round moves on by itself within the bot game's clock.
-       */
-      const deadline = Date.now() + BOT_GAME_MS;
-      for (;;) {
-        const pod = ((await (await alice.context.request.get(`${stack.origin}${PREFIX}/api/rooms/${roomId}`)).json()) as { game: { pod: PodView } }).game.pod;
-        if (pod.round >= 2) break;
-        const decided = pod.pairings.every((p) => pod.results.some((r) => r.round === 1 && r.playerB !== null && p.players.includes(r.playerA) && p.players.includes(r.playerB)));
-        expect(decided, 'round 1 still stands with every person’s match decided: on the bots’ own game').toBe(true);
-        expect(pod.botGames ?? [], 'the bots’ own game is not sent').toEqual([]);
-        expect(Date.now(), 'the bot game reports within its clock').toBeLessThan(deadline);
-        await alice.page.waitForTimeout(2_000);
-      }
-      await playRound(2);
-
-      await expect(alice.page.getByTestId('pod-standings'), 'standings after round 2').toBeVisible({ timeout: UI_TIMEOUT });
-    } finally {
-      await stack.stop();
+    await enableTournament(alice, bob, 'per-round');
+    // Bob spectates (entering seated him): one human, three AI — entrants enough for two rounds
+    // (`roundsFor(4) === 2`), none of Bob's own doing. Alice sits with NO
+    // deck yet (Classic's own readiness for the lock, `pickDeck`'s own
+    // doc) — otherwise the very first AI seated would already complete a
+    // 2-entrant field and lock before the loop seats the other two.
+    await spectate(bob.page, UI_TIMEOUT);
+    await sit(alice, 0);
+    // One AI at a time: a second click before the feed redraws lands on the same seat.
+    for (let seat = 1; seat <= 3; seat++) {
+      await alice.page.getByTestId('pod-seat-ai').first().click();
+      await expect(alice.page.getByTestId('pod-seat-ai-remove')).toHaveCount(seat, { timeout: UI_TIMEOUT });
     }
+    await pickDeck(alice);
+
+    // Alice's own Ready is the last thing the field needed: it locks by itself.
+    await ready(alice);
+
+    /**
+     * Round N's own table, vs the AI: picks THAT round's deck, waits for
+     * the match, concedes — Bo3 with sideboarding (ruling 4), so ONE
+     * concede is a Bo1 and the series is not yet decided (`#settleSeries`'s
+     * own doc); a second, after the sideboard step, is what decides it
+     * 0–2. The AI's own "ready" for sideboarding is the server's, with
+     * nothing for a browser to press.
+     */
+    const playRound = async (round: number): Promise<void> => {
+      // Paired: her own table is lit on the room's page; her press opens its page, where the round's deck is picked.
+      expect(await toMyTable(alice!.page, UI_TIMEOUT), `round ${round}: no game before the deck is picked, so the card opens the table’s page`).toBe('table');
+      await alice!.page.waitForURL(tablePage, { timeout: UI_TIMEOUT });
+      await expect(alice!.page.getByTestId('table-round'), `round ${round} is current`).toHaveText(`Round ${round} of 2`, { timeout: UI_TIMEOUT });
+      await expect(alice!.page.getByTestId('deck-mine'), `round ${round}: the round’s OWN deck chooser — never tables[0]’s`).toBeVisible({ timeout: UI_TIMEOUT });
+      await alice!.page.getByTestId('deck-mine').getByTestId('deck-option').first().click();
+      // The pick starts the game; she enters it by her own press.
+      await enterFromTablePage(alice!.page, matchUrl, UI_TIMEOUT);
+      await expect(alice!.page.locator('[aria-label="Game board"]'), `round ${round}: at the round’s own table`).toBeVisible({ timeout: UI_TIMEOUT });
+      await alice!.page.getByTestId('live-concede').click();
+      await alice!.page.getByTestId('live-concede-yes').click();
+      await expect(alice!.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
+      await alice!.page.getByTestId('game-result-next').click({ timeout: UI_TIMEOUT });
+      await expect(alice!.page.getByTestId('sideboard-step'), `round ${round}: game 1 alone is a Bo1 — Next opens the sideboard step`).toBeVisible({ timeout: UI_TIMEOUT });
+      await openMyTable(alice!.page, roomUrl);
+      await sideboardFromTablePage(alice!.page, UI_TIMEOUT);
+      await alice!.page.getByTestId('sideboard-ready').click();
+      // Even alone against the AI, the next game does not open by itself.
+      const enter = alice!.page.getByTestId('game-result-enter');
+      await expect(enter, `round ${round}: Enter game is offered`).toBeVisible({ timeout: UI_TIMEOUT });
+      await enter.click();
+      await alice!.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
+      await expect(alice!.page.locator('[aria-label="Game board"]'), `round ${round}: game 2`).toBeVisible({ timeout: UI_TIMEOUT });
+      await alice!.page.getByTestId('live-concede').click();
+      await alice!.page.getByTestId('live-concede-yes').click();
+      await expect(alice!.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
+      await alice!.page.goto(roomUrl);
+    };
+
+    await playRound(1);
+    /*
+     * Round 1's other pairing is the two AIs', a bot game played out in Forge (the operator,
+     * 2026-11-07), and round 2 pairs only once it reports. The room's page is sent no game between
+     * two bots (the operator, 2026-11-29), so it is waited on by what is sent: while round 1 stands,
+     * every person's match has its result, and the round moves on by itself within the bot game's clock.
+     */
+    const deadline = Date.now() + BOT_GAME_MS;
+    for (;;) {
+      const pod = ((await (await alice.context.request.get(`${stack.origin}${PREFIX}/api/rooms/${roomId}`)).json()) as { game: { pod: PodView } }).game.pod;
+      if (pod.round >= 2) break;
+      const decided = pod.pairings.every((p) => pod.results.some((r) => r.round === 1 && r.playerB !== null && p.players.includes(r.playerA) && p.players.includes(r.playerB)));
+      expect(decided, 'round 1 still stands with every person’s match decided: on the bots’ own game').toBe(true);
+      expect(pod.botGames ?? [], 'the bots’ own game is not sent').toEqual([]);
+      expect(Date.now(), 'the bot game reports within its clock').toBeLessThan(deadline);
+      await alice.page.waitForTimeout(2_000);
+    }
+    await playRound(2);
+
+    await expect(alice.page.getByTestId('pod-standings'), 'standings after round 2').toBeVisible({ timeout: UI_TIMEOUT });
   },
 );

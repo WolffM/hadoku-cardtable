@@ -20,7 +20,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { trimMainDeck } from './deckBuilder.ts';
 import { makeTitled, resizeWindow, roomIdFromAddress, toMyTable } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { laneCues, type LaneCue } from './play/phone.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { draftUntilDone, fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
@@ -87,89 +87,82 @@ async function expectCues(page: Page, strip: Locator, what: string): Promise<voi
   console.log(`[room-look] ${what} at its end: ${JSON.stringify(await laneCues(strip))}`);
 }
 
-test(titled('a draft pod’s room keeps the lobby’s page edge and Close, groups the table page’s ways on, and cues every sideways strip'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a draft pod’s room keeps the lobby’s page edge and Close, groups the table page’s ways on, and cues every sideways strip'), async ({ browser, stack }) => {
   test.setTimeout(8 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const page = alice.page;
-    await resizeWindow(page, DESKTOP);
-    await page.goto(`${stack.origin}${PREFIX}/`);
-    await submitCreateRoom(page, { name: `room look ${Date.now() % 10_000}`, gameType: 'draft' });
-    const roomId = await roomIdFromAddress(page);
-    await expect(page.getByTestId('draft-lobby')).toBeVisible({ timeout: UI_TIMEOUT });
-    // The chat aside, and the pod's own seat, are drawn for the room's own member id (`lobby-fit.spec.ts`).
-    const room = (await page.evaluate((id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()), roomId)) as {
-      members: { id: string; name: string }[];
-    };
-    const me = room.members.find((m) => m.name === 'e2e-alice');
-    if (me === undefined) throw new Error('alice is not among the room’s members');
-    await page.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: 'e2e-alice' } }));
-    await page.reload();
-    await sitPodAt(page, 0);
+  const alice = await openFriend(browser, 'alice');
+  const page = alice.page;
+  await resizeWindow(page, DESKTOP);
+  await page.goto(`${stack.origin}${PREFIX}/`);
+  await submitCreateRoom(page, { name: `room look ${Date.now() % 10_000}`, gameType: 'draft' });
+  const roomId = await roomIdFromAddress(page);
+  await expect(page.getByTestId('draft-lobby')).toBeVisible({ timeout: UI_TIMEOUT });
+  // The chat aside, and the pod's own seat, are drawn for the room's own member id (`lobby-fit.spec.ts`).
+  const room = (await page.evaluate((id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()), roomId)) as {
+    members: { id: string; name: string }[];
+  };
+  const me = room.members.find((m) => m.name === 'e2e-alice');
+  if (me === undefined) throw new Error('alice is not among the room’s members');
+  await page.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: 'e2e-alice' } }));
+  await page.reload();
+  await sitPodAt(page, 0);
 
-    /* ── the lobby: its page edge and its Close, at both widths; its seats at 390 ── */
-    const head = page.locator('.shell__head').first();
-    const lobbyEdge = await edgesOf(head);
-    const lobbyClose = await closeLook(page, '.shell__head');
-    const lobbyClosePaint = await closeLook(page, '.shell__head', false);
-    await resizeWindow(page, PHONE_SIZE);
-    const lobbyPhoneEdge = await edgesOf(head);
-    console.log(`[room-look] lobby: edge ${JSON.stringify(lobbyEdge)} at 1440, ${JSON.stringify(lobbyPhoneEdge)} at 390; Close ${lobbyClose}`);
-    await expectCues(page, page.getByTestId('pod-seats'), 'the lobby’s seats');
-    await resizeWindow(page, DESKTOP);
+  /* ── the lobby: its page edge and its Close, at both widths; its seats at 390 ── */
+  const head = page.locator('.shell__head').first();
+  const lobbyEdge = await edgesOf(head);
+  const lobbyClose = await closeLook(page, '.shell__head');
+  const lobbyClosePaint = await closeLook(page, '.shell__head', false);
+  await resizeWindow(page, PHONE_SIZE);
+  const lobbyPhoneEdge = await edgesOf(head);
+  console.log(`[room-look] lobby: edge ${JSON.stringify(lobbyEdge)} at 1440, ${JSON.stringify(lobbyPhoneEdge)} at 390; Close ${lobbyClose}`);
+  await expectCues(page, page.getByTestId('pod-seats'), 'the lobby’s seats');
+  await resizeWindow(page, DESKTOP);
 
-    /* ── the draft's side column: the same Close ── */
-    await readyPod(page);
-    await fillWithAi(page, UI_TIMEOUT);
-    await expect(page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first()).toBeVisible({ timeout: UI_TIMEOUT });
-    const sideClose = await closeLook(page, '.pod__bar--side', false);
-    console.log(`[room-look] draft side column: Close ${sideClose}`);
-    expect.soft(sideClose, 'the side column’s Close is the lobby header’s').toBe(lobbyClosePaint);
+  /* ── the draft's side column: the same Close ── */
+  await readyPod(page);
+  await fillWithAi(page, UI_TIMEOUT);
+  await expect(page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first()).toBeVisible({ timeout: UI_TIMEOUT });
+  const sideClose = await closeLook(page, '.pod__bar--side', false);
+  console.log(`[room-look] draft side column: Close ${sideClose}`);
+  expect.soft(sideClose, 'the side column’s Close is the lobby header’s').toBe(lobbyClosePaint);
 
-    /* ── the rounds hub: the lobby's edge and Close; the bracket's cue at 390 ── */
-    await draftUntilDone(page);
-    await trimMainDeck(page, 40, 'alice');
-    await page.getByTestId('play-deck').click();
-    await expect(page.getByTestId('pod-tables'), 'the rounds hub').toBeVisible({ timeout: UI_TIMEOUT });
-    const bar = page.locator('header.pod__bar');
-    const hubEdge = await edgesOf(bar);
-    const hubClose = await closeLook(page, 'header.pod__bar');
-    console.log(`[room-look] hub: edge ${JSON.stringify(hubEdge)} at 1440; Close ${hubClose}`);
-    expect.soft(hubEdge, 'the hub starts where the lobby’s head does, at 1440').toEqual(lobbyEdge);
-    expect.soft(hubClose, 'the hub’s Close is the lobby header’s').toBe(lobbyClose);
-    await resizeWindow(page, PHONE_SIZE);
-    const hubPhoneEdge = await edgesOf(bar);
-    console.log(`[room-look] hub: edge ${JSON.stringify(hubPhoneEdge)} at 390`);
-    expect.soft(hubPhoneEdge, 'the hub starts where the lobby’s head does, at 390').toEqual(lobbyPhoneEdge);
-    await expectCues(page, page.getByTestId('pod-tables'), 'the bracket');
-    await resizeWindow(page, DESKTOP);
+  /* ── the rounds hub: the lobby's edge and Close; the bracket's cue at 390 ── */
+  await draftUntilDone(page);
+  await trimMainDeck(page, 40, 'alice');
+  await page.getByTestId('play-deck').click();
+  await expect(page.getByTestId('pod-tables'), 'the rounds hub').toBeVisible({ timeout: UI_TIMEOUT });
+  const bar = page.locator('header.pod__bar');
+  const hubEdge = await edgesOf(bar);
+  const hubClose = await closeLook(page, 'header.pod__bar');
+  console.log(`[room-look] hub: edge ${JSON.stringify(hubEdge)} at 1440; Close ${hubClose}`);
+  expect.soft(hubEdge, 'the hub starts where the lobby’s head does, at 1440').toEqual(lobbyEdge);
+  expect.soft(hubClose, 'the hub’s Close is the lobby header’s').toBe(lobbyClose);
+  await resizeWindow(page, PHONE_SIZE);
+  const hubPhoneEdge = await edgesOf(bar);
+  console.log(`[room-look] hub: edge ${JSON.stringify(hubPhoneEdge)} at 390`);
+  expect.soft(hubPhoneEdge, 'the hub starts where the lobby’s head does, at 390').toEqual(lobbyPhoneEdge);
+  await expectCues(page, page.getByTestId('pod-tables'), 'the bracket');
+  await resizeWindow(page, DESKTOP);
 
-    /* ── the table page: the lobby's edge; the way in, Concede and Drop as one group, the way in first ── */
-    expect(await toMyTable(page, UI_TIMEOUT), 'my lit table opens its page').toBe('table');
-    const tableHash = new URL(page.url()).hash;
-    await page.waitForURL(/#\/match\/m-[0-9a-f]{12}$/, { timeout: UI_TIMEOUT });
-    await page.evaluate((hash) => (window.location.hash = hash), tableHash);
-    const way = page.getByTestId('table-way');
-    await expect(way.locator('a[data-door="return"]'), 'back at my table: Return to game').toBeVisible({ timeout: UI_TIMEOUT });
-    await expect(way.locator('.table-card__resolve'), 'Concede and Drop').toHaveCount(2, { timeout: UI_TIMEOUT });
-    const tableEdge = await edgesOf(bar);
-    const row = await way.evaluate((f) =>
-      [...f.children].map((c) => {
-        const r = c.getBoundingClientRect();
-        return { what: (c.textContent ?? '').trim(), left: Math.round(r.left), right: Math.round(r.right) };
-      }),
-    );
-    console.log(`[room-look] table page: edge ${JSON.stringify(tableEdge)}; ways ${JSON.stringify(row)}`);
-    expect.soft(tableEdge, 'the table page starts where the lobby’s head does').toEqual(lobbyEdge);
-    expect(row[0]?.what, 'the way in comes first').toMatch(/game$/);
-    for (let i = 1; i < row.length; i++) {
-      const gap = row[i]!.left - row[i - 1]!.right;
-      expect.soft(gap, `“${row[i - 1]!.what}” and “${row[i]!.what}” sit together`).toBeLessThanOrEqual(GROUP_GAP_PX + 1);
-    }
-  } finally {
-    await stack.stop();
+  /* ── the table page: the lobby's edge; the way in, Concede and Drop as one group, the way in first ── */
+  expect(await toMyTable(page, UI_TIMEOUT), 'my lit table opens its page').toBe('table');
+  const tableHash = new URL(page.url()).hash;
+  await page.waitForURL(/#\/match\/m-[0-9a-f]{12}$/, { timeout: UI_TIMEOUT });
+  await page.evaluate((hash) => (window.location.hash = hash), tableHash);
+  const way = page.getByTestId('table-way');
+  await expect(way.locator('a[data-door="return"]'), 'back at my table: Return to game').toBeVisible({ timeout: UI_TIMEOUT });
+  await expect(way.locator('.table-card__resolve'), 'Concede and Drop').toHaveCount(2, { timeout: UI_TIMEOUT });
+  const tableEdge = await edgesOf(bar);
+  const row = await way.evaluate((f) =>
+    [...f.children].map((c) => {
+      const r = c.getBoundingClientRect();
+      return { what: (c.textContent ?? '').trim(), left: Math.round(r.left), right: Math.round(r.right) };
+    }),
+  );
+  console.log(`[room-look] table page: edge ${JSON.stringify(tableEdge)}; ways ${JSON.stringify(row)}`);
+  expect.soft(tableEdge, 'the table page starts where the lobby’s head does').toEqual(lobbyEdge);
+  expect(row[0]?.what, 'the way in comes first').toMatch(/game$/);
+  for (let i = 1; i < row.length; i++) {
+    const gap = row[i]!.left - row[i - 1]!.right;
+    expect.soft(gap, `“${row[i - 1]!.what}” and “${row[i]!.what}” sit together`).toBeLessThanOrEqual(GROUP_GAP_PX + 1);
   }
 });

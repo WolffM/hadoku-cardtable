@@ -14,7 +14,7 @@ import { expect, test } from '@playwright/test';
 
 import { makeTitled, toMyTable } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { PHONE } from './play/phone.ts';
 
 const forge = forgeAvailability();
@@ -24,11 +24,8 @@ const UI_TIMEOUT = 30_000;
 
 test.use(PHONE);
 
-test(titled('a table page at 390px: the face-off keeps both avatars whole, and the way on is a button, not underlined link text'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a table page at 390px: the face-off keeps both avatars whole, and the way on is a button, not underlined link text'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
   const alice = await openFriend(browser, 'alice');
   try {
     const page = alice.page;
@@ -80,6 +77,5 @@ test(titled('a table page at 390px: the face-off keeps both avatars whole, and t
     expect(await go.evaluate((el) => getComputedStyle(el).textDecorationLine), 'Return to game is not underlined').toBe('none');
   } finally {
     await alice.context.close();
-    await stack.stop();
   }
 });

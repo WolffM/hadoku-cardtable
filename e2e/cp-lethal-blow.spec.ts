@@ -28,7 +28,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { messages, type Friend } from './play/browser.ts';
 import { castUntilOnStack, enabledOk, makeTitled, offeredNamed, serverLog, stackCount } from './play/board.ts';
 import { clickCombat, passDeclareAttackers, passToDeclareAttackers } from './play/combat.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, type ForgeFixtures, forgeTest, type PlayStack } from './play/harness.ts';
 import { turnFastModeOff } from './play/prefs.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { isPhone, pressInMenu } from './play/phone.ts';
@@ -224,32 +224,119 @@ function relative(zero: number, at: Record<string, unknown>): Record<string, num
  * the scenario; on `cr-lethal-declared` alice, the viewer, declares hers by hand — they tap, as the
  * operator's own last attack did — and bob has nothing to block with.
  */
-async function lethalCharge(browser: Browser, jar: { jar: string; res: string }, scenario: string, attacker: 'alice' | 'bob', pack = 2, life = '5'): Promise<void> {
-  const stack = await startPlayStack(jar);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, scenario);
+async function lethalCharge(browser: Browser, stack: PlayStack, seat: ForgeFixtures['seat'], scenario: string, attacker: 'alice' | 'bob', pack = 2, life = '5'): Promise<void> {
+  const seated = seat(await startScenarioMatch(browser, stack, scenario));
+  const { alice, bob } = seated;
+  await turnFastModeOff(alice.page, stack, 0);
+  await turnFastModeOff(bob.page, stack, 1);
+  const defender = attacker === 'bob' ? 'alice' : 'bob';
+  await recordMarks(alice.page, defender === 'alice' ? 'viewer' : 'opponent', life);
+  await recordMarks(bob.page, defender === 'bob' ? 'viewer' : 'opponent', life);
+  const zero = Date.now();
+
+  if (attacker === 'bob') await passDeclareAttackers(bob.page);
+  else {
+    await passToDeclareAttackers(alice.page);
+    const creatures = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card[data-selectable]');
+    await expect(creatures, 'every creature is offered to attack').toHaveCount(pack, { timeout: 10_000 });
+    for (const id of await creatures.evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-board-card'))))) {
+      const card = alice.page.locator(`[data-board-card="${id}"]`);
+      await clickCombat(card);
+      await expect(card, `Forge declared ${id} attacking`).toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+    }
+    await alice.page.locator('[data-testid="live-decision-ok"]:enabled').click();
+  }
+  // Whatever stop either seat is held at on the way to combat damage, pressed through.
+  await expect
+    .poll(
+      async () => {
+        for (const page of [alice.page, bob.page]) if ((await enabledOk(page).count()) > 0) await enabledOk(page).click().catch(() => undefined);
+        return (await Promise.all([alice.page, bob.page].map((p) => p.getByTestId('game-result').count()))).every((n) => n > 0);
+      },
+      { timeout: 60_000, intervals: [100], message: 'the result screen on both screens' },
+    )
+    .toBe(true);
+  await lifeSettled([alice.page, bob.page], zero, [alice, bob]);
+
+  for (const [who, friend] of [['alice', alice], ['bob', bob]] as const) {
+    const marks = await marksOf(friend.page);
+    console.log(`[cp] ram ${scenario} ${who} ${JSON.stringify(relative(zero, { ...marks, ...endFrames(friend) }))} resyncs=${resyncs(friend)}`);
+    expect(marks.ram, `${who}: the pack charged`).toBeDefined();
+    expect(marks.crash, `${who}: its blow landed`).toBeDefined();
+    expect(marks.life, `${who}: ${defender}'s life moved`).toBeDefined();
+    expect(marks.lifeNow, `${who}: to 0`).toBe('0');
+    expect(marks.ram!, `${who}: the pack set off before the result screen`).toBeLessThan(marks.result!);
+    expect(marks.crash!, `${who}: the blow landed before the result screen`).toBeLessThan(marks.result!);
+    expect(marks.life!, `${who}: ${defender}'s life held until the pack set off`).toBeGreaterThan(marks.ram!);
+    expect(marks.life! + 20, `${who}: ${defender}'s life dropped at the blow, not before it`).toBeGreaterThanOrEqual(marks.crash!);
+    expect(marks.ramGone, `${who}: the charge was over`).toBeDefined();
+    expect(marks.result!, `${who}: the result screen once the charge was over`).toBeGreaterThanOrEqual(marks.ramGone!);
+    // The operator, 2026-10-17: "a duplicate copy of the tapped attacking creatures remains on the board while the attacks go through".
+    expect.soft(marks.dupe, `${who}: no attacker drawn in its row while its copy charges (${marks.dupeAt ?? ''})`).toBeUndefined();
+    // The end reaches the screen in the server's own order: a resync rebuilds the view and draws the killing blow a second time.
+    expect.soft(resyncs(friend), `${who}: the end never sends the screen back for a resync`).toBe(0);
+    // "weird [lost] text appears, we dont need that".
+    expect.soft(marks.lostText, `${who}: no "lost" drawn (${marks.lostAt ?? ''})`).toBeUndefined();
+    formation(who, marks, pack);
+  }
+  // "sound effects didn't trigger as expected": the charge, the blow, the life lost, and the end, on each screen.
+  for (const [who, seat] of [['alice', 0], ['bob', 1]] as const) {
+    // The blow to a player is its damage tier's impact (`impactRole`), whichever tier that is.
+    const want = ['g.charge', 'g.impact.', 'g.damage-player', who === defender ? 'g.lose' : 'g.win'];
+    const heard = (role: string) => [...soundRoles(stack, seat)].some((r) => r === role || (role.endsWith('.') && r.startsWith(role)));
+    await expect.soft
+      .poll(() => want.filter((role) => !heard(role)), { timeout: 10_000, message: `${who}: every sound of the killing blow` })
+      .toEqual([])
+      .finally(() => console.log(`[cp] sounds ${scenario} ${who} ${[...soundRoles(stack, seat)].sort().join(',')}`));
+  }
+}
+
+forgeTest(
+  titled('a lethal attacker charges the avatar and lands its blow before the life drops and before the result screen'),
+  async ({ browser, stack, seat }) => {
+    test.setTimeout(3 * 60_000);
+    await lethalCharge(browser, stack, seat, 'cp-lethal-ram', 'bob');
+  },
+);
+
+forgeTest(
+  titled('a pack the viewer declared by hand charges for the kill with no copy of it left in its row, no "lost", and every sound'),
+  async ({ browser, stack, seat }) => {
+    test.setTimeout(3 * 60_000);
+    await lethalCharge(browser, stack, seat, 'cr-lethal-declared', 'alice');
+  },
+);
+
+forgeTest(
+  titled('a pack of sixteen forms up on the board, every charger on the table and none on top of another'),
+  async ({ browser, stack, seat }) => {
+    test.setTimeout(3 * 60_000);
+    await lethalCharge(browser, stack, seat, 'cp-pack-ram', 'bob', 16, '32');
+  },
+);
+
+forgeTest(
+  titled('a lethal Lightning Bolt lands before the life drops and before the result screen'),
+  async ({ browser, stack, seat }) => {
+    test.setTimeout(3 * 60_000);
+
+    const seated = seat(await startScenarioMatch(browser, stack, 'cp-lethal-bolt'));
     const { alice, bob } = seated;
     await turnFastModeOff(alice.page, stack, 0);
     await turnFastModeOff(bob.page, stack, 1);
-    const defender = attacker === 'bob' ? 'alice' : 'bob';
-    await recordMarks(alice.page, defender === 'alice' ? 'viewer' : 'opponent', life);
-    await recordMarks(bob.page, defender === 'bob' ? 'viewer' : 'opponent', life);
+    // Full control: alice's priority is held for this spec's own clicks (`w56-numbers.spec.ts`'s route through the same cast).
+    await pressInMenu(alice.page, 'live-full-control');
+    await expect(alice.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+    await recordMarks(alice.page, 'opponent', '3');
+    await recordMarks(bob.page, 'viewer', '3');
     const zero = Date.now();
 
-    if (attacker === 'bob') await passDeclareAttackers(bob.page);
-    else {
-      await passToDeclareAttackers(alice.page);
-      const creatures = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card[data-selectable]');
-      await expect(creatures, 'every creature is offered to attack').toHaveCount(pack, { timeout: 10_000 });
-      for (const id of await creatures.evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-board-card'))))) {
-        const card = alice.page.locator(`[data-board-card="${id}"]`);
-        await clickCombat(card);
-        await expect(card, `Forge declared ${id} attacking`).toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
-      }
-      await alice.page.locator('[data-testid="live-decision-ok"]:enabled').click();
-    }
-    // Whatever stop either seat is held at on the way to combat damage, pressed through.
+    let bolt: number | undefined;
+    await expect.poll(async () => (bolt = await offeredNamed(alice.page, 'Lightning Bolt')), { timeout: 30_000, message: 'Lightning Bolt is offered' }).not.toBeUndefined();
+    const bobsFace = alice.page.locator('[data-player-face]:not([data-viewer])');
+    await castUntilOnStack(alice.page, stack, bolt!, [bobsFace]);
+    expect(await stackCount(alice.page), 'the bolt is on the stack, aimed at bob').toBe(1);
+
     await expect
       .poll(
         async () => {
@@ -263,124 +350,13 @@ async function lethalCharge(browser: Browser, jar: { jar: string; res: string },
 
     for (const [who, friend] of [['alice', alice], ['bob', bob]] as const) {
       const marks = await marksOf(friend.page);
-      console.log(`[cp] ram ${scenario} ${who} ${JSON.stringify(relative(zero, { ...marks, ...endFrames(friend) }))} resyncs=${resyncs(friend)}`);
-      expect(marks.ram, `${who}: the pack charged`).toBeDefined();
-      expect(marks.crash, `${who}: its blow landed`).toBeDefined();
-      expect(marks.life, `${who}: ${defender}'s life moved`).toBeDefined();
-      expect(marks.lifeNow, `${who}: to 0`).toBe('0');
-      expect(marks.ram!, `${who}: the pack set off before the result screen`).toBeLessThan(marks.result!);
-      expect(marks.crash!, `${who}: the blow landed before the result screen`).toBeLessThan(marks.result!);
-      expect(marks.life!, `${who}: ${defender}'s life held until the pack set off`).toBeGreaterThan(marks.ram!);
-      expect(marks.life! + 20, `${who}: ${defender}'s life dropped at the blow, not before it`).toBeGreaterThanOrEqual(marks.crash!);
-      expect(marks.ramGone, `${who}: the charge was over`).toBeDefined();
-      expect(marks.result!, `${who}: the result screen once the charge was over`).toBeGreaterThanOrEqual(marks.ramGone!);
-      // The operator, 2026-10-17: "a duplicate copy of the tapped attacking creatures remains on the board while the attacks go through".
-      expect.soft(marks.dupe, `${who}: no attacker drawn in its row while its copy charges (${marks.dupeAt ?? ''})`).toBeUndefined();
-      // The end reaches the screen in the server's own order: a resync rebuilds the view and draws the killing blow a second time.
-      expect.soft(resyncs(friend), `${who}: the end never sends the screen back for a resync`).toBe(0);
-      // "weird [lost] text appears, we dont need that".
-      expect.soft(marks.lostText, `${who}: no "lost" drawn (${marks.lostAt ?? ''})`).toBeUndefined();
-      formation(who, marks, pack);
-    }
-    // "sound effects didn't trigger as expected": the charge, the blow, the life lost, and the end, on each screen.
-    for (const [who, seat] of [['alice', 0], ['bob', 1]] as const) {
-      // The blow to a player is its damage tier's impact (`impactRole`), whichever tier that is.
-      const want = ['g.charge', 'g.impact.', 'g.damage-player', who === defender ? 'g.lose' : 'g.win'];
-      const heard = (role: string) => [...soundRoles(stack, seat)].some((r) => r === role || (role.endsWith('.') && r.startsWith(role)));
-      await expect.soft
-        .poll(() => want.filter((role) => !heard(role)), { timeout: 10_000, message: `${who}: every sound of the killing blow` })
-        .toEqual([])
-        .finally(() => console.log(`[cp] sounds ${scenario} ${who} ${[...soundRoles(stack, seat)].sort().join(',')}`));
-    }
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
-}
-
-test(
-  titled('a lethal attacker charges the avatar and lands its blow before the life drops and before the result screen'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(3 * 60_000);
-    await lethalCharge(browser, forge, 'cp-lethal-ram', 'bob');
-  },
-);
-
-test(
-  titled('a pack the viewer declared by hand charges for the kill with no copy of it left in its row, no "lost", and every sound'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(3 * 60_000);
-    await lethalCharge(browser, forge, 'cr-lethal-declared', 'alice');
-  },
-);
-
-test(
-  titled('a pack of sixteen forms up on the board, every charger on the table and none on top of another'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(3 * 60_000);
-    await lethalCharge(browser, forge, 'cp-pack-ram', 'bob', 16, '32');
-  },
-);
-
-test(
-  titled('a lethal Lightning Bolt lands before the life drops and before the result screen'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
-    test.setTimeout(3 * 60_000);
-
-    const stack = await startPlayStack(forge);
-    let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-    try {
-      seated = await startScenarioMatch(browser, stack, 'cp-lethal-bolt');
-      const { alice, bob } = seated;
-      await turnFastModeOff(alice.page, stack, 0);
-      await turnFastModeOff(bob.page, stack, 1);
-      // Full control: alice's priority is held for this spec's own clicks (`w56-numbers.spec.ts`'s route through the same cast).
-      await pressInMenu(alice.page, 'live-full-control');
-      await expect(alice.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
-      await recordMarks(alice.page, 'opponent', '3');
-      await recordMarks(bob.page, 'viewer', '3');
-      const zero = Date.now();
-
-      let bolt: number | undefined;
-      await expect.poll(async () => (bolt = await offeredNamed(alice.page, 'Lightning Bolt')), { timeout: 30_000, message: 'Lightning Bolt is offered' }).not.toBeUndefined();
-      const bobsFace = alice.page.locator('[data-player-face]:not([data-viewer])');
-      await castUntilOnStack(alice.page, stack, bolt!, [bobsFace]);
-      expect(await stackCount(alice.page), 'the bolt is on the stack, aimed at bob').toBe(1);
-
-      await expect
-        .poll(
-          async () => {
-            for (const page of [alice.page, bob.page]) if ((await enabledOk(page).count()) > 0) await enabledOk(page).click().catch(() => undefined);
-            return (await Promise.all([alice.page, bob.page].map((p) => p.getByTestId('game-result').count()))).every((n) => n > 0);
-          },
-          { timeout: 60_000, intervals: [100], message: 'the result screen on both screens' },
-        )
-        .toBe(true);
-      await lifeSettled([alice.page, bob.page], zero, [alice, bob]);
-
-      for (const [who, friend] of [['alice', alice], ['bob', bob]] as const) {
-        const marks = await marksOf(friend.page);
-        console.log(`[cp] bolt ${who} ${JSON.stringify(relative(zero, { ...marks, ...endFrames(friend) }))}`);
-        expect(marks.bolt, `${who}: the bolt flew`).toBeDefined();
-        expect(marks.impact, `${who}: it landed`).toBeDefined();
-        expect(marks.lifeNow, `${who}: bob's life to 0`).toBe('0');
-        expect(marks.bolt!, `${who}: the bolt flew before the result screen`).toBeLessThan(marks.result!);
-        expect(marks.life! + 20, `${who}: bob's life dropped as it landed, not before`).toBeGreaterThanOrEqual(marks.impact!);
-        expect(marks.result!, `${who}: the result screen after the bolt landed`).toBeGreaterThanOrEqual(marks.impact!);
-      }
-    } finally {
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
+      console.log(`[cp] bolt ${who} ${JSON.stringify(relative(zero, { ...marks, ...endFrames(friend) }))}`);
+      expect(marks.bolt, `${who}: the bolt flew`).toBeDefined();
+      expect(marks.impact, `${who}: it landed`).toBeDefined();
+      expect(marks.lifeNow, `${who}: bob's life to 0`).toBe('0');
+      expect(marks.bolt!, `${who}: the bolt flew before the result screen`).toBeLessThan(marks.result!);
+      expect(marks.life! + 20, `${who}: bob's life dropped as it landed, not before`).toBeGreaterThanOrEqual(marks.impact!);
+      expect(marks.result!, `${who}: the result screen after the bolt landed`).toBeGreaterThanOrEqual(marks.impact!);
     }
   },
 );

@@ -23,7 +23,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { dragHandCard, makeTitled, offeredCard, resizeWindow, says } from './play/board.ts';
 import { confirmOpen, confirmYes } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -68,70 +68,63 @@ const record = (page: Page): Promise<Seen[]> => page.evaluate(() => (window as u
 
 const px = (s: string): number => Number.parseFloat(s);
 
-test(titled('a card parked on a question stands still on the opponent’s screen while the pointer goes to answer it, and leaves the moment it lands — with no pointer move at all'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a card parked on a question stands still on the opponent’s screen while the pointer goes to answer it, and leaves the moment it lands — with no pointer move at all'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w62-parked');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
-    const shrine = await offeredCard(alice.page, 'Godless Shrine', { zone: 'hand', timeout: 30_000, message: 'alice is offered Godless Shrine' });
-    const herField = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-    const to = { x: herField.x + herField.width * 0.5, y: herField.y + herField.height * 0.5 };
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w62-parked');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
+  const shrine = await offeredCard(alice.page, 'Godless Shrine', { zone: 'hand', timeout: 30_000, message: 'alice is offered Godless Shrine' });
+  const herField = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
+  const to = { x: herField.x + herField.width * 0.5, y: herField.y + herField.height * 0.5 };
 
-    await watchBack(bob.page);
-    expect(await dragHandCard(alice.page, shrine, to), 'the press lifted the land').toBe(true);
-    await expect.poll(() => confirmOpen(alice.page), { timeout: 15_000, message: 'the shockland asks to pay 2 life' }).toBe(true);
-    await expect(back(bob.page), 'bob sees her parked card as a back').toHaveCount(1, { timeout: 10_000 });
-    // The placement's own glide into the reserved gap (300 ms, AC8) is the last motion allowed;
-    // after it the back is where it stays.
-    await bob.page.waitForTimeout(700);
-    const stood = await back(bob.page).evaluate((el) => [(el as HTMLElement).style.left, (el as HTMLElement).style.top]);
-    const stoodAt = await record(bob.page).then((r) => r.length);
+  await watchBack(bob.page);
+  expect(await dragHandCard(alice.page, shrine, to), 'the press lifted the land').toBe(true);
+  await expect.poll(() => confirmOpen(alice.page), { timeout: 15_000, message: 'the shockland asks to pay 2 life' }).toBe(true);
+  await expect(back(bob.page), 'bob sees her parked card as a back').toHaveCount(1, { timeout: 10_000 });
+  // The placement's own glide into the reserved gap (300 ms, AC8) is the last motion allowed;
+  // after it the back is where it stays.
+  await bob.page.waitForTimeout(700);
+  const stood = await back(bob.page).evaluate((el) => [(el as HTMLElement).style.left, (el as HTMLElement).style.top]);
+  const stoodAt = await record(bob.page).then((r) => r.length);
 
-    // Her pointer crosses the table — up through the opponent's half, then over to the pop-up —
-    // in steps well apart (the presence throttle is 60 ms). The path is long by construction.
-    const yes = (await confirmYes(alice.page).boundingBox())!;
-    const theirField = (await alice.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"]').boundingBox())!;
-    const path = [
-      { x: to.x + 120, y: to.y - 60 },
-      { x: theirField.x + theirField.width * 0.8, y: theirField.y + theirField.height * 0.5 },
-      { x: theirField.x + theirField.width * 0.2, y: theirField.y + theirField.height * 0.4 },
-      { x: to.x - 160, y: to.y + 40 },
-      { x: yes.x + yes.width / 2, y: yes.y - 24 },
-    ];
-    let travelled = 0;
-    let last = to;
-    for (const stop of path) {
-      await alice.page.mouse.move(stop.x, stop.y, { steps: 4 });
-      travelled += Math.hypot(stop.x - last.x, stop.y - last.y);
-      last = stop;
-      await alice.page.waitForTimeout(150);
-    }
-    const whileMoving = (await record(bob.page)).slice(stoodAt);
-    expect(travelled, `the pointer travelled a real distance (${Math.round(travelled)} px)`).toBeGreaterThan(400);
-    const moved = whileMoving.filter((s) => s.left !== '' && (Math.abs(px(s.left) - px(stood[0]!)) > 4 || Math.abs(px(s.top) - px(stood[1]!)) > 4));
-    console.log(`[w62-parked] stood at ${stood.join(',')}; while she moved bob saw: ${whileMoving.map((s) => `${s.t}ms ${s.left},${s.top}${s.waiting ? ' waiting' : ''}`).join(' → ') || 'nothing change'}`);
-    expect(moved, `the back never followed her pointer — positions seen while she moved: ${JSON.stringify(moved)}`).toEqual([]);
-    expect(await back(bob.page).count(), 'still one back, standing').toBe(1);
-
-    // She answers WITHOUT moving the pointer: a dispatched click. A Playwright click moves the mouse first.
-    const answeredAt = Date.now();
-    await confirmYes(alice.page).dispatchEvent('click');
-    await expect(back(bob.page), 'the back is gone once her card is there — no pointer move needed').toHaveCount(0, { timeout: 5_000 });
-    const goneAfter = Date.now() - answeredAt;
-    await expect(
-      bob.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Godless Shrine' }),
-      'Godless Shrine is on his view of her battlefield',
-    ).toHaveCount(1, { timeout: 10_000 });
-    await expect(bob.page.locator('.presence__handoff'), 'the tile copy landed').toHaveCount(0, { timeout: 5_000 });
-    const all = await record(bob.page);
-    console.log(`[w62-parked] answered → back gone in ${goneAfter} ms; bob's whole record: ${all.map((s) => `${s.t}ms ${s.left || 'none'},${s.top}${s.waiting ? ' waiting' : ''}`).join(' → ')}; alice says: "${await says(alice.page)}"`);
-    expect(goneAfter, 'the back left within a moment of the answer, with the pointer never moving').toBeLessThan(5_000);
-  } finally {
-    await stack.stop();
+  // Her pointer crosses the table — up through the opponent's half, then over to the pop-up —
+  // in steps well apart (the presence throttle is 60 ms). The path is long by construction.
+  const yes = (await confirmYes(alice.page).boundingBox())!;
+  const theirField = (await alice.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"]').boundingBox())!;
+  const path = [
+    { x: to.x + 120, y: to.y - 60 },
+    { x: theirField.x + theirField.width * 0.8, y: theirField.y + theirField.height * 0.5 },
+    { x: theirField.x + theirField.width * 0.2, y: theirField.y + theirField.height * 0.4 },
+    { x: to.x - 160, y: to.y + 40 },
+    { x: yes.x + yes.width / 2, y: yes.y - 24 },
+  ];
+  let travelled = 0;
+  let last = to;
+  for (const stop of path) {
+    await alice.page.mouse.move(stop.x, stop.y, { steps: 4 });
+    travelled += Math.hypot(stop.x - last.x, stop.y - last.y);
+    last = stop;
+    await alice.page.waitForTimeout(150);
   }
+  const whileMoving = (await record(bob.page)).slice(stoodAt);
+  expect(travelled, `the pointer travelled a real distance (${Math.round(travelled)} px)`).toBeGreaterThan(400);
+  const moved = whileMoving.filter((s) => s.left !== '' && (Math.abs(px(s.left) - px(stood[0]!)) > 4 || Math.abs(px(s.top) - px(stood[1]!)) > 4));
+  console.log(`[w62-parked] stood at ${stood.join(',')}; while she moved bob saw: ${whileMoving.map((s) => `${s.t}ms ${s.left},${s.top}${s.waiting ? ' waiting' : ''}`).join(' → ') || 'nothing change'}`);
+  expect(moved, `the back never followed her pointer — positions seen while she moved: ${JSON.stringify(moved)}`).toEqual([]);
+  expect(await back(bob.page).count(), 'still one back, standing').toBe(1);
+
+  // She answers WITHOUT moving the pointer: a dispatched click. A Playwright click moves the mouse first.
+  const answeredAt = Date.now();
+  await confirmYes(alice.page).dispatchEvent('click');
+  await expect(back(bob.page), 'the back is gone once her card is there — no pointer move needed').toHaveCount(0, { timeout: 5_000 });
+  const goneAfter = Date.now() - answeredAt;
+  await expect(
+    bob.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Godless Shrine' }),
+    'Godless Shrine is on his view of her battlefield',
+  ).toHaveCount(1, { timeout: 10_000 });
+  await expect(bob.page.locator('.presence__handoff'), 'the tile copy landed').toHaveCount(0, { timeout: 5_000 });
+  const all = await record(bob.page);
+  console.log(`[w62-parked] answered → back gone in ${goneAfter} ms; bob's whole record: ${all.map((s) => `${s.t}ms ${s.left || 'none'},${s.top}${s.waiting ? ' waiting' : ''}`).join(' → ')}; alice says: "${await says(alice.page)}"`);
+  expect(goneAfter, 'the back left within a moment of the answer, with the pointer never moving').toBeLessThan(5_000);
 });
 
 /*
@@ -263,65 +256,51 @@ async function assertOneFlightAndSettle(bob: Page, alice: Page, label: string): 
   expect(stillThere, 'no back is left standing 3 s after the landing').toBe(0);
 }
 
-test(titled('a plain land drop fires the opponent’s handoff flight exactly once (AE18)'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a plain land drop fires the opponent’s handoff flight exactly once (AE18)'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'land-into-middle');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
-    const island = await offeredCard(alice.page, 'Island', { zone: 'hand', timeout: 30_000, message: 'alice is offered Island' });
-    const herField = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-    const to = { x: herField.x + herField.width * 0.5, y: herField.y + herField.height * 0.5 };
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'land-into-middle');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
+  const island = await offeredCard(alice.page, 'Island', { zone: 'hand', timeout: 30_000, message: 'alice is offered Island' });
+  const herField = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
+  const to = { x: herField.x + herField.width * 0.5, y: herField.y + herField.height * 0.5 };
 
-    await watchBob(bob.page);
-    await watchAliceLift(alice.page);
-    expect(await dragHandCard(alice.page, island, to), 'the press lifted the land').toBe(true);
-    // Realistic, not a scripted stillness: her pointer keeps moving after the release, the way a
-    // person's actually does — exactly the presence traffic the suspected race needs a window in.
-    for (const step of [20, -15, 30, -10]) {
-      await alice.page.mouse.move(to.x + step, to.y + step, { steps: 2 });
-      await alice.page.waitForTimeout(120);
-    }
-    await expect(
-      bob.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Island' }),
-      'Island is on his view of her battlefield',
-    ).toHaveCount(1, { timeout: 15_000 });
-    await assertOneFlightAndSettle(bob.page, alice.page, 'land-drop');
-  } finally {
-    await stack.stop();
+  await watchBob(bob.page);
+  await watchAliceLift(alice.page);
+  expect(await dragHandCard(alice.page, island, to), 'the press lifted the land').toBe(true);
+  // Realistic, not a scripted stillness: her pointer keeps moving after the release, the way a
+  // person's actually does — exactly the presence traffic the suspected race needs a window in.
+  for (const step of [20, -15, 30, -10]) {
+    await alice.page.mouse.move(to.x + step, to.y + step, { steps: 2 });
+    await alice.page.waitForTimeout(120);
   }
+  await expect(
+    bob.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Island' }),
+    'Island is on his view of her battlefield',
+  ).toHaveCount(1, { timeout: 15_000 });
+  await assertOneFlightAndSettle(bob.page, alice.page, 'land-drop');
 });
 
-test(titled('a parked card answered fires the opponent’s handoff flight exactly once (AE18)'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a parked card answered fires the opponent’s handoff flight exactly once (AE18)'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w62-parked');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
-    const shrine = await offeredCard(alice.page, 'Godless Shrine', { zone: 'hand', timeout: 30_000, message: 'alice is offered Godless Shrine' });
-    const herField = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-    const to = { x: herField.x + herField.width * 0.5, y: herField.y + herField.height * 0.5 };
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w62-parked');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
+  const shrine = await offeredCard(alice.page, 'Godless Shrine', { zone: 'hand', timeout: 30_000, message: 'alice is offered Godless Shrine' });
+  const herField = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
+  const to = { x: herField.x + herField.width * 0.5, y: herField.y + herField.height * 0.5 };
 
-    await watchBob(bob.page);
-    await watchAliceLift(alice.page);
-    expect(await dragHandCard(alice.page, shrine, to), 'the press lifted the land').toBe(true);
-    await expect.poll(() => confirmOpen(alice.page), { timeout: 15_000, message: 'the shockland asks to pay 2 life' }).toBe(true);
-    await confirmYes(alice.page).click();
-    // The same realistic continued movement as the plain-land case, right after the answer.
-    for (const step of [20, -15, 30, -10]) {
-      await alice.page.mouse.move(to.x + step, to.y + step, { steps: 2 });
-      await alice.page.waitForTimeout(120);
-    }
-    await expect(
-      bob.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Godless Shrine' }),
-      'Godless Shrine is on his view of her battlefield',
-    ).toHaveCount(1, { timeout: 15_000 });
-    await assertOneFlightAndSettle(bob.page, alice.page, 'parked-answered');
-  } finally {
-    await stack.stop();
+  await watchBob(bob.page);
+  await watchAliceLift(alice.page);
+  expect(await dragHandCard(alice.page, shrine, to), 'the press lifted the land').toBe(true);
+  await expect.poll(() => confirmOpen(alice.page), { timeout: 15_000, message: 'the shockland asks to pay 2 life' }).toBe(true);
+  await confirmYes(alice.page).click();
+  // The same realistic continued movement as the plain-land case, right after the answer.
+  for (const step of [20, -15, 30, -10]) {
+    await alice.page.mouse.move(to.x + step, to.y + step, { steps: 2 });
+    await alice.page.waitForTimeout(120);
   }
+  await expect(
+    bob.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Godless Shrine' }),
+    'Godless Shrine is on his view of her battlefield',
+  ).toHaveCount(1, { timeout: 15_000 });
+  await assertOneFlightAndSettle(bob.page, alice.page, 'parked-answered');
 });

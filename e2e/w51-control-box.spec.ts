@@ -39,7 +39,7 @@ import { resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { castUntilOnStack, clickHandCard, clickOnce, enabledOk, makeTitled, nextPhaseLive, offeredCard, resizeWindow, says, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { clickCombat } from './play/combat.ts';
 
@@ -73,166 +73,152 @@ const opponentFace = (page: Page): Locator => page.locator('[data-player-face]:n
 
 test.describe.configure({ mode: 'serial' });
 
-test(titled('the empty-stack pass is the pop-up’s Next Phase; a target’s Cancel and a stacked spell’s Resolve are pop-ups too; End Turn greys, never vanishes; the box keeps its buttons'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the empty-stack pass is the pop-up’s Next Phase; a target’s Cancel and a stacked spell’s Resolve are pop-ups too; End Turn greys, never vanishes; the box keeps its buttons'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'bolt-player');
-    const page = alice.page;
-    await resizeWindow(page, { width: 1280, height: 800 });
-    mkdirSync(SHOTS, { recursive: true });
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'bolt-player');
+  const page = alice.page;
+  await resizeWindow(page, { width: 1280, height: 800 });
+  mkdirSync(SHOTS, { recursive: true });
 
-    // Full control: alice holds priority with the bolt on the stack (nothing
-    // else would stop it resolving the instant both seats auto-pass).
-    await page.getByTestId('live-full-control').click();
-    await expect(page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+  // Full control: alice holds priority with the bolt on the stack (nothing
+  // else would stop it resolving the instant both seats auto-pass).
+  await page.getByTestId('live-full-control').click();
+  await expect(page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
 
-    /* ── the empty-stack priority pass: the pop-up's Next Phase ────────── */
-    const bolt = await offeredCard(page, 'Lightning Bolt', { zone: 'hand', timeout: 30_000 });
-    await expect(nextPhaseLive(page), 'Main 1, nothing on the stack: the pop-up asks to proceed').toHaveCount(1);
-    await expect(decisionOk(page), 'and names the next step').toHaveText('Next Phase');
-    await expect(decision(page)).toContainText('Proceed to Combat?');
-    // Trailer cut 4: the card is no wider than its question on one line or its answers, never the column.
-    const shape = await decision(page).evaluate((card) => {
-      const text = document.createRange();
-      text.selectNodeContents(card.querySelector('.confirm__message')!);
-      const lines = new Set([...text.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
-      const row = card.querySelector('.answers')!;
-      const buttons = [...row.children].reduce((w, b) => w + b.getBoundingClientRect().width, 0) + parseFloat(getComputedStyle(row).columnGap || '0') * Math.max(0, row.children.length - 1);
-      const style = getComputedStyle(card);
-      const frame = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
-      return { lines: lines.size, card: card.getBoundingClientRect().width, need: Math.max(text.getBoundingClientRect().width, buttons) + frame, column: card.parentElement!.getBoundingClientRect().width };
-    });
-    expect(shape.lines, 'the question on one line').toBe(1);
-    expect(shape.card, `no wider than it needs: ${JSON.stringify(shape)}`).toBeLessThanOrEqual(shape.need + 2);
-    expect(shape.card, 'narrower than its column').toBeLessThan(shape.column);
-    await expect(endTurn(page), 'End Turn is live too').toBeEnabled();
-    await expectBox(page, 'empty-stack priority');
-    await expectBox(bob.page, 'bob, waiting', 'Auto Yield');
-    await expect(decision(bob.page), 'bob holds nothing: no pop-up of his own').toHaveCount(0);
-    // It is alice's turn, so bob's slot is Auto Yield, a standing
-    // preference rather than an answer to Forge's bar — pressable, not greyed.
-    await expect(endTurn(bob.page), 'bob: Auto Yield, pressable on alice’s turn').toBeEnabled();
+  /* ── the empty-stack priority pass: the pop-up's Next Phase ────────── */
+  const bolt = await offeredCard(page, 'Lightning Bolt', { zone: 'hand', timeout: 30_000 });
+  await expect(nextPhaseLive(page), 'Main 1, nothing on the stack: the pop-up asks to proceed').toHaveCount(1);
+  await expect(decisionOk(page), 'and names the next step').toHaveText('Next Phase');
+  await expect(decision(page)).toContainText('Proceed to Combat?');
+  // Trailer cut 4: the card is no wider than its question on one line or its answers, never the column.
+  const shape = await decision(page).evaluate((card) => {
+    const text = document.createRange();
+    text.selectNodeContents(card.querySelector('.confirm__message')!);
+    const lines = new Set([...text.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+    const row = card.querySelector('.answers')!;
+    const buttons = [...row.children].reduce((w, b) => w + b.getBoundingClientRect().width, 0) + parseFloat(getComputedStyle(row).columnGap || '0') * Math.max(0, row.children.length - 1);
+    const style = getComputedStyle(card);
+    const frame = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+    return { lines: lines.size, card: card.getBoundingClientRect().width, need: Math.max(text.getBoundingClientRect().width, buttons) + frame, column: card.parentElement!.getBoundingClientRect().width };
+  });
+  expect(shape.lines, 'the question on one line').toBe(1);
+  expect(shape.card, `no wider than it needs: ${JSON.stringify(shape)}`).toBeLessThanOrEqual(shape.need + 2);
+  expect(shape.card, 'narrower than its column').toBeLessThan(shape.column);
+  await expect(endTurn(page), 'End Turn is live too').toBeEnabled();
+  await expectBox(page, 'empty-stack priority');
+  await expectBox(bob.page, 'bob, waiting', 'Auto Yield');
+  await expect(decision(bob.page), 'bob holds nothing: no pop-up of his own').toHaveCount(0);
+  // It is alice's turn, so bob's slot is Auto Yield, a standing
+  // preference rather than an answer to Forge's bar — pressable, not greyed.
+  await expect(endTurn(bob.page), 'bob: Auto Yield, pressable on alice’s turn').toBeEnabled();
 
-    /* ── a target's Cancel is the pop-up's, and it backs out ──────────── */
-    // With no creature out, the bolt's only targets are the two players: a players-only pick is
-    // asked in the selection sheet, which lists them, and Forge's Cancel is that sheet's.
-    await clickHandCard(page, bolt);
-    const targetCancel = page.getByTestId('live-selection-host').getByTestId('selection-cancel');
-    await expect(targetCancel, 'choosing a target: Forge’s Cancel, in the pop-up').toBeVisible({ timeout: 15_000 });
-    await expect(targetCancel).toHaveText('Cancel');
-    await expect(nextPhaseLive(page), 'choosing a target: the pass pop-up is gone, this one is a target pick').toHaveCount(0);
-    await expect(endTurn(page), 'End Turn is greyed, not absent, while Forge has no End Turn').toBeDisabled();
-    await expectBox(page, 'choosing a target');
-    await page.screenshot({ path: resolve(SHOTS, 'target-cancel.png') });
-    await targetCancel.click();
-    await expect(nextPhaseLive(page), 'backed out: the plain pass pop-up is back').toHaveCount(1, { timeout: 15_000 });
-    await expect(page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${bolt}"]`), 'the bolt is back in hand').toHaveCount(1, { timeout: 15_000 });
-    expect(await stackCount(page), 'nothing went on the stack').toBe(0);
-    await expectBox(page, 'after backing out');
+  /* ── a target's Cancel is the pop-up's, and it backs out ──────────── */
+  // With no creature out, the bolt's only targets are the two players: a players-only pick is
+  // asked in the selection sheet, which lists them, and Forge's Cancel is that sheet's.
+  await clickHandCard(page, bolt);
+  const targetCancel = page.getByTestId('live-selection-host').getByTestId('selection-cancel');
+  await expect(targetCancel, 'choosing a target: Forge’s Cancel, in the pop-up').toBeVisible({ timeout: 15_000 });
+  await expect(targetCancel).toHaveText('Cancel');
+  await expect(nextPhaseLive(page), 'choosing a target: the pass pop-up is gone, this one is a target pick').toHaveCount(0);
+  await expect(endTurn(page), 'End Turn is greyed, not absent, while Forge has no End Turn').toBeDisabled();
+  await expectBox(page, 'choosing a target');
+  await page.screenshot({ path: resolve(SHOTS, 'target-cancel.png') });
+  await targetCancel.click();
+  await expect(nextPhaseLive(page), 'backed out: the plain pass pop-up is back').toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${bolt}"]`), 'the bolt is back in hand').toHaveCount(1, { timeout: 15_000 });
+  expect(await stackCount(page), 'nothing went on the stack').toBe(0);
+  await expectBox(page, 'after backing out');
 
-    /* ── the bolt on the stack: Forge's OK is the pop-up's Resolve ─────── */
-    await castUntilOnStack(page, stack, await offeredCard(page, 'Lightning Bolt', { zone: 'hand', timeout: 30_000 }), [opponentFace(page)]);
-    expect(await stackCount(page), 'exactly the one bolt').toBe(1);
-    await expect(decisionOk(page), 'a spell on the stack: the pop-up’s own button').toBeVisible({ timeout: 15_000 });
-    await expect(decisionOk(page), 'it names what passing does — Resolve, never a bare OK').toHaveText('Resolve');
-    await expect(decision(page)).toContainText('Resolve Lightning Bolt?');
-    await expect(page.getByTestId('live-decision-cancel'), 'End Turn is the box’s, never drawn twice').toHaveCount(0);
-    await expect(nextPhaseLive(page), 'this is the resolve route, not the plain pass').toHaveCount(0);
-    await expect(endTurn(page), 'End Turn stays pressable: Forge offers it').toBeEnabled();
-    await expect(page.getByTestId('live-buttons'), 'the box never says Forge’s own word').not.toContainText(/OK|Resolve/);
-    await expectBox(page, 'a spell on the stack');
+  /* ── the bolt on the stack: Forge's OK is the pop-up's Resolve ─────── */
+  await castUntilOnStack(page, stack, await offeredCard(page, 'Lightning Bolt', { zone: 'hand', timeout: 30_000 }), [opponentFace(page)]);
+  expect(await stackCount(page), 'exactly the one bolt').toBe(1);
+  await expect(decisionOk(page), 'a spell on the stack: the pop-up’s own button').toBeVisible({ timeout: 15_000 });
+  await expect(decisionOk(page), 'it names what passing does — Resolve, never a bare OK').toHaveText('Resolve');
+  await expect(decision(page)).toContainText('Resolve Lightning Bolt?');
+  await expect(page.getByTestId('live-decision-cancel'), 'End Turn is the box’s, never drawn twice').toHaveCount(0);
+  await expect(nextPhaseLive(page), 'this is the resolve route, not the plain pass').toHaveCount(0);
+  await expect(endTurn(page), 'End Turn stays pressable: Forge offers it').toBeEnabled();
+  await expect(page.getByTestId('live-buttons'), 'the box never says Forge’s own word').not.toContainText(/OK|Resolve/);
+  await expectBox(page, 'a spell on the stack');
 
-    /*
-     * §A.6 is superseded by wave 59 §S: the operator's own "right above the
-     * decision box" rule was about the deleted thumbnail row's FIXED column;
-     * AD4's placed-cards layer puts the bolt where it was actually released
-     * (`clickHandCard`'s default — the viewer's own battlefield centre),
-     * never in that column, at either size. What survives is the item this
-     * sub-test shared with the row's own existence: the bolt stays drawn,
-     * and flashes as the one thing next to resolve, whatever the viewport.
-     */
-    for (const size of [
-      { width: 1280, height: 800 },
-      { width: 1366, height: 768 },
-    ]) {
-      await resizeWindow(page, size);
-      const placed = page.locator('[data-placed-spell]');
-      await expect(placed, 'the bolt is still drawn, at this size too').toHaveCount(1, { timeout: 10_000 });
-      await expect(placed, 'the one thing on the stack flashes as next to resolve').toHaveAttribute('data-placed-next', '');
-      await page.screenshot({ path: resolve(SHOTS, `stack-placed-${size.width}x${size.height}.png`) });
-    }
-    await resizeWindow(page, { width: 1280, height: 800 });
-
-    await decisionOk(page).click();
-    // Bob holds nothing, so the server passes for him; his pop-up's OK is pressed only if it ever shows.
-    const resolvedBy = Date.now() + 30_000;
-    while ((await stackCount(page)) > 0 && Date.now() < resolvedBy) {
-      if ((await decisionOk(bob.page).count()) > 0) await clickOnce(bob.page, await says(bob.page), 'ok');
-      await page.waitForTimeout(100);
-    }
-    expect(await stackCount(page), 'the pop-up’s Resolve let the bolt resolve').toBe(0);
-    await expect(bobLife(page), 'and it hit bob').toHaveText('17', { timeout: 15_000 });
-    await expect(nextPhaseLive(page), 'resolved: back to the plain pass pop-up, not gone').toHaveCount(1, { timeout: 15_000 });
-    await expectBox(page, 'after the bolt resolved');
-    await expectBox(bob.page, 'bob, after the bolt resolved', 'Auto Yield');
-  } finally {
-    await stack.stop();
+  /*
+   * §A.6 is superseded by wave 59 §S: the operator's own "right above the
+   * decision box" rule was about the deleted thumbnail row's FIXED column;
+   * AD4's placed-cards layer puts the bolt where it was actually released
+   * (`clickHandCard`'s default — the viewer's own battlefield centre),
+   * never in that column, at either size. What survives is the item this
+   * sub-test shared with the row's own existence: the bolt stays drawn,
+   * and flashes as the one thing next to resolve, whatever the viewport.
+   */
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 1366, height: 768 },
+  ]) {
+    await resizeWindow(page, size);
+    const placed = page.locator('[data-placed-spell]');
+    await expect(placed, 'the bolt is still drawn, at this size too').toHaveCount(1, { timeout: 10_000 });
+    await expect(placed, 'the one thing on the stack flashes as next to resolve').toHaveAttribute('data-placed-next', '');
+    await page.screenshot({ path: resolve(SHOTS, `stack-placed-${size.width}x${size.height}.png`) });
   }
+  await resizeWindow(page, { width: 1280, height: 800 });
+
+  await decisionOk(page).click();
+  // Bob holds nothing, so the server passes for him; his pop-up's OK is pressed only if it ever shows.
+  const resolvedBy = Date.now() + 30_000;
+  while ((await stackCount(page)) > 0 && Date.now() < resolvedBy) {
+    if ((await decisionOk(bob.page).count()) > 0) await clickOnce(bob.page, await says(bob.page), 'ok');
+    await page.waitForTimeout(100);
+  }
+  expect(await stackCount(page), 'the pop-up’s Resolve let the bolt resolve').toBe(0);
+  await expect(bobLife(page), 'and it hit bob').toHaveText('17', { timeout: 15_000 });
+  await expect(nextPhaseLive(page), 'resolved: back to the plain pass pop-up, not gone').toHaveCount(1, { timeout: 15_000 });
+  await expectBox(page, 'after the bolt resolved');
+  await expectBox(bob.page, 'bob, after the bolt resolved', 'Auto Yield');
 });
 
-test(titled('attackers declared → the pop-up’s OK confirms them; the box keeps its buttons through combat'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('attackers declared → the pop-up’s OK confirms them; the box keeps its buttons through combat'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'attackers-declared');
-    const page = alice.page;
-    await resizeWindow(page, { width: 1280, height: 800 });
-    const memnite = Number(await page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').first().getAttribute('data-board-card'));
-    expect(Number.isInteger(memnite), 'Memnite is on alice’s battlefield').toBe(true);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'attackers-declared');
+  const page = alice.page;
+  await resizeWindow(page, { width: 1280, height: 800 });
+  const memnite = Number(await page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').first().getAttribute('data-board-card'));
+  expect(Number.isInteger(memnite), 'Memnite is on alice’s battlefield').toBe(true);
 
-    // Main 1, nothing on the stack: the pop-up's Next Phase moves the game into combat.
-    await expect(nextPhaseLive(page), 'Main 1: the pop-up asks to proceed').toHaveCount(1, { timeout: 15_000 });
-    await expect(decision(page)).toContainText('Proceed to Combat?');
-    await expectBox(page, 'Main 1');
-    await nextPhaseLive(page).click();
-    await expect.poll(() => says(page), { timeout: 20_000, message: 'Forge’s own declare-attackers window opened' }).toMatch(/^Select creatures to attack/i);
+  // Main 1, nothing on the stack: the pop-up's Next Phase moves the game into combat.
+  await expect(nextPhaseLive(page), 'Main 1: the pop-up asks to proceed').toHaveCount(1, { timeout: 15_000 });
+  await expect(decision(page)).toContainText('Proceed to Combat?');
+  await expectBox(page, 'Main 1');
+  await nextPhaseLive(page).click();
+  await expect.poll(() => says(page), { timeout: 20_000, message: 'Forge’s own declare-attackers window opened' }).toMatch(/^Select creatures to attack/i);
 
-    await expect(decisionOk(page), 'declaring: Forge’s OK is the pop-up’s').toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('live-decision-cancel'), 'the attack step’s second button stays refused').toHaveCount(0);
-    await expect(nextPhaseLive(page), 'declaring: this is not the plain pass').toHaveCount(0);
-    await expect(endTurn(page), 'declaring: End Turn greyed, not absent').toBeDisabled();
-    await expectBox(page, 'declaring attackers');
+  await expect(decisionOk(page), 'declaring: Forge’s OK is the pop-up’s').toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('live-decision-cancel'), 'the attack step’s second button stays refused').toHaveCount(0);
+  await expect(nextPhaseLive(page), 'declaring: this is not the plain pass').toHaveCount(0);
+  await expect(endTurn(page), 'declaring: End Turn greyed, not absent').toBeDisabled();
+  await expectBox(page, 'declaring attackers');
 
-    await expect(page.locator(`[data-board-card="${memnite}"]`), 'Memnite is offered to attack').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
-    expect(await clickCombat(page.locator(`[data-board-card="${memnite}"]`)), 'Memnite pressed').toBe(true);
-    await expect(page.locator(`[data-board-card="${memnite}"]`), 'Memnite is declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
-    mkdirSync(SHOTS, { recursive: true });
-    await page.screenshot({ path: resolve(SHOTS, 'attackers-declared.png') });
+  await expect(page.locator(`[data-board-card="${memnite}"]`), 'Memnite is offered to attack').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+  expect(await clickCombat(page.locator(`[data-board-card="${memnite}"]`)), 'Memnite pressed').toBe(true);
+  await expect(page.locator(`[data-board-card="${memnite}"]`), 'Memnite is declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: resolve(SHOTS, 'attackers-declared.png') });
 
-    await decisionOk(page).click();
-    await expect.poll(() => page.getByTestId('live-phases').getAttribute('data-phase'), { timeout: 15_000, message: 'the pop-up’s OK confirmed the attack' }).not.toBe('COMBAT_DECLARE_ATTACKERS');
+  await decisionOk(page).click();
+  await expect.poll(() => page.getByTestId('live-phases').getAttribute('data-phase'), { timeout: 15_000, message: 'the pop-up’s OK confirmed the attack' }).not.toBe('COMBAT_DECLARE_ATTACKERS');
 
-    // Let combat run out: whichever of Forge's button one either seat is shown, until the damage lands.
-    const by = Date.now() + 45_000;
-    while ((await bobLife(page).textContent()) !== '19' && Date.now() < by) {
-      // This whole scenario is alice's own turn — her slot is End Turn,
-      // bob's is Auto Yield, throughout.
-      for (const [p, endTurnLabel] of [
-        [page, 'End Turn'],
-        [bob.page, 'Auto Yield'],
-      ] as const) {
-        await expectBox(p, 'through combat', endTurnLabel);
-        if ((await enabledOk(p).count()) > 0) await clickOnce(p, await says(p), 'ok');
-      }
-      await page.waitForTimeout(100);
+  // Let combat run out: whichever of Forge's button one either seat is shown, until the damage lands.
+  const by = Date.now() + 45_000;
+  while ((await bobLife(page).textContent()) !== '19' && Date.now() < by) {
+    // This whole scenario is alice's own turn — her slot is End Turn,
+    // bob's is Auto Yield, throughout.
+    for (const [p, endTurnLabel] of [
+      [page, 'End Turn'],
+      [bob.page, 'Auto Yield'],
+    ] as const) {
+      await expectBox(p, 'through combat', endTurnLabel);
+      if ((await enabledOk(p).count()) > 0) await clickOnce(p, await says(p), 'ok');
     }
-    await expect(bobLife(page), 'the confirmed attack dealt its damage').toHaveText('19');
-  } finally {
-    await stack.stop();
+    await page.waitForTimeout(100);
   }
+  await expect(bobLife(page), 'the confirmed attack dealt its damage').toHaveText('19');
 });

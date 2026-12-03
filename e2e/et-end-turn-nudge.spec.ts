@@ -18,7 +18,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -32,39 +32,32 @@ const layoutBox = (el: Locator) =>
   });
 const css = (el: Locator, property: string) => el.evaluate((node, p) => getComputedStyle(node).getPropertyValue(p), property);
 
-test(titled('End Turn held highlighted with nothing left to do escalates to a bigger pulse, and pressing it clears it'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('End Turn held highlighted with nothing left to do escalates to a bigger pulse, and pressing it clears it'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'nothing-left');
-    const endTurn = alice.page.getByTestId('live-button-end-turn');
-    const buttons = alice.page.getByTestId('live-buttons');
-    await expect(endTurn, 'End Turn is pressable').toBeEnabled({ timeout: 30_000 });
-    await expect(endTurn, 'and highlighted: nothing left to decide').toHaveAttribute('data-highlight', '', { timeout: 30_000 });
-    const highlightedAt = Date.now();
-    expect(await endTurn.getAttribute('data-nudge'), 'no nudge the moment the highlight lands').toBeNull();
-    const barBefore = await layoutBox(buttons);
-    const buttonBefore = await layoutBox(endTurn);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'nothing-left');
+  const endTurn = alice.page.getByTestId('live-button-end-turn');
+  const buttons = alice.page.getByTestId('live-buttons');
+  await expect(endTurn, 'End Turn is pressable').toBeEnabled({ timeout: 30_000 });
+  await expect(endTurn, 'and highlighted: nothing left to decide').toHaveAttribute('data-highlight', '', { timeout: 30_000 });
+  const highlightedAt = Date.now();
+  expect(await endTurn.getAttribute('data-nudge'), 'no nudge the moment the highlight lands').toBeNull();
+  const barBefore = await layoutBox(buttons);
+  const buttonBefore = await layoutBox(endTurn);
 
-    await expect(endTurn, 'the held highlight escalates').toHaveAttribute('data-nudge', '', { timeout: 30_000 });
-    console.log(`[et] nudge after ${Date.now() - highlightedAt} ms of observed highlight`);
-    expect(await css(endTurn, 'animation-name'), 'the bigger pulse runs').toBe('live-end-turn-nudge');
-    expect(await layoutBox(buttons), 'the control box keeps its place and size').toEqual(barBefore);
-    expect(await layoutBox(endTurn), 'and so does the button’s own layout box').toEqual(buttonBefore);
-    await expect(bob.page.getByTestId('live-button-end-turn'), 'never on the other seat’s screen').not.toHaveAttribute('data-nudge', '');
+  await expect(endTurn, 'the held highlight escalates').toHaveAttribute('data-nudge', '', { timeout: 30_000 });
+  console.log(`[et] nudge after ${Date.now() - highlightedAt} ms of observed highlight`);
+  expect(await css(endTurn, 'animation-name'), 'the bigger pulse runs').toBe('live-end-turn-nudge');
+  expect(await layoutBox(buttons), 'the control box keeps its place and size').toEqual(barBefore);
+  expect(await layoutBox(endTurn), 'and so does the button’s own layout box').toEqual(buttonBefore);
+  await expect(bob.page.getByTestId('live-button-end-turn'), 'never on the other seat’s screen').not.toHaveAttribute('data-nudge', '');
 
-    await alice.page.emulateMedia({ reducedMotion: 'reduce' });
-    expect(await css(endTurn, 'animation-name'), 'reduced motion: nothing moves').toBe('none');
-    expect(await css(endTurn, 'filter'), 'reduced motion: a still glow instead').not.toBe('none');
-    await alice.page.emulateMedia({ reducedMotion: 'no-preference' });
+  await alice.page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await css(endTurn, 'animation-name'), 'reduced motion: nothing moves').toBe('none');
+  expect(await css(endTurn, 'filter'), 'reduced motion: a still glow instead').not.toBe('none');
+  await alice.page.emulateMedia({ reducedMotion: 'no-preference' });
 
-    await endTurn.click();
-    await expect(endTurn, 'pressing End Turn clears the nudge').not.toHaveAttribute('data-nudge', '', { timeout: 15_000 });
-    await expect(endTurn, 'and the highlight').not.toHaveAttribute('data-highlight', '');
-    console.log(`[et] after press: label=${await endTurn.textContent()} nudge=${await endTurn.getAttribute('data-nudge')}`);
-  } finally {
-    await stack.stop();
-  }
+  await endTurn.click();
+  await expect(endTurn, 'pressing End Turn clears the nudge').not.toHaveAttribute('data-nudge', '', { timeout: 15_000 });
+  await expect(endTurn, 'and the highlight').not.toHaveAttribute('data-highlight', '');
+  console.log(`[et] after press: label=${await endTurn.textContent()} nudge=${await endTurn.getAttribute('data-nudge')}`);
 });

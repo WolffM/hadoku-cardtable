@@ -14,7 +14,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { enabledOk, makeTitled, ownNamed, serverLog } from './play/board.ts';
 import { passToDeclareAttackers } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { PHONE, pinch, touchDrag } from './play/phone.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -74,49 +74,42 @@ async function swipeLane(page: Page, testId: string): Promise<number> {
   return lane.evaluate((el) => el.scrollLeft);
 }
 
-test(titled('a finger swiping a lane in declare attackers and in declare blockers scrolls it, draws no box and chooses nothing — pinch-zoomed too'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a finger swiping a lane in declare attackers and in declare blockers scrolls it, draws no box and chooses nothing — pinch-zoomed too'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'tr-bigboard');
-    const page = alice.page;
-    await passToDeclareAttackers(page);
-    const aliceBoxes = await countBoxes(page);
-    const before = serverLog(stack).length;
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'tr-bigboard');
+  const page = alice.page;
+  await passToDeclareAttackers(page);
+  const aliceBoxes = await countBoxes(page);
+  const before = serverLog(stack).length;
 
-    // Bob's creatures (nothing offered), Alice's lands (nothing offered), Alice's creatures (offered as attackers).
-    for (const lane of ['lane-their-permanents', 'lane-my-lands', 'lane-my-permanents']) {
-      expect.soft(await swipeLane(page, lane), `declare attackers: a swipe scrolls ${lane}`).toBeGreaterThan(0);
-    }
-    await pinch(page, { scale: 1.6 });
-    await page.waitForTimeout(400);
-    expect.soft(await swipeLane(page, 'lane-their-permanents'), 'pinch-zoomed, a swipe still scrolls').toBeGreaterThan(0);
-    expect.soft(await aliceBoxes(), 'no box drawn').toBe(0);
-    expect.soft(await page.locator('li.board-card[data-attacking]').count(), 'no attacker chosen').toBe(0);
-    expect.soft(commands(stack, 0, before), 'nothing reached Forge').toEqual([]);
-
-    // One attacker, by the finger's own drag onto bob, so bob has something to block.
-    const [bears] = await ownNamed(page, 'Grizzly Bears');
-    const bearsCard = page.locator(`[data-board-card="${bears}"]`);
-    await bearsCard.scrollIntoViewIfNeeded();
-    const from = await centre(bearsCard);
-    await touchDrag(page, from, line(from, await centre(page.locator('[data-testid="seat-chip-opp"] [data-player-face]')), 14));
-    await expect(bearsCard, 'the Bears attack').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
-    await enabledOk(page).tap();
-
-    await expect.poll(() => bob.page.getByTestId('live-says').textContent(), { timeout: 30_000 }).toMatch(/block/i);
-    const bobBoxes = await countBoxes(bob.page);
-    const blocking = serverLog(stack).length;
-    // Alice's board (her lands and her attacker, nothing offered), and bob's own creatures (offered as blockers).
-    for (const lane of ['lane-their-lands', 'lane-their-permanents', 'lane-my-permanents']) {
-      expect.soft(await swipeLane(bob.page, lane), `declare blockers: a swipe scrolls ${lane}`).toBeGreaterThan(0);
-    }
-    expect.soft(await bobBoxes(), 'no box drawn').toBe(0);
-    expect.soft(await bob.page.locator('li.board-card[data-blocking]').count(), 'no blocker chosen').toBe(0);
-    expect.soft(commands(stack, 1, blocking), 'nothing reached Forge').toEqual([]);
-  } finally {
-    await stack.stop();
+  // Bob's creatures (nothing offered), Alice's lands (nothing offered), Alice's creatures (offered as attackers).
+  for (const lane of ['lane-their-permanents', 'lane-my-lands', 'lane-my-permanents']) {
+    expect.soft(await swipeLane(page, lane), `declare attackers: a swipe scrolls ${lane}`).toBeGreaterThan(0);
   }
+  await pinch(page, { scale: 1.6 });
+  await page.waitForTimeout(400);
+  expect.soft(await swipeLane(page, 'lane-their-permanents'), 'pinch-zoomed, a swipe still scrolls').toBeGreaterThan(0);
+  expect.soft(await aliceBoxes(), 'no box drawn').toBe(0);
+  expect.soft(await page.locator('li.board-card[data-attacking]').count(), 'no attacker chosen').toBe(0);
+  expect.soft(commands(stack, 0, before), 'nothing reached Forge').toEqual([]);
+
+  // One attacker, by the finger's own drag onto bob, so bob has something to block.
+  const [bears] = await ownNamed(page, 'Grizzly Bears');
+  const bearsCard = page.locator(`[data-board-card="${bears}"]`);
+  await bearsCard.scrollIntoViewIfNeeded();
+  const from = await centre(bearsCard);
+  await touchDrag(page, from, line(from, await centre(page.locator('[data-testid="seat-chip-opp"] [data-player-face]')), 14));
+  await expect(bearsCard, 'the Bears attack').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  await enabledOk(page).tap();
+
+  await expect.poll(() => bob.page.getByTestId('live-says').textContent(), { timeout: 30_000 }).toMatch(/block/i);
+  const bobBoxes = await countBoxes(bob.page);
+  const blocking = serverLog(stack).length;
+  // Alice's board (her lands and her attacker, nothing offered), and bob's own creatures (offered as blockers).
+  for (const lane of ['lane-their-lands', 'lane-their-permanents', 'lane-my-permanents']) {
+    expect.soft(await swipeLane(bob.page, lane), `declare blockers: a swipe scrolls ${lane}`).toBeGreaterThan(0);
+  }
+  expect.soft(await bobBoxes(), 'no box drawn').toBe(0);
+  expect.soft(await bob.page.locator('li.board-card[data-blocking]').count(), 'no blocker chosen').toBe(0);
+  expect.soft(commands(stack, 1, blocking), 'nothing reached Forge').toEqual([]);
 });

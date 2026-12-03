@@ -49,7 +49,7 @@ import { FRIENDS } from './identities.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { enterMatch, grindPriority, makeTitled, nextPhaseLive, resizeWindow, says, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { closeSettings, settingsPopover } from './play/w32.ts';
 import { recordSurface, type Surface } from './play/surface.ts';
@@ -129,87 +129,80 @@ async function toFirstPriority(alice: Friend, bob: Friend): Promise<Friend> {
 
 /* ── 1. Start, and End Turn ──────────────────────────────────────────── */
 
-test(titled('the turn reads Start with no name under it (Q1); End Turn passes skipped phases at once, the preference is scoped to the End Turn seat (Q5)'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the turn reads Start with no name under it (Q1); End Turn passes skipped phases at once, the preference is scoped to the End Turn seat (Q5)'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    for (const f of [alice, bob]) await installFrameClock(f.page);
-    await resizeWindow(alice.page, { width: 1280, height: 800 });
-    await enterMatch(alice, bob, stack.origin);
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  for (const f of [alice, bob]) await installFrameClock(f.page);
+  await resizeWindow(alice.page, { width: 1280, height: 800 });
+  await enterMatch(alice, bob, stack.origin);
 
-    // Q1: before turn 1 the rail says Start, and the name that sat under it is gone.
-    for (const f of [alice, bob]) {
-      await expect(f.page.getByTestId('live-turn-n'), `${f.name}: turn 0 reads Start`).toHaveText('Start');
-      expect(turnNumber(await f.page.getByTestId('live-turn-n').textContent()), 'Start is turn 0').toBe(0);
-      await expect(f.page.locator('.live__turn-who'), `${f.name}: no name under the turn counter`).toHaveCount(0);
-      await expect(f.page.getByTestId('live-phases'), `${f.name}: data-whose stays for the specs`).toHaveAttribute('data-whose', /^(yours|theirs|nobody)$/);
-    }
-
-    for (const f of [alice, bob]) await watchPhases(f.page);
-    const first = await toFirstPriority(alice, bob);
-    const second = first === alice ? bob : alice;
-    await expect(first.page.getByTestId('live-turn-n'), 'turn 1 has a number').toHaveText(/^\d+$/);
-
-    // ── End Turn: every phase the seat is not stopped at passes without Forge's pause.
-    const endTurnOn = Number(await first.page.getByTestId('live-turn-n').innerText());
-    const clicked = await mark(first.page);
-    await first.page.getByTestId('live-button-end-turn').click();
-    await expect
-      .poll(async () => (await phasesOf(first.page)).filter((e) => e.t > clicked && e.whose === 'theirs').length, { timeout: 60_000, message: 'the End Turn ran the turn out' })
-      .toBeGreaterThan(0);
-    const own = (await phasesOf(first.page)).filter((e) => e.t > clicked && e.whose === 'yours');
-    const endTurnGaps = gaps(own);
-    const frames = await frameGaps(first.page, own);
-    const frameRate = await frameIntervals(first.page);
-    console.log(
-      `[w32 q5] End Turn: ${own.map((e) => e.phase).join(' > ')}; gaps ${endTurnGaps.join(', ')} ms = ${frames.join(', ')} frame(s) at p50 ${frameRate.p50} ms/frame; click to first ${Math.round((own[0]?.t ?? clicked) - clicked)} ms`,
-    );
-    expect(endTurnGaps.length, 'an End Turn passes through several phases to measure').toBeGreaterThanOrEqual(3);
-    // "At once", without a clock: the End Turn seat's game thread READ the skip on that turn (the
-    // bridge's `pace-read`, from the very pref Forge's auto-pass sleep branch reads). The gaps are
-    // logged only: "one gap under Forge's 200 ms sleep" measured the runner, and lost on two loaded
-    // ones whose every skipped gap was stretched past it (CI 11-22: 252, 330, 471 and 239, 205, 240 ms).
-    const firstSeat = first === alice ? 0 : 1;
-    await expect
-      .poll(
-        () => serverLog(stack).some((l) => l.evt === 'bridge-pace-read' && l.seat === firstSeat && l.skipPhaseDelay === true && l.turn === endTurnOn),
-        { timeout: 10_000, message: `End Turn: seat ${firstSeat}'s game thread read the phase-delay skip on turn ${endTurnOn}` },
-      )
-      .toBe(true);
-
-    // ── A pass that is NOT an End Turn: the other seat, on its own turn, presses OK at
-    // its main phase; the phases it passes through keep Forge's pace. T6: `board.ts`'s own
-    // `grindPriority` — the first seat is not the one being measured, so it is the only one pressed.
-    await grindPriority([first.page], () => endTurnOffered(second.page), { timeoutMs: 18_000, intervalMs: 150 });
-    expect(await endTurnOffered(second.page), `${second.name} reached its own main phase`).toBe(true);
-    const passed = await mark(second.page);
-    await nextPhaseLive(second.page).click();
-    await expect
-      .poll(async () => {
-        for (const f of [alice, bob]) await answerPrompt(f.page);
-        return (await phasesOf(second.page)).filter((e) => e.t > passed).length;
-      }, { timeout: 60_000, message: 'an ordinary pass moved the game on' })
-      .toBeGreaterThanOrEqual(2);
-    const passes = (await phasesOf(second.page)).filter((e) => e.t > passed && e.whose === 'yours');
-    const passGaps = gaps(passes);
-    console.log(`[w32 q5] plain pass: ${passes.map((e) => e.phase).join(' > ')}; gaps ${passGaps.join(', ')} ms`);
-    // Lane S's finding (`q5-end-turn-pacing.md`): an ordinary pass is our server clicking a
-    // live prompt, and Forge's pause is only ever hit by its own auto-pass (End Turn). So an
-    // ordinary pass has no pause to measure; what is asserted is the SCOPE, from the bridge's
-    // own `pace` lines: the preference went on once, for the End Turn seat only, and was
-    // lifted again, and the other seat's ordinary pass never switched it on.
-    await expect
-      .poll(() => serverLog(stack).filter((l) => l.evt === 'bridge-pace').length, { timeout: 10_000, message: 'the bridge reported the preference flips' })
-      .toBeGreaterThanOrEqual(2);
-    const pace = serverLog(stack).filter((l) => l.evt === 'bridge-pace').map((l) => `${String(l.seat)}:${String(l.skipPhaseDelay)}`);
-    expect(pace, 'on at the End Turn click for that seat only, then off; nothing for the ordinary pass').toEqual([`${firstSeat}:true`, `${firstSeat}:false`]);
-  } finally {
-    await stack.stop();
+  // Q1: before turn 1 the rail says Start, and the name that sat under it is gone.
+  for (const f of [alice, bob]) {
+    await expect(f.page.getByTestId('live-turn-n'), `${f.name}: turn 0 reads Start`).toHaveText('Start');
+    expect(turnNumber(await f.page.getByTestId('live-turn-n').textContent()), 'Start is turn 0').toBe(0);
+    await expect(f.page.locator('.live__turn-who'), `${f.name}: no name under the turn counter`).toHaveCount(0);
+    await expect(f.page.getByTestId('live-phases'), `${f.name}: data-whose stays for the specs`).toHaveAttribute('data-whose', /^(yours|theirs|nobody)$/);
   }
+
+  for (const f of [alice, bob]) await watchPhases(f.page);
+  const first = await toFirstPriority(alice, bob);
+  const second = first === alice ? bob : alice;
+  await expect(first.page.getByTestId('live-turn-n'), 'turn 1 has a number').toHaveText(/^\d+$/);
+
+  // ── End Turn: every phase the seat is not stopped at passes without Forge's pause.
+  const endTurnOn = Number(await first.page.getByTestId('live-turn-n').innerText());
+  const clicked = await mark(first.page);
+  await first.page.getByTestId('live-button-end-turn').click();
+  await expect
+    .poll(async () => (await phasesOf(first.page)).filter((e) => e.t > clicked && e.whose === 'theirs').length, { timeout: 60_000, message: 'the End Turn ran the turn out' })
+    .toBeGreaterThan(0);
+  const own = (await phasesOf(first.page)).filter((e) => e.t > clicked && e.whose === 'yours');
+  const endTurnGaps = gaps(own);
+  const frames = await frameGaps(first.page, own);
+  const frameRate = await frameIntervals(first.page);
+  console.log(
+    `[w32 q5] End Turn: ${own.map((e) => e.phase).join(' > ')}; gaps ${endTurnGaps.join(', ')} ms = ${frames.join(', ')} frame(s) at p50 ${frameRate.p50} ms/frame; click to first ${Math.round((own[0]?.t ?? clicked) - clicked)} ms`,
+  );
+  expect(endTurnGaps.length, 'an End Turn passes through several phases to measure').toBeGreaterThanOrEqual(3);
+  // "At once", without a clock: the End Turn seat's game thread READ the skip on that turn (the
+  // bridge's `pace-read`, from the very pref Forge's auto-pass sleep branch reads). The gaps are
+  // logged only: "one gap under Forge's 200 ms sleep" measured the runner, and lost on two loaded
+  // ones whose every skipped gap was stretched past it (CI 11-22: 252, 330, 471 and 239, 205, 240 ms).
+  const firstSeat = first === alice ? 0 : 1;
+  await expect
+    .poll(
+      () => serverLog(stack).some((l) => l.evt === 'bridge-pace-read' && l.seat === firstSeat && l.skipPhaseDelay === true && l.turn === endTurnOn),
+      { timeout: 10_000, message: `End Turn: seat ${firstSeat}'s game thread read the phase-delay skip on turn ${endTurnOn}` },
+    )
+    .toBe(true);
+
+  // ── A pass that is NOT an End Turn: the other seat, on its own turn, presses OK at
+  // its main phase; the phases it passes through keep Forge's pace. T6: `board.ts`'s own
+  // `grindPriority` — the first seat is not the one being measured, so it is the only one pressed.
+  await grindPriority([first.page], () => endTurnOffered(second.page), { timeoutMs: 18_000, intervalMs: 150 });
+  expect(await endTurnOffered(second.page), `${second.name} reached its own main phase`).toBe(true);
+  const passed = await mark(second.page);
+  await nextPhaseLive(second.page).click();
+  await expect
+    .poll(async () => {
+      for (const f of [alice, bob]) await answerPrompt(f.page);
+      return (await phasesOf(second.page)).filter((e) => e.t > passed).length;
+    }, { timeout: 60_000, message: 'an ordinary pass moved the game on' })
+    .toBeGreaterThanOrEqual(2);
+  const passes = (await phasesOf(second.page)).filter((e) => e.t > passed && e.whose === 'yours');
+  const passGaps = gaps(passes);
+  console.log(`[w32 q5] plain pass: ${passes.map((e) => e.phase).join(' > ')}; gaps ${passGaps.join(', ')} ms`);
+  // Lane S's finding (`q5-end-turn-pacing.md`): an ordinary pass is our server clicking a
+  // live prompt, and Forge's pause is only ever hit by its own auto-pass (End Turn). So an
+  // ordinary pass has no pause to measure; what is asserted is the SCOPE, from the bridge's
+  // own `pace` lines: the preference went on once, for the End Turn seat only, and was
+  // lifted again, and the other seat's ordinary pass never switched it on.
+  await expect
+    .poll(() => serverLog(stack).filter((l) => l.evt === 'bridge-pace').length, { timeout: 10_000, message: 'the bridge reported the preference flips' })
+    .toBeGreaterThanOrEqual(2);
+  const pace = serverLog(stack).filter((l) => l.evt === 'bridge-pace').map((l) => `${String(l.seat)}:${String(l.skipPhaseDelay)}`);
+  expect(pace, 'on at the End Turn click for that seat only, then off; nothing for the ordinary pass').toEqual([`${firstSeat}:true`, `${firstSeat}:false`]);
 });
 
 /* ── 2. an avatar given on joining, and an avatar change, reach the board ─ */
@@ -274,101 +267,87 @@ async function aliceWears(alice: Friend, bob: Friend, sprite: string, when: stri
 }
 
 
-test(titled('a player who never picked wears the character their account was given, and changing the saved avatar mid-match redraws that seat\'s face on both boards, with no reload (Q6)'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a player who never picked wears the character their account was given, and changing the saved avatar mid-match redraws that seat\'s face on both boards, with no reload (Q6)'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    for (const f of [alice, bob]) await standInFleet(f);
-    const { roomUrl } = await enterMatch(alice, bob, stack.origin);
-    const roomId = /\/room\/(r-[0-9a-f]{12})$/.exec(roomUrl)?.[1];
-    if (roomId === undefined) throw new Error(`no room id in ${roomUrl}`);
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  for (const f of [alice, bob]) await standInFleet(f);
+  const { roomUrl } = await enterMatch(alice, bob, stack.origin);
+  const roomId = /\/room\/(r-[0-9a-f]{12})$/.exec(roomUrl)?.[1];
+  if (roomId === undefined) throw new Error(`no room id in ${roomUrl}`);
 
-    const res = await alice.context.request.get(`${stack.origin}${PREFIX}/api/rooms/${roomId}`);
-    expect(res.ok(), `the room answers (${res.status()})`).toBe(true);
-    const members = ((await res.json()) as { members: { name: string; avatarId?: string }[] }).members;
-    for (const m of members) console.log(`[w32 avatar] room ${roomId} member ${m.name} avatarId=${m.avatarId ?? '(none)'}`);
-    expect(members, 'both players are in the room').toHaveLength(2);
-    // Each account's character, as prefs-api answers its own person (it draws and keeps one for an account that never picked).
-    const accountSprite = async (f: Friend): Promise<string> => {
-      const own = await f.context.request.get(`${stack.origin}${PREFS_MOUNT}/api/v1/_avatar`);
-      expect(own.ok(), `${f.name}'s account answers (${own.status()})`).toBe(true);
-      const { sprite } = (await own.json()) as { sprite: string | null };
-      if (sprite === null) throw new Error(`${f.name}'s account has no character`);
-      return sprite;
-    };
-    const theirs = { alice: await accountSprite(alice), bob: await accountSprite(bob) };
-    console.log(`[w32 avatar] accounts: alice=${theirs.alice} bob=${theirs.bob}`);
-    // Member names are the edge's user ids, not the friends' names, so the room's characters are checked as a set.
-    expect(members.map((m) => m.avatarId ?? '(none)').sort(), 'each member wears their account’s character').toEqual([theirs.alice, theirs.bob].sort());
+  const res = await alice.context.request.get(`${stack.origin}${PREFIX}/api/rooms/${roomId}`);
+  expect(res.ok(), `the room answers (${res.status()})`).toBe(true);
+  const members = ((await res.json()) as { members: { name: string; avatarId?: string }[] }).members;
+  for (const m of members) console.log(`[w32 avatar] room ${roomId} member ${m.name} avatarId=${m.avatarId ?? '(none)'}`);
+  expect(members, 'both players are in the room').toHaveLength(2);
+  // Each account's character, as prefs-api answers its own person (it draws and keeps one for an account that never picked).
+  const accountSprite = async (f: Friend): Promise<string> => {
+    const own = await f.context.request.get(`${stack.origin}${PREFS_MOUNT}/api/v1/_avatar`);
+    expect(own.ok(), `${f.name}'s account answers (${own.status()})`).toBe(true);
+    const { sprite } = (await own.json()) as { sprite: string | null };
+    if (sprite === null) throw new Error(`${f.name}'s account has no character`);
+    return sprite;
+  };
+  const theirs = { alice: await accountSprite(alice), bob: await accountSprite(bob) };
+  console.log(`[w32 avatar] accounts: alice=${theirs.alice} bob=${theirs.bob}`);
+  // Member names are the edge's user ids, not the friends' names, so the room's characters are checked as a set.
+  expect(members.map((m) => m.avatarId ?? '(none)').sort(), 'each member wears their account’s character').toEqual([theirs.alice, theirs.bob].sort());
 
-    const drawn = async (face: Locator): Promise<string | null> => face.getAttribute('data-avatar', { timeout: 30_000 }).catch(() => null);
-    for (const [f, other] of [
-      [alice, bob],
-      [bob, alice],
-    ] as const) {
-      const own = await drawn(ownFace(f));
-      const seen = await drawn(theirFace(other));
-      console.log(`[w32 avatar] ${f.name}'s face: on their screen data-avatar=${own ?? '(none)'}, on ${other.name}'s data-avatar=${seen ?? '(none)'}`);
-      if (own === null) throw new Error(`${f.name}'s own screen draws no avatar on their face`);
-      expect(own, `${f.name}'s face is their account's character`).toBe(f === alice ? theirs.alice : theirs.bob);
-      await expect(theirFace(other), `${other.name}'s screen draws ${f.name}'s face with the same avatar`).toHaveAttribute('data-avatar', own);
-      for (const face of [ownFace(f), theirFace(other)]) {
-        await expect(face.getByTestId('seat-avatar'), `${f.name}'s face is that character's image`).toHaveAttribute('src', new RegExp(`square_${own}\\.png(\\?v=\\d+)?$`));
-      }
+  const drawn = async (face: Locator): Promise<string | null> => face.getAttribute('data-avatar', { timeout: 30_000 }).catch(() => null);
+  for (const [f, other] of [
+    [alice, bob],
+    [bob, alice],
+  ] as const) {
+    const own = await drawn(ownFace(f));
+    const seen = await drawn(theirFace(other));
+    console.log(`[w32 avatar] ${f.name}'s face: on their screen data-avatar=${own ?? '(none)'}, on ${other.name}'s data-avatar=${seen ?? '(none)'}`);
+    if (own === null) throw new Error(`${f.name}'s own screen draws no avatar on their face`);
+    expect(own, `${f.name}'s face is their account's character`).toBe(f === alice ? theirs.alice : theirs.bob);
+    await expect(theirFace(other), `${other.name}'s screen draws ${f.name}'s face with the same avatar`).toHaveAttribute('data-avatar', own);
+    for (const face of [ownFace(f), theirFace(other)]) {
+      await expect(face.getByTestId('seat-avatar'), `${f.name}'s face is that character's image`).toHaveAttribute('src', new RegExp(`square_${own}\\.png(\\?v=\\d+)?$`));
     }
-
-    const navigations: string[] = [];
-    for (const f of [alice, bob]) f.page.on('framenavigated', (fr) => fr === f.page.mainFrame() && navigations.push(`${f.name}: ${fr.url()}`));
-    const before = navigations.length;
-
-    for (const sprite of ['e2e-sprite-one', 'e2e-sprite-two']) {
-      await pickSprite(alice, sprite);
-      await aliceWears(alice, bob, sprite, 'redrawn');
-    }
-    expect(navigations.length, 'the pages were not reloaded to show it').toBe(before);
-  } finally {
-    await stack.stop();
   }
+
+  const navigations: string[] = [];
+  for (const f of [alice, bob]) f.page.on('framenavigated', (fr) => fr === f.page.mainFrame() && navigations.push(`${f.name}: ${fr.url()}`));
+  const before = navigations.length;
+
+  for (const sprite of ['e2e-sprite-one', 'e2e-sprite-two']) {
+    await pickSprite(alice, sprite);
+    await aliceWears(alice, bob, sprite, 'redrawn');
+  }
+  expect(navigations.length, 'the pages were not reloaded to show it').toBe(before);
 });
 
-test(titled("after a deploy mid-match, a seat keeps the avatar its player picked, and a change after it still redraws that seat's face on both boards"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("after a deploy mid-match, a seat keeps the avatar its player picked, and a change after it still redraws that seat's face on both boards"), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    for (const f of [alice, bob]) await standInFleet(f);
-    const { matchId } = await enterMatch(alice, bob, stack.origin);
-    await pickSprite(alice, 'e2e-sprite-one');
-    await aliceWears(alice, bob, 'e2e-sprite-one', 'before the deploy');
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  for (const f of [alice, bob]) await standInFleet(f);
+  const { matchId } = await enterMatch(alice, bob, stack.origin);
+  await pickSprite(alice, 'e2e-sprite-one');
+  await aliceWears(alice, bob, 'e2e-sprite-one', 'before the deploy');
 
-    await stack.restart();
-    for (const f of [alice, bob]) {
-      await expect(f.page.getByTestId('live-status'), `${f.name} is back in the match after the deploy`).toHaveCount(0, { timeout: 60_000 });
-    }
-    console.log(`[w32 restart] deployed mid-match; ${matchId} carried on`);
-    await aliceWears(alice, bob, 'e2e-sprite-one', 'after the deploy');
-
-    await pickSprite(alice, 'e2e-sprite-two');
-    await aliceWears(alice, bob, 'e2e-sprite-two', 'changed after the deploy');
-
-    // And the game that carried on through the deploy is reported when it ends,
-    // not skipped for want of a start the old process held. This stack has no
-    // service key, so the report stops at the reporter, which says so.
-    await bob.page.getByTestId('live-concede').click();
-    await bob.page.getByTestId('live-concede-yes').click();
-    const statsRows = () => serverLog(stack).filter((r) => r.svc === 'cardtable-stats');
-    await expect.poll(() => statsRows().length, { message: 'the ended match reached the stats', timeout: 45_000 }).toBeGreaterThan(0);
-    console.log(`[w32 restart] stats after the game: ${JSON.stringify(statsRows())}`);
-    expect(statsRows().filter((r) => r.evt === 'stats-skipped'), `${matchId} is not skipped`).toEqual([]);
-    expect(statsRows().map((r) => r.evt)).toContain('stats-disabled');
-  } finally {
-    await stack.stop();
+  await stack.restart();
+  for (const f of [alice, bob]) {
+    await expect(f.page.getByTestId('live-status'), `${f.name} is back in the match after the deploy`).toHaveCount(0, { timeout: 60_000 });
   }
+  console.log(`[w32 restart] deployed mid-match; ${matchId} carried on`);
+  await aliceWears(alice, bob, 'e2e-sprite-one', 'after the deploy');
+
+  await pickSprite(alice, 'e2e-sprite-two');
+  await aliceWears(alice, bob, 'e2e-sprite-two', 'changed after the deploy');
+
+  // And the game that carried on through the deploy is reported when it ends,
+  // not skipped for want of a start the old process held. This stack has no
+  // service key, so the report stops at the reporter, which says so.
+  await bob.page.getByTestId('live-concede').click();
+  await bob.page.getByTestId('live-concede-yes').click();
+  const statsRows = () => serverLog(stack).filter((r) => r.svc === 'cardtable-stats');
+  await expect.poll(() => statsRows().length, { message: 'the ended match reached the stats', timeout: 45_000 }).toBeGreaterThan(0);
+  console.log(`[w32 restart] stats after the game: ${JSON.stringify(statsRows())}`);
+  expect(statsRows().filter((r) => r.evt === 'stats-skipped'), `${matchId} is not skipped`).toEqual([]);
+  expect(statsRows().map((r) => r.evt)).toContain('stats-disabled');
 });

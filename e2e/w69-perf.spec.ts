@@ -30,7 +30,7 @@
 import { expect, test, type Browser, type CDPSession, type Page } from '@playwright/test';
 
 import { clickHandCard, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { CATEGORIES, f1, f2, framesOf, pct, tickEveryFrame, topSelf, worstFrames, type CpuProfile, type Kind, type Seen, type TraceEvent } from './play/perf-trace.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -166,12 +166,9 @@ async function wave(page: Page, centre: { x: number; y: number }, r: { x: number
   }
 }
 
-test(titled('dragging a hand card, a battlefield card and an ability chip never lays the board out again, on either screen'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('dragging a hand card, a battlefield card and an ability chip never lays the board out again, on either screen'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
   const unhook = hookContexts(browser);
-  const stack = await startPlayStack(forge);
   try {
     const { alice, bob } = await startScenarioMatch(browser, stack, 'w69-perf');
     unhook();
@@ -303,6 +300,5 @@ test(titled('dragging a hand card, a battlefield card and an ability chip never 
     }
   } finally {
     unhook();
-    await stack.stop();
   }
 });

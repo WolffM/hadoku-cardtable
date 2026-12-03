@@ -15,7 +15,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { enabledOk, makeTitled, stackCount } from './play/board.ts';
 import { chipOf, triggerOnStack } from './play/chip.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -57,49 +57,42 @@ const CASES = [
 ] as const;
 
 for (const c of CASES) {
-  test(titled(`${c.name}: the ability chip reads the ability’s own text, without Forge’s stack notes, on both screens`), async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest(titled(`${c.name}: the ability chip reads the ability’s own text, without Forge’s stack notes, on both screens`), async ({ browser, stack }) => {
     test.setTimeout(4 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice, bob } = await startScenarioMatch(browser, stack, c.scenario);
-      await c.onStack(alice.page, bob.page);
+    const { alice, bob } = await startScenarioMatch(browser, stack, c.scenario);
+    await c.onStack(alice.page, bob.page);
 
-      for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
-        const chip = chipOf(page);
-        const text = ((await chip.locator('.placed__chip-text').textContent()) ?? '').trim();
-        const name = ((await chip.locator('.placed__chip-name').textContent()) ?? '').trim();
-        const label = (await chip.getAttribute('aria-label')) ?? '';
-        console.log(`[w69-chip-text] ${c.name} ${who} band="${name}" text="${text}" label="${label}"`);
-        expect(text, `${who}: the chip reads the ability’s own text`).toContain(c.reads);
-        expect(text, `${who}: and none of Forge’s stack notes`).not.toMatch(NOTES);
-        if (c.target !== null) expect(label, `${who}: the target is still named, on the chip’s accessible name`).toContain(`→ ${c.target}`);
+    for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+      const chip = chipOf(page);
+      const text = ((await chip.locator('.placed__chip-text').textContent()) ?? '').trim();
+      const name = ((await chip.locator('.placed__chip-name').textContent()) ?? '').trim();
+      const label = (await chip.getAttribute('aria-label')) ?? '';
+      console.log(`[w69-chip-text] ${c.name} ${who} band="${name}" text="${text}" label="${label}"`);
+      expect(text, `${who}: the chip reads the ability’s own text`).toContain(c.reads);
+      expect(text, `${who}: and none of Forge’s stack notes`).not.toMatch(NOTES);
+      if (c.target !== null) expect(label, `${who}: the target is still named, on the chip’s accessible name`).toContain(`→ ${c.target}`);
 
-        // Where the chip shows, not its centre: the decision window opens over the board's middle,
-        // where a spell released there is placed, and can cover part of the chip (alice's witness
-        // chip ran from y 387 to 502 under a window ending at 421 once the one-table seam moved it).
-        const at = await chip.evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          for (const fy of [0.9, 0.75, 0.5, 0.25, 0.1]) {
-            for (const fx of [0.5, 0.25, 0.75, 0.1, 0.9]) {
-              const hit = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
-              if (hit !== null && el.contains(hit)) return { x: r.width * fx, y: r.height * fy };
-            }
+      // Where the chip shows, not its centre: the decision window opens over the board's middle,
+      // where a spell released there is placed, and can cover part of the chip (alice's witness
+      // chip ran from y 387 to 502 under a window ending at 421 once the one-table seam moved it).
+      const at = await chip.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        for (const fy of [0.9, 0.75, 0.5, 0.25, 0.1]) {
+          for (const fx of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+            const hit = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+            if (hit !== null && el.contains(hit)) return { x: r.width * fx, y: r.height * fy };
           }
-          return null;
-        });
-        expect(at, `${who}: some of the chip shows beside the decision window`).not.toBeNull();
-        await chip.hover({ position: at! });
-        const panel = page.locator('[data-inspect] [data-ability-chip] .placed__chip-text');
-        await expect(panel, `${who}: hovering the chip opens the expanded view`).toHaveCount(1);
-        const enlarged = ((await panel.textContent()) ?? '').trim();
-        console.log(`[w69-chip-text] ${c.name} ${who} inspector text="${enlarged}"`);
-        expect(enlarged, `${who}: the expanded view reads the same`).toBe(text);
-        await page.mouse.move(2, 2);
-      }
-    } finally {
-      await stack.stop();
+        }
+        return null;
+      });
+      expect(at, `${who}: some of the chip shows beside the decision window`).not.toBeNull();
+      await chip.hover({ position: at! });
+      const panel = page.locator('[data-inspect] [data-ability-chip] .placed__chip-text');
+      await expect(panel, `${who}: hovering the chip opens the expanded view`).toHaveCount(1);
+      const enlarged = ((await panel.textContent()) ?? '').trim();
+      console.log(`[w69-chip-text] ${c.name} ${who} inspector text="${enlarged}"`);
+      expect(enlarged, `${who}: the expanded view reads the same`).toBe(text);
+      await page.mouse.move(2, 2);
     }
   });
 }

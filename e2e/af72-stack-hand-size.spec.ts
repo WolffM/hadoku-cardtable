@@ -23,7 +23,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castByDrag, enabledOk, handCardNamed, makeTitled, offered, resizeWindow, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -90,59 +90,52 @@ async function landing(page: Page): Promise<{ t: number; ghost: number | null; f
   return page.evaluate(() => (window as unknown as { __af72: { t: number; ghost: number | null; field: number | null }[] }).__af72);
 }
 
-test(titled('a spell on the stack is a hand card’s size, sharp and a little more saturated, and shrinks into its slot as it resolves — on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a spell on the stack is a hand card’s size, sharp and a little more saturated, and shrinks into its slot as it resolves — on both screens'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'st-stack-resolve');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
-    const field = (await alice.page.locator('[data-zone="battlefield"][data-owner="you"]').boundingBox())!;
-    const at = { x: Math.round(field.x + field.width * 0.6), y: Math.round(field.y + field.height * 0.5) };
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'st-stack-resolve');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
+  const field = (await alice.page.locator('[data-zone="battlefield"][data-owner="you"]').boundingBox())!;
+  const at = { x: Math.round(field.x + field.width * 0.6), y: Math.round(field.y + field.height * 0.5) };
 
-    const bears = await handCardNamed(alice.page, 'Grizzly Bears');
-    expect(bears, 'Grizzly Bears is in alice’s hand').not.toBeUndefined();
-    await castByDrag(alice.page, stack, bears!, at);
-    await expect.poll(() => stackCount(alice.page), { timeout: 10_000, message: 'the Bears are on the stack' }).toBe(1);
-    await expect.poll(async () => (await offered(bob.page)).length > 0 && (await enabledOk(bob.page).count()) > 0, { timeout: 20_000, message: 'bob holds priority over the Bears' }).toBe(true);
+  const bears = await handCardNamed(alice.page, 'Grizzly Bears');
+  expect(bears, 'Grizzly Bears is in alice’s hand').not.toBeUndefined();
+  await castByDrag(alice.page, stack, bears!, at);
+  await expect.poll(() => stackCount(alice.page), { timeout: 10_000, message: 'the Bears are on the stack' }).toBe(1);
+  await expect.poll(async () => (await offered(bob.page)).length > 0 && (await enabledOk(bob.page).count()) > 0, { timeout: 20_000, message: 'bob holds priority over the Bears' }).toBe(true);
 
-    for (const [who, page] of [
-      ['alice', alice.page],
-      ['bob', bob.page],
-    ] as const) {
-      let look: OnStack | null = null;
-      try {
-        // Bob's copy turns over once its art is decoded; the size is the same either way.
-        await expect.poll(async () => (look = await onStack(page)) !== null && Math.abs(look.stack - look.hand) <= 1, { timeout: 10_000, message: `${who}: the stack card is a hand card’s size` }).toBe(true);
-      } finally {
-        log(`on the stack (${who})`, look);
-      }
-      const l = look as OnStack | null;
-      expect(l!.stack, `${who}: bigger than a battlefield card`).toBeGreaterThan(l!.field + 4);
-      expect(l!.faceFilter, `${who}: its face is sharp — no displacing haze over it`).not.toMatch(/url\(/);
-      const saturate = /saturate\(([\d.]+)\)/.exec(l!.faceFilter);
-      expect(Number(saturate?.[1] ?? 1), `${who}: and a little more saturated`).toBeGreaterThan(1.05);
+  for (const [who, page] of [
+    ['alice', alice.page],
+    ['bob', bob.page],
+  ] as const) {
+    let look: OnStack | null = null;
+    try {
+      // Bob's copy turns over once its art is decoded; the size is the same either way.
+      await expect.poll(async () => (look = await onStack(page)) !== null && Math.abs(look.stack - look.hand) <= 1, { timeout: 10_000, message: `${who}: the stack card is a hand card’s size` }).toBe(true);
+    } finally {
+      log(`on the stack (${who})`, look);
     }
+    const l = look as OnStack | null;
+    expect(l!.stack, `${who}: bigger than a battlefield card`).toBeGreaterThan(l!.field + 4);
+    expect(l!.faceFilter, `${who}: its face is sharp — no displacing haze over it`).not.toMatch(/url\(/);
+    const saturate = /saturate\(([\d.]+)\)/.exec(l!.faceFilter);
+    expect(Number(saturate?.[1] ?? 1), `${who}: and a little more saturated`).toBeGreaterThan(1.05);
+  }
 
-    await recordLanding(alice.page, 'Grizzly Bears');
-    await recordLanding(bob.page, 'Grizzly Bears');
-    await enabledOk(bob.page).first().click();
-    for (const [who, page] of [
-      ['alice', alice.page],
-      ['bob', bob.page],
-    ] as const) {
-      const frames = await landing(page);
-      const ghost = frames.filter((f) => f.ghost !== null).map((f) => f.ghost!);
-      const slot = frames.filter((f) => f.field !== null).at(-1)?.field ?? 0;
-      const hand = (await page.locator('.seat[data-viewer] [data-zone="hand"] li:is(.board-card, .card-back)').first().evaluate((el) => Number.parseFloat(getComputedStyle(el).width))) || 0;
-      log(`landing (${who})`, { hand, slot, ghost: ghost.join(' ') });
-      expect(ghost.length, `${who}: one stand-in lands the Bears`).toBeGreaterThan(0);
-      expect(Math.abs(ghost[0]! - hand), `${who}: it starts at the hand card’s size (${ghost[0]} vs ${hand})`).toBeLessThanOrEqual(2);
-      expect(Math.abs(ghost.at(-1)! - slot), `${who}: and ends at the slot’s (${ghost.at(-1)} vs ${slot})`).toBeLessThanOrEqual(2);
-      expect(ghost.some((g) => g < ghost[0]! - 2 && g > slot + 2), `${who}: shrinking through the sizes between, not in one step`).toBe(true);
-    }
-  } finally {
-    await stack.stop();
+  await recordLanding(alice.page, 'Grizzly Bears');
+  await recordLanding(bob.page, 'Grizzly Bears');
+  await enabledOk(bob.page).first().click();
+  for (const [who, page] of [
+    ['alice', alice.page],
+    ['bob', bob.page],
+  ] as const) {
+    const frames = await landing(page);
+    const ghost = frames.filter((f) => f.ghost !== null).map((f) => f.ghost!);
+    const slot = frames.filter((f) => f.field !== null).at(-1)?.field ?? 0;
+    const hand = (await page.locator('.seat[data-viewer] [data-zone="hand"] li:is(.board-card, .card-back)').first().evaluate((el) => Number.parseFloat(getComputedStyle(el).width))) || 0;
+    log(`landing (${who})`, { hand, slot, ghost: ghost.join(' ') });
+    expect(ghost.length, `${who}: one stand-in lands the Bears`).toBeGreaterThan(0);
+    expect(Math.abs(ghost[0]! - hand), `${who}: it starts at the hand card’s size (${ghost[0]} vs ${hand})`).toBeLessThanOrEqual(2);
+    expect(Math.abs(ghost.at(-1)! - slot), `${who}: and ends at the slot’s (${ghost.at(-1)} vs ${slot})`).toBeLessThanOrEqual(2);
+    expect(ghost.some((g) => g < ghost[0]! - 2 && g > slot + 2), `${who}: shrinking through the sizes between, not in one step`).toBe(true);
   }
 });

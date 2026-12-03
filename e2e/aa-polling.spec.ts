@@ -25,7 +25,7 @@ import { EDGE_ORIGIN, SESSION_COOKIE } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
 import { enterMatch, makeTitled, pressEnterGame, readyFromSideboard } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { choosePool, poolEras, poolValue } from './play/pool.ts';
 
@@ -215,52 +215,45 @@ test('an open room, the lobby and a hidden tab: no polling, and a change arrives
   }
 });
 
-test(titled('two result screens left open read nothing; one reloaded still rematches into the same new match'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('two result screens left open read nothing; one reloaded still rematches into the same new match'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    const { matchId } = await enterMatch(alice, bob, stack.origin);
-    await bob.page.getByTestId('live-concede').click();
-    await bob.page.getByTestId('live-concede-yes').click();
-    for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result'), `${f.name}'s result screen`).toBeVisible({ timeout: 45_000 });
-    await alice.page.waitForTimeout(3_000);
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  const { matchId } = await enterMatch(alice, bob, stack.origin);
+  await bob.page.getByTestId('live-concede').click();
+  await bob.page.getByTestId('live-concede-yes').click();
+  for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result'), `${f.name}'s result screen`).toBeVisible({ timeout: 45_000 });
+  await alice.page.waitForTimeout(3_000);
 
-    const logs = new Map<Friend, string[]>([alice, bob].map((f) => [f, countRoomReads(f.page)]));
-    await alice.page.waitForTimeout(IDLE_MS);
-    for (const [f, log] of logs) {
-      console.log(`[aa-poll] result screen idle ${IDLE_MS / 1000}s: ${f.name}=${since(log, 0)}`);
-      expect.soft(log.length, `${f.name}'s idle result screen reads the room at most a few times a minute`).toBeLessThanOrEqual(3);
-    }
-
-    // Alice reloads on her result screen: it still knows its room.
-    await alice.page.reload();
-    await expect(alice.page.getByTestId('game-result'), "alice's result screen after a reload").toBeVisible({ timeout: 45_000 });
-    await expect(alice.page.getByTestId('game-result-rematch'), 'alice can still ask for a rematch').toBeEnabled({ timeout: 15_000 });
-    const t0 = Date.now();
-    await alice.page.getByTestId('game-result-rematch').click();
-    await expect(bob.page.locator('[data-testid="game-result-face"][data-you="false"]').getByTestId('game-result-check'), "alice's check reaches bob").toBeVisible({
-      timeout: 10_000,
-    });
-    console.log(`[aa-poll] alice (reloaded) pressed Rematch: bob's screen drew her check after ${Date.now() - t0}ms`);
-    await bob.page.getByTestId('game-result-rematch').click();
-    for (const f of [alice, bob]) await readyFromSideboard(f.page);
-    // The next game exists once both are ready, but neither screen opens it by itself.
-    for (const f of [alice, bob]) await pressEnterGame(f.page);
-    for (const f of [alice, bob]) {
-      await expect.poll(() => MATCH_URL.exec(f.page.url())?.[1], { message: `${f.name} reaches a new match`, timeout: 120_000 }).not.toBe(matchId);
-    }
-    const a = MATCH_URL.exec(alice.page.url())?.[1];
-    const b = MATCH_URL.exec(bob.page.url())?.[1];
-    console.log(`[aa-poll] rematch after a reload: alice in ${a}, bob in ${b} (was ${matchId})`);
-    expect(b, 'both screens are in the same new match').toBe(a);
-    for (const f of [alice, bob]) await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
-  } finally {
-    await stack.stop();
+  const logs = new Map<Friend, string[]>([alice, bob].map((f) => [f, countRoomReads(f.page)]));
+  await alice.page.waitForTimeout(IDLE_MS);
+  for (const [f, log] of logs) {
+    console.log(`[aa-poll] result screen idle ${IDLE_MS / 1000}s: ${f.name}=${since(log, 0)}`);
+    expect.soft(log.length, `${f.name}'s idle result screen reads the room at most a few times a minute`).toBeLessThanOrEqual(3);
   }
+
+  // Alice reloads on her result screen: it still knows its room.
+  await alice.page.reload();
+  await expect(alice.page.getByTestId('game-result'), "alice's result screen after a reload").toBeVisible({ timeout: 45_000 });
+  await expect(alice.page.getByTestId('game-result-rematch'), 'alice can still ask for a rematch').toBeEnabled({ timeout: 15_000 });
+  const t0 = Date.now();
+  await alice.page.getByTestId('game-result-rematch').click();
+  await expect(bob.page.locator('[data-testid="game-result-face"][data-you="false"]').getByTestId('game-result-check'), "alice's check reaches bob").toBeVisible({
+    timeout: 10_000,
+  });
+  console.log(`[aa-poll] alice (reloaded) pressed Rematch: bob's screen drew her check after ${Date.now() - t0}ms`);
+  await bob.page.getByTestId('game-result-rematch').click();
+  for (const f of [alice, bob]) await readyFromSideboard(f.page);
+  // The next game exists once both are ready, but neither screen opens it by itself.
+  for (const f of [alice, bob]) await pressEnterGame(f.page);
+  for (const f of [alice, bob]) {
+    await expect.poll(() => MATCH_URL.exec(f.page.url())?.[1], { message: `${f.name} reaches a new match`, timeout: 120_000 }).not.toBe(matchId);
+  }
+  const a = MATCH_URL.exec(alice.page.url())?.[1];
+  const b = MATCH_URL.exec(bob.page.url())?.[1];
+  console.log(`[aa-poll] rematch after a reload: alice in ${a}, bob in ${b} (was ${matchId})`);
+  expect(b, 'both screens are in the same new match').toBe(a);
+  for (const f of [alice, bob]) await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
 });
 
 /** The lobby, with the stats store answering 401. */

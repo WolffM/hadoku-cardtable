@@ -21,7 +21,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickPermanent, clickRecords, isOffered, isTapped, livePrompt, makeTitled, manaPool as pool, nextPhaseLive, ownNamed } from './play/board.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -55,50 +55,29 @@ async function tapUndoTap(page: Page, stack: PlayStack): Promise<void> {
   await expect.poll(async () => (await pool(page)).U, { timeout: 10_000 }).toBe(1);
 }
 
-test(titled('w52 — Azorius Signet is clickable at priority; a click adds {W}{U} while an Island pays the {1}'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('w52 — Azorius Signet is clickable at priority; a click adds {W}{U} while an Island pays the {1}'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'w52-e-signet');
-    const page = alice.page;
-    const signet = (await ownNamed(page, 'Azorius Signet'))[0];
-    if (signet === undefined) throw new Error('no Azorius Signet on alice’s battlefield');
-    expect((await pool(page)).total, 'the pool starts empty').toBe(0);
+  const { alice } = await startScenarioMatch(browser, stack, 'w52-e-signet');
+  const page = alice.page;
+  const signet = (await ownNamed(page, 'Azorius Signet'))[0];
+  if (signet === undefined) throw new Error('no Azorius Signet on alice’s battlefield');
+  expect((await pool(page)).total, 'the pool starts empty').toBe(0);
 
-    await tapByClick(page, stack, signet, 'Azorius Signet');
-    await expect.poll(async () => { const p = await pool(page); return [p.total, p.W, p.U]; }, { timeout: 15_000, message: 'the pool shows {W}{U}' }).toEqual([2, 1, 1]);
-    const islandsTapped = await Promise.all((await ownNamed(page, 'Island')).map((id) => isTapped(page, id)));
-    expect(islandsTapped.filter(Boolean), 'exactly one Island paid the {1}').toHaveLength(1);
-    await expect(livePrompt(page), 'nothing is left asking').toHaveCount(0);
-  } finally {
-    await stack.stop();
-  }
+  await tapByClick(page, stack, signet, 'Azorius Signet');
+  await expect.poll(async () => { const p = await pool(page); return [p.total, p.W, p.U]; }, { timeout: 15_000, message: 'the pool shows {W}{U}' }).toEqual([2, 1, 1]);
+  const islandsTapped = await Promise.all((await ownNamed(page, 'Island')).map((id) => isTapped(page, id)));
+  expect(islandsTapped.filter(Boolean), 'exactly one Island paid the {1}').toHaveLength(1);
+  await expect(livePrompt(page), 'nothing is left asking').toHaveCount(0);
 });
 
-test(titled('w52 — Island: tap, Undo, tap again — Main 1 with something castable'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('w52 — Island: tap, Undo, tap again — Main 1 with something castable'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'w52-e-signet');
-    await tapUndoTap(alice.page, stack);
-  } finally {
-    await stack.stop();
-  }
+  const { alice } = await startScenarioMatch(browser, stack, 'w52-e-signet');
+  await tapUndoTap(alice.page, stack);
 });
 
-test(titled('w52 — Island: tap, Undo, tap again — Main 2 with nothing castable (W10)'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('w52 — Island: tap, Undo, tap again — Main 2 with nothing castable (W10)'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'w52-e-island');
-    await tapUndoTap(alice.page, stack);
-  } finally {
-    await stack.stop();
-  }
+  const { alice } = await startScenarioMatch(browser, stack, 'w52-e-island');
+  await tapUndoTap(alice.page, stack);
 });

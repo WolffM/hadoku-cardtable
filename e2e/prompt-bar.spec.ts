@@ -21,7 +21,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { answerPrompt } from './play/prompts.ts';
 import { clickHandCard, makeTitled, pressPaymentAuto, resizeWindow, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -117,79 +117,72 @@ async function resolveToTheSelection(alice: Page, bob: Page, atLeast: number): P
     .toBeGreaterThanOrEqual(atLeast);
 }
 
-test(
+forgeTest(
   titled('Scapeshift: a ten-land sacrifice sheet keeps OK whole and on top at its foot, the grid alone scrolls, and OK sacrifices the six picked'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice, bob } = await startScenarioMatch(browser, stack, 'scapeshift-ten');
-      const page = alice.page;
-      await resizeWindow(page, SIZES[0]);
+    const { alice, bob } = await startScenarioMatch(browser, stack, 'scapeshift-ten');
+    const page = alice.page;
+    await resizeWindow(page, SIZES[0]);
 
-      const scapeshift = page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: 'Scapeshift' });
-      await expect(scapeshift, 'alice holds Scapeshift').toHaveCount(1);
-      await clickHandCard(page, Number(await scapeshift.getAttribute('data-board-card')));
-      await resolveToTheSelection(page, bob.page, 10);
+    const scapeshift = page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: 'Scapeshift' });
+    await expect(scapeshift, 'alice holds Scapeshift').toHaveCount(1);
+    await clickHandCard(page, Number(await scapeshift.getAttribute('data-board-card')));
+    await resolveToTheSelection(page, bob.page, 10);
 
-      const sheet = page.getByTestId('live-selection-host');
-      const done = sheet.getByTestId('selection-done');
-      await expect(done, 'Forge enables OK for "up to" from the start').toBeEnabled();
-      console.log(`[prompt-bar] asked: ${((await sheet.textContent()) ?? '').replace(/\s+/g, ' ').slice(0, 120)}`);
+    const sheet = page.getByTestId('live-selection-host');
+    const done = sheet.getByTestId('selection-done');
+    await expect(done, 'Forge enables OK for "up to" from the start').toBeEnabled();
+    console.log(`[prompt-bar] asked: ${((await sheet.textContent()) ?? '').replace(/\s+/g, ' ').slice(0, 120)}`);
 
-      for (const size of SIZES) {
-        await resizeWindow(page, size);
-        let facts: BarFacts | undefined;
-        await expect
-          .poll(
-            async () => {
-              facts = await measureBar(done);
-              return facts.covered;
-            },
-            { timeout: 5_000, message: `OK is whole, on screen and on top at ${size.width}×${size.height}` },
-          )
-          .toEqual([])
-          .catch((e: unknown) => {
-            console.log(`[prompt-bar] ${size.width}x${size.height} covered: ${JSON.stringify(facts)}`);
-            throw e;
-          });
-        console.log(`[prompt-bar] ${size.width}x${size.height} ${JSON.stringify(facts)}`);
-        expect(facts!.scroller, `the grid scrolls at ${size.width}×${size.height}`).not.toBeNull();
-        expect(facts!.scroller!.holdsOk, `the scrolling box does not hold OK at ${size.width}×${size.height}`).toBe(false);
-        if (size.height >= 800) expect(facts!.scroller!.client, 'the grid gets a real window, not a sliver under the title').toBeGreaterThanOrEqual(120);
-        expect(facts!.sheet[1], `the sheet itself does not scroll at ${size.width}×${size.height}`).toBeLessThanOrEqual(facts!.sheet[0] + 1);
-      }
-
-      // Six lands, picked by hand through the scrolling grid; OK stays put while the grid moves under it.
-      const tiles = sheet.getByTestId('prompt-cards').locator(':scope > li');
-      const ids = await tiles.evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-card-id'))));
-      const picks = ids.slice(-6);
-      const before = await done.boundingBox();
-      for (const id of picks) {
-        const tile = sheet.locator(`[data-testid="prompt-cards"] > li[data-card-id="${id}"]`);
-        await tile.scrollIntoViewIfNeeded();
-        const box = (await tile.boundingBox())!;
-        await page.mouse.click(box.x + box.width / 2, box.y + Math.min(box.height / 2, 20));
-        await expect(sheet.locator(`input[data-card-id="${id}"]`), `land ${id} is picked`).toBeChecked();
-      }
-      const after = await done.boundingBox();
-      console.log(`[prompt-bar] picked ${JSON.stringify(picks)}; OK at ${JSON.stringify(before)} before, ${JSON.stringify(after)} after`);
-      expect(after, 'OK did not move while the grid scrolled').toEqual(before);
-      expect((await measureBar(done)).covered, 'OK is still whole and on top after scrolling the grid').toEqual([]);
-
-      await page.mouse.click(after!.x + after!.width / 2, after!.y + after!.height / 2);
-      const graveyard = page.locator('[data-zone="graveyard"][data-owner="you"] [data-board-card]');
+    for (const size of SIZES) {
+      await resizeWindow(page, size);
+      let facts: BarFacts | undefined;
       await expect
-        .poll(() => graveyard.evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card')))), {
-          timeout: 20_000,
-          message: 'the six picked lands were sacrificed',
-        })
-        .toEqual(expect.arrayContaining(picks));
-      console.log(`[prompt-bar] sacrificed ${await graveyard.count()} into alice's graveyard`);
-    } finally {
-      await stack.stop();
+        .poll(
+          async () => {
+            facts = await measureBar(done);
+            return facts.covered;
+          },
+          { timeout: 5_000, message: `OK is whole, on screen and on top at ${size.width}×${size.height}` },
+        )
+        .toEqual([])
+        .catch((e: unknown) => {
+          console.log(`[prompt-bar] ${size.width}x${size.height} covered: ${JSON.stringify(facts)}`);
+          throw e;
+        });
+      console.log(`[prompt-bar] ${size.width}x${size.height} ${JSON.stringify(facts)}`);
+      expect(facts!.scroller, `the grid scrolls at ${size.width}×${size.height}`).not.toBeNull();
+      expect(facts!.scroller!.holdsOk, `the scrolling box does not hold OK at ${size.width}×${size.height}`).toBe(false);
+      if (size.height >= 800) expect(facts!.scroller!.client, 'the grid gets a real window, not a sliver under the title').toBeGreaterThanOrEqual(120);
+      expect(facts!.sheet[1], `the sheet itself does not scroll at ${size.width}×${size.height}`).toBeLessThanOrEqual(facts!.sheet[0] + 1);
     }
+
+    // Six lands, picked by hand through the scrolling grid; OK stays put while the grid moves under it.
+    const tiles = sheet.getByTestId('prompt-cards').locator(':scope > li');
+    const ids = await tiles.evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-card-id'))));
+    const picks = ids.slice(-6);
+    const before = await done.boundingBox();
+    for (const id of picks) {
+      const tile = sheet.locator(`[data-testid="prompt-cards"] > li[data-card-id="${id}"]`);
+      await tile.scrollIntoViewIfNeeded();
+      const box = (await tile.boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + Math.min(box.height / 2, 20));
+      await expect(sheet.locator(`input[data-card-id="${id}"]`), `land ${id} is picked`).toBeChecked();
+    }
+    const after = await done.boundingBox();
+    console.log(`[prompt-bar] picked ${JSON.stringify(picks)}; OK at ${JSON.stringify(before)} before, ${JSON.stringify(after)} after`);
+    expect(after, 'OK did not move while the grid scrolled').toEqual(before);
+    expect((await measureBar(done)).covered, 'OK is still whole and on top after scrolling the grid').toEqual([]);
+
+    await page.mouse.click(after!.x + after!.width / 2, after!.y + after!.height / 2);
+    const graveyard = page.locator('[data-zone="graveyard"][data-owner="you"] [data-board-card]');
+    await expect
+      .poll(() => graveyard.evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card')))), {
+        timeout: 20_000,
+        message: 'the six picked lands were sacrificed',
+      })
+      .toEqual(expect.arrayContaining(picks));
+    console.log(`[prompt-bar] sacrificed ${await graveyard.count()} into alice's graveyard`);
   },
 );

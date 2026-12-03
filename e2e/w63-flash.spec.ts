@@ -27,7 +27,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, nextPhaseLive, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { openSettings } from './play/w32.ts';
@@ -217,162 +217,155 @@ function valueAt(rows: FlashRow[], signal: FlashRow['signal'], at: number): stri
   return [...rows].filter((r) => r.signal === signal && r.t <= at).sort((a, b) => a.t - b.t).at(-1)?.value ?? 'false';
 }
 
-test(titled('untap/upkeep/draw does not flash the drawn priority holder, same as an End-Turn crawl'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('untap/upkeep/draw does not flash the drawn priority holder, same as an End-Turn crawl'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w66-flag');
-    // The e2e harness forces every friend's Fast Mode ON for speed
-    // (`e2e/prefsLocal.ts`'s `setPlayFastModeDefault`) — the OPPOSITE of a
-    // real player's own default (`pace.ts`: paced unless the setting is
-    // flipped). Fast Mode flushes every queued frame at once, so React
-    // batches several phase changes into one commit and the very flash
-    // under test cannot be observed at all under it. Alice is turned back to
-    // the real default here, exactly through the settings checkbox a person
-    // clicks (`e2e/w47-pace.spec.ts`'s own technique).
-    await expect((await openSettings(alice.page)).getByTestId('live-settings-speed-instant'), 'the harness default is Instant').toBeChecked();
-    await setGameSpeed(alice.page, 'normal');
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w66-flag');
+  // The e2e harness forces every friend's Fast Mode ON for speed
+  // (`e2e/prefsLocal.ts`'s `setPlayFastModeDefault`) — the OPPOSITE of a
+  // real player's own default (`pace.ts`: paced unless the setting is
+  // flipped). Fast Mode flushes every queued frame at once, so React
+  // batches several phase changes into one commit and the very flash
+  // under test cannot be observed at all under it. Alice is turned back to
+  // the real default here, exactly through the settings checkbox a person
+  // clicks (`e2e/w47-pace.spec.ts`'s own technique).
+  await expect((await openSettings(alice.page)).getByTestId('live-settings-speed-instant'), 'the harness default is Instant').toBeChecked();
+  await setGameSpeed(alice.page, 'normal');
 
-    await watchFlash(alice.page);
-    await watchBobOpen(bob.page);
+  await watchFlash(alice.page);
+  await watchBobOpen(bob.page);
 
-    // ── Turn 1 (human/alice), MAIN1: ordinary passes carry the match through
-    // MAIN2 and into ai's turn 2 — nobody ever presses End Turn here, so ai's
-    // whole turn (UNTAP/UPKEEP/DRAW included) auto-passes at Forge's own pace.
-    await expect(alice.page.getByTestId('live-phases'), 'turn 1, MAIN1').toHaveAttribute('data-turn', '1');
-    await passOnce(alice.page, 'next-phase'); // MAIN1 -> MAIN2
-    await expect(alice.page.getByTestId('live-phases')).toHaveAttribute('data-phase', 'MAIN2', { timeout: 20_000 });
-    await passOnce(alice.page, 'next-phase'); // MAIN2 -> (combat/end/cleanup auto) -> ai turn 2
+  // ── Turn 1 (human/alice), MAIN1: ordinary passes carry the match through
+  // MAIN2 and into ai's turn 2 — nobody ever presses End Turn here, so ai's
+  // whole turn (UNTAP/UPKEEP/DRAW included) auto-passes at Forge's own pace.
+  await expect(alice.page.getByTestId('live-phases'), 'turn 1, MAIN1').toHaveAttribute('data-turn', '1');
+  await passOnce(alice.page, 'next-phase'); // MAIN1 -> MAIN2
+  await expect(alice.page.getByTestId('live-phases')).toHaveAttribute('data-phase', 'MAIN2', { timeout: 20_000 });
+  await passOnce(alice.page, 'next-phase'); // MAIN2 -> (combat/end/cleanup auto) -> ai turn 2
 
-    const t2Start = await alice.page.evaluate(() => performance.now());
-    await advanceToTurn(alice.page, bob.page, 3);
-    const t2End = await alice.page.evaluate(() => performance.now());
+  const t2Start = await alice.page.evaluate(() => performance.now());
+  await advanceToTurn(alice.page, bob.page, 3);
+  const t2End = await alice.page.evaluate(() => performance.now());
 
-    // ── Turn 3 (human/alice again), MAIN1: this time End Turn is pressed,
-    // which arms the crawl exemption for the rest of this turn AND ai's
-    // turn 4 (ai still has nothing, so nothing stops the crawl before alice's
-    // own turn 5).
-    await expect(alice.page.getByTestId('live-phases'), 'turn 3, MAIN1').toHaveAttribute('data-turn', '3');
-    const t4Start = await alice.page.evaluate(() => performance.now());
-    await passOnce(alice.page, 'end-turn');
-    await advanceToTurn(alice.page, bob.page, 5);
-    const t4End = await alice.page.evaluate(() => performance.now());
+  // ── Turn 3 (human/alice again), MAIN1: this time End Turn is pressed,
+  // which arms the crawl exemption for the rest of this turn AND ai's
+  // turn 4 (ai still has nothing, so nothing stops the crawl before alice's
+  // own turn 5).
+  await expect(alice.page.getByTestId('live-phases'), 'turn 3, MAIN1').toHaveAttribute('data-turn', '3');
+  const t4Start = await alice.page.evaluate(() => performance.now());
+  await passOnce(alice.page, 'end-turn');
+  await advanceToTurn(alice.page, bob.page, 5);
+  const t4End = await alice.page.evaluate(() => performance.now());
 
-    const rows = await flashRowsOf(alice.page);
+  const rows = await flashRowsOf(alice.page);
 
-    // Narrow each window to ai's own UNTAP..DRAW span specifically: from the
-    // turn counter ticking over (before its MAIN1, a real decision point and
-    // not part of this bug) — never from alice's own trailing combat/cleanup,
-    // which can still legitimately ask bob something of its own.
-    const normalFrom = turnBeganAt(rows, 2, t2Start);
-    const normalTo = enteredAt(rows, 'MAIN1', normalFrom) ?? t2End;
-    const crawlFrom = turnBeganAt(rows, 4, t4Start);
-    const crawlTo = enteredAt(rows, 'MAIN1', crawlFrom) ?? t4End;
+  // Narrow each window to ai's own UNTAP..DRAW span specifically: from the
+  // turn counter ticking over (before its MAIN1, a real decision point and
+  // not part of this bug) — never from alice's own trailing combat/cleanup,
+  // which can still legitimately ask bob something of its own.
+  const normalFrom = turnBeganAt(rows, 2, t2Start);
+  const normalTo = enteredAt(rows, 'MAIN1', normalFrom) ?? t2End;
+  const crawlFrom = turnBeganAt(rows, 4, t4Start);
+  const crawlTo = enteredAt(rows, 'MAIN1', crawlFrom) ?? t4End;
 
-    const normalRows = windowed(rows, normalFrom, normalTo);
-    const crawlRows = windowed(rows, crawlFrom, crawlTo);
+  const normalRows = windowed(rows, normalFrom, normalTo);
+  const crawlRows = windowed(rows, crawlFrom, crawlTo);
 
-    for (const [label, win] of [
-      ['normal turn 2 UNTAP..DRAW', normalRows],
-      ['crawled turn 4 UNTAP..DRAW', crawlRows],
-    ] as const) {
-      for (const r of win) console.log(`[w63-flash] ${label} +${Math.round(r.t - win[0]!.t)}ms ${r.signal}=${r.value}`);
-    }
-
-    const normalWhoseFlips = flips(normalRows, 'whose');
-    const crawlWhoseFlips = flips(crawlRows, 'whose');
-    const normalHighlightFlips = flips(normalRows, 'end-turn-highlight');
-    const crawlHighlightFlips = flips(crawlRows, 'end-turn-highlight');
-    const normalEndTurnDisabledFlips = flips(normalRows, 'end-turn-disabled');
-    const crawlEndTurnDisabledFlips = flips(crawlRows, 'end-turn-disabled');
-
-    console.log(
-      `[w63-flash] flips — whose normal=${normalWhoseFlips} crawl=${crawlWhoseFlips}; ` +
-        `end-turn-highlight normal=${normalHighlightFlips} crawl=${crawlHighlightFlips}; ` +
-        `end-turn-disabled normal=${normalEndTurnDisabledFlips} crawl=${crawlEndTurnDisabledFlips}`,
-    );
-
-    // The rail's `data-whose` is the active player's own fact (`whoseTurn`,
-    // `LiveBoard.tsx`) — at most ONE flip, into the new active player, per
-    // UNTAP..DRAW span, and the same count whichever way the span was
-    // reached.
-    expect(normalWhoseFlips, 'a normal turn: data-whose flips at most once, to the active player').toBeLessThanOrEqual(1);
-    expect(crawlWhoseFlips, 'an End-Turn crawl: data-whose flips at most once, to the active player').toBeLessThanOrEqual(1);
-    expect(normalWhoseFlips, 'a normal turn and an End-Turn crawl flash the holder the same number of times').toBe(crawlWhoseFlips);
-
-    // End Turn's own highlight and enabled state must not be seen toggling
-    // back and forth either, across a window where nothing is this seat's to
-    // decide.
-    expect(normalHighlightFlips, 'a normal turn: End Turn\'s highlight does not flash').toBeLessThanOrEqual(1);
-    expect(normalEndTurnDisabledFlips, 'a normal turn: End Turn\'s enabled state does not flash').toBeLessThanOrEqual(1);
-
-    expect(normalRows.filter((r) => r.signal === 'phase').length, 'the normal span actually crossed UNTAP/UPKEEP/DRAW').toBeGreaterThanOrEqual(2);
-    expect(crawlRows.filter((r) => r.signal === 'phase').length, 'the crawled span actually crossed UNTAP/UPKEEP/DRAW').toBeGreaterThanOrEqual(2);
-
-    // `Board.tsx`'s own priority flag — measured to be the thing that
-    // actually flashed (see this file's module header). Fixed in
-    // `LiveBoard.tsx` (`withGatedPriority`), so this is the real assertion,
-    // not a diagnosis.
-    const normalFlagFlips = flips(normalRows, 'priority-flag-you') + flips(normalRows, 'priority-flag-opp');
-    const crawlFlagFlips = flips(crawlRows, 'priority-flag-you') + flips(crawlRows, 'priority-flag-opp');
-    console.log(`[w63-flash] priority-flag flips: normal=${normalFlagFlips} crawl=${crawlFlagFlips}`);
-    expect(normalFlagFlips, 'a normal turn: the priority flag flips at most once, to the active player').toBeLessThanOrEqual(1);
-    expect(crawlFlagFlips, 'an End-Turn crawl: the priority flag flips at most once, to the active player').toBeLessThanOrEqual(1);
-
-    // Neither player's own flag outlives its own window, over the WHOLE
-    // match, not only the two narrow spans above.
-    expect(bothFlagsEverLit(rows), 'both flags are never lit at the same moment').toBe(false);
-    expect(valueAt(rows, 'priority-flag-you', t2Start), 'the viewer’s own flag is off once they have passed their own window').toBe('false');
-
-    // Does the opponent's flag track the server's own "waiting for them"
-    // fact with no visible lag behind Forge's real window opening? Measured
-    // cross-page (wall clock, not the two pages' own independent
-    // `performance.now()`): the gap between bob's own bar going live and
-    // alice's flag lighting for him.
-    // A correct 1:1 pairing, each side consumed in order — never a global
-    // nearest search, which can re-match the same alice event to several
-    // bob events and report a lag that is really a pairing mistake.
-    const sortedBob = (await bobOpenTimesOf(bob.page)).sort((a, b) => a - b);
-    const sortedOpp = rows
-      .filter((r) => r.signal === 'priority-flag-opp' && r.value === 'true')
-      .map((r) => r.wall)
-      .sort((a, b) => a - b);
-    const lags: number[] = [];
-    let j = 0;
-    for (const bobT of sortedBob) {
-      while (j < sortedOpp.length && sortedOpp[j]! < bobT) j++;
-      if (j >= sortedOpp.length) break;
-      lags.push(sortedOpp[j]! - bobT);
-      j++;
-    }
-    console.log(`[w63-flash] opponent-flag lag behind bob's own real window opening: ${lags.join(', ')} ms`);
-    // AE16, measured from the SERVER's own clock: every window the server
-    // forwarded to bob's seat (`prompt-forwarded`, seat 1 — the wall-clock `t`
-    // of the row; the CI runner's one clock serves both browsers and the server)
-    // paired, in order, with the next moment alice's screen lit the flag for
-    // him, logged for a reader (~4.8 s once per match before the AE16 fix).
-    const forwarded = serverLog(stack)
-      .filter((r) => r.evt === 'prompt-forwarded' && Number(r.seat) === 1 && typeof r.t === 'string')
-      .map((r) => Date.parse(r.t as string))
-      .sort((a, b) => a - b);
-    const serverLags: number[] = [];
-    let k = 0;
-    for (const at of forwarded) {
-      while (k < sortedOpp.length && sortedOpp[k]! < at) k++;
-      if (k >= sortedOpp.length) break;
-      serverLags.push(sortedOpp[k]! - at);
-      k++;
-    }
-    console.log(`[w63-flash] opponent-flag lag behind the server forwarding bob's window: ${serverLags.join(', ')} ms (${forwarded.length} forwarded)`);
-    expect(serverLags.length, 'the server forwarded bob a real window at least once (his Memnite makes his MAIN1 a stop)').toBeGreaterThan(0);
-    // No bound on that lag here: it is wall time across a server and a browser, and both CI reds
-    // (11-21, 11-23: 772 and 498 ms) were alice's page frozen on a loaded runner (long frames of 0.9-5.8 s,
-    // `freeze:true`), not the ring. AE16 itself is pinned where no host's speed reaches: the server tells
-    // a wait after its grace whatever the frames do (`match.test.ts`, "the grace is a delay, never a
-    // debounce"), and the flag is the server's fact alone (`LiveBoard.test.ts`, AE16).
-  } finally {
-    await stack.stop();
+  for (const [label, win] of [
+    ['normal turn 2 UNTAP..DRAW', normalRows],
+    ['crawled turn 4 UNTAP..DRAW', crawlRows],
+  ] as const) {
+    for (const r of win) console.log(`[w63-flash] ${label} +${Math.round(r.t - win[0]!.t)}ms ${r.signal}=${r.value}`);
   }
+
+  const normalWhoseFlips = flips(normalRows, 'whose');
+  const crawlWhoseFlips = flips(crawlRows, 'whose');
+  const normalHighlightFlips = flips(normalRows, 'end-turn-highlight');
+  const crawlHighlightFlips = flips(crawlRows, 'end-turn-highlight');
+  const normalEndTurnDisabledFlips = flips(normalRows, 'end-turn-disabled');
+  const crawlEndTurnDisabledFlips = flips(crawlRows, 'end-turn-disabled');
+
+  console.log(
+    `[w63-flash] flips — whose normal=${normalWhoseFlips} crawl=${crawlWhoseFlips}; ` +
+      `end-turn-highlight normal=${normalHighlightFlips} crawl=${crawlHighlightFlips}; ` +
+      `end-turn-disabled normal=${normalEndTurnDisabledFlips} crawl=${crawlEndTurnDisabledFlips}`,
+  );
+
+  // The rail's `data-whose` is the active player's own fact (`whoseTurn`,
+  // `LiveBoard.tsx`) — at most ONE flip, into the new active player, per
+  // UNTAP..DRAW span, and the same count whichever way the span was
+  // reached.
+  expect(normalWhoseFlips, 'a normal turn: data-whose flips at most once, to the active player').toBeLessThanOrEqual(1);
+  expect(crawlWhoseFlips, 'an End-Turn crawl: data-whose flips at most once, to the active player').toBeLessThanOrEqual(1);
+  expect(normalWhoseFlips, 'a normal turn and an End-Turn crawl flash the holder the same number of times').toBe(crawlWhoseFlips);
+
+  // End Turn's own highlight and enabled state must not be seen toggling
+  // back and forth either, across a window where nothing is this seat's to
+  // decide.
+  expect(normalHighlightFlips, 'a normal turn: End Turn\'s highlight does not flash').toBeLessThanOrEqual(1);
+  expect(normalEndTurnDisabledFlips, 'a normal turn: End Turn\'s enabled state does not flash').toBeLessThanOrEqual(1);
+
+  expect(normalRows.filter((r) => r.signal === 'phase').length, 'the normal span actually crossed UNTAP/UPKEEP/DRAW').toBeGreaterThanOrEqual(2);
+  expect(crawlRows.filter((r) => r.signal === 'phase').length, 'the crawled span actually crossed UNTAP/UPKEEP/DRAW').toBeGreaterThanOrEqual(2);
+
+  // `Board.tsx`'s own priority flag — measured to be the thing that
+  // actually flashed (see this file's module header). Fixed in
+  // `LiveBoard.tsx` (`withGatedPriority`), so this is the real assertion,
+  // not a diagnosis.
+  const normalFlagFlips = flips(normalRows, 'priority-flag-you') + flips(normalRows, 'priority-flag-opp');
+  const crawlFlagFlips = flips(crawlRows, 'priority-flag-you') + flips(crawlRows, 'priority-flag-opp');
+  console.log(`[w63-flash] priority-flag flips: normal=${normalFlagFlips} crawl=${crawlFlagFlips}`);
+  expect(normalFlagFlips, 'a normal turn: the priority flag flips at most once, to the active player').toBeLessThanOrEqual(1);
+  expect(crawlFlagFlips, 'an End-Turn crawl: the priority flag flips at most once, to the active player').toBeLessThanOrEqual(1);
+
+  // Neither player's own flag outlives its own window, over the WHOLE
+  // match, not only the two narrow spans above.
+  expect(bothFlagsEverLit(rows), 'both flags are never lit at the same moment').toBe(false);
+  expect(valueAt(rows, 'priority-flag-you', t2Start), 'the viewer’s own flag is off once they have passed their own window').toBe('false');
+
+  // Does the opponent's flag track the server's own "waiting for them"
+  // fact with no visible lag behind Forge's real window opening? Measured
+  // cross-page (wall clock, not the two pages' own independent
+  // `performance.now()`): the gap between bob's own bar going live and
+  // alice's flag lighting for him.
+  // A correct 1:1 pairing, each side consumed in order — never a global
+  // nearest search, which can re-match the same alice event to several
+  // bob events and report a lag that is really a pairing mistake.
+  const sortedBob = (await bobOpenTimesOf(bob.page)).sort((a, b) => a - b);
+  const sortedOpp = rows
+    .filter((r) => r.signal === 'priority-flag-opp' && r.value === 'true')
+    .map((r) => r.wall)
+    .sort((a, b) => a - b);
+  const lags: number[] = [];
+  let j = 0;
+  for (const bobT of sortedBob) {
+    while (j < sortedOpp.length && sortedOpp[j]! < bobT) j++;
+    if (j >= sortedOpp.length) break;
+    lags.push(sortedOpp[j]! - bobT);
+    j++;
+  }
+  console.log(`[w63-flash] opponent-flag lag behind bob's own real window opening: ${lags.join(', ')} ms`);
+  // AE16, measured from the SERVER's own clock: every window the server
+  // forwarded to bob's seat (`prompt-forwarded`, seat 1 — the wall-clock `t`
+  // of the row; the CI runner's one clock serves both browsers and the server)
+  // paired, in order, with the next moment alice's screen lit the flag for
+  // him, logged for a reader (~4.8 s once per match before the AE16 fix).
+  const forwarded = serverLog(stack)
+    .filter((r) => r.evt === 'prompt-forwarded' && Number(r.seat) === 1 && typeof r.t === 'string')
+    .map((r) => Date.parse(r.t as string))
+    .sort((a, b) => a - b);
+  const serverLags: number[] = [];
+  let k = 0;
+  for (const at of forwarded) {
+    while (k < sortedOpp.length && sortedOpp[k]! < at) k++;
+    if (k >= sortedOpp.length) break;
+    serverLags.push(sortedOpp[k]! - at);
+    k++;
+  }
+  console.log(`[w63-flash] opponent-flag lag behind the server forwarding bob's window: ${serverLags.join(', ')} ms (${forwarded.length} forwarded)`);
+  expect(serverLags.length, 'the server forwarded bob a real window at least once (his Memnite makes his MAIN1 a stop)').toBeGreaterThan(0);
+  // No bound on that lag here: it is wall time across a server and a browser, and both CI reds
+  // (11-21, 11-23: 772 and 498 ms) were alice's page frozen on a loaded runner (long frames of 0.9-5.8 s,
+  // `freeze:true`), not the ring. AE16 itself is pinned where no host's speed reaches: the server tells
+  // a wait after its grace whatever the frames do (`match.test.ts`, "the grace is a delay, never a
+  // debounce"), and the flag is the server's fact alone (`LiveBoard.test.ts`, AE16).
 });

@@ -23,7 +23,7 @@ import { PREFIX } from './identities.ts';
 import { ROOM_PAGE, enterMyGame, litCard, makeTitled, pressIntoGame2, readyFromSideboard, resizeWindow, roomIdOfUrl, says, serverLog } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { connectHands } from './play/hands.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { pickFromPack } from './draftActions.ts';
 
@@ -65,90 +65,83 @@ async function playUntilOver(admin: Friend): Promise<void> {
   }
 }
 
-test(titled('the walk room: an admin makes the draft’s last pick, builds, and wins two games the AI gives up on its second turn'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the walk room: an admin makes the draft’s last pick, builds, and wins two games the AI gives up on its second turn'), async ({ browser, stack }) => {
   test.setTimeout(15 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  try {
-    const admin = await openFriend(browser, 'admin');
-    const page = admin.page;
+  const admin = await openFriend(browser, 'admin');
+  const page = admin.page;
 
-    /* ── the seeded room, from the front page ────────────────────────── */
-    await page.goto(`${stack.origin}${PREFIX}/`);
-    const row = page.getByTestId('room-row').filter({ has: page.getByTestId('room-name').getByText(ROOM_NAME, { exact: true }) });
-    // Seeded after `listen`, behind the other testing rooms: the list is read again until it is there.
-    await expect(async () => {
-      if ((await row.count()) === 0) await page.reload();
-      await expect(row).toBeVisible({ timeout: 5_000 });
-    }, 'the Testing section lists the walk room for an admin').toPass({ timeout: 90_000 });
-    await row.getByTestId('room-enter').click();
-    await page.waitForURL(/\/room\/r-[0-9a-f]{12}/, { timeout: UI_TIMEOUT });
-    const roomId = roomIdOfUrl(page.url());
-    const entered = await roomOf(admin.context.request, stack.origin, roomId);
-    const me = entered.members.find((m) => m.name === 'e2e-admin');
-    if (me === undefined) throw new Error('the admin is not among the room’s own members');
-    expect(entered.members, 'the stand-in gave its place up: the admin is the room’s one member').toHaveLength(1);
-    expect(entered.game.pod.phase).toBe('drafting');
-    // `useWhoami()` is how the pod knows which seat is mine; this edge serves no `/session/whoami`.
-    await admin.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: 'e2e-admin' } }));
-    await page.reload();
-    await resizeWindow(page, { width: 1280, height: 800 });
+  /* ── the seeded room, from the front page ────────────────────────── */
+  await page.goto(`${stack.origin}${PREFIX}/`);
+  const row = page.getByTestId('room-row').filter({ has: page.getByTestId('room-name').getByText(ROOM_NAME, { exact: true }) });
+  // Seeded after `listen`, behind the other testing rooms: the list is read again until it is there.
+  await expect(async () => {
+    if ((await row.count()) === 0) await page.reload();
+    await expect(row).toBeVisible({ timeout: 5_000 });
+  }, 'the Testing section lists the walk room for an admin').toPass({ timeout: 90_000 });
+  await row.getByTestId('room-enter').click();
+  await page.waitForURL(/\/room\/r-[0-9a-f]{12}/, { timeout: UI_TIMEOUT });
+  const roomId = roomIdOfUrl(page.url());
+  const entered = await roomOf(admin.context.request, stack.origin, roomId);
+  const me = entered.members.find((m) => m.name === 'e2e-admin');
+  if (me === undefined) throw new Error('the admin is not among the room’s own members');
+  expect(entered.members, 'the stand-in gave its place up: the admin is the room’s one member').toHaveLength(1);
+  expect(entered.game.pod.phase).toBe('drafting');
+  // `useWhoami()` is how the pod knows which seat is mine; this edge serves no `/session/whoami`.
+  await admin.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: 'e2e-admin' } }));
+  await page.reload();
+  await resizeWindow(page, { width: 1280, height: 800 });
 
-    /* ── one pick left: the draft's last card ────────────────────────── */
-    await expect(page.getByTestId('pod'), 'the draft, under way').toBeVisible({ timeout: UI_TIMEOUT });
-    const grid = page.getByRole('group', { name: 'Pack layout' }).getByRole('button', { name: 'grid' });
-    if ((await grid.getAttribute('aria-pressed')) !== 'true') await grid.click();
-    const pack = page.locator('[data-testid="pack"] button[data-testid="card"]');
-    await expect(pack, 'one card in front of me: the last pick of the draft').toHaveCount(1, { timeout: UI_TIMEOUT });
-    await pickFromPack(page, 0);
-    await expect(page.getByTestId('deck-editor'), 'that pick finishes the draft: the builder opens').toBeVisible({ timeout: UI_TIMEOUT });
-    say(`room ${roomId}: the one pick made, the builder is open`);
-    await trimMainDeck(page, 40, 'admin');
+  /* ── one pick left: the draft's last card ────────────────────────── */
+  await expect(page.getByTestId('pod'), 'the draft, under way').toBeVisible({ timeout: UI_TIMEOUT });
+  const grid = page.getByRole('group', { name: 'Pack layout' }).getByRole('button', { name: 'grid' });
+  if ((await grid.getAttribute('aria-pressed')) !== 'true') await grid.click();
+  const pack = page.locator('[data-testid="pack"] button[data-testid="card"]');
+  await expect(pack, 'one card in front of me: the last pick of the draft').toHaveCount(1, { timeout: UI_TIMEOUT });
+  await pickFromPack(page, 0);
+  await expect(page.getByTestId('deck-editor'), 'that pick finishes the draft: the builder opens').toBeVisible({ timeout: UI_TIMEOUT });
+  say(`room ${roomId}: the one pick made, the builder is open`);
+  await trimMainDeck(page, 40, 'admin');
 
-    /* ── Play → the room's page → my lit card → my table's page → Enter game ── */
-    await page.getByTestId('play-deck').click();
-    await enterMyGame(page, MATCH_URL, UI_TIMEOUT);
-    await expect(page.locator('[aria-label="Game board"]'), 'game 1').toBeVisible({ timeout: UI_TIMEOUT });
-    const game1 = new URL(page.url()).hash;
-    say(`entered ${game1}`);
+  /* ── Play → the room's page → my lit card → my table's page → Enter game ── */
+  await page.getByTestId('play-deck').click();
+  await enterMyGame(page, MATCH_URL, UI_TIMEOUT);
+  await expect(page.locator('[aria-label="Game board"]'), 'game 1').toBeVisible({ timeout: UI_TIMEOUT });
+  const game1 = new URL(page.url()).hash;
+  say(`entered ${game1}`);
 
-    /* ── game 1: the AI gives it up on its second turn ───────────────── */
-    await playUntilOver(admin);
-    await expect(page.locator('[data-testid="game-result"][data-result="victory"]'), 'game 1 is mine: the AI conceded').toBeVisible({ timeout: UI_TIMEOUT });
-    const conceded = (): Record<string, unknown>[] => serverLog(stack).filter((l) => l.evt === 'ai-conceded');
-    expect(conceded(), 'the server ended it for the AI, once').toHaveLength(1);
-    say(`game 1 won: ai-conceded ${JSON.stringify(conceded()[0])}`);
+  /* ── game 1: the AI gives it up on its second turn ───────────────── */
+  await playUntilOver(admin);
+  await expect(page.locator('[data-testid="game-result"][data-result="victory"]'), 'game 1 is mine: the AI conceded').toBeVisible({ timeout: UI_TIMEOUT });
+  const conceded = (): Record<string, unknown>[] => serverLog(stack).filter((l) => l.evt === 'ai-conceded');
+  expect(conceded(), 'the server ended it for the AI, once').toHaveLength(1);
+  say(`game 1 won: ai-conceded ${JSON.stringify(conceded()[0])}`);
 
-    /* ── sideboard, then game 2 behind Enter game ────────────────────── */
-    await readyFromSideboard(page);
-    await pressIntoGame2(page, MATCH_URL, UI_TIMEOUT);
-    await page.waitForURL((url) => MATCH_URL.test(url.toString()) && url.hash !== game1, { timeout: UI_TIMEOUT });
-    await expect(page.locator('[aria-label="Game board"]'), 'game 2').toBeVisible({ timeout: UI_TIMEOUT });
-    say(`entered ${new URL(page.url()).hash}`);
+  /* ── sideboard, then game 2 behind Enter game ────────────────────── */
+  await readyFromSideboard(page);
+  await pressIntoGame2(page, MATCH_URL, UI_TIMEOUT);
+  await page.waitForURL((url) => MATCH_URL.test(url.toString()) && url.hash !== game1, { timeout: UI_TIMEOUT });
+  await expect(page.locator('[aria-label="Game board"]'), 'game 2').toBeVisible({ timeout: UI_TIMEOUT });
+  say(`entered ${new URL(page.url()).hash}`);
 
-    /* ── game 2: given up too; the series is mine 2–0 and round 2 is paired ── */
-    await playUntilOver(admin);
-    await expect(page.locator('[data-testid="game-result"][data-result="victory"]'), 'game 2 is mine').toBeVisible({ timeout: UI_TIMEOUT });
-    expect(conceded(), 'every game of the series, not only the first').toHaveLength(2);
-    expect(serverLog(stack).filter((l) => l.evt === 'concede-forced'), 'no concede was left for the watchdog').toEqual([]);
-    await expect
-      .poll(async () => (await roomOf(admin.context.request, stack.origin, roomId)).game.pod.round, { timeout: UI_TIMEOUT, message: 'the series is over: the pod is on round 2' })
-      .toBe(2);
-    const pod = (await roomOf(admin.context.request, stack.origin, roomId)).game.pod;
-    const mine = pod.results.find((r) => r.round === 1 && (r.playerA === me.id || r.playerB === me.id));
-    expect(mine, 'round 1 has my result').toBeDefined();
-    expect(mine!.playerA === me.id ? [mine!.gamesA, mine!.gamesB] : [mine!.gamesB, mine!.gamesA], 'won 2–0').toEqual([2, 0]);
-    say(`series won 2–0; round ${pod.round} of ${pod.rounds} paired`);
+  /* ── game 2: given up too; the series is mine 2–0 and round 2 is paired ── */
+  await playUntilOver(admin);
+  await expect(page.locator('[data-testid="game-result"][data-result="victory"]'), 'game 2 is mine').toBeVisible({ timeout: UI_TIMEOUT });
+  expect(conceded(), 'every game of the series, not only the first').toHaveLength(2);
+  expect(serverLog(stack).filter((l) => l.evt === 'concede-forced'), 'no concede was left for the watchdog').toEqual([]);
+  await expect
+    .poll(async () => (await roomOf(admin.context.request, stack.origin, roomId)).game.pod.round, { timeout: UI_TIMEOUT, message: 'the series is over: the pod is on round 2' })
+    .toBe(2);
+  const pod = (await roomOf(admin.context.request, stack.origin, roomId)).game.pod;
+  const mine = pod.results.find((r) => r.round === 1 && (r.playerA === me.id || r.playerB === me.id));
+  expect(mine, 'round 1 has my result').toBeDefined();
+  expect(mine!.playerA === me.id ? [mine!.gamesA, mine!.gamesB] : [mine!.gamesB, mine!.gamesA], 'won 2–0').toEqual([2, 0]);
+  say(`series won 2–0; round ${pod.round} of ${pod.rounds} paired`);
 
-    /* ── the series over: the room's page, where round 2's table is mine and lit ── */
-    if (!ROOM_PAGE.test(page.url())) await page.getByTestId('game-result-room').click();
-    await expect(page, 'after the series, the room’s page').toHaveURL(ROOM_PAGE, { timeout: UI_TIMEOUT });
-    await expect(litCard(page), 'round 2’s table is lit for the seat the stand-in handed over').toHaveCount(1, { timeout: UI_TIMEOUT });
-    await expect(page.locator('[data-testid="pod-tables-row"][data-phase="done"][data-mine]'), 'and round 1’s is on the bracket as mine').toHaveCount(1, { timeout: UI_TIMEOUT });
-    say('back on the room’s page: round 2’s table is lit');
-  } finally {
-    await stack.stop();
-  }
+  /* ── the series over: the room's page, where round 2's table is mine and lit ── */
+  if (!ROOM_PAGE.test(page.url())) await page.getByTestId('game-result-room').click();
+  await expect(page, 'after the series, the room’s page').toHaveURL(ROOM_PAGE, { timeout: UI_TIMEOUT });
+  await expect(litCard(page), 'round 2’s table is lit for the seat the stand-in handed over').toHaveCount(1, { timeout: UI_TIMEOUT });
+  await expect(page.locator('[data-testid="pod-tables-row"][data-phase="done"][data-mine]'), 'and round 1’s is on the bracket as mine').toHaveCount(1, { timeout: UI_TIMEOUT });
+  say('back on the room’s page: round 2’s table is lit');
 });

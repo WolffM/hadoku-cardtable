@@ -22,7 +22,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { clickHandCard, makeTitled, offeredNamed, pressPaymentAuto, says, serverLog } from './play/board.ts';
 import { chipOf } from './play/chip.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -76,128 +76,121 @@ const wiredTargets = (stack: { serverLogFile: string }, from: number): Row[] =>
     .slice(from)
     .filter((r) => r.evt === 'wire-frame' && r.seat === 0 && r.method === 'showPromptMessage' && TARGET.test(String(r.message ?? '')) && !DEAL.test(String(r.message ?? '')));
 
-test(titled('six Valakut triggers: all six chips before the first target, one pick for all, no "Do you want to deal" after it, scattered in bounds'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('six Valakut triggers: all six chips before the first target, one pick for all, no "Do you want to deal" after it, scattered in bounds'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w70-valakut');
-    const bobFace = alice.page.locator('[data-player-face]:not([data-viewer])');
-    const bobLife = alice.page.locator('.seat:not([data-viewer]) [data-testid="life"]');
-    await expect(bobLife).toHaveText('20', { timeout: 60_000 });
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w70-valakut');
+  const bobFace = alice.page.locator('[data-player-face]:not([data-viewer])');
+  const bobLife = alice.page.locator('.seat:not([data-viewer]) [data-testid="life"]');
+  await expect(bobLife).toHaveText('20', { timeout: 60_000 });
 
-    let reclamation: number | undefined;
-    await expect.poll(async () => (reclamation = await offeredNamed(alice.page, 'Splendid Reclamation')), { timeout: 60_000, message: 'alice is offered Splendid Reclamation' }).not.toBeUndefined();
-    const fromCast = serverLog(stack).length;
-    let lastSays = '';
-    await clickHandCard(alice.page, reclamation!);
+  let reclamation: number | undefined;
+  await expect.poll(async () => (reclamation = await offeredNamed(alice.page, 'Splendid Reclamation')), { timeout: 60_000, message: 'alice is offered Splendid Reclamation' }).not.toBeUndefined();
+  const fromCast = serverLog(stack).length;
+  let lastSays = '';
+  await clickHandCard(alice.page, reclamation!);
 
-    // Pay, pass bob's window, until alice's first target question is up. An order question drawn on the
-    // way is answered (so the rest still runs) and counted.
-    const ordersDrawn: string[] = [];
-    await expect
-      .poll(
-        async () => {
-          await pressPaymentAuto(alice.page);
-          const order = alice.page.locator('[data-testid="live-prompt"][data-method="order"]');
-          if ((await order.count()) > 0) {
-            const text = (await order.first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 200);
-            ordersDrawn.push(text);
-            console.log(`[w70-valakut] order drawn: "${text}"`);
-          }
-          const answered = await answerPrompt(alice.page);
-          if (answered !== null) console.log(`[w70-valakut] alice answered ${answered.method}`);
-          const ok = bob.page.locator('[data-testid="live-decision-ok"]:enabled');
-          if ((await ok.count()) > 0) await ok.click({ timeout: 1_000 }).catch(() => undefined);
-          const text = await says(alice.page);
-          if (text !== lastSays) console.log(`[w70-valakut] alice says "${(lastSays = text).trim().slice(0, 140)}"`);
-          return wiredTargets(stack, fromCast).length > 0 && asksTarget(text);
-        },
-        { timeout: 90_000, message: "alice's first Valakut target question is up" },
-      )
-      .toBe(true);
-    // A paint for the chips to settle.
-    await alice.page.waitForTimeout(500);
+  // Pay, pass bob's window, until alice's first target question is up. An order question drawn on the
+  // way is answered (so the rest still runs) and counted.
+  const ordersDrawn: string[] = [];
+  await expect
+    .poll(
+      async () => {
+        await pressPaymentAuto(alice.page);
+        const order = alice.page.locator('[data-testid="live-prompt"][data-method="order"]');
+        if ((await order.count()) > 0) {
+          const text = (await order.first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 200);
+          ordersDrawn.push(text);
+          console.log(`[w70-valakut] order drawn: "${text}"`);
+        }
+        const answered = await answerPrompt(alice.page);
+        if (answered !== null) console.log(`[w70-valakut] alice answered ${answered.method}`);
+        const ok = bob.page.locator('[data-testid="live-decision-ok"]:enabled');
+        if ((await ok.count()) > 0) await ok.click({ timeout: 1_000 }).catch(() => undefined);
+        const text = await says(alice.page);
+        if (text !== lastSays) console.log(`[w70-valakut] alice says "${(lastSays = text).trim().slice(0, 140)}"`);
+        return wiredTargets(stack, fromCast).length > 0 && asksTarget(text);
+      },
+      { timeout: 90_000, message: "alice's first Valakut target question is up" },
+    )
+    .toBe(true);
+  // A paint for the chips to settle.
+  await alice.page.waitForTimeout(500);
 
-    // 1. Every trigger is a chip already, on both screens, the one asked about marked.
-    const first = { alice: await chips(alice.page), bob: await chips(bob.page) };
-    console.log(`[w70-valakut] first ask "${(await says(alice.page)).trim()}"`);
-    console.log(`[w70-valakut] chips at the first ask: alice ${first.alice.length} [${line(first.alice)}] bob ${first.bob.length} [${line(first.bob)}]`);
-    expect.soft(first.alice.length, 'alice: every Valakut trigger is drawn as a chip before her first target question').toBe(TRIGGERS);
-    expect.soft(first.bob.length, 'bob: every Valakut trigger is drawn as a chip before her first target question').toBe(TRIGGERS);
-    expect.soft(first.alice.filter((c) => c.current).length, 'alice: the chip being asked about is marked').toBe(1);
+  // 1. Every trigger is a chip already, on both screens, the one asked about marked.
+  const first = { alice: await chips(alice.page), bob: await chips(bob.page) };
+  console.log(`[w70-valakut] first ask "${(await says(alice.page)).trim()}"`);
+  console.log(`[w70-valakut] chips at the first ask: alice ${first.alice.length} [${line(first.alice)}] bob ${first.bob.length} [${line(first.bob)}]`);
+  expect.soft(first.alice.length, 'alice: every Valakut trigger is drawn as a chip before her first target question').toBe(TRIGGERS);
+  expect.soft(first.bob.length, 'bob: every Valakut trigger is drawn as a chip before her first target question').toBe(TRIGGERS);
+  expect.soft(first.alice.filter((c) => c.current).length, 'alice: the chip being asked about is marked').toBe(1);
 
-    // 3. Scattered, inside the board, the same chip at the same offset on both screens.
-    for (const [name, page, cs] of [['alice', alice.page, first.alice], ['bob', bob.page, first.bob]] as const) {
-      const o = await overlayBox(page);
-      const outside = cs.filter((c) => c.x - c.w / 2 < o.x - 1 || c.x + c.w / 2 > o.x + o.width + 1 || c.y - c.h / 2 < o.y - 1 || c.y + c.h / 2 > o.y + o.height + 1);
-      const rows = new Set(cs.map((c) => Math.round(c.y / 4))).size;
-      const spots = new Set(cs.map((c) => `${Math.round(c.x / 4)},${Math.round(c.y / 4)}`)).size;
-      console.log(`[w70-valakut] scatter ${name}: ${spots} spots, ${rows} rows, ${outside.length} outside the board ${Math.round(o.width)}x${Math.round(o.height)}`);
-      expect.soft(outside.map((c) => c.id), `${name}: every chip inside the board`).toEqual([]);
-      expect.soft(spots, `${name}: no two Valakut chips in the same spot`).toBe(cs.length);
-      expect.soft(rows, `${name}: the chips are scattered, not lined up in one row`).toBeGreaterThan(1);
-    }
-
-    // 2 + 4. One pick with "same target for all"; answer whatever else is asked, and count it.
-    const same = alice.page.getByTestId('live-same-target');
-    const offeredSame = (await same.count()) > 0;
-    if (offeredSame) await same.check();
-    console.log(`[w70-valakut] same-target box offered: ${offeredSame}`);
-    expect.soft(offeredSame, 'the target question offers "use same target for all"').toBe(true);
-    // The answered question never comes back (wsheet): every time the box is drawn from here on, counted in the page itself.
-    await alice.page.evaluate(() => {
-      const w = window as unknown as { __sameTargetDrawn: number };
-      w.__sameTargetDrawn = 0;
-      let shown = document.querySelector('[data-testid="live-same-target"]') !== null;
-      new MutationObserver(() => {
-        const now = document.querySelector('[data-testid="live-same-target"]') !== null;
-        if (now && !shown) w.__sameTargetDrawn += 1;
-        shown = now;
-      }).observe(document.body, { childList: true, subtree: true });
-    });
-    let picks = 0;
-    let deals = 0;
-    await expect
-      .poll(
-        async () => {
-          const text = await says(alice.page);
-          const yes = alice.page.getByTestId('prompt-confirm-yes');
-          if (DEAL.test(text) && (await yes.count()) > 0) {
-            deals += 1;
-            console.log(`[w70-valakut] confirm drawn: "${text.trim()}"`);
-            await yes.click({ timeout: 1_000 }).catch(() => undefined);
-          } else if (asksTarget(text) && wiredTargets(stack, fromCast).length > picks) {
-            picks += 1;
-            await bobFace.click({ timeout: 1_000 }).catch(() => undefined);
-          } else {
-            for (const page of [alice.page, bob.page]) {
-              const ok = page.locator('[data-testid="live-decision-ok"]:enabled');
-              if ((await ok.count()) > 0) await ok.click({ timeout: 1_000 }).catch(() => undefined);
-            }
-          }
-          return bobLife.textContent();
-        },
-        { timeout: 120_000, intervals: [250], message: 'every Valakut trigger dealt bob 3' },
-      )
-      .toBe(String(20 - 3 * TRIGGERS));
-
-    const log = serverLog(stack).slice(fromCast);
-    const dealAsked = log.filter((r) => r.evt === 'forge-frame' && r.seat === 0 && r.method === 'showPromptMessage' && DEAL.test(String(r.message ?? '')));
-    const dealWired = log.filter((r) => r.evt === 'wire-frame' && r.seat === 0 && r.method === 'showPromptMessage' && DEAL.test(String(r.message ?? '')));
-    console.log(`[w70-valakut] target picks ${picks}, target prompts wired ${wiredTargets(stack, fromCast).length}; "Do you want to deal" asked by Forge ${dealAsked.length}, wired ${dealWired.length}, drawn ${deals}`);
-    expect.soft(picks, 'one target pick covered all six triggers').toBe(1);
-    const redrawn = await alice.page.evaluate(() => (window as unknown as { __sameTargetDrawn: number }).__sameTargetDrawn);
-    console.log(`[w70-valakut] answered target question drawn again: ${redrawn}`);
-    expect.soft(redrawn, 'the answered target question is not drawn again').toBe(0);
-    expect.soft(dealWired.length, 'no "Do you want to deal 3 damage" reached alice after she chose the target').toBe(0);
-
-    const autoOrders = log.filter((r) => r.evt === 'ask-auto-answered' && r.seat === 0 && r.method === 'order').map((r) => String(r.why));
-    console.log(`[w70-valakut] order asks: Forge ${orderRows(stack, fromCast, 'forge-frame').length}, wired ${orderRows(stack, fromCast, 'wire-frame').length}, drawn ${ordersDrawn.length}; answered for alice: ${JSON.stringify(autoOrders)}`);
-    expect.soft(orderRows(stack, fromCast, 'wire-frame').length, "no order question reached alice's wire").toBe(0);
-    expect.soft(ordersDrawn, "no order question was drawn on alice's screen").toEqual([]);
-  } finally {
-    await stack.stop();
+  // 3. Scattered, inside the board, the same chip at the same offset on both screens.
+  for (const [name, page, cs] of [['alice', alice.page, first.alice], ['bob', bob.page, first.bob]] as const) {
+    const o = await overlayBox(page);
+    const outside = cs.filter((c) => c.x - c.w / 2 < o.x - 1 || c.x + c.w / 2 > o.x + o.width + 1 || c.y - c.h / 2 < o.y - 1 || c.y + c.h / 2 > o.y + o.height + 1);
+    const rows = new Set(cs.map((c) => Math.round(c.y / 4))).size;
+    const spots = new Set(cs.map((c) => `${Math.round(c.x / 4)},${Math.round(c.y / 4)}`)).size;
+    console.log(`[w70-valakut] scatter ${name}: ${spots} spots, ${rows} rows, ${outside.length} outside the board ${Math.round(o.width)}x${Math.round(o.height)}`);
+    expect.soft(outside.map((c) => c.id), `${name}: every chip inside the board`).toEqual([]);
+    expect.soft(spots, `${name}: no two Valakut chips in the same spot`).toBe(cs.length);
+    expect.soft(rows, `${name}: the chips are scattered, not lined up in one row`).toBeGreaterThan(1);
   }
+
+  // 2 + 4. One pick with "same target for all"; answer whatever else is asked, and count it.
+  const same = alice.page.getByTestId('live-same-target');
+  const offeredSame = (await same.count()) > 0;
+  if (offeredSame) await same.check();
+  console.log(`[w70-valakut] same-target box offered: ${offeredSame}`);
+  expect.soft(offeredSame, 'the target question offers "use same target for all"').toBe(true);
+  // The answered question never comes back (wsheet): every time the box is drawn from here on, counted in the page itself.
+  await alice.page.evaluate(() => {
+    const w = window as unknown as { __sameTargetDrawn: number };
+    w.__sameTargetDrawn = 0;
+    let shown = document.querySelector('[data-testid="live-same-target"]') !== null;
+    new MutationObserver(() => {
+      const now = document.querySelector('[data-testid="live-same-target"]') !== null;
+      if (now && !shown) w.__sameTargetDrawn += 1;
+      shown = now;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  let picks = 0;
+  let deals = 0;
+  await expect
+    .poll(
+      async () => {
+        const text = await says(alice.page);
+        const yes = alice.page.getByTestId('prompt-confirm-yes');
+        if (DEAL.test(text) && (await yes.count()) > 0) {
+          deals += 1;
+          console.log(`[w70-valakut] confirm drawn: "${text.trim()}"`);
+          await yes.click({ timeout: 1_000 }).catch(() => undefined);
+        } else if (asksTarget(text) && wiredTargets(stack, fromCast).length > picks) {
+          picks += 1;
+          await bobFace.click({ timeout: 1_000 }).catch(() => undefined);
+        } else {
+          for (const page of [alice.page, bob.page]) {
+            const ok = page.locator('[data-testid="live-decision-ok"]:enabled');
+            if ((await ok.count()) > 0) await ok.click({ timeout: 1_000 }).catch(() => undefined);
+          }
+        }
+        return bobLife.textContent();
+      },
+      { timeout: 120_000, intervals: [250], message: 'every Valakut trigger dealt bob 3' },
+    )
+    .toBe(String(20 - 3 * TRIGGERS));
+
+  const log = serverLog(stack).slice(fromCast);
+  const dealAsked = log.filter((r) => r.evt === 'forge-frame' && r.seat === 0 && r.method === 'showPromptMessage' && DEAL.test(String(r.message ?? '')));
+  const dealWired = log.filter((r) => r.evt === 'wire-frame' && r.seat === 0 && r.method === 'showPromptMessage' && DEAL.test(String(r.message ?? '')));
+  console.log(`[w70-valakut] target picks ${picks}, target prompts wired ${wiredTargets(stack, fromCast).length}; "Do you want to deal" asked by Forge ${dealAsked.length}, wired ${dealWired.length}, drawn ${deals}`);
+  expect.soft(picks, 'one target pick covered all six triggers').toBe(1);
+  const redrawn = await alice.page.evaluate(() => (window as unknown as { __sameTargetDrawn: number }).__sameTargetDrawn);
+  console.log(`[w70-valakut] answered target question drawn again: ${redrawn}`);
+  expect.soft(redrawn, 'the answered target question is not drawn again').toBe(0);
+  expect.soft(dealWired.length, 'no "Do you want to deal 3 damage" reached alice after she chose the target').toBe(0);
+
+  const autoOrders = log.filter((r) => r.evt === 'ask-auto-answered' && r.seat === 0 && r.method === 'order').map((r) => String(r.why));
+  console.log(`[w70-valakut] order asks: Forge ${orderRows(stack, fromCast, 'forge-frame').length}, wired ${orderRows(stack, fromCast, 'wire-frame').length}, drawn ${ordersDrawn.length}; answered for alice: ${JSON.stringify(autoOrders)}`);
+  expect.soft(orderRows(stack, fromCast, 'wire-frame').length, "no order question reached alice's wire").toBe(0);
+  expect.soft(ordersDrawn, "no order question was drawn on alice's screen").toEqual([]);
 });

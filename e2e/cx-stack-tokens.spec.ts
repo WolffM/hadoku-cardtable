@@ -17,7 +17,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { boxOf, onTopPoint, pointerDrag } from './play/w32.ts';
 
@@ -59,70 +59,63 @@ const rightClick = async (page: Page, id: string): Promise<void> => {
   await page.mouse.click(at.x, at.y, { button: 'right' });
 };
 
-test(titled('right-click a token → Stack all of the same tokens: the untapped in one pile, the tapped in another, on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('right-click a token → Stack all of the same tokens: the untapped in one pile, the tapped in another, on both screens'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'cx-stack-tokens');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
-    const a = alice.page;
-    const named = (name: string) => field(a, 'you').locator('li.board-card', { has: a.locator('.card__name', { hasText: name }) });
-    await expect(named('Soldier'), 'alice’s seven Soldier tokens').toHaveCount(7, { timeout: 45_000 });
-    const soldierIds = await named('Soldier').evaluateAll((els) =>
-      els.map((e) => ({ id: e.getAttribute('data-card-id')!, countered: e.querySelector('[data-counter]') !== null, tapped: e.hasAttribute('data-tapped') })),
-    );
-    const same = soldierIds.filter((s) => !s.countered && !s.tapped).map((s) => s.id);
-    const tapped = soldierIds.filter((s) => !s.countered && s.tapped).map((s) => s.id);
-    const countered = soldierIds.find((s) => s.countered)!.id;
-    const goblin = (await named('Goblin').getAttribute('data-card-id'))!;
-    const bears = (await named('Grizzly Bears').getAttribute('data-card-id'))!;
-    expect(same, 'four untapped Soldiers').toHaveLength(4);
-    expect(tapped, 'two tapped Soldiers').toHaveLength(2);
-    console.log(`[cx] untapped soldiers ${same.join(',')}, tapped ${tapped.join(',')}, countered ${countered}, goblin ${goblin}, bears ${bears}`);
-    console.log(`[cx] arrived: ${(await piles(a, 'you')).join(' | ')}`);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'cx-stack-tokens');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
+  const a = alice.page;
+  const named = (name: string) => field(a, 'you').locator('li.board-card', { has: a.locator('.card__name', { hasText: name }) });
+  await expect(named('Soldier'), 'alice’s seven Soldier tokens').toHaveCount(7, { timeout: 45_000 });
+  const soldierIds = await named('Soldier').evaluateAll((els) =>
+    els.map((e) => ({ id: e.getAttribute('data-card-id')!, countered: e.querySelector('[data-counter]') !== null, tapped: e.hasAttribute('data-tapped') })),
+  );
+  const same = soldierIds.filter((s) => !s.countered && !s.tapped).map((s) => s.id);
+  const tapped = soldierIds.filter((s) => !s.countered && s.tapped).map((s) => s.id);
+  const countered = soldierIds.find((s) => s.countered)!.id;
+  const goblin = (await named('Goblin').getAttribute('data-card-id'))!;
+  const bears = (await named('Grizzly Bears').getAttribute('data-card-id'))!;
+  expect(same, 'four untapped Soldiers').toHaveLength(4);
+  expect(tapped, 'two tapped Soldiers').toHaveLength(2);
+  console.log(`[cx] untapped soldiers ${same.join(',')}, tapped ${tapped.join(',')}, countered ${countered}, goblin ${goblin}, bears ${bears}`);
+  console.log(`[cx] arrived: ${(await piles(a, 'you')).join(' | ')}`);
 
-    // Split, as the operator's were: two Soldiers piled by hand, the other two each on their own.
-    const [s0, s1, , s4] = same as [string, string, string, string];
-    await pointerDrag(a, card(a, 'you', s1), onTopPoint(await boxOf(card(a, 'you', s0))));
-    await expect(card(a, 'you', s0), 'two Soldiers in one pile').toHaveAttribute('data-pile-size', '2');
-    const split = await piles(a, 'you');
-    console.log(`[cx] split: ${split.join(' | ')}`);
-    expect(new Set(same.map((id) => pileOf(split, id)[0])).size, 'the four untapped Soldiers are in three piles').toBe(3);
+  // Split, as the operator's were: two Soldiers piled by hand, the other two each on their own.
+  const [s0, s1, , s4] = same as [string, string, string, string];
+  await pointerDrag(a, card(a, 'you', s1), onTopPoint(await boxOf(card(a, 'you', s0))));
+  await expect(card(a, 'you', s0), 'two Soldiers in one pile').toHaveAttribute('data-pile-size', '2');
+  const split = await piles(a, 'you');
+  console.log(`[cx] split: ${split.join(' | ')}`);
+  expect(new Set(same.map((id) => pileOf(split, id)[0])).size, 'the four untapped Soldiers are in three piles').toBe(3);
 
-    // The board's own menu, never the browser's; Escape puts it away.
-    await rightClick(a, s4);
-    await expect(stackItem(a), 'a right-click on a Soldier offers to stack them').toBeVisible();
-    await expect(stackItem(a), 'the first action has the focus').toBeFocused();
-    await a.keyboard.press('Escape');
-    await expect(menu(a), 'Escape closes the menu').toHaveCount(0);
-    expect(await piles(a, 'you'), 'and changes nothing').toEqual(split);
+  // The board's own menu, never the browser's; Escape puts it away.
+  await rightClick(a, s4);
+  await expect(stackItem(a), 'a right-click on a Soldier offers to stack them').toBeVisible();
+  await expect(stackItem(a), 'the first action has the focus').toBeFocused();
+  await a.keyboard.press('Escape');
+  await expect(menu(a), 'Escape closes the menu').toHaveCount(0);
+  expect(await piles(a, 'you'), 'and changes nothing').toEqual(split);
 
-    // A Goblin has no twin and the Bears are no token: nothing to stack, no menu.
-    for (const id of [goblin, bears, countered]) {
-      await rightClick(a, id);
-      await expect(menu(a), `no menu on ${id}: nothing to stack`).toHaveCount(0);
-    }
-
-    await rightClick(a, s4);
-    await stackItem(a).click();
-    await expect(menu(a), 'the menu closes once the action ran').toHaveCount(0);
-    await expect
-      .poll(async () => pileOf(await piles(a, 'you'), s4).sort(), { timeout: 10_000, message: 'alice: the four untapped Soldiers are one pile' })
-      .toEqual([...same].sort());
-    const mine = await piles(a, 'you');
-    console.log(`[cx] alice after the stack: ${mine.join(' | ')}`);
-    await expect(card(a, 'you', pileOf(mine, s4)[0]!), 'a pile of four').toHaveAttribute('data-pile-size', '4');
-    expect(pileOf(mine, tapped[0]!).sort(), 'the tapped two are a pile of their own').toEqual([...tapped].sort());
-    for (const id of [countered, goblin, bears]) expect(pileOf(mine, id), `${id} stays on its own`).toEqual([id]);
-    await expect.poll(() => piles(bob.page, 'them'), { timeout: 10_000, message: 'bob draws alice’s battlefield the same' }).toEqual(mine);
-    console.log(`[cx] bob sees alice's battlefield: ${(await piles(bob.page, 'them')).join(' | ')}`);
-
-    // Nothing left to stack: the menu no longer opens on them.
-    await rightClick(a, s4);
-    await expect(menu(a), 'all stacked: no menu').toHaveCount(0);
-  } finally {
-    await stack.stop();
+  // A Goblin has no twin and the Bears are no token: nothing to stack, no menu.
+  for (const id of [goblin, bears, countered]) {
+    await rightClick(a, id);
+    await expect(menu(a), `no menu on ${id}: nothing to stack`).toHaveCount(0);
   }
+
+  await rightClick(a, s4);
+  await stackItem(a).click();
+  await expect(menu(a), 'the menu closes once the action ran').toHaveCount(0);
+  await expect
+    .poll(async () => pileOf(await piles(a, 'you'), s4).sort(), { timeout: 10_000, message: 'alice: the four untapped Soldiers are one pile' })
+    .toEqual([...same].sort());
+  const mine = await piles(a, 'you');
+  console.log(`[cx] alice after the stack: ${mine.join(' | ')}`);
+  await expect(card(a, 'you', pileOf(mine, s4)[0]!), 'a pile of four').toHaveAttribute('data-pile-size', '4');
+  expect(pileOf(mine, tapped[0]!).sort(), 'the tapped two are a pile of their own').toEqual([...tapped].sort());
+  for (const id of [countered, goblin, bears]) expect(pileOf(mine, id), `${id} stays on its own`).toEqual([id]);
+  await expect.poll(() => piles(bob.page, 'them'), { timeout: 10_000, message: 'bob draws alice’s battlefield the same' }).toEqual(mine);
+  console.log(`[cx] bob sees alice's battlefield: ${(await piles(bob.page, 'them')).join(' | ')}`);
+
+  // Nothing left to stack: the menu no longer opens on them.
+  await rightClick(a, s4);
+  await expect(menu(a), 'all stacked: no menu').toHaveCount(0);
 });

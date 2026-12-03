@@ -31,7 +31,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { castCard, handIds, makeTitled, offeredCard, promptMethod, resizeWindow } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { beforePoint, pointIn, settle, stripPoint, type Point } from './play/order.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -221,105 +221,91 @@ async function dragProbed(page: Page, label: string, row: Locator, onto: Locator
   expect(last.indicator, `${label}: a bar shows where the card will land`).toBe(true);
 }
 
-test(
+forgeTest(
   titled(
     'Ponder’s library order: the three cards open in their one zone and drag within it with the board’s phantom held where it was grabbed, no scrollbars, no text selection, a landing bar, and the top card is the one drawn',
   ),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice } = await startScenarioMatch(browser, stack, 'order-drag-ponder');
-      const page = alice.page;
-      await resizeWindow(page, { width: 1280, height: 800 });
+    const { alice } = await startScenarioMatch(browser, stack, 'order-drag-ponder');
+    const page = alice.page;
+    await resizeWindow(page, { width: 1280, height: 800 });
 
-      const ponder = await offeredCard(page, 'Ponder', { zone: 'hand', timeout: 30_000, message: 'alice is offered Ponder' });
-      await castCard(page, ponder!);
-      await expect
-        .poll(() => promptMethod(page), {
-          timeout: 20_000,
-          message: 'Ponder’s order opened',
-        })
-        .toBe('order');
-      const prompt = page.getByTestId('live-prompt');
-      await expect(prompt.locator('.prompt__title'), 'the library-order question is the library’s').toHaveText('Your library');
+    const ponder = await offeredCard(page, 'Ponder', { zone: 'hand', timeout: 30_000, message: 'alice is offered Ponder' });
+    await castCard(page, ponder!);
+    await expect
+      .poll(() => promptMethod(page), {
+        timeout: 20_000,
+        message: 'Ponder’s order opened',
+      })
+      .toBe('order');
+    const prompt = page.getByTestId('live-prompt');
+    await expect(prompt.locator('.prompt__title'), 'the library-order question is the library’s').toHaveText('Your library');
 
-      const dest = page.getByTestId('zone-dest');
-      const card = (id: number): Locator => prompt.locator(`li[data-card-id="${id}"]`);
-      await expect(rows(dest), 'all three looked-at cards are in the one zone from the start').toHaveCount(3);
-      await expect(page.getByTestId('zone-source'), 'no second zone').toHaveCount(0);
-      const [a, b, c] = (await idsIn(dest)) as [number, number, number];
+    const dest = page.getByTestId('zone-dest');
+    const card = (id: number): Locator => prompt.locator(`li[data-card-id="${id}"]`);
+    await expect(rows(dest), 'all three looked-at cards are in the one zone from the start').toHaveCount(3);
+    await expect(page.getByTestId('zone-source'), 'no second zone').toHaveCount(0);
+    const [a, b, c] = (await idsIn(dest)) as [number, number, number];
 
-      await dragProbed(page, 'third card to the top', card(c), card(a), 'before');
-      await expect.poll(() => idsIn(dest)).toEqual([c, a, b]);
-      await dragProbed(page, 'third card between them', card(b), card(a), 'before');
-      await expect.poll(() => idsIn(dest)).toEqual([c, b, a]);
+    await dragProbed(page, 'third card to the top', card(c), card(a), 'before');
+    await expect.poll(() => idsIn(dest)).toEqual([c, a, b]);
+    await dragProbed(page, 'third card between them', card(b), card(a), 'before');
+    await expect.poll(() => idsIn(dest)).toEqual([c, b, a]);
 
-      const handBefore = await handIds(page);
-      await page.getByTestId('prompt-submit').click();
-      // "You may shuffle": no.
-      await expect
-        .poll(() => confirmOpen(page), {
-          timeout: 15_000,
-          message: 'Ponder asks whether to shuffle',
-        })
-        .toBe(true);
-      await answerConfirm(page, 'no');
-      await expect
-        .poll(async () => (await handIds(page)).length, {
-          timeout: 15_000,
-          message: 'Ponder draws',
-        })
-        .toBe(handBefore.length + 1);
-      const drawn = (await handIds(page)).filter((id) => !handBefore.includes(id));
-      console.log(`[order-drag] ponder order ${JSON.stringify([c, b, a])} drew ${JSON.stringify(drawn)}`);
-      expect(drawn, 'the card dragged to the top of the order is the one Ponder drew').toEqual([c]);
-    } finally {
-      await stack.stop();
-    }
+    const handBefore = await handIds(page);
+    await page.getByTestId('prompt-submit').click();
+    // "You may shuffle": no.
+    await expect
+      .poll(() => confirmOpen(page), {
+        timeout: 15_000,
+        message: 'Ponder asks whether to shuffle',
+      })
+      .toBe(true);
+    await answerConfirm(page, 'no');
+    await expect
+      .poll(async () => (await handIds(page)).length, {
+        timeout: 15_000,
+        message: 'Ponder draws',
+      })
+      .toBe(handBefore.length + 1);
+    const drawn = (await handIds(page)).filter((id) => !handBefore.includes(id));
+    console.log(`[order-drag] ponder order ${JSON.stringify([c, b, a])} drew ${JSON.stringify(drawn)}`);
+    expect(drawn, 'the card dragged to the top of the order is the one Ponder drew').toEqual([c]);
   },
 );
 
-test(
+forgeTest(
   titled('Foresee’s Scry 4: cards drag between and within the top and bottom with the same phantom, no scrollbars, no text selection and a landing bar'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice } = await startScenarioMatch(browser, stack, 'scry-one-prompt');
-      const page = alice.page;
-      await resizeWindow(page, { width: 1280, height: 800 });
+    const { alice } = await startScenarioMatch(browser, stack, 'scry-one-prompt');
+    const page = alice.page;
+    await resizeWindow(page, { width: 1280, height: 800 });
 
-      const foresee = await offeredCard(page, 'Foresee', { zone: 'hand', timeout: 30_000, message: 'alice is offered Foresee' });
-      await castCard(page, foresee!);
-      await expect
-        .poll(() => promptMethod(page), {
-          timeout: 20_000,
-          message: 'the scry opened',
-        })
-        .toBe('order');
-      const prompt = page.getByTestId('live-prompt');
-      const top = page.getByTestId('zone-source');
-      const bottom = page.getByTestId('zone-dest');
-      const card = (id: number): Locator => prompt.locator(`li[data-card-id="${id}"]`);
-      await expect(rows(top), 'Scry 4: all four start on top').toHaveCount(4);
-      const [a, b, c, d] = (await idsIn(top)) as [number, number, number, number];
+    const foresee = await offeredCard(page, 'Foresee', { zone: 'hand', timeout: 30_000, message: 'alice is offered Foresee' });
+    await castCard(page, foresee!);
+    await expect
+      .poll(() => promptMethod(page), {
+        timeout: 20_000,
+        message: 'the scry opened',
+      })
+      .toBe('order');
+    const prompt = page.getByTestId('live-prompt');
+    const top = page.getByTestId('zone-source');
+    const bottom = page.getByTestId('zone-dest');
+    const card = (id: number): Locator => prompt.locator(`li[data-card-id="${id}"]`);
+    await expect(rows(top), 'Scry 4: all four start on top').toHaveCount(4);
+    const [a, b, c, d] = (await idsIn(top)) as [number, number, number, number];
 
-      await dragProbed(page, 'scry: second card to the bottom', card(b), bottom);
-      await expect.poll(() => idsIn(bottom)).toEqual([b]);
-      await dragProbed(page, 'scry: third card above the first', card(c), card(a), 'before');
-      await expect.poll(() => idsIn(top)).toEqual([c, a, d]);
+    await dragProbed(page, 'scry: second card to the bottom', card(b), bottom);
+    await expect.poll(() => idsIn(bottom)).toEqual([b]);
+    await dragProbed(page, 'scry: third card above the first', card(c), card(a), 'before');
+    await expect.poll(() => idsIn(top)).toEqual([c, a, d]);
 
-      await page.getByTestId('prompt-submit').click();
-      await expect
-        .poll(async () => (await prompt.count()) === 0 || (await promptMethod(page)) !== 'order', { timeout: 15_000, message: 'the scry answer reached Forge' })
-        .toBe(true);
-    } finally {
-      await stack.stop();
-    }
+    await page.getByTestId('prompt-submit').click();
+    await expect
+      .poll(async () => (await prompt.count()) === 0 || (await promptMethod(page)) !== 'order', { timeout: 15_000, message: 'the scry answer reached Forge' })
+      .toBe(true);
   },
 );

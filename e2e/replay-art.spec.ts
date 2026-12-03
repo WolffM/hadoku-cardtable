@@ -26,7 +26,7 @@ import { PREFIX, SESSION_COOKIE } from './identities.ts';
 import { ART_ROUTE } from './art.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, PLAY_RECORDINGS_DIR, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, PLAY_RECORDINGS_DIR } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -66,68 +66,61 @@ const faces = (page: Page): Promise<{ name: string; src: string | null; decoded:
     }),
   );
 
-test(titled('a replay draws its art, even for a browser that asked for it before the art was served'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a replay draws its art, even for a browser that asked for it before the art was served'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
+  const { bob, alice, matchId } = await startScenarioMatch(browser, stack, 'w67-outlines');
+  await bob.page.getByTestId('live-concede').click();
+  await bob.page.getByTestId('live-concede-yes').click();
+  await expect(alice.page.getByTestId('game-result'), 'the match ends').toBeVisible({ timeout: 30_000 });
+
+  const file = join(PLAY_RECORDINGS_DIR, `${matchId}.public.jsonl.gz`);
+  await expect.poll(() => existsSync(file) && gunzipSync(readFileSync(file), { finishFlush: constants.Z_SYNC_FLUSH }).toString().includes('"t":"end"'), { timeout: 30_000, message: 'the recording is written' }).toBe(true);
+  const recorded = gunzipSync(readFileSync(file)).toString();
+  const stamps = recorded.match(STAMP)?.length ?? 0;
+  expect(stamps, 'the live recording names its faces\' art').toBeGreaterThan(0);
+  const withArt = namedWithArt(recorded);
+  writeFileSync(file, gzipSync(artless(recorded)));
+  console.log(`[replay-art] ${matchId}: ${stamps} stamps recorded, served artless first`);
+
+  // A plain context: the HTTP cache on, as in a player's browser. It asks for the replay as the
+  // bundle before this fix did (no `?v=`), the ask the operator's browser kept the artless body under.
+  const context = await browser.newContext();
   try {
-    const { bob, alice, matchId } = await startScenarioMatch(browser, stack, 'w67-outlines');
-    await bob.page.getByTestId('live-concede').click();
-    await bob.page.getByTestId('live-concede-yes').click();
-    await expect(alice.page.getByTestId('game-result'), 'the match ends').toBeVisible({ timeout: 30_000 });
+    await context.addCookies([{ name: SESSION_COOKIE, value: 'carol', domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+    const page = await context.newPage();
+    await page.goto(`${stack.origin}${PREFIX}/`);
+    const oldAsk = (): Promise<string> =>
+      page.evaluate(async (url) => (await fetch(url, { credentials: 'same-origin', headers: { accept: 'application/json' } })).text(), `${PREFIX}/api/replays/${matchId}`);
+    expect(await oldAsk(), 'the old ask gets the artless body').not.toMatch(NAMES_ART);
 
-    const file = join(PLAY_RECORDINGS_DIR, `${matchId}.public.jsonl.gz`);
-    await expect.poll(() => existsSync(file) && gunzipSync(readFileSync(file), { finishFlush: constants.Z_SYNC_FLUSH }).toString().includes('"t":"end"'), { timeout: 30_000, message: 'the recording is written' }).toBe(true);
-    const recorded = gunzipSync(readFileSync(file)).toString();
-    const stamps = recorded.match(STAMP)?.length ?? 0;
-    expect(stamps, 'the live recording names its faces\' art').toBeGreaterThan(0);
-    const withArt = namedWithArt(recorded);
-    writeFileSync(file, gzipSync(artless(recorded)));
-    console.log(`[replay-art] ${matchId}: ${stamps} stamps recorded, served artless first`);
+    writeFileSync(file, gzipSync(recorded));
+    // Before this fix the server answered the old ask `immutable`, and this second ask was served
+    // from the browser's copy, artless. An unversioned ask now revalidates: the server's art arrives.
+    expect(await oldAsk(), 'the old ask is never kept for good: asked again, it gets the art').toMatch(NAMES_ART);
+    console.log('[replay-art] the old URL revalidates: the art arrives without clearing the browser');
 
-    // A plain context: the HTTP cache on, as in a player's browser. It asks for the replay as the
-    // bundle before this fix did (no `?v=`), the ask the operator's browser kept the artless body under.
-    const context = await browser.newContext();
-    try {
-      await context.addCookies([{ name: SESSION_COOKIE, value: 'carol', domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
-      const page = await context.newPage();
-      await page.goto(`${stack.origin}${PREFIX}/`);
-      const oldAsk = (): Promise<string> =>
-        page.evaluate(async (url) => (await fetch(url, { credentials: 'same-origin', headers: { accept: 'application/json' } })).text(), `${PREFIX}/api/replays/${matchId}`);
-      expect(await oldAsk(), 'the old ask gets the artless body').not.toMatch(NAMES_ART);
-
-      writeFileSync(file, gzipSync(recorded));
-      // Before this fix the server answered the old ask `immutable`, and this second ask was served
-      // from the browser's copy, artless. An unversioned ask now revalidates: the server's art arrives.
-      expect(await oldAsk(), 'the old ask is never kept for good: asked again, it gets the art').toMatch(NAMES_ART);
-      console.log('[replay-art] the old URL revalidates: the art arrives without clearing the browser');
-
-      await page.goto(`${stack.origin}${PREFIX}/#/replay/${matchId}`);
-      await expect.poll(async () => (await faces(page)).length, { timeout: 30_000, message: 'the replay draws its faces' }).toBeGreaterThan(0);
-      const drawn = await faces(page);
-      console.log(`[replay-art] same browser, this bundle: ${drawn.filter((f) => f.src !== null).length}/${drawn.length} faces name their art`);
-      const missing = drawn.filter((f) => withArt.has(f.name) && (f.src === null || !ART_SRC.test(f.src))).map((f) => f.name);
-      console.log(`[replay-art] text tiles for cards the recording names no art for: ${JSON.stringify(drawn.filter((f) => !withArt.has(f.name)).map((f) => f.name))}`);
-      expect(drawn.filter((f) => withArt.has(f.name)).length, 'faces whose art the recording names are drawn').toBeGreaterThan(0);
-      expect(missing, 'every face the recording names art for draws it: the browser did not draw a kept artless copy').toEqual([]);
-    } finally {
-      await context.close();
-    }
-
-    // Art drawn, not only named: a friend whose art requests get a stand-in image.
-    const carol = await openFriend(browser, 'carol');
-    await carol.page.route(ART_ROUTE, (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#2a4a7a"/></svg>' }));
-    await carol.page.goto(`${stack.origin}${PREFIX}/#/replay/${matchId}`);
-    await expect
-      .poll(async () => {
-        const drawn = await faces(carol.page);
-        const art = drawn.filter((f) => withArt.has(f.name));
-        return art.length > 0 && art.every((f) => f.src !== null && ART_SRC.test(f.src) && f.decoded);
-      }, { timeout: 30_000, message: 'every face the recording names art for is /api/art/<uuid> and decoded' })
-      .toBe(true);
-    console.log(`[replay-art] decoded: ${(await faces(carol.page)).length} faces`);
+    await page.goto(`${stack.origin}${PREFIX}/#/replay/${matchId}`);
+    await expect.poll(async () => (await faces(page)).length, { timeout: 30_000, message: 'the replay draws its faces' }).toBeGreaterThan(0);
+    const drawn = await faces(page);
+    console.log(`[replay-art] same browser, this bundle: ${drawn.filter((f) => f.src !== null).length}/${drawn.length} faces name their art`);
+    const missing = drawn.filter((f) => withArt.has(f.name) && (f.src === null || !ART_SRC.test(f.src))).map((f) => f.name);
+    console.log(`[replay-art] text tiles for cards the recording names no art for: ${JSON.stringify(drawn.filter((f) => !withArt.has(f.name)).map((f) => f.name))}`);
+    expect(drawn.filter((f) => withArt.has(f.name)).length, 'faces whose art the recording names are drawn').toBeGreaterThan(0);
+    expect(missing, 'every face the recording names art for draws it: the browser did not draw a kept artless copy').toEqual([]);
   } finally {
-    await stack.stop();
+    await context.close();
   }
+
+  // Art drawn, not only named: a friend whose art requests get a stand-in image.
+  const carol = await openFriend(browser, 'carol');
+  await carol.page.route(ART_ROUTE, (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#2a4a7a"/></svg>' }));
+  await carol.page.goto(`${stack.origin}${PREFIX}/#/replay/${matchId}`);
+  await expect
+    .poll(async () => {
+      const drawn = await faces(carol.page);
+      const art = drawn.filter((f) => withArt.has(f.name));
+      return art.length > 0 && art.every((f) => f.src !== null && ART_SRC.test(f.src) && f.decoded);
+    }, { timeout: 30_000, message: 'every face the recording names art for is /api/art/<uuid> and decoded' })
+    .toBe(true);
+  console.log(`[replay-art] decoded: ${(await faces(carol.page)).length} faces`);
 });

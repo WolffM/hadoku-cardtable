@@ -24,7 +24,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { enabledOk, makeTitled } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -92,69 +92,62 @@ async function measure(page: Page): Promise<Sheet | null> {
   });
 }
 
-test(titled('Masticore’s upkeep discard: the reveal’s card grid in the question’s own window, grown to its rows, OK whole, and a pick discards'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Masticore’s upkeep discard: the reveal’s card grid in the question’s own window, grown to its rows, OK whole, and a pick discards'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'masticore-upkeep');
-    const sheets: Sheet[] = [];
-    let grid: Sheet | null = null;
-    await expect
-      .poll(
-        async () => {
-          const sheet = await measure(alice.page);
-          if (sheet !== null) {
-            if (sheets.at(-1)?.text !== sheet.text) {
-              console.log(`[masticore-fit] sheet ${JSON.stringify(sheet)}`);
-              sheets.push(sheet);
-            }
-            if (sheet.tiles > 0) {
-              grid = sheet;
-              return true;
-            }
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'masticore-upkeep');
+  const sheets: Sheet[] = [];
+  let grid: Sheet | null = null;
+  await expect
+    .poll(
+      async () => {
+        const sheet = await measure(alice.page);
+        if (sheet !== null) {
+          if (sheets.at(-1)?.text !== sheet.text) {
+            console.log(`[masticore-fit] sheet ${JSON.stringify(sheet)}`);
+            sheets.push(sheet);
           }
-          if (await confirmOpen(alice.page)) {
-            // The unless cost, asked as a yes/no first: pay it, so the discard is asked.
-            await answerConfirm(alice.page, 'yes').catch(() => undefined);
-            return false;
+          if (sheet.tiles > 0) {
+            grid = sheet;
+            return true;
           }
-          for (const page of [bob.page, alice.page]) {
-            if ((await page.locator('.live__prompt').count()) > 0) continue;
-            const ok = enabledOk(page).first();
-            if ((await ok.count()) > 0) await ok.click({ timeout: 1_000 }).catch(() => undefined);
-          }
+        }
+        if (await confirmOpen(alice.page)) {
+          // The unless cost, asked as a yes/no first: pay it, so the discard is asked.
+          await answerConfirm(alice.page, 'yes').catch(() => undefined);
           return false;
-        },
-        { timeout: 90_000, intervals: [400], message: 'alice is asked which card to discard' },
-      )
-      .toBe(true);
-    // Settled: the tiles' art has had a frame to land.
-    await alice.page.waitForTimeout(500);
-    grid = (await measure(alice.page)) ?? grid;
-    console.log(`[masticore-fit] grid ${JSON.stringify(grid)}`);
-    const onlyTheBody = (s: Sheet) => s.scrollers.filter((x) => !x.startsWith('div.prompt__body '));
-    expect(sheets.flatMap(onlyTheBody), 'no sheet on the way scrolled anything but its body').toEqual([]);
-    expect(grid!.scrollers, 'the discard sheet grows to its seven cards: nothing scrolls').toEqual([]);
-    expect(grid!.rows[0], 'a row runs across the room before the next starts').toBeGreaterThan(2);
-    expect(grid!.roomLeft, 'the first row is full before the next starts').toBe(0);
-    expect(grid!.tiles, 'every card in her hand is a choice').toBe(7);
-    expect(grid!.revealCardW, 'the reveal grid draws cards').toBeGreaterThan(40);
-    expect(Math.abs(grid!.cardW - grid!.revealCardW), 'a choice’s card is a reveal’s size').toBeLessThanOrEqual(1);
-    expect(grid!.answersWhole, 'OK is wholly inside the window').toBe(true);
+        }
+        for (const page of [bob.page, alice.page]) {
+          if ((await page.locator('.live__prompt').count()) > 0) continue;
+          const ok = enabledOk(page).first();
+          if ((await ok.count()) > 0) await ok.click({ timeout: 1_000 }).catch(() => undefined);
+        }
+        return false;
+      },
+      { timeout: 90_000, intervals: [400], message: 'alice is asked which card to discard' },
+    )
+    .toBe(true);
+  // Settled: the tiles' art has had a frame to land.
+  await alice.page.waitForTimeout(500);
+  grid = (await measure(alice.page)) ?? grid;
+  console.log(`[masticore-fit] grid ${JSON.stringify(grid)}`);
+  const onlyTheBody = (s: Sheet) => s.scrollers.filter((x) => !x.startsWith('div.prompt__body '));
+  expect(sheets.flatMap(onlyTheBody), 'no sheet on the way scrolled anything but its body').toEqual([]);
+  expect(grid!.scrollers, 'the discard sheet grows to its seven cards: nothing scrolls').toEqual([]);
+  expect(grid!.rows[0], 'a row runs across the room before the next starts').toBeGreaterThan(2);
+  expect(grid!.roomLeft, 'the first row is full before the next starts').toBe(0);
+  expect(grid!.tiles, 'every card in her hand is a choice').toBe(7);
+  expect(grid!.revealCardW, 'the reveal grid draws cards').toBeGreaterThan(40);
+  expect(Math.abs(grid!.cardW - grid!.revealCardW), 'a choice’s card is a reveal’s size').toBeLessThanOrEqual(1);
+  expect(grid!.answersWhole, 'OK is wholly inside the window').toBe(true);
 
-    // The answer works: the first card is discarded. A one-pick selection is answered by the pick itself
-    // (`SelectionPrompt.tsx`); a sheet that still offers its OK after the pick takes it.
-    const first = alice.page.locator('.live__prompt .prompt__cards > li').first();
-    const picked = await first.getAttribute('data-card-id');
-    await first.locator('label').click();
-    const ok = alice.page.locator('.live__prompt').getByTestId(/^(selection-done|prompt-submit)$/);
-    if (await ok.isEnabled({ timeout: 1_000 }).catch(() => false)) await ok.click({ timeout: 2_000 }).catch(() => undefined);
-    await expect(alice.page.locator('.live__prompt .prompt__cards'), 'the question closes').toHaveCount(0, { timeout: 15_000 });
-    // By id, not by count: her draw step follows the upkeep and puts a card back in.
-    await expect(alice.page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${picked}"]`), 'the picked card left her hand').toHaveCount(0, { timeout: 15_000 });
-  } finally {
-    await stack.stop();
-  }
+  // The answer works: the first card is discarded. A one-pick selection is answered by the pick itself
+  // (`SelectionPrompt.tsx`); a sheet that still offers its OK after the pick takes it.
+  const first = alice.page.locator('.live__prompt .prompt__cards > li').first();
+  const picked = await first.getAttribute('data-card-id');
+  await first.locator('label').click();
+  const ok = alice.page.locator('.live__prompt').getByTestId(/^(selection-done|prompt-submit)$/);
+  if (await ok.isEnabled({ timeout: 1_000 }).catch(() => false)) await ok.click({ timeout: 2_000 }).catch(() => undefined);
+  await expect(alice.page.locator('.live__prompt .prompt__cards'), 'the question closes').toHaveCount(0, { timeout: 15_000 });
+  // By id, not by count: her draw step follows the upkeep and puts a card back in.
+  await expect(alice.page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${picked}"]`), 'the picked card left her hand').toHaveCount(0, { timeout: 15_000 });
 });

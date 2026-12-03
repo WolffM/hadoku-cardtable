@@ -17,8 +17,8 @@
 import { expect, test } from '@playwright/test';
 
 import { castUntilOnStack, handCardNamed, lifeOf, makeTitled, offered, serverLog, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 import { recordSurface, spans } from './play/surface.ts';
 
 const forge = forgeAvailability();
@@ -29,41 +29,31 @@ const BOB_SEAT = 1;
 for (const { scenario, board } of [
   { scenario: 'af68-chain-lightning-bare', board: 'no mana source' },
   { scenario: 'af68-chain-lightning', board: 'two Islands' },
-]) test(titled(`Chain Lightning’s {R}{R} copy offer is never shown to a player with no red mana (${board})`), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+]) forgeTest(titled(`Chain Lightning’s {R}{R} copy offer is never shown to a player with no red mana (${board})`), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, scenario);
-    const { alice, bob } = seated;
-    const bobPayment = await recordSurface(bob.page, '[data-testid="live-payment"]');
-    const bobLife = lifeOf(bob.page, 'me');
+  const seated = seat(await startScenarioMatch(browser, stack, scenario));
+  const { alice, bob } = seated;
+  const bobPayment = await recordSurface(bob.page, '[data-testid="live-payment"]');
+  const bobLife = lifeOf(bob.page, 'me');
 
-    await expect.poll(() => handCardNamed(alice.page, 'Chain Lightning'), { timeout: 30_000, message: 'alice holds Chain Lightning' }).not.toBeUndefined();
-    const bolt = (await handCardNamed(alice.page, 'Chain Lightning'))!;
-    await expect.poll(() => offered(alice.page), { timeout: 45_000, message: 'Chain Lightning is offered' }).toContain(bolt);
-    const bobFace = alice.page.locator('[data-player-face]:not([data-viewer])');
-    await castUntilOnStack(alice.page, stack, bolt, [bobFace]);
+  await expect.poll(() => handCardNamed(alice.page, 'Chain Lightning'), { timeout: 30_000, message: 'alice holds Chain Lightning' }).not.toBeUndefined();
+  const bolt = (await handCardNamed(alice.page, 'Chain Lightning'))!;
+  await expect.poll(() => offered(alice.page), { timeout: 45_000, message: 'Chain Lightning is offered' }).toContain(bolt);
+  const bobFace = alice.page.locator('[data-player-face]:not([data-viewer])');
+  await castUntilOnStack(alice.page, stack, bolt, [bobFace]);
 
-    // Nothing of bob's is pressed from here on: the copy offer must settle without him.
-    await expect.poll(() => bobLife.textContent(), { timeout: 20_000, message: 'Chain Lightning resolved: bob took 3' }).toBe('17');
-    await expect.poll(() => stackCount(bob.page), { timeout: 15_000, message: 'the stack is empty' }).toBe(0).catch(() => undefined);
-    await bob.page.waitForTimeout(1_500);
+  // Nothing of bob's is pressed from here on: the copy offer must settle without him.
+  await expect.poll(() => bobLife.textContent(), { timeout: 20_000, message: 'Chain Lightning resolved: bob took 3' }).toBe('17');
+  await expect.poll(() => stackCount(bob.page), { timeout: 15_000, message: 'the stack is empty' }).toBe(0).catch(() => undefined);
+  await bob.page.waitForTimeout(1_500);
 
-    const cancelled = serverLog(stack).filter((r) => r.evt === 'auto-cancelled' && r.seat === BOB_SEAT);
-    const shown = spans(await bobPayment.rows());
-    const rows = serverLog(stack)
-      .filter((r) => r.seat === BOB_SEAT && (r.evt === 'prompt-forwarded' || r.evt === 'prompt-withheld' || r.evt === 'auto-cancelled'))
-      .map((r) => `${String(r.evt)} ${String(r.kind ?? r.cost ?? '')} ${String(r.why ?? '')}`);
-    console.log(`[af68] ${board}: bob: auto-cancelled [${cancelled.map((r) => String(r.cost)).join(', ')}]; payment window shown ${shown.length}× (${shown.map((s) => (s.to === Infinity ? 'still open' : `${s.to - s.from} ms`)).join(', ')}); server rows [${rows.join(' | ')}]`);
-    expect(cancelled.map((r) => r.cost), 'Forge offered bob the {R}{R} and the server declined it for him').toContain('{R}{R}');
-    expect(shown, 'bob was never shown the {R}{R} he cannot pay').toEqual([]);
-    expect(await stackCount(bob.page), 'the stack is empty: nothing waits on bob').toBe(0);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  const cancelled = serverLog(stack).filter((r) => r.evt === 'auto-cancelled' && r.seat === BOB_SEAT);
+  const shown = spans(await bobPayment.rows());
+  const rows = serverLog(stack)
+    .filter((r) => r.seat === BOB_SEAT && (r.evt === 'prompt-forwarded' || r.evt === 'prompt-withheld' || r.evt === 'auto-cancelled'))
+    .map((r) => `${String(r.evt)} ${String(r.kind ?? r.cost ?? '')} ${String(r.why ?? '')}`);
+  console.log(`[af68] ${board}: bob: auto-cancelled [${cancelled.map((r) => String(r.cost)).join(', ')}]; payment window shown ${shown.length}× (${shown.map((s) => (s.to === Infinity ? 'still open' : `${s.to - s.from} ms`)).join(', ')}); server rows [${rows.join(' | ')}]`);
+  expect(cancelled.map((r) => r.cost), 'Forge offered bob the {R}{R} and the server declined it for him').toContain('{R}{R}');
+  expect(shown, 'bob was never shown the {R}{R} he cannot pay').toEqual([]);
+  expect(await stackCount(bob.page), 'the stack is empty: nothing waits on bob').toBe(0);
 });

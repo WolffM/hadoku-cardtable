@@ -17,7 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, castUntilOnStack, clickOnce, enabledOk, handCardNamed, lifeOf, makeTitled, ownNamed, says, serverLog } from './play/board.ts';
 import { clickCombat, passPriorityIn, passToDeclareAttackers, railAt, type RailAt } from './play/combat.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -71,102 +71,81 @@ async function bobsCombat({ alice, bob }: ScenarioMatch, attack: boolean, until:
   return at(alice.page);
 }
 
-test(titled("the defender holding Swords to Plowshares gets priority once attackers are declared, and the log names the rule"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("the defender holding Swords to Plowshares gets priority once attackers are declared, and the log names the rule"), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const m = await startScenarioMatch(browser, stack, 'af66-swords');
-    const logFrom = serverLog(stack).length;
-    const first = await bobsCombat(m, true, (a) => a.phase === 'MAIN2' || a.phase === 'END_OF_TURN' || a.turn > 1);
-    const attackers = await m.alice.page.locator('li.board-card[data-attacking="true"]').count();
-    const rows = aliceRows(stack, logFrom);
-    console.log(`[af66] swords: alice's first window ${JSON.stringify(first)}, attackers drawn ${attackers}; rows [${rows.join(' | ')}]`);
-    expect({ ...first, attackers }, "alice holds priority in bob's Declare attackers step, the Giant attacking").toEqual({
-      phase: 'COMBAT_DECLARE_ATTACKERS',
-      whose: 'theirs',
-      turn: 1,
-      live: true,
-      attackers: 1,
-    });
-    const kept = rows.filter((r) => r.startsWith('prompt-forwarded priority kept play-stop'));
-    expect(kept, 'the window was kept for a real play, and the log says so').toHaveLength(1);
-    expect(kept[0], 'the log names the play').toContain('"name":"Swords to Plowshares"');
+  const m = await startScenarioMatch(browser, stack, 'af66-swords');
+  const logFrom = serverLog(stack).length;
+  const first = await bobsCombat(m, true, (a) => a.phase === 'MAIN2' || a.phase === 'END_OF_TURN' || a.turn > 1);
+  const attackers = await m.alice.page.locator('li.board-card[data-attacking="true"]').count();
+  const rows = aliceRows(stack, logFrom);
+  console.log(`[af66] swords: alice's first window ${JSON.stringify(first)}, attackers drawn ${attackers}; rows [${rows.join(' | ')}]`);
+  expect({ ...first, attackers }, "alice holds priority in bob's Declare attackers step, the Giant attacking").toEqual({
+    phase: 'COMBAT_DECLARE_ATTACKERS',
+    whose: 'theirs',
+    turn: 1,
+    live: true,
+    attackers: 1,
+  });
+  const kept = rows.filter((r) => r.startsWith('prompt-forwarded priority kept play-stop'));
+  expect(kept, 'the window was kept for a real play, and the log says so').toHaveLength(1);
+  expect(kept[0], 'the log names the play').toContain('"name":"Swords to Plowshares"');
 
-    // She uses it: Swords to Plowshares on the attacking Giant, so nothing hits her.
-    const swords = await handCardNamed(m.alice.page, 'Swords to Plowshares');
-    expect(swords, 'Swords to Plowshares is in alice’s hand').toBeDefined();
-    const giantId = await m.alice.page.locator('li.board-card[data-attacking="true"]').first().getAttribute('data-board-card');
-    const giant = m.alice.page.locator(`[data-board-card="${giantId}"]`);
-    await castUntilOnStack(m.alice.page, stack, swords!, [giant]);
-    const until = Date.now() + 60_000;
-    while (Date.now() < until) {
-      const now = await at(m.alice.page);
-      if (now.turn > 1 || now.phase === 'MAIN2' || now.phase === 'END_OF_TURN') break;
-      for (const page of [m.alice.page, m.bob.page]) if ((await enabledOk(page).count()) > 0) await clickOnce(page, await says(page), 'ok');
-      await m.alice.page.waitForTimeout(60);
-    }
-    console.log(`[af66] swords: after combat ${JSON.stringify(await at(m.alice.page))}, alice's life ${await ownLife(m.alice.page).textContent()}`);
-    await expect(ownLife(m.alice.page), 'the Giant was exiled before it dealt damage').toHaveText('20', { timeout: 15_000 });
-  } finally {
-    await stack.stop();
+  // She uses it: Swords to Plowshares on the attacking Giant, so nothing hits her.
+  const swords = await handCardNamed(m.alice.page, 'Swords to Plowshares');
+  expect(swords, 'Swords to Plowshares is in alice’s hand').toBeDefined();
+  const giantId = await m.alice.page.locator('li.board-card[data-attacking="true"]').first().getAttribute('data-board-card');
+  const giant = m.alice.page.locator(`[data-board-card="${giantId}"]`);
+  await castUntilOnStack(m.alice.page, stack, swords!, [giant]);
+  const until = Date.now() + 60_000;
+  while (Date.now() < until) {
+    const now = await at(m.alice.page);
+    if (now.turn > 1 || now.phase === 'MAIN2' || now.phase === 'END_OF_TURN') break;
+    for (const page of [m.alice.page, m.bob.page]) if ((await enabledOk(page).count()) > 0) await clickOnce(page, await says(page), 'ok');
+    await m.alice.page.waitForTimeout(60);
   }
+  console.log(`[af66] swords: after combat ${JSON.stringify(await at(m.alice.page))}, alice's life ${await ownLife(m.alice.page).textContent()}`);
+  await expect(ownLife(m.alice.page), 'the Giant was exiled before it dealt damage').toHaveText('20', { timeout: 15_000 });
 });
 
-test(titled('a combat nobody attacked in does not hold the defender, whatever it holds'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a combat nobody attacked in does not hold the defender, whatever it holds'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const m = await startScenarioMatch(browser, stack, 'af66-swords');
-    const logFrom = serverLog(stack).length;
-    const first = await bobsCombat(m, false, (a) => a.turn > 1);
-    const rows = aliceRows(stack, logFrom);
-    console.log(`[af66] no attack: alice's first window ${JSON.stringify(first)}; rows [${rows.join(' | ')}]`);
-    expect(first.phase, "alice's first window is bob's End step, not his combat").toBe('END_OF_TURN');
-    expect(rows.filter((r) => /COMBAT|Declare|Combat/.test(r) && r.startsWith('prompt-forwarded')), 'no combat window reached alice').toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  const m = await startScenarioMatch(browser, stack, 'af66-swords');
+  const logFrom = serverLog(stack).length;
+  const first = await bobsCombat(m, false, (a) => a.turn > 1);
+  const rows = aliceRows(stack, logFrom);
+  console.log(`[af66] no attack: alice's first window ${JSON.stringify(first)}; rows [${rows.join(' | ')}]`);
+  expect(first.phase, "alice's first window is bob's End step, not his combat").toBe('END_OF_TURN');
+  expect(rows.filter((r) => /COMBAT|Declare|Combat/.test(r) && r.startsWith('prompt-forwarded')), 'no combat window reached alice').toEqual([]);
 });
 
-test(titled("the attacker with Quirion Ranger's ability gets priority after blocks, and the log names the rule"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("the attacker with Quirion Ranger's ability gets priority after blocks, and the log names the rule"), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'af66-quirion');
-    const a = alice.page;
-    await passToDeclareAttackers(a);
-    const ranger = (await ownNamed(a, 'Quirion Ranger'))[0];
-    expect(ranger, 'alice controls Quirion Ranger').toBeDefined();
-    const logFrom = serverLog(stack).length;
-    await clickCombat(boardCard(a, ranger!));
-    await expect(boardCard(a, ranger!), 'the Ranger is declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
-    // Alice presses on through her own Declare attackers window; her Declare blockers window is the claim.
-    let blockers: RailAt | null = null;
-    const deadline = Date.now() + 45_000;
-    while (Date.now() < deadline) {
-      const now = await at(a);
-      if (now.phase === 'MAIN2' || now.phase === 'END_OF_TURN' || now.turn > 1) break;
-      if (now.live && now.phase === 'COMBAT_DECLARE_BLOCKERS') {
-        blockers = now;
-        break;
-      }
-      const text = await says(a);
-      if ((ATTACK.test(text) || (now.live && now.phase === 'COMBAT_DECLARE_ATTACKERS')) && (await enabledOk(a).count()) > 0) await clickOnce(a, text, 'ok');
-      await a.waitForTimeout(40);
+  const { alice } = await startScenarioMatch(browser, stack, 'af66-quirion');
+  const a = alice.page;
+  await passToDeclareAttackers(a);
+  const ranger = (await ownNamed(a, 'Quirion Ranger'))[0];
+  expect(ranger, 'alice controls Quirion Ranger').toBeDefined();
+  const logFrom = serverLog(stack).length;
+  await clickCombat(boardCard(a, ranger!));
+  await expect(boardCard(a, ranger!), 'the Ranger is declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  // Alice presses on through her own Declare attackers window; her Declare blockers window is the claim.
+  let blockers: RailAt | null = null;
+  const deadline = Date.now() + 45_000;
+  while (Date.now() < deadline) {
+    const now = await at(a);
+    if (now.phase === 'MAIN2' || now.phase === 'END_OF_TURN' || now.turn > 1) break;
+    if (now.live && now.phase === 'COMBAT_DECLARE_BLOCKERS') {
+      blockers = now;
+      break;
     }
-    const rows = aliceRows(stack, logFrom);
-    console.log(`[af66] quirion: held at blockers ${JSON.stringify(blockers)}, now ${JSON.stringify(await at(a))}; rows [${rows.join(' | ')}]`);
-    expect(blockers, 'alice holds priority in her own Declare blockers step').toEqual({ phase: 'COMBAT_DECLARE_BLOCKERS', whose: 'yours', turn: 1, live: true });
-    const kept = rows.filter((r) => r.startsWith('prompt-forwarded priority kept play-stop'));
-    expect(kept, 'the window was kept for a real play, and the log says so').toHaveLength(1);
-    expect(kept[0], 'the log names the play').toContain('"name":"Quirion Ranger"');
-  } finally {
-    await stack.stop();
+    const text = await says(a);
+    if ((ATTACK.test(text) || (now.live && now.phase === 'COMBAT_DECLARE_ATTACKERS')) && (await enabledOk(a).count()) > 0) await clickOnce(a, text, 'ok');
+    await a.waitForTimeout(40);
   }
+  const rows = aliceRows(stack, logFrom);
+  console.log(`[af66] quirion: held at blockers ${JSON.stringify(blockers)}, now ${JSON.stringify(await at(a))}; rows [${rows.join(' | ')}]`);
+  expect(blockers, 'alice holds priority in her own Declare blockers step').toEqual({ phase: 'COMBAT_DECLARE_BLOCKERS', whose: 'yours', turn: 1, live: true });
+  const kept = rows.filter((r) => r.startsWith('prompt-forwarded priority kept play-stop'));
+  expect(kept, 'the window was kept for a real play, and the log says so').toHaveLength(1);
+  expect(kept[0], 'the log names the play').toContain('"name":"Quirion Ranger"');
 });

@@ -13,7 +13,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { dragHandCard, handCardNamed, makeTitled, pressPaymentAuto, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { ART_ROUTE } from './art.ts';
@@ -72,57 +72,50 @@ const BESIDE_MAX = 40;
 /** A chip on screen for at least this long, art and all: long enough to read its name off the band. */
 const CHIP_MIN_MS = 1_200;
 
-test(titled('Emrakul’s cast trigger: its chip is drawn beside Emrakul, with its art, for long enough to read — on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Emrakul’s cast trigger: its chip is drawn beside Emrakul, with its art, for long enough to read — on both screens'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w79b-emrakul', { beforeAlice: serveArt, beforeBob: serveArt });
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
-    const emrakul = await handCardNamed(alice.page, 'Emrakul, the Aeons Torn');
-    expect(emrakul, 'Emrakul is in alice’s hand').not.toBeUndefined();
-    const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-    for (const p of [alice.page, bob.page]) await sample(p);
-    await expect.poll(() => dragHandCard(alice.page, emrakul!, { x: field.x + field.width / 2, y: field.y + field.height * 0.35 }), { timeout: 30_000 }).toBe(true);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w79b-emrakul', { beforeAlice: serveArt, beforeBob: serveArt });
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
+  const emrakul = await handCardNamed(alice.page, 'Emrakul, the Aeons Torn');
+  expect(emrakul, 'Emrakul is in alice’s hand').not.toBeUndefined();
+  const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
+  for (const p of [alice.page, bob.page]) await sample(p);
+  await expect.poll(() => dragHandCard(alice.page, emrakul!, { x: field.x + field.width / 2, y: field.y + field.height * 0.35 }), { timeout: 30_000 }).toBe(true);
 
-    const landed = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card]', { hasText: 'Emrakul' });
-    const deadline = Date.now() + 60_000;
-    while (Date.now() < deadline && (await landed.count()) === 0) {
-      await alice.page.locator('[data-testid="prompt-confirm-yes"]:enabled').first().click({ timeout: 500 }).catch(() => undefined);
-      await pressPaymentAuto(alice.page);
-      await answerPrompt(alice.page).catch(() => null);
-      await bob.page.locator('[data-testid="live-decision-ok"]:enabled').first().click({ timeout: 500 }).catch(() => undefined);
-      await alice.page.waitForTimeout(200);
-    }
-    await expect(landed, 'Emrakul resolved onto alice’s battlefield').toHaveCount(1);
-    await alice.page.waitForTimeout(1_500);
+  const landed = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card]', { hasText: 'Emrakul' });
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline && (await landed.count()) === 0) {
+    await alice.page.locator('[data-testid="prompt-confirm-yes"]:enabled').first().click({ timeout: 500 }).catch(() => undefined);
+    await pressPaymentAuto(alice.page);
+    await answerPrompt(alice.page).catch(() => null);
+    await bob.page.locator('[data-testid="live-decision-ok"]:enabled').first().click({ timeout: 500 }).catch(() => undefined);
+    await alice.page.waitForTimeout(200);
+  }
+  await expect(landed, 'Emrakul resolved onto alice’s battlefield').toHaveCount(1);
+  await alice.page.waitForTimeout(1_500);
 
-    for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
-      const frames = await framesOf(page);
-      const shown = frames.filter((f) => f.chip !== null);
-      const runs: string[] = [];
-      let last = '';
-      for (const f of frames) {
-        const key = `[${f.abilities}] ${f.chip === null ? '-' : `chip ${f.chip.x},${f.chip.y} ${f.chip.w}x${f.chip.h}${f.art ? ' art' : ` noart(${f.img})`}`} src ${f.source === null ? '-' : `${f.source.x},${f.source.y} ${f.source.w}x${f.source.h}`}`;
-        if (key !== last) runs.push(`${f.t}ms ${(last = key)}`);
-      }
-      console.log(`[w79b-chip] ${who}: ${runs.join(' → ')}`);
-      expect(shown.length, `${who}: the chip was drawn`).toBeGreaterThan(0);
-      const first = shown[0]!.t;
-      const lastShown = shown[shown.length - 1]!.t;
-      expect.soft(lastShown - first, `${who}: the chip stays on screen at least ${CHIP_MIN_MS} ms`).toBeGreaterThanOrEqual(CHIP_MIN_MS);
-      const withArt = shown.filter((f) => f.art);
-      expect.soft(shown.length - withArt.length, `${who}: the chip shows its art band from its first frame to its last`).toBe(0);
-      // Once both have come to rest (the chip and Emrakul's card each slide into their room first), and
-      // until the chip starts to go: beside it, by no more than the stack's own gap and a little.
-      const restW = shown.find((f) => f.t >= first + SETTLE_MS)?.chip!.w;
-      const resting = shown.filter((f) => f.source !== null && f.t >= first + SETTLE_MS && f.chip!.w === restW);
-      expect.soft(resting.length, `${who}: Emrakul’s own stack card is drawn while its chip rests`).toBeGreaterThan(0);
-      const far = resting.filter((f) => gap(f.chip!, f.source!) > BESIDE_MAX).map((f) => `${f.t} ms: ${Math.round(gap(f.chip!, f.source!))} px`);
-      expect.soft(far, `${who}: the chip sits beside Emrakul (within ${BESIDE_MAX} px)`).toEqual([]);
+  for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+    const frames = await framesOf(page);
+    const shown = frames.filter((f) => f.chip !== null);
+    const runs: string[] = [];
+    let last = '';
+    for (const f of frames) {
+      const key = `[${f.abilities}] ${f.chip === null ? '-' : `chip ${f.chip.x},${f.chip.y} ${f.chip.w}x${f.chip.h}${f.art ? ' art' : ` noart(${f.img})`}`} src ${f.source === null ? '-' : `${f.source.x},${f.source.y} ${f.source.w}x${f.source.h}`}`;
+      if (key !== last) runs.push(`${f.t}ms ${(last = key)}`);
     }
-  } finally {
-    await stack.stop();
+    console.log(`[w79b-chip] ${who}: ${runs.join(' → ')}`);
+    expect(shown.length, `${who}: the chip was drawn`).toBeGreaterThan(0);
+    const first = shown[0]!.t;
+    const lastShown = shown[shown.length - 1]!.t;
+    expect.soft(lastShown - first, `${who}: the chip stays on screen at least ${CHIP_MIN_MS} ms`).toBeGreaterThanOrEqual(CHIP_MIN_MS);
+    const withArt = shown.filter((f) => f.art);
+    expect.soft(shown.length - withArt.length, `${who}: the chip shows its art band from its first frame to its last`).toBe(0);
+    // Once both have come to rest (the chip and Emrakul's card each slide into their room first), and
+    // until the chip starts to go: beside it, by no more than the stack's own gap and a little.
+    const restW = shown.find((f) => f.t >= first + SETTLE_MS)?.chip!.w;
+    const resting = shown.filter((f) => f.source !== null && f.t >= first + SETTLE_MS && f.chip!.w === restW);
+    expect.soft(resting.length, `${who}: Emrakul’s own stack card is drawn while its chip rests`).toBeGreaterThan(0);
+    const far = resting.filter((f) => gap(f.chip!, f.source!) > BESIDE_MAX).map((f) => `${f.t} ms: ${Math.round(gap(f.chip!, f.source!))} px`);
+    expect.soft(far, `${who}: the chip sits beside Emrakul (within ${BESIDE_MAX} px)`).toEqual([]);
   }
 });

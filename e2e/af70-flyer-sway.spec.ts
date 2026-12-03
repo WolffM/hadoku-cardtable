@@ -23,7 +23,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { battlefieldNamed, makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -108,66 +108,56 @@ const summary = (t: Track | undefined) =>
         first: t.shadow[0],
       };
 
-test(titled('a flyer loops a sideways 8 and tilts a corner forward as it goes, out of step with the next flyer, its shadow with it; a reduced-motion screen holds it still'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a flyer loops a sideways 8 and tilts a corner forward as it goes, out of step with the next flyer, its shadow with it; a reduced-motion screen holds it still'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, SCENARIO);
-    const { alice, bob } = seated;
+  const seated = seat(await startScenarioMatch(browser, stack, SCENARIO));
+  const { alice, bob } = seated;
 
-    for (const [who, page, owner] of [
-      ['bob', bob.page, 'you'],
-      ['alice', alice.page, 'them'],
+  for (const [who, page, owner] of [
+    ['bob', bob.page, 'you'],
+    ['alice', alice.page, 'them'],
+  ] as const) {
+    const angel = await battlefieldNamed(page, owner, 'Serra Angel');
+    const bears = await battlefieldNamed(page, owner, 'Grizzly Bears');
+    const giant = await battlefieldNamed(page, owner, 'Hill Giant');
+    await expect.poll(() => page.locator(`[data-board-card="${bears}"]`).getAttribute('data-flying'), { message: `${who}: the Bears fly` }).not.toBeNull();
+
+    // One and a half loops (a loop is 5.6 s): a card caught mid-crossing only counts its first swing once it is a quarter of
+    // the way out, so a single loop's window can end just before its second crossing.
+    const tracks = await sample(page, [angel, bears, giant], 8_500);
+    const [a, b, g] = [tracks[angel], tracks[bears], tracks[giant]];
+    const apart = a === undefined || b === undefined ? 0 : Math.max(...a.dx.map((x, i) => Math.abs(x - (b.dx[i] ?? x))));
+    log(`sampled (${who})`, { angel: summary(a), bears: summary(b), giant: summary(g), flyersApartPx: round(apart) });
+
+    for (const [name, t] of [
+      ['Serra Angel', a],
+      ['Grizzly Bears', b],
     ] as const) {
-      const angel = await battlefieldNamed(page, owner, 'Serra Angel');
-      const bears = await battlefieldNamed(page, owner, 'Grizzly Bears');
-      const giant = await battlefieldNamed(page, owner, 'Hill Giant');
-      await expect.poll(() => page.locator(`[data-board-card="${bears}"]`).getAttribute('data-flying'), { message: `${who}: the Bears fly` }).not.toBeNull();
-
-      // One and a half loops (a loop is 5.6 s): a card caught mid-crossing only counts its first swing once it is a quarter of
-      // the way out, so a single loop's window can end just before its second crossing.
-      const tracks = await sample(page, [angel, bears, giant], 8_500);
-      const [a, b, g] = [tracks[angel], tracks[bears], tracks[giant]];
-      const apart = a === undefined || b === undefined ? 0 : Math.max(...a.dx.map((x, i) => Math.abs(x - (b.dx[i] ?? x))));
-      log(`sampled (${who})`, { angel: summary(a), bears: summary(b), giant: summary(g), flyersApartPx: round(apart) });
-
-      for (const [name, t] of [
-        ['Serra Angel', a],
-        ['Grizzly Bears', b],
+      expect(t?.dx.length ?? 0, `${who}: ${name} was sampled`).toBeGreaterThan(30);
+      expect.soft(range(t!.dx), `${who}: ${name} sways across by several px`).toBeGreaterThanOrEqual(4);
+      expect.soft(range(t!.dx), `${who}: ${name} sways further across than it rises and falls`).toBeGreaterThan(range(t!.dy) * 1.5);
+      expect.soft(range(t!.dy), `${who}: ${name}'s sway rises and falls, not a line`).toBeGreaterThan(0.5);
+      expect.soft(swings(t!.dx), `${who}: ${name} crosses once each way in a loop`).toBeGreaterThanOrEqual(2);
+      expect.soft(swings(t!.dy), `${who}: ${name} rises and falls twice for each crossing — a sideways 8`).toBeGreaterThanOrEqual(swings(t!.dx) * 2 - 1);
+      for (const [axis, xs] of [
+        ['x', t!.tiltX],
+        ['y', t!.tiltY],
       ] as const) {
-        expect(t?.dx.length ?? 0, `${who}: ${name} was sampled`).toBeGreaterThan(30);
-        expect.soft(range(t!.dx), `${who}: ${name} sways across by several px`).toBeGreaterThanOrEqual(4);
-        expect.soft(range(t!.dx), `${who}: ${name} sways further across than it rises and falls`).toBeGreaterThan(range(t!.dy) * 1.5);
-        expect.soft(range(t!.dy), `${who}: ${name}'s sway rises and falls, not a line`).toBeGreaterThan(0.5);
-        expect.soft(swings(t!.dx), `${who}: ${name} crosses once each way in a loop`).toBeGreaterThanOrEqual(2);
-        expect.soft(swings(t!.dy), `${who}: ${name} rises and falls twice for each crossing — a sideways 8`).toBeGreaterThanOrEqual(swings(t!.dx) * 2 - 1);
-        for (const [axis, xs] of [
-          ['x', t!.tiltX],
-          ['y', t!.tiltY],
-        ] as const) {
-          expect.soft(Math.max(...xs), `${who}: ${name} tilts one way about ${axis}`).toBeGreaterThan(1);
-          expect.soft(Math.min(...xs), `${who}: ${name} tilts the other way about ${axis}`).toBeLessThan(-1);
-          expect.soft(Math.max(...xs.map(Math.abs)), `${who}: ${name}'s tilt about ${axis} stays subtle`).toBeLessThan(6);
-        }
-        expect.soft(new Set(t!.shadow).size, `${who}: ${name}'s shadow moves with it`).toBeGreaterThan(5);
+        expect.soft(Math.max(...xs), `${who}: ${name} tilts one way about ${axis}`).toBeGreaterThan(1);
+        expect.soft(Math.min(...xs), `${who}: ${name} tilts the other way about ${axis}`).toBeLessThan(-1);
+        expect.soft(Math.max(...xs.map(Math.abs)), `${who}: ${name}'s tilt about ${axis} stays subtle`).toBeLessThan(6);
       }
-      expect.soft(apart, `${who}: the two flyers are not in step`).toBeGreaterThan(1);
-      expect.soft(range(g?.dx ?? []) + range(g?.dy ?? []), `${who}: the Hill Giant, which does not fly, holds still`).toBeLessThan(0.5);
+      expect.soft(new Set(t!.shadow).size, `${who}: ${name}'s shadow moves with it`).toBeGreaterThan(5);
     }
-
-    await bob.page.emulateMedia({ reducedMotion: 'reduce' });
-    const angel = await battlefieldNamed(bob.page, 'you', 'Serra Angel');
-    const still = (await sample(bob.page, [angel], 1_500))[angel];
-    log('reduced motion (bob)', { angel: summary(still) });
-    expect.soft(range(still?.dx ?? [1]) + range(still?.dy ?? [1]), 'reduced motion: the flyer holds still').toBeLessThan(0.5);
-    expect.soft(Math.max(...(still?.tiltX ?? [1]).map(Math.abs), ...(still?.tiltY ?? [1]).map(Math.abs)), 'reduced motion: the flyer lies flat').toBeLessThan(0.1);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+    expect.soft(apart, `${who}: the two flyers are not in step`).toBeGreaterThan(1);
+    expect.soft(range(g?.dx ?? []) + range(g?.dy ?? []), `${who}: the Hill Giant, which does not fly, holds still`).toBeLessThan(0.5);
   }
+
+  await bob.page.emulateMedia({ reducedMotion: 'reduce' });
+  const angel = await battlefieldNamed(bob.page, 'you', 'Serra Angel');
+  const still = (await sample(bob.page, [angel], 1_500))[angel];
+  log('reduced motion (bob)', { angel: summary(still) });
+  expect.soft(range(still?.dx ?? [1]) + range(still?.dy ?? [1]), 'reduced motion: the flyer holds still').toBeLessThan(0.5);
+  expect.soft(Math.max(...(still?.tiltX ?? [1]).map(Math.abs), ...(still?.tiltY ?? [1]).map(Math.abs)), 'reduced motion: the flyer lies flat').toBeLessThan(0.1);
 });

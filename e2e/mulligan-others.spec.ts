@@ -22,7 +22,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { enabledOk, makeTitled, says } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { confirmNo, confirmYes } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { matchUrl, readScenario } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -35,11 +35,8 @@ const contextLine = async (page: Page): Promise<string | null> => {
   return (await line.count()) === 0 ? null : ((await line.textContent()) ?? '').trim();
 };
 
-test(titled("the Keep/Mulligan popup says whether the other player mulliganed and how many cards they kept"), async ({ browser }, testInfo) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("the Keep/Mulligan popup says whether the other player mulliganed and how many cards they kept"), async ({ browser, stack }, testInfo) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
   const alice = await openFriend(browser, 'alice');
   const bob = await openFriend(browser, 'bob');
   try {
@@ -109,6 +106,5 @@ test(titled("the Keep/Mulligan popup says whether the other player mulliganed an
   } finally {
     await alice.context.close();
     await bob.context.close();
-    await stack.stop();
   }
 });

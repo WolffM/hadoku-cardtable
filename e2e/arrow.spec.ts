@@ -83,8 +83,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { away, centre, eight, landing, tips, type Box, type Point } from './aim.ts';
 import { makeTitled, says, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 
 /** One CSS pixel. See the header for why that cannot pass a wrong arrow. */
 const TOL = 1;
@@ -184,17 +184,13 @@ async function ownCardIds(page: Page, zone: 'hand' | 'battlefield', name: string
 
 const card = (page: Page, id: number): Locator => page.locator(`[data-board-card="${id}"]`);
 
-test(titled("the cast arrow, measured in a real browser: no arrow while lifted or held over the battlefield, then — at release — a tail pinned where the card parked and a tip just inside the nearest of the target card's eight edge points"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("the cast arrow, measured in a real browser: no arrow while lifted or held over the battlefield, then — at release — a tail pinned where the card parked and a tip just inside the nearest of the target card's eight edge points"), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
   const log: string[] = [];
 
   try {
-    seated = await startScenarioMatch(browser, stack, 'auto-target');
+    const seated = seat(await startScenarioMatch(browser, stack, 'auto-target'));
     const page = seated.alice.page;
 
     const [blade] = await ownCardIds(page, 'hand', 'Doom Blade');
@@ -401,8 +397,5 @@ test(titled("the cast arrow, measured in a real browser: no arrow while lifted o
     await expect(theirs, "bob's creature is still on his battlefield").toHaveCount(1);
   } finally {
     console.log(`[arrow] ${log.join('\n[arrow] ')}`);
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
   }
 });

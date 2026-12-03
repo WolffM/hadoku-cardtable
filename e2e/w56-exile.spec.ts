@@ -27,7 +27,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickOnce, makeTitled, says } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -61,46 +61,39 @@ async function passPriority(page: Page): Promise<void> {
   if (/^Priority:/.test(text)) await clickOnce(page, text, 'ok');
 }
 
-test(titled('the exile pile shows Ancestral Vision’s Time counter, and it drops by one at the next upkeep'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the exile pile shows Ancestral Vision’s Time counter, and it drops by one at the next upkeep'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w56-x-suspend');
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w56-x-suspend');
 
-    const exiled = alice.page.locator(`${ownExile} li.board-card`);
-    await expect(exiled, 'Ancestral Vision is the scripted exile pile’s one card').toHaveCount(1, { timeout: 30_000 });
+  const exiled = alice.page.locator(`${ownExile} li.board-card`);
+  await expect(exiled, 'Ancestral Vision is the scripted exile pile’s one card').toHaveCount(1, { timeout: 30_000 });
 
-    const badge = timeCounter(alice.page, ownExile);
-    await expect(badge, 'the exile pile’s top (and only) card draws its own counters').toBeVisible({ timeout: 30_000 });
-    await expect(
-      exiled.locator('.board-card__counters'),
-      'Forge’s own counter name, said in full for anything that cannot see the badge',
-    ).toHaveAttribute('aria-label', 'Ancestral Vision counters: 3 Time');
-    const before = await timeCount(alice.page, ownExile);
-    expect(before, 'the scripted starting count').toBe(3);
+  const badge = timeCounter(alice.page, ownExile);
+  await expect(badge, 'the exile pile’s top (and only) card draws its own counters').toBeVisible({ timeout: 30_000 });
+  await expect(
+    exiled.locator('.board-card__counters'),
+    'Forge’s own counter name, said in full for anything that cannot see the badge',
+  ).toHaveAttribute('aria-label', 'Ancestral Vision counters: 3 Time');
+  const before = await timeCount(alice.page, ownExile);
+  expect(before, 'the scripted starting count').toBe(3);
 
-    // Drive a full lap forward — Draw, Main 1, combat, Main 2, End, Cleanup,
-    // bob's whole empty turn, seat 0's Untap — into the SECOND Upkeep, the
-    // first one the ordinary game loop actually walks into rather than
-    // lands on, where Suspend's own upkeep trigger removes one TIME counter.
-    await expect
-      .poll(
-        async () => {
-          await passPriority(alice.page);
-          await passPriority(bob.page);
-          return await timeCount(alice.page, ownExile);
-        },
-        { timeout: 60_000, message: 'the Time counter drops from 3 to 2 at seat 0’s own upkeep' },
-      )
-      .toBe(2);
+  // Drive a full lap forward — Draw, Main 1, combat, Main 2, End, Cleanup,
+  // bob's whole empty turn, seat 0's Untap — into the SECOND Upkeep, the
+  // first one the ordinary game loop actually walks into rather than
+  // lands on, where Suspend's own upkeep trigger removes one TIME counter.
+  await expect
+    .poll(
+      async () => {
+        await passPriority(alice.page);
+        await passPriority(bob.page);
+        return await timeCount(alice.page, ownExile);
+      },
+      { timeout: 60_000, message: 'the Time counter drops from 3 to 2 at seat 0’s own upkeep' },
+    )
+    .toBe(2);
 
-    // And the drop is visible on the OTHER seat's screen too — exile is
-    // public, so bob sees it under the OPPONENT's pile — the same wire fact,
-    // not a client-local guess.
-    await expect(timeCounter(bob.page, theirExile), 'bob sees the same card, the same count').toHaveAttribute('data-count', '2');
-  } finally {
-    await stack.stop();
-  }
+  // And the drop is visible on the OTHER seat's screen too — exile is
+  // public, so bob sees it under the OPPONENT's pile — the same wire fact,
+  // not a client-local guess.
+  await expect(timeCounter(bob.page, theirExile), 'bob sees the same card, the same count').toHaveAttribute('data-count', '2');
 });

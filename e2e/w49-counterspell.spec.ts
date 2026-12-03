@@ -36,7 +36,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { away, eight, landing, type Box, type Point } from './aim.ts';
 
 import { castCard, clickOnce, handCardNamed, liftAndParkOutsideHand, makeTitled, offered, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -134,170 +134,150 @@ async function pumpToStackCount(page: Page, want: number, label: string): Promis
 }
 
 test.describe(titled('the counterspell arc'), () => {
-  test('the caster’s own thumbnail arcs to the spell it targets, drawn in a real browser', async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest('the caster’s own thumbnail arcs to the spell it targets, drawn in a real browser', async ({ browser, stack, seat }) => {
     test.setTimeout(3 * 60_000);
 
-    const stack = await startPlayStack(forge);
-    let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-    try {
-      seated = await startScenarioMatch(browser, stack, 'w46-b-counterspell');
-      const { alice, bob } = seated;
-      // A wider viewport: see `liftAndParkOutsideHand`'s own note — the
-      // full-control banner adds a row that overlaps the hand button at the
-      // harness's default size, every run, at every narrower size tried.
-      await resizeWindow(alice.page, { width: 1600, height: 1000 });
+    const seated = seat(await startScenarioMatch(browser, stack, 'w46-b-counterspell'));
+    const { alice, bob } = seated;
+    // A wider viewport: see `liftAndParkOutsideHand`'s own note — the
+    // full-control banner adds a row that overlaps the hand button at the
+    // harness's default size, every run, at every narrower size tried.
+    await resizeWindow(alice.page, { width: 1600, height: 1000 });
 
-      await alice.page.getByTestId('live-full-control').click();
-      await expect(alice.page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
+    await alice.page.getByTestId('live-full-control').click();
+    await expect(alice.page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
 
-      const memnite = await handCardNamed(bob.page, 'Memnite');
-      expect(memnite, 'Memnite is in bob’s hand, as the scenario scripts').not.toBeUndefined();
-      await castCard(bob.page, memnite!);
-      await expect.poll(() => stackCount(alice.page), { timeout: 15_000, message: 'bob’s Memnite reached the stack' }).toBe(1);
+    const memnite = await handCardNamed(bob.page, 'Memnite');
+    expect(memnite, 'Memnite is in bob’s hand, as the scenario scripts').not.toBeUndefined();
+    await castCard(bob.page, memnite!);
+    await expect.poll(() => stackCount(alice.page), { timeout: 15_000, message: 'bob’s Memnite reached the stack' }).toBe(1);
 
-      const counterspellId = await handCardNamed(alice.page, 'Counterspell');
-      expect(counterspellId, 'Counterspell is in alice’s hand, as the scenario scripts').not.toBeUndefined();
-      const counterspell = counterspellId!;
-      await expect.poll(() => offered(alice.page), { timeout: 15_000, message: 'alice is offered her Counterspell' }).toContain(counterspell);
+    const counterspellId = await handCardNamed(alice.page, 'Counterspell');
+    expect(counterspellId, 'Counterspell is in alice’s hand, as the scenario scripts').not.toBeUndefined();
+    const counterspell = counterspellId!;
+    await expect.poll(() => offered(alice.page), { timeout: 15_000, message: 'alice is offered her Counterspell' }).toContain(counterspell);
 
-      await liftAndParkOutsideHand(alice.page, counterspell);
+    await liftAndParkOutsideHand(alice.page, counterspell);
 
-      const memniteAsk = alice.page.locator('[data-stack-id][aria-label*="Memnite"]');
-      await expect(memniteAsk, 'Memnite is on the stack already (sanity check)').toHaveCount(1, { timeout: 10_000 });
+    const memniteAsk = alice.page.locator('[data-stack-id][aria-label*="Memnite"]');
+    await expect(memniteAsk, 'Memnite is on the stack already (sanity check)').toHaveCount(1, { timeout: 10_000 });
 
-      // Counterspell's one ability and its lone stack target answer themselves
-      // (`selfAnswer`) in full control too; full control keeps alice's priority
-      // with both spells on the stack. The target is answered by hand if Forge
-      // ever offers more than Memnite.
-      await expect
-        .poll(
-          async () => {
-            if (await answerStackTargetChoice(alice.page, 'Memnite')) return stackCount(alice.page);
-            await pressPaymentAuto(alice.page);
-            return stackCount(alice.page);
-          },
-          { timeout: 20_000, message: 'Counterspell reached the stack' },
-        )
-        .toBe(2);
+    // Counterspell's one ability and its lone stack target answer themselves
+    // (`selfAnswer`) in full control too; full control keeps alice's priority
+    // with both spells on the stack. The target is answered by hand if Forge
+    // ever offers more than Memnite.
+    await expect
+      .poll(
+        async () => {
+          if (await answerStackTargetChoice(alice.page, 'Memnite')) return stackCount(alice.page);
+          await pressPaymentAuto(alice.page);
+          return stackCount(alice.page);
+        },
+        { timeout: 20_000, message: 'Counterspell reached the stack' },
+      )
+      .toBe(2);
 
-      const counterItem = alice.page.locator('[data-stack-id][aria-label*="Counterspell"]');
-      const memniteItem = alice.page.locator('[data-stack-id][aria-label*="Memnite"]');
-      await expect(counterItem, 'Counterspell is its own stack item').toHaveCount(1, { timeout: 10_000 });
-      await expect(memniteItem, 'Memnite’s stack item is still up, not yet resolved').toHaveCount(1);
+    const counterItem = alice.page.locator('[data-stack-id][aria-label*="Counterspell"]');
+    const memniteItem = alice.page.locator('[data-stack-id][aria-label*="Memnite"]');
+    await expect(counterItem, 'Counterspell is its own stack item').toHaveCount(1, { timeout: 10_000 });
+    await expect(memniteItem, 'Memnite’s stack item is still up, not yet resolved').toHaveCount(1);
 
-      const counterId = await counterItem.getAttribute('data-stack-id');
-      const memniteStackId = await memniteItem.getAttribute('data-stack-id');
-      const key = `${counterId}:stack:${memniteStackId}`;
-      await expect(
-        alice.page.locator(`[data-testid="placed-arrow"][data-key="${key}"]`),
-        'the counterspell arc is drawn, Counterspell → Memnite',
-      ).toHaveCount(1, { timeout: 10_000 });
+    const counterId = await counterItem.getAttribute('data-stack-id');
+    const memniteStackId = await memniteItem.getAttribute('data-stack-id');
+    const key = `${counterId}:stack:${memniteStackId}`;
+    await expect(
+      alice.page.locator(`[data-testid="placed-arrow"][data-key="${key}"]`),
+      'the counterspell arc is drawn, Counterspell → Memnite',
+    ).toHaveCount(1, { timeout: 10_000 });
 
-      const shot = await alice.page.evaluate(shootStackArc, [key, counterId!, memniteStackId!] as [string, string, string]);
-      expect(shot.fromBox, 'Counterspell’s own thumbnail has a real box').not.toBeNull();
-      expect(shot.toBox, 'Memnite’s thumbnail has a real box').not.toBeNull();
-      expect(shot.tail, 'the arc has a tail').not.toBeNull();
-      expect(shot.tip, 'the arc has a tip').not.toBeNull();
+    const shot = await alice.page.evaluate(shootStackArc, [key, counterId!, memniteStackId!] as [string, string, string]);
+    expect(shot.fromBox, 'Counterspell’s own thumbnail has a real box').not.toBeNull();
+    expect(shot.toBox, 'Memnite’s thumbnail has a real box').not.toBeNull();
+    expect(shot.tail, 'the arc has a tail').not.toBeNull();
+    expect(shot.tip, 'the arc has a tip').not.toBeNull();
 
-      expect(inside(shot.tail!, shot.fromBox!), `the tail sits inside Counterspell's own thumbnail`).toBe(true);
-      expect(inside(shot.tip!, shot.toBox!), `the tip sits inside Memnite's thumbnail`).toBe(true);
+    expect(inside(shot.tail!, shot.fromBox!), `the tail sits inside Counterspell's own thumbnail`).toBe(true);
+    expect(inside(shot.tip!, shot.toBox!), `the tip sits inside Memnite's thumbnail`).toBe(true);
 
-      // The stack's arrows run over its cards from the caster's own edge (wave 79, the operator: "i don't see the
-      // arrows"): the tip lands just inside Memnite's nearest edge point — or, the two cards too close for that to
-      // be a readable arrow (wave 87, "the arrows are too small"), the arrow hops over them, at least
-      // `arrow.ts`'s HOP_MIN (120 px) long.
-      const nearestEdge = eight(shot.toBox!).reduce((best, p) => (away(p, shot.tail!) < away(best, shot.tail!) ? p : best));
-      const hop = away(shot.tip!, shot.tail!) >= 119;
-      console.log(`[w49] counterspell arc: ${hop ? 'a hop' : 'edge to edge'}, ${Math.round(away(shot.tip!, shot.tail!))} px`);
-      if (!hop) expect(away(shot.tip!, landing(nearestEdge, shot.toBox!)), `the tip is just inside the nearest of Memnite's eight edge points`).toBeLessThanOrEqual(1);
-    } finally {
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
-    }
+    // The stack's arrows run over its cards from the caster's own edge (wave 79, the operator: "i don't see the
+    // arrows"): the tip lands just inside Memnite's nearest edge point — or, the two cards too close for that to
+    // be a readable arrow (wave 87, "the arrows are too small"), the arrow hops over them, at least
+    // `arrow.ts`'s HOP_MIN (120 px) long.
+    const nearestEdge = eight(shot.toBox!).reduce((best, p) => (away(p, shot.tail!) < away(best, shot.tail!) ? p : best));
+    const hop = away(shot.tip!, shot.tail!) >= 119;
+    console.log(`[w49] counterspell arc: ${hop ? 'a hop' : 'edge to edge'}, ${Math.round(away(shot.tip!, shot.tail!))} px`);
+    if (!hop) expect(away(shot.tip!, landing(nearestEdge, shot.toBox!)), `the tip is just inside the nearest of Memnite's eight edge points`).toBeLessThanOrEqual(1);
   });
 
-  test('the opponent sees the arc too, off the bridge’s own wire fact — she answered no ask and holds no client-side intent', async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest('the opponent sees the arc too, off the bridge’s own wire fact — she answered no ask and holds no client-side intent', async ({ browser, stack, seat }) => {
     test.setTimeout(3 * 60_000);
 
-    const stack = await startPlayStack(forge);
-    let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-    try {
-      seated = await startScenarioMatch(browser, stack, 'w49-a-counterspell-opponent');
-      const { alice, bob } = seated;
-      await resizeWindow(alice.page, { width: 1600, height: 1000 });
+    const seated = seat(await startScenarioMatch(browser, stack, 'w49-a-counterspell-opponent'));
+    const { alice, bob } = seated;
+    await resizeWindow(alice.page, { width: 1600, height: 1000 });
 
-      // Full control for ALICE this time: she is the OPPONENT (the victim of
-      // the counter, never asked a thing), and it is HER priority stop that
-      // must hold the resolve so this test has a window to read the arc on
-      // HER OWN page — the same role it played for the caster in the test
-      // above, just assigned to the other seat.
-      await alice.page.getByTestId('live-full-control').click();
-      await expect(alice.page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
+    // Full control for ALICE this time: she is the OPPONENT (the victim of
+    // the counter, never asked a thing), and it is HER priority stop that
+    // must hold the resolve so this test has a window to read the arc on
+    // HER OWN page — the same role it played for the caster in the test
+    // above, just assigned to the other seat.
+    await alice.page.getByTestId('live-full-control').click();
+    await expect(alice.page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
 
-      const memnite = await handCardNamed(alice.page, 'Memnite');
-      expect(memnite, 'Memnite is in alice’s hand, as the mirror scenario scripts').not.toBeUndefined();
-      await castCard(alice.page, memnite!);
-      await expect.poll(() => stackCount(alice.page), { timeout: 15_000, message: 'alice’s own Memnite reached the stack' }).toBe(1);
+    const memnite = await handCardNamed(alice.page, 'Memnite');
+    expect(memnite, 'Memnite is in alice’s hand, as the mirror scenario scripts').not.toBeUndefined();
+    await castCard(alice.page, memnite!);
+    await expect.poll(() => stackCount(alice.page), { timeout: 15_000, message: 'alice’s own Memnite reached the stack' }).toBe(1);
 
-      // Alice just cast; Forge gives priority back to the active player (her)
-      // first. Full control means she does not auto-pass it — one OK click
-      // on her own priority stop lets bob act.
-      await expect
-        .poll(async () => (/^Priority:/.test(await says(alice.page)) ? await clickOnce(alice.page, await says(alice.page), 'ok') : false), {
-          timeout: 10_000,
-          message: 'alice passes priority on her own cast Memnite',
-        })
-        .toBe(true);
+    // Alice just cast; Forge gives priority back to the active player (her)
+    // first. Full control means she does not auto-pass it — one OK click
+    // on her own priority stop lets bob act.
+    await expect
+      .poll(async () => (/^Priority:/.test(await says(alice.page)) ? await clickOnce(alice.page, await says(alice.page), 'ok') : false), {
+        timeout: 10_000,
+        message: 'alice passes priority on her own cast Memnite',
+      })
+      .toBe(true);
 
-      // Bob casts Counterspell — a targeted spell, so the lift-and-park
-      // gesture (never `castCard`'s plain click, see that helper's own note)
-      // — with NO full control and no click from this test for the target
-      // itself: Forge's own single-legal-choice ask auto-answers it
-      // (`selfAnswer`), exactly the mechanism the test above relies on
-      // for whichever seat has full control off.
-      const counterspell = await handCardNamed(bob.page, 'Counterspell');
-      expect(counterspell, 'Counterspell is in bob’s hand, as the mirror scenario scripts').not.toBeUndefined();
-      await liftAndParkOutsideHand(bob.page, counterspell!);
+    // Bob casts Counterspell — a targeted spell, so the lift-and-park
+    // gesture (never `castCard`'s plain click, see that helper's own note)
+    // — with NO full control and no click from this test for the target
+    // itself: Forge's own single-legal-choice ask auto-answers it
+    // (`selfAnswer`), exactly the mechanism the test above relies on
+    // for whichever seat has full control off.
+    const counterspell = await handCardNamed(bob.page, 'Counterspell');
+    expect(counterspell, 'Counterspell is in bob’s hand, as the mirror scenario scripts').not.toBeUndefined();
+    await liftAndParkOutsideHand(bob.page, counterspell!);
 
-      // Bob's own mana payment is a plain OK/Pay-Mana pump — on BOB's page,
-      // since he is the one Forge is asking.
-      await pumpToStackCount(bob.page, 2, 'Counterspell reached the stack (bob’s own cast)');
+    // Bob's own mana payment is a plain OK/Pay-Mana pump — on BOB's page,
+    // since he is the one Forge is asking.
+    await pumpToStackCount(bob.page, 2, 'Counterspell reached the stack (bob’s own cast)');
 
-      const counterItem = alice.page.locator('[data-stack-id][aria-label*="Counterspell"]');
-      const memniteItem = alice.page.locator('[data-stack-id][aria-label*="Memnite"]');
-      await expect(counterItem, 'Counterspell is its own stack item, on alice’s page').toHaveCount(1, { timeout: 10_000 });
-      await expect(memniteItem, 'Memnite’s stack item is still up, on alice’s page').toHaveCount(1);
+    const counterItem = alice.page.locator('[data-stack-id][aria-label*="Counterspell"]');
+    const memniteItem = alice.page.locator('[data-stack-id][aria-label*="Memnite"]');
+    await expect(counterItem, 'Counterspell is its own stack item, on alice’s page').toHaveCount(1, { timeout: 10_000 });
+    await expect(memniteItem, 'Memnite’s stack item is still up, on alice’s page').toHaveCount(1);
 
-      const counterId = await counterItem.getAttribute('data-stack-id');
-      const memniteStackId = await memniteItem.getAttribute('data-stack-id');
-      const key = `${counterId}:stack:${memniteStackId}`;
+    const counterId = await counterItem.getAttribute('data-stack-id');
+    const memniteStackId = await memniteItem.getAttribute('data-stack-id');
+    const key = `${counterId}:stack:${memniteStackId}`;
 
-      // The proof: ALICE's own page draws the arc. She never answered a
-      // `getChoices` ask (bob did, auto-answered) — the wire fact
-      // `adapter.ts` reads onto `StackEntry.targetStackItemId` is the only
-      // source there ever was for her, and (wave 64/J6) the only source at
-      // all now.
-      await expect(
-        alice.page.locator(`[data-testid="placed-arrow"][data-key="${key}"]`),
-        'the counterspell arc is drawn on ALICE’s page — the opponent, not the caster',
-      ).toHaveCount(1, { timeout: 10_000 });
+    // The proof: ALICE's own page draws the arc. She never answered a
+    // `getChoices` ask (bob did, auto-answered) — the wire fact
+    // `adapter.ts` reads onto `StackEntry.targetStackItemId` is the only
+    // source there ever was for her, and (wave 64/J6) the only source at
+    // all now.
+    await expect(
+      alice.page.locator(`[data-testid="placed-arrow"][data-key="${key}"]`),
+      'the counterspell arc is drawn on ALICE’s page — the opponent, not the caster',
+    ).toHaveCount(1, { timeout: 10_000 });
 
-      const shot = await alice.page.evaluate(shootStackArc, [key, counterId!, memniteStackId!] as [string, string, string]);
-      expect(shot.fromBox, 'Counterspell’s own thumbnail has a real box').not.toBeNull();
-      expect(shot.toBox, 'Memnite’s thumbnail has a real box').not.toBeNull();
-      expect(shot.tail, 'the arc has a tail').not.toBeNull();
-      expect(shot.tip, 'the arc has a tip').not.toBeNull();
-      expect(inside(shot.tail!, shot.fromBox!), `the tail sits inside Counterspell's own thumbnail`).toBe(true);
-      expect(inside(shot.tip!, shot.toBox!), `the tip sits inside Memnite's thumbnail`).toBe(true);
-    } finally {
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
-    }
+    const shot = await alice.page.evaluate(shootStackArc, [key, counterId!, memniteStackId!] as [string, string, string]);
+    expect(shot.fromBox, 'Counterspell’s own thumbnail has a real box').not.toBeNull();
+    expect(shot.toBox, 'Memnite’s thumbnail has a real box').not.toBeNull();
+    expect(shot.tail, 'the arc has a tail').not.toBeNull();
+    expect(shot.tip, 'the arc has a tip').not.toBeNull();
+    expect(inside(shot.tail!, shot.fromBox!), `the tail sits inside Counterspell's own thumbnail`).toBe(true);
+    expect(inside(shot.tip!, shot.toBox!), `the tip sits inside Memnite's thumbnail`).toBe(true);
   });
 });

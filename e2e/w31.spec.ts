@@ -32,7 +32,7 @@ import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { connectHands } from './play/hands.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { enterMatch, enabledOk, makeTitled, offered, resizeWindow, says, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { connectSio } from './play/sio.ts';
 import { TURN_TEXT } from './play/turn.ts';
 
@@ -98,149 +98,132 @@ const matchUrl = (origin: string, matchId: string): string => `${origin}${PREFIX
 
 /* ── 1. a reload with a selection open ───────────────────────────────── */
 
-test(titled('reload with a selection open: the London bottom pick survives a refresh and can be answered (P10)'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('reload with a selection open: the London bottom pick survives a refresh and can be answered (P10)'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    await enterMatch(alice, bob, stack.origin);
-    await playFirst(alice);
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  await enterMatch(alice, bob, stack.origin);
+  await playFirst(alice);
 
-    // Mulligan. Whichever order Forge asks in (wave 31 §F moved the bottom pick to
-    // AFTER the keep), the seat ends at "Return N card(s) to the bottom" with its
-    // hand offered: that is a selection, and it is what must survive.
-    //
-    // Wave 36 T4: Keep/Mulligan is a yes/no `ConfirmPrompt` now, not the
-    // control bar — Mulligan is button 2 (`prompt-confirm-no`).
-    await answerConfirm(alice.page, 'no');
-    const bottom = alice.page.getByTestId('live-says');
-    // Bob keeps whatever he is dealt when he is asked; alice keeps the new seven.
-    // Wave 36 T4: bob's own "keep your hand?" moved off the bar into its own
-    // `ConfirmPrompt` pop-up too — this loop's `enabledOk` click for him was
-    // missed blast radius (only alice's explicit Mulligan/Keep sites above
-    // were moved): his own Keep is button 1, `confirmYes`.
-    for (let i = 0; i < 60 && !/return \d+ card/i.test(await says(alice.page)); i++) {
-      for (const f of [alice, bob]) {
-        if (/keep your hand/i.test(await says(f.page)) && (await confirmYes(f.page).count()) > 0) await answerConfirm(f.page, 'yes');
-      }
-      await alice.page.waitForTimeout(500);
+  // Mulligan. Whichever order Forge asks in (wave 31 §F moved the bottom pick to
+  // AFTER the keep), the seat ends at "Return N card(s) to the bottom" with its
+  // hand offered: that is a selection, and it is what must survive.
+  //
+  // Wave 36 T4: Keep/Mulligan is a yes/no `ConfirmPrompt` now, not the
+  // control bar — Mulligan is button 2 (`prompt-confirm-no`).
+  await answerConfirm(alice.page, 'no');
+  const bottom = alice.page.getByTestId('live-says');
+  // Bob keeps whatever he is dealt when he is asked; alice keeps the new seven.
+  // Wave 36 T4: bob's own "keep your hand?" moved off the bar into its own
+  // `ConfirmPrompt` pop-up too — this loop's `enabledOk` click for him was
+  // missed blast radius (only alice's explicit Mulligan/Keep sites above
+  // were moved): his own Keep is button 1, `confirmYes`.
+  for (let i = 0; i < 60 && !/return \d+ card/i.test(await says(alice.page)); i++) {
+    for (const f of [alice, bob]) {
+      if (/keep your hand/i.test(await says(f.page)) && (await confirmYes(f.page).count()) > 0) await answerConfirm(f.page, 'yes');
     }
-    await expect(bottom).toContainText(/return \d+ card/i);
-    // Ledger Z2 (the operator, 2026-10-07): the bottom pick is alice's own move. Forge's instruction is on
-    // screen in the decision pop-up, and nothing says she is waiting for bob.
-    await expect(alice.page.getByTestId('live-decision'), 'Forge’s own instruction, in the decision pop-up').toContainText(/return \d+ card/i);
-    await expect(alice.page.getByTestId('live-waiting-pop')).toHaveCount(0);
-    // The FIRST "Return N card(s)…" sentence Forge sent for this pick, and no second
-    // button (the old "Auto") beside its OK.
-    const firstPickText = await alice.page.getByTestId('live-decision').textContent();
-    await expect(alice.page.getByTestId('live-decision-cancel'), 'no second button during the pick').toHaveCount(0);
-    const before = { says: await says(alice.page), ids: await offered(alice.page), hand: await handCards(alice.page).count() };
-    expect(before.ids.length, 'the bottom pick offers her hand').toBeGreaterThan(0);
-
-    await alice.page.reload();
-    await boardUp(alice.page);
-    await expect(bottom, 'the same question is on the page after the reload').toContainText(/return \d+ card/i, { timeout: 30_000 });
-    await expect
-      .poll(() => offered(alice.page), { timeout: 30_000, message: 'the same cards are offered after the reload — the selection was re-sent' })
-      .toEqual(before.ids);
-    expect(await handCards(alice.page).count(), 'the hand is the same hand').toBe(before.hand);
-
-    // A drag from an offered hand card aims nothing (ledger Z3): no arrow, no
-    // lift, and the question is untouched by the release.
-    const pick = alice.page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${before.ids[0]}"]`);
-    const pickBox = (await pick.boundingBox())!;
-    await alice.page.mouse.move(pickBox.x + pickBox.width / 2, pickBox.y + pickBox.height / 2);
-    await alice.page.mouse.down();
-    await alice.page.mouse.move(pickBox.x + 200, pickBox.y - 200, { steps: 8 });
-    await expect(alice.page.getByTestId('targeter'), 'no arrow from a card being chosen').toHaveCount(0);
-    await expect(pick, 'and it is not lifted').not.toHaveAttribute('data-cast-lift');
-    await alice.page.mouse.up();
-    await expect(bottom, 'the question is still open').toContainText(/return \d+ card/i);
-    expect(await offered(alice.page), 'the same cards are still offered').toEqual(before.ids);
-
-    // And it is answerable: pick a card, OK, and Forge moves on with one fewer in hand.
-    const pickedCard = alice.page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${before.ids[0]}"]`);
-    await pickedCard.locator('button').click();
-    // The operator: "hard to tell when i have a card selected because the
-    // background for all cards is green." Forge's own `setHighlighted` marks
-    // this id, and the board draws it distinctly from a merely offered card.
-    await expect(pickedCard, 'the chosen card is drawn PICKED, not merely offered').toHaveAttribute('data-picked', 'true');
-    await logMarks(pickedCard, 'picked-card');
-    if (before.ids.length > 1) {
-      // A second hand card, still offered (she could still change her pick)
-      // but never clicked: the control case the operator's own complaint is about.
-      const offeredOnly = alice.page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${before.ids[1]}"]`);
-      await expect(offeredOnly, 'still offered, not picked').toHaveAttribute('data-selectable', 'true');
-      await expect(offeredOnly, 'and not drawn picked').not.toHaveAttribute('data-picked', 'true');
-      await logMarks(offeredOnly, 'offered-not-picked-card');
-    }
-    // Forge's own count-down sentence has since moved on past the FIRST one ("Return N" is
-    // now the count still to pick, counting down as each card is set aside), but the pop-up keeps
-    // showing the sentence it opened with — one text for the whole pick — and still no second button.
-    await expect(enabledOk(alice.page)).toHaveCount(1, { timeout: 15_000 });
-    expect(await alice.page.getByTestId('live-decision').textContent(), 'the same sentence the pick opened with').toBe(firstPickText);
-    await expect(alice.page.getByTestId('live-decision-cancel'), 'still no second button once OK is enabled').toHaveCount(0);
-    await enabledOk(alice.page).click();
-    await expect(bottom, 'Forge took the answer and moved on').not.toContainText(/return \d+ card/i, { timeout: 30_000 });
-    await expect(handCards(alice.page)).toHaveCount(before.hand - 1, { timeout: 30_000 });
-    // The rules' London mulligan DECIDES first and bottoms after (wave 31 §F, P7):
-    // once the card is back nothing asks her to keep again. Forge did it the other
-    // way round, so the operator saw mulligan, put one back, "keep?" again.
-    // Bob still has to keep his own hand; alice must not be asked again meanwhile.
-    // Wave 36 T4: both sides' "keep your hand?" is a `ConfirmPrompt` pop-up now.
-    let askedAgain = false;
-    for (let i = 0; i < 60 && !/^Priority: /.test(await says(alice.page)); i++) {
-      if (/keep your hand/i.test(await says(alice.page))) {
-        askedAgain = true;
-        if ((await confirmYes(alice.page).count()) > 0) await answerConfirm(alice.page, 'yes');
-      }
-      if (/keep your hand/i.test(await says(bob.page)) && (await confirmYes(bob.page).count()) > 0) await answerConfirm(bob.page, 'yes');
-      await alice.page.waitForTimeout(250);
-    }
-    expect(askedAgain, 'no second keep-or-mulligan after the bottom pick').toBe(false);
-    await expect(bottom, 'the game began for alice').toContainText(/^Priority: /);
-  } finally {
-    await stack.stop();
+    await alice.page.waitForTimeout(500);
   }
+  await expect(bottom).toContainText(/return \d+ card/i);
+  // Ledger Z2 (the operator, 2026-10-07): the bottom pick is alice's own move. Forge's instruction is on
+  // screen in the decision pop-up, and nothing says she is waiting for bob.
+  await expect(alice.page.getByTestId('live-decision'), 'Forge’s own instruction, in the decision pop-up').toContainText(/return \d+ card/i);
+  await expect(alice.page.getByTestId('live-waiting-pop')).toHaveCount(0);
+  // The FIRST "Return N card(s)…" sentence Forge sent for this pick, and no second
+  // button (the old "Auto") beside its OK.
+  const firstPickText = await alice.page.getByTestId('live-decision').textContent();
+  await expect(alice.page.getByTestId('live-decision-cancel'), 'no second button during the pick').toHaveCount(0);
+  const before = { says: await says(alice.page), ids: await offered(alice.page), hand: await handCards(alice.page).count() };
+  expect(before.ids.length, 'the bottom pick offers her hand').toBeGreaterThan(0);
+
+  await alice.page.reload();
+  await boardUp(alice.page);
+  await expect(bottom, 'the same question is on the page after the reload').toContainText(/return \d+ card/i, { timeout: 30_000 });
+  await expect
+    .poll(() => offered(alice.page), { timeout: 30_000, message: 'the same cards are offered after the reload — the selection was re-sent' })
+    .toEqual(before.ids);
+  expect(await handCards(alice.page).count(), 'the hand is the same hand').toBe(before.hand);
+
+  // A drag from an offered hand card aims nothing (ledger Z3): no arrow, no
+  // lift, and the question is untouched by the release.
+  const pick = alice.page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${before.ids[0]}"]`);
+  const pickBox = (await pick.boundingBox())!;
+  await alice.page.mouse.move(pickBox.x + pickBox.width / 2, pickBox.y + pickBox.height / 2);
+  await alice.page.mouse.down();
+  await alice.page.mouse.move(pickBox.x + 200, pickBox.y - 200, { steps: 8 });
+  await expect(alice.page.getByTestId('targeter'), 'no arrow from a card being chosen').toHaveCount(0);
+  await expect(pick, 'and it is not lifted').not.toHaveAttribute('data-cast-lift');
+  await alice.page.mouse.up();
+  await expect(bottom, 'the question is still open').toContainText(/return \d+ card/i);
+  expect(await offered(alice.page), 'the same cards are still offered').toEqual(before.ids);
+
+  // And it is answerable: pick a card, OK, and Forge moves on with one fewer in hand.
+  const pickedCard = alice.page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${before.ids[0]}"]`);
+  await pickedCard.locator('button').click();
+  // The operator: "hard to tell when i have a card selected because the
+  // background for all cards is green." Forge's own `setHighlighted` marks
+  // this id, and the board draws it distinctly from a merely offered card.
+  await expect(pickedCard, 'the chosen card is drawn PICKED, not merely offered').toHaveAttribute('data-picked', 'true');
+  await logMarks(pickedCard, 'picked-card');
+  if (before.ids.length > 1) {
+    // A second hand card, still offered (she could still change her pick)
+    // but never clicked: the control case the operator's own complaint is about.
+    const offeredOnly = alice.page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${before.ids[1]}"]`);
+    await expect(offeredOnly, 'still offered, not picked').toHaveAttribute('data-selectable', 'true');
+    await expect(offeredOnly, 'and not drawn picked').not.toHaveAttribute('data-picked', 'true');
+    await logMarks(offeredOnly, 'offered-not-picked-card');
+  }
+  // Forge's own count-down sentence has since moved on past the FIRST one ("Return N" is
+  // now the count still to pick, counting down as each card is set aside), but the pop-up keeps
+  // showing the sentence it opened with — one text for the whole pick — and still no second button.
+  await expect(enabledOk(alice.page)).toHaveCount(1, { timeout: 15_000 });
+  expect(await alice.page.getByTestId('live-decision').textContent(), 'the same sentence the pick opened with').toBe(firstPickText);
+  await expect(alice.page.getByTestId('live-decision-cancel'), 'still no second button once OK is enabled').toHaveCount(0);
+  await enabledOk(alice.page).click();
+  await expect(bottom, 'Forge took the answer and moved on').not.toContainText(/return \d+ card/i, { timeout: 30_000 });
+  await expect(handCards(alice.page)).toHaveCount(before.hand - 1, { timeout: 30_000 });
+  // The rules' London mulligan DECIDES first and bottoms after (wave 31 §F, P7):
+  // once the card is back nothing asks her to keep again. Forge did it the other
+  // way round, so the operator saw mulligan, put one back, "keep?" again.
+  // Bob still has to keep his own hand; alice must not be asked again meanwhile.
+  // Wave 36 T4: both sides' "keep your hand?" is a `ConfirmPrompt` pop-up now.
+  let askedAgain = false;
+  for (let i = 0; i < 60 && !/^Priority: /.test(await says(alice.page)); i++) {
+    if (/keep your hand/i.test(await says(alice.page))) {
+      askedAgain = true;
+      if ((await confirmYes(alice.page).count()) > 0) await answerConfirm(alice.page, 'yes');
+    }
+    if (/keep your hand/i.test(await says(bob.page)) && (await confirmYes(bob.page).count()) > 0) await answerConfirm(bob.page, 'yes');
+    await alice.page.waitForTimeout(250);
+  }
+  expect(askedAgain, 'no second keep-or-mulligan after the bottom pick').toBe(false);
+  await expect(bottom, 'the game began for alice').toContainText(/^Priority: /);
 });
 
 /* ── 3. a match that is gone ─────────────────────────────────────────── */
 
-test(titled('a match that is gone shows the reason and a way back, with no board and no Join'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a match that is gone shows the reason and a way back, with no board and no Join'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    await alice.page.goto(matchUrl(stack.origin, 'm-000000000000'));
-    await expect(alice.page.getByText(/no longer running/i), "the server's own sentence").toBeVisible({ timeout: 30_000 });
-    expect(await alice.page.locator('[aria-label="Game board"]').count(), 'no board').toBe(0);
-    for (const id of ['live-buttons', 'live-phases', 'live-concede']) {
-      expect(await alice.page.getByTestId(id).count(), `no ${id} chrome`).toBe(0);
-    }
-    expect(await alice.page.getByRole('button', { name: /join/i }).count(), 'nothing join-shaped').toBe(0);
-    expect(await alice.page.getByRole('link', { name: /join/i }).count(), 'nothing join-shaped').toBe(0);
-    // One way back.
-    const back = alice.page.getByRole('link', { name: /room|lobby|back|tables/i }).first();
-    await expect(back).toBeVisible();
-    await back.click();
-    await expect(alice.page).not.toHaveURL(/#\/match\//);
-  } finally {
-    await stack.stop();
+  const alice = await openFriend(browser, 'alice');
+  await alice.page.goto(matchUrl(stack.origin, 'm-000000000000'));
+  await expect(alice.page.getByText(/no longer running/i), "the server's own sentence").toBeVisible({ timeout: 30_000 });
+  expect(await alice.page.locator('[aria-label="Game board"]').count(), 'no board').toBe(0);
+  for (const id of ['live-buttons', 'live-phases', 'live-concede']) {
+    expect(await alice.page.getByTestId(id).count(), `no ${id} chrome`).toBe(0);
   }
+  expect(await alice.page.getByRole('button', { name: /join/i }).count(), 'nothing join-shaped').toBe(0);
+  expect(await alice.page.getByRole('link', { name: /join/i }).count(), 'nothing join-shaped').toBe(0);
+  // One way back.
+  const back = alice.page.getByRole('link', { name: /room|lobby|back|tables/i }).first();
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(alice.page).not.toHaveURL(/#\/match\//);
 });
 
 /* ── 4. the phase rail and the log ──────────────────────────────────── */
 
-test(titled('combat is one rail step outside combat and six inside; the rail GROWS into combat and shrinks after, centred and un-bulleted, same row height; a log name opens the one inspector (P1, P12, w32 Q3)'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('combat is one rail step outside combat and six inside; the rail GROWS into combat and shrinks after, centred and un-bulleted, same row height; a log name opens the one inspector (P1, P12, w32 Q3)'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
   const hands: Awaited<ReturnType<typeof connectHands>>[] = [];
   try {
     const alice = await openFriend(browser, 'alice');
@@ -598,53 +581,45 @@ test(titled('combat is one rail step outside combat and six inside; the rail GRO
       .toBeLessThanOrEqual(before.height + 1);
   } finally {
     for (const h of hands) await h.close();
-    await stack.stop();
   }
 });
 
 /* ── 5. nothing to concede once it is over ───────────────────────────── */
 
-test(titled('concede ends the game, and after the end Concede is off on both boards and the server refuses another (P18)'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('concede ends the game, and after the end Concede is off on both boards and the server refuses another (P18)'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  const { matchId } = await enterMatch(alice, bob, stack.origin);
+  await playFirst(alice);
+  for (const f of [alice, bob]) await expect(f.page.getByTestId('live-concede'), `${f.name}: Concede is on while the game is`).toBeEnabled();
+
+  await bob.page.getByTestId('live-concede').click();
+  await bob.page.getByTestId('live-concede-yes').click();
+  for (const f of [alice, bob]) {
+    await expect(f.page.locator('.board__over'), `${f.name}: the board says the game is over`).toBeVisible({ timeout: 30_000 });
+    await expect(f.page.getByTestId('live-concede'), `${f.name}: Concede is off after the end`).toBeDisabled();
+  }
+
+  // The page is not the enforcement: another concede from alice's seat is
+  // refused. Alice's window closes first, so the raw socket is the one that
+  // CONTROLS the seat (a spectator's act would be refused for that reason instead).
+  await alice.context.close();
+  const raw = await connectSio(stack.origin, 'alice');
   try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    const { matchId } = await enterMatch(alice, bob, stack.origin);
-    await playFirst(alice);
-    for (const f of [alice, bob]) await expect(f.page.getByTestId('live-concede'), `${f.name}: Concede is on while the game is`).toBeEnabled();
-
-    await bob.page.getByTestId('live-concede').click();
-    await bob.page.getByTestId('live-concede-yes').click();
-    for (const f of [alice, bob]) {
-      await expect(f.page.locator('.board__over'), `${f.name}: the board says the game is over`).toBeVisible({ timeout: 30_000 });
-      await expect(f.page.getByTestId('live-concede'), `${f.name}: Concede is off after the end`).toBeDisabled();
-    }
-
-    // The page is not the enforcement: another concede from alice's seat is
-    // refused. Alice's window closes first, so the raw socket is the one that
-    // CONTROLS the seat (a spectator's act would be refused for that reason instead).
-    await alice.context.close();
-    const raw = await connectSio(stack.origin, 'alice');
-    try {
-      const roles: unknown[] = [];
-      raw.on('forge:role', (p) => roles.push(p));
-      await raw.request('forge:join', { matchId });
-      await expect.poll(() => roles, { timeout: 15_000 }).toContainEqual({ matchId, role: 'player' });
-      raw.emit('forge:c2s', { matchId, frame: { kind: 'act', method: 'concede' } });
-      await expect
-        .poll(() => serverLog(stack).filter((l) => l.evt === 'concede-refused' && l.matchId === matchId).length, {
-          timeout: 10_000,
-          message: 'the server logged a refused concede for the ended match',
-        })
-        .toBeGreaterThan(0);
-    } finally {
-      await raw.close();
-    }
+    const roles: unknown[] = [];
+    raw.on('forge:role', (p) => roles.push(p));
+    await raw.request('forge:join', { matchId });
+    await expect.poll(() => roles, { timeout: 15_000 }).toContainEqual({ matchId, role: 'player' });
+    raw.emit('forge:c2s', { matchId, frame: { kind: 'act', method: 'concede' } });
+    await expect
+      .poll(() => serverLog(stack).filter((l) => l.evt === 'concede-refused' && l.matchId === matchId).length, {
+        timeout: 10_000,
+        message: 'the server logged a refused concede for the ended match',
+      })
+      .toBeGreaterThan(0);
   } finally {
-    await stack.stop();
+    await raw.close();
   }
 });
 
@@ -731,41 +706,34 @@ function measureContrast(root: string): {
 const MIN_CONTRAST = 3;
 
 for (const theme of ['light', 'ocean-light'] as const) {
-test(titled(`the board in the ${theme} theme follows the theme and its text is legible (P4)`), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled(`the board in the ${theme} theme follows the theme and its text is legible (P4)`), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    // `@wolffm/themes` restores the last theme from storage on a cold load.
-    await alice.context.addInitScript((name: string) => {
-      try {
-        localStorage.setItem('hadoku-theme', name);
-        sessionStorage.setItem('hadoku-theme', name);
-      } catch {
-        /* a context that refuses storage is reported by the theme assertion below */
-      }
-    }, theme);
-    await resizeWindow(alice.page, { width: 1280, height: 800 });
-    await enterMatch(alice, bob, stack.origin);
-    // `light` is the package's default and is painted as NO attribute at all
-    // (`setTheme` in `@wolffm/themes`), so the attribute is only asserted for the other.
-    if (theme === 'light') await expect(alice.page.locator('html')).not.toHaveAttribute('data-theme', /./);
-    else await expect(alice.page.locator('html')).toHaveAttribute('data-theme', theme);
-    // Let the opening question and the hand settle so the measured board is a full one.
-    await playFirst(alice);
-    await expect(handCards(alice.page)).toHaveCount(7, { timeout: 30_000 });
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  // `@wolffm/themes` restores the last theme from storage on a cold load.
+  await alice.context.addInitScript((name: string) => {
+    try {
+      localStorage.setItem('hadoku-theme', name);
+      sessionStorage.setItem('hadoku-theme', name);
+    } catch {
+      /* a context that refuses storage is reported by the theme assertion below */
+    }
+  }, theme);
+  await resizeWindow(alice.page, { width: 1280, height: 800 });
+  await enterMatch(alice, bob, stack.origin);
+  // `light` is the package's default and is painted as NO attribute at all
+  // (`setTheme` in `@wolffm/themes`), so the attribute is only asserted for the other.
+  if (theme === 'light') await expect(alice.page.locator('html')).not.toHaveAttribute('data-theme', /./);
+  else await expect(alice.page.locator('html')).toHaveAttribute('data-theme', theme);
+  // Let the opening question and the hand settle so the measured board is a full one.
+  await playFirst(alice);
+  await expect(handCards(alice.page)).toHaveCount(7, { timeout: 30_000 });
 
-    const board = await alice.page.evaluate(measureContrast, '[data-testid="match"]');
-    console.log(`[w31] ${theme}: ${board.checked} text runs measured, ${board.skipped} over pictures; worst: ${JSON.stringify(board.worst.slice(0, 6))}`);
-    expect(board.checked, 'the measurement looked at real text').toBeGreaterThan(30);
-    expect(board.bodyLuminance, 'the page itself is light, so the theme reached the board').toBeGreaterThan(0.5);
-    const unreadable = board.worst.filter((w) => w.ratio < MIN_CONTRAST);
-    expect(unreadable, `text under ${MIN_CONTRAST}:1 against its background: ${JSON.stringify(unreadable)}`).toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  const board = await alice.page.evaluate(measureContrast, '[data-testid="match"]');
+  console.log(`[w31] ${theme}: ${board.checked} text runs measured, ${board.skipped} over pictures; worst: ${JSON.stringify(board.worst.slice(0, 6))}`);
+  expect(board.checked, 'the measurement looked at real text').toBeGreaterThan(30);
+  expect(board.bodyLuminance, 'the page itself is light, so the theme reached the board').toBeGreaterThan(0.5);
+  const unreadable = board.worst.filter((w) => w.ratio < MIN_CONTRAST);
+  expect(unreadable, `text under ${MIN_CONTRAST}:1 against its background: ${JSON.stringify(unreadable)}`).toEqual([]);
 });
 }

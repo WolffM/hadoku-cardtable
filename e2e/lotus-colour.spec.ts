@@ -17,7 +17,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickPermanent, makeTitled, manaPool, ownNamed, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -43,54 +43,47 @@ async function recordPrompts(page: Page): Promise<void> {
 const seenOn = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { __lotusSeen: string[] }).__lotusSeen);
 
 for (const mode of ['default', 'full control'] as const) {
-  test(titled(`${mode}: tapping Black Lotus asks its colour of five, never the sacrifice, and Blue floats three`), async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest(titled(`${mode}: tapping Black Lotus asks its colour of five, never the sacrifice, and Blue floats three`), async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice } = await startScenarioMatch(browser, stack, 'lotus-colour');
-      const page = alice.page;
-      if (mode === 'full control') {
-        await page.getByTestId('live-full-control').click();
-        await expect(page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
-      }
-      await recordPrompts(page);
-
-      const [lotus] = await ownNamed(page, 'Black Lotus');
-      expect(lotus, 'Black Lotus is on alice’s battlefield').not.toBeUndefined();
-      expect(await clickPermanent(page, lotus!), 'the Lotus took the click').toBe(true);
-
-      // The colour picker (the mana ring at the click), or — the bug — the Lotus gone and its mana already floating.
-      const colourPrompt = page.locator('[data-testid="mana-ring"][data-method="getChoices"]');
-      await expect
-        .poll(
-          async () => {
-            if ((await colourPrompt.count()) > 0) return 'asked';
-            const floating = await manaPool(page);
-            return floating.total > 0 ? `floated without asking: ${JSON.stringify(floating)} seen=${JSON.stringify(await seenOn(page))}` : 'waiting';
-          },
-          { timeout: 30_000, intervals: [250], message: 'the colour picker opens' },
-        )
-        .toBe('asked');
-
-      const colours = await colourPrompt.getByTestId('mana-ring-option').evaluateAll((els) => els.map((e) => e.getAttribute('data-mana')));
-      console.log(`[lotus-colour] ${mode}: colours=${JSON.stringify(colours)} seen=${JSON.stringify(await seenOn(page))}`);
-      expect([...colours].sort(), 'all five colours are offered').toEqual(['B', 'G', 'R', 'U', 'W']);
-
-      await colourPrompt.locator('[data-testid="mana-ring-option"][data-mana="U"]').click();
-
-      await expect.poll(async () => (await manaPool(page)).U, { timeout: 15_000, message: 'Blue floats three' }).toBe(3);
-      expect(await ownNamed(page, 'Black Lotus'), 'the Lotus was sacrificed').toEqual([]);
-
-      const seen = await seenOn(page);
-      const confirmed = serverLog(stack).filter((r) => r.evt === 'auto-confirmed' && r.seat === 0);
-      console.log(`[lotus-colour] ${mode}: seen=${JSON.stringify(seen)} autoConfirmed=${JSON.stringify(confirmed.map((r) => r.why))} pool=${JSON.stringify(await manaPool(page))}`);
-      expect(seen.filter((s) => /Sacrifice/i.test(s)), 'no sacrifice confirm was drawn').toEqual([]);
-      expect(seen.filter((s) => s === 'getAbilityToPlay'), 'no ability picker was drawn').toEqual([]);
-      expect(confirmed.map((r) => r.why), 'the server answered the sacrifice for her').toContain('the seat chose this ability just before');
-    } finally {
-      await stack.stop();
+    const { alice } = await startScenarioMatch(browser, stack, 'lotus-colour');
+    const page = alice.page;
+    if (mode === 'full control') {
+      await page.getByTestId('live-full-control').click();
+      await expect(page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
     }
+    await recordPrompts(page);
+
+    const [lotus] = await ownNamed(page, 'Black Lotus');
+    expect(lotus, 'Black Lotus is on alice’s battlefield').not.toBeUndefined();
+    expect(await clickPermanent(page, lotus!), 'the Lotus took the click').toBe(true);
+
+    // The colour picker (the mana ring at the click), or — the bug — the Lotus gone and its mana already floating.
+    const colourPrompt = page.locator('[data-testid="mana-ring"][data-method="getChoices"]');
+    await expect
+      .poll(
+        async () => {
+          if ((await colourPrompt.count()) > 0) return 'asked';
+          const floating = await manaPool(page);
+          return floating.total > 0 ? `floated without asking: ${JSON.stringify(floating)} seen=${JSON.stringify(await seenOn(page))}` : 'waiting';
+        },
+        { timeout: 30_000, intervals: [250], message: 'the colour picker opens' },
+      )
+      .toBe('asked');
+
+    const colours = await colourPrompt.getByTestId('mana-ring-option').evaluateAll((els) => els.map((e) => e.getAttribute('data-mana')));
+    console.log(`[lotus-colour] ${mode}: colours=${JSON.stringify(colours)} seen=${JSON.stringify(await seenOn(page))}`);
+    expect([...colours].sort(), 'all five colours are offered').toEqual(['B', 'G', 'R', 'U', 'W']);
+
+    await colourPrompt.locator('[data-testid="mana-ring-option"][data-mana="U"]').click();
+
+    await expect.poll(async () => (await manaPool(page)).U, { timeout: 15_000, message: 'Blue floats three' }).toBe(3);
+    expect(await ownNamed(page, 'Black Lotus'), 'the Lotus was sacrificed').toEqual([]);
+
+    const seen = await seenOn(page);
+    const confirmed = serverLog(stack).filter((r) => r.evt === 'auto-confirmed' && r.seat === 0);
+    console.log(`[lotus-colour] ${mode}: seen=${JSON.stringify(seen)} autoConfirmed=${JSON.stringify(confirmed.map((r) => r.why))} pool=${JSON.stringify(await manaPool(page))}`);
+    expect(seen.filter((s) => /Sacrifice/i.test(s)), 'no sacrifice confirm was drawn').toEqual([]);
+    expect(seen.filter((s) => s === 'getAbilityToPlay'), 'no ability picker was drawn').toEqual([]);
+    expect(confirmed.map((r) => r.why), 'the server answered the sacrifice for her').toContain('the seat chose this ability just before');
   });
 }

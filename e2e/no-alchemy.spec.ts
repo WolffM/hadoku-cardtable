@@ -15,7 +15,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const PREFIX = '/cardtable';
 const forge = forgeAvailability();
@@ -35,46 +35,39 @@ async function get(request: APIRequestContext, origin: string, path: string): Pr
   return { status: res.status(), text };
 }
 
-test(titled('no Alchemy set is listed, found or opened, and the Alchemy card in the catalog is never served'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('no Alchemy set is listed, found or opened, and the Alchemy card in the catalog is never served'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const request = alice.context.request;
+  const alice = await openFriend(browser, 'alice');
+  const request = alice.context.request;
 
-    const sets = await get(request, stack.origin, '/pools/sets');
-    expect(sets.status, 'the set list answers').toBe(200);
-    const listed = JSON.parse(sets.text) as { code: string; name: string }[];
-    const alchemyListed = listed.filter((s) => /alchemy/i.test(s.name) || ALCHEMY_CODES.includes(s.code));
-    log('sets', { count: listed.length, alchemyListed });
-    expect(listed.some((s) => s.code === 'ISD'), 'the paper sets are still there').toBe(true);
-    expect(alchemyListed, 'no Alchemy set').toEqual([]);
+  const sets = await get(request, stack.origin, '/pools/sets');
+  expect(sets.status, 'the set list answers').toBe(200);
+  const listed = JSON.parse(sets.text) as { code: string; name: string }[];
+  const alchemyListed = listed.filter((s) => /alchemy/i.test(s.name) || ALCHEMY_CODES.includes(s.code));
+  log('sets', { count: listed.length, alchemyListed });
+  expect(listed.some((s) => s.code === 'ISD'), 'the paper sets are still there').toBe(true);
+  expect(alchemyListed, 'no Alchemy set').toEqual([]);
 
-    for (const q of ['alchemy', 'innistrad', 'baldur', 'jumpstart']) {
-      const found = await get(request, stack.origin, `/rally/options/set?q=${q}`);
-      log(`rally options ${q}`, { status: found.status, text: found.text.slice(0, 400) });
-      expect(found.status, `Rally answers ${q}`).toBe(200);
-      const options = (JSON.parse(found.text) as { data: { suggestions: { id: string; label: string }[] } }).data.suggestions;
-      expect(options.filter((o) => /alchemy/i.test(o.label) || ALCHEMY_CODES.includes(o.id)), `Rally finds no Alchemy set for ${q}`).toEqual([]);
-    }
-
-    for (const code of ['YMID', 'HBG', 'J21']) {
-      for (const view of ['cards', 'pack']) {
-        const opened = await get(request, stack.origin, `/rally/views/set/${code}/${view}`);
-        log(`rally ${code} ${view}`, { status: opened.status, text: opened.text.slice(0, 200) });
-        expect(opened.status, `${code}'s ${view} is refused`).toBeGreaterThanOrEqual(400);
-      }
-    }
-
-    const isd = await get(request, stack.origin, '/rally/views/set/ISD/cards');
-    log('rally ISD cards', { status: isd.status, bytes: isd.text.length });
-    expect(isd.status, "a paper set's cards still open").toBe(200);
-
-    log('probe', { answers: answers.length, served: answers.filter((a) => a.includes('Gutmorn')).length });
-    for (const answer of answers) expect(answer, 'the probe card is never served').not.toContain('Gutmorn');
-  } finally {
-    await stack.stop();
+  for (const q of ['alchemy', 'innistrad', 'baldur', 'jumpstart']) {
+    const found = await get(request, stack.origin, `/rally/options/set?q=${q}`);
+    log(`rally options ${q}`, { status: found.status, text: found.text.slice(0, 400) });
+    expect(found.status, `Rally answers ${q}`).toBe(200);
+    const options = (JSON.parse(found.text) as { data: { suggestions: { id: string; label: string }[] } }).data.suggestions;
+    expect(options.filter((o) => /alchemy/i.test(o.label) || ALCHEMY_CODES.includes(o.id)), `Rally finds no Alchemy set for ${q}`).toEqual([]);
   }
+
+  for (const code of ['YMID', 'HBG', 'J21']) {
+    for (const view of ['cards', 'pack']) {
+      const opened = await get(request, stack.origin, `/rally/views/set/${code}/${view}`);
+      log(`rally ${code} ${view}`, { status: opened.status, text: opened.text.slice(0, 200) });
+      expect(opened.status, `${code}'s ${view} is refused`).toBeGreaterThanOrEqual(400);
+    }
+  }
+
+  const isd = await get(request, stack.origin, '/rally/views/set/ISD/cards');
+  log('rally ISD cards', { status: isd.status, bytes: isd.text.length });
+  expect(isd.status, "a paper set's cards still open").toBe(200);
+
+  log('probe', { answers: answers.length, served: answers.filter((a) => a.includes('Gutmorn')).length });
+  for (const answer of answers) expect(answer, 'the probe card is never served').not.toContain('Gutmorn');
 });

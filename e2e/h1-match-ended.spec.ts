@@ -16,7 +16,7 @@ import { expect, test } from '@playwright/test';
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { enterMatch } from './play/enter.ts';
-import { forgeAvailability, matchPid, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, matchPid } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -25,42 +25,35 @@ const notice = (f: Friend) => f.page.getByTestId('match-ended');
 /** Every decision the board can hold open is drawn in a `.live__prompt` host (`movable.tsx`'s `QuestionHost`). */
 const openPrompts = (f: Friend) => f.page.locator('.live__prompt');
 
-test(titled('a match whose Forge dies ends on both screens: the server’s words, nothing left open, and the way back to the room'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a match whose Forge dies ends on both screens: the server’s words, nothing left open, and the way back to the room'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    const { matchId, roomUrl } = await enterMatch(alice, bob, stack.origin);
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  const { matchId, roomUrl } = await enterMatch(alice, bob, stack.origin);
 
-    // The pregame decision (play or draw) is open on one screen and its waiting line on the other.
-    await expect
-      .poll(async () => (await openPrompts(alice).count()) + (await openPrompts(bob).count()), { message: 'something is open before the kill', timeout: 60_000 })
-      .toBeGreaterThan(0);
+  // The pregame decision (play or draw) is open on one screen and its waiting line on the other.
+  await expect
+    .poll(async () => (await openPrompts(alice).count()) + (await openPrompts(bob).count()), { message: 'something is open before the kill', timeout: 60_000 })
+    .toBeGreaterThan(0);
 
-    const pid = matchPid(stack.workDir, matchId);
-    console.log(`[h1] killing match ${matchId}'s bridge JVM, pid ${pid}`);
-    process.kill(pid, 'SIGKILL');
+  const pid = matchPid(stack.workDir, matchId);
+  console.log(`[h1] killing match ${matchId}'s bridge JVM, pid ${pid}`);
+  process.kill(pid, 'SIGKILL');
 
-    for (const f of [alice, bob]) {
-      await expect(notice(f), `${f.name} is told the match ended`).toBeVisible({ timeout: 30_000 });
-      await expect(notice(f)).toContainText('Forge stopped');
-      await expect(openPrompts(f), `${f.name} has nothing left to answer`).toHaveCount(0);
-      await expect(f.page.getByTestId('game-result'), `${f.name}: no result for a game that did not finish`).toHaveCount(0);
-      const actions = (await notice(f).locator('button').allTextContents()).map((t) => t.trim());
-      console.log(`[h1] ${f.name}: ${JSON.stringify((await notice(f).textContent()) ?? '')} actions=${JSON.stringify(actions)}`);
-      expect(actions).toEqual(['Back to room', 'Main menu']);
-    }
-
-    // Back at the table, the room is usable: seated with her deck, and Ready can be pressed again.
-    await notice(alice).getByTestId('game-result-room').click();
-    await expect(alice.page, 'alice is in the room the match came from').toHaveURL(roomUrl, { timeout: 15_000 });
-    await expect(alice.page.getByTestId('constructed')).toBeVisible({ timeout: 15_000 });
-    await expect(alice.page.getByTestId('ready-toggle'), 'alice is seated with her deck').toBeEnabled({ timeout: 15_000 });
-    await expect(alice.page.getByTestId('room-match-link'), 'the dead match is not offered as one to play').toHaveCount(0);
-  } finally {
-    await stack.stop();
+  for (const f of [alice, bob]) {
+    await expect(notice(f), `${f.name} is told the match ended`).toBeVisible({ timeout: 30_000 });
+    await expect(notice(f)).toContainText('Forge stopped');
+    await expect(openPrompts(f), `${f.name} has nothing left to answer`).toHaveCount(0);
+    await expect(f.page.getByTestId('game-result'), `${f.name}: no result for a game that did not finish`).toHaveCount(0);
+    const actions = (await notice(f).locator('button').allTextContents()).map((t) => t.trim());
+    console.log(`[h1] ${f.name}: ${JSON.stringify((await notice(f).textContent()) ?? '')} actions=${JSON.stringify(actions)}`);
+    expect(actions).toEqual(['Back to room', 'Main menu']);
   }
+
+  // Back at the table, the room is usable: seated with her deck, and Ready can be pressed again.
+  await notice(alice).getByTestId('game-result-room').click();
+  await expect(alice.page, 'alice is in the room the match came from').toHaveURL(roomUrl, { timeout: 15_000 });
+  await expect(alice.page.getByTestId('constructed')).toBeVisible({ timeout: 15_000 });
+  await expect(alice.page.getByTestId('ready-toggle'), 'alice is seated with her deck').toBeEnabled({ timeout: 15_000 });
+  await expect(alice.page.getByTestId('room-match-link'), 'the dead match is not offered as one to play').toHaveCount(0);
 });

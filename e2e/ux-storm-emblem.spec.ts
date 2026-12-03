@@ -19,7 +19,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickPermanent, handCardNamed, makeTitled, offeredCard, passOverStack, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -37,57 +37,47 @@ async function held(page: Page, name: string): Promise<number> {
   return id!;
 }
 
-test(titled('under Ral’s emblem the instants and sorceries in hand wear storm and the storm count shows; a creature does not, and the opponent sees neither'), async ({ browser }, testInfo) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('under Ral’s emblem the instants and sorceries in hand wear storm and the storm count shows; a creature does not, and the opponent sees neither'), async ({ browser, stack, seat }, testInfo) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'ux-storm-emblem');
-    const { alice, bob } = seated;
-    const a = alice.page;
-    const bolt = await held(a, 'Lightning Bolt');
-    const divination = await held(a, 'Divination');
-    const bears = await held(a, 'Grizzly Bears');
+  const seated = seat(await startScenarioMatch(browser, stack, 'ux-storm-emblem'));
+  const { alice, bob } = seated;
+  const a = alice.page;
+  const bolt = await held(a, 'Lightning Bolt');
+  const divination = await held(a, 'Divination');
+  const bears = await held(a, 'Grizzly Bears');
 
-    const before = { bolt: await stormTag(a, bolt).count(), count: await anyStorm(a) };
-    log('before the emblem', before);
-    expect(before, 'no Storm card and no emblem: no storm tag and no count').toEqual({ bolt: 0, count: 0 });
+  const before = { bolt: await stormTag(a, bolt).count(), count: await anyStorm(a) };
+  log('before the emblem', before);
+  expect(before, 'no Storm card and no emblem: no storm tag and no count').toEqual({ bolt: 0, count: 0 });
 
-    const ral = await offeredCard(a, 'Ral, Crackling Wit');
-    expect(await clickPermanent(a, ral), 'Ral is offered').toBe(true);
-    const emblem = a.locator('section[data-prompt="getAbilityToPlay"] [data-testid="prompt-choice"]').filter({ hasText: 'You get an emblem' });
-    await expect(emblem, 'the emblem ability is among his abilities').toHaveCount(1, { timeout: 15_000 });
-    await emblem.click();
-    await expect
-      .poll(
-        async () => {
-          for (const p of [a, bob.page]) await passOverStack(p);
-          return `stack ${await stackCount(a)} | ${(await a.locator('[data-zone="hand"][data-owner="you"] [data-board-card]').count()) >= 6}`;
-        },
-        { timeout: 45_000, message: 'the emblem ability resolved: three cards drawn, the stack empty' },
-      )
-      .toBe('stack 0 | true');
+  const ral = await offeredCard(a, 'Ral, Crackling Wit');
+  expect(await clickPermanent(a, ral), 'Ral is offered').toBe(true);
+  const emblem = a.locator('section[data-prompt="getAbilityToPlay"] [data-testid="prompt-choice"]').filter({ hasText: 'You get an emblem' });
+  await expect(emblem, 'the emblem ability is among his abilities').toHaveCount(1, { timeout: 15_000 });
+  await emblem.click();
+  await expect
+    .poll(
+      async () => {
+        for (const p of [a, bob.page]) await passOverStack(p);
+        return `stack ${await stackCount(a)} | ${(await a.locator('[data-zone="hand"][data-owner="you"] [data-board-card]').count()) >= 6}`;
+      },
+      { timeout: 45_000, message: 'the emblem ability resolved: three cards drawn, the stack empty' },
+    )
+    .toBe('stack 0 | true');
 
-    for (const [name, id] of [
-      ['Lightning Bolt', bolt],
-      ['Divination', divination],
-    ] as const) {
-      await expect(stormTag(a, id), `${name} wears a Storm tag`).toHaveCount(1, { timeout: 30_000 });
-      const tip = await stormTag(a, id).getAttribute('data-tip');
-      log(`${name} tag`, { tip });
-      expect(tip, `${name}'s tag names the emblem's planeswalker`).toMatch(/^Storm\b.*Ral, Crackling Wit/);
-    }
-    expect(await stormTag(a, bears).count(), 'a creature wears none').toBe(0);
-    await expect.poll(() => stormOn(a), { timeout: 15_000, message: 'the storm count in alice’s status zone' }).toEqual([0]);
-    expect(await anyStorm(bob.page), 'bob never sees a storm count').toBe(0);
-    expect(await bob.page.locator('[data-keyword="storm"]').count(), 'nor a storm tag on alice’s hand').toBe(0);
-    log('after the emblem', { storm: await stormOn(a), bob: await anyStorm(bob.page) });
-    await a.screenshot({ path: testInfo.outputPath('alice-storm-emblem.png') });
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+  for (const [name, id] of [
+    ['Lightning Bolt', bolt],
+    ['Divination', divination],
+  ] as const) {
+    await expect(stormTag(a, id), `${name} wears a Storm tag`).toHaveCount(1, { timeout: 30_000 });
+    const tip = await stormTag(a, id).getAttribute('data-tip');
+    log(`${name} tag`, { tip });
+    expect(tip, `${name}'s tag names the emblem's planeswalker`).toMatch(/^Storm\b.*Ral, Crackling Wit/);
   }
+  expect(await stormTag(a, bears).count(), 'a creature wears none').toBe(0);
+  await expect.poll(() => stormOn(a), { timeout: 15_000, message: 'the storm count in alice’s status zone' }).toEqual([0]);
+  expect(await anyStorm(bob.page), 'bob never sees a storm count').toBe(0);
+  expect(await bob.page.locator('[data-keyword="storm"]').count(), 'nor a storm tag on alice’s hand').toBe(0);
+  log('after the emblem', { storm: await stormOn(a), bob: await anyStorm(bob.page) });
+  await a.screenshot({ path: testInfo.outputPath('alice-storm-emblem.png') });
 });

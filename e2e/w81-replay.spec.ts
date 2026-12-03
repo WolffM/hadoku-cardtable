@@ -27,7 +27,7 @@ import { enabledOk, makeTitled, nextPhaseLive, says } from './play/board.ts';
 import { grindPriority, handCardNamed, stackTwoSpells } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { assignBlock, passDeclareAttackers, railAt } from './play/combat.ts';
-import { forgeAvailability, PLAY_EDGE_ORIGIN, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, PLAY_EDGE_ORIGIN } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { ART_ROUTE } from './art.ts';
 
@@ -300,13 +300,10 @@ const drawnTurn = (scope: Page, within: string): Promise<{ turn: number; whose: 
 /** Presses on through every priority stop until `until`. */
 const grind = (alice: Friend, bob: Friend, until: () => Promise<boolean>, timeoutMs = 60_000): Promise<void> => grindPriority([alice.page, bob.page], until, { timeoutMs });
 
-test(
+forgeTest(
   titled('a real game replays: every seek lands on the live board, every speed plays through, both hands face up with art, and the front page loops it from cache without ever connecting'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(15 * 60_000);
-    const stack = await startPlayStack(forge);
     const opened: BrowserContext[] = [];
     try {
       const { alice, bob, matchId } = await startScenarioMatch(browser, stack, 'w81-replay');
@@ -625,7 +622,6 @@ test(
       expect((await trouble(front)).connecting, 'nor while loading').toEqual([]);
     } finally {
       await Promise.all(opened.map((c) => c.close()));
-      await stack.stop();
     }
   },
 );

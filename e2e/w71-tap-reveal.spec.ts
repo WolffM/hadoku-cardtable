@@ -36,7 +36,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, offeredNamed, resizeWindow, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { setGameSpeed } from './play/prefs.ts';
 import { frameIntervals, installFrameClock, wireStamps } from './frame-clock.ts';
@@ -185,95 +185,88 @@ function timeline(rec: Sample[], t0: number): Timeline {
 
 for (const fast of [false, true]) {
   const label = fast ? 'fast' : 'paced';
-  test(titled(`${label}: the land taps start with the card's reveal, on both screens`), async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest(titled(`${label}: the land taps start with the card's reveal, on both screens`), async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
     const say = (line: string) => console.log(`[tapreveal] ${label} ${line}`);
-    try {
-      const { alice, bob } = await startScenarioMatch(browser, stack, 'w67-bears', { beforeAlice: installFrameClock, beforeBob: installFrameClock });
-      for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
-      if (!fast) {
-        for (const p of [alice.page, bob.page]) await setGameSpeed(p, 'normal');
-      }
-      let cardId: number | undefined;
-      await expect.poll(async () => (cardId = await offeredNamed(alice.page, CARD)), { timeout: 60_000, message: `alice is offered ${CARD}` }).not.toBeUndefined();
-      await record(alice.page);
-      await record(bob.page);
-      const logFrom = serverLog(stack).length;
-
-      const card = (await alice.page.locator(`[data-board-card="${cardId}"]`).boundingBox())!;
-      const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-      const release = { x: Math.round(field.x + field.width * 0.4), y: Math.round(field.y + field.height * 0.5) };
-      const idle = { alice: await frameIntervals(alice.page), bob: await frameIntervals(bob.page) };
-      await alice.page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
-      await alice.page.mouse.down();
-      await alice.page.mouse.move(release.x, release.y, { steps: 10 });
-      await alice.page.mouse.up();
-      const releasedAt = Date.now();
-
-      const onBoard = (page: Page, mine: boolean) =>
-        page.locator(`.seat${mine ? '[data-viewer]' : ':not([data-viewer])'} [data-zone="battlefield"] [data-board-card] .card__name`, { hasText: CARD });
-      await expect(onBoard(alice.page, true), `${CARD} is on alice’s battlefield`).toHaveCount(1, { timeout: 20_000 });
-      await expect(onBoard(bob.page, false), 'and on bob’s view of it').toHaveCount(1, { timeout: 20_000 });
-      await alice.page.waitForTimeout(2_000);
-
-      const mine = await samples(alice.page);
-      const theirs = await samples(bob.page);
-      const t0 = mine.find((s) => s.what === 'up')?.at ?? releasedAt;
-      const frames: Record<'alice' | 'bob', { at: number; frame: number; what: string }[]> = { alice: [], bob: [] };
-      for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
-        for (const w of await wireStamps(page)) {
-          const what = gist(w.text);
-          if (what !== null) frames[who].push({ at: w.at, frame: w.frame, what });
-        }
-      }
-
-      for (const r of serverLog(stack).slice(logFrom)) {
-        const at = Date.parse(String(r.t));
-        if (Number.isNaN(at) || at < t0 - 200) continue;
-        const { t: _t, svc: _svc, matchId: _m, evt, ...rest } = r;
-        say(`server ${Math.round(at - t0)}ms ${String(evt)} ${JSON.stringify(rest).slice(0, 200)}`);
-      }
-      for (const who of ['alice', 'bob'] as const) {
-        for (const f of frames[who]) if (f.at >= t0 - 200) say(`${who} wire ${Math.round(f.at - t0)}ms f${f.frame} ${f.what}`);
-      }
-      for (const [who, rec] of [['alice', mine], ['bob', theirs]] as const) {
-        for (const s of rec) if (s.at >= t0 - 100) say(`${who} ${Math.round(s.at - t0)}ms f${s.frame} ${s.what} ${s.attrs}`);
-      }
-
-      const lines: [string, Timeline][] = [
-        ['alice', timeline(mine, t0)],
-        ['bob', timeline(theirs, t0)],
-      ];
-      for (const [who, tl] of lines) {
-        const gap = (a: number | null, b: number | null) => (a === null || b === null ? '?' : `${b - a}`);
-        say(
-          `summary ${who}: reveal ${tl.reveal ?? '?'}ms (${tl.revealHow}); first tap ${tl.firstTap ?? '?'}ms; last tap done ${tl.lastTapDone ?? '?'}ms; resolve ${tl.resolve ?? '?'}ms | release→reveal ${tl.reveal ?? '?'} reveal→first tap ${gap(tl.reveal, tl.firstTap)} last tap→resolve ${gap(tl.lastTapDone, tl.resolve)}`,
-        );
-      }
-      for (const [who, tl] of lines) {
-        expect(tl.reveal, `${who}: the card is revealed`).not.toBeNull();
-        expect(tl.firstTap, `${who}: a land is drawn tapping`).not.toBeNull();
-        const tapFrame = frames[who as 'alice' | 'bob'].find((f) => f.what.includes('Tapped=true'));
-        expect(tapFrame, `${who}: the page received the frame that taps the lands`).toBeDefined();
-        const heldFrames = tl.firstTapFrame! - tapFrame!.frame;
-        const heldMs = tl.firstTap! - Math.round(tapFrame!.at - t0);
-        say(
-          `measure ${who}: frame interval idle p50/p95 ${idle[who as 'alice' | 'bob'].p50}/${idle[who as 'alice' | 'bob'].p95}ms; tap frame arrived ${Math.round(tapFrame!.at - t0)}ms (f${tapFrame!.frame}), drawn ${heldMs}ms / ${heldFrames} frame(s) later; release→reveal ${tl.reveal}ms; reveal f${tl.revealFrame}, face held f${tl.faceHeldFrame ?? '-'}, first tap f${tl.firstTapFrame}`,
-        );
-        expect(heldFrames, `${who}: the lands are drawn tapped within ${TAP_HOLD_FRAMES} frames of their frame (held ${heldFrames} frames, ${heldMs}ms)`).toBeLessThanOrEqual(TAP_HOLD_FRAMES);
-        expect(tl.firstTapFrame! - tl.revealFrame!, `${who}: the land taps start no later than the reveal (reveal f${tl.revealFrame} ${tl.reveal}ms, first tap f${tl.firstTapFrame} ${tl.firstTap}ms)`).toBeLessThanOrEqual(1);
-      }
-      const seen = lines[1]![1];
-      expect(seen.faceHeldFrame, "bob's screen draws her spell's face").not.toBeNull();
-      expect(
-        seen.revealFrame! - seen.faceHeldFrame!,
-        `bob: her card is shown as soon as his screen holds its face, not at the end of his stand-in's glide (face held f${seen.faceHeldFrame}, shown f${seen.revealFrame} ${seen.reveal}ms, ${seen.revealHow})`,
-      ).toBeLessThanOrEqual(REVEAL_FRAMES);
-    } finally {
-      await stack.stop();
+    const { alice, bob } = await startScenarioMatch(browser, stack, 'w67-bears', { beforeAlice: installFrameClock, beforeBob: installFrameClock });
+    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
+    if (!fast) {
+      for (const p of [alice.page, bob.page]) await setGameSpeed(p, 'normal');
     }
+    let cardId: number | undefined;
+    await expect.poll(async () => (cardId = await offeredNamed(alice.page, CARD)), { timeout: 60_000, message: `alice is offered ${CARD}` }).not.toBeUndefined();
+    await record(alice.page);
+    await record(bob.page);
+    const logFrom = serverLog(stack).length;
+
+    const card = (await alice.page.locator(`[data-board-card="${cardId}"]`).boundingBox())!;
+    const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
+    const release = { x: Math.round(field.x + field.width * 0.4), y: Math.round(field.y + field.height * 0.5) };
+    const idle = { alice: await frameIntervals(alice.page), bob: await frameIntervals(bob.page) };
+    await alice.page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+    await alice.page.mouse.down();
+    await alice.page.mouse.move(release.x, release.y, { steps: 10 });
+    await alice.page.mouse.up();
+    const releasedAt = Date.now();
+
+    const onBoard = (page: Page, mine: boolean) =>
+      page.locator(`.seat${mine ? '[data-viewer]' : ':not([data-viewer])'} [data-zone="battlefield"] [data-board-card] .card__name`, { hasText: CARD });
+    await expect(onBoard(alice.page, true), `${CARD} is on alice’s battlefield`).toHaveCount(1, { timeout: 20_000 });
+    await expect(onBoard(bob.page, false), 'and on bob’s view of it').toHaveCount(1, { timeout: 20_000 });
+    await alice.page.waitForTimeout(2_000);
+
+    const mine = await samples(alice.page);
+    const theirs = await samples(bob.page);
+    const t0 = mine.find((s) => s.what === 'up')?.at ?? releasedAt;
+    const frames: Record<'alice' | 'bob', { at: number; frame: number; what: string }[]> = { alice: [], bob: [] };
+    for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+      for (const w of await wireStamps(page)) {
+        const what = gist(w.text);
+        if (what !== null) frames[who].push({ at: w.at, frame: w.frame, what });
+      }
+    }
+
+    for (const r of serverLog(stack).slice(logFrom)) {
+      const at = Date.parse(String(r.t));
+      if (Number.isNaN(at) || at < t0 - 200) continue;
+      const { t: _t, svc: _svc, matchId: _m, evt, ...rest } = r;
+      say(`server ${Math.round(at - t0)}ms ${String(evt)} ${JSON.stringify(rest).slice(0, 200)}`);
+    }
+    for (const who of ['alice', 'bob'] as const) {
+      for (const f of frames[who]) if (f.at >= t0 - 200) say(`${who} wire ${Math.round(f.at - t0)}ms f${f.frame} ${f.what}`);
+    }
+    for (const [who, rec] of [['alice', mine], ['bob', theirs]] as const) {
+      for (const s of rec) if (s.at >= t0 - 100) say(`${who} ${Math.round(s.at - t0)}ms f${s.frame} ${s.what} ${s.attrs}`);
+    }
+
+    const lines: [string, Timeline][] = [
+      ['alice', timeline(mine, t0)],
+      ['bob', timeline(theirs, t0)],
+    ];
+    for (const [who, tl] of lines) {
+      const gap = (a: number | null, b: number | null) => (a === null || b === null ? '?' : `${b - a}`);
+      say(
+        `summary ${who}: reveal ${tl.reveal ?? '?'}ms (${tl.revealHow}); first tap ${tl.firstTap ?? '?'}ms; last tap done ${tl.lastTapDone ?? '?'}ms; resolve ${tl.resolve ?? '?'}ms | release→reveal ${tl.reveal ?? '?'} reveal→first tap ${gap(tl.reveal, tl.firstTap)} last tap→resolve ${gap(tl.lastTapDone, tl.resolve)}`,
+      );
+    }
+    for (const [who, tl] of lines) {
+      expect(tl.reveal, `${who}: the card is revealed`).not.toBeNull();
+      expect(tl.firstTap, `${who}: a land is drawn tapping`).not.toBeNull();
+      const tapFrame = frames[who as 'alice' | 'bob'].find((f) => f.what.includes('Tapped=true'));
+      expect(tapFrame, `${who}: the page received the frame that taps the lands`).toBeDefined();
+      const heldFrames = tl.firstTapFrame! - tapFrame!.frame;
+      const heldMs = tl.firstTap! - Math.round(tapFrame!.at - t0);
+      say(
+        `measure ${who}: frame interval idle p50/p95 ${idle[who as 'alice' | 'bob'].p50}/${idle[who as 'alice' | 'bob'].p95}ms; tap frame arrived ${Math.round(tapFrame!.at - t0)}ms (f${tapFrame!.frame}), drawn ${heldMs}ms / ${heldFrames} frame(s) later; release→reveal ${tl.reveal}ms; reveal f${tl.revealFrame}, face held f${tl.faceHeldFrame ?? '-'}, first tap f${tl.firstTapFrame}`,
+      );
+      expect(heldFrames, `${who}: the lands are drawn tapped within ${TAP_HOLD_FRAMES} frames of their frame (held ${heldFrames} frames, ${heldMs}ms)`).toBeLessThanOrEqual(TAP_HOLD_FRAMES);
+      expect(tl.firstTapFrame! - tl.revealFrame!, `${who}: the land taps start no later than the reveal (reveal f${tl.revealFrame} ${tl.reveal}ms, first tap f${tl.firstTapFrame} ${tl.firstTap}ms)`).toBeLessThanOrEqual(1);
+    }
+    const seen = lines[1]![1];
+    expect(seen.faceHeldFrame, "bob's screen draws her spell's face").not.toBeNull();
+    expect(
+      seen.revealFrame! - seen.faceHeldFrame!,
+      `bob: her card is shown as soon as his screen holds its face, not at the end of his stand-in's glide (face held f${seen.faceHeldFrame}, shown f${seen.revealFrame} ${seen.reveal}ms, ${seen.revealHow})`,
+    ).toBeLessThanOrEqual(REVEAL_FRAMES);
   });
 }

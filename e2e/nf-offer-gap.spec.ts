@@ -25,8 +25,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { frameIntervals, installFrameClock, wireStamps } from './frame-clock.ts';
 import { BUTTON_ONE, BUTTON_TWO, clickPermanent, clickTarget, enabledOk, holdsLiveWindow, isOffered, makeTitled, offered, ownNamed, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 
 const forge = forgeAvailability();
@@ -123,84 +123,64 @@ async function evidence(page: Page, stack: { serverLogFile: string }, samples: S
 const priorityShown = (stack: { serverLogFile: string }): number =>
   serverLog(stack).filter((r) => r.evt === 'prompt-forwarded' && r.seat === 0 && r.kind === 'priority').length;
 
-test(titled('Nomads en-Kor: from activating to choosing its target to priority again, the offer never drops to nothing'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Nomads en-Kor: from activating to choosing its target to priority again, the offer never drops to nothing'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'nf-nomads', { beforeAlice: asTheOperatorPlays });
-    const page = seated.alice.page;
-    await expect.poll(() => ownNamed(page, 'Nomads en-Kor'), { timeout: 30_000, message: 'Nomads en-Kor is out' }).toHaveLength(1);
-    const nomads = (await ownNamed(page, 'Nomads en-Kor'))[0]!;
-    const bears = (await ownNamed(page, 'Grizzly Bears'))[0]!;
+  const seated = seat(await startScenarioMatch(browser, stack, 'nf-nomads', { beforeAlice: asTheOperatorPlays }));
+  const page = seated.alice.page;
+  await expect.poll(() => ownNamed(page, 'Nomads en-Kor'), { timeout: 30_000, message: 'Nomads en-Kor is out' }).toHaveLength(1);
+  const nomads = (await ownNamed(page, 'Nomads en-Kor'))[0]!;
+  const bears = (await ownNamed(page, 'Grizzly Bears'))[0]!;
+  await expect
+    .poll(async () => (await isOffered(page, nomads)) && (await holdsLiveWindow(page)), { timeout: 45_000, message: 'alice holds priority with Nomads offered' })
+    .toBe(true);
+
+  await startSampler(page);
+  const t0 = Date.now();
+  for (const round of [1, 2]) {
+    const shown = priorityShown(stack);
+    expect(await clickPermanent(page, nomads), `round ${round}: Nomads is activated`).toBe(true);
+    expect(await clickTarget(page, bears), `round ${round}: the Bears are offered as its target`).toBe(true);
+    await expect.poll(() => priorityShown(stack), { timeout: 30_000, message: `round ${round}: priority comes back to alice` }).toBeGreaterThan(shown);
     await expect
-      .poll(async () => (await isOffered(page, nomads)) && (await holdsLiveWindow(page)), { timeout: 45_000, message: 'alice holds priority with Nomads offered' })
+      .poll(async () => (await isOffered(page, nomads)) && !(await isOffered(page, bears)) && (await holdsLiveWindow(page)), {
+        timeout: 10_000,
+        message: `round ${round}: Nomads is offered again`,
+      })
       .toBe(true);
-
-    await startSampler(page);
-    const t0 = Date.now();
-    for (const round of [1, 2]) {
-      const shown = priorityShown(stack);
-      expect(await clickPermanent(page, nomads), `round ${round}: Nomads is activated`).toBe(true);
-      expect(await clickTarget(page, bears), `round ${round}: the Bears are offered as its target`).toBe(true);
-      await expect.poll(() => priorityShown(stack), { timeout: 30_000, message: `round ${round}: priority comes back to alice` }).toBeGreaterThan(shown);
-      await expect
-        .poll(async () => (await isOffered(page, nomads)) && !(await isOffered(page, bears)) && (await holdsLiveWindow(page)), {
-          timeout: 10_000,
-          message: `round ${round}: Nomads is offered again`,
-        })
-        .toBe(true);
-    }
-    // Anything that would blink late does so here.
-    await page.waitForTimeout(800);
-    const samples = await stopSampler(page);
-    await evidence(page, stack, samples, t0);
-
-    const dark = samples.filter((s) => s.offered === '').map((s) => `${Math.round(s.at - t0)}ms f${s.frame}`);
-    expect(samples.length, 'the sampler saw the two rounds').toBeGreaterThan(4);
-    expect(dark, 'no frame from the first click to priority again draws nothing on offer').toEqual([]);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
   }
+  // Anything that would blink late does so here.
+  await page.waitForTimeout(800);
+  const samples = await stopSampler(page);
+  await evidence(page, stack, samples, t0);
+
+  const dark = samples.filter((s) => s.offered === '').map((s) => `${Math.round(s.at - t0)}ms f${s.frame}`);
+  expect(samples.length, 'the sampler saw the two rounds').toBeGreaterThan(4);
+  expect(dark, 'no frame from the first click to priority again draws nothing on offer').toEqual([]);
 });
 
-test(titled('Nomads en-Kor held by the opponent: while bob holds priority over the ability, alice’s board offers nothing'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Nomads en-Kor held by the opponent: while bob holds priority over the ability, alice’s board offers nothing'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'nf-nomads-held', { beforeAlice: asTheOperatorPlays });
-    const page = seated.alice.page;
-    const bob = seated.bob.page;
-    await expect.poll(() => ownNamed(page, 'Nomads en-Kor'), { timeout: 30_000, message: 'Nomads en-Kor is out' }).toHaveLength(1);
-    const nomads = (await ownNamed(page, 'Nomads en-Kor'))[0]!;
-    const bears = (await ownNamed(page, 'Grizzly Bears'))[0]!;
+  const seated = seat(await startScenarioMatch(browser, stack, 'nf-nomads-held', { beforeAlice: asTheOperatorPlays }));
+  const page = seated.alice.page;
+  const bob = seated.bob.page;
+  await expect.poll(() => ownNamed(page, 'Nomads en-Kor'), { timeout: 30_000, message: 'Nomads en-Kor is out' }).toHaveLength(1);
+  const nomads = (await ownNamed(page, 'Nomads en-Kor'))[0]!;
+  const bears = (await ownNamed(page, 'Grizzly Bears'))[0]!;
 
-    await startSampler(page);
-    const t0 = Date.now();
-    expect(await clickPermanent(page, nomads), 'Nomads is activated').toBe(true);
-    expect(await clickTarget(page, bears), 'the Bears are offered as its target').toBe(true);
-    await expect(enabledOk(bob).first(), 'bob holds priority over the ability').toBeVisible({ timeout: 30_000 });
-    const bobLive = Date.now();
-    // Nothing of alice's is on offer while bob decides: promptly, and for as long as he holds it.
-    await expect.poll(() => offered(page), { timeout: 1_000, message: 'alice’s offer clears once bob holds priority' }).toEqual([]);
-    await page.waitForTimeout(1_000);
-    expect(await offered(page), 'and stays clear while he holds it').toEqual([]);
-    const samples = await stopSampler(page);
-    await evidence(page, stack, samples, t0);
-    console.log(`[nf] bob live at ${bobLive - t0}ms`);
+  await startSampler(page);
+  const t0 = Date.now();
+  expect(await clickPermanent(page, nomads), 'Nomads is activated').toBe(true);
+  expect(await clickTarget(page, bears), 'the Bears are offered as its target').toBe(true);
+  await expect(enabledOk(bob).first(), 'bob holds priority over the ability').toBeVisible({ timeout: 30_000 });
+  const bobLive = Date.now();
+  // Nothing of alice's is on offer while bob decides: promptly, and for as long as he holds it.
+  await expect.poll(() => offered(page), { timeout: 1_000, message: 'alice’s offer clears once bob holds priority' }).toEqual([]);
+  await page.waitForTimeout(1_000);
+  expect(await offered(page), 'and stays clear while he holds it').toEqual([]);
+  const samples = await stopSampler(page);
+  await evidence(page, stack, samples, t0);
+  console.log(`[nf] bob live at ${bobLive - t0}ms`);
 
-    await enabledOk(bob).first().click();
-    await expect.poll(() => isOffered(page, nomads), { timeout: 30_000, message: 'priority comes back to alice with Nomads offered' }).toBe(true);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  await enabledOk(bob).first().click();
+  await expect.poll(() => isOffered(page, nomads), { timeout: 30_000, message: 'priority comes back to alice with Nomads offered' }).toBe(true);
 });

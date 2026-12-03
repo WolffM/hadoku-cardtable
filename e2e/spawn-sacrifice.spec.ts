@@ -13,7 +13,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castCard, clickRecords, handCardNamed, holdsLiveWindow, makeTitled, manaPool, offered, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -41,31 +41,17 @@ async function sacrificeSpawn(page: Page, stack: PlayStack): Promise<void> {
   expect(await spawnOf(page), 'the Spawn is gone').toBeUndefined();
 }
 
-test(titled('alice’s own Main 1: a click on her Eldrazi Spawn sacrifices it for {C}'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('alice’s own Main 1: a click on her Eldrazi Spawn sacrifices it for {C}'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'spawn-own-main');
-    await sacrificeSpawn(alice.page, stack);
-  } finally {
-    await stack.stop();
-  }
+  const { alice } = await startScenarioMatch(browser, stack, 'spawn-own-main');
+  await sacrificeSpawn(alice.page, stack);
 });
 
-test(titled('bob’s Pyroclasm on the stack: alice’s click on her Eldrazi Spawn sacrifices it for {C} in response'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('bob’s Pyroclasm on the stack: alice’s click on her Eldrazi Spawn sacrifices it for {C} in response'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'spawn-response');
-    await expect.poll(() => handCardNamed(bob.page, 'Pyroclasm'), { timeout: 30_000, message: 'Pyroclasm is in bob’s hand' }).not.toBeUndefined();
-    await castCard(bob.page, (await handCardNamed(bob.page, 'Pyroclasm'))!);
-    await expect.poll(() => holdsLiveWindow(alice.page), { timeout: 30_000, message: 'alice holds priority over the Pyroclasm' }).toBe(true);
-    await sacrificeSpawn(alice.page, stack);
-  } finally {
-    await stack.stop();
-  }
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'spawn-response');
+  await expect.poll(() => handCardNamed(bob.page, 'Pyroclasm'), { timeout: 30_000, message: 'Pyroclasm is in bob’s hand' }).not.toBeUndefined();
+  await castCard(bob.page, (await handCardNamed(bob.page, 'Pyroclasm'))!);
+  await expect.poll(() => holdsLiveWindow(alice.page), { timeout: 30_000, message: 'alice holds priority over the Pyroclasm' }).toBe(true);
+  await sacrificeSpawn(alice.page, stack);
 });

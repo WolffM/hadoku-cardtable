@@ -18,7 +18,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { handIds, makeTitled, offered, offeredNamed, resizeWindow, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -54,11 +54,8 @@ for (const situation of [
   { scenario: 'hc-hand-click-own', when: 'at her own main-phase priority, every card offered' },
   { scenario: 'hc-hand-click-theirs', when: 'on the other seat’s turn, nothing of hers offered' },
 ] as const) {
-  test(titled(`click a hand card, click between two others: it lands there, nothing is cast, bob sees a back glide — ${situation.when}`), async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest(titled(`click a hand card, click between two others: it lands there, nothing is cast, bob sees a back glide — ${situation.when}`), async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
     const log: string[] = [];
     try {
       const { alice, bob } = await startScenarioMatch(browser, stack, situation.scenario);
@@ -122,7 +119,6 @@ for (const situation of [
       expect(await battlefieldCount(page), 'still nothing played').toBe(fieldBefore);
     } finally {
       console.log(`[hand-click] ${log.join('\n[hand-click] ')}`);
-      await stack.stop();
     }
   });
 }

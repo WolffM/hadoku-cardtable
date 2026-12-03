@@ -19,7 +19,7 @@ import { expect, test } from '@playwright/test';
 
 import { makeTitled, twoLegalDecks } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { choosePool } from './play/pool.ts';
 
@@ -81,45 +81,38 @@ async function bothInMatch(alice: Friend, bob: Friend): Promise<[string, string]
   return [a, b];
 }
 
-async function race(browser: import('@playwright/test').Browser, how: string, press: (alice: Friend, bob: Friend) => Promise<void>): Promise<void> {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+async function race(browser: import('@playwright/test').Browser, stack: PlayStack, how: string, press: (alice: Friend, bob: Friend) => Promise<void>): Promise<void> {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    const errors: string[] = [];
-    await recordErrors(alice, errors);
-    await recordErrors(bob, errors);
-    await seat(alice, bob, stack);
-    console.log(`[start-race] ${how}: both seated, pressing`);
-    await press(alice, bob);
-    const [a, b] = await bothInMatch(alice, bob);
-    // The board has drawn on both; a late refusal would have drawn by now too.
-    expect(errors, `${how}: no error text on either screen while the match starts`).toEqual([]);
-    expect(b, `${how}: both screens are in the same match`).toBe(a);
-  } finally {
-    await stack.stop();
-  }
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  const errors: string[] = [];
+  await recordErrors(alice, errors);
+  await recordErrors(bob, errors);
+  await seat(alice, bob, stack);
+  console.log(`[start-race] ${how}: both seated, pressing`);
+  await press(alice, bob);
+  const [a, b] = await bothInMatch(alice, bob);
+  // The board has drawn on both; a late refusal would have drawn by now too.
+  expect(errors, `${how}: no error text on either screen while the match starts`).toEqual([]);
+  expect(b, `${how}: both screens are in the same match`).toBe(a);
 }
 
-test(titled('alice readies, then bob: the match starts with no error on either screen'), async ({ browser }) => {
-  await race(browser, 'one then the other', async (alice, bob) => {
+forgeTest(titled('alice readies, then bob: the match starts with no error on either screen'), async ({ browser, stack }) => {
+  await race(browser, stack, 'one then the other', async (alice, bob) => {
     await alice.page.getByTestId('ready-toggle').click();
     await expect(alice.page.getByTestId('ready-toggle')).toHaveAttribute('aria-pressed', 'true');
     await bob.page.getByTestId('ready-toggle').click();
   });
 });
 
-test(titled('both press Ready at the same moment: the match starts with no error on either screen'), async ({ browser }) => {
-  await race(browser, 'together', async (alice, bob) => {
+forgeTest(titled('both press Ready at the same moment: the match starts with no error on either screen'), async ({ browser, stack }) => {
+  await race(browser, stack, 'together', async (alice, bob) => {
     await Promise.all([alice.page.getByTestId('ready-toggle').click(), bob.page.getByTestId('ready-toggle').click()]);
   });
 });
 
-test(titled('a reload while the match is starting: no error, and both screens reach the one match'), async ({ browser }) => {
-  await race(browser, 'reload during start', async (alice, bob) => {
+forgeTest(titled('a reload while the match is starting: no error, and both screens reach the one match'), async ({ browser, stack }) => {
+  await race(browser, stack, 'reload during start', async (alice, bob) => {
     await alice.page.getByTestId('ready-toggle').click();
     await expect(alice.page.getByTestId('ready-toggle')).toHaveAttribute('aria-pressed', 'true');
     // Bob's ready answers both-ready and his screen asks for the match; he reloads while it is starting.

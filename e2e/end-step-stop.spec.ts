@@ -17,7 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { clickOnce, makeTitled, says, serverLog } from './play/board.ts';
 import { passPriorityIn, railAt, type RailAt } from './play/combat.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
 
@@ -58,94 +58,66 @@ async function bobEndsHisTurn({ alice, bob }: ScenarioMatch): Promise<{ held: bo
   return { held, last };
 }
 
-test(titled("the opponent's End step holds a seat that has a real play, and the log names the rule"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("the opponent's End step holds a seat that has a real play, and the log names the rule"), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const m = await startScenarioMatch(browser, stack, 'es-end-step-play');
-    const logFrom = serverLog(stack).length;
-    const { held, last } = await bobEndsHisTurn(m);
-    const rows = aliceRows(stack, logFrom);
-    console.log(`[end-step] play: held ${held} at ${JSON.stringify(last)}; rows [${rows.join(' | ')}]`);
-    expect(held, "alice's priority is held in bob's End step").toBe(true);
-    const kept = rows.filter((r) => r.startsWith('prompt-forwarded priority kept play-stop'));
-    expect(kept, 'the window was kept by the End step stop, and the log says so').toHaveLength(1);
-    expect(kept[0], 'the log names the play').toContain('"name":"Lightning Bolt"');
+  const m = await startScenarioMatch(browser, stack, 'es-end-step-play');
+  const logFrom = serverLog(stack).length;
+  const { held, last } = await bobEndsHisTurn(m);
+  const rows = aliceRows(stack, logFrom);
+  console.log(`[end-step] play: held ${held} at ${JSON.stringify(last)}; rows [${rows.join(' | ')}]`);
+  expect(held, "alice's priority is held in bob's End step").toBe(true);
+  const kept = rows.filter((r) => r.startsWith('prompt-forwarded priority kept play-stop'));
+  expect(kept, 'the window was kept by the End step stop, and the log says so').toHaveLength(1);
+  expect(kept[0], 'the log names the play').toContain('"name":"Lightning Bolt"');
 
-    await clickOnce(m.alice.page, await says(m.alice.page), 'ok');
-    await expect.poll(async () => atOwnMain(await at(m.alice.page)), { timeout: 30_000, message: "one OK takes alice on to her own Main 1" }).toBe(true);
-  } finally {
-    await stack.stop();
-  }
+  await clickOnce(m.alice.page, await says(m.alice.page), 'ok');
+  await expect.poll(async () => atOwnMain(await at(m.alice.page)), { timeout: 30_000, message: "one OK takes alice on to her own Main 1" }).toBe(true);
 });
 
-test(titled("the opponent's End step passes a seat with nothing to play"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("the opponent's End step passes a seat with nothing to play"), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const m = await startScenarioMatch(browser, stack, 'es-end-step-idle');
-    const logFrom = serverLog(stack).length;
-    const { held, last } = await bobEndsHisTurn(m);
-    const rows = aliceRows(stack, logFrom);
-    console.log(`[end-step] idle: held ${held} at ${JSON.stringify(last)}; rows [${rows.join(' | ')}]`);
-    expect(held, "alice is not held in bob's End step").toBe(false);
-    expect(atOwnMain(last), "the game carried alice to her own Main 1").toBe(true);
-    expect(rows, 'the End step was judged by the play test and passed').toContain('auto-passed End step nothing-to-do');
-  } finally {
-    await stack.stop();
-  }
+  const m = await startScenarioMatch(browser, stack, 'es-end-step-idle');
+  const logFrom = serverLog(stack).length;
+  const { held, last } = await bobEndsHisTurn(m);
+  const rows = aliceRows(stack, logFrom);
+  console.log(`[end-step] idle: held ${held} at ${JSON.stringify(last)}; rows [${rows.join(' | ')}]`);
+  expect(held, "alice is not held in bob's End step").toBe(false);
+  expect(atOwnMain(last), "the game carried alice to her own Main 1").toBe(true);
+  expect(rows, 'the End step was judged by the play test and passed').toContain('auto-passed End step nothing-to-do');
 });
 
-test(titled("with the End step setting turned off, the opponent's End step passes a seat even holding a play"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("with the End step setting turned off, the opponent's End step passes a seat even holding a play"), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const m = await startScenarioMatch(browser, stack, 'es-end-step-play');
-    const toggle = (await openSettings(m.alice.page)).getByTestId('live-settings-stop-end-step');
-    await expect(toggle, 'the End step stop is on by default').toBeChecked();
-    await toggle.uncheck();
-    await closeSettings(m.alice.page);
-    const logFrom = serverLog(stack).length;
-    const { held, last } = await bobEndsHisTurn(m);
-    const rows = aliceRows(stack, logFrom);
-    console.log(`[end-step] off: held ${held} at ${JSON.stringify(last)}; rows [${rows.join(' | ')}]`);
-    expect(held, "alice is not held in bob's End step").toBe(false);
-    expect(atOwnMain(last), "the game carried alice to her own Main 1").toBe(true);
-    expect(rows, 'the End step was skipped').toContain('auto-passed End step skip-phase');
-  } finally {
-    await stack.stop();
-  }
+  const m = await startScenarioMatch(browser, stack, 'es-end-step-play');
+  const toggle = (await openSettings(m.alice.page)).getByTestId('live-settings-stop-end-step');
+  await expect(toggle, 'the End step stop is on by default').toBeChecked();
+  await toggle.uncheck();
+  await closeSettings(m.alice.page);
+  const logFrom = serverLog(stack).length;
+  const { held, last } = await bobEndsHisTurn(m);
+  const rows = aliceRows(stack, logFrom);
+  console.log(`[end-step] off: held ${held} at ${JSON.stringify(last)}; rows [${rows.join(' | ')}]`);
+  expect(held, "alice is not held in bob's End step").toBe(false);
+  expect(atOwnMain(last), "the game carried alice to her own Main 1").toBe(true);
+  expect(rows, 'the End step was skipped').toContain('auto-passed End step skip-phase');
 });
 
-test(titled('with "Always stop at their end step" on, the opponent\'s End step holds a seat with nothing to play'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('with "Always stop at their end step" on, the opponent\'s End step holds a seat with nothing to play'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const m = await startScenarioMatch(browser, stack, 'es-end-step-idle');
-    const settings = await openSettings(m.alice.page);
-    const always = settings.getByTestId('live-settings-stop-end-step-always');
-    await expect(always, 'Always is off by default').not.toBeChecked();
-    await always.check();
-    await expect(settings.getByTestId('live-settings-stop-end-step'), 'Always covers the play checkbox').toBeDisabled();
-    await closeSettings(m.alice.page);
-    const logFrom = serverLog(stack).length;
-    const { held, last } = await bobEndsHisTurn(m);
-    const rows = aliceRows(stack, logFrom);
-    console.log(`[end-step] always: held ${held} at ${JSON.stringify(last)}; rows [${rows.join(' | ')}]`);
-    expect(held, "alice is held in bob's End step, holding only a sorcery").toBe(true);
-    expect(rows, 'the End step was kept as a stop phase').toContain('prompt-forwarded priority kept stop-phase');
+  const m = await startScenarioMatch(browser, stack, 'es-end-step-idle');
+  const settings = await openSettings(m.alice.page);
+  const always = settings.getByTestId('live-settings-stop-end-step-always');
+  await expect(always, 'Always is off by default').not.toBeChecked();
+  await always.check();
+  await expect(settings.getByTestId('live-settings-stop-end-step'), 'Always covers the play checkbox').toBeDisabled();
+  await closeSettings(m.alice.page);
+  const logFrom = serverLog(stack).length;
+  const { held, last } = await bobEndsHisTurn(m);
+  const rows = aliceRows(stack, logFrom);
+  console.log(`[end-step] always: held ${held} at ${JSON.stringify(last)}; rows [${rows.join(' | ')}]`);
+  expect(held, "alice is held in bob's End step, holding only a sorcery").toBe(true);
+  expect(rows, 'the End step was kept as a stop phase').toContain('prompt-forwarded priority kept stop-phase');
 
-    await clickOnce(m.alice.page, await says(m.alice.page), 'ok');
-    await expect.poll(async () => atOwnMain(await at(m.alice.page)), { timeout: 30_000, message: 'one OK takes alice on to her own Main 1' }).toBe(true);
-  } finally {
-    await stack.stop();
-  }
+  await clickOnce(m.alice.page, await says(m.alice.page), 'ok');
+  await expect.poll(async () => atOwnMain(await at(m.alice.page)), { timeout: 30_000, message: 'one OK takes alice on to her own Main 1' }).toBe(true);
 });

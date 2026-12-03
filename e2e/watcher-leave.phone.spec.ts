@@ -10,7 +10,7 @@ import { expect, test } from '@playwright/test';
 
 import { openFriend } from './play/browser.ts';
 import { makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { PHONE } from './play/phone.ts';
 import { matchUrl, startScenarioMatch } from './play/scenario.ts';
 import { expectLeaveBesideLog } from './play/watch.ts';
@@ -20,30 +20,23 @@ test.use(PHONE);
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-test(titled('a watcher on a phone has Leave beside the log’s button, and the log opens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a watcher on a phone has Leave beside the log’s button, and the log opens'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { matchId } = await startScenarioMatch(browser, stack, 'w67-outlines');
-    const carol = await openFriend(browser, 'carol');
-    await carol.page.goto(matchUrl(stack.origin, matchId));
-    await expect(carol.page.locator('.live[data-role="watcher"]'), 'carol watches').toBeVisible({ timeout: 60_000 });
-    await expect(carol.page.locator('[data-testid="watcher-status"][data-placed]'), 'the watching line is placed').toBeVisible();
-    await expectLeaveBesideLog(carol.page, 'phone');
+  const { matchId } = await startScenarioMatch(browser, stack, 'w67-outlines');
+  const carol = await openFriend(browser, 'carol');
+  await carol.page.goto(matchUrl(stack.origin, matchId));
+  await expect(carol.page.locator('.live[data-role="watcher"]'), 'carol watches').toBeVisible({ timeout: 60_000 });
+  await expect(carol.page.locator('[data-testid="watcher-status"][data-placed]'), 'the watching line is placed').toBeVisible();
+  await expectLeaveBesideLog(carol.page, 'phone');
 
-    const log = carol.page.getByTestId('live-log-toggle');
-    await log.tap();
-    await expect(log, 'the log opens').toHaveAttribute('aria-expanded', 'true');
-    await expect(carol.page.getByTestId('live-logbook'), 'the log is drawn').toBeVisible();
-    await log.tap();
-    await expect(log, 'and closes').toHaveAttribute('aria-expanded', 'false');
+  const log = carol.page.getByTestId('live-log-toggle');
+  await log.tap();
+  await expect(log, 'the log opens').toHaveAttribute('aria-expanded', 'true');
+  await expect(carol.page.getByTestId('live-logbook'), 'the log is drawn').toBeVisible();
+  await log.tap();
+  await expect(log, 'and closes').toHaveAttribute('aria-expanded', 'false');
 
-    await carol.page.getByTestId('watcher-leave').tap();
-    await carol.page.waitForURL((url) => !url.hash.startsWith('#/match/'), { timeout: 15_000 });
-    expect(new URL(carol.page.url()).pathname, 'the front page').toBe('/cardtable/');
-  } finally {
-    await stack.stop();
-  }
+  await carol.page.getByTestId('watcher-leave').tap();
+  await carol.page.waitForURL((url) => !url.hash.startsWith('#/match/'), { timeout: 15_000 });
+  expect(new URL(carol.page.url()).pathname, 'the front page').toBe('/cardtable/');
 });

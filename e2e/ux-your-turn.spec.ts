@@ -14,7 +14,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -57,51 +57,44 @@ async function recordCues(page: Page): Promise<void> {
 const cues = (page: Page): Promise<Seen[]> => page.evaluate(() => (window as unknown as { __cues: Seen[] }).__cues);
 const cueTurns = async (page: Page) => (await cues(page)).map((c) => c.turn);
 
-test(titled('“Your turn” shows on the screen whose turn just began, once, clear of the hand and controls'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('“Your turn” shows on the screen whose turn just began, once, clear of the hand and controls'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'nothing-left', { beforeAlice: recordCues, beforeBob: recordCues });
-    const a = alice.page;
-    const b = bob.page;
-    const aliceEnd = a.getByTestId('live-button-end-turn');
-    await expect(aliceEnd, 'alice can end her turn').toBeEnabled({ timeout: 30_000 });
-    const atStart = await cueTurns(a);
-    console.log(`[ux-your-turn] alice at the start: ${JSON.stringify(atStart)} bob: ${JSON.stringify(await cueTurns(b))}`);
-    expect([[], [1]], 'at most the first turn, which alice’s screen saw begin').toContainEqual(atStart);
-    expect(await cueTurns(b), 'nothing on bob’s screen during alice’s turn').toEqual([]);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'nothing-left', { beforeAlice: recordCues, beforeBob: recordCues });
+  const a = alice.page;
+  const b = bob.page;
+  const aliceEnd = a.getByTestId('live-button-end-turn');
+  await expect(aliceEnd, 'alice can end her turn').toBeEnabled({ timeout: 30_000 });
+  const atStart = await cueTurns(a);
+  console.log(`[ux-your-turn] alice at the start: ${JSON.stringify(atStart)} bob: ${JSON.stringify(await cueTurns(b))}`);
+  expect([[], [1]], 'at most the first turn, which alice’s screen saw begin').toContainEqual(atStart);
+  expect(await cueTurns(b), 'nothing on bob’s screen during alice’s turn').toEqual([]);
 
-    await aliceEnd.click();
-    await expect.poll(() => cueTurns(b), { timeout: 30_000, message: 'bob’s screen: “Your turn” for turn 2' }).toEqual([2]);
-    expect(await cueTurns(a), 'alice’s screen: nothing on bob’s turn').toEqual(atStart);
-    await expect(b.getByTestId('turn-cue'), 'the cue goes by itself').toHaveCount(0, { timeout: 2_000 });
+  await aliceEnd.click();
+  await expect.poll(() => cueTurns(b), { timeout: 30_000, message: 'bob’s screen: “Your turn” for turn 2' }).toEqual([2]);
+  expect(await cueTurns(a), 'alice’s screen: nothing on bob’s turn').toEqual(atStart);
+  await expect(b.getByTestId('turn-cue'), 'the cue goes by itself').toHaveCount(0, { timeout: 2_000 });
 
-    // Bob ends his turn if Forge stops him in it; a turn with nothing to do may pass by itself.
-    const bobEnd = b.getByTestId('live-button-end-turn');
-    for (const until = Date.now() + 30_000; Date.now() < until && !(await cueTurns(a)).includes(3); ) {
-      if (await bobEnd.isEnabled().catch(() => false)) await bobEnd.click().catch(() => undefined);
-      await a.waitForTimeout(250);
+  // Bob ends his turn if Forge stops him in it; a turn with nothing to do may pass by itself.
+  const bobEnd = b.getByTestId('live-button-end-turn');
+  for (const until = Date.now() + 30_000; Date.now() < until && !(await cueTurns(a)).includes(3); ) {
+    if (await bobEnd.isEnabled().catch(() => false)) await bobEnd.click().catch(() => undefined);
+    await a.waitForTimeout(250);
+  }
+  await expect.poll(() => cueTurns(a), { timeout: 30_000, message: 'alice’s screen: “Your turn” for turn 3' }).toEqual([...atStart, 3]);
+  expect(await cueTurns(b), 'bob’s screen: still only his own turn').toEqual([2]);
+  const seenBeforeReload = { alice: await cues(a), bob: await cues(b) };
+
+  await a.reload();
+  await expect(a.getByTestId('live-turn-n'), 'the reloaded board is up').toHaveText(/^3$/, { timeout: 30_000 });
+  await expect(a.getByTestId('live-button-end-turn'), 'alice’s turn 3 resumes').toBeEnabled({ timeout: 30_000 });
+  expect(await cueTurns(a), 'a screen reloaded mid-turn announces nothing').toEqual([]);
+
+  for (const who of ['alice', 'bob'] as const) {
+    for (const c of seenBeforeReload[who]) {
+      console.log(`[ux-your-turn] ${who} ${JSON.stringify(c)}`);
+      expect(c.text, `${who}: the words`).toBe('Your turn');
+      expect(c.pointer, `${who}: takes no pointer`).toBe('none');
+      expect(c.overlaps, `${who}: covers neither hand nor controls`).toEqual([]);
     }
-    await expect.poll(() => cueTurns(a), { timeout: 30_000, message: 'alice’s screen: “Your turn” for turn 3' }).toEqual([...atStart, 3]);
-    expect(await cueTurns(b), 'bob’s screen: still only his own turn').toEqual([2]);
-    const seenBeforeReload = { alice: await cues(a), bob: await cues(b) };
-
-    await a.reload();
-    await expect(a.getByTestId('live-turn-n'), 'the reloaded board is up').toHaveText(/^3$/, { timeout: 30_000 });
-    await expect(a.getByTestId('live-button-end-turn'), 'alice’s turn 3 resumes').toBeEnabled({ timeout: 30_000 });
-    expect(await cueTurns(a), 'a screen reloaded mid-turn announces nothing').toEqual([]);
-
-    for (const who of ['alice', 'bob'] as const) {
-      for (const c of seenBeforeReload[who]) {
-        console.log(`[ux-your-turn] ${who} ${JSON.stringify(c)}`);
-        expect(c.text, `${who}: the words`).toBe('Your turn');
-        expect(c.pointer, `${who}: takes no pointer`).toBe('none');
-        expect(c.overlaps, `${who}: covers neither hand nor controls`).toEqual([]);
-      }
-    }
-  } finally {
-    await stack.stop();
   }
 });

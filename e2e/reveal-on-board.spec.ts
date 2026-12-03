@@ -15,9 +15,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickHandCard, handCardNamed, makeTitled, nextPhaseLive, offered, pressOffered, says, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -58,58 +58,48 @@ const ownHand = (page: Page): Promise<{ name: string; seen: boolean }[]> =>
       els.map((e) => ({ name: e.querySelector('.card__name')?.textContent?.trim() ?? '', seen: e.querySelector(':scope > .board-card__tags > [data-seen]') !== null })),
     );
 
-test(titled("Gitaxian Probe: bob's hand is face up on alice's screen, and no reveal notice opens on either screen"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("Gitaxian Probe: bob's hand is face up on alice's screen, and no reveal notice opens on either screen"), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'probe-reveal');
-    const { alice, bob } = seated;
-    await Promise.all([watchNotices(alice.page), watchNotices(bob.page)]);
-    const page = alice.page;
-    const graveyard = page.locator('[data-zone="graveyard"][data-owner="you"]');
+  const seated = seat(await startScenarioMatch(browser, stack, 'probe-reveal'));
+  const { alice, bob } = seated;
+  await Promise.all([watchNotices(alice.page), watchNotices(bob.page)]);
+  const page = alice.page;
+  const graveyard = page.locator('[data-zone="graveyard"][data-owner="you"]');
 
-    await expect.poll(() => handCardNamed(page, 'Gitaxian Probe'), { timeout: 30_000, message: 'alice holds Gitaxian Probe' }).not.toBeUndefined();
-    const probe = (await handCardNamed(page, 'Gitaxian Probe'))!;
-    await expect.poll(() => offered(page), { timeout: 45_000, message: 'Gitaxian Probe is offered with no land out' }).toContain(probe);
-    expect(await theirHand(page), "before the Probe alice's screen shows none of bob's hand").toEqual([]);
-    expect(await clickHandCard(page, probe), 'Gitaxian Probe lifted out of alice’s hand').toBe(true);
+  await expect.poll(() => handCardNamed(page, 'Gitaxian Probe'), { timeout: 30_000, message: 'alice holds Gitaxian Probe' }).not.toBeUndefined();
+  const probe = (await handCardNamed(page, 'Gitaxian Probe'))!;
+  await expect.poll(() => offered(page), { timeout: 45_000, message: 'Gitaxian Probe is offered with no land out' }).toContain(probe);
+  expect(await theirHand(page), "before the Probe alice's screen shows none of bob's hand").toEqual([]);
+  expect(await clickHandCard(page, probe), 'Gitaxian Probe lifted out of alice’s hand').toBe(true);
 
-    // Its target is bob; then the payment window, paid with 2 life.
-    const bobFace = page.locator('[data-player-face]:not([data-viewer])');
-    const payment = page.getByTestId('live-payment');
-    await expect
-      .poll(
-        async () => {
-          if ((await payment.count()) > 0) return true;
-          await answerPrompt(page);
-          await pressOffered(bobFace);
-          return false;
-        },
-        { timeout: 20_000, intervals: [50], message: `the payment window opened — says: "${await says(page)}"` },
-      )
-      .toBe(true);
-    await page.getByTestId('live-payment-life').click();
-    log('paid', { says: await says(page) });
+  // Its target is bob; then the payment window, paid with 2 life.
+  const bobFace = page.locator('[data-player-face]:not([data-viewer])');
+  const payment = page.getByTestId('live-payment');
+  await expect
+    .poll(
+      async () => {
+        if ((await payment.count()) > 0) return true;
+        await answerPrompt(page);
+        await pressOffered(bobFace);
+        return false;
+      },
+      { timeout: 20_000, intervals: [50], message: `the payment window opened — says: "${await says(page)}"` },
+    )
+    .toBe(true);
+  await page.getByTestId('live-payment-life').click();
+  log('paid', { says: await says(page) });
 
-    // Nothing is pressed from here: the Probe resolves, shows her bob's hand and draws her a card.
-    await expect.poll(() => stackCount(page), { timeout: 15_000, message: 'the Probe resolved' }).toBe(0);
-    await expect.poll(() => graveyard.getAttribute('data-count'), { timeout: 15_000, message: 'the Probe is in alice’s graveyard' }).toBe('1');
-    await expect.poll(() => ownHand(page).then((h) => h.map((c) => c.name)), { timeout: 15_000, message: 'and drew her a card' }).toEqual(['Island']);
-    await expect.poll(() => theirHand(page), { timeout: 10_000, message: "alice's screen draws bob's hand face up" }).toEqual(['Lightning Bolt', 'Mountain']);
-    await expect
-      .poll(() => ownHand(bob.page), { timeout: 10_000, message: "bob's screen marks both his cards seen" })
-      .toEqual(expect.arrayContaining([{ name: 'Lightning Bolt', seen: true }, { name: 'Mountain', seen: true }]));
-    await expect(nextPhaseLive(page), "alice's priority is live in her main phase").toHaveCount(1, { timeout: 15_000 });
-    // A notice would have arrived before all of this: the server holds what the reveal's resolution did until the reveal is out.
-    const seen = { alice: await notices(page), bob: await notices(bob.page) };
-    log('after the Probe', { aliceSees: await theirHand(page), bobHand: await ownHand(bob.page), notices: seen, says: await says(page) });
-    expect(seen, 'no reveal notice on either screen: the board already shows the hand').toEqual({ alice: [], bob: [] });
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  // Nothing is pressed from here: the Probe resolves, shows her bob's hand and draws her a card.
+  await expect.poll(() => stackCount(page), { timeout: 15_000, message: 'the Probe resolved' }).toBe(0);
+  await expect.poll(() => graveyard.getAttribute('data-count'), { timeout: 15_000, message: 'the Probe is in alice’s graveyard' }).toBe('1');
+  await expect.poll(() => ownHand(page).then((h) => h.map((c) => c.name)), { timeout: 15_000, message: 'and drew her a card' }).toEqual(['Island']);
+  await expect.poll(() => theirHand(page), { timeout: 10_000, message: "alice's screen draws bob's hand face up" }).toEqual(['Lightning Bolt', 'Mountain']);
+  await expect
+    .poll(() => ownHand(bob.page), { timeout: 10_000, message: "bob's screen marks both his cards seen" })
+    .toEqual(expect.arrayContaining([{ name: 'Lightning Bolt', seen: true }, { name: 'Mountain', seen: true }]));
+  await expect(nextPhaseLive(page), "alice's priority is live in her main phase").toHaveCount(1, { timeout: 15_000 });
+  // A notice would have arrived before all of this: the server holds what the reveal's resolution did until the reveal is out.
+  const seen = { alice: await notices(page), bob: await notices(bob.page) };
+  log('after the Probe', { aliceSees: await theirHand(page), bobHand: await ownHand(bob.page), notices: seen, says: await says(page) });
+  expect(seen, 'no reveal notice on either screen: the board already shows the hand').toEqual({ alice: [], bob: [] });
 });

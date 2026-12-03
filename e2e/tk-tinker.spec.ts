@@ -31,7 +31,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { answerPrompt } from './play/prompts.ts';
 import { boardCard, clickHandCard, drawnText, handCardNamed, isOffered, makeTitled, offered, ownNamed, pressOffered, says, serverLog, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch, startScenarioVsAi } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -94,46 +94,39 @@ async function resolves(page: Page): Promise<void> {
   expect(await ownNamed(page, "Mishra's Bauble"), 'the Bauble was sacrificed').toHaveLength(0);
 }
 
-test(titled('Tinker with two artifacts: the sacrifice is on screen the moment Forge asks it, and picking the Bauble resolves Tinker'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Tinker with two artifacts: the sacrifice is on screen the moment Forge asks it, and picking the Bauble resolves Tinker'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'tk-tinker-two');
-    const page = alice.page;
-    const [thopter] = await ownNamed(page, 'Ornithopter');
-    expect(thopter, 'alice has her Ornithopter').not.toBeUndefined();
-    const { bauble, from } = await castTinker(page, stack);
+  const { alice } = await startScenarioMatch(browser, stack, 'tk-tinker-two');
+  const page = alice.page;
+  const [thopter] = await ownNamed(page, 'Ornithopter');
+  expect(thopter, 'alice has her Ornithopter').not.toBeUndefined();
+  const { bauble, from } = await castTinker(page, stack);
 
-    // Forge asks the sacrifice first, before it takes the mana. The Ornithopter is what says the sacrifice is on
-    // screen: the Bauble's own ability already had it offered at the priority before (run 39832352790).
-    await expect
-      .poll(() => isOffered(page, thopter!), { timeout: 20_000, message: `the sacrifice is on screen — ${await drawn(page)}` })
-      .toBe(true);
-    const paidForHer = () => serverLog(stack).some((r) => r.evt === 'auto-paid' && r.seat === 0 && r.cost === '{2}{U}');
-    expect(paidForHer(), 'the sacrifice is asked before the mana is taken').toBe(false);
-    expect(await isOffered(page, bauble), 'the Bauble is offered too').toBe(true);
-    // Forge sends the question's words after the offer (`setSelectables`, then the prompt): wait
-    // for the words, not one read taken between the two.
-    await expect.poll(() => says(page), { timeout: 5_000, message: `the board words the sacrifice — ${await drawn(page)}` }).toMatch(/sacrifice/i);
-    console.log(`[tk] sacrifice asked: ${await drawn(page)}`);
-    // The question pops up as every decision does — the operator: "that question never popped up on my screen".
-    await expect.poll(() => popup(page), { timeout: 5_000, message: `the sacrifice pops up — ${await drawn(page)}` }).toMatch(/sacrifice/i);
-    // What the board drew reaches the match's log, so a live game's missing pop-up is read from it.
-    await expect
-      .poll(() => serverLog(stack).find((r) => r.evt === 'client' && r.seat === 0 && r.what === 'pick-drawn' && r.at === '3s'), { timeout: 10_000, message: 'the pick is recorded' })
-      .toMatchObject({ selection: 'on-board', popup: true, host: expect.stringMatching(/^selection@/) });
+  // Forge asks the sacrifice first, before it takes the mana. The Ornithopter is what says the sacrifice is on
+  // screen: the Bauble's own ability already had it offered at the priority before (run 39832352790).
+  await expect
+    .poll(() => isOffered(page, thopter!), { timeout: 20_000, message: `the sacrifice is on screen — ${await drawn(page)}` })
+    .toBe(true);
+  const paidForHer = () => serverLog(stack).some((r) => r.evt === 'auto-paid' && r.seat === 0 && r.cost === '{2}{U}');
+  expect(paidForHer(), 'the sacrifice is asked before the mana is taken').toBe(false);
+  expect(await isOffered(page, bauble), 'the Bauble is offered too').toBe(true);
+  // Forge sends the question's words after the offer (`setSelectables`, then the prompt): wait
+  // for the words, not one read taken between the two.
+  await expect.poll(() => says(page), { timeout: 5_000, message: `the board words the sacrifice — ${await drawn(page)}` }).toMatch(/sacrifice/i);
+  console.log(`[tk] sacrifice asked: ${await drawn(page)}`);
+  // The question pops up as every decision does — the operator: "that question never popped up on my screen".
+  await expect.poll(() => popup(page), { timeout: 5_000, message: `the sacrifice pops up — ${await drawn(page)}` }).toMatch(/sacrifice/i);
+  // What the board drew reaches the match's log, so a live game's missing pop-up is read from it.
+  await expect
+    .poll(() => serverLog(stack).find((r) => r.evt === 'client' && r.seat === 0 && r.what === 'pick-drawn' && r.at === '3s'), { timeout: 10_000, message: 'the pick is recorded' })
+    .toMatchObject({ selection: 'on-board', popup: true, host: expect.stringMatching(/^selection@/) });
 
-    expect(await pressOffered(boardCard(page, bauble)), 'alice picks the Bauble').toBe(true);
-    await expect.poll(paidForHer, { timeout: 20_000, message: 'the {2}{U} paid for her' }).toBe(true);
-    await resolves(page);
-    expect(await ownNamed(page, 'Ornithopter'), 'the Ornithopter stayed').toHaveLength(1);
-    expect(selectionsSent(stack, from), 'the sacrifice reached her wire as a selection').toBeGreaterThan(0);
-    expect(serverLog(stack).filter((r) => r.evt === 'auto-picked' && r.seat === 0), 'no pick was made for her').toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  expect(await pressOffered(boardCard(page, bauble)), 'alice picks the Bauble').toBe(true);
+  await expect.poll(paidForHer, { timeout: 20_000, message: 'the {2}{U} paid for her' }).toBe(true);
+  await resolves(page);
+  expect(await ownNamed(page, 'Ornithopter'), 'the Ornithopter stayed').toHaveLength(1);
+  expect(selectionsSent(stack, from), 'the sacrifice reached her wire as a selection').toBeGreaterThan(0);
+  expect(serverLog(stack).filter((r) => r.evt === 'auto-picked' && r.seat === 0), 'no pick was made for her').toEqual([]);
 });
 
 for (const { scenario, board, ai } of [
@@ -141,37 +134,30 @@ for (const { scenario, board, ai } of [
   { scenario: 'tk-tinker-bauble', board: 'the Bauble cast just before', ai: false },
   // The live game was against the Forge AI.
   { scenario: 'tk-tinker-bauble', board: 'the Bauble cast just before, against the Forge AI', ai: true },
-]) test(titled(`Tinker with only the Bauble: the only legal sacrifice is taken for her, never asked, and Tinker resolves (${board})`), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+]) forgeTest(titled(`Tinker with only the Bauble: the only legal sacrifice is taken for her, never asked, and Tinker resolves (${board})`), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = ai ? await startScenarioVsAi(browser, stack, scenario) : await startScenarioMatch(browser, stack, scenario);
-    const page = alice.page;
-    const { bauble, from } = await castTinker(page, stack);
+  const { alice } = ai ? await startScenarioVsAi(browser, stack, scenario) : await startScenarioMatch(browser, stack, scenario);
+  const page = alice.page;
+  const { bauble, from } = await castTinker(page, stack);
 
-    // From the cast until the Bauble is gone, nothing pops up to ask the sacrifice.
-    const seen: string[] = [];
-    await expect
-      .poll(
-        async () => {
-          const up = await popup(page);
-          if (up !== null && /sacrifice/i.test(up)) seen.push(`popup: ${up}`);
-          return (await ownNamed(page, "Mishra's Bauble")).length;
-        },
-        { timeout: 20_000, intervals: [50], message: `the Bauble was sacrificed — ${await drawn(page)}` },
-      )
-      .toBe(0);
-    console.log(`[tk] sacrificed for her: ${await drawn(page)}`);
-    expect(seen, 'no sacrifice popped up').toEqual([]);
-    const rows = serverLog(stack);
-    const picked = rows.filter((r) => r.evt === 'auto-picked' && r.seat === 0);
-    expect(picked, 'the server took the Bauble, and said why').toEqual([expect.objectContaining({ why: 'the only legal sacrifice', cards: [{ id: bauble, name: "Mishra's Bauble" }] })]);
-    const at = rows.findIndex((r) => r.evt === 'auto-picked' && r.seat === 0);
-    expect(selectionsSent(stack, from, at), 'the sacrifice never reached her wire before it was taken').toBe(0);
-    await resolves(page);
-  } finally {
-    await stack.stop();
-  }
+  // From the cast until the Bauble is gone, nothing pops up to ask the sacrifice.
+  const seen: string[] = [];
+  await expect
+    .poll(
+      async () => {
+        const up = await popup(page);
+        if (up !== null && /sacrifice/i.test(up)) seen.push(`popup: ${up}`);
+        return (await ownNamed(page, "Mishra's Bauble")).length;
+      },
+      { timeout: 20_000, intervals: [50], message: `the Bauble was sacrificed — ${await drawn(page)}` },
+    )
+    .toBe(0);
+  console.log(`[tk] sacrificed for her: ${await drawn(page)}`);
+  expect(seen, 'no sacrifice popped up').toEqual([]);
+  const rows = serverLog(stack);
+  const picked = rows.filter((r) => r.evt === 'auto-picked' && r.seat === 0);
+  expect(picked, 'the server took the Bauble, and said why').toEqual([expect.objectContaining({ why: 'the only legal sacrifice', cards: [{ id: bauble, name: "Mishra's Bauble" }] })]);
+  const at = rows.findIndex((r) => r.evt === 'auto-picked' && r.seat === 0);
+  expect(selectionsSent(stack, from, at), 'the sacrifice never reached her wire before it was taken').toBe(0);
+  await resolves(page);
 });

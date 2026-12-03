@@ -17,7 +17,7 @@ import { PREFIX } from './identities.ts';
 import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
 import { enterFromTablePage, makeTitled, resizeWindow, ROOM_PAGE, roomIdFromAddress, sideboardFromTablePage, toMyTable } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { openMyTable, submitCreateRoom } from './play/rooms.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
 
@@ -82,118 +82,110 @@ async function assertTopBarPage(p: Player, where: string): Promise<void> {
   await expect(p.page.getByRole('button', { name: /^User settings/ }), `${who}: one settings gear, the bar's`).toHaveCount(1);
 }
 
-test(
+forgeTest(
   titled('the draft, the deck builder, the game and the sideboard have no top bar, and the chat toolbar carries its controls'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(8 * 60_000);
 
-    const stack = await startPlayStack(forge);
     const origin = stack.origin;
-    try {
-      const alice = await openFriend(browser, 'alice');
-      const bob = await openFriend(browser, 'bob');
-      const players = [alice, bob];
+    const alice = await openFriend(browser, 'alice');
+    const bob = await openFriend(browser, 'bob');
+    const players = [alice, bob];
 
-      await alice.page.goto(`${origin}${PREFIX}/`);
-      await assertTopBarPage(alice, 'front page');
-      await submitCreateRoom(alice.page, { name: `e2e toolbar ${Date.now()}`, gameType: 'draft' });
-      const roomId = await roomIdFromAddress(alice.page);
-      const roomUrl = `${origin}${PREFIX}/#/room/${roomId}`;
-      await bob.page.goto(roomUrl);
-      await expect(bob.page.getByTestId('draft-lobby'), 'bob: joined the room').toBeVisible({ timeout: UI_TIMEOUT });
+    await alice.page.goto(`${origin}${PREFIX}/`);
+    await assertTopBarPage(alice, 'front page');
+    await submitCreateRoom(alice.page, { name: `e2e toolbar ${Date.now()}`, gameType: 'draft' });
+    const roomId = await roomIdFromAddress(alice.page);
+    const roomUrl = `${origin}${PREFIX}/#/room/${roomId}`;
+    await bob.page.goto(roomUrl);
+    await expect(bob.page.getByTestId('draft-lobby'), 'bob: joined the room').toBeVisible({ timeout: UI_TIMEOUT });
 
-      // Each page's own member id, so "which seat is mine" resolves (`e2e/w72-pod.spec.ts` says why).
-      const roomBody = (await alice.page.evaluate(
-        (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-        roomId,
-      )) as { members: { id: string; name: string }[] };
-      for (const p of players) {
-        const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
-        if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
-        await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
-        await p.page.reload();
-        await resizeWindow(p.page, { width: 1280, height: 800 });
-      }
-
-      /* ── the room's lobby keeps its bar ─────────────────────────────── */
-      for (const p of players) await expect(p.page.getByTestId('pod-seats'), `${p.name}: the pod's seats are up`).toBeVisible({ timeout: UI_TIMEOUT });
-      await expect(room(alice.page), 'alice: the room’s chat is drawn').toBeVisible({ timeout: UI_TIMEOUT });
-      await assertTopBarPage(alice, 'room lobby');
-
-      await arrangePod([
-        [alice.page, 0],
-        [bob.page, 1],
-      ]);
-      for (const seat of [2, 3, 4, 5, 6, 7]) await alice.page.locator(`[data-testid="pod-seat-close"][data-seat="${seat}"]`).click();
-      await expect(alice.page.locator('[data-testid^="pod-seat-"][data-closed]')).toHaveCount(6);
-      for (const p of players) await readyPod(p.page);
-
-      /* ── the draft ──────────────────────────────────────────────────── */
-      for (const p of players) await assertToolbarPage(p, 'draft', 'pod');
-      await expect(alice.page.getByTestId('draft-screen'), 'alice: the pack is up').toBeVisible({ timeout: UI_TIMEOUT });
-      expect(await top(alice.page, 'draft-screen'), 'alice: the draft is not pushed down by a bar that left late').toBeLessThan(40);
-
-      await Promise.all(players.map((p) => draftUntilDone(p.page)));
-
-      /* ── the deck builder ───────────────────────────────────────────── */
-      for (const p of players) {
-        await expect(p.page.getByTestId('deck-editor'), `${p.name}: the finished draft opens the editor`).toBeVisible({ timeout: UI_TIMEOUT });
-        await assertToolbarPage(p, 'deck builder', 'deck');
-      }
-      // Loaded cold, as a link or a reload opens it: still no bar once it is drawn.
-      await bob.page.reload();
-      await assertToolbarPage(bob, 'deck builder, reloaded', 'deck');
-      for (const p of players) {
-        await trimMainDeck(p.page, 40, p.name);
-        await p.page.getByTestId('play-deck').click();
-        await p.page.waitForURL(ROOM_PAGE, { timeout: UI_TIMEOUT });
-      }
-
-      /* ── looking at the room: its page and a table's page keep the bar ── */
-      for (const p of players) {
-        await expect(p.page.getByTestId('pod-rounds'), `${p.name}: round 1, on the room’s page`).toBeVisible({ timeout: UI_TIMEOUT });
-        await assertTopBarPage(p, 'room page, in rounds');
-      }
-      const led = [await toMyTable(alice.page, UI_TIMEOUT), await toMyTable(bob.page, UI_TIMEOUT)];
-      expect(led[0], 'alice: first to her table, she waits on its page').toBe('table');
-      await expect(alice.page.getByTestId('table-page'), 'alice: the table page').toBeVisible({ timeout: UI_TIMEOUT });
-      await assertTopBarPage(alice, 'table page');
-
-      /* ── the game: no top bar, for the whole of it ──────────────────── */
-      for (const [i, p] of players.entries()) {
-        if (led[i] === 'table') await enterFromTablePage(p.page, MATCH_URL, UI_TIMEOUT);
-        else await p.page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
-        await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: at their table`).toBeVisible({ timeout: UI_TIMEOUT });
-      }
-      for (const p of players) await assertToolbarPage(p, 'game board', 'match');
-
-      /* ── the result and the sideboard, between games ────────────────── */
-      await bob.page.getByTestId('live-concede').click();
-      await bob.page.getByTestId('live-concede-yes').click();
-      for (const p of players) await expect(p.page.getByTestId('game-result'), `${p.name}: game 1 is over`).toBeVisible({ timeout: UI_TIMEOUT });
-      await assertToolbarPage(alice, 'game result', 'match');
-      for (const p of players) {
-        await p.page.getByTestId('game-result-next').click({ timeout: UI_TIMEOUT });
-        await expect(p.page.getByTestId('sideboard-step'), `${p.name}: Next opens the sideboard step`).toBeVisible({ timeout: UI_TIMEOUT });
-      }
-      await assertToolbarPage(alice, 'sideboard, in the match', 'match');
-
-      // The same step from the room: the table's page keeps the bar, its sideboard screen has none.
-      await openMyTable(bob.page, roomUrl);
-      await assertTopBarPage(bob, 'table page, between games');
-      await sideboardFromTablePage(bob.page, UI_TIMEOUT);
-      await assertToolbarPage(bob, 'sideboard, from the room', 'table-sideboard-page');
-
-      /* ── Home goes where the top bar's does, and the bar is back there ── */
-      await toolbar(bob.page).home.click();
-      await expect(bob.page.getByTestId('pod'), 'bob: left the room’s screens').toHaveCount(0);
-      await assertTopBarPage(bob, 'front page, by the toolbar’s Home');
-      say('the draft, the deck builder, the game and the sideboard draw with no top bar; the front page, the room and a table’s page keep it');
-    } finally {
-      // `stack.stop()` closes every `openFriend` context itself (`e2e/w72-pod.spec.ts`).
-      await stack.stop();
+    // Each page's own member id, so "which seat is mine" resolves (`e2e/w72-pod.spec.ts` says why).
+    const roomBody = (await alice.page.evaluate(
+      (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
+      roomId,
+    )) as { members: { id: string; name: string }[] };
+    for (const p of players) {
+      const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
+      if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
+      await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
+      await p.page.reload();
+      await resizeWindow(p.page, { width: 1280, height: 800 });
     }
+
+    /* ── the room's lobby keeps its bar ─────────────────────────────── */
+    for (const p of players) await expect(p.page.getByTestId('pod-seats'), `${p.name}: the pod's seats are up`).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(room(alice.page), 'alice: the room’s chat is drawn').toBeVisible({ timeout: UI_TIMEOUT });
+    await assertTopBarPage(alice, 'room lobby');
+
+    await arrangePod([
+      [alice.page, 0],
+      [bob.page, 1],
+    ]);
+    for (const seat of [2, 3, 4, 5, 6, 7]) await alice.page.locator(`[data-testid="pod-seat-close"][data-seat="${seat}"]`).click();
+    await expect(alice.page.locator('[data-testid^="pod-seat-"][data-closed]')).toHaveCount(6);
+    for (const p of players) await readyPod(p.page);
+
+    /* ── the draft ──────────────────────────────────────────────────── */
+    for (const p of players) await assertToolbarPage(p, 'draft', 'pod');
+    await expect(alice.page.getByTestId('draft-screen'), 'alice: the pack is up').toBeVisible({ timeout: UI_TIMEOUT });
+    expect(await top(alice.page, 'draft-screen'), 'alice: the draft is not pushed down by a bar that left late').toBeLessThan(40);
+
+    await Promise.all(players.map((p) => draftUntilDone(p.page)));
+
+    /* ── the deck builder ───────────────────────────────────────────── */
+    for (const p of players) {
+      await expect(p.page.getByTestId('deck-editor'), `${p.name}: the finished draft opens the editor`).toBeVisible({ timeout: UI_TIMEOUT });
+      await assertToolbarPage(p, 'deck builder', 'deck');
+    }
+    // Loaded cold, as a link or a reload opens it: still no bar once it is drawn.
+    await bob.page.reload();
+    await assertToolbarPage(bob, 'deck builder, reloaded', 'deck');
+    for (const p of players) {
+      await trimMainDeck(p.page, 40, p.name);
+      await p.page.getByTestId('play-deck').click();
+      await p.page.waitForURL(ROOM_PAGE, { timeout: UI_TIMEOUT });
+    }
+
+    /* ── looking at the room: its page and a table's page keep the bar ── */
+    for (const p of players) {
+      await expect(p.page.getByTestId('pod-rounds'), `${p.name}: round 1, on the room’s page`).toBeVisible({ timeout: UI_TIMEOUT });
+      await assertTopBarPage(p, 'room page, in rounds');
+    }
+    const led = [await toMyTable(alice.page, UI_TIMEOUT), await toMyTable(bob.page, UI_TIMEOUT)];
+    expect(led[0], 'alice: first to her table, she waits on its page').toBe('table');
+    await expect(alice.page.getByTestId('table-page'), 'alice: the table page').toBeVisible({ timeout: UI_TIMEOUT });
+    await assertTopBarPage(alice, 'table page');
+
+    /* ── the game: no top bar, for the whole of it ──────────────────── */
+    for (const [i, p] of players.entries()) {
+      if (led[i] === 'table') await enterFromTablePage(p.page, MATCH_URL, UI_TIMEOUT);
+      else await p.page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
+      await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: at their table`).toBeVisible({ timeout: UI_TIMEOUT });
+    }
+    for (const p of players) await assertToolbarPage(p, 'game board', 'match');
+
+    /* ── the result and the sideboard, between games ────────────────── */
+    await bob.page.getByTestId('live-concede').click();
+    await bob.page.getByTestId('live-concede-yes').click();
+    for (const p of players) await expect(p.page.getByTestId('game-result'), `${p.name}: game 1 is over`).toBeVisible({ timeout: UI_TIMEOUT });
+    await assertToolbarPage(alice, 'game result', 'match');
+    for (const p of players) {
+      await p.page.getByTestId('game-result-next').click({ timeout: UI_TIMEOUT });
+      await expect(p.page.getByTestId('sideboard-step'), `${p.name}: Next opens the sideboard step`).toBeVisible({ timeout: UI_TIMEOUT });
+    }
+    await assertToolbarPage(alice, 'sideboard, in the match', 'match');
+
+    // The same step from the room: the table's page keeps the bar, its sideboard screen has none.
+    await openMyTable(bob.page, roomUrl);
+    await assertTopBarPage(bob, 'table page, between games');
+    await sideboardFromTablePage(bob.page, UI_TIMEOUT);
+    await assertToolbarPage(bob, 'sideboard, from the room', 'table-sideboard-page');
+
+    /* ── Home goes where the top bar's does, and the bar is back there ── */
+    await toolbar(bob.page).home.click();
+    await expect(bob.page.getByTestId('pod'), 'bob: left the room’s screens').toHaveCount(0);
+    await assertTopBarPage(bob, 'front page, by the toolbar’s Home');
+    say('the draft, the deck builder, the game and the sideboard draw with no top bar; the front page, the room and a table’s page keep it');
   },
 );

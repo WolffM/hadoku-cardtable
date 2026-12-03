@@ -13,7 +13,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -60,65 +60,58 @@ const tip = (page: Page): Promise<string | null> =>
     return el === null || getComputedStyle(el).visibility === 'hidden' ? null : (el.textContent ?? '').trim();
   });
 
-test(titled('a marker per kind of counter on both screens, each inside its card, and hovering one names it'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a marker per kind of counter on both screens, each inside its card, and hovering one names it'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'counter-markers');
-    for (const [who, page] of [
-      ['alice', alice.page],
-      ['bob', bob.page],
-    ] as const) {
-      // Polled until settled: a card still flying in draws its markers outside its face.
-      await expect
-        .poll(async () => (await markers(page)).map((card) => `${card.length}:${card.every((m) => m.inside)}`).sort(), {
-          timeout: 60_000,
-          message: `${who}: both Bears draw their markers inside their cards`,
-        })
-        .toEqual(['2:true', '3:true']);
-      const cards = await markers(page);
-      log(who, cards);
-      const three = cards.find((c) => c.length === 3)!;
-      const two = cards.find((c) => c.length === 2)!;
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'counter-markers');
+  for (const [who, page] of [
+    ['alice', alice.page],
+    ['bob', bob.page],
+  ] as const) {
+    // Polled until settled: a card still flying in draws its markers outside its face.
+    await expect
+      .poll(async () => (await markers(page)).map((card) => `${card.length}:${card.every((m) => m.inside)}`).sort(), {
+        timeout: 60_000,
+        message: `${who}: both Bears draw their markers inside their cards`,
+      })
+      .toEqual(['2:true', '3:true']);
+    const cards = await markers(page);
+    log(who, cards);
+    const three = cards.find((c) => c.length === 3)!;
+    const two = cards.find((c) => c.length === 2)!;
 
-      expect(three.map((m) => [m.kind, m.count]), `${who}: one marker per kind, with its own count`).toEqual([
-        ['+1/+1', 2],
-        ['Shield', 1],
-        ['Stun', 1],
-      ]);
-      expect(three[0]!.text, `${who}: +1/+1 reads as the compact +N`).toBe('+2');
-      expect(three.slice(1).map((m) => m.glyph), `${who}: shield and stun are their Mana glyphs`).toEqual([
-        expect.stringContaining('ms-counter-shield'),
-        expect.stringContaining('ms-counter-stun'),
-      ]);
-      expect(two[0]!.text, `${who}: a single +1/+1 reads +1`).toBe('+1');
-      expect(two[1]!.text, `${who}: a kind with no glyph reads its count and name`).toBe(`1 ${two[1]!.kind}`);
-      for (const card of cards) {
-        const looks = card.map((m) => `${m.glyph}|${m.text.replace(String(m.count), '')}`);
-        expect(new Set(looks).size, `${who}: no two markers on one card look alike (${looks.join(' ; ')})`).toBe(card.length);
-      }
-
-      for (const m of [...three, ...two]) {
-        const want = m.count === 1 ? `${m.kind} counter` : `${m.kind} counter ×${m.count}`;
-        let seen: string | null = null;
-        await expect
-          .poll(
-            async () => {
-              const now = (await markers(page)).flat().find((x) => x.kind === m.kind && x.count === m.count) ?? m;
-              await page.mouse.move(now.box.x + now.box.width / 2 - 2, now.box.y + now.box.height / 2 - 2);
-              await page.mouse.move(now.box.x + now.box.width / 2, now.box.y + now.box.height / 2, { steps: 2 });
-              return (seen = await tip(page));
-            },
-            { timeout: 10_000, message: `${who}: hovering the ${m.kind} marker names it` },
-          )
-          .toBe(want);
-        log(`${who} hover`, { kind: m.kind, tip: seen });
-      }
+    expect(three.map((m) => [m.kind, m.count]), `${who}: one marker per kind, with its own count`).toEqual([
+      ['+1/+1', 2],
+      ['Shield', 1],
+      ['Stun', 1],
+    ]);
+    expect(three[0]!.text, `${who}: +1/+1 reads as the compact +N`).toBe('+2');
+    expect(three.slice(1).map((m) => m.glyph), `${who}: shield and stun are their Mana glyphs`).toEqual([
+      expect.stringContaining('ms-counter-shield'),
+      expect.stringContaining('ms-counter-stun'),
+    ]);
+    expect(two[0]!.text, `${who}: a single +1/+1 reads +1`).toBe('+1');
+    expect(two[1]!.text, `${who}: a kind with no glyph reads its count and name`).toBe(`1 ${two[1]!.kind}`);
+    for (const card of cards) {
+      const looks = card.map((m) => `${m.glyph}|${m.text.replace(String(m.count), '')}`);
+      expect(new Set(looks).size, `${who}: no two markers on one card look alike (${looks.join(' ; ')})`).toBe(card.length);
     }
-  } finally {
-    await stack.stop();
+
+    for (const m of [...three, ...two]) {
+      const want = m.count === 1 ? `${m.kind} counter` : `${m.kind} counter ×${m.count}`;
+      let seen: string | null = null;
+      await expect
+        .poll(
+          async () => {
+            const now = (await markers(page)).flat().find((x) => x.kind === m.kind && x.count === m.count) ?? m;
+            await page.mouse.move(now.box.x + now.box.width / 2 - 2, now.box.y + now.box.height / 2 - 2);
+            await page.mouse.move(now.box.x + now.box.width / 2, now.box.y + now.box.height / 2, { steps: 2 });
+            return (seen = await tip(page));
+          },
+          { timeout: 10_000, message: `${who}: hovering the ${m.kind} marker names it` },
+        )
+        .toBe(want);
+      log(`${who} hover`, { kind: m.kind, tip: seen });
+    }
   }
 });

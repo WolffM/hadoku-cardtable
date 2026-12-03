@@ -44,7 +44,7 @@ import { castCard, clickHandCard, clickOnce, enabledOk, graveyardCount, lifeOf, 
 import { openFriend, type Friend } from './play/browser.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { answerPrompt } from './play/prompts.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack, startPlayStack } from './play/harness.ts';
 import { matchUrl, readScenario, startScenarioMatch } from './play/scenario.ts';
 import { pressInMenu } from './play/phone.ts';
 
@@ -100,71 +100,64 @@ async function clickOncePlayOrDraw(page: Page): Promise<boolean> {
 
 /* ── 1. §E1 — Full Control no longer swallows alice's own response ──────── */
 
-test(titled('§E1 — with Full Control on, clicking an instant in response to the opponent\'s spell actually casts it'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('§E1 — with Full Control on, clicking an instant in response to the opponent\'s spell actually casts it'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    // lone-spell.state (unchanged from w33): bob has an uncontested MAIN1 and a
-    // free creature (Memnite); alice holds Mana Leak + 3 Islands.
-    const { alice, bob, matchId } = await startScenarioMatch(browser, stack, 'lone-spell');
+  // lone-spell.state (unchanged from w33): bob has an uncontested MAIN1 and a
+  // free creature (Memnite); alice holds Mana Leak + 3 Islands.
+  const { alice, bob, matchId } = await startScenarioMatch(browser, stack, 'lone-spell');
 
-    const memnite = await offeredCard(bob.page, 'Memnite', { zone: 'hand', timeout: 90_000, message: 'bob is offered his free creature — the precondition "lone-spell" sets up' });
-    await castCard(bob.page, memnite);
+  const memnite = await offeredCard(bob.page, 'Memnite', { zone: 'hand', timeout: 90_000, message: 'bob is offered his free creature — the precondition "lone-spell" sets up' });
+  await castCard(bob.page, memnite);
 
-    // Precondition: the opponent's spell is the only thing on the stack.
-    await expect.poll(() => stackCount(alice.page), { timeout: 15_000, message: 'bob\'s spell is the only thing on the stack' }).toBe(1);
+  // Precondition: the opponent's spell is the only thing on the stack.
+  await expect.poll(() => stackCount(alice.page), { timeout: 15_000, message: 'bob\'s spell is the only thing on the stack' }).toBe(1);
 
-    // Precondition: alice's Full Control switch is ON — the exact condition
-    // `e-findings.md` §E1 reports as broken (seat holding priority with
-    // something already on the stack the OTHER seat put there).
-    await pressInMenu(alice.page, 'live-full-control');
-    await expect(alice.page.getByTestId('live-full-control'), 'Full Control is on for alice — the precondition this spec needs').toHaveAttribute('aria-pressed', 'true');
+  // Precondition: alice's Full Control switch is ON — the exact condition
+  // `e-findings.md` §E1 reports as broken (seat holding priority with
+  // something already on the stack the OTHER seat put there).
+  await pressInMenu(alice.page, 'live-full-control');
+  await expect(alice.page.getByTestId('live-full-control'), 'Full Control is on for alice — the precondition this spec needs').toHaveAttribute('aria-pressed', 'true');
 
-    const manaLeak = await offeredCard(alice.page, 'Mana Leak', { zone: 'hand', timeout: 15_000, message: 'alice is offered her counterspell' });
+  const manaLeak = await offeredCard(alice.page, 'Mana Leak', { zone: 'hand', timeout: 15_000, message: 'alice is offered her counterspell' });
 
-    // The bug: this click produced no Pay Mana Cost, ever, and the stack never
-    // moved off 1. The fix: it reaches a real Pay Mana Cost ask (Mana Leak
-    // costs {1}{U}), which `castCard` drains (and ONLY drains that — never a
-    // generic "pass priority" click, which would let bob's still-unanswered
-    // Memnite resolve out from under this exact assertion), and the stack
-    // grows to 2 — both spells, because alice's OWN full control means nobody
-    // auto-passes her priority the way Q7's off-control case does.
-    await castCard(alice.page, manaLeak);
-    await expect.poll(() => stackCount(alice.page), { timeout: 10_000, message: 'alice\'s own cast reached the stack — the click was not swallowed' }).toBe(2);
+  // The bug: this click produced no Pay Mana Cost, ever, and the stack never
+  // moved off 1. The fix: it reaches a real Pay Mana Cost ask (Mana Leak
+  // costs {1}{U}), which `castCard` drains (and ONLY drains that — never a
+  // generic "pass priority" click, which would let bob's still-unanswered
+  // Memnite resolve out from under this exact assertion), and the stack
+  // grows to 2 — both spells, because alice's OWN full control means nobody
+  // auto-passes her priority the way Q7's off-control case does.
+  await castCard(alice.page, manaLeak);
+  await expect.poll(() => stackCount(alice.page), { timeout: 10_000, message: 'alice\'s own cast reached the stack — the click was not swallowed' }).toBe(2);
 
-    // The mechanism, pinned directly: Forge's own re-ask of the identical,
-    // already-answered `getAbilityToPlay` was auto-answered SERVER-SIDE
-    // (S4's `repeatedAbilityToPlay`/`lastAbilityToPlay`), not merely clicked
-    // through again by this test's own generic, patient drain loop —
-    // measured directly: with the server-side collapse reverted locally
-    // (`const repeat = null;`, `match.ts`), THIS exact assertion is the one
-    // that still finds nothing (the repeat becomes a second real ask instead
-    // of a log line), while the test's own outer `castCard` loop is patient
-    // enough to click through it anyway most of the time — see
-    // `wave34-evidence/e-findings.md` for the measured counts of each.
-    const repeatAnswered = serverLog(stack).some(
-      (l) => l.matchId === matchId && l.seat === 0 && l.evt === 'ask-auto-answered' && l.method === 'getAbilityToPlay' && typeof l.why === 'string' && l.why.includes('re-asked'),
-    );
-    expect(repeatAnswered, 'Forge\'s own re-ask of getAbilityToPlay was collapsed server-side (S4), not left as a second real ask').toBe(true);
+  // The mechanism, pinned directly: Forge's own re-ask of the identical,
+  // already-answered `getAbilityToPlay` was auto-answered SERVER-SIDE
+  // (S4's `repeatedAbilityToPlay`/`lastAbilityToPlay`), not merely clicked
+  // through again by this test's own generic, patient drain loop —
+  // measured directly: with the server-side collapse reverted locally
+  // (`const repeat = null;`, `match.ts`), THIS exact assertion is the one
+  // that still finds nothing (the repeat becomes a second real ask instead
+  // of a log line), while the test's own outer `castCard` loop is patient
+  // enough to click through it anyway most of the time — see
+  // `wave34-evidence/e-findings.md` for the measured counts of each.
+  const repeatAnswered = serverLog(stack).some(
+    (l) => l.matchId === matchId && l.seat === 0 && l.evt === 'ask-auto-answered' && l.method === 'getAbilityToPlay' && typeof l.why === 'string' && l.why.includes('re-asked'),
+  );
+  expect(repeatAnswered, 'Forge\'s own re-ask of getAbilityToPlay was collapsed server-side (S4), not left as a second real ask').toBe(true);
 
-    // With full control still on, alice has to explicitly let it resolve; bob
-    // has nothing left to do and auto-passes on his own.
-    for (let i = 0; i < 100 && (await stackCount(alice.page)) > 0; i++) {
-      await clickOnce(alice.page, await says(alice.page), 'ok');
-      await alice.page.waitForTimeout(40);
-    }
-    await expect.poll(() => stackCount(alice.page), { timeout: 15_000, message: 'everything on the stack finished resolving' }).toBe(0);
-
-    // Memnite was countered: it never reached bob's battlefield.
-    await expect
-      .poll(() => graveyardCount(alice.page, 'opp'), { message: 'Memnite was countered: it is in bob\'s graveyard, never having resolved onto his battlefield' })
-      .toBe('1');
-    expect(await bob.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').count(), 'and so never reached bob\'s own battlefield either').toBe(0);
-  } finally {
-    await stack.stop();
+  // With full control still on, alice has to explicitly let it resolve; bob
+  // has nothing left to do and auto-passes on his own.
+  for (let i = 0; i < 100 && (await stackCount(alice.page)) > 0; i++) {
+    await clickOnce(alice.page, await says(alice.page), 'ok');
+    await alice.page.waitForTimeout(40);
   }
+  await expect.poll(() => stackCount(alice.page), { timeout: 15_000, message: 'everything on the stack finished resolving' }).toBe(0);
+
+  // Memnite was countered: it never reached bob's battlefield.
+  await expect
+    .poll(() => graveyardCount(alice.page, 'opp'), { message: 'Memnite was countered: it is in bob\'s graveyard, never having resolved onto his battlefield' })
+    .toBe('1');
+  expect(await bob.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').count(), 'and so never reached bob\'s own battlefield either').toBe(0);
 });
 
 /** Click whatever OK is enabled, once, without decoding the text — a lighter version of `clickOnce` for a loop that only needs to keep the clock moving. */
@@ -185,80 +178,73 @@ async function page_answerOnce(page: Page): Promise<void> {
 
 /* ── 2. §E2 — Ponder's follow-up decision reaches the browser ───────────── */
 
-test(titled('§E2 — Ponder\'s look/reorder decision reaches the browser as a real ask, and a click resolves it'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('§E2 — Ponder\'s look/reorder decision reaches the browser as a real ask, and a click resolves it'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    // ponder.state: alice holds Ponder and 3 untapped Islands; nothing on
-    // bob's side to respond with — Full Control is deliberately NOT used
-    // (e-findings.md §E2 measured it making the symptom WORSE, 5/5).
-    const { alice, bob, matchId } = await startScenarioMatch(browser, stack, 'ponder');
+  // ponder.state: alice holds Ponder and 3 untapped Islands; nothing on
+  // bob's side to respond with — Full Control is deliberately NOT used
+  // (e-findings.md §E2 measured it making the symptom WORSE, 5/5).
+  const { alice, bob, matchId } = await startScenarioMatch(browser, stack, 'ponder');
 
-    const myHandCount = alice.page.locator('.seat[data-viewer] [data-zone="hand"]');
-    const card = await offeredCard(alice.page, 'Ponder', { zone: 'hand', timeout: 90_000, message: 'alice is offered Ponder — the precondition "ponder" sets up' });
-    const handBefore = Number((await myHandCount.getAttribute('data-count')) ?? '-1');
-    await castCard(alice.page, card);
+  const myHandCount = alice.page.locator('.seat[data-viewer] [data-zone="hand"]');
+  const card = await offeredCard(alice.page, 'Ponder', { zone: 'hand', timeout: 90_000, message: 'alice is offered Ponder — the precondition "ponder" sets up' });
+  const handBefore = Number((await myHandCount.getAttribute('data-count')) ?? '-1');
+  await castCard(alice.page, card);
 
-    // The bug (§E2): nothing reaches the browser at all — the stack goes
-    // straight from Ponder sitting on it to a fresh, empty-stack priority
-    // stop, with the whole look/reorder/draw sequence having silently
-    // resolved on its own. The fix: a real ask opens — wire method `'order'`
-    // (lane S traced it: Forge's `RearrangeTopOfLibraryEffect` →
-    // `PlayerControllerHuman.orderMoveToZoneList` → `getGui().order`, the same
-    // dual-list widget Q8's simultaneous-trigger ordering uses), not a
-    // dedicated `manipulateCardList` ask as an earlier draft of this spec
-    // assumed.
-    // 90s, not 15: the same occasional host-load margin this wave's other
-    // "sets up"/reaches-the-browser preconditions needed, bumped twice (30s
-    // was still not enough once, in the SAME full forge-e2e CI-set run —
-    // whichever JVM spin-up lands under the worst of the host's load varies
-    // run to run, so every one of these got the same generous margin rather
-    // than chasing the next one individually). Never missed in isolation.
-    await expect
-      .poll(() => promptMethod(alice.page), { timeout: 90_000, message: 'Ponder\'s own decision reaches the browser as an ask — the precondition this spec needs' })
-      .toBe('order');
+  // The bug (§E2): nothing reaches the browser at all — the stack goes
+  // straight from Ponder sitting on it to a fresh, empty-stack priority
+  // stop, with the whole look/reorder/draw sequence having silently
+  // resolved on its own. The fix: a real ask opens — wire method `'order'`
+  // (lane S traced it: Forge's `RearrangeTopOfLibraryEffect` →
+  // `PlayerControllerHuman.orderMoveToZoneList` → `getGui().order`, the same
+  // dual-list widget Q8's simultaneous-trigger ordering uses), not a
+  // dedicated `manipulateCardList` ask as an earlier draft of this spec
+  // assumed.
+  // 90s, not 15: the same occasional host-load margin this wave's other
+  // "sets up"/reaches-the-browser preconditions needed, bumped twice (30s
+  // was still not enough once, in the SAME full forge-e2e CI-set run —
+  // whichever JVM spin-up lands under the worst of the host's load varies
+  // run to run, so every one of these got the same generous margin rather
+  // than chasing the next one individually). Never missed in isolation.
+  await expect
+    .poll(() => promptMethod(alice.page), { timeout: 90_000, message: 'Ponder\'s own decision reaches the browser as an ask — the precondition this spec needs' })
+    .toBe('order');
 
-    // The mechanism, pinned directly — same check as §E1's, and worth making
-    // here too: S4's collapse runs ahead of the full-control gate for every
-    // seat, so it is expected to fire here as well even though this spec
-    // does not turn Full Control on.
-    const repeatAnswered = serverLog(stack).some(
-      (l) => l.matchId === matchId && l.seat === 0 && l.evt === 'ask-auto-answered' && l.method === 'getAbilityToPlay' && typeof l.why === 'string' && l.why.includes('re-asked'),
-    );
-    expect(repeatAnswered, 'Forge\'s own re-ask of getAbilityToPlay was collapsed server-side (S4), not left as a second real ask').toBe(true);
+  // The mechanism, pinned directly — same check as §E1's, and worth making
+  // here too: S4's collapse runs ahead of the full-control gate for every
+  // seat, so it is expected to fire here as well even though this spec
+  // does not turn Full Control on.
+  const repeatAnswered = serverLog(stack).some(
+    (l) => l.matchId === matchId && l.seat === 0 && l.evt === 'ask-auto-answered' && l.method === 'getAbilityToPlay' && typeof l.why === 'string' && l.why.includes('re-asked'),
+  );
+  expect(repeatAnswered, 'Forge\'s own re-ask of getAbilityToPlay was collapsed server-side (S4), not left as a second real ask').toBe(true);
 
-    // Answer it with a click (the generic driver: submit whatever the
-    // component's own default state is — the claim is that a click closes
-    // it, not which specific reorder was picked).
-    const answered = await answerPrompt(alice.page);
-    expect(answered?.method, 'the ask answered was Ponder\'s own').toBe('order');
-    await expect(livePrompt(alice.page), 'the ask closed on the click').toHaveCount(0, { timeout: 10_000 });
+  // Answer it with a click (the generic driver: submit whatever the
+  // component's own default state is — the claim is that a click closes
+  // it, not which specific reorder was picked).
+  const answered = await answerPrompt(alice.page);
+  expect(answered?.method, 'the ask answered was Ponder\'s own').toBe('order');
+  await expect(livePrompt(alice.page), 'the ask closed on the click').toHaveCount(0, { timeout: 10_000 });
 
-    // Answering the order ask settles the reorder/shuffle decision but the
-    // stack still needs to actually finish resolving (the draw itself, and
-    // whatever priority pass lets Ponder's resolution complete) — nobody is
-    // left to respond, so this just keeps the clock moving generically, the
-    // same as every other "let it finish" drain in this file.
-    for (let i = 0; i < 100 && (await stackCount(alice.page)) > 0; i++) {
-      await page_answerOnce(bob.page);
-      await page_answerOnce(alice.page);
-      await alice.page.waitForTimeout(40);
-    }
-    await expect.poll(() => stackCount(alice.page), { timeout: 10_000, message: 'the stack is empty once Ponder\'s whole sequence settled' }).toBe(0);
-
-    // Ponder always draws a card once its sequence resolves, whichever way
-    // the look/reorder/shuffle decision went — the hand gained exactly one.
-    await expect
-      .poll(
-        async () => Number((await myHandCount.getAttribute('data-count')) ?? '-1'),
-        { timeout: 10_000, message: 'Ponder\'s draw landed in alice\'s hand after the click answered it' },
-      )
-      .toBe(handBefore - 1 /* Ponder itself left the hand */ + 1 /* its own draw */);
-  } finally {
-    await stack.stop();
+  // Answering the order ask settles the reorder/shuffle decision but the
+  // stack still needs to actually finish resolving (the draw itself, and
+  // whatever priority pass lets Ponder's resolution complete) — nobody is
+  // left to respond, so this just keeps the clock moving generically, the
+  // same as every other "let it finish" drain in this file.
+  for (let i = 0; i < 100 && (await stackCount(alice.page)) > 0; i++) {
+    await page_answerOnce(bob.page);
+    await page_answerOnce(alice.page);
+    await alice.page.waitForTimeout(40);
   }
+  await expect.poll(() => stackCount(alice.page), { timeout: 10_000, message: 'the stack is empty once Ponder\'s whole sequence settled' }).toBe(0);
+
+  // Ponder always draws a card once its sequence resolves, whichever way
+  // the look/reorder/shuffle decision went — the hand gained exactly one.
+  await expect
+    .poll(
+      async () => Number((await myHandCount.getAttribute('data-count')) ?? '-1'),
+      { timeout: 10_000, message: 'Ponder\'s draw landed in alice\'s hand after the click answered it' },
+    )
+    .toBe(handBefore - 1 /* Ponder itself left the hand */ + 1 /* its own draw */);
 });
 
 /* ── 3. Q8 — the ordering ask, exercised ─────────────────────────────────── */
@@ -412,126 +398,119 @@ test(titled('Q8 — two simultaneous triggers raise no ordering ask by default, 
 
 /* ── 4. The Choose X slider at its cap (w33 L13) ─────────────────────────── */
 
-test(titled('the Choose X slider renders (not a checkbox fallback), defaults to the minimum, and OK is legible at every legal value including Forge\'s own cap'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the Choose X slider renders (not a checkbox fallback), defaults to the minimum, and OK is legible at every legal value including Forge\'s own cap'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    // choose-x.state (lane S, §S item 4): Fireball + five untapped Mountains.
-    // The slider reaches 20 (the bridge lists on past Forge's ten for an open X,
-    // `PlayBridge.java`'s `numberAsk`), defaults to the minimum, and OK is
-    // enabled and legibly styled at every value up to its cap.
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'choose-x');
-    void bob;
+  // choose-x.state (lane S, §S item 4): Fireball + five untapped Mountains.
+  // The slider reaches 20 (the bridge lists on past Forge's ten for an open X,
+  // `PlayBridge.java`'s `numberAsk`), defaults to the minimum, and OK is
+  // enabled and legibly styled at every value up to its cap.
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'choose-x');
+  void bob;
 
-    // 30s, not 15: the same host-load margin as this file's other "sets up"
-    // preconditions (missed once in the full forge-e2e CI-set run, never in
-    // isolation).
-    const card = await offeredCard(alice.page, 'Fireball', { zone: 'hand', timeout: 90_000, message: 'alice is offered her X spell — the precondition "choose-x" sets up' });
-    await clickHandCard(alice.page, card);
+  // 30s, not 15: the same host-load margin as this file's other "sets up"
+  // preconditions (missed once in the full forge-e2e CI-set run, never in
+  // isolation).
+  const card = await offeredCard(alice.page, 'Fireball', { zone: 'hand', timeout: 90_000, message: 'alice is offered her X spell — the precondition "choose-x" sets up' });
+  await clickHandCard(alice.page, card);
 
-    const slider = alice.page.getByTestId('prompt-slider');
-    await expect(slider, 'Forge\'s X ask reaches the browser as the slider, not a radio list — the precondition this spec needs').toBeVisible({ timeout: 15_000 });
-    const min = Number(await slider.getAttribute('min'));
-    const max = Number(await slider.getAttribute('max'));
-    expect(max, 'the slider has real room to cap-test (more than one legal value)').toBeGreaterThan(min);
+  const slider = alice.page.getByTestId('prompt-slider');
+  await expect(slider, 'Forge\'s X ask reaches the browser as the slider, not a radio list — the precondition this spec needs').toBeVisible({ timeout: 15_000 });
+  const min = Number(await slider.getAttribute('min'));
+  const max = Number(await slider.getAttribute('max'));
+  expect(max, 'the slider has real room to cap-test (more than one legal value)').toBeGreaterThan(min);
 
-    const value = alice.page.getByTestId('prompt-slider-value');
-    await expect(value, 'the slider defaults to its minimum').toHaveText(String(min));
+  const value = alice.page.getByTestId('prompt-slider-value');
+  await expect(value, 'the slider defaults to its minimum').toHaveText(String(min));
 
-    const submit = alice.page.getByTestId('prompt-submit');
-    const legible = async (): Promise<{ enabled: boolean; bg: string; opacity: string }> => ({
-      enabled: await submit.isEnabled(),
-      bg: await submit.evaluate((el) => getComputedStyle(el).backgroundColor),
-      opacity: await submit.evaluate((el) => getComputedStyle(el).opacity),
-    });
+  const submit = alice.page.getByTestId('prompt-submit');
+  const legible = async (): Promise<{ enabled: boolean; bg: string; opacity: string }> => ({
+    enabled: await submit.isEnabled(),
+    bg: await submit.evaluate((el) => getComputedStyle(el).backgroundColor),
+    opacity: await submit.evaluate((el) => getComputedStyle(el).opacity),
+  });
 
-    // At the default (minimum): OK is enabled, drawn with the themed accent
-    // fill (never the bare, faint browser default `.prompt__submit` had no
-    // rule for before wave 34 §G), and at full opacity.
-    const atMin = await legible();
-    expect(atMin.enabled, 'OK is enabled at the default (minimum) value').toBe(true);
-    expect(atMin.bg, 'OK is not the unstyled browser default at the minimum').not.toBe('rgba(0, 0, 0, 0)');
-    expect(Number(atMin.opacity), 'OK reads at full opacity, not disabled-dim, at the minimum').toBeCloseTo(1, 1);
+  // At the default (minimum): OK is enabled, drawn with the themed accent
+  // fill (never the bare, faint browser default `.prompt__submit` had no
+  // rule for before wave 34 §G), and at full opacity.
+  const atMin = await legible();
+  expect(atMin.enabled, 'OK is enabled at the default (minimum) value').toBe(true);
+  expect(atMin.bg, 'OK is not the unstyled browser default at the minimum').not.toBe('rgba(0, 0, 0, 0)');
+  expect(Number(atMin.opacity), 'OK reads at full opacity, not disabled-dim, at the minimum').toBeCloseTo(1, 1);
 
-    // Drag it to its cap.
-    await slider.evaluate((el: HTMLInputElement, m) => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
-      setter.call(el, String(m));
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    }, max);
-    await expect(value, 'the slider reads its own cap once dragged there').toHaveText(String(max));
+  // Drag it to its cap.
+  await slider.evaluate((el: HTMLInputElement, m) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+    setter.call(el, String(m));
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, max);
+  await expect(value, 'the slider reads its own cap once dragged there').toHaveText(String(max));
 
-    const atMax = await legible();
-    expect(atMax.enabled, 'OK stays enabled at the cap, not just the default').toBe(true);
-    expect(atMax.bg, 'OK stays styled with the accent fill at the cap').toBe(atMin.bg);
-    expect(Number(atMax.opacity), 'OK stays at full opacity at the cap').toBeCloseTo(1, 1);
+  const atMax = await legible();
+  expect(atMax.enabled, 'OK stays enabled at the cap, not just the default').toBe(true);
+  expect(atMax.bg, 'OK stays styled with the accent fill at the cap').toBe(atMin.bg);
+  expect(Number(atMax.opacity), 'OK stays at full opacity at the cap').toBeCloseTo(1, 1);
 
-    // The cap (20) asks for more mana than five Mountains make, so it would
-    // leave the cast cancelled rather than proving the round trip. Drag back
-    // to the most X the scenario pays (`choose-x.state`: {R} first, four left
-    // for X) to prove the slider's answer reaches Forge and casts.
-    const payableX = Math.min(max, 4);
-    await slider.evaluate((el: HTMLInputElement, m) => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
-      setter.call(el, String(m));
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    }, payableX);
-    await expect(value, 'the slider reads the payable value once dragged there').toHaveText(String(payableX));
+  // The cap (20) asks for more mana than five Mountains make, so it would
+  // leave the cast cancelled rather than proving the round trip. Drag back
+  // to the most X the scenario pays (`choose-x.state`: {R} first, four left
+  // for X) to prove the slider's answer reaches Forge and casts.
+  const payableX = Math.min(max, 4);
+  await slider.evaluate((el: HTMLInputElement, m) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+    setter.call(el, String(m));
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, payableX);
+  await expect(value, 'the slider reads the payable value once dragged there').toHaveText(String(payableX));
 
-    const bobLife = lifeOf(alice.page, 'opp');
-    const lifeBefore = Number((await bobLife.textContent()) ?? 'NaN');
-    expect(lifeBefore, 'bob\'s life is readable before the cast').not.toBeNaN();
+  const bobLife = lifeOf(alice.page, 'opp');
+  const lifeBefore = Number((await bobLife.textContent()) ?? 'NaN');
+  expect(lifeBefore, 'bob\'s life is readable before the cast').not.toBeNaN();
 
-    await submit.click();
-    // Fireball still needs its own mana paid and its ONE target chosen after
-    // the X announce (`TargetMin$ 0` leaves more targets as optional slack —
-    // one target, all of X, is a legal, complete answer). With nobody left to
-    // respond, the cast resolves the instant both seats pass — the same
-    // transient-stack race Q7's Mana Leak and Q8's order ask hit — so this
-    // reads the OUTCOME (bob's life drops by exactly X) rather than trying to
-    // catch the stack sitting at a non-zero count.
-    let targeted = false;
-    for (let i = 0; i < 200 && Number((await bobLife.textContent()) ?? lifeBefore) === lifeBefore; i++) {
-      // Alice is the only one making any choice here (casting, targeting,
-      // paying) — bob's hand is empty and he is only ever drained generically
-      // (a stray click applied to HIS page could misfire as an action of
-      // his own, on whatever "selectable" state his view happens to mirror
-      // from alice's in-progress targeting).
-      await page_answerOnce(bob.page);
-      await answerPrompt(alice.page);
-      const text = await says(alice.page);
-      if (/Pay Mana Cost/i.test(text)) { await pressPaymentAuto(alice.page); continue; }
-      const targetPlayer = alice.page.locator('[data-player-face]:not([data-viewer])[data-selectable]').filter({ visible: true });
-      // Targeted ONCE, tracked locally rather than re-parsed from Forge's own
-      // message text each tick — a flaky text match here (wording drift,
-      // timing) either re-clicks a target that is no longer offered or never
-      // recognises the targeting step is already done, and either stalls the
-      // whole drive.
-      if (!targeted && (await livePrompt(alice.page).count()) === 0 && (await targetPlayer.count()) > 0) {
-        await targetPlayer.first().locator('button').first().click();
-        targeted = true;
-      } else if (targeted) {
-        await page_answerOnce(alice.page);
-      }
-      // While `!targeted` and `targetPlayer` is not yet selectable, do
-      // NOTHING else this tick — `TargetMin$ 0` means the control bar's OK
-      // is already enabled before any target is chosen, so falling through
-      // to the generic `page_answerOnce` here would click OK and lock the
-      // cast in with zero targets, before the board ever renders bob as
-      // selectable (the exact race `w35.spec.ts`'s Thoughtseize targeting
-      // documents and guards against the same way).
-      await alice.page.waitForTimeout(40);
+  await submit.click();
+  // Fireball still needs its own mana paid and its ONE target chosen after
+  // the X announce (`TargetMin$ 0` leaves more targets as optional slack —
+  // one target, all of X, is a legal, complete answer). With nobody left to
+  // respond, the cast resolves the instant both seats pass — the same
+  // transient-stack race Q7's Mana Leak and Q8's order ask hit — so this
+  // reads the OUTCOME (bob's life drops by exactly X) rather than trying to
+  // catch the stack sitting at a non-zero count.
+  let targeted = false;
+  for (let i = 0; i < 200 && Number((await bobLife.textContent()) ?? lifeBefore) === lifeBefore; i++) {
+    // Alice is the only one making any choice here (casting, targeting,
+    // paying) — bob's hand is empty and he is only ever drained generically
+    // (a stray click applied to HIS page could misfire as an action of
+    // his own, on whatever "selectable" state his view happens to mirror
+    // from alice's in-progress targeting).
+    await page_answerOnce(bob.page);
+    await answerPrompt(alice.page);
+    const text = await says(alice.page);
+    if (/Pay Mana Cost/i.test(text)) { await pressPaymentAuto(alice.page); continue; }
+    const targetPlayer = alice.page.locator('[data-player-face]:not([data-viewer])[data-selectable]').filter({ visible: true });
+    // Targeted ONCE, tracked locally rather than re-parsed from Forge's own
+    // message text each tick — a flaky text match here (wording drift,
+    // timing) either re-clicks a target that is no longer offered or never
+    // recognises the targeting step is already done, and either stalls the
+    // whole drive.
+    if (!targeted && (await livePrompt(alice.page).count()) === 0 && (await targetPlayer.count()) > 0) {
+      await targetPlayer.first().locator('button').first().click();
+      targeted = true;
+    } else if (targeted) {
+      await page_answerOnce(alice.page);
     }
-    await expect
-      .poll(async () => Number((await bobLife.textContent()) ?? 'NaN'), { timeout: 15_000, message: `the X spell, cast for X=${payableX} (the mana actually on the battlefield), reached the stack and resolved` })
-      .toBe(lifeBefore - payableX);
-  } finally {
-    await stack.stop();
+    // While `!targeted` and `targetPlayer` is not yet selectable, do
+    // NOTHING else this tick — `TargetMin$ 0` means the control bar's OK
+    // is already enabled before any target is chosen, so falling through
+    // to the generic `page_answerOnce` here would click OK and lock the
+    // cast in with zero targets, before the board ever renders bob as
+    // selectable (the exact race `w35.spec.ts`'s Thoughtseize targeting
+    // documents and guards against the same way).
+    await alice.page.waitForTimeout(40);
   }
+  await expect
+    .poll(async () => Number((await bobLife.textContent()) ?? 'NaN'), { timeout: 15_000, message: `the X spell, cast for X=${payableX} (the mana actually on the battlefield), reached the stack and resolved` })
+    .toBe(lifeBefore - payableX);
 });
 
 /* ── 5. Poison/energy/experience counters: visible and inside their column ── */
@@ -554,34 +533,27 @@ async function counterColumnOverflow(page: Page): Promise<{ counters: { name: st
 }
 
 for (const viewport of [{ width: 1280, height: 800 }, { width: 1366, height: 768 }] as const) {
-  test(titled(`poison, energy and experience counters are all visible and stay inside their seat's column at ${viewport.width}×${viewport.height}`), async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest(titled(`poison, energy and experience counters are all visible and stay inside their seat's column at ${viewport.width}×${viewport.height}`), async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      // poison.state (lane S, §S item 4): a seat with poison, energy and
-      // experience counters all non-zero.
-      const { alice, bob } = await startScenarioMatch(browser, stack, 'poison');
-      void bob;
-      await resizeWindow(alice.page, viewport);
+    // poison.state (lane S, §S item 4): a seat with poison, energy and
+    // experience counters all non-zero.
+    const { alice, bob } = await startScenarioMatch(browser, stack, 'poison');
+    void bob;
+    await resizeWindow(alice.page, viewport);
 
-      const counters = alice.page.locator('.seat__counter');
-      await expect.poll(() => counters.count(), { timeout: 90_000, message: 'at least one player counter is drawn — the precondition "poison" sets up' }).toBeGreaterThan(0);
-      const names = await counters.evaluateAll((els) => els.map((e) => e.getAttribute('data-counter')));
-      // Poison is drawn beside the life total, not on this line (`poison-life.spec.ts`).
-      expect(names, 'energy and experience are both drawn (the scenario\'s own counters on this line)').toEqual(expect.arrayContaining(['energy', 'experience']));
-      for (let i = 0; i < names.length; i++) {
-        await expect(counters.nth(i), `${names[i]} counter is visible, not clipped out of the layout`).toBeVisible();
-      }
+    const counters = alice.page.locator('.seat__counter');
+    await expect.poll(() => counters.count(), { timeout: 90_000, message: 'at least one player counter is drawn — the precondition "poison" sets up' }).toBeGreaterThan(0);
+    const names = await counters.evaluateAll((els) => els.map((e) => e.getAttribute('data-counter')));
+    // Poison is drawn beside the life total, not on this line (`poison-life.spec.ts`).
+    expect(names, 'energy and experience are both drawn (the scenario\'s own counters on this line)').toEqual(expect.arrayContaining(['energy', 'experience']));
+    for (let i = 0; i < names.length; i++) {
+      await expect(counters.nth(i), `${names[i]} counter is visible, not clipped out of the layout`).toBeVisible();
+    }
 
-      const { counters: boxed } = await counterColumnOverflow(alice.page);
-      expect(boxed.length, 'every counter was measured').toBeGreaterThan(0);
-      for (const c of boxed) {
-        expect(c.overflow, `${c.name} stays inside its seat's column (w34 §B's clip) at ${viewport.width}×${viewport.height}`).toBeLessThanOrEqual(1);
-      }
-    } finally {
-      await stack.stop();
+    const { counters: boxed } = await counterColumnOverflow(alice.page);
+    expect(boxed.length, 'every counter was measured').toBeGreaterThan(0);
+    for (const c of boxed) {
+      expect(c.overflow, `${c.name} stays inside its seat's column (w34 §B's clip) at ${viewport.width}×${viewport.height}`).toBeLessThanOrEqual(1);
     }
   });
 }

@@ -13,7 +13,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, offeredCard } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { longPressCard, PHONE, tapCard } from './play/phone.ts';
 import { startScenarioVsAi } from './play/scenario.ts';
 
@@ -69,64 +69,57 @@ async function watch(page: Page): Promise<void> {
 
 const shifts = (page: Page): Promise<Shift[]> => page.evaluate(() => (window as unknown as { __shifts: Shift[] }).__shifts);
 
-test(titled('nothing moves on its own through the menu, a lane, a tap, a long press, a card read and a target question; a docked question draws with its buttons'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('nothing moves on its own through the menu, a lane, a tap, a long press, a card read and a target question; a docked question draws with its buttons'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioVsAi(browser, stack, 'promo-valakut');
-    const page = alice.page;
-    await page.waitForTimeout(1_500);
-    await watch(page);
-    const moment = async (what: string): Promise<void> => {
-      await page.waitForTimeout(700);
-      const all = await shifts(page);
-      console.log(`[shift] after ${what}: ${all.length} shifts, total ${all.reduce((n, s) => n + s.value, 0).toFixed(4)}`);
-      for (const s of all) console.log(`[shift]   ${s.at}ms ${s.value.toFixed(4)}${s.handOnly ? ' (hand)' : ''} ${s.sources.join(' | ')}`);
-    };
+  const { alice } = await startScenarioVsAi(browser, stack, 'promo-valakut');
+  const page = alice.page;
+  await page.waitForTimeout(1_500);
+  await watch(page);
+  const moment = async (what: string): Promise<void> => {
+    await page.waitForTimeout(700);
+    const all = await shifts(page);
+    console.log(`[shift] after ${what}: ${all.length} shifts, total ${all.reduce((n, s) => n + s.value, 0).toFixed(4)}`);
+    for (const s of all) console.log(`[shift]   ${s.at}ms ${s.value.toFixed(4)}${s.handOnly ? ' (hand)' : ''} ${s.sources.join(' | ')}`);
+  };
 
-    await page.getByTestId('action-more').tap();
-    await page.getByTestId('action-menu').tap();
-    await moment('the menu opened');
-    await page.keyboard.press('Escape');
-    await moment('the menu closed');
+  await page.getByTestId('action-more').tap();
+  await page.getByTestId('action-menu').tap();
+  await moment('the menu opened');
+  await page.keyboard.press('Escape');
+  await moment('the menu closed');
 
-    await page.getByTestId('lane-my-lands').evaluate((el) => {
-      el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-    });
-    await moment('a lane scrolled');
+  await page.getByTestId('lane-my-lands').evaluate((el) => {
+    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  });
+  await moment('a lane scrolled');
 
-    const forest = await offeredCard(page, 'Forest');
-    await tapCard(page, forest);
-    await moment('a Forest tapped');
+  const forest = await offeredCard(page, 'Forest');
+  await tapCard(page, forest);
+  await moment('a Forest tapped');
 
-    const goyf = Number(
-      await page.locator('[data-board-card]').evaluateAll((els) => els.find((e) => e.querySelector('.card__name')?.textContent?.trim() === 'Tarmogoyf')?.getAttribute('data-board-card') ?? 'NaN'),
-    );
-    await longPressCard(page, goyf);
-    await page.getByTestId('card-view').waitFor();
-    await moment('a long press');
-    await page.getByTestId('card-view').tap({ position: { x: 8, y: 8 } });
-    await moment('the card view closed');
+  const goyf = Number(
+    await page.locator('[data-board-card]').evaluateAll((els) => els.find((e) => e.querySelector('.card__name')?.textContent?.trim() === 'Tarmogoyf')?.getAttribute('data-board-card') ?? 'NaN'),
+  );
+  await longPressCard(page, goyf);
+  await page.getByTestId('card-view').waitFor();
+  await moment('a long press');
+  await page.getByTestId('card-view').tap({ position: { x: 8, y: 8 } });
+  await moment('the card view closed');
 
-    const bolt = await offeredCard(page, 'Lightning Bolt', { zone: 'hand' });
-    await tapCard(page, bolt);
-    await page.getByTestId('card-view').waitFor();
-    await moment('Lightning Bolt read');
-    await page.getByTestId('card-view').locator('[data-testid="card-view-action"][data-verb="cast"]').tap();
-    await page.getByTestId('decision-dock').waitFor();
-    await moment('Lightning Bolt cast: the target question');
+  const bolt = await offeredCard(page, 'Lightning Bolt', { zone: 'hand' });
+  await tapCard(page, bolt);
+  await page.getByTestId('card-view').waitFor();
+  await moment('Lightning Bolt read');
+  await page.getByTestId('card-view').locator('[data-testid="card-view-action"][data-verb="cast"]').tap();
+  await page.getByTestId('decision-dock').waitFor();
+  await moment('Lightning Bolt cast: the target question');
 
-    const docks = await page.evaluate(() => (window as unknown as { __docks: { at: number; buttons: string[] }[] }).__docks);
-    console.log(`[shift] docks ${JSON.stringify(docks)}`);
-    const first = docks.at(-1);
-    expect(first, 'the target question docked').toBeDefined();
-    expect.soft(first!.buttons.some((b) => /cancel/i.test(b)), `the dock's first frame already has its Cancel (${first!.buttons.join(', ')})`).toBe(true);
-    // The hand closing up round the card cast out of it is the cast itself; anything else moving is not.
-    const moved = (await shifts(page)).filter((s) => !s.handOnly);
-    expect.soft(moved.reduce((n, s) => n + s.value, 0), `no layout shift: ${moved.map((s) => s.sources.join(' | ')).join(' ;; ')}`).toBe(0);
-  } finally {
-    await stack.stop();
-  }
+  const docks = await page.evaluate(() => (window as unknown as { __docks: { at: number; buttons: string[] }[] }).__docks);
+  console.log(`[shift] docks ${JSON.stringify(docks)}`);
+  const first = docks.at(-1);
+  expect(first, 'the target question docked').toBeDefined();
+  expect.soft(first!.buttons.some((b) => /cancel/i.test(b)), `the dock's first frame already has its Cancel (${first!.buttons.join(', ')})`).toBe(true);
+  // The hand closing up round the card cast out of it is the cast itself; anything else moving is not.
+  const moved = (await shifts(page)).filter((s) => !s.handOnly);
+  expect.soft(moved.reduce((n, s) => n + s.value, 0), `no layout shift: ${moved.map((s) => s.sources.join(' | ')).join(' ;; ')}`).toBe(0);
 });

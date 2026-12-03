@@ -18,7 +18,7 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { enterMatch, makeTitled, serverLog } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { confirmYes } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -88,53 +88,46 @@ async function aliceIsAsked(alice: Friend, bob: Friend): Promise<void> {
     .toBe(true);
 }
 
-test(titled('a tab cut off without a close takes its seat straight back on reconnect, never shown as another window'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a tab cut off without a close takes its seat straight back on reconnect, never shown as another window'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    const link = await cuttable(alice.page);
-    const { matchId } = await enterMatch(alice, bob, stack.origin);
-    await aliceIsAsked(alice, bob);
-    const sawSpectator = await watchForSpectator(alice.page);
-    const mark = serverLog(stack).length;
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  const link = await cuttable(alice.page);
+  const { matchId } = await enterMatch(alice, bob, stack.origin);
+  await aliceIsAsked(alice, bob);
+  const sawSpectator = await watchForSpectator(alice.page);
+  const mark = serverLog(stack).length;
 
-    expect(link.cut(), 'the board’s socket was on a WebSocket to cut').toBeGreaterThan(0);
-    const since = () => serverLog(stack).slice(mark).filter((l) => l.matchId === matchId);
+  expect(link.cut(), 'the board’s socket was on a WebSocket to cut').toBeGreaterThan(0);
+  const since = () => serverLog(stack).slice(mark).filter((l) => l.matchId === matchId);
 
-    // The reconnect: the same tab, so the server hands the seat over and retires the dead socket.
-    await expect
-      .poll(() => since().filter((l) => l.evt === 'tab-rejoined').length, { timeout: 30_000, message: 'the server takes the reconnect as the same tab' })
-      .toBe(1);
-    const rejoined = since().find((l) => l.evt === 'tab-rejoined')!;
-    expect(rejoined.role, 'the reconnect controls the seat at once').toBe('player');
-    // The client says why it dropped and for how long.
-    await expect
-      .poll(() => since().filter((l) => l.evt === 'client' && l.kind === 'connection' && l.what === 'rejoined').length, { timeout: 15_000, message: 'the rejoin explains itself' })
-      .toBe(1);
-    const report = since().find((l) => l.evt === 'client' && l.kind === 'connection')!;
-    expect(report.reason, 'socket.io’s reason for the cut').toBe('transport close');
-    expect(typeof report.downMs).toBe('number');
+  // The reconnect: the same tab, so the server hands the seat over and retires the dead socket.
+  await expect
+    .poll(() => since().filter((l) => l.evt === 'tab-rejoined').length, { timeout: 30_000, message: 'the server takes the reconnect as the same tab' })
+    .toBe(1);
+  const rejoined = since().find((l) => l.evt === 'tab-rejoined')!;
+  expect(rejoined.role, 'the reconnect controls the seat at once').toBe('player');
+  // The client says why it dropped and for how long.
+  await expect
+    .poll(() => since().filter((l) => l.evt === 'client' && l.kind === 'connection' && l.what === 'rejoined').length, { timeout: 15_000, message: 'the rejoin explains itself' })
+    .toBe(1);
+  const report = since().find((l) => l.evt === 'client' && l.kind === 'connection')!;
+  expect(report.reason, 'socket.io’s reason for the cut').toBe('transport close');
+  expect(typeof report.downMs).toBe('number');
 
-    // It can act: alice answers her own question from the same tab.
-    if ((await playOrDraw(alice.page).count()) > 0) {
-      await playOrDraw(alice.page).click();
-      await expect(playOrDraw(alice.page), 'the toss was answered').toHaveCount(0, { timeout: 30_000 });
-    } else {
-      await confirmYes(alice.page).click();
-      await expect(confirmYes(alice.page), 'the keep was answered').toHaveCount(0, { timeout: 30_000 });
-    }
-
-    const lines = since();
-    expect(lines.filter((l) => l.evt === 'c2s-spectator'), 'nothing alice sent was refused as a spectator’s').toEqual([]);
-    expect(lines.filter((l) => l.evt === 'spectator-promoted'), 'no promotion: the seat was handed over, not waited for').toEqual([]);
-    const left = lines.filter((l) => l.evt === 'left' && l.seat === rejoined.seat);
-    expect(left.map((l) => l.reason), 'the dead socket was retired by the takeover, not by its ping timing out').toEqual(['server namespace disconnect']);
-    expect(await sawSpectator(), 'the board never said this seat was played in another window').toBe(false);
-  } finally {
-    await stack.stop();
+  // It can act: alice answers her own question from the same tab.
+  if ((await playOrDraw(alice.page).count()) > 0) {
+    await playOrDraw(alice.page).click();
+    await expect(playOrDraw(alice.page), 'the toss was answered').toHaveCount(0, { timeout: 30_000 });
+  } else {
+    await confirmYes(alice.page).click();
+    await expect(confirmYes(alice.page), 'the keep was answered').toHaveCount(0, { timeout: 30_000 });
   }
+
+  const lines = since();
+  expect(lines.filter((l) => l.evt === 'c2s-spectator'), 'nothing alice sent was refused as a spectator’s').toEqual([]);
+  expect(lines.filter((l) => l.evt === 'spectator-promoted'), 'no promotion: the seat was handed over, not waited for').toEqual([]);
+  const left = lines.filter((l) => l.evt === 'left' && l.seat === rejoined.seat);
+  expect(left.map((l) => l.reason), 'the dead socket was retired by the takeover, not by its ping timing out').toEqual(['server namespace disconnect']);
+  expect(await sawSpectator(), 'the board never said this seat was played in another window').toBe(false);
 });

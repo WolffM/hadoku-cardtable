@@ -23,7 +23,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, castUntilOnStack, handCardNamed, makeTitled, ownNamed, passOverStack, pressOffered, serverLog, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 import { startScenarioMatch, startScenarioVsAi } from './play/scenario.ts';
 
@@ -119,100 +119,86 @@ const whenLooped = (page: Page, foundry: number, loop: number, timeout: number) 
     { polling: 'raf', timeout },
   );
 
-test(titled('Thopter Foundry + Sword of the Meek, eight loops in one turn: each return of the Sword plays faster, to the cap'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Thopter Foundry + Sword of the Meek, eight loops in one turn: each return of the Sword plays faster, to the cap'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioVsAi(browser, stack, 'tf-thopter-sword', { fastMode: false });
-    const page = alice.page;
-    await expect.poll(() => ownNamed(page, 'Thopter Foundry'), { timeout: 60_000, message: 'alice has her Thopter Foundry' }).toHaveLength(1);
-    const [foundry] = await ownNamed(page, 'Thopter Foundry');
-    await expect(life(page)).toHaveText('20', { timeout: 30_000 });
-    await whenOffered(page, foundry!, 60_000);
-    await record(page);
+  const { alice } = await startScenarioVsAi(browser, stack, 'tf-thopter-sword', { fastMode: false });
+  const page = alice.page;
+  await expect.poll(() => ownNamed(page, 'Thopter Foundry'), { timeout: 60_000, message: 'alice has her Thopter Foundry' }).toHaveLength(1);
+  const [foundry] = await ownNamed(page, 'Thopter Foundry');
+  await expect(life(page)).toHaveText('20', { timeout: 30_000 });
+  await whenOffered(page, foundry!, 60_000);
+  await record(page);
 
-    for (let loop = 0; loop < LOOPS; loop++) {
-      const [sword] = await ownNamed(page, 'Sword of the Meek');
-      expect(sword, `loop ${loop + 1}: the Sword is on the battlefield`).not.toBeUndefined();
-      expect(await pressOffered(boardCard(page, foundry!)), `loop ${loop + 1}: the Foundry is pressed`).toBe(true);
-      const pick = page.locator(`[data-testid="live-selection-host"] li[data-card-id="${sword}"] label`);
-      await pick.waitFor({ timeout: 20_000 });
-      await pick.click();
-      if (loop === 0) {
-        // The Sword's "may", once: Always + Yes.
-        await expect(page.getByTestId('live-confirm'), 'the Sword asks its "may"').toHaveCount(1, { timeout: 20_000 });
-        await page.getByTestId('live-confirm-always').check();
-        await page.getByTestId('prompt-confirm-yes').click();
-      }
-      await whenLooped(page, foundry!, loop, 20_000);
+  for (let loop = 0; loop < LOOPS; loop++) {
+    const [sword] = await ownNamed(page, 'Sword of the Meek');
+    expect(sword, `loop ${loop + 1}: the Sword is on the battlefield`).not.toBeUndefined();
+    expect(await pressOffered(boardCard(page, foundry!)), `loop ${loop + 1}: the Foundry is pressed`).toBe(true);
+    const pick = page.locator(`[data-testid="live-selection-host"] li[data-card-id="${sword}"] label`);
+    await pick.waitFor({ timeout: 20_000 });
+    await pick.click();
+    if (loop === 0) {
+      // The Sword's "may", once: Always + Yes.
+      await expect(page.getByTestId('live-confirm'), 'the Sword asks its "may"').toHaveCount(1, { timeout: 20_000 });
+      await page.getByTestId('live-confirm-always').check();
+      await page.getByTestId('prompt-confirm-yes').click();
     }
-    await expect(life(page), 'every loop’s life is drawn once the beats are over').toHaveText(String(20 + LOOPS), { timeout: 10_000 });
-    await expect.poll(async () => (await recorded(page)).rises.length, { timeout: 10_000, message: 'every rise has played out' }).toBe(LOOPS);
+    await whenLooped(page, foundry!, loop, 20_000);
+  }
+  await expect(life(page), 'every loop’s life is drawn once the beats are over').toHaveText(String(20 + LOOPS), { timeout: 10_000 });
+  await expect.poll(async () => (await recorded(page)).rises.length, { timeout: 10_000, message: 'every rise has played out' }).toBe(LOOPS);
 
-    const { rises, balls } = await recorded(page);
-    for (const [i, r] of rises.entries()) console.log(`[tempo] rise ${i + 1}: tempo ${r.tempo || '1'}, shown ${r.shownMs} ms, its animations ${r.plannedMs} ms, ${r.idleFrames} frame(s) with none running`);
-    console.log(`[tempo] heal motes: ${balls.filter((b) => b.look === 'heal').map((b) => b.tempo || '1').join(' ')}`);
-    // The match log's word on each view's beats, the Sword's returns among them (`numbers.ts`'s `beats`, its `tempo`); a
-    // busy second's events beyond the server's cap are dropped, so the log is evidence, not the measure.
-    const beats = serverLog(stack).filter((r) => r.evt === 'client' && r.seat === 0 && r.what === 'beats' && Number(r.arrivals) > 0);
-    console.log(`[tempo] log: arrivals' beats ${beats.map((r) => `${String(r.tempo)}×/${String(r.totalMs)}ms`).join(' ')}`);
+  const { rises, balls } = await recorded(page);
+  for (const [i, r] of rises.entries()) console.log(`[tempo] rise ${i + 1}: tempo ${r.tempo || '1'}, shown ${r.shownMs} ms, its animations ${r.plannedMs} ms, ${r.idleFrames} frame(s) with none running`);
+  console.log(`[tempo] heal motes: ${balls.filter((b) => b.look === 'heal').map((b) => b.tempo || '1').join(' ')}`);
+  // The match log's word on each view's beats, the Sword's returns among them (`numbers.ts`'s `beats`, its `tempo`); a
+  // busy second's events beyond the server's cap are dropped, so the log is evidence, not the measure.
+  const beats = serverLog(stack).filter((r) => r.evt === 'client' && r.seat === 0 && r.what === 'beats' && Number(r.arrivals) > 0);
+  console.log(`[tempo] log: arrivals' beats ${beats.map((r) => `${String(r.tempo)}×/${String(r.totalMs)}ms`).join(' ')}`);
 
-    expect(rises.map((r) => Number(r.tempo || '1')), 'the nth return plays at the nth tempo').toEqual([1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.5]);
-    for (let i = 1; i < rises.length; i++) {
-      expect(rises[i]!.plannedMs, `rise ${i + 1}'s animations are no longer than rise ${i}'s`).toBeLessThanOrEqual(rises[i - 1]!.plannedMs);
-    }
-    expect(rises[0]!.plannedMs / rises[7]!.plannedMs, 'its animations are given exactly the cap').toBeCloseTo(TEMPO_CAP, 1);
-    // What is drawn is those animations: each rise plays them out, and nothing holds it on the table besides.
-    for (const [i, r] of rises.entries()) {
-      expect(r.shownMs, `rise ${i + 1} is drawn for all of its animations`).toBeGreaterThanOrEqual(r.plannedMs);
-      expect(r.idleFrames, `rise ${i + 1} is held no more than ${IDLE_FRAMES} frame(s) with nothing playing`).toBeLessThanOrEqual(IDLE_FRAMES);
-    }
-  } finally {
-    await stack.stop();
+  expect(rises.map((r) => Number(r.tempo || '1')), 'the nth return plays at the nth tempo').toEqual([1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.5]);
+  for (let i = 1; i < rises.length; i++) {
+    expect(rises[i]!.plannedMs, `rise ${i + 1}'s animations are no longer than rise ${i}'s`).toBeLessThanOrEqual(rises[i - 1]!.plannedMs);
+  }
+  expect(rises[0]!.plannedMs / rises[7]!.plannedMs, 'its animations are given exactly the cap').toBeCloseTo(TEMPO_CAP, 1);
+  // What is drawn is those animations: each rise plays them out, and nothing holds it on the table besides.
+  for (const [i, r] of rises.entries()) {
+    expect(r.shownMs, `rise ${i + 1} is drawn for all of its animations`).toBeGreaterThanOrEqual(r.plannedMs);
+    expect(r.idleFrames, `rise ${i + 1} is held no more than ${IDLE_FRAMES} frame(s) with nothing playing`).toBeLessThanOrEqual(IDLE_FRAMES);
   }
 });
 
-test(titled('Blasphemous Act is one instance: every one of its fireballs flies at 1×, on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Blasphemous Act is one instance: every one of its fireballs flies at 1×, on both screens'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const slow = (page: Page): Promise<void> => setPlayFastModeDefault(page.context(), false);
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w80c-blasphemous', { beforeAlice: slow, beforeBob: slow });
-    const a = alice.page;
-    const b = bob.page;
-    await expect.poll(() => handCardNamed(a, 'Blasphemous Act'), { timeout: 45_000, message: 'alice holds Blasphemous Act' }).toBeDefined();
-    await record(a);
-    await record(b);
-    const act = await handCardNamed(a, 'Blasphemous Act');
-    await castUntilOnStack(a, stack, act!, []);
-    await expect
-      .poll(
-        async () => {
-          if ((await stackCount(a)) === 0) return true;
-          await passOverStack(b);
-          return (await stackCount(a)) === 0;
-        },
-        { timeout: 20_000, intervals: [100], message: 'Blasphemous Act resolves' },
-      )
-      .toBe(true);
-    await a.waitForTimeout(3_000);
-    for (const [who, page] of [
-      ['alice', a],
-      ['bob', b],
-    ] as const) {
-      const bolts = (await recorded(page)).balls.filter((x) => x.look === 'bolt');
-      console.log(`[tempo] ${who}: ${bolts.length} fireballs, tempos ${bolts.map((x) => x.tempo || '1').join(' ')}`);
-      expect(bolts.length, `${who}: a fireball for each creature it hit`).toBeGreaterThanOrEqual(8);
-      expect(new Set(bolts.map((x) => x.tempo || '1')), `${who}: every one at 1×`).toEqual(new Set(['1']));
-    }
-    const wipe = serverLog(stack).filter((r) => r.evt === 'client' && r.what === 'beats' && Number(r.hits) >= 8);
-    console.log(`[tempo] log: the wipe's beats ${wipe.map((r) => `seat ${String(r.seat)} ${String(r.hits)} hits at ${String(r.tempo)}×`).join(', ')}`);
-    expect(wipe.filter((r) => r.tempo !== 1), 'the log: the wipe drawn at 1× wherever its beats were told').toEqual([]);
-  } finally {
-    await stack.stop();
+  const slow = (page: Page): Promise<void> => setPlayFastModeDefault(page.context(), false);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w80c-blasphemous', { beforeAlice: slow, beforeBob: slow });
+  const a = alice.page;
+  const b = bob.page;
+  await expect.poll(() => handCardNamed(a, 'Blasphemous Act'), { timeout: 45_000, message: 'alice holds Blasphemous Act' }).toBeDefined();
+  await record(a);
+  await record(b);
+  const act = await handCardNamed(a, 'Blasphemous Act');
+  await castUntilOnStack(a, stack, act!, []);
+  await expect
+    .poll(
+      async () => {
+        if ((await stackCount(a)) === 0) return true;
+        await passOverStack(b);
+        return (await stackCount(a)) === 0;
+      },
+      { timeout: 20_000, intervals: [100], message: 'Blasphemous Act resolves' },
+    )
+    .toBe(true);
+  await a.waitForTimeout(3_000);
+  for (const [who, page] of [
+    ['alice', a],
+    ['bob', b],
+  ] as const) {
+    const bolts = (await recorded(page)).balls.filter((x) => x.look === 'bolt');
+    console.log(`[tempo] ${who}: ${bolts.length} fireballs, tempos ${bolts.map((x) => x.tempo || '1').join(' ')}`);
+    expect(bolts.length, `${who}: a fireball for each creature it hit`).toBeGreaterThanOrEqual(8);
+    expect(new Set(bolts.map((x) => x.tempo || '1')), `${who}: every one at 1×`).toEqual(new Set(['1']));
   }
+  const wipe = serverLog(stack).filter((r) => r.evt === 'client' && r.what === 'beats' && Number(r.hits) >= 8);
+  console.log(`[tempo] log: the wipe's beats ${wipe.map((r) => `seat ${String(r.seat)} ${String(r.hits)} hits at ${String(r.tempo)}×`).join(', ')}`);
+  expect(wipe.filter((r) => r.tempo !== 1), 'the log: the wipe drawn at 1× wherever its beats were told').toEqual([]);
 });

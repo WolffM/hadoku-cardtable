@@ -19,7 +19,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { battlefieldNamed, castUntilOnStack, makeTitled, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -114,114 +114,100 @@ async function settled(page: Page): Promise<void> {
   await expect.poll(() => page.locator('.board-entry, [data-cast-landing]').count(), { timeout: 20_000, message: 'every stand-in is gone' }).toBe(0);
 }
 
-test(titled('a reanimated creature arrives with the rise motion'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a reanimated creature arrives with the rise motion'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    // e2e's own default is Fast Mode ON (`play/browser.ts`'s `openFriend`, every other spec's
-    // own need), which skips the climb `playEntry` draws (`entries.ts`'s own header: "Fast Mode:
-    // landing only, no rise") — this spec is exactly the one that has to see it, so both screens
-    // turn it off before either page loads, the same seam `startScenarioVsAi`'s own `fastMode`
-    // option uses.
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'af413-reanimate', {
-      beforeAlice: (page) => setPlayFastModeDefault(page.context(), false),
-      beforeBob: (page) => setPlayFastModeDefault(page.context(), false),
-    });
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
+  // e2e's own default is Fast Mode ON (`play/browser.ts`'s `openFriend`, every other spec's
+  // own need), which skips the climb `playEntry` draws (`entries.ts`'s own header: "Fast Mode:
+  // landing only, no rise") — this spec is exactly the one that has to see it, so both screens
+  // turn it off before either page loads, the same seam `startScenarioVsAi`'s own `fastMode`
+  // option uses.
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'af413-reanimate', {
+    beforeAlice: (page) => setPlayFastModeDefault(page.context(), false),
+    beforeBob: (page) => setPlayFastModeDefault(page.context(), false),
+  });
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
 
-    const reanimate = await handNamed(alice.page, 'Reanimate');
-    // Griselbrand is the graveyard's own pile card (its only one): the "separate click on the
-    // legal target" a parked targeted cast needs (`gestures/cast.ts`'s own doc header) — the
-    // server auto-answers Forge's OWN target ask once it is the one legal, mandatory option
-    // (`auto.ts`'s `onlyAnswer`, "one option, not optional"), so nothing opens a picker.
-    const griselbrandInGy = alice.page.locator('[data-zone="graveyard"][data-owner="you"] [data-board-card]', { hasText: 'Griselbrand' });
-    await Promise.all([record(alice.page), record(bob.page)]);
-    await castUntilOnStack(alice.page, stack, reanimate, [griselbrandInGy]);
+  const reanimate = await handNamed(alice.page, 'Reanimate');
+  // Griselbrand is the graveyard's own pile card (its only one): the "separate click on the
+  // legal target" a parked targeted cast needs (`gestures/cast.ts`'s own doc header) — the
+  // server auto-answers Forge's OWN target ask once it is the one legal, mandatory option
+  // (`auto.ts`'s `onlyAnswer`, "one option, not optional"), so nothing opens a picker.
+  const griselbrandInGy = alice.page.locator('[data-zone="graveyard"][data-owner="you"] [data-board-card]', { hasText: 'Griselbrand' });
+  await Promise.all([record(alice.page), record(bob.page)]);
+  await castUntilOnStack(alice.page, stack, reanimate, [griselbrandInGy]);
 
-    const griselbrand = await battlefieldNamed(alice.page, 'you', 'Griselbrand');
-    // Forge's view has the arrival before its beat starts (`numbers.ts`'s own stagger delay): wait
-    // for the rise to actually be drawn before waiting for it to be gone, or an empty-but-settled
-    // DOM caught between the two looks identical to one the entry never reached at all.
-    for (const page of [alice.page, bob.page]) await expect.poll(() => page.locator('.board-entry[data-entry="rise"]').count(), { timeout: 15_000, message: 'the rise starts' }).toBeGreaterThan(0);
-    await settled(alice.page);
-    await settled(bob.page);
+  const griselbrand = await battlefieldNamed(alice.page, 'you', 'Griselbrand');
+  // Forge's view has the arrival before its beat starts (`numbers.ts`'s own stagger delay): wait
+  // for the rise to actually be drawn before waiting for it to be gone, or an empty-but-settled
+  // DOM caught between the two looks identical to one the entry never reached at all.
+  for (const page of [alice.page, bob.page]) await expect.poll(() => page.locator('.board-entry[data-entry="rise"]').count(), { timeout: 15_000, message: 'the rise starts' }).toBeGreaterThan(0);
+  await settled(alice.page);
+  await settled(bob.page);
 
-    for (const [who, page] of [
-      ['alice', alice.page],
-      ['bob', bob.page],
-    ] as const) {
-      const seen = await frames(page);
-      const rises = seen.flatMap((f) => f.entries).filter((e) => e.motion === 'rise');
-      log(`griselbrand rises (${who})`, { griselbrand, frames: seen.length, rises: rises.length, motions: [...new Set(seen.flatMap((f) => f.entries.map((e) => e.motion)))] });
-      expect(rises.length, `${who}: the stand-in draws data-entry="rise" at some point`).toBeGreaterThan(0);
-    }
-  } finally {
-    await stack.stop();
+  for (const [who, page] of [
+    ['alice', alice.page],
+    ['bob', bob.page],
+  ] as const) {
+    const seen = await frames(page);
+    const rises = seen.flatMap((f) => f.entries).filter((e) => e.motion === 'rise');
+    log(`griselbrand rises (${who})`, { griselbrand, frames: seen.length, rises: rises.length, motions: [...new Set(seen.flatMap((f) => f.entries.map((e) => e.motion)))] });
+    expect(rises.length, `${who}: the stand-in draws data-entry="rise" at some point`).toBeGreaterThan(0);
   }
 });
 
-test(titled('a cast noncreature permanent lands with weight, and its shove never changes a card’s own slot'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a cast noncreature permanent lands with weight, and its shove never changes a card’s own slot'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'af413-cast-weight');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'af413-cast-weight');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
 
-    const before = {
-      alice: await battlefieldBoxes(alice.page),
-      bob: await battlefieldBoxes(bob.page),
-    };
-    expect(Object.keys(before.alice).length, 'alice’s battlefield is populated before the cast').toBeGreaterThan(0);
-    expect(Object.keys(before.bob).length, 'bob’s battlefield is populated before the cast').toBeGreaterThan(0);
+  const before = {
+    alice: await battlefieldBoxes(alice.page),
+    bob: await battlefieldBoxes(bob.page),
+  };
+  expect(Object.keys(before.alice).length, 'alice’s battlefield is populated before the cast').toBeGreaterThan(0);
+  expect(Object.keys(before.bob).length, 'bob’s battlefield is populated before the cast').toBeGreaterThan(0);
 
-    const lamp = await handNamed(alice.page, "Aladdin's Lamp");
-    await Promise.all([record(alice.page), record(bob.page)]);
-    await castUntilOnStack(alice.page, stack, lamp, []);
+  const lamp = await handNamed(alice.page, "Aladdin's Lamp");
+  await Promise.all([record(alice.page), record(bob.page)]);
+  await castUntilOnStack(alice.page, stack, lamp, []);
 
-    await battlefieldNamed(alice.page, 'you', "Aladdin's Lamp");
-    await settled(alice.page);
-    await settled(bob.page);
+  await battlefieldNamed(alice.page, 'you', "Aladdin's Lamp");
+  await settled(alice.page);
+  await settled(bob.page);
 
-    const after = {
-      alice: await battlefieldBoxes(alice.page),
-      bob: await battlefieldBoxes(bob.page),
-    };
+  const after = {
+    alice: await battlefieldBoxes(alice.page),
+    bob: await battlefieldBoxes(bob.page),
+  };
 
-    for (const [who, page] of [
-      ['alice', alice.page],
-      ['bob', bob.page],
-    ] as const) {
-      const seen = await frames(page);
-      const thump = Math.max(0, ...seen.map((f) => f.thump));
-      const debris = Math.max(0, ...seen.map((f) => f.debris));
-      const cracks = Math.max(0, ...seen.map((f) => f.cracks));
-      const shoved = new Set(seen.flatMap((f) => f.shoved));
-      log(`the Lamp lands (${who})`, { frames: seen.length, thump, debris, cracks, shoved: [...shoved] });
-      // entryWeight(10): thump from 2 power, a full spray of debris by 7, cracks from 7, one shove ring from 8.
-      expect(thump, `${who}: the landing draws a thump`).toBeGreaterThan(0);
-      expect(debris, `${who}: the landing throws debris`).toBeGreaterThan(0);
-      expect(cracks, `${who}: the landing cracks the table`).toBeGreaterThan(0);
-      expect(shoved.size, `${who}: at least one neighbour is shoved`).toBeGreaterThan(0);
-    }
+  for (const [who, page] of [
+    ['alice', alice.page],
+    ['bob', bob.page],
+  ] as const) {
+    const seen = await frames(page);
+    const thump = Math.max(0, ...seen.map((f) => f.thump));
+    const debris = Math.max(0, ...seen.map((f) => f.debris));
+    const cracks = Math.max(0, ...seen.map((f) => f.cracks));
+    const shoved = new Set(seen.flatMap((f) => f.shoved));
+    log(`the Lamp lands (${who})`, { frames: seen.length, thump, debris, cracks, shoved: [...shoved] });
+    // entryWeight(10): thump from 2 power, a full spray of debris by 7, cracks from 7, one shove ring from 8.
+    expect(thump, `${who}: the landing draws a thump`).toBeGreaterThan(0);
+    expect(debris, `${who}: the landing throws debris`).toBeGreaterThan(0);
+    expect(cracks, `${who}: the landing cracks the table`).toBeGreaterThan(0);
+    expect(shoved.size, `${who}: at least one neighbour is shoved`).toBeGreaterThan(0);
+  }
 
-    // The shove knocks cards away and glides them home — it never changes a card's own slot. Every
-    // battlefield card present before the cast, UNTAPPED both times (paying the Lamp's cost taps ten
-    // Plains, which draws turned — a real, expected box change of its own, nothing to do with the
-    // shove), is still at the exact same box once everything settled, on both screens (a card the
-    // Lamp's own arrival added is new and has no "before" to compare).
-    for (const [who, b, a] of [
-      ['alice', before.alice, after.alice],
-      ['bob', before.bob, after.bob],
-    ] as const) {
-      const common = Object.keys(b).filter((id) => id in a && !b[id]!.tapped && !a[id]!.tapped);
-      expect(common.length, `${who}: at least the two Grizzly Bears neighbours were there, untapped, both times`).toBeGreaterThanOrEqual(2);
-      for (const id of common) expect(a[id], `${who}: card ${id}'s box after the shove settled`).toEqual(b[id]);
-    }
-  } finally {
-    await stack.stop();
+  // The shove knocks cards away and glides them home — it never changes a card's own slot. Every
+  // battlefield card present before the cast, UNTAPPED both times (paying the Lamp's cost taps ten
+  // Plains, which draws turned — a real, expected box change of its own, nothing to do with the
+  // shove), is still at the exact same box once everything settled, on both screens (a card the
+  // Lamp's own arrival added is new and has no "before" to compare).
+  for (const [who, b, a] of [
+    ['alice', before.alice, after.alice],
+    ['bob', before.bob, after.bob],
+  ] as const) {
+    const common = Object.keys(b).filter((id) => id in a && !b[id]!.tapped && !a[id]!.tapped);
+    expect(common.length, `${who}: at least the two Grizzly Bears neighbours were there, untapped, both times`).toBeGreaterThanOrEqual(2);
+    for (const id of common) expect(a[id], `${who}: card ${id}'s box after the shove settled`).toEqual(b[id]);
   }
 });

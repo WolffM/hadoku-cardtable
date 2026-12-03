@@ -17,7 +17,7 @@ import { PREFIX } from './identities.ts';
 import { castAndPassUntil, clickHandCard, grindPriority, makeTitled, offeredCard, ownNamed } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { railAt } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { keepHandWith, playBuiltDeckVsBot } from './play/vs-bot.ts';
 
 const forge = forgeAvailability();
@@ -62,60 +62,53 @@ async function playLand(page: Page): Promise<void> {
   await expect.poll(async () => (await ownNamed(page, LAND)).length, { timeout: 15_000, message: `${LAND} on my battlefield` }).toBe(before + 1);
 }
 
-test(titled('a picked token printing is what the board draws the tokens a card makes as'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a picked token printing is what the board draws the tokens a card makes as'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const page = alice.page;
-    const api = alice.context.request;
-    await page.route(ART_ROUTE, (route) => route.fulfill({ contentType: 'image/svg+xml', body: ART_STAND_IN }));
+  const alice = await openFriend(browser, 'alice');
+  const page = alice.page;
+  const api = alice.context.request;
+  await page.route(ART_ROUTE, (route) => route.fulfill({ contentType: 'image/svg+xml', body: ART_STAND_IN }));
 
-    const printings = ((await (await api.get(`${stack.origin}${PREFIX}/api/cards/printings?name=${TOKEN}`)).json()) as { printings: { scryfallId: string }[] }).printings.map((p) => p.scryfallId);
-    expect(printings.length, `${TOKEN} has printings to choose from`).toBeGreaterThan(1);
-    const picked = printings.at(-1)!;
-    console.log(`[token-art] ${TOKEN}: ${printings.length} printings, default ${printings[0]}, picking ${picked}`);
+  const printings = ((await (await api.get(`${stack.origin}${PREFIX}/api/cards/printings?name=${TOKEN}`)).json()) as { printings: { scryfallId: string }[] }).printings.map((p) => p.scryfallId);
+  expect(printings.length, `${TOKEN} has printings to choose from`).toBeGreaterThan(1);
+  const picked = printings.at(-1)!;
+  console.log(`[token-art] ${TOKEN}: ${printings.length} printings, default ${printings[0]}, picking ${picked}`);
 
-    // The Library finds the token by a word of its name, and opens it by its key.
-    await page.goto(`${stack.origin}${PREFIX}/#/library`);
-    await page.getByTestId('library-tab-cards').click();
-    await page.getByTestId('library-cards-search').fill('goblin');
-    const result = page.locator(`[data-testid="library-card"]:has([data-card-id="${TOKEN}"])`);
-    await expect(result, 'the search answers the token').toBeVisible({ timeout: 15_000 });
-    await result.locator(`[data-card-id="${TOKEN}"]`).click();
-    await expect(result).toHaveAttribute('data-open', '');
-    const strip = page.getByTestId('library-printing');
-    await expect(strip.first()).toBeVisible({ timeout: 15_000 });
-    expect(await strip.evaluateAll((els) => els.map((el) => el.getAttribute('data-scryfall-id'))), "the token's own printings").toEqual(printings);
-    await expect(strip.first(), 'its default first').toHaveAttribute('data-default', '');
-    await expect(page.locator('[data-testid="library-printing"][data-oldest]'), 'a token has no oldest printing').toHaveCount(0);
+  // The Library finds the token by a word of its name, and opens it by its key.
+  await page.goto(`${stack.origin}${PREFIX}/#/library`);
+  await page.getByTestId('library-tab-cards').click();
+  await page.getByTestId('library-cards-search').fill('goblin');
+  const result = page.locator(`[data-testid="library-card"]:has([data-card-id="${TOKEN}"])`);
+  await expect(result, 'the search answers the token').toBeVisible({ timeout: 15_000 });
+  await result.locator(`[data-card-id="${TOKEN}"]`).click();
+  await expect(result).toHaveAttribute('data-open', '');
+  const strip = page.getByTestId('library-printing');
+  await expect(strip.first()).toBeVisible({ timeout: 15_000 });
+  expect(await strip.evaluateAll((els) => els.map((el) => el.getAttribute('data-scryfall-id'))), "the token's own printings").toEqual(printings);
+  await expect(strip.first(), 'its default first').toHaveAttribute('data-default', '');
+  await expect(page.locator('[data-testid="library-printing"][data-oldest]'), 'a token has no oldest printing').toHaveCount(0);
 
-    // A pick is pressed, and the server holds it under the token's key.
-    const tile = page.locator(`[data-testid="library-printing"][data-scryfall-id="${picked}"]`);
-    await tile.click();
-    await expect(tile).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(async () => ((await (await api.get(`${stack.origin}${PREFIX}/api/me/art`)).json()) as { tokenPicks?: Record<string, string> }).tokenPicks?.[TOKEN]).toBe(picked);
+  // A pick is pressed, and the server holds it under the token's key.
+  const tile = page.locator(`[data-testid="library-printing"][data-scryfall-id="${picked}"]`);
+  await tile.click();
+  await expect(tile).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => ((await (await api.get(`${stack.origin}${PREFIX}/api/me/art`)).json()) as { tokenPicks?: Record<string, string> }).tokenPicks?.[TOKEN]).toBe(picked);
 
-    // Mountains and Dragon Fodder, against the AI, to turn 1 with two Mountains and a Fodder in hand.
-    const name = `token art ${Date.now()}`;
-    await playBuiltDeckVsBot(page, api, stack.origin, name, `[metadata]\nName=${name}\n[Main]\n30 ${LAND}\n30 ${MAKER}\n`);
-    await keepHandWith(page, { [LAND]: 2, [MAKER]: 1 });
+  // Mountains and Dragon Fodder, against the AI, to turn 1 with two Mountains and a Fodder in hand.
+  const name = `token art ${Date.now()}`;
+  await playBuiltDeckVsBot(page, api, stack.origin, name, `[metadata]\nName=${name}\n[Main]\n30 ${LAND}\n30 ${MAKER}\n`);
+  await keepHandWith(page, { [LAND]: 2, [MAKER]: 1 });
 
-    // My first turn: a Mountain. My second: a Mountain and Dragon Fodder.
-    const first = await myMainAfter(page, 0);
-    await playLand(page);
-    await myMainAfter(page, first);
-    await playLand(page);
-    await castAndPassUntil([page], stack, await offeredCard(page, MAKER, { zone: 'hand' }), [], async () => (await goblins(page)).length >= 2);
+  // My first turn: a Mountain. My second: a Mountain and Dragon Fodder.
+  const first = await myMainAfter(page, 0);
+  await playLand(page);
+  await myMainAfter(page, first);
+  await playLand(page);
+  await castAndPassUntil([page], stack, await offeredCard(page, MAKER, { zone: 'hand' }), [], async () => (await goblins(page)).length >= 2);
 
-    const drawn = await goblins(page);
-    console.log(`[token-art] my Goblins draw: ${drawn.map((d) => `${d.name} ${d.src}`).join(', ')}`);
-    expect(drawn, 'Dragon Fodder made two Goblins').toHaveLength(2);
-    for (const { src } of drawn) expect(src, 'a Goblin is drawn as the picked printing').toContain(`/api/art/${picked}`);
-  } finally {
-    await stack.stop();
-  }
+  const drawn = await goblins(page);
+  console.log(`[token-art] my Goblins draw: ${drawn.map((d) => `${d.name} ${d.src}`).join(', ')}`);
+  expect(drawn, 'Dragon Fodder made two Goblins').toHaveLength(2);
+  for (const { src } of drawn) expect(src, 'a Goblin is drawn as the picked printing').toContain(`/api/art/${picked}`);
 });

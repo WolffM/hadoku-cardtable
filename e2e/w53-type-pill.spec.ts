@@ -20,7 +20,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -38,49 +38,35 @@ function ownNamed(page: Page, name: string): Locator {
 
 const pill = (card: Locator): Locator => card.locator('.board-card__type-pill');
 
-test(titled('T1 — Urborg, Tomb of Yawgmoth: a Plains wears a pill reading its current type, Basic Land — Plains on hover'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('T1 — Urborg, Tomb of Yawgmoth: a Plains wears a pill reading its current type, Basic Land — Plains on hover'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'w53-t-urborg');
-    const plains = ownNamed(alice.page, 'Plains');
-    await expect(plains, 'the scripted Plains is on the battlefield').toBeVisible({ timeout: 30_000 });
+  const { alice } = await startScenarioMatch(browser, stack, 'w53-t-urborg');
+  const plains = ownNamed(alice.page, 'Plains');
+  await expect(plains, 'the scripted Plains is on the battlefield').toBeVisible({ timeout: 30_000 });
 
-    const typePill = pill(plains);
-    await expect(typePill, 'Urborg’s AddType$ Swamp changed the Plains — the pill is drawn').toBeVisible({ timeout: 30_000 });
-    await expect(typePill, 'visible text: the CURRENT type line (Swamp added alongside Plains)').toHaveText('Basic Land — Plains Swamp');
-    await expect(typePill, 'its tooltip: the PRINTED type line').toHaveAttribute('data-tip', 'Printed as Basic Land — Plains');
-  } finally {
-    await stack.stop();
-  }
+  const typePill = pill(plains);
+  await expect(typePill, 'Urborg’s AddType$ Swamp changed the Plains — the pill is drawn').toBeVisible({ timeout: 30_000 });
+  await expect(typePill, 'visible text: the CURRENT type line (Swamp added alongside Plains)').toHaveText('Basic Land — Plains Swamp');
+  await expect(typePill, 'its tooltip: the PRINTED type line').toHaveAttribute('data-tip', 'Printed as Basic Land — Plains');
 });
 
-test(titled('T2 — Magus of the Moon: a nonbasic land wears a pill reading Land — Mountain, Land on hover'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('T2 — Magus of the Moon: a nonbasic land wears a pill reading Land — Mountain, Land on hover'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'w53-t-magus');
-    const land = ownNamed(alice.page, 'Seachrome Coast');
-    await expect(land, 'the scripted nonbasic land is on the battlefield').toBeVisible({ timeout: 30_000 });
+  const { alice } = await startScenarioMatch(browser, stack, 'w53-t-magus');
+  const land = ownNamed(alice.page, 'Seachrome Coast');
+  await expect(land, 'the scripted nonbasic land is on the battlefield').toBeVisible({ timeout: 30_000 });
 
-    const typePill = pill(land);
-    await expect(typePill, 'Magus’s AddType$ Mountain | RemoveLandTypes$ True replaced the land’s type — the pill is drawn').toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(typePill, 'visible text: the CURRENT type line (Mountain, replacing whatever it had)').toHaveText('Land — Mountain');
-    await expect(typePill, 'its tooltip: the PRINTED type line').toHaveAttribute('data-tip', 'Printed as Land');
+  const typePill = pill(land);
+  await expect(typePill, 'Magus’s AddType$ Mountain | RemoveLandTypes$ True replaced the land’s type — the pill is drawn').toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(typePill, 'visible text: the CURRENT type line (Mountain, replacing whatever it had)').toHaveText('Land — Mountain');
+  await expect(typePill, 'its tooltip: the PRINTED type line').toHaveAttribute('data-tip', 'Printed as Land');
 
-    // Magus of the Moon itself is unaffected — the effect names "nonbasic
-    // lands", not the creature making it happen.
-    const magus = ownNamed(alice.page, 'Magus of the Moon');
-    await expect(pill(magus), 'Magus of the Moon wears no pill of its own').toHaveCount(0);
-  } finally {
-    await stack.stop();
-  }
+  // Magus of the Moon itself is unaffected — the effect names "nonbasic
+  // lands", not the creature making it happen.
+  const magus = ownNamed(alice.page, 'Magus of the Moon');
+  await expect(pill(magus), 'Magus of the Moon wears no pill of its own').toHaveCount(0);
 });
 
 /*
@@ -100,26 +86,17 @@ test(titled('T2 — Magus of the Moon: a nonbasic land wears a pill reading Land
  * Islands) instead of a land/no-ability creature, so what is new here is
  * specifically the `manaOnly` fold, not the land case w35 already proved.
  */
-test(titled('T3 — End Turn is highlighted for a seat whose only offer is a Signet (w52’s manaOnly folded into nothingToDecide)'), async ({
-  browser,
-}) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('T3 — End Turn is highlighted for a seat whose only offer is a Signet (w52’s manaOnly folded into nothingToDecide)'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'w53-t-signet-only');
-    const signet = ownNamed(alice.page, 'Azorius Signet');
-    await expect(signet, 'the scripted Signet is on the battlefield').toBeVisible({ timeout: 30_000 });
+  const { alice } = await startScenarioMatch(browser, stack, 'w53-t-signet-only');
+  const signet = ownNamed(alice.page, 'Azorius Signet');
+  await expect(signet, 'the scripted Signet is on the battlefield').toBeVisible({ timeout: 30_000 });
 
-    const endTurn = alice.page.getByTestId('live-button-end-turn');
-    await expect(endTurn, 'End Turn is enabled (Forge is offering it)').toBeEnabled({ timeout: 30_000 });
-    await expect(endTurn, 'and highlighted: nothing left to decide with only a Signet and Islands offered').toHaveAttribute(
-      'data-highlight',
-      '',
-      { timeout: 30_000 },
-    );
-  } finally {
-    await stack.stop();
-  }
+  const endTurn = alice.page.getByTestId('live-button-end-turn');
+  await expect(endTurn, 'End Turn is enabled (Forge is offering it)').toBeEnabled({ timeout: 30_000 });
+  await expect(endTurn, 'and highlighted: nothing left to decide with only a Signet and Islands offered').toHaveAttribute(
+    'data-highlight',
+    '',
+    { timeout: 30_000 },
+  );
 });

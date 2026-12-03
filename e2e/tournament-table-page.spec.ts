@@ -17,18 +17,15 @@ import { expect, test } from '@playwright/test';
 
 import { toMyTable } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = (t: string) => (forge.ok ? t : `${t} — SKIPPED: ${forge.reason}`);
 const PREFIX = '/cardtable';
 const UI_TIMEOUT = 30_000;
 
-test(titled('a tournament table page names its AI, heads with its round, the back arrow on its left, and starts on the lobby’s Ready'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a tournament table page names its AI, heads with its round, the back arrow on its left, and starts on the lobby’s Ready'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
   const alice = await openFriend(browser, 'alice');
   try {
     await alice.page.goto(`${stack.origin}${PREFIX}/`);
@@ -83,6 +80,5 @@ test(titled('a tournament table page names its AI, heads with its round, the bac
     expect(bracket, 'the bracket names the AI').toContain(aiName);
   } finally {
     await alice.context.close();
-    await stack.stop();
   }
 });

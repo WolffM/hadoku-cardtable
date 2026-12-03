@@ -22,7 +22,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { GauntletView } from '../packages/shared/src/gauntlet.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -75,53 +75,46 @@ async function actOnOwnTurn(page: Page, act: 'Ban' | 'Pick'): Promise<string> {
   return id;
 }
 
-test(titled('Gauntlet reveal: the era title first, then ten decks; a ban greys and crosses its tile in the pool, a pick moves it to the picker’s column'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Gauntlet reveal: the era title first, then ten decks; a ban greys and crosses its tile in the pool, a pick moves it to the picker’s column'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    await alice.page.addInitScript(recordAppearances);
-    const made = await alice.context.request.post(`${stack.origin}${PREFIX}/api/rooms`, {
-      data: { name: `gauntlet reveal ${Date.now()}`, gameType: 'constructed-1v1', mode: 'gauntlet', modeOptions: { family: 'modern' } },
-    });
-    expect(made.status()).toBe(201);
-    const roomId = ((await made.json()) as { id: string }).id;
-    await alice.page.goto(`${stack.origin}${PREFIX}/#/room/${roomId}`);
-    await expect(alice.page.getByTestId('constructed')).toBeVisible({ timeout: 30_000 });
-    const api = `${stack.origin}${PREFIX}/api/tables/rooms/${roomId}`;
-    expect((await alice.context.request.post(`${api}/sit`, { data: {} })).ok()).toBe(true);
-    const ready = await alice.context.request.post(`${api}/gauntlet/ready`, { data: { ready: true, ai: true } });
-    expect(ready.ok(), await ready.text()).toBe(true);
-    const view = (await ready.json()) as GauntletView;
-    expect(view.era, 'the draw named its era').not.toBeNull();
+  const alice = await openFriend(browser, 'alice');
+  await alice.page.addInitScript(recordAppearances);
+  const made = await alice.context.request.post(`${stack.origin}${PREFIX}/api/rooms`, {
+    data: { name: `gauntlet reveal ${Date.now()}`, gameType: 'constructed-1v1', mode: 'gauntlet', modeOptions: { family: 'modern' } },
+  });
+  expect(made.status()).toBe(201);
+  const roomId = ((await made.json()) as { id: string }).id;
+  await alice.page.goto(`${stack.origin}${PREFIX}/#/room/${roomId}`);
+  await expect(alice.page.getByTestId('constructed')).toBeVisible({ timeout: 30_000 });
+  const api = `${stack.origin}${PREFIX}/api/tables/rooms/${roomId}`;
+  expect((await alice.context.request.post(`${api}/sit`, { data: {} })).ok()).toBe(true);
+  const ready = await alice.context.request.post(`${api}/gauntlet/ready`, { data: { ready: true, ai: true } });
+  expect(ready.ok(), await ready.text()).toBe(true);
+  const view = (await ready.json()) as GauntletView;
+  expect(view.era, 'the draw named its era').not.toBeNull();
 
-    await expect(alice.page.getByTestId('gauntlet-title')).toHaveText(view.era!.title, { timeout: 30_000 });
-    await expect(alice.page.getByTestId('gauntlet-pool').getByTestId('gauntlet-deck')).toHaveCount(10, { timeout: 30_000 });
-    const seen = await seenOn(alice.page);
-    console.log(`[gauntlet-reveal] first seen (ms): ${JSON.stringify(seen)}`);
-    const decks = Object.entries(seen).filter(([k]) => k.startsWith('deck:'));
-    expect(decks).toHaveLength(10);
-    expect(seen.title, 'the title is drawn').toBeDefined();
-    for (const [deck, at] of decks) expect(at, `${deck} came after the title`).toBeGreaterThanOrEqual(seen.title!);
-    // The deal has landed; the title's entrance and every tile's fall are over.
-    await expect(alice.page.getByTestId('gauntlet')).not.toHaveAttribute('data-revealing', /.*/, { timeout: 30_000 });
-    const overflow = await alice.page.evaluate(() => (window as unknown as { gauntletOverflow: { px: number; at: string } }).gauntletOverflow);
-    console.log(`[gauntlet-reveal] widest horizontal overflow: ${JSON.stringify(overflow)}`);
-    expect(overflow.px, `the reveal ran ${overflow.px}px wider than ${overflow.at}`).toBe(0);
+  await expect(alice.page.getByTestId('gauntlet-title')).toHaveText(view.era!.title, { timeout: 30_000 });
+  await expect(alice.page.getByTestId('gauntlet-pool').getByTestId('gauntlet-deck')).toHaveCount(10, { timeout: 30_000 });
+  const seen = await seenOn(alice.page);
+  console.log(`[gauntlet-reveal] first seen (ms): ${JSON.stringify(seen)}`);
+  const decks = Object.entries(seen).filter(([k]) => k.startsWith('deck:'));
+  expect(decks).toHaveLength(10);
+  expect(seen.title, 'the title is drawn').toBeDefined();
+  for (const [deck, at] of decks) expect(at, `${deck} came after the title`).toBeGreaterThanOrEqual(seen.title!);
+  // The deal has landed; the title's entrance and every tile's fall are over.
+  await expect(alice.page.getByTestId('gauntlet')).not.toHaveAttribute('data-revealing', /.*/, { timeout: 30_000 });
+  const overflow = await alice.page.evaluate(() => (window as unknown as { gauntletOverflow: { px: number; at: string } }).gauntletOverflow);
+  console.log(`[gauntlet-reveal] widest horizontal overflow: ${JSON.stringify(overflow)}`);
+  expect(overflow.px, `the reveal ran ${overflow.px}px wider than ${overflow.at}`).toBe(0);
 
-    const banned = await actOnOwnTurn(alice.page, 'Ban');
-    const bannedTile = alice.page.locator(`[data-deck-id="${banned}"]`);
-    await expect(bannedTile).toHaveAttribute('data-status', 'banned');
-    await expect(bannedTile.getByTestId('gauntlet-cross')).toBeVisible();
-    await expect(alice.page.getByTestId('gauntlet-pool').locator(`[data-deck-id="${banned}"]`), 'a ban stays in the pool').toHaveCount(1);
+  const banned = await actOnOwnTurn(alice.page, 'Ban');
+  const bannedTile = alice.page.locator(`[data-deck-id="${banned}"]`);
+  await expect(bannedTile).toHaveAttribute('data-status', 'banned');
+  await expect(bannedTile.getByTestId('gauntlet-cross')).toBeVisible();
+  await expect(alice.page.getByTestId('gauntlet-pool').locator(`[data-deck-id="${banned}"]`), 'a ban stays in the pool').toHaveCount(1);
 
-    const picked = await actOnOwnTurn(alice.page, 'Pick');
-    const column = alice.page.locator(`[data-testid="gauntlet-column"][data-seat="${view.you}"]`);
-    await expect(column.locator(`[data-deck-id="${picked}"]`), 'the pick is in its picker’s column').toHaveCount(1);
-    await expect(alice.page.getByTestId('gauntlet-pool').locator(`[data-deck-id="${picked}"]`), 'and no longer in the pool').toHaveCount(0);
-  } finally {
-    await stack.stop();
-  }
+  const picked = await actOnOwnTurn(alice.page, 'Pick');
+  const column = alice.page.locator(`[data-testid="gauntlet-column"][data-seat="${view.you}"]`);
+  await expect(column.locator(`[data-deck-id="${picked}"]`), 'the pick is in its picker’s column').toHaveCount(1);
+  await expect(alice.page.getByTestId('gauntlet-pool').locator(`[data-deck-id="${picked}"]`), 'and no longer in the pool').toHaveCount(0);
 });

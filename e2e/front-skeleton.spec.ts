@@ -40,7 +40,7 @@ import { HOLD_MS } from '../packages/game-ui/src/front/gate.ts';
 
 import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
 import { makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
 
@@ -312,22 +312,15 @@ test('the front page draws its skeleton in the loaded page’s boxes, reveals on
   expect(await visitTwice(browser, EDGE_ORIGIN, ROOMS, false)).toEqual([]);
 });
 
-test(titled('with a replay kept, the live slot’s skeleton is the replay card’s own box, and nothing moves'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('with a replay kept, the live slot’s skeleton is the replay card’s own box, and nothing moves'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    // A real match, ended at once, kept as the replay the front page plays.
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w67-outlines');
-    await bob.page.getByTestId('live-concede').click();
-    await bob.page.getByTestId('live-concede-yes').click();
-    await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 30_000 });
-    // A scenario's room is not listed to carol: one plain room, so the list has a card to measure.
-    const made = await bob.context.request.post(`${stack.origin}${PREFIX}/api/rooms`, { data: { name: 'after the replay', gameType: 'constructed-1v1' } });
-    expect(made.status()).toBe(201);
-    expect(await visitTwice(browser, stack.origin, 1, true)).toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  // A real match, ended at once, kept as the replay the front page plays.
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w67-outlines');
+  await bob.page.getByTestId('live-concede').click();
+  await bob.page.getByTestId('live-concede-yes').click();
+  await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 30_000 });
+  // A scenario's room is not listed to carol: one plain room, so the list has a card to measure.
+  const made = await bob.context.request.post(`${stack.origin}${PREFIX}/api/rooms`, { data: { name: 'after the replay', gameType: 'constructed-1v1' } });
+  expect(made.status()).toBe(201);
+  expect(await visitTwice(browser, stack.origin, 1, true)).toEqual([]);
 });

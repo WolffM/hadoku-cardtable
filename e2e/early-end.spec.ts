@@ -26,7 +26,7 @@ import { makeTitled } from './play/board.ts';
 import { messages, openFriend, type Friend } from './play/browser.ts';
 import { seatBoth } from './play/enter.ts';
 import { isSnapshot, type ServerEnvelope } from './play/frames.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { pressInMenu } from './play/phone.ts';
 
 const forge = forgeAvailability();
@@ -156,72 +156,51 @@ async function gameOver(stack: PlayStack, matchId: string): Promise<void> {
 /** How long bob waits, once his Concede is on the screen, before pressing it: a sweep across Forge's deal. */
 const CONCEDE_AFTER_MS = [0, 200, 400];
 
-test(titled('bob concedes as his board is drawn: alice lands on Victory, bob on Defeat'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('bob concedes as his board is drawn: alice lands on Victory, bob on Defeat'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    await seatBoth(alice, bob, stack.origin);
-    await bob.page.getByTestId('ready-toggle').click();
-    const matchId = await bobsMatch(bob);
-    const wait = CONCEDE_AFTER_MS[test.info().repeatEachIndex % CONCEDE_AFTER_MS.length]!;
-    await expect(bob.page.getByTestId('live-concede')).toBeEnabled({ timeout: 60_000 });
-    await bob.page.waitForTimeout(wait);
-    await bobConcedes(bob);
-    await gameOver(stack, matchId);
-    say(`${matchId}: bob conceded ${wait} ms after his board offered it`);
-    await bothSeeTheEnd(alice, bob, 'immediate');
-  } finally {
-    await stack.stop();
-  }
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  await seatBoth(alice, bob, stack.origin);
+  await bob.page.getByTestId('ready-toggle').click();
+  const matchId = await bobsMatch(bob);
+  const wait = CONCEDE_AFTER_MS[test.info().repeatEachIndex % CONCEDE_AFTER_MS.length]!;
+  await expect(bob.page.getByTestId('live-concede')).toBeEnabled({ timeout: 60_000 });
+  await bob.page.waitForTimeout(wait);
+  await bobConcedes(bob);
+  await gameOver(stack, matchId);
+  say(`${matchId}: bob conceded ${wait} ms after his board offered it`);
+  await bothSeeTheEnd(alice, bob, 'immediate');
 });
 
-test(titled("alice's join is answered, then her screen hears nothing until bob has conceded: she lands on Victory"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("alice's join is answered, then her screen hears nothing until bob has conceded: she lands on Victory"), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const held = await gate(alice.page);
-    const bob = await openFriend(browser, 'bob');
-    await seatBoth(alice, bob, stack.origin);
-    await bob.page.getByTestId('ready-toggle').click();
-    const matchId = await bobsMatch(bob);
-    await expect.poll(() => joinAnswered(alice), { message: "alice's join is answered", timeout: 60_000 }).toBe(true);
-    held.holding = true;
-    await bobConcedes(bob);
-    await gameOver(stack, matchId);
-    say(`${matchId}: bob conceded while alice's screen held everything after her join`);
-    held.release();
-    await bothSeeTheEnd(alice, bob, 'held-after-join');
-  } finally {
-    await stack.stop();
-  }
+  const alice = await openFriend(browser, 'alice');
+  const held = await gate(alice.page);
+  const bob = await openFriend(browser, 'bob');
+  await seatBoth(alice, bob, stack.origin);
+  await bob.page.getByTestId('ready-toggle').click();
+  const matchId = await bobsMatch(bob);
+  await expect.poll(() => joinAnswered(alice), { message: "alice's join is answered", timeout: 60_000 }).toBe(true);
+  held.holding = true;
+  await bobConcedes(bob);
+  await gameOver(stack, matchId);
+  say(`${matchId}: bob conceded while alice's screen held everything after her join`);
+  held.release();
+  await bothSeeTheEnd(alice, bob, 'held-after-join');
 });
 
-test(titled('both screens reload after the game is over: each lands on its own result'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('both screens reload after the game is over: each lands on its own result'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    await seatBoth(alice, bob, stack.origin);
-    await bob.page.getByTestId('ready-toggle').click();
-    const matchId = await bobsMatch(bob);
-    await alice.page.waitForURL(MATCH_URL, { timeout: 120_000 });
-    await expect(alice.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
-    await bobConcedes(bob);
-    await gameOver(stack, matchId);
-    for (const f of [alice, bob]) await f.page.reload();
-    say(`${matchId}: both screens reloaded after the end`);
-    await bothSeeTheEnd(alice, bob, 'reloaded');
-  } finally {
-    await stack.stop();
-  }
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  await seatBoth(alice, bob, stack.origin);
+  await bob.page.getByTestId('ready-toggle').click();
+  const matchId = await bobsMatch(bob);
+  await alice.page.waitForURL(MATCH_URL, { timeout: 120_000 });
+  await expect(alice.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
+  await bobConcedes(bob);
+  await gameOver(stack, matchId);
+  for (const f of [alice, bob]) await f.page.reload();
+  say(`${matchId}: both screens reloaded after the end`);
+  await bothSeeTheEnd(alice, bob, 'reloaded');
 });

@@ -18,7 +18,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { dragHandCard, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -84,85 +84,78 @@ async function hitAtCentre(target: Locator): Promise<{ own: boolean; covering: s
 const VALAKUT = /Valakut, the Molten Pinnacle/;
 const asksValakutTarget = (text: string): boolean => VALAKUT.test(text) && !/^Do you want to deal/.test(text) && !/^Priority/.test(text);
 
-test(titled('1920×1080, ten Valakut triggers: the same-target box is on top and takes a real click; a lone Bolt shows none'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('1920×1080, ten Valakut triggers: the same-target box is on top and takes a real click; a lone Bolt shows none'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'promo-valakut');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, SIZE);
-    const page = alice.page;
-    const same = page.getByTestId('live-same-target');
-    const bobLife = page.locator('.seat:not([data-viewer]) [data-testid="life"]').first();
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'promo-valakut');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, SIZE);
+  const page = alice.page;
+  const same = page.getByTestId('live-same-target');
+  const bobLife = page.locator('.seat:not([data-viewer]) [data-testid="life"]').first();
 
-    // One target question with nothing behind it: no box. Bolt bob, and let it resolve.
-    await cast(page, 'Lightning Bolt');
-    let boltAsked = false;
-    await until('the Bolt resolves at bob', async () => {
-      await pressPaymentAuto(page);
-      if (/target/i.test(await says(page)) && /Lightning Bolt/.test(await says(page))) {
-        boltAsked = true;
-        expect.soft(await same.count(), 'a single target question offers no "same target for all"').toBe(0);
-        await page.locator('[data-player-face]:not([data-viewer])').first().click({ timeout: 1_000 }).catch(() => undefined);
-      }
-      await pressIfThere(okEnabled(bob.page));
-      return (await bobLife.textContent()) === '17';
-    });
-    console.log(`[w87c] Bolt target question drawn: ${boltAsked}`);
+  // One target question with nothing behind it: no box. Bolt bob, and let it resolve.
+  await cast(page, 'Lightning Bolt');
+  let boltAsked = false;
+  await until('the Bolt resolves at bob', async () => {
+    await pressPaymentAuto(page);
+    if (/target/i.test(await says(page)) && /Lightning Bolt/.test(await says(page))) {
+      boltAsked = true;
+      expect.soft(await same.count(), 'a single target question offers no "same target for all"').toBe(0);
+      await page.locator('[data-player-face]:not([data-viewer])').first().click({ timeout: 1_000 }).catch(() => undefined);
+    }
+    await pressIfThere(okEnabled(bob.page));
+    return (await bobLife.textContent()) === '17';
+  });
+  console.log(`[w87c] Bolt target question drawn: ${boltAsked}`);
 
-    // Scapeshift: sacrifice all eleven lands, fetch Valakut and ten Mountains.
-    await cast(page, 'Scapeshift');
-    await until('the sacrifice sheet', async () => {
-      if ((await tiles(page)).length >= 11) return true;
-      await pressPaymentAuto(page);
-      await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
-      await pressIfThere(okEnabled(bob.page));
-      return false;
-    });
-    await pick(page, (await tiles(page)).map((t) => t.id));
-    await until('the search sheet', async () => {
-      if ((await tiles(page)).some((t) => /Valakut/.test(t.text))) return true;
-      await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
-      await pressIfThere(okEnabled(bob.page));
-      return false;
-    });
-    const library = await tiles(page);
-    await pick(page, [...library.filter((t) => /Valakut/.test(t.text)), ...library.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
+  // Scapeshift: sacrifice all eleven lands, fetch Valakut and ten Mountains.
+  await cast(page, 'Scapeshift');
+  await until('the sacrifice sheet', async () => {
+    if ((await tiles(page)).length >= 11) return true;
+    await pressPaymentAuto(page);
+    await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
+    await pressIfThere(okEnabled(bob.page));
+    return false;
+  });
+  await pick(page, (await tiles(page)).map((t) => t.id));
+  await until('the search sheet', async () => {
+    if ((await tiles(page)).some((t) => /Valakut/.test(t.text))) return true;
+    await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
+    await pressIfThere(okEnabled(bob.page));
+    return false;
+  });
+  const library = await tiles(page);
+  await pick(page, [...library.filter((t) => /Valakut/.test(t.text)), ...library.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
 
-    await until('the first Valakut target question', async () => {
-      if (asksValakutTarget(await says(page)) && (await same.count()) > 0) return true;
-      await answerPrompt(page).catch(() => null);
-      await pressIfThere(okEnabled(bob.page));
-      return false;
-    });
-    await page.waitForTimeout(500);
+  await until('the first Valakut target question', async () => {
+    if (asksValakutTarget(await says(page)) && (await same.count()) > 0) return true;
+    await answerPrompt(page).catch(() => null);
+    await pressIfThere(okEnabled(bob.page));
+    return false;
+  });
+  await page.waitForTimeout(500);
 
-    // The box: drawn, not covered, and a real pointer ticks it.
-    await expect(same).toBeVisible();
-    const hit = await hitAtCentre(same);
-    console.log(`[w87c] at the box's centre: ${hit.own ? 'the box' : hit.covering}`);
-    expect(hit.own, `the same-target box is on top at its centre (drawn there: ${hit.covering})`).toBe(true);
-    await same.click({ timeout: 5_000 });
-    await expect(same).toBeChecked();
+  // The box: drawn, not covered, and a real pointer ticks it.
+  await expect(same).toBeVisible();
+  const hit = await hitAtCentre(same);
+  console.log(`[w87c] at the box's centre: ${hit.own ? 'the box' : hit.covering}`);
+  expect(hit.own, `the same-target box is on top at its centre (drawn there: ${hit.covering})`).toBe(true);
+  await same.click({ timeout: 5_000 });
+  await expect(same).toBeChecked();
 
-    // One pick sends every trigger at bob.
-    let picks = 0;
-    await until('every Valakut trigger hit bob', async () => {
-      const text = await says(page);
-      if (asksValakutTarget(text) && picks === 0) {
-        picks += 1;
-        await page.locator('[data-player-face]:not([data-viewer])').first().click({ timeout: 1_000 }).catch(() => undefined);
-      }
-      await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
-      for (const p of [page, bob.page]) await pressIfThere(okEnabled(p));
-      const life = Number((await bobLife.textContent()) ?? '20');
-      return life <= 0 || (await page.getByText(/victory/i).count()) > 0;
-    }, 150_000);
-    expect.soft(picks, 'one pick covered every trigger').toBe(1);
-  } finally {
-    await stack.stop();
-  }
+  // One pick sends every trigger at bob.
+  let picks = 0;
+  await until('every Valakut trigger hit bob', async () => {
+    const text = await says(page);
+    if (asksValakutTarget(text) && picks === 0) {
+      picks += 1;
+      await page.locator('[data-player-face]:not([data-viewer])').first().click({ timeout: 1_000 }).catch(() => undefined);
+    }
+    await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
+    for (const p of [page, bob.page]) await pressIfThere(okEnabled(p));
+    const life = Number((await bobLife.textContent()) ?? '20');
+    return life <= 0 || (await page.getByText(/victory/i).count()) > 0;
+  }, 150_000);
+  expect.soft(picks, 'one pick covered every trigger').toBe(1);
 });
 
 /** Pass `other`'s windows until `seat` is offered `name`, cast it, aim it at `target` on the stack, and pay. */
@@ -219,95 +212,81 @@ async function stackUnder(page: Page, pop: Locator): Promise<{ under: string[]; 
   return { under: under.map((i) => i.name), said };
 }
 
-test(titled('1920×1080, a counter war: while bob aims Spell Pierce, alice reads that he is choosing a target, over no stack card'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('1920×1080, a counter war: while bob aims Spell Pierce, alice reads that he is choosing a target, over no stack card'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'promo-counterwar');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, SIZE);
-    await respond(bob.page, alice.page, 'Oko, Thief of Crowns', null, 1);
-    await respond(alice.page, bob.page, 'Counterspell', 'Oko', 2);
-    await respond(bob.page, alice.page, 'Swan Song', 'Counterspell', 3);
-    await respond(alice.page, bob.page, 'Force of Will', 'Swan Song', 4, { asks: /Exile \d+ card/i, card: 'Brainstorm' });
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'promo-counterwar');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, SIZE);
+  await respond(bob.page, alice.page, 'Oko, Thief of Crowns', null, 1);
+  await respond(alice.page, bob.page, 'Counterspell', 'Oko', 2);
+  await respond(bob.page, alice.page, 'Swan Song', 'Counterspell', 3);
+  await respond(alice.page, bob.page, 'Force of Will', 'Swan Song', 4, { asks: /Exile \d+ card/i, card: 'Brainstorm' });
 
-    // Bob casts Spell Pierce and does NOT answer its target yet.
-    await until('Spell Pierce is offered', async () => {
-      if ((await offeredNamed(bob.page, 'Spell Pierce')) !== undefined) return true;
-      await pressIfThere(okEnabled(alice.page));
-      return false;
-    }, 60_000);
-    await cast(bob.page, 'Spell Pierce');
-    await until("bob is asked for Spell Pierce's target", async () => (await bob.page.locator('section[data-prompt="getChoices"]').count()) > 0, 30_000);
+  // Bob casts Spell Pierce and does NOT answer its target yet.
+  await until('Spell Pierce is offered', async () => {
+    if ((await offeredNamed(bob.page, 'Spell Pierce')) !== undefined) return true;
+    await pressIfThere(okEnabled(alice.page));
+    return false;
+  }, 60_000);
+  await cast(bob.page, 'Spell Pierce');
+  await until("bob is asked for Spell Pierce's target", async () => (await bob.page.locator('section[data-prompt="getChoices"]').count()) > 0, 30_000);
 
-    const pop = alice.page.getByTestId('live-waiting-pop');
-    await expect(pop, "alice's screen says what bob is doing").toBeVisible({ timeout: 15_000 });
-    await alice.page.waitForTimeout(400);
-    const sentence = ((await pop.textContent()) ?? '').trim();
-    console.log(`[w87c] alice reads "${sentence}" while bob says "${(await says(bob.page)).trim().slice(0, 120)}"`);
-    // Forge shows alice the spell only once its cast is done (bob can still back out of it), so the pop names
-    // no spell rather than the stack's top, which is someone else's.
-    expect(await alice.page.locator('[data-stack-id][aria-label*="Spell Pierce"]').count(), 'Spell Pierce is not on alice’s stack yet').toBe(0);
-    expect(sentence, 'the pop says what bob is doing, and names no spell he is not casting').toBe('Waiting for Bob to choose a target…');
+  const pop = alice.page.getByTestId('live-waiting-pop');
+  await expect(pop, "alice's screen says what bob is doing").toBeVisible({ timeout: 15_000 });
+  await alice.page.waitForTimeout(400);
+  const sentence = ((await pop.textContent()) ?? '').trim();
+  console.log(`[w87c] alice reads "${sentence}" while bob says "${(await says(bob.page)).trim().slice(0, 120)}"`);
+  // Forge shows alice the spell only once its cast is done (bob can still back out of it), so the pop names
+  // no spell rather than the stack's top, which is someone else's.
+  expect(await alice.page.locator('[data-stack-id][aria-label*="Spell Pierce"]').count(), 'Spell Pierce is not on alice’s stack yet').toBe(0);
+  expect(sentence, 'the pop says what bob is doing, and names no spell he is not casting').toBe('Waiting for Bob to choose a target…');
 
-    // Nothing on the stack is under it.
-    const { under, said } = await stackUnder(alice.page, pop);
-    console.log(`[w87c] ${said}`);
-    expect(under, 'the waiting pop covers no stack card').toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  // Nothing on the stack is under it.
+  const { under, said } = await stackUnder(alice.page, pop);
+  console.log(`[w87c] ${said}`);
+  expect(under, 'the waiting pop covers no stack card').toEqual([]);
 });
 
-test(titled('1920×1080, a counter war with the waiting pop put down over the stack: once the next spell lands, it covers no stack card'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('1920×1080, a counter war with the waiting pop put down over the stack: once the next spell lands, it covers no stack card'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'promo-counterwar');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, SIZE);
-    await respond(bob.page, alice.page, 'Oko, Thief of Crowns', null, 1);
-    await respond(alice.page, bob.page, 'Counterspell', 'Oko', 2);
-    await respond(bob.page, alice.page, 'Swan Song', 'Counterspell', 3);
-    await respond(alice.page, bob.page, 'Force of Will', 'Swan Song', 4, { asks: /Exile \d+ card/i, card: 'Brainstorm' });
-    await until('Spell Pierce is offered', async () => {
-      if ((await offeredNamed(bob.page, 'Spell Pierce')) !== undefined) return true;
-      await pressIfThere(okEnabled(alice.page));
-      return false;
-    }, 60_000);
-    // Under full control bob holds priority over his own Spell Pierce once it lands, so alice waits on him then too.
-    await bob.page.getByTestId('live-full-control').click();
-    await expect(bob.page.getByTestId('live-full-control'), 'full control is on for bob').toHaveAttribute('aria-pressed', 'true');
-    await cast(bob.page, 'Spell Pierce');
-    await until("bob is asked for Spell Pierce's target", async () => (await bob.page.locator('section[data-prompt="getChoices"]').count()) > 0, 30_000);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'promo-counterwar');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, SIZE);
+  await respond(bob.page, alice.page, 'Oko, Thief of Crowns', null, 1);
+  await respond(alice.page, bob.page, 'Counterspell', 'Oko', 2);
+  await respond(bob.page, alice.page, 'Swan Song', 'Counterspell', 3);
+  await respond(alice.page, bob.page, 'Force of Will', 'Swan Song', 4, { asks: /Exile \d+ card/i, card: 'Brainstorm' });
+  await until('Spell Pierce is offered', async () => {
+    if ((await offeredNamed(bob.page, 'Spell Pierce')) !== undefined) return true;
+    await pressIfThere(okEnabled(alice.page));
+    return false;
+  }, 60_000);
+  // Under full control bob holds priority over his own Spell Pierce once it lands, so alice waits on him then too.
+  await bob.page.getByTestId('live-full-control').click();
+  await expect(bob.page.getByTestId('live-full-control'), 'full control is on for bob').toHaveAttribute('aria-pressed', 'true');
+  await cast(bob.page, 'Spell Pierce');
+  await until("bob is asked for Spell Pierce's target", async () => (await bob.page.locator('section[data-prompt="getChoices"]').count()) > 0, 30_000);
 
-    // Alice moves the pop with a real pointer, by its words, onto the top of the stack: that is the spot remembered.
-    const pop = alice.page.getByTestId('live-waiting-pop');
-    await expect(pop, "alice's screen says what bob is doing").toBeVisible({ timeout: 15_000 });
-    const grip = (await pop.locator('.confirm__message').boundingBox())!;
-    const top = (await alice.page.locator('[data-stack-id][aria-label*="Force of Will"]').first().boundingBox())!;
-    const from = { x: grip.x + Math.min(12, grip.width / 2), y: grip.y + grip.height / 2 };
-    await alice.page.mouse.move(from.x, from.y);
-    await alice.page.mouse.down();
-    await alice.page.mouse.move(top.x + top.width / 2, top.y + top.height / 2, { steps: 10 });
-    await alice.page.mouse.up();
-    expect(await alice.page.evaluate(() => window.localStorage.getItem('cardtable:dialog-spot')), 'the spot is remembered').not.toBeNull();
+  // Alice moves the pop with a real pointer, by its words, onto the top of the stack: that is the spot remembered.
+  const pop = alice.page.getByTestId('live-waiting-pop');
+  await expect(pop, "alice's screen says what bob is doing").toBeVisible({ timeout: 15_000 });
+  const grip = (await pop.locator('.confirm__message').boundingBox())!;
+  const top = (await alice.page.locator('[data-stack-id][aria-label*="Force of Will"]').first().boundingBox())!;
+  const from = { x: grip.x + Math.min(12, grip.width / 2), y: grip.y + grip.height / 2 };
+  await alice.page.mouse.move(from.x, from.y);
+  await alice.page.mouse.down();
+  await alice.page.mouse.move(top.x + top.width / 2, top.y + top.height / 2, { steps: 10 });
+  await alice.page.mouse.up();
+  expect(await alice.page.evaluate(() => window.localStorage.getItem('cardtable:dialog-spot')), 'the spot is remembered').not.toBeNull();
 
-    // Bob aims Spell Pierce at Force of Will and pays: it lands on alice's stack, and she waits on him again.
-    await until('Spell Pierce is on alice’s stack', async () => {
-      if ((await alice.page.locator('[data-stack-id][aria-label*="Spell Pierce"]').count()) > 0) return true;
-      if (await aimAt(bob.page, 'Force of Will')) return false;
-      await pressPaymentAuto(bob.page);
-      return false;
-    }, 45_000);
-    await expect(pop, 'alice waits on bob to respond to his own Spell Pierce').toContainText('Spell Pierce', { timeout: 15_000 });
-    await alice.page.waitForTimeout(1_000);
-    const { under, said } = await stackUnder(alice.page, pop);
-    console.log(`[w87c] put down over the stack, "${((await pop.textContent()) ?? '').trim()}": ${said}`);
-    expect(under, 'the waiting pop at the remembered spot covers no stack card').toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  // Bob aims Spell Pierce at Force of Will and pays: it lands on alice's stack, and she waits on him again.
+  await until('Spell Pierce is on alice’s stack', async () => {
+    if ((await alice.page.locator('[data-stack-id][aria-label*="Spell Pierce"]').count()) > 0) return true;
+    if (await aimAt(bob.page, 'Force of Will')) return false;
+    await pressPaymentAuto(bob.page);
+    return false;
+  }, 45_000);
+  await expect(pop, 'alice waits on bob to respond to his own Spell Pierce').toContainText('Spell Pierce', { timeout: 15_000 });
+  await alice.page.waitForTimeout(1_000);
+  const { under, said } = await stackUnder(alice.page, pop);
+  console.log(`[w87c] put down over the stack, "${((await pop.textContent()) ?? '').trim()}": ${said}`);
+  expect(under, 'the waiting pop at the remembered spot covers no stack card').toEqual([]);
 });

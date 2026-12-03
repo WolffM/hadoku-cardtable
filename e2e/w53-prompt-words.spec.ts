@@ -41,7 +41,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castCard, enabledOk, handCardNamed, makeTitled, promptMethod, says, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -95,75 +95,65 @@ async function passUntilGetChoices(pages: readonly Page[], label: string): Promi
 }
 
 test.describe(titled('Y18 — Venser’s own target ask reads as words, and its zone groups are a line'), () => {
-  test('Select target permanent or Card.inZoneStack reads as "Select target permanent or spell", and the battlefield/stack groups are split by a drawn line, not a choice', async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  forgeTest('Select target permanent or Card.inZoneStack reads as "Select target permanent or spell", and the battlefield/stack groups are split by a drawn line, not a choice', async ({ browser, stack, seat }) => {
     test.setTimeout(3 * 60_000);
 
-    const stack = await startPlayStack(forge);
-    let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-    try {
-      seated = await startScenarioMatch(browser, stack, SCENARIO);
-      const { alice, bob } = seated;
+    const seated = seat(await startScenarioMatch(browser, stack, SCENARIO));
+    const { alice, bob } = seated;
 
-      // Full control so nothing on alice's own side auto-answers ahead of
-      // this test reading the prompt — `selfAnswer`'s lone stack target never
-      // fires here regardless (Venser's own ask always offers more than one
-      // option, a permanent AND a spell), but every other spec in this
-      // directory does this before inspecting a prompt by hand, and it costs
-      // nothing to match that.
-      await alice.page.getByTestId('live-full-control').click();
-      await expect(alice.page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
+    // Full control so nothing on alice's own side auto-answers ahead of
+    // this test reading the prompt — `selfAnswer`'s lone stack target never
+    // fires here regardless (Venser's own ask always offers more than one
+    // option, a permanent AND a spell), but every other spec in this
+    // directory does this before inspecting a prompt by hand, and it costs
+    // nothing to match that.
+    await alice.page.getByTestId('live-full-control').click();
+    await expect(alice.page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
 
-      // Bob casts his cheap spell first — it needs to still be ON THE STACK
-      // when Venser's own trigger asks for its target.
-      const bobSpell = await handCardNamed(bob.page, 'Opt');
-      expect(bobSpell, 'Opt is in bob’s hand, as the scenario scripts').not.toBeUndefined();
-      await castCard(bob.page, bobSpell!);
-      await expect.poll(() => stackCount(alice.page), { timeout: 15_000, message: 'bob’s Opt reached the stack' }).toBe(1);
+    // Bob casts his cheap spell first — it needs to still be ON THE STACK
+    // when Venser's own trigger asks for its target.
+    const bobSpell = await handCardNamed(bob.page, 'Opt');
+    expect(bobSpell, 'Opt is in bob’s hand, as the scenario scripts').not.toBeUndefined();
+    await castCard(bob.page, bobSpell!);
+    await expect.poll(() => stackCount(alice.page), { timeout: 15_000, message: 'bob’s Opt reached the stack' }).toBe(1);
 
-      // Alice casts Venser (Flash) in response — the stack now holds both.
-      const venser = await handCardNamed(alice.page, 'Venser, Shaper Savant');
-      expect(venser, 'Venser, Shaper Savant is in alice’s hand, as the scenario scripts').not.toBeUndefined();
-      await castCard(alice.page, venser!);
-      await expect.poll(() => stackCount(alice.page), { timeout: 15_000, message: 'alice’s Venser reached the stack' }).toBe(2);
+    // Alice casts Venser (Flash) in response — the stack now holds both.
+    const venser = await handCardNamed(alice.page, 'Venser, Shaper Savant');
+    expect(venser, 'Venser, Shaper Savant is in alice’s hand, as the scenario scripts').not.toBeUndefined();
+    await castCard(alice.page, venser!);
+    await expect.poll(() => stackCount(alice.page), { timeout: 15_000, message: 'alice’s Venser reached the stack' }).toBe(2);
 
-      // Both pass; Venser resolves, enters, and its own ETB trigger asks for
-      // a target while bob's Opt is still on the stack — the exact repro.
-      const opened = await passUntilGetChoices([alice.page, bob.page], 'Venser’s own target ask opened');
+    // Both pass; Venser resolves, enters, and its own ETB trigger asks for
+    // a target while bob's Opt is still on the stack — the exact repro.
+    const opened = await passUntilGetChoices([alice.page, bob.page], 'Venser’s own target ask opened');
 
-      const prompt = opened.locator('section[data-prompt="getChoices"]').first();
-      await expect(prompt, 'the getChoices prompt is up').toHaveCount(1);
+    const prompt = opened.locator('section[data-prompt="getChoices"]').first();
+    await expect(prompt, 'the getChoices prompt is up').toHaveCount(1);
 
-      // The title: Forge's raw `Card.inZoneStack` read as "spell" — the
-      // operator's own exact complaint, fixed.
-      const title = prompt.locator('.prompt__title');
-      await expect(title, 'the title reads as words, not Card.inZoneStack').toHaveText('Select target permanent or spell');
-      await expect(prompt, 'the raw expression never reaches the DOM').not.toContainText('Card.inZoneStack');
-      await expect(prompt, 'the raw expression never reaches the DOM').not.toContainText('inZoneStack');
+    // The title: Forge's raw `Card.inZoneStack` read as "spell" — the
+    // operator's own exact complaint, fixed.
+    const title = prompt.locator('.prompt__title');
+    await expect(title, 'the title reads as words, not Card.inZoneStack').toHaveText('Select target permanent or spell');
+    await expect(prompt, 'the raw expression never reaches the DOM').not.toContainText('Card.inZoneStack');
+    await expect(prompt, 'the raw expression never reaches the DOM').not.toContainText('inZoneStack');
 
-      // The zone header: a drawn line, never a choice, never counted, never
-      // focusable (Y18's second half).
-      await expect(prompt, 'no literal zone-header text reaches the DOM').not.toContainText('CARDS ON');
-      await expect(prompt, 'no literal zone-header text reaches the DOM').not.toContainText('CARDS IN');
-      const divider = prompt.locator('li.prompt__divider');
-      await expect(divider, 'the groups are split by at least one drawn line').not.toHaveCount(0);
-      await expect(divider.locator('input'), 'a divider line carries no tick').toHaveCount(0);
-      const dividerTabIndex = await divider.first().evaluate((el) => (el as HTMLElement).tabIndex);
-      expect(dividerTabIndex, 'a divider line is not in the tab order').toBe(-1);
+    // The zone header: a drawn line, never a choice, never counted, never
+    // focusable (Y18's second half).
+    await expect(prompt, 'no literal zone-header text reaches the DOM').not.toContainText('CARDS ON');
+    await expect(prompt, 'no literal zone-header text reaches the DOM').not.toContainText('CARDS IN');
+    const divider = prompt.locator('li.prompt__divider');
+    await expect(divider, 'the groups are split by at least one drawn line').not.toHaveCount(0);
+    await expect(divider.locator('input'), 'a divider line carries no tick').toHaveCount(0);
+    const dividerTabIndex = await divider.first().evaluate((el) => (el as HTMLElement).tabIndex);
+    expect(dividerTabIndex, 'a divider line is not in the tab order').toBe(-1);
 
-      // Not counted as an option: every REAL choice (a battlefield permanent
-      // or bob's spell on the stack) still has its own tick, and the number
-      // of ticks equals the number of real choices Forge offered — the
-      // divider rows contribute zero.
-      const ticks = await prompt.locator('input[data-testid="prompt-choice"]').count();
-      const cardRows = await prompt.locator('li[data-card-id]').count();
-      expect(ticks, 'one tick per real offered card, the dividers excluded').toBe(cardRows);
-      expect(ticks, 'at least the permanent and the stacked spell are offered').toBeGreaterThanOrEqual(2);
-    } finally {
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
-    }
+    // Not counted as an option: every REAL choice (a battlefield permanent
+    // or bob's spell on the stack) still has its own tick, and the number
+    // of ticks equals the number of real choices Forge offered — the
+    // divider rows contribute zero.
+    const ticks = await prompt.locator('input[data-testid="prompt-choice"]').count();
+    const cardRows = await prompt.locator('li[data-card-id]').count();
+    expect(ticks, 'one tick per real offered card, the dividers excluded').toBe(cardRows);
+    expect(ticks, 'at least the permanent and the stacked spell are offered').toBeGreaterThanOrEqual(2);
   });
 });

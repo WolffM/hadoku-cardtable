@@ -26,7 +26,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PREFIX } from './identities.ts';
 import { castByDrag, enabledOk, handCardNamed, makeTitled, offered, stackCount } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -57,50 +57,43 @@ async function wheelOver(page: Page, target: Locator, where: string): Promise<(s
   return seen;
 }
 
-test(titled('the wheel turns an enlarged Etali to Etali, Primal Sickness — in the deck builder, the hand, the stack and the battlefield'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the wheel turns an enlarged Etali to Etali, Primal Sickness — in the deck builder, the hand, the stack and the battlefield'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    /* ── the deck builder ─────────────────────────────────────────────── */
-    const pool = (JSON.parse(readFileSync(fileURLToPath(new URL('../games/magic/ui/src/draft/pool.json', import.meta.url)), 'utf8')) as { cards: { name: string }[] }).cards;
-    const etali = pool.find((c) => c.name.startsWith(`${FRONT} //`));
-    expect(etali, 'the cube pool holds Etali').not.toBeUndefined();
-    const builder = await openFriend(browser, 'carol');
-    await builder.page.route('**/api/drafts/*/mine', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ pool: [...pool.slice(0, 20), etali], deck: null }) }),
-    );
-    await builder.page.goto(`${stack.origin}${PREFIX}/#/deck/r-e7a11e7a11e7`);
-    // The builder opens with every pick in the main deck (the operator, 2026-10-21, Arena-style); Etali is put back in the pool, whole.
-    const inDeck = builder.page.locator('[data-testid="main-grid"] [data-testid="card"]', { has: builder.page.locator('.card__name', { hasText: FRONT }) });
-    await expect(inDeck, 'Etali is in the builder’s deck').toHaveCount(1, { timeout: 30_000 });
-    // By its name strip: in a pile, the card's top is what shows.
-    await inDeck.dragTo(builder.page.getByTestId('pool-area'), { sourcePosition: { x: 12, y: 6 } });
-    const tile = builder.page.locator('[data-testid="side-grid"] [data-testid="card"]', { has: builder.page.locator('.card__name', { hasText: FRONT }) });
-    await expect(tile, 'Etali is in the builder’s pool').toHaveCount(1, { timeout: 30_000 });
-    expect(await wheelOver(builder.page, tile, 'deck builder')).toEqual([etali!.name, BACK, etali!.name]);
+  /* ── the deck builder ─────────────────────────────────────────────── */
+  const pool = (JSON.parse(readFileSync(fileURLToPath(new URL('../games/magic/ui/src/draft/pool.json', import.meta.url)), 'utf8')) as { cards: { name: string }[] }).cards;
+  const etali = pool.find((c) => c.name.startsWith(`${FRONT} //`));
+  expect(etali, 'the cube pool holds Etali').not.toBeUndefined();
+  const builder = await openFriend(browser, 'carol');
+  await builder.page.route('**/api/drafts/*/mine', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ pool: [...pool.slice(0, 20), etali], deck: null }) }),
+  );
+  await builder.page.goto(`${stack.origin}${PREFIX}/#/deck/r-e7a11e7a11e7`);
+  // The builder opens with every pick in the main deck (the operator, 2026-10-21, Arena-style); Etali is put back in the pool, whole.
+  const inDeck = builder.page.locator('[data-testid="main-grid"] [data-testid="card"]', { has: builder.page.locator('.card__name', { hasText: FRONT }) });
+  await expect(inDeck, 'Etali is in the builder’s deck').toHaveCount(1, { timeout: 30_000 });
+  // By its name strip: in a pile, the card's top is what shows.
+  await inDeck.dragTo(builder.page.getByTestId('pool-area'), { sourcePosition: { x: 12, y: 6 } });
+  const tile = builder.page.locator('[data-testid="side-grid"] [data-testid="card"]', { has: builder.page.locator('.card__name', { hasText: FRONT }) });
+  await expect(tile, 'Etali is in the builder’s pool').toHaveCount(1, { timeout: 30_000 });
+  expect(await wheelOver(builder.page, tile, 'deck builder')).toEqual([etali!.name, BACK, etali!.name]);
 
-    /* ── a real game: the hand, the stack, the battlefield ───────────── */
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'etali-faces');
-    const page = alice.page;
-    const id = await handCardNamed(page, FRONT);
-    expect(id, 'Etali is in alice’s hand').not.toBeUndefined();
-    expect(await wheelOver(page, page.locator(`[data-board-card="${id}"]`), 'hand')).toEqual([FRONT, BACK, FRONT]);
+  /* ── a real game: the hand, the stack, the battlefield ───────────── */
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'etali-faces');
+  const page = alice.page;
+  const id = await handCardNamed(page, FRONT);
+  expect(id, 'Etali is in alice’s hand').not.toBeUndefined();
+  expect(await wheelOver(page, page.locator(`[data-board-card="${id}"]`), 'hand')).toEqual([FRONT, BACK, FRONT]);
 
-    const field = (await page.locator('[data-zone="battlefield"][data-owner="you"]').boundingBox())!;
-    await castByDrag(page, stack, id!, { x: Math.round(field.x + field.width * 0.6), y: Math.round(field.y + field.height * 0.5) });
-    await expect.poll(() => stackCount(page), { timeout: 15_000, message: 'Etali is on the stack' }).toBe(1);
-    await expect.poll(async () => (await offered(bob.page)).length > 0 && (await enabledOk(bob.page).count()) > 0, { timeout: 20_000, message: 'bob holds priority over Etali' }).toBe(true);
-    const onStack = page.locator('[data-placed-spell]:not([data-placed-leaving]) .placed__tile .card');
-    await expect(onStack, 'Etali is drawn on the stack').toHaveCount(1);
-    expect(await wheelOver(page, onStack, 'stack')).toEqual([FRONT, BACK, FRONT]);
+  const field = (await page.locator('[data-zone="battlefield"][data-owner="you"]').boundingBox())!;
+  await castByDrag(page, stack, id!, { x: Math.round(field.x + field.width * 0.6), y: Math.round(field.y + field.height * 0.5) });
+  await expect.poll(() => stackCount(page), { timeout: 15_000, message: 'Etali is on the stack' }).toBe(1);
+  await expect.poll(async () => (await offered(bob.page)).length > 0 && (await enabledOk(bob.page).count()) > 0, { timeout: 20_000, message: 'bob holds priority over Etali' }).toBe(true);
+  const onStack = page.locator('[data-placed-spell]:not([data-placed-leaving]) .placed__tile .card');
+  await expect(onStack, 'Etali is drawn on the stack').toHaveCount(1);
+  expect(await wheelOver(page, onStack, 'stack')).toEqual([FRONT, BACK, FRONT]);
 
-    await enabledOk(bob.page).first().click();
-    const onField = page.locator('[data-zone="battlefield"][data-owner="you"] li.board-card', { has: page.locator('.card__name', { hasText: FRONT }) });
-    await expect(onField, 'Etali resolves onto alice’s battlefield').toHaveCount(1, { timeout: 30_000 });
-    expect(await wheelOver(page, onField, 'battlefield')).toEqual([FRONT, BACK, FRONT]);
-  } finally {
-    await stack.stop();
-  }
+  await enabledOk(bob.page).first().click();
+  const onField = page.locator('[data-zone="battlefield"][data-owner="you"] li.board-card', { has: page.locator('.card__name', { hasText: FRONT }) });
+  await expect(onField, 'Etali resolves onto alice’s battlefield').toHaveCount(1, { timeout: 30_000 });
+  expect(await wheelOver(page, onField, 'battlefield')).toEqual([FRONT, BACK, FRONT]);
 });

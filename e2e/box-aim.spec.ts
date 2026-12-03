@@ -27,7 +27,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { boxAround, makeTitled, says } from './play/board.ts';
 import { attacksAt, passPriorityIn } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -71,88 +71,68 @@ const attackingCount = (page: Page, ids: readonly number[]): Promise<number> =>
 
 test.describe.configure({ mode: 'serial' });
 
-test(
+forgeTest(
   titled('with a planeswalker out, a box of three attackers waits for its defender: aimed at the player all three attack the player, aimed at Jace all three attack Jace'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack, seat }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-    try {
-      seated = await startScenarioMatch(browser, stack, 'box-aim-pw');
-      const page = seated.alice.page;
-      const creatures = await ownCreatures(page);
-      const jace = Number(await page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] li.board-card').first().getAttribute('data-board-card'));
-      const face = '[data-player-face]:not([data-viewer])';
-      const jaceSel = `[data-board-card="${jace}"]`;
-
-      await passToDeclareAttackers(page);
-      for (const id of creatures) {
-        await expect(page.locator(`[data-board-card="${id}"]`), `creature ${id} is offered to attack`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
-      }
-      await expect(page.locator(jaceSel), 'Jace is offered as a defender').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
-
-      // 1. The box holds the three, sends nothing, and an arrow leaves them.
-      await boxAround(page, creatures);
-      await expect.poll(() => pendingCount(page), { message: 'the three are held, marked' }).toBe(3);
-      await expect(page.locator('[data-gesture-canvas][data-aiming]'), 'the board is aiming').toHaveCount(1);
-      await page.waitForTimeout(750);
-      expect(await attackingCount(page, creatures), 'Forge declared nothing: nothing was sent').toBe(0);
-      const faceBox = (await page.locator(face).first().boundingBox())!;
-      await page.mouse.move(faceBox.x + faceBox.width / 2, faceBox.y + faceBox.height / 2, { steps: 8 });
-      await expect(page.getByTestId('targeter'), 'the arrow snaps to the face').toHaveAttribute('data-target', /^player:/);
-
-      // 2. Aimed at the player: all three attack the player.
-      await pressOn(page, face);
-      await expect.poll(() => attackingCount(page, creatures), { timeout: 10_000, message: 'all three declared' }).toBe(3);
-      expect(await pendingCount(page), 'the hold is let go').toBe(0);
-      await expect.poll(() => attacksAt(page, creatures, face), { timeout: 10_000, message: 'every one of them attacks the player' }).toBe(true);
-
-      // 3. A box over only attackers pulls them back at once (wave 32 Q14), aiming nothing.
-      await boxAround(page, creatures);
-      expect(await pendingCount(page), 'a pull-back is never held').toBe(0);
-      await expect.poll(() => attackingCount(page, creatures), { timeout: 10_000, message: 'all three pulled back' }).toBe(0);
-
-      // 4. Aimed at Jace: all three attack Jace.
-      for (const id of creatures) {
-        await expect(page.locator(`[data-board-card="${id}"]`), `creature ${id} is offered again`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
-      }
-      await boxAround(page, creatures);
-      await expect.poll(() => pendingCount(page), { message: 'the three are held again' }).toBe(3);
-      await pressOn(page, jaceSel);
-      await expect.poll(() => attackingCount(page, creatures), { timeout: 10_000, message: 'all three declared' }).toBe(3);
-      await expect.poll(() => attacksAt(page, creatures, jaceSel), { timeout: 10_000, message: 'every one of them attacks Jace' }).toBe(true);
-    } finally {
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
-    }
-  },
-);
-
-test(titled('with the player the only defender, a box of three attackers declares all three at once'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
-  test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'box-aim-face');
+    const seated = seat(await startScenarioMatch(browser, stack, 'box-aim-pw'));
     const page = seated.alice.page;
     const creatures = await ownCreatures(page);
+    const jace = Number(await page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] li.board-card').first().getAttribute('data-board-card'));
+    const face = '[data-player-face]:not([data-viewer])';
+    const jaceSel = `[data-board-card="${jace}"]`;
+
     await passToDeclareAttackers(page);
     for (const id of creatures) {
       await expect(page.locator(`[data-board-card="${id}"]`), `creature ${id} is offered to attack`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
     }
+    await expect(page.locator(jaceSel), 'Jace is offered as a defender').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+
+    // 1. The box holds the three, sends nothing, and an arrow leaves them.
     await boxAround(page, creatures);
-    expect(await pendingCount(page), 'nothing is held').toBe(0);
-    await expect(page.locator('[data-gesture-canvas][data-aiming]'), 'and nothing is aimed').toHaveCount(0);
-    await expect.poll(() => attackingCount(page, creatures), { timeout: 10_000, message: 'all three declared from the box alone' }).toBe(3);
-    await expect.poll(() => attacksAt(page, creatures, '[data-player-face]:not([data-viewer])'), { timeout: 10_000, message: 'every one attacks the player' }).toBe(true);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+    await expect.poll(() => pendingCount(page), { message: 'the three are held, marked' }).toBe(3);
+    await expect(page.locator('[data-gesture-canvas][data-aiming]'), 'the board is aiming').toHaveCount(1);
+    await page.waitForTimeout(750);
+    expect(await attackingCount(page, creatures), 'Forge declared nothing: nothing was sent').toBe(0);
+    const faceBox = (await page.locator(face).first().boundingBox())!;
+    await page.mouse.move(faceBox.x + faceBox.width / 2, faceBox.y + faceBox.height / 2, { steps: 8 });
+    await expect(page.getByTestId('targeter'), 'the arrow snaps to the face').toHaveAttribute('data-target', /^player:/);
+
+    // 2. Aimed at the player: all three attack the player.
+    await pressOn(page, face);
+    await expect.poll(() => attackingCount(page, creatures), { timeout: 10_000, message: 'all three declared' }).toBe(3);
+    expect(await pendingCount(page), 'the hold is let go').toBe(0);
+    await expect.poll(() => attacksAt(page, creatures, face), { timeout: 10_000, message: 'every one of them attacks the player' }).toBe(true);
+
+    // 3. A box over only attackers pulls them back at once (wave 32 Q14), aiming nothing.
+    await boxAround(page, creatures);
+    expect(await pendingCount(page), 'a pull-back is never held').toBe(0);
+    await expect.poll(() => attackingCount(page, creatures), { timeout: 10_000, message: 'all three pulled back' }).toBe(0);
+
+    // 4. Aimed at Jace: all three attack Jace.
+    for (const id of creatures) {
+      await expect(page.locator(`[data-board-card="${id}"]`), `creature ${id} is offered again`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+    }
+    await boxAround(page, creatures);
+    await expect.poll(() => pendingCount(page), { message: 'the three are held again' }).toBe(3);
+    await pressOn(page, jaceSel);
+    await expect.poll(() => attackingCount(page, creatures), { timeout: 10_000, message: 'all three declared' }).toBe(3);
+    await expect.poll(() => attacksAt(page, creatures, jaceSel), { timeout: 10_000, message: 'every one of them attacks Jace' }).toBe(true);
+  },
+);
+
+forgeTest(titled('with the player the only defender, a box of three attackers declares all three at once'), async ({ browser, stack, seat }) => {
+  test.setTimeout(2 * 60_000);
+  const seated = seat(await startScenarioMatch(browser, stack, 'box-aim-face'));
+  const page = seated.alice.page;
+  const creatures = await ownCreatures(page);
+  await passToDeclareAttackers(page);
+  for (const id of creatures) {
+    await expect(page.locator(`[data-board-card="${id}"]`), `creature ${id} is offered to attack`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
   }
+  await boxAround(page, creatures);
+  expect(await pendingCount(page), 'nothing is held').toBe(0);
+  await expect(page.locator('[data-gesture-canvas][data-aiming]'), 'and nothing is aimed').toHaveCount(0);
+  await expect.poll(() => attackingCount(page, creatures), { timeout: 10_000, message: 'all three declared from the box alone' }).toBe(3);
+  await expect.poll(() => attacksAt(page, creatures, '[data-player-face]:not([data-viewer])'), { timeout: 10_000, message: 'every one attacks the player' }).toBe(true);
 });

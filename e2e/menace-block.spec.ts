@@ -32,7 +32,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { enabledOk, lifeOf, makeTitled, says } from './play/board.ts';
 import { assignBlock, attackingCards, decisionOk, decisionOkTip, ownBattlefieldCards, passDeclareAttackers, phaseOf, undoBlock } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { pressInMenu } from './play/phone.ts';
@@ -157,73 +157,53 @@ async function declare(alice: Page, bob: Page): Promise<void> {
     .toBe('COMBAT_DAMAGE');
 }
 
-test(titled('a menace attacker with one blocker: Done Blocking is off and says why; a second blocker turns it on, and Forge declares both'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a menace attacker with one blocker: Done Blocking is off and says why; a second blocker turns it on, and Forge declares both'), async ({ browser, stack, seat }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'menace-block');
-    const alice = seated.alice.page;
-    const bob = seated.bob.page;
-    const { brute, x, y } = await openBlockWindow(alice, bob);
-    await oneBlockerRefused(alice, bob, brute, x);
+  const seated = seat(await startScenarioMatch(browser, stack, 'menace-block'));
+  const alice = seated.alice.page;
+  const bob = seated.bob.page;
+  const { brute, x, y } = await openBlockWindow(alice, bob);
+  await oneBlockerRefused(alice, bob, brute, x);
 
-    await assignBlock(alice, y, brute);
-    await expect.poll(() => blocks(alice), { timeout: 10_000, message: 'both walls block the Brute' }).toEqual([`${x}>${brute}`, `${y}>${brute}`].sort());
-    await expect(decisionOk(alice), 'two blockers: Done Blocking is on').toBeEnabled({ timeout: 5_000 });
-    const tip = await decisionOkTip(alice);
-    log('two blockers', { disabled: await decisionOk(alice).isDisabled(), tip });
-    expect(tip, 'nothing to explain').toBeNull();
+  await assignBlock(alice, y, brute);
+  await expect.poll(() => blocks(alice), { timeout: 10_000, message: 'both walls block the Brute' }).toEqual([`${x}>${brute}`, `${y}>${brute}`].sort());
+  await expect(decisionOk(alice), 'two blockers: Done Blocking is on').toBeEnabled({ timeout: 5_000 });
+  const tip = await decisionOkTip(alice);
+  log('two blockers', { disabled: await decisionOk(alice).isDisabled(), tip });
+  expect(tip, 'nothing to explain').toBeNull();
 
-    // A second blocker knits the first wall's arrow into the ribbon: both arrows solid, on both screens.
-    for (const [who, page] of [['alice', alice], ['bob', bob]] as const) {
-      await expect.poll(() => blockArrow(page, x, brute), { timeout: 10_000, message: `${who}: the first wall's arrow knits solid` }).toBe('solid');
-      await expect.poll(() => blockArrow(page, y, brute), { timeout: 10_000, message: `${who}: the second wall's arrow is solid` }).toBe('solid');
-    }
-    log('two blockers arrows', { alice: [await blockArrow(alice, x, brute), await blockArrow(alice, y, brute)], bob: [await blockArrow(bob, x, brute), await blockArrow(bob, y, brute)] });
-
-    await declare(alice, bob);
-    log('declared', { alice: await blocks(alice), bob: await blocks(seated.bob.page) });
-    expect(await blocks(alice), 'Forge declared both walls on the Brute').toEqual([`${x}>${brute}`, `${y}>${brute}`].sort());
-    expect(await blocks(seated.bob.page), 'bob sees the same block').toEqual([`${x}>${brute}`, `${y}>${brute}`].sort());
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+  // A second blocker knits the first wall's arrow into the ribbon: both arrows solid, on both screens.
+  for (const [who, page] of [['alice', alice], ['bob', bob]] as const) {
+    await expect.poll(() => blockArrow(page, x, brute), { timeout: 10_000, message: `${who}: the first wall's arrow knits solid` }).toBe('solid');
+    await expect.poll(() => blockArrow(page, y, brute), { timeout: 10_000, message: `${who}: the second wall's arrow is solid` }).toBe('solid');
   }
+  log('two blockers arrows', { alice: [await blockArrow(alice, x, brute), await blockArrow(alice, y, brute)], bob: [await blockArrow(bob, x, brute), await blockArrow(bob, y, brute)] });
+
+  await declare(alice, bob);
+  log('declared', { alice: await blocks(alice), bob: await blocks(seated.bob.page) });
+  expect(await blocks(alice), 'Forge declared both walls on the Brute').toEqual([`${x}>${brute}`, `${y}>${brute}`].sort());
+  expect(await blocks(seated.bob.page), 'bob sees the same block').toEqual([`${x}>${brute}`, `${y}>${brute}`].sort());
 });
 
-test(titled('a menace attacker with one blocker: removing the blocker turns Done Blocking on, and the Brute is unblocked'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a menace attacker with one blocker: removing the blocker turns Done Blocking on, and the Brute is unblocked'), async ({ browser, stack, seat }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'menace-block');
-    const alice = seated.alice.page;
-    const bob = seated.bob.page;
-    const { brute, x } = await openBlockWindow(alice, bob);
-    await oneBlockerRefused(alice, bob, brute, x);
+  const seated = seat(await startScenarioMatch(browser, stack, 'menace-block'));
+  const alice = seated.alice.page;
+  const bob = seated.bob.page;
+  const { brute, x } = await openBlockWindow(alice, bob);
+  await oneBlockerRefused(alice, bob, brute, x);
 
-    await undoBlock(alice, x);
-    await expect.poll(() => blocks(alice), { timeout: 10_000, message: 'the wall leaves combat' }).toEqual([]);
-    await expect(decisionOk(alice), 'no blocker: Done Blocking is on').toBeEnabled({ timeout: 5_000 });
-    log('blocker removed', { disabled: await decisionOk(alice).isDisabled(), tip: await decisionOkTip(alice) });
+  await undoBlock(alice, x);
+  await expect.poll(() => blocks(alice), { timeout: 10_000, message: 'the wall leaves combat' }).toEqual([]);
+  await expect(decisionOk(alice), 'no blocker: Done Blocking is on').toBeEnabled({ timeout: 5_000 });
+  log('blocker removed', { disabled: await decisionOk(alice).isDisabled(), tip: await decisionOkTip(alice) });
 
-    // The wall left combat, so its arrow simply goes — both screens.
-    await expect.poll(() => blockArrow(alice, x, brute), { timeout: 10_000, message: "the arrow goes on alice's screen once the blocker leaves" }).toBe('none');
-    await expect.poll(() => blockArrow(bob, x, brute), { timeout: 10_000, message: "and on bob's" }).toBe('none');
+  // The wall left combat, so its arrow simply goes — both screens.
+  await expect.poll(() => blockArrow(alice, x, brute), { timeout: 10_000, message: "the arrow goes on alice's screen once the blocker leaves" }).toBe('none');
+  await expect.poll(() => blockArrow(bob, x, brute), { timeout: 10_000, message: "and on bob's" }).toBe('none');
 
-    await declare(alice, bob);
-    expect(await blocks(alice), 'nothing blocks').toEqual([]);
-    await expect.poll(() => ownLife(alice), { timeout: 10_000, message: 'the unblocked Brute’s 3 reach alice' }).toBe('17');
-    log('declared', { life: await ownLife(alice) });
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  await declare(alice, bob);
+  expect(await blocks(alice), 'nothing blocks').toEqual([]);
+  await expect.poll(() => ownLife(alice), { timeout: 10_000, message: 'the unblocked Brute’s 3 reach alice' }).toBe('17');
+  log('declared', { life: await ownLife(alice) });
 });

@@ -69,7 +69,7 @@ import { checkIsolation, draftEnvelopes, type SeatLog } from './isolation.ts';
 import { enterMyGame, enterMyGames, litCard, makeTitled, ROOM_PAGE, resizeWindow, roomIdFromAddress, serverLog as readServerLog } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
 import { openFriend, specVideoSlug, type Friend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
 import { turnNumber } from './play/turn.ts';
 import { isProductImage } from './art.ts';
@@ -926,16 +926,13 @@ async function pressIntoTurnOne(pages: readonly Page[]): Promise<void> {
     .toBeGreaterThanOrEqual(1);
 }
 
-test(
+forgeTest(
   titled(
     'the operator’s full sequence: draft a pod, build and save decks, go away and come back, press Play, and land in turn 1 in real Forge',
   ),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(7 * 60_000);
 
-    const stack = await startPlayStack(forge);
     let alice: Player | undefined;
     let bob: Player | undefined;
     try {
@@ -1006,19 +1003,15 @@ test(
     } finally {
       if (alice) await finalizeVideo(alice);
       if (bob) await finalizeVideo(bob);
-      await stack.stop();
     }
   },
 );
 
-test(
+forgeTest(
   titled('one drafter and two bots, the whole way: draft, build, Play, lose game 1, sideboard, lose game 2, the bots play round 2 out, and the pod’s standings say so'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(16 * 60_000);
 
-    const stack = await startPlayStack(forge);
     let alice: Player | undefined;
     try {
       alice = await join(browser, 'alice');
@@ -1171,7 +1164,6 @@ test(
       await expect(tile.locator('.deckpick__name')).toHaveText('Solo cube', { timeout: UI_TIMEOUT });
     } finally {
       if (alice) await finalizeVideo(alice);
-      await stack.stop();
     }
   },
 );

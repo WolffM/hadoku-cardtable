@@ -14,7 +14,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { PREFIX } from './identities.ts';
 import { makeTitled, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 
 const forge = forgeAvailability();
@@ -55,48 +55,41 @@ async function sawLeaderClose(page: Page): Promise<boolean> {
   return page.evaluate(() => (window as unknown as { __sawLeaderClose: boolean }).__sawLeaderClose);
 }
 
-test(titled('the leader presses Home, comes back still leading, and the other player never had the leader’s controls'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the leader presses Home, comes back still leading, and the other player never had the leader’s controls'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    await alice.page.goto(`${stack.origin}${PREFIX}/`);
-    await submitCreateRoom(alice.page, { name: `e2e w128d ${Date.now()}` });
-    const roomId = await roomIdFromAddress(alice.page);
-    const aliceRoom = alice.page.getByTestId('constructed');
-    const bobRoom = bob.page.getByTestId('constructed');
-    await expect(alice.page.getByTestId('room-close'), 'alice made the room, so she leads it').toBeVisible({ timeout: UI_TIMEOUT });
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  await alice.page.goto(`${stack.origin}${PREFIX}/`);
+  await submitCreateRoom(alice.page, { name: `e2e w128d ${Date.now()}` });
+  const roomId = await roomIdFromAddress(alice.page);
+  const aliceRoom = alice.page.getByTestId('constructed');
+  const bobRoom = bob.page.getByTestId('constructed');
+  await expect(alice.page.getByTestId('room-close'), 'alice made the room, so she leads it').toBeVisible({ timeout: UI_TIMEOUT });
 
-    await enterRoom(bob, stack.origin, roomId);
-    await expect(aliceRoom, 'alice sees bob join').toHaveAttribute('data-members', '2', { timeout: UI_TIMEOUT });
-    await watchForLeaderClose(bob.page);
-    const leaderId = (await roomAsSeenBy(alice.page, roomId)).you.id;
+  await enterRoom(bob, stack.origin, roomId);
+  await expect(aliceRoom, 'alice sees bob join').toHaveAttribute('data-members', '2', { timeout: UI_TIMEOUT });
+  await watchForLeaderClose(bob.page);
+  const leaderId = (await roomAsSeenBy(alice.page, roomId)).you.id;
 
-    // Alice goes home: the room's leave, and the front page.
-    await alice.page.getByTestId('chrome-home').click();
-    await expect.poll(() => alice.page.evaluate(() => window.location.pathname), { message: 'alice is on the front page', timeout: UI_TIMEOUT }).not.toMatch(/\/room\//);
-    await expect(bobRoom, 'bob sees alice go').toHaveAttribute('data-members', '1', { timeout: UI_TIMEOUT });
-    const away = await roomAsSeenBy(bob.page, roomId);
-    expect(away.members.map((m) => m.id), 'Home ended her membership').not.toContain(leaderId);
-    expect(away.leader, 'alice still leads while she is away').toBe(leaderId);
-    expect(away.you.leader, 'bob does not lead').toBe(false);
-    // A refusal from the server, not only a missing button: bob may not hand the room to himself.
-    const taken = await bob.context.request.post(`${stack.origin}${PREFIX}/api/rooms/${roomId}/leader`, { data: { memberId: away.you.id } });
-    expect(taken.status(), 'bob cannot take the lead').toBe(403);
+  // Alice goes home: the room's leave, and the front page.
+  await alice.page.getByTestId('chrome-home').click();
+  await expect.poll(() => alice.page.evaluate(() => window.location.pathname), { message: 'alice is on the front page', timeout: UI_TIMEOUT }).not.toMatch(/\/room\//);
+  await expect(bobRoom, 'bob sees alice go').toHaveAttribute('data-members', '1', { timeout: UI_TIMEOUT });
+  const away = await roomAsSeenBy(bob.page, roomId);
+  expect(away.members.map((m) => m.id), 'Home ended her membership').not.toContain(leaderId);
+  expect(away.leader, 'alice still leads while she is away').toBe(leaderId);
+  expect(away.you.leader, 'bob does not lead').toBe(false);
+  // A refusal from the server, not only a missing button: bob may not hand the room to himself.
+  const taken = await bob.context.request.post(`${stack.origin}${PREFIX}/api/rooms/${roomId}/leader`, { data: { memberId: away.you.id } });
+  expect(taken.status(), 'bob cannot take the lead').toBe(403);
 
-    // Alice comes back and has the leader's controls again.
-    await enterRoom(alice, stack.origin, roomId);
-    await expect(bobRoom, 'bob sees alice back').toHaveAttribute('data-members', '2', { timeout: UI_TIMEOUT });
-    await expect(alice.page.getByTestId('room-close'), 'alice is back leading').toBeVisible({ timeout: UI_TIMEOUT });
-    const back = await roomAsSeenBy(alice.page, roomId);
-    expect(back.leader).toBe(leaderId);
-    expect(back.you.leader).toBe(true);
-    await expect(bob.page.getByTestId('room-close')).toHaveCount(0);
-    expect(await sawLeaderClose(bob.page), 'bob never drew the leader’s Close').toBe(false);
-  } finally {
-    await stack.stop();
-  }
+  // Alice comes back and has the leader's controls again.
+  await enterRoom(alice, stack.origin, roomId);
+  await expect(bobRoom, 'bob sees alice back').toHaveAttribute('data-members', '2', { timeout: UI_TIMEOUT });
+  await expect(alice.page.getByTestId('room-close'), 'alice is back leading').toBeVisible({ timeout: UI_TIMEOUT });
+  const back = await roomAsSeenBy(alice.page, roomId);
+  expect(back.leader).toBe(leaderId);
+  expect(back.you.leader).toBe(true);
+  await expect(bob.page.getByTestId('room-close')).toHaveCount(0);
+  expect(await sawLeaderClose(bob.page), 'bob never drew the leader’s Close').toBe(false);
 });

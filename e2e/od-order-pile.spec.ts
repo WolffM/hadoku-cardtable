@@ -34,7 +34,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { castCard, clickPermanent, handIds, livePrompt, makeTitled, offeredCard, passOverStack, promptMethod, resizeWindow, serverLog } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { dragRowOnto, settle } from './play/order.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -172,225 +172,197 @@ async function ownPermanent(page: Page, name: string): Promise<number> {
   return id!;
 }
 
-test(
+forgeTest(
   titled(
     'Tezzeret’s “put the rest on the bottom in any order”: one row of whole cards under “Bottom” with the library’s ghost before it, the card Forge puts next to the library touching it, no scroll bar at 1280×800 or 1366×768, and a drag reorders it',
   ),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(4 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice, bob } = await startScenarioMatch(browser, stack, 'od-tezzeret-pile');
-      const page = alice.page;
-      await resizeWindow(page, SIZES[0]);
+    const { alice, bob } = await startScenarioMatch(browser, stack, 'od-tezzeret-pile');
+    const page = alice.page;
+    await resizeWindow(page, SIZES[0]);
 
-      const tezzeret = await ownPermanent(page, 'Tezzeret, Agent of Bolas');
-      expect(await clickPermanent(page, tezzeret), 'Tezzeret is offered').toBe(true);
-      const plusOne = page.locator('section[data-prompt="getAbilityToPlay"] [data-testid="prompt-choice"]').filter({ hasText: 'top five cards' });
-      // The +1, then whatever stands between it and the order: priority on its way off the stack, and
-      // Dig's optional artifact pick, which has nothing to take here.
-      await expect
-        .poll(
-          async () => {
-            const method = await promptMethod(page);
-            if (method === 'order') return 'order';
-            if ((await plusOne.count()) > 0) await plusOne.first().click({ timeout: 1_000 }).catch(() => undefined);
-            else if (method !== null) await answerPrompt(page).catch(() => undefined);
-            for (const p of [page, bob.page]) await passOverStack(p);
-            return method ?? 'none';
-          },
-          { timeout: 60_000, intervals: [250], message: 'Forge asks the order of the cards going to the bottom' },
-        )
-        .toBe('order');
-      const prompt = livePrompt(page);
-      console.log(`[od] tezzeret prompt ${JSON.stringify(((await prompt.textContent()) ?? '').replace(/\s+/g, ' ').slice(0, 200))} headings ${JSON.stringify(await prompt.locator('.prompt__col-head').allInnerTexts())}`);
-      await expect(prompt, 'no "Closest to" caption anywhere').not.toContainText('Closest to');
-      const source = page.getByTestId('zone-source');
-      const dest = page.getByTestId('zone-dest');
-      await expect(prompt.locator('.prompt__title'), 'the sheet is named by the library').toHaveText('Your library');
-      // An order that places every card is one zone, every card in it from the start.
-      await expect.poll(() => rowsIds(dest), { message: 'all five cards are in the one zone' }).toHaveLength(5);
-      await expect(source, 'no second zone').toHaveCount(0);
+    const tezzeret = await ownPermanent(page, 'Tezzeret, Agent of Bolas');
+    expect(await clickPermanent(page, tezzeret), 'Tezzeret is offered').toBe(true);
+    const plusOne = page.locator('section[data-prompt="getAbilityToPlay"] [data-testid="prompt-choice"]').filter({ hasText: 'top five cards' });
+    // The +1, then whatever stands between it and the order: priority on its way off the stack, and
+    // Dig's optional artifact pick, which has nothing to take here.
+    await expect
+      .poll(
+        async () => {
+          const method = await promptMethod(page);
+          if (method === 'order') return 'order';
+          if ((await plusOne.count()) > 0) await plusOne.first().click({ timeout: 1_000 }).catch(() => undefined);
+          else if (method !== null) await answerPrompt(page).catch(() => undefined);
+          for (const p of [page, bob.page]) await passOverStack(p);
+          return method ?? 'none';
+        },
+        { timeout: 60_000, intervals: [250], message: 'Forge asks the order of the cards going to the bottom' },
+      )
+      .toBe('order');
+    const prompt = livePrompt(page);
+    console.log(`[od] tezzeret prompt ${JSON.stringify(((await prompt.textContent()) ?? '').replace(/\s+/g, ' ').slice(0, 200))} headings ${JSON.stringify(await prompt.locator('.prompt__col-head').allInnerTexts())}`);
+    await expect(prompt, 'no "Closest to" caption anywhere').not.toContainText('Closest to');
+    const source = page.getByTestId('zone-source');
+    const dest = page.getByTestId('zone-dest');
+    await expect(prompt.locator('.prompt__title'), 'the sheet is named by the library').toHaveText('Your library');
+    // An order that places every card is one zone, every card in it from the start.
+    await expect.poll(() => rowsIds(dest), { message: 'all five cards are in the one zone' }).toHaveLength(5);
+    await expect(source, 'no second zone').toHaveCount(0);
 
-      for (const size of SIZES) {
-        await resizeWindow(page, size);
-        await expectRows(page, 'tezzeret');
-      }
-      await resizeWindow(page, SIZES[0]);
-
-      await expect(prompt.getByRole('heading', { name: /^Unplaced/ }), 'no "Unplaced" heading').toHaveCount(0);
-      for (const size of SIZES) {
-        await resizeWindow(page, size);
-        const placed = (await expectRows(page, 'tezzeret placed')).find((r) => r.list === 'zone-dest')!;
-        // Forge reverses this answer and slides each card under the library in turn
-        // (`PlayerControllerHuman.orderMoveToZoneList`, `DigEffect`'s `LibraryPosition2` -1): the answer's
-        // LAST card goes under first, so it is the one next to the rest of the library. That answer runs from
-        // its lowest card (`first: 'bottom'`), so it is drawn the other way round: the card next to the
-        // library is the leftmost, against the ghost, and the library's new bottom card the rightmost.
-        expectLibraryGroup(placed, 'tezzeret placed', 'bottom', placed.ids[0]!);
-      }
-      await resizeWindow(page, SIZES[0]);
-
-      const order = await rowsIds(dest);
-      const card = (id: number): Locator => prompt.locator(`li[data-card-id="${id}"]`);
-      const lowest = order[order.length - 1]!;
-      await dragRowOnto(page, card(lowest), card(order[0]!), 'before');
-      await expect.poll(() => rowsIds(dest), { message: 'the lowest card, dragged before the first, is now the first' }).toEqual([lowest, ...order.slice(0, -1)]);
-      await expectRows(page, 'tezzeret reordered');
-
-      await page.getByTestId('prompt-submit').click();
-      await expect.poll(() => promptMethod(page), { timeout: 15_000, message: 'the order reached Forge' }).not.toBe('order');
-    } finally {
-      await stack.stop();
+    for (const size of SIZES) {
+      await resizeWindow(page, size);
+      await expectRows(page, 'tezzeret');
     }
+    await resizeWindow(page, SIZES[0]);
+
+    await expect(prompt.getByRole('heading', { name: /^Unplaced/ }), 'no "Unplaced" heading').toHaveCount(0);
+    for (const size of SIZES) {
+      await resizeWindow(page, size);
+      const placed = (await expectRows(page, 'tezzeret placed')).find((r) => r.list === 'zone-dest')!;
+      // Forge reverses this answer and slides each card under the library in turn
+      // (`PlayerControllerHuman.orderMoveToZoneList`, `DigEffect`'s `LibraryPosition2` -1): the answer's
+      // LAST card goes under first, so it is the one next to the rest of the library. That answer runs from
+      // its lowest card (`first: 'bottom'`), so it is drawn the other way round: the card next to the
+      // library is the leftmost, against the ghost, and the library's new bottom card the rightmost.
+      expectLibraryGroup(placed, 'tezzeret placed', 'bottom', placed.ids[0]!);
+    }
+    await resizeWindow(page, SIZES[0]);
+
+    const order = await rowsIds(dest);
+    const card = (id: number): Locator => prompt.locator(`li[data-card-id="${id}"]`);
+    const lowest = order[order.length - 1]!;
+    await dragRowOnto(page, card(lowest), card(order[0]!), 'before');
+    await expect.poll(() => rowsIds(dest), { message: 'the lowest card, dragged before the first, is now the first' }).toEqual([lowest, ...order.slice(0, -1)]);
+    await expectRows(page, 'tezzeret reordered');
+
+    await page.getByTestId('prompt-submit').click();
+    await expect.poll(() => promptMethod(page), { timeout: 15_000, message: 'the order reached Forge' }).not.toBe('order');
   },
 );
 
-test(
+forgeTest(
   titled('Foresee’s Scry 4: “Top” runs into the library’s ghost and “Bottom” starts at its own, no scroll bar, and Foresee draws the two cards drawn farthest from the ghost'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice } = await startScenarioMatch(browser, stack, 'scry-one-prompt');
-      const page = alice.page;
-      await resizeWindow(page, SIZES[0]);
-      const foresee = await offeredCard(page, 'Foresee', { zone: 'hand', timeout: 30_000, message: 'alice is offered Foresee' });
-      await castCard(page, foresee!);
-      await expect.poll(() => promptMethod(page), { timeout: 20_000, message: 'the scry opened' }).toBe('order');
+    const { alice } = await startScenarioMatch(browser, stack, 'scry-one-prompt');
+    const page = alice.page;
+    await resizeWindow(page, SIZES[0]);
+    const foresee = await offeredCard(page, 'Foresee', { zone: 'hand', timeout: 30_000, message: 'alice is offered Foresee' });
+    await castCard(page, foresee!);
+    await expect.poll(() => promptMethod(page), { timeout: 20_000, message: 'the scry opened' }).toBe('order');
 
-      const prompt = livePrompt(page);
-      const top = page.getByTestId('zone-source');
-      const bottom = page.getByTestId('zone-dest');
-      await expect(top.locator(':scope > li'), 'Scry 4: all four start on top').toHaveCount(4);
-      for (const size of SIZES) {
-        await resizeWindow(page, size);
-        const rows = await expectRows(page, 'scry');
-        const onTop = rows.find((r) => r.list === 'zone-source')!;
-        // The top group's first card is the library's new top card (`GameAction.scry` reverses it and puts
-        // each on top in turn): the last is the one resting on the rest of the library.
-        expectLibraryGroup(onTop, 'scry', 'top', onTop.ids[onTop.ids.length - 1]!);
-        expect(onTop.drawn[0], 'scry: the library’s new top card is drawn leftmost').toBe(onTop.ids[0]);
-        const under = rows.find((r) => r.list === 'zone-dest')!;
-        expect(under.heading, 'scry: the bottom group says where its cards go').toBe('Bottom');
-      }
-      await resizeWindow(page, SIZES[0]);
-
-      const [a, b] = (await rowsIds(top)) as [number, number, number, number];
-      await dragRowOnto(page, prompt.locator(`li[data-card-id="${b}"]`), bottom);
-      await expect.poll(() => rowsIds(bottom), { message: 'the second card went to the bottom' }).toEqual([b]);
-      let drawnTop: number[] = [];
-      for (const size of SIZES) {
-        await resizeWindow(page, size);
-        const rows = await expectRows(page, 'scry split');
-        const onTop = rows.find((r) => r.list === 'zone-source')!;
-        expectLibraryGroup(onTop, 'scry split', 'top', onTop.ids[onTop.ids.length - 1]!);
-        // One card under the library: it is the one next to it (`GameAction.scry` slides each under in turn).
-        expectLibraryGroup(rows.find((r) => r.list === 'zone-dest')!, 'scry split', 'bottom', b);
-        drawnTop = onTop.drawn;
-      }
-      expect((await rowsIds(top))[0], 'the first card is still the top one').toBe(a);
-
-      const handBefore = await handIds(page);
-      await page.getByTestId('prompt-submit').click();
-      await expect.poll(async () => (await handIds(page)).length, { timeout: 20_000, message: 'Foresee draws two' }).toBe(handBefore.length + 2);
-      const drew = (await handIds(page)).filter((id) => !handBefore.includes(id));
-      console.log(`[od] scry drew ${JSON.stringify(drew)} top row from the left ${JSON.stringify(drawnTop)}`);
-      expect([...drew].sort(), 'Foresee drew the two cards drawn farthest from the library’s ghost').toEqual(drawnTop.slice(0, 2).sort());
-    } finally {
-      await stack.stop();
+    const prompt = livePrompt(page);
+    const top = page.getByTestId('zone-source');
+    const bottom = page.getByTestId('zone-dest');
+    await expect(top.locator(':scope > li'), 'Scry 4: all four start on top').toHaveCount(4);
+    for (const size of SIZES) {
+      await resizeWindow(page, size);
+      const rows = await expectRows(page, 'scry');
+      const onTop = rows.find((r) => r.list === 'zone-source')!;
+      // The top group's first card is the library's new top card (`GameAction.scry` reverses it and puts
+      // each on top in turn): the last is the one resting on the rest of the library.
+      expectLibraryGroup(onTop, 'scry', 'top', onTop.ids[onTop.ids.length - 1]!);
+      expect(onTop.drawn[0], 'scry: the library’s new top card is drawn leftmost').toBe(onTop.ids[0]);
+      const under = rows.find((r) => r.list === 'zone-dest')!;
+      expect(under.heading, 'scry: the bottom group says where its cards go').toBe('Bottom');
     }
+    await resizeWindow(page, SIZES[0]);
+
+    const [a, b] = (await rowsIds(top)) as [number, number, number, number];
+    await dragRowOnto(page, prompt.locator(`li[data-card-id="${b}"]`), bottom);
+    await expect.poll(() => rowsIds(bottom), { message: 'the second card went to the bottom' }).toEqual([b]);
+    let drawnTop: number[] = [];
+    for (const size of SIZES) {
+      await resizeWindow(page, size);
+      const rows = await expectRows(page, 'scry split');
+      const onTop = rows.find((r) => r.list === 'zone-source')!;
+      expectLibraryGroup(onTop, 'scry split', 'top', onTop.ids[onTop.ids.length - 1]!);
+      // One card under the library: it is the one next to it (`GameAction.scry` slides each under in turn).
+      expectLibraryGroup(rows.find((r) => r.list === 'zone-dest')!, 'scry split', 'bottom', b);
+      drawnTop = onTop.drawn;
+    }
+    expect((await rowsIds(top))[0], 'the first card is still the top one').toBe(a);
+
+    const handBefore = await handIds(page);
+    await page.getByTestId('prompt-submit').click();
+    await expect.poll(async () => (await handIds(page)).length, { timeout: 20_000, message: 'Foresee draws two' }).toBe(handBefore.length + 2);
+    const drew = (await handIds(page)).filter((id) => !handBefore.includes(id));
+    console.log(`[od] scry drew ${JSON.stringify(drew)} top row from the left ${JSON.stringify(drawnTop)}`);
+    expect([...drew].sort(), 'Foresee drew the two cards drawn farthest from the library’s ghost').toEqual(drawnTop.slice(0, 2).sort());
   },
 );
 
-test(
+forgeTest(
   titled('Ponder’s “put them back in any order”: one row of whole cards under “Top” ending at the library’s ghost, no scroll bar, and Ponder draws the card drawn farthest from the ghost'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice } = await startScenarioMatch(browser, stack, 'order-drag-ponder');
-      const page = alice.page;
-      await resizeWindow(page, SIZES[0]);
-      const ponder = await offeredCard(page, 'Ponder', { zone: 'hand', timeout: 30_000, message: 'alice is offered Ponder' });
-      await castCard(page, ponder!);
-      await expect.poll(() => promptMethod(page), { timeout: 20_000, message: 'Ponder’s order opened' }).toBe('order');
+    const { alice } = await startScenarioMatch(browser, stack, 'order-drag-ponder');
+    const page = alice.page;
+    await resizeWindow(page, SIZES[0]);
+    const ponder = await offeredCard(page, 'Ponder', { zone: 'hand', timeout: 30_000, message: 'alice is offered Ponder' });
+    await castCard(page, ponder!);
+    await expect.poll(() => promptMethod(page), { timeout: 20_000, message: 'Ponder’s order opened' }).toBe('order');
 
-      const prompt = livePrompt(page);
-      await expect(prompt, 'no "Closest to" caption anywhere').not.toContainText('Closest to');
-      const dest = page.getByTestId('zone-dest');
-      await expect.poll(() => rowsIds(dest), { message: 'the three are in the one zone from the start' }).toHaveLength(3);
-      await expect(page.getByTestId('zone-source'), 'no second zone to empty').toHaveCount(0);
-      let drawnDest: number[] = [];
-      for (const size of SIZES) {
-        await resizeWindow(page, size);
-        const placed = (await expectRows(page, 'ponder')).find((r) => r.list === 'zone-dest')!;
-        // Forge reverses the answer and puts each card on top in turn (`RearrangeTopOfLibraryEffect`): the
-        // answer's first card ends on top, its last rests on the rest of the library.
-        expectLibraryGroup(placed, 'ponder', 'top', placed.ids[placed.ids.length - 1]!);
-        drawnDest = placed.drawn;
-      }
-      await resizeWindow(page, SIZES[0]);
-
-      const handBefore = await handIds(page);
-      await page.getByTestId('prompt-submit').click();
-      await expect.poll(() => confirmOpen(page), { timeout: 15_000, message: 'Ponder asks whether to shuffle' }).toBe(true);
-      await answerConfirm(page, 'no');
-      await expect.poll(async () => (await handIds(page)).length, { timeout: 15_000, message: 'Ponder draws' }).toBe(handBefore.length + 1);
-      const drew = (await handIds(page)).filter((id) => !handBefore.includes(id));
-      console.log(`[od] ponder drew ${JSON.stringify(drew)} row from the left ${JSON.stringify(drawnDest)}`);
-      expect(drew, 'Ponder drew the card drawn farthest from the library’s ghost').toEqual([drawnDest[0]]);
-    } finally {
-      await stack.stop();
+    const prompt = livePrompt(page);
+    await expect(prompt, 'no "Closest to" caption anywhere').not.toContainText('Closest to');
+    const dest = page.getByTestId('zone-dest');
+    await expect.poll(() => rowsIds(dest), { message: 'the three are in the one zone from the start' }).toHaveLength(3);
+    await expect(page.getByTestId('zone-source'), 'no second zone to empty').toHaveCount(0);
+    let drawnDest: number[] = [];
+    for (const size of SIZES) {
+      await resizeWindow(page, size);
+      const placed = (await expectRows(page, 'ponder')).find((r) => r.list === 'zone-dest')!;
+      // Forge reverses the answer and puts each card on top in turn (`RearrangeTopOfLibraryEffect`): the
+      // answer's first card ends on top, its last rests on the rest of the library.
+      expectLibraryGroup(placed, 'ponder', 'top', placed.ids[placed.ids.length - 1]!);
+      drawnDest = placed.drawn;
     }
+    await resizeWindow(page, SIZES[0]);
+
+    const handBefore = await handIds(page);
+    await page.getByTestId('prompt-submit').click();
+    await expect.poll(() => confirmOpen(page), { timeout: 15_000, message: 'Ponder asks whether to shuffle' }).toBe(true);
+    await answerConfirm(page, 'no');
+    await expect.poll(async () => (await handIds(page)).length, { timeout: 15_000, message: 'Ponder draws' }).toBe(handBefore.length + 1);
+    const drew = (await handIds(page)).filter((id) => !handBefore.includes(id));
+    console.log(`[od] ponder drew ${JSON.stringify(drew)} row from the left ${JSON.stringify(drawnDest)}`);
+    expect(drew, 'Ponder drew the card drawn farthest from the library’s ghost').toEqual([drawnDest[0]]);
   },
 );
 
 /** `ol-relic-exile.state`'s graveyard for alice: the cards "Exile all graveyards" moves together. */
 const RELIC_GRAVEYARD = ['Lightning Bolt', 'Counterspell', 'Ponder'];
 
-test(
+forgeTest(
   titled('Relic of Progenitus’s “exile all graveyards”: Forge’s exile order is answered for alice, no order sheet opens, and her three graveyard cards land in exile'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice, bob } = await startScenarioMatch(browser, stack, 'ol-relic-exile');
-      const page = alice.page;
-      await resizeWindow(page, SIZES[0]);
-      const relic = await ownPermanent(page, 'Relic of Progenitus');
-      expect(await clickPermanent(page, relic), 'Relic of Progenitus is offered').toBe(true);
-      const exileAll = page.locator('section[data-prompt="getAbilityToPlay"] [data-testid="prompt-choice"]').filter({ hasText: /graveyards/i });
-      const exiled = page.locator('.seat[data-viewer] [data-zone="exile"] [data-board-card]');
-      const shown = new Set<string>();
-      await expect
-        .poll(
-          async () => {
-            const method = await promptMethod(page);
-            if (method !== null) shown.add(method);
-            if ((await exileAll.count()) > 0) await exileAll.first().click({ timeout: 1_000 }).catch(() => undefined);
-            else if (method !== null && method !== 'order') await answerPrompt(page).catch(() => undefined);
-            for (const p of [page, bob.page]) await passOverStack(p);
-            const names = await exiled.evaluateAll((els) => els.map((e) => e.querySelector('.card__name')?.textContent?.trim() ?? ''));
-            return RELIC_GRAVEYARD.filter((name) => names.includes(name)).length;
-          },
-          { timeout: 60_000, intervals: [250], message: 'the three graveyard cards reached exile' },
-        )
-        .toBe(RELIC_GRAVEYARD.length);
-      const answered = serverLog(stack).filter((r) => r.evt === 'ask-auto-answered' && r.seat === 0 && r.method === 'order');
-      console.log(`[od] relic shown ${JSON.stringify([...shown])} answered ${JSON.stringify(answered.map((r) => r.why))}`);
-      expect(answered.map((r) => r.why), 'Forge asked the exile order and the server answered it with Forge’s own').toEqual(['exile has no order']);
-      expect([...shown], 'no order sheet opened').not.toContain('order');
-    } finally {
-      await stack.stop();
-    }
+    const { alice, bob } = await startScenarioMatch(browser, stack, 'ol-relic-exile');
+    const page = alice.page;
+    await resizeWindow(page, SIZES[0]);
+    const relic = await ownPermanent(page, 'Relic of Progenitus');
+    expect(await clickPermanent(page, relic), 'Relic of Progenitus is offered').toBe(true);
+    const exileAll = page.locator('section[data-prompt="getAbilityToPlay"] [data-testid="prompt-choice"]').filter({ hasText: /graveyards/i });
+    const exiled = page.locator('.seat[data-viewer] [data-zone="exile"] [data-board-card]');
+    const shown = new Set<string>();
+    await expect
+      .poll(
+        async () => {
+          const method = await promptMethod(page);
+          if (method !== null) shown.add(method);
+          if ((await exileAll.count()) > 0) await exileAll.first().click({ timeout: 1_000 }).catch(() => undefined);
+          else if (method !== null && method !== 'order') await answerPrompt(page).catch(() => undefined);
+          for (const p of [page, bob.page]) await passOverStack(p);
+          const names = await exiled.evaluateAll((els) => els.map((e) => e.querySelector('.card__name')?.textContent?.trim() ?? ''));
+          return RELIC_GRAVEYARD.filter((name) => names.includes(name)).length;
+        },
+        { timeout: 60_000, intervals: [250], message: 'the three graveyard cards reached exile' },
+      )
+      .toBe(RELIC_GRAVEYARD.length);
+    const answered = serverLog(stack).filter((r) => r.evt === 'ask-auto-answered' && r.seat === 0 && r.method === 'order');
+    console.log(`[od] relic shown ${JSON.stringify([...shown])} answered ${JSON.stringify(answered.map((r) => r.why))}`);
+    expect(answered.map((r) => r.why), 'Forge asked the exile order and the server answered it with Forge’s own').toEqual(['exile has no order']);
+    expect([...shown], 'no order sheet opened').not.toContain('order');
   },
 );

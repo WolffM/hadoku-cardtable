@@ -35,7 +35,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickHandCard, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow, says, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { jankIn, longFrames, timeOrigin, watchLongFrames } from './play/jank.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -114,133 +114,126 @@ const fireballs = (page: Page): Promise<number[]> => page.evaluate(() => (window
 const fireballFrames = (page: Page): Promise<number[]> => page.evaluate(() => (window as unknown as { __fireballFrames: number[] }).__fireballFrames);
 const gapsOf = (times: number[]): number[] => times.slice(1).map((t, i) => Math.round(t - times[i]!));
 
-test(titled('promo-valakut, bob on Auto Yield: the triggers resolve one at a time, a short gap apart, on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('promo-valakut, bob on Auto Yield: the triggers resolve one at a time, a short gap apart, on both screens'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    // Paced, as the trailer was filmed: e2e seats default to Fast Mode, which holds nothing.
-    const slow = async (p: Page): Promise<void> => setPlayFastModeDefault(p.context(), false);
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'promo-valakut', { beforeAlice: slow, beforeBob: slow });
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, TRAILER);
-    const page = alice.page;
-    let scapeshift: number | undefined;
-    await expect.poll(async () => (scapeshift = await offeredNamed(page, 'Scapeshift')), { timeout: 60_000, message: 'alice is offered Scapeshift' }).not.toBeUndefined();
-    const yieldSlot = bob.page.getByTestId('live-button-end-turn');
-    await expect(yieldSlot, "bob's slot offers Auto Yield on alice's turn").toHaveText('Auto Yield');
-    await yieldSlot.click();
-    await expect(yieldSlot).toHaveAttribute('data-yield', 'on');
-    await clickHandCard(page, scapeshift!);
+  // Paced, as the trailer was filmed: e2e seats default to Fast Mode, which holds nothing.
+  const slow = async (p: Page): Promise<void> => setPlayFastModeDefault(p.context(), false);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'promo-valakut', { beforeAlice: slow, beforeBob: slow });
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, TRAILER);
+  const page = alice.page;
+  let scapeshift: number | undefined;
+  await expect.poll(async () => (scapeshift = await offeredNamed(page, 'Scapeshift')), { timeout: 60_000, message: 'alice is offered Scapeshift' }).not.toBeUndefined();
+  const yieldSlot = bob.page.getByTestId('live-button-end-turn');
+  await expect(yieldSlot, "bob's slot offers Auto Yield on alice's turn").toHaveText('Auto Yield');
+  await yieldSlot.click();
+  await expect(yieldSlot).toHaveAttribute('data-yield', 'on');
+  await clickHandCard(page, scapeshift!);
 
-    let lastSays = '';
-    let searched = false;
-    await expect
-      .poll(
-        async () => {
-          const text = await says(page);
-          if (text !== lastSays) console.log(`[wresolve] alice says "${(lastSays = text).trim().slice(0, 120)}"`);
-          if (/Valakut, the Molten Pinnacle/.test(text) && !/^Priority|^Do you want to deal/.test(text)) return true;
-          const sheet = await tiles(page);
-          if (sheet.some((t) => /Valakut/.test(t.text))) {
-            await pick(page, [...sheet.filter((t) => /Valakut/.test(t.text)), ...sheet.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
-            searched = true;
-          } else if (sheet.length >= 11 && !searched) {
-            await pick(page, sheet.map((t) => t.id));
-          } else if (!(await pressPaymentAuto(page))) {
-            await pressIfThere(page, '[data-testid="prompt-confirm-yes"]:enabled');
-            if (searched) await answerPrompt(page).catch(() => null);
-          }
-          return false;
-        },
-        { timeout: 120_000, intervals: [300], message: "alice's first Valakut target question is up" },
-      )
-      .toBe(true);
-
-    for (const p of [alice.page, bob.page]) {
-      await watchFireballs(p);
-      await watchLongFrames(p);
-    }
-    const fromAim = serverLog(stack).length;
-    const same = page.getByTestId('live-same-target');
-    await expect(same, 'the target question offers "same target for all"').toHaveCount(1);
-    await same.check();
-    await page.locator('[data-player-face]:not([data-viewer])').click();
-
-    const bobLife = page.locator('.seat:not([data-viewer]) [data-testid="life"]');
-    await expect
-      .poll(
-        async () => {
+  let lastSays = '';
+  let searched = false;
+  await expect
+    .poll(
+      async () => {
+        const text = await says(page);
+        if (text !== lastSays) console.log(`[wresolve] alice says "${(lastSays = text).trim().slice(0, 120)}"`);
+        if (/Valakut, the Molten Pinnacle/.test(text) && !/^Priority|^Do you want to deal/.test(text)) return true;
+        const sheet = await tiles(page);
+        if (sheet.some((t) => /Valakut/.test(t.text))) {
+          await pick(page, [...sheet.filter((t) => /Valakut/.test(t.text)), ...sheet.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
+          searched = true;
+        } else if (sheet.length >= 11 && !searched) {
+          await pick(page, sheet.map((t) => t.id));
+        } else if (!(await pressPaymentAuto(page))) {
           await pressIfThere(page, '[data-testid="prompt-confirm-yes"]:enabled');
-          return Number(await bobLife.textContent());
-        },
-        { timeout: 60_000, intervals: [250], message: 'the triggers took bob to 0' },
-      )
-      .toBeLessThanOrEqual(0);
-    // The other screen draws what alice did after alice's own beats, one act at a time: it runs seconds behind.
-    for (const p of [alice.page, bob.page]) await expect.poll(async () => (await fireballs(p)).length, { timeout: 30_000, message: 'every hit is drawn' }).toBeGreaterThanOrEqual(6);
-    await page.waitForTimeout(2_000);
+          if (searched) await answerPrompt(page).catch(() => null);
+        }
+        return false;
+      },
+      { timeout: 120_000, intervals: [300], message: "alice's first Valakut target question is up" },
+    )
+    .toBe(true);
 
-    const log = serverLog(stack).slice(fromAim);
-    for (const [who, seat, p] of [['alice', 0, alice.page], ['bob', 1, bob.page]] as const) {
-      const times = await fireballs(p);
-      const gaps = gapsOf(times);
-      console.log(`[wresolve] ${who}: ${times.length} fireballs, gaps ${gaps.join(',')} ms`);
-      expect.soft(times.length, `${who}: a fireball per trigger that resolved before bob died`).toBeGreaterThanOrEqual(6);
-      expect.soft(gaps.filter((g, k) => g < TOGETHER * gapBefore(k + 2)), `${who}: no two triggers resolve together (each ≥ half its gap after the last)`).toEqual([]);
-      const shares = gaps.map((g, k) => g / gapBefore(k + 2));
-      const median = [...shares].sort((a, b) => a - b)[Math.floor(shares.length / 2)] ?? 0;
-      expect.soft(median, `${who}: the chain keeps its gaps (median ≥ ${MEDIAN.toFixed(2)} of each)`).toBeGreaterThanOrEqual(MEDIAN);
-
-      // The quickening, in the product's own word: each trigger's beats (`numbers.ts`'s `effect` report) ran faster.
-      const tempos = log.filter((r) => r.evt === 'client' && r.seat === seat && r.what === 'beats' && Number(r.hits) > 0).map((r) => Number(r.tempo));
-      console.log(`[wresolve] ${who}: the beats ran at tempo ${tempos.join(',')}`);
-      expect.soft(tempos.length, `${who}: each fireball's beats were reported`).toBeGreaterThanOrEqual(times.length);
-      expect.soft(
-        tempos.slice(1).filter((t, k) => !(t > tempos[k]! || t === 2.5)),
-        `${who}: the chain quickens — each trigger's tempo above the last's, up to the scale's 2.5`,
-      ).toEqual([]);
-
-      // Each set-off against the pacer's gap, from the last fireball's frame. The resolution's own frame reaches the seat
-      // when Forge sends it: the first state after Forge's word of that trigger's damage (server log, same host's clock).
-      const frames = await fireballFrames(p);
-      const longs = await longFrames(p);
-      const origin = await timeOrigin(p);
-      const wire = log.filter((r) => r.evt === 'wire-frame' && r.seat === seat);
-      const arrivals = wire.flatMap((r, i) =>
-        r.method === 'message' && /Valakut, the Molten Pinnacle deals 3/.test(String(r.message))
-          ? [Date.parse(String(wire.slice(i).find((n) => n.method === 'applyDelta')?.t ?? r.t)) - origin]
-          : [],
-      );
-      expect.soft(arrivals.length, `${who}: Forge's word of each trigger's damage is in the server log`).toBeGreaterThanOrEqual(times.length);
-      // What the screen added to each gap, past the frame that drew the last fireball and this one's frame reaching the
-      // seat (Forge's own pace is not the chain's drag), less the page's own long frames in between.
-      const added = times.slice(1).map((t, k) => {
-        const from = Math.max(frames[k] ?? times[k]!, arrivals[k + 1] ?? -Infinity);
-        return Math.round(t - from - jankIn(longs, from, t));
-      });
-      console.log(`[wresolve] ${who}: frames arrived ${gapsOf(arrivals.slice(0, times.length)).join(',')} ms apart; the screen added ${added.join(',')} ms`);
-      expect.soft(added.filter((a) => a > SLOWEST_MS), `${who}: the chain does not drag (each ≤ ${SLOWEST_MS} ms after the last one's frame and its own, past the page's long frames)`).toEqual([]);
-      // The last fireball kills: Forge's word that the game is over can come ahead of its frame, so that gap is not the chain's.
-      const links = times.slice(1, -1).map((t, k) => {
-        const anchor = frames[k] ?? times[k]!;
-        const target = gapBefore(k + 2);
-        const ready = Math.max(anchor + target, arrivals[k + 1] ?? -Infinity);
-        const jank = jankIn(longs, anchor, t);
-        return { setOff: Math.round(t - anchor), target: Math.round(target), late: Math.round(t - ready), jank: Math.round(jank) };
-      });
-      console.log(
-        `[wresolve] ${who}: set off ${links.map((l) => `${l.setOff}/${l.target}`).join(',')} ms (each/its gap); late ${links.map((l) => l.late).join(',')} ms past due or arrival; long frames ${links.map((l) => l.jank).join(',')} ms`,
-      );
-      expect.soft(links.filter((l) => l.setOff < l.target - EARLY_SLACK_MS), `${who}: no fireball sets off before its gap`).toEqual([]);
-      expect.soft(
-        links.filter((l) => l.late > l.jank + LATE_ALLOWANCE_MS),
-        `${who}: no fireball waits past its gap (or its frame's arrival) beyond the page's own long frames + ${LATE_ALLOWANCE_MS} ms`,
-      ).toEqual([]);
-    }
-    const held = log.filter((r) => r.evt === 'client' && r.seat === 0 && r.what === 'input-held');
-    expect.soft(held.map((r) => `${String(r.method)} ${String(r.ms)}ms`), "no decision of alice's was held during the chain").toEqual([]);
-  } finally {
-    await stack.stop();
+  for (const p of [alice.page, bob.page]) {
+    await watchFireballs(p);
+    await watchLongFrames(p);
   }
+  const fromAim = serverLog(stack).length;
+  const same = page.getByTestId('live-same-target');
+  await expect(same, 'the target question offers "same target for all"').toHaveCount(1);
+  await same.check();
+  await page.locator('[data-player-face]:not([data-viewer])').click();
+
+  const bobLife = page.locator('.seat:not([data-viewer]) [data-testid="life"]');
+  await expect
+    .poll(
+      async () => {
+        await pressIfThere(page, '[data-testid="prompt-confirm-yes"]:enabled');
+        return Number(await bobLife.textContent());
+      },
+      { timeout: 60_000, intervals: [250], message: 'the triggers took bob to 0' },
+    )
+    .toBeLessThanOrEqual(0);
+  // The other screen draws what alice did after alice's own beats, one act at a time: it runs seconds behind.
+  for (const p of [alice.page, bob.page]) await expect.poll(async () => (await fireballs(p)).length, { timeout: 30_000, message: 'every hit is drawn' }).toBeGreaterThanOrEqual(6);
+  await page.waitForTimeout(2_000);
+
+  const log = serverLog(stack).slice(fromAim);
+  for (const [who, seat, p] of [['alice', 0, alice.page], ['bob', 1, bob.page]] as const) {
+    const times = await fireballs(p);
+    const gaps = gapsOf(times);
+    console.log(`[wresolve] ${who}: ${times.length} fireballs, gaps ${gaps.join(',')} ms`);
+    expect.soft(times.length, `${who}: a fireball per trigger that resolved before bob died`).toBeGreaterThanOrEqual(6);
+    expect.soft(gaps.filter((g, k) => g < TOGETHER * gapBefore(k + 2)), `${who}: no two triggers resolve together (each ≥ half its gap after the last)`).toEqual([]);
+    const shares = gaps.map((g, k) => g / gapBefore(k + 2));
+    const median = [...shares].sort((a, b) => a - b)[Math.floor(shares.length / 2)] ?? 0;
+    expect.soft(median, `${who}: the chain keeps its gaps (median ≥ ${MEDIAN.toFixed(2)} of each)`).toBeGreaterThanOrEqual(MEDIAN);
+
+    // The quickening, in the product's own word: each trigger's beats (`numbers.ts`'s `effect` report) ran faster.
+    const tempos = log.filter((r) => r.evt === 'client' && r.seat === seat && r.what === 'beats' && Number(r.hits) > 0).map((r) => Number(r.tempo));
+    console.log(`[wresolve] ${who}: the beats ran at tempo ${tempos.join(',')}`);
+    expect.soft(tempos.length, `${who}: each fireball's beats were reported`).toBeGreaterThanOrEqual(times.length);
+    expect.soft(
+      tempos.slice(1).filter((t, k) => !(t > tempos[k]! || t === 2.5)),
+      `${who}: the chain quickens — each trigger's tempo above the last's, up to the scale's 2.5`,
+    ).toEqual([]);
+
+    // Each set-off against the pacer's gap, from the last fireball's frame. The resolution's own frame reaches the seat
+    // when Forge sends it: the first state after Forge's word of that trigger's damage (server log, same host's clock).
+    const frames = await fireballFrames(p);
+    const longs = await longFrames(p);
+    const origin = await timeOrigin(p);
+    const wire = log.filter((r) => r.evt === 'wire-frame' && r.seat === seat);
+    const arrivals = wire.flatMap((r, i) =>
+      r.method === 'message' && /Valakut, the Molten Pinnacle deals 3/.test(String(r.message))
+        ? [Date.parse(String(wire.slice(i).find((n) => n.method === 'applyDelta')?.t ?? r.t)) - origin]
+        : [],
+    );
+    expect.soft(arrivals.length, `${who}: Forge's word of each trigger's damage is in the server log`).toBeGreaterThanOrEqual(times.length);
+    // What the screen added to each gap, past the frame that drew the last fireball and this one's frame reaching the
+    // seat (Forge's own pace is not the chain's drag), less the page's own long frames in between.
+    const added = times.slice(1).map((t, k) => {
+      const from = Math.max(frames[k] ?? times[k]!, arrivals[k + 1] ?? -Infinity);
+      return Math.round(t - from - jankIn(longs, from, t));
+    });
+    console.log(`[wresolve] ${who}: frames arrived ${gapsOf(arrivals.slice(0, times.length)).join(',')} ms apart; the screen added ${added.join(',')} ms`);
+    expect.soft(added.filter((a) => a > SLOWEST_MS), `${who}: the chain does not drag (each ≤ ${SLOWEST_MS} ms after the last one's frame and its own, past the page's long frames)`).toEqual([]);
+    // The last fireball kills: Forge's word that the game is over can come ahead of its frame, so that gap is not the chain's.
+    const links = times.slice(1, -1).map((t, k) => {
+      const anchor = frames[k] ?? times[k]!;
+      const target = gapBefore(k + 2);
+      const ready = Math.max(anchor + target, arrivals[k + 1] ?? -Infinity);
+      const jank = jankIn(longs, anchor, t);
+      return { setOff: Math.round(t - anchor), target: Math.round(target), late: Math.round(t - ready), jank: Math.round(jank) };
+    });
+    console.log(
+      `[wresolve] ${who}: set off ${links.map((l) => `${l.setOff}/${l.target}`).join(',')} ms (each/its gap); late ${links.map((l) => l.late).join(',')} ms past due or arrival; long frames ${links.map((l) => l.jank).join(',')} ms`,
+    );
+    expect.soft(links.filter((l) => l.setOff < l.target - EARLY_SLACK_MS), `${who}: no fireball sets off before its gap`).toEqual([]);
+    expect.soft(
+      links.filter((l) => l.late > l.jank + LATE_ALLOWANCE_MS),
+      `${who}: no fireball waits past its gap (or its frame's arrival) beyond the page's own long frames + ${LATE_ALLOWANCE_MS} ms`,
+    ).toEqual([]);
+  }
+  const held = log.filter((r) => r.evt === 'client' && r.seat === 0 && r.what === 'input-held');
+  expect.soft(held.map((r) => `${String(r.method)} ${String(r.ms)}ms`), "no decision of alice's was held during the chain").toEqual([]);
 });

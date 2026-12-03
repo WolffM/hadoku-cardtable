@@ -37,9 +37,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { handCardNamed, makeTitled, says, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { raiseHand } from './play/phone.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -72,23 +72,19 @@ const away = (a: { x: number; y: number }, b: { x: number; y: number }): number 
 
 test.describe.configure({ mode: 'serial' });
 
-test(
+forgeTest(
   titled(
     'W17 — "i would expect it to show from the played card on the stack": casting World Breaker, the arrow leaves from the played card itself, never a fallback point',
   ),
   // The arrow this follows is the click-targeting one that tracks a hovering mouse; a touch screen has
   // no hover, so `phone-core` never runs it (`MOUSE_ONLY`, playwright.config.ts).
   { tag: '@mouse' },
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack, seat }) => {
     test.setTimeout(3 * 60_000);
 
-    const stack = await startPlayStack(forge);
-    let seated: ScenarioMatch | null = null;
     const log: string[] = [];
     try {
-      seated = await startScenarioMatch(browser, stack, 'w41-worldbreaker');
+      const seated = seat(await startScenarioMatch(browser, stack, 'w41-worldbreaker'));
       const page = seated.alice.page;
 
       const wb = await handCardNamed(page, 'World Breaker');
@@ -152,27 +148,20 @@ test(
       expect(away(tail!, { x: overlayBox!.left, y: overlayBox!.top }), 'and nowhere near the overlay’s own top-left corner').toBeGreaterThan(50);
     } finally {
       console.log(`[arrows w17] ${log.join('\n[arrows w17] ')}`);
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
     }
   },
 );
 
-test(
+forgeTest(
   titled(
     'W5 — "if i bring something back to my hand and left click it, that should also put it back in the hand": a click-armed card, brought back over the hand and left-clicked there, returns and sends nothing',
   ),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack, seat }) => {
     test.setTimeout(2 * 60_000);
 
-    const stack = await startPlayStack(forge);
-    let seated: ScenarioMatch | null = null;
     const log: string[] = [];
     try {
-      seated = await startScenarioMatch(browser, stack, 'own-spell');
+      const seated = seat(await startScenarioMatch(browser, stack, 'own-spell'));
       const page = seated.alice.page;
 
       const memnite = await handCardNamed(page, 'Memnite');
@@ -224,9 +213,6 @@ test(
       ).toContain('Memnite');
     } finally {
       console.log(`[arrows w5] ${log.join('\n[arrows w5] ')}`);
-      await seated?.alice.context.close();
-      await seated?.bob.context.close();
-      await stack.stop();
     }
   },
 );

@@ -25,7 +25,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { clickHandCard, clickOnce, handCardNamed, makeTitled, pressPaymentAuto, says } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -104,41 +104,32 @@ async function castCryOfContritionAndHaunt(alice: Page, bob: Page): Promise<void
   }
 }
 
-test(titled('Cry of Contrition’s Haunt: the creature wears "Haunted by Cry of Contrition", the exiled card wears "Haunting Memnite", on BOTH screens'), async ({
-  browser,
-}) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Cry of Contrition’s Haunt: the creature wears "Haunted by Cry of Contrition", the exiled card wears "Haunting Memnite", on BOTH screens'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w60-haunt');
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w60-haunt');
 
-    await castCryOfContritionAndHaunt(alice.page, bob.page);
+  await castCryOfContritionAndHaunt(alice.page, bob.page);
 
-    // Scoped by zone alone, not by which seat's `.seat[data-viewer]`/`:not()`
-    // side it falls on: the scenario leaves exactly one Memnite and one Cry
-    // of Contrition on the WHOLE board, and which side is "viewer" flips
-    // between alice's page and bob's — a selector that names both sides
-    // with a comma, then appends `li.board-card` after it, only binds that
-    // suffix to the LAST comma-separated clause (a real bug this spec hit
-    // once, against the real jar, before this comment existed).
-    for (const page of [alice.page, bob.page]) {
-      const creature = cardNamed(page, 'battlefield', 'Memnite');
-      await expect(relationPill(creature, 'hauntedBy'), 'Memnite wears its own relation pill').toBeVisible({ timeout: 20_000 });
-      await expect(relationPill(creature, 'hauntedBy'), 'the pill names the haunting card by its resolved name').toHaveText('Haunted by Cry of Contrition');
+  // Scoped by zone alone, not by which seat's `.seat[data-viewer]`/`:not()`
+  // side it falls on: the scenario leaves exactly one Memnite and one Cry
+  // of Contrition on the WHOLE board, and which side is "viewer" flips
+  // between alice's page and bob's — a selector that names both sides
+  // with a comma, then appends `li.board-card` after it, only binds that
+  // suffix to the LAST comma-separated clause (a real bug this spec hit
+  // once, against the real jar, before this comment existed).
+  for (const page of [alice.page, bob.page]) {
+    const creature = cardNamed(page, 'battlefield', 'Memnite');
+    await expect(relationPill(creature, 'hauntedBy'), 'Memnite wears its own relation pill').toBeVisible({ timeout: 20_000 });
+    await expect(relationPill(creature, 'hauntedBy'), 'the pill names the haunting card by its resolved name').toHaveText('Haunted by Cry of Contrition');
 
-      // Haunt's own `game.getAction().exile(…)` moves Cry of Contrition OUT
-      // of the graveyard and into exile the moment it haunts — never the
-      // graveyard, on either screen.
-      const exiled = cardNamed(page, 'exile', 'Cry of Contrition');
-      await expect(exiled, 'the sorcery sits in exile, haunting — not the graveyard').toBeVisible({ timeout: 20_000 });
-      await expect(relationPill(exiled, 'haunting'), 'its own pill names the creature it haunts').toHaveText('Haunting Memnite');
+    // Haunt's own `game.getAction().exile(…)` moves Cry of Contrition OUT
+    // of the graveyard and into exile the moment it haunts — never the
+    // graveyard, on either screen.
+    const exiled = cardNamed(page, 'exile', 'Cry of Contrition');
+    await expect(exiled, 'the sorcery sits in exile, haunting — not the graveyard').toBeVisible({ timeout: 20_000 });
+    await expect(relationPill(exiled, 'haunting'), 'its own pill names the creature it haunts').toHaveText('Haunting Memnite');
 
-      const graveyardCry = cardNamed(page, 'graveyard', 'Cry of Contrition');
-      await expect(graveyardCry, 'never also in the graveyard').toHaveCount(0);
-    }
-  } finally {
-    await stack.stop();
+    const graveyardCry = cardNamed(page, 'graveyard', 'Cry of Contrition');
+    await expect(graveyardCry, 'never also in the graveyard').toHaveCount(0);
   }
 });

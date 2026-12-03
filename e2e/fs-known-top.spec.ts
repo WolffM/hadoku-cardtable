@@ -21,7 +21,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { messages } from './play/browser.ts';
 import { castCard, clickHandCard, clickPermanent, grindPriority, handCardNamed, livePrompt, makeTitled, offered, offeredNamed, passOverStack, promptMethod, resizeWindow, says } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { unseenNamed } from './play/isolation.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -78,135 +78,121 @@ async function ownPermanent(page: Page, name: string): Promise<number> {
   return id!;
 }
 
-test(titled("Fate Seal: Jace's +2 keeps bob's Lightning Bolt on top — alice's screen draws it under bob's avatar until he draws it, bob's draws nothing"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("Fate Seal: Jace's +2 keeps bob's Lightning Bolt on top — alice's screen draws it under bob's avatar until he draws it, bob's draws nothing"), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'fs-fate-seal');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
-    const jace = await ownPermanent(alice.page, 'Jace, the Mind Sculptor');
-    for (const p of [alice.page, bob.page]) await record(p);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'fs-fate-seal');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
+  const jace = await ownPermanent(alice.page, 'Jace, the Mind Sculptor');
+  for (const p of [alice.page, bob.page]) await record(p);
 
-    expect(await clickPermanent(alice.page, jace), 'Jace is offered').toBe(true);
-    const plusTwo = alice.page.locator('section[data-prompt="getAbilityToPlay"] [data-testid="prompt-choice"]').filter({ hasText: 'Look at the top card' });
-    const opponentTarget = alice.page.locator('[data-testid="player"]:not([data-viewer])[data-selectable]');
-    // Everything up to the look: the ability, its target, priority on its way off the stack.
-    await expect
-      .poll(
-        async () => {
-          const method = await promptMethod(alice.page);
-          if (method === 'order') return method;
-          if ((await plusTwo.count()) > 0) await plusTwo.first().click({ timeout: 1_000 }).catch(() => undefined);
-          else if ((await opponentTarget.count()) > 0) await opponentTarget.first().locator('button').first().click({ timeout: 1_000 }).catch(() => undefined);
-          else if (method !== null) await answerPrompt(alice.page).catch(() => undefined);
-          for (const p of [alice.page, bob.page]) await passOverStack(p);
-          return method ?? 'none';
-        },
-        { timeout: 45_000, intervals: [100], message: "the +2's look opens on alice's screen as bob's library, Top | Bottom" },
-      )
-      .toBe('order');
-    const top = livePrompt(alice.page).getByTestId('zone-source').locator(':scope > li .card__name');
-    await expect(top, 'the looked-at card starts in Top').toHaveText(['Lightning Bolt']);
-    // Nothing dragged to Bottom: the Bolt stays on top.
-    await livePrompt(alice.page).getByTestId('prompt-submit').click();
-    await expect(livePrompt(alice.page), 'the look closed').toHaveCount(0, { timeout: 10_000 });
-    const answered = await clock(alice.page);
-    console.log(`[fs-known-top] fate seal answered at ${answered}; alice says "${(await says(alice.page)).trim()}"`);
+  expect(await clickPermanent(alice.page, jace), 'Jace is offered').toBe(true);
+  const plusTwo = alice.page.locator('section[data-prompt="getAbilityToPlay"] [data-testid="prompt-choice"]').filter({ hasText: 'Look at the top card' });
+  const opponentTarget = alice.page.locator('[data-testid="player"]:not([data-viewer])[data-selectable]');
+  // Everything up to the look: the ability, its target, priority on its way off the stack.
+  await expect
+    .poll(
+      async () => {
+        const method = await promptMethod(alice.page);
+        if (method === 'order') return method;
+        if ((await plusTwo.count()) > 0) await plusTwo.first().click({ timeout: 1_000 }).catch(() => undefined);
+        else if ((await opponentTarget.count()) > 0) await opponentTarget.first().locator('button').first().click({ timeout: 1_000 }).catch(() => undefined);
+        else if (method !== null) await answerPrompt(alice.page).catch(() => undefined);
+        for (const p of [alice.page, bob.page]) await passOverStack(p);
+        return method ?? 'none';
+      },
+      { timeout: 45_000, intervals: [100], message: "the +2's look opens on alice's screen as bob's library, Top | Bottom" },
+    )
+    .toBe('order');
+  const top = livePrompt(alice.page).getByTestId('zone-source').locator(':scope > li .card__name');
+  await expect(top, 'the looked-at card starts in Top').toHaveText(['Lightning Bolt']);
+  // Nothing dragged to Bottom: the Bolt stays on top.
+  await livePrompt(alice.page).getByTestId('prompt-submit').click();
+  await expect(livePrompt(alice.page), 'the look closed').toHaveCount(0, { timeout: 10_000 });
+  const answered = await clock(alice.page);
+  console.log(`[fs-known-top] fate seal answered at ${answered}; alice says "${(await says(alice.page)).trim()}"`);
 
-    // More of alice's turn: she plays her Island — frames that move other cards, none of bob's library.
-    const island = (await handCardNamed(alice.page, 'Island'))!;
-    await expect.poll(() => offered(alice.page), { timeout: 30_000, message: 'alice is offered her Island' }).toContain(island);
-    expect(await clickHandCard(alice.page, island, { row: 'back' }), 'the Island is played').toBe(true);
-    await expect.poll(() => handCardNamed(alice.page, 'Island'), { timeout: 15_000, message: `the Island left her hand — says: "${await says(alice.page)}"` }).toBeUndefined();
-    await alice.page.waitForTimeout(1_000);
-    const beforeReload = await samples(alice.page);
-    const reloadedAt = await clock(alice.page);
-    // And she comes back to the table: what she knows is still hers.
-    await alice.page.reload();
-    await expect(alice.page.locator('.seat:not([data-viewer]) [data-player-face]'), 'alice is back at the table').toHaveCount(1, { timeout: 30_000 });
-    await record(alice.page);
+  // More of alice's turn: she plays her Island — frames that move other cards, none of bob's library.
+  const island = (await handCardNamed(alice.page, 'Island'))!;
+  await expect.poll(() => offered(alice.page), { timeout: 30_000, message: 'alice is offered her Island' }).toContain(island);
+  expect(await clickHandCard(alice.page, island, { row: 'back' }), 'the Island is played').toBe(true);
+  await expect.poll(() => handCardNamed(alice.page, 'Island'), { timeout: 15_000, message: `the Island left her hand — says: "${await says(alice.page)}"` }).toBeUndefined();
+  await alice.page.waitForTimeout(1_000);
+  const beforeReload = await samples(alice.page);
+  const reloadedAt = await clock(alice.page);
+  // And she comes back to the table: what she knows is still hers.
+  await alice.page.reload();
+  await expect(alice.page.locator('.seat:not([data-viewer]) [data-player-face]'), 'alice is back at the table').toHaveCount(1, { timeout: 30_000 });
+  await record(alice.page);
 
-    // On through the rest of alice's turn until bob draws the Bolt on his.
-    await grindPriority([alice.page, bob.page], async () => (await bob.page.locator('[data-zone="hand"][data-owner="you"] .card__name').allTextContents()).some((n) => n.trim() === 'Lightning Bolt'), { timeoutMs: 90_000 });
-    await alice.page.waitForTimeout(500);
+  // On through the rest of alice's turn until bob draws the Bolt on his.
+  await grindPriority([alice.page, bob.page], async () => (await bob.page.locator('[data-zone="hand"][data-owner="you"] .card__name').allTextContents()).some((n) => n.trim() === 'Lightning Bolt'), { timeoutMs: 90_000 });
+  await alice.page.waitForTimeout(500);
 
-    const afterReload = await samples(alice.page);
-    const seenByBob = await samples(bob.page);
-    console.log(`[fs-known-top] alice's screen before her reload at ${reloadedAt}: ${JSON.stringify(beforeReload.map((s) => [s.t, s.them, s.youHand, s.themHand]))}`);
-    console.log(`[fs-known-top] alice's screen after it: ${JSON.stringify(afterReload.map((s) => [s.t, s.them, s.themHand]))}`);
-    console.log(`[fs-known-top] bob's screen: ${JSON.stringify(seenByBob.map((s) => [s.t, s.you, s.youHand]))}`);
-    // The state at the answer, then every change until the reload.
-    const atAnswer = beforeReload.filter((s) => s.t <= answered).at(-1);
-    const between = [...(atAnswer === undefined ? [] : [{ ...atAnswer, t: answered }]), ...beforeReload.filter((s) => s.t > answered)];
-    // A frame or two after the answer may still be settling: from the first sample that draws it on.
-    const shownFrom = between.findIndex((s) => s.them.length > 0);
-    expect(shownFrom, "alice's screen draws bob's kept top card after her answer").toBeGreaterThanOrEqual(0);
-    expect(between[shownFrom]!.t - answered, 'within 3 s of the answer').toBeLessThan(3_000);
-    const gone = between.slice(shownFrom).filter((s) => JSON.stringify(s.them) !== JSON.stringify(['Lightning Bolt']));
-    expect(gone, "alice's screen draws Lightning Bolt on bob's library from then on, through her Island").toEqual([]);
-    expect(between.at(-1)!.youHand, 'her Island was played meanwhile: Opt is all she holds').toBe(1);
-    // After the reload: from its first drawing of the Bolt until bob draws it.
-    const drawnAt = afterReload.find((s) => s.themHand > 0)?.t ?? Infinity;
-    const back = afterReload.filter((s) => s.t < drawnAt);
-    const backFrom = back.findIndex((s) => s.them.length > 0);
-    expect(backFrom, "after the reload alice's screen draws bob's top card again").toBeGreaterThanOrEqual(0);
-    const goneAfter = back.slice(Math.max(0, backFrom)).filter((s) => JSON.stringify(s.them) !== JSON.stringify(['Lightning Bolt']));
-    expect(goneAfter, 'and after the reload, until bob draws it').toEqual([]);
-    expect(seenByBob.filter((s) => s.you.length > 0), "bob's screen never draws a card on his own library").toEqual([]);
-    expect(unseenNamed(messages(alice), ['Shock']).violations, 'Shock, under it, never reaches alice').toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  const afterReload = await samples(alice.page);
+  const seenByBob = await samples(bob.page);
+  console.log(`[fs-known-top] alice's screen before her reload at ${reloadedAt}: ${JSON.stringify(beforeReload.map((s) => [s.t, s.them, s.youHand, s.themHand]))}`);
+  console.log(`[fs-known-top] alice's screen after it: ${JSON.stringify(afterReload.map((s) => [s.t, s.them, s.themHand]))}`);
+  console.log(`[fs-known-top] bob's screen: ${JSON.stringify(seenByBob.map((s) => [s.t, s.you, s.youHand]))}`);
+  // The state at the answer, then every change until the reload.
+  const atAnswer = beforeReload.filter((s) => s.t <= answered).at(-1);
+  const between = [...(atAnswer === undefined ? [] : [{ ...atAnswer, t: answered }]), ...beforeReload.filter((s) => s.t > answered)];
+  // A frame or two after the answer may still be settling: from the first sample that draws it on.
+  const shownFrom = between.findIndex((s) => s.them.length > 0);
+  expect(shownFrom, "alice's screen draws bob's kept top card after her answer").toBeGreaterThanOrEqual(0);
+  expect(between[shownFrom]!.t - answered, 'within 3 s of the answer').toBeLessThan(3_000);
+  const gone = between.slice(shownFrom).filter((s) => JSON.stringify(s.them) !== JSON.stringify(['Lightning Bolt']));
+  expect(gone, "alice's screen draws Lightning Bolt on bob's library from then on, through her Island").toEqual([]);
+  expect(between.at(-1)!.youHand, 'her Island was played meanwhile: Opt is all she holds').toBe(1);
+  // After the reload: from its first drawing of the Bolt until bob draws it.
+  const drawnAt = afterReload.find((s) => s.themHand > 0)?.t ?? Infinity;
+  const back = afterReload.filter((s) => s.t < drawnAt);
+  const backFrom = back.findIndex((s) => s.them.length > 0);
+  expect(backFrom, "after the reload alice's screen draws bob's top card again").toBeGreaterThanOrEqual(0);
+  const goneAfter = back.slice(Math.max(0, backFrom)).filter((s) => JSON.stringify(s.them) !== JSON.stringify(['Lightning Bolt']));
+  expect(goneAfter, 'and after the reload, until bob draws it').toEqual([]);
+  expect(seenByBob.filter((s) => s.you.length > 0), "bob's screen never draws a card on his own library").toEqual([]);
+  expect(unseenNamed(messages(alice), ['Shock']).violations, 'Shock, under it, never reaches alice').toEqual([]);
 });
 
-test(titled('Scry keep: Serum Visions keeps Lightning Bolt over Shock — alice’s screen draws both on her library, top first; bob’s draws nothing and is never sent either'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Scry keep: Serum Visions keeps Lightning Bolt over Shock — alice’s screen draws both on her library, top first; bob’s draws nothing and is never sent either'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'fs-scry-keep');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
-    await expect.poll(() => offeredNamed(alice.page, 'Serum Visions'), { timeout: 45_000, message: 'alice is offered Serum Visions' }).not.toBeUndefined();
-    for (const p of [alice.page, bob.page]) await record(p);
-    await castCard(alice.page, (await offeredNamed(alice.page, 'Serum Visions'))!);
-    await expect
-      .poll(
-        async () => {
-          const method = await promptMethod(alice.page);
-          if (method === 'order') return method;
-          for (const p of [alice.page, bob.page]) await passOverStack(p);
-          return method ?? 'none';
-        },
-        { timeout: 45_000, intervals: [100], message: "the scry opens on alice's screen" },
-      )
-      .toBe('order');
-    const top = await livePrompt(alice.page).getByTestId('order-source').locator(':scope > li .card__name').allTextContents();
-    console.log(`[fs-known-top] the scry's top group: ${JSON.stringify(top.map((n) => n.trim()))}`);
-    // Both start on top: keep them there.
-    await livePrompt(alice.page).getByTestId('prompt-submit').click();
-    await expect(livePrompt(alice.page), 'the scry closed').toHaveCount(0, { timeout: 10_000 });
-    const answered = await clock(alice.page);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'fs-scry-keep');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
+  await expect.poll(() => offeredNamed(alice.page, 'Serum Visions'), { timeout: 45_000, message: 'alice is offered Serum Visions' }).not.toBeUndefined();
+  for (const p of [alice.page, bob.page]) await record(p);
+  await castCard(alice.page, (await offeredNamed(alice.page, 'Serum Visions'))!);
+  await expect
+    .poll(
+      async () => {
+        const method = await promptMethod(alice.page);
+        if (method === 'order') return method;
+        for (const p of [alice.page, bob.page]) await passOverStack(p);
+        return method ?? 'none';
+      },
+      { timeout: 45_000, intervals: [100], message: "the scry opens on alice's screen" },
+    )
+    .toBe('order');
+  const top = await livePrompt(alice.page).getByTestId('order-source').locator(':scope > li .card__name').allTextContents();
+  console.log(`[fs-known-top] the scry's top group: ${JSON.stringify(top.map((n) => n.trim()))}`);
+  // Both start on top: keep them there.
+  await livePrompt(alice.page).getByTestId('prompt-submit').click();
+  await expect(livePrompt(alice.page), 'the scry closed').toHaveCount(0, { timeout: 10_000 });
+  const answered = await clock(alice.page);
 
-    // On to bob's turn: alice's own library is not drawn from on his.
-    await grindPriority([alice.page, bob.page], async () => /Turn: 2/.test(await says(bob.page)), { timeoutMs: 90_000 });
-    await alice.page.waitForTimeout(1_000);
-    const seenByAlice = await samples(alice.page);
-    const seenByBob = await samples(bob.page);
-    console.log(`[fs-known-top] alice's screen: ${JSON.stringify(seenByAlice.map((s) => [s.t, s.you]))}`);
-    console.log(`[fs-known-top] bob's screen: ${JSON.stringify(seenByBob.map((s) => [s.t, s.them]))}`);
-    const atAnswer = seenByAlice.filter((s) => s.t <= answered).at(-1);
-    const after = [...(atAnswer === undefined ? [] : [{ ...atAnswer, t: answered }]), ...seenByAlice.filter((s) => s.t > answered)];
-    const shownFrom = after.findIndex((s) => s.you.length > 0);
-    expect(shownFrom, "alice's screen draws her kept cards after the scry").toBeGreaterThanOrEqual(0);
-    expect(after[shownFrom]!.t - answered, 'within 3 s of the answer').toBeLessThan(3_000);
-    const wrong = after.slice(shownFrom).filter((s) => JSON.stringify(s.you) !== JSON.stringify(['Lightning Bolt', 'Shock']));
-    expect(wrong, "alice's screen draws Lightning Bolt then Shock on her library from then on").toEqual([]);
-    expect(seenByBob.filter((s) => s.them.length > 0), "bob's screen never draws a card on alice's library").toEqual([]);
-    expect(unseenNamed(messages(bob), ['Lightning Bolt', 'Shock']).violations, 'bob is sent neither name').toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  // On to bob's turn: alice's own library is not drawn from on his.
+  await grindPriority([alice.page, bob.page], async () => /Turn: 2/.test(await says(bob.page)), { timeoutMs: 90_000 });
+  await alice.page.waitForTimeout(1_000);
+  const seenByAlice = await samples(alice.page);
+  const seenByBob = await samples(bob.page);
+  console.log(`[fs-known-top] alice's screen: ${JSON.stringify(seenByAlice.map((s) => [s.t, s.you]))}`);
+  console.log(`[fs-known-top] bob's screen: ${JSON.stringify(seenByBob.map((s) => [s.t, s.them]))}`);
+  const atAnswer = seenByAlice.filter((s) => s.t <= answered).at(-1);
+  const after = [...(atAnswer === undefined ? [] : [{ ...atAnswer, t: answered }]), ...seenByAlice.filter((s) => s.t > answered)];
+  const shownFrom = after.findIndex((s) => s.you.length > 0);
+  expect(shownFrom, "alice's screen draws her kept cards after the scry").toBeGreaterThanOrEqual(0);
+  expect(after[shownFrom]!.t - answered, 'within 3 s of the answer').toBeLessThan(3_000);
+  const wrong = after.slice(shownFrom).filter((s) => JSON.stringify(s.you) !== JSON.stringify(['Lightning Bolt', 'Shock']));
+  expect(wrong, "alice's screen draws Lightning Bolt then Shock on her library from then on").toEqual([]);
+  expect(seenByBob.filter((s) => s.them.length > 0), "bob's screen never draws a card on alice's library").toEqual([]);
+  expect(unseenNamed(messages(bob), ['Lightning Bolt', 'Shock']).violations, 'bob is sent neither name').toEqual([]);
 });

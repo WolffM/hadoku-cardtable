@@ -26,7 +26,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { clickOnce, enabledOk, makeTitled, ownNamed, resizeWindow, says } from './play/board.ts';
 import { assignBlock, attackingCards, passDeclareAttackers } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -171,102 +171,92 @@ async function expectWellDrawn(page: Page, attacker: number, damage: number, cou
 const boardPreview = (page: Page, id: number): Promise<string | null> =>
   page.locator(`[data-board-card="${id}"] [data-damage-preview]`).first().getAttribute('data-damage-preview', { timeout: 1_000 }).catch(() => null);
 
-test(titled('dividing combat damage: the attacker and every recipient are cards, one meter and one stepper per row in one column, no note of ours, fits 1280×800, echoed on the board — and Forge takes both answers'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('dividing combat damage: the attacker and every recipient are cards, one meter and one stepper per row in one column, no note of ours, fits 1280×800, echoed on the board — and Forge takes both answers'), async ({ browser, stack, seat }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'af50-combat-damage');
-    const { alice, bob } = seated;
-    await resizeWindow(bob.page, { width: 1280, height: 800 });
+  const seated = seat(await startScenarioMatch(browser, stack, 'af50-combat-damage'));
+  const { alice, bob } = seated;
+  await resizeWindow(bob.page, { width: 1280, height: 800 });
 
-    const wurm = await attackerNamed(alice.page, 'Craw Wurm');
-    const kodama = await attackerNamed(alice.page, 'Kodama of the North Tree');
-    const giant = await ownOne(alice.page, 'Hill Giant');
-    const ogre = await ownOne(alice.page, 'Gray Ogre');
-    const bears = await ownOne(alice.page, 'Grizzly Bears');
-    const runeclaw = await ownOne(alice.page, 'Runeclaw Bear');
-    const lions = await ownOne(alice.page, 'Savannah Lions');
+  const wurm = await attackerNamed(alice.page, 'Craw Wurm');
+  const kodama = await attackerNamed(alice.page, 'Kodama of the North Tree');
+  const giant = await ownOne(alice.page, 'Hill Giant');
+  const ogre = await ownOne(alice.page, 'Gray Ogre');
+  const bears = await ownOne(alice.page, 'Grizzly Bears');
+  const runeclaw = await ownOne(alice.page, 'Runeclaw Bear');
+  const lions = await ownOne(alice.page, 'Savannah Lions');
 
-    await passDeclareAttackers(bob.page);
-    await expect.poll(() => says(alice.page), { timeout: 90_000, message: 'the block window is open for alice' }).toMatch(/select creatures to block/i);
-    for (const [blocker, attacker] of [
-      [giant, wurm],
-      [ogre, wurm],
-      [bears, kodama],
-      [runeclaw, kodama],
-      [lions, kodama],
-    ] as const) {
-      await assignBlock(alice.page, blocker, attacker);
-      await expect(alice.page.locator(`[data-board-card="${blocker}"]`), `${blocker} blocks`).toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
-    }
-    await enabledOk(alice.page).click(); // Done blocking.
-
-    // Each seat passes whatever priority it is held at until bob's first window opens.
-    const win = damageWindow(bob.page);
-    for (let i = 0; i < 200 && !(await win.isVisible()); i++) {
-      for (const page of [alice.page, bob.page]) {
-        const text = await says(page);
-        if (/^Priority/i.test(text)) await clickOnce(page, text, 'ok');
-      }
-      await win.waitFor({ state: 'visible', timeout: 250 }).catch(() => undefined);
-    }
-    await expect(win, "bob is asked to divide the first attacker's damage").toBeVisible({ timeout: 30_000 });
-
-    const answered = new Set<number>();
-    for (let round = 0; round < 2; round++) {
-      await expect(win).toBeVisible({ timeout: 30_000 });
-      const title = (await win.locator('.prompt__title').textContent()) ?? '';
-      const isWurm = title.includes('Craw Wurm');
-      const attacker = isWurm ? wurm : kodama;
-      expect(answered.has(attacker), `each attacker is asked once (${title})`).toBe(false);
-      answered.add(attacker);
-      const m = await expectWellDrawn(bob.page, attacker, 6, isWurm ? 2 : 4);
-      const blockers = isWurm ? [giant, ogre] : [bears, runeclaw, lions];
-      expect(m.rows.slice(0, blockers.length).map((r) => Number(r.card)), 'the blockers, in damage order').toEqual(expect.arrayContaining(blockers));
-
-      if (isWurm) {
-        // By the steppers: + to lethal on the first, the rest on the second, one step by keyboard.
-        const rows = win.locator('[data-testid="prompt-slot"]');
-        const first = rows.nth(0);
-        const second = rows.nth(1);
-        const firstLethal = Number(await first.locator('[data-testid="damage-meter"]').getAttribute('data-lethal'));
-        for (let i = 0; i < firstLethal; i++) await first.getByRole('button', { name: /^more to / }).click();
-        await expect(first.locator('[data-testid="damage-meter"]'), 'lethal reached is its own state').toHaveAttribute('data-reached', '');
-        await expect(win.getByTestId('damage-left')).toHaveText(String(6 - firstLethal));
-        const id = Number(await first.locator('[data-thumb]').getAttribute('data-card-id'));
-        await expect.poll(() => boardPreview(bob.page, id), { timeout: 5_000, message: "bob's board echoes the damage on the blocker" }).toBe(String(firstLethal));
-        await second.getByRole('spinbutton').focus();
-        await bob.page.keyboard.press('ArrowUp');
-        for (let i = 1; i < 6 - firstLethal; i++) await second.getByRole('button', { name: /^more to / }).click();
-        await expect(win.getByTestId('damage-left')).toHaveText('0');
-      } else {
-        await win.getByTestId('prompt-auto').click();
-        for (const meter of await win.locator('[data-testid="prompt-slot"] [data-testid="damage-meter"]').all()) {
-          await expect(meter, 'Auto gives every blocker lethal').toHaveAttribute('data-reached', '');
-        }
-        await expect(win.getByTestId('damage-left')).toHaveText('0');
-      }
-      console.log(`[af50] answering ${title} ${JSON.stringify(await bob.page.evaluate(measure))}`);
-      await expect(win.getByTestId('prompt-submit')).toBeEnabled();
-      await win.getByTestId('prompt-submit').click();
-      await expect
-        .poll(async () => ((await win.count()) === 0 ? '' : ((await win.locator('.prompt__title').textContent()) ?? '')), { timeout: 10_000, message: 'the answered window closes' })
-        .not.toBe(title);
-    }
-
-    await expect(bob.page.locator('[data-damage-preview]'), 'the echo goes with the window').toHaveCount(0, { timeout: 5_000 });
-
-    // Forge took both answers: every blocker died, and one point trampled over.
-    for (const id of [giant, ogre, bears, runeclaw, lions]) {
-      await expect(alice.page.locator(`[data-zone="battlefield"] [data-board-card="${id}"]`), `blocker ${id} died`).toHaveCount(0, { timeout: 20_000 });
-    }
-    await expect(alice.page.locator('.seat[data-viewer] [data-testid="life"]'), 'one point trampled over to alice').toHaveText('19', { timeout: 10_000 });
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+  await passDeclareAttackers(bob.page);
+  await expect.poll(() => says(alice.page), { timeout: 90_000, message: 'the block window is open for alice' }).toMatch(/select creatures to block/i);
+  for (const [blocker, attacker] of [
+    [giant, wurm],
+    [ogre, wurm],
+    [bears, kodama],
+    [runeclaw, kodama],
+    [lions, kodama],
+  ] as const) {
+    await assignBlock(alice.page, blocker, attacker);
+    await expect(alice.page.locator(`[data-board-card="${blocker}"]`), `${blocker} blocks`).toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
   }
+  await enabledOk(alice.page).click(); // Done blocking.
+
+  // Each seat passes whatever priority it is held at until bob's first window opens.
+  const win = damageWindow(bob.page);
+  for (let i = 0; i < 200 && !(await win.isVisible()); i++) {
+    for (const page of [alice.page, bob.page]) {
+      const text = await says(page);
+      if (/^Priority/i.test(text)) await clickOnce(page, text, 'ok');
+    }
+    await win.waitFor({ state: 'visible', timeout: 250 }).catch(() => undefined);
+  }
+  await expect(win, "bob is asked to divide the first attacker's damage").toBeVisible({ timeout: 30_000 });
+
+  const answered = new Set<number>();
+  for (let round = 0; round < 2; round++) {
+    await expect(win).toBeVisible({ timeout: 30_000 });
+    const title = (await win.locator('.prompt__title').textContent()) ?? '';
+    const isWurm = title.includes('Craw Wurm');
+    const attacker = isWurm ? wurm : kodama;
+    expect(answered.has(attacker), `each attacker is asked once (${title})`).toBe(false);
+    answered.add(attacker);
+    const m = await expectWellDrawn(bob.page, attacker, 6, isWurm ? 2 : 4);
+    const blockers = isWurm ? [giant, ogre] : [bears, runeclaw, lions];
+    expect(m.rows.slice(0, blockers.length).map((r) => Number(r.card)), 'the blockers, in damage order').toEqual(expect.arrayContaining(blockers));
+
+    if (isWurm) {
+      // By the steppers: + to lethal on the first, the rest on the second, one step by keyboard.
+      const rows = win.locator('[data-testid="prompt-slot"]');
+      const first = rows.nth(0);
+      const second = rows.nth(1);
+      const firstLethal = Number(await first.locator('[data-testid="damage-meter"]').getAttribute('data-lethal'));
+      for (let i = 0; i < firstLethal; i++) await first.getByRole('button', { name: /^more to / }).click();
+      await expect(first.locator('[data-testid="damage-meter"]'), 'lethal reached is its own state').toHaveAttribute('data-reached', '');
+      await expect(win.getByTestId('damage-left')).toHaveText(String(6 - firstLethal));
+      const id = Number(await first.locator('[data-thumb]').getAttribute('data-card-id'));
+      await expect.poll(() => boardPreview(bob.page, id), { timeout: 5_000, message: "bob's board echoes the damage on the blocker" }).toBe(String(firstLethal));
+      await second.getByRole('spinbutton').focus();
+      await bob.page.keyboard.press('ArrowUp');
+      for (let i = 1; i < 6 - firstLethal; i++) await second.getByRole('button', { name: /^more to / }).click();
+      await expect(win.getByTestId('damage-left')).toHaveText('0');
+    } else {
+      await win.getByTestId('prompt-auto').click();
+      for (const meter of await win.locator('[data-testid="prompt-slot"] [data-testid="damage-meter"]').all()) {
+        await expect(meter, 'Auto gives every blocker lethal').toHaveAttribute('data-reached', '');
+      }
+      await expect(win.getByTestId('damage-left')).toHaveText('0');
+    }
+    console.log(`[af50] answering ${title} ${JSON.stringify(await bob.page.evaluate(measure))}`);
+    await expect(win.getByTestId('prompt-submit')).toBeEnabled();
+    await win.getByTestId('prompt-submit').click();
+    await expect
+      .poll(async () => ((await win.count()) === 0 ? '' : ((await win.locator('.prompt__title').textContent()) ?? '')), { timeout: 10_000, message: 'the answered window closes' })
+      .not.toBe(title);
+  }
+
+  await expect(bob.page.locator('[data-damage-preview]'), 'the echo goes with the window').toHaveCount(0, { timeout: 5_000 });
+
+  // Forge took both answers: every blocker died, and one point trampled over.
+  for (const id of [giant, ogre, bears, runeclaw, lions]) {
+    await expect(alice.page.locator(`[data-zone="battlefield"] [data-board-card="${id}"]`), `blocker ${id} died`).toHaveCount(0, { timeout: 20_000 });
+  }
+  await expect(alice.page.locator('.seat[data-viewer] [data-testid="life"]'), 'one point trampled over to alice').toHaveText('19', { timeout: 10_000 });
 });

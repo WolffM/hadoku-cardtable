@@ -22,7 +22,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { castByDrag, grindPriority, handCardNamed, makeTitled, resizeWindow, stackCount } from './play/board.ts';
 import { passToDeclareAttackers } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { boxOf, onTopPoint, pointerDrag } from './play/w32.ts';
 
@@ -148,72 +148,65 @@ function expectPilesFit(fits: PileFit[], who: string): void {
   }
 }
 
-test(titled('a crowded pile of tokens keeps its ×N and P/T on the card, and the same effect thrice is one mark with a 3 — on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a crowded pile of tokens keeps its ×N and P/T on the card, and the same effect thrice is one mark with a 3 — on both screens'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'bd-pile-pills');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
-    const a = alice.page;
-    const screens = [
-      ['alice', a, 'you'],
-      ['bob', bob.page, 'them'],
-    ] as const;
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'bd-pile-pills');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
+  const a = alice.page;
+  const screens = [
+    ['alice', a, 'you'],
+    ['bob', bob.page, 'them'],
+  ] as const;
 
-    const servos = field(a, 'you').locator('li.board-card', { has: a.locator(':scope > .board-card__face .card__name', { hasText: 'Servo' }) });
-    await expect(servos, 'alice’s 24 Servos, each its own column').toHaveCount(24, { timeout: 45_000 });
-    const ids = await servos.evaluateAll((els) => els.map((e) => e.getAttribute('data-card-id')!));
-    const card = (id: string) => field(a, 'you').locator(`li.board-card[data-card-id="${id}"]`);
-    // Two piles of two, by real pointer drags.
-    for (const [base, top] of [
-      [ids[0]!, ids[1]!],
-      [ids[2]!, ids[3]!],
-    ] as const) {
-      await pointerDrag(a, card(top), onTopPoint(await boxOf(card(base))));
-      await expect(card(base), `Servo ${top} piled on ${base}`).toHaveAttribute('data-pile-size', '2');
-    }
-    for (const [who, page, side] of screens) {
-      await expect(field(page, side).locator('li.board-card[data-pile-size]'), `${who}: two piles`).toHaveCount(2, { timeout: 10_000 });
-      const fits = await settledFits(page, side);
-      log(`piles (${who})`, fits);
-      expectPilesFit(fits, who);
-    }
-
-    // Sram's Expertise: three Servos at once, three Kappa triggers.
-    const sram = await handCardNamed(a, "Sram's Expertise");
-    expect(sram, 'Sram’s Expertise is in alice’s hand').not.toBeUndefined();
-    const box = (await field(a, 'you').boundingBox())!;
-    await castByDrag(a, stack, sram!, { x: Math.round(box.x + box.width * 0.6), y: Math.round(box.y + box.height * 0.5) });
-    await grindPriority([a, bob.page], async () => (await servos.count()) === 27 && (await stackCount(a)) === 0, { timeoutMs: 60_000 });
-    log('after Sram’s Expertise', { servos: await servos.count(), stack: await stackCount(a) });
-
-    for (const [who, page, side] of screens) {
-      let marks: Awaited<ReturnType<typeof kappaMarks>> = [];
-      try {
-        await expect
-          .poll(async () => (marks = await kappaMarks(page, side)).map((m) => m.count).join(','), { timeout: 15_000, message: `${who}: Kappa wears one effect mark counting 3` })
-          .toBe('3');
-      } finally {
-        log(`kappa (${who})`, marks);
-      }
-      expect(marks[0]!.shown, `${who}: the 3 is drawn beside the mark`).toBe('3');
-      expect(marks[0]!.tip, `${who}: the tip says what the three are`).toMatch(/blocked[^\n]*\(×3\)/i);
-      const fits = await settledFits(page, side);
-      log(`piles after (${who})`, fits);
-      expectPilesFit(fits, who);
-    }
-
-    // Into combat: every creature alice can attack with rises off the table (`data-combat-ready`), and
-    // what it wears rises with it — the P/T stayed on the table 3px under the raised face (run 39378672508).
-    const ready = field(a, 'you').locator('li.board-card[data-pile-size][data-combat-ready]');
-    await passToDeclareAttackers(a);
-    await expect(ready, 'both of alice’s piles are drawn ready to attack').toHaveCount(2, { timeout: 10_000 });
-    const lifted = await settledFits(a, 'you');
-    log('piles declaring attackers (alice)', lifted);
-    expectPilesFit(lifted, 'alice, declaring attackers');
-  } finally {
-    await stack.stop();
+  const servos = field(a, 'you').locator('li.board-card', { has: a.locator(':scope > .board-card__face .card__name', { hasText: 'Servo' }) });
+  await expect(servos, 'alice’s 24 Servos, each its own column').toHaveCount(24, { timeout: 45_000 });
+  const ids = await servos.evaluateAll((els) => els.map((e) => e.getAttribute('data-card-id')!));
+  const card = (id: string) => field(a, 'you').locator(`li.board-card[data-card-id="${id}"]`);
+  // Two piles of two, by real pointer drags.
+  for (const [base, top] of [
+    [ids[0]!, ids[1]!],
+    [ids[2]!, ids[3]!],
+  ] as const) {
+    await pointerDrag(a, card(top), onTopPoint(await boxOf(card(base))));
+    await expect(card(base), `Servo ${top} piled on ${base}`).toHaveAttribute('data-pile-size', '2');
   }
+  for (const [who, page, side] of screens) {
+    await expect(field(page, side).locator('li.board-card[data-pile-size]'), `${who}: two piles`).toHaveCount(2, { timeout: 10_000 });
+    const fits = await settledFits(page, side);
+    log(`piles (${who})`, fits);
+    expectPilesFit(fits, who);
+  }
+
+  // Sram's Expertise: three Servos at once, three Kappa triggers.
+  const sram = await handCardNamed(a, "Sram's Expertise");
+  expect(sram, 'Sram’s Expertise is in alice’s hand').not.toBeUndefined();
+  const box = (await field(a, 'you').boundingBox())!;
+  await castByDrag(a, stack, sram!, { x: Math.round(box.x + box.width * 0.6), y: Math.round(box.y + box.height * 0.5) });
+  await grindPriority([a, bob.page], async () => (await servos.count()) === 27 && (await stackCount(a)) === 0, { timeoutMs: 60_000 });
+  log('after Sram’s Expertise', { servos: await servos.count(), stack: await stackCount(a) });
+
+  for (const [who, page, side] of screens) {
+    let marks: Awaited<ReturnType<typeof kappaMarks>> = [];
+    try {
+      await expect
+        .poll(async () => (marks = await kappaMarks(page, side)).map((m) => m.count).join(','), { timeout: 15_000, message: `${who}: Kappa wears one effect mark counting 3` })
+        .toBe('3');
+    } finally {
+      log(`kappa (${who})`, marks);
+    }
+    expect(marks[0]!.shown, `${who}: the 3 is drawn beside the mark`).toBe('3');
+    expect(marks[0]!.tip, `${who}: the tip says what the three are`).toMatch(/blocked[^\n]*\(×3\)/i);
+    const fits = await settledFits(page, side);
+    log(`piles after (${who})`, fits);
+    expectPilesFit(fits, who);
+  }
+
+  // Into combat: every creature alice can attack with rises off the table (`data-combat-ready`), and
+  // what it wears rises with it — the P/T stayed on the table 3px under the raised face (run 39378672508).
+  const ready = field(a, 'you').locator('li.board-card[data-pile-size][data-combat-ready]');
+  await passToDeclareAttackers(a);
+  await expect(ready, 'both of alice’s piles are drawn ready to attack').toHaveCount(2, { timeout: 10_000 });
+  const lifted = await settledFits(a, 'you');
+  log('piles declaring attackers (alice)', lifted);
+  expectPilesFit(lifted, 'alice, declaring attackers');
 });

@@ -22,7 +22,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { clickHandCard, enabledOk, makeTitled, says, serverLog, stackCount } from './play/board.ts';
 import { answerPrompt } from './play/prompts.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -136,136 +136,108 @@ test.describe.configure({ mode: 'serial' });
 
 /* ── W18: Relentless Dead's graveyard target ─────────────────────────── */
 
-test(titled('W18 — Relentless Dead’s graveyard target reaches the seat as a clickable off-board picker, and picking one returns it to the battlefield'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('W18 — Relentless Dead’s graveyard target reaches the seat as a clickable off-board picker, and picking one returns it to the battlefield'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w42-relentless-dead');
-    void bob;
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w42-relentless-dead');
+  void bob;
 
-    const kozileksReturn = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: "Kozilek's Return" });
-    const cardId = Number(await kozileksReturn.first().getAttribute('data-board-card'));
-    // Two graveyard cards, neither on a battlefield — the soft-lock's shape.
-    await castAndReachTheSelection(alice.page, cardId, 2);
-    const tiles = selectionTiles(alice.page);
-    await expect(tiles).toHaveCount(2);
+  const kozileksReturn = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: "Kozilek's Return" });
+  const cardId = Number(await kozileksReturn.first().getAttribute('data-board-card'));
+  // Two graveyard cards, neither on a battlefield — the soft-lock's shape.
+  await castAndReachTheSelection(alice.page, cardId, 2);
+  const tiles = selectionTiles(alice.page);
+  await expect(tiles).toHaveCount(2);
 
-    const chosenId = await tiles.first().getAttribute('data-card-id');
-    await tiles.first().click({ force: true });
+  const chosenId = await tiles.first().getAttribute('data-card-id');
+  await tiles.first().click({ force: true });
 
-    await expect.poll(() => alice.page.locator(`[data-board-card="${chosenId}"]`).count(), { timeout: 20_000 }).toBeGreaterThan(0);
-  } finally {
-    await stack.stop();
-  }
+  await expect.poll(() => alice.page.locator(`[data-board-card="${chosenId}"]`).count(), { timeout: 20_000 }).toBeGreaterThan(0);
 });
 
-test(titled('W18 — Relentless Dead’s graveyard target is mandatory (two legal Zombies, min 1): the SelectionPrompt popup draws no Cancel, matching Forge’s own disabled bar'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('W18 — Relentless Dead’s graveyard target is mandatory (two legal Zombies, min 1): the SelectionPrompt popup draws no Cancel, matching Forge’s own disabled bar'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w42-relentless-dead');
-    void bob;
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w42-relentless-dead');
+  void bob;
 
-    const kozileksReturn = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: "Kozilek's Return" });
-    const cardId = Number(await kozileksReturn.first().getAttribute('data-board-card'));
-    await castAndReachTheSelection(alice.page, cardId, 2);
+  const kozileksReturn = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: "Kozilek's Return" });
+  const cardId = Number(await kozileksReturn.first().getAttribute('data-board-card'));
+  await castAndReachTheSelection(alice.page, cardId, 2);
 
-    // Measured against the real jar (`offboard.jvm.test.ts`): with a legal
-    // target available, Forge's own bar has `enable2: false` here — the
-    // targeting step itself offers no decline, only picking one of the two
-    // (`SelectionPrompt` never draws a button Forge has not enabled, the
-    // same rule `done`/`cancel` follow everywhere else). The REAL "you may
-    // pay {X}" decline is the payment AFTER it — see the next test.
-    await expect(alice.page.getByTestId('selection-cancel')).toHaveCount(0);
-    await expect(alice.page.getByTestId('selection-done')).toHaveCount(0);
-  } finally {
-    await stack.stop();
-  }
+  // Measured against the real jar (`offboard.jvm.test.ts`): with a legal
+  // target available, Forge's own bar has `enable2: false` here — the
+  // targeting step itself offers no decline, only picking one of the two
+  // (`SelectionPrompt` never draws a button Forge has not enabled, the
+  // same rule `done`/`cancel` follow everywhere else). The REAL "you may
+  // pay {X}" decline is the payment AFTER it — see the next test.
+  await expect(alice.page.getByTestId('selection-cancel')).toHaveCount(0);
+  await expect(alice.page.getByTestId('selection-done')).toHaveCount(0);
 });
 
-test(titled('W18 — the real "you may pay {X}" decision is the payment after the target: declining it with Cancel leaves both graveyard cards untouched with no lock'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('W18 — the real "you may pay {X}" decision is the payment after the target: declining it with Cancel leaves both graveyard cards untouched with no lock'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w42-relentless-dead');
-    void bob;
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w42-relentless-dead');
+  void bob;
 
-    const kozileksReturn = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: "Kozilek's Return" });
-    const cardId = Number(await kozileksReturn.first().getAttribute('data-board-card'));
-    // `relentless_dead.txt`'s second trigger costs `{X}`, X the chosen target's mana value: the
-    // target is picked first, and the payment that follows is where the seat says no.
-    await castAndReachTheSelection(alice.page, cardId, 2);
-    await selectionTiles(alice.page).first().click({ force: true });
-    await declineTheXPayment(alice.page);
+  const kozileksReturn = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: "Kozilek's Return" });
+  const cardId = Number(await kozileksReturn.first().getAttribute('data-board-card'));
+  // `relentless_dead.txt`'s second trigger costs `{X}`, X the chosen target's mana value: the
+  // target is picked first, and the payment that follows is where the seat says no.
+  await castAndReachTheSelection(alice.page, cardId, 2);
+  await selectionTiles(alice.page).first().click({ force: true });
+  await declineTheXPayment(alice.page);
 
-    // From the match log: each of Relentless Dead's payments got exactly one press from alice's seat, and its own
-    // one: {B} its OK (Auto), {X} its Cancel. A press is the payment's whose line Forge sent last before it.
-    const payments: { cost: string; presses: string[] }[] = [];
-    for (const r of serverLog(stack)) {
-      if (r.seat !== 0) continue;
-      if (r.evt === 'forge-frame' && r.method === 'showPromptMessage') {
-        const cost = /^Relentless Dead \(\d+\) - [\s\S]*Pay Mana Cost: (\S+)/.exec(String(r.message))?.[1];
-        if (cost !== undefined) payments.push({ cost, presses: [] });
-      } else if (r.evt === 'button' && payments.length > 0) payments.at(-1)!.presses.push(String(r.method));
-    }
-    console.log(`[w18] payments and their presses: ${JSON.stringify(payments)}`);
-    expect(
-      payments.map((p) => [p.cost === '{B}' ? '{B}' : '{X}', p.presses]).sort(),
-      'each payment pressed once, by its own button',
-    ).toEqual([
-      ['{B}', ['selectButtonOk']],
-      ['{X}', ['selectButtonCancel']],
-    ]);
-
-    await expect(alice.page.getByTestId('prompt-cards')).toHaveCount(0);
-    const graveyard = alice.page.locator('[data-zone="graveyard"][data-owner="you"] [data-board-card]');
-    await expect(graveyard.filter({ hasText: 'Diregraf Ghoul' })).toHaveCount(1);
-    await expect(graveyard.filter({ hasText: 'Dread Wanderer' })).toHaveCount(1);
-    // Priority genuinely returns — no lock.
-    await expect(enabledOk(alice.page)).toHaveCount(1);
-  } finally {
-    await stack.stop();
+  // From the match log: each of Relentless Dead's payments got exactly one press from alice's seat, and its own
+  // one: {B} its OK (Auto), {X} its Cancel. A press is the payment's whose line Forge sent last before it.
+  const payments: { cost: string; presses: string[] }[] = [];
+  for (const r of serverLog(stack)) {
+    if (r.seat !== 0) continue;
+    if (r.evt === 'forge-frame' && r.method === 'showPromptMessage') {
+      const cost = /^Relentless Dead \(\d+\) - [\s\S]*Pay Mana Cost: (\S+)/.exec(String(r.message))?.[1];
+      if (cost !== undefined) payments.push({ cost, presses: [] });
+    } else if (r.evt === 'button' && payments.length > 0) payments.at(-1)!.presses.push(String(r.method));
   }
+  console.log(`[w18] payments and their presses: ${JSON.stringify(payments)}`);
+  expect(
+    payments.map((p) => [p.cost === '{B}' ? '{B}' : '{X}', p.presses]).sort(),
+    'each payment pressed once, by its own button',
+  ).toEqual([
+    ['{B}', ['selectButtonOk']],
+    ['{X}', ['selectButtonCancel']],
+  ]);
+
+  await expect(alice.page.getByTestId('prompt-cards')).toHaveCount(0);
+  const graveyard = alice.page.locator('[data-zone="graveyard"][data-owner="you"] [data-board-card]');
+  await expect(graveyard.filter({ hasText: 'Diregraf Ghoul' })).toHaveCount(1);
+  await expect(graveyard.filter({ hasText: 'Dread Wanderer' })).toHaveCount(1);
+  // Priority genuinely returns — no lock.
+  await expect(enabledOk(alice.page)).toHaveCount(1);
 });
 
 /* ── W16: World Breaker's never-explained choice ─────────────────────── */
 
-test(titled('W16 — World Breaker’s cast trigger shows Forge’s own prompt text in a pop-up, not just the collapsed log'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('W16 — World Breaker’s cast trigger shows Forge’s own prompt text in a pop-up, not just the collapsed log'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w42-worldbreaker');
-    void bob;
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w42-worldbreaker');
+  void bob;
 
-    const worldBreaker = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: 'World Breaker' });
-    const cardId = Number(await worldBreaker.first().getAttribute('data-board-card'));
-    // 8 lands on the table — every one already a battlefield permanent
-    // ('on-board'), so the board's own highlight also offers each of them;
-    // the pop-up is the thing that was missing, not the click.
-    await castAndReachTheSelection(alice.page, cardId, 8);
-    await expect(selectionTiles(alice.page)).toHaveCount(8);
+  const worldBreaker = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: 'World Breaker' });
+  const cardId = Number(await worldBreaker.first().getAttribute('data-board-card'));
+  // 8 lands on the table — every one already a battlefield permanent
+  // ('on-board'), so the board's own highlight also offers each of them;
+  // the pop-up is the thing that was missing, not the click.
+  await castAndReachTheSelection(alice.page, cardId, 8);
+  await expect(selectionTiles(alice.page)).toHaveCount(8);
 
-    // The pop-up asks the decision, and the trigger's own words — drawn
-    // nowhere before this wave except the collapsed log — are the line under
-    // it (the operator, 2026-10-19, AF193: "ideally the text here is just for
-    // the decision that has to be made … if we have to show both can we put a
-    // line break between the effect and what is actually being asked?"; a
-    // target keeps the effect). None of the trigger objects Forge appends to
-    // a trigger's text (the operator, 2026-10-16, AF100: "this text seems
-    // useless").
-    const sheet = alice.page.getByRole('dialog', { name: /^Select target artifact, enchantment or land/i });
-    await expect(sheet).toBeVisible();
-    const effect = sheet.getByTestId('prompt-source-text');
-    await expect(effect).toHaveText(/^When you cast this spell, exile target artifact, enchantment, or land\.$/);
-  } finally {
-    await stack.stop();
-  }
+  // The pop-up asks the decision, and the trigger's own words — drawn
+  // nowhere before this wave except the collapsed log — are the line under
+  // it (the operator, 2026-10-19, AF193: "ideally the text here is just for
+  // the decision that has to be made … if we have to show both can we put a
+  // line break between the effect and what is actually being asked?"; a
+  // target keeps the effect). None of the trigger objects Forge appends to
+  // a trigger's text (the operator, 2026-10-16, AF100: "this text seems
+  // useless").
+  const sheet = alice.page.getByRole('dialog', { name: /^Select target artifact, enchantment or land/i });
+  await expect(sheet).toBeVisible();
+  const effect = sheet.getByTestId('prompt-source-text');
+  await expect(effect).toHaveText(/^When you cast this spell, exile target artifact, enchantment, or land\.$/);
 });

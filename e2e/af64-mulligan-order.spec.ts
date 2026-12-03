@@ -21,7 +21,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { enabledOk, makeTitled, says } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { confirmNo, confirmYes } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { matchUrl, readScenario } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -31,11 +31,8 @@ const PREFIX = '/cardtable';
 const orderWindow = (page: Page) => page.locator('section[data-prompt="order"]');
 const handCards = (page: Page) => page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]');
 
-test(titled('a London mulligan that puts two cards back asks their order, in the ordinary ordering window'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a London mulligan that puts two cards back asks their order, in the ordinary ordering window'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
   const alice = await openFriend(browser, 'alice');
   const bob = await openFriend(browser, 'bob');
   try {
@@ -102,6 +99,5 @@ test(titled('a London mulligan that puts two cards back asks their order, in the
   } finally {
     await alice.context.close();
     await bob.context.close();
-    await stack.stop();
   }
 });

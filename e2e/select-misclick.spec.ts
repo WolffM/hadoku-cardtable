@@ -21,7 +21,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, clickTarget, dragHandCard, isTapped, makeTitled, offeredCard, ownNamed, pressPaymentAuto, says, selectionOpen, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioVsAi } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -53,79 +53,72 @@ async function emptySeatPoint(page: Page): Promise<{ x: number; y: number }> {
   return point!;
 }
 
-test(titled('a press on nothing while choosing Frantic Search’s lands keeps the chosen lands, and the sheet shows whose each land is'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a press on nothing while choosing Frantic Search’s lands keeps the chosen lands, and the sheet shows whose each land is'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioVsAi(browser, stack, 'select-misclick');
-    const page = alice.page;
-    const islands = await ownNamed(page, 'Island');
-    expect(islands, 'five Islands').toHaveLength(5);
-    const tappedAtStart: number[] = [];
-    for (const id of islands) if (await isTapped(page, id)) tappedAtStart.push(id);
-    expect(tappedAtStart, 'two of them start tapped').toHaveLength(2);
-    const plains = await page
-      .locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card]')
-      .evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
-    expect(plains, 'the AI’s two Plains').toHaveLength(2);
-    const viewer = Number(await page.locator('.seat[data-viewer]').getAttribute('data-player-id'));
-    const them = Number(await page.locator('.seat:not([data-viewer])').getAttribute('data-player-id'));
+  const { alice } = await startScenarioVsAi(browser, stack, 'select-misclick');
+  const page = alice.page;
+  const islands = await ownNamed(page, 'Island');
+  expect(islands, 'five Islands').toHaveLength(5);
+  const tappedAtStart: number[] = [];
+  for (const id of islands) if (await isTapped(page, id)) tappedAtStart.push(id);
+  expect(tappedAtStart, 'two of them start tapped').toHaveLength(2);
+  const plains = await page
+    .locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card]')
+    .evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-board-card'))));
+  expect(plains, 'the AI’s two Plains').toHaveLength(2);
+  const viewer = Number(await page.locator('.seat[data-viewer]').getAttribute('data-player-id'));
+  const them = Number(await page.locator('.seat:not([data-viewer])').getAttribute('data-player-id'));
 
-    // Cast by the drag, as thyeggman did: the gesture parks it for the whole resolution.
-    const fs = await offeredCard(page, 'Frantic Search', { zone: 'hand', timeout: 30_000, message: 'Frantic Search is offered' });
-    const field = (await page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-    expect(await dragHandCard(page, fs, { x: field.x + field.width * 0.5, y: field.y + field.height * 0.4 }), 'the press lifted Frantic Search').toBe(true);
+  // Cast by the drag, as thyeggman did: the gesture parks it for the whole resolution.
+  const fs = await offeredCard(page, 'Frantic Search', { zone: 'hand', timeout: 30_000, message: 'Frantic Search is offered' });
+  const field = (await page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
+  expect(await dragHandCard(page, fs, { x: field.x + field.width * 0.5, y: field.y + field.height * 0.4 }), 'the press lifted Frantic Search').toBe(true);
 
-    // Pay, discard two, until the untap choice is open: every tapped land, on both sides.
-    const untapOpen = async (): Promise<boolean> => {
-      if (/Pay Mana Cost/i.test(await says(page))) await pressPaymentAuto(page);
-      if (!(await selectionOpen(page))) return false;
-      const offeredIds = await sheet(page)
-        .locator('[data-testid="prompt-cards"] > li[data-card-id]')
-        .evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-card-id'))));
-      if (offeredIds.some((id) => plains.includes(id))) return true;
-      // The discard: any card still unpicked in the sheet.
-      const free = sheet(page).locator('[data-testid="prompt-cards"] > li[data-card-id]:not(:has(input:checked)) label').first();
-      if ((await free.count()) > 0) await free.click({ timeout: 2_000 }).catch(() => undefined);
-      return false;
-    };
-    await expect.poll(untapOpen, { timeout: 60_000, intervals: [300], message: `the untap choice opens — says "${await says(page)}"` }).toBe(true);
-    // The cast's park has not ended (its own `park` client row): it is live through the resolution, as in their match.
-    const parkEnds = () => serverLog(stack).filter((r) => r.evt === 'client' && r.kind === 'park' && r.card === fs);
-    expect(parkEnds(), 'Frantic Search is still parked through its resolution').toEqual([]);
-
-    // Whose each land is: every tile carries its seat's face, theirs first (the board's top).
-    const sides = await sheet(page)
+  // Pay, discard two, until the untap choice is open: every tapped land, on both sides.
+  const untapOpen = async (): Promise<boolean> => {
+    if (/Pay Mana Cost/i.test(await says(page))) await pressPaymentAuto(page);
+    if (!(await selectionOpen(page))) return false;
+    const offeredIds = await sheet(page)
       .locator('[data-testid="prompt-cards"] > li[data-card-id]')
-      .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-card-id')), seat: Number(e.querySelector('[data-seat-mark]')?.getAttribute('data-player-id') ?? 'NaN') })));
-    console.log(`[select-misclick] sheet: ${JSON.stringify(sides)}`);
-    const tappedNow: number[] = [];
-    for (const id of islands) if (await isTapped(page, id)) tappedNow.push(id);
-    expect(sides.map((s) => s.id).sort(), 'the sheet offers every tapped land').toEqual([...tappedNow, ...plains].sort());
-    // Soft: the press-on-nothing half below still runs and reports when these are red.
-    for (const s of sides) expect.soft(s.seat, `card ${s.id} carries its controller's face`).toBe(plains.includes(s.id) ? them : viewer);
-    const firstOwn = sides.findIndex((s) => s.seat === viewer);
-    expect.soft(firstOwn >= 0 && sides.slice(firstOwn).every((s) => s.seat === viewer), 'their lands come first, then mine').toBe(true);
+      .evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-card-id'))));
+    if (offeredIds.some((id) => plains.includes(id))) return true;
+    // The discard: any card still unpicked in the sheet.
+    const free = sheet(page).locator('[data-testid="prompt-cards"] > li[data-card-id]:not(:has(input:checked)) label').first();
+    if ((await free.count()) > 0) await free.click({ timeout: 2_000 }).catch(() => undefined);
+    return false;
+  };
+  await expect.poll(untapOpen, { timeout: 60_000, intervals: [300], message: `the untap choice opens — says "${await says(page)}"` }).toBe(true);
+  // The cast's park has not ended (its own `park` client row): it is live through the resolution, as in their match.
+  const parkEnds = () => serverLog(stack).filter((r) => r.evt === 'client' && r.kind === 'park' && r.card === fs);
+  expect(parkEnds(), 'Frantic Search is still parked through its resolution').toEqual([]);
 
-    // Pick one, press nothing, pick another, Done.
-    const [first, second] = tappedNow as [number, number];
-    expect(await clickTarget(page, first), `Island ${first} pressed`).toBe(true);
-    await expect.poll(() => picked(page, first), { timeout: 10_000, message: 'the first Island is picked' }).toBe(true);
-    const nothing = await emptySeatPoint(page);
-    await page.mouse.click(nothing.x, nothing.y);
-    await page.waitForTimeout(1_000);
-    expect(parkEnds().map((r) => `${String(r.how)} by ${String(r.by)} under ${String(r.under)}`), 'the press on nothing cancelled nothing').toEqual([]);
-    expect(await selectionOpen(page), 'the untap choice is still open').toBe(true);
-    expect(await picked(page, first), 'and the first Island is still picked').toBe(true);
-    expect(await clickTarget(page, second), `Island ${second} pressed`).toBe(true);
-    await expect.poll(() => picked(page, second), { timeout: 10_000, message: 'the second Island is picked' }).toBe(true);
-    await sheet(page).getByTestId('selection-done').click({ timeout: 5_000 });
+  // Whose each land is: every tile carries its seat's face, theirs first (the board's top).
+  const sides = await sheet(page)
+    .locator('[data-testid="prompt-cards"] > li[data-card-id]')
+    .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-card-id')), seat: Number(e.querySelector('[data-seat-mark]')?.getAttribute('data-player-id') ?? 'NaN') })));
+  console.log(`[select-misclick] sheet: ${JSON.stringify(sides)}`);
+  const tappedNow: number[] = [];
+  for (const id of islands) if (await isTapped(page, id)) tappedNow.push(id);
+  expect(sides.map((s) => s.id).sort(), 'the sheet offers every tapped land').toEqual([...tappedNow, ...plains].sort());
+  // Soft: the press-on-nothing half below still runs and reports when these are red.
+  for (const s of sides) expect.soft(s.seat, `card ${s.id} carries its controller's face`).toBe(plains.includes(s.id) ? them : viewer);
+  const firstOwn = sides.findIndex((s) => s.seat === viewer);
+  expect.soft(firstOwn >= 0 && sides.slice(firstOwn).every((s) => s.seat === viewer), 'their lands come first, then mine').toBe(true);
 
-    await expect.poll(async () => (await isTapped(page, first)) || (await isTapped(page, second)), { timeout: 20_000, message: 'both chosen Islands untap' }).toBe(false);
-    for (const id of plains) expect(await boardCard(page, id).evaluate((e) => e.hasAttribute('data-tapped')), `their Plains ${id} stays tapped`).toBe(true);
-  } finally {
-    await stack.stop();
-  }
+  // Pick one, press nothing, pick another, Done.
+  const [first, second] = tappedNow as [number, number];
+  expect(await clickTarget(page, first), `Island ${first} pressed`).toBe(true);
+  await expect.poll(() => picked(page, first), { timeout: 10_000, message: 'the first Island is picked' }).toBe(true);
+  const nothing = await emptySeatPoint(page);
+  await page.mouse.click(nothing.x, nothing.y);
+  await page.waitForTimeout(1_000);
+  expect(parkEnds().map((r) => `${String(r.how)} by ${String(r.by)} under ${String(r.under)}`), 'the press on nothing cancelled nothing').toEqual([]);
+  expect(await selectionOpen(page), 'the untap choice is still open').toBe(true);
+  expect(await picked(page, first), 'and the first Island is still picked').toBe(true);
+  expect(await clickTarget(page, second), `Island ${second} pressed`).toBe(true);
+  await expect.poll(() => picked(page, second), { timeout: 10_000, message: 'the second Island is picked' }).toBe(true);
+  await sheet(page).getByTestId('selection-done').click({ timeout: 5_000 });
+
+  await expect.poll(async () => (await isTapped(page, first)) || (await isTapped(page, second)), { timeout: 20_000, message: 'both chosen Islands untap' }).toBe(false);
+  for (const id of plains) expect(await boardCard(page, id).evaluate((e) => e.hasAttribute('data-tapped')), `their Plains ${id} stays tapped`).toBe(true);
 });

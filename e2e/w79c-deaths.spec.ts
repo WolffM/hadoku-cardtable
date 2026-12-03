@@ -24,8 +24,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castAndPassUntil, makeTitled, offeredCard, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 
 const forge = forgeAvailability();
@@ -179,50 +179,40 @@ function judge({ samples, hits }: Sampled, id: number, t0: number): { line: stri
   return { line, faults };
 }
 
-test(titled('Blasphemous Act into twelve creatures: each one, flyer or not, dies after its own hit, once, from where it stood, on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Blasphemous Act into twelve creatures: each one, flyer or not, dies after its own hit, once, from where it stood, on both screens'), async ({ browser, stack, seat }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
   const slow = async (page: Page): Promise<void> => setPlayFastModeDefault(page.context(), false);
-  try {
-    seated = await startScenarioMatch(browser, stack, 'w79c-blasphemous', { beforeAlice: slow, beforeBob: slow });
-    const pages = [seated.alice.page, seated.bob.page] as const;
-    const alice = pages[0];
-    await expect.poll(async () => (await creatures(alice)).length, { timeout: 30_000, message: 'the creatures are out' }).toBeGreaterThan(10);
-    await alice.waitForTimeout(1_000);
-    const board = await creatures(alice);
-    const ids = board.map((c) => c.id);
-    console.log(`[w79c] board ${JSON.stringify(board)}`);
-    expect(board, 'all twelve creatures are out').toHaveLength(12);
-    expect(board.filter((c) => c.flying).map((c) => c.name).sort(), 'the flyers fly').toEqual(['Baneslayer Angel', 'Birds of Paradise', 'Serra Angel']);
+  const seated = seat(await startScenarioMatch(browser, stack, 'w79c-blasphemous', { beforeAlice: slow, beforeBob: slow }));
+  const pages = [seated.alice.page, seated.bob.page] as const;
+  const alice = pages[0];
+  await expect.poll(async () => (await creatures(alice)).length, { timeout: 30_000, message: 'the creatures are out' }).toBeGreaterThan(10);
+  await alice.waitForTimeout(1_000);
+  const board = await creatures(alice);
+  const ids = board.map((c) => c.id);
+  console.log(`[w79c] board ${JSON.stringify(board)}`);
+  expect(board, 'all twelve creatures are out').toHaveLength(12);
+  expect(board.filter((c) => c.flying).map((c) => c.name).sort(), 'the flyers fly').toEqual(['Baneslayer Angel', 'Birds of Paradise', 'Serra Angel']);
 
-    const act = await offeredCard(alice, 'Blasphemous Act', { zone: 'hand' });
-    for (const page of pages) await startSampler(page, ids);
-    const t0 = Date.now();
-    // Both screens: the opponent's plays Forge's views paced, after the caster's.
-    const gone = async (): Promise<boolean> =>
-      (await stackCount(alice)) === 0 &&
-      (await Promise.all(pages.map(async (p) => (await p.locator('[data-departure], [data-leaving-gap]').count()) + (await creatures(p)).length))).every((n) => n === 0);
-    await castAndPassUntil(pages, stack, act, [], gone, { timeoutMs: 60_000 });
-    // Anything drawn late shows here.
-    await alice.waitForTimeout(1_500);
+  const act = await offeredCard(alice, 'Blasphemous Act', { zone: 'hand' });
+  for (const page of pages) await startSampler(page, ids);
+  const t0 = Date.now();
+  // Both screens: the opponent's plays Forge's views paced, after the caster's.
+  const gone = async (): Promise<boolean> =>
+    (await stackCount(alice)) === 0 &&
+    (await Promise.all(pages.map(async (p) => (await p.locator('[data-departure], [data-leaving-gap]').count()) + (await creatures(p)).length))).every((n) => n === 0);
+  await castAndPassUntil(pages, stack, act, [], gone, { timeoutMs: 60_000 });
+  // Anything drawn late shows here.
+  await alice.waitForTimeout(1_500);
 
-    const faults: string[] = [];
-    for (const [who, page] of [['alice', pages[0]], ['bob', pages[1]]] as const) {
-      const sampled = await stopSampler(page);
-      for (const r of sampled.rows) console.log(`[w79c] ${who} rows ${Math.round(r.at - t0)}ms ${r.rows}`);
-      for (const c of board) {
-        const { line, faults: f } = judge(sampled, c.id, t0);
-        console.log(`[w79c] ${who} ${c.name}${c.flying ? ' (flying)' : ''} #${c.id}: ${f.length === 0 ? 'ok' : f.join('; ')} :: ${line}`);
-        for (const fault of f) faults.push(`${who} ${c.name}: ${fault}`);
-      }
+  const faults: string[] = [];
+  for (const [who, page] of [['alice', pages[0]], ['bob', pages[1]]] as const) {
+    const sampled = await stopSampler(page);
+    for (const r of sampled.rows) console.log(`[w79c] ${who} rows ${Math.round(r.at - t0)}ms ${r.rows}`);
+    for (const c of board) {
+      const { line, faults: f } = judge(sampled, c.id, t0);
+      console.log(`[w79c] ${who} ${c.name}${c.flying ? ' (flying)' : ''} #${c.id}: ${f.length === 0 ? 'ok' : f.join('; ')} :: ${line}`);
+      for (const fault of f) faults.push(`${who} ${c.name}: ${fault}`);
     }
-    expect(faults, 'every creature dies after its own hit, once, from where it stood').toEqual([]);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
   }
+  expect(faults, 'every creature dies after its own hit, once, from where it stood').toEqual([]);
 });

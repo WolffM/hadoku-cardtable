@@ -21,7 +21,7 @@
 import { expect, test } from '@playwright/test';
 
 import { makeTitled, offeredCard } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { PHONE, noSideways, pinch, tapCard } from './play/phone.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -30,38 +30,31 @@ const titled = makeTitled(forge);
 
 test.use(PHONE);
 
-test(titled('the phone context is real touch, a hand card is a real size, and tapCard/pinch/noSideways run against a real match'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the phone context is real touch, a hand card is a real size, and tapCard/pinch/noSideways run against a real match'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioMatch(browser, stack, 'promo-valakut');
-    const page = alice.page;
+  const { alice } = await startScenarioMatch(browser, stack, 'promo-valakut');
+  const page = alice.page;
 
-    // The context itself: real touch, the review's own phone size.
-    const ctx = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight, maxTouchPoints: navigator.maxTouchPoints }));
-    expect(ctx, 'the match page itself renders at the PHONE viewport with touch').toEqual({ width: 390, height: 844, maxTouchPoints: 1 });
+  // The context itself: real touch, the review's own phone size.
+  const ctx = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight, maxTouchPoints: navigator.maxTouchPoints }));
+  expect(ctx, 'the match page itself renders at the PHONE viewport with touch').toEqual({ width: 390, height: 844, maxTouchPoints: 1 });
 
-    // The RED-before-green signal: a hand card's own box, against the prototype's own hand card width
-    // (78 px, `.hc { width: 78px }`) minus a couple of px for the frame — Settled's "≥ 100 px" bar is
-    // for LANE cards, not hand cards.
-    // `promo-valakut.state`: alice's own hand holds Lightning Bolt.
-    const bolt = await offeredCard(page, 'Lightning Bolt', { zone: 'hand' });
-    const box = await page.locator(`[data-board-card="${bolt}"]`).boundingBox();
-    expect(box?.width ?? 0, "a hand card is at least 76 px wide (the prototype's own hand card, 78 px, minus the frame)").toBeGreaterThanOrEqual(76);
+  // The RED-before-green signal: a hand card's own box, against the prototype's own hand card width
+  // (78 px, `.hc { width: 78px }`) minus a couple of px for the frame — Settled's "≥ 100 px" bar is
+  // for LANE cards, not hand cards.
+  // `promo-valakut.state`: alice's own hand holds Lightning Bolt.
+  const bolt = await offeredCard(page, 'Lightning Bolt', { zone: 'hand' });
+  const box = await page.locator(`[data-board-card="${bolt}"]`).boundingBox();
+  expect(box?.width ?? 0, "a hand card is at least 76 px wide (the prototype's own hand card, 78 px, minus the frame)").toBeGreaterThanOrEqual(76);
 
-    // tapCard: a real touch tap lands on a board card without throwing, whatever the board does with it.
-    await tapCard(page, bolt);
-    // Whatever that tap opened (D's card view), leave the board clean for the guard below.
-    await page.keyboard.press('Escape');
+  // tapCard: a real touch tap lands on a board card without throwing, whatever the board does with it.
+  await tapCard(page, bolt);
+  // Whatever that tap opened (D's card view), leave the board clean for the guard below.
+  await page.keyboard.press('Escape');
 
-    // pinch: a two-finger CDP touch gesture runs without throwing, whatever the board does with it.
-    await pinch(page, { scale: 1.5 });
+  // pinch: a two-finger CDP touch gesture runs without throwing, whatever the board does with it.
+  await pinch(page, { scale: 1.5 });
 
-    // Settled 3, the page-level guard: must stay true through every lane's work (it already is).
-    await noSideways(page);
-  } finally {
-    await stack.stop();
-  }
+  // Settled 3, the page-level guard: must stay true through every lane's work (it already is).
+  await noSideways(page);
 });

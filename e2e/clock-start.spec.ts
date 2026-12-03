@@ -15,7 +15,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -56,75 +56,55 @@ const late = (alice: () => Page | null, check: (seen: Awaited<ReturnType<typeof 
   check(seen);
 };
 
-test(titled("'seated': a late player's opponent loses no time, and the clock runs from his arrival through his reload"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("'seated': a late player's opponent loses no time, and the clock runs from his arrival through his reload"), async ({ browser, stack, seat }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
   let alicePage: Page | null = null;
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'w121b-bolt-ai', {
-      clockMs: [CLOCK_MS, CLOCK_MS],
-      clockStart: 'seated',
-      beforeAlice: async (page) => void (alicePage = page),
-      beforeBob: late(
-        () => alicePage,
-        (seen) => {
-          expect(seen.you, "alice's clock is drawn").not.toBeNull();
-          for (const reading of [seen.you!, seen.them!]) {
-            expect(reading.seconds, 'nobody was charged while bob was away').toBe(CLOCK_MS / 1000);
-            expect(reading.running, 'no clock runs while bob is away').toBe(false);
-            expect(reading.grace, 'both clocks draw held').toBe(true);
-          }
-        },
-      ),
-    });
-    const { alice, bob } = seated;
-    await expect.poll(async () => (await clocks(bob.page)).you?.running, { timeout: 30_000, message: "bob is here: his clock runs" }).toBe(true);
-    await expect.poll(async () => (await clocks(alice.page)).them?.running, { timeout: 10_000, message: "and on alice's screen" }).toBe(true);
-    expect((await clocks(alice.page)).you?.grace, 'nothing draws held once both are here').toBe(false);
+  const seated = seat(await startScenarioMatch(browser, stack, 'w121b-bolt-ai', {
+    clockMs: [CLOCK_MS, CLOCK_MS],
+    clockStart: 'seated',
+    beforeAlice: async (page) => void (alicePage = page),
+    beforeBob: late(
+      () => alicePage,
+      (seen) => {
+        expect(seen.you, "alice's clock is drawn").not.toBeNull();
+        for (const reading of [seen.you!, seen.them!]) {
+          expect(reading.seconds, 'nobody was charged while bob was away').toBe(CLOCK_MS / 1000);
+          expect(reading.running, 'no clock runs while bob is away').toBe(false);
+          expect(reading.grace, 'both clocks draw held').toBe(true);
+        }
+      },
+    ),
+  }));
+  const { alice, bob } = seated;
+  await expect.poll(async () => (await clocks(bob.page)).you?.running, { timeout: 30_000, message: "bob is here: his clock runs" }).toBe(true);
+  await expect.poll(async () => (await clocks(alice.page)).them?.running, { timeout: 10_000, message: "and on alice's screen" }).toBe(true);
+  expect((await clocks(alice.page)).you?.grace, 'nothing draws held once both are here').toBe(false);
 
-    await bob.page.waitForTimeout(3_000);
-    const before = (await clocks(bob.page)).you!;
-    await bob.page.reload();
-    await expect.poll(async () => (await clocks(bob.page)).you?.running, { timeout: 30_000, message: "bob's clock still runs after his reload" }).toBe(true);
-    await bob.page.waitForTimeout(3_000);
-    const after = (await clocks(bob.page)).you!;
-    say(`bob's clock: before his reload ${JSON.stringify(before)}, after ${JSON.stringify(after)}`);
-    expect(before.seconds, 'it ran before the reload').toBeLessThan(CLOCK_MS / 1000);
-    expect(after.seconds, 'and on through it').toBeLessThan(before.seconds);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  await bob.page.waitForTimeout(3_000);
+  const before = (await clocks(bob.page)).you!;
+  await bob.page.reload();
+  await expect.poll(async () => (await clocks(bob.page)).you?.running, { timeout: 30_000, message: "bob's clock still runs after his reload" }).toBe(true);
+  await bob.page.waitForTimeout(3_000);
+  const after = (await clocks(bob.page)).you!;
+  say(`bob's clock: before his reload ${JSON.stringify(before)}, after ${JSON.stringify(after)}`);
+  expect(before.seconds, 'it ran before the reload').toBeLessThan(CLOCK_MS / 1000);
+  expect(after.seconds, 'and on through it').toBeLessThan(before.seconds);
 });
 
-test(titled("'ready': past the new-game grace the clock runs while the late player is away"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("'ready': past the new-game grace the clock runs while the late player is away"), async ({ browser, stack, seat }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
   let alicePage: Page | null = null;
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'w121b-bolt-ai', {
-      clockMs: [CLOCK_MS, CLOCK_MS],
-      clockStart: 'ready',
-      beforeAlice: async (page) => void (alicePage = page),
-      beforeBob: late(
-        () => alicePage,
-        (seen) => {
-          const readings = [seen.you, seen.them];
-          expect(readings.some((r) => r?.running === true), 'a clock runs without bob').toBe(true);
-          expect(readings.some((r) => r?.grace === true), 'the grace is over').toBe(false);
-        },
-      ),
-    });
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  seat(await startScenarioMatch(browser, stack, 'w121b-bolt-ai', {
+    clockMs: [CLOCK_MS, CLOCK_MS],
+    clockStart: 'ready',
+    beforeAlice: async (page) => void (alicePage = page),
+    beforeBob: late(
+      () => alicePage,
+      (seen) => {
+        const readings = [seen.you, seen.them];
+        expect(readings.some((r) => r?.running === true), 'a clock runs without bob').toBe(true);
+        expect(readings.some((r) => r?.grace === true), 'the grace is over').toBe(false);
+      },
+    ),
+  }));
 });

@@ -31,7 +31,7 @@ import { messages, type Friend } from './play/browser.ts';
 import { castUntilOnStack, enabledOk, handCardNamed, makeTitled, ownNamed, passOverStack, pressOffered, serverLog, stackCount } from './play/board.ts';
 import { clickCombat, passToDeclareAttackers } from './play/combat.ts';
 import { answerPrompt } from './play/prompts.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { turnFastModeOff } from './play/prefs.ts';
 import { startScenarioMatch, startScenarioVsAi } from './play/scenario.ts';
 
@@ -162,11 +162,8 @@ function evidence(stack: PlayStack, alice: Friend, marks: Marks, zero: number, w
   console.log(`[aa] frames ${who} resyncs=${alice.captures.filter((c) => c.dir === 'out' && c.text.includes('"forge:resync"')).length} ${frameArrivals(alice, zero)}`);
 }
 
-test(titled("the Forge AI's turn draws every beat: its creature's cast, the death it causes, its attack, the ram and the life"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("the Forge AI's turn draws every beat: its creature's cast, the death it causes, its attack, the ram and the life"), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
   let alice: Friend | null = null;
   try {
     let zero = 0;
@@ -199,67 +196,56 @@ test(titled("the Forge AI's turn draws every beat: its creature's cast, the deat
     expect(turnWithBlow, 'vs the AI: no one view drew the blow and the turn after it together').toEqual([]);
   } finally {
     await alice?.context.close();
-    await stack.stop();
   }
 });
 
-test(titled('the same turn played by a person draws the same beats (the control)'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the same turn played by a person draws the same beats (the control)'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
+  const seated = seat(await startScenarioMatch(browser, stack, SCENARIO));
+  const { alice, bob } = seated;
+  await turnFastModeOff(alice.page, stack, 0);
+  await turnFastModeOff(bob.page, stack, 1);
+  await recordMarks(alice.page);
+  const zero = Date.now();
   try {
-    seated = await startScenarioMatch(browser, stack, SCENARIO);
-    const { alice, bob } = seated;
-    await turnFastModeOff(alice.page, stack, 0);
-    await turnFastModeOff(bob.page, stack, 1);
-    await recordMarks(alice.page);
-    const zero = Date.now();
-    try {
-      // bob casts the Chupacabra, its arrival destroys alice's Bears.
-      const chupacabra = await handCardNamed(bob.page, 'Ravenous Chupacabra');
-      expect(chupacabra, 'bob holds Ravenous Chupacabra').toBeDefined();
-      const bears = bob.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card]').filter({ hasText: 'Grizzly Bears' });
-      await castUntilOnStack(bob.page, stack, chupacabra!, [bears]);
-      // Priority passed only while something is on the stack: an OK on an empty stack would pass bob's main phase.
-      const deadline = Date.now() + 45_000;
-      while ((await bears.count()) > 0 || (await stackCount(bob.page)) > 0) {
-        expect(Date.now(), 'the Chupacabra resolved and its arrival destroyed the Bears').toBeLessThan(deadline);
-        await pressOffered(bears);
-        for (const page of [bob.page, alice.page]) {
-          await answerPrompt(page);
-          await passOverStack(page);
-        }
-        await bob.page.waitForTimeout(100);
+    // bob casts the Chupacabra, its arrival destroys alice's Bears.
+    const chupacabra = await handCardNamed(bob.page, 'Ravenous Chupacabra');
+    expect(chupacabra, 'bob holds Ravenous Chupacabra').toBeDefined();
+    const bears = bob.page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card]').filter({ hasText: 'Grizzly Bears' });
+    await castUntilOnStack(bob.page, stack, chupacabra!, [bears]);
+    // Priority passed only while something is on the stack: an OK on an empty stack would pass bob's main phase.
+    const deadline = Date.now() + 45_000;
+    while ((await bears.count()) > 0 || (await stackCount(bob.page)) > 0) {
+      expect(Date.now(), 'the Chupacabra resolved and its arrival destroyed the Bears').toBeLessThan(deadline);
+      await pressOffered(bears);
+      for (const page of [bob.page, alice.page]) {
+        await answerPrompt(page);
+        await passOverStack(page);
       }
-      // bob attacks with both.
-      const attackers = [...(await ownNamed(bob.page, 'Hill Giant')), ...(await ownNamed(bob.page, 'Gray Ogre'))];
-      expect(attackers, "bob's two attackers").toHaveLength(2);
-      await passToDeclareAttackers(bob.page);
-      for (const id of attackers) {
-        const card = bob.page.locator(`[data-board-card="${id}"]`);
-        await clickCombat(card);
-        await expect(card, `Forge declared ${id} attacking`).toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
-      }
-      await enabledOk(bob.page).click();
-      await expect
-        .poll(
-          async () => {
-            for (const page of [bob.page, alice.page]) if ((await enabledOk(page).count()) > 0 && (await marksOf(alice.page)).life === undefined) await enabledOk(page).click().catch(() => undefined);
-            return (await marksOf(alice.page)).life !== undefined;
-          },
-          { timeout: 30_000, intervals: [200], message: "bob's attack reached combat damage" },
-        )
-        .toBe(true);
-      await turnDrawn(alice.page);
-    } finally {
-      evidence(stack, alice, await marksOf(alice.page), zero, 'human');
+      await bob.page.waitForTimeout(100);
     }
-    judge(stack, await marksOf(alice.page), 'vs a person');
+    // bob attacks with both.
+    const attackers = [...(await ownNamed(bob.page, 'Hill Giant')), ...(await ownNamed(bob.page, 'Gray Ogre'))];
+    expect(attackers, "bob's two attackers").toHaveLength(2);
+    await passToDeclareAttackers(bob.page);
+    for (const id of attackers) {
+      const card = bob.page.locator(`[data-board-card="${id}"]`);
+      await clickCombat(card);
+      await expect(card, `Forge declared ${id} attacking`).toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+    }
+    await enabledOk(bob.page).click();
+    await expect
+      .poll(
+        async () => {
+          for (const page of [bob.page, alice.page]) if ((await enabledOk(page).count()) > 0 && (await marksOf(alice.page)).life === undefined) await enabledOk(page).click().catch(() => undefined);
+          return (await marksOf(alice.page)).life !== undefined;
+        },
+        { timeout: 30_000, intervals: [200], message: "bob's attack reached combat damage" },
+      )
+      .toBe(true);
+    await turnDrawn(alice.page);
   } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+    evidence(stack, alice, await marksOf(alice.page), zero, 'human');
   }
+  judge(stack, await marksOf(alice.page), 'vs a person');
 });

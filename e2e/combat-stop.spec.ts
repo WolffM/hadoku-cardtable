@@ -16,7 +16,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { castCard, clickOnce, enabledOk, handCardNamed, makeTitled, says, serverLog } from './play/board.ts';
 import { clickCombat, passPriorityIn, railAt, type RailAt } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -37,69 +37,62 @@ const decisionText = async (page: Page): Promise<string> => {
   return (await pop.count()) === 0 ? '' : ((await pop.first().textContent()) ?? '');
 };
 
-test(titled("the Combat stop on the opponent's turn holds priority once attackers are declared"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("the Combat stop on the opponent's turn holds priority once attackers are declared"), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'cs-combat-stop');
-    await expect.poll(async () => `${(await at(alice.page)).whose}:${(await at(alice.page)).phase}`, { timeout: 60_000 }).toBe('theirs:MAIN1');
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'cs-combat-stop');
+  await expect.poll(async () => `${(await at(alice.page)).whose}:${(await at(alice.page)).phase}`, { timeout: 60_000 }).toBe('theirs:MAIN1');
 
-    // Alice's Combat row: a real pointer click in its middle.
-    const box = await row(alice.page, 'COMBAT').boundingBox();
-    if (box === null) throw new Error('no Combat row on the rail');
-    await alice.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(row(alice.page, 'COMBAT'), 'the Combat row is marked').toHaveAttribute('data-stop', '', { timeout: 10_000 });
+  // Alice's Combat row: a real pointer click in its middle.
+  const box = await row(alice.page, 'COMBAT').boundingBox();
+  if (box === null) throw new Error('no Combat row on the rail');
+  await alice.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(row(alice.page, 'COMBAT'), 'the Combat row is marked').toHaveAttribute('data-stop', '', { timeout: 10_000 });
 
-    // Bob passes his Main 1 and attacks with the Giant, until alice's own bar is live.
-    const giant = bob.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').first();
-    const giantId = Number(await giant.getAttribute('data-board-card'));
-    let declared = false;
-    const deadline = Date.now() + 60_000;
-    while (!(await at(alice.page)).live && Date.now() < deadline) {
-      await passPriorityIn(bob.page, 'MAIN1');
-      if (!declared && ATTACK.test(await decisionText(bob.page)) && (await clickCombat(giant))) {
-        await expect(bob.page.locator(`[data-board-card="${giantId}"]`), 'Forge declared the Giant attacking').toHaveAttribute('data-attacking', 'true', {
-          timeout: 10_000,
-        });
-        declared = true;
-        await bob.page.locator('[data-testid="live-decision-ok"]:enabled').click();
-      }
-      await alice.page.waitForTimeout(40);
+  // Bob passes his Main 1 and attacks with the Giant, until alice's own bar is live.
+  const giant = bob.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').first();
+  const giantId = Number(await giant.getAttribute('data-board-card'));
+  let declared = false;
+  const deadline = Date.now() + 60_000;
+  while (!(await at(alice.page)).live && Date.now() < deadline) {
+    await passPriorityIn(bob.page, 'MAIN1');
+    if (!declared && ATTACK.test(await decisionText(bob.page)) && (await clickCombat(giant))) {
+      await expect(bob.page.locator(`[data-board-card="${giantId}"]`), 'Forge declared the Giant attacking').toHaveAttribute('data-attacking', 'true', {
+        timeout: 10_000,
+      });
+      declared = true;
+      await bob.page.locator('[data-testid="live-decision-ok"]:enabled').click();
     }
-    const first = await at(alice.page);
-    const attackers = await attacking(alice.page).count();
-    console.log(`[cs-stop] alice's first window ${JSON.stringify(first)}, attackers drawn ${attackers}, bob declared ${String(declared)}`);
-    expect({ ...first, attackers }, "alice's stop holds her priority in bob's Declare attackers step, the Giant attacking").toEqual({
-      phase: 'COMBAT_DECLARE_ATTACKERS',
-      whose: 'theirs',
-      turn: 1,
-      live: true,
-      attackers: 1,
-    });
-    await expect(row(alice.page, 'COMBAT_DECLARE_ATTACKERS'), 'the stop is spent once it fired').not.toHaveAttribute('data-stop');
-
-    const lash = await handCardNamed(alice.page, 'Hydrolash');
-    expect(lash, 'Hydrolash is in alice’s hand').toBeDefined();
-    await castCard(alice.page, lash!);
-    console.log(`[cs-stop] Hydrolash cast at ${JSON.stringify(await at(alice.page))}`);
-
-    // Both seats pass on until bob's combat is over.
-    const until = Date.now() + 60_000;
-    while (Date.now() < until) {
-      const now = await at(alice.page);
-      if (now.turn > 1 || now.phase === 'MAIN2' || now.phase === 'END_OF_TURN') break;
-      for (const page of [alice.page, bob.page]) if ((await enabledOk(page).count()) > 0) await clickOnce(page, await says(page), 'ok');
-      await alice.page.waitForTimeout(60);
-    }
-    console.log(`[cs-stop] after combat ${JSON.stringify(await at(alice.page))}, alice's life ${await ownLife(alice.page).textContent()}`);
-    await expect(ownLife(alice.page), 'the Giant hit for 3 − 2').toHaveText('19', { timeout: 15_000 });
-
-    const log = serverLog(stack).filter((r) => r.seat === 0 && ['stop-set', 'stop-fired', 'stop-cleared'].includes(String(r.evt)));
-    console.log(`[cs-stop] log ${JSON.stringify(log.map((r) => [r.evt, r.phase, r.at ?? null, r.myTurn ?? null, r.why ?? null]))}`);
-    expect(log.map((r) => `${String(r.evt)}:${String(r.phase)}:${String(r.at ?? '')}`)).toEqual(['stop-set:COMBAT:', 'stop-fired:COMBAT:COMBAT_DECLARE_ATTACKERS']);
-  } finally {
-    await stack.stop();
+    await alice.page.waitForTimeout(40);
   }
+  const first = await at(alice.page);
+  const attackers = await attacking(alice.page).count();
+  console.log(`[cs-stop] alice's first window ${JSON.stringify(first)}, attackers drawn ${attackers}, bob declared ${String(declared)}`);
+  expect({ ...first, attackers }, "alice's stop holds her priority in bob's Declare attackers step, the Giant attacking").toEqual({
+    phase: 'COMBAT_DECLARE_ATTACKERS',
+    whose: 'theirs',
+    turn: 1,
+    live: true,
+    attackers: 1,
+  });
+  await expect(row(alice.page, 'COMBAT_DECLARE_ATTACKERS'), 'the stop is spent once it fired').not.toHaveAttribute('data-stop');
+
+  const lash = await handCardNamed(alice.page, 'Hydrolash');
+  expect(lash, 'Hydrolash is in alice’s hand').toBeDefined();
+  await castCard(alice.page, lash!);
+  console.log(`[cs-stop] Hydrolash cast at ${JSON.stringify(await at(alice.page))}`);
+
+  // Both seats pass on until bob's combat is over.
+  const until = Date.now() + 60_000;
+  while (Date.now() < until) {
+    const now = await at(alice.page);
+    if (now.turn > 1 || now.phase === 'MAIN2' || now.phase === 'END_OF_TURN') break;
+    for (const page of [alice.page, bob.page]) if ((await enabledOk(page).count()) > 0) await clickOnce(page, await says(page), 'ok');
+    await alice.page.waitForTimeout(60);
+  }
+  console.log(`[cs-stop] after combat ${JSON.stringify(await at(alice.page))}, alice's life ${await ownLife(alice.page).textContent()}`);
+  await expect(ownLife(alice.page), 'the Giant hit for 3 − 2').toHaveText('19', { timeout: 15_000 });
+
+  const log = serverLog(stack).filter((r) => r.seat === 0 && ['stop-set', 'stop-fired', 'stop-cleared'].includes(String(r.evt)));
+  console.log(`[cs-stop] log ${JSON.stringify(log.map((r) => [r.evt, r.phase, r.at ?? null, r.myTurn ?? null, r.why ?? null]))}`);
+  expect(log.map((r) => `${String(r.evt)}:${String(r.phase)}:${String(r.at ?? '')}`)).toEqual(['stop-set:COMBAT:', 'stop-fired:COMBAT:COMBAT_DECLARE_ATTACKERS']);
 });

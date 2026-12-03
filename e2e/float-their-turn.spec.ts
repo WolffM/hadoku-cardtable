@@ -16,7 +16,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { clickPermanent, isTapped, makeTitled, manaPool as pool, nextPhaseLive, ownNamed, serverLog } from './play/board.ts';
 import { passPriorityIn, railAt, type RailAt } from './play/combat.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { abilityChoices, chooseAbility } from './play/prompts.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
 import { manaAsk } from './mana-floating.ts';
@@ -60,56 +60,42 @@ async function bobEndsHisTurn({ alice, bob }: ScenarioMatch, page = alice.page):
   return false;
 }
 
-test(titled("mana floated on the opponent's turn asks before the pass that ends the step takes it"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("mana floated on the opponent's turn asks before the pass that ends the step takes it"), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const m = await playersMatch(browser, stack, 'float-their-end');
-    const page = m.alice.page;
-    const [quarter] = await ownNamed(page, 'Ghost Quarter');
-    if (quarter === undefined) throw new Error('no Ghost Quarter on the viewer battlefield');
-    expect(await bobEndsHisTurn(m), "Ghost Quarter holds alice's priority in bob's End step").toBe(true);
+  const m = await playersMatch(browser, stack, 'float-their-end');
+  const page = m.alice.page;
+  const [quarter] = await ownNamed(page, 'Ghost Quarter');
+  if (quarter === undefined) throw new Error('no Ghost Quarter on the viewer battlefield');
+  expect(await bobEndsHisTurn(m), "Ghost Quarter holds alice's priority in bob's End step").toBe(true);
 
-    const logFrom = serverLog(stack).length;
-    expect(await clickPermanent(page, quarter, 10_000), 'Ghost Quarter is offered in the End step').toBe(true);
-    // A land with an ability that makes no mana is asked in the list of abilities, its {C} among them.
-    await expect.poll(() => abilityChoices(page), { timeout: 10_000, message: 'a click on Ghost Quarter asks which ability: its {C} is listed' }).toContainEqual(expect.stringMatching(/Add/));
-    await chooseAbility(page, /Add/);
-    await expect.poll(() => isTapped(page, quarter), { timeout: 10_000, message: 'Ghost Quarter tapped' }).toBe(true);
-    await expect.poll(async () => (await pool(page)).C, { timeout: 10_000, message: 'its {C} floats' }).toBe(1);
+  const logFrom = serverLog(stack).length;
+  expect(await clickPermanent(page, quarter, 10_000), 'Ghost Quarter is offered in the End step').toBe(true);
+  // A land with an ability that makes no mana is asked in the list of abilities, its {C} among them.
+  await expect.poll(() => abilityChoices(page), { timeout: 10_000, message: 'a click on Ghost Quarter asks which ability: its {C} is listed' }).toContainEqual(expect.stringMatching(/Add/));
+  await chooseAbility(page, /Add/);
+  await expect.poll(() => isTapped(page, quarter), { timeout: 10_000, message: 'Ghost Quarter tapped' }).toBe(true);
+  await expect.poll(async () => (await pool(page)).C, { timeout: 10_000, message: 'its {C} floats' }).toBe(1);
 
-    await expect(nextPhaseLive(page), 'with nothing left to do, the window still holds for the floating {C}').toBeVisible({ timeout: 10_000 });
-    expect(heldAtTheirEnd(await at(page)), "still bob's End step").toBe(true);
-    expect(aliceRows(stack, logFrom).filter((r) => r.startsWith('auto-passed')), 'nothing passed for alice').toEqual([]);
-    await nextPhaseLive(page).click();
-    const ask = manaAsk(page);
-    await expect(ask, 'the pass that ends the step asks first').toBeVisible({ timeout: 10_000 });
-    await ask.getByTestId('live-mana-pass').click();
-    await expect.poll(async () => atOwnMain(await at(page)), { timeout: 30_000, message: 'Pass anyway passed: on to her own Main 1' }).toBe(true);
-    expect((await pool(page)).C, 'and the step’s end took the {C}').toBe(0);
-  } finally {
-    await stack.stop();
-  }
+  await expect(nextPhaseLive(page), 'with nothing left to do, the window still holds for the floating {C}').toBeVisible({ timeout: 10_000 });
+  expect(heldAtTheirEnd(await at(page)), "still bob's End step").toBe(true);
+  expect(aliceRows(stack, logFrom).filter((r) => r.startsWith('auto-passed')), 'nothing passed for alice').toEqual([]);
+  await nextPhaseLive(page).click();
+  const ask = manaAsk(page);
+  await expect(ask, 'the pass that ends the step asks first').toBeVisible({ timeout: 10_000 });
+  await ask.getByTestId('live-mana-pass').click();
+  await expect.poll(async () => atOwnMain(await at(page)), { timeout: 30_000, message: 'Pass anyway passed: on to her own Main 1' }).toBe(true);
+  expect((await pool(page)).C, 'and the step’s end took the {C}').toBe(0);
 });
 
-test(titled("mana that stays holds no window of the opponent's turn and never asks"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("mana that stays holds no window of the opponent's turn and never asks"), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const m = await playersMatch(browser, stack, 'float-their-kept');
-    const page = m.alice.page;
-    await expect.poll(async () => (await pool(page)).R, { timeout: 10_000, message: 'the {R} that stays until end of turn' }).toBe(1);
-    const logFrom = serverLog(stack).length;
-    expect(await bobEndsHisTurn(m), "nothing holds alice in bob's End step").toBe(false);
-    expect(atOwnMain(await at(page)), "bob's turn went by to alice's own Main 1").toBe(true);
-    await expect(manaAsk(page), 'no ask for mana that stays').toHaveCount(0);
-    const rows = aliceRows(stack, logFrom);
-    expect(rows.filter((r) => r.endsWith('mana-floating')), `no window held for it: [${rows.join(' | ')}]`).toEqual([]);
-  } finally {
-    await stack.stop();
-  }
+  const m = await playersMatch(browser, stack, 'float-their-kept');
+  const page = m.alice.page;
+  await expect.poll(async () => (await pool(page)).R, { timeout: 10_000, message: 'the {R} that stays until end of turn' }).toBe(1);
+  const logFrom = serverLog(stack).length;
+  expect(await bobEndsHisTurn(m), "nothing holds alice in bob's End step").toBe(false);
+  expect(atOwnMain(await at(page)), "bob's turn went by to alice's own Main 1").toBe(true);
+  await expect(manaAsk(page), 'no ask for mana that stays').toHaveCount(0);
+  const rows = aliceRows(stack, logFrom);
+  expect(rows.filter((r) => r.endsWith('mana-floating')), `no window held for it: [${rows.join(' | ')}]`).toEqual([]);
 });

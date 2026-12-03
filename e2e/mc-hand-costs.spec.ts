@@ -19,7 +19,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { handCardNamed, makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -96,73 +96,53 @@ async function expectCost(page: Page, id: number, name: string, cost: string | n
   if (cost !== null) expect(seen!.pips, `${name}'s tag draws its cost as pips`).toEqual(cost.split(' '));
 }
 
-test(titled("Jace's Sanctum: a held instant and sorcery show their reduced cost, a creature does not"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("Jace's Sanctum: a held instant and sorcery show their reduced cost, a creature does not"), async ({ browser, stack, seat }) => {
   test.setTimeout(2 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'mc-sanctum');
-    const { alice, bob } = seated;
-    const page = alice.page;
-    const twice = await held(page, 'Think Twice');
-    const divination = await held(page, 'Divination');
-    const bears = await held(page, 'Grizzly Bears');
+  const seated = seat(await startScenarioMatch(browser, stack, 'mc-sanctum'));
+  const { alice, bob } = seated;
+  const page = alice.page;
+  const twice = await held(page, 'Think Twice');
+  const divination = await held(page, 'Divination');
+  const bears = await held(page, 'Grizzly Bears');
 
-    await expectCost(page, twice, 'Think Twice', 'U');
-    await expectCost(page, divination, 'Divination', '1 U');
-    await expectCost(page, bears, 'Grizzly Bears', null);
-    // Over the cost printed in the title bar (the operator, 2026-11-19), not in the rail above the P/T.
-    for (const id of [twice, divination]) {
-      const place = await costPlace(page, id);
-      log('cost place', { id, place });
-      expect(place.top, 'inside the card, at its top').toBeGreaterThanOrEqual(0);
-      expect(place.bottom, 'within the title bar band').toBeLessThan(0.25);
-      expect(place.left, 'in the right half, where the cost is printed').toBeGreaterThan(0.5);
-      expect(place.right, 'and inside the card').toBeLessThanOrEqual(1);
-    }
-    await tipOn(page, costOf(twice), /Jace's Sanctum/, 'Think Twice tag');
-    await tipOn(page, costOf(divination), /Jace's Sanctum/, 'Divination tag');
-
-    // Hidden information: the other screen draws no cost of Alice's.
-    const theirs = await bob.page.locator('[data-zone="hand"][data-owner="them"] [data-cost]').count();
-    log('bob sees', { costTagsOnAlicesHand: theirs });
-    expect(theirs, "Bob's screen draws no cost tag on Alice's hand").toBe(0);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+  await expectCost(page, twice, 'Think Twice', 'U');
+  await expectCost(page, divination, 'Divination', '1 U');
+  await expectCost(page, bears, 'Grizzly Bears', null);
+  // Over the cost printed in the title bar (the operator, 2026-11-19), not in the rail above the P/T.
+  for (const id of [twice, divination]) {
+    const place = await costPlace(page, id);
+    log('cost place', { id, place });
+    expect(place.top, 'inside the card, at its top').toBeGreaterThanOrEqual(0);
+    expect(place.bottom, 'within the title bar band').toBeLessThan(0.25);
+    expect(place.left, 'in the right half, where the cost is printed').toBeGreaterThan(0.5);
+    expect(place.right, 'and inside the card').toBeLessThanOrEqual(1);
   }
+  await tipOn(page, costOf(twice), /Jace's Sanctum/, 'Think Twice tag');
+  await tipOn(page, costOf(divination), /Jace's Sanctum/, 'Divination tag');
+
+  // Hidden information: the other screen draws no cost of Alice's.
+  const theirs = await bob.page.locator('[data-zone="hand"][data-owner="them"] [data-cost]').count();
+  log('bob sees', { costTagsOnAlicesHand: theirs });
+  expect(theirs, "Bob's screen draws no cost tag on Alice's hand").toBe(0);
 });
 
-test(titled('Thalia raises a held noncreature spell, and a granted flash is tagged on the card it reaches'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Thalia raises a held noncreature spell, and a granted flash is tagged on the card it reaches'), async ({ browser, stack, seat }) => {
   test.setTimeout(2 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'mc-thalia');
-    const page = seated.alice.page;
-    const shock = await held(page, 'Shock');
-    const bears = await held(page, 'Grizzly Bears');
+  const seated = seat(await startScenarioMatch(browser, stack, 'mc-thalia'));
+  const page = seated.alice.page;
+  const shock = await held(page, 'Shock');
+  const bears = await held(page, 'Grizzly Bears');
 
-    await expectCost(page, shock, 'Shock', '1 R');
-    await expectCost(page, bears, 'Grizzly Bears', null);
-    await tipOn(page, costOf(shock), /Thalia, Guardian of Thraben/, 'Shock tag');
+  await expectCost(page, shock, 'Shock', '1 R');
+  await expectCost(page, bears, 'Grizzly Bears', null);
+  await tipOn(page, costOf(shock), /Thalia, Guardian of Thraben/, 'Shock tag');
 
-    const flash = (id: number) => page.locator(`${tagsOf(id)} > [data-keyword="flash"]`);
-    await expect(flash(bears), 'the Bears wears a Flash tag').toHaveCount(1, { timeout: 30_000 });
-    await tipOn(page, `${tagsOf(bears)} > [data-keyword="flash"]`, /^Flash\b.*Vedalken Orrery/, 'Bears flash tag');
-    const shockFlash = await flash(shock).count();
-    log('shock flash', { count: shockFlash });
-    expect(shockFlash, 'an instant wears no Flash tag').toBe(0);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  const flash = (id: number) => page.locator(`${tagsOf(id)} > [data-keyword="flash"]`);
+  await expect(flash(bears), 'the Bears wears a Flash tag').toHaveCount(1, { timeout: 30_000 });
+  await tipOn(page, `${tagsOf(bears)} > [data-keyword="flash"]`, /^Flash\b.*Vedalken Orrery/, 'Bears flash tag');
+  const shockFlash = await flash(shock).count();
+  log('shock flash', { count: shockFlash });
+  expect(shockFlash, 'an instant wears no Flash tag').toBe(0);
 });

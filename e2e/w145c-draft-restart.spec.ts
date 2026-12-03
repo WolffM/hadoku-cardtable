@@ -17,7 +17,7 @@ import { packCards, pickFromPack } from './draftActions.ts';
 import { PREFIX } from './identities.ts';
 import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { arrangePod, fillWithAi, readyPod } from './podSeats.ts';
 
@@ -60,11 +60,8 @@ const seenOn = (page: Page): Promise<Seen[]> => page.evaluate(() => (window as u
 
 const poolCount = async (page: Page): Promise<number> => Number((await page.getByTestId('pool-count').textContent()) ?? '0');
 
-test(titled('a restart mid-draft: both drafters see the draft updating, their cards wait for it, and a pick lands once it is back'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a restart mid-draft: both drafters see the draft updating, their cards wait for it, and a pick lands once it is back'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
   const players: Friend[] = [];
   try {
     for (const name of ['alice', 'bob']) players.push(await openFriend(browser, name));
@@ -141,6 +138,5 @@ test(titled('a restart mid-draft: both drafters see the draft updating, their ca
   } finally {
     // Closing a context writes its video when the run records them.
     for (const p of players) await p.context.close();
-    await stack.stop();
   }
 });

@@ -46,9 +46,9 @@ import {
   ownNamed,
   serverLog,
 } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 
 const forge = forgeAvailability();
@@ -248,163 +248,153 @@ async function drive(
   }
 }
 
-test(titled('a normal turn each, Fast Mode off: no card’s glow blinks off and back on while the decision stays with alice'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a normal turn each, Fast Mode off: no card’s glow blinks off and back on while the decision stays with alice'), async ({ browser, stack, seat }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'w80-normal', {
-      beforeAlice: asTheOperatorPlays,
-      beforeBob: (p) => setPlayFastModeDefault(p.context(), false),
-    });
-    const alice = seated.alice.page;
-    const bob = seated.bob.page;
-    const pages = { alice, bob };
-    acts.length = 0;
-    await startSampler(alice);
-    const t0 = Date.now();
+  const seated = seat(await startScenarioMatch(browser, stack, 'w80-normal', {
+    beforeAlice: asTheOperatorPlays,
+    beforeBob: (p) => setPlayFastModeDefault(p.context(), false),
+  }));
+  const alice = seated.alice.page;
+  const bob = seated.bob.page;
+  const pages = { alice, bob };
+  acts.length = 0;
+  await startSampler(alice);
+  const t0 = Date.now();
 
-    // Alice's upkeep and draw, to her main phase.
-    await drive(
-      pages,
-      async () => (await step(alice)).phase === 'MAIN1' && (await live(alice)) && (await handCardNamed(alice, 'Forest')) !== undefined,
-      async (who, page) => who === 'bob' || (await step(page)).phase !== 'MAIN1',
-      'alice reaches her main phase',
-    );
+  // Alice's upkeep and draw, to her main phase.
+  await drive(
+    pages,
+    async () => (await step(alice)).phase === 'MAIN1' && (await live(alice)) && (await handCardNamed(alice, 'Forest')) !== undefined,
+    async (who, page) => who === 'bob' || (await step(page)).phase !== 'MAIN1',
+    'alice reaches her main phase',
+  );
 
-    // A land, a Forest tapped for mana, and Grizzly Bears.
-    await alice.waitForTimeout(THINK_MS);
-    const forestsBefore = (await ownNamed(alice, 'Forest')).length;
-    const land = (await handCardNamed(alice, 'Forest'))!;
-    act('alice played a Forest', [land]);
-    expect(await clickHandCard(alice, land), 'the Forest is lifted').toBe(true);
-    await expect.poll(async () => (await ownNamed(alice, 'Forest')).length, { timeout: 20_000, message: 'the Forest is played' }).toBe(forestsBefore + 1);
-    await alice.waitForTimeout(THINK_MS);
-    const tapped = (await ownNamed(alice, 'Forest'))[0]!;
-    act('alice tapped a Forest', [tapped]);
-    expect(await clickPermanent(alice, tapped), 'a Forest is tapped for mana').toBe(true);
-    await expect.poll(async () => (await manaPool(alice)).G, { timeout: 20_000, message: 'green is in the pool' }).toBe(1);
-    await alice.waitForTimeout(THINK_MS);
-    const bears = (await handCardNamed(alice, 'Grizzly Bears'))!;
-    act('alice cast Grizzly Bears', [bears]);
-    await castUntilOnStack(alice, stack, bears, []);
-    await drive(
-      pages,
-      async () => (await ownNamed(alice, 'Grizzly Bears')).length === 1 && (await live(alice)),
-      async () => (await stackSize(alice)) > 0,
-      'the Bears resolve and priority comes back to alice',
-    );
+  // A land, a Forest tapped for mana, and Grizzly Bears.
+  await alice.waitForTimeout(THINK_MS);
+  const forestsBefore = (await ownNamed(alice, 'Forest')).length;
+  const land = (await handCardNamed(alice, 'Forest'))!;
+  act('alice played a Forest', [land]);
+  expect(await clickHandCard(alice, land), 'the Forest is lifted').toBe(true);
+  await expect.poll(async () => (await ownNamed(alice, 'Forest')).length, { timeout: 20_000, message: 'the Forest is played' }).toBe(forestsBefore + 1);
+  await alice.waitForTimeout(THINK_MS);
+  const tapped = (await ownNamed(alice, 'Forest'))[0]!;
+  act('alice tapped a Forest', [tapped]);
+  expect(await clickPermanent(alice, tapped), 'a Forest is tapped for mana').toBe(true);
+  await expect.poll(async () => (await manaPool(alice)).G, { timeout: 20_000, message: 'green is in the pool' }).toBe(1);
+  await alice.waitForTimeout(THINK_MS);
+  const bears = (await handCardNamed(alice, 'Grizzly Bears'))!;
+  act('alice cast Grizzly Bears', [bears]);
+  await castUntilOnStack(alice, stack, bears, []);
+  await drive(
+    pages,
+    async () => (await ownNamed(alice, 'Grizzly Bears')).length === 1 && (await live(alice)),
+    async () => (await stackSize(alice)) > 0,
+    'the Bears resolve and priority comes back to alice',
+  );
 
-    // Through combat to her end, and into bob's main phase.
-    await drive(
-      pages,
-      async () => {
-        const s = await step(bob);
-        return s.turn === 3 && s.phase === 'MAIN1' && (await live(bob)) && (await handCardNamed(bob, 'Forest')) !== undefined;
-      },
-      async (who, page) => {
-        const s = await step(page);
-        return who === 'alice' || s.turn !== 3 || s.phase !== 'MAIN1';
-      },
-      'bob reaches his main phase',
-    );
+  // Through combat to her end, and into bob's main phase.
+  await drive(
+    pages,
+    async () => {
+      const s = await step(bob);
+      return s.turn === 3 && s.phase === 'MAIN1' && (await live(bob)) && (await handCardNamed(bob, 'Forest')) !== undefined;
+    },
+    async (who, page) => {
+      const s = await step(page);
+      return who === 'alice' || s.turn !== 3 || s.phase !== 'MAIN1';
+    },
+    'bob reaches his main phase',
+  );
 
-    // Bob plays a land and casts his Bears; alice answers with a Bolt at his Elves.
-    await bob.waitForTimeout(THINK_MS);
-    expect(await clickHandCard(bob, (await handCardNamed(bob, 'Forest'))!), 'bob lifts his Forest').toBe(true);
-    await expect.poll(async () => (await ownNamed(bob, 'Forest')).length, { timeout: 20_000, message: 'bob plays his Forest' }).toBe(2);
-    await bob.waitForTimeout(THINK_MS);
-    await castUntilOnStack(bob, stack, (await handCardNamed(bob, 'Grizzly Bears'))!, []);
-    await expect
-      .poll(async () => (await live(alice)) && (await stackSize(alice)) === 1, { timeout: 30_000, message: 'alice holds priority over bob’s Bears' })
-      .toBe(true);
-    await alice.waitForTimeout(THINK_MS);
-    const elves = (await ownNamed(bob, 'Llanowar Elves'))[0]!;
-    const bolt = (await handCardNamed(alice, 'Lightning Bolt'))!;
-    act('alice cast Lightning Bolt at the Elves', [bolt, elves]);
-    await castUntilOnStack(alice, stack, bolt, [boardCard(alice, elves)]);
-    await drive(
-      pages,
-      async () => (await ownNamed(bob, 'Grizzly Bears')).length === 1 && (await ownNamed(bob, 'Llanowar Elves')).length === 0,
-      async (_who, page) => (await stackSize(page)) > 0,
-      'the Bolt and the Bears resolve',
-    );
+  // Bob plays a land and casts his Bears; alice answers with a Bolt at his Elves.
+  await bob.waitForTimeout(THINK_MS);
+  expect(await clickHandCard(bob, (await handCardNamed(bob, 'Forest'))!), 'bob lifts his Forest').toBe(true);
+  await expect.poll(async () => (await ownNamed(bob, 'Forest')).length, { timeout: 20_000, message: 'bob plays his Forest' }).toBe(2);
+  await bob.waitForTimeout(THINK_MS);
+  await castUntilOnStack(bob, stack, (await handCardNamed(bob, 'Grizzly Bears'))!, []);
+  await expect
+    .poll(async () => (await live(alice)) && (await stackSize(alice)) === 1, { timeout: 30_000, message: 'alice holds priority over bob’s Bears' })
+    .toBe(true);
+  await alice.waitForTimeout(THINK_MS);
+  const elves = (await ownNamed(bob, 'Llanowar Elves'))[0]!;
+  const bolt = (await handCardNamed(alice, 'Lightning Bolt'))!;
+  act('alice cast Lightning Bolt at the Elves', [bolt, elves]);
+  await castUntilOnStack(alice, stack, bolt, [boardCard(alice, elves)]);
+  await drive(
+    pages,
+    async () => (await ownNamed(bob, 'Grizzly Bears')).length === 1 && (await ownNamed(bob, 'Llanowar Elves')).length === 0,
+    async (_who, page) => (await stackSize(page)) > 0,
+    'the Bolt and the Bears resolve',
+  );
 
-    // Bob's turn out, to alice's next main phase.
-    await drive(
-      pages,
-      async () => {
-        const s = await step(alice);
-        return s.turn === 4 && s.phase === 'MAIN1' && (await live(alice));
-      },
-      async (who, page) => {
-        const s = await step(page);
-        return who === 'bob' || s.turn !== 4 || s.phase !== 'MAIN1';
-      },
-      'alice reaches her next main phase',
-    );
-    // Anything that would blink late does so here.
-    await alice.waitForTimeout(1_000);
-    const samples = await stopSampler(alice);
-    const names = await alice.evaluate(() =>
-      Object.fromEntries(
-        Array.from(document.querySelectorAll('[data-board-card]')).map((e) => [Number(e.getAttribute('data-board-card')), e.querySelector('.card__name')?.textContent?.trim() ?? '?']),
-      ),
-    );
-    const wire = await wireStamps(alice);
-    const log = serverLog(stack);
-    const bobShown = log.filter((r) => r.evt === 'prompt-forwarded' && r.seat === 1).map((r) => Date.parse(String(r.t)));
+  // Bob's turn out, to alice's next main phase.
+  await drive(
+    pages,
+    async () => {
+      const s = await step(alice);
+      return s.turn === 4 && s.phase === 'MAIN1' && (await live(alice));
+    },
+    async (who, page) => {
+      const s = await step(page);
+      return who === 'bob' || s.turn !== 4 || s.phase !== 'MAIN1';
+    },
+    'alice reaches her next main phase',
+  );
+  // Anything that would blink late does so here.
+  await alice.waitForTimeout(1_000);
+  const samples = await stopSampler(alice);
+  const names = await alice.evaluate(() =>
+    Object.fromEntries(
+      Array.from(document.querySelectorAll('[data-board-card]')).map((e) => [Number(e.getAttribute('data-board-card')), e.querySelector('.card__name')?.textContent?.trim() ?? '?']),
+    ),
+  );
+  const wire = await wireStamps(alice);
+  const log = serverLog(stack);
+  const bobShown = log.filter((r) => r.evt === 'prompt-forwarded' && r.seat === 1).map((r) => Date.parse(String(r.t)));
 
-    const say = (line: string): void => console.log(`[w80] ${line}`);
-    for (const r of log) {
-      const at = Date.parse(String(r.t));
-      if (Number.isNaN(at) || at < t0 - 200) continue;
-      if (!['prompt-forwarded', 'prompt-withheld', 'auto-passed', 'stop-fired'].includes(String(r.evt))) continue;
-      const { t: _t, svc: _svc, matchId: _m, evt, ...rest } = r;
-      say(`server ${Math.round(at - t0)}ms ${String(evt)} ${JSON.stringify(rest).slice(0, 140)}`);
-    }
-    for (const a of acts) say(`act ${a.at - t0}ms ${a.what}`);
-    for (const w of wire) {
-      const what = gist(w.text);
-      if (what !== null && w.at >= t0 - 200) say(`wire ${Math.round(w.at - t0)}ms f${w.frame} ${what}`);
-    }
-    for (const s of samples) say(`draw ${Math.round(s.at - t0)}ms f${s.frame} t${s.turn} ${s.phase} glow[${s.glow}] outline[${s.outline}]${s.theirs ? ' theirs' : ''}`);
-    // A lit stretch between two dark frames, within a beat of a window the server passed for alice.
-    const withheld = log.filter((r) => r.evt === 'prompt-withheld' && r.seat === 0).map((r) => Date.parse(String(r.t)));
-    const leaked = new Set<number>();
-    for (const [i, s] of samples.entries()) {
-      const next = samples[i + 1];
-      if (s.glow === '' || samples[i - 1]?.glow !== '' || next === undefined || next.glow !== '') continue;
-      if (!withheld.some((t) => t >= s.at - 400 && t <= next.at)) continue;
-      leaked.add(i);
-      say(`withheld-lit t${s.turn} ${s.phase} at ${Math.round(s.at - t0)}ms for ${Math.round(next.at - s.at)}ms glow[${s.glow}]`);
-    }
-    const found = flashes(samples, wire, bobShown, leaked, names);
-    for (const f of found) {
-      say(
-        `FLASH ${f.attr} ${f.name} #${f.card} t${f.turn} ${f.phase} at ${Math.round(f.offAt - t0)}ms dark ${f.darkMs}ms | after: ${f.after} | cleared by: ${f.clearedBy} | named by: ${f.namedBy}`,
-      );
-    }
-    const byCause = new Map<string, { n: number; dark: number[] }>();
-    for (const f of found) {
-      const key = `${f.attr} t${f.turn} ${f.phase} | after: ${f.after.replace(/ in \w+ t\d+$/, '')} | cleared: ${f.clearedBy.replace(/\[[^\]]*\]/g, '[…]')} | named: ${f.namedBy.replace(/\[[^\]]*\]/g, '[…]')}`;
-      const row = byCause.get(key) ?? { n: 0, dark: [] };
-      row.n += 1;
-      row.dark.push(f.darkMs);
-      byCause.set(key, row);
-    }
-    for (const [key, row] of byCause) say(`CAUSE ×${row.n} dark ${Math.min(...row.dark)}–${Math.max(...row.dark)}ms | ${key}`);
-
-    expect(samples.length, 'the sampler saw the game').toBeGreaterThan(10);
-    expect(
-      found.map((f) => `${f.attr} ${f.name} t${f.turn} ${f.phase} ${f.darkMs}ms`),
-      'no card blinks off and back on while the decision stays with alice',
-    ).toEqual([]);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+  const say = (line: string): void => console.log(`[w80] ${line}`);
+  for (const r of log) {
+    const at = Date.parse(String(r.t));
+    if (Number.isNaN(at) || at < t0 - 200) continue;
+    if (!['prompt-forwarded', 'prompt-withheld', 'auto-passed', 'stop-fired'].includes(String(r.evt))) continue;
+    const { t: _t, svc: _svc, matchId: _m, evt, ...rest } = r;
+    say(`server ${Math.round(at - t0)}ms ${String(evt)} ${JSON.stringify(rest).slice(0, 140)}`);
   }
+  for (const a of acts) say(`act ${a.at - t0}ms ${a.what}`);
+  for (const w of wire) {
+    const what = gist(w.text);
+    if (what !== null && w.at >= t0 - 200) say(`wire ${Math.round(w.at - t0)}ms f${w.frame} ${what}`);
+  }
+  for (const s of samples) say(`draw ${Math.round(s.at - t0)}ms f${s.frame} t${s.turn} ${s.phase} glow[${s.glow}] outline[${s.outline}]${s.theirs ? ' theirs' : ''}`);
+  // A lit stretch between two dark frames, within a beat of a window the server passed for alice.
+  const withheld = log.filter((r) => r.evt === 'prompt-withheld' && r.seat === 0).map((r) => Date.parse(String(r.t)));
+  const leaked = new Set<number>();
+  for (const [i, s] of samples.entries()) {
+    const next = samples[i + 1];
+    if (s.glow === '' || samples[i - 1]?.glow !== '' || next === undefined || next.glow !== '') continue;
+    if (!withheld.some((t) => t >= s.at - 400 && t <= next.at)) continue;
+    leaked.add(i);
+    say(`withheld-lit t${s.turn} ${s.phase} at ${Math.round(s.at - t0)}ms for ${Math.round(next.at - s.at)}ms glow[${s.glow}]`);
+  }
+  const found = flashes(samples, wire, bobShown, leaked, names);
+  for (const f of found) {
+    say(
+      `FLASH ${f.attr} ${f.name} #${f.card} t${f.turn} ${f.phase} at ${Math.round(f.offAt - t0)}ms dark ${f.darkMs}ms | after: ${f.after} | cleared by: ${f.clearedBy} | named by: ${f.namedBy}`,
+    );
+  }
+  const byCause = new Map<string, { n: number; dark: number[] }>();
+  for (const f of found) {
+    const key = `${f.attr} t${f.turn} ${f.phase} | after: ${f.after.replace(/ in \w+ t\d+$/, '')} | cleared: ${f.clearedBy.replace(/\[[^\]]*\]/g, '[…]')} | named: ${f.namedBy.replace(/\[[^\]]*\]/g, '[…]')}`;
+    const row = byCause.get(key) ?? { n: 0, dark: [] };
+    row.n += 1;
+    row.dark.push(f.darkMs);
+    byCause.set(key, row);
+  }
+  for (const [key, row] of byCause) say(`CAUSE ×${row.n} dark ${Math.min(...row.dark)}–${Math.max(...row.dark)}ms | ${key}`);
+
+  expect(samples.length, 'the sampler saw the game').toBeGreaterThan(10);
+  expect(
+    found.map((f) => `${f.attr} ${f.name} t${f.turn} ${f.phase} ${f.darkMs}ms`),
+    'no card blinks off and back on while the decision stays with alice',
+  ).toEqual([]);
 });

@@ -26,7 +26,7 @@ import type { PodView } from '../packages/shared/src/pod.ts';
 
 import { enterFromTablePage } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = (t: string) => (forge.ok ? t : `${t} — SKIPPED: ${forge.reason}`);
@@ -37,15 +37,12 @@ async function send<T>(request: APIRequestContext, origin: string, method: 'GET'
   return { status: res.status(), body: (await res.json()) as T };
 }
 
-test(
+forgeTest(
   titled(
     'two simultaneous Gauntlet tables of one round, each ban/pick/choose independently; round 2 draws fresh though Decks locked was set',
   ),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(10 * 60_000);
-    const stack = await startPlayStack(forge);
     const alice = await openFriend(browser, 'alice');
     const bob = await openFriend(browser, 'bob');
     const carol = await openFriend(browser, 'carol');
@@ -250,7 +247,6 @@ test(
       await alice.context.close();
       await bob.context.close();
       await carol.context.close();
-      await stack.stop();
     }
   },
 );

@@ -17,7 +17,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickHandCard, handCardNamed, makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -49,31 +49,24 @@ async function castRitual(page: Page, expectStorm: number): Promise<void> {
   await expect.poll(() => stormOn(page, OWN_STATUS), { timeout: 15_000, message: `the storm count reads ${expectStorm}` }).toEqual([expectStorm]);
 }
 
-test(titled('a Storm card in hand puts the storm count in your own seat’s status zone, never on the avatar or the opponent’s screen; floating mana has no coloured outline'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a Storm card in hand puts the storm count in your own seat’s status zone, never on the avatar or the opponent’s screen; floating mana has no coloured outline'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'ux-storm');
-    const a = alice.page;
-    await expect.poll(() => handCardNamed(a, 'Grapeshot'), { timeout: 45_000, message: 'alice holds Grapeshot' }).not.toBeUndefined();
-    await expect.poll(() => stormOn(a, OWN_STATUS), { timeout: 15_000, message: 'storm 0 in alice’s status zone' }).toEqual([0]);
-    expect(await anyStorm(a), 'and only there: not on her avatar').toBe(1);
-    console.log(`[ux-storm] start: alice ${JSON.stringify(await stormOn(a, OWN_STATUS))} bob ${await anyStorm(bob.page)}`);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'ux-storm');
+  const a = alice.page;
+  await expect.poll(() => handCardNamed(a, 'Grapeshot'), { timeout: 45_000, message: 'alice holds Grapeshot' }).not.toBeUndefined();
+  await expect.poll(() => stormOn(a, OWN_STATUS), { timeout: 15_000, message: 'storm 0 in alice’s status zone' }).toEqual([0]);
+  expect(await anyStorm(a), 'and only there: not on her avatar').toBe(1);
+  console.log(`[ux-storm] start: alice ${JSON.stringify(await stormOn(a, OWN_STATUS))} bob ${await anyStorm(bob.page)}`);
 
-    await castRitual(a, 1);
-    await castRitual(a, 2);
-    console.log(`[ux-storm] after two Rituals: alice ${JSON.stringify(await stormOn(a, OWN_STATUS))} bob ${await anyStorm(bob.page)}`);
-    expect(await anyStorm(bob.page), 'bob never sees a storm count').toBe(0);
+  await castRitual(a, 1);
+  await castRitual(a, 2);
+  console.log(`[ux-storm] after two Rituals: alice ${JSON.stringify(await stormOn(a, OWN_STATUS))} bob ${await anyStorm(bob.page)}`);
+  expect(await anyStorm(bob.page), 'bob never sees a storm count').toBe(0);
 
-    for (const [who, page] of [['alice', a], ['bob', bob.page]] as const) {
-      await expect.poll(async () => (await poolOutlines(page)).filter((p) => p.mana === 'B' && p.count > 0).length, { timeout: 15_000, message: `${who}: alice’s black mana floats` }).toBeGreaterThan(0);
-      const pool = await poolOutlines(page);
-      console.log(`[ux-storm] ${who} pool ${JSON.stringify(pool)}`);
-      for (const p of pool) expect(p.border.startsWith('none'), `${who}: ${p.mana}${p.count} has no outline (${p.border})`).toBe(true);
-    }
-  } finally {
-    await stack.stop();
+  for (const [who, page] of [['alice', a], ['bob', bob.page]] as const) {
+    await expect.poll(async () => (await poolOutlines(page)).filter((p) => p.mana === 'B' && p.count > 0).length, { timeout: 15_000, message: `${who}: alice’s black mana floats` }).toBeGreaterThan(0);
+    const pool = await poolOutlines(page);
+    console.log(`[ux-storm] ${who} pool ${JSON.stringify(pool)}`);
+    for (const p of pool) expect(p.border.startsWith('none'), `${who}: ${p.mana}${p.count} has no outline (${p.border})`).toBe(true);
   }
 });

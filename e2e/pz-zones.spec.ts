@@ -34,7 +34,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { castCard, clickPermanent, livePrompt, makeTitled, offeredCard, passOverStack, pressOffered, promptMethod, resizeWindow } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
-import { forgeAvailability, RUN_DIR, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, RUN_DIR } from './play/harness.ts';
 import { beforePoint, pointIn, settle, stripPoint, type Point } from './play/order.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -166,208 +166,180 @@ async function drag(page: Page, label: string, row: Locator, onto: Locator, at: 
   return drift;
 }
 
-test(
+forgeTest(
   titled('Jace’s +2 fateseal is one prompt, “Bob’s library”, Top | Bottom: the card dragged to Bottom goes under bob’s library'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice, bob } = await startScenarioMatch(browser, stack, 'pz-fateseal');
-      const page = alice.page;
-      await resizeWindow(page, SIZE);
-      const bobTop = page.locator('.seat:not([data-viewer]) [data-library-top] .card__name');
-      await expect(bobTop, 'Lantern of Insight shows bob’s top card').toHaveText('Lightning Bolt', { timeout: 30_000 });
+    const { alice, bob } = await startScenarioMatch(browser, stack, 'pz-fateseal');
+    const page = alice.page;
+    await resizeWindow(page, SIZE);
+    const bobTop = page.locator('.seat:not([data-viewer]) [data-library-top] .card__name');
+    await expect(bobTop, 'Lantern of Insight shows bob’s top card').toHaveText('Lightning Bolt', { timeout: 30_000 });
 
-      const jace = await page
-        .locator('[data-zone="battlefield"][data-owner="you"] [data-board-card]')
-        .filter({ has: page.locator('.card__name', { hasText: 'Jace, the Mind Sculptor' }) })
-        .first()
-        .getAttribute('data-board-card');
-      expect(await clickPermanent(page, Number(jace)), 'Jace is offered').toBe(true);
-      const plusTwo = page.locator('section[data-prompt="getAbilityToPlay"] [data-testid="prompt-choice"]').filter({ hasText: /top card of target player/i });
-      const bobFace = page.locator('[data-player-face]:not([data-viewer])');
-      await expect
-        .poll(
-          async () => {
-            const method = await promptMethod(page);
-            if (method === 'order') return 'order';
-            if ((await plusTwo.count()) > 0) await plusTwo.first().click({ timeout: 1_000 }).catch(() => undefined);
-            else if (await pressOffered(bobFace)) return 'targeted';
-            else if (method !== null) await answerPrompt(page).catch(() => undefined);
-            for (const p of [page, bob.page]) await passOverStack(p);
-            return method ?? 'none';
-          },
-          { timeout: 60_000, intervals: [250], message: 'the fateseal opens as one order of Top | Bottom' },
-        )
-        .toBe('order');
+    const jace = await page
+      .locator('[data-zone="battlefield"][data-owner="you"] [data-board-card]')
+      .filter({ has: page.locator('.card__name', { hasText: 'Jace, the Mind Sculptor' }) })
+      .first()
+      .getAttribute('data-board-card');
+    expect(await clickPermanent(page, Number(jace)), 'Jace is offered').toBe(true);
+    const plusTwo = page.locator('section[data-prompt="getAbilityToPlay"] [data-testid="prompt-choice"]').filter({ hasText: /top card of target player/i });
+    const bobFace = page.locator('[data-player-face]:not([data-viewer])');
+    await expect
+      .poll(
+        async () => {
+          const method = await promptMethod(page);
+          if (method === 'order') return 'order';
+          if ((await plusTwo.count()) > 0) await plusTwo.first().click({ timeout: 1_000 }).catch(() => undefined);
+          else if (await pressOffered(bobFace)) return 'targeted';
+          else if (method !== null) await answerPrompt(page).catch(() => undefined);
+          for (const p of [page, bob.page]) await passOverStack(p);
+          return method ?? 'none';
+        },
+        { timeout: 60_000, intervals: [250], message: 'the fateseal opens as one order of Top | Bottom' },
+      )
+      .toBe('order');
 
-      const prompt = livePrompt(page);
-      const top = page.getByTestId('zone-source');
-      const bottom = page.getByTestId('zone-dest');
-      console.log(`[pz] fateseal title ${JSON.stringify(await prompt.locator('.prompt__title').textContent())} headings ${JSON.stringify(await headings(page))} top ${JSON.stringify(await namesIn(top))}`);
-      await expect(prompt.locator('.prompt__title'), 'the sheet asks the +2’s action, not its look').toHaveText("You may put that card on the bottom of that player's library.");
-      expect(await headings(page), 'two zones, Top and Bottom').toEqual(['Top', 'Bottom']);
-      await expect(prompt, 'no “select a card to put on bottom” sentence').not.toContainText(/choose|select/i);
-      expect(await namesIn(top), 'the looked-at card starts on top').toEqual(['Lightning Bolt']);
-      await expect(page.getByTestId('prompt-submit'), 'keeping it on top is an answer').toBeEnabled();
-      await expectReadable(page, 'fateseal');
-      await shoot(page, 'fateseal');
+    const prompt = livePrompt(page);
+    const top = page.getByTestId('zone-source');
+    const bottom = page.getByTestId('zone-dest');
+    console.log(`[pz] fateseal title ${JSON.stringify(await prompt.locator('.prompt__title').textContent())} headings ${JSON.stringify(await headings(page))} top ${JSON.stringify(await namesIn(top))}`);
+    await expect(prompt.locator('.prompt__title'), 'the sheet asks the +2’s action, not its look').toHaveText("You may put that card on the bottom of that player's library.");
+    expect(await headings(page), 'two zones, Top and Bottom').toEqual(['Top', 'Bottom']);
+    await expect(prompt, 'no “select a card to put on bottom” sentence').not.toContainText(/choose|select/i);
+    expect(await namesIn(top), 'the looked-at card starts on top').toEqual(['Lightning Bolt']);
+    await expect(page.getByTestId('prompt-submit'), 'keeping it on top is an answer').toBeEnabled();
+    await expectReadable(page, 'fateseal');
+    await shoot(page, 'fateseal');
 
-      const [bolt] = (await idsIn(top)) as [number];
-      await drag(page, 'fateseal: top → bottom', prompt.locator(`li[data-card-id="${bolt}"]`), bottom);
-      await expect.poll(() => idsIn(bottom), { message: 'the card is in Bottom' }).toEqual([bolt]);
-      const boxes = await zoneBoxes(page);
-      console.log(`[pz] fateseal zones ${JSON.stringify(boxes)} sideways ${JSON.stringify(await sidewaysScroll(page))}`);
-      expect(boxes.find((b) => b.zone === 'top')!.h, 'the emptied Top zone is still drawn').toBeGreaterThan(40);
-      expect(await sidewaysScroll(page), 'nothing in the sheet scrolls sideways').toEqual([]);
-      await shoot(page, 'fateseal-bottom');
+    const [bolt] = (await idsIn(top)) as [number];
+    await drag(page, 'fateseal: top → bottom', prompt.locator(`li[data-card-id="${bolt}"]`), bottom);
+    await expect.poll(() => idsIn(bottom), { message: 'the card is in Bottom' }).toEqual([bolt]);
+    const boxes = await zoneBoxes(page);
+    console.log(`[pz] fateseal zones ${JSON.stringify(boxes)} sideways ${JSON.stringify(await sidewaysScroll(page))}`);
+    expect(boxes.find((b) => b.zone === 'top')!.h, 'the emptied Top zone is still drawn').toBeGreaterThan(40);
+    expect(await sidewaysScroll(page), 'nothing in the sheet scrolls sideways').toEqual([]);
+    await shoot(page, 'fateseal-bottom');
 
-      await page.getByTestId('prompt-submit').click();
-      await expect(bobTop, 'Lightning Bolt went under bob’s library: Shock is his top card').toHaveText('Shock', { timeout: 20_000 });
-      expect(await promptMethod(page), 'one prompt was the whole fateseal').not.toBe('order');
-    } finally {
-      await stack.stop();
-    }
+    await page.getByTestId('prompt-submit').click();
+    await expect(bobTop, 'Lightning Bolt went under bob’s library: Shock is his top card').toHaveText('Shock', { timeout: 20_000 });
+    expect(await promptMethod(page), 'one prompt was the whole fateseal').not.toBe('order');
   },
 );
 
-test(
+forgeTest(
   titled('Preordain’s Scry 2 is Top | Bottom: a card dragged above the other and the other dragged to Bottom, and Preordain draws the one on top'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice } = await startScenarioMatch(browser, stack, 'pz-scry');
-      const page = alice.page;
-      await resizeWindow(page, SIZE);
-      await castCard(page, await offeredCard(page, 'Preordain', { zone: 'hand', timeout: 30_000, message: 'alice is offered Preordain' }));
-      await expect.poll(() => promptMethod(page), { timeout: 20_000, message: 'the scry opened' }).toBe('order');
+    const { alice } = await startScenarioMatch(browser, stack, 'pz-scry');
+    const page = alice.page;
+    await resizeWindow(page, SIZE);
+    await castCard(page, await offeredCard(page, 'Preordain', { zone: 'hand', timeout: 30_000, message: 'alice is offered Preordain' }));
+    await expect.poll(() => promptMethod(page), { timeout: 20_000, message: 'the scry opened' }).toBe('order');
 
-      const prompt = livePrompt(page);
-      const top = page.getByTestId('zone-source');
-      const bottom = page.getByTestId('zone-dest');
-      await expect(prompt.locator('.prompt__title')).toHaveText('Your library');
-      expect(await headings(page)).toEqual(['Top', 'Bottom']);
-      expect(await namesIn(top), 'Scry 2: both on top, in library order').toEqual(['Plains', 'Forest']);
-      expect(await zoneBoxes(page).then((b) => b.find((z) => z.zone === 'bottom')!.h), 'the empty Bottom zone is drawn at its own size').toBeGreaterThan(40);
-      await expectReadable(page, 'scry2');
-      await shoot(page, 'scry2');
+    const prompt = livePrompt(page);
+    const top = page.getByTestId('zone-source');
+    const bottom = page.getByTestId('zone-dest');
+    await expect(prompt.locator('.prompt__title')).toHaveText('Your library');
+    expect(await headings(page)).toEqual(['Top', 'Bottom']);
+    expect(await namesIn(top), 'Scry 2: both on top, in library order').toEqual(['Plains', 'Forest']);
+    expect(await zoneBoxes(page).then((b) => b.find((z) => z.zone === 'bottom')!.h), 'the empty Bottom zone is drawn at its own size').toBeGreaterThan(40);
+    await expectReadable(page, 'scry2');
+    await shoot(page, 'scry2');
 
-      const [plains, forest] = (await idsIn(top)) as [number, number];
-      const card = (id: number): Locator => prompt.locator(`li[data-card-id="${id}"]`);
-      await drag(page, 'scry: Forest above Plains', card(forest), card(plains), 'before');
-      await expect.poll(() => namesIn(top), { message: 'Forest is now the top card' }).toEqual(['Forest', 'Plains']);
-      await drag(page, 'scry: Plains to the bottom', card(plains), bottom);
-      await expect.poll(() => namesIn(bottom)).toEqual(['Plains']);
-      expect(await sidewaysScroll(page), 'nothing in the sheet scrolls sideways').toEqual([]);
-      await shoot(page, 'scry2-split');
+    const [plains, forest] = (await idsIn(top)) as [number, number];
+    const card = (id: number): Locator => prompt.locator(`li[data-card-id="${id}"]`);
+    await drag(page, 'scry: Forest above Plains', card(forest), card(plains), 'before');
+    await expect.poll(() => namesIn(top), { message: 'Forest is now the top card' }).toEqual(['Forest', 'Plains']);
+    await drag(page, 'scry: Plains to the bottom', card(plains), bottom);
+    await expect.poll(() => namesIn(bottom)).toEqual(['Plains']);
+    expect(await sidewaysScroll(page), 'nothing in the sheet scrolls sideways').toEqual([]);
+    await shoot(page, 'scry2-split');
 
-      const before = await handNames(page);
-      await page.getByTestId('prompt-submit').click();
-      await expect.poll(async () => (await handNames(page)).length, { timeout: 20_000, message: 'Preordain draws' }).toBe(before.length + 1);
-      const after = await handNames(page);
-      console.log(`[pz] scry hand ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
-      expect(after, 'Preordain drew Forest, the card dragged to the top').toContain('Forest');
-      expect(after, 'not Plains, dragged to the bottom').not.toContain('Plains');
-    } finally {
-      await stack.stop();
-    }
+    const before = await handNames(page);
+    await page.getByTestId('prompt-submit').click();
+    await expect.poll(async () => (await handNames(page)).length, { timeout: 20_000, message: 'Preordain draws' }).toBe(before.length + 1);
+    const after = await handNames(page);
+    console.log(`[pz] scry hand ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+    expect(after, 'Preordain drew Forest, the card dragged to the top').toContain('Forest');
+    expect(after, 'not Plains, dragged to the bottom').not.toContain('Plains');
   },
 );
 
-test(
+forgeTest(
   titled('Notion Rain’s Surveil 2 is Top | Graveyard: the card dragged into the graveyard lands there, and the draw takes the other'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice } = await startScenarioMatch(browser, stack, 'pz-surveil');
-      const page = alice.page;
-      await resizeWindow(page, SIZE);
-      await castCard(page, await offeredCard(page, 'Notion Rain', { zone: 'hand', timeout: 30_000, message: 'alice is offered Notion Rain' }));
-      await expect.poll(() => promptMethod(page), { timeout: 30_000, message: 'the surveil opened' }).toBe('order');
+    const { alice } = await startScenarioMatch(browser, stack, 'pz-surveil');
+    const page = alice.page;
+    await resizeWindow(page, SIZE);
+    await castCard(page, await offeredCard(page, 'Notion Rain', { zone: 'hand', timeout: 30_000, message: 'alice is offered Notion Rain' }));
+    await expect.poll(() => promptMethod(page), { timeout: 30_000, message: 'the surveil opened' }).toBe('order');
 
-      const prompt = livePrompt(page);
-      const top = page.getByTestId('zone-source');
-      const graveyard = page.getByTestId('zone-dest');
-      expect(await headings(page)).toEqual(['Top', 'Graveyard']);
-      await expect(graveyard).toHaveAttribute('data-zone', 'graveyard');
-      expect(await namesIn(top)).toEqual(['Plains', 'Forest']);
-      await expectReadable(page, 'surveil');
-      await shoot(page, 'surveil');
+    const prompt = livePrompt(page);
+    const top = page.getByTestId('zone-source');
+    const graveyard = page.getByTestId('zone-dest');
+    expect(await headings(page)).toEqual(['Top', 'Graveyard']);
+    await expect(graveyard).toHaveAttribute('data-zone', 'graveyard');
+    expect(await namesIn(top)).toEqual(['Plains', 'Forest']);
+    await expectReadable(page, 'surveil');
+    await shoot(page, 'surveil');
 
-      const [plains] = (await idsIn(top)) as [number, number];
-      await drag(page, 'surveil: Plains into the graveyard', prompt.locator(`li[data-card-id="${plains}"]`), graveyard);
-      await expect.poll(() => namesIn(graveyard)).toEqual(['Plains']);
-      expect(await sidewaysScroll(page), 'nothing in the sheet scrolls sideways').toEqual([]);
-      await shoot(page, 'surveil-split');
+    const [plains] = (await idsIn(top)) as [number, number];
+    await drag(page, 'surveil: Plains into the graveyard', prompt.locator(`li[data-card-id="${plains}"]`), graveyard);
+    await expect.poll(() => namesIn(graveyard)).toEqual(['Plains']);
+    expect(await sidewaysScroll(page), 'nothing in the sheet scrolls sideways').toEqual([]);
+    await shoot(page, 'surveil-split');
 
-      await page.getByTestId('prompt-submit').click();
-      const own = page.locator('[data-zone="graveyard"][data-owner="you"]');
-      await expect.poll(() => own.getAttribute('data-count'), { timeout: 20_000, message: 'one card was surveilled into the graveyard (Notion Rain follows it)' }).not.toBe('0');
-      await expect.poll(async () => (await handNames(page)).includes('Forest'), { timeout: 20_000, message: 'the draw took Forest, kept on top' }).toBe(true);
-      expect(await handNames(page), 'not Plains').not.toContain('Plains');
-    } finally {
-      await stack.stop();
-    }
+    await page.getByTestId('prompt-submit').click();
+    const own = page.locator('[data-zone="graveyard"][data-owner="you"]');
+    await expect.poll(() => own.getAttribute('data-count'), { timeout: 20_000, message: 'one card was surveilled into the graveyard (Notion Rain follows it)' }).not.toBe('0');
+    await expect.poll(async () => (await handNames(page)).includes('Forest'), { timeout: 20_000, message: 'the draw took Forest, kept on top' }).toBe(true);
+    expect(await handNames(page), 'not Plains').not.toContain('Plains');
   },
 );
 
-test(
+forgeTest(
   titled('Ponder is one zone, Top, every card in it from the start; drags with the page scrolled keep the phantom under the pointer, and Ponder draws the card dragged on top'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(3 * 60_000);
-    const stack = await startPlayStack(forge);
-    try {
-      const { alice } = await startScenarioMatch(browser, stack, 'order-drag-ponder');
-      const page = alice.page;
-      await resizeWindow(page, SIZE);
-      await castCard(page, await offeredCard(page, 'Ponder', { zone: 'hand', timeout: 30_000, message: 'alice is offered Ponder' }));
-      await expect.poll(() => promptMethod(page), { timeout: 20_000, message: 'Ponder’s order opened' }).toBe('order');
+    const { alice } = await startScenarioMatch(browser, stack, 'order-drag-ponder');
+    const page = alice.page;
+    await resizeWindow(page, SIZE);
+    await castCard(page, await offeredCard(page, 'Ponder', { zone: 'hand', timeout: 30_000, message: 'alice is offered Ponder' }));
+    await expect.poll(() => promptMethod(page), { timeout: 20_000, message: 'Ponder’s order opened' }).toBe('order');
 
-      const prompt = livePrompt(page);
-      const zone = page.getByTestId('zone-dest');
-      await expect(page.getByTestId('zone-source'), 'one zone: nothing to empty, nothing to vanish').toHaveCount(0);
-      expect(await headings(page)).toEqual(['Top']);
-      expect(await namesIn(zone), 'every card in the zone from the start, top first').toEqual(['Plains', 'Forest', 'Swamp']);
-      await expect(page.getByTestId('prompt-submit'), 'Forge’s order is an answer as it stands').toBeEnabled();
-      expect(await sidewaysScroll(page), 'nothing in the sheet scrolls sideways').toEqual([]);
-      await expectReadable(page, 'ponder');
-      await shoot(page, 'ponder');
+    const prompt = livePrompt(page);
+    const zone = page.getByTestId('zone-dest');
+    await expect(page.getByTestId('zone-source'), 'one zone: nothing to empty, nothing to vanish').toHaveCount(0);
+    expect(await headings(page)).toEqual(['Top']);
+    expect(await namesIn(zone), 'every card in the zone from the start, top first').toEqual(['Plains', 'Forest', 'Swamp']);
+    await expect(page.getByTestId('prompt-submit'), 'Forge’s order is an answer as it stands').toBeEnabled();
+    expect(await sidewaysScroll(page), 'nothing in the sheet scrolls sideways').toEqual([]);
+    await expectReadable(page, 'ponder');
+    await shoot(page, 'ponder');
 
-      // The page scrolled under the prompt: the phantom is fixed, and must still sit under the pointer.
-      const scrolled = await page.evaluate(() => {
-        document.body.style.minHeight = '200vh';
-        window.scrollTo(0, 120);
-        return window.scrollY;
-      });
-      console.log(`[pz] ponder page scrolled to ${scrolled}`);
-      expect(scrolled, 'the page is scrolled for the drag').toBeGreaterThan(0);
-      const [plains, forest, swamp] = (await idsIn(zone)) as [number, number, number];
-      const card = (id: number): Locator => prompt.locator(`li[data-card-id="${id}"]`);
-      await drag(page, 'ponder: Swamp to the top, page scrolled', card(swamp), card(plains), 'before');
-      await expect.poll(() => idsIn(zone)).toEqual([swamp, plains, forest]);
-      await page.evaluate(() => {
-        window.scrollTo(0, 0);
-        document.body.style.minHeight = '';
-      });
+    // The page scrolled under the prompt: the phantom is fixed, and must still sit under the pointer.
+    const scrolled = await page.evaluate(() => {
+      document.body.style.minHeight = '200vh';
+      window.scrollTo(0, 120);
+      return window.scrollY;
+    });
+    console.log(`[pz] ponder page scrolled to ${scrolled}`);
+    expect(scrolled, 'the page is scrolled for the drag').toBeGreaterThan(0);
+    const [plains, forest, swamp] = (await idsIn(zone)) as [number, number, number];
+    const card = (id: number): Locator => prompt.locator(`li[data-card-id="${id}"]`);
+    await drag(page, 'ponder: Swamp to the top, page scrolled', card(swamp), card(plains), 'before');
+    await expect.poll(() => idsIn(zone)).toEqual([swamp, plains, forest]);
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      document.body.style.minHeight = '';
+    });
 
-      const before = await handNames(page);
-      await page.getByTestId('prompt-submit').click();
-      await expect.poll(() => confirmOpen(page), { timeout: 15_000, message: 'Ponder asks whether to shuffle' }).toBe(true);
-      await answerConfirm(page, 'no');
-      await expect.poll(async () => (await handNames(page)).length, { timeout: 15_000, message: 'Ponder draws' }).toBe(before.length + 1);
-      expect(await handNames(page), 'Ponder drew Swamp, dragged to the top').toContain('Swamp');
-    } finally {
-      await stack.stop();
-    }
+    const before = await handNames(page);
+    await page.getByTestId('prompt-submit').click();
+    await expect.poll(() => confirmOpen(page), { timeout: 15_000, message: 'Ponder asks whether to shuffle' }).toBe(true);
+    await answerConfirm(page, 'no');
+    await expect.poll(async () => (await handNames(page)).length, { timeout: 15_000, message: 'Ponder draws' }).toBe(before.length + 1);
+    expect(await handNames(page), 'Ponder drew Swamp, dragged to the top').toContain('Swamp');
   },
 );

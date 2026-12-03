@@ -19,7 +19,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { boardCard, clickHandCard, handCardNamed, isTapped, makeTitled, offered, ownNamed, pressOffered, says, serverLog, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
 
@@ -108,103 +108,83 @@ function evidenceOf(seated: ScenarioMatch) {
   };
 }
 
-test(titled('Dismember: the life button pays both Phyrexian shards, one press each, the life shows as it is paid, and a land pays the {1}'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Dismember: the life button pays both Phyrexian shards, one press each, the life shows as it is paid, and a land pays the {1}'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'dp-dismember');
-    const page = seated.alice.page;
-    const ownLife = page.locator(OWN_LIFE);
-    const bobSees = seated.bob.page.locator(OPPONENT_LIFE);
-    const graveyard = page.locator('[data-zone="graveyard"][data-owner="you"]');
-    const payment = page.getByTestId('live-payment');
-    const pay = page.getByTestId('live-payment-life');
-    const { bears } = await openPayment(seated);
-    const { paymentText, evidence } = evidenceOf(seated);
-    await evidence('payment opened');
-    const lifeSeen = await recordLife(seated);
+  const seated = seat(await startScenarioMatch(browser, stack, 'dp-dismember'));
+  const page = seated.alice.page;
+  const ownLife = page.locator(OWN_LIFE);
+  const bobSees = seated.bob.page.locator(OPPONENT_LIFE);
+  const graveyard = page.locator('[data-zone="graveyard"][data-owner="you"]');
+  const payment = page.getByTestId('live-payment');
+  const pay = page.getByTestId('live-payment-life');
+  const { bears } = await openPayment(seated);
+  const { paymentText, evidence } = evidenceOf(seated);
+  await evidence('payment opened');
+  const lifeSeen = await recordLife(seated);
 
-    // Forge counts each press toward the cost and takes the life once, when the whole cost is paid
-    // (`InputPayManaOfCostPayment.onPlayerSelected` adds 2 to `phyLifeToLose`; `done()` pays it). The
-    // life committed so far shows on both screens as Forge counts it.
-    const lifePaid = async () => /\((\d+) life paid for phyrexian mana\)/.exec((await paymentText()) ?? '')?.[1] ?? '0';
+  // Forge counts each press toward the cost and takes the life once, when the whole cost is paid
+  // (`InputPayManaOfCostPayment.onPlayerSelected` adds 2 to `phyLifeToLose`; `done()` pays it). The
+  // life committed so far shows on both screens as Forge counts it.
+  const lifePaid = async () => /\((\d+) life paid for phyrexian mana\)/.exec((await paymentText()) ?? '')?.[1] ?? '0';
 
-    // First shard.
-    await pay.click();
-    await evidence('first press sent');
-    await expect.poll(lifePaid, { timeout: 15_000, message: 'Forge took the first press: 2 life toward the cost' }).toBe('2');
-    await expect(pay, 'Forge’s next frame makes the button pressable again for the second shard').toBeEnabled({ timeout: 15_000 });
-    await expect(ownLife, 'alice sees the 2 life she committed come off').toHaveText('18', { timeout: 10_000 });
-    await expect(bobSees, 'bob sees alice’s 2 life come off').toHaveText('18', { timeout: 10_000 });
-    await evidence('first shard paid');
+  // First shard.
+  await pay.click();
+  await evidence('first press sent');
+  await expect.poll(lifePaid, { timeout: 15_000, message: 'Forge took the first press: 2 life toward the cost' }).toBe('2');
+  await expect(pay, 'Forge’s next frame makes the button pressable again for the second shard').toBeEnabled({ timeout: 15_000 });
+  await expect(ownLife, 'alice sees the 2 life she committed come off').toHaveText('18', { timeout: 10_000 });
+  await expect(bobSees, 'bob sees alice’s 2 life come off').toHaveText('18', { timeout: 10_000 });
+  await evidence('first shard paid');
 
-    // Second shard. It leaves only the {1}, which one Plains pays one way, so the server presses
-    // Forge's Auto for alice (`auto.ts`'s `decidePay`, the default `unambiguousPayment: 'auto'`) and
-    // that frame is never drawn: the server's `auto-paid` row is where the {1}-only cost shows.
-    await pay.click();
-    await evidence('second press sent');
-    const autoPaid = () => serverLog(stack).filter((r) => r.evt === 'auto-paid' && r.seat === 0).map((r) => String(r.cost));
-    await expect.poll(autoPaid, { timeout: 15_000, message: 'Forge took the second press, and the server paid the {1} that was left' }).toEqual(['{1} (4 life paid for phyrexian mana)']);
-    console.log(`[dp] server auto-paid: ${JSON.stringify(autoPaid())}`);
-    const [plains] = await ownNamed(page, 'Plains');
-    expect(plains, 'alice has her Plains').not.toBeUndefined();
-    await expect.poll(() => isTapped(page, plains!), { timeout: 15_000, message: 'the Plains paid the {1}' }).toBe(true);
-    await expect(payment, 'the payment window is gone').toHaveCount(0);
+  // Second shard. It leaves only the {1}, which one Plains pays one way, so the server presses
+  // Forge's Auto for alice (`auto.ts`'s `decidePay`, the default `unambiguousPayment: 'auto'`) and
+  // that frame is never drawn: the server's `auto-paid` row is where the {1}-only cost shows.
+  await pay.click();
+  await evidence('second press sent');
+  const autoPaid = () => serverLog(stack).filter((r) => r.evt === 'auto-paid' && r.seat === 0).map((r) => String(r.cost));
+  await expect.poll(autoPaid, { timeout: 15_000, message: 'Forge took the second press, and the server paid the {1} that was left' }).toEqual(['{1} (4 life paid for phyrexian mana)']);
+  console.log(`[dp] server auto-paid: ${JSON.stringify(autoPaid())}`);
+  const [plains] = await ownNamed(page, 'Plains');
+  expect(plains, 'alice has her Plains').not.toBeUndefined();
+  await expect.poll(() => isTapped(page, plains!), { timeout: 15_000, message: 'the Plains paid the {1}' }).toBe(true);
+  await expect(payment, 'the payment window is gone').toHaveCount(0);
 
-    await expect.poll(() => stackCount(page), { timeout: 15_000, message: 'Dismember resolved' }).toBe(0);
-    await expect.poll(bears, { timeout: 15_000, message: 'the Bears died' }).toHaveLength(0);
-    await expect.poll(() => graveyard.getAttribute('data-count'), { timeout: 15_000, message: 'Dismember is in alice’s graveyard' }).toBe('1');
-    expect(await ownLife.textContent(), 'alice paid exactly 4 life').toBe('16');
-    expect(await bobSees.textContent(), 'bob sees alice at 16').toBe('16');
-    const seen = await lifeSeen();
-    console.log(`[dp] life shown from the first press: alice=${JSON.stringify(seen.own)} bob=${JSON.stringify(seen.seen)}`);
-    expect(neverClimbs(seen.own), `alice’s life never climbed back while Forge took the 4: ${JSON.stringify(seen.own)}`).toBe(true);
-    expect(neverClimbs(seen.seen), `bob never saw alice’s life climb back: ${JSON.stringify(seen.seen)}`).toBe(true);
-    expect(seen.own.filter((v) => Number(v) < 16), 'alice’s life never went below 16').toEqual([]);
-    console.log(`[dp] resolved: life=${await ownLife.textContent()} graveyard=${await graveyard.getAttribute('data-count')} bears=${(await bears()).length} plainsTapped=${await isTapped(page, plains!)} payment=${await payment.count()}`);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  await expect.poll(() => stackCount(page), { timeout: 15_000, message: 'Dismember resolved' }).toBe(0);
+  await expect.poll(bears, { timeout: 15_000, message: 'the Bears died' }).toHaveLength(0);
+  await expect.poll(() => graveyard.getAttribute('data-count'), { timeout: 15_000, message: 'Dismember is in alice’s graveyard' }).toBe('1');
+  expect(await ownLife.textContent(), 'alice paid exactly 4 life').toBe('16');
+  expect(await bobSees.textContent(), 'bob sees alice at 16').toBe('16');
+  const seen = await lifeSeen();
+  console.log(`[dp] life shown from the first press: alice=${JSON.stringify(seen.own)} bob=${JSON.stringify(seen.seen)}`);
+  expect(neverClimbs(seen.own), `alice’s life never climbed back while Forge took the 4: ${JSON.stringify(seen.own)}`).toBe(true);
+  expect(neverClimbs(seen.seen), `bob never saw alice’s life climb back: ${JSON.stringify(seen.seen)}`).toBe(true);
+  expect(seen.own.filter((v) => Number(v) < 16), 'alice’s life never went below 16').toEqual([]);
+  console.log(`[dp] resolved: life=${await ownLife.textContent()} graveyard=${await graveyard.getAttribute('data-count')} bears=${(await bears()).length} plainsTapped=${await isTapped(page, plains!)} payment=${await payment.count()}`);
 });
 
-test(titled('Dismember: a payment cancelled after one life press gives the life back and Dismember back to the hand'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Dismember: a payment cancelled after one life press gives the life back and Dismember back to the hand'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'dp-dismember');
-    const page = seated.alice.page;
-    const ownLife = page.locator(OWN_LIFE);
-    const bobSees = seated.bob.page.locator(OPPONENT_LIFE);
-    const payment = page.getByTestId('live-payment');
-    const { bears } = await openPayment(seated);
-    const { evidence } = evidenceOf(seated);
+  const seated = seat(await startScenarioMatch(browser, stack, 'dp-dismember'));
+  const page = seated.alice.page;
+  const ownLife = page.locator(OWN_LIFE);
+  const bobSees = seated.bob.page.locator(OPPONENT_LIFE);
+  const payment = page.getByTestId('live-payment');
+  const { bears } = await openPayment(seated);
+  const { evidence } = evidenceOf(seated);
 
-    await page.getByTestId('live-payment-life').click();
-    await expect(ownLife, 'alice sees the 2 life she committed come off').toHaveText('18', { timeout: 15_000 });
-    await expect(bobSees, 'bob sees alice’s 2 life come off').toHaveText('18', { timeout: 10_000 });
-    await evidence('one shard paid');
+  await page.getByTestId('live-payment-life').click();
+  await expect(ownLife, 'alice sees the 2 life she committed come off').toHaveText('18', { timeout: 15_000 });
+  await expect(bobSees, 'bob sees alice’s 2 life come off').toHaveText('18', { timeout: 10_000 });
+  await evidence('one shard paid');
 
-    const cancel = page.getByTestId('live-payment-cancel');
-    await expect(cancel, 'the payment can be cancelled').toBeEnabled({ timeout: 10_000 });
-    await cancel.click();
-    await expect(payment, 'the payment window is gone').toHaveCount(0, { timeout: 15_000 });
-    await expect(ownLife, 'Forge took nothing: alice is back at 20').toHaveText('20', { timeout: 10_000 });
-    await expect(bobSees, 'bob sees alice back at 20').toHaveText('20', { timeout: 10_000 });
-    await expect.poll(() => handCardNamed(page, 'Dismember'), { timeout: 15_000, message: 'Dismember is back in alice’s hand' }).not.toBeUndefined();
-    expect(await stackCount(page), 'nothing was cast').toBe(0);
-    expect(await bears(), 'the Bears live').toHaveLength(1);
-    await evidence('cancelled');
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  const cancel = page.getByTestId('live-payment-cancel');
+  await expect(cancel, 'the payment can be cancelled').toBeEnabled({ timeout: 10_000 });
+  await cancel.click();
+  await expect(payment, 'the payment window is gone').toHaveCount(0, { timeout: 15_000 });
+  await expect(ownLife, 'Forge took nothing: alice is back at 20').toHaveText('20', { timeout: 10_000 });
+  await expect(bobSees, 'bob sees alice back at 20').toHaveText('20', { timeout: 10_000 });
+  await expect.poll(() => handCardNamed(page, 'Dismember'), { timeout: 15_000, message: 'Dismember is back in alice’s hand' }).not.toBeUndefined();
+  expect(await stackCount(page), 'nothing was cast').toBe(0);
+  expect(await bears(), 'the Bears live').toHaveLength(1);
+  await evidence('cancelled');
 });

@@ -28,7 +28,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PREFIX } from './identities.ts';
 import { makeTitled, resizeWindow } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
-import { forgeAvailability, PLAY_CUBES_DIR, RUN_DIR, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, PLAY_CUBES_DIR, RUN_DIR } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 
 const forge = forgeAvailability();
@@ -117,16 +117,18 @@ const pickerCard = (page: Page, id: string): Locator => page.getByTestId('pool-p
 const libraryOrder = (page: Page): Promise<string[]> =>
   page.locator('[data-testid^="inventory-cube-"]').evaluateAll((els) => els.map((el) => (el.getAttribute('data-testid') ?? '').slice('inventory-cube-'.length)));
 
-test(
+forgeTest.use({ stackEnv: { CARDTABLE_STATE_DIR: STATE_DIR } });
+
+forgeTest.beforeEach(() => {
+  seedCubes();
+  seedDraftRecord();
+});
+
+forgeTest(
   titled('w127: a starred cube sits first after a reload, Most drafted puts the most drafted cube first, and part of a name leaves only the cubes it names, in the room’s picker and on the Library’s Cubes tab'),
-  async ({ browser }) => {
-    test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-    if (!forge.ok) return;
+  async ({ browser, stack }) => {
     test.setTimeout(4 * 60_000);
 
-    seedCubes();
-    seedDraftRecord();
-    const stack = await startPlayStack(forge, { env: { CARDTABLE_STATE_DIR: STATE_DIR } });
     const origin = stack.origin;
     let alice: Player | undefined;
     try {
@@ -178,7 +180,6 @@ test(
       await expect.poll(() => libraryOrder(page), 'part of a name: only the cube it names').toEqual([CHARLIE.id]);
     } finally {
       await alice?.context.close();
-      await stack.stop();
     }
   },
 );

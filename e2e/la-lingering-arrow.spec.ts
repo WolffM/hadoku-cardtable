@@ -16,7 +16,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { clickPermanent, clickTarget, makeTitled, ownNamed } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioVsAi } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -29,9 +29,7 @@ const AFTER_MS = 1_200;
  * Start `scenario` against the AI, ping bob's `victim` with alice's Sorcerer, wait for `resolved`, then
  * `AFTER_MS` more, and fail if any arrow is still on her board — with the frame-by-frame timeline.
  */
-async function pingAndLook(browser: Browser, scenario: string, victim: string, resolved: (page: Page, id: number) => Promise<void>): Promise<void> {
-  if (!forge.ok) return;
-  const stack = await startPlayStack(forge);
+async function pingAndLook(browser: Browser, stack: PlayStack, scenario: string, victim: string, resolved: (page: Page, id: number) => Promise<void>): Promise<void> {
   let close: (() => Promise<void>) | null = null;
   try {
     const { alice } = await startScenarioVsAi(browser, stack, scenario, { fastMode: false });
@@ -77,26 +75,21 @@ async function pingAndLook(browser: Browser, scenario: string, victim: string, r
     expect(arrows, `no arrow ${AFTER_MS} ms after the ping resolved; timeline:\n${timeline.join('\n')}`).toBe(0);
   } finally {
     await close?.();
-    await stack.stop();
   }
 }
 
 test.describe.configure({ mode: 'serial' });
 
-test(titled('la — a tap ability that kills its target leaves no arrow behind once the target has gone'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('la — a tap ability that kills its target leaves no arrow behind once the target has gone'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  await pingAndLook(browser, 'la-lingering-arrow', 'Memnite', async (page, id) => {
+  await pingAndLook(browser, stack, 'la-lingering-arrow', 'Memnite', async (page, id) => {
     await expect(page.locator(`[data-board-card="${id}"]`), 'Memnite dies').toHaveCount(0, { timeout: 15_000 });
   });
 });
 
-test(titled('la — a tap ability whose target lives leaves no arrow behind once it has resolved'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('la — a tap ability whose target lives leaves no arrow behind once it has resolved'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
-  await pingAndLook(browser, 'la-lingering-arrow-survives', 'Grizzly Bears', async (page, id) => {
+  await pingAndLook(browser, stack, 'la-lingering-arrow-survives', 'Grizzly Bears', async (page, id) => {
     const damage = page.locator(`[data-board-card="${id}"][data-damage], [data-board-card="${id}"] [data-damage]`);
     await expect.poll(() => damage.count(), { timeout: 15_000, message: 'the Bears take the damage' }).toBeGreaterThan(0);
   });

@@ -12,44 +12,34 @@
 import { expect, test } from '@playwright/test';
 
 import { castUntilOnStack, clickHandCard, graveyardCount, handCardNamed, lifeOf, makeTitled, offered, says } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-test(titled('Searing Blaze is offered with a creature to hit, and hits bob and his creature for 3 after landfall'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Searing Blaze is offered with a creature to hit, and hits bob and his creature for 3 after landfall'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'af69-searing-blaze');
-    const page = seated.alice.page;
-    const bobLife = lifeOf(page, 'opp');
+  const seated = seat(await startScenarioMatch(browser, stack, 'af69-searing-blaze'));
+  const page = seated.alice.page;
+  const bobLife = lifeOf(page, 'opp');
 
-    await expect.poll(() => handCardNamed(page, 'Searing Blaze'), { timeout: 30_000, message: 'alice holds Searing Blaze' }).not.toBeUndefined();
-    const blaze = (await handCardNamed(page, 'Searing Blaze'))!;
-    const land = (await handCardNamed(page, 'Mountain'))!;
-    await expect.poll(() => offered(page), { timeout: 45_000, message: 'alice is offered her Mountain' }).toContain(land);
-    const before = await offered(page);
-    console.log(`[af69] before landfall: offered [${before.join(', ')}], Searing Blaze ${blaze} ${before.includes(blaze) ? 'offered' : 'NOT offered'}`);
-    expect(before, 'Searing Blaze is offered before any land is played (1 damage each)').toContain(blaze);
+  await expect.poll(() => handCardNamed(page, 'Searing Blaze'), { timeout: 30_000, message: 'alice holds Searing Blaze' }).not.toBeUndefined();
+  const blaze = (await handCardNamed(page, 'Searing Blaze'))!;
+  const land = (await handCardNamed(page, 'Mountain'))!;
+  await expect.poll(() => offered(page), { timeout: 45_000, message: 'alice is offered her Mountain' }).toContain(land);
+  const before = await offered(page);
+  console.log(`[af69] before landfall: offered [${before.join(', ')}], Searing Blaze ${blaze} ${before.includes(blaze) ? 'offered' : 'NOT offered'}`);
+  expect(before, 'Searing Blaze is offered before any land is played (1 damage each)').toContain(blaze);
 
-    expect(await clickHandCard(page, land, { row: 'back' }), 'the Mountain is played').toBe(true);
-    await expect.poll(() => handCardNamed(page, 'Mountain'), { timeout: 15_000, message: 'the Mountain left alice’s hand' }).toBeUndefined();
-    await expect.poll(() => offered(page), { timeout: 15_000, message: `Searing Blaze is offered after landfall — says: "${await says(page)}"` }).toContain(blaze);
+  expect(await clickHandCard(page, land, { row: 'back' }), 'the Mountain is played').toBe(true);
+  await expect.poll(() => handCardNamed(page, 'Mountain'), { timeout: 15_000, message: 'the Mountain left alice’s hand' }).toBeUndefined();
+  await expect.poll(() => offered(page), { timeout: 15_000, message: `Searing Blaze is offered after landfall — says: "${await says(page)}"` }).toContain(blaze);
 
-    const bobFace = page.locator('[data-player-face]:not([data-viewer])');
-    const bears = page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card]');
-    await castUntilOnStack(page, stack, blaze, [bobFace, bears]);
-    await expect.poll(() => bobLife.textContent(), { timeout: 20_000, message: 'Searing Blaze resolved: bob took 3' }).toBe('17');
-    await expect.poll(() => graveyardCount(page, 'opp'), { timeout: 15_000, message: 'the Grizzly Bears took 3 and died' }).toBe('1');
-    console.log(`[af69] resolved: bob life=${await bobLife.textContent()} bob graveyard=${await graveyardCount(page, 'opp')}`);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  const bobFace = page.locator('[data-player-face]:not([data-viewer])');
+  const bears = page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card]');
+  await castUntilOnStack(page, stack, blaze, [bobFace, bears]);
+  await expect.poll(() => bobLife.textContent(), { timeout: 20_000, message: 'Searing Blaze resolved: bob took 3' }).toBe('17');
+  await expect.poll(() => graveyardCount(page, 'opp'), { timeout: 15_000, message: 'the Grizzly Bears took 3 and died' }).toBe('1');
+  console.log(`[af69] resolved: bob life=${await bobLife.textContent()} bob graveyard=${await graveyardCount(page, 'opp')}`);
 });

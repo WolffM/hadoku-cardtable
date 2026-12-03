@@ -138,8 +138,8 @@ Ordered by how much each would have saved:
   submodule path itself: git sees a typechange, and initialising the
   submodule in a worktree breaks `git worktree remove` (memory
   `worktree-removal-with-forge-submodule`).
-- [ ] **Make a jar-less e2e run loud, locally too.** `e2e/play/harness.ts`'s
-  `forge.ok` skip is deliberate (a dev box without a jar), but a run where
+- [ ] **Make a jar-less e2e run loud, locally too.** `forgeTest`'s skip
+  (`e2e/play/harness.ts`) is deliberate (a dev box without a jar), but a run where
   EVERY jar spec skipped could print one banner line, or `scripts/wave-env.sh`
   could set `CARDTABLE_E2E_REQUIRE_FORGE=1` and the harness could fail instead
   of skipping when it's set. CI already has the equivalent gate.

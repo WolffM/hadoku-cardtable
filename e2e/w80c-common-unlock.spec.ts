@@ -20,7 +20,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { BUTTON_ONE, castUntilOnStack, handCardNamed, makeTitled, passOverStack, serverLog, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { jankIn, longFrames, timeOrigin, watchLongFrames } from './play/jank.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -204,88 +204,81 @@ async function measure(page: Page, stack: { serverLogFile: string }, act: string
   return { act, share, lateMs, jankMs, heldMs };
 }
 
-test(titled('a counter and a removal resolving: when alice’s next decision opens, against what the resolution draws'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a counter and a removal resolving: when alice’s next decision opens, against what the resolution draws'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    // Fast Mode off, as a person plays: Fast Mode holds nothing for the board.
-    const slow = (page: Page): Promise<void> => setPlayFastModeDefault(page.context(), false);
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w80c-common', { beforeAlice: slow, beforeBob: slow });
-    const a = alice.page;
-    const b = bob.page;
-    for (const page of [a, b]) {
-      await page.getByTestId('live-full-control').click();
-      await expect(page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+  // Fast Mode off, as a person plays: Fast Mode holds nothing for the board.
+  const slow = (page: Page): Promise<void> => setPlayFastModeDefault(page.context(), false);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w80c-common', { beforeAlice: slow, beforeBob: slow });
+  const a = alice.page;
+  const b = bob.page;
+  for (const page of [a, b]) {
+    await page.getByTestId('live-full-control').click();
+    await expect(page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+  }
+  await expect.poll(() => handCardNamed(a, 'Doom Blade'), { timeout: 45_000, message: 'alice holds Doom Blade' }).toBeDefined();
+  await record(a);
+  const theirCreature = (page: Page): Locator => page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card][data-selectable]');
+  const theirFace = (page: Page): Locator => page.locator('[data-player-face]:not([data-viewer])');
+  const results: Measured[] = [];
+
+  // Alice's own removal: her Doom Blade at bob's Bears.
+  await cast(a, stack, 'Doom Blade', [theirCreature(a)]);
+  await passTo(a, b, 1);
+  let since = await clock(a);
+  let rows = serverLog(stack).length;
+  await passUntilBelow(b, a, 1, 'Doom Blade resolves');
+  results.push(await measure(a, stack, 'own Doom Blade', since, 1, rows));
+
+  // Bob's counter: her Bolt, his Counterspell.
+  await cast(a, stack, 'Lightning Bolt', [theirFace(a)]);
+  await passTo(a, b, 1);
+  await cast(b, stack, 'Counterspell', []);
+  await passTo(b, a, 2);
+  since = await clock(a);
+  rows = serverLog(stack).length;
+  await passUntilBelow(a, a, 2, 'Counterspell resolves');
+  results.push(await measure(a, stack, 'bob’s Counterspell', since, 2, rows));
+
+  // Bob's removal: her Shock, his Doom Blade at her Bears.
+  await cast(a, stack, 'Shock', [theirFace(a)]);
+  await passTo(a, b, 1);
+  await cast(b, stack, 'Doom Blade', [theirCreature(b)]);
+  await passTo(b, a, 2);
+  since = await clock(a);
+  rows = serverLog(stack).length;
+  await passUntilBelow(a, a, 2, 'his Doom Blade resolves');
+  results.push(await measure(a, stack, 'bob’s Doom Blade', since, 2, rows));
+  await passTo(a, b, 1);
+  await passUntilBelow(b, a, 1, 'her Shock resolves');
+
+  // Alice's own counter: her Shock, his Bolt, her Counterspell at his Bolt.
+  await cast(a, stack, 'Shock', [theirFace(a)]);
+  await passTo(a, b, 1);
+  await cast(b, stack, 'Lightning Bolt', [theirFace(b)]);
+  await passTo(b, a, 2);
+  await cast(a, stack, 'Counterspell', [a.locator('[data-placed-spell][data-selectable]:not([data-mine])')]);
+  await passTo(a, b, 3);
+  since = await clock(a);
+  rows = serverLog(stack).length;
+  await passUntilBelow(b, a, 3, 'her Counterspell resolves');
+  results.push(await measure(a, stack, 'own Counterspell', since, 3, rows));
+
+  for (const r of serverLog(stack).filter((x) => x.evt === 'client' && x.seat === 0 && x.what === 'input-held')) {
+    console.log(`[w80c-common] input-held ${String(r.method)} ${String(r.ms)}ms board ${String(r.boardMs)} gaps ${String(r.gapMs)} ahead ${String(r.classes)}`);
+  }
+  console.log(`[w80c-common] summary ${results.map((r) => `${r.act} ${Math.round(r.share * 100)}% held ${r.heldMs} ms`).join('; ')}`);
+  // Bob's acts: her decision after one opens on the effect's last tenth, a frame of a loaded runner either side
+  // (`LATEST_SHARE`), and past that only by the page's own long frames.
+  // Her own (AF216, the operator, 2026-10-29: "AF216 is important, we dont want to violate that"): as Forge
+  // sends it, over its beats — her counter too, though it takes bob's Bolt off the stack with it. Read off the
+  // page's own pacer, not the wall clock: how soon Forge asks is the runner's load.
+  for (const r of results) {
+    if (r.act.startsWith('own ')) {
+      expect(r.heldMs, `${r.act}: her own act's next decision goes out as Forge sends it, never held behind the board`).toBe(0);
+      continue;
     }
-    await expect.poll(() => handCardNamed(a, 'Doom Blade'), { timeout: 45_000, message: 'alice holds Doom Blade' }).toBeDefined();
-    await record(a);
-    const theirCreature = (page: Page): Locator => page.locator('.seat:not([data-viewer]) [data-zone="battlefield"] [data-board-card][data-selectable]');
-    const theirFace = (page: Page): Locator => page.locator('[data-player-face]:not([data-viewer])');
-    const results: Measured[] = [];
-
-    // Alice's own removal: her Doom Blade at bob's Bears.
-    await cast(a, stack, 'Doom Blade', [theirCreature(a)]);
-    await passTo(a, b, 1);
-    let since = await clock(a);
-    let rows = serverLog(stack).length;
-    await passUntilBelow(b, a, 1, 'Doom Blade resolves');
-    results.push(await measure(a, stack, 'own Doom Blade', since, 1, rows));
-
-    // Bob's counter: her Bolt, his Counterspell.
-    await cast(a, stack, 'Lightning Bolt', [theirFace(a)]);
-    await passTo(a, b, 1);
-    await cast(b, stack, 'Counterspell', []);
-    await passTo(b, a, 2);
-    since = await clock(a);
-    rows = serverLog(stack).length;
-    await passUntilBelow(a, a, 2, 'Counterspell resolves');
-    results.push(await measure(a, stack, 'bob’s Counterspell', since, 2, rows));
-
-    // Bob's removal: her Shock, his Doom Blade at her Bears.
-    await cast(a, stack, 'Shock', [theirFace(a)]);
-    await passTo(a, b, 1);
-    await cast(b, stack, 'Doom Blade', [theirCreature(b)]);
-    await passTo(b, a, 2);
-    since = await clock(a);
-    rows = serverLog(stack).length;
-    await passUntilBelow(a, a, 2, 'his Doom Blade resolves');
-    results.push(await measure(a, stack, 'bob’s Doom Blade', since, 2, rows));
-    await passTo(a, b, 1);
-    await passUntilBelow(b, a, 1, 'her Shock resolves');
-
-    // Alice's own counter: her Shock, his Bolt, her Counterspell at his Bolt.
-    await cast(a, stack, 'Shock', [theirFace(a)]);
-    await passTo(a, b, 1);
-    await cast(b, stack, 'Lightning Bolt', [theirFace(b)]);
-    await passTo(b, a, 2);
-    await cast(a, stack, 'Counterspell', [a.locator('[data-placed-spell][data-selectable]:not([data-mine])')]);
-    await passTo(a, b, 3);
-    since = await clock(a);
-    rows = serverLog(stack).length;
-    await passUntilBelow(b, a, 3, 'her Counterspell resolves');
-    results.push(await measure(a, stack, 'own Counterspell', since, 3, rows));
-
-    for (const r of serverLog(stack).filter((x) => x.evt === 'client' && x.seat === 0 && x.what === 'input-held')) {
-      console.log(`[w80c-common] input-held ${String(r.method)} ${String(r.ms)}ms board ${String(r.boardMs)} gaps ${String(r.gapMs)} ahead ${String(r.classes)}`);
-    }
-    console.log(`[w80c-common] summary ${results.map((r) => `${r.act} ${Math.round(r.share * 100)}% held ${r.heldMs} ms`).join('; ')}`);
-    // Bob's acts: her decision after one opens on the effect's last tenth, a frame of a loaded runner either side
-    // (`LATEST_SHARE`), and past that only by the page's own long frames.
-    // Her own (AF216, the operator, 2026-10-29: "AF216 is important, we dont want to violate that"): as Forge
-    // sends it, over its beats — her counter too, though it takes bob's Bolt off the stack with it. Read off the
-    // page's own pacer, not the wall clock: how soon Forge asks is the runner's load.
-    for (const r of results) {
-      if (r.act.startsWith('own ')) {
-        expect(r.heldMs, `${r.act}: her own act's next decision goes out as Forge sends it, never held behind the board`).toBe(0);
-        continue;
-      }
-      expect(r.share, `${r.act}: alice's next decision opens on the effect's last tenth, not as it starts`).toBeGreaterThanOrEqual(0.8);
-      expect(r.lateMs, `${r.act}: and not after it is over, past ${Math.round(LATEST_SHARE * 100)}% only by the page's own long frames (${r.jankMs} ms)`).toBeLessThanOrEqual(Math.max(0, r.jankMs));
-    }
-  } finally {
-    await stack.stop();
+    expect(r.share, `${r.act}: alice's next decision opens on the effect's last tenth, not as it starts`).toBeGreaterThanOrEqual(0.8);
+    expect(r.lateMs, `${r.act}: and not after it is over, past ${Math.round(LATEST_SHARE * 100)}% only by the page's own long frames (${r.jankMs} ms)`).toBeLessThanOrEqual(Math.max(0, r.jankMs));
   }
 });
 
@@ -295,39 +288,32 @@ test(titled('a counter and a removal resolving: when alice’s next decision ope
  * operator, 2026-10-20: "let my click jump animations"): this measures when Fireblast lights there, and what bob's
  * screen draws meanwhile — he is asked nothing until alice passes.
  */
-test(titled('a board wipe: when the caster’s Fireblast lights, against the wipe’s deaths, on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a board wipe: when the caster’s Fireblast lights, against the wipe’s deaths, on both screens'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const slow = (page: Page): Promise<void> => setPlayFastModeDefault(page.context(), false);
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w80c-blasphemous', { beforeAlice: slow, beforeBob: slow });
-    const a = alice.page;
-    const b = bob.page;
-    await expect.poll(() => handCardNamed(a, 'Blasphemous Act'), { timeout: 45_000, message: 'alice holds Blasphemous Act' }).toBeDefined();
-    await record(a);
-    await record(b);
-    await cast(a, stack, 'Blasphemous Act', []);
-    const since = await clock(a);
-    const rows = serverLog(stack).length;
-    await passUntilBelow(b, a, 1, 'Blasphemous Act resolves');
-    const { share } = await measure(a, stack, 'own Blasphemous Act', since, 1, rows);
-    const recA = await recorded(a);
-    const shrankA = recA.stack.find((s) => s.at >= since && s.count < 1)!;
-    const fireblast = recA.open.find((o) => o.at >= shrankA.at && o.castable.includes('Fireblast'));
-    console.log(`[w80c-common] alice: Fireblast lit ${fireblast === undefined ? 'never' : `${Math.round(fireblast.at - shrankA.at)} ms`} after the wipe was drawn (${Math.round(share * 100)}% of its effect)`);
-    const recB = await recorded(b);
-    const shrankB = recB.stack.find((s) => s.count === 0 && s.at >= recB.stack[0]!.at && recB.stack.some((x) => x.count > 0 && x.at < s.at));
-    if (shrankB !== undefined) {
-      const wipe = recB.anims.filter((x) => x.start >= shrankB.at - 50 && x.start <= shrankB.at + 1_500 && !x.name.includes('@section.confirm') && !x.name.includes('@div.placed'));
-      const openB = recB.open.find((o) => o.at >= shrankB.at && o.open);
-      console.log(
-        `[w80c-common] bob: the wipe drawn, its effect ${Math.round(Math.min(...wipe.map((x) => x.start)) - shrankB.at)}..${Math.round(Math.max(...wipe.map((x) => x.end)) - shrankB.at)} ms;` +
-          ` bob's next decision ${openB === undefined ? 'none while recorded (alice holds priority)' : `opened at ${Math.round(openB.at - shrankB.at)} ms`}`,
-      );
-    }
-  } finally {
-    await stack.stop();
+  const slow = (page: Page): Promise<void> => setPlayFastModeDefault(page.context(), false);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w80c-blasphemous', { beforeAlice: slow, beforeBob: slow });
+  const a = alice.page;
+  const b = bob.page;
+  await expect.poll(() => handCardNamed(a, 'Blasphemous Act'), { timeout: 45_000, message: 'alice holds Blasphemous Act' }).toBeDefined();
+  await record(a);
+  await record(b);
+  await cast(a, stack, 'Blasphemous Act', []);
+  const since = await clock(a);
+  const rows = serverLog(stack).length;
+  await passUntilBelow(b, a, 1, 'Blasphemous Act resolves');
+  const { share } = await measure(a, stack, 'own Blasphemous Act', since, 1, rows);
+  const recA = await recorded(a);
+  const shrankA = recA.stack.find((s) => s.at >= since && s.count < 1)!;
+  const fireblast = recA.open.find((o) => o.at >= shrankA.at && o.castable.includes('Fireblast'));
+  console.log(`[w80c-common] alice: Fireblast lit ${fireblast === undefined ? 'never' : `${Math.round(fireblast.at - shrankA.at)} ms`} after the wipe was drawn (${Math.round(share * 100)}% of its effect)`);
+  const recB = await recorded(b);
+  const shrankB = recB.stack.find((s) => s.count === 0 && s.at >= recB.stack[0]!.at && recB.stack.some((x) => x.count > 0 && x.at < s.at));
+  if (shrankB !== undefined) {
+    const wipe = recB.anims.filter((x) => x.start >= shrankB.at - 50 && x.start <= shrankB.at + 1_500 && !x.name.includes('@section.confirm') && !x.name.includes('@div.placed'));
+    const openB = recB.open.find((o) => o.at >= shrankB.at && o.open);
+    console.log(
+      `[w80c-common] bob: the wipe drawn, its effect ${Math.round(Math.min(...wipe.map((x) => x.start)) - shrankB.at)}..${Math.round(Math.max(...wipe.map((x) => x.end)) - shrankB.at)} ms;` +
+        ` bob's next decision ${openB === undefined ? 'none while recorded (alice holds priority)' : `opened at ${Math.round(openB.at - shrankB.at)} ms`}`,
+    );
   }
 });

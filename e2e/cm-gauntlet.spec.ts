@@ -30,7 +30,7 @@ import type { GauntletView } from '../packages/shared/src/gauntlet.ts';
 
 import { resizeWindow } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = (t: string) => (forge.ok ? t : `${t} — SKIPPED: ${forge.reason}`);
@@ -41,11 +41,8 @@ async function send<T>(request: APIRequestContext, origin: string, method: 'GET'
   return { status: res.status(), body: (await res.json()) as T };
 }
 
-test(titled('a Gauntlet vs the AI to its end: the draw, the snake, both choices hidden, Next game back to choose game 2, straight from the choice into the board, no Rematch once decided, the games stacked, and the room free again'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a Gauntlet vs the AI to its end: the draw, the snake, both choices hidden, Next game back to choose game 2, straight from the choice into the board, no Rematch once decided, the games stacked, and the room free again'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
   const alice = await openFriend(browser, 'alice');
   try {
     await alice.page.goto(`${stack.origin}${PREFIX}/`);
@@ -243,6 +240,5 @@ test(titled('a Gauntlet vs the AI to its end: the draw, the snake, both choices 
     console.log('[cm-gauntlet] after done: stood up, mode changed to Classic');
   } finally {
     await alice.context.close();
-    await stack.stop();
   }
 });

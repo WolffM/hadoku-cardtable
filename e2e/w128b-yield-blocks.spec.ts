@@ -17,7 +17,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { clickOnce, enabledOk, lifeOf, makeTitled, pressOffered, says, serverLog } from './play/board.ts';
 import { passToDeclareAttackers, phaseOf } from './play/combat.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -80,54 +80,34 @@ async function blockAndFinishCombat(a: Page, b: Page, wall: number, stack: PlayS
   expect(blockNotices(stack), 'no block window was answered for bob').toEqual([]);
 }
 
-test(titled('Auto Yield on before alice attacks: bob is still shown his block window, and blocks'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Auto Yield on before alice attacks: bob is still shown his block window, and blocks'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'one-defender-click');
-    const a = seated.alice.page;
-    const b = seated.bob.page;
-    const bears = await ownId(a, 'Grizzly Bears');
-    const wall = await ownId(b, 'Wall of Stone');
+  const seated = seat(await startScenarioMatch(browser, stack, 'one-defender-click'));
+  const a = seated.alice.page;
+  const b = seated.bob.page;
+  const bears = await ownId(a, 'Grizzly Bears');
+  const wall = await ownId(b, 'Wall of Stone');
 
-    await yieldOn(b, stack);
-    await attack(a, bears);
-    await expectBlockWindow(b, 'with the yield on');
-    await blockAndFinishCombat(a, b, wall, stack);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  await yieldOn(b, stack);
+  await attack(a, bears);
+  await expectBlockWindow(b, 'with the yield on');
+  await blockAndFinishCombat(a, b, wall, stack);
 });
 
-test(titled('Auto Yield pressed while bob’s block window is open: the window stays, and bob blocks'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Auto Yield pressed while bob’s block window is open: the window stays, and bob blocks'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'one-defender-click');
-    const a = seated.alice.page;
-    const b = seated.bob.page;
-    const bears = await ownId(a, 'Grizzly Bears');
-    const wall = await ownId(b, 'Wall of Stone');
+  const seated = seat(await startScenarioMatch(browser, stack, 'one-defender-click'));
+  const a = seated.alice.page;
+  const b = seated.bob.page;
+  const bears = await ownId(a, 'Grizzly Bears');
+  const wall = await ownId(b, 'Wall of Stone');
 
-    await attack(a, bears);
-    await expectBlockWindow(b, 'before the yield');
-    await yieldOn(b, stack);
-    // Whatever the press brings has arrived; the window is still bob's.
-    await b.waitForTimeout(1_000);
-    await expectBlockWindow(b, 'after the yield');
-    expect(blockNotices(stack), 'the press answered nothing').toEqual([]);
-    await blockAndFinishCombat(a, b, wall, stack);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  await attack(a, bears);
+  await expectBlockWindow(b, 'before the yield');
+  await yieldOn(b, stack);
+  // Whatever the press brings has arrived; the window is still bob's.
+  await b.waitForTimeout(1_000);
+  await expectBlockWindow(b, 'after the yield');
+  expect(blockNotices(stack), 'the press answered nothing').toEqual([]);
+  await blockAndFinishCombat(a, b, wall, stack);
 });

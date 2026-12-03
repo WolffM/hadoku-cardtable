@@ -16,7 +16,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickHandCard, drawnText, grindPriority, handCardNamed, makeTitled, says, serverLog } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -31,33 +31,23 @@ async function wordings(page: Page): Promise<Record<string, string | null>> {
   return out;
 }
 
-test(titled("Brainstorm's put-back says 2 cards, not up to 2: an exact pick is worded from Forge's own min and max"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("Brainstorm's put-back says 2 cards, not up to 2: an exact pick is worded from Forge's own min and max"), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'prompts-brainstorm');
-    const { alice, bob } = seated;
-    let brainstorm: number | undefined;
-    await expect.poll(async () => (brainstorm = await handCardNamed(alice.page, 'Brainstorm')), { timeout: 30_000, message: 'Brainstorm is in hand' }).not.toBeUndefined();
-    await clickHandCard(alice.page, brainstorm!);
+  const seated = seat(await startScenarioMatch(browser, stack, 'prompts-brainstorm'));
+  const { alice, bob } = seated;
+  let brainstorm: number | undefined;
+  await expect.poll(async () => (brainstorm = await handCardNamed(alice.page, 'Brainstorm')), { timeout: 30_000, message: 'Brainstorm is in hand' }).not.toBeUndefined();
+  await clickHandCard(alice.page, brainstorm!);
 
-    const picking = async (): Promise<boolean> => /from your hand/i.test(await says(alice.page));
-    await grindPriority([alice.page, bob.page], picking, { timeoutMs: 60_000 });
+  const picking = async (): Promise<boolean> => /from your hand/i.test(await says(alice.page));
+  await grindPriority([alice.page, bob.page], picking, { timeoutMs: 60_000 });
 
-    const selection = serverLog(stack).filter((r) => r.evt === 'wire-frame' && r.seat === 0 && r.method === 'setSelectables').at(-1);
-    const words = await wordings(alice.page);
-    console.log(`[af57] selection ${JSON.stringify(selection)} wordings ${JSON.stringify(words)}`);
+  const selection = serverLog(stack).filter((r) => r.evt === 'wire-frame' && r.seat === 0 && r.method === 'setSelectables').at(-1);
+  const words = await wordings(alice.page);
+  console.log(`[af57] selection ${JSON.stringify(selection)} wordings ${JSON.stringify(words)}`);
 
-    const drawn = Object.entries(words).filter((e): e is [string, string] => e[1] !== null);
-    expect(drawn.length, 'the pick is worded somewhere').toBeGreaterThan(0);
-    for (const [id, text] of drawn) expect(text, `${id} never says "up to" for an exact pick`).not.toMatch(/up to/i);
-    expect(drawn.some(([, text]) => /select 2 cards\b/i.test(text)), 'the pick says its exact count').toBe(true);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  const drawn = Object.entries(words).filter((e): e is [string, string] => e[1] !== null);
+  expect(drawn.length, 'the pick is worded somewhere').toBeGreaterThan(0);
+  for (const [id, text] of drawn) expect(text, `${id} never says "up to" for an exact pick`).not.toMatch(/up to/i);
+  expect(drawn.some(([, text]) => /select 2 cards\b/i.test(text)), 'the pick says its exact count').toBe(true);
 });

@@ -18,7 +18,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { battlefieldNamed, castUntilOnStack, grindPriority, makeTitled, offeredCard, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -56,95 +56,85 @@ async function badgeOf(page: Page, cardId: number): Promise<Badge | null> {
   }, cardId);
 }
 
-test(titled('a damaged creature reads power / toughness-left in the danger ink, with no pill, on both screens; cleanup restores it'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a damaged creature reads power / toughness-left in the danger ink, with no pill, on both screens; cleanup restores it'), async ({ browser, stack, seat }) => {
   test.setTimeout(4 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'w70-damage-pt');
-    const { alice, bob } = seated;
-    const goyf = await battlefieldNamed(alice.page, 'you', 'Tarmogoyf');
-    const gris = await battlefieldNamed(alice.page, 'them', 'Griselbrand');
-    const screens = [
-      ['alice', alice.page],
-      ['bob', bob.page],
-    ] as const;
+  const seated = seat(await startScenarioMatch(browser, stack, 'w70-damage-pt'));
+  const { alice, bob } = seated;
+  const goyf = await battlefieldNamed(alice.page, 'you', 'Tarmogoyf');
+  const gris = await battlefieldNamed(alice.page, 'them', 'Griselbrand');
+  const screens = [
+    ['alice', alice.page],
+    ['bob', bob.page],
+  ] as const;
 
-    const plain = (text: string, label: string): Badge => ({
-      text,
-      label,
-      toughnessState: null,
-      damage: null,
-      toughnessInkIsDanger: false,
-      pills: 0,
-    });
-    const damaged = (text: string, label: string): Badge => ({
-      text,
-      label,
-      toughnessState: 'damaged',
-      damage: '3',
-      toughnessInkIsDanger: true,
-      pills: 0,
-    });
+  const plain = (text: string, label: string): Badge => ({
+    text,
+    label,
+    toughnessState: null,
+    damage: null,
+    toughnessInkIsDanger: false,
+    pills: 0,
+  });
+  const damaged = (text: string, label: string): Badge => ({
+    text,
+    label,
+    toughnessState: 'damaged',
+    damage: '3',
+    toughnessInkIsDanger: true,
+    pills: 0,
+  });
 
-    /** Both screens draw this badge for this card — polled, and what each screen last drew is logged either way. */
-    const bothScreens = async (step: string, cardId: number, want: Badge): Promise<void> => {
-      const seen: Record<string, Badge | null> = {};
-      try {
-        for (const [who, page] of screens) {
-          await expect
-            .poll(async () => (seen[who] = await badgeOf(page, cardId)), { timeout: 15_000, message: `${who}: ${step}` })
-            .toEqual(want);
-        }
-      } finally {
-        console.log(`[w70-damage-pt] ${JSON.stringify({ step, cardId, ...seen })}`);
+  /** Both screens draw this badge for this card — polled, and what each screen last drew is logged either way. */
+  const bothScreens = async (step: string, cardId: number, want: Badge): Promise<void> => {
+    const seen: Record<string, Badge | null> = {};
+    try {
+      for (const [who, page] of screens) {
+        await expect
+          .poll(async () => (seen[who] = await badgeOf(page, cardId)), { timeout: 15_000, message: `${who}: ${step}` })
+          .toEqual(want);
       }
-    };
+    } finally {
+      console.log(`[w70-damage-pt] ${JSON.stringify({ step, cardId, ...seen })}`);
+    }
+  };
 
-    await bothScreens('before: Tarmogoyf is a plain 4/5 — its printed */1+* is no baseline', goyf, plain('4/5', 'power 4, toughness 5'));
-    await bothScreens('before: Griselbrand is a plain 7/7', gris, plain('7/7', 'power 7, toughness 7'));
+  await bothScreens('before: Tarmogoyf is a plain 4/5 — its printed */1+* is no baseline', goyf, plain('4/5', 'power 4, toughness 5'));
+  await bothScreens('before: Griselbrand is a plain 7/7', gris, plain('7/7', 'power 7, toughness 7'));
 
-    // Full control holds alice's priority so every step is driven from here, never by the
-    // auto-pass policy (the route `w56-numbers` proved for a Bolt).
-    await alice.page.getByTestId('live-full-control').click();
-    await expect(alice.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+  // Full control holds alice's priority so every step is driven from here, never by the
+  // auto-pass policy (the route `w56-numbers` proved for a Bolt).
+  await alice.page.getByTestId('live-full-control').click();
+  await expect(alice.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
 
-    const boltAt = async (target: number): Promise<void> => {
-      const bolt = await offeredCard(alice.page, 'Lightning Bolt', { zone: 'hand', timeout: 30_000 });
-      const card = alice.page.locator(`[data-board-card="${target}"]`);
-      await castUntilOnStack(alice.page, stack, bolt, [card]);
-      expect(await stackCount(alice.page), 'the Bolt is on the stack').toBe(1);
-      const resolvedBy = Date.now() + 20_000;
-      while ((await stackCount(alice.page)) > 0 && Date.now() < resolvedBy) {
-        for (const page of [alice.page, bob.page]) {
-          const ok = page.getByTestId('live-decision-ok');
-          if ((await ok.count()) > 0) await ok.click().catch(() => undefined);
-        }
-        await alice.page.waitForTimeout(40);
+  const boltAt = async (target: number): Promise<void> => {
+    const bolt = await offeredCard(alice.page, 'Lightning Bolt', { zone: 'hand', timeout: 30_000 });
+    const card = alice.page.locator(`[data-board-card="${target}"]`);
+    await castUntilOnStack(alice.page, stack, bolt, [card]);
+    expect(await stackCount(alice.page), 'the Bolt is on the stack').toBe(1);
+    const resolvedBy = Date.now() + 20_000;
+    while ((await stackCount(alice.page)) > 0 && Date.now() < resolvedBy) {
+      for (const page of [alice.page, bob.page]) {
+        const ok = page.getByTestId('live-decision-ok');
+        if ((await ok.count()) > 0) await ok.click().catch(() => undefined);
       }
-      expect(await stackCount(alice.page), 'the Bolt resolved').toBe(0);
-    };
+      await alice.page.waitForTimeout(40);
+    }
+    expect(await stackCount(alice.page), 'the Bolt resolved').toBe(0);
+  };
 
-    await boltAt(goyf);
-    await bothScreens('Tarmogoyf took 3: 4/2, the 2 in the danger ink, no marker and no damage pill', goyf, damaged('4/2', 'power 4, toughness 5, 3 damage marked'));
+  await boltAt(goyf);
+  await bothScreens('Tarmogoyf took 3: 4/2, the 2 in the danger ink, no marker and no damage pill', goyf, damaged('4/2', 'power 4, toughness 5, 3 damage marked'));
 
-    await boltAt(gris);
-    await bothScreens(
-      'Griselbrand took 3: 7/4, the 4 in the danger ink — damage, not a second mark against its printed 7',
-      gris,
-      damaged('7/4', 'power 7, toughness 7, 3 damage marked'),
-    );
+  await boltAt(gris);
+  await bothScreens(
+    'Griselbrand took 3: 7/4, the 4 in the danger ink — damage, not a second mark against its printed 7',
+    gris,
+    damaged('7/4', 'power 7, toughness 7, 3 damage marked'),
+  );
 
-    // Pass alice's held priority forward until the turn's cleanup wipes the damage.
-    await grindPriority([alice.page, bob.page], async () => (await badgeOf(alice.page, goyf))?.damage === null, { intervalMs: 60, timeoutMs: 60_000 });
-    await bothScreens('after cleanup: Tarmogoyf is a plain 4/5 again', goyf, plain('4/5', 'power 4, toughness 5'));
-    await bothScreens('after cleanup: Griselbrand is a plain 7/7 again', gris, plain('7/7', 'power 7, toughness 7'));
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  // Pass alice's held priority forward until the turn's cleanup wipes the damage.
+  await grindPriority([alice.page, bob.page], async () => (await badgeOf(alice.page, goyf))?.damage === null, { intervalMs: 60, timeoutMs: 60_000 });
+  await bothScreens('after cleanup: Tarmogoyf is a plain 4/5 again', goyf, plain('4/5', 'power 4, toughness 5'));
+  await bothScreens('after cleanup: Griselbrand is a plain 7/7 again', gris, plain('7/7', 'power 7, toughness 7'));
 });

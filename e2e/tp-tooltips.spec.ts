@@ -22,7 +22,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castCard, enabledOk, grindPriority, handCardNamed, makeTitled, offered, says, clickOnce } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { turnNumber } from './play/turn.ts';
@@ -76,116 +76,96 @@ async function tipOn(page: Page, selector: string, want: RegExp, label: string):
   return seen;
 }
 
-test(titled('the sick mark and a keyword tag each show a tooltip naming what they mean'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the sick mark and a keyword tag each show a tooltip naming what they mean'), async ({ browser, stack, seat }) => {
   test.setTimeout(2 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, SCENARIO);
-    const { alice, bob } = seated;
-    const page = alice.page;
-    const giant = await cardNamed(page, 'battlefield', 'you', 'Hill Giant');
-    const bears = await cardNamed(page, 'battlefield', 'you', 'Grizzly Bears');
+  const seated = seat(await startScenarioMatch(browser, stack, SCENARIO));
+  const { alice, bob } = seated;
+  const page = alice.page;
+  const giant = await cardNamed(page, 'battlefield', 'you', 'Hill Giant');
+  const bears = await cardNamed(page, 'battlefield', 'you', 'Grizzly Bears');
 
-    await tipOn(page, `[data-board-card="${giant}"] > .board-card__marks > [data-mark="sick"]`, /summoning sick/i, 'sick mark');
-    await tipOn(page, `[data-board-card="${bears}"] > .board-card__tags > [data-keyword="flying"]`, /^Flying\b.*block/i, 'flying tag');
+  await tipOn(page, `[data-board-card="${giant}"] > .board-card__marks > [data-mark="sick"]`, /summoning sick/i, 'sick mark');
+  await tipOn(page, `[data-board-card="${bears}"] > .board-card__tags > [data-keyword="flying"]`, /^Flying\b.*block/i, 'flying tag');
 
-    // The art of the sick creature is the inspector's, not the sick mark's.
-    await hover(page, `[data-board-card="${giant}"] > .board-card__face`);
-    await expect(page.locator('[data-inspect]'), 'the inspector opens on the card').toHaveCount(1, { timeout: 5_000 });
-    await expect.poll(() => tip(page), { timeout: 2_000, message: 'no tooltip over the art' }).toBeNull();
-    log('art hover', { tip: await tip(page) });
+  // The art of the sick creature is the inspector's, not the sick mark's.
+  await hover(page, `[data-board-card="${giant}"] > .board-card__face`);
+  await expect(page.locator('[data-inspect]'), 'the inspector opens on the card').toHaveCount(1, { timeout: 5_000 });
+  await expect.poll(() => tip(page), { timeout: 2_000, message: 'no tooltip over the art' }).toBeNull();
+  log('art hover', { tip: await tip(page) });
 
-    // The same marks on the other screen say the same thing.
-    await tipOn(bob.page, `[data-board-card="${giant}"] > .board-card__marks > [data-mark="sick"]`, /summoning sick/i, 'sick mark (bob)');
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  // The same marks on the other screen say the same thing.
+  await tipOn(bob.page, `[data-board-card="${giant}"] > .board-card__marks > [data-mark="sick"]`, /summoning sick/i, 'sick mark (bob)');
 });
 
-test(titled('a creature Reflector Mage bounced is greyed in its owner\'s hand with a tooltip naming the Mage, and castable again from the Mage\'s controller\'s next turn'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a creature Reflector Mage bounced is greyed in its owner\'s hand with a tooltip naming the Mage, and castable again from the Mage\'s controller\'s next turn'), async ({ browser, stack, seat }) => {
   test.setTimeout(4 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, SCENARIO);
-    const { alice, bob } = seated;
-    const viperOnField = await cardNamed(alice.page, 'battlefield', 'them', 'Ambush Viper');
-    const turn = async (): Promise<number> => turnNumber(await alice.page.getByTestId('live-turn-n').textContent());
+  const seated = seat(await startScenarioMatch(browser, stack, SCENARIO));
+  const { alice, bob } = seated;
+  const viperOnField = await cardNamed(alice.page, 'battlefield', 'them', 'Ambush Viper');
+  const turn = async (): Promise<number> => turnNumber(await alice.page.getByTestId('live-turn-n').textContent());
 
-    // Alice casts the Mage; its trigger takes the Viper (the one creature she may target).
-    let mage: number | undefined;
-    await expect.poll(async () => (mage = await handCardNamed(alice.page, 'Reflector Mage')), { timeout: 30_000 }).not.toBeUndefined();
-    await expect.poll(() => offered(alice.page), { timeout: 30_000, message: 'Reflector Mage is offered' }).toContain(mage!);
-    await castCard(alice.page, mage!);
-    const viperInHand = (): Promise<number | undefined> => handCardNamed(bob.page, 'Ambush Viper');
-    await grindPriority(
-      [alice.page, bob.page],
-      async () => (await viperInHand()) !== undefined,
-      {
-        timeoutMs: 60_000,
-        press: async (page) => {
-          const target = page.locator(`[data-zone="battlefield"][data-owner="them"] [data-board-card="${viperOnField}"][data-selectable]`);
-          if (page === alice.page && (await target.count()) > 0) {
-            await target.locator(':scope > .board-card__face').click().catch(() => undefined);
-            return;
-          }
-          if ((await enabledOk(page).count()) > 0) await clickOnce(page, await says(page), 'ok');
-        },
+  // Alice casts the Mage; its trigger takes the Viper (the one creature she may target).
+  let mage: number | undefined;
+  await expect.poll(async () => (mage = await handCardNamed(alice.page, 'Reflector Mage')), { timeout: 30_000 }).not.toBeUndefined();
+  await expect.poll(() => offered(alice.page), { timeout: 30_000, message: 'Reflector Mage is offered' }).toContain(mage!);
+  await castCard(alice.page, mage!);
+  const viperInHand = (): Promise<number | undefined> => handCardNamed(bob.page, 'Ambush Viper');
+  await grindPriority(
+    [alice.page, bob.page],
+    async () => (await viperInHand()) !== undefined,
+    {
+      timeoutMs: 60_000,
+      press: async (page) => {
+        const target = page.locator(`[data-zone="battlefield"][data-owner="them"] [data-board-card="${viperOnField}"][data-selectable]`);
+        if (page === alice.page && (await target.count()) > 0) {
+          await target.locator(':scope > .board-card__face').click().catch(() => undefined);
+          return;
+        }
+        if ((await enabledOk(page).count()) > 0) await clickOnce(page, await says(page), 'ok');
       },
-    );
-    const viper = (await viperInHand())!;
-    log('bounced', { viper, turn: await turn() });
-    const viperLi = `[data-zone="hand"][data-owner="you"] [data-board-card="${viper}"]`;
-    const forbidden = () => bob.page.locator(viperLi).getAttribute('data-cast-forbidden');
+    },
+  );
+  const viper = (await viperInHand())!;
+  log('bounced', { viper, turn: await turn() });
+  const viperLi = `[data-zone="hand"][data-owner="you"] [data-board-card="${viper}"]`;
+  const forbidden = () => bob.page.locator(viperLi).getAttribute('data-cast-forbidden');
 
-    // Forbidden on Bob's screen as soon as Forge next asks him anything, and through his own turn.
-    await grindPriority([alice.page, bob.page], async () => (await forbidden()) !== null, { timeoutMs: 60_000 });
-    log('forbidden', { turn: await turn(), says: await says(bob.page) });
-    const why = await tipOn(bob.page, `${viperLi} > .board-card__face`, /Reflector Mage/, 'forbidden viper');
-    expect(why, 'the tooltip names how long').toMatch(/Alice's next turn/);
-    // Greyed by a veil over the face (never a filter on the card image).
-    const veil = await bob.page.locator(`${viperLi} > .board-card__face`).evaluate((el) => {
-      const v = getComputedStyle(el, '::before');
-      return { content: v.content, background: v.backgroundColor };
-    });
-    log('forbidden veil', veil);
-    expect(veil.content, 'the card is drawn greyed').not.toBe('none');
-    expect(veil.background, 'the card is drawn greyed').not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+  // Forbidden on Bob's screen as soon as Forge next asks him anything, and through his own turn.
+  await grindPriority([alice.page, bob.page], async () => (await forbidden()) !== null, { timeoutMs: 60_000 });
+  log('forbidden', { turn: await turn(), says: await says(bob.page) });
+  const why = await tipOn(bob.page, `${viperLi} > .board-card__face`, /Reflector Mage/, 'forbidden viper');
+  expect(why, 'the tooltip names how long').toMatch(/Alice's next turn/);
+  // Greyed by a veil over the face (never a filter on the card image).
+  const veil = await bob.page.locator(`${viperLi} > .board-card__face`).evaluate((el) => {
+    const v = getComputedStyle(el, '::before');
+    return { content: v.content, background: v.backgroundColor };
+  });
+  log('forbidden veil', veil);
+  expect(veil.content, 'the card is drawn greyed').not.toBe('none');
+  expect(veil.background, 'the card is drawn greyed').not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
 
-    await grindPriority([alice.page, bob.page], async () => (await turn()) >= 2, { timeoutMs: 60_000 });
-    await expect.poll(forbidden, { timeout: 30_000, message: 'still forbidden on Bob\'s own turn' }).not.toBeNull();
-    log('bob turn', { turn: await turn(), forbidden: await forbidden() });
+  await grindPriority([alice.page, bob.page], async () => (await turn()) >= 2, { timeoutMs: 60_000 });
+  await expect.poll(forbidden, { timeout: 30_000, message: 'still forbidden on Bob\'s own turn' }).not.toBeNull();
+  log('bob turn', { turn: await turn(), forbidden: await forbidden() });
 
-    // From Alice's next turn he may cast it: offered, and no longer drawn forbidden.
-    await grindPriority(
-      [alice.page, bob.page],
-      async () => (await turn()) >= 3 && (await offered(bob.page)).includes(viper),
-      {
-        timeoutMs: 120_000,
-        press: async (page) => {
-          if (page === bob.page && (await turn()) >= 3 && (await offered(bob.page)).includes(viper)) return;
-          await answerPrompt(page);
-          if ((await enabledOk(page).count()) > 0) await clickOnce(page, await says(page), 'ok');
-        },
+  // From Alice's next turn he may cast it: offered, and no longer drawn forbidden.
+  await grindPriority(
+    [alice.page, bob.page],
+    async () => (await turn()) >= 3 && (await offered(bob.page)).includes(viper),
+    {
+      timeoutMs: 120_000,
+      press: async (page) => {
+        if (page === bob.page && (await turn()) >= 3 && (await offered(bob.page)).includes(viper)) return;
+        await answerPrompt(page);
+        if ((await enabledOk(page).count()) > 0) await clickOnce(page, await says(page), 'ok');
       },
-    );
-    log('castable again', { turn: await turn(), forbidden: await forbidden() });
-    expect(await forbidden(), 'no longer drawn forbidden').toBeNull();
-    await hover(bob.page, `${viperLi} > .board-card__face`);
-    await bob.page.waitForTimeout(500);
-    expect(await tip(bob.page), 'and its tooltip is gone').toBeNull();
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+    },
+  );
+  log('castable again', { turn: await turn(), forbidden: await forbidden() });
+  expect(await forbidden(), 'no longer drawn forbidden').toBeNull();
+  await hover(bob.page, `${viperLi} > .board-card__face`);
+  await bob.page.waitForTimeout(500);
+  expect(await tip(bob.page), 'and its tooltip is gone').toBeNull();
 });

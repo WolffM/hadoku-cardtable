@@ -25,9 +25,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PREFIX } from './identities.ts';
 import { createRoom } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeTest } from './play/harness.ts';
 
-const forge = forgeAvailability();
 
 /** The element's own `background-color`, before and after a real hover — read once the paint has
  * settled, not mid-transition: `.room-card__go` eases its fill over 120ms, so a read taken the
@@ -48,63 +47,56 @@ async function restAndHover(page: Page, locator: Locator): Promise<{ rest: strin
   return { rest, hovered };
 }
 
-test('the room card’s own Reset highlights exactly as Join does, and so do CloseRoom’s Reset/Close/Cancel — the destructive confirm highlights in the theme’s danger instead', async ({ browser }) => {
+forgeTest('the room card’s own Reset highlights exactly as Join does, and so do CloseRoom’s Reset/Close/Cancel — the destructive confirm highlights in the theme’s danger instead', async ({ browser, stack }) => {
   // No match is played here, but `startPlayStack` takes the jar either way, as every other spec's
   // own gate does.
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
   test.setTimeout(120_000);
-  const stack = await startPlayStack(forge);
-  try {
-    /* ── the operator's own sentence: a room.testing card's Join and Reset, side by side ── */
-    const admin = await openFriend(browser, 'admin');
-    await admin.page.goto(`${stack.origin}${PREFIX}/`);
-    const seeded = admin.page.getByTestId('room-row').filter({ has: admin.page.getByTestId('room-name').getByText('Testing: Constructed 1v1 (Classic)', { exact: true }) });
-    await expect(seeded, 'the admin sees the seeded testing room, open, in the Testing section').toBeVisible({ timeout: 20_000 });
-    const join = seeded.getByTestId('room-enter');
-    const cardReset = seeded.getByTestId('room-reset');
-    await expect(join, 'Join is the primary action: the room is open').toBeVisible();
-    await expect(cardReset, 'a room.testing card offers Reset beside Join').toBeVisible();
-    await expect(join).toHaveClass(/\broom-card__go\b/);
+  /* ── the operator's own sentence: a room.testing card's Join and Reset, side by side ── */
+  const admin = await openFriend(browser, 'admin');
+  await admin.page.goto(`${stack.origin}${PREFIX}/`);
+  const seeded = admin.page.getByTestId('room-row').filter({ has: admin.page.getByTestId('room-name').getByText('Testing: Constructed 1v1 (Classic)', { exact: true }) });
+  await expect(seeded, 'the admin sees the seeded testing room, open, in the Testing section').toBeVisible({ timeout: 20_000 });
+  const join = seeded.getByTestId('room-enter');
+  const cardReset = seeded.getByTestId('room-reset');
+  await expect(join, 'Join is the primary action: the room is open').toBeVisible();
+  await expect(cardReset, 'a room.testing card offers Reset beside Join').toBeVisible();
+  await expect(join).toHaveClass(/\broom-card__go\b/);
 
-    const joinStyle = await restAndHover(admin.page, join);
-    expect(joinStyle.hovered, 'hovering Join changes its background').not.toBe(joinStyle.rest);
-    const cardResetStyle = await restAndHover(admin.page, cardReset);
-    expect(cardResetStyle.hovered, 'the card’s own Reset now highlights, where before the fix it did not').not.toBe(cardResetStyle.rest);
-    expect(cardResetStyle.hovered, 'the card’s own Reset highlights with the exact same fill as Join’s').toBe(joinStyle.hovered);
+  const joinStyle = await restAndHover(admin.page, join);
+  expect(joinStyle.hovered, 'hovering Join changes its background').not.toBe(joinStyle.rest);
+  const cardResetStyle = await restAndHover(admin.page, cardReset);
+  expect(cardResetStyle.hovered, 'the card’s own Reset now highlights, where before the fix it did not').not.toBe(cardResetStyle.rest);
+  expect(cardResetStyle.hovered, 'the card’s own Reset highlights with the exact same fill as Join’s').toBe(joinStyle.hovered);
 
-    /* ── the second assertion: CloseRoom's Reset/Close, inside a room ── */
-    const alice = await openFriend(browser, 'alice');
-    await alice.page.goto(`${stack.origin}${PREFIX}/`);
-    await createRoom(alice, `e2e w123b ${Date.now()}`);
+  /* ── the second assertion: CloseRoom's Reset/Close, inside a room ── */
+  const alice = await openFriend(browser, 'alice');
+  await alice.page.goto(`${stack.origin}${PREFIX}/`);
+  await createRoom(alice, `e2e w123b ${Date.now()}`);
 
-    // alice, the leader: Reset and Close sit beside each other on her own room. Compared against
-    // the SAME `joinStyle` read above — one shared fill, not a second one that happens to match.
-    const reset = alice.page.getByTestId('room-reset');
-    const close = alice.page.getByTestId('room-close');
-    await expect(reset, 'a fresh room has not started, so Reset is offered').toBeVisible();
-    const resetStyle = await restAndHover(alice.page, reset);
-    const closeStyle = await restAndHover(alice.page, close);
-    expect(resetStyle.hovered, 'CloseRoom’s Reset now highlights, where before the fix it did not').not.toBe(resetStyle.rest);
-    expect(closeStyle.hovered, 'Close now highlights too').not.toBe(closeStyle.rest);
-    // The point of the fix: the SAME paint as Join's hover, not merely "some" change.
-    expect(resetStyle.hovered, 'CloseRoom’s Reset highlights the exact same fill as Join’s').toBe(joinStyle.hovered);
-    expect(closeStyle.hovered, 'Close’s hover is the exact same fill as Join’s').toBe(joinStyle.hovered);
+  // alice, the leader: Reset and Close sit beside each other on her own room. Compared against
+  // the SAME `joinStyle` read above — one shared fill, not a second one that happens to match.
+  const reset = alice.page.getByTestId('room-reset');
+  const close = alice.page.getByTestId('room-close');
+  await expect(reset, 'a fresh room has not started, so Reset is offered').toBeVisible();
+  const resetStyle = await restAndHover(alice.page, reset);
+  const closeStyle = await restAndHover(alice.page, close);
+  expect(resetStyle.hovered, 'CloseRoom’s Reset now highlights, where before the fix it did not').not.toBe(resetStyle.rest);
+  expect(closeStyle.hovered, 'Close now highlights too').not.toBe(closeStyle.rest);
+  // The point of the fix: the SAME paint as Join's hover, not merely "some" change.
+  expect(resetStyle.hovered, 'CloseRoom’s Reset highlights the exact same fill as Join’s').toBe(joinStyle.hovered);
+  expect(closeStyle.hovered, 'Close’s hover is the exact same fill as Join’s').toBe(joinStyle.hovered);
 
-    // Reset's own ask: Cancel answers the same as Join; the committed "Reset room" answers in danger.
-    await reset.click();
-    const ask = alice.page.getByTestId('room-reset-ask');
-    await expect(ask).toBeVisible();
-    const cancel = alice.page.getByTestId('room-reset-no');
-    const commit = alice.page.getByTestId('room-reset-yes');
-    const cancelStyle = await restAndHover(alice.page, cancel);
-    const commitStyle = await restAndHover(alice.page, commit);
-    expect(cancelStyle.hovered, 'Cancel highlights the same as Join').toBe(joinStyle.hovered);
-    expect(commitStyle.hovered, 'the committed Reset still changes on hover').not.toBe(commitStyle.rest);
-    expect(commitStyle.hovered, 'but in the theme’s danger, not its accent — a different tone from Join’s').not.toBe(joinStyle.hovered);
-    await cancel.click();
-    await expect(ask).toBeHidden();
-  } finally {
-    await stack.stop();
-  }
+  // Reset's own ask: Cancel answers the same as Join; the committed "Reset room" answers in danger.
+  await reset.click();
+  const ask = alice.page.getByTestId('room-reset-ask');
+  await expect(ask).toBeVisible();
+  const cancel = alice.page.getByTestId('room-reset-no');
+  const commit = alice.page.getByTestId('room-reset-yes');
+  const cancelStyle = await restAndHover(alice.page, cancel);
+  const commitStyle = await restAndHover(alice.page, commit);
+  expect(cancelStyle.hovered, 'Cancel highlights the same as Join').toBe(joinStyle.hovered);
+  expect(commitStyle.hovered, 'the committed Reset still changes on hover').not.toBe(commitStyle.rest);
+  expect(commitStyle.hovered, 'but in the theme’s danger, not its accent — a different tone from Join’s').not.toBe(joinStyle.hovered);
+  await cancel.click();
+  await expect(ask).toBeHidden();
 });

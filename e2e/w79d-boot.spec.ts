@@ -19,7 +19,7 @@ import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { confirmYes } from './play/confirm.ts';
 import { seatBoth } from './play/enter.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 
 const forge = forgeAvailability();
@@ -70,48 +70,41 @@ const timeline = (page: Page): Promise<Seen[]> => page.evaluate(() => (window as
 const line = (list: Seen[]): string =>
   list.map((s) => `${s.at}ms:${s.route}[${s.shell}]${s.room ? '+room' : ''}${s.board ? '+board' : ''}${s.status === null ? '' : `(${s.status})`}`).join(' ');
 
-test(titled('from both Ready to the board, no frame shows neither the room nor the board'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('from both Ready to the board, no frame shows neither the room nor the board'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    for (const f of [alice, bob]) {
-      await setPlayFastModeDefault(f.context, false);
-      await record(f);
-    }
-    await seatBoth(alice, bob, stack.origin);
-    const from = await Promise.all([alice, bob].map((f) => f.page.evaluate(() => Math.round(performance.now()))));
-    await bob.page.getByTestId('ready-toggle').click();
-
-    // The walk ends at the opening decision: the coin winner's Play/Draw, then Keep/Mulligan.
-    await expect
-      .poll(async () => (await alice.page.getByTestId('live-play-or-draw-play').count()) + (await bob.page.getByTestId('live-play-or-draw-play').count()), {
-        timeout: 60_000,
-        message: 'the coin winner is asked to play or draw',
-      })
-      .toBe(1);
-    const winner = (await alice.page.getByTestId('live-play-or-draw-play').count()) > 0 ? alice : bob;
-    await winner.page.getByTestId('live-play-or-draw-play').click();
-    await expect
-      .poll(async () => (await confirmYes(alice.page).count()) + (await confirmYes(bob.page).count()), { timeout: 30_000, message: 'Keep/Mulligan is open' })
-      .toBeGreaterThan(0);
-
-    const failures: string[] = [];
-    for (const [i, f] of [alice, bob].entries()) {
-      const all = await timeline(f.page);
-      // What was on the screen at the press, and every change after it.
-      const before = all.filter((s) => s.at < from[i]!).at(-1);
-      const list = [...(before === undefined ? [] : [before]), ...all.filter((s) => s.at >= from[i]!)];
-      console.log(`[w79d-boot] ${f.name}: ${line(list)}`);
-      const neither = list.filter((s) => !s.room && !s.board);
-      if (neither.length > 0) failures.push(`${f.name}: ${line(neither)}`);
-      expect(list.some((s) => s.board), `${f.name} reached the board`).toBe(true);
-    }
-    expect(failures, 'frames between Ready and the board that show neither the room nor the board').toEqual([]);
-  } finally {
-    await stack.stop();
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  for (const f of [alice, bob]) {
+    await setPlayFastModeDefault(f.context, false);
+    await record(f);
   }
+  await seatBoth(alice, bob, stack.origin);
+  const from = await Promise.all([alice, bob].map((f) => f.page.evaluate(() => Math.round(performance.now()))));
+  await bob.page.getByTestId('ready-toggle').click();
+
+  // The walk ends at the opening decision: the coin winner's Play/Draw, then Keep/Mulligan.
+  await expect
+    .poll(async () => (await alice.page.getByTestId('live-play-or-draw-play').count()) + (await bob.page.getByTestId('live-play-or-draw-play').count()), {
+      timeout: 60_000,
+      message: 'the coin winner is asked to play or draw',
+    })
+    .toBe(1);
+  const winner = (await alice.page.getByTestId('live-play-or-draw-play').count()) > 0 ? alice : bob;
+  await winner.page.getByTestId('live-play-or-draw-play').click();
+  await expect
+    .poll(async () => (await confirmYes(alice.page).count()) + (await confirmYes(bob.page).count()), { timeout: 30_000, message: 'Keep/Mulligan is open' })
+    .toBeGreaterThan(0);
+
+  const failures: string[] = [];
+  for (const [i, f] of [alice, bob].entries()) {
+    const all = await timeline(f.page);
+    // What was on the screen at the press, and every change after it.
+    const before = all.filter((s) => s.at < from[i]!).at(-1);
+    const list = [...(before === undefined ? [] : [before]), ...all.filter((s) => s.at >= from[i]!)];
+    console.log(`[w79d-boot] ${f.name}: ${line(list)}`);
+    const neither = list.filter((s) => !s.room && !s.board);
+    if (neither.length > 0) failures.push(`${f.name}: ${line(neither)}`);
+    expect(list.some((s) => s.board), `${f.name} reached the board`).toBe(true);
+  }
+  expect(failures, 'frames between Ready and the board that show neither the room nor the board').toEqual([]);
 });

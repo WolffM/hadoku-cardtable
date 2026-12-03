@@ -26,7 +26,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { ATTACK_BEAT_MS } from '../games/magic/ui/src/play/motion.ts';
 import { castUntilOnStack, handCardNamed, makeTitled, says, serverLog } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch, startScenarioVsAi } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -167,89 +167,75 @@ function waitedOn(beats: readonly Beat[], at: number, frame: number): { beats: n
   return { beats: before.length, at90: Math.max(...before.map((b) => b.at90)), end: Math.max(...before.map((b) => b.end)) };
 }
 
-test(titled('the coin: what is queued behind the other seat’s flip is drawn once the flip is 90% through, not once it has landed'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the coin: what is queued behind the other seat’s flip is drawn once the flip is 90% through, not once it has landed'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'wd-coin');
-    await record(bob.page, [
-      ['coin', '[data-testid="coin-flip"][data-flipping]'],
-      ['resolving', '[data-placed-resolving], [data-placed-leaving]'],
-    ]);
-    await expect.poll(() => handCardNamed(alice.page, 'Stitch in Time'), { timeout: 45_000, message: 'alice holds Stitch in Time' }).toBeDefined();
-    await castUntilOnStack(alice.page, stack, (await handCardNamed(alice.page, 'Stitch in Time'))!, []);
-    await expect.poll(() => says(alice.page), { timeout: 20_000, message: 'alice is asked to call the coin' }).toContain('Call coin flip');
-    await expect.poll(() => confirmOpen(alice.page), { timeout: 10_000, message: 'the call is a two-button question' }).toBe(true);
-    await answerConfirm(alice.page, 'yes');
-    await expect
-      .poll(async () => (await recorded(bob.page)).drawn.some((d) => d.what === 'resolving'), { timeout: 30_000, intervals: [250], message: 'Stitch in Time resolved on bob’s screen' })
-      .toBe(true);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'wd-coin');
+  await record(bob.page, [
+    ['coin', '[data-testid="coin-flip"][data-flipping]'],
+    ['resolving', '[data-placed-resolving], [data-placed-leaving]'],
+  ]);
+  await expect.poll(() => handCardNamed(alice.page, 'Stitch in Time'), { timeout: 45_000, message: 'alice holds Stitch in Time' }).toBeDefined();
+  await castUntilOnStack(alice.page, stack, (await handCardNamed(alice.page, 'Stitch in Time'))!, []);
+  await expect.poll(() => says(alice.page), { timeout: 20_000, message: 'alice is asked to call the coin' }).toContain('Call coin flip');
+  await expect.poll(() => confirmOpen(alice.page), { timeout: 10_000, message: 'the call is a two-button question' }).toBe(true);
+  await answerConfirm(alice.page, 'yes');
+  await expect
+    .poll(async () => (await recorded(bob.page)).drawn.some((d) => d.what === 'resolving'), { timeout: 30_000, intervals: [250], message: 'Stitch in Time resolved on bob’s screen' })
+    .toBe(true);
 
-    const rec = await recorded(bob.page);
-    const coin = rec.beats.find((b) => b.name === 'coin-toss-flip');
-    expect(coin, 'the coin flipped on bob’s screen').toBeDefined();
-    const resolving = drawnAt(rec, 'resolving');
-    const after = Math.round(resolving - coin!.start);
-    // The flip as the coin's own animation runs it (`CoinToss.tsx`'s FLIP_MS). The coin is drawn a render after
-    // its frame goes out and the resolution a render after it is let go: either may be off by half the flip's
-    // last tenth, and a release at the landing is still well past that.
-    const flipMs = Math.round(coin!.end - coin!.start);
-    const slack = Math.round((flipMs - unlockAfter(flipMs)) / 2);
-    console.log(
-      `[w80c] coin: flipped ${Math.round(coin!.end - coin!.start)} ms (90% at ${Math.round(coin!.at90 - coin!.start)}); the resolution behind it drawn ${after} ms into the flip, ` +
-        `${Math.round(resolving - coin!.at90)} ms after its 90%, ${Math.round(resolving - coin!.end)} ms after it landed; frame p95 ${Math.round(p95(rec))} ms`,
-    );
-    expect(flipMs, 'a whole flip, not one joined part-way').toBeGreaterThanOrEqual(2_000);
-    expect(after, `drawn by the flip's 90% (${unlockAfter(flipMs)} ms) + ${slack} ms, not once it has landed (${flipMs} ms)`).toBeLessThanOrEqual(unlockAfter(flipMs) + slack);
-    expect(after, 'and not before its 90%').toBeGreaterThanOrEqual(unlockAfter(flipMs) - slack);
-  } finally {
-    await stack.stop();
-  }
+  const rec = await recorded(bob.page);
+  const coin = rec.beats.find((b) => b.name === 'coin-toss-flip');
+  expect(coin, 'the coin flipped on bob’s screen').toBeDefined();
+  const resolving = drawnAt(rec, 'resolving');
+  const after = Math.round(resolving - coin!.start);
+  // The flip as the coin's own animation runs it (`CoinToss.tsx`'s FLIP_MS). The coin is drawn a render after
+  // its frame goes out and the resolution a render after it is let go: either may be off by half the flip's
+  // last tenth, and a release at the landing is still well past that.
+  const flipMs = Math.round(coin!.end - coin!.start);
+  const slack = Math.round((flipMs - unlockAfter(flipMs)) / 2);
+  console.log(
+    `[w80c] coin: flipped ${Math.round(coin!.end - coin!.start)} ms (90% at ${Math.round(coin!.at90 - coin!.start)}); the resolution behind it drawn ${after} ms into the flip, ` +
+      `${Math.round(resolving - coin!.at90)} ms after its 90%, ${Math.round(resolving - coin!.end)} ms after it landed; frame p95 ${Math.round(p95(rec))} ms`,
+  );
+  expect(flipMs, 'a whole flip, not one joined part-way').toBeGreaterThanOrEqual(2_000);
+  expect(after, `drawn by the flip's 90% (${unlockAfter(flipMs)} ms) + ${slack} ms, not once it has landed (${flipMs} ms)`).toBeLessThanOrEqual(unlockAfter(flipMs) + slack);
+  expect(after, 'and not before its 90%').toBeGreaterThanOrEqual(unlockAfter(flipMs) - slack);
 });
 
-test(titled('the other seat’s turn goes on over the last tenth of each beat, and no card is drawn twice'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the other seat’s turn goes on over the last tenth of each beat, and no card is drawn twice'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const marks: Marks = [
-      ['death', '[data-departure]'],
-      ['attack', '.seat:not([data-viewer]) li.board-card[data-attacking]'],
-      ['blow', '.board-ram'],
-      ['turn', '[data-testid="turn-cue"]'],
-    ];
-    const { alice } = await startScenarioVsAi(browser, stack, 'aa-ai-turn', { fastMode: false, beforeKeep: (f) => record(f.page, marks) });
-    const page = alice.page;
-    await expect
-      .poll(async () => (await recorded(page)).drawn.some((d) => d.what === 'turn'), { timeout: 90_000, intervals: [250], message: "alice's turn began on her screen" })
-      .toBe(true);
-    // The turn's own beats play out before the record is read.
-    await page.waitForTimeout(1_500);
-    const rec = await recorded(page);
-    const frame = p95(rec);
-    const zero = Math.min(...rec.beats.map((b) => b.start), ...rec.drawn.map((d) => d.at));
-    const rel = (t: number): number => Math.round(t - zero);
-    for (const d of rec.drawn) {
-      const w = waitedOn(rec.beats, d.at, frame);
-      console.log(
-        `[w80c] drawn ${d.what} at ${rel(d.at)}` +
-          (w.beats === 0 ? ' (no beat before it)' : `: after ${w.beats} beats, the last 90% through at ${rel(w.at90)}, over at ${rel(w.end)}; drawn ${Math.round(d.at - w.at90)} ms after its 90%, ${Math.round(d.at - w.end)} ms after its end`),
-      );
-    }
-    console.log(`[w80c] attack beat ${ATTACK_BEAT_MS} ms (90% ${unlockAfter(ATTACK_BEAT_MS)}): the blow drawn ${Math.round(drawnAt(rec, 'blow') - drawnAt(rec, 'attack'))} ms after the attack`);
-    for (const r of serverLog(stack).filter((x) => x.evt === 'client' && x.seat === 0 && (x.what === 'input-held' || x.what === 'board-hold-capped'))) {
-      console.log(`[w80c] ${String(r.what)} ${String(r.method)} ${String(r.ms)}ms board ${String(r.boardMs)} gaps ${String(r.gapMs)} ahead ${String(r.classes)}`);
-    }
-    // A leaving card's copy and a number are taken down by their own clocks (`live/numbers.ts`'s `letGo`, the
-    // departure's own exit), never by the frame drawn after them, so going on early cannot cut one off. Those
-    // clocks start a render before the animations do, so on a loaded runner they go early on main as well (a
-    // number 117 ms and a death's copy 254 ms before their animations' ends): printed, not judged.
-    console.log(`[w80c] frame p95 ${Math.round(frame)} ms; went early ${JSON.stringify(rec.early.map((e) => ({ ...e, at: rel(e.at) })))}; drawn twice ${JSON.stringify(rec.twice.map((t) => ({ ...t, at: rel(t.at) })))}`);
-    expect(rec.twice, 'no card drawn twice').toEqual([]);
-  } finally {
-    await stack.stop();
+  const marks: Marks = [
+    ['death', '[data-departure]'],
+    ['attack', '.seat:not([data-viewer]) li.board-card[data-attacking]'],
+    ['blow', '.board-ram'],
+    ['turn', '[data-testid="turn-cue"]'],
+  ];
+  const { alice } = await startScenarioVsAi(browser, stack, 'aa-ai-turn', { fastMode: false, beforeKeep: (f) => record(f.page, marks) });
+  const page = alice.page;
+  await expect
+    .poll(async () => (await recorded(page)).drawn.some((d) => d.what === 'turn'), { timeout: 90_000, intervals: [250], message: "alice's turn began on her screen" })
+    .toBe(true);
+  // The turn's own beats play out before the record is read.
+  await page.waitForTimeout(1_500);
+  const rec = await recorded(page);
+  const frame = p95(rec);
+  const zero = Math.min(...rec.beats.map((b) => b.start), ...rec.drawn.map((d) => d.at));
+  const rel = (t: number): number => Math.round(t - zero);
+  for (const d of rec.drawn) {
+    const w = waitedOn(rec.beats, d.at, frame);
+    console.log(
+      `[w80c] drawn ${d.what} at ${rel(d.at)}` +
+        (w.beats === 0 ? ' (no beat before it)' : `: after ${w.beats} beats, the last 90% through at ${rel(w.at90)}, over at ${rel(w.end)}; drawn ${Math.round(d.at - w.at90)} ms after its 90%, ${Math.round(d.at - w.end)} ms after its end`),
+    );
   }
+  console.log(`[w80c] attack beat ${ATTACK_BEAT_MS} ms (90% ${unlockAfter(ATTACK_BEAT_MS)}): the blow drawn ${Math.round(drawnAt(rec, 'blow') - drawnAt(rec, 'attack'))} ms after the attack`);
+  for (const r of serverLog(stack).filter((x) => x.evt === 'client' && x.seat === 0 && (x.what === 'input-held' || x.what === 'board-hold-capped'))) {
+    console.log(`[w80c] ${String(r.what)} ${String(r.method)} ${String(r.ms)}ms board ${String(r.boardMs)} gaps ${String(r.gapMs)} ahead ${String(r.classes)}`);
+  }
+  // A leaving card's copy and a number are taken down by their own clocks (`live/numbers.ts`'s `letGo`, the
+  // departure's own exit), never by the frame drawn after them, so going on early cannot cut one off. Those
+  // clocks start a render before the animations do, so on a loaded runner they go early on main as well (a
+  // number 117 ms and a death's copy 254 ms before their animations' ends): printed, not judged.
+  console.log(`[w80c] frame p95 ${Math.round(frame)} ms; went early ${JSON.stringify(rec.early.map((e) => ({ ...e, at: rel(e.at) })))}; drawn twice ${JSON.stringify(rec.twice.map((t) => ({ ...t, at: rel(t.at) })))}`);
+  expect(rec.twice, 'no card drawn twice').toEqual([]);
 });

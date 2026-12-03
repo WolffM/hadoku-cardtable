@@ -25,7 +25,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castByDrag, enabledOk, handCardNamed, makeTitled, offered, resizeWindow, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -207,55 +207,48 @@ async function castAndHold(alice: Page, bob: Page, stack: { serverLogFile: strin
   }
 }
 
-test(titled('a spell on the stack hovers; resolving, a permanent settles into its slot and a sorcery travels to the graveyard'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a spell on the stack hovers; resolving, a permanent settles into its slot and a sorcery travels to the graveyard'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'st-stack-resolve');
-    for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
-    const field = (await alice.page.locator('[data-zone="battlefield"][data-owner="you"]').boundingBox())!;
-    const at = { x: Math.round(field.x + field.width * 0.6), y: Math.round(field.y + field.height * 0.5) };
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'st-stack-resolve');
+  for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1600, height: 1000 });
+  const field = (await alice.page.locator('[data-zone="battlefield"][data-owner="you"]').boundingBox())!;
+  const at = { x: Math.round(field.x + field.width * 0.6), y: Math.round(field.y + field.height * 0.5) };
 
-    /* ── Grizzly Bears: on the stack, then onto the battlefield ── */
-    await castAndHold(alice.page, bob.page, stack, 'Grizzly Bears', at);
-    // A permanent already on the table is drawn flat.
-    const forest = await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').first().evaluate((li) => getComputedStyle(li.querySelector('.board-card__face')!).rotate);
-    log('a land on the battlefield', { rotate: forest });
-    expect(forest === 'none' || Math.abs(parseFloat(forest)) < 1, 'a permanent on the battlefield is not tilted').toBe(true);
+  /* ── Grizzly Bears: on the stack, then onto the battlefield ── */
+  await castAndHold(alice.page, bob.page, stack, 'Grizzly Bears', at);
+  // A permanent already on the table is drawn flat.
+  const forest = await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card').first().evaluate((li) => getComputedStyle(li.querySelector('.board-card__face')!).rotate);
+  log('a land on the battlefield', { rotate: forest });
+  expect(forest === 'none' || Math.abs(parseFloat(forest)) < 1, 'a permanent on the battlefield is not tilted').toBe(true);
 
-    await watchLanding(alice.page, 'Grizzly Bears');
-    await enabledOk(bob.page).first().click();
-    const bears = await landing(alice.page);
-    const shown = bears.filter((s) => s.visible);
-    const settling = shown.filter((s) => s.filter.includes('drop-shadow'));
-    log('bears resolve', {
-      frames: bears.length,
-      shown: shown.length,
-      settling: settling.length,
-      trace: bears.slice(0, 24).map((s) => `${Math.round(s.t)}${s.visible ? '' : ' hidden'} ${/drop-shadow/.test(s.filter) ? 'shadow' : 'flat'} [${s.attrs}]`),
-    });
-    expect(settling.length, 'once on the battlefield the Bears visibly settle: the stack’s shadow under them collapses').toBeGreaterThanOrEqual(1);
-    // How long the settle is on screen, by the page's clock — from its first drawn frame to the first
-    // frame drawn flat after it — never by a count of frames, which a busy runner halves.
-    const flatAfter = shown.find((s) => s.t > settling[0]!.t && !s.filter.includes('drop-shadow'));
-    expect(flatAfter, 'the settle ends').not.toBeUndefined();
-    expect(flatAfter!.t - settling[0]!.t, 'and is on screen for a visible moment').toBeGreaterThanOrEqual(100);
-    expect(bears.at(-1)!.filter, 'and they lie flat on the table').toBe('none');
+  await watchLanding(alice.page, 'Grizzly Bears');
+  await enabledOk(bob.page).first().click();
+  const bears = await landing(alice.page);
+  const shown = bears.filter((s) => s.visible);
+  const settling = shown.filter((s) => s.filter.includes('drop-shadow'));
+  log('bears resolve', {
+    frames: bears.length,
+    shown: shown.length,
+    settling: settling.length,
+    trace: bears.slice(0, 24).map((s) => `${Math.round(s.t)}${s.visible ? '' : ' hidden'} ${/drop-shadow/.test(s.filter) ? 'shadow' : 'flat'} [${s.attrs}]`),
+  });
+  expect(settling.length, 'once on the battlefield the Bears visibly settle: the stack’s shadow under them collapses').toBeGreaterThanOrEqual(1);
+  // How long the settle is on screen, by the page's clock — from its first drawn frame to the first
+  // frame drawn flat after it — never by a count of frames, which a busy runner halves.
+  const flatAfter = shown.find((s) => s.t > settling[0]!.t && !s.filter.includes('drop-shadow'));
+  expect(flatAfter, 'the settle ends').not.toBeUndefined();
+  expect(flatAfter!.t - settling[0]!.t, 'and is on screen for a visible moment').toBeGreaterThanOrEqual(100);
+  expect(bears.at(-1)!.filter, 'and they lie flat on the table').toBe('none');
 
-    /* ── Divination: on the stack, then into the graveyard ── */
-    await castAndHold(alice.page, bob.page, stack, 'Divination', at);
-    const start = await centre(alice.page, '[data-placed-spell]');
-    await record(alice.page);
-    await enabledOk(bob.page).first().click();
-    const div = await samples(alice.page);
-    const yard = (await alice.page.locator('.seat[data-viewer] .zone--graveyard').boundingBox())!;
-    const last = div.at(-1)!;
-    log('divination resolves', { frames: div.length, start, first: div[0], last, yard });
-    const inside = last.x >= yard.x - 8 && last.x <= yard.x + yard.width + 8 && last.y >= yard.y - 8 && last.y <= yard.y + yard.height + 8;
-    expect(inside, `it travels into alice’s graveyard (ends at ${Math.round(last.x)},${Math.round(last.y)}; started ${Math.round(start.x)},${Math.round(start.y)})`).toBe(true);
-  } finally {
-    await stack.stop();
-  }
+  /* ── Divination: on the stack, then into the graveyard ── */
+  await castAndHold(alice.page, bob.page, stack, 'Divination', at);
+  const start = await centre(alice.page, '[data-placed-spell]');
+  await record(alice.page);
+  await enabledOk(bob.page).first().click();
+  const div = await samples(alice.page);
+  const yard = (await alice.page.locator('.seat[data-viewer] .zone--graveyard').boundingBox())!;
+  const last = div.at(-1)!;
+  log('divination resolves', { frames: div.length, start, first: div[0], last, yard });
+  const inside = last.x >= yard.x - 8 && last.x <= yard.x + yard.width + 8 && last.y >= yard.y - 8 && last.y <= yard.y + yard.height + 8;
+  expect(inside, `it travels into alice’s graveyard (ends at ${Math.round(last.x)},${Math.round(last.y)}; started ${Math.round(start.x)},${Math.round(start.y)})`).toBe(true);
 });

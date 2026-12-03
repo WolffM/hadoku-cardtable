@@ -12,7 +12,7 @@ import { expect, test } from '@playwright/test';
 import { makeTitled, roomIdOfUrl } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { enterMatch } from './play/enter.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -49,41 +49,34 @@ async function intoTheNextGame(f: Friend, old: string): Promise<string> {
   return matchOf(f)!;
 }
 
-test(titled('after the leader resets a plain room’s game, both boards go on to the next game, and the leader who opens the room stays in it'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('after the leader resets a plain room’s game, both boards go on to the next game, and the leader who opens the room stays in it'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const bob = await openFriend(browser, 'bob');
-    const { matchId, roomUrl } = await enterMatch(alice, bob, stack.origin);
-    const roomId = roomIdOfUrl(roomUrl);
-    const api = `${stack.origin}${PREFIX}/api/rooms/${roomId}`;
-    const room = (await (await alice.context.request.get(api)).json()) as { tables: { id: string; matchId: string | null }[] };
-    const table = room.tables.find((t) => t.matchId === matchId);
-    expect(table, 'the room’s table plays the game on both boards').toBeDefined();
+  const alice = await openFriend(browser, 'alice');
+  const bob = await openFriend(browser, 'bob');
+  const { matchId, roomUrl } = await enterMatch(alice, bob, stack.origin);
+  const roomId = roomIdOfUrl(roomUrl);
+  const api = `${stack.origin}${PREFIX}/api/rooms/${roomId}`;
+  const room = (await (await alice.context.request.get(api)).json()) as { tables: { id: string; matchId: string | null }[] };
+  const table = room.tables.find((t) => t.matchId === matchId);
+  expect(table, 'the room’s table plays the game on both boards').toBeDefined();
 
-    // Alice made the room, so she leads it.
-    const reset = await alice.context.request.post(`${api}/tables/${table!.id}/reset`, { data: {} });
-    expect(reset.status(), await reset.text()).toBe(200);
+  // Alice made the room, so she leads it.
+  const reset = await alice.context.request.post(`${api}/tables/${table!.id}/reset`, { data: {} });
+  expect(reset.status(), await reset.text()).toBe(200);
 
-    const [a, b] = await Promise.all([intoTheNextGame(alice, matchId), intoTheNextGame(bob, matchId)]);
-    console.log(`[w143c] reset: ${matchId} -> alice ${a}, bob ${b}`);
-    expect(b, 'one next game, on both boards').toBe(a);
+  const [a, b] = await Promise.all([intoTheNextGame(alice, matchId), intoTheNextGame(bob, matchId)]);
+  console.log(`[w143c] reset: ${matchId} -> alice ${a}, bob ${b}`);
+  expect(b, 'one next game, on both boards').toBe(a);
 
-    // The room, opened from her board on the same page: a reload would be a new page, which the room carries in again.
-    await alice.page.evaluate((id) => {
-      window.location.hash = `#/room/${id}`;
-    }, roomId);
-    await expect(alice.page.getByTestId('constructed'), 'alice is in the room').toBeVisible({ timeout: 15_000 });
-    await alice.page.waitForTimeout(10_000);
-    console.log(`[w143c] alice 10 s after opening the room: ${alice.page.url()}`);
-    expect(matchOf(alice), 'alice was not carried back into the game').toBeNull();
-    expect(roomIdOfUrl(alice.page.url()), 'alice is still in the room').toBe(roomId);
-    await expect(alice.page.getByTestId('constructed'), 'the room is still on her screen').toBeVisible();
-    expect(matchOf(bob), 'bob plays on').toBe(a);
-  } finally {
-    await stack.stop();
-  }
+  // The room, opened from her board on the same page: a reload would be a new page, which the room carries in again.
+  await alice.page.evaluate((id) => {
+    window.location.hash = `#/room/${id}`;
+  }, roomId);
+  await expect(alice.page.getByTestId('constructed'), 'alice is in the room').toBeVisible({ timeout: 15_000 });
+  await alice.page.waitForTimeout(10_000);
+  console.log(`[w143c] alice 10 s after opening the room: ${alice.page.url()}`);
+  expect(matchOf(alice), 'alice was not carried back into the game').toBeNull();
+  expect(roomIdOfUrl(alice.page.url()), 'alice is still in the room').toBe(roomId);
+  await expect(alice.page.getByTestId('constructed'), 'the room is still on her screen').toBeVisible();
+  expect(matchOf(bob), 'bob plays on').toBe(a);
 });

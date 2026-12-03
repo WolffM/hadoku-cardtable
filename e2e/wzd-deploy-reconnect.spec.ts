@@ -20,7 +20,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickHandCard, handCardNamed, makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -57,37 +57,30 @@ const backAt = (page: Page): Promise<{ dropped: boolean; back: number | null }> 
     return { dropped: w.__wzdGone, back: w.__wzdBack };
   });
 
-test(titled('a restart mid-turn: both screens are live within 2.5 s of the server answering, and the turn goes on'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a restart mid-turn: both screens are live within 2.5 s of the server answering, and the turn goes on'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'rt-restart-turn');
-    for (const page of [alice.page, bob.page]) {
-      await expect(page.getByTestId('live-status'), 'live before the restart').toHaveCount(0, { timeout: 30_000 });
-      await watchBack(page);
-    }
-
-    await stack.restart();
-    const healthyAt = Date.now();
-
-    for (const [name, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
-      await expect.poll(async () => (await backAt(page)).back, { timeout: 30_000, message: `${name} is live again after the restart` }).not.toBeNull();
-      const { dropped, back } = await backAt(page);
-      const lag = back! - healthyAt;
-      console.log(`[wzd] ${name}: dropped=${dropped} live ${lag} ms after the new server's health`);
-      expect(dropped, `${name}: the restart dropped the socket`).toBe(true);
-      expect(lag, `${name}: live within ${BACK_WITHIN_MS} ms of the server answering`).toBeLessThanOrEqual(BACK_WITHIN_MS);
-    }
-
-    // The match goes on: Alice's turn, her land, on both screens.
-    const forest = await handCardNamed(alice.page, 'Forest');
-    expect(forest, 'Alice still holds her Forest').toBeDefined();
-    await clickHandCard(alice.page, forest!);
-    await expect(battlefieldLands(alice.page, 'mine'), 'the Forest on her battlefield').toHaveCount(1, { timeout: 15_000 });
-    await expect(battlefieldLands(bob.page, 'theirs'), "and on Bob's screen").toHaveCount(1, { timeout: 15_000 });
-  } finally {
-    await stack.stop();
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'rt-restart-turn');
+  for (const page of [alice.page, bob.page]) {
+    await expect(page.getByTestId('live-status'), 'live before the restart').toHaveCount(0, { timeout: 30_000 });
+    await watchBack(page);
   }
+
+  await stack.restart();
+  const healthyAt = Date.now();
+
+  for (const [name, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+    await expect.poll(async () => (await backAt(page)).back, { timeout: 30_000, message: `${name} is live again after the restart` }).not.toBeNull();
+    const { dropped, back } = await backAt(page);
+    const lag = back! - healthyAt;
+    console.log(`[wzd] ${name}: dropped=${dropped} live ${lag} ms after the new server's health`);
+    expect(dropped, `${name}: the restart dropped the socket`).toBe(true);
+    expect(lag, `${name}: live within ${BACK_WITHIN_MS} ms of the server answering`).toBeLessThanOrEqual(BACK_WITHIN_MS);
+  }
+
+  // The match goes on: Alice's turn, her land, on both screens.
+  const forest = await handCardNamed(alice.page, 'Forest');
+  expect(forest, 'Alice still holds her Forest').toBeDefined();
+  await clickHandCard(alice.page, forest!);
+  await expect(battlefieldLands(alice.page, 'mine'), 'the Forest on her battlefield').toHaveCount(1, { timeout: 15_000 });
+  await expect(battlefieldLands(bob.page, 'theirs'), "and on Bob's screen").toHaveCount(1, { timeout: 15_000 });
 });

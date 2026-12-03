@@ -24,7 +24,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { castUntilOnStack, handCardNamed, makeTitled, passOverStack, pressOffered, resizeWindow } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioVsAi } from './play/scenario.ts';
 
@@ -95,89 +95,68 @@ async function judge(page: Page, cards: Record<string, number>): Promise<void> {
   }
 }
 
-test(titled('Show and Tell: a creature put onto the battlefield out of either hand plays its entry'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Show and Tell: a creature put onto the battlefield out of either hand plays its entry'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioVsAi(browser, stack, 'entry-show-and-tell', { fastMode: false });
-    const page = alice.page;
-    await resizeWindow(page, { width: 1600, height: 1000 });
-    await record(page);
-    const showAndTell = (await handCardNamed(page, 'Show and Tell'))!;
-    await castUntilOnStack(page, stack, showAndTell, []);
+  const { alice } = await startScenarioVsAi(browser, stack, 'entry-show-and-tell', { fastMode: false });
+  const page = alice.page;
+  await resizeWindow(page, { width: 1600, height: 1000 });
+  await record(page);
+  const showAndTell = (await handCardNamed(page, 'Show and Tell'))!;
+  await castUntilOnStack(page, stack, showAndTell, []);
 
-    const griselbrandInHand = page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: 'Griselbrand' });
-    let ids: { griselbrand?: number; giant?: number } = {};
-    await expect
-      .poll(
-        async () => {
-          ids = { griselbrand: await battlefieldId(page, 'you', 'Griselbrand'), giant: await battlefieldId(page, 'them', 'Hill Giant') };
-          if (ids.griselbrand !== undefined && ids.giant !== undefined) return true;
-          if (!(await pressOffered(griselbrandInHand))) await answerPrompt(page);
-          await passOverStack(page);
-          return false;
-        },
-        { timeout: 60_000, intervals: [250], message: 'Griselbrand and Hill Giant are on the battlefield' },
-      )
-      .toBe(true);
-    await settled(page);
-    await judge(page, { Griselbrand: ids.griselbrand!, 'Hill Giant': ids.giant! });
-  } finally {
-    await stack.stop();
-  }
+  const griselbrandInHand = page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]', { hasText: 'Griselbrand' });
+  let ids: { griselbrand?: number; giant?: number } = {};
+  await expect
+    .poll(
+      async () => {
+        ids = { griselbrand: await battlefieldId(page, 'you', 'Griselbrand'), giant: await battlefieldId(page, 'them', 'Hill Giant') };
+        if (ids.griselbrand !== undefined && ids.giant !== undefined) return true;
+        if (!(await pressOffered(griselbrandInHand))) await answerPrompt(page);
+        await passOverStack(page);
+        return false;
+      },
+      { timeout: 60_000, intervals: [250], message: 'Griselbrand and Hill Giant are on the battlefield' },
+    )
+    .toBe(true);
+  await settled(page);
+  await judge(page, { Griselbrand: ids.griselbrand!, 'Hill Giant': ids.giant! });
 });
 
-test(titled('cascade: a creature cast for free, that no play lands, plays its entry'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('cascade: a creature cast for free, that no play lands, plays its entry'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioVsAi(browser, stack, 'entry-cascade', { fastMode: false });
-    const page = alice.page;
-    await resizeWindow(page, { width: 1600, height: 1000 });
-    await record(page);
-    const elf = (await handCardNamed(page, 'Bloodbraid Elf'))!;
-    await castUntilOnStack(page, stack, elf, []);
+  const { alice } = await startScenarioVsAi(browser, stack, 'entry-cascade', { fastMode: false });
+  const page = alice.page;
+  await resizeWindow(page, { width: 1600, height: 1000 });
+  await record(page);
+  const elf = (await handCardNamed(page, 'Bloodbraid Elf'))!;
+  await castUntilOnStack(page, stack, elf, []);
 
-    let ids: { elf?: number; bears?: number } = {};
-    await expect
-      .poll(
-        async () => {
-          ids = { elf: await battlefieldId(page, 'you', 'Bloodbraid Elf'), bears: await battlefieldId(page, 'you', 'Grizzly Bears') };
-          if (ids.elf !== undefined && ids.bears !== undefined) return true;
-          if (await confirmOpen(page)) await answerConfirm(page, 'yes');
-          else await answerPrompt(page);
-          await passOverStack(page);
-          return false;
-        },
-        { timeout: 60_000, intervals: [250], message: 'Bloodbraid Elf and Grizzly Bears are on the battlefield' },
-      )
-      .toBe(true);
-    await settled(page);
-    await judge(page, { 'Bloodbraid Elf': ids.elf!, 'Grizzly Bears': ids.bears! });
-  } finally {
-    await stack.stop();
-  }
+  let ids: { elf?: number; bears?: number } = {};
+  await expect
+    .poll(
+      async () => {
+        ids = { elf: await battlefieldId(page, 'you', 'Bloodbraid Elf'), bears: await battlefieldId(page, 'you', 'Grizzly Bears') };
+        if (ids.elf !== undefined && ids.bears !== undefined) return true;
+        if (await confirmOpen(page)) await answerConfirm(page, 'yes');
+        else await answerPrompt(page);
+        await passOverStack(page);
+        return false;
+      },
+      { timeout: 60_000, intervals: [250], message: 'Bloodbraid Elf and Grizzly Bears are on the battlefield' },
+    )
+    .toBe(true);
+  await settled(page);
+  await judge(page, { 'Bloodbraid Elf': ids.elf!, 'Grizzly Bears': ids.bears! });
 });
 
-test(titled("the AI's own creature spell plays its entry on the other screen"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("the AI's own creature spell plays its entry on the other screen"), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice } = await startScenarioVsAi(browser, stack, 'aa-ai-turn', { fastMode: false, beforeKeep: (f) => record(f.page) });
-    const page = alice.page;
-    let chupacabra: number | undefined;
-    await expect
-      .poll(async () => (chupacabra = await battlefieldId(page, 'them', 'Ravenous Chupacabra')), { timeout: 60_000, message: 'Ravenous Chupacabra is on the battlefield' })
-      .not.toBeUndefined();
-    await settled(page);
-    await judge(page, { 'Ravenous Chupacabra': chupacabra! });
-  } finally {
-    await stack.stop();
-  }
+  const { alice } = await startScenarioVsAi(browser, stack, 'aa-ai-turn', { fastMode: false, beforeKeep: (f) => record(f.page) });
+  const page = alice.page;
+  let chupacabra: number | undefined;
+  await expect
+    .poll(async () => (chupacabra = await battlefieldId(page, 'them', 'Ravenous Chupacabra')), { timeout: 60_000, message: 'Ravenous Chupacabra is on the battlefield' })
+    .not.toBeUndefined();
+  await settled(page);
+  await judge(page, { 'Ravenous Chupacabra': chupacabra! });
 });

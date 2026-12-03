@@ -22,7 +22,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { chooseLanes } from './play/w32.ts';
 
@@ -101,65 +101,58 @@ const SIZES = [
   { width: 1366, height: 768 },
 ] as const;
 
-test(titled('poison sits beside the life total in two centred columns, as a skull-and-crossbones and its count, on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('poison sits beside the life total in two centred columns, as a skull-and-crossbones and its count, on both screens'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'poison');
-    // Alice's seat carries the poison: the viewer's seat on her screen, the opponent's on bob's.
-    const screens = [
-      ['alice', alice, 'you', 'them'],
-      ['bob', bob, 'them', 'you'],
-    ] as const;
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'poison');
+  // Alice's seat carries the poison: the viewer's seat on her screen, the opponent's on bob's.
+  const screens = [
+    ['alice', alice, 'you', 'them'],
+    ['bob', bob, 'them', 'you'],
+  ] as const;
 
-    for (const layout of ['single', 'lanes'] as const) {
-      if (layout === 'lanes') for (const [, f] of screens) await chooseLanes(f);
-      for (const size of SIZES) {
-        for (const [, f] of screens) await resizeWindow(f.page, size);
-        for (const [who, f, poisoned, clean] of screens) {
-          const where = `${who} ${layout} ${size.width}×${size.height}`;
-          await expect
-            .poll(async () => (await vitalsOf(f.page, poisoned)).poison?.text ?? null, { timeout: 60_000, message: `${where}: alice's poison is drawn` })
-            .toBe('3');
-          const v = await vitalsOf(f.page, poisoned);
-          log(`${where} poisoned seat`, v);
-          const { life, poison, row, art, bar } = v;
-          expect(life?.text, `${where}: the life badge is the number and nothing else`).toBe('20');
-          expect(poison!.icon, `${where}: poison is a drawn mark`).toBe(true);
-          expect(poison!.text, `${where}: the mark and the count — no letter`).toBe('3');
-          expect(poison!.tip, `${where}: the tip says it in words`).toBe('3 poison');
-          expect(poison!.label, `${where}: so does the accessible name`).toBe('3 poison');
-          expect(poison!.inFace, `${where}: poison is drawn on the face, with the life total`).toBe(true);
-          expect(v.elsewhere, `${where}: poison is drawn in one place only`).toBe(0);
-          expect(v.counters.sort(), `${where}: the counts line keeps energy and experience`).toEqual(['energy', 'experience']);
+  for (const layout of ['single', 'lanes'] as const) {
+    if (layout === 'lanes') for (const [, f] of screens) await chooseLanes(f);
+    for (const size of SIZES) {
+      for (const [, f] of screens) await resizeWindow(f.page, size);
+      for (const [who, f, poisoned, clean] of screens) {
+        const where = `${who} ${layout} ${size.width}×${size.height}`;
+        await expect
+          .poll(async () => (await vitalsOf(f.page, poisoned)).poison?.text ?? null, { timeout: 60_000, message: `${where}: alice's poison is drawn` })
+          .toBe('3');
+        const v = await vitalsOf(f.page, poisoned);
+        log(`${where} poisoned seat`, v);
+        const { life, poison, row, art, bar } = v;
+        expect(life?.text, `${where}: the life badge is the number and nothing else`).toBe('20');
+        expect(poison!.icon, `${where}: poison is a drawn mark`).toBe(true);
+        expect(poison!.text, `${where}: the mark and the count — no letter`).toBe('3');
+        expect(poison!.tip, `${where}: the tip says it in words`).toBe('3 poison');
+        expect(poison!.label, `${where}: so does the accessible name`).toBe('3 poison');
+        expect(poison!.inFace, `${where}: poison is drawn on the face, with the life total`).toBe(true);
+        expect(v.elsewhere, `${where}: poison is drawn in one place only`).toBe(0);
+        expect(v.counters.sort(), `${where}: the counts line keeps energy and experience`).toEqual(['energy', 'experience']);
 
-          const l = mid(life!.box);
-          const p = mid(poison!.box);
-          expect(Math.abs(l.y - p.y), `${where}: life and poison share one line`).toBeLessThanOrEqual(1.5);
-          expect(life!.box.x + life!.box.w, `${where}: life is the left column, poison the right`).toBeLessThanOrEqual(poison!.box.x + 0.5);
-          expect(Math.abs(l.x - (row!.x + row!.w / 4)), `${where}: life is centred in the left half of its row`).toBeLessThanOrEqual(1.5);
-          expect(Math.abs(p.x - (row!.x + (3 * row!.w) / 4)), `${where}: poison is centred in the right half of its row`).toBeLessThanOrEqual(1.5);
-          expect(Math.abs(mid(row!).x - mid(art!).x), `${where}: the row is centred under the avatar`).toBeLessThanOrEqual(1.5);
-          expect(inside(life!.box, bar!), `${where}: life inside the seat's bar`).toBe(true);
-          expect(inside(poison!.box, bar!), `${where}: poison inside the seat's bar`).toBe(true);
-          if (poisoned === 'you') expect(life!.box.y, `${where}: the line is under the viewer's avatar`).toBeGreaterThanOrEqual(art!.y + art!.h);
-          else expect(life!.box.y + life!.box.h, `${where}: the opponent's bar mirrors it — the line is over their avatar`).toBeLessThanOrEqual(art!.y + 0.5);
+        const l = mid(life!.box);
+        const p = mid(poison!.box);
+        expect(Math.abs(l.y - p.y), `${where}: life and poison share one line`).toBeLessThanOrEqual(1.5);
+        expect(life!.box.x + life!.box.w, `${where}: life is the left column, poison the right`).toBeLessThanOrEqual(poison!.box.x + 0.5);
+        expect(Math.abs(l.x - (row!.x + row!.w / 4)), `${where}: life is centred in the left half of its row`).toBeLessThanOrEqual(1.5);
+        expect(Math.abs(p.x - (row!.x + (3 * row!.w) / 4)), `${where}: poison is centred in the right half of its row`).toBeLessThanOrEqual(1.5);
+        expect(Math.abs(mid(row!).x - mid(art!).x), `${where}: the row is centred under the avatar`).toBeLessThanOrEqual(1.5);
+        expect(inside(life!.box, bar!), `${where}: life inside the seat's bar`).toBe(true);
+        expect(inside(poison!.box, bar!), `${where}: poison inside the seat's bar`).toBe(true);
+        if (poisoned === 'you') expect(life!.box.y, `${where}: the line is under the viewer's avatar`).toBeGreaterThanOrEqual(art!.y + art!.h);
+        else expect(life!.box.y + life!.box.h, `${where}: the opponent's bar mirrors it — the line is over their avatar`).toBeLessThanOrEqual(art!.y + 0.5);
 
-          const c = await vitalsOf(f.page, clean);
-          log(`${where} clean seat`, c);
-          expect(c.poison, `${where}: bob has no poison and none is drawn`).toBeNull();
-          expect(Math.abs(mid(c.life!.box).x - mid(c.art!).x), `${where}: a life alone stays centred under its avatar`).toBeLessThanOrEqual(1.5);
-        }
+        const c = await vitalsOf(f.page, clean);
+        log(`${where} clean seat`, c);
+        expect(c.poison, `${where}: bob has no poison and none is drawn`).toBeNull();
+        expect(Math.abs(mid(c.life!.box).x - mid(c.art!).x), `${where}: a life alone stays centred under its avatar`).toBeLessThanOrEqual(1.5);
       }
     }
-
-    // The tip: resting the pointer on the mark says it in words.
-    const mark = (await vitalsOf(bob.page, 'them')).poison!;
-    await bob.page.mouse.move(mark.box.x + mark.box.w / 2, mark.box.y + mark.box.h / 2);
-    await expect(bob.page.getByTestId('board-tip'), 'hovering the poison mark tips it in words').toHaveText(/3 poison/, { timeout: 5_000 });
-  } finally {
-    await stack.stop();
   }
+
+  // The tip: resting the pointer on the mark says it in words.
+  const mark = (await vitalsOf(bob.page, 'them')).poison!;
+  await bob.page.mouse.move(mark.box.x + mark.box.w / 2, mark.box.y + mark.box.h / 2);
+  await expect(bob.page.getByTestId('board-tip'), 'hovering the poison mark tips it in words').toHaveText(/3 poison/, { timeout: 5_000 });
 });

@@ -21,7 +21,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, resizeWindow } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -104,53 +104,43 @@ function faults(card: Drawn): string[] {
   return out;
 }
 
-test(titled('the P/T badge reads on a creature with 3 and 5 granted keywords, upright and turned, at 1280×720 and 1920×1080'), async ({ browser }, testInfo) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the P/T badge reads on a creature with 3 and 5 granted keywords, upright and turned, at 1280×720 and 1920×1080'), async ({ browser, stack, seat }, testInfo) => {
   test.setTimeout(3 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'glyph-rail');
-    const screens = [
-      ['alice', seated.alice.page, 'you'],
-      ['bob', seated.bob.page, 'them'],
-    ] as const;
-    for (const viewport of VIEWPORTS) {
-      for (const [who, page, owner] of screens) {
-        await resizeWindow(page, viewport);
-        const at = `${who} ${viewport.width}x${viewport.height}`;
-        // Every Bears drawn with all it gained: two of each count, one of each turned.
-        await expect
-          .poll(
-            async () =>
-              (await bears(page, owner))
-                .map((c) => `${said(c).length}${c.tapped ? 't' : 'u'}`)
-                .sort()
-                .join(','),
-            { timeout: 60_000, message: `${at}: four Bears, 3 and 5 keywords, upright and turned` },
-          )
-          .toBe('3t,3u,5t,5u');
-        const drawn = await bears(page, owner);
-        for (const card of drawn) {
-          const want = [...(said(card).length === 5 ? FIVE : THREE)].sort();
-          const kind = `${want.length}-${card.tapped ? 'turned' : 'upright'}`;
-          const bad = faults(card);
-          log(bad.length === 0 ? 'clear' : 'RED', { at, kind, card: card.card.map(Math.round), tags: card.tags.map((t) => t.what), bad });
-          // A card too small for even the "+N" chip draws no tag; its list still says each.
-          if (card.tags.length > 0) expect(named(card), `${at} ${kind}: the chips and the +N tip name every keyword`).toEqual(want);
-          expect(bad, `${at} ${kind}`).toEqual([]);
-          const [l, t, r, b] = card.card;
-          const path = testInfo.outputPath(`${who}-${viewport.width}x${viewport.height}-${kind}.png`);
-          await page.screenshot({ path, clip: { x: l - 6, y: t - 6, width: r - l + 12, height: b - t + 12 } });
-          log('shot', { at, kind, path });
-        }
+  const seated = seat(await startScenarioMatch(browser, stack, 'glyph-rail'));
+  const screens = [
+    ['alice', seated.alice.page, 'you'],
+    ['bob', seated.bob.page, 'them'],
+  ] as const;
+  for (const viewport of VIEWPORTS) {
+    for (const [who, page, owner] of screens) {
+      await resizeWindow(page, viewport);
+      const at = `${who} ${viewport.width}x${viewport.height}`;
+      // Every Bears drawn with all it gained: two of each count, one of each turned.
+      await expect
+        .poll(
+          async () =>
+            (await bears(page, owner))
+              .map((c) => `${said(c).length}${c.tapped ? 't' : 'u'}`)
+              .sort()
+              .join(','),
+          { timeout: 60_000, message: `${at}: four Bears, 3 and 5 keywords, upright and turned` },
+        )
+        .toBe('3t,3u,5t,5u');
+      const drawn = await bears(page, owner);
+      for (const card of drawn) {
+        const want = [...(said(card).length === 5 ? FIVE : THREE)].sort();
+        const kind = `${want.length}-${card.tapped ? 'turned' : 'upright'}`;
+        const bad = faults(card);
+        log(bad.length === 0 ? 'clear' : 'RED', { at, kind, card: card.card.map(Math.round), tags: card.tags.map((t) => t.what), bad });
+        // A card too small for even the "+N" chip draws no tag; its list still says each.
+        if (card.tags.length > 0) expect(named(card), `${at} ${kind}: the chips and the +N tip name every keyword`).toEqual(want);
+        expect(bad, `${at} ${kind}`).toEqual([]);
+        const [l, t, r, b] = card.card;
+        const path = testInfo.outputPath(`${who}-${viewport.width}x${viewport.height}-${kind}.png`);
+        await page.screenshot({ path, clip: { x: l - 6, y: t - 6, width: r - l + 12, height: b - t + 12 } });
+        log('shot', { at, kind, path });
       }
     }
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
   }
 });

@@ -16,7 +16,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { castUntilOnStack, lifeOf, makeTitled, offeredNamed, serverLog, stackCount } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { pressInMenu } from './play/phone.ts';
 
@@ -35,48 +35,41 @@ async function bobBolts(bob: Page, stack: { serverLogFile: string }): Promise<vo
   await castUntilOnStack(bob, stack, bolt!, [opponentFace(bob)]);
 }
 
-test(titled("under Full Control, Auto Yield pressed over bob's Bolt passes that window and every later one in his turn"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("under Full Control, Auto Yield pressed over bob's Bolt passes that window and every later one in his turn"), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'w63-yield');
-    const a = alice.page;
-    await pressInMenu(a, 'live-full-control');
-    await expect(a.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
-    await expect(endTurnSlot(a), "it is bob's turn: the slot reads Auto Yield").toHaveText('Auto Yield');
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'w63-yield');
+  const a = alice.page;
+  await pressInMenu(a, 'live-full-control');
+  await expect(a.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+  await expect(endTurnSlot(a), "it is bob's turn: the slot reads Auto Yield").toHaveText('Auto Yield');
 
-    // Bob's first Bolt: alice, in Full Control, holds priority over it.
-    await bobBolts(bob.page, stack);
-    await expect
-      .poll(async () => (await stackCount(a)) === 1 && (await decisionOk(a).count()) === 1, { timeout: 30_000, message: "alice holds priority over bob's Bolt" })
-      .toBe(true);
+  // Bob's first Bolt: alice, in Full Control, holds priority over it.
+  await bobBolts(bob.page, stack);
+  await expect
+    .poll(async () => (await stackCount(a)) === 1 && (await decisionOk(a).count()) === 1, { timeout: 30_000, message: "alice holds priority over bob's Bolt" })
+    .toBe(true);
 
-    const logFrom = serverLog(stack).length;
-    await pressInMenu(a, 'live-button-end-turn');
-    await expect(endTurnSlot(a), 'Cancel Yield').toHaveText('Cancel Yield');
-    // Nobody presses alice's OK from here.
-    await expect(ownLife(a), 'the Bolt already on the stack resolved with no OK from alice').toHaveText('17', { timeout: 20_000 });
+  const logFrom = serverLog(stack).length;
+  await pressInMenu(a, 'live-button-end-turn');
+  await expect(endTurnSlot(a), 'Cancel Yield').toHaveText('Cancel Yield');
+  // Nobody presses alice's OK from here.
+  await expect(ownLife(a), 'the Bolt already on the stack resolved with no OK from alice').toHaveText('17', { timeout: 20_000 });
 
-    // Bob's second Bolt, same turn: never on alice's bar.
-    const hit = async (): Promise<boolean> => (await ownLife(a).textContent()) === '14';
-    await bobBolts(bob.page, stack);
-    let aliceBarLive = false;
-    const resolvedBy = Date.now() + 30_000;
-    while (!(await hit()) && Date.now() < resolvedBy) {
-      if ((await decisionOk(a).count()) > 0) aliceBarLive = true;
-      await a.waitForTimeout(40);
-    }
-    const after = serverLog(stack).slice(logFrom).filter((r) => r.seat === 0);
-    const yielded = after.filter((r) => r.evt === 'auto-passed' && r.why === 'auto-yield').map((r) => String(r.phase));
-    const forwarded = after.filter((r) => r.evt === 'prompt-forwarded').map((r) => `${String(r.kind)} ${String(r.rule)}`);
-    console.log(`[af67] yielded [${yielded.join(', ')}]; forwarded after the press [${forwarded.join(', ')}]; bar live on the 2nd Bolt ${aliceBarLive}`);
-    expect(aliceBarLive, "alice's bar never enabled for bob's second Bolt").toBe(false);
-    await expect(ownLife(a), 'and it hit alice').toHaveText('14', { timeout: 15_000 });
-    expect(yielded.length, 'the windows were passed for the yield, the open one included').toBeGreaterThanOrEqual(2);
-    expect(forwarded.filter((f) => f.startsWith('priority')), 'no priority window reached alice while she yields').toEqual([]);
-  } finally {
-    await stack.stop();
+  // Bob's second Bolt, same turn: never on alice's bar.
+  const hit = async (): Promise<boolean> => (await ownLife(a).textContent()) === '14';
+  await bobBolts(bob.page, stack);
+  let aliceBarLive = false;
+  const resolvedBy = Date.now() + 30_000;
+  while (!(await hit()) && Date.now() < resolvedBy) {
+    if ((await decisionOk(a).count()) > 0) aliceBarLive = true;
+    await a.waitForTimeout(40);
   }
+  const after = serverLog(stack).slice(logFrom).filter((r) => r.seat === 0);
+  const yielded = after.filter((r) => r.evt === 'auto-passed' && r.why === 'auto-yield').map((r) => String(r.phase));
+  const forwarded = after.filter((r) => r.evt === 'prompt-forwarded').map((r) => `${String(r.kind)} ${String(r.rule)}`);
+  console.log(`[af67] yielded [${yielded.join(', ')}]; forwarded after the press [${forwarded.join(', ')}]; bar live on the 2nd Bolt ${aliceBarLive}`);
+  expect(aliceBarLive, "alice's bar never enabled for bob's second Bolt").toBe(false);
+  await expect(ownLife(a), 'and it hit alice').toHaveText('14', { timeout: 15_000 });
+  expect(yielded.length, 'the windows were passed for the yield, the open one included').toBeGreaterThanOrEqual(2);
+  expect(forwarded.filter((f) => f.startsWith('priority')), 'no priority window reached alice while she yields').toEqual([]);
 });

@@ -19,7 +19,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castUntilOnStack, grindPriority, handCardNamed, makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -52,61 +52,54 @@ function statusOf(page: Page, owner: Owner) {
   }, owner);
 }
 
-test(titled('Time Walk: the caster’s status zone shows the extra turn to come on both screens, then the extra-turn mark during it, and nothing after'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('Time Walk: the caster’s status zone shows the extra turn to come on both screens, then the extra-turn mark during it, and nothing after'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
-  try {
-    const { alice, bob } = await startScenarioMatch(browser, stack, 'xt-extra-turn');
-    const a = alice.page;
-    const b = bob.page;
-    // Alice's seat is the viewer's on her screen and the opponent's on bob's.
-    const hers = () => Promise.all([statusOf(a, 'you'), statusOf(b, 'them')]);
-    const his = () => Promise.all([statusOf(a, 'them'), statusOf(b, 'you')]);
+  const { alice, bob } = await startScenarioMatch(browser, stack, 'xt-extra-turn');
+  const a = alice.page;
+  const b = bob.page;
+  // Alice's seat is the viewer's on her screen and the opponent's on bob's.
+  const hers = () => Promise.all([statusOf(a, 'you'), statusOf(b, 'them')]);
+  const his = () => Promise.all([statusOf(a, 'them'), statusOf(b, 'you')]);
 
-    await expect.poll(() => handCardNamed(a, 'Time Walk'), { timeout: 45_000, message: 'alice holds Time Walk' }).not.toBeUndefined();
-    const before = await hers();
-    log('before', before);
-    for (const s of [...before, ...(await his())]) {
-      expect(s.zone, 'every seat has a status zone').toBe(true);
-      expect(s.anywhere, 'and nothing in it').toBe(0);
-    }
-
-    const walk = (await handCardNamed(a, 'Time Walk'))!;
-    await castUntilOnStack(a, stack, walk, []);
-    await grindPriority([a, b], async () => (await hers()).every((s) => s.extraTurns === 1), { timeoutMs: 45_000 });
-    const resolved = await hers();
-    log('resolved', { hers: resolved, his: await his() });
-    for (const [i, s] of resolved.entries()) {
-      const screen = i === 0 ? 'alice' : 'bob';
-      expect([s.extraTurns, s.tip, s.now], `${screen}'s screen: one extra turn to come on alice's seat`).toEqual([1, '1 extra turn', false]);
-      expect(s.face, `${screen}'s screen: the chip moved no face`).toEqual(before[i]!.face);
-      // The status line takes no room while empty (`board.css`'s `.seat__who`, the operator 2026-10-22), so the
-      // library mark under it moves along the column, away from the face, and nowhere else.
-      const [left, top, width, height] = s.library!;
-      const [left0, top0, width0, height0] = before[i]!.library!;
-      expect([left, width, height], `${screen}'s screen: the library mark keeps its column and size`).toEqual([left0, width0, height0]);
-      expect(i === 0 ? top > top0 : top < top0, `${screen}'s screen: the library mark moves away from alice's face (${top0} → ${top})`).toBe(true);
-    }
-    for (const s of await his()) expect(s.anywhere, 'bob has none').toBe(0);
-
-    await a.getByTestId('live-button-end-turn').click();
-    await grindPriority([a, b], async () => (await hers()).every((s) => s.now && s.active), { timeoutMs: 60_000 });
-    const during = await hers();
-    log('extra turn', { hers: during, his: await his() });
-    for (const s of during) {
-      expect([s.now, s.extraTurns], 'alice’s extra turn: the mark, and no turn left to come').toEqual([true, null]);
-      expect(s.face).toEqual(before[during.indexOf(s)]!.face);
-    }
-    for (const s of await his()) expect(s.anywhere, 'bob has neither').toBe(0);
-
-    await a.getByTestId('live-button-end-turn').click();
-    await grindPriority([a, b], async () => (await his()).every((s) => s.active), { timeoutMs: 60_000 });
-    const after = await hers();
-    log('next turn', { hers: after, his: await his() });
-    for (const s of [...after, ...(await his())]) expect(s.anywhere, 'bob’s turn 3 is no extra turn, and alice has none to come').toBe(0);
-  } finally {
-    await stack.stop();
+  await expect.poll(() => handCardNamed(a, 'Time Walk'), { timeout: 45_000, message: 'alice holds Time Walk' }).not.toBeUndefined();
+  const before = await hers();
+  log('before', before);
+  for (const s of [...before, ...(await his())]) {
+    expect(s.zone, 'every seat has a status zone').toBe(true);
+    expect(s.anywhere, 'and nothing in it').toBe(0);
   }
+
+  const walk = (await handCardNamed(a, 'Time Walk'))!;
+  await castUntilOnStack(a, stack, walk, []);
+  await grindPriority([a, b], async () => (await hers()).every((s) => s.extraTurns === 1), { timeoutMs: 45_000 });
+  const resolved = await hers();
+  log('resolved', { hers: resolved, his: await his() });
+  for (const [i, s] of resolved.entries()) {
+    const screen = i === 0 ? 'alice' : 'bob';
+    expect([s.extraTurns, s.tip, s.now], `${screen}'s screen: one extra turn to come on alice's seat`).toEqual([1, '1 extra turn', false]);
+    expect(s.face, `${screen}'s screen: the chip moved no face`).toEqual(before[i]!.face);
+    // The status line takes no room while empty (`board.css`'s `.seat__who`, the operator 2026-10-22), so the
+    // library mark under it moves along the column, away from the face, and nowhere else.
+    const [left, top, width, height] = s.library!;
+    const [left0, top0, width0, height0] = before[i]!.library!;
+    expect([left, width, height], `${screen}'s screen: the library mark keeps its column and size`).toEqual([left0, width0, height0]);
+    expect(i === 0 ? top > top0 : top < top0, `${screen}'s screen: the library mark moves away from alice's face (${top0} → ${top})`).toBe(true);
+  }
+  for (const s of await his()) expect(s.anywhere, 'bob has none').toBe(0);
+
+  await a.getByTestId('live-button-end-turn').click();
+  await grindPriority([a, b], async () => (await hers()).every((s) => s.now && s.active), { timeoutMs: 60_000 });
+  const during = await hers();
+  log('extra turn', { hers: during, his: await his() });
+  for (const s of during) {
+    expect([s.now, s.extraTurns], 'alice’s extra turn: the mark, and no turn left to come').toEqual([true, null]);
+    expect(s.face).toEqual(before[during.indexOf(s)]!.face);
+  }
+  for (const s of await his()) expect(s.anywhere, 'bob has neither').toBe(0);
+
+  await a.getByTestId('live-button-end-turn').click();
+  await grindPriority([a, b], async () => (await his()).every((s) => s.active), { timeoutMs: 60_000 });
+  const after = await hers();
+  log('next turn', { hers: after, his: await his() });
+  for (const s of [...after, ...(await his())]) expect(s.anywhere, 'bob’s turn 3 is no extra turn, and alice has none to come').toBe(0);
 });

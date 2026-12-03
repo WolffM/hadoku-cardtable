@@ -27,7 +27,7 @@ import { fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
 import { PREFIX } from './identities.ts';
 import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { pickFromPack } from './draftActions.ts';
 
@@ -95,115 +95,107 @@ async function pickUntil(p: Friend, n: number): Promise<void> {
   }
 }
 
-test(titled('the picks pile by mana value, a pick dragged to the sideboard stays there in the builder, and nothing scrolls with a full pool'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('the picks pile by mana value, a pick dragged to the sideboard stays there in the builder, and nothing scrolls with a full pool'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  try {
-    const alice = await openFriend(browser, 'alice');
-    const page = alice.page;
-    await page.goto(`${stack.origin}${PREFIX}/`);
-    await submitCreateRoom(page, { name: `e2e dr ${Date.now()}`, gameType: 'draft' });
-    const roomId = await roomIdFromAddress(page);
-    await expect(page.getByTestId('draft-lobby')).toBeVisible({ timeout: UI_TIMEOUT });
-    // "Which seat is mine" reads `/session/whoami`, which this edge does not serve (`w72-pod.spec.ts`'s note).
-    const room = (await page.evaluate((id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()), roomId)) as { members: { id: string; name: string }[] };
-    const me = room.members.find((m) => m.name === 'e2e-alice')!;
-    await alice.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: 'e2e-alice' } }));
-    await page.reload();
-    await resizeWindow(page, SIZES[0]);
-    await expect(page.getByTestId('pod-seats')).toBeVisible({ timeout: UI_TIMEOUT });
-    await sitPodAt(page, 0);
-    await readyPod(page);
-    await fillWithAi(page, UI_TIMEOUT);
-    await expect(page.getByTestId('pod')).toBeVisible({ timeout: UI_TIMEOUT });
-    const grid = page.getByRole('group', { name: 'Pack layout' }).getByRole('button', { name: 'grid' });
-    await grid.click();
-    await expect(grid).toHaveAttribute('aria-pressed', 'true');
+  const alice = await openFriend(browser, 'alice');
+  const page = alice.page;
+  await page.goto(`${stack.origin}${PREFIX}/`);
+  await submitCreateRoom(page, { name: `e2e dr ${Date.now()}`, gameType: 'draft' });
+  const roomId = await roomIdFromAddress(page);
+  await expect(page.getByTestId('draft-lobby')).toBeVisible({ timeout: UI_TIMEOUT });
+  // "Which seat is mine" reads `/session/whoami`, which this edge does not serve (`w72-pod.spec.ts`'s note).
+  const room = (await page.evaluate((id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()), roomId)) as { members: { id: string; name: string }[] };
+  const me = room.members.find((m) => m.name === 'e2e-alice')!;
+  await alice.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: 'e2e-alice' } }));
+  await page.reload();
+  await resizeWindow(page, SIZES[0]);
+  await expect(page.getByTestId('pod-seats')).toBeVisible({ timeout: UI_TIMEOUT });
+  await sitPodAt(page, 0);
+  await readyPod(page);
+  await fillWithAi(page, UI_TIMEOUT);
+  await expect(page.getByTestId('pod')).toBeVisible({ timeout: UI_TIMEOUT });
+  const grid = page.getByRole('group', { name: 'Pack layout' }).getByRole('button', { name: 'grid' });
+  await grid.click();
+  await expect(grid).toHaveAttribute('aria-pressed', 'true');
 
-    /* ── 2: mana-value piles, the lands last, and no colour grouping ── */
-    await pickUntil(alice, 8);
-    const buckets = await page.locator('[data-testid^="pool-bucket-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.slice('pool-bucket-'.length)));
-    console.log(`[dr] piles by mana value ${buckets.join(' ')}`);
-    expect(buckets.every((g) => /^[0-6L]$/.test(g)), `mana-value piles: ${buckets.join(' ')}`).toBe(true);
-    const numbered = buckets.filter((g) => g !== 'L').map(Number);
-    expect(numbered, 'in mana-value order').toEqual([...numbered].sort((x, y) => x - y));
-    if (buckets.includes('L')) expect(buckets.at(-1), 'the lands last').toBe('L');
-    await expect(page.getByTestId('pool-sort-color')).toHaveCount(0);
+  /* ── 2: mana-value piles, the lands last, and no colour grouping ── */
+  await pickUntil(alice, 8);
+  const buckets = await page.locator('[data-testid^="pool-bucket-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.slice('pool-bucket-'.length)));
+  console.log(`[dr] piles by mana value ${buckets.join(' ')}`);
+  expect(buckets.every((g) => /^[0-6L]$/.test(g)), `mana-value piles: ${buckets.join(' ')}`).toBe(true);
+  const numbered = buckets.filter((g) => g !== 'L').map(Number);
+  expect(numbered, 'in mana-value order').toEqual([...numbered].sort((x, y) => x - y));
+  if (buckets.includes('L')) expect(buckets.at(-1), 'the lands last').toBe('L');
+  await expect(page.getByTestId('pool-sort-color')).toHaveCount(0);
 
-    /* ── 3: a pick dragged onto the sideboard ── */
-    // The bottom card of a pile shows whole; any card's name strip is its top.
-    const tile = page.locator('[data-testid="pool-main"] .pile__stack > .pool__tile').last();
-    const sided = (await tile.locator('.card__name').first().textContent())!.trim();
-    const saved = page.waitForResponse((r) => r.url().includes('/api/drafts/') && r.url().endsWith('/deck') && r.request().method() === 'PUT');
-    await tile.dragTo(page.getByTestId('pool-sideboard'), { sourcePosition: { x: 12, y: 6 } });
-    await expect(page.getByTestId('pool-side').locator('.card__name')).toHaveText([sided]);
-    expect((await saved).status(), 'the split is saved as the pod deck').toBe(200);
-    console.log(`[dr] sideboarded during the draft: ${sided}`);
+  /* ── 3: a pick dragged onto the sideboard ── */
+  // The bottom card of a pile shows whole; any card's name strip is its top.
+  const tile = page.locator('[data-testid="pool-main"] .pile__stack > .pool__tile').last();
+  const sided = (await tile.locator('.card__name').first().textContent())!.trim();
+  const saved = page.waitForResponse((r) => r.url().includes('/api/drafts/') && r.url().endsWith('/deck') && r.request().method() === 'PUT');
+  await tile.dragTo(page.getByTestId('pool-sideboard'), { sourcePosition: { x: 12, y: 6 } });
+  await expect(page.getByTestId('pool-side').locator('.card__name')).toHaveText([sided]);
+  expect((await saved).status(), 'the split is saved as the pod deck').toBe(200);
+  console.log(`[dr] sideboarded during the draft: ${sided}`);
 
-    // And back out (the operator: "i am not able to drag cards back out of the side-board in drafting view"):
-    // dropped on the open row beside the piles, off the sideboard, it is a pick in the deck again.
-    const curve = await page.locator('.pool__curve').boundingBox();
-    const piles = await page.getByTestId('pool-main').boundingBox();
-    const side = await page.getByTestId('pool-sideboard').boundingBox();
-    const unsaved = page.waitForResponse((r) => r.url().includes('/api/drafts/') && r.url().endsWith('/deck') && r.request().method() === 'PUT');
-    await page
-      .getByTestId('pool-side')
-      .locator('.pool__tile')
-      .first()
-      .dragTo(page.locator('.pool__curve'), { sourcePosition: { x: 12, y: 6 }, targetPosition: { x: Math.round((Math.min(piles!.x + piles!.width, side!.x - 8) + side!.x) / 2 - curve!.x), y: Math.round(curve!.height / 2) } });
-    await expect(page.getByTestId('pool-side').locator('.card__name')).toHaveCount(0);
-    await expect(page.getByTestId('pool-main').locator('.card__name', { hasText: sided })).toHaveCount(1);
-    expect((await unsaved).status(), 'the un-sideboard is saved').toBe(200);
-    console.log(`[dr] dragged back out of the sideboard: ${sided}`);
-    const resaved = page.waitForResponse((r) => r.url().includes('/api/drafts/') && r.url().endsWith('/deck') && r.request().method() === 'PUT');
-    await page.getByTestId('pool-main').locator('.pool__tile', { has: page.locator('.card__name', { hasText: sided }) }).dragTo(page.getByTestId('pool-sideboard'), { sourcePosition: { x: 12, y: 6 } });
-    await expect(page.getByTestId('pool-side').locator('.card__name')).toHaveText([sided]);
-    expect((await resaved).status()).toBe(200);
+  // And back out (the operator: "i am not able to drag cards back out of the side-board in drafting view"):
+  // dropped on the open row beside the piles, off the sideboard, it is a pick in the deck again.
+  const curve = await page.locator('.pool__curve').boundingBox();
+  const piles = await page.getByTestId('pool-main').boundingBox();
+  const side = await page.getByTestId('pool-sideboard').boundingBox();
+  const unsaved = page.waitForResponse((r) => r.url().includes('/api/drafts/') && r.url().endsWith('/deck') && r.request().method() === 'PUT');
+  await page
+    .getByTestId('pool-side')
+    .locator('.pool__tile')
+    .first()
+    .dragTo(page.locator('.pool__curve'), { sourcePosition: { x: 12, y: 6 }, targetPosition: { x: Math.round((Math.min(piles!.x + piles!.width, side!.x - 8) + side!.x) / 2 - curve!.x), y: Math.round(curve!.height / 2) } });
+  await expect(page.getByTestId('pool-side').locator('.card__name')).toHaveCount(0);
+  await expect(page.getByTestId('pool-main').locator('.card__name', { hasText: sided })).toHaveCount(1);
+  expect((await unsaved).status(), 'the un-sideboard is saved').toBe(200);
+  console.log(`[dr] dragged back out of the sideboard: ${sided}`);
+  const resaved = page.waitForResponse((r) => r.url().includes('/api/drafts/') && r.url().endsWith('/deck') && r.request().method() === 'PUT');
+  await page.getByTestId('pool-main').locator('.pool__tile', { has: page.locator('.card__name', { hasText: sided }) }).dragTo(page.getByTestId('pool-sideboard'), { sourcePosition: { x: 12, y: 6 } });
+  await expect(page.getByTestId('pool-side').locator('.card__name')).toHaveText([sided]);
+  expect((await resaved).status()).toBe(200);
 
-    /* ── 4: a full pool on the pick screen, in grid mode ── */
-    await pickUntil(alice, 44);
-    await expect(page.getByTestId('pool-count')).toHaveText('44');
-    await expect(page.locator('[data-testid="pack"] button[data-testid="card"]').first()).toBeVisible({ timeout: 90_000 });
-    const pickFailures: string[] = [];
+  /* ── 4: a full pool on the pick screen, in grid mode ── */
+  await pickUntil(alice, 44);
+  await expect(page.getByTestId('pool-count')).toHaveText('44');
+  await expect(page.locator('[data-testid="pack"] button[data-testid="card"]').first()).toBeVisible({ timeout: 90_000 });
+  const pickFailures: string[] = [];
+  for (const size of SIZES) {
+    await resizeWindow(page, size);
+    await page.waitForTimeout(300);
+    const found = await scrollers(page, '[data-testid="draft-screen"]');
+    console.log(`[dr] pick screen ${size.width}x${size.height}: pick card ${await cardWidth(page, '.pool [data-testid="card"]')}px wide; ${found.length === 0 ? 'nothing scrolls' : found.join('; ')}`);
+    pickFailures.push(...found.map((f) => `${size.width}x${size.height} ${f}`));
+  }
+  expect(pickFailures, 'the pick screen with 44 picks').toEqual([]);
+
+  /* ── the builder opens on the same split ── */
+  await resizeWindow(page, SIZES[0]);
+  await pickUntil(alice, 45);
+  await expect(page.getByTestId('deck-editor')).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId('side-grid').locator('.card__name'), 'the sideboarded pick is in the builder’s sideboard').toHaveText([sided]);
+  await expect(page.getByTestId('side-count')).toHaveText('1');
+  await expect(page.getByTestId('main-count'), 'every other pick is in the main deck').toHaveText('44');
+
+  const builderFailures: string[] = [];
+  for (const state of ['opened', 'everything sideboarded'] as const) {
+    if (state === 'everything sideboarded') {
+      for (let n = 44; n > 0; n -= 1) {
+        await page.locator('[data-testid="main-grid"] .pile__stack > :last-child [data-testid="card"]').first().click();
+        await expect(page.getByTestId('main-count')).toHaveText(String(n - 1));
+      }
+    }
     for (const size of SIZES) {
       await resizeWindow(page, size);
       await page.waitForTimeout(300);
-      const found = await scrollers(page, '[data-testid="draft-screen"]');
-      console.log(`[dr] pick screen ${size.width}x${size.height}: pick card ${await cardWidth(page, '.pool [data-testid="card"]')}px wide; ${found.length === 0 ? 'nothing scrolls' : found.join('; ')}`);
-      pickFailures.push(...found.map((f) => `${size.width}x${size.height} ${f}`));
+      const found = await scrollers(page, '[data-testid="deck-editor"]');
+      console.log(`[dr] builder ${state} ${size.width}x${size.height}: card ${await cardWidth(page, '[data-testid="deck-editor"] [data-testid="card"]')}px wide; ${found.length === 0 ? 'nothing scrolls' : found.join('; ')}`);
+      builderFailures.push(...found.map((f) => `${state} ${size.width}x${size.height} ${f}`));
     }
-    expect(pickFailures, 'the pick screen with 44 picks').toEqual([]);
-
-    /* ── the builder opens on the same split ── */
-    await resizeWindow(page, SIZES[0]);
-    await pickUntil(alice, 45);
-    await expect(page.getByTestId('deck-editor')).toBeVisible({ timeout: 90_000 });
-    await expect(page.getByTestId('side-grid').locator('.card__name'), 'the sideboarded pick is in the builder’s sideboard').toHaveText([sided]);
-    await expect(page.getByTestId('side-count')).toHaveText('1');
-    await expect(page.getByTestId('main-count'), 'every other pick is in the main deck').toHaveText('44');
-
-    const builderFailures: string[] = [];
-    for (const state of ['opened', 'everything sideboarded'] as const) {
-      if (state === 'everything sideboarded') {
-        for (let n = 44; n > 0; n -= 1) {
-          await page.locator('[data-testid="main-grid"] .pile__stack > :last-child [data-testid="card"]').first().click();
-          await expect(page.getByTestId('main-count')).toHaveText(String(n - 1));
-        }
-      }
-      for (const size of SIZES) {
-        await resizeWindow(page, size);
-        await page.waitForTimeout(300);
-        const found = await scrollers(page, '[data-testid="deck-editor"]');
-        console.log(`[dr] builder ${state} ${size.width}x${size.height}: card ${await cardWidth(page, '[data-testid="deck-editor"] [data-testid="card"]')}px wide; ${found.length === 0 ? 'nothing scrolls' : found.join('; ')}`);
-        builderFailures.push(...found.map((f) => `${state} ${size.width}x${size.height} ${f}`));
-      }
-    }
-    expect(builderFailures, 'the builder with a full pool').toEqual([]);
-  } finally {
-    // `stack.stop()` closes every `openFriend` context itself (`w72-pod.spec.ts`'s note).
-    await stack.stop();
   }
+  expect(builderFailures, 'the builder with a full pool').toEqual([]);
 });

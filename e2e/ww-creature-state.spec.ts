@@ -21,7 +21,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { battlefieldNamed, castUntilOnStack, clickOnce, makeTitled, offeredNamed, says, stackCount } from './play/board.ts';
 import { clickCombat, passToDeclareAttackers, phaseOf } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -82,170 +82,140 @@ function emphasis(page: Page, ids: number[]): Promise<Emphasis> {
   }, ids);
 }
 
-test(titled('an aura that grants flying tags the creature and floats it, on both screens'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('an aura that grants flying tags the creature and floats it, on both screens'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, SCENARIO);
-    const { alice, bob } = seated;
-    const bears = await battlefieldNamed(alice.page, 'you', 'Grizzly Bears');
-    await battlefieldNamed(bob.page, 'them', 'Grizzly Bears');
-    const before = { alice: await afloat(alice.page, bears), bob: await afloat(bob.page, bears) };
-    log('before the aura', { bears, ...before });
-    expect(before.alice?.tags, 'no tag before the aura').toEqual([]);
-    expect(before.alice?.flying, 'no float before the aura').toBe(false);
+  const seated = seat(await startScenarioMatch(browser, stack, SCENARIO));
+  const { alice, bob } = seated;
+  const bears = await battlefieldNamed(alice.page, 'you', 'Grizzly Bears');
+  await battlefieldNamed(bob.page, 'them', 'Grizzly Bears');
+  const before = { alice: await afloat(alice.page, bears), bob: await afloat(bob.page, bears) };
+  log('before the aura', { bears, ...before });
+  expect(before.alice?.tags, 'no tag before the aura').toEqual([]);
+  expect(before.alice?.flying, 'no float before the aura').toBe(false);
 
-    await alice.page.getByTestId('live-full-control').click();
-    await expect(alice.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
+  await alice.page.getByTestId('live-full-control').click();
+  await expect(alice.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
 
-    let aura: number | undefined;
-    await expect.poll(async () => (aura = await offeredNamed(alice.page, 'Arcane Flight')), { timeout: 30_000, message: 'Arcane Flight is offered' }).not.toBeUndefined();
-    const target = alice.page.locator(`[data-board-card="${bears}"]`);
-    await castUntilOnStack(alice.page, stack, aura!, [target]);
-    const resolvedBy = Date.now() + 20_000;
-    while ((await stackCount(alice.page)) > 0 && Date.now() < resolvedBy) {
-      for (const page of [alice.page, bob.page]) {
-        const ok = page.getByTestId('live-decision-ok');
-        if ((await ok.count()) > 0) await ok.click().catch(() => undefined);
-      }
-      await alice.page.waitForTimeout(40);
+  let aura: number | undefined;
+  await expect.poll(async () => (aura = await offeredNamed(alice.page, 'Arcane Flight')), { timeout: 30_000, message: 'Arcane Flight is offered' }).not.toBeUndefined();
+  const target = alice.page.locator(`[data-board-card="${bears}"]`);
+  await castUntilOnStack(alice.page, stack, aura!, [target]);
+  const resolvedBy = Date.now() + 20_000;
+  while ((await stackCount(alice.page)) > 0 && Date.now() < resolvedBy) {
+    for (const page of [alice.page, bob.page]) {
+      const ok = page.getByTestId('live-decision-ok');
+      if ((await ok.count()) > 0) await ok.click().catch(() => undefined);
     }
-    expect(await stackCount(alice.page), 'Arcane Flight resolved').toBe(0);
+    await alice.page.waitForTimeout(40);
+  }
+  expect(await stackCount(alice.page), 'Arcane Flight resolved').toBe(0);
 
-    for (const [who, page] of [
-      ['alice', alice.page],
-      ['bob', bob.page],
-    ] as const) {
-      let seen: Afloat | null = null;
-      try {
-        await expect
-          .poll(async () => (seen = await afloat(page, bears))?.tags, { timeout: 15_000, message: `${who}: the Bears wear a Flying tag once the aura grants it` })
-          .toContain('flying');
-        expect(seen!.flying, `${who}: the Bears float`).toBe(true);
-        expect(seen!.translate, `${who}: the art is lifted`).not.toMatch(/^(none|0px)$/);
-        if (who === 'alice') expect(seen!.animation, `${who}: and loops on the wing`).toContain('fly-figure');
-      } finally {
-        log(`after the aura (${who})`, seen);
-      }
+  for (const [who, page] of [
+    ['alice', alice.page],
+    ['bob', bob.page],
+  ] as const) {
+    let seen: Afloat | null = null;
+    try {
+      await expect
+        .poll(async () => (seen = await afloat(page, bears))?.tags, { timeout: 15_000, message: `${who}: the Bears wear a Flying tag once the aura grants it` })
+        .toContain('flying');
+      expect(seen!.flying, `${who}: the Bears float`).toBe(true);
+      expect(seen!.translate, `${who}: the art is lifted`).not.toMatch(/^(none|0px)$/);
+      if (who === 'alice') expect(seen!.animation, `${who}: and loops on the wing`).toContain('fly-figure');
+    } finally {
+      log(`after the aura (${who})`, seen);
     }
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
   }
 });
 
-test(titled('declaring attackers lifts the creatures that can attack, not the rest, and the battlefield does not scroll'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('declaring attackers lifts the creatures that can attack, not the rest, and the battlefield does not scroll'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
+  const seated = seat(await startScenarioMatch(browser, stack, SCENARIO));
+  const { alice, bob } = seated;
+  const bears = await battlefieldNamed(alice.page, 'you', 'Grizzly Bears');
+  const giant = await battlefieldNamed(alice.page, 'you', 'Hill Giant');
+  const island = await battlefieldNamed(alice.page, 'you', 'Island');
+  const ids = [bears, giant, island];
+  const atMain = await emphasis(alice.page, ids);
+  log('main phase', { bears, giant, island, ...atMain });
+  expect(atMain.ready, 'nothing is combat-ready outside the window').toEqual([]);
+
+  await passToDeclareAttackers(alice.page);
+  let seen: Emphasis | null = null;
   try {
-    seated = await startScenarioMatch(browser, stack, SCENARIO);
-    const { alice, bob } = seated;
-    const bears = await battlefieldNamed(alice.page, 'you', 'Grizzly Bears');
-    const giant = await battlefieldNamed(alice.page, 'you', 'Hill Giant');
-    const island = await battlefieldNamed(alice.page, 'you', 'Island');
-    const ids = [bears, giant, island];
-    const atMain = await emphasis(alice.page, ids);
-    log('main phase', { bears, giant, island, ...atMain });
-    expect(atMain.ready, 'nothing is combat-ready outside the window').toEqual([]);
-
-    await passToDeclareAttackers(alice.page);
-    let seen: Emphasis | null = null;
-    try {
-      await expect
-        .poll(async () => (seen = await emphasis(alice.page, ids)).ready, { timeout: 10_000, message: 'the Bears are drawn ready to attack' })
-        .toContain(bears);
-    } finally {
-      log('declare attackers open (alice)', seen);
-    }
-    // Measured once the growth has settled: the battlefield must hold the creature at its full size.
-    try {
-      await expect
-        .poll(async () => (seen = await emphasis(alice.page, ids)).scaleOf[bears], { timeout: 5_000, message: 'the Bears are drawn larger' })
-        .toBe('1.06');
-    } finally {
-      log('declare attackers settled (alice)', seen);
-    }
-    const open = seen!;
-    expect(open.ready, 'the summoning-sick Hill Giant is not').not.toContain(giant);
-    expect(open.ready, 'a land is not').not.toContain(island);
-    expect(open.scaleOf[giant], 'the Hill Giant is not').toBe('none');
-    expect(open.scrolls, 'the battlefield does not scroll inside itself').toBeNull();
-    const onBob = await emphasis(bob.page, ids);
-    log('declare attackers open (bob)', onBob);
-    expect(onBob.ready, 'the defender sees no attack emphasis').toEqual([]);
-
-    await clickCombat(alice.page.locator(`[data-board-card="${bears}"]`));
-    await expect(alice.page.locator(`[data-board-card="${bears}"]`), 'the Bears are declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
-    await expect.poll(async () => (await emphasis(alice.page, ids)).ready, { timeout: 10_000, message: 'a declared attacker is no longer emphasised' }).not.toContain(bears);
-    log('bears declared', await emphasis(alice.page, ids));
-
-    // Done attacking: the window's own OK, pressed by state — only while the window is still open.
     await expect
-      .poll(
-        async () => {
-          const text = await says(alice.page);
-          if (/^Select creatures to attack/i.test(text)) await clickOnce(alice.page, text, 'ok');
-          return (await emphasis(alice.page, ids)).ready;
-        },
-        { timeout: 15_000, message: 'the emphasis ends with the window' },
-      )
-      .toEqual([]);
-    await expect
-      .poll(async () => (await phaseOf(alice.page))?.phase, { timeout: 30_000, message: 'the game moves past declare attackers' })
-      .not.toBe('COMBAT_DECLARE_ATTACKERS');
-    const after = await emphasis(alice.page, ids);
-    log('window closed', { phase: (await phaseOf(alice.page))?.phase, ...after });
-    expect(after.ready, 'and stays ended').toEqual([]);
+      .poll(async () => (seen = await emphasis(alice.page, ids)).ready, { timeout: 10_000, message: 'the Bears are drawn ready to attack' })
+      .toContain(bears);
   } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
+    log('declare attackers open (alice)', seen);
   }
+  // Measured once the growth has settled: the battlefield must hold the creature at its full size.
+  try {
+    await expect
+      .poll(async () => (seen = await emphasis(alice.page, ids)).scaleOf[bears], { timeout: 5_000, message: 'the Bears are drawn larger' })
+      .toBe('1.06');
+  } finally {
+    log('declare attackers settled (alice)', seen);
+  }
+  const open = seen!;
+  expect(open.ready, 'the summoning-sick Hill Giant is not').not.toContain(giant);
+  expect(open.ready, 'a land is not').not.toContain(island);
+  expect(open.scaleOf[giant], 'the Hill Giant is not').toBe('none');
+  expect(open.scrolls, 'the battlefield does not scroll inside itself').toBeNull();
+  const onBob = await emphasis(bob.page, ids);
+  log('declare attackers open (bob)', onBob);
+  expect(onBob.ready, 'the defender sees no attack emphasis').toEqual([]);
+
+  await clickCombat(alice.page.locator(`[data-board-card="${bears}"]`));
+  await expect(alice.page.locator(`[data-board-card="${bears}"]`), 'the Bears are declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  await expect.poll(async () => (await emphasis(alice.page, ids)).ready, { timeout: 10_000, message: 'a declared attacker is no longer emphasised' }).not.toContain(bears);
+  log('bears declared', await emphasis(alice.page, ids));
+
+  // Done attacking: the window's own OK, pressed by state — only while the window is still open.
+  await expect
+    .poll(
+      async () => {
+        const text = await says(alice.page);
+        if (/^Select creatures to attack/i.test(text)) await clickOnce(alice.page, text, 'ok');
+        return (await emphasis(alice.page, ids)).ready;
+      },
+      { timeout: 15_000, message: 'the emphasis ends with the window' },
+    )
+    .toEqual([]);
+  await expect
+    .poll(async () => (await phaseOf(alice.page))?.phase, { timeout: 30_000, message: 'the game moves past declare attackers' })
+    .not.toBe('COMBAT_DECLARE_ATTACKERS');
+  const after = await emphasis(alice.page, ids);
+  log('window closed', { phase: (await phaseOf(alice.page))?.phase, ...after });
+  expect(after.ready, 'and stays ended').toEqual([]);
 });
 
-test(titled('a planeswalker that is a creature (Gideon Blackblade on his turn) shows its power and toughness beside its loyalty'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a planeswalker that is a creature (Gideon Blackblade on his turn) shows its power and toughness beside its loyalty'), async ({ browser, stack, seat }) => {
   test.setTimeout(2 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, SCENARIO);
-    const { alice, bob } = seated;
-    for (const [who, page, owner] of [
-      ['alice', alice.page, 'you'],
-      ['bob', bob.page, 'them'],
-    ] as const) {
-      const gideon = await battlefieldNamed(page, owner, 'Gideon Blackblade');
-      const badges = (): Promise<string[][]> =>
-        page
-          .locator(`[data-board-card="${gideon}"] > .board-card__pt`)
-          .evaluateAll((els) => els.map((el) => [el.getAttribute('data-pt') ?? '', el.textContent ?? '']));
-      let seen: string[][] = [];
-      try {
-        await expect
-          .poll(async () => (seen = await badges()), { timeout: 15_000, message: `${who}: Gideon shows 4/4 beside his loyalty` })
-          .toEqual([
-            ['loyalty', '4'],
-            ['', '4/4'],
-          ]);
-      } finally {
-        log(`gideon badges (${who})`, { gideon, seen });
-      }
+  const seated = seat(await startScenarioMatch(browser, stack, SCENARIO));
+  const { alice, bob } = seated;
+  for (const [who, page, owner] of [
+    ['alice', alice.page, 'you'],
+    ['bob', bob.page, 'them'],
+  ] as const) {
+    const gideon = await battlefieldNamed(page, owner, 'Gideon Blackblade');
+    const badges = (): Promise<string[][]> =>
+      page
+        .locator(`[data-board-card="${gideon}"] > .board-card__pt`)
+        .evaluateAll((els) => els.map((el) => [el.getAttribute('data-pt') ?? '', el.textContent ?? '']));
+    let seen: string[][] = [];
+    try {
+      await expect
+        .poll(async () => (seen = await badges()), { timeout: 15_000, message: `${who}: Gideon shows 4/4 beside his loyalty` })
+        .toEqual([
+          ['loyalty', '4'],
+          ['', '4/4'],
+        ]);
+    } finally {
+      log(`gideon badges (${who})`, { gideon, seen });
     }
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
   }
 });

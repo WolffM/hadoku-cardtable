@@ -20,7 +20,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -64,72 +64,52 @@ const theirClockBorder = (page: Page): Promise<string | null> =>
     return clock === null ? null : getComputedStyle(clock).borderColor;
   });
 
-test(titled("AF629: the opponent's running clock outlines in the theme's danger, not its accent, from the viewer's own screen"), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled("AF629: the opponent's running clock outlines in the theme's danger, not its accent, from the viewer's own screen"), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'w121b-bolt-ai', { clockMs: [20 * 60_000, 20 * 60_000] });
-    const { alice, bob } = seated;
+  const seated = seat(await startScenarioMatch(browser, stack, 'w121b-bolt-ai', { clockMs: [20 * 60_000, 20 * 60_000] }));
+  const { alice, bob } = seated;
 
-    await expect.poll(() => clockRunning(bob.page, 'you'), { timeout: GRACE_MS + 20_000, message: "bob's own clock runs on his screen" }).toBe(true);
-    await expect.poll(() => clockRunning(alice.page, 'them'), { timeout: 10_000, message: "bob's clock runs on alice's screen too (he is 'them' there)" }).toBe(true);
-    expect(await clockRunning(alice.page, 'you'), "alice's own clock is not running while bob holds priority").toBe(false);
+  await expect.poll(() => clockRunning(bob.page, 'you'), { timeout: GRACE_MS + 20_000, message: "bob's own clock runs on his screen" }).toBe(true);
+  await expect.poll(() => clockRunning(alice.page, 'them'), { timeout: 10_000, message: "bob's clock runs on alice's screen too (he is 'them' there)" }).toBe(true);
+  expect(await clockRunning(alice.page, 'you'), "alice's own clock is not running while bob holds priority").toBe(false);
 
-    const border = await theirClockBorder(alice.page);
-    const danger = await tokenColour(alice.page, '.seat:not([data-viewer]) [data-testid="match-clock"]', '--danger');
-    const accent = await tokenColour(alice.page, '.seat:not([data-viewer]) [data-testid="match-clock"]', '--accent');
-    say(`bob's clock border on alice's screen: ${border}; theme danger: ${danger}; theme accent: ${accent}`);
-    expect(border, "the opponent's running clock is drawn in the theme's danger").toBe(danger);
-    expect(border, 'never the accent — that was the bug').not.toBe(accent);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  const border = await theirClockBorder(alice.page);
+  const danger = await tokenColour(alice.page, '.seat:not([data-viewer]) [data-testid="match-clock"]', '--danger');
+  const accent = await tokenColour(alice.page, '.seat:not([data-viewer]) [data-testid="match-clock"]', '--accent');
+  say(`bob's clock border on alice's screen: ${border}; theme danger: ${danger}; theme accent: ${accent}`);
+  expect(border, "the opponent's running clock is drawn in the theme's danger").toBe(danger);
+  expect(border, 'never the accent — that was the bug').not.toBe(accent);
 });
 
-test(titled('AF633: the life total and the clock no longer draw as the same badge'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('AF633: the life total and the clock no longer draw as the same badge'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, 'bolt-player', { clockMs: [20 * 60_000, 20 * 60_000] });
-    const { alice } = seated;
-    await expect.poll(() => clockRunning(alice.page, 'you'), { timeout: GRACE_MS + 20_000, message: "alice's own clock runs" }).toBe(true);
+  const seated = seat(await startScenarioMatch(browser, stack, 'bolt-player', { clockMs: [20 * 60_000, 20 * 60_000] }));
+  const { alice } = seated;
+  await expect.poll(() => clockRunning(alice.page, 'you'), { timeout: GRACE_MS + 20_000, message: "alice's own clock runs" }).toBe(true);
 
-    const shapes = await alice.page.evaluate(() => {
-      const life = document.querySelector('.seat[data-viewer] [data-testid="life"]');
-      const clock = document.querySelector('.seat[data-viewer] [data-testid="match-clock"]');
-      return {
-        lifeRadius: life === null ? null : getComputedStyle(life).borderRadius,
-        clockRadius: clock === null ? null : getComputedStyle(clock).borderRadius,
-        clockHasArt: clock?.querySelector('.match-clock__art') !== null,
-        artBox: (() => {
-          const art = clock?.querySelector('.match-clock__art');
-          const r = art?.getBoundingClientRect();
-          return r === undefined ? null : { w: r.width, h: r.height };
-        })(),
-      };
-    });
-    say(JSON.stringify(shapes));
-    // Before the assertions below, which throw on the base: the screenshot is before/after evidence either way.
-    await alice.page.screenshot({ path: test.info().outputPath('af633-clock-life.png'), clip: await aliceSideClip(alice.page) });
+  const shapes = await alice.page.evaluate(() => {
+    const life = document.querySelector('.seat[data-viewer] [data-testid="life"]');
+    const clock = document.querySelector('.seat[data-viewer] [data-testid="match-clock"]');
+    return {
+      lifeRadius: life === null ? null : getComputedStyle(life).borderRadius,
+      clockRadius: clock === null ? null : getComputedStyle(clock).borderRadius,
+      clockHasArt: clock?.querySelector('.match-clock__art') !== null,
+      artBox: (() => {
+        const art = clock?.querySelector('.match-clock__art');
+        const r = art?.getBoundingClientRect();
+        return r === undefined ? null : { w: r.width, h: r.height };
+      })(),
+    };
+  });
+  say(JSON.stringify(shapes));
+  // Before the assertions below, which throw on the base: the screenshot is before/after evidence either way.
+  await alice.page.screenshot({ path: test.info().outputPath('af633-clock-life.png'), clip: await aliceSideClip(alice.page) });
 
-    expect(shapes.lifeRadius, 'life is drawn').not.toBeNull();
-    expect(shapes.clockRadius, 'the clock is drawn').not.toBeNull();
-    expect(shapes.clockRadius, "the clock's own shape is not the life pill's circle").not.toBe(shapes.lifeRadius);
-    expect(shapes.clockHasArt, 'the clock carries its own drawn icon').toBe(true);
-    expect(shapes.artBox?.w ?? 0, "the icon actually renders (not a 0×0 box)").toBeGreaterThan(0);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  expect(shapes.lifeRadius, 'life is drawn').not.toBeNull();
+  expect(shapes.clockRadius, 'the clock is drawn').not.toBeNull();
+  expect(shapes.clockRadius, "the clock's own shape is not the life pill's circle").not.toBe(shapes.lifeRadius);
+  expect(shapes.clockHasArt, 'the clock carries its own drawn icon').toBe(true);
+  expect(shapes.artBox?.w ?? 0, "the icon actually renders (not a 0×0 box)").toBeGreaterThan(0);
 });
 
 /** A tight clip around the viewer's own life/clock badges, for a before/after screenshot. */

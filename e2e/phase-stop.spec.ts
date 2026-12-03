@@ -16,7 +16,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { makeTitled, nextPhaseLive, serverLog } from './play/board.ts';
 import { railAt, type RailAt } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -75,11 +75,8 @@ async function pressOnce(page: Page, button: Locator, key: string, pressed: Set<
   if (!took) pressed.delete(key);
 }
 
-test(titled('a stop set on the rail holds priority at the next occurrence of that phase, once, on either turn'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a stop set on the rail holds priority at the next occurrence of that phase, once, on either turn'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
-  const stack = await startPlayStack(forge);
   try {
     const { alice, bob } = await startScenarioMatch(browser, stack, 'own-spell');
     const page = alice.page;
@@ -155,6 +152,5 @@ test(titled('a stop set on the rail holds priority at the next occurrence of tha
     ]);
   } finally {
     console.log(`[phase-stop] trace ${trace.join(' | ')}`);
-    await stack.stop();
   }
 });

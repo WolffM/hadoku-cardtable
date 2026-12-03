@@ -21,7 +21,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
 import { passToDeclareAttackers } from './play/combat.ts';
-import { forgeAvailability, startPlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { boxOf, pointerDrag } from './play/w32.ts';
 
@@ -149,60 +149,50 @@ function measure(page: Page): Promise<Board> {
   });
 }
 
-test(titled('a creature ready to attack is drawn whole at the edge of the battlefield — face, ring and shadow — and nothing scrolls'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('a creature ready to attack is drawn whole at the edge of the battlefield — face, ring and shadow — and nothing scrolls'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
 
-  const stack = await startPlayStack(forge);
-  let seated: Awaited<ReturnType<typeof startScenarioMatch>> | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, SCENARIO);
-    const { alice } = seated;
-    await expect
-      .poll(async () => (await measure(alice.page)).cards.length, { timeout: 30_000, message: 'all 21 permanents are on the battlefield' })
-      .toBe(21);
+  const seated = seat(await startScenarioMatch(browser, stack, SCENARIO));
+  const { alice } = seated;
+  await expect
+    .poll(async () => (await measure(alice.page)).cards.length, { timeout: 30_000, message: 'all 21 permanents are on the battlefield' })
+    .toBe(21);
 
-    // The front tier's last creature, dragged past the back tier's last land.
-    const own = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]');
-    const moving = own.locator('[data-tier="front"] li.board-card[data-arrange-card]').last();
-    const movingId = Number(await moving.getAttribute('data-board-card'));
-    const lastLand = await boxOf(own.locator('[data-tier="back"] li.board-card[data-arrange-card]').last());
-    await pointerDrag(alice.page, moving, { x: lastLand.x + lastLand.width * 1.6, y: lastLand.y + lastLand.height / 2 });
-    await expect(own.locator(`[data-tier="back"] [data-board-card="${movingId}"]`), 'the creature now sits in the back tier').toHaveCount(1, { timeout: 10_000 });
-    await alice.page.waitForTimeout(500);
+  // The front tier's last creature, dragged past the back tier's last land.
+  const own = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]');
+  const moving = own.locator('[data-tier="front"] li.board-card[data-arrange-card]').last();
+  const movingId = Number(await moving.getAttribute('data-board-card'));
+  const lastLand = await boxOf(own.locator('[data-tier="back"] li.board-card[data-arrange-card]').last());
+  await pointerDrag(alice.page, moving, { x: lastLand.x + lastLand.width * 1.6, y: lastLand.y + lastLand.height / 2 });
+  await expect(own.locator(`[data-tier="back"] [data-board-card="${movingId}"]`), 'the creature now sits in the back tier').toHaveCount(1, { timeout: 10_000 });
+  await alice.page.waitForTimeout(500);
 
-    const resting = await measure(alice.page);
-    log('resting', { scrolls: resting.scrolls, cards: resting.cards.map((c) => [c.name, c.tier, ...c.rest]) });
+  const resting = await measure(alice.page);
+  log('resting', { scrolls: resting.scrolls, cards: resting.cards.map((c) => [c.name, c.tier, ...c.rest]) });
 
-    await passToDeclareAttackers(alice.page);
-    await expect
-      .poll(async () => (await measure(alice.page)).ready.length, { timeout: 10_000, message: 'the sixteen creatures are drawn ready to attack' })
-      .toBe(16);
-    // Let the 160 ms growth settle before reading the painted extent.
-    await alice.page.waitForTimeout(500);
-    const open = await measure(alice.page);
-    const ready = open.cards.filter((c) => open.ready.includes(c.id));
-    for (const c of ready) log('ready', c);
-    log('declare attackers', { scrolls: open.scrolls, worst: Math.max(...ready.map((c) => c.clipped)) });
+  await passToDeclareAttackers(alice.page);
+  await expect
+    .poll(async () => (await measure(alice.page)).ready.length, { timeout: 10_000, message: 'the sixteen creatures are drawn ready to attack' })
+    .toBe(16);
+  // Let the 160 ms growth settle before reading the painted extent.
+  await alice.page.waitForTimeout(500);
+  const open = await measure(alice.page);
+  const ready = open.cards.filter((c) => open.ready.includes(c.id));
+  for (const c of ready) log('ready', c);
+  log('declare attackers', { scrolls: open.scrolls, worst: Math.max(...ready.map((c) => c.clipped)) });
 
-    const clipped = ready.filter((c) => c.clipped > 0.5).map((c) => `${c.name} clipped ${c.clipped}px at its ${c.side} by ${c.by}`);
-    expect(clipped, 'every creature ready to attack is drawn whole, its ring and shadow included').toEqual([]);
-    const front = ready.filter((c) => c.tier === 'front').sort((a, b) => a.rest[0] - b.rest[0]);
-    expect(front.length, 'the front tier holds the ready creatures').toBe(15);
-    expect(ready.find((c) => c.id === movingId)?.tier, 'and the back tier one more').toBe('back');
+  const clipped = ready.filter((c) => c.clipped > 0.5).map((c) => `${c.name} clipped ${c.clipped}px at its ${c.side} by ${c.by}`);
+  expect(clipped, 'every creature ready to attack is drawn whole, its ring and shadow included').toEqual([]);
+  const front = ready.filter((c) => c.tier === 'front').sort((a, b) => a.rest[0] - b.rest[0]);
+  expect(front.length, 'the front tier holds the ready creatures').toBe(15);
+  expect(ready.find((c) => c.id === movingId)?.tier, 'and the back tier one more').toBe('back');
 
-    const moved = open.cards.filter((c) => {
-      const before = resting.cards.find((r) => r.id === c.id);
-      return before === undefined || before.rest.some((v, i) => Math.abs(v - c.rest[i]!) > 0.5);
-    });
-    expect(moved.map((c) => c.name), 'no resting box moves when the window opens').toEqual([]);
-    expect(open.scrolls, 'nothing on the board scrolls').toEqual([]);
-    const restingClipped = resting.cards.filter((c) => c.clipped > 0.5).map((c) => `${c.name} clipped ${c.clipped}px at its ${c.side} by ${c.by}`);
-    expect(restingClipped, 'and a resting card, its playable ring included, paints inside its lane too').toEqual([]);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+  const moved = open.cards.filter((c) => {
+    const before = resting.cards.find((r) => r.id === c.id);
+    return before === undefined || before.rest.some((v, i) => Math.abs(v - c.rest[i]!) > 0.5);
+  });
+  expect(moved.map((c) => c.name), 'no resting box moves when the window opens').toEqual([]);
+  expect(open.scrolls, 'nothing on the board scrolls').toEqual([]);
+  const restingClipped = resting.cards.filter((c) => c.clipped > 0.5).map((c) => `${c.name} clipped ${c.clipped}px at its ${c.side} by ${c.by}`);
+  expect(restingClipped, 'and a resting card, its playable ring included, paints inside its lane too').toEqual([]);
 });
