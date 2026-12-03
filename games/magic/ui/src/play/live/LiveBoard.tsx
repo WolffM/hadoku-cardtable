@@ -201,7 +201,7 @@ import { boardFacts, watchFrames, type FrameWatch } from './frame-watch.ts';
 import { deriveSoundEvents } from './sound-events.ts';
 import { phaseSoundGate } from './phase-sound.ts';
 import { NO_PRIORITY_CUE, nextPriorityCue, type PriorityCue } from './priority-cue.ts';
-import { matchStartSounded } from './matchStart.ts';
+import { matchEntry, matchStartSounded } from './matchStart.ts';
 import { gameOutcome, GameResultScreen, MatchEndedNotice } from './series/GameResultScreen.tsx';
 import { hoverControl, playRole, playSoundEvents, takeUiTally } from '@hadoku/game-ui/sound/index.ts';
 import { firstSounding } from '@hadoku/game-ui/sound/once.ts';
@@ -784,9 +784,13 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * only while the coin is in the air, and once a page (`firstSounding`), so
    * coming back to the match screen, a reload or a rejoin does not replay it.
    */
-  // The room's hand-off sounded `g.match-start` before this screen existed; the log hears of it once the match is reachable.
+  // The room's hand-off sounded `g.match-start` before this screen existed; the log hears of it once the match is reachable,
+  // with what walked the page in (`matchEntry`). An entry with no start sound (Return to game) is its own line.
   useEffect(() => {
-    if (acts && matchStartSounded(match.matchId)) reportSound(match, 'start', [{ role: 'g.match-start' }]);
+    if (!acts) return;
+    const entry = matchEntry(match.matchId);
+    if (matchStartSounded(match.matchId)) reportSound(match, 'start', [{ role: 'g.match-start' }], entry);
+    else if (entry !== undefined) reportClient(match.transport, match.matchId, 'info', { what: 'entry', ...entry });
   }, [match.matchId]);
   const tossAt = coinToss?.at ?? null;
   // The winner's Play/Draw question waits for the coin to land (the operator, 2026-10-11:

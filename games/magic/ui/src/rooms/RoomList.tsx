@@ -294,7 +294,7 @@ export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
     if (scenario !== undefined && pod === null) {
       const started = await tablesClient().startVsBot(room.id);
       if (started.ok) {
-        enterMatch(started.matchId, { sound: true });
+        enterMatch(started.matchId, { sound: true, via: 'room-list' });
         return true;
       }
     }

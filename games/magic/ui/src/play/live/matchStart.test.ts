@@ -31,8 +31,8 @@ describe('enterMatch', () => {
   });
 
   it('sounds the game start once per match, however many paths open it', () => {
-    enterMatch('m-1', { sound: true });
-    enterMatch('m-1', { sound: true });
+    enterMatch('m-1', { sound: true, via: 'start' });
+    enterMatch('m-1', { sound: true, via: 'start' });
     expect(played).toEqual(['g.match-start']);
     expect(navigated).toEqual([
       { kind: 'match', matchId: 'm-1' },
@@ -42,13 +42,13 @@ describe('enterMatch', () => {
   });
 
   it('a rematch is a new match and sounds again', () => {
-    enterMatch('m-2', { sound: true });
+    enterMatch('m-2', { sound: true, via: 'start' });
     expect(played).toEqual(['g.match-start']);
     expect(matchStartSounded('m-3')).toBe(false);
   });
 
   it('a game that replaces the board’s own sounds its start, is followed, and takes the board’s place in the history', () => {
-    enterMatch('m-4', { sound: true, replace: true });
+    enterMatch('m-4', { sound: true, replace: true, via: 'start' });
     expect(played).toEqual(['g.match-start']);
     expect(navigated).toEqual([{ kind: 'match', matchId: 'm-4' }]);
     expect(replaced).toEqual([{ kind: 'match', matchId: 'm-4' }]);
@@ -57,7 +57,7 @@ describe('enterMatch', () => {
   });
 
   it('a game already under way (Return to game, Watch) walks in the same way, with no start sound', () => {
-    enterMatch('m-5', { sound: false });
+    enterMatch('m-5', { sound: false, via: 'start' });
     expect(played).toEqual([]);
     expect(matchStartSounded('m-5')).toBe(false);
     expect(navigated).toEqual([{ kind: 'match', matchId: 'm-5' }]);
@@ -148,8 +148,8 @@ describe('the walk from the room to the board (w79d, item 5)', () => {
   });
 
   it('keeps the room up until the board has a state and its room is known, then hands the same handle to the match screen', async () => {
-    enterMatch('m-10', { sound: true });
-    enterMatch('m-10', { sound: true });
+    enterMatch('m-10', { sound: true, via: 'start' });
+    enterMatch('m-10', { sound: true, via: 'start' });
     expect(opened).toHaveLength(1);
     expect(navigated).toEqual([]);
     changed(opened[0]!, { connected: true });
@@ -166,7 +166,7 @@ describe('the walk from the room to the board (w79d, item 5)', () => {
   });
 
   it('a refusal hands over as soon as the room is answered, so the board can say it', async () => {
-    enterMatch('m-11', { sound: true });
+    enterMatch('m-11', { sound: true, via: 'start' });
     roomAnswers.get('m-11')!(null);
     await Promise.resolve();
     expect(navigated).toEqual([]);
@@ -176,7 +176,7 @@ describe('the walk from the room to the board (w79d, item 5)', () => {
   });
 
   it('a board that never draws hands over after the wait, and a handle nobody adopts is closed', () => {
-    enterMatch('m-12', { sound: true });
+    enterMatch('m-12', { sound: true, via: 'start' });
     vi.advanceTimersByTime(BOARD_WAIT_MS - 1);
     expect(navigated).toEqual([]);
     vi.advanceTimersByTime(1);
@@ -188,11 +188,11 @@ describe('the walk from the room to the board (w79d, item 5)', () => {
 
   it('a match the screen already holds is not opened again: the second socket would replace the screen\'s', () => {
     const release = holdOnScreen('m-13');
-    enterMatch('m-13', { sound: true });
+    enterMatch('m-13', { sound: true, via: 'start' });
     expect(opened).toHaveLength(0);
     expect(navigated).toEqual([{ kind: 'match', matchId: 'm-13' }]);
     release();
-    enterMatch('m-13', { sound: true });
+    enterMatch('m-13', { sound: true, via: 'start' });
     expect(opened).toHaveLength(1);
   });
 
@@ -200,7 +200,7 @@ describe('the walk from the room to the board (w79d, item 5)', () => {
     warmMatchesWith(null);
     let landed: (loaded: typeof opener) => void = () => undefined;
     warmMatchesFrom(() => new Promise((resolve) => (landed = resolve)));
-    enterMatch('m-14', { sound: true });
+    enterMatch('m-14', { sound: true, via: 'start' });
     expect(navigated, 'not in cold while the board is on its way').toEqual([]);
     landed(opener);
     await vi.waitFor(() => expect(opened).toHaveLength(1));
@@ -214,7 +214,7 @@ describe('the walk from the room to the board (w79d, item 5)', () => {
     warmMatchesWith(null);
     warmMatchesFrom(() => Promise.reject(new Error('chunk gone')));
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    enterMatch('m-15', { sound: true });
+    enterMatch('m-15', { sound: true, via: 'start' });
     await vi.waitFor(() => expect(navigated).toEqual([{ kind: 'match', matchId: 'm-15' }]));
     expect(opened).toHaveLength(0);
     expect(warned).toHaveBeenCalledOnce();

@@ -42,7 +42,7 @@ export function useFollowReplacedGame(matchId: string, roomId: string | null, ov
             tableId ??= room.tables.find((t) => t.matchId === matchId)?.id ?? null;
             const next = tableId === null ? null : replacedGameRoute(room, matchId, tableId);
             // The next game is walked into as every new game is, in the place of the board it replaces.
-            if (next?.kind === 'match') enterMatch(next.matchId, { sound: true, replace: true });
+            if (next?.kind === 'match') enterMatch(next.matchId, { sound: true, replace: true, via: 'replaced' });
             else if (next !== null) navigate(next, { replace: true });
           },
           // An unanswered read is asked again at the room's next change or the feed's fallback read.

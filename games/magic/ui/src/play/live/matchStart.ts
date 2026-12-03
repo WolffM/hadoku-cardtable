@@ -25,14 +25,61 @@ const followed = new Set<string>();
  * room's own link. A reload is a new page, and is carried in once again.
  */
 export function followMatchOnce(matchId: string, isNew: boolean): void {
-  if (!followed.has(matchId)) enterMatch(matchId, { sound: isNew });
+  if (!followed.has(matchId)) enterMatch(matchId, { sound: isNew, via: 'follow' });
+}
+
+/**
+ * Who calls {@link enterMatch}: a table's door by its kind, the room's follow of its new match, a start's own answer
+ * (Ready, Rematch, a bot game), the room list's board-state room, and a board going on to the game that replaced its own.
+ */
+export type EntryVia = 'door-enter' | 'door-return' | 'door-watch' | 'follow' | 'start' | 'room-list' | 'replaced';
+
+/**
+ * What walked this page into a match, flat for the match's log (`LiveBoard` sends it with the start sound's report): the
+ * first caller, the DOM event being dispatched as it ran (`click` for a press, `message` for a room follow run inside
+ * the socket's own event, `none` for a promise's answer or a timer), whether the browser rather than a script made that
+ * event (a socket's `message` is trusted too: a press is a trusted `click`), the control it landed on and the route it
+ * ran on; `entryThen`, every later caller for the same match. So a game a seat was walked into with nobody pressing
+ * names who walked it.
+ */
+export type MatchEntry = { entry: EntryVia; entryEvent: string; entryTrusted: boolean; entryTarget: string; entryRoute: string; entryThen: string };
+/** The telemetry schema's longest string. */
+const FIELD_MAX = 80;
+const entries = new Map<string, MatchEntry>();
+
+/** The record of the walks into `matchId` on this page; `undefined` for a match it never entered. */
+export function matchEntry(matchId: string): MatchEntry | undefined {
+  return entries.get(matchId);
+}
+
+function noteEntry(matchId: string, via: EntryVia): void {
+  const event = (globalThis as { event?: Event }).event;
+  const type = event?.type ?? 'none';
+  const trusted = event?.isTrusted === true;
+  const first = entries.get(matchId);
+  if (first !== undefined) {
+    const then = `${first.entryThen === '' ? '' : `${first.entryThen},`}${via}:${type}:${trusted ? 'T' : 'F'}`;
+    if (then.length <= FIELD_MAX) first.entryThen = then;
+    return;
+  }
+  const route = typeof location === 'undefined' || location.hash === '' ? '-' : location.hash.slice(0, FIELD_MAX);
+  entries.set(matchId, { entry: via, entryEvent: type, entryTrusted: trusted, entryTarget: controlOf(event?.target), entryRoute: route, entryThen: '' });
+}
+
+/** The `data-testid` of the control an event landed on (its own or its nearest ancestor's), else its tag. */
+function controlOf(target: EventTarget | null | undefined): string {
+  const element = target as Partial<Pick<Element, 'closest' | 'tagName'>> | null | undefined;
+  if (typeof element?.closest !== 'function') return '-';
+  return (element.closest('[data-testid]')?.getAttribute('data-testid') ?? element.tagName?.toLowerCase() ?? '-').slice(0, FIELD_MAX);
 }
 
 /**
  * Into a match, by every way in, so the room never carries this page in again. `sound`: a new game's, once per match;
- * `replace`: in the place of the page's current entry, as a board going on to the game that replaced its own.
+ * `replace`: in the place of the page's current entry, as a board going on to the game that replaced its own; `via`:
+ * which way, for the match's log ({@link matchEntry}).
  */
-export function enterMatch(matchId: string, { sound, replace = false }: { sound: boolean; replace?: boolean }): void {
+export function enterMatch(matchId: string, { sound, replace = false, via }: { sound: boolean; replace?: boolean; via: EntryVia }): void {
+  noteEntry(matchId, via);
   followed.add(matchId);
   if (sound && !sounded.has(matchId)) {
     sounded.add(matchId);
@@ -194,6 +241,7 @@ function enter(matchId: string, replace: boolean): void {
 /** A fresh page's memory — what each test stands for. */
 export function forgetMatchesFollowed(): void {
   followed.clear();
+  entries.clear();
   for (const { match, opener: by } of warm.values()) by.close(match);
   warm.clear();
   roomsKnown.clear();

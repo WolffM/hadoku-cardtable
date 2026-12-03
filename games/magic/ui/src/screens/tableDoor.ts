@@ -66,5 +66,5 @@ export function doorGo(door: TableDoor | null, roomId: string, tableId: string, 
   const { matchId } = door;
   const href = routeHash({ kind: 'match', matchId });
   // Every door walks in the one way, its board ready before the page turns; a game entered for the first time with its start sound.
-  return { label, href, testId, door: door.kind, onPress: () => enterMatch(matchId, { sound: door.kind === 'enter' }) };
+  return { label, href, testId, door: door.kind, onPress: () => enterMatch(matchId, { sound: door.kind === 'enter', via: `door-${door.kind}` }) };
 }

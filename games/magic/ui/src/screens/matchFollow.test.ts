@@ -74,7 +74,7 @@ describe('useFollowReplacedGame', () => {
 
   it('walks into the game that replaced its own the way every new game is entered: its start sound, in the board’s place', async () => {
     await follow({ matchId: 'm-3', phase: 'playing', games: ['m-1'] });
-    await vi.waitFor(() => expect(walked.entered).toEqual([['m-3', { sound: true, replace: true }]]));
+    await vi.waitFor(() => expect(walked.entered).toEqual([['m-3', { sound: true, replace: true, via: 'replaced' }]]));
     expect(walked.navigated).toEqual([]);
   });
 

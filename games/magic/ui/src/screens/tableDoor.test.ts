@@ -57,9 +57,9 @@ describe('a table’s one way in', () => {
   it('every door into a game walks in the one way: Enter game with its start sound, Return to game and Watch without', () => {
     for (const kind of ['enter', 'return', 'watch'] as const) doorGo({ kind, matchId: `m-${kind}` }, 'r-1', 't-1', 'go')!.onPress!();
     expect(entered).toEqual([
-      ['m-enter', { sound: true }],
-      ['m-return', { sound: false }],
-      ['m-watch', { sound: false }],
+      ['m-enter', { sound: true, via: 'door-enter' }],
+      ['m-return', { sound: false, via: 'door-return' }],
+      ['m-watch', { sound: false, via: 'door-watch' }],
     ]);
   });
 });

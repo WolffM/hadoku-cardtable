@@ -22,7 +22,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { door, enterFromTablePage, litCard, makeTitled, pressIntoGame2, ROOM_PAGE, toMyTable, roomIdFromAddress } from './play/board.ts';
+import { door, enterFromTablePage, litCard, makeTitled, pressIntoGame2, ROOM_PAGE, serverLog, toMyTable, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
@@ -184,5 +184,14 @@ forgeTest(
     const rows = alice.page.getByTestId(/^pod-standings-row-\d+$/);
     await expect(rows).toHaveCount(2);
     await expect(rows.first(), 'alice leads').toContainText('alice');
+
+    // What walked each seat into each game, as the server logged it (`matchStart.ts`'s `matchEntry`), printed for the
+    // job log: a green run uploads no server log.
+    for (const row of serverLog(stack)) {
+      if (row.evt === 'client' && ((row.kind === 'sound' && row.why === 'start') || (row.kind === 'info' && row.what === 'entry'))) {
+        const { matchId, seat, entry, entryEvent, entryTrusted, entryTarget, entryRoute, entryThen } = row;
+        console.log(`[rec] ${JSON.stringify({ matchId, seat, entry, entryEvent, entryTrusted, entryTarget, entryRoute, entryThen })}`);
+      }
+    }
   },
 );

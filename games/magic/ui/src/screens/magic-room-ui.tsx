@@ -2155,7 +2155,7 @@ function startInto(start: Promise<StartOutcome>, refuse: (sentence: string) => v
   start
     .then((outcome) => {
       if (outcome.ok) {
-        enterMatch(outcome.matchId, { sound: true });
+        enterMatch(outcome.matchId, { sound: true, via: 'start' });
         return;
       }
       refuse(outcome.error);
