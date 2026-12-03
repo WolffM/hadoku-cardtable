@@ -2875,6 +2875,28 @@ describe('testing rooms (admin only, seeded)', () => {
 		expect(h.lobby.get(ordinary)).toBeDefined();
 	});
 
+	it('retires a testing room it no longer seeds, stopping its matches, and leaves every room it seeds and every ordinary room', async () => {
+		const h = await openFullApp(await tempDir());
+		await seedTestingRooms({ lobby: h.lobby, log: () => {} });
+		const seeded = h.lobby.list().filter((r) => r.testing).map((r) => r.id).sort();
+		const dropped = h.lobby.create(TESTING_SEED_CALLER, { name: 'Testing: Board — dropped from the seed', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} }, testing: true });
+		expect(dropped.ok).toBe(true);
+		const droppedId = dropped.ok ? dropped.room.id : '';
+		const ordinary = h.lobby.create(TESTING_SEED_CALLER, { name: 'Testing: an ordinary room with a testing name', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
+		expect(ordinary.ok).toBe(true);
+		const ordinaryId = ordinary.ok ? ordinary.room.id : '';
+
+		const logged: Record<string, unknown>[] = [];
+		const closed: string[] = [];
+		await seedTestingRooms({ lobby: h.lobby, log: (entry) => logged.push(entry), closed: (roomId) => closed.push(roomId) });
+
+		expect(h.lobby.get(droppedId), 'the room the seed no longer names is gone').toBeUndefined();
+		expect(closed).toEqual([droppedId]);
+		expect(logged.filter((e) => e.event === 'testing-room-retired')).toEqual([{ event: 'testing-room-retired', name: 'Testing: Board — dropped from the seed', roomId: droppedId }]);
+		expect(h.lobby.list().filter((r) => r.testing).map((r) => r.id).sort(), 'every seeded room stays, under its own id').toEqual(seeded);
+		expect(h.lobby.get(ordinaryId), 'a room that is not a testing room is never retired').toBeDefined();
+	});
+
 	it('boots idempotently: seeding twice on the same store never duplicates a room', async () => {
 		const dir = await tempDir();
 		const first = await openFullApp(dir);

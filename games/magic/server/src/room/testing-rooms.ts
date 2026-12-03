@@ -135,6 +135,8 @@ export interface TestingRoomsDeps {
 	 * that room is skipped and logged.
 	 */
 	draftRooms?: DraftRooms | null;
+	/** A room the seed retired: its matches to stop, as the close route's `closed` does. Omitted: none are stopped. */
+	closed?: (roomId: string, matches: readonly string[]) => void;
 }
 
 function noopLog(): void {}
@@ -493,6 +495,9 @@ const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(reso
  * The async seeds each start on their own turn and none waits for another to
  * finish: the set draft's catalog lookup can take half a minute on a loaded
  * host, and the tournament rooms need no JVM at all.
+ *
+ * Last, it closes every testing room whose name it no longer seeds, so a room
+ * taken out of this file leaves the list on the next boot.
  */
 export async function seedTestingRooms(deps: TestingRoomsDeps): Promise<void> {
 	const { lobby } = deps;
@@ -524,4 +529,13 @@ export async function seedTestingRooms(deps: TestingRoomsDeps): Promise<void> {
 		);
 	}
 	await Promise.all(started);
+	// A testing room this seed no longer names is retired: taking it out of the list above is the whole of deleting it.
+	const named = new Set([...SPECS.map((spec) => spec.name), ...seeds.map(([name]) => name)]);
+	for (const room of lobby.list()) {
+		if (!room.testing || named.has(room.name)) continue;
+		const result = lobby.close(room.id, TESTING_SEED_CALLER.id);
+		if (!result.ok) continue;
+		deps.closed?.(room.id, result.matches);
+		log({ event: 'testing-room-retired', name: room.name, roomId: room.id });
+	}
 }

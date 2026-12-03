@@ -113,6 +113,7 @@ export const roomsPlugin: CardtablePlugin = {
 				checkPlan: state.checkDraftPlan,
 				library: state.library,
 				draftRooms,
+				closed: (roomId, matches) => state.roomClosed(roomId, matches),
 			});
 		// Challenge rooms (`room/challenge.ts`), and the one the operator may keep standing:
 		// `CARDTABLE_CHALLENGE_COLLECTION` names the event, `CARDTABLE_CHALLENGE_PLAYER` whose seat
