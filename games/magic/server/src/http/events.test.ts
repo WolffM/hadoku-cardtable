@@ -7,7 +7,7 @@
  */
 
 import express from 'express';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -22,6 +22,7 @@ import * as eventsStore from '@hadoku/game-server/room/events';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { standInArchivebot, type StandInArchivebot } from '@hadoku/game-server/room/archivebot-events.testing';
 import { AttachedFormSchema, EventListSchema, EventViewSchema, FormListSchema, rallyCreateUrl, rallyFormIdOf, rallyReturnOf } from '@hadoku/shared';
+import { resetInstallHeaders } from '@hadoku/service-kernel/install-id';
 import * as lobbyMod from '../room/lobby.ts';
 import * as eventDiscordMod from './event-discord.ts';
 import * as eventsHttp from './events.ts';
@@ -34,11 +35,14 @@ vi.hoisted(() => {
 const ARCHIVEBOT_SECRET = 'test-archivebot-secret';
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
+const INSTALL_ID = '0123456789abcdef0123456789abcdef';
 
 const dirs: string[] = [];
 const servers: HttpServer[] = [];
 
 afterEach(async () => {
+	vi.unstubAllEnvs();
+	resetInstallHeaders();
 	await Promise.all(servers.splice(0).map((s) => new Promise<void>((resolve) => s.close(() => resolve()))));
 });
 afterAll(async () => {
@@ -73,10 +77,10 @@ async function openApp(clock: { now: number }, rally: Record<string, RallyRow> =
 	const lobby = await lobbyMod.openLobby({ dir: join(dir, 'rooms'), log, now, defaultFormat: 'unavailable' });
 	const events = await eventsStore.openEvents(join(dir, 'events.json'), log, now);
 	const closed: string[] = [];
-	const rallyCalls: { url: string; key: string | null }[] = [];
+	const rallyCalls: { url: string; key: string | null; install: string | null }[] = [];
 	const fetchRally = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
 		const url = String(input);
-		rallyCalls.push({ url, key: new Headers(init?.headers).get('x-user-key') });
+		rallyCalls.push({ url, key: new Headers(init?.headers).get('x-user-key'), install: new Headers(init?.headers).get('x-hadoku-install') });
 		const id = /\/forms\/([^/]+)\/summary$/.exec(url)?.[1] ?? '';
 		const row = rally[decodeURIComponent(id)] ?? { status: 404 };
 		return row.status === 200 ? Response.json({ success: true, data: row.form }) : Response.json({ success: false }, { status: row.status });
@@ -320,13 +324,19 @@ describe('the Discord server mirrors /api/events', () => {
 });
 
 describe('/api/events/forms', () => {
-	it('attaches an event-signup@1 form checked through Rally with our service key, once', async () => {
+	it('attaches an event-signup@1 form checked through Rally with our service key and install id, once', async () => {
+		const home = await mkdtemp(join(tmpdir(), 'cardtable-install-id-'));
+		dirs.push(home);
+		await mkdir(join(home, 'hadoku'));
+		await writeFile(join(home, 'hadoku', 'install-id'), INSTALL_ID);
+		vi.stubEnv('XDG_CONFIG_HOME', home);
+		resetInstallHeaders();
 		const clock = { now: Date.UTC(2026, 9, 28, 12) };
 		const { base, rallyCalls } = await openApp(clock, { abc123: rallyForm('abc123', { closesAt: '2026-12-01T00:00:00.000Z' }) });
 		const made = await call(base, 'alice', 'POST', '/events/forms', { formId: 'abc123' });
 		expect(made.status).toBe(201);
 		expect(AttachedFormSchema.parse(made.body)).toMatchObject({ id: 'abc123', title: 'Form abc123', status: 'open', url: 'https://hadoku.me/rally?e=abc123', attachedBy: 'user-alice', mine: true });
-		expect(rallyCalls[0]).toEqual({ url: 'https://hadoku.me/rally/api/forms/abc123/summary', key: 'svc-key' });
+		expect(rallyCalls[0]).toEqual({ url: 'https://hadoku.me/rally/api/forms/abc123/summary', key: 'svc-key', install: INSTALL_ID });
 		expect((await call(base, 'alice', 'POST', '/events/forms', { formId: 'abc123' })).status).toBe(200);
 
 		const listed = FormListSchema.parse((await call(base, 'bob', 'GET', '/events/forms')).body);

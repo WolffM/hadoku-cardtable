@@ -11,6 +11,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { installHeaders } from '@hadoku/service-kernel/install-id';
 import type { JsonLog } from '@hadoku/service-kernel/log';
 import { atomicWriteJson } from '@hadoku/service-kernel/state';
 import {
@@ -69,7 +70,7 @@ export function manifestReader(opts: ManifestReaderOptions): (game: ManifestedGa
 	const fetchOne = async (game: ManifestedGame): Promise<ExternalGameManifest> => {
 		const url = `${opts.origin}${manifestPathOf(game.embedSrc)}`;
 		const res = await doFetch(url, {
-			headers: { 'User-Agent': 'Mozilla/5.0 hadoku-cardtable', ...(opts.serviceKey ? { 'X-User-Key': opts.serviceKey } : {}) },
+			headers: { 'User-Agent': 'Mozilla/5.0 hadoku-cardtable', ...(opts.serviceKey ? { 'X-User-Key': opts.serviceKey, ...installHeaders() } : {}) },
 			signal: AbortSignal.timeout(timeoutMs),
 		});
 		if (!res.ok) throw new Error(`${url} answered ${res.status}`);

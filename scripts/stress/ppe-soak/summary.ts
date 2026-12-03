@@ -16,6 +16,8 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
+import { installHeaders } from '../../../packages/service-kernel/src/install-id/index.ts';
+
 const dir = process.argv[2] ?? '';
 const flag = (name: string): string[] => process.argv.flatMap((a, i) => (a === name && process.argv[i + 1] !== undefined ? [process.argv[i + 1] ?? ''] : []));
 const lines = (file: string): Record<string, unknown>[] =>
@@ -96,7 +98,7 @@ async function idleBefore(userId: string | null, at: string): Promise<number | n
   if (userId === null) return null;
   const since = new Date(Date.parse(at) - 60 * 60_000).toISOString();
   const url = `https://hadoku.me/health/api/logs/query?userId=${userId}&since=${since}&until=${at}&limit=1000`;
-  const body = (await (await fetch(url, { headers: { 'X-User-Key': KEY, 'User-Agent': 'Mozilla/5.0 hadoku-agent' } })).json()) as { logs?: EdgeRow[] };
+  const body = (await (await fetch(url, { headers: { 'X-User-Key': KEY, ...installHeaders(), 'User-Agent': 'Mozilla/5.0 hadoku-agent' } })).json()) as { logs?: EdgeRow[] };
   // `at` is when the slow request began; a row's timestamp is when it finished, so `until=at` is every earlier one.
   const before = (body.logs ?? []).map((r) => Date.parse(r.timestamp));
   return before.length === 0 ? null : Math.round((Date.parse(at) - Math.max(...before)) / 1000);
@@ -106,7 +108,7 @@ async function edgeRows(): Promise<{ n: number; p95: number; slowSession: { at: 
   const rows: EdgeRow[] = [];
   for (let offset = 0; offset < 200_000; offset += 1000) {
     const url = `https://hadoku.me/health/api/logs/query?path=/cardtable-ppe&since=${start}&until=${end}&limit=1000&offset=${String(offset)}`;
-    const body = (await (await fetch(url, { headers: { 'X-User-Key': KEY, 'User-Agent': 'Mozilla/5.0 hadoku-agent' } })).json()) as { logs?: typeof rows };
+    const body = (await (await fetch(url, { headers: { 'X-User-Key': KEY, ...installHeaders(), 'User-Agent': 'Mozilla/5.0 hadoku-agent' } })).json()) as { logs?: typeof rows };
     rows.push(...(body.logs ?? []));
     if ((body.logs ?? []).length < 1000) break;
   }

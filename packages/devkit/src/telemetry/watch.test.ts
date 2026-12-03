@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+
+import { resetInstallHeaders } from '../../../service-kernel/src/install-id/index.ts';
 
 import { alertLine, battletestRuns, eventContext, HttpError, latestBackup, retrying, digest, pages, render, serviceClient, summarise, type Event, type Get, type Row, type WatchApp } from './watch.ts';
 
@@ -302,19 +307,31 @@ describe('retrying', () => {
 });
 
 describe('serviceClient', () => {
-	it('asks the monitoring service as the key, and throws a 4xx as an HttpError with its status, unretried', async () => {
-		const asked: [string, string | null][] = [];
-		const fetch = (async (url: string | URL | Request, init?: RequestInit) => {
-			asked.push([String(url), new Headers(init?.headers).get('X-User-Key')]);
-			return String(url).endsWith('/ok') ? new Response('{"a":1}') : new Response('no', { status: 403 });
-		}) as typeof globalThis.fetch;
-		const get = serviceClient({ fetch }, 'the-key');
-		expect(await get('/ok')).toEqual({ a: 1 });
-		await expect(get('/denied')).rejects.toMatchObject({ status: 403 });
-		expect(asked).toEqual([
-			['https://hadoku.me/health/api/ok', 'the-key'],
-			['https://hadoku.me/health/api/denied', 'the-key'],
-		]);
+	it("asks the monitoring service as the key with this machine's install id, and throws a 4xx as an HttpError with its status, unretried", async () => {
+		const home = mkdtempSync(join(tmpdir(), 'devkit-install-id-'));
+		mkdirSync(join(home, 'hadoku'));
+		writeFileSync(join(home, 'hadoku', 'install-id'), '0123456789abcdef0123456789abcdef\n');
+		vi.stubEnv('XDG_CONFIG_HOME', home);
+		resetInstallHeaders();
+		try {
+			const asked: [string, string | null, string | null][] = [];
+			const fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+				const headers = new Headers(init?.headers);
+				asked.push([String(url), headers.get('X-User-Key'), headers.get('X-Hadoku-Install')]);
+				return String(url).endsWith('/ok') ? new Response('{"a":1}') : new Response('no', { status: 403 });
+			}) as typeof globalThis.fetch;
+			const get = serviceClient({ fetch }, 'the-key');
+			expect(await get('/ok')).toEqual({ a: 1 });
+			await expect(get('/denied')).rejects.toMatchObject({ status: 403 });
+			expect(asked).toEqual([
+				['https://hadoku.me/health/api/ok', 'the-key', '0123456789abcdef0123456789abcdef'],
+				['https://hadoku.me/health/api/denied', 'the-key', '0123456789abcdef0123456789abcdef'],
+			]);
+		} finally {
+			vi.unstubAllEnvs();
+			resetInstallHeaders();
+			rmSync(home, { recursive: true, force: true });
+		}
 	});
 });
 

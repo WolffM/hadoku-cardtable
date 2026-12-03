@@ -49,6 +49,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { installHeaders } from '../../../service-kernel/src/install-id/index.ts';
 import { findRoot, loadConfig, type DevkitConfig } from '../config.ts';
 import { BASELINE_DAYS, frameLines, frameRate, type FrameRate } from './watch-frames.ts';
 
@@ -776,7 +777,7 @@ export const realDeps = (): WatchDeps => ({ fetch: globalThis.fetch, env: proces
 /** The monitoring service's reads, as `key`, each retried through a brief outage. */
 export function serviceClient(deps: Pick<WatchDeps, 'fetch'>, key: string): Get {
 	return retrying(async (path) => {
-		const res = await deps.fetch(`${BASE}${path}`, { headers: { 'User-Agent': UA, 'X-User-Key': key } });
+		const res = await deps.fetch(`${BASE}${path}`, { headers: { 'User-Agent': UA, 'X-User-Key': key, ...installHeaders() } });
 		if (!res.ok) throw new HttpError(`${path}: HTTP ${res.status}`, res.status);
 		return (await res.json()) as Record<string, unknown>;
 	});

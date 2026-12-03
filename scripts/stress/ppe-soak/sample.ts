@@ -16,6 +16,8 @@ import { appendFileSync, closeSync, existsSync, fstatSync, openSync, readdirSync
 import { loadavg } from 'node:os';
 import { join } from 'node:path';
 
+import { installHeaders } from '../../../packages/service-kernel/src/install-id/index.ts';
+
 const argv = process.argv.slice(2);
 const get = (name: string): string | undefined => {
   const i = argv.indexOf(`--${name}`);
@@ -31,7 +33,7 @@ const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Geck
 const WATCHED = ['fenced-over', 'claw-failed-over', 'agent-lost', 'jvm-lost', 'match-lost', 'match-failed', 'jvm-boot-failed', 'snapshot-write-slow', 'agent-watch-stalled', 'capacity-refused', 'rate-limited'];
 
 async function monitoring(path: string): Promise<unknown> {
-  const res = await fetch(`https://hadoku.me/health/api/${path}`, { headers: { 'X-User-Key': KEY, 'User-Agent': 'Mozilla/5.0 hadoku-agent' } });
+  const res = await fetch(`https://hadoku.me/health/api/${path}`, { headers: { 'X-User-Key': KEY, ...installHeaders(), 'User-Agent': 'Mozilla/5.0 hadoku-agent' } });
   return res.json();
 }
 

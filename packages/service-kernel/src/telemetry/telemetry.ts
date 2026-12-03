@@ -16,6 +16,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 import { headerValue } from '../auth/index.ts';
 import { arrivedVia } from '../lifecycle/busy.ts';
+import { installHeaders } from '../install-id/index.ts';
 import type { JsonLog } from '../log/log.ts';
 
 export type TelemetryValue = string | number | boolean | null | TelemetryValue[] | { [key: string]: TelemetryValue };
@@ -155,6 +156,7 @@ export function monitoringSink(opts: SinkOptions): Report {
 				'Content-Type': 'application/json',
 				'User-Agent': `Mozilla/5.0 hadoku-${opts.service}`,
 				'X-User-Key': opts.serviceKey,
+				...installHeaders(),
 			},
 			body: JSON.stringify(body),
 		})

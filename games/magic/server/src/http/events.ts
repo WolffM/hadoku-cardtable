@@ -59,6 +59,7 @@ import {
 	type RallyFormSummary,
 } from '@hadoku/shared';
 
+import { installHeaders } from '@hadoku/service-kernel/install-id';
 import type { DiscordEvents } from '@hadoku/game-server/room/discord-events';
 import type { EventRecord, Events, FormRecord } from '@hadoku/game-server/room/events';
 import { callerOf, httpCaller, parseBody, perCallerLimit } from '@hadoku/game-server/http/request';
@@ -141,7 +142,7 @@ function rallySummaries(deps: RallyDeps, now: () => number, log: (entry: Record<
 	const read = async (formId: string): Promise<Summary> => {
 		try {
 			const res = await fetchImpl(`${baseUrl}/api/forms/${encodeURIComponent(formId)}/summary`, {
-				headers: { accept: 'application/json', 'x-user-key': deps.serviceKey },
+				headers: { accept: 'application/json', 'x-user-key': deps.serviceKey, ...installHeaders() },
 				signal: AbortSignal.timeout(RALLY_TIMEOUT_MS),
 			});
 			if (res.status === 404) return { ok: false, reason: 'not-found' };

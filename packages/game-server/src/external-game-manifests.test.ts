@@ -7,7 +7,9 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { resetInstallHeaders } from '@hadoku/service-kernel/install-id';
 
 import { manifestReader } from './external-game-manifests.ts';
 
@@ -15,6 +17,8 @@ const KEY = 'test-service-key';
 /** What the stand-in edge answers per path; a missing path is a 404. */
 const files = new Map<string, string>();
 const seen: Array<{ path: string; key: string | undefined; agent: string | undefined }> = [];
+/** The `X-Hadoku-Install` each request carried, in order. */
+const installs: Array<string | undefined> = [];
 let server: Server;
 let origin: string;
 let dirs: string[] = [];
@@ -24,6 +28,7 @@ beforeAll(async () => {
 	server = createServer((req, res) => {
 		const key = req.headers['x-user-key'] as string | undefined;
 		seen.push({ path: req.url ?? '', key, agent: req.headers['user-agent'] });
+		installs.push(req.headers['x-hadoku-install'] as string | undefined);
 		if (key !== KEY) return void res.writeHead(401).end('signed out');
 		const body = files.get(req.url ?? '');
 		if (body === undefined) return void res.writeHead(404).end('no such file');
@@ -40,7 +45,10 @@ afterAll(async () => {
 afterEach(async () => {
 	files.clear();
 	seen.length = 0;
+	installs.length = 0;
 	logged = [];
+	vi.unstubAllEnvs();
+	resetInstallHeaders();
 	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 	dirs = [];
 });
@@ -69,6 +77,20 @@ describe('manifestReader', () => {
 		expect(seen).toEqual([{ path: '/games/crossover-cards/manifest.json', key: KEY, agent: 'Mozilla/5.0 hadoku-cardtable' }]);
 		expect(JSON.parse(await readFile(join(cacheDir, 'crossover-cards.json'), 'utf8'))).toEqual({ label: 'Crossover Cards', seats: { min: 1, max: 4 }, seatRejoinGraceMs: 120_000 });
 		expect(logged).toEqual([]);
+	});
+
+	it("sends this machine's install id beside the key, and never without it", async () => {
+		const home = await mkdtemp(join(tmpdir(), 'cardtable-install-id-'));
+		dirs.push(home);
+		await mkdir(join(home, 'hadoku'));
+		await writeFile(join(home, 'hadoku', 'install-id'), '0123456789abcdef0123456789abcdef\n');
+		vi.stubEnv('XDG_CONFIG_HOME', home);
+		resetInstallHeaders();
+		files.set('/games/crossover-cards/manifest.json', SOLO);
+		await (await reader()).read(GAME);
+		await (await reader({ serviceKey: undefined })).read(GAME);
+		expect(seen.map((s) => s.key)).toEqual([KEY, undefined]);
+		expect(installs).toEqual(['0123456789abcdef0123456789abcdef', undefined]);
 	});
 
 	it('uses the last good copy when the release has no manifest, and says why', async () => {

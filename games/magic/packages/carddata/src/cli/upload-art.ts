@@ -40,6 +40,7 @@ import { createCdnClient, CdnError, MAX_BYTES, ACCEPTED_IMAGE_TYPES } from '@wol
 import { CDN_BASE, isCdnKey, resolveArtUrl } from '../art/index.ts';
 import { mirrorLine, parseMirrorLog } from '../art/mirror.ts';
 import { userAgent } from '../scryfall/client.ts';
+import { installHeaders } from '../../../../../../packages/service-kernel/src/install-id/index.ts';
 
 const UPLOAD_URL = 'https://hadoku.me/cdn/api/upload';
 const MIN_DELAY_MS = 100;
@@ -245,6 +246,7 @@ async function main(): Promise<void> {
   const authedFetch: typeof fetch = (input, init) => {
     const headers = new Headers(init?.headers);
     headers.set(credential.header, credential.value);
+    if (credential.header === 'X-User-Key') for (const [name, value] of Object.entries(installHeaders())) headers.set(name, value);
     headers.set('User-Agent', 'Mozilla/5.0 hadoku-agent');
     return fetch(input, { ...init, headers });
   };
