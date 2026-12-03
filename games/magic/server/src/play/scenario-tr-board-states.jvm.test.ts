@@ -72,10 +72,10 @@ function offered(s: Scenario): number[] {
 	return [];
 }
 
-/** This player's life total, off their own `Life` property. */
-function life(s: Scenario, seat: number): number {
+/** This player's life total, off their `Life` property as `viewer` sees it: an AI seat has no view of its own. */
+function life(s: Scenario, seat: number, viewer = seat): number {
 	const playerId = s.match.seats[seat]?.playerId ?? -1;
-	const obj = [...s.state(seat).values()].find((o) => o._type === 1 && o._id === playerId);
+	const obj = [...s.state(viewer).values()].find((o) => o._type === 1 && o._id === playerId);
 	return ((obj?.Life as { v?: number } | undefined)?.v) ?? -1;
 }
 
@@ -265,7 +265,7 @@ forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 				for (const card of s.zone(0, 'Battlefield')) expect(card.tapped, card.name).toBe(false);
 				expect(s.zone(0, 'Battlefield', 1).map((c) => c.name)).toEqual(['Mountain', 'Mountain', 'Mountain']);
 				expect(life(s, 0)).toBe(20);
-				expect(life(s, 1)).toBe(20);
+				expect(life(s, 1, 0)).toBe(20);
 				const hand = s.zone(0, 'Hand');
 				expect(hand.map((c) => c.name).sort()).toEqual(['Castle Locthwain', 'Hallowed Fountain']);
 
