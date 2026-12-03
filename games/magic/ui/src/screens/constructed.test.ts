@@ -759,12 +759,20 @@ function stubServer(table: Table) {
  * A feed that says "changed" every `ms`: the stub server here has no socket, and
  * these tests are about what the screen does with each read, not about when the
  * server pings (`../rooms/feed.test.ts` is).
+ *
+ * It pings only while the test is waiting for something: inside testing-library's `waitFor` and
+ * `findBy…`, which clear `IS_REACT_ACT_ENVIRONMENT` for their duration. An awaited `act()`
+ * returns only once React finds its queue empty on a macrotask of its own, and every read that
+ * lands refills it: once one render outlasted `ms` (a loaded runner), every turn carried a read,
+ * `act()` never returned, and cases of 100 ms ran into the 30 s test timeout.
  */
 function everyMs(ms: number): RoomFeed {
   return {
     follow(_target, refresh) {
       refresh();
-      const timer = setInterval(refresh, ms);
+      const timer = setInterval(() => {
+        if ((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT === false) refresh();
+      }, ms);
       return () => clearInterval(timer);
     },
   };
