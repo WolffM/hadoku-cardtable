@@ -202,7 +202,9 @@ forgeDescribe('Karn Liberated’s ultimate brings back the permanents he exiled,
 	])(
 		'$room: the creatures Karn exiled come back with targeted enter triggers, both are answered, and the restarted game plays on to its turn 3',
 		async ({ restored }) => {
+			// Its JVM is killed when the match is restored from its snapshot, and the suite's would go with it.
 			const s = await startScenario(config, {
+				ownJvm: restored,
 				seed: 1124,
 				decks: [deck('Plains A', ['40 Plains']), deck('Plains B', ['40 Plains'])],
 				aiOpponent: true,

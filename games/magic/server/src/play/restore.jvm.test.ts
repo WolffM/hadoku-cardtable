@@ -125,13 +125,14 @@ async function playALand(s: Scenario, turn: number): Promise<number> {
 	return seat;
 }
 
+// Every case here kills its match's JVM (`killAndRestore`), so each starts on a JVM of its own, not the suite's.
 forgeDescribe(title, (config) => {
 	it(
 		'a match played to turn 3, its JVM killed mid-turn: restored to that upkeep with every zone, library order, life and the turn, then both seats play on',
 		async () => {
 			const lands = ['16 Forest', '12 Mountain'];
 			const decks: [string, string] = [deck('Restore A', [...lands, '12 Grizzly Bears']), deck('Restore B', [...lands, '12 Hill Giant'])];
-			const s = await startScenario(config, { seed: 31, decks });
+			const s = await startScenario(config, { ownJvm: true, seed: 31, decks });
 			try {
 				await playALand(s, 1);
 				await playALand(s, 2);
@@ -176,7 +177,7 @@ forgeDescribe(title, (config) => {
 		'a built-out board — attachments, tokens, counters, a planeswalker, life not 20 — comes back from its snapshot as it was',
 		async () => {
 			const decks: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
-			const s = await startScenario(config, { seed: 5, decks, scenario: scenarioText('tr-midgame'), skipOpening: true });
+			const s = await startScenario(config, { ownJvm: true, seed: 5, decks, scenario: scenarioText('tr-midgame'), skipOpening: true });
 			try {
 				// tr-midgame opens on turn 6, seat 0's main: the next turn's upkeep is the first snapshot.
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 7) && inOwnMain(s, 1, 7)), 'turn 7, its first main', 120_000);
@@ -236,7 +237,7 @@ forgeDescribe(title, (config) => {
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
 			const decks: [string, string] = [deck('Burst', ['40 Forest']), deck('Any B', ['40 Mountain'])];
-			const s = await startScenario(config, { seed: 7, decks, scenario, skipOpening: true });
+			const s = await startScenario(config, { ownJvm: true, seed: 7, decks, scenario, skipOpening: true });
 			try {
 				const saprolings = () => s.zone(0, 'Battlefield').filter((c) => c.name === 'Saproling Token');
 				const power = (id: number): number => {
@@ -302,6 +303,7 @@ forgeDescribe(title, (config) => {
 				].join('\n');
 				const decks: [string, string] = [deck('Treasure', ['40 Forest']), deck('Any B', ['40 Mountain'])];
 				const s = await startScenario(config, {
+					ownJvm: true,
 					seed: 7,
 					decks,
 					scenario,
@@ -360,7 +362,7 @@ forgeDescribe(title, (config) => {
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
 			const decks: [string, string] = [deck('Tax', ['40 Plains']), deck('Any B', ['40 Mountain'])];
-			const s = await startScenario(config, { seed: 11, decks, scenario, skipOpening: true });
+			const s = await startScenario(config, { ownJvm: true, seed: 11, decks, scenario, skipOpening: true });
 			try {
 				// Turn 7, not 5: turn 5 is this game's first upkeep, where a random started again from the seed is
 				// still the same random. Turn 5's own Land Tax shuffle is what moves it on.
@@ -398,7 +400,7 @@ forgeDescribe(title, (config) => {
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
 			const decks: [string, string] = [deck('Any A', ['40 Forest']), deck('Any B', ['40 Mountain'])];
-			const s = await startScenario(config, { seed: 3, decks, scenario, skipOpening: true });
+			const s = await startScenario(config, { ownJvm: true, seed: 3, decks, scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 5)), 'turn 5, its upkeep', 120_000);
 				const lines = s.lines.length;
@@ -446,7 +448,7 @@ forgeDescribe(title, (config) => {
 			];
 			const scenario = ['turn=9', 'activeplayer=human', 'activephase=MAIN1', ...side('human', 501), ...side('ai', 601)].join('\n');
 			const decks: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
-			const s = await startScenario(config, { seed: 9, decks, scenario, skipOpening: true });
+			const s = await startScenario(config, { ownJvm: true, seed: 9, decks, scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 10) && inOwnMain(s, 1, 10)), 'turn 10, its first main', 120_000);
 				const { from, again } = await killAndRestore(s, 10);
@@ -480,7 +482,7 @@ forgeDescribe(title, (config) => {
 				'aibattlefield=Mountain;Mountain',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(config, { seed: 11, decks: [deck('BLB A', ['40 Mountain']), deck('BLB B', ['40 Mountain'])], scenario, skipOpening: true });
+			const s = await startScenario(config, { ownJvm: true, seed: 11, decks: [deck('BLB A', ['40 Mountain']), deck('BLB B', ['40 Mountain'])], scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
 				const instigators = (): { id: number; token: boolean }[] =>

@@ -46,7 +46,8 @@ forgeDescribe("a seat's own settings come back with its game, against real Forge
 	it(
 		'a server restart: the adopted match has full control, auto-yield, the stop and the remembered trigger answer',
 		async () => {
-			const s = await startScenario(config, { seed: 4401, decks: DECKS });
+			// Its own JVM: a restart hands the JVM over to a second pool.
+			const s = await startScenario(config, { ownJvm: true, seed: 4401, decks: DECKS });
 			try {
 				await toTurnOne(s);
 				// The upkeep is behind this turn: a stop there is for turn 2, and the replay goes through turn 1's.
@@ -68,7 +69,8 @@ forgeDescribe("a seat's own settings come back with its game, against real Forge
 	it(
 		'a parked game picked up again from its record keeps full control and the stop',
 		async () => {
-			const s = await startScenario(config, { seed: 4402, decks: DECKS });
+			// Its own JVM: the pool below takes over every JVM in the work directory, the suite's too.
+			const s = await startScenario(config, { ownJvm: true, seed: 4402, decks: DECKS });
 			const dir = mkdtempSync(join(tmpdir(), 'cardtable-carry-parked-'));
 			let resumed: Match | null = null;
 			let pool: ReturnType<typeof jvmHostFactory<BridgeLine, BridgeCommand>> | null = null;

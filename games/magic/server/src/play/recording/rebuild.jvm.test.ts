@@ -22,7 +22,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { ClientFrameSchema, deltaKey, DELTA_TYPE, type ServerFrame } from '@hadoku/forge-wire';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import type { ServerEnvelope } from '@hadoku/shared';
@@ -378,10 +378,6 @@ async function playAndRebuild(config: JvmHostConfig, spec: ForgeMatchSpec, maxTu
 }
 
 forgeDescribe('rebuild from the action log [nightly]', (config) => {
-	afterAll(async () => {
-		await waitUntil(() => liveJvmCount() === 0, 'every JVM to exit', 20_000);
-	});
-
 	it('rebuilds the same game, and the same watcher stream, from the action log alone', async () => {
 		await playAndRebuild(
 			config,

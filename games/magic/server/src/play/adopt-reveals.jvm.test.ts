@@ -41,7 +41,7 @@ forgeDescribe('a server restart keeps what a reveal showed, against real Forge',
 	it(
 		'Thoughtseize, then a restart: seat 0 still sees the two cards left in hand, and seat 1 and the watcher still know it saw them',
 		async () => {
-			const s = await startScenario(config, { seed: 4301, decks: DECKS, scenario: scenarioText('thoughtseize') });
+			const s = await startScenario(config, { ownJvm: true, seed: 4301, decks: DECKS, scenario: scenarioText('thoughtseize') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 to hold priority at its own turn-1 main phase', 20_000, s);

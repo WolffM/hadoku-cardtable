@@ -22,9 +22,9 @@
  * `CARDTABLE_SCENARIO_START_RUNS` is the starts per scenario: 3 by default, 10 on a
  * nightly run. With the fix reverted a start lost a push 39 times in 40 (A-repro.md §5),
  * so three starts miss a regression about once in eight thousand runs; the mutation
- * proof itself ran 50 per scenario. Starts run one at a time: `Scenario.stop()`
- * waits for the PROCESS's live-JVM count to reach zero, so two matches in one process
- * would each wait on the other. Load comes from running several processes at once.
+ * proof itself ran 50 per scenario. Starts run one at a time, in the suite's one JVM
+ * (`forgeDescribe`); the `slow-scan` case's fault is a JVM option, so it boots its own.
+ * Load comes from running several processes at once.
  */
 
 import { expect, it } from 'vitest';

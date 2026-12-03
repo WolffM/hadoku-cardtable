@@ -11,12 +11,12 @@
  * claim is about gaps in milliseconds.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ClientFrameSchema, coreTypes, currentFace, deltaKey, deltaKeyId, deltaKeyType, DELTA_TYPE, idsOf, isPriorityPrompt, strOf, type ServerFrame } from '@hadoku/forge-wire';
-import { afterEach, describe } from 'vitest';
+import { afterAll, afterEach, describe } from 'vitest';
 
 import { playWorkDir } from '@hadoku/game-server/play/local-jvm';
 import { jvmHostFactory, matchStderrPath, type JvmHostFactory, type JvmPoolOptions } from '@hadoku/game-server/play/host';
@@ -48,12 +48,69 @@ export const nightly = process.env.CARDTABLE_JVM_NIGHTLY === '1';
  * names another), and `nightly` gates it on {@link nightly} as well. `body` gets the config; a
  * skipped suite's body still runs, for vitest to collect its titles, and gets a config whose every
  * read throws the reason, because only hooks and tests read it and a skipped suite runs neither.
+ *
+ * The config is the suite's own copy, and the key to its one JVM: every scenario started on it
+ * runs in that JVM ({@link SuiteJvm}), and when the suite ends the JVM is reaped and every JVM
+ * this process started is waited out, so none is left for the next file.
  */
 export function forgeDescribe(name: string, body: (config: JvmHostConfig) => void, options: { jvm?: JvmAvailability; nightly?: boolean } = {}): void {
 	const jvm = options.jvm ?? available;
 	const reason = !jvm.ok ? jvm.reason : options.nightly === true && !nightly ? 'CARDTABLE_JVM_NIGHTLY is not 1' : null;
-	const config = jvm.ok && reason === null ? jvm.config : unreadableConfig(reason ?? '');
-	describe.skipIf(reason !== null)(reason === null ? name : `${name} — SKIPPED: ${reason}`, () => body(config));
+	const config = jvm.ok && reason === null ? { ...jvm.config } : unreadableConfig(reason ?? '');
+	describe.skipIf(reason !== null)(reason === null ? name : `${name} — SKIPPED: ${reason}`, () => {
+		const suite: SuiteJvm = { pool: null, spawned: [], live: new Set() };
+		suites.set(config, suite);
+		afterAll(async () => {
+			await reap(suite);
+			await waitUntil(() => liveJvmCount() === 0, 'every JVM this suite started to exit', 30_000);
+		}, 60_000);
+		body(config);
+	});
+}
+
+/**
+ * One `forgeDescribe` suite's JVM pool. A JVM's boot was 97 % of a scenario's start, so every
+ * scenario the suite starts on its config is placed into one JVM, as production places 25 matches
+ * in one, instead of booting its own. Built at the suite's first such start.
+ */
+interface SuiteJvm {
+	pool: JvmHostFactory<BridgeLine, BridgeCommand> | null;
+	/** Every JVM the pool has spawned (`jvm-spawned`), for a scenario placed into one booted before it began. */
+	readonly spawned: Record<string, unknown>[];
+	/** The logs of the scenarios on it not yet stopped: what the pool logs reaches each. */
+	readonly live: Set<Record<string, unknown>[]>;
+}
+
+const suites = new WeakMap<JvmHostConfig, SuiteJvm>();
+/** The suites' pools built and not yet reaped. */
+const pools = new Set<SuiteJvm>();
+
+/**
+ * The suite's pool, built on first use. It keeps a JVM warm: a pool that keeps none retires its JVM
+ * the moment its last match ends, so the next scenario would boot again.
+ */
+function suitePool(suite: SuiteJvm, config: JvmHostConfig): JvmHostFactory<BridgeLine, BridgeCommand> {
+	if (suite.pool === null) {
+		suite.pool = forgeJvmHostFactory(config, {
+			warm: true,
+			log: (e) => {
+				if (e.evt === 'jvm-spawned') suite.spawned.push(e);
+				for (const logs of suite.live) logs.push(e);
+			},
+		});
+		pools.add(suite);
+	}
+	return suite.pool;
+}
+
+/** Kill the suite's JVM and wait until the pool holds none. */
+async function reap(suite: SuiteJvm): Promise<void> {
+	const pool = suite.pool;
+	if (pool === null) return;
+	suite.pool = null;
+	pools.delete(suite);
+	pool.reapOnExit();
+	await waitUntil(() => pool.jvms().length === 0, "the suite's JVM to exit", 30_000);
 }
 
 function unreadableConfig(reason: string): JvmHostConfig {
@@ -70,7 +127,7 @@ export function forgeJvmHostFactory(config: JvmHostConfig, options?: JvmPoolOpti
 }
 
 /** Every scenario started and not yet stopped, by the function that ends it. */
-const running = new Set<() => void>();
+const running = new Set<() => Promise<void>>();
 
 /**
  * A scenario never outlives the test that started it.
@@ -87,9 +144,9 @@ const running = new Set<() => void>();
  * Registered here, once, because this module is evaluated by every suite that
  * can start a scenario, and a hook at a module's top level is that suite's own.
  */
-afterEach(() => {
-	for (const end of [...running]) end();
-});
+afterEach(async () => {
+	for (const end of [...running]) await end();
+}, 60_000);
 
 export function deck(name: string, lines: readonly string[]): string {
 	return `[metadata]\nName=${name}\n[main]\n${lines.join('\n')}\n`;
@@ -328,7 +385,10 @@ export interface Scenario {
 	workDir: string;
 	/** The `bridge.stderr.txt` of the JVM hosting this match (it is the JVM's, shared with any other match on it); null before placement. */
 	stderrPath(): string | null;
-	/** That file's text. Throws when there is none to read, so a check for what is NOT in it cannot pass on an empty read. */
+	/**
+	 * That file's text from this match's placement on, since a suite's JVM ran the suite's earlier matches too. Throws
+	 * when there is no file to read, so a check for what is NOT in it cannot pass on an empty read.
+	 */
 	stderr(): string;
 	sent: Stamped[];
 	lines: (BridgeLine & { t: string; hostT: number })[];
@@ -418,6 +478,14 @@ export interface ScenarioOptions {
 	hold?: (frame: ServerFrame & Record<string, unknown>) => boolean;
 	/** `MatchDeps.actSilenceMs`, so a lost-ask suite need not wait out production's. */
 	actSilenceMs?: number;
+	/**
+	 * A JVM of the scenario's own rather than its suite's: for one that kills its JVM (`pidNow`),
+	 * hands it over ({@link Scenario.restart}) or gives the work directory to a pool of the test's
+	 * own, which takes over every JVM it finds there. A config other than the one `forgeDescribe`
+	 * handed the suite (a fault's JVM option) runs on its own JVM too. Either way every suite's JVM is
+	 * reaped first, so the scenario has the work directory to itself.
+	 */
+	ownJvm?: boolean;
 }
 
 export async function startScenario(config: JvmHostConfig, options: ScenarioOptions): Promise<Scenario> {
@@ -434,7 +502,15 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 	const logs: Record<string, unknown>[] = [];
 	const seats: Scenario['seats'] = [];
 	const pressed = new Set<number>();
-	let jvm = forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
+	const suite = options.ownJvm === true ? undefined : suites.get(config);
+	if (suite === undefined) for (const other of [...pools]) await reap(other);
+	else {
+		logs.push(...suite.spawned);
+		suite.live.add(logs);
+	}
+	let jvm = suite === undefined ? forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) }) : suitePool(suite, config);
+	/** Where this scenario's match began in each JVM's stderr: a suite's JVM's file holds every match it ran. */
+	const stderrFrom = new Map<string, number>();
 	let host: MatchHost<BridgeCommand> | null = null;
 	const tapped = (events: HostEvents<BridgeLine, BridgeCommand>): HostEvents<BridgeLine, BridgeCommand> => ({
 		...events,
@@ -448,6 +524,10 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 		seatsChanged: (_m, told) => seats.push({ t: performance.now(), seats: told }),
 		log: (e) => {
 			logs.push(e);
+			if (e.evt === 'match-placed' && typeof e.hostId === 'string') {
+				const path = join(config.workDir, e.hostId, 'bridge.stderr.txt');
+				if (!stderrFrom.has(path)) stderrFrom.set(path, existsSync(path) ? statSync(path).size : 0);
+			}
 			// The server passed this seat's stop itself and withheld that prompt, so the seat's latest
 			// prompt here is an older one: it is answered too, and no driver may press it again. A
 			// driver that did pressed OK while Forge already stood at the seat's NEXT window, and passed
@@ -491,18 +571,26 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 		const epoch = current().epoch;
 		return sent.filter((x) => x.envelope.cursor.epoch === epoch);
 	};
-	// Killed, not waited out: the bridge's own clean stop takes 4.4 s on a real
-	// match (measured 2026-10-06; `host.ts`, "Going down") and nothing a scenario
-	// asserts is about how its JVM ends. `jvm.test.ts` keeps the clean stop covered.
-	const end = (): void => {
+	// A suite's JVM stays for its next scenario: the match ends, and its slot there is waited out. A
+	// JVM of the scenario's own is killed, not waited out: the bridge's own clean stop takes 4.4 s on
+	// a real match (measured 2026-10-06; `host.ts`, "Going down") and nothing a scenario asserts is
+	// about how its JVM ends. `jvm.test.ts` keeps the clean stop covered.
+	const end = async (): Promise<void> => {
 		if (!running.delete(end)) return;
 		current().stop();
+		if (suite !== undefined) {
+			suite.live.delete(logs);
+			const pool = jvm;
+			await waitUntil(() => !pool.jvms().some((j) => j.matches.includes(first.id) || j.waiting.includes(first.id)), "this match's slot in the suite's JVM", 45_000);
+			return;
+		}
 		jvm.reapOnExit();
+		await waitUntil(() => jvm.jvms().length === 0, "this scenario's JVM to exit", 30_000);
 	};
 	running.add(end);
 	const started = await first.whenRunning(120_000);
 	if (!started.ok) {
-		end();
+		await end();
 		throw new Error(`match did not start: ${started.error}`);
 	}
 
@@ -522,7 +610,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 		stderr: () => {
 			const path = matchStderrPath(config.workDir, logs, first.id);
 			if (path === null) throw new Error(`match ${first.id} was never placed in a JVM, so it has no bridge stderr`);
-			return readFileSync(path, 'utf8');
+			return readFileSync(path).subarray(stderrFrom.get(path) ?? 0).toString('utf8');
 		},
 		sent,
 		lines,
@@ -665,6 +753,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 			return restored;
 		},
 		async restart() {
+			if (suite !== undefined) throw new Error('restart() hands the JVM over to a second pool: start the scenario with ownJvm: true');
 			if (!current().handOver()) throw new Error(`match ${first.id} could not be handed over`);
 			jvm.handOverAll();
 			const next = forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
@@ -680,10 +769,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 			if (adopted === null) throw new Error(`match ${first.id} was not adopted`);
 			return adopted;
 		},
-		async stop() {
-			end();
-			await waitUntil(() => liveJvmCount() === 0, "this match's JVM to exit", 30_000);
-		},
+		stop: end,
 	};
 	return self;
 }
@@ -850,10 +936,10 @@ export function cleanupDiscard(s: Scenario, seat: number, discarding: Set<number
 	if (card !== undefined) s.select(seat, card.id);
 }
 
-/** The JVM the match runs on now: the last one spawned, the one a test kills to make it fail. */
+/** The pid of the JVM the match runs on now, by its latest placement or adoption: the one a test kills to make it fail. */
 export function pidNow(s: Scenario): number {
-	const spawned = s.logs.filter((l) => l.evt === 'jvm-spawned');
-	return spawned[spawned.length - 1]?.pid as number;
+	const hostId = s.logs.findLast((l) => (l.evt === 'match-placed' || l.evt === 'match-resumed') && l.matchId === s.match.id)?.hostId;
+	return s.logs.find((l) => l.evt === 'jvm-spawned' && l.id === hostId)?.pid as number;
 }
 
 /** Press OK once on every NEW stop of either seat, until `done`. */
