@@ -1,0 +1,18 @@
+# A Phyrexian cost paid with life, the rest from mana already floating. Alice (`human…`, seat 0)
+# holds Porcelain Legionnaire ({2}{W/P}) with Sunbaked Canyon and a Plains out. She taps the Canyon
+# for {W} (paying 1 life, so that tap cannot be undone) and then the Plains, floating {W}{W}, and
+# casts it: life pays the {W/P}, the pool is what pays the {2}, and the only card the payment
+# highlights is the Plains, for the undo of its tap.
+turn=3
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Porcelain Legionnaire
+humanbattlefield=Sunbaked Canyon;Plains
+humanlibrary=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+humangraveyard=
+aihand=
+aibattlefield=Island
+ailibrary=Island;Island;Island;Island;Island;Island
+aigraveyard=
