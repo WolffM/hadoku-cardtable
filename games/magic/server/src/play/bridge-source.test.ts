@@ -22,8 +22,8 @@ const SOURCES: ReadonlyMap<string, string> = new Map(
 		.map((name) => [name, readFileSync(join(BRIDGE, name), 'utf8')]),
 );
 
-/** The classes that are top-level files of their own, not nested in PlayBridge. */
-const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui', 'SeatGui', 'BridgeJson', 'BoardFacts'];
+/** The classes that are top-level files of their own, nested in no other bridge file. */
+const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui', 'SeatGui', 'BridgeJson', 'BoardFacts', 'PromptFacts'];
 
 const TOP_LEVEL = /^(?:(?:public|final|abstract|sealed|non-sealed|strictfp)\s+)*(?:class|interface|record|enum)\s+(\w+)/gm;
 
@@ -41,7 +41,7 @@ describe('the bridge source', () => {
 		expect(notice).toHaveLength(14);
 		for (const name of OWN_FILES) {
 			expect(SOURCES.has(`${name}.java`), `${name}.java`).toBe(true);
-			expect(SOURCES.get('PlayBridge.java'), `PlayBridge nests ${name}`).not.toMatch(new RegExp(`^\\s+(?:\\w+\\s+)*(?:class|interface|record|enum)\\s+${name}\\b`, 'm'));
+			for (const [file, text] of SOURCES) expect(text, `${file} nests ${name}`).not.toMatch(new RegExp(`^[ \\t]+(?:\\w+\\s+)*(?:class|interface|record|enum)\\s+${name}\\b`, 'm'));
 		}
 		for (const [name, text] of SOURCES) {
 			const lines = text.split('\n');
@@ -66,16 +66,16 @@ describe('the bridge source', () => {
 		for (const kind of kinds) expect(doc, kind).toContain(`{@code ${kind}}`);
 	});
 
-	it("keeps the bridge's statics once: no static method name in two of PlayBridge, BridgeJson and BoardFacts, and neither holder has instance state", () => {
+	it("keeps the bridge's statics once: no static method name in two of PlayBridge, BridgeJson, BoardFacts, PromptFacts and SeatGui, and no pure holder has instance state", () => {
 		const DECL = /^ {4}(?:(?:public|private|protected|final|synchronized)\s+)*static\s+(?:(?:final|synchronized)\s+)*(?:<[^>]+>\s+)?[\w.<>[\], ?]+?\s+(\w+)\s*\(/gm;
 		const owners = new Map<string, string[]>();
-		for (const holder of ['PlayBridge', 'BridgeJson', 'BoardFacts']) {
+		for (const holder of ['PlayBridge', 'BridgeJson', 'BoardFacts', 'PromptFacts', 'SeatGui']) {
 			const text = SOURCES.get(`${holder}.java`);
 			expect(text, `${holder}.java`).toBeDefined();
 			for (const name of new Set([...(text ?? '').matchAll(DECL)].map((m) => m[1]))) owners.set(name, [...(owners.get(name) ?? []), holder]);
 		}
 		expect([...owners].filter(([, holders]) => holders.length > 1).map(([name, holders]) => `${name}: ${holders.join(', ')}`)).toEqual([]);
-		for (const holder of ['BridgeJson', 'BoardFacts']) {
+		for (const holder of ['BridgeJson', 'BoardFacts', 'PromptFacts']) {
 			const members = (SOURCES.get(`${holder}.java`) ?? '').split('\n').filter((line) => /^ {4}[^ /*@}]/.test(line));
 			expect(members.filter((line) => !/\bstatic\b/.test(line) && !/^ {4}record\b/.test(line) && line !== `    private ${holder}() { }`), `${holder} holds state`).toEqual([]);
 		}
