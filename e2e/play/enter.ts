@@ -2,9 +2,6 @@
  * Into a match through the product, for the specs that are not about getting
  * there: alice makes a room, bob opens it, each loads their own deck and readies,
  * the SERVER starts the match, and both boards are drawn.
- *
- * `table-fit.spec.ts` keeps its own copy of this (it also opens the log and takes
- * screenshots); this one is what the wave 31 specs share.
  */
 
 import { expect, type APIRequestContext } from '@playwright/test';
@@ -37,14 +34,20 @@ export async function twoLegalDecks(api: APIRequestContext, origin: string): Pro
 }
 
 /**
- * Alice makes a room, bob opens it, each loads a legal deck of their own, and alice readies. Bob's
- * Ready (`ready-toggle`) is the press that starts the match; it is left to the caller, so a spec can
- * arrange what either screen is doing at the moment the match begins. Returns the room URL.
+ * Alice makes a room (named `name` when given), bob opens it, each loads a legal deck of their own, and
+ * alice readies. Bob's Ready (`ready-toggle`) is the press that starts the match; it is left to the
+ * caller, so a spec can arrange what either screen is doing at the moment the match begins. Returns the
+ * room URL and the era and decks it seated.
  */
-export async function seatBoth(alice: Friend, bob: Friend, origin: string): Promise<string> {
+export async function seatBoth(
+  alice: Friend,
+  bob: Friend,
+  origin: string,
+  { name = `e2e w31 ${Date.now()}` }: { name?: string } = {},
+): Promise<{ roomUrl: string; choice: Awaited<ReturnType<typeof twoLegalDecks>> }> {
   const choice = await twoLegalDecks(alice.context.request, origin);
   await alice.page.goto(`${origin}${PREFIX}/`);
-  await submitCreateRoom(alice.page, { name: `e2e w31 ${Date.now()}` });
+  await submitCreateRoom(alice.page, { name });
   await alice.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
   const roomUrl = alice.page.url();
   await bob.page.goto(roomUrl);
@@ -63,12 +66,12 @@ export async function seatBoth(alice: Friend, bob: Friend, origin: string): Prom
   }
   await alice.page.getByTestId('ready-toggle').click();
   await expect(alice.page.getByTestId('ready-toggle')).toHaveAttribute('aria-pressed', 'true');
-  return roomUrl;
+  return { roomUrl, choice };
 }
 
 /** Both friends on a live match board; returns the match id and the room URL they entered by. */
 export async function enterMatch(alice: Friend, bob: Friend, origin: string): Promise<{ matchId: string; roomUrl: string }> {
-  const roomUrl = await seatBoth(alice, bob, origin);
+  const { roomUrl } = await seatBoth(alice, bob, origin);
   await bob.page.getByTestId('ready-toggle').click();
   const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
   await alice.page.waitForURL(matchUrl, { timeout: 120_000 });

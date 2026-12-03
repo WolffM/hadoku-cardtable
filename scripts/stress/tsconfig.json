@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // e2e's own options (`e2e/tsconfig.json`): each spec here runs only after it is copied into
+    // `e2e/`, so it is checked as if it stood there.
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "declaration": false,
+    "sourceMap": false,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    // A spec's imports are written from `e2e/`: `./play/…` and `./identities.ts` find e2e's files from
+    // either folder here, and `../packages/…` finds the repo's from this one, as it does from e2e's.
+    "rootDirs": ["../../e2e", "hosting", "tournament", ".", "../.."],
+    // Playwright is e2e's dependency, not the root's.
+    "paths": { "@playwright/test": ["../../e2e/node_modules/@playwright/test/index.d.ts"] }
+  },
+  "include": ["hosting/*.spec.ts", "tournament/*.spec.ts"]
+}

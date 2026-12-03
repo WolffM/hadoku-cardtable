@@ -34,16 +34,15 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { expect, test, type Browser, type Page, type WebSocket } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import type { DraftCard } from '../packages/shared/src/index.ts';
 import { isPodAi } from '../packages/shared/src/pod.ts';
 
 import { PREFIX } from './identities.ts';
 import { makeTitled, resizeWindow, roomIdFromAddress, serverLog } from './play/board.ts';
-import { openFriend, type Friend } from './play/browser.ts';
-import { connectHands, type Hands } from './play/hands.ts';
+import { connectHands } from './play/hands.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { attachPage, draft, look, openPlayer, stopHands, topColours, type Player as PodPlayer, type WireCard } from './play/pod-player.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { readyPod } from './podSeats.ts';
@@ -59,8 +58,6 @@ const RUNBOOK = readFileSync(resolve(import.meta.dirname, '..', 'docs', 'TOURNAM
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const say = (line: string): void => console.log(`[drill] ${line}`);
-
-type WireCard = Pick<DraftCard, 'cardId' | 'name' | 'colors' | 'typeLine' | 'manaValue'> & { rarity?: string };
 
 interface RoomBody {
   members: { id: string; name: string }[];
@@ -106,20 +103,12 @@ interface LiveTable {
 /** What a person at a table does with the game in front of them. */
 type Policy = 'play' | 'concede' | 'wait';
 
-interface Player {
-  f: Friend;
-  name: string;
-  id: string;
-  pack: () => readonly WireCard[] | null;
-  picks: WireCard[];
+interface Player extends PodPlayer {
   policy: Policy;
   /** Server bars and asks never reach this screen (the softlock): Forge waits on a question the page was not shown. */
   dropBars: boolean;
   dropped: number;
-  hands: Hands | null;
-  handsFor: string;
   results: string[];
-  errors: string[];
 }
 
 interface Row {
@@ -182,29 +171,8 @@ class OperatorConsole {
 
 /* ── players ─────────────────────────────────────────────────────────── */
 
-function capturePack(page: Page): () => readonly WireCard[] | null {
-  let latest: readonly WireCard[] | null = null;
-  page.on('websocket', (ws: WebSocket) => {
-    ws.on('framereceived', (frame) => {
-      if (typeof frame.payload !== 'string' || !frame.payload.startsWith('42') || !frame.payload.includes('"draft:s2c"')) return;
-      let decoded: unknown;
-      try {
-        decoded = JSON.parse(frame.payload.slice(frame.payload.indexOf('[')));
-      } catch {
-        return; // a torn frame: the next one carries the same state again
-      }
-      const viewer = (decoded as [string, { view?: { viewer?: { kind?: string; pack?: WireCard[] } } }])[1].view?.viewer;
-      if (viewer?.kind === 'seat' && Array.isArray(viewer.pack)) latest = viewer.pack;
-    });
-  });
-  return () => latest;
-}
-
-/** A page for `p`: their draft pack read off the wire, and the softlock's filter in front of their socket. */
-async function attachPage(p: Player, page: Page): Promise<void> {
-  page.setDefaultNavigationTimeout(90_000);
-  p.pack = capturePack(page);
-  page.on('pageerror', (err) => p.errors.push(`pageerror ${String(err).slice(0, 300)}`));
+/** The softlock's filter in front of `page`'s socket: while `p.dropBars`, no bar or ask reaches the screen. */
+async function filterBars(p: Player, page: Page): Promise<void> {
   await page.routeWebSocket(/\/socket\.io\//, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((message) => server.send(message));
@@ -218,87 +186,10 @@ async function attachPage(p: Player, page: Page): Promise<void> {
   });
 }
 
-async function openPlayer(browser: Browser, name: string): Promise<Player> {
-  const f = await openFriend(browser, name);
-  const p: Player = {
-    f,
-    name,
-    id: '',
-    pack: () => null,
-    picks: [],
-    policy: 'wait',
-    dropBars: false,
-    dropped: 0,
-    hands: null,
-    handsFor: '',
-    results: [],
-    errors: [],
-  };
-  await attachPage(p, f.page);
+async function openPerson(browser: Browser, name: string): Promise<Player> {
+  const p = await openPlayer(browser, name, { policy: 'wait' as Policy, dropBars: false, dropped: 0, results: [] as string[] });
+  await filterBars(p, p.f.page);
   return p;
-}
-
-const RARITY_SCORE: Record<string, number> = {
-  mythic: 4,
-  rare: 3,
-  uncommon: 2,
-  common: 1,
-};
-
-function topColours(cards: readonly WireCard[]): string[] {
-  const counts = new Map<string, number>(['W', 'U', 'B', 'R', 'G'].map((c) => [c, 0]));
-  for (const card of cards) if (!/\bLand\b/.test(card.typeLine)) for (const c of card.colors) counts.set(c, (counts.get(c) ?? 0) + 1);
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 2)
-    .map(([c]) => c);
-}
-
-function choosePick(p: Player, pack: readonly WireCard[]): WireCard {
-  const pair = topColours(p.picks);
-  const score = (card: WireCard): number => {
-    let s = RARITY_SCORE[card.rarity ?? 'common'] ?? 1;
-    if (/\bCreature\b/.test(card.typeLine)) s += 1;
-    if (/\bLand\b/.test(card.typeLine)) s -= 2;
-    if (p.picks.length >= 5) s += card.colors.length === 0 ? 0.5 : card.colors.every((c) => pair.includes(c)) ? 4 : -3;
-    return s;
-  };
-  return [...pack].sort((a, b) => score(b) - score(a))[0]!;
-}
-
-/**
- * Picks until the draft is done, or until `stop()` says so before a pick: the person who walks away
- * from their pack. Returns whether the draft is done.
- */
-async function draft(p: Player, stop: () => boolean = () => false): Promise<boolean> {
-  const { page } = p.f;
-  const grid = page.getByRole('group', { name: 'Pack layout' }).getByRole('button', { name: 'grid' });
-  await expect(grid, `${p.name}: the draft is up`).toBeVisible({
-    timeout: UI_TIMEOUT,
-  });
-  if ((await grid.getAttribute('aria-pressed')) !== 'true') await grid.click();
-  const enabled = '[data-testid="pack"] button[data-testid="card"]:not([disabled])';
-  for (;;) {
-    const next = await page.waitForFunction(
-      (sel) =>
-        window.location.hash.startsWith('#/deck/') || document.querySelector('[role="group"][aria-label="Pack layout"]') === null ? 'done' : document.querySelector(sel) !== null ? 'pick' : null,
-      enabled,
-      { timeout: 5 * 60_000, polling: 100 },
-    );
-    if ((await next.jsonValue()) === 'done') return true;
-    if (stop()) return false;
-    const onPage = await page.locator(enabled).evaluateAll((els) => els.map((e) => e.getAttribute('data-card-id') ?? ''));
-    const pack = (p.pack() ?? []).filter((c) => onPage.includes(c.cardId));
-    const chosen = pack.length > 0 ? choosePick(p, pack) : null;
-    const target = chosen === null ? page.locator(enabled).first() : page.locator(`[data-testid="pack"] button[data-testid="card"][data-card-id="${chosen.cardId}"]`);
-    const clicked = await target.click({ timeout: 5_000 }).then(
-      () => true,
-      () => false,
-    );
-    if (clicked && chosen !== null) p.picks.push(chosen);
-    // Under the server's pick rate limit (15 burst, then one per 250 ms).
-    await page.waitForTimeout(450);
-  }
 }
 
 /** 23 spells in two colours, Auto for the lands, then Play. */
@@ -347,55 +238,6 @@ async function build(p: Player, stack: PlayStack): Promise<void> {
 }
 
 /* ── at the table: a person on their own page ────────────────────────── */
-
-interface Look {
-  hash: string;
-  board: boolean;
-  result: string | null;
-  enter: boolean;
-  next: boolean;
-  room: boolean;
-  sideboardReady: boolean;
-  concede: boolean;
-  tablePage: boolean;
-  door: string | null;
-  lit: boolean;
-  says: string;
-}
-
-async function look(page: Page): Promise<Look | null> {
-  try {
-    return await page.evaluate((): Look => {
-      const q = (sel: string): Element | null => document.querySelector(sel);
-      const usable = (sel: string): boolean => {
-        const el = q(sel) as HTMLButtonElement | null;
-        return el !== null && !el.disabled && el.getClientRects().length > 0;
-      };
-      return {
-        hash: window.location.hash,
-        board: q('[aria-label="Game board"]') !== null,
-        result: q('[data-testid="game-result"]')?.getAttribute('data-result') ?? (q('[data-testid="game-result"]') !== null ? '?' : null),
-        enter: usable('[data-testid="game-result-enter"]'),
-        next: usable('[data-testid="game-result-next"]'),
-        room: usable('[data-testid="game-result-room"]'),
-        sideboardReady: usable('[data-testid="sideboard-ready"]'),
-        concede: usable('[data-testid="live-concede"]'),
-        tablePage: q('[data-testid="table-page"]') !== null,
-        door: q('a[data-door]')?.getAttribute('data-door') ?? null,
-        lit: q('[data-testid="pod-tables-row"][data-call] [data-testid="pod-tables-play"]') !== null,
-        says: q('[data-testid="live-says"]')?.textContent ?? '',
-      };
-    });
-  } catch {
-    return null; // mid-navigation
-  }
-}
-
-async function stopHands(p: Player): Promise<void> {
-  if (p.hands === null) return;
-  await p.hands.close();
-  p.hands = null;
-}
 
 async function concede(p: Player): Promise<boolean> {
   const { page } = p.f;
@@ -524,7 +366,7 @@ test(titled('fire drill: the tournament runbook, symptom by symptom, in an 8-sea
   let over = false;
   const everyone: Player[] = [];
   try {
-    const [alice, bob, carol, drafter3, erin, admin] = await Promise.all(['alice', 'bob', 'carol', 'drafter3', 'erin', 'admin'].map((n) => openPlayer(browser, n)));
+    const [alice, bob, carol, drafter3, erin, admin] = await Promise.all(['alice', 'bob', 'carol', 'drafter3', 'erin', 'admin'].map((n) => openPerson(browser, n)));
     const people = [alice!, bob!, carol!, drafter3!];
     everyone.push(...people, erin!, admin!);
     const op = admin!;
@@ -704,19 +546,20 @@ test(titled('fire drill: the tournament runbook, symptom by symptom, in an 8-sea
       draft(drafter3!),
       // Bob closes his tab after two picks; he comes back once the pod is into pack 2.
       (async () => {
-        await draft(bob!, () => picksOf(bob!) >= 2);
+        await draft(bob!, { stop: () => picksOf(bob!) >= 2 });
         await bob!.f.page.close();
         say('bob closed his tab after 2 picks');
         await expect.poll(() => bobBack, { timeout: 15 * 60_000, intervals: [1_000] }).toBe(true);
         const page = await bob!.f.context.newPage();
-        await attachPage(bob!, page);
+        attachPage(bob!, page);
+        await filterBars(bob!, page);
         bob!.f.page = page;
         await page.goto(roomUrl());
         await draft(bob!);
       })(),
       // Carol stops picking in pack 2, once bob is back, and stays on her page; she picks again when the drill says.
       (async () => {
-        const done = await draft(carol!, () => bobPicking && picksOf(carol!) >= 16 && !carolRelease);
+        const done = await draft(carol!, { stop: () => bobPicking && picksOf(carol!) >= 16 && !carolRelease });
         if (done) return;
         carolHeld = true;
         say(`carol stops picking at ${picksOf(carol!)} picks`);

@@ -128,17 +128,16 @@ import { resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import { enabledCancel, enabledOk as enabledButtonOne, nextPhaseLive, offered, resizeWindow, twoLegalDecks } from './play/board.ts';
+import { enabledCancel, enabledOk as enabledButtonOne, nextPhaseLive, offered, resizeWindow } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { confirmYes } from './play/confirm.ts';
+import { seatBoth } from './play/enter.ts';
 import { connectHands, type Hands } from './play/hands.ts';
 import { forgeAvailability, RUN_DIR, startPlayStack } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
-import { submitCreateRoom } from './play/rooms.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { turnNumber } from './play/turn.ts';
 import { boxOf, chooseLanes, DRAG_HOOKS, endOfSlot, onTopPoint, pointerDrag, touchDragTraced, viewerSlot } from './play/w32.ts';
-import { choosePool } from './play/pool.ts';
 
 const PREFIX = '/cardtable';
 /** Play at least this far, so the check has seen many turn transitions. */
@@ -624,55 +623,15 @@ async function stateOf(f: Friend): Promise<Record<string, unknown>> {
 }
 
 /**
- * Into a match, through the product: alice creates a room, bob opens it, each
- * loads their own deck and readies, and the server starts the match. Returns
- * with both boards drawn.
+ * Into a match through the product (`seatBoth`), photographing the room's table before bob's
+ * Ready starts it. Returns with both boards drawn and measurable.
  */
-async function enterMatch(alice: Friend, bob: Friend, origin: string, summary: Record<string, unknown>): Promise<string> {
+async function enterFitMatch(alice: Friend, bob: Friend, origin: string, summary: Record<string, unknown>): Promise<string> {
   const friends = [alice, bob];
-  const choice = await twoLegalDecks(alice.context.request, origin);
+  const { choice } = await seatBoth(alice, bob, origin, { name: `e2e table fit ${Date.now()}` });
   summary.choice = choice;
-  await alice.page.goto(`${origin}${PREFIX}/`);
-  await submitCreateRoom(alice.page, { name: `e2e table fit ${Date.now()}` });
-  await alice.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
-  await bob.page.goto(alice.page.url());
-  /*
-   * The pool is the TABLE's and the leader is the one who moves it (wave 25 §B).
-   * Alice made the room, so it is hers; bob has no `format` control at all, and
-   * driving one on his page is a twenty-second wait for an element that is not
-   * coming. `choosePool` waits for the room to answer, so the slider reads the
-   * pool the room is on.
-   */
-  await expect(alice.page.getByTestId('constructed')).toBeVisible();
-  await choosePool(alice.page, choice.format);
-  await expect(bob.page.getByTestId('format-fixed'), "bob's screen follows it").toHaveAttribute(
-    'data-format',
-    choice.format,
-  );
-  for (const [f, deck] of [
-    [alice, choice.decks[0]],
-    [bob, choice.decks[1]],
-  ] as const) {
-    await expect(f.page.getByTestId('constructed')).toBeVisible();
-    // Choosing the deck IS loading it: there is no Load button any more (wave
-    // 22 §B). The picker is dead until the pool's own legality sweep answers,
-    // and it then offers only the decks that pool holds — so wait for it to
-    // come alive rather than selecting into the last pool's list.
-    await expect(f.page.getByTestId('deck-mine')).toBeEnabled();
-    // Wave 28 §C replaced the `<select>` with a `role="radiogroup"` of `role="radio"`
-    // buttons (*"we cannot use a standard dropdown for this"*), so `selectOption`
-    // throws `Element is not a <select> element`. `deck-mine` is still the root and
-    // every row still carries its library id, so picking a deck is still one line:
-    // `docs/planning/wave28-evidence/C-deck-chooser-e2e-recipe.md` is where that
-    // shape was promised, and this is it taken up. Neither spec is any lane's, so
-    // the manager took them once §C had landed.
-    await f.page.getByTestId('deck-mine').locator(`[data-deck-id="${deck}"]`).click();
-    await expect(f.page.getByTestId('ready-toggle'), `${f.name}: their own deck is legal`).toBeEnabled();
-  }
-  await alice.page.getByTestId('ready-toggle').click();
-  await expect(alice.page.getByTestId('ready-toggle')).toHaveAttribute('aria-pressed', 'true');
   // The room's table with one seat ready and one not, for a person to look at:
-  // both states of both pills are on this screen at once (wave 20 §A.4).
+  // both states of both pills are on this screen at once.
   if (SHOTS !== '') {
     mkdirSync(SHOTS, { recursive: true });
     await bob.page.screenshot({ path: resolve(SHOTS, 'room-table-bob.png') });
@@ -763,7 +722,7 @@ test(TITLE, async ({ browser }) => {
     }
     const origin = stack.origin;
 
-    const matchId = await enterMatch(alice, bob, origin, summary);
+    const matchId = await enterFitMatch(alice, bob, origin, summary);
 
     // Asks the game raises are the board's to answer, whenever they come.
     prompting = true;
@@ -936,7 +895,7 @@ test(TITLE, async ({ browser }) => {
     for (const g of friends) moments.push(await fitsNow(g, 'mid-game'));
 
     // The logbook open again, now the board has something on it — a more
-    // demanding fit proof than the empty board at `enterMatch`. Hands stay
+    // demanding fit proof than the empty board at `enterFitMatch`. Hands stay
     // paused: the panel covers the board while open, so nothing needs to
     // click through it.
     for (const f of friends) await toggleLog(f, true);
@@ -2055,7 +2014,7 @@ test(CROWD_TITLE, async ({ browser }) => {
     const bob = await openFriend(browser, 'bob');
     friends.push(alice, bob);
     for (const f of friends) await resizeWindow(f.page, SIZES[f.name as keyof typeof SIZES]);
-    await enterMatch(alice, bob, stack.origin, summary);
+    await enterFitMatch(alice, bob, stack.origin, summary);
 
     // Answer the coin toss on the board, so hands are dealt; then Forge parks
     // on the first keep-or-mulligan question and nothing moves — this test

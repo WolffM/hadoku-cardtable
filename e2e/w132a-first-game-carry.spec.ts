@@ -15,13 +15,13 @@
  * off the page's own history: no press of a door, and the game's address straight after.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { sitPodAt } from './podSeats.ts';
 
 import { PREFIX } from './identities.ts';
-import { litCard, makeTitled, ROOM_PAGE, toMyTable, resizeWindow, roomIdFromAddress } from './play/board.ts';
+import { litCard, makeTitled, ROOM_PAGE, toMyTable, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { routeRealIdentity, sitPickReady } from './play/tournament.ts';
 import { pickRadio } from './click-trail.ts';
 
 const forge = forgeAvailability();
@@ -66,27 +66,6 @@ async function recordTrail(p: Player): Promise<void> {
       true,
     );
   });
-}
-
-/** `/session/whoami` answers with this member's own id (`tournament.spec.ts`'s own fix), then a reload. */
-async function routeRealIdentity(p: Player, roomId: string): Promise<void> {
-  const roomBody = (await p.page.evaluate(
-    (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-    roomId,
-  )) as { members: { id: string; name: string }[] };
-  const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
-  if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
-  await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
-  await p.page.reload();
-  await resizeWindow(p.page, { width: 1280, height: 800 });
-}
-
-async function sitPickReady(p: Player, seat: number): Promise<void> {
-  await sitPodAt(p.page, seat);
-  await expect(p.page.getByTestId('seat-stand'), `${p.name}: holds a pod seat`).toBeVisible({ timeout: UI_TIMEOUT });
-  await p.page.getByTestId('deck-mine').getByTestId('deck-option').first().click();
-  await expect(p.page.getByTestId('ready-toggle'), `${p.name}: a legal deck enables Ready`).toBeEnabled({ timeout: UI_TIMEOUT });
-  await p.page.getByTestId('ready-toggle').click();
 }
 
 test(titled('a round’s first game carries both its players onto its board once, from the table’s page and from the hub; a watcher is moved nowhere, and a player back on the hub stays there'), async ({ browser }) => {

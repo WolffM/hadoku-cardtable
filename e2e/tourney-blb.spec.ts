@@ -40,23 +40,23 @@
  * the title says why. One scenario per dispatch: `-g "<key>"`. Only `CLAW_FIELDS` are registered unless
  * CARDTABLE_E2E_BIG_FIELDS=1.
  */
-import { expect, test, type Browser, type Page, type TestInfo, type WebSocket } from '@playwright/test';
+import { expect, test, type Browser, type TestInfo } from '@playwright/test';
 
-import type { DraftCard, PodView } from '../packages/shared/src/index.ts';
+import type { PodView } from '../packages/shared/src/index.ts';
 import { splitPods } from '../packages/shared/src/index.ts';
 
 import { PREFIX } from './identities.ts';
 import { lifeOf, makeTitled, resizeWindow, roomIdFromAddress, serverLog } from './play/board.ts';
-import { describePage, openFriend, type Friend } from './play/browser.ts';
+import { describePage } from './play/browser.ts';
 import { startClaws } from './play/claws.ts';
 import type { Fault } from './play/failover.ts';
 import { failoverRound } from './play/failover-field.ts';
-import { connectHands, type Hands } from './play/hands.ts';
+import { connectHands } from './play/hands.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { draft, hash32, look, openPlayer, stopHands, topColours, type Player as PodPlayer, type WireCard } from './play/pod-player.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { readyPod } from './podSeats.ts';
-import { pickFromPack } from './draftActions.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -133,36 +133,22 @@ const SCENARIOS = FAILOVER !== undefined ? [CLAWS_FIELD] : ALL_SCENARIOS.filter(
 
 const NAMES = ['alice', 'bob', 'carol', ...Array.from({ length: 14 }, (_, i) => `drafter${i + 3}`)];
 
-type Rarity = 'common' | 'uncommon' | 'rare' | 'mythic' | 'special' | 'basic';
-type WireCard = Pick<DraftCard, 'cardId' | 'name' | 'colors' | 'typeLine' | 'manaValue'> & { rarity?: Rarity };
-
 interface RoomBody {
   you: { id: string };
   members: { id: string; name: string }[];
   game: { pod: PodView | null };
 }
 
-interface Player {
-  f: Friend;
-  name: string;
-  id: string;
-  /** The last pack the draft socket sent this seat. */
-  pack: () => readonly WireCard[] | null;
-  picks: WireCard[];
+interface Player extends PodPlayer {
   /** My own result of every game, by table. */
   results: Map<string, ('victory' | 'defeat' | 'draw')[]>;
   /** What this agent did last, for a stall's evidence. */
   last: string;
   lastAt: number;
-  errors: string[];
   /** When the page logged its socket's connect attempt timing out: a finding unless the spec's own fault froze the server then. */
   socketTimeouts: number[];
   /** Every place the page went, with the time and what this agent did just before. */
   trail: string[];
-  hands: Hands | null;
-  handsFor: string;
-  /** This page's draft socket, frame by frame (`draftLine`), for a refused pick's evidence. */
-  wire: string[];
   /** Pressed Leave mid-draft and closed their page: out of the room for good. */
   gone: boolean;
 }
@@ -197,12 +183,6 @@ function note(p: Player, what: string): void {
 
 const isAi = (id: string): boolean => id === 'ai' || /^ai:\d+$/.test(id);
 
-function hash32(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-
 async function roomOf(p: Player, run: Pick<Run, 'stack' | 'roomId'>): Promise<RoomBody> {
   // A connection the edge drops (ECONNRESET under a full table's load) or a gateway answer from it (502–504: the
   // server behind it did not answer in time) is asked again, as a browser would; any other answer is final. A
@@ -222,67 +202,15 @@ async function roomOf(p: Player, run: Pick<Run, 'stack' | 'roomId'>): Promise<Ro
   }
 }
 
-/** One draft socket frame, short: when, which way, its kind, and the seat's pack as it stood. */
-function draftLine(dir: string, payload: string): string | null {
-  if (!payload.startsWith('42') || !payload.includes('"draft:')) return null;
-  let decoded: unknown;
-  try {
-    decoded = JSON.parse(payload.slice(payload.indexOf('[')));
-  } catch {
-    return null;
-  }
-  const body = (decoded as [string, Record<string, unknown>])[1] ?? {};
-  const view = body.view as { seq?: number; viewer?: { kind?: string; pack?: { cardId: string }[]; packNumber?: number; pickNumber?: number } } | undefined;
-  const pack = view?.viewer?.pack;
-  const packText = Array.isArray(pack) ? `pack ${pack.length} [${pack.slice(0, 3).map((c) => c.cardId).join(' ')}${pack.length > 3 ? ' …' : ''}]` : '';
-  const rest = Object.entries(body)
-    .filter(([k]) => k !== 'view')
-    .map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v).slice(0, 60) : String(v)}`)
-    .join(' ');
-  return `${new Date().toISOString().slice(11, 23)} ${dir} ${rest} ${view?.seq === undefined ? '' : `seq ${view.seq}`} ${packText}`.trim();
-}
-
-/** The draft socket's own pack for this seat, newest frame wins, and every frame into `wire`. Attached before the page opens a socket. */
-function capturePack(page: Page, wire: string[]): () => readonly WireCard[] | null {
-  let latest: readonly WireCard[] | null = null;
-  page.on('websocket', (ws: WebSocket) => {
-    ws.on('framesent', (frame) => {
-      const line = typeof frame.payload === 'string' ? draftLine('→', frame.payload) : null;
-      if (line !== null) wire.push(line);
-    });
-    ws.on('framereceived', (frame) => {
-      const line = typeof frame.payload === 'string' ? draftLine('←', frame.payload) : null;
-      if (line !== null) wire.push(line);
-      if (typeof frame.payload !== 'string' || !frame.payload.startsWith('42') || !frame.payload.includes('"draft:s2c"')) return;
-      let decoded: unknown;
-      try {
-        decoded = JSON.parse(frame.payload.slice(frame.payload.indexOf('[')));
-      } catch {
-        return; // a torn frame: the next one carries the same state again
-      }
-      const viewer = (decoded as [string, { view?: { viewer?: { kind?: string; pack?: WireCard[] } } }])[1].view?.viewer;
-      if (viewer?.kind === 'seat' && Array.isArray(viewer.pack)) latest = viewer.pack;
-    });
-  });
-  return () => latest;
-}
-
-async function openPlayer(browser: Browser, name: string): Promise<Player> {
-  const f = await openFriend(browser, name);
-  // Up to fifteen pages on one host: a load past a hundred can hold a page's first load past the config's twenty seconds.
-  f.page.setDefaultNavigationTimeout(90_000);
-  // And a press: nine pages opening the draft at once on a claw another job was loading (load 15 on 8 cores) found
-  // no element for twenty seconds on seven of them, the Pack layout button they had just seen drawn among them.
-  f.page.setDefaultTimeout(90_000);
-  const wire: string[] = [];
-  const p: Player = { f, name, id: '', wire, pack: capturePack(f.page, wire), picks: [], results: new Map(), last: '', lastAt: Date.now(), errors: [], socketTimeouts: [], trail: [], hands: null, handsFor: '', gone: false };
+async function openSeat(browser: Browser, name: string): Promise<Player> {
+  const p = await openPlayer<Omit<Player, keyof PodPlayer>>(browser, name, { results: new Map(), last: '', lastAt: Date.now(), socketTimeouts: [], trail: [], gone: false });
+  const { f } = p;
   f.page.on('framenavigated', (frame) => {
     if (frame !== f.page.mainFrame()) return;
     const hash = new URL(frame.url()).hash;
     p.trail.push(`${new Date().toISOString().slice(11, 19)} ${hash === '' ? '(no hash)' : hash} after "${p.last.slice(0, 60)}"`);
     if (p.trail.length > 30) p.trail.shift();
   });
-  f.page.on('pageerror', (err) => p.errors.push(`pageerror ${String(err).slice(0, 300)}`));
   f.page.on('console', (m) => {
     if (m.type() !== 'error') return;
     const text = m.text();
@@ -299,64 +227,15 @@ async function openPlayer(browser: Browser, name: string): Promise<Player> {
 
 /* ── the draft: a person's picks, by colour ─────────────────────────── */
 
-const RARITY_SCORE: Record<string, number> = { mythic: 4, rare: 3, uncommon: 2, common: 1 };
-const COLOURS = ['W', 'U', 'B', 'R', 'G'] as const;
-
-function topColours(cards: readonly WireCard[]): string[] {
-  const counts = new Map<string, number>(COLOURS.map((c) => [c, 0]));
-  for (const card of cards) if (!/\bLand\b/.test(card.typeLine)) for (const c of card.colors) counts.set(c, (counts.get(c) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([c]) => c);
-}
-
-/** A drafter's pick: the best card early, then the best card in their two colours. Each player leans a little differently. */
-function choosePick(p: Player, pack: readonly WireCard[]): WireCard {
-  const lean = (hash32(p.name) % 100) / 100;
-  const pair = topColours(p.picks);
-  const committed = p.picks.length >= 5;
-  const score = (card: WireCard): number => {
-    let s = RARITY_SCORE[card.rarity ?? 'common'] ?? 1;
-    if (/\bCreature\b/.test(card.typeLine)) s += 1 + lean;
-    if (/\bLand\b/.test(card.typeLine)) s -= 2;
-    if (committed) s += card.colors.length === 0 ? 0.5 : card.colors.every((c) => pair.includes(c)) ? 4 : -3;
-    // A stable tiebreak per player and card, so two players at one table differ.
-    return s + (hash32(`${p.name}:${card.cardId}`) % 1000) / 1000;
-  };
-  return [...pack].sort((a, b) => score(b) - score(a))[0]!;
-}
-
-/** `upTo` picks and stop (a leaver's), or the whole draft. */
-async function draft(p: Player, upTo = Number.POSITIVE_INFINITY): Promise<void> {
-  const { page } = p.f;
-  const grid = page.getByRole('group', { name: 'Pack layout' }).getByRole('button', { name: 'grid' });
-  await expect(grid, `${p.name}: the draft is up`).toBeVisible({ timeout: UI_TIMEOUT });
-  if ((await grid.getAttribute('aria-pressed')) !== 'true') await grid.click();
-  const enabled = '[data-testid="pack"] button[data-testid="card"]:not([disabled])';
-  for (let picked = 0; picked < upTo; picked++) {
-    const next = await page.waitForFunction(
-      // Done: the builder, or the draft screen gone (a field that ends at the draft stays in the room).
-      (sel) => (window.location.hash.startsWith('#/deck/') || document.querySelector('[role="group"][aria-label="Pack layout"]') === null ? 'done' : document.querySelector(sel) !== null ? 'pick' : null),
-      enabled,
-      { timeout: 3 * 60_000, polling: 100 },
-    );
-    if ((await next.jsonValue()) === 'done') break;
-    const onPage = await page.locator(enabled).evaluateAll((els) => els.map((e) => e.getAttribute('data-card-id') ?? ''));
-    const pack = (p.pack() ?? []).filter((c) => onPage.includes(c.cardId));
-    const chosen = pack.length > 0 ? choosePick(p, pack) : null;
-    const target = chosen === null ? page.locator(enabled).first() : page.locator(`[data-testid="pack"] button[data-testid="card"][data-card-id="${chosen.cardId}"]`);
-    const clicked = await pickFromPack(page, target, { timeout: 5_000 }).then(
-      () => true,
-      () => false,
-    );
-    if (clicked && chosen !== null) p.picks.push(chosen);
-    // Under the server's pick rate limit (15 burst, then one per 250 ms).
-    await page.waitForTimeout(450);
-  }
+/** The whole draft, or `upTo` picks (a leaver's). Each player leans a little differently. */
+async function drafts(p: Player, upTo?: number): Promise<void> {
+  await draft(p, { upTo, lean: (hash32(p.name) % 100) / 100 });
   note(p, `drafted ${p.picks.length} picks seen, colours ${topColours(p.picks).join('')}`);
 }
 
 /** A few picks, then Leave and close the page: the person who walks out mid-draft. */
 async function leaveMidDraft(p: Player, run: Run): Promise<void> {
-  await draft(p, 3);
+  await drafts(p, 3);
   // Off the room screen first, as the real Leave does (`leaveRoomThen`): a room screen still drawn
   // when its viewer stops being a member joins them again on the next read.
   await p.f.page.goto('about:blank');
@@ -442,59 +321,6 @@ async function build(p: Player, run: Run): Promise<void> {
 
 /* ── the tournament: a person on their own page ──────────────────────── */
 
-interface Look {
-  hash: string;
-  /** On the room page itself: its path, with no table in the hash. */
-  onRoom: boolean;
-  board: boolean;
-  result: string | null;
-  /** The result screen's own words on how the game ended. */
-  ending: string;
-  enter: boolean;
-  next: boolean;
-  room: boolean;
-  sideboardReady: boolean;
-  /** The sideboard step is up: Ready pressed, it waits for the other seat. */
-  sideboardStep: boolean;
-  concede: boolean;
-  tablePage: boolean;
-  door: string | null;
-  lit: boolean;
-  says: string;
-}
-
-async function look(page: Page): Promise<Look | null> {
-  try {
-    return await page.evaluate((): Look => {
-      const q = (sel: string): Element | null => document.querySelector(sel);
-      const usable = (sel: string): boolean => {
-        const el = q(sel) as HTMLButtonElement | null;
-        return el !== null && !el.disabled && el.getClientRects().length > 0;
-      };
-      return {
-        hash: window.location.hash,
-        // A room is its PATH, `room/<id>` (`packages/game-ui/src/screens/route.ts`); its tables are the hash.
-        onRoom: /\/room\/[^/]+\/?$/.test(window.location.pathname) && window.location.hash.length <= 2,
-        board: q('[aria-label="Game board"]') !== null,
-        result: q('[data-testid="game-result"]')?.getAttribute('data-result') ?? (q('[data-testid="game-result"]') !== null ? '?' : null),
-        ending: (q('[data-testid="game-result"] .live__result-ending')?.textContent ?? q('[data-testid="game-result"] h2')?.textContent ?? '').trim(),
-        enter: usable('[data-testid="game-result-enter"]'),
-        next: usable('[data-testid="game-result-next"]'),
-        room: usable('[data-testid="game-result-room"]'),
-        sideboardReady: usable('[data-testid="sideboard-ready"]'),
-        sideboardStep: q('[data-testid="sideboard-step"]') !== null,
-        concede: usable('[data-testid="live-concede"]'),
-        tablePage: q('[data-testid="table-page"]') !== null,
-        door: q('a[data-door]')?.getAttribute('data-door') ?? null,
-        lit: q('[data-testid="pod-tables-row"][data-call] [data-testid="pod-tables-play"]') !== null,
-        says: q('[data-testid="live-says"]')?.textContent ?? '',
-      };
-    });
-  } catch {
-    return null; // mid-navigation
-  }
-}
-
 interface Seat {
   tableId: string;
   opponent: string;
@@ -559,12 +385,6 @@ async function concede(p: Player, run: Run, why: string): Promise<boolean> {
   } finally {
     p.hands?.resume();
   }
-}
-
-async function stopHands(p: Player): Promise<void> {
-  if (p.hands === null) return;
-  await p.hands.close();
-  p.hands = null;
 }
 
 async function playTournament(p: Player, run: Run): Promise<void> {
@@ -798,7 +618,7 @@ async function runScenario(browser: Browser, scenario: Scenario, info: TestInfo)
   const stack = await startPlayStack(forge as { jar: string; res: string }, { env: { ...scenario.env, ...claws?.env } });
   const run: Run = { scenario, stack, roomId: '', roomUrl: '', players: [], findings: [], realTables: new Map(), done: false, info };
   try {
-    const players = await Promise.all(NAMES.slice(0, scenario.humans).map((n) => openPlayer(browser, n)));
+    const players = await Promise.all(NAMES.slice(0, scenario.humans).map((n) => openSeat(browser, n)));
     run.players = players;
     const leader = players[0]!;
 
@@ -876,7 +696,7 @@ async function runScenario(browser: Browser, scenario: Scenario, info: TestInfo)
     const drafted = Date.now();
     // A leaver per pod: its first person who is not the leader.
     const leaving = new Set(scenario.leaverPerPod === true ? pods.flatMap((pod) => pod.filter((id) => id !== leader.id && !isAi(id)).slice(0, 1)) : []);
-    await Promise.all(players.map((p) => (leaving.has(p.id) ? leaveMidDraft(p, run) : draft(p))));
+    await Promise.all(players.map((p) => (leaving.has(p.id) ? leaveMidDraft(p, run) : drafts(p))));
     say(`drafted in ${Math.round((Date.now() - drafted) / 1000)} s`);
     const staying = players.filter((p) => !p.gone);
     const afterDraft = (await roomOf(leader, run)).game.pod;

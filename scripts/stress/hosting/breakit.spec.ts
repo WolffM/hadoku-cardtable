@@ -78,17 +78,17 @@ function leftBehind(stack: PlayStack): Record<string, unknown> {
     ? readdirSync(stack.workDir).map((d) => {
         const run = join(stack.workDir, d);
         const rec = readJvmRecord(run);
-        return { dir: d, files: readdirSync(run).sort().join(','), pid: rec?.pid ?? null, spare: rec?.spare ?? null, orphanedAt: rec?.orphanedAt ?? null };
+        return { dir: d, files: readdirSync(run).sort().join(','), pid: rec?.pid ?? null, matches: rec?.matches.map((m) => m.matchId) ?? null, orphanedAt: rec?.orphanedAt ?? null };
       })
     : [];
   return { jvms, dirs };
 }
 
 function matchPid(stack: PlayStack, matchId: string): number {
-  // A match adopts the warm spare, so its run dir keeps the spare's name: find it by record.
+  // A run dir is named for its JVM, which hosts several matches: find the match in each record's own list.
   const rec = readdirSync(stack.workDir)
     .map((d) => readJvmRecord(join(stack.workDir, d)))
-    .find((r) => r?.matchId === matchId) ?? null;
+    .find((r) => r?.matches.some((m) => m.matchId === matchId) === true) ?? null;
   if (rec === null) throw new Error(`no jvm.json for ${matchId}: ${JSON.stringify(leftBehind(stack))}`);
   return rec.pid;
 }
@@ -512,7 +512,7 @@ test('C2b a JVM pause of BREAKIT_STOP_S seconds, then resume: does the match go 
     process.kill(pid, 'SIGCONT');
     await new Promise((r) => setTimeout(r, 2_000));
     const after = await probeRoundTrip(stack, alice, matchId);
-    const run = readdirSync(stack.workDir).map((d) => join(stack.workDir, d)).find((d) => readJvmRecord(d)?.matchId === matchId);
+    const run = readdirSync(stack.workDir).map((d) => join(stack.workDir, d)).find((d) => readJvmRecord(d)?.matches.some((m) => m.matchId === matchId) === true);
     const heartbeatTimeoutLogged = run === undefined ? null : /timed out after \d+ seconds/.test(readFileSync(join(run, 'bridge.stderr.txt'), 'utf8'));
     say('C2b', 'result', { stopS, before, after, heartbeatTimeoutLogged });
   } finally {
