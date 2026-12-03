@@ -7,11 +7,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { UnitSequencer, unitShard, unitWeights } from './unit-shards.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');
+const JAR_SUITE = /\.jvm\.test\.ts$/;
+/** The tracked unit files ci.yml's `unit` collects: every test outside e2e/ and forge/ but the jar suites. */
 const tracked = execFileSync('git', ['ls-files', '*.test.ts', '*.test.tsx'], { cwd: ROOT, encoding: 'utf8' })
   .split('\n')
-  .filter((f) => f !== '' && !/^(e2e|forge)\//.test(f));
+  .filter((f) => f !== '' && !/^(e2e|forge)\//.test(f) && !JAR_SUITE.test(f));
 const seconds = (files: string[]) => Object.values(unitWeights(files)).reduce((a, b) => a + b, 0);
-const JAR_SUITE = /\.jvm\.test\.ts$/;
 const LIVE_BOARD = 'games/magic/ui/src/play/live/LiveBoard.test.ts';
 const GESTURES = 'games/magic/ui/src/play/live/gestures/gestures.test.ts';
 
@@ -56,7 +57,7 @@ describe('unit-shards', () => {
         .filter((f) => f !== '');
     const picked = [...pick(1), ...pick(2)];
     expect(picked.filter((f) => JAR_SUITE.test(f))).toEqual([]);
-    expect(picked.sort()).toEqual(tracked.filter((f) => !JAR_SUITE.test(f)).sort());
+    expect(picked.sort()).toEqual([...tracked].sort());
   });
 
   it("ci.yml's unit step does not collect a *.jvm.test.ts", () => {

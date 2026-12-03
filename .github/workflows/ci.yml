@@ -190,9 +190,11 @@ jobs:
       - name: Image boundary (D13/D15) — the CDN hosts, we do not
         run: bash scripts/d13-gate.sh apps/ui/dist
 
-  # The unit suites, split by file across two runners (vitest `--shard`). One
-  # runner took about 6 minutes; the slowest suites are the JVM-free server
-  # ones, and they spread across both shards.
+  # The unit suites, on two runners (vitest `--shard`). The shards are packed by
+  # each file's measured seconds, not by file count: `UnitSequencer`
+  # (`scripts/ci/unit-shards.ts`) over `scripts/ci/unit-seconds.json`. The jar
+  # suites (`*.jvm.test.ts`) are not collected here: without Forge they only
+  # skip, and they run in forge.yml's `forge-jvm`.
   unit:
     name: unit (${{ matrix.shard }}/2)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -230,7 +232,7 @@ jobs:
 
       # vitest also writes `reports/vitest.json` (the root `vitest.config.ts` reporters).
       - name: Test
-        run: pnpm exec vitest run --passWithNoTests --shard=${{ matrix.shard }}/2
+        run: pnpm exec vitest run --passWithNoTests --shard=${{ matrix.shard }}/2 --exclude '**/*.jvm.test.ts'
 
       # Every test, red runs too, into the fleet test store (hadoku_site
       # docs/planning/unified-test-reporting-2026-11-23.md). One suite per shard: the

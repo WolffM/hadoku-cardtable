@@ -6,6 +6,9 @@
  * a run without `--shard` never calls it.
  *
  *   node scripts/ci/unit-shards.ts pick <i> <n>    shard i of n of this tree's unit files, one per line
+ *
+ * The jar suites (`*.jvm.test.ts`) are not unit files: ci.yml's `unit` excludes them, since without
+ * Forge they only skip, and forge.yml runs them.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -50,5 +53,5 @@ if (import.meta.filename === process.argv[1]) {
   const [cmd, i, n] = process.argv.slice(2);
   if (cmd !== 'pick') throw new Error('usage: unit-shards.ts pick <i> <n>');
   const files = execFileSync('git', ['ls-files', '*.test.ts', '*.test.tsx'], { cwd: join(import.meta.dirname, '..', '..'), encoding: 'utf8' });
-  console.log(unitShard(files.split('\n').filter((f) => f !== '' && !/^(e2e|forge)\//.test(f)), Number(i), Number(n)).join('\n'));
+  console.log(unitShard(files.split('\n').filter((f) => f !== '' && !/^(e2e|forge)\//.test(f) && !f.endsWith('.jvm.test.ts')), Number(i), Number(n)).join('\n'));
 }
