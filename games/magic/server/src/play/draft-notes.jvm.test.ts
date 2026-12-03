@@ -14,7 +14,7 @@
 
 import { withDraftNotes } from '@hadoku/deck';
 import type { ServerFrame } from '@hadoku/forge-wire';
-import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
+import { currentFace, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 import { expect, it } from 'vitest';
 
 import { castNamed, deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, startScenario, toDeclareAttackers, waitUntil, type Scenario } from './scenario.js';
@@ -75,9 +75,7 @@ interface Face {
 /** A card's current face as seat 0 holds it on the wire. */
 function faceOf(s: Scenario, id: number): Face {
 	const state = s.state(0);
-	const view = state.get(deltaKey(DELTA_TYPE.card, id));
-	const current = view?.CurrentState as { v?: number } | undefined;
-	const face = state.get(deltaKey(DELTA_TYPE.cardState, id * 16 + (current?.v ?? 0)));
+	const face = currentFace(state, id);
 	return {
 		power: (face?.Power as { v?: number } | undefined)?.v,
 		toughness: (face?.Toughness as { v?: number } | undefined)?.v,

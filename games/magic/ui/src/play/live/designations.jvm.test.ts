@@ -19,7 +19,7 @@ import { expect, it } from 'vitest';
 import { DEFAULT_STOP_POLICY } from '../../../../server/src/play/auto.ts';
 import { deck, everySeat, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { toBoardView } from '../adapter.ts';
-import { currentFace, DELTA_TYPE, deltaKey, idsOf, strOf } from '@hadoku/forge-wire';
+import { cardName, currentFace, DELTA_TYPE, deltaKey, idsOf } from '@hadoku/forge-wire';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Plains']), deck('Any B', ['40 Island'])];
 
@@ -29,7 +29,7 @@ function commandZone(s: Scenario, seat: number): { id: number; name: string | nu
   const player = state.get(deltaKey(DELTA_TYPE.player, s.match.seats[seat]?.playerId ?? -1));
   return idsOf(player, 'Command').map((id) => {
     const card = state.get(deltaKey(DELTA_TYPE.card, id));
-    return { id, name: strOf(currentFace(state, id), 'Name') ?? strOf(card, 'Name'), raw: { card, face: currentFace(state, id) } };
+    return { id, name: cardName(state, id), raw: { card, face: currentFace(state, id) } };
   });
 }
 

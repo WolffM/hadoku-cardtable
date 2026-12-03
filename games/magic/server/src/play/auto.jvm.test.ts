@@ -67,7 +67,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { ClientFrameSchema, type ServerFrame, deltaKey, DELTA_TYPE, WINDOW_FRAMES } from '@hadoku/forge-wire';
+import { cardName, ClientFrameSchema, currentFace, type ServerFrame, deltaKey, DELTA_TYPE, WINDOW_FRAMES } from '@hadoku/forge-wire';
 
 import {
 	DEFAULT_STOP_POLICY,
@@ -102,11 +102,6 @@ function ids(o: WireObj | undefined, k: string): number[] {
  * picked, so a driver that only presses a live OK parks there for good.
  */
 const CLEANUP_DISCARD = /^Cleanup Phase\nSelect \d+ card\(s\) to discard/;
-
-function str(o: WireObj | undefined, k: string): string | null {
-	const v = o?.[k] as { t?: string; v?: unknown } | undefined;
-	return v !== undefined && v.t === 'str' && typeof v.v === 'string' ? v.v : null;
-}
 
 /** One (prompt, buttons) window, paired off the RAW bridge stream — see {@link rowsFromRaw}'s own note. */
 interface RawRow {
@@ -332,12 +327,10 @@ forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 				const player = state.get(deltaKey(DELTA_TYPE.player, match.seats[seat]!.playerId ?? -1));
 				return ids(player, name).map((id) => {
 					const view = state.get(deltaKey(DELTA_TYPE.card, id));
-					const current = view?.CurrentState as { v?: number } | undefined;
-					const face = state.get(deltaKey(DELTA_TYPE.cardState, id * 16 + (current?.v ?? 0)));
-					const type = face?.Type as { core?: string[] } | undefined;
+					const type = currentFace(state, id)?.Type as { core?: string[] } | undefined;
 					return {
 						id,
-						name: str(face, 'Name') ?? str(view, 'Name') ?? `#${id}`,
+						name: cardName(state, id) ?? `#${id}`,
 						tapped: (view?.Tapped as { v?: boolean } | undefined)?.v === true,
 						land: type?.core?.includes('Land') === true,
 					};
@@ -663,12 +656,10 @@ forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 				const player = state.get(deltaKey(DELTA_TYPE.player, match.seats[seat]!.playerId ?? -1));
 				return ids(player, name).map((id) => {
 					const view = state.get(deltaKey(DELTA_TYPE.card, id));
-					const current = view?.CurrentState as { v?: number } | undefined;
-					const face = state.get(deltaKey(DELTA_TYPE.cardState, id * 16 + (current?.v ?? 0)));
-					const type = face?.Type as { core?: string[] } | undefined;
+					const type = currentFace(state, id)?.Type as { core?: string[] } | undefined;
 					return {
 						id,
-						name: str(face, 'Name') ?? str(view, 'Name') ?? `#${id}`,
+						name: cardName(state, id) ?? `#${id}`,
 						tapped: (view?.Tapped as { v?: boolean } | undefined)?.v === true,
 						land: type?.core?.includes('Land') === true,
 					};
@@ -873,8 +864,7 @@ forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 				// `chosenCostConfirm` answer it.
 				const seat0 = stateOf(0).get(deltaKey(DELTA_TYPE.player, match.seats[0]!.playerId ?? -1));
 				const wilds = ['Battlefield', 'Graveyard', 'Hand'].flatMap((z) => ids(seat0, z)).filter((id) => {
-					const view = stateOf(0).get(deltaKey(DELTA_TYPE.card, id));
-					return str(view, 'Name') === 'Evolving Wilds' || str(stateOf(0).get(deltaKey(DELTA_TYPE.cardState, id * 16)), 'Name') === 'Evolving Wilds';
+					return cardName(stateOf(0), id) === 'Evolving Wilds';
 				});
 				expect(wilds).toContain((row.confirmAbility as { hostCard?: { id: number } } | null)?.hostCard?.id);
 				expect((row.card as { id?: number } | null)?.id).toBe((row.confirmAbility as { hostCard?: { id: number } } | null)?.hostCard?.id);
@@ -1048,12 +1038,10 @@ forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 				const player = state.get(deltaKey(DELTA_TYPE.player, match.seats[seat]!.playerId ?? -1));
 				return ids(player, name).map((id) => {
 					const view = state.get(deltaKey(DELTA_TYPE.card, id));
-					const current = view?.CurrentState as { v?: number } | undefined;
-					const face = state.get(deltaKey(DELTA_TYPE.cardState, id * 16 + (current?.v ?? 0)));
-					const type = face?.Type as { core?: string[] } | undefined;
+					const type = currentFace(state, id)?.Type as { core?: string[] } | undefined;
 					return {
 						id,
-						name: str(face, 'Name') ?? str(view, 'Name') ?? `#${id}`,
+						name: cardName(state, id) ?? `#${id}`,
 						tapped: (view?.Tapped as { v?: boolean } | undefined)?.v === true,
 						land: type?.core?.includes('Land') === true,
 					};

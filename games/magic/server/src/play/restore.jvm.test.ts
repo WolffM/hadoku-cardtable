@@ -15,7 +15,7 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
+import { currentFace } from '@hadoku/forge-wire';
 import { expect, it } from 'vitest';
 
 import type { BridgeLine } from './bridge-protocol.js';
@@ -241,9 +241,7 @@ forgeDescribe(title, (config) => {
 			try {
 				const saprolings = () => s.zone(0, 'Battlefield').filter((c) => c.name === 'Saproling Token');
 				const power = (id: number): number => {
-					const state = s.state(0);
-					const current = (state.get(deltaKey(DELTA_TYPE.card, id))?.CurrentState as { v?: number } | undefined)?.v ?? 0;
-					return ((state.get(deltaKey(DELTA_TYPE.cardState, id * 16 + current))?.Power as { v?: number } | undefined)?.v) ?? -1;
+					return ((currentFace(s.state(0), id)?.Power as { v?: number } | undefined)?.v) ?? -1;
 				};
 				await waitUntil(() => {
 					s.answerAsks();
@@ -491,9 +489,7 @@ forgeDescribe(title, (config) => {
 				// The Offspring copy as the wire draws it: its face's power, toughness and ability text.
 				const tokenFace = (): { power: unknown; toughness: unknown; text: string } => {
 					const token = instigators().find((c) => c.token)!;
-					const state = s.state(0);
-					const current = (state.get(deltaKey(DELTA_TYPE.card, token.id))?.CurrentState as { v?: number } | undefined)?.v ?? 0;
-					const face: Record<string, unknown> = state.get(deltaKey(DELTA_TYPE.cardState, token.id * 16 + current)) ?? {};
+					const face: Record<string, unknown> = currentFace(s.state(0), token.id) ?? {};
 					const v = (k: string): unknown => (face[k] as { v?: unknown } | undefined)?.v;
 					return { power: v('Power'), toughness: v('Toughness'), text: String(v('AbilityText') ?? v('RulesText') ?? v('OracleText') ?? '') };
 				};

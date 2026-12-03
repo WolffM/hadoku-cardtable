@@ -14,7 +14,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
+import { cardName, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { deck, forgeDescribe, scenarioText, waitUntil } from './scenario.js';
@@ -139,11 +139,7 @@ forgeDescribe('a 2-mana cast with lands left over, over the real socket path, ag
 				return (hand?.v ?? []).filter((x) => x?.t === 'int' && typeof x.v === 'number').map((x) => x.v as number);
 			}
 			function nameOf(id: number): string {
-				const st = state();
-				const card = st.get(deltaKey(DELTA_TYPE.card, id));
-				const current = card?.CurrentState as { v?: number } | undefined;
-				const face = st.get(deltaKey(DELTA_TYPE.cardState, id * 16 + (current?.v ?? 0)));
-				return (face?.Name as { v?: string } | undefined)?.v ?? `#${id}`;
+				return cardName(state(), id) ?? `#${id}`;
 			}
 			function battlefieldIds(seat: number): number[] {
 				const st = state();

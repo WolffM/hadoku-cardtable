@@ -21,7 +21,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
+import { cardName, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { deck, forgeDescribe, scenarioText, waitUntil } from './scenario.js';
 import { boot, connect, type Harness, type Peer } from './socket-harness.testing.ts';
@@ -202,11 +202,7 @@ forgeDescribe('R4 over the real socket path, against real Forge', (config) => {
 				return (hand?.v ?? []).filter((x) => x?.t === 'int' && typeof x.v === 'number').map((x) => x.v as number);
 			}
 			function nameOf(id: number): string {
-				const st = state();
-				const card = st.get(deltaKey(DELTA_TYPE.card, id));
-				const current = card?.CurrentState as { v?: number } | undefined;
-				const face = st.get(deltaKey(DELTA_TYPE.cardState, id * 16 + (current?.v ?? 0)));
-				return (face?.Name as { v?: string } | undefined)?.v ?? `#${id}`;
+				return cardName(state(), id) ?? `#${id}`;
 			}
 			const seize = handIds().find((id) => nameOf(id) === 'Thoughtseize');
 			expect(seize, `caster's hand: ${JSON.stringify(handIds().map(nameOf))}`).toBeDefined();

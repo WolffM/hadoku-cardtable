@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { ClientFrameSchema, coreTypes, currentFace, deltaKey, deltaKeyId, deltaKeyType, DELTA_TYPE, idsOf, isPriorityPrompt, strOf, type ServerFrame } from '@hadoku/forge-wire';
+import { cardName, ClientFrameSchema, coreTypes, deltaKey, deltaKeyId, deltaKeyType, DELTA_TYPE, idsOf, isPriorityPrompt, type ServerFrame } from '@hadoku/forge-wire';
 import { afterAll, afterEach, describe } from 'vitest';
 
 import { playWorkDir } from '@hadoku/game-server/play/local-jvm';
@@ -632,11 +632,10 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 			const player = state.get(deltaKey(DELTA_TYPE.player, playerIdOf(state, current().seats[seat]?.playerId ?? null, current().seats[of]?.playerId ?? null)));
 			return idsOf(player, name).map((id) => {
 				const view = state.get(deltaKey(DELTA_TYPE.card, id));
-				const face = currentFace(state, id);
 				const core = coreTypes(state, id) ?? [];
 				return {
 					id,
-					name: strOf(face, 'Name') ?? strOf(view, 'Name') ?? `#${id}`,
+					name: cardName(state, id) ?? `#${id}`,
 					tapped: (view?.Tapped as { v?: boolean } | undefined)?.v === true,
 					land: core.includes('Land'),
 					creature: core.includes('Creature'),
