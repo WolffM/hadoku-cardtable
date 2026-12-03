@@ -22,7 +22,7 @@
     "@hadoku/service-kernel": "workspace:*",
     "@hadoku/shared": "workspace:*",
     "@resvg/resvg-js": "^2.6.2",
-    "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.3",
+    "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.4",
     "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.152",
     "@wolffm/rooms-server": "npm:@hadoku/rooms-server@0.45.152",
     "express": "^5.1.0",

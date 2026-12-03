@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "@hadoku/platform-wire": "workspace:*",
-    "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.3",
+    "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.4",
     "@wolffm/themes": "npm:@hadoku/themes@5.14.21",
     "zod": "4.5.4"
   },
