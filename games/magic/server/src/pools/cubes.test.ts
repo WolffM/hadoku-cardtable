@@ -382,7 +382,8 @@ describe('attachCubeRoutes', () => {
 		expect(cards.map((c) => c.name), "MTGO's one-slash split card is the catalog's own").toEqual(['Forest', 'Forest', 'Zzyzzyva', 'Life // Death']);
 		expect(cards[2]!.typeLine, 'a name the catalog does not know is kept, with no text').toBe('');
 
-		await vi.waitFor(async () => expect(JSON.parse(await readFile(join(importDir, `${summary.id}.json`), 'utf8')).verdict).toEqual({ ok: true, cards: 4 }));
+		// The verdict is in the file before the answer is sent.
+		expect(JSON.parse(await readFile(join(importDir, `${summary.id}.json`), 'utf8')).verdict).toEqual({ ok: true, cards: 4 });
 		const reopened = createCubeStore({ shortlistDir, importDir, catalog: known });
 		expect(reopened.list()[0]).toEqual(store.list()[0]);
 		expect(reopened.cards(summary.id)?.map((c) => c.name)).toEqual(['Forest', 'Forest', 'Zzyzzyva', 'Life // Death']);
@@ -426,7 +427,8 @@ describe('attachCubeRoutes', () => {
 		const hers = (await call(base, 'POST', '/api/pools/cubes/import', 'alice', { name: 'New', list: 'Forest' })).json as CubeListing;
 		const old = { id: 'cc-old', name: 'Old', cubeCobraId: 'old', importedBy: hers.importedBy, importedAt: '2026-01-01T00:00:00.000Z', refreshedAt: null, verdict: null, cards: [{ name: 'Island', scryfallId: null }] };
 		await writeFile(join(importDir, 'cc-old.json'), JSON.stringify(old), 'utf8');
-		const reopened = await openApp(createCubeStore({ shortlistDir, importDir, catalog: EMPTY_CATALOG }));
+		const reopenedStore = createCubeStore({ shortlistDir, importDir, catalog: EMPTY_CATALOG });
+		const reopened = await openApp(reopenedStore);
 
 		const before = (await call(reopened, 'GET', '/api/pools/cubes', 'bob')).json as CubeListing[];
 		expect(before.find((c) => c.id === 'cc-old')).toMatchObject({ importerName: null, mine: false });
@@ -434,7 +436,8 @@ describe('attachCubeRoutes', () => {
 		expect(own.find((c) => c.id === 'cc-old')).toMatchObject({ importerName: 'Alice', mine: true });
 		const after = (await call(reopened, 'GET', '/api/pools/cubes', 'bob')).json as CubeListing[];
 		expect(after.find((c) => c.id === 'cc-old')).toMatchObject({ importerName: 'Alice', mine: false });
-		await vi.waitFor(async () => expect(JSON.parse(await readFile(join(importDir, 'cc-old.json'), 'utf8')).importedByUser).toBe('dev-alice'));
+		await reopenedStore.settled();
+		expect(JSON.parse(await readFile(join(importDir, 'cc-old.json'), 'utf8')).importedByUser).toBe('dev-alice');
 	});
 
 	it('refuses a list with no card in it, a list with no name, and a body that is neither', async () => {

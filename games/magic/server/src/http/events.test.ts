@@ -115,7 +115,7 @@ async function openApp(clock: { now: number }, rally: Record<string, RallyRow> =
 	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 	servers.push(server);
 	const { port } = server.address() as AddressInfo;
-	return { base: `http://127.0.0.1:${port}/api`, lobby, closed, rallyCalls, discord, file: join(dir, 'events.json') };
+	return { base: `http://127.0.0.1:${port}/api`, lobby, closed, rallyCalls, discord, file: join(dir, 'events.json'), settled: () => events.settled() };
 }
 
 function headersFor(user: string): Record<string, string> {
@@ -483,7 +483,7 @@ describe('an event made from a Rally form', () => {
 			{ name: 'Bobby', userId: 'user-bob' },
 			{ name: 'Cy', userId: 'user-cy' },
 		];
-		const { base, lobby, file } = await openApp(clock, { poll: rallyForm('poll', { respondents }) }, { people: { 'user-cy': 'Cyrus' } });
+		const { base, lobby, file, settled } = await openApp(clock, { poll: rallyForm('poll', { respondents }) }, { people: { 'user-cy': 'Cyrus' } });
 		const event = EventViewSchema.parse((await call(base, 'alice', 'POST', '/events', { ...tournament('Draft Major', START, { gameType: 'draft' }), formId: 'poll' })).body);
 		const bob = { id: identityFromHeaders(headersFor('bob'), 'unused'), name: 'user-bob', userId: 'user-bob' };
 		expect(lobby.join(event.roomId!, bob).ok).toBe(true);
@@ -504,7 +504,8 @@ describe('an event made from a Rally form', () => {
 		await call(base, 'alice', 'POST', `/events/${event.id}/signups/remove`, { id: await idOf('Cyrus') });
 		await call(base, 'alice', 'POST', `/events/${event.id}/signups/remove`, { id: await idOf('Ada') });
 		expect((await listed()).map((p) => p.name)).toEqual(['user-alice']);
-		await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).events[0].removed).toHaveLength(3));
+		await settled();
+		expect(JSON.parse(await readFile(file, 'utf8')).events[0].removed).toHaveLength(3);
 
 		// Not a ban: Bob opens the room again and is signed up again, as a member.
 		expect(lobby.join(event.roomId!, bob).ok).toBe(true);
@@ -517,7 +518,7 @@ describe('an event made from a Rally form', () => {
 			poll: rallyForm('poll', { closesAt: '2026-11-16T21:00:00.000Z', availability: AVAILABILITY }),
 			idle: rallyForm('idle', { closesAt: '2026-11-16T21:00:00.000Z', availability: AVAILABILITY }),
 		};
-		const { base, file } = await openApp(clock, rally);
+		const { base, file, settled } = await openApp(clock, rally);
 		for (const formId of ['poll', 'idle']) expect((await call(base, 'alice', 'POST', '/events/forms', { formId })).status).toBe(201);
 		rally.poll = rallyForm('poll', { status: 'closed', closesAt: '2026-11-16T21:00:00.000Z', availability: AVAILABILITY });
 		rally.idle = rallyForm('idle', { status: 'closed', closesAt: '2026-11-16T21:00:00.000Z', availability: AVAILABILITY });
@@ -534,7 +535,8 @@ describe('an event made from a Rally form', () => {
 		expect(made.status).toBe(201);
 		expect(EventViewSchema.parse(made.body).signups.map((p) => p.name)).toEqual(['user-alice']);
 		expect((await forms('alice')).map((f) => f.id)).toEqual(['idle']);
-		await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).forms.map((f: { formId: string }) => f.formId)).toEqual(['idle']));
+		await settled();
+		expect(JSON.parse(await readFile(file, 'utf8')).forms.map((f: { formId: string }) => f.formId)).toEqual(['idle']);
 
 		// Nobody made one from the other: it goes two weeks after it closed.
 		clock.now = Date.parse('2026-11-16T21:00:00.000Z') + 14 * DAY - 60_000;
@@ -601,11 +603,11 @@ describe('who organized an event, and who attached a form (R12)', () => {
 
 	it('is kept by userId and never by name, and named as they are now when shown', async () => {
 		const clock = { now: Date.UTC(2026, 9, 28, 12) };
-		const { base, file } = await openApp(clock, { abc123: rallyForm('abc123') }, { people: { 'user-alice': 'Alice Now' } });
+		const { base, file, settled } = await openApp(clock, { abc123: rallyForm('abc123') }, { people: { 'user-alice': 'Alice Now' } });
 		const startsAt = new Date(clock.now + DAY).toISOString();
 		expect((await call(base, 'alice', 'POST', '/events', tournament('Cube', startsAt))).status).toBe(201);
 		expect((await call(base, 'alice', 'POST', '/events/forms', { formId: 'abc123' })).status).toBe(201);
-		await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).forms).toHaveLength(1));
+		await settled();
 		const disk = await readFile(file, 'utf8');
 		expect(JSON.parse(disk)).toMatchObject({ events: [{ organizerUserId: 'user-alice' }], forms: [{ attachedByUserId: 'user-alice' }] });
 		expect(disk, 'no name on disk').not.toMatch(/organizerName|attachedByName|Alice/);
@@ -617,12 +619,12 @@ describe('who organized an event, and who attached a form (R12)', () => {
 		const clock = { now: Date.UTC(2026, 10, 10, 12) };
 		const START = '2026-11-29T22:30:00.000Z';
 		const rally = { mine: rallyForm('mine', { createdById: 'user-mika' }), anon: rallyForm('anon') };
-		const { base, file, lobby } = await openApp(clock, rally, { people: { 'user-mika': 'Mika Now', 'user-svc': 'cardtable-service-key' } });
+		const { base, file, lobby, settled } = await openApp(clock, rally, { people: { 'user-mika': 'Mika Now', 'user-svc': 'cardtable-service-key' } });
 		const made = await call(base, 'svc', 'POST', '/events', { ...tournament('Major', START, { gameType: 'draft' }), formId: 'mine' });
 		expect(made.status).toBe(201);
 		expect(EventViewSchema.parse(made.body)).toMatchObject({ organizer: 'Mika Now', mine: false });
 		const id = EventViewSchema.parse(made.body).id;
-		await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8')).events).toHaveLength(1));
+		await settled();
 		expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ events: [{ organizerUserId: 'user-mika' }] });
 		const room = EventViewSchema.parse(made.body).roomId!;
 		expect(lobby.usersOf(room).map((u) => u.userId), 'the room is the creator’s; the service caller never sits in it').toEqual(['user-mika']);
@@ -652,8 +654,9 @@ describe('openEvents', () => {
 		first.create({ startsAt: clock.now + HOUR, organizerId: 'a', organizerUserId: 'uid-a', roomId: 'r-000000000001' }, clock.now);
 		first.create({ startsAt: clock.now - 8 * DAY, organizerId: 'a', organizerUserId: 'uid-a', roomId: 'r-000000000002' }, clock.now);
 		first.attachForm({ formId: 'abc123', attachedById: 'a', attachedByUserId: 'uid-a' }, clock.now);
-		// The write is the store's own; wait for the file to hold the one event it keeps.
-		await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ events: [{ roomId: 'r-000000000001' }], forms: [{ formId: 'abc123' }] }));
+		// The write is the store's own: once it has landed, the file holds the one event it keeps.
+		await first.settled();
+		expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ events: [{ roomId: 'r-000000000001' }], forms: [{ formId: 'abc123' }] });
 		const second = await eventsStore.openEvents(file, () => {}, () => clock.now);
 		expect(second.upcoming(clock.now).map((e) => e.roomId)).toEqual(['r-000000000001']);
 		expect(second.upcoming(clock.now - 30 * DAY).map((e) => e.roomId)).toEqual(['r-000000000001']);

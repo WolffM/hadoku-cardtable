@@ -155,14 +155,13 @@ describe('discordEvents', () => {
 	});
 
 	it('what Discord holds survives a restart, so the reopened store updates rather than duplicates', async () => {
-		const { mirror, make, clock, file } = await harness();
+		const { events, mirror, make, clock, file } = await harness();
 		const event = make('Restart', clock.now + DAY);
 		await mirror.sync(event.id);
-		// The store writes behind the change: read it back as a boot would, once that write lands.
-		await vi.waitFor(async () => {
-			const reopened = await openEvents(file, () => {}, () => clock.now);
-			expect(reopened.get(event.id)?.discord?.eventId).toBe('d-1');
-		});
+		// The store writes behind the change: read it back as a boot would, once its writes have landed.
+		await events.settled();
+		const reopened = await openEvents(file, () => {}, () => clock.now);
+		expect(reopened.get(event.id)?.discord?.eventId).toBe('d-1');
 	});
 
 	it('leaves alone an event whose start has passed or is about to', async () => {

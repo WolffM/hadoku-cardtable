@@ -1,11 +1,11 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Tournament } from '@hadoku/shared';
 
-import { formatOf, openTournaments, withoutBotOnlyMatches, withStandings, writeTournaments } from './tournaments.ts';
+import { formatOf, openTournaments, type Tournaments, withoutBotOnlyMatches, withStandings, writeTournaments } from './tournaments.ts';
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -31,9 +31,10 @@ const t = (id: string, endedAt: number, over: Partial<Tournament> = {}): Tournam
 	...over,
 });
 
-/** Until the store's queued writes have landed: the file holds `count` records. An earlier write can land first. */
-async function written(file: string, count: number): Promise<void> {
-	await vi.waitFor(async () => expect(JSON.parse(await readFile(file, 'utf8'))).toHaveLength(count));
+/** Once the store's queued writes have landed (a `list` takes its turn after them), the file holds `count` records. */
+async function written(store: Tournaments, file: string, count: number): Promise<void> {
+	await store.list();
+	expect(JSON.parse(await readFile(file, 'utf8'))).toHaveLength(count);
 }
 
 describe('the tournaments store', () => {
@@ -47,7 +48,7 @@ describe('the tournaments store', () => {
 			['b', false],
 			['a', false],
 		]);
-		await written(file, 2);
+		await written(store, file, 2);
 		const reopened = await openTournaments(file, () => {});
 		expect((await reopened.list()).map((x) => x.id)).toEqual(['b', 'a']);
 	});
@@ -58,7 +59,7 @@ describe('the tournaments store', () => {
 		const logged: Record<string, unknown>[] = [];
 		const store = await openTournaments(file, () => {});
 		store.record(t('a', 1));
-		await written(file, 1);
+		await written(store, file, 1);
 		await writeFile(file, JSON.stringify([t('a', 1), { id: 'broken' }]));
 		const reopened = await openTournaments(file, (e) => void logged.push(e));
 		expect((await reopened.list()).map((x) => x.id)).toEqual(['a']);
@@ -82,10 +83,10 @@ describe('an edit made to the file while the server runs', () => {
 		const file = await fileIn();
 		const store = await openTournaments(file, () => {});
 		store.record(t('pod', 1));
-		await written(file, 1);
+		await written(store, file, 1);
 		await writeTournaments(file, [t('pod', 1, { name: 'Renamed' })]);
 		store.record(t('next', 2));
-		await written(file, 2);
+		await written(store, file, 2);
 		const saved = JSON.parse(await readFile(file, 'utf8')) as Tournament[];
 		expect(saved.map((x) => [x.id, x.name])).toEqual([
 			['pod', 'Renamed'],

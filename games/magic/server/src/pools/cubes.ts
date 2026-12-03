@@ -126,6 +126,8 @@ export interface CubeStore {
 	 * and by account (`renames`: old id → new). Answers how many, once saved.
 	 */
 	merge(renames: ReadonlyMap<string, string>): Promise<number>;
+	/** Once every `claim` made so far is in its cube's file, or its write has failed (logged). */
+	settled(): Promise<void>;
 }
 
 interface Entry {
@@ -429,6 +431,9 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 
 	const importFilePath = (id: string): string => join(importDir, `${id}.json`);
 
+	// `claim`'s writes, which nobody waits on: `settled` does.
+	const claiming = new Set<Promise<void>>();
+
 	const persistImport = async (entry: Entry): Promise<void> => {
 		const s = entry.summary;
 		const file: ImportFile = {
@@ -622,7 +627,13 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 			const entry = imported.get(id);
 			if (entry === undefined || entry.user !== null) return;
 			entry.user = userId;
-			persistImport(entry).catch((err: unknown) => log({ evt: 'claim-persist-failed', id, detail: (err as Error).message }));
+			const write = persistImport(entry).catch((err: unknown) => log({ evt: 'claim-persist-failed', id, detail: (err as Error).message }));
+			claiming.add(write);
+			void write.finally(() => claiming.delete(write));
+		},
+
+		async settled(): Promise<void> {
+			await Promise.all(claiming);
 		},
 
 		async setVerdict(id: string, verdict: PoolVerdict): Promise<void> {

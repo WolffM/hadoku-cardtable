@@ -86,6 +86,8 @@ export interface Events {
 	 * erase sweep. Answers how many changed, once saved.
 	 */
 	merge(move: IdMove): Promise<{ events: number; forms: number }>;
+	/** Once every change made so far is on disk, or its write has failed (logged). */
+	settled(): Promise<void>;
 }
 
 const mintEventId = (): string => `e-${randomBytes(6).toString('hex')}`;
@@ -228,6 +230,9 @@ export async function openEvents(file: string, log: (entry: Record<string, unkno
 			const movedForms = forms.filter((f) => moveIds(f, move) > 0).length;
 			if (movedEvents + movedForms > 0 && !(await save())) throw new Error('events: the merged store was not saved');
 			return { events: movedEvents, forms: movedForms };
+		},
+		async settled() {
+			await writing;
 		},
 	};
 }
