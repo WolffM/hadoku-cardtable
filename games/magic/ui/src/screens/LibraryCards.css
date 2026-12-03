@@ -82,6 +82,8 @@
 .library-cards__strip {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  /* A tile clips its overflow, which drops its grid minimum to zero: auto rows past the max-height would share it out and clip each tile to its name bar. */
+  grid-auto-rows: max-content;
   gap: 8px;
   max-height: 60vh;
   overflow-y: auto;
