@@ -5,7 +5,7 @@
  * that effect name to popup rather than having to hardcode all of them?"*
  *
  * Haunt is the ledger's own motivating case, but the mechanism built here
- * (`adapter.ts`'s `BoardCard.relations`, `Relations.tsx`'s pill) is generic
+ * (`board-view.ts`'s `BoardCard.relations`, `Relations.tsx`'s pill) is generic
  * across every relation kind Forge's wire names — this spec proves the one
  * case the operator actually hit, against REAL Forge, on BOTH screens.
  *

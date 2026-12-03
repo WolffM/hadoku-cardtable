@@ -12,7 +12,7 @@
  * Pure and framework-free on purpose: `LiveBoard.tsx`'s `PhaseRail` is the only
  * caller, and it hands this the view's current phase and its own `rowLabel`
  * (so the step's NAME stays the one place that already knows Forge's wording,
- * `../adapter.ts`'s `PHASE_LABEL` — this file invents no words of its own).
+ * `../board-view.ts`'s `PHASE_LABEL` — this file invents no words of its own).
  */
 
 /**

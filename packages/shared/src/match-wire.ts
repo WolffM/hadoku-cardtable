@@ -459,8 +459,8 @@ export interface ServerEnvelope extends PlatformServerEnvelope<ServerFrame> {
    * The frame is a `displayOnly` reveal whose cards will NOT still be visible on the board once
    * the frames already queued behind it are applied (`games/magic/server/src/play/match.ts`'s
    * `revealMustForceNotice`, AF403) — a reveal that repositions its own cards within the same
-   * resolution (`DigUntilEffect`'s move to the bottom: Calibrated Blast). The client's
-   * `drawsFaceUp`/`knownTop` (`games/magic/ui/src/play/adapter.ts`) would otherwise read the cards' still,
+   * resolution (`DigUntilEffect`'s move to the bottom: Calibrated Blast). The client's `drawsFaceUp`
+   * (`games/magic/ui/src/play/board-view.ts`) and `knownTop` (`.../play/adapter.ts`) would otherwise read the cards' still,
    * transiently, being the library's known top and skip the only place the seat would ever see
    * them; this tells it not to. Never set on a reveal a persistent look grant (Courser of Kruphix)
    * produces — nothing repositions those cards, so the server has nothing to flag. Absent on every

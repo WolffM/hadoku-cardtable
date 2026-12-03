@@ -8,7 +8,7 @@
  * - Playtest 10: *"blockers cannot be undone; they should work like attackers: an arrow to what they
  *   block, and a second click undoes it."* Forge's own `InputBlock` undoes a block on the second click
  *   (`InputBlock.java:132-146`); `match.ts`'s `declaredBlockers` offers the blocking creature back off
- *   the wire's planned map (`adapter.ts`'s `CombatBand.plannedBlockers`), and `install.ts`'s
+ *   the wire's planned map (`board-view.ts`'s `CombatBand.plannedBlockers`), and `install.ts`'s
  *   `blockArrows` draws the lasting blocker→attacker arrow from that same map, which is Forge's live
  *   list while declaring and after (`GameView.java:216-235`). Forge's current attacker is a focus
  *   ring, never a check (2026-10-09: *"a green checkmark on one of the attackers?"*).

@@ -142,7 +142,7 @@ export interface CardTileProps {
    */
   liveText?: string | null;
   /**
-   * The board's `BoardCard.conditionMet` (`play/adapter.ts`): Forge says this card's own condition
+   * The board's `BoardCard.conditionMet` (`play/board-view.ts`): Forge says this card's own condition
    * is on. The tile glows (`CardTile.css`, `.card[data-condition-met]`) and the ability word that
    * names the condition is tinted. The inspector clones this tile, so it shows both too.
    */

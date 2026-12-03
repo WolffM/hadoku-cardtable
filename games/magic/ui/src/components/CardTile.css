@@ -240,7 +240,7 @@
 /*
  * The operator, 2026-10-15: *"i would like it if the game told you when things like 'metalcraft'
  * are active … in hearthstone the card turns orange when its conditional effect is 'active'."*
- * Forge's own verdict (`adapter.ts`'s `BoardCard.conditionMet`), on the tile itself so a card in
+ * Forge's own verdict (`board-view.ts`'s `BoardCard.conditionMet`), on the tile itself so a card in
  * hand, on the battlefield and in the inspector's clone all wear it.
  *
  * The frame glows INWARD: a warm rim on the card's edge fading into it. Every other card state
