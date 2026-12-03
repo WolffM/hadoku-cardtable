@@ -670,7 +670,8 @@ class LocalJvm implements JvmTransport {
 		this.pid = engineProcess.pid;
 		live.add(this);
 		log({ evt: 'jvm-spawned', id: hostId, pid: this.pid, run });
-		writeFileAtomicSync(join(run, LAUNCH_RECORD_FILE), `${JSON.stringify({ hostId, pid: this.pid, startedAt: new Date().toISOString() })}\n`);
+		// Not flushed: it names a process that dies with this machine (`writeFileAtomicSync`'s `durable`).
+		writeFileAtomicSync(join(run, LAUNCH_RECORD_FILE), `${JSON.stringify({ hostId, pid: this.pid, startedAt: new Date().toISOString() })}\n`, { durable: false });
 		this.read();
 		engineProcess.onError((err) => this.finish(`the JVM could not be started: ${err.message}`, { code: null, signal: null }));
 		engineProcess.onExit((code, signal) => {

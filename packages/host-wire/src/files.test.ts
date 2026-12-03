@@ -3,9 +3,22 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { STDERR_TAIL, hashFile, run, sha256Hex, writeFileAtomicSync } from './wire.js';
+
+// Counted, not replaced: every write below still goes to disk.
+const fsyncs = vi.hoisted(() => ({ count: 0 }));
+vi.mock('node:fs', async (importOriginal) => {
+	const fs = await importOriginal<typeof import('node:fs')>();
+	return {
+		...fs,
+		fsyncSync: (fd: number) => {
+			fsyncs.count += 1;
+			fs.fsyncSync(fd);
+		},
+	};
+});
 
 const dirs: string[] = [];
 const scratch = (): string => {
@@ -55,6 +68,17 @@ describe('writeFileAtomicSync', () => {
 		writeFileAtomicSync(file, 'new');
 		expect(readFileSync(file, 'utf8')).toBe('new');
 		expect(readdirSync(dir)).toEqual(['jvm.json']);
+	});
+
+	it('flushes the file before the rename, unless it is told the file need not outlive the machine', () => {
+		const file = join(scratch(), 'jvm.json');
+		fsyncs.count = 0;
+		writeFileAtomicSync(file, 'durable');
+		expect(fsyncs.count).toBe(1);
+		writeFileAtomicSync(file, 'not flushed', { durable: false });
+		expect(fsyncs.count).toBe(1);
+		expect(readFileSync(file, 'utf8')).toBe('not flushed');
+		expect(readdirSync(join(file, '..'))).toEqual(['jvm.json']);
 	});
 
 	it('a write that fails (a full disk) leaves the old file as it was, and no temporary file', () => {

@@ -34,14 +34,20 @@ export function run(cmd: string, args: string[], opts: { cwd?: string; env?: Nod
  * flushed to disk, then renamed over it. `writeFileSync` in place truncates first, so a full disk
  * left a match's `jvm.json` empty and the match un-re-attachable; here a failed write leaves the
  * old file as it was, removes the temporary one, and throws.
+ *
+ * `durable: false` skips the flush, and is for a record whose every reader dies with the machine:
+ * one that names running processes (a JVM's `jvm.json`, its `launch.json`) is read only to take
+ * them back, and a process exit, which keeps the page cache, is the only crash it has to survive.
+ * The rename is atomic either way. The flush is an `fsyncSync` on the caller's event loop: on a
+ * stalled disk it holds everything else that loop does, for nothing such a reader could use.
  */
-export function writeFileAtomicSync(file: string, text: string): void {
+export function writeFileAtomicSync(file: string, text: string, opts: { durable?: boolean } = {}): void {
 	const tmp = `${file}.tmp-${process.pid}`;
 	try {
 		const fd = openSync(tmp, 'w');
 		try {
 			writeFileSync(fd, text);
-			fsyncSync(fd);
+			if (opts.durable !== false) fsyncSync(fd);
 		} finally {
 			closeSync(fd);
 		}

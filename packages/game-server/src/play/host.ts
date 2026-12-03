@@ -404,7 +404,11 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 			matches: hosted.map((h) => recordEntry(h.entry)),
 		};
 		try {
-			writeFileAtomicSync(join(jvm.dir, JVM_RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`);
+			// Not flushed (`durable: false`): the record is read only to take back JVMs still running, and
+			// none outlives this machine going down. A local JVM dies with it; a claw's agent hears no hold
+			// from a server that crashed and fences its JVMs at `AGENT_FENCE_MS`. A server process that
+			// exits, however it exits, leaves the page cache, so the next one reads the newest record.
+			writeFileAtomicSync(join(jvm.dir, JVM_RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`, { durable: false });
 			for (const h of hosted) h.changed = false;
 		} catch (err) {
 			// The old record is whole (`writeFileAtomicSync`), so it names each match as it was. One whose
