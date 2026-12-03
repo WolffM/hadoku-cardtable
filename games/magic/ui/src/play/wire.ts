@@ -25,38 +25,13 @@
  * that; it is not an absent value and it is not an error.
  */
 
-import { deltaKey, intOf, tagOf } from '@hadoku/forge-wire';
+import { deltaKey, intOf, tagOf, type TaggedValue } from '@hadoku/forge-wire';
 
 /**
- * A value in the property position. The tags are exactly the ones
- * `JsonDelta.encode` emits and the fixtures contain; anything else is kept as
- * `UnknownTagged` and read as absent rather than guessed at.
+ * A value in the property position: forge-wire's `TaggedValue`, every tag `JsonDelta.encode` emits
+ * for state. A tag outside it is read as absent rather than guessed at.
  */
-export type Tagged =
-  | { t: 'str'; v: string }
-  | { t: 'int'; v: number }
-  | { t: 'long'; v: number }
-  | { t: 'byte'; v: number }
-  | { t: 'bool'; v: boolean }
-  | { t: 'enum'; c: string; v: string }
-  | { t: 'list'; v: Tagged[] }
-  | { t: 'set'; v: Tagged[] }
-  | { t: 'map'; v: [Tagged, Tagged][] }
-  /** `ManaCost.serialize`: generic amount, then `ManaCostShard` names, `\u0006`-delimited. */
-  | { t: 'manacost'; v: string }
-  | { t: 'cardtype'; sup: string[]; core: string[]; sub: string[]; all: boolean; exc: string[] }
-  | { t: 'keywords'; v: string[] }
-  /** A counter multiset: `[counterName, count]` pairs. */
-  | { t: 'multiset'; v: [string, number][] }
-  | { t: 'ints'; v: number[] }
-  | { t: 'combat'; atk: number[][]; def: number[][]; blk: number[][]; pblk: number[][] }
-  | { t: 'papercard'; n: string; e: string; a: number; f: boolean }
-  | UnknownTagged;
-
-export interface UnknownTagged {
-  t: string;
-  [field: string]: unknown;
-}
+export type Tagged = TaggedValue;
 
 /** One object's property bag. `_type`/`_id` are the only non-property keys. */
 export interface WireObject {

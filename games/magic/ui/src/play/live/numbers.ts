@@ -1113,7 +1113,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
      * colourless for none — a land's as its sounds take it, from what it makes (2026-10-17: "the source
      * damage for valakut should be red, not colorless"; `sound-events.ts`'s `cardColours`).
      */
-    const sourceOnBoard = before?.players.flatMap((pl) => pl.battlefield).find((c) => c.id === item?.sourceCardId);
+    const sourceOnBoard = item?.sourceCardId == null ? undefined : battlefieldEntry(before, item.sourceCardId)?.card;
     const spellHue = item?.sourceCard == null ? null : ((cardColours(item.sourceCard, sourceOnBoard?.choices)[0] as ManaColor | undefined) ?? null);
     if (item !== undefined) lastResolution = { item, origin, hue: spellHue, at: Date.now() };
     let beat = 0;

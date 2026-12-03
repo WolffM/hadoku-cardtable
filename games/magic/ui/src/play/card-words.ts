@@ -41,29 +41,16 @@ const TAGGED_KEYWORDS: readonly string[] = [
 ];
 
 /**
- * The Mana font's ability glyph (`symbols/mana.css`'s `ms-ability-*`) each keyword tag is drawn
- * as, by keyword name: every `TAGGED_KEYWORDS` entry and a held card's Flash. A keyword missing
- * here is drawn as its first two letters in the same chip (`keywordGlyph`).
+ * The keywords a tag is drawn with the Mana font's ability glyph for (`symbols/mana.css`'s `ms-ability-*`):
+ * every `TAGGED_KEYWORDS` entry and a held card's Flash. A keyword missing here is drawn as its first two
+ * letters in the same chip.
  */
-const KEYWORD_GLYPH: Readonly<Record<string, string>> = {
-  flying: 'flying',
-  reach: 'reach',
-  'first strike': 'first-strike',
-  'double strike': 'double-strike',
-  deathtouch: 'deathtouch',
-  lifelink: 'lifelink',
-  trample: 'trample',
-  menace: 'menace',
-  vigilance: 'vigilance',
-  defender: 'defender',
-  hexproof: 'hexproof',
-  indestructible: 'indestructible',
-  flash: 'flash',
-};
+const GLYPHED_KEYWORDS: ReadonlySet<string> = new Set([...TAGGED_KEYWORDS, 'flash']);
 
-/** The `ms-ability-*` glyph a keyword tag wears, by Forge's word for it; undefined for none. */
+/** The `ms-ability-*` glyph a keyword tag wears, by Forge's word for it: its name, a space as a hyphen; undefined for none. */
 export function keywordGlyph(keyword: string): string | undefined {
-  return KEYWORD_GLYPH[keywordName(keyword)];
+  const name = keywordName(keyword);
+  return GLYPHED_KEYWORDS.has(name) ? name.replace(/ /g, '-') : undefined;
 }
 
 /**

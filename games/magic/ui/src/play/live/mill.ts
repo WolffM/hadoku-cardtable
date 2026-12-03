@@ -50,7 +50,7 @@
  * Reduced motion: no flight; each card fades in on the pile at its turn.
  */
 
-import type { BoardView } from '../board-view.ts';
+import { drawnCardIds, type BoardView } from '../board-view.ts';
 import { artReady, cardImageUrl } from '../../draft/cardImage.ts';
 import { markTempo, prefersReducedMotion, timerSet } from '@hadoku/ui-shell/motion';
 import { faceBox, overlayOf } from './board-dom.ts';
@@ -76,15 +76,9 @@ export interface SetAside {
 /** How many views a card stays set aside before it is forgotten. */
 export const SET_ASIDE_VIEWS = 30;
 
-/** Every card id `view` lists anywhere: a library, a hand it shows, the table, a pile, the stack. */
+/** Every card id `view` lists anywhere: every card it draws ({@link drawnCardIds}), and every library's. */
 function listed(view: BoardView): Set<number> {
-  const out = new Set<number>();
-  for (const p of view.players) {
-    for (const id of p.libraryIds ?? []) out.add(id);
-    for (const c of [...(p.hand ?? []), ...(p.handShown ?? []), ...(p.libraryTop ?? []), ...p.battlefield, ...p.graveyard, ...p.exile]) if (c !== null) out.add(c.id);
-  }
-  for (const item of view.stack) if (item.sourceCardId !== null) out.add(item.sourceCardId);
-  return out;
+  return new Set([...drawnCardIds(view), ...view.players.flatMap((p) => p.libraryIds ?? [])]);
 }
 
 /** The cards set aside after `next` (see the header): `carried`'s still in no zone, and any `next` took out of a library for none. Pure. */

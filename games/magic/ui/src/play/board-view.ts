@@ -3,7 +3,7 @@
  * `BoardView` off the wire; a module that only draws or reads one imports this one, never the builder.
  */
 
-import type { DraftCard, Look, ManaColor } from '@hadoku/shared';
+import type { DraftCard, Look, ManaColor, SeatIdentity } from '@hadoku/shared';
 import type { TileCard } from '../components/faceCrop.ts';
 
 /** One effect a permanent's resolved ability left waiting — {@link BoardCard.waiting}. */
@@ -454,22 +454,11 @@ export interface BoardPlayer {
 }
 
 /**
- * A chess clock as the server last told it (`SeatIdentity.clock`): `ms` left and whether it runs,
- * with `at`, when this screen heard it — a running clock is drawn as `ms - (now - at)`.
- *
- * `grace`: true for as long as a new game's clock holds before it runs at all — the server's own
- * fact (`Match.clockGrace`, cardtable's server), never derived here from `ms`/`running` alone,
- * which cannot tell a fresh game's held clock apart from one merely waiting on the other seat.
- *
- * `paused`: the room's leader or an operator has stopped both clocks (`ChessClock.pause`).
+ * A chess clock as the server last told it (`SeatIdentity.clock`: `ms` left, whether it runs, its
+ * `grace` and `paused`), with `at`, when this screen heard it — a running clock is drawn as
+ * `ms - (now - at)`.
  */
-export interface PlayerClock {
-  ms: number;
-  running: boolean;
-  at: number;
-  grace?: boolean;
-  paused?: boolean;
-}
+export type PlayerClock = NonNullable<SeatIdentity['clock']> & { at: number };
 
 /** One emblem a player has — {@link BoardPlayer.emblems}. */
 export interface BoardEmblem {
@@ -798,6 +787,11 @@ export function drawnCards(player: BoardPlayer): BoardCard[] {
     ...player.exile,
     ...(player.libraryTop ?? []),
   ];
+}
+
+/** Every card id `view` draws: each seat's {@link drawnCards}, and the stack's sources. */
+export function drawnCardIds(view: BoardView): Set<number> {
+  return new Set([...view.players.flatMap(drawnCards).map((c) => c.id), ...view.stack.flatMap((item) => (item.sourceCardId === null ? [] : [item.sourceCardId]))]);
 }
 
 /**

@@ -160,6 +160,7 @@ import {
   enumOf,
   gameOf,
   idsOf,
+  intOf,
   manaPoolOf,
   strOf,
 } from '@hadoku/forge-wire';
@@ -304,9 +305,8 @@ export interface AdaptOptions extends Partial<Omit<SideTables, 'canBlock'>> {
  * is not read.
  */
 function readCombat(game: WireObject | undefined): CombatBand[] {
-  const raw = prop(game, 'CombatView');
-  if (raw === undefined || raw.t !== 'combat') return [];
-  const v = raw as Extract<Tagged, { t: 'combat' }>;
+  const v = prop(game, 'CombatView');
+  if (v === undefined || v.t !== 'combat') return [];
   return v.atk.map((attackers, i) => {
     const [marker, id] = v.def[i]!;
     return {
@@ -317,14 +317,10 @@ function readCombat(game: WireObject | undefined): CombatBand[] {
   });
 }
 
-/**
- * A single entity reference: one int id, or `null`. Forge's `-1` is "nothing"
- * (`resolveFromNetwork` skips it), and so is a value of any other shape.
- */
-function readEntityId(obj: WireObject | undefined, name: string): number | null {
-  const v = prop(obj, name);
-  if (v === undefined || (v.t !== 'int' && v.t !== 'long') || typeof v.v !== 'number') return null;
-  return v.v === -1 ? null : v.v;
+/** A single entity reference (`intOf`), null for none: Forge's `-1` is "nothing" (`resolveFromNetwork` skips it). */
+function entityOf(obj: WireObject | undefined, name: string): number | null {
+  const id = intOf(obj, name);
+  return id === -1 ? null : id;
 }
 
 /**
@@ -411,10 +407,9 @@ function colorsOf(enumName: string | null): ManaColor[] {
  */
 function typeLineOf(t: Tagged | undefined): string {
   if (t === undefined || t.t !== 'cardtype') return '';
-  const ct = t as Extract<Tagged, { t: 'cardtype' }>;
-  const head = [...ct.sup, ...ct.core].join(' ');
-  const all = ct.all ? [ct.exc.length > 0 ? `(All except ${ct.exc.join(' ')})` : '(All)'] : [];
-  const tail = [...ct.sub, ...all];
+  const head = [...t.sup, ...t.core].join(' ');
+  const all = t.all ? [t.exc.length > 0 ? `(All except ${t.exc.join(' ')})` : '(All)'] : [];
+  const tail = [...t.sub, ...all];
   return tail.length > 0 ? `${head} — ${tail.join(' ')}` : head;
 }
 
@@ -424,20 +419,20 @@ function tokenLine(token: boolean, line: string): string {
 }
 
 function coreTypes(t: Tagged | undefined): string[] {
-  return t !== undefined && t.t === 'cardtype' ? (t as Extract<Tagged, { t: 'cardtype' }>).core : [];
+  return t !== undefined && t.t === 'cardtype' ? t.core : [];
 }
 
 /** A `keywords` value — each keyword's `original()` text. */
 function readKeywords(obj: WireObject | undefined): readonly string[] {
   const v = prop(obj, 'Keywords');
   if (v === undefined || v.t !== 'keywords' || !Array.isArray(v.v)) return [];
-  return (v.v as unknown[]).filter((k): k is string => typeof k === 'string');
+  return v.v.filter((k) => typeof k === 'string');
 }
 
 function countersOf(obj: WireObject | undefined): { name: string; count: number }[] {
   const v = prop(obj, 'Counters');
   if (v === undefined || v.t !== 'multiset' || !Array.isArray(v.v)) return [];
-  return (v.v as [string, number][]).map(([name, count]) => ({ name, count }));
+  return v.v.map(([name, count]) => ({ name, count }));
 }
 
 // ── hidden cards under their keeper ──────────────────────────────────────
@@ -456,7 +451,7 @@ function tuckHidden(state: WireState, players: BoardPlayer[]): void {
     let changed = false;
     const exile = p.exile.map((card) => {
       const view = state.get(deltaKey(DELTA_TYPE.card, card.id));
-      const keeper = boolOf(view, 'Facedown') ? readEntityId(view, 'ExiledWith') : null;
+      const keeper = boolOf(view, 'Facedown') ? entityOf(view, 'ExiledWith') : null;
       if (keeper === null || !field.has(keeper)) return card;
       changed = true;
       return { ...card, tuckedUnder: keeper };
@@ -481,7 +476,7 @@ function holdCards(state: WireState, players: BoardPlayer[], playerName: (pid: n
   for (const p of players)
     for (const card of p.exile) {
       const view = state.get(deltaKey(DELTA_TYPE.card, card.id));
-      const keeper = boolOf(view, 'Facedown') ? null : readEntityId(view, 'ExiledWith');
+      const keeper = boolOf(view, 'Facedown') ? null : entityOf(view, 'ExiledWith');
       if (keeper !== null) hold(keeper, card.id);
     }
   for (const p of players) for (const card of p.battlefield) for (const id of idsOf(state.get(deltaKey(DELTA_TYPE.card, card.id)), 'ImprintedCards')) hold(card.id, id);
@@ -585,11 +580,6 @@ function wireName(view: WireObject | undefined, face: WireObject | undefined): s
   return name === null || name.trim() === '' ? null : name;
 }
 
-/** A player's name as Forge's own `PlayerView` has it, for a reader with no seat names to hand. */
-function wirePlayerName(state: WireState, pid: number): string {
-  return strOf(state.get(deltaKey(DELTA_TYPE.player, pid)), 'Name') ?? `player ${pid}`;
-}
-
 /**
  * A card's name for a text that refers to it — a relation pill, a stack
  * target — read off the same two wire objects `toBoardCard` reads, but never
@@ -614,7 +604,7 @@ function nameOfCard(state: WireState, id: number): string {
 function shownFace(state: WireState, id: number, view: WireObject, onBattlefield: boolean): WireObject | undefined {
   const current = currentFace(state, id);
   if (onBattlefield || !boolOf(view, 'Facedown') || wireName(view, current) !== null) return current;
-  return state.get(cardStateKey(id, 0)) ?? current;
+  return state.get(cardStateKey(id, ORIGINAL_STATE)) ?? current;
 }
 
 /**
@@ -627,7 +617,7 @@ function readRelations(state: WireState, view: WireObject | undefined): BoardCar
   const out: BoardCardRelation[] = [];
   for (const { key, kind, single } of RELATION_PROPS) {
     const relIds = single === true ? ((): number[] => {
-      const one = readEntityId(view, key);
+      const one = entityOf(view, key);
       return one === null ? [] : [one];
     })() : idsOf(view, key);
     if (relIds.length === 0) continue;
@@ -683,7 +673,7 @@ const STATE_PROPS: readonly {
 /** A face's subtypes, as Forge's `CardType` sends them. */
 function subtypes(face: WireObject | undefined): readonly string[] {
   const t = prop(face, 'Type');
-  return t !== undefined && t.t === 'cardtype' ? (t as Extract<Tagged, { t: 'cardtype' }>).sub : [];
+  return t !== undefined && t.t === 'cardtype' ? t.sub : [];
 }
 
 /** The largest first parameter of the keywords named `name` (`Class:3:…` → 3); undefined when it has none. */
@@ -706,7 +696,7 @@ function readStates(view: WireObject | undefined, face: WireObject | undefined, 
 function readStrs(obj: WireObject | undefined, name: string): string[] {
   const v = prop(obj, name);
   if (v === undefined || v.t !== 'list' || !Array.isArray(v.v)) return [];
-  return (v.v as (Tagged | null)[]).flatMap((item) => (item !== null && item.t === 'str' && typeof item.v === 'string' ? [item.v] : []));
+  return v.v.flatMap((item) => (item !== null && item.t === 'str' && typeof item.v === 'string' ? [item.v] : []));
 }
 
 /** Forge's colour names are lower-case (`MagicColor.Constant`); the board says them as words. */
@@ -729,7 +719,7 @@ function readChoices(state: WireState, view: WireObject | undefined, playerName:
         case 'enum':
           return [enumOf(view, key) ?? ''];
         case 'player': {
-          const pid = readEntityId(view, key);
+          const pid = entityOf(view, key);
           return pid === null ? [] : [playerName(pid)];
         }
         case 'cards':
@@ -995,7 +985,7 @@ function buildBoardCard(
     keywords,
     damage: readInt(view, 'Damage'),
     attachedCardIds: idsOf(view, 'AttachedCards'),
-    attachedToId: readEntityId(view, 'EntityAttachedTo'),
+    attachedToId: entityOf(view, 'EntityAttachedTo'),
     printed: null,
     counters: counters.filter((c) => c.name !== 'Loyalty' || !core.includes('Planeswalker')),
     attacking: boolOf(view, 'Attacking'),
@@ -1179,10 +1169,10 @@ export function toBoardView(
 ): BoardView {
   const game = gameOf(state);
   const missing: number[] = [];
-  /** The seat's own name when the room gave one (defensive: only a non-blank string wins), else Forge's. */
+  /** The seat's own name when the room gave one (defensive: only a non-blank string wins), else Forge's `PlayerView` name. */
   const playerName = (pid: number): string => {
     const seatName = nameByPlayerId?.get(pid);
-    return typeof seatName === 'string' && seatName.trim() !== '' ? seatName : wirePlayerName(state, pid);
+    return typeof seatName === 'string' && seatName.trim() !== '' ? seatName : (strOf(state.get(deltaKey(DELTA_TYPE.player, pid)), 'Name') ?? `player ${pid}`);
   };
 
   const waitingOn = new Map<number, BoardCardWaiting[]>();
@@ -1282,11 +1272,6 @@ export function toBoardView(
   holdCards(state, players, playerName);
   players.sort((a, b) => Number(b.isViewer) - Number(a.isViewer));
 
-  // T8: the stack names a target, and whose an item is, by the same seat-identity-aware
-  // name the board draws everywhere else, not Forge's raw `PlayerView.Name`.
-  const playerNameById = new Map(players.map((p) => [p.id, p.name]));
-  const nameOfPlayer = (pid: number): string | null =>
-    playerNameById.get(pid) ?? strOf(state.get(deltaKey(DELTA_TYPE.player, pid)), 'Name');
   const seatRenames = players.flatMap((p): SeatRename[] => {
     const forge = strOf(state.get(deltaKey(DELTA_TYPE.player, p.id)), 'Name');
     return forge === null || forge === p.name ? [] : [{ forge, shown: p.name }];
@@ -1336,12 +1321,9 @@ export function toBoardView(
     const chain = subInstanceChain(state, item);
     const targetCardIds = [...new Set(chain.flatMap((o) => idsOf(o, 'TargetCards')))];
     const targetPlayerIds = [...new Set(chain.flatMap((o) => idsOf(o, 'TargetPlayers')))];
-    // T8: resolved NAMES, never ids — a card by the same resolver every other
-    // card on the board goes through, a player by the board's own name.
-    const targetNames = [
-      ...targetCardIds.map((tid) => nameOfCard(state, tid)),
-      ...targetPlayerIds.map((pid) => playerNameById.get(pid) ?? `player ${pid}`),
-    ];
+    // Resolved names, never ids: a card by the resolver every other card on the board goes through, a player
+    // by the seat's own name the board draws everywhere else, not Forge's raw `PlayerView.Name`.
+    const targetNames = [...targetCardIds.map((tid) => nameOfCard(state, tid)), ...targetPlayerIds.map(playerName)];
     const triggeredByCardIds = (stackTriggeredBy?.get(sid) ?? []).filter((id) => !targetCardIds.includes(id));
     const key = strOf(item, 'Key');
     const description = renamed(strOf(item, 'Description') ?? key ?? `stack item ${sid}`);
@@ -1352,7 +1334,7 @@ export function toBoardView(
       ...(sourceCardId === null
         ? { sourceCardId, sourceName: null, sourceCard: null, sourceHidden: false, abilityText: abilityTextOf(shownKey, description, null) }
         : chipSource(sourceCardId, shownKey, description)),
-      controllerName: activator === null ? null : nameOfPlayer(activator),
+      controllerName: activator === null ? null : playerName(activator),
       isAbility,
       targetCardIds,
       targetPlayerIds,
@@ -1368,7 +1350,7 @@ export function toBoardView(
       id: -t.id,
       description: key,
       ...chipSource(t.hostCard, key, key),
-      controllerName: nameOfPlayer(t.controller),
+      controllerName: playerName(t.controller),
       isAbility: true,
       targetCardIds: [],
       targetPlayerIds: [],

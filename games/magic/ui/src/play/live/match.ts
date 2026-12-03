@@ -265,7 +265,7 @@ import { watchRestart } from '@hadoku/game-ui/restart-notice.ts';
 import { defaultSocketPath, openSocket, socketOptions } from '@hadoku/game-ui/room/socket-options.ts';
 import { normalizeAvatarId } from '@hadoku/game-ui/room/avatar.ts';
 import { keepUnchangedCards, manaCostTokens, toBoardView } from '../adapter.ts';
-import { attackLockedIn, battlefieldEntry, drawsFaceUp, onOwnBattlefield, opponentOf, viewerOf, type BoardCard, type BoardView, type DamageHit, type DeathCause, type FaceHit, type PlayerClock, type PoolColor } from '../board-view.ts';
+import { attackLockedIn, battlefieldEntry, drawnCardIds, drawsFaceUp, onOwnBattlefield, opponentOf, sameValue, viewerOf, type BoardCard, type BoardView, type DamageHit, type DeathCause, type FaceHit, type PlayerClock, type PoolColor } from '../board-view.ts';
 import { hasKeyword } from '../card-words.ts';
 import type { Revealed } from './numbers.ts';
 import { shownFlip, shownRoll, type ShownFlip, type ShownRoll } from './shown.ts';
@@ -2094,7 +2094,7 @@ export function boardInteraction(match: LiveMatch): LiveClickables {
         )
       : union(selection.cards, untapOffers(match, view));
   if (named === null) return nothingClickable(match);
-  const drawn = cardIdsInView(view);
+  const drawn = drawnCardIds(view);
   const offered = new Set<number>();
   for (const id of named) if (drawn.has(id) && !match.spent.cards.has(id)) offered.add(id);
   const players = new Set<number>();
@@ -2321,7 +2321,7 @@ export function asksForHandCards(match: LiveMatch): boolean {
  * other seat by construction (`adapter.ts` fills it `isViewer ? … : null`), so
  * an opponent's hand is not merely skipped here — it is not in the projection
  * this function can see. `boardInteraction` then intersects with
- * `cardIdsInView`, which also takes `p.hand ?? []` and so contributes nothing
+ * `drawnCardIds`, which also takes `p.hand ?? []` and so contributes nothing
  * for anyone else. An opponent's hand card cannot reach the offered set by
  * either path.
  */
@@ -2349,18 +2349,6 @@ function readGameBool(state: WireState, property: string): boolean {
     return typeof value === 'object' && value !== null && value.t === 'bool' && value.v === true;
   }
   return false;
-}
-
-/** Every card id the seat was sent: all its zones, and the stack's sources. */
-function cardIdsInView(view: BoardView): Set<number> {
-  const ids = new Set<number>();
-  for (const p of view.players) {
-    for (const zone of [p.hand ?? [], p.battlefield, p.graveyard, p.exile]) for (const c of zone) ids.add(c.id);
-    for (const c of p.handShown ?? []) if (c !== null) ids.add(c.id);
-    for (const c of p.libraryTop ?? []) ids.add(c.id);
-  }
-  for (const item of view.stack) if (item.sourceCardId !== null) ids.add(item.sourceCardId);
-  return ids;
 }
 
 /**
@@ -2980,7 +2968,7 @@ export function declaringCombat(match: LiveMatch): boolean {
  *
  * Hidden information is untouched: an attacking creature is on a battlefield
  * this seat was already sent, and `boardInteraction` still intersects with
- * `cardIdsInView`.
+ * `drawnCardIds`.
  */
 function blockTargets(match: LiveMatch, view: BoardView): ReadonlySet<number> | null {
   if (!blockInputLive(match)) return null;
@@ -3030,7 +3018,7 @@ function soleAttacker(match: LiveMatch): number | null {
  * still decides what it means.
  *
  * Hidden information is untouched: the cards are on this seat's own
- * battlefield, and `boardInteraction` still intersects with `cardIdsInView`.
+ * battlefield, and `boardInteraction` still intersects with `drawnCardIds`.
  */
 function declaredBlockers(match: LiveMatch, view: BoardView): ReadonlySet<number> | null {
   if (!blockInputLive(match)) return null;
@@ -3076,7 +3064,7 @@ export const CALL_BACK_LABEL = 'Call Back';
  *    an input that has no such meaning.
  *
  * Hidden information is untouched: the cards are on this seat's own battlefield,
- * and `boardInteraction` still intersects with `cardIdsInView`.
+ * and `boardInteraction` still intersects with `drawnCardIds`.
  */
 function declaredAttackers(match: LiveMatch, view: BoardView): ReadonlySet<number> | null {
   if (!attackInputLive(match) || match.buttons?.label2 !== CALL_BACK_LABEL) return null;
@@ -3921,7 +3909,7 @@ function dropDeferredSelect(match: LiveMatch, why: 'bar-pressed' | 'hold-ended' 
   if (match.role === 'watcher') return;
   if (why !== 'bar-pressed') refuse(match, kept.cardId);
   const chosen = match.selectables === null ? [] : [...match.selectables.cards];
-  const onView = match.view === null ? new Set<number>() : cardIdsInView(match.view);
+  const onView = match.view === null ? new Set<number>() : drawnCardIds(match.view);
   const selection = chosen.length === 0 ? 'none' : chosen.some((id) => !onView.has(id)) ? 'off-board' : 'on-board';
   match.transport.emit(CLIENT_EVENT, {
     matchId: match.matchId,
@@ -4005,11 +3993,6 @@ function heldGrants(match: LiveMatch): ReadonlyMap<number, readonly string[]> | 
   const out = new Map<number, readonly string[]>();
   for (const [id, h] of match.heldChanges ?? []) if (h.grants !== undefined) out.set(id, h.grants.map((g) => g.keyword));
   return out.size === 0 ? undefined : out;
-}
-
-function sameGrants(a: ReadonlyMap<number, readonly string[]> | undefined, b: ReadonlyMap<number, readonly string[]> | undefined): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  return a.size === b.size && [...a].every(([id, k]) => b.get(id)?.join() === k.join());
 }
 
 /** One entry of the bridge's `heldChanges`, as the board draws it. */
@@ -4175,7 +4158,7 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
       const before = heldGrants(match);
       match.heldChanges = new Map(frame.heldChanges.map((h) => [h.card.id, heldChange(h)]));
       // The board reads the keywords a held card would be cast with (the storm count's "a card in hand has storm").
-      if (!sameGrants(before, heldGrants(match))) redraw(match);
+      if (!sameValue(before, heldGrants(match))) redraw(match);
     }
     match.inputLive = true;
     match.offerHold = null;
