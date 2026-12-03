@@ -311,6 +311,8 @@ import { BOARD_ROWS, cardsIn, cols, drawnRows, group, handOrder, placeInto, port
 import { PortraitHud } from './PortraitHud.tsx';
 import { useArrangeDrag } from './useArrangeDrag.ts';
 import './board.css';
+import './seat.css';
+import './zones.css';
 import './card.css';
 import './card-badges.css';
 import './face.css';
