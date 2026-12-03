@@ -19,7 +19,7 @@
     "@hadoku/ui-shell": "workspace:*",
     "@wolffm/game-stats-ui": "npm:@hadoku/game-stats-ui@0.1.21",
     "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.4",
-    "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.153",
+    "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.154",
     "@wolffm/task-ui-components": "npm:@hadoku/task-ui-components@4.23.52",
     "@wolffm/themes": "npm:@hadoku/themes@5.14.22",
     "react": "19.2.8",
@@ -34,7 +34,7 @@
     "@vitejs/plugin-react": "6.1.1",
     "@wolffm/catalogue": "npm:@hadoku/catalogue@^1.0.18",
     "@wolffm/shared-vendor": "npm:@hadoku/shared-vendor@0.1.7",
-    "@wolffm/watchparty-ui": "npm:@hadoku/watchparty-ui@0.45.153",
+    "@wolffm/watchparty-ui": "npm:@hadoku/watchparty-ui@0.45.154",
     "vite": "8.2.2"
   }
 }
