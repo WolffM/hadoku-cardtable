@@ -20,7 +20,8 @@ import { edgeHeaders } from '../edge-headers.testing.ts';
 import * as identityMod from '../room/identity.ts';
 import * as lobbyMod from '../room/lobby.ts';
 import { NO_BUSY_HOOK } from '../room/room-list.ts';
-import type { PlatformRoomView, RoomCreateInput, RoomTypeHooks } from '../room/lobby.ts';
+import type { PlatformRoomView, RoomCreateInput } from '../room/lobby.ts';
+import type { RoomTypeHooks } from '../room/room-type.ts';
 import * as roomCoreMod from './room-core.ts';
 import type { RoomCoreDeps, RoomCoreWire } from './room-core.ts';
 

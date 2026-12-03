@@ -10,7 +10,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { FileRoomStore } from '@wolffm/rooms-server/store';
 import { LIVE, choice, defineRoomSettings, toggle } from '@hadoku/platform-wire/room-settings';
 
-import { MATCH_LIVE, RoomLobby, plainRoomType, type PlainRoomView, type PlatformRoomView, type RoomCreateInput, type RoomTypeHooks } from './lobby.ts';
+import { RoomLobby, type PlatformRoomView, type RoomCreateInput } from './lobby.ts';
+import { MATCH_LIVE, plainRoomType, type PlainRoomView, type RoomTypeHooks } from './room-type.ts';
 
 const PLAIN = 'plain';
 type View = PlatformRoomView & PlainRoomView;

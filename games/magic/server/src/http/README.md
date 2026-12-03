@@ -136,7 +136,7 @@ from play's parser (`unknown field seats`) and a raw `decks` body walks past.
 +// Formats, the deck library, and the deck gate on POST /api/play/matches. MUST
 +// come before attachPlay: the gate is a handler on play's own path and runs
 +// only if it is registered first. See src/http/README.md.
-+attachTables(api, { library: loadTablesLibrary(resolve(PKG_ROOT, '../..')), draftRooms });
++attachTables(api, { library: loadTablesLibrary(resolve(PKG_ROOT, '../..')), draftRooms, rooms: lobby });
  
  // ── Matches ──────────────────────────────────────────────────────────────────
 ```

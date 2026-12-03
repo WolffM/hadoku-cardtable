@@ -21,11 +21,8 @@
  * sounds, draft timing, the Forge-hosting envs, the room-stream envs) moved to
  * `games/magic/server/src/config.ts`'s `createMagicConfig`/`MAGIC_CONFIG` (itself lazy the same
  * way) — a game with no Forge engine has no business reading `CARDTABLE_DRAFT_BOT_PICK_MS`.
- * Cardtable's deployment-only ArchiveBot settings moved to `apps/server/src/plugins/archivebot.ts`
- * (w120 §K): its two readers, `games/magic/server/src/plugins/{listen,routes}.ts`, are in the
- * `magic` layer, which may not import `apps/server` (the `site` layer) — see
- * `scripts/layers/layers.json`'s allowed directions; the site plugin injects the settings onto
- * `ctx.state.archivebot` instead.
+ * Cardtable's ArchiveBot settings are the deployment's: the site reads them
+ * (`apps/server/src/plugins/archivebot.ts`) onto `ctx.state.archivebot` (`room-site.ts`'s `SiteState`).
  * Survey: `~/.cache/cardtable-manager/bomberman-survey-2026-11-16.md` §3 has the classification
  * with the original line numbers.
  */

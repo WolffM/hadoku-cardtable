@@ -11,7 +11,8 @@ import { FileRoomStore } from '@wolffm/rooms-server/store';
 import { AVATAR_POOL } from '@wolffm/rooms-protocol';
 
 import { personaOf, seatPersonas } from './ai-faces.ts';
-import { RoomLobby, hostedRoomType, plainRoomType, type HostedRoomSpec, type PlainRoomSize, type PlainRoomView, type PlatformRoomView, type RoomCreateInput, type RoomTypeHooks } from './lobby.ts';
+import { RoomLobby, type PlatformRoomView, type RoomCreateInput } from './lobby.ts';
+import { hostedRoomType, plainRoomType, type HostedRoomSpec, type PlainRoomSize, type PlainRoomView, type RoomTypeHooks } from './room-type.ts';
 import { AI_SEAT, CLOSED_SEAT } from './record.ts';
 
 const PLAIN = 'plain';

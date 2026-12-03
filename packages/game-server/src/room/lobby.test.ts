@@ -11,7 +11,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { FileRoomStore } from '@wolffm/rooms-server/store';
 
 import { WIN_SCORE } from '../play/fixtures/toy-game/rules.ts';
-import { RoomLobby, type PlatformRoomView, type RoomCreateInput, type RoomTypeHooks } from './lobby.ts';
+import { RoomLobby, type PlatformRoomView, type RoomCreateInput } from './lobby.ts';
+import type { RoomTypeHooks } from './room-type.ts';
 import { NO_BUSY_HOOK } from './room-list.ts';
 
 const TOY = 'toy';

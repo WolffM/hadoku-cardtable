@@ -4,8 +4,8 @@
  * `announceRelease`; contract: docs/requests/ARCHIVEBOT_DISCORD_INTEGRATION_REPLY.md). It is the
  * deployment's, not Magic's, so the site runs it, from the settings `archivebot.ts` reads.
  *
- * Prod only, by `ARCHIVEBOT_CARDTABLE_WEBHOOK_SECRET`: PPE's wrapper holds no such key, and an
- * unset secret is a skip, not an error. What is cardtable's here is the service id (`cardtable`,
+ * With `ARCHIVEBOT_CARDTABLE_WEBHOOK_SECRET` unset, the post is skipped and logged, not an error.
+ * What is cardtable's here is the service id (`cardtable`,
  * which names the idempotency keys and the `source` field), the secret's name, and the
  * earlier-credits file, `docs/releases/before-releases.md` (docs/RELEASE.md § "Attribution").
  */
@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path';
 import { CONFIG } from '@hadoku/game-server/config';
 import { announceRelease as kernelAnnounceRelease, type AnnounceOptions as KernelAnnounceOptions } from '@hadoku/service-kernel/lifecycle';
 import { jsonLogger } from '@hadoku/service-kernel/log';
-import type { CardtablePlugin } from '@hadoku/magic-server/plugins/state';
+import type { SitePlugin } from '@hadoku/game-server/room-site';
 
 const SERVICE = 'cardtable';
 const SECRET_ENV_NAME = 'ARCHIVEBOT_CARDTABLE_WEBHOOK_SECRET';
@@ -34,7 +34,7 @@ export async function announceRelease(options: AnnounceOptions): Promise<void> {
 }
 
 /** `warm` phase: the post never holds the boot back. */
-export const announcePlugin: CardtablePlugin = {
+export const announcePlugin: SitePlugin = {
 	name: 'announce',
 	phase: 'warm',
 	setup({ state }) {

@@ -4,7 +4,7 @@
  *
  * The messages are ArchiveBot's (`GET /api/messages/recent`, WolffM/ArchiveBot#37): it is already
  * in the server, and signs with the same `ARCHIVEBOT_CARDTABLE_WEBHOOK_SECRET` as the release
- * announcement (`../announce.ts`), so cardtable holds no bot token of its own. The signature is an
+ * announcement (the site's `apps/server/src/plugins/announce.ts`), so cardtable holds no bot token of its own. The signature is an
  * HMAC-SHA256 of the raw query string, without its `?`.
  *
  * One read a minute at most, whoever asks, and nobody waits on it once there is a snapshot: a
@@ -13,9 +13,8 @@
  * the caller wait on an expired read had every load wait on ArchiveBot (server p50 550 ms). Because
  * that only reads when someone asks, the first caller after a quiet stretch would get a snapshot of
  * any age, so the server also reads on its own every `REFRESH_MS`. A read that fails keeps the last
- * good snapshot. The first one starts at boot. Without the secret (PPE,
- * local dev), or with no snapshot yet but a refusal, the route answers 204 and the card leaves the
- * chat out.
+ * good snapshot. The first one starts at boot. Without the secret, or with no snapshot yet but a
+ * refusal, the route answers 204 and the card leaves the chat out.
  *
  *   GET /api/discord/recent → 200 { messages: [{ author, avatar, color, text, at }] } (newest last) | 204
  */

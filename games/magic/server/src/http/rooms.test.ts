@@ -67,9 +67,9 @@ const TABLES_LIBRARY = loadTablesLibrary(REPO_ROOT);
 const LIBRARY_FORMATS = TABLES_LIBRARY.formats;
 const POOLS = LIBRARY_FORMATS.map((f) => f.id);
 /**
- * The newest STANDARD era, never just "the last element" — wave 48 put
- * Modern and Legacy eras in the same catalog, so `POOLS[POOLS.length - 1]`
- * is no longer necessarily Standard (`room/lobby.ts`'s `newestFormat`).
+ * The newest STANDARD era, never just "the last element": Modern and Legacy
+ * eras share the catalog, so `POOLS[POOLS.length - 1]` need not be Standard
+ * (`room/format-id.ts`'s `newestFormat`).
  */
 const NEWEST_POOL = LIBRARY_FORMATS.filter((f) => f.family === 'standard').map((f) => f.id).at(-1);
 const OLDEST_POOL = POOLS[0];
@@ -326,7 +326,7 @@ describe('POST /api/rooms', () => {
 		expect(room.leader).toBe(room.creator);
 		// Nothing is locked in a new room: every control is the leader's.
 		expect(room.locks).toEqual({ gameType: null, mode: null, event: null, format: null, rules: null });
-		// A drawn era (`room/lobby.ts`'s `randomFormat`): the top of [0, 1) is the
+		// A drawn era (`room/format-id.ts`'s `randomFormat`): the top of [0, 1) is the
 		// newest era of the catalog's last family, never the oldest pool.
 		const lastFamily = [...new Set(LIBRARY_FORMATS.map((f) => f.family))].at(-1);
 		expect(room.game!.format).toBe(LIBRARY_FORMATS.filter((f) => f.family === lastFamily).at(-1)!.id);

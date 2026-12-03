@@ -1,15 +1,14 @@
 /**
- * What cardtable's plugins build and share: each plugin fills its own fields in its boot phase
- * (the site's `apps/server/src/plugins/index.ts` lists them in order), and a later plugin reads them. A field read in a callback is
- * read when the callback runs, so a closure may name a field a later plugin fills, as the old
- * single-file boot's closures named a later `const`.
+ * What cardtable's plugins build and share: the room site's state (`@hadoku/game-server/room-site`)
+ * and Magic's. Each plugin fills its own fields in its boot phase (the site's
+ * `apps/server/src/plugins/index.ts` lists them in order), and a later plugin reads them. A field
+ * read in a callback is read when the callback runs, so a closure may name a field a later plugin fills.
  */
 import type { GamePlugin } from '@hadoku/service-kernel/server';
 import type { JsonLog } from '@hadoku/service-kernel/log';
 import type { PresenceTracker } from '@wolffm/rooms-server';
 import type { DraftPlan, PoolVerdict } from '@hadoku/shared';
 import type { RestoredRooms } from '../boot.js';
-import type { ForgetfulPeople } from '@hadoku/game-server/people';
 import type { Featured } from '../play/featured.js';
 import type { ParkedStore } from '../play/parked.js';
 import type { Placement } from '@hadoku/game-server/play/placement/index';
@@ -26,8 +25,7 @@ import type { SetsStore } from '../pools/sets.js';
 import type { Events } from '@hadoku/game-server/room/events';
 import type { AnonymisableTournaments } from '../room/tournaments.js';
 import type { attachDraftSocket } from '../room/socket.js';
-import type { ServedRooms } from '@hadoku/game-server/room/serve';
-import type { attachRoomFeed } from '@hadoku/game-server/room/watching';
+import type { SiteState } from '@hadoku/game-server/room-site';
 import type { RoomStreams } from '@hadoku/game-server/stream/alloc';
 import type { StreamedMatchHost } from '@hadoku/game-server/play/runtimes/streamed';
 import type { KeyBook } from '../stats/keys.js';
@@ -40,21 +38,9 @@ import type { Challenges } from '../room/challenge.js';
 /** Cardtable's plugins declare no bus events of their own yet. */
 export type CardtableEvents = Record<never, never>;
 
-export interface Cardtable {
-	/**
-	 * The site's package root (`apps/server`, where `dist/version.txt` is) and this instance's checkout: the
-	 * site's `index.ts` computes both. Magic's own tree is `root.ts`'s `MAGIC_ROOT`.
-	 */
+export interface Cardtable extends SiteState {
+	/** The site's package root (`apps/server`, where `dist/version.txt` is). Magic's own tree is `root.ts`'s `MAGIC_ROOT`. */
 	readonly pkgRoot: string;
-	readonly repoRoot: string;
-	/**
-	 * ArchiveBot's release-announce settings (w120 §K): cardtable's own deployment integration, not
-	 * Magic-specific, so the SITE reads them (`apps/server/src/plugins/archivebot.ts`, `config`
-	 * phase, before `routes`/`listen`) and injects them here, rather than `listen.ts`/`routes.ts`
-	 * importing `apps/server` (the `magic` layer may not import `site`). Unset secret: the boot
-	 * announcement is skipped, same as before this moved.
-	 */
-	archivebot: { secret: string; url: string };
 
 	// bundle
 	placementLog: JsonLog;
@@ -63,7 +49,6 @@ export interface Cardtable {
 	// stores
 	library: ReturnType<typeof loadTablesLibrary>;
 	forge: ReturnType<typeof jvmHostConfig>;
-	roomsLog: JsonLog;
 	tournaments: AnonymisableTournaments;
 	events: Events;
 	statsKeys: KeyBook;
@@ -91,8 +76,6 @@ export interface Cardtable {
 	challenges: Challenges;
 	/** Keeps the operator's standing Challenge room when the env names one (`plugins/rooms.ts`). */
 	runChallengeSeed: () => void;
-	roomClosed: (roomId: string, matches: readonly string[]) => void;
-	roomForfeited: (roomId: string, tableId: string, loser: string, matches: readonly string[]) => void;
 
 	// routes
 	streamLog: JsonLog;
@@ -101,7 +84,6 @@ export interface Cardtable {
 	ensureRoomStreams: (roomKey: string) => void;
 	/** Every room-keyed streamed desktop `ensureRoomStreams` has started (`runtimes/streamed.ts`'s `StreamedMatchHost`), by room key. `plugins/stream.ts` only. */
 	streamedHosts: Map<string, StreamedMatchHost>;
-	people: ForgetfulPeople;
 	featured: Featured;
 	tables: TablesHandle;
 	presetStore: PresetStore;
@@ -112,9 +94,6 @@ export interface Cardtable {
 
 	// sockets
 	draftSocket: ReturnType<typeof attachDraftSocket>;
-	roomFeed: ReturnType<typeof attachRoomFeed>;
-	/** The chrome's room socket (`plugins/room.ts`): chat, and who is in each room now. */
-	servedRoom: ServedRooms;
 	clawHosts: Placement<BridgeLine, BridgeCommand> | null;
 	localHost: JvmHostFactory<BridgeLine, BridgeCommand> | null;
 	play: PlayHandle | null;

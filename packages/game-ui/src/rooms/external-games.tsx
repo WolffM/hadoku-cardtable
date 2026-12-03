@@ -5,8 +5,8 @@
  * the game's own bundle (over the relay, for a `runtime: 'relay'` entry). The bundle's `setLive`
  * reaches the room screen as `onLive`, and its `close()` is the room's own leave.
  *
- * Registered at module scope, once, the moment this module is imported, as Magic's two types are
- * from `screens/magic-room-ui.tsx`, and unconditionally: a room of one of these types already
+ * Registered at module scope, once, the moment this module is imported (Magic's own two types
+ * are drawn by its room screen, not registered), and unconditionally: a room of one of these types already
  * exists the moment someone follows its invite link, whatever today's deployment flag says, and
  * the room screen still needs to know how to draw it. What may be CREATED is the server's answer
  * to `GET /api/external-games` (`apps/server/src/plugins/external-games.ts`: registered, and

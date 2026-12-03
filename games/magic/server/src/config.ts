@@ -11,14 +11,8 @@
  * `config.test.ts` (platform) already proves that move for `roomsDir`; this file's own
  * `config.test.ts` proves it for `draftsDir`/`tournamentsFile`/`recordingsDir`.
  *
- * ArchiveBot (cardtable's own release-notes integration, deployment-only, not Magic-specific in
- * principle) moved out of this file (w120 §K): its two readers, `plugins/{listen,routes}.ts`, live
- * in the `magic` layer, which `scripts/layers/layers.json` forbids from importing `apps/server`
- * (the `site` layer that owns composition) — so the SETTINGS moved to `apps/server`'s own
- * `plugins/archivebot.ts`, which reads them (the site may read anything) and sets them on
- * `ctx.state.archivebot`, a field both plugins now read instead of a Magic config value. Kept
- * here only until this wave: C's w119 remainder flagged the wiring as `apps/server/src/
- * plugins/index.ts`, which was outside that lane's row and is inside this one's.
+ * ArchiveBot's settings are the deployment's, not Magic's: the site reads them
+ * (`apps/server/src/plugins/archivebot.ts`) onto `ctx.state.archivebot`.
  *
  * Survey: `~/.cache/cardtable-manager/bomberman-survey-2026-11-16.md` §3 has the classification
  * with the original line numbers (cardtable's `packages/game-server/src/config.ts`, before this

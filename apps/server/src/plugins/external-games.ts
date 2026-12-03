@@ -38,7 +38,7 @@ import { CONFIG } from '@hadoku/game-server/config';
 import { manifestReader, type ReadManifest } from '@hadoku/game-server/external-game-manifests';
 import { tierAdmits } from '@hadoku/game-server/room/tier-floor';
 import { reportingAlerts } from '@hadoku/game-server/telemetry';
-import type { CardtablePlugin } from '@hadoku/magic-server/plugins/state';
+import type { SitePlugin } from '@hadoku/game-server/room-site';
 import { EXTERNAL_GAMES, type ExternalGameConfig } from '@hadoku/game-ui/rooms/external-games-config.ts';
 
 export { EXTERNAL_GAMES, type ExternalGameConfig } from '@hadoku/game-ui/rooms/external-games-config.ts';
@@ -66,7 +66,7 @@ interface Offered {
 }
 
 /** The two plugins (`config`: read and register; `routes`: the list) and a refresh a test can await. */
-export function externalGames(opts: ExternalGamesOptions = {}): { configPlugin: CardtablePlugin; routesPlugin: CardtablePlugin; refresh: () => Promise<void> } {
+export function externalGames(opts: ExternalGamesOptions = {}): { configPlugin: SitePlugin; routesPlugin: SitePlugin; refresh: () => Promise<void> } {
 	const offered = new Map<string, Offered>();
 	const current = new Map<string, string>();
 	let hosted: readonly ExternalGameConfig[] = [];
@@ -102,7 +102,7 @@ export function externalGames(opts: ExternalGamesOptions = {}): { configPlugin: 
 		return refreshing;
 	};
 
-	const configPlugin: CardtablePlugin = {
+	const configPlugin: SitePlugin = {
 		name: 'external-games',
 		phase: 'config',
 		async setup() {
@@ -131,7 +131,7 @@ export function externalGames(opts: ExternalGamesOptions = {}): { configPlugin: 
 		},
 	};
 
-	const routesPlugin: CardtablePlugin = {
+	const routesPlugin: SitePlugin = {
 		name: 'external-games-routes',
 		phase: 'routes',
 		setup({ api }) {

@@ -6,7 +6,7 @@
  * Who may join is a safety control, so it is proved against a server that ran the check.
  *
  * Moved and genericized from `games/magic/server/src/room/serve.test.ts` (wave 119 §S): the fixture
- * lobby here is `RoomLobby`/`plainRoomType` straight from `./lobby.ts`, not Magic's `FileLobby`,
+ * lobby here is `RoomLobby` on `plainRoomType`, straight from this package, not Magic's `FileLobby`,
  * which is exactly the point of the move — this file proves the room socket works for a game that
  * is NOT Magic.
  */
@@ -28,6 +28,7 @@ import * as peopleMod from '../people.ts';
 import { MAX_TIMER_DELAY_MS } from '../timers.js';
 import * as identityMod from './identity.ts';
 import * as lobbyMod from './lobby.ts';
+import { plainRoomType } from './room-type.ts';
 import * as serveMod from './serve.ts';
 
 vi.hoisted(() => {
@@ -79,7 +80,7 @@ async function boot(): Promise<Harness> {
 		store: new FileRoomStore(lobbyDir),
 		now: () => Date.now(),
 		log: () => undefined,
-		typeOf: (t) => (t === gameType ? lobbyMod.plainRoomType({ seats: 2, max: 4 }) : undefined),
+		typeOf: (t) => (t === gameType ? plainRoomType({ seats: 2, max: 4 }) : undefined),
 		watchpartyRoom: { name: 'wp', gameType },
 	});
 	await lobby.open();
