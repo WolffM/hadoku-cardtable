@@ -20,9 +20,9 @@
     "@hadoku/ui-shell": "workspace:*",
     "@wolffm/game-stats-ui": "npm:@hadoku/game-stats-ui@0.1.21",
     "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.4",
-    "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.152",
-    "@wolffm/themes": "npm:@hadoku/themes@5.14.21",
-    "@wolffm/watchparty-ui": "npm:@hadoku/watchparty-ui@0.45.152",
+    "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.153",
+    "@wolffm/themes": "npm:@hadoku/themes@5.14.22",
+    "@wolffm/watchparty-ui": "npm:@hadoku/watchparty-ui@0.45.153",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "zod": "4.5.4"
