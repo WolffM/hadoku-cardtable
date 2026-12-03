@@ -25,16 +25,17 @@ import { currentFace, DELTA_TYPE, deltaKey, intOf, strOf, type ServerFrame } fro
 import { LIFE_PAYMENT_LINE } from '@hadoku/shared';
 import type { TileCard } from '../../components/faceCrop.ts';
 
-import { cardFaces, copyOfCard } from '../adapter.ts';
+import { cardFaces, copyOfCard, drawnName } from '../adapter.ts';
 import type { BoardCopy } from '../board-view.ts';
 import type { WireState } from '../fold.ts';
 
 export interface PromptCardFacts {
   /**
-   * The face's `Name`, or `null` when the card object reached this seat with
-   * no name on it: a card Forge is revealing from another player's hidden zone
-   * can arrive before its face does. Readers supply their own fallback, so no
-   * invented name ever becomes an art key.
+   * The name the board draws the card by (`../adapter.ts`'s `drawnName`: a Room as both its doors, a
+   * face-down card this seat may look at by its own name), or `null` when this seat may not see it or
+   * the card object reached it with no name on it: a card Forge is revealing from another player's
+   * hidden zone can arrive before its face does. Readers supply their own fallback, so no invented
+   * name ever becomes an art key.
    */
   name: string | null;
   /** Forge's `SetCode` for the face on show. Empty when the wire did not carry one. */
@@ -67,8 +68,8 @@ export const EMPTY_LOOKUP: PromptLookup = {
 };
 
 /**
- * A lookup over folded Tier C state. Card facts come from the `CardView` and
- * its current `CardStateView` (forge-wire's `currentFace`).
+ * A lookup over folded Tier C state. A card's name is the board's; its set code and art come off its
+ * current `CardStateView` (forge-wire's `currentFace`).
  */
 export function lookupFromState(state: WireState): PromptLookup {
   return {
@@ -79,7 +80,7 @@ export function lookupFromState(state: WireState): PromptLookup {
       const scryfallId = strOf(face, 'ScryfallId');
       const copyOf = copyOfCard(state, id);
       return {
-        name: strOf(face, 'Name') ?? strOf(view, 'Name'),
+        name: drawnName(state, id),
         setCode: strOf(face, 'SetCode') ?? '',
         ...(scryfallId === null ? {} : { scryfallId }),
         ...(copyOf === undefined ? {} : { copyOf }),

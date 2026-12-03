@@ -220,11 +220,11 @@ function drawnInCommand(state: WireState, id: number): boolean {
 const EMBLEM_NAME = /^Emblem\s*[—–-]\s*/;
 
 /** The emblems in a player's `Command` zone — a commander or a non-emblem effect card there is not one. */
-function readEmblems(state: WireState, player: WireObject | undefined): BoardEmblem[] {
+function readEmblems(state: WireState, player: WireObject | undefined, playerName: (pid: number) => string): BoardEmblem[] {
   const out: BoardEmblem[] = [];
   for (const id of idsOf(player, 'Command')) {
     if (!boolOf(state.get(deltaKey(DELTA_TYPE.card, id)), 'IsEmblem')) continue;
-    const c = toBoardCard(state, id);
+    const c = toBoardCard(state, id, playerName);
     if (c === null || c.hidden === true) continue;
     const source = c.card.name.replace(EMBLEM_NAME, '');
     // The server draws an emblem with its source's art: the medallion's, never the emblem's own face.
@@ -472,7 +472,7 @@ function tuckHidden(state: WireState, players: BoardPlayer[]): void {
  * {@link tuckHidden}), then each card imprinted on it (`ImprintedCards`). A keeper no longer on a
  * battlefield holds nothing: Forge leaves `ExiledWith` behind (`tuckHidden`'s own note).
  */
-function holdCards(state: WireState, players: BoardPlayer[]): void {
+function holdCards(state: WireState, players: BoardPlayer[], playerName: (pid: number) => string): void {
   const held = new Map<number, number[]>();
   const hold = (keeper: number, id: number): void => {
     const ids = held.get(keeper) ?? [];
@@ -489,7 +489,7 @@ function holdCards(state: WireState, players: BoardPlayer[]): void {
   for (const p of players)
     p.battlefield = p.battlefield.map((card) => {
       const ids = held.get(card.id);
-      return ids === undefined ? card : { ...card, holds: ids.map((id) => ({ id, card: known(toBoardCard(state, id))?.card ?? null })) };
+      return ids === undefined ? card : { ...card, holds: ids.map((id) => ({ id, card: known(toBoardCard(state, id, playerName))?.card ?? null })) };
     });
 }
 
@@ -865,6 +865,15 @@ export function cardFaces(state: WireState, id: number): TileCard[] {
 }
 
 /**
+ * The name the board draws card `id` by: a Room on the battlefield as both its doors, a face-down card this seat may
+ * look at by its own name; null for one this seat may not see. A prompt names a card by it (`prompts/lookup.ts`).
+ */
+export function drawnName(state: WireState, id: number): string | null {
+  const view = state.get(deltaKey(DELTA_TYPE.card, id));
+  return view === undefined ? null : drawnFace(state, id, view, enumOf(view, 'Zone') === 'Battlefield').name;
+}
+
+/**
  * The face a card is drawn from and its name (null when this seat may not see it), and a Room's doors
  * on the battlefield. A Room there is drawn whole, its doors over it — see `roomFace`.
  */
@@ -913,9 +922,9 @@ function readLog(state: WireState, reads: (readonly [string, WireObject | undefi
 function toBoardCard(
   state: WireState,
   id: number,
+  playerName: (pid: number) => string,
   onBattlefield = false,
   printedCard?: PrintedCard,
-  playerName: (pid: number) => string = (pid) => wirePlayerName(state, pid),
 ): BoardCard | null {
   const view = state.get(deltaKey(DELTA_TYPE.card, id));
   if (view === undefined) return null;
@@ -1086,10 +1095,11 @@ function knownTop(
   libraryIds: readonly number[],
   promptCards: ReadonlySet<number>,
   viewer: number,
+  playerName: (pid: number) => string,
 ): BoardCard[] {
   const out: BoardCard[] = [];
   for (const id of libraryIds) {
-    const card = promptCards.has(id) ? null : known(toBoardCard(state, id));
+    const card = promptCards.has(id) ? null : known(toBoardCard(state, id, playerName));
     if (card === null) break;
     const look = idsOf(state.get(deltaKey(DELTA_TYPE.card, id)), 'PlayerMayLook');
     out.push(look.length > 0 && look.every((p) => p === viewer) ? { ...card, onlyViewer: true } : card);
@@ -1188,7 +1198,7 @@ export function toBoardView(
   const cardsIn = (ids: number[], onBattlefield = false): BoardCard[] => {
     const out: BoardCard[] = [];
     for (const id of ids) {
-      const c = toBoardCard(state, id, onBattlefield, onBattlefield ? printedTypes?.get(id) : undefined, playerName);
+      const c = toBoardCard(state, id, playerName, onBattlefield, onBattlefield ? printedTypes?.get(id) : undefined);
       const waiting = onBattlefield ? waitingOn.get(id) : undefined;
       const createdBy = onBattlefield ? tokenSources?.get(id) : undefined;
       const grantedBy = onBattlefield ? grantedOn.get(id) : undefined;
@@ -1218,17 +1228,17 @@ export function toBoardView(
     const isViewer = pid === viewerPlayerId;
     const handIds = idsOf(p, 'Hand');
     const libraryIds = idsOf(p, 'Library');
-    const top = knownTop(state, libraryIds, promptCards, viewerPlayerId);
+    const top = knownTop(state, libraryIds, promptCards, viewerPlayerId, playerName);
     // A watcher holds no hand: both are drawn as someone else's, face up wherever its wire sends the
     // card — every hand card, since 2026-10-28 (`visibility.ts`'s `EVERY_PLAYER`) — and a back where not.
     const ownHand = isViewer && !watcher;
-    const shown = ownHand ? [] : handIds.map((id) => (watcher || shownTo(state, id, viewerPlayerId) ? known(toBoardCard(state, id, false, undefined, playerName)) : null));
+    const shown = ownHand ? [] : handIds.map((id) => (watcher || shownTo(state, id, viewerPlayerId) ? known(toBoardCard(state, id, playerName)) : null));
     // The viewer holds a seat whether or not the roster has named its player yet.
     const unheld = unclaimed !== undefined && !isViewer && !unclaimed.seated.has(pid);
     const avatarId = avatarByPlayerId?.get(pid) ?? (unheld ? unclaimed.avatarId : undefined);
     const look = lookByPlayerId?.get(pid);
     const clock = clockByPlayerId?.get(pid);
-    const emblems = readEmblems(state, p);
+    const emblems = readEmblems(state, p, playerName);
     const command = cardsIn(idsOf(p, 'Command').filter((id) => drawnInCommand(state, id)));
     const hand = ownHand ? cardsIn(handIds).map((c) => seenByOthers(state, c, viewerPlayerId)) : null;
     const holdsStorm = hand?.some((c) => hasKeyword(c.keywords, 'storm') || hasKeyword(heldGrants?.get(c.id), 'storm')) === true;
@@ -1269,7 +1279,7 @@ export function toBoardView(
     };
   });
   tuckHidden(state, players);
-  holdCards(state, players);
+  holdCards(state, players, playerName);
   players.sort((a, b) => Number(b.isViewer) - Number(a.isViewer));
 
   // T8: the stack names a target, and whose an item is, by the same seat-identity-aware
@@ -1302,10 +1312,10 @@ export function toBoardView(
     key: string | null,
     description: string,
   ): Pick<StackEntry, 'sourceCardId' | 'sourceName' | 'sourceCard' | 'sourceHidden' | 'abilityText'> => {
-    const own = toBoardCard(state, id);
+    const own = toBoardCard(state, id, playerName);
     const ownName = own?.card.name ?? null;
     const madeBy = effectSources?.get(id);
-    const maker = madeBy === undefined ? null : toBoardCard(state, madeBy);
+    const maker = madeBy === undefined ? null : toBoardCard(state, madeBy, playerName);
     const shown = maker !== null && maker.hidden !== true ? maker : own;
     const shownName = shown?.card.name ?? null;
     const text = abilityTextOf(key, description, ownName);
