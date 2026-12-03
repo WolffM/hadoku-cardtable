@@ -1,0 +1,515 @@
+/* ════════════════════════════════════════════════════════════════════════
+ * Wave 89 §B — portrait match chrome
+ * (Settled 1–9, `docs/planning/wave89-2026-11-01.md`)
+ *
+ * Everything below is scoped to `:root[data-layout="portrait"]` (lane A's
+ * `portrait.ts` switch, Settled 1: ≤600 CSS px wide and taller than wide) and
+ * changes nothing outside that guard — every rule above this line keeps
+ * governing the desktop board exactly as it did before this wave. The one
+ * unguarded rule is `.live__menu-items`'s own `display: contents` default,
+ * just below: it gives that wrapper no box of its own on desktop (so
+ * `e2e/table-fit.spec.ts` still reads `live-buttons`'s box straight through
+ * it, unchanged), and only the guarded rule further down gives it a real one.
+ *
+ * Four custom properties this section reads are lane A's own, declared on
+ * `:root[data-layout="portrait"]` in `games/magic/ui/src/play/portrait.css` — this
+ * file never redeclares them, and carries no px fallback for any of them:
+ * every rule that reads one is itself inside the `:root[data-layout="portrait"]`
+ * guard, so there is no desktop case where the variable is undefined to fall
+ * back FROM.
+ *   --portrait-phase-h  30px. The row A reserves in its top band for
+ *                        `.live__segments` below.
+ *   --portrait-hud-h    A's top band's own total height (its padding + chip
+ *                        row + `--portrait-phase-h`) — this lane's phase bar
+ *                        starts right at it, not under A's chips.
+ *   --portrait-bar-h    52px. The `action-bar`'s own row: its buttons.
+ *   --portrait-bar-band The whole band the bar takes on the very bottom edge:
+ *                        its row plus the device's bottom safe area (the
+ *                        operator, 2026-11-02: "the bottom bar … isn't properly
+ *                        anchored to the bottom of the screen"). The menu and
+ *                        the chat sheet open on top of it, never over it.
+ */
+
+.live__menu-items {
+  display: contents;
+}
+
+.action-bar {
+  display: none;
+}
+
+/* The bar's empty-stack pass, lit as the pop-up's is (`../prompts/ConfirmPrompt.css`, whose `confirm-pass-glow` it runs). */
+:root[data-layout='portrait'] .action-bar .action-bar__answer[data-highlight] {
+  position: relative;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg-card));
+  color: var(--accent-ink);
+}
+
+.action-bar__answer[data-highlight]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--accent) 75%, transparent);
+  pointer-events: none;
+  animation: confirm-pass-glow 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-bar__answer[data-highlight]::after {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+/* ── The desktop cluster, re-laid into `action-menu`'s popover (Settled 7) ── */
+
+:root[data-layout='portrait'] .live__log-button,
+:root[data-layout='portrait'] .live__leave,
+:root[data-layout='portrait'] .live__buttons {
+  position: static;
+  top: auto;
+  right: auto;
+  z-index: auto;
+}
+
+:root[data-layout='portrait'] .live__menu-items {
+  display: none;
+}
+
+/* A watcher has no action bar to open a menu from: where Leave is drawn (never on the front page's
+   card), the log's button and Leave stand on the bottom edge instead, right of the watching line
+   (`WatcherStatus.tsx`), at its height. */
+:root[data-layout='portrait'] .live__menu-items:has(> .live__leave) {
+  display: flex;
+  gap: 6px;
+  position: fixed;
+  z-index: var(--z-overlay, 20);
+  right: 8px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+:root[data-layout='portrait'] .live__menu-items:has(> .live__leave) > :is(.live__log-button, .live__leave) {
+  height: 36px;
+  box-shadow: 0 1px 4px var(--shadow);
+}
+
+:root[data-layout='portrait'] .live__menu-items > .live__leave {
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+/* `action-menu` (the action bar's own toggle) opens this, directly above
+   itself — Settled 7's "Game log, End turn, Full control, Concede" in that
+   order, which is the order these two elements are already written in
+   `LiveBoard.tsx`. A menu the player just opened is drawn over a docked
+   decision (`dock.css`), which stands on the same band. */
+:root[data-layout='portrait'] .live__menu-items[data-open] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: fixed;
+  z-index: calc(var(--z-popover) + 1);
+  right: 8px;
+  bottom: var(--portrait-bar-band);
+  width: 170px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  box-shadow: 0 4px 16px var(--shadow);
+}
+
+:root[data-layout='portrait'] .live__menu-items[data-open] .live__buttons {
+  display: flex;
+  flex-direction: column;
+  width: auto;
+  height: auto;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+:root[data-layout='portrait'] .live__menu-items[data-open] .live__buttons button,
+:root[data-layout='portrait'] .live__menu-items[data-open] .live__log-button,
+:root[data-layout='portrait'] .live__menu-items[data-open] .action-bar__settings {
+  width: 100%;
+  min-height: 44px;
+  font-size: 13px;
+}
+
+/* In the menu each has its own row's width to share, so Undo says its word too. */
+:root[data-layout='portrait'] .live__menu-items[data-open] .live__take-back {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+
+:root[data-layout='portrait'] .live__menu-items[data-open] .live__undo {
+  gap: 6px;
+}
+
+:root[data-layout='portrait'] .live__menu-items[data-open] .live__undo-word {
+  display: inline;
+}
+
+:root[data-layout='portrait'] .live__menu-items[data-open] .live__log-button,
+:root[data-layout='portrait'] .live__menu-items[data-open] .action-bar__settings {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 10px;
+}
+
+:root[data-layout='portrait'] .live__menu-items[data-open] .live__log-button::after {
+  content: 'Game log';
+}
+
+:root[data-layout='portrait'] .live__menu-items[data-open] .action-bar__settings::after {
+  content: 'Settings';
+}
+
+/*
+ * A layer over the whole match box (the result screen, the sideboard step, Concede's ask) stops at the
+ * bar's band in portrait, as a docked decision does: the bar stays on the bottom edge, uncovered, in
+ * every state of a match (`e2e/w89f-bar-anchor.phone.spec.ts`).
+ */
+:root[data-layout='portrait'] :is(.board__over, .live__ask) {
+  bottom: var(--portrait-bar-band);
+}
+
+/*
+ * ── The one bottom bar (Mockup 2) ─────────────────────────────────────
+ * The open decision's buttons in OK's place with its question as one line, the other seat's turn as
+ * one status line, and ⋯: a sheet over the bar's right end holding Chat, Menu and the zoom.
+ */
+
+:root[data-layout='portrait'] .action-bar {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  gap: 6px;
+  position: fixed;
+  z-index: var(--z-overlay, 20);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--portrait-bar-band);
+  /* The buttons keep the bar's own row; the safe area under them is background only. */
+  padding: 6px var(--portrait-pad) calc(6px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg-raised);
+  border-top: 1px solid var(--line-soft);
+}
+
+/* The bar is its own stacking context, so the ⋯ sheet's z-index counts only inside it. While the sheet is
+   open the bar rises over a docked decision (`dock.css`, the popover layer, its controls one above), or the
+   decision covers every row of the sheet but its top one; the modal layer stays above it. */
+:root[data-layout='portrait'] .action-bar:has(.action-bar__sheet[data-open]) {
+  z-index: calc(var(--z-popover, 40) + 2);
+}
+
+:root[data-layout='portrait'] .action-bar button {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 44px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+:root[data-layout='portrait'] .action-bar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+:root[data-layout='portrait'] .action-bar__slot {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* A decision left alone (`../prompts/idle.ts`): the table dims around the bar, as it does around a box (`ConfirmPrompt.css`). */
+:root[data-layout='portrait'] .action-bar__slot[data-idle] {
+  outline: 100vmax solid var(--scrim);
+}
+
+/* `secondFirst` (All before Done Attacking): the last answer stands further from the one before it. */
+:root[data-layout='portrait'] .action-bar__slot[data-second-first] > :last-child {
+  margin-inline-start: var(--hdk-space-md);
+}
+
+:root[data-layout='portrait'] .action-bar__prompt {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--ink-dim);
+}
+
+:root[data-layout='portrait'] .action-bar__prompt > .confirm__message {
+  white-space: normal;
+}
+
+:root[data-layout='portrait'] .action-bar__context {
+  opacity: 0.8;
+}
+
+:root[data-layout='portrait'] .action-bar__tip {
+  display: contents;
+}
+
+:root[data-layout='portrait'] .action-bar .action-bar__answer--go {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+:root[data-layout='portrait'] .action-bar__status {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  margin: 0;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--ink-dim);
+}
+
+:root[data-layout='portrait'] .action-bar__said {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-layout='portrait'] .action-bar__dots {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+:root[data-layout='portrait'] .action-bar__dots > i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink-dim);
+  animation: action-bar-blink 1.2s infinite;
+}
+
+:root[data-layout='portrait'] .action-bar__dots > i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+:root[data-layout='portrait'] .action-bar__dots > i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes action-bar-blink {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-layout='portrait'] .action-bar__dots > i {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+:root[data-layout='portrait'] .action-bar .action-bar__more {
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: 1px;
+}
+
+:root[data-layout='portrait'] .action-bar .action-bar__more[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+
+:root[data-layout='portrait'] .action-bar__sheet {
+  display: none;
+  position: absolute;
+  right: var(--portrait-pad);
+  bottom: calc(100% + 6px);
+  z-index: var(--z-popover);
+  min-width: 190px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 28px var(--shadow);
+}
+
+:root[data-layout='portrait'] .action-bar__sheet[data-open] {
+  display: flex;
+}
+
+:root[data-layout='portrait'] .action-bar__sheet > button {
+  position: relative;
+  justify-content: flex-start;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+
+:root[data-layout='portrait'] .action-bar__art {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  color: var(--ink-dim);
+}
+
+:root[data-layout='portrait'] .action-bar__badge {
+  position: absolute;
+  top: 2px;
+  left: 20px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--danger, var(--warn));
+  color: var(--on-accent);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+
+:root[data-layout='portrait'] .action-bar__sheet > [aria-expanded='true'] {
+  color: var(--accent-ink);
+}
+
+:root[data-layout='portrait'] .action-bar__zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 0;
+}
+
+:root[data-layout='portrait'] .action-bar .action-bar__zoom {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * The zoom reads as information at 1× (the manager, wave 89 follow-up: *"the zoom pill '100%' renders
+ * faded, like a disabled control … it must still be readable."*): `disabled` only stops the reset there.
+ */
+:root[data-layout='portrait'] .action-bar button.action-bar__zoom:disabled {
+  opacity: 1;
+  color: var(--ink);
+}
+
+:root[data-layout='portrait'] .action-bar .action-bar__step {
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+}
+
+/* ── The room's chat column, as a sheet (Settled 7 §B.3) ──────────────── */
+
+/*
+ * `.wp-room-chrome-frame > aside.wp-room-chrome` is `@wolffm/watchparty-ui`'s
+ * own structure (read from the installed package's markup —
+ * not a published API, so a future bump could rename it). Scoped to
+ * `data-chat-sheet` on `<html>`, which the board sets for as long as it is
+ * drawn (`LiveBoard.tsx`, `closed` or `open`): the sheet is the board's, whose
+ * action bar holds its opener, so no other screen's chat column is touched.
+ */
+:root[data-layout='portrait'][data-chat-sheet] .room-shell .wp-room-chrome-frame > .wp-room-chrome {
+  display: none;
+}
+
+/*
+ * `data-chat-sheet` lives on `<html>` (`LiveBoard.tsx`'s effect sets it on
+ * `document.documentElement`, the same element `data-layout` is on), never on
+ * `.room-shell` — so the two attributes are two separate selector STEPS, not
+ * one element carrying both. Writing `.room-shell[data-chat-sheet='open']`
+ * here instead (as this rule briefly did) matches no element at all, since no
+ * single element in the tree has both: a found-and-fixed-before-commit bug,
+ * caught by `e2e/w89b-action-bar.phone.spec.ts`'s own chat-sheet test against
+ * real Forge, not by reading the selector.
+ */
+/* It stands on the action bar's band, so the bar's own Chat toggle stays in reach to close it. */
+:root[data-layout='portrait'][data-chat-sheet='open'] .room-shell .wp-room-chrome-frame > .wp-room-chrome {
+  display: flex;
+  position: fixed;
+  z-index: var(--z-popover, 40);
+  left: 0;
+  right: 0;
+  bottom: var(--portrait-bar-band);
+  top: 30%;
+  width: 100% !important;
+  height: auto;
+  box-shadow: 0 -4px 16px var(--shadow);
+}
+
+/* ── The site header, during a match (manager follow-up, wave 89) ────── */
+
+/*
+ * The manager, from the integrated frame: the fleet's own header ("Card
+ * Table" plus the Discord/GitHub/theme/settings icons, `chrome/AppChrome.tsx`'s
+ * `<AppHeader>`) took ~95px above the player chips, and Settled 2 wants both
+ * chips inside the top 100px. `.cardtable-chrome[data-shell='match']` is
+ * `chrome/chrome.css`'s own existing selector for exactly "a match is the
+ * screen" — not a new seam this lane invented — so this is scoped to a
+ * running match in portrait and never touches the lobby, the draft or a
+ * match whose chrome (for whatever reason) is not yet `data-shell='match'`.
+ *
+ * The header is this lane's to hide, not `chrome/`'s, because hiding it is
+ * conditional on a wave-89-only state (`data-layout`) that file does not
+ * know about, and `AppChrome.tsx`/`chrome.css` are not this lane's files —
+ * see `RoomShell.tsx`'s own note on reaching into `@wolffm/watchparty-ui`'s
+ * DOM the same way: this is a CSS-only reach into a sibling's class name,
+ * never an edit of its file.
+ *
+ * Settings stays reachable: `LiveBoard.tsx` adds a `HostDrawsSettingsProvider
+ * value={false}` override around a second `SettingsGear` instance inside the
+ * menu, opening the exact same `CardtableSettings` panel the header's gear
+ * would have.
+ */
+:root[data-layout='portrait'] .cardtable-chrome[data-shell='match'] > .app-header {
+  display: none;
+}

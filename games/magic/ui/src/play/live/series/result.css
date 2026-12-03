@@ -1,0 +1,181 @@
+/* The result screen, over the whole match box when a game ends (`GameResultScreen.tsx`). */
+
+.live__result .confirm__actions button[data-highlight] {
+  /* `board.css`'s registered `<length>`: Chromium drops a `calc()` clip margin (which the UI scale makes of 4px) to 0. */
+  --emphasis-room: 4px;
+
+  position: relative;
+  overflow: clip;
+  overflow-clip-margin: var(--emphasis-room);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/*
+ * R16: the result screen, in place of `Board`'s old `game over` toast
+ * (`LiveBoard.tsx`'s `GameResultScreen`). `.board__over` is the class that
+ * banner used to own — lane B deleted the banner and its rule, and the name is
+ * kept here on purpose: five e2e checks read it as "the game has ended"
+ * (`play.spec.ts`, `table-fit.spec.ts`, `w31.spec.ts`).
+ *
+ * Absolutely positioned over the WHOLE match box, same as `.live__ask`, so it
+ * pushes no track the fit spec measures — the table underneath keeps its size
+ * and stays visible through the dimmed backdrop, which is the "over the board,
+ * which stays visible behind it" the brief asks for. The backdrop reuses the
+ * same raw black-with-alpha the prompt sheet's own shadow already uses in this
+ * file (`.live__prompt > .confirm`) rather than inventing a new token.
+ */
+.board__over {
+  position: absolute;
+  z-index: var(--z-popover, 40);
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+}
+
+/*
+ * The sideboard step between games takes the whole match box rather than a
+ * dialog: `DeckEditor` fills `.sideboard-step`, and the outcome and the two
+ * ways out sit on one line above it.
+ */
+.board__over--sideboard {
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 10px;
+}
+
+.live__sideboard {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.live__sideboard-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.live__sideboard-head .confirm__title {
+  margin: 0;
+}
+
+.live__sideboard-spacer {
+  flex: 1 1 auto;
+}
+
+.sideboard-step {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.live__result {
+  align-items: center;
+  min-width: 18rem;
+  text-align: center;
+}
+
+.live__result .confirm__actions {
+  justify-content: center;
+}
+
+.live__result-ending {
+  color: var(--ink-dim);
+  font-size: 12px;
+}
+
+/* Victory reads in the ink the log uses for a life gain, Defeat in the theme's
+   warning — no new colour, just the existing tokens applied to a third place.
+   A draw stays the title's own ink. */
+.board__over[data-result='victory'] .confirm__title {
+  color: var(--success-ink);
+}
+
+.board__over[data-result='defeat'] .confirm__title {
+  color: var(--warn);
+}
+
+.live__result-faces {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin: 2px 0;
+}
+
+.live__result-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* The loser's face recedes, the same `opacity` treatment `.live__step[data-past]` already uses —
+   the face and the name, not a Rematch check drawn over it. */
+.live__result-face[data-lost] .live__result-avatar,
+.live__result-face[data-lost] .live__result-name {
+  opacity: 0.6;
+}
+
+.live__result-portrait {
+  position: relative;
+  display: block;
+}
+
+/* This player has pressed Rematch: a check over the lower corner of their face. */
+.live__result-check {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--bg-card);
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.live__result-tick {
+  width: 14px;
+  height: 14px;
+  fill: var(--on-success);
+}
+
+.live__result-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  fill: var(--ink-dim);
+  background: var(--bg-card);
+}
+
+.live__result-name {
+  max-width: 7rem;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Rematch, pressed: the same success ink as the check it put over your face. */
+.live__result .confirm__actions button[aria-pressed='true'] {
+  border-color: var(--success);
+  color: var(--success-ink);
+}
