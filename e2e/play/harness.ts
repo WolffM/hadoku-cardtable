@@ -104,6 +104,8 @@ import { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve, sep } from 'node:path';
 
+import { test as base, type BrowserContext } from '@playwright/test';
+
 import { PREFS_MOUNT, startEdge } from '../edge.ts';
 import { FRIENDS } from '../identities.ts';
 import { PLAY_EDGE_PORT, PLAY_SERVER_PORT } from '../ports.ts';
@@ -924,3 +926,57 @@ export async function startPlayStack(forge: { jar: string; res: string }, given:
     },
   };
 }
+
+/* ── The Forge test: a stack per test, as a fixture ──────────────────────── */
+
+/** How long `forgeTest`'s stack may take to come up, and again to stop: its own budget, not the test body's. */
+const STACK_FIXTURE_TIMEOUT_MS = 5 * 60_000;
+
+export interface ForgeFixtures {
+  /** Server variables on top of the stack's own (`startPlayStack`'s `env`): `forgeTest.use({ stackEnv: { … } })`. */
+  stackEnv: Record<string, string>;
+  /**
+   * This test's own play stack, up before the body runs and stopped after it. With no Forge build
+   * configured the test is skipped, with `forgeAvailability`'s reason as the skip's text.
+   */
+  stack: PlayStack;
+  /**
+   * `seat(match)` hands a match's two seats to the teardown and returns the match: both contexts
+   * close when the test ends, before its stack stops.
+   */
+  seat: <M extends { alice: { context: BrowserContext }; bob: { context: BrowserContext } }>(match: M) => M;
+}
+
+/**
+ * Every Forge e2e test: `forgeTest(titled('…'), async ({ browser, stack }) => { … })`. The skip, the
+ * stack's start and its stop are the fixture's, so a body is only what it tests. The title keeps
+ * `makeTitled`'s " — SKIPPED: <reason>", the rule `forgeDescribe` gives the jar suites.
+ */
+export const forgeTest = base.extend<ForgeFixtures>({
+  stackEnv: [{}, { option: true }],
+  stack: [
+    async ({ stackEnv }, use, testInfo) => {
+      const forge = forgeAvailability();
+      if (!forge.ok) {
+        testInfo.skip(true, forge.reason);
+        return;
+      }
+      const stack = await startPlayStack(forge, { env: stackEnv });
+      await use(stack);
+      await stack.stop();
+    },
+    { timeout: STACK_FIXTURE_TIMEOUT_MS },
+  ],
+  // Asking for `stack` is what makes this teardown run first: the seats close before their server stops.
+  seat: async ({ stack: _stack }, use) => {
+    const seated: { alice: { context: BrowserContext }; bob: { context: BrowserContext } }[] = [];
+    await use((match) => {
+      seated.push(match);
+      return match;
+    });
+    for (const { alice, bob } of seated) {
+      await alice.context.close();
+      await bob.context.close();
+    }
+  },
+});

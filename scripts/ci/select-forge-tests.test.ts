@@ -603,6 +603,16 @@ describe('outputs for forge.yml', () => {
   });
 });
 
+describe('the Forge spec universe', () => {
+  it('holds a spec that only names forgeTest, the fixture that starts its stack', () => {
+    const repo = fixtureRepo({
+      'e2e/fixture-only.spec.ts': "import { forgeTest } from './play/harness.ts';\nforgeTest('plays', async ({ stack }) => stack.origin);\n",
+    });
+    expect(universe(repo).specs).toContain('fixture-only.spec.ts');
+    expect(universe(repo).specs).not.toContain('draft.spec.ts');
+  });
+});
+
 describe('the hot-path table', () => {
   it('names only specs and suites that exist, so a rename or a merge has to update it', () => {
     const all = universe(new Tree());

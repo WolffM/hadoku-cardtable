@@ -447,7 +447,7 @@ jobs:
       # config's, not the spec filter's.
       #
       # The list is derived, not hand-kept here: any spec that starts a real
-      # Forge stack (`forge.ok`, `startPlayStack` or `startScenarioMatch`;
+      # Forge stack (`forgeTest`, `forge.ok`, `startPlayStack` or `startScenarioMatch`;
       # `universe` in `scripts/ci/select-forge-tests.ts`) is included
       # automatically, so a new Forge-gated spec file is covered the moment it
       # is added instead of by a second edit to a list that is easy to forget.

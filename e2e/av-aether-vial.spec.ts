@@ -15,7 +15,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { enabledCancel, makeTitled, ownNamed, passOverStack, says, serverLog, stackCount } from './play/board.ts';
 import { confirmYes } from './play/confirm.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type ForgeFixtures, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
 import { recordSurface, type Surface } from './play/surface.ts';
 
@@ -80,27 +80,22 @@ async function tapVial(seated: ScenarioMatch, stack: PlayStack, done: (from: num
   throw new Error(`the Vial's ability never resolved — alice says "${await says(alice.page)}"`);
 }
 
-async function playVial(browser: Parameters<typeof startScenarioMatch>[0], scenario: string, body: (seated: ScenarioMatch, confirms: Surface, stack: PlayStack) => Promise<void>): Promise<void> {
-  if (!forge.ok) return;
-  const stack = await startPlayStack(forge);
-  let seated: ScenarioMatch | null = null;
-  try {
-    seated = await startScenarioMatch(browser, stack, scenario);
-    const confirms = await recordSurface(seated.alice.page, '[data-testid="live-confirm"]');
-    await body(seated, confirms, stack);
-    console.log(`[av] ${scenario}: alice was asked ${JSON.stringify(await asked(confirms))}; server: ${confirmRows(stack)}`);
-  } finally {
-    await seated?.alice.context.close();
-    await seated?.bob.context.close();
-    await stack.stop();
-  }
+async function playVial(
+  browser: Parameters<typeof startScenarioMatch>[0],
+  stack: PlayStack,
+  seat: ForgeFixtures['seat'],
+  scenario: string,
+  body: (seated: ScenarioMatch, confirms: Surface) => Promise<void>,
+): Promise<void> {
+  const seated = seat(await startScenarioMatch(browser, stack, scenario));
+  const confirms = await recordSurface(seated.alice.page, '[data-testid="live-confirm"]');
+  await body(seated, confirms);
+  console.log(`[av] ${scenario}: alice was asked ${JSON.stringify(await asked(confirms))}; server: ${confirmRows(stack)}`);
 }
 
-test(titled('tapping Aether Vial goes straight to the card choice; the creature picked enters the battlefield'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('tapping Aether Vial goes straight to the card choice; the creature picked enters the battlefield'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  await playVial(browser, 'av-aether-vial', async (seated, confirms, stack) => {
+  await playVial(browser, stack, seat, 'av-aether-vial', async (seated, confirms) => {
     const { alice, bob } = seated;
     const outcome = await tapVial(seated, stack, () => choiceOpen(alice.page));
     expect(outcome, `alice was asked a yes/no before the card choice: ${JSON.stringify(await asked(confirms))}; server: ${confirmRows(stack)}`).toBe('done');
@@ -125,11 +120,9 @@ test(titled('tapping Aether Vial goes straight to the card choice; the creature 
   });
 });
 
-test(titled('tapping Aether Vial and choosing nothing leaves the creature in hand'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('tapping Aether Vial and choosing nothing leaves the creature in hand'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  await playVial(browser, 'av-aether-vial', async (seated, confirms, stack) => {
+  await playVial(browser, stack, seat, 'av-aether-vial', async (seated, confirms) => {
     const { alice, bob } = seated;
     const outcome = await tapVial(seated, stack, () => choiceOpen(alice.page));
     expect(outcome, `alice was asked a yes/no before the card choice: ${JSON.stringify(await asked(confirms))}; server: ${confirmRows(stack)}`).toBe('done');
@@ -166,11 +159,9 @@ test(titled('tapping Aether Vial and choosing nothing leaves the creature in han
   });
 });
 
-test(titled('tapping Aether Vial with no creature of that mana value in hand asks nothing at all'), async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest(titled('tapping Aether Vial with no creature of that mana value in hand asks nothing at all'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
-  await playVial(browser, 'av-aether-vial-none', async (seated, confirms, stack) => {
+  await playVial(browser, stack, seat, 'av-aether-vial-none', async (seated, confirms) => {
     const { alice } = seated;
     let picked = false;
     // Resolved: Forge hands alice a priority window again after the tap (her window over her own

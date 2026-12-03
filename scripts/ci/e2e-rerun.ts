@@ -33,10 +33,11 @@
  * A SELF-SKIP is never red, flaky, or re-run: a spec whose own `test.skip(cond,
  * reason)` decided, at runtime, that THIS environment cannot run it at all —
  * `streamed-live.spec.ts`'s `test.skip(why !== null, ...)` when docker is not
- * usable on a claw, as opposed to `!forge.ok` (every Forge-gated spec), which
- * stays red: forge-e2e's own "Forge is present, or fail" step already asserts
- * the jar exists before any spec runs, so a `!forge.ok` skip there means THAT
- * guard itself failed, not a deliberate choice (`e2e-rerun-counts-self-skip-red`,
+ * usable on a claw, as opposed to the Forge gate (`forgeTest`'s own skip in
+ * `e2e/play/harness.ts`, or a spec's `!forge.ok`), which stays red: forge-e2e's
+ * own "Forge is present, or fail" step already asserts the jar exists before
+ * any spec runs, so a Forge skip there means THAT guard itself failed, not a
+ * deliberate choice (`e2e-rerun-counts-self-skip-red`,
  * workstreams.md: "a claw dispatch that picks up streamed-live.spec.ts is
  * always red" before this fix). `selfSkipSpecs` finds every spec with a
  * `test.skip(` call that is not the universal Forge guard, so a future spec's
@@ -187,11 +188,12 @@ export function serialSpecs(repo: Repo): string[] {
 }
 
 /**
- * The specs, relative to `e2e/`, with a `test.skip(cond, reason)` call that is NOT the universal
- * `!forge.ok` guard every Forge-gated spec carries. Each is a spec deciding, on its own, that this
- * runner cannot run it at all (docker, an OS, a feature this host lacks) — a choice, not a failure.
- * `!forge.ok` is excluded on purpose: forge-e2e asserts the jar is present before any spec runs, so
- * that skip firing anyway means the guard itself broke, and stays red.
+ * The specs, relative to `e2e/`, with a `test.skip(cond, reason)` call that is NOT the Forge gate.
+ * Each is a spec deciding, on its own, that this runner cannot run it at all (docker, an OS, a
+ * feature this host lacks) — a choice, not a failure. The Forge gate is excluded on purpose: it is
+ * `forgeTest`'s skip, in `e2e/play/harness.ts` rather than the spec, or a spec's own `!forge.ok`
+ * where a stack is shared; forge-e2e asserts the jar is present before any spec runs, so that skip
+ * firing anyway means the guard itself broke, and stays red.
  */
 export function selfSkipSpecs(repo: Repo): string[] {
   return repo

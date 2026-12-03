@@ -828,7 +828,7 @@ export function touched({ text, parts, prefixSelectors }: SpecScan, keys: Keys):
 /* ── the selection ────────────────────────────────────────────────────── */
 
 export interface Universe {
-  /** Every Forge-gated spec, by basename. */
+  /** Every Forge-gated spec, by basename: one that names `forgeTest` (`e2e/play/harness.ts`), the Forge gate, or a stack of its own. */
   specs: string[];
   /** Every jvm suite, repo path. */
   jvm: string[];
@@ -838,7 +838,7 @@ export function universe(repo: Repo): Universe {
   const specs = repo
     .list('e2e')
     .filter((f) => /^e2e\/[^/]+\.spec\.ts$/.test(f))
-    .filter((f) => /forge\.ok|startPlayStack|startScenarioMatch/.test(repo.read(f) ?? ''))
+    .filter((f) => /forgeTest|forge\.ok|startPlayStack|startScenarioMatch/.test(repo.read(f) ?? ''))
     .map((f) => f.slice('e2e/'.length));
   const jvm = [...repo.list('apps'), ...repo.list('packages'), ...repo.list('games')].filter((f) => f.endsWith('.jvm.test.ts'));
   return { specs, jvm };

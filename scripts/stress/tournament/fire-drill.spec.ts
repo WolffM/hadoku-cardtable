@@ -41,7 +41,7 @@ import { isPodAi } from '../packages/shared/src/pod.ts';
 import { PREFIX } from './identities.ts';
 import { makeTitled, resizeWindow, roomIdFromAddress, serverLog } from './play/board.ts';
 import { connectHands } from './play/hands.ts';
-import { forgeAvailability, startPlayStack, type PlayStack } from './play/harness.ts';
+import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { attachPage, draft, look, openPlayer, stopHands, topColours, type Player as PodPlayer, type WireCard } from './play/pod-player.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { submitCreateRoom } from './play/rooms.ts';
@@ -353,13 +353,10 @@ async function atTheTable(p: Player, done: () => boolean): Promise<void> {
 
 /* ── the drill ───────────────────────────────────────────────────────── */
 
-test(titled('fire drill: the tournament runbook, symptom by symptom, in an 8-seat BLB pod of 4 people and 4 bots'), { tag: '@no-retry' }, async ({ browser }) => {
-  test.skip(!forge.ok, forge.ok ? '' : forge.reason);
-  if (!forge.ok) return;
+forgeTest.use({ stackEnv: { CARDTABLE_PLAY_OVER_GRACE_MS: '30000' } });
+
+forgeTest(titled('fire drill: the tournament runbook, symptom by symptom, in an 8-seat BLB pod of 4 people and 4 bots'), { tag: '@no-retry' }, async ({ browser, stack }) => {
   test.setTimeout(75 * 60_000);
-  const stack = await startPlayStack(forge as { jar: string; res: string }, {
-    env: { CARDTABLE_PLAY_OVER_GRACE_MS: '30000' },
-  });
   const rows: Row[] = [];
   const findings: string[] = [];
   let logSeen = 0;
@@ -847,7 +844,6 @@ test(titled('fire drill: the tournament runbook, symptom by symptom, in an 8-sea
     say('└');
     for (const p of everyone) for (const e of new Set(p.errors)) findings.push(`${p.name} ${e}`);
     for (const p of everyone) if (p.hands !== null) await p.hands.close().catch(() => undefined);
-    await stack.stop();
   }
   expect(findings, "the drill's product findings").toEqual([]);
 });
