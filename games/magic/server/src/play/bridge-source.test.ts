@@ -2,7 +2,8 @@
  * The bridge's source, read as text: the Java under `bridge/` is compiled only where a JVM runs, so
  * what can be held without one is held here. It has one launch mode, it is a directory of
  * top-level classes each in a file of its own name under the notice PoolService.java carries,
- * every javadoc sits on the declaration it describes, and it carries what forge-wire models.
+ * every javadoc sits on the declaration it describes, each static helper is declared once, and
+ * it carries what forge-wire models.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -22,7 +23,7 @@ const SOURCES: ReadonlyMap<string, string> = new Map(
 );
 
 /** The classes that are top-level files of their own, not nested in PlayBridge. */
-const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui', 'SeatGui'];
+const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui', 'SeatGui', 'BridgeJson', 'BoardFacts'];
 
 const TOP_LEVEL = /^(?:(?:public|final|abstract|sealed|non-sealed|strictfp)\s+)*(?:class|interface|record|enum)\s+(\w+)/gm;
 
@@ -63,6 +64,21 @@ describe('the bridge source', () => {
 		const doc = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*static final String FAULT\b/.exec(all)?.[1];
 		expect(doc, 'FAULT has a javadoc').toBeDefined();
 		for (const kind of kinds) expect(doc, kind).toContain(`{@code ${kind}}`);
+	});
+
+	it("keeps the bridge's statics once: no static method name in two of PlayBridge, BridgeJson and BoardFacts, and neither holder has instance state", () => {
+		const DECL = /^ {4}(?:(?:public|private|protected|final|synchronized)\s+)*static\s+(?:(?:final|synchronized)\s+)*(?:<[^>]+>\s+)?[\w.<>[\], ?]+?\s+(\w+)\s*\(/gm;
+		const owners = new Map<string, string[]>();
+		for (const holder of ['PlayBridge', 'BridgeJson', 'BoardFacts']) {
+			const text = SOURCES.get(`${holder}.java`);
+			expect(text, `${holder}.java`).toBeDefined();
+			for (const name of new Set([...(text ?? '').matchAll(DECL)].map((m) => m[1]))) owners.set(name, [...(owners.get(name) ?? []), holder]);
+		}
+		expect([...owners].filter(([, holders]) => holders.length > 1).map(([name, holders]) => `${name}: ${holders.join(', ')}`)).toEqual([]);
+		for (const holder of ['BridgeJson', 'BoardFacts']) {
+			const members = (SOURCES.get(`${holder}.java`) ?? '').split('\n').filter((line) => /^ {4}[^ /*@}]/.test(line));
+			expect(members.filter((line) => !/\bstatic\b/.test(line) && !/^ {4}record\b/.test(line) && line !== `    private ${holder}() { }`), `${holder} holds state`).toEqual([]);
+		}
 	});
 
 	it('carries what forge-wire models: the act switch is its client acts, and every server method is sent', () => {

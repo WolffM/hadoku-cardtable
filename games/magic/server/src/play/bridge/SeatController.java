@@ -294,8 +294,8 @@ final class SeatController extends PlayerControllerHuman {
         final SeatGui gui = match.seatGuis.get(seat);
         final boolean messaged = sa == null || !sa.isManaAbility() && (sa.getHostCard() == null || !getGui().isLibgdxPort());
         if (gui != null && messaged) {
-            final JsonObject roll = PlayBridge.orNull("roll", () -> PlayBridge.DieRoll.of(sa, relatedTarget, value, getPlayer()));
-            final JsonObject flip = roll != null ? null : PlayBridge.orNull("flip", () -> PlayBridge.CoinFlip.of(sa, relatedTarget, value, getPlayer(), match.coinCalls));
+            final JsonObject roll = BoardFacts.orNull("roll", () -> PlayBridge.DieRoll.of(sa, relatedTarget, value, getPlayer()));
+            final JsonObject flip = roll != null ? null : BoardFacts.orNull("flip", () -> PlayBridge.CoinFlip.of(sa, relatedTarget, value, getPlayer(), match.coinCalls));
             if (roll != null || flip != null) {
                 final String said = forge.util.MessageUtil.formatNotificationMessage(sa, getPlayer(), relatedTarget, value);
                 gui.told.addLast(new Object[] { said, roll != null ? "roll" : "flip", roll != null ? roll : flip });
@@ -667,7 +667,7 @@ final class SeatController extends PlayerControllerHuman {
             final Object before = liveInput();
             if (madeOnAnother("selectPlayer", playerView.getId(), before)) { return; }
             final JsonObject a = act("selectPlayer");
-            a.add("player", PlayBridge.ref("player", playerView.getId()));
+            a.add("player", BridgeJson.ref("player", playerView.getId()));
             a.add("triggerEvent", triggerEventJson(triggerEvent));
             applied(before, a);
             super.selectPlayer(playerView, triggerEvent);
@@ -691,10 +691,10 @@ final class SeatController extends PlayerControllerHuman {
             return false;
         }
         final JsonObject a = act("selectCard");
-        a.add("card", PlayBridge.ref("card", cardView.getId()));
+        a.add("card", BridgeJson.ref("card", cardView.getId()));
         final JsonArray others = new JsonArray();
         if (otherCardViewsToSelect != null) {
-            for (final CardView c : otherCardViewsToSelect) { others.add(PlayBridge.ref("card", c.getId())); }
+            for (final CardView c : otherCardViewsToSelect) { others.add(BridgeJson.ref("card", c.getId())); }
         }
         a.add("otherCardViewsToSelect", others);
         a.add("triggerEvent", triggerEventJson(triggerEvent));

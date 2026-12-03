@@ -225,7 +225,7 @@ final class SeatGui extends NetworkGuiGame {
      * the packet and its hits, and Forge resynced the seat with a view that carries none.
      */
     synchronized void sendState(final JsonObject frame, final JsonObject payload, final DeltaPacket packet) {
-        final JsonArray read = PlayBridge.orNull("lifePaying", () -> lifePaying(packet));
+        final JsonArray read = BoardFacts.orNull("lifePaying", () -> lifePaying(packet));
         final JsonArray paying = read != null ? read : lifeTold.deepCopy();
         payload.add("lifePaying", paying);
         lifeTold = paying;
@@ -236,14 +236,14 @@ final class SeatGui extends NetworkGuiGame {
     /**
      * Tell this seat a change to {@link #lifePaying} that no state frame carries: a press of
      * a payment's life button changes nothing on the view, so it is said in an empty packet's
-     * frame, as {@link PlayBridge#broadcastIfWaiting} says waiting triggers.
+     * frame, as {@link BoardFacts#broadcastIfWaiting} says waiting triggers.
      */
     synchronized void tellLifePaying() {
-        final JsonArray now = PlayBridge.orNull("lifePaying", () -> lifePaying(null));
+        final JsonArray now = BoardFacts.orNull("lifePaying", () -> lifePaying(null));
         if (now == null || now.equals(lifeTold)) { return; }
         final JsonObject payload = new JsonObject();
-        payload.add("packet", PlayBridge.packetJson(liveGame(), new DeltaPacket(-1L, null, null, 0, null)));
-        PlayBridge.addStackFacts(liveGame(), payload);
+        payload.add("packet", BoardFacts.packetJson(liveGame(), new DeltaPacket(-1L, null, null, 0, null)));
+        BoardFacts.addStackFacts(liveGame(), payload);
         sendState(notify("applyDelta"), payload, null);
     }
 
@@ -335,10 +335,10 @@ final class SeatGui extends NetworkGuiGame {
         frame.addProperty("callId", callId);
         frame.addProperty("method", method);
         // The ask goes whether or not its source can be read: one that never went parks Forge for good.
-        final JsonObject source = PlayBridge.orNull("askSource", this::askSource);
+        final JsonObject source = BoardFacts.orNull("askSource", this::askSource);
         if (source != null) { frame.add("source", source); }
         pending.put(callId, ask);
-        PlayBridge.broadcastIfWaiting(match);
+        BoardFacts.broadcastIfWaiting(match);
         return ask;
     }
 
@@ -356,7 +356,7 @@ final class SeatGui extends NetworkGuiGame {
      *     {@code executeReplacement}): an "As … enters" choice, asked while the card is still in
      *     the zone it is leaving. Its text is the effect's own description.</li>
      * <li>the stack item resolving ({@code MagicStack.isResolving}; the item stays on top until it
-     *     has resolved): its stack description ({@link PlayBridge#stackText}).</li>
+     *     has resolved): its stack description ({@link BoardFacts#stackText}).</li>
      * </ol>
      * A replacement wins: it is the innermost thing happening (a spell resolving puts a Cavern
      * onto the battlefield; the question is Cavern's). Null when neither applies, or when this
@@ -384,12 +384,12 @@ final class SeatGui extends NetworkGuiGame {
         if (card == null && game.getStack().isResolving() && !game.getStack().isEmpty()) {
             final SpellAbilityStackInstance top = game.getStack().peek();
             card = top.getSourceCard();
-            text = PlayBridge.stackText(top);
+            text = BoardFacts.stackText(top);
         }
         if (card == null || card.isFaceDown() || !card.getView().canBeShownTo(mine.getView())) { return null; }
         final JsonObject o = new JsonObject();
-        o.add("card", PlayBridge.ref("card", card.getId()));
-        o.addProperty("text", PlayBridge.str(text));
+        o.add("card", BridgeJson.ref("card", card.getId()));
+        o.addProperty("text", BridgeJson.str(text));
         return o;
     }
 
@@ -457,7 +457,7 @@ final class SeatGui extends NetworkGuiGame {
     }
 
     static String refKey(final Object o) {
-        final JsonObject r = PlayBridge.refOf(o);
+        final JsonObject r = BridgeJson.refOf(o);
         return r == null ? null : r.get("kind").getAsString() + ":" + r.get("id").getAsInt();
     }
 
@@ -474,7 +474,7 @@ final class SeatGui extends NetworkGuiGame {
     @Override
     public void setGameView(final GameView gameView, final long sequenceNumber) {
         // Before anything else: see `maybeEmitGameOverFirst`'s doc.
-        PlayBridge.guarded("gameover", match::maybeEmitGameOverFirst);
+        BoardFacts.guarded("gameover", match::maybeEmitGameOverFirst);
         super.setGameView(gameView, sequenceNumber);
         final GameView view = getGameView();
         if (view == null) { return; }
@@ -490,9 +490,9 @@ final class SeatGui extends NetworkGuiGame {
         if (seeded != null) { lastToldMulligan = seeded; }
         final JsonObject f = notify("setGameView");
         final JsonObject payload = new JsonObject();
-        payload.add("gameView", PlayBridge.objectTable(liveGame(), full.getNewObjects()));
+        payload.add("gameView", BoardFacts.objectTable(liveGame(), full.getNewObjects()));
         payload.addProperty("sequenceNumber", sequenceNumber);
-        PlayBridge.addStackFacts(liveGame(), payload);
+        BoardFacts.addStackFacts(liveGame(), payload);
         // Forge sends a whole view mid-game too, and the damage it shows may have come in no delta
         // before it: the hits ride it, or the life drops with no attacker drawn charging.
         final Game game = liveGame();
@@ -523,7 +523,7 @@ final class SeatGui extends NetworkGuiGame {
             }
         }
         // Before anything else: see `maybeEmitGameOverFirst`'s doc.
-        PlayBridge.guarded("gameover", match::maybeEmitGameOverFirst);
+        BoardFacts.guarded("gameover", match::maybeEmitGameOverFirst);
         // A REAL packet that happens to carry Mulligan (every normal input syncs
         // fine; only InputLondonMulligan's two no-sync calls do not, see
         // `syncMulliganFlag`) is what this seat was just told — record it so a
@@ -537,8 +537,8 @@ final class SeatGui extends NetworkGuiGame {
         if (packet != null && (!packet.getNewObjects().isEmpty() || !packet.getObjectDeltas().isEmpty())) {
             final JsonObject f = notify("applyDelta");
             final JsonObject payload = new JsonObject();
-            payload.add("packet", PlayBridge.packetJson(liveGame(), packet));
-            PlayBridge.addStackFacts(liveGame(), payload);
+            payload.add("packet", BoardFacts.packetJson(liveGame(), packet));
+            BoardFacts.addStackFacts(liveGame(), payload);
             final Game game = liveGame();
             final long effects = effectsSince(payload, true);
             sendState(f, payload, packet);
@@ -618,7 +618,7 @@ final class SeatGui extends NetworkGuiGame {
      * Compare the server's live {@link #liveMulliganFlag()} against
      * {@link #lastToldMulligan} and, on a real change, emit a synthetic
      * {@code applyDelta} carrying ONLY that property — in exactly the encoding
-     * {@link PlayBridge#packetJson} already produces for a real one, so nothing downstream
+     * {@link BoardFacts#packetJson} already produces for a real one, so nothing downstream
      * (this lane's {@code visibility.ts}, or a client's fold) can tell it from one
      * Forge sent. Emits in BOTH directions: the true→false transition
      * ({@code InputLondonMulligan.done()}, after the step is answered) is just as
@@ -627,7 +627,7 @@ final class SeatGui extends NetworkGuiGame {
      */
     private void syncMulliganFlag() {
         // Called ahead of a prompt, a bar, an ask and a delta: none of them waits on it.
-        PlayBridge.guarded("syncMulliganFlag", this::syncMulliganFlagNow);
+        BoardFacts.guarded("syncMulliganFlag", this::syncMulliganFlagNow);
     }
 
     private void syncMulliganFlagNow() {
@@ -657,8 +657,8 @@ final class SeatGui extends NetworkGuiGame {
         final DeltaPacket synthetic = new DeltaPacket(-1L, objectDeltas, null, 0, null);
         final JsonObject f = notify("applyDelta");
         final JsonObject payload = new JsonObject();
-        payload.add("packet", PlayBridge.packetJson(liveGame(), synthetic));
-        PlayBridge.addStackFacts(liveGame(), payload);
+        payload.add("packet", BoardFacts.packetJson(liveGame(), synthetic));
+        BoardFacts.addStackFacts(liveGame(), payload);
         sendState(f, payload, synthetic);
         super.applyDelta(synthetic);
         lastToldMulligan = value;
@@ -678,8 +678,8 @@ final class SeatGui extends NetworkGuiGame {
 
     @Override public void message(final String message, final String title) {
         final JsonObject f = notify("message");
-        f.addProperty("message", PlayBridge.str(message));
-        f.addProperty("title", PlayBridge.str(title));
+        f.addProperty("message", BridgeJson.str(message));
+        f.addProperty("title", BridgeJson.str(title));
         final Object[] fact = told.peekFirst();
         if (fact != null && fact[0].equals(message)) {
             told.pollFirst();
@@ -690,15 +690,15 @@ final class SeatGui extends NetworkGuiGame {
 
     @Override public void showErrorDialog(final String message, final String title) {
         final JsonObject f = notify("showErrorDialog");
-        f.addProperty("message", PlayBridge.str(message));
-        f.addProperty("title", PlayBridge.str(title));
+        f.addProperty("message", BridgeJson.str(message));
+        f.addProperty("title", BridgeJson.str(title));
         frame(f);
     }
 
     @Override public void afterGameEnd() { frame(notify("afterGameEnd")); }
     @Override public void finishGame() {
         // The `gameover` line goes first, so the server has told every seat before this arrives.
-        PlayBridge.guarded("gameover", match::maybeEmitGameOverFirst);
+        BoardFacts.guarded("gameover", match::maybeEmitGameOverFirst);
         frame(notify("finishGame"));
     }
     private void clearSelectables() {
@@ -816,11 +816,11 @@ final class SeatGui extends NetworkGuiGame {
         // an End Turn's pacing exemption is over (it is only ever armed by the click).
         if (phaseDelayOff && message != null && message.startsWith("Priority:")) { setPhaseDelayOff(false); }
         final JsonObject f = notify("showPromptMessage");
-        f.add("player", PlayBridge.ref("player", playerView.getId()));
-        f.addProperty("message", PlayBridge.str(message));
+        f.add("player", BridgeJson.ref("player", playerView.getId()));
+        f.addProperty("message", BridgeJson.str(message));
         if (!ofInput) {
             openPayment = null;
-            f.add("card", PlayBridge.refOrNull(card));
+            f.add("card", BridgeJson.refOrNull(card));
             frame(f);
             promptShown();
             return;
@@ -829,7 +829,7 @@ final class SeatGui extends NetworkGuiGame {
         // The payment this prompt shows, or none: Forge's "which ability?" inside a payment is asked
         // from the payment's own click, when the input queue may not report it (payInput).
         openPayment = myInput() instanceof InputPayMana pay ? pay : null;
-        f.add("card", PlayBridge.refOrNull(card != null ? card : decoration("confirmCard", this::confirmCard)));
+        f.add("card", BridgeJson.refOrNull(card != null ? card : decoration("confirmCard", this::confirmCard)));
         // What the bridge adds to Forge's prompt is reads of Forge's own objects, and one that throws
         // is left off: the prompt itself always goes out. An optional replacement's confirm (a dredge)
         // threw from `promptParts`, whose ability has no activating player yet, and the seat was never
@@ -864,7 +864,7 @@ final class SeatGui extends NetworkGuiGame {
 
     /** After any prompt this seat is sent: the game's waiting triggers and every seat's life payment. */
     private void promptShown() {
-        PlayBridge.broadcastIfWaiting(match);
+        BoardFacts.broadcastIfWaiting(match);
         // A press of a payment's life button re-shows its prompt and changes nothing else, and
         // a cancelled payment may move nothing either: every seat hears it from here.
         for (final SeatGui g : match.seatGuis.values()) { g.tellLifePaying(); }
@@ -872,7 +872,7 @@ final class SeatGui extends NetworkGuiGame {
 
     /** One of {@link #showPromptMessage}'s reads of Forge, or null when it throws: the prompt goes without it. */
     private static <T> T decoration(final String name, final java.util.function.Supplier<T> read) {
-        return PlayBridge.orNull("showPromptMessage: " + name, read);
+        return BoardFacts.orNull("showPromptMessage: " + name, read);
     }
 
     /**
@@ -907,7 +907,7 @@ final class SeatGui extends NetworkGuiGame {
             final boolean kept = game.getPosition(p, first) < mineAt ? taken <= mineTaken : taken < mineTaken;
             if (!kept && taken == 0) { continue; }
             final JsonObject o = new JsonObject();
-            o.add("player", PlayBridge.ref("player", p.getId()));
+            o.add("player", BridgeJson.ref("player", p.getId()));
             o.addProperty("mulligans", taken);
             if (kept) { o.addProperty("kept", p.getCardsIn(ZoneType.Hand).size()); }
             out.add(o);
@@ -939,8 +939,8 @@ final class SeatGui extends NetworkGuiGame {
      * same {@code SpellAbility} an effect later hands {@code confirmAction} on resolution
      * ({@code DamageDealEffect.java:180-184}'s "Do you want to deal ..."), so the server can
      * tell a confirm for a target this seat already chose. {@code trigger} names the group
-     * the question belongs to — the trigger of its card ({@link PlayBridge#triggerKey}), shared by
-     * identical instances, or the spell a copy was made of ({@link PlayBridge#copyKey}), shared by
+     * the question belongs to — the trigger of its card ({@link BoardFacts#triggerKey}), shared by
+     * identical instances, or the spell a copy was made of ({@link BoardFacts#copyKey}), shared by
      * every copy one effect makes — {@code more} counts the questions of that group still to
      * come behind this one, and {@code players} the players this selection accepts.
      */
@@ -949,25 +949,25 @@ final class SeatGui extends NetworkGuiGame {
         final PlayerControllerHuman human = match.humanOf(liveSelf(game));
         if (human == null) { return null; }
         try {
-            final SpellAbility sa = PlayBridge.targetedAbility(human);
+            final SpellAbility sa = BoardFacts.targetedAbility(human);
             if (sa == null || sa.getHostCard() == null) { return null; }
             final SpellAbility root = sa.getRootAbility();
             final String key;
             int more = 0;
             if (root.isTrigger() && root.getTrigger() != null) {
-                key = PlayBridge.triggerKey(root);
-                for (final WrappedAbility w : PlayBridge.pendingTriggers(game)) {
-                    if (w.getWrappedAbility() != root && PlayBridge.triggerKey(w).equals(key)) { more += 1; }
+                key = BoardFacts.triggerKey(root);
+                for (final WrappedAbility w : BoardFacts.pendingTriggers(game)) {
+                    if (w.getWrappedAbility() != root && BoardFacts.triggerKey(w).equals(key)) { more += 1; }
                 }
             } else if (root.isCopied() && root.getHostCard().isCopiedSpell() && root.getHostCard().getCopiedPermanent() != null) {
                 final forge.game.card.Card original = root.getHostCard().getCopiedPermanent();
-                key = PlayBridge.copyKey(original);
-                more = PlayBridge.copiesStillToTarget(game, original);
+                key = BoardFacts.copyKey(original);
+                more = BoardFacts.copiesStillToTarget(game, original);
             } else {
                 return null;
             }
             final JsonObject o = new JsonObject();
-            o.add("hostCard", PlayBridge.ref("card", sa.getHostCard().getId()));
+            o.add("hostCard", BridgeJson.ref("card", sa.getHostCard().getId()));
             o.addProperty("abilityId", sa.getId());
             o.addProperty("trigger", key);
             o.addProperty("more", more);
@@ -1014,7 +1014,7 @@ final class SeatGui extends NetworkGuiGame {
                     }
                     if (!cards.isEmpty()) {
                         final JsonObject offBattlefield = new JsonObject();
-                        offBattlefield.add("cards", PlayBridge.refs(cards));
+                        offBattlefield.add("cards", BridgeJson.refs(cards));
                         o.add("offBattlefield", offBattlefield);
                     }
                 }
@@ -1029,12 +1029,12 @@ final class SeatGui extends NetworkGuiGame {
                 for (final forge.game.card.Card c : choices.getTargetCards()) { if (!aimed.contains(c.getView())) { aimed.add(c.getView()); } }
                 for (final forge.game.player.Player p : choices.getTargetPlayers()) { if (!aimed.contains(p.getView())) { aimed.add(p.getView()); } }
             }
-            if (!aimed.isEmpty()) { o.add("aimed", PlayBridge.refs(aimed)); }
+            if (!aimed.isEmpty()) { o.add("aimed", BridgeJson.refs(aimed)); }
             if (input instanceof forge.gamemodes.match.input.InputSelectEntitiesFromList<?> list && sacrificeAsked(game, mine, sa)) {
                 final JsonObject sacrifice = new JsonObject();
                 final List<Object> cards = new ArrayList<>();
                 for (final Object c : list.getValidChoices()) { if (c instanceof forge.game.card.Card card) { cards.add(card.getView()); } }
-                sacrifice.add("cards", PlayBridge.refs(cards));
+                sacrifice.add("cards", BridgeJson.refs(cards));
                 sacrifice.addProperty("min", (Integer) field(input, forge.gamemodes.match.input.InputSelectManyBase.class, "min"));
                 sacrifice.addProperty("max", (Integer) field(input, forge.gamemodes.match.input.InputSelectManyBase.class, "max"));
                 o.add("sacrifice", sacrifice);
@@ -1055,7 +1055,7 @@ final class SeatGui extends NetworkGuiGame {
                 for (final Object c : list.getValidChoices()) { if (c instanceof forge.game.card.Card card) { cards.add(card.getView()); } }
                 if (cards.size() > 1) {
                     final JsonObject keepOne = new JsonObject();
-                    keepOne.add("cards", PlayBridge.refs(cards));
+                    keepOne.add("cards", BridgeJson.refs(cards));
                     o.add("keepOne", keepOne);
                 }
             }
@@ -1147,7 +1147,7 @@ final class SeatGui extends NetworkGuiGame {
      * The ability is the input's own {@code SpellAbility}, so its text is found in the prompt
      * exactly, not guessed at: {@code question} is what follows it (with any line before the
      * card's name, a payment's {@code messagePrefix}, kept), {@code context} is the ability's
-     * text (a trigger's without Forge's bracket of trigger objects, {@link PlayBridge#withoutTriggerObjects}), and {@code input} says which input asked ({@code select}, {@code target},
+     * text (a trigger's without Forge's bracket of trigger objects, {@link BoardFacts#withoutTriggerObjects}), and {@code input} says which input asked ({@code select}, {@code target},
      * {@code confirm}, {@code pay}). {@code message} stays the whole string.
      */
     private JsonObject promptParts(final String message) {
@@ -1193,7 +1193,7 @@ final class SeatGui extends NetworkGuiGame {
         final String kept = (lead.matches() ? lead.group(1) : message.substring(0, at)).strip();
         final JsonObject o = new JsonObject();
         o.addProperty("question", kept.isEmpty() ? after : kept + "\n" + after);
-        o.addProperty("context", PlayBridge.withoutTriggerObjects(sa, context.strip()));
+        o.addProperty("context", BoardFacts.withoutTriggerObjects(sa, context.strip()));
         o.addProperty("input", kind);
         partsMessage = message;
         partsSplit = o;
@@ -1379,7 +1379,7 @@ final class SeatGui extends NetworkGuiGame {
             final var sa = (SpellAbility) field(input, forge.gamemodes.match.input.InputConfirm.class, "sa");
             if (sa == null || sa.getHostCard() == null) { return null; }
             final JsonObject o = new JsonObject();
-            o.add("hostCard", PlayBridge.ref("card", sa.getHostCard().getId()));
+            o.add("hostCard", BridgeJson.ref("card", sa.getHostCard().getId()));
             o.addProperty("abilityId", sa.getId());
             if (((forge.gamemodes.match.input.InputConfirm) input).getController() instanceof SeatController asker && asker.decidingCostOf(sa)) {
                 o.addProperty("cost", true);
@@ -1432,7 +1432,7 @@ final class SeatGui extends NetworkGuiGame {
             final JsonArray zones = new JsonArray();
             for (final ZoneType z : origin) { zones.add(z.name()); }
             o.add("origin", zones);
-            o.add("player", PlayBridge.ref("player", searched.getId()));
+            o.add("player", BridgeJson.ref("player", searched.getId()));
             o.addProperty("mayChooseNothing", !sa.hasParam("Mandatory") && !sa.hasParam("AtRandom"));
             return o;
         }
@@ -1473,9 +1473,9 @@ final class SeatGui extends NetworkGuiGame {
         // A composed wait's bar is no input's: the convoke offer belongs to the input's own bar.
         if (!composingWait) { syncConvokeSelectables(); }
         final JsonObject f = notify("updateButtons");
-        f.add("owner", PlayBridge.ref("player", owner.getId()));
-        f.addProperty("label1", PlayBridge.str(label1));
-        f.addProperty("label2", PlayBridge.str(label2));
+        f.add("owner", BridgeJson.ref("player", owner.getId()));
+        f.addProperty("label1", BridgeJson.str(label1));
+        f.addProperty("label2", BridgeJson.str(label2));
         f.addProperty("enable1", enable1);
         f.addProperty("enable2", enable2);
         f.addProperty("focus1", focus1);
@@ -1584,7 +1584,7 @@ final class SeatGui extends NetworkGuiGame {
 
     private JsonObject selectablesFrame(final Iterable<CardView> cards, final int min, final int max) {
         final JsonObject f = notify("setSelectables");
-        f.add("cards", PlayBridge.refs(cards));
+        f.add("cards", BridgeJson.refs(cards));
         f.addProperty("min", Math.max(0, min));
         f.addProperty("max", Math.max(0, max));
         return f;
@@ -1660,14 +1660,14 @@ final class SeatGui extends NetworkGuiGame {
                     if (sa.isSpell() && sa.getHostCard().isAura() && !p.canBeAttached(sa.getHostCard(), sa)) { continue; }
                     if (!sa.canTarget(p)) { continue; }
                     if (filter != null && !filter.test(p)) { continue; }
-                    out.add(PlayBridge.ref("player", p.getId()));
+                    out.add(BridgeJson.ref("player", p.getId()));
                 }
                 return out;
             }
             if (input instanceof forge.gamemodes.match.input.InputSelectEntitiesFromList) {
                 final var valid = (Iterable<?>) field(input, forge.gamemodes.match.input.InputSelectEntitiesFromList.class, "validChoices");
                 for (final Object choice : valid) {
-                    if (choice instanceof forge.game.player.Player p) { out.add(PlayBridge.ref("player", p.getId())); }
+                    if (choice instanceof forge.game.player.Player p) { out.add(BridgeJson.ref("player", p.getId())); }
                 }
                 return out;
             }
@@ -1713,12 +1713,12 @@ final class SeatGui extends NetworkGuiGame {
      * <p>The argument is {@code Iterable<GameEntityView>}, not
      * {@code Iterable<CardView>} (IGuiGame.java:265) — a player travels
      * through it too ({@code InputSelectTargets.java:409}) — so
-     * {@link PlayBridge#refs} is what encodes it, and it emits {@code card} and
+     * {@link BridgeJson#refs} is what encodes it, and it emits {@code card} and
      * {@code player} refs as they arrive.
      */
     private void setHighlighted(final Iterable<GameEntityView> entities, final boolean on) {
         final JsonObject f = notify("setHighlighted");
-        f.add("entities", PlayBridge.refs(entities));
+        f.add("entities", BridgeJson.refs(entities));
         f.addProperty("on", on);
         frame(f);
     }
@@ -1734,11 +1734,11 @@ final class SeatGui extends NetworkGuiGame {
      * the browser gets the list.
      *
      * Forge sends the iterable WEIGHTED (a card twice when the auto-tap
-     * preview also names it); {@link PlayBridge#refs} keeps it as sent.
+     * preview also names it); {@link BridgeJson#refs} keeps it as sent.
      */
     private void setWeaklySelectable(final Iterable<CardView> cards) {
         final JsonObject f = notify("setWeaklySelectable");
-        f.add("cards", PlayBridge.refs(cards));
+        f.add("cards", BridgeJson.refs(cards));
         offerFacts(f, cards);
         manaRings(f, cards);
         castForbidden(f);
@@ -1758,7 +1758,7 @@ final class SeatGui extends NetworkGuiGame {
         final Object[] read = controller.unaffordable();
         if (read[0] == null || read[0] != myInput()) { return; }
         final JsonArray out = new JsonArray();
-        for (final Object id : (java.util.Set<?>) read[1]) { out.add(PlayBridge.ref("card", (Integer) id)); }
+        for (final Object id : (java.util.Set<?>) read[1]) { out.add(BridgeJson.ref("card", (Integer) id)); }
         f.add("unaffordable", out);
     }
 
@@ -1795,14 +1795,14 @@ final class SeatGui extends NetworkGuiGame {
                 if (by == null) { continue; }
                 final forge.game.card.Card host = by.getHostCard();
                 final JsonObject o = new JsonObject();
-                o.add("card", PlayBridge.ref("card", c.getId()));
+                o.add("card", BridgeJson.ref("card", c.getId()));
                 o.addProperty("source", sourceName(by));
                 if (host.isImmutable()) {
                     final SpellAbility made = host.getEffectSourceAbility();
                     final String duration = made == null ? null : made.getParamOrDefault("Duration", "EndOfTurn");
                     if (duration != null && !"Permanent".equals(duration)) {
                         o.addProperty("duration", duration);
-                        o.add("durationPlayer", PlayBridge.ref("player", host.getController().getId()));
+                        o.add("durationPlayer", BridgeJson.ref("player", host.getController().getId()));
                     }
                 }
                 out.add(o);
@@ -1965,7 +1965,7 @@ final class SeatGui extends NetworkGuiGame {
                 onceCast(c, sa, mine, onStack, grants);
                 if (!grants.isEmpty()) { o.add("grants", grants); }
                 if (o.size() == 0) { continue; }
-                o.add("card", PlayBridge.ref("card", c.getId()));
+                o.add("card", BridgeJson.ref("card", c.getId()));
                 out.add(o);
             }
             f.add("heldChanges", out);
@@ -2011,11 +2011,11 @@ final class SeatGui extends NetworkGuiGame {
                 }
                 final List<SpellAbilityView> views = new ArrayList<>();
                 for (final SpellAbility sa : sas) { views.add(sa.getView()); }
-                final JsonArray offered = PlayBridge.labelledAbilities(views);
+                final JsonArray offered = BridgeJson.labelledAbilities(views);
                 manaFactsOf(sas, offered);
                 if (sas.size() == 1 && !choosesColour(offered.get(0).getAsJsonObject())) { continue; }
                 final JsonObject ring = new JsonObject();
-                ring.add("card", PlayBridge.ref("card", cv.getId()));
+                ring.add("card", BridgeJson.ref("card", cv.getId()));
                 ring.add("abilities", offered);
                 rings.add(ring);
             }
@@ -2115,18 +2115,18 @@ final class SeatGui extends NetworkGuiGame {
                 // Offered with no play to make: for its mana, or for the undo of a mana tap.
                 // Never a reason to hold priority.
                 if (!plays.contains(cv.getId())) {
-                    manaOnly.add(PlayBridge.ref("card", cv.getId()));
+                    manaOnly.add(BridgeJson.ref("card", cv.getId()));
                     continue;
                 }
                 // A spell in hand that taps an attacker is a tapper too (Ice), read off the scan's own
                 // thread (handTappers); every list here is otherwise battlefield-only
                 if (handTappers.contains(cv.getId())) {
-                    tappers.add(PlayBridge.ref("card", cv.getId()));
+                    tappers.add(BridgeJson.ref("card", cv.getId()));
                     continue;
                 }
                 if (!c.isInPlay() || c.getController() != mine) { continue; }
                 if (playsOnlyWhatIsGone(c, mine)) {
-                    manaOnly.add(PlayBridge.ref("card", cv.getId()));
+                    manaOnly.add(BridgeJson.ref("card", cv.getId()));
                     continue;
                 }
                 boolean restricted = false;
@@ -2138,9 +2138,9 @@ final class SeatGui extends NetworkGuiGame {
                     }
                     if (!taps && tapsOneOf(sa, couldAttack)) { taps = true; }
                 }
-                if (restricted) { phaseRestricted.add(PlayBridge.ref("card", cv.getId())); }
-                if (taps) { tappers.add(PlayBridge.ref("card", cv.getId())); }
-                if (animating.contains(cv.getId())) { animates.add(PlayBridge.ref("card", cv.getId())); }
+                if (restricted) { phaseRestricted.add(BridgeJson.ref("card", cv.getId())); }
+                if (taps) { tappers.add(BridgeJson.ref("card", cv.getId())); }
+                if (animating.contains(cv.getId())) { animates.add(BridgeJson.ref("card", cv.getId())); }
             }
             f.add("manaOnly", manaOnly);
             f.add("phaseRestricted", phaseRestricted);
@@ -2391,10 +2391,10 @@ final class SeatGui extends NetworkGuiGame {
                                      final String noButtonText, final boolean defaultYes) {
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("showConfirmDialog", f);
-        f.addProperty("message", PlayBridge.str(message));
-        f.addProperty("title", PlayBridge.str(title));
-        f.addProperty("yesButtonText", PlayBridge.str(yesButtonText));
-        f.addProperty("noButtonText", PlayBridge.str(noButtonText));
+        f.addProperty("message", BridgeJson.str(message));
+        f.addProperty("title", BridgeJson.str(title));
+        f.addProperty("yesButtonText", BridgeJson.str(yesButtonText));
+        f.addProperty("noButtonText", BridgeJson.str(noButtonText));
         f.addProperty("defaultYes", defaultYes);
         final JsonElement r = await(ask, f);
         // An abort answers what RemoteClientGuiGame.showConfirmDialog answers for a
@@ -2407,10 +2407,10 @@ final class SeatGui extends NetworkGuiGame {
                                 final List<String> options, final int defaultOption) {
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("showOptionDialog", f);
-        f.addProperty("message", PlayBridge.str(message));
-        f.addProperty("title", PlayBridge.str(title));
+        f.addProperty("message", BridgeJson.str(message));
+        f.addProperty("title", BridgeJson.str(title));
         if (icon == null) { f.add("icon", JsonNull.INSTANCE); } else { f.addProperty("icon", icon.name()); }
-        f.add("options", PlayBridge.strings(options));
+        f.add("options", BridgeJson.strings(options));
         f.addProperty("defaultOption", defaultOption);
         final JsonElement r = await(ask, f);
         return r == PlayBridge.ABORTED ? defaultOption : r.getAsInt();
@@ -2424,11 +2424,11 @@ final class SeatGui extends NetworkGuiGame {
         if (number != null && isNumeric) { return number; }
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("showInputDialog", f);
-        f.addProperty("message", PlayBridge.str(message));
-        f.addProperty("title", PlayBridge.str(title));
+        f.addProperty("message", BridgeJson.str(message));
+        f.addProperty("title", BridgeJson.str(title));
         if (icon == null) { f.add("icon", JsonNull.INSTANCE); } else { f.addProperty("icon", icon.name()); }
-        f.addProperty("initialInput", PlayBridge.str(initialInput));
-        f.add("inputOptions", PlayBridge.strings(inputOptions));
+        f.addProperty("initialInput", BridgeJson.str(initialInput));
+        f.add("inputOptions", BridgeJson.strings(inputOptions));
         f.addProperty("isNumeric", isNumeric);
         final JsonElement r = await(ask, f);
         return r == PlayBridge.ABORTED || r.isJsonNull() ? null : r.getAsString();
@@ -2438,10 +2438,10 @@ final class SeatGui extends NetworkGuiGame {
     public boolean confirm(final CardView c, final String question, final boolean defaultIsYes, final List<String> options) {
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("confirm", f);
-        f.add("card", PlayBridge.refOrNull(c));
-        f.addProperty("question", PlayBridge.str(question));
+        f.add("card", BridgeJson.refOrNull(c));
+        f.addProperty("question", BridgeJson.str(question));
         f.addProperty("defaultIsYes", defaultIsYes);
-        f.add("options", PlayBridge.strings(options));
+        f.add("options", BridgeJson.strings(options));
         final JsonElement r = await(ask, f);
         return r == PlayBridge.ABORTED ? defaultIsYes : r.getAsBoolean();
     }
@@ -2463,8 +2463,8 @@ final class SeatGui extends NetworkGuiGame {
             } catch (final RuntimeException ex) {
                 label = String.valueOf(item);
             }
-            o.addProperty("label", PlayBridge.str(label));
-            o.add("ref", PlayBridge.refOrNull(item));
+            o.addProperty("label", BridgeJson.str(label));
+            o.add("ref", BridgeJson.refOrNull(item));
             a.add(o);
         }
         return a;
@@ -2522,7 +2522,7 @@ final class SeatGui extends NetworkGuiGame {
         final JsonObject o = new JsonObject();
         o.addProperty("min", count[0]);
         o.addProperty("max", count[1]);
-        o.add("card", PlayBridge.ref("card", sa.getHostCard().getId()));
+        o.add("card", BridgeJson.ref("card", sa.getHostCard().getId()));
         if (count[2] == 1) { o.addProperty("repeat", true); }
         final JsonArray costs = pawprintsOf(choices, sa.getHostCard().getId());
         if (costs != null) { o.add("costs", costs); }
@@ -2653,7 +2653,7 @@ final class SeatGui extends NetworkGuiGame {
                                   final List<T> selected, final FSerializableFunction<T, String> display, final Integer affordable) {
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("getChoices", f);
-        f.addProperty("message", PlayBridge.str(message));
+        f.addProperty("message", BridgeJson.str(message));
         f.addProperty("min", min);
         f.addProperty("max", max);
         if (affordable != null) { f.addProperty("affordable", affordable); }
@@ -2705,13 +2705,13 @@ final class SeatGui extends NetworkGuiGame {
                                     final CardView referenceCard, final boolean sideboardingMode, final boolean showRememberCheckbox) {
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("order", f);
-        f.addProperty("title", PlayBridge.str(title));
-        f.addProperty("top", PlayBridge.str(top));
+        f.addProperty("title", BridgeJson.str(title));
+        f.addProperty("top", BridgeJson.str(top));
         f.addProperty("remainingObjectsMin", remainingObjectsMin);
         f.addProperty("remainingObjectsMax", remainingObjectsMax);
         f.add("sourceChoices", choices(ask, "s", sourceChoices, null));
         f.add("destChoices", choices(ask, "d", destChoices, null));
-        f.add("referenceCard", PlayBridge.refOrNull(referenceCard));
+        f.add("referenceCard", BridgeJson.refOrNull(referenceCard));
         f.addProperty("sideboardingMode", sideboardingMode);
         f.addProperty("showRememberCheckbox", showRememberCheckbox);
         final JsonObject destination = orderDestination(title, top);
@@ -2929,7 +2929,7 @@ final class SeatGui extends NetworkGuiGame {
         if (sa == null) { return null; }
         final PlayerView me = getCurrentPlayer();
         final PlayerView owner = looked.getOwner();
-        final JsonObject whose = owner != null && me != null && owner.getId() != me.getId() ? PlayBridge.ref("player", owner.getId()) : null;
+        final JsonObject whose = owner != null && me != null && owner.getId() != me.getId() ? BridgeJson.ref("player", owner.getId()) : null;
         final JsonObject chosen = digZone(sa.getParamOrDefault("DestinationZone", "Hand"), sa.getParamOrDefault("LibraryPosition", "-1"), whose);
         final JsonObject rest = digZone(sa.getParamOrDefault("DestinationZone2", "Library"), sa.getParamOrDefault("LibraryPosition2", "-1"), whose);
         if (chosen == null || rest == null) { return null; }
@@ -2997,14 +2997,14 @@ final class SeatGui extends NetworkGuiGame {
             for (final Object t : choices) { if (c.getType().hasStringType((String) t)) { types.add((String) t); } }
             if (types.isEmpty()) { continue; }
             final JsonObject one = new JsonObject();
-            one.add("card", PlayBridge.ref("card", c.getId()));
+            one.add("card", BridgeJson.ref("card", c.getId()));
             one.addProperty("name", c.getName());
             one.add("types", types);
             cards.add(one);
             owners.add(c.getOwner().getId());
         }
         if (cards.isEmpty() || zones.size() != 1) { return null; }
-        final JsonObject whose = owners.size() == 1 && owners.iterator().next() != me.getId() ? PlayBridge.ref("player", owners.iterator().next()) : null;
+        final JsonObject whose = owners.size() == 1 && owners.iterator().next() != me.getId() ? BridgeJson.ref("player", owners.iterator().next()) : null;
         final String from = zones.get(0).name();
         SpellAbility chosenMove = null;
         SpellAbility restMove = null;
@@ -3367,9 +3367,9 @@ final class SeatGui extends NetworkGuiGame {
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("chooseSingleEntityForEffect", f);
         offer(ask, optionList);
-        f.addProperty("title", PlayBridge.str(title));
-        f.add("optionList", PlayBridge.refs(optionList));
-        f.add("delayedReveal", PlayBridge.delayedReveal(delayedReveal));
+        f.addProperty("title", BridgeJson.str(title));
+        f.add("optionList", BridgeJson.refs(optionList));
+        f.add("delayedReveal", BridgeJson.delayedReveal(delayedReveal));
         f.addProperty("isOptional", isOptional);
         final JsonElement r = await(ask, f);
         return r == PlayBridge.ABORTED ? null : (GameEntityView) lookup(ask, r);
@@ -3381,15 +3381,15 @@ final class SeatGui extends NetworkGuiGame {
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("chooseEntitiesForEffect", f);
         offer(ask, optionList);
-        f.addProperty("title", PlayBridge.str(title));
-        f.add("optionList", PlayBridge.refs(optionList));
+        f.addProperty("title", BridgeJson.str(title));
+        f.add("optionList", BridgeJson.refs(optionList));
         f.addProperty("min", min);
         f.addProperty("max", max);
-        f.add("delayedReveal", PlayBridge.delayedReveal(delayedReveal));
+        f.add("delayedReveal", BridgeJson.delayedReveal(delayedReveal));
         final JsonObject dig = digZones(delayedReveal);
         if (dig != null) { f.add("dig", dig); }
         final SpellAbility search = searching;
-        final JsonArray rules = search == null ? null : PlayBridge.orNull("searchRules", () -> searchRules(search, optionList, max));
+        final JsonArray rules = search == null ? null : BoardFacts.orNull("searchRules", () -> searchRules(search, optionList, max));
         if (rules != null) { f.add("rules", rules); }
         final JsonElement r = await(ask, f);
         if (r == PlayBridge.ABORTED) { return null; }
@@ -3405,9 +3405,9 @@ final class SeatGui extends NetworkGuiGame {
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("manipulateCardList", f);
         offer(ask, cards);
-        f.addProperty("title", PlayBridge.str(title));
-        f.add("cards", PlayBridge.refs(cards));
-        f.add("manipulable", PlayBridge.refs(manipulable));
+        f.addProperty("title", BridgeJson.str(title));
+        f.add("cards", BridgeJson.refs(cards));
+        f.add("manipulable", BridgeJson.refs(manipulable));
         f.addProperty("toTop", toTop);
         f.addProperty("toBottom", toBottom);
         f.addProperty("toAnywhere", toAnywhere);
@@ -3424,8 +3424,8 @@ final class SeatGui extends NetworkGuiGame {
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("getAbilityToPlay", f);
         offer(ask, abilities);
-        f.add("hostCard", PlayBridge.ref("card", hostCard.getId()));
-        final JsonArray offered = PlayBridge.labelledAbilities(abilities);
+        f.add("hostCard", BridgeJson.ref("card", hostCard.getId()));
+        final JsonArray offered = BridgeJson.labelledAbilities(abilities);
         faceAbilities(hostCard, offered);
         landFacts(hostCard, abilities, f, offered);
         manaFacts(abilities, offered);
@@ -3484,8 +3484,8 @@ final class SeatGui extends NetworkGuiGame {
         for (final SpellAbility sa : host.getSpellAbilities()) {
             if (!listed.test(sa)) { continue; }
             if (!offered.contains(sa.getId()) && may.test(sa)) {
-                final JsonObject r = PlayBridge.ref("spellAbility", sa.getId());
-                r.addProperty("label", PlayBridge.str(sa.getView().toString()));
+                final JsonObject r = BridgeJson.ref("spellAbility", sa.getId());
+                r.addProperty("label", BridgeJson.str(sa.getView().toString()));
                 r.addProperty("at", at);
                 out.add(r);
             }
@@ -3872,10 +3872,10 @@ final class SeatGui extends NetworkGuiGame {
         final PlayBridge.PendingAsk ask = open("assignCombatDamage", f);
         offer(ask, blockers);
         offer(ask, Collections.singletonList(attacker));
-        f.add("attacker", PlayBridge.ref("card", attacker.getId()));
-        f.add("blockers", PlayBridge.refs(blockers));
+        f.add("attacker", BridgeJson.ref("card", attacker.getId()));
+        f.add("blockers", BridgeJson.refs(blockers));
         f.addProperty("damage", damage);
-        f.add("defender", PlayBridge.refOrNull(defender));
+        f.add("defender", BridgeJson.refOrNull(defender));
         f.addProperty("overrideOrder", overrideOrder);
         f.addProperty("maySkip", maySkip);
         combatFacts(f, attacker, blockers, defender);
@@ -3919,7 +3919,7 @@ final class SeatGui extends NetworkGuiGame {
                                                     final int amount, final boolean atLeastOne, final String amountLabel) {
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("assignGenericAmount", f);
-        f.add("effectSource", PlayBridge.ref("card", effectSource.getId()));
+        f.add("effectSource", BridgeJson.ref("card", effectSource.getId()));
         final JsonArray entries = new JsonArray();
         for (final Map.Entry<Object, Integer> e : target.entrySet()) {
             final JsonObject entry = new JsonObject();
@@ -3933,7 +3933,7 @@ final class SeatGui extends NetworkGuiGame {
                 ask.byKey.put("manaColor:" + c.getColorMask(), k);
             } else {
                 key.addProperty("target", "entity");
-                key.add("ref", PlayBridge.refOf(k));
+                key.add("ref", BridgeJson.refOf(k));
                 ask.byKey.put(refKey(k), k);
             }
             entry.add("key", key);
@@ -3943,7 +3943,7 @@ final class SeatGui extends NetworkGuiGame {
         f.add("target", entries);
         f.addProperty("amount", amount);
         f.addProperty("atLeastOne", atLeastOne);
-        f.addProperty("amountLabel", PlayBridge.str(amountLabel));
+        f.addProperty("amountLabel", BridgeJson.str(amountLabel));
         final JsonElement r = await(ask, f);
         if (r == PlayBridge.ABORTED) { return null; }
         final Map<Object, Integer> out = new LinkedHashMap<>();

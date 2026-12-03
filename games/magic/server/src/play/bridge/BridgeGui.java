@@ -1414,7 +1414,7 @@ final class BridgeGui extends GuiDesktop {
      * {@code GameProtocolHandler.java:117-118}), which here is the seat's own
      * {@code seat-N-ui} executor ({@link BridgeGui#invokeInEdtLater}). So a
      * {@code setWeaklySelectable} decoded before that executor has applied the delta
-     * arrives with the scenario's cards dropped ({@link PlayBridge#refs} skips the nulls) —
+     * arrives with the scenario's cards dropped ({@link BridgeJson#refs} skips the nulls) —
      * the empty first window CI failed on. Our own hook push lost it almost always;
      * the real priority window's push lost it whenever the seat's executor was still
      * behind its netty thread.
