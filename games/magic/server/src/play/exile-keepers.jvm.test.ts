@@ -102,7 +102,8 @@ forgeDescribe('a permanent holds the exiled cards it reads, and no other, on bot
 					if (!paying && /Pay Mana Cost/.test(said)) {
 						paying = true;
 						live.select(0, keeperIn(live, 'Food Chain'));
-					} else if (paying && !picked && /exile/i.test(said) && !/Pay Mana Cost/.test(said)) {
+					} else if (paying && !picked && said !== '' && !/Pay Mana Cost|^Priority:|^Waiting for/.test(said)) {
+						// Food Chain's cost, whatever Forge words it: the one prompt between the payment and priority.
 						picked = true;
 						live.select(0, keeperIn(live, 'Grizzly Bears'));
 					}
