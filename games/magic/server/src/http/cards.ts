@@ -1,12 +1,16 @@
 /*
  * The card catalog, asked by name (wave 125 §B, the contract in `docs/planning/wave125-2026-11-23.md`):
  *
- * GET /api/cards/search?q=<text>&sets=<CODE,CODE>&limit=<≤100> → `{ cards: DraftCard[] }`
+ * GET /api/cards/search?q=<text>&sets=<CODE,CODE>&limit=<≤100>&tokens=<1> → `{ cards: DraftCard[] }`
  *
  *   The deck builder's search: every card whose name starts with `q`, then every card whose name
  *   contains it, each group by name (`pools/catalog.ts`'s `searchCatalog`). Alchemy is never in the
  *   catalog, and no plane, scheme, token or other card no deck holds is answered. `sets` (Scryfall
  *   codes, an era's list) narrows it to the cards printed in one of them, each as that set printed it.
+ *   `tokens=1` is the one exception to that sentence and the only way to get one: it appends token
+ *   ART (`t:<script>` ids from `play/art-ids.ts`) after the cards, for the art picker that has a use
+ *   for them. Nothing else changes — a deck never holds a token, so an unasked search answers as
+ *   above, and `sets` still excludes tokens because a token is no era's printing.
  *
  * GET /api/cards/printings?name=<card name> → `{ name, printings: [{ scryfallId, set, collectorNumber, releasedAt, artist }] }`
  *
