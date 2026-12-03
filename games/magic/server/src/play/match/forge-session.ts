@@ -1,9 +1,9 @@
 /**
  * Forge's half of a match (`play/match.ts`'s `Match` is this under a {@link MatchShell}): one game's
- * stream in, one projected stream per seat out. Every seat's asks, windows, holds and auto-deciders,
- * the watcher channel, and the acts sent back to Forge. The match's lifecycle, its seats' holders,
- * its clock and its parking are the shell's; what this reads and moves of them is {@link ShellView},
- * and nothing else of the shell is reachable from here. See `match.ts`'s header for the whole story.
+ * stream in, one projected stream per seat out — the frame and act loops and the game's lifecycle.
+ * Each seat's state and the roster are `seat-state.ts`'s, the server's own answers `autopilot.ts`'s,
+ * a window's two halves `window-pairing.ts`'s, the game log `game-log.ts`'s and the watchers'
+ * stream `watcher-channel.ts`'s. What this reads and moves of the shell is {@link ShellView}.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -400,7 +400,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 	}
 
 	/**
-	 * The holder of `seat` changed their avatar — wave 32, Q6, the server half of
+	 * The holder of `seat` changed their avatar — the server half of
 	 * *"watchparty chat and the game are desynced when i change avatars"*. The
 	 * avatar lives with its holder ({@link MatchDeps.seatAvatar}), so all there is
 	 * to do is re-send the roster: to EVERY socket in the match through
@@ -468,7 +468,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 
 	/**
 	 * `'finished'` before `'ended'` when both are present — the one order the
-	 * two separate fields this replaced were always sent in (S7, wave 64).
+	 * two separate fields this replaced were always sent in.
 	 */
 	private resendEndNotices(s: SeatState): void {
 		for (const kind of ['finished', 'ended'] as const) {
@@ -554,7 +554,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 					this.command({ t: 'reply', seat, callId: frame.callId, result });
 					return { ok: true };
 				}
-				// Wave 35 §S, R4 — the browser answered a SYNTHETIC ask standing in
+				// The browser answered a SYNTHETIC ask standing in
 				// for the real discard choice (the reveal half was already answered
 				// `[]` the moment it arrived — Forge's game thread was parked inside
 				// it and would not even construct this choice until it was). Route
@@ -578,7 +578,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 					if (ref !== null && ref.kind === 'card') this.autopilot.noteJustDiscarded(new Set([ref.id]));
 					return { ok: true };
 				}
-				// Wave 34 §S4 — remember what THIS seat actually chose for a
+				// Remember what THIS seat actually chose for a
 				// `getAbilityToPlay`, so a repeat of Forge's own asking (see
 				// `auto.ts`'s `repeatedAbilityToPlay`) does not need a second click.
 				if (frame.method === 'getAbilityToPlay' && frame.result !== null && typeof frame.result === 'object') {
@@ -613,7 +613,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 					this.command({ t: 'reply', seat, callId: frame.callId, result: first.result });
 					return { ok: true };
 				}
-				// Wave 35 §S, R4 — a real (unmerged) discard choice answered plainly:
+				// A real (unmerged) discard choice answered plainly:
 				// its own later echo to the discarder still needs no confirmation.
 				if (frame.method === 'getChoices' && ask.frame.kind === 'ask' && ask.frame.method === 'getChoices' && ask.frame.min > 0) {
 					this.autopilot.noteDiscardChoice(ask.frame.choices, frame.result as string[]);
@@ -1035,7 +1035,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 		}
 
 		if (frame.kind === 'ask' && isBlocking(frame.method)) {
-			// Wave 35 §S, R4 — "Thoughtseize is one step". Full header above
+			// "Thoughtseize is one step". Full header above
 			// `newMatchId`. A REVEAL ({@link asReveal}) is either the discarder's
 			// redundant echo of a choice just answered (dropped, unconditionally),
 			// or — same as every OTHER reveal — gets Forge's one legal answer,
@@ -1243,7 +1243,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 		this.deps.log({ evt: 'match-frames', matchId: this.id, frames: this.framesRing });
 	}
 
-	/* ── Wave 19 lane C ─────────────────────────────────────────────── */
+	/* ── A seat's stop preferences ──────────────────────────────────── */
 
 	/**
 	 * The escape hatch. Off by default; while it is on this seat passes no stop
@@ -1431,11 +1431,11 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 
 	/**
 	 * Whether `frame`'s revealed cards must be SHOWN to the seat even though
-	 * `games/magic/ui/src/play/adapter.ts`'s `drawsFaceUp`/`knownTop` might otherwise
+	 * `games/magic/ui/src/play/board-view.ts`'s `drawsFaceUp` or `adapter.ts`'s `knownTop` might otherwise
 	 * read them as already visible on the board: `frame.staysVisible === false`
 	 * — a fact `PlayBridge.java`'s `revealStaysAtLibraryTop` computes directly
 	 * off Forge's LIVE state (the resolving ability's own destination
-	 * parameter), not off anything synced to the wire yet (AF403).
+	 * parameter), not off anything synced to the wire yet.
 	 *
 	 * An earlier version of this read `s.behindReveal` instead — whatever
 	 * state frames had ALREADY arrived for this seat by the time its reveal

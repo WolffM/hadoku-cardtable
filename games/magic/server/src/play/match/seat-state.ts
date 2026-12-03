@@ -58,7 +58,7 @@ export interface SeatState extends ShellSeat {
 	/**
 	 * The prompt frame this seat's stop was last PASSED on — a prompt earns one press.
 	 *
-	 * Wave 32, Q12. Forge's inputs do not agree on the order they say things in: a
+	 * Forge's inputs do not agree on the order they say things in: a
 	 * priority window sends the prompt and then its buttons, but `InputBlock` (and
 	 * the payment input, which `maybeAutoPay` already knew) sends its BUTTONS first
 	 * and its prompt after. A pass decided on the buttons alone therefore read the
@@ -95,7 +95,7 @@ export interface SeatState extends ShellSeat {
 	 */
 	endNotices: { kind: 'finished' | 'ended'; frame: ServerFrame }[];
 
-	/* ── Wave 19 lane C: questions with one answer, stops with nothing to do ── */
+	/* ── Questions with one answer, stops with nothing to do ── */
 
 	/**
 	 * The escape hatch, off by default. While it is on, this seat stops at every
@@ -133,8 +133,8 @@ export interface SeatState extends ShellSeat {
 	 */
 	triggerDecisions: Map<string, RememberedTrigger>;
 	/**
-	 * This seat's stop preferences — **one policy per seat, not one per server**
-	 * (wave 26 §E).
+	 * This seat's stop preferences — **one policy per seat, not one per server**,
+	 * so each seat's shortcuts are its own.
 	 *
 	 * Every shortcut decision for this seat is asked of THIS value: `onlyAnswer`,
 	 * `judgeStop`, `decidePay` and `decideCancel` each take a `StopPolicy` and
@@ -152,7 +152,7 @@ export interface SeatState extends ShellSeat {
 	actionable: number[] | null;
 	/**
 	 * The input Forge currently has open for this seat, as Forge last said it —
-	 * kept so a reload can be told again (wave 31 §S, P10). The state channel
+	 * kept so a reload can be told again. The state channel
 	 * carries none of these and a reload's snapshot starts from nothing, so a
 	 * decision that IS a selection (the London bottom pick, a target, a payment)
 	 * was dead after a refresh with Forge still waiting.
@@ -227,7 +227,7 @@ export interface SeatState extends ShellSeat {
 	/** Lines of Forge's game log waiting for this seat's board to show the cards they name ({@link onGameLog}). */
 	logHold: LogHold;
 	/**
-	 * Wave 34 §S4 — the host card + ability id of the last `getAbilityToPlay`
+	 * The host card + ability id of the last `getAbilityToPlay`
 	 * this seat was actually given an answer for, whether the browser answered
 	 * it or {@link onFrame}'s own repeat-collapse did.
 	 *
@@ -288,7 +288,7 @@ export interface SeatState extends ShellSeat {
 	 */
 	clicked: number | null;
 	/**
-	 * Wave 35 §S, R4 — a REVEAL ({@link asReveal}) the bridge flagged
+	 * A REVEAL ({@link asReveal}) the bridge flagged
 	 * (`choiceFollows`) held back for the real discard choice it belongs to
 	 * (Thoughtseize's "look at hand" step). See {@link onFrame}'s own
 	 * header on the fold. An unflagged reveal never sets this — it is shown
@@ -687,11 +687,11 @@ export class Roster {
 	private waitingOnTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The fact set `waitingOnTimer` will tell when it fires — a repeat of it leaves the timer running. */
 	private pendingWaitingOnKey: string | null = null;
-	/** See {@link SeatIdentity.coinToss}: set and cleared in {@link send}. */
+	/** See {@link SeatIdentity.coinToss}: set and cleared in {@link noteCoinToss}. */
 	private coinToss: { winner: number; at: number } | null = null;
 
 	/**
-	 * Every seat's identity — item 4 (wave 29 §B), the server half of *"i
+	 * Every seat's identity — the server half of *"i
 	 * noticed you're still not pulling in the watchparty selected avatars"*.
 	 *
 	 * **Deliberately NOT folded into {@link snapshot}.** `MatchSnapshot`

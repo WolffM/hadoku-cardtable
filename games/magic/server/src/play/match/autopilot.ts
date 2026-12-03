@@ -74,7 +74,7 @@ export class Autopilot {
 	constructor(private readonly session: AutopilotSession) {}
 
 	/**
-	 * Wave 35 §S, R4 — the card ids a discard choice JUST sent to Forge. The
+	 * The card ids a discard choice JUST sent to Forge. The
 	 * next `getChoices` REVEAL (`min === max === -1`) whose `choices` are
 	 * exactly this set, for EITHER seat, is the discarder's own redundant
 	 * "you have been shown what was taken" confirmation (`DiscardEffect.java`'s
@@ -156,7 +156,7 @@ export class Autopilot {
 	}
 
 	/**
-	 * Give ONE seat its own stop preferences (wave 26 §E).
+	 * Give ONE seat its own stop preferences.
 	 *
 	 * A policy is a value (`auto.ts`), so this is an assignment and nothing more —
 	 * the decisions read {@link SeatState.policy} at the moment the window opens,
@@ -205,7 +205,7 @@ export class Autopilot {
 	}
 
 	/**
-	 * The five-line tail every ask-opening path ends in (S4, wave 64 — folded
+	 * The five-line tail every ask-opening path ends in (folded
 	 * from three copies that had drifted into "the same lines", not three
 	 * genuinely different endings): register the open ask,
 	 * send the frame, and let `checkWaitingOn` re-read what this seat is
@@ -274,7 +274,7 @@ export class Autopilot {
 			stackTopActivator,
 			// Read only for the seat's own spell (`StopPolicy.holdForSpellCopy`).
 			...(ownSpell ? { stackTopTypes: s.projector.stackTopSpellTypes(), spellCopiers: this.spellCopiersOffered(s) } : {}),
-			// The bridge's facts about the set `actionable` holds (wave 52 §S).
+			// The bridge's facts about the set `actionable` holds.
 			...(s.actionable !== null && s.weakly?.method === 'setWeaklySelectable'
 				? {
 						manaOnlyIds: s.weakly.manaOnly === undefined ? undefined : new Set(s.weakly.manaOnly.map((c) => c.id)),
@@ -336,7 +336,7 @@ export class Autopilot {
 	}
 
 	/**
-	 * Wave 35 §S item 2 — the swallowed first OK press, chased to its cause.
+	 * The swallowed first OK press, chased to its cause.
 	 *
 	 * `InputPassPriority.showMessage` (`forge-gui/.../InputPassPriority.java`)
 	 * does not always show the normal "Priority: …" prompt: when the seat has
@@ -386,8 +386,7 @@ export class Autopilot {
 	}
 
 	/**
-	 * Wave 35 §S follow-up, item 3 — Q17's "transient-stack race"
-	 * (`w33.spec.ts`), diagnosed past the `maybeAutoPass` ordering fix above
+	 * The "transient-stack race", diagnosed past the `maybeAutoPass` ordering fix
 	 * (which closes a DIFFERENT gap and was not, on its own, enough — measured
 	 * directly: the race still reproduced 1/1 with only that fix in place).
 	 *
@@ -397,8 +396,8 @@ export class Autopilot {
 	 * `InputPassPriority` runs again, a separate, later step. So the instant a
 	 * seat plays a card, the board can already show it on the stack while the
 	 * buttons still read whatever `updateButtons` last said — which, for an
-	 * `own main phase` stop, is a REAL, correctly-enabled OK (wave 20 #7's
-	 * carve-out: that phase is always a stop). Nothing was wrong with that
+	 * `own main phase` stop, is a REAL, correctly-enabled OK (that phase is
+	 * always a stop). Nothing was wrong with that
 	 * frame when it arrived; it is just stale the moment this seat acts on it.
 	 *
 	 * The fix: the instant this seat's own act is forwarded, whatever buttons
@@ -751,7 +750,7 @@ export class Autopilot {
 	 * even ask me?"*
 	 *
 	 * Commanded exactly as the Auto press above is, on the act
-	 * `games/magic/packages/forge-wire` has carried since wave 17 (`tier-a.ts:51`, `:196`) and
+	 * `games/magic/packages/forge-wire` carries (`tier-a.ts:51`, `:196`) and
 	 * the browser already sends (`games/magic/ui/src/play/live/match.ts`). Nothing is
 	 * said: the cast never happened, so there is no cost to account for, and the
 	 * board returning to priority IS the answer. The window itself is answered,
@@ -878,7 +877,7 @@ export class Autopilot {
 				s.lastAbilityToPlay = { hostCard: frame.hostCard.id, abilityId: (auto.result as { id: number }).id };
 				if (clicked) this.chooseUnlessPaying(s, s.lastAbilityToPlay);
 			}
-			// Wave 35 §S, R4 — a discard choice Forge left only one legal reply for
+			// A discard choice Forge left only one legal reply for
 			// (`onlyAnswer`'s own "one option") still owes its later echo nothing.
 			if (frame.method === 'getChoices' && frame.min > 0) this.noteDiscardChoice(frame.choices, auto.result as string[]);
 			this.autoReply(s, auto.callId, auto.method, auto.why, auto.result);

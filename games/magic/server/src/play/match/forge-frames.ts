@@ -13,7 +13,7 @@ export const TRACE_STOPS = MAGIC_CONFIG.playProbe;
  * Trace every frame Forge sends (`forge-frame`), every command sent to Forge (`forge-command`) and
  * every frame put on a seat's wire (`wire-frame`) — probe mode only. Each log line carries the ms
  * `t` of its own write, so a gap between a cast and its landing reads straight off the log
- * (w67-shaman: "2 s of lag" had no row to put a number on).
+ * (a reported "2 s of lag" had no row to put a number on).
  */
 export const TRACE_FRAMES = MAGIC_CONFIG.playProbe;
 
@@ -183,7 +183,7 @@ export function newMatchId(): string {
 	return `m-${randomBytes(6).toString('hex')}`;
 }
 
-/* ── Wave 35 §S, R4: "Thoughtseize is one step" ───────────────────────────
+/* ── "Thoughtseize is one step" ──────────────────────────────────────────
  *
  * `DiscardEffect`'s `RevealYouChoose` mode (Thoughtseize, and any card shaped
  * like it) resolves in THREE Forge asks, confirmed against a real jar
@@ -334,7 +334,7 @@ export const FRAMES_RING_SIZE = 500;
 /**
  * `InputPassPriority.showYieldSuggestionPrompt`'s own button labels
  * (`en-US.properties`: `lblAccept`, `lblDecline`) — see
- * {@link Match.maybeDeclineYieldSuggestion}'s own header (wave 35 §S item 2).
+ * {@link Autopilot.maybeDeclineYieldSuggestion}'s own header.
  */
 export const YIELD_ACCEPT_LABEL = 'Accept';
 export const YIELD_DECLINE_LABEL = 'Decline';
