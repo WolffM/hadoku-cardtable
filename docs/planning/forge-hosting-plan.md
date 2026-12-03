@@ -347,7 +347,7 @@ needs no action.
 | 🚨 | **Coordinator down** | prod `/health` fails from outside. The server cannot report its own death, so this check runs elsewhere (a hadoku_site cron is the likely home) |
 | 🚨 | **Crash loop** | the cardtable pm2 process restarted more than twice in 10 min |
 | ⚠️ | **Capacity** | a match was refused for lack of a host, or free slots fall below 20% fleet-wide or 0 in the vs-AI tier |
-| ⚠️ | **Claw heartbeat lost** | a host claw goes silent with no match on it, outside an announced reboot that is under way |
+| ⚠️ | **Claw heartbeat lost** | a host claw went silent with no match on it, outside an announced reboot that is under way, and is still quarantined 10 min later (`HB_PAGE_AFTER_MS`); one back sooner is the log line `claw-heartbeat-lost` only (2026-12-03) |
 | ⚠️ | **AI degraded** | any AI cutoff on a host (Forge cut a decision short) within the last 5 min; the host takes no new match until 5 min pass without one (`placement/rules.ts` `AI_CUTOFF_WINDOW_MS`) |
 | ⚠️ | **Pin not servable** | a host claw lacks the jar or `res` for prod's pin |
 | ✅ | **Recovered** | the incident above has cleared |

@@ -31,6 +31,8 @@
  *   its agent fenced (this server was silent past the window) fails no claw: its matches move, and
  *   no JVM taken back from the earlier server takes a new match. A quarantined claw's alert stays
  *   open until it recovers; a host still in service (a fenced claw, hokon) says each incident once.
+ *   A claw that lost its heartbeat with no match on it is quarantined the same way but paged only
+ *   if it is still out `HB_PAGE_AFTER_MS` later; one back sooner is a log line, not a message.
  * - **Planned moves.** A hosting end or reboot notice stops placement on the claw at once
  *   (`NOTICE_HORIZON_MS`); from `MOVE_AHEAD_MS` before the event each remaining match moves at its
  *   next turn start (the snapshot line). A reboot under way keeps it stopped until fleet-manager
@@ -102,6 +104,12 @@ export const CONTRACT_HOLD_MS = 5 * 60_000;
 export const NOTICE_SLACK_MS = FLEET_POLL_MS + STATUS_MAX_AGE_S * 1000;
 /** A canary that failed is tried again after this. */
 export const CANARY_RETRY_MS = 5 * 60_000;
+/**
+ * A claw that lost its heartbeat with no match on it pages only if it is still quarantined this
+ * long after. A CI job on the claw starving its agent for ~10 s (claw-9, 2026-12-03 00:49Z and
+ * 01:33Z) costs no player anything and is back within minutes; one that stays out is worth a look.
+ */
+export const HB_PAGE_AFTER_MS = 10 * 60_000;
 export const CANARY_TIMEOUT_MS = 120_000;
 /** hokon's JVMs as the backstop: an emergency, not a host. */
 export const BACKSTOP_JVMS = 1;
@@ -179,7 +187,15 @@ interface Host<L extends { t: string }, C extends { t: string }> {
 	agentError: string | null;
 	fleet: FleetNode | null;
 	maxJvms: number;
-	quarantine: { cause: string; at: number; canary: string | null; nextCanary: number; canaryRunning: boolean } | null;
+	quarantine: {
+		cause: string;
+		at: number;
+		canary: string | null;
+		nextCanary: number;
+		canaryRunning: boolean;
+		/** A heartbeat loss's alert, held until the quarantine has lasted `HB_PAGE_AFTER_MS`; null once posted or for any other cause. */
+		page: string | null;
+	} | null;
 	/** Set while its matches are being moved off, so the kills that follow are not a second failure. */
 	failing: boolean;
 	/** Planned moves armed for its next event. */
@@ -864,7 +880,7 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 
 	function quarantine(host: Host<L, C>, cause: string): void {
 		if (host.kind !== 'claw') return;
-		host.quarantine ??= { cause, at: now(), canary: null, nextCanary: 0, canaryRunning: false };
+		host.quarantine ??= { cause, at: now(), canary: null, nextCanary: 0, canaryRunning: false, page: null };
 		log({ evt: 'claw-quarantined', host: host.name, cause });
 	}
 
@@ -1019,14 +1035,28 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 			return;
 		}
 		const hadPool = host.pool !== null;
+		const fresh = host.quarantine === null;
 		quarantine(host, reason);
 		detach(host, reason);
 		// fleet-manager's announced reboot, under way: the lost link is the reboot. It still earns its
 		// way back by a canary, but paging it as a fault (claw-8 21:49Z on 2026-11-03) cried wolf.
 		if (forReboot) log({ evt: 'claw-rebooting', host: host.name, reason, windowEnds: reboot?.until == null ? null : new Date(reboot.until).toISOString() });
-		else if (hadPool) alerts.fire(`hb:${host.name}`, `⚠️ Claw heartbeat lost: ${host.name} — ${reason}. No match was on it. Quarantined until a healthy status and a canary.`);
+		else if (hadPool && fresh && host.quarantine !== null) {
+			// No match was on it: only a claw still out after `HB_PAGE_AFTER_MS` is paged (`pageLongQuarantines`).
+			host.quarantine.page = `⚠️ Claw heartbeat lost: ${host.name} — ${reason}. No match was on it, and it is still quarantined ${HB_PAGE_AFTER_MS / 60_000} min later, waiting on a healthy status and a canary.`;
+			log({ evt: 'claw-heartbeat-lost', host: host.name, reason, pagesAfterMs: HB_PAGE_AFTER_MS });
+		}
 		stepBackstop();
 		notifyRoom();
+	}
+
+	function pageLongQuarantines(): void {
+		for (const host of claws()) {
+			const q = host.quarantine;
+			if (q === null || q.page === null || now() - q.at < HB_PAGE_AFTER_MS) continue;
+			alerts.fire(`hb:${host.name}`, q.canary === null ? q.page : `${q.page} Last canary: ${q.canary}.`);
+			q.page = null;
+		}
 	}
 
 	async function recover(host: Host<L, C>): Promise<void> {
@@ -1115,6 +1145,7 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 			if (answer !== null) auditContract(status, answer);
 		}
 		await Promise.all(claws().map((h) => recover(h)));
+		pageLongQuarantines();
 		notifyRoom();
 	}
 

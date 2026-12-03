@@ -18,7 +18,7 @@ import type { JvmHealth, ToAgent } from '@hadoku/host-wire';
 import { Alerts, type AlertSink } from '@hadoku/game-server/play/placement/alerts';
 import { contractViolations } from '@hadoku/game-server/play/placement/audit';
 import { CONTRACT, contractOf } from '@hadoku/game-server/play/placement/contract';
-import { CONTRACT_HOLD_MS, NOTICE_SLACK_MS, placement, type AgentLink, type Placement, type Restorer } from '@hadoku/game-server/play/placement/coordinator';
+import { CONTRACT_HOLD_MS, HB_PAGE_AFTER_MS, NOTICE_SLACK_MS, placement, type AgentLink, type Placement, type Restorer } from '@hadoku/game-server/play/placement/coordinator';
 import { ClawDraftbots } from './draftbot.js';
 import type { FleetDemand, FleetNode, FleetSource, FleetStatus } from '@hadoku/game-server/play/placement/fleet';
 import { BOOT_STATUS_MAX_AGE_S, CHECKOUT_FLEET_CLI, MGMT_API_FLEET_CLI, PRIMED_MAX_AGE_MS, STATUS_MAX_AGE_S, fleetCli, fleetCliPath, parseDemand, parseNodeStatus, primeFleet } from '@hadoku/game-server/play/placement/fleet';
@@ -1306,27 +1306,54 @@ describe('failover', () => {
 		expect(aside.map((d) => readdirSync(join(claws, d)))).toEqual([[]]);
 	});
 
-	it('an agent silent past the window with no match on it: a heartbeat-lost alert and quarantine, then back after a healthy status and a canary', async () => {
+	it('an agent silent past the window with no match on it, back within minutes: quarantined and canaried, never paged (claw-9, 2026-12-03)', async () => {
 		const r = await rig([fleetNode('claw-9'), fleetNode('claw-8')]);
 		r.claws.get('claw-9')!.link.lose('agent heartbeat lost for 11 s (window 10 s)');
-		expect(r.posted).toEqual([
-			'⚠️ Claw heartbeat lost: claw-9 — agent heartbeat lost for 11 s (window 10 s). No match was on it. Quarantined until a healthy status and a canary.',
-		]);
+		expect(r.posted).toEqual([]);
+		expect(r.logs.some((l) => l.evt === 'claw-heartbeat-lost' && l.host === 'claw-9')).toBe(true);
 		expect(hostOf(r, 'claw-9').eligible).toBe(false);
-		// The agent is back; a status read after the failure, then a canary that fails, then one that passes.
+		r.claws.set('claw-9', fakeClaw('claw-9'));
+		r.clock.t += 64_000;
+		await r.p.poll();
+		expect(r.canary.runs).toEqual(['claw-9']);
+		expect(hostOf(r, 'claw-9').quarantine).toBeNull();
+		// Its recovery stays quiet too, and nothing pages once the page window has passed.
+		r.clock.t += HB_PAGE_AFTER_MS;
+		await r.p.poll();
+		expect(r.posted).toEqual([]);
+	});
+
+	it('an agent silent past the window with no match on it, still out after the page window: one alert, then back after a healthy status and a canary', async () => {
+		const r = await rig([fleetNode('claw-9'), fleetNode('claw-8')]);
+		const lostAt = r.clock.t;
+		r.claws.get('claw-9')!.link.lose('agent heartbeat lost for 11 s (window 10 s)');
+		expect(r.posted).toEqual([]);
+		expect(hostOf(r, 'claw-9').eligible).toBe(false);
+		// The agent is back; a status read after the failure, then canaries that fail.
 		r.claws.set('claw-9', fakeClaw('claw-9'));
 		r.canary.result = 'no frame within 120 s';
 		r.clock.t += 1000;
 		await r.p.poll();
 		expect(r.canary.runs).toEqual(['claw-9']);
 		expect(hostOf(r, 'claw-9').quarantine?.canary).toBe('no frame within 120 s');
-		r.canary.result = null;
-		r.clock.t += 60_000;
-		await r.p.poll();
-		expect(r.canary.runs).toEqual(['claw-9']);
 		r.clock.t += 5 * 60_000;
 		await r.p.poll();
 		expect(r.canary.runs).toEqual(['claw-9', 'claw-9']);
+		r.clock.t = lostAt + HB_PAGE_AFTER_MS - 1000;
+		await r.p.poll();
+		expect(r.posted).toEqual([]);
+		r.clock.t += 1000;
+		await r.p.poll();
+		expect(r.posted).toEqual([
+			'⚠️ Claw heartbeat lost: claw-9 — agent heartbeat lost for 11 s (window 10 s). No match was on it, and it is still quarantined 10 min later, waiting on a healthy status and a canary. Last canary: no frame within 120 s.',
+		]);
+		// Said once: the next poll that finds it still out posts nothing more.
+		r.clock.t += 60_000;
+		await r.p.poll();
+		expect(r.posted).toHaveLength(1);
+		r.canary.result = null;
+		r.clock.t += 5 * 60_000;
+		await r.p.poll();
 		expect(hostOf(r, 'claw-9').quarantine).toBeNull();
 		expect(r.posted.at(-1)).toMatch(/^✅ Recovered: claw-9 passed its canary and takes matches again/);
 	});
@@ -1369,7 +1396,9 @@ describe('failover', () => {
 		await early.p.poll();
 		await early.p.poll();
 		early.claws.get('claw-5')!.link.lose('agent heartbeat lost for 11 s (window 10 s)');
-		expect(early.posted[0]).toMatch(/^⚠️ Claw heartbeat lost: claw-5/);
+		expect(early.posted).toEqual([]);
+		expect(early.logs.some((l) => l.evt === 'claw-heartbeat-lost' && l.host === 'claw-5')).toBe(true);
+		expect(hostOf(early, 'claw-5').quarantine).not.toBeNull();
 	});
 
 	it('a release still reads as one when the removal reached our snapshots before the lost link (claw-5, 2026-11-01 07:45Z)', async () => {
@@ -1404,7 +1433,9 @@ describe('failover', () => {
 		await r.p.poll();
 		r.clock.t += 15 * 60_000 + 30_000;
 		r.claws.get('claw-5')!.link.lose('agent heartbeat lost for 11 s (window 10 s)');
-		expect(r.posted[0]).toMatch(/^⚠️ Claw heartbeat lost: claw-5/);
+		expect(r.posted).toEqual([]);
+		expect(r.logs.some((l) => l.evt === 'claw-heartbeat-lost' && l.host === 'claw-5')).toBe(true);
+		expect(hostOf(r, 'claw-5').quarantine).not.toBeNull();
 	});
 
 	it('agent lost with matches: one failover for the claw, not one per JVM', async () => {
@@ -1495,9 +1526,8 @@ describe('planned reboots', () => {
 		r.nodes[1] = announced('claw-8', r.clock.t + 15 * 60_000);
 		await r.p.poll();
 		r.claws.get('claw-8')!.link.lose('agent heartbeat lost for 11 s (window 10 s)');
-		expect(r.posted).toEqual([
-			'⚠️ Claw heartbeat lost: claw-8 — agent heartbeat lost for 11 s (window 10 s). No match was on it. Quarantined until a healthy status and a canary.',
-		]);
+		expect(r.logs.some((l) => l.evt === 'claw-heartbeat-lost' && l.host === 'claw-8')).toBe(true);
+		expect(r.logs.some((l) => l.evt === 'claw-rebooting')).toBe(false);
 		expect(hostOf(r, 'claw-8').quarantine).not.toBeNull();
 	});
 });
