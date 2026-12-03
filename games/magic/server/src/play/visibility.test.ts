@@ -24,7 +24,7 @@
  * secret set is non-empty, and the RAW stream contains every secret.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { ApplyDeltaSchema, safeParseServerFrame, type PrintedPT, type PrintedTypes, DELTA_TYPE, cardIdOfState, deltaKey, idsOf } from '@hadoku/forge-wire';
 
 import {
@@ -272,6 +272,38 @@ describe('setGameView', () => {
 });
 
 /**
+ * The stream folded once, as a whole view, with one of seat 1's cards on the battlefield and one in
+ * its hand: what each one-fact describe below projects. No test changes it; {@link project} clones it.
+ */
+let fixture: { raw: ReadonlyMap<string, WireObj>; gameView: Record<string, WireObj>; onField: number; inTheirHand: number };
+
+/** The card ids in player `pid`'s `zone` of the folded fixture. */
+const ids = (pid: number, zone: string): number[] =>
+	((fixture.raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
+
+beforeAll(() => {
+	const raw = fold(fixtureFrames());
+	fixture = { raw, gameView: Object.fromEntries(raw), onField: 0, inTheirHand: 0 };
+	fixture.onField = ids(1, 'Battlefield')[0]!;
+	fixture.inTheirHand = ids(1, 'Hand')[0]!;
+});
+
+/** An applyDelta packet that changes nothing, for a frame whose siblings are what is tested. */
+const EMPTY_PACKET = { seq: 2, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: {}, events: [] };
+
+type Projected<M extends 'setGameView' | 'applyDelta'> = Extract<StateFrame, { method: M }>;
+
+/**
+ * The frame `viewer` is sent of a `method` frame carrying `payload`, from a projector of its own; an
+ * applyDelta's projector has first been sent the fixture's whole view. Its input is a clone.
+ */
+function project<M extends 'setGameView' | 'applyDelta'>(viewer: number, method: M, payload: Projected<M>['payload']): Projected<M> {
+	const projector = createProjector(viewer);
+	if (method === 'applyDelta') projector.project({ kind: 'notify', method: 'setGameView', payload: { gameView: structuredClone(fixture.gameView), sequenceNumber: 1 } });
+	return projector.project(structuredClone({ kind: 'notify', method, payload } as unknown as StateFrame)) as Projected<M>;
+}
+
+/**
  * Wave 49 §A — `stackTargetSpells`, `PlayBridge.java`'s own addition. Passed
  * through UNREDACTED (`visibility.ts`'s own note on `project`): both ids
  * name stack items, and the Stack zone is in `PUBLIC_ZONES`, so there is
@@ -279,33 +311,14 @@ describe('setGameView', () => {
  */
 describe('stackTargetSpells (wave 49 §A)', () => {
 	it('setGameView: passed through exactly, present or absent', () => {
-		const frames = fixtureFrames();
-		const raw = fold(frames);
-		const gameView = Object.fromEntries(raw);
-		const withPairs = createProjector(0).project({
-			kind: 'notify',
-			method: 'setGameView',
-			payload: { gameView, sequenceNumber: 27, stackTargetSpells: [[50, 49]] },
-		}) as Extract<StateFrame, { method: 'setGameView' }>;
-		expect(withPairs.payload.stackTargetSpells).toEqual([[50, 49]]);
-
-		const without = createProjector(0).project({
-			kind: 'notify',
-			method: 'setGameView',
-			payload: { gameView, sequenceNumber: 27 },
-		}) as Extract<StateFrame, { method: 'setGameView' }>;
-		expect(without.payload.stackTargetSpells).toBeUndefined();
+		const { gameView } = fixture;
+		expect(project(0, 'setGameView', { gameView, sequenceNumber: 27, stackTargetSpells: [[50, 49]] }).payload.stackTargetSpells).toEqual([[50, 49]]);
+		expect(project(0, 'setGameView', { gameView, sequenceNumber: 27 }).payload.stackTargetSpells).toBeUndefined();
 	});
 
 	it('applyDelta: passed through exactly, present or absent', () => {
-		const frames = fixtureFrames();
-		const first = frames[0] as Extract<StateFrame, { method: 'applyDelta' }>;
-		const withPairs: StateFrame = { ...first, payload: { ...first.payload, stackTargetSpells: [[50, 49]] } };
-		const out = createProjector(0).project(withPairs) as Extract<StateFrame, { method: 'applyDelta' }>;
-		expect(out.payload.stackTargetSpells).toEqual([[50, 49]]);
-
-		const without = createProjector(0).project(first) as Extract<StateFrame, { method: 'applyDelta' }>;
-		expect(without.payload.stackTargetSpells).toBeUndefined();
+		expect(project(0, 'applyDelta', { packet: EMPTY_PACKET, stackTargetSpells: [[50, 49]] }).payload.stackTargetSpells).toEqual([[50, 49]]);
+		expect(project(0, 'applyDelta', { packet: EMPTY_PACKET }).payload.stackTargetSpells).toBeUndefined();
 	});
 });
 
@@ -316,24 +329,14 @@ describe('stackTargetSpells (wave 49 §A)', () => {
  */
 describe('counteredStackItems (AE27)', () => {
 	it('applyDelta: passed through exactly, present or absent', () => {
-		const frames = fixtureFrames();
-		const first = frames[0] as Extract<StateFrame, { method: 'applyDelta' }>;
-		const withIds: StateFrame = { ...first, payload: { ...first.payload, counteredStackItems: [50] } };
-		const out = createProjector(0).project(withIds) as Extract<StateFrame, { method: 'applyDelta' }>;
-		expect(out.payload.counteredStackItems).toEqual([50]);
-
-		const without = createProjector(0).project(first) as Extract<StateFrame, { method: 'applyDelta' }>;
-		expect(without.payload.counteredStackItems).toBeUndefined();
+		expect(project(0, 'applyDelta', { packet: EMPTY_PACKET, counteredStackItems: [50] }).payload.counteredStackItems).toEqual([50]);
+		expect(project(0, 'applyDelta', { packet: EMPTY_PACKET }).payload.counteredStackItems).toBeUndefined();
 	});
 });
 
 describe('the journal on a whole view mid-game', () => {
 	it('carries the hits, deaths and counters it shows, a source this seat may not see named as none', () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const onField = ids(1, 'Battlefield')[0]!;
-		const inTheirHand = ids(1, 'Hand')[0]!;
+		const { gameView, onField, inTheirHand } = fixture;
 		const payload = {
 			gameView,
 			sequenceNumber: 1,
@@ -345,7 +348,7 @@ describe('the journal on a whole view mid-game', () => {
 			deaths: [[onField, 'LETHAL_DAMAGE']] as [number, 'LETHAL_DAMAGE'][],
 			counteredStackItems: [50],
 		};
-		const out = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload }) as Extract<StateFrame, { method: 'setGameView' }>;
+		const out = project(0, 'setGameView', payload);
 		expect(out.payload.damage).toEqual([[onField, onField, 2]]);
 		expect(out.payload.faceDamage).toEqual([
 			[0, onField, 3, true],
@@ -353,60 +356,37 @@ describe('the journal on a whole view mid-game', () => {
 		]);
 		expect(out.payload.deaths).toEqual([[onField, 'LETHAL_DAMAGE']]);
 		expect(out.payload.counteredStackItems).toEqual([50]);
-		const owner = createProjector(1).project({ kind: 'notify', method: 'setGameView', payload }) as Extract<StateFrame, { method: 'setGameView' }>;
-		expect(owner.payload.faceDamage).toEqual(payload.faceDamage);
+		expect(project(1, 'setGameView', payload).payload.faceDamage).toEqual(payload.faceDamage);
 	});
 });
 
 describe('pendingTriggers', () => {
 	it("keeps a waiting trigger of a card this seat sees, drops one of a card it may not see (its words name the card)", () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const onField = ids(1, 'Battlefield')[0]!;
-		const inTheirHand = ids(1, 'Hand')[0]!;
-		const pending = [
+		const { gameView, onField, inTheirHand } = fixture;
+		const pendingTriggers = [
 			{ id: 900, hostCard: onField, controller: 1, key: 'seen' },
 			{ id: 901, hostCard: inTheirHand, controller: 1, key: 'hidden' },
 		];
-		const out = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1, pendingTriggers: pending } }) as Extract<
-			StateFrame,
-			{ method: 'setGameView' }
-		>;
-		expect(out.payload.pendingTriggers?.map((t) => t.key)).toEqual(['seen']);
-		const owner = createProjector(1).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1, pendingTriggers: pending } }) as Extract<
-			StateFrame,
-			{ method: 'setGameView' }
-		>;
-		expect(owner.payload.pendingTriggers?.map((t) => t.key)).toEqual(['seen', 'hidden']);
+		expect(project(0, 'setGameView', { gameView, sequenceNumber: 1, pendingTriggers }).payload.pendingTriggers?.map((t) => t.key)).toEqual(['seen']);
+		expect(project(1, 'setGameView', { gameView, sequenceNumber: 1, pendingTriggers }).payload.pendingTriggers?.map((t) => t.key)).toEqual(['seen', 'hidden']);
 	});
 });
 
 describe('effectSources', () => {
 	it("keeps an effect's source this seat sees, drops one it may not see", () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const onField = ids(1, 'Battlefield')[0]!;
-		const inTheirHand = ids(1, 'Hand')[0]!;
+		const { gameView, onField, inTheirHand } = fixture;
 		const effectSources: [number, number][] = [
 			[900, onField],
 			[901, inTheirHand],
 		];
-		const out = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1, effectSources } }) as Extract<StateFrame, { method: 'setGameView' }>;
-		expect(out.payload.effectSources).toEqual([[900, onField]]);
-		const owner = createProjector(1).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1, effectSources } }) as Extract<StateFrame, { method: 'setGameView' }>;
-		expect(owner.payload.effectSources).toEqual(effectSources);
+		expect(project(0, 'setGameView', { gameView, sequenceNumber: 1, effectSources }).payload.effectSources).toEqual([[900, onField]]);
+		expect(project(1, 'setGameView', { gameView, sequenceNumber: 1, effectSources }).payload.effectSources).toEqual(effectSources);
 	});
 });
 
 describe('stackTriggeredBy', () => {
 	it('keeps the cards this seat sees that set a trigger off, on a stack pair and a waiting trigger alike', () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const onField = ids(1, 'Battlefield')[0]!;
-		const inTheirHand = ids(1, 'Hand')[0]!;
+		const { gameView, onField, inTheirHand } = fixture;
 		const payload = {
 			gameView,
 			sequenceNumber: 1,
@@ -416,225 +396,109 @@ describe('stackTriggeredBy', () => {
 			] as [number, number][],
 			pendingTriggers: [{ id: 900, hostCard: onField, controller: 1, key: 'seen', triggeredBy: [onField, inTheirHand] }],
 		};
-		const out = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload }) as Extract<StateFrame, { method: 'setGameView' }>;
+		const out = project(0, 'setGameView', payload);
 		expect(out.payload.stackTriggeredBy).toEqual([[50, onField]]);
 		expect(out.payload.pendingTriggers?.[0]?.triggeredBy).toEqual([onField]);
-		const owner = createProjector(1).project({ kind: 'notify', method: 'setGameView', payload }) as Extract<StateFrame, { method: 'setGameView' }>;
-		expect(owner.payload.stackTriggeredBy).toEqual(payload.stackTriggeredBy);
+		expect(project(1, 'setGameView', payload).payload.stackTriggeredBy).toEqual(payload.stackTriggeredBy);
 	});
 });
 
 describe('waitingEffects', () => {
 	it('keeps an effect whose source this seat sees, drops one whose source it may not see, on both state frames', () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const effects = [
-			{ source: ids(1, 'Battlefield')[0]!, kind: 'trigger' as const, text: 'seen' },
-			{ source: ids(1, 'Hand')[0]!, kind: 'effect' as const, text: 'hidden' },
+		const { gameView, onField, inTheirHand } = fixture;
+		const waitingEffects = [
+			{ source: onField, kind: 'trigger' as const, text: 'seen' },
+			{ source: inTheirHand, kind: 'effect' as const, text: 'hidden' },
 		];
-		const out = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1, waitingEffects: effects } }) as Extract<
-			StateFrame,
-			{ method: 'setGameView' }
-		>;
-		expect(out.payload.waitingEffects?.map((e) => e.text)).toEqual(['seen']);
-		const owner = createProjector(1);
-		owner.project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } });
-		const delta = owner.project({
-			kind: 'notify',
-			method: 'applyDelta',
-			payload: { packet: { seq: 2, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: {}, events: [] }, waitingEffects: effects },
-		}) as Extract<StateFrame, { method: 'applyDelta' }>;
-		expect(delta.payload.waitingEffects?.map((e) => e.text)).toEqual(['seen', 'hidden']);
+		expect(project(0, 'setGameView', { gameView, sequenceNumber: 1, waitingEffects }).payload.waitingEffects?.map((e) => e.text)).toEqual(['seen']);
+		expect(project(1, 'applyDelta', { packet: EMPTY_PACKET, waitingEffects }).payload.waitingEffects?.map((e) => e.text)).toEqual(['seen', 'hidden']);
 	});
 });
 
 describe('cantBlock', () => {
 	it('keeps the battlefield creatures every seat is sent, drops a card one seat may not see, on both state frames', () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const onField = ids(1, 'Battlefield')[0]!;
-		const inTheirHand = ids(1, 'Hand')[0]!;
+		const { gameView, onField, inTheirHand } = fixture;
 		const cantBlock = [onField, inTheirHand];
-		const out = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1, cantBlock } }) as Extract<
-			StateFrame,
-			{ method: 'setGameView' }
-		>;
-		expect(out.payload.cantBlock).toEqual([onField]);
-		const owner = createProjector(1);
-		owner.project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } });
-		const delta = owner.project({
-			kind: 'notify',
-			method: 'applyDelta',
-			payload: { packet: { seq: 2, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: {}, events: [] }, cantBlock },
-		}) as Extract<StateFrame, { method: 'applyDelta' }>;
-		expect(delta.payload.cantBlock).toEqual([onField, inTheirHand]);
+		expect(project(0, 'setGameView', { gameView, sequenceNumber: 1, cantBlock }).payload.cantBlock).toEqual([onField]);
+		expect(project(1, 'applyDelta', { packet: EMPTY_PACKET, cantBlock }).payload.cantBlock).toEqual([onField, inTheirHand]);
 	});
 
 	it('leaves the field off a frame that carried none', () => {
-		const gameView = Object.fromEntries(fold(fixtureFrames()));
-		const out = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } });
-		expect('cantBlock' in out.payload).toBe(false);
+		expect('cantBlock' in project(0, 'setGameView', { gameView: fixture.gameView, sequenceNumber: 1 }).payload).toBe(false);
 	});
 });
 
 describe('canBlock', () => {
 	it('keeps the attackers and blockers a seat is sent, drops a card that seat may not see, and leaves the field off a frame that carried none', () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const onField = ids(1, 'Battlefield')[0]!;
-		const inTheirHand = ids(1, 'Hand')[0]!;
+		const { gameView, onField, inTheirHand } = fixture;
 		const canBlock: [number, number[]][] = [
 			[onField, [onField, inTheirHand]],
 			[inTheirHand, [onField]],
 		];
-		const out = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1, canBlock } }) as Extract<
-			StateFrame,
-			{ method: 'setGameView' }
-		>;
-		expect(out.payload.canBlock).toEqual([[onField, [onField]]]);
-		const bare = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } });
-		expect('canBlock' in bare.payload).toBe(false);
+		expect(project(0, 'setGameView', { gameView, sequenceNumber: 1, canBlock }).payload.canBlock).toEqual([[onField, [onField]]]);
+		expect('canBlock' in project(0, 'setGameView', { gameView, sequenceNumber: 1 }).payload).toBe(false);
 	});
 });
 
 describe('printedPT', () => {
 	it('keeps the rows for cards a seat is sent, drops a card that seat may not see', () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const onField = ids(1, 'Battlefield')[0]!;
-		const inTheirHand = ids(1, 'Hand')[0]!;
+		const { gameView, onField, inTheirHand } = fixture;
 		const printedPT: PrintedPT = [[onField, 2, 2], [inTheirHand, 1, 1]];
-		const out = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1, printedPT } }) as Extract<
-			StateFrame,
-			{ method: 'setGameView' }
-		>;
-		expect(out.payload.printedPT).toEqual([[onField, 2, 2]]);
+		expect(project(0, 'setGameView', { gameView, sequenceNumber: 1, printedPT }).payload.printedPT).toEqual([[onField, 2, 2]]);
 	});
 });
 
 describe('printedTypes', () => {
 	it('keeps the pairs for cards a seat is sent, drops a card that seat may not see, on both state frames', () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const onField = ids(1, 'Battlefield')[0]!;
-		const inTheirHand = ids(1, 'Hand')[0]!;
+		const { gameView, onField, inTheirHand } = fixture;
 		const land = { t: 'cardtype' as const, sup: [], core: ['Land'], sub: [], all: false, exc: [] };
 		const printedTypes: PrintedTypes = [[onField, land, false], [inTheirHand, land, false]];
-		const out = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1, printedTypes } }) as Extract<
-			StateFrame,
-			{ method: 'setGameView' }
-		>;
-		expect(out.payload.printedTypes).toEqual([[onField, land, false]]);
-		const owner = createProjector(1);
-		owner.project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } });
-		const delta = owner.project({
-			kind: 'notify',
-			method: 'applyDelta',
-			payload: { packet: { seq: 2, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: {}, events: [] }, printedTypes },
-		}) as Extract<StateFrame, { method: 'applyDelta' }>;
-		expect(delta.payload.printedTypes).toEqual(printedTypes);
-		expect('printedTypes' in createProjector(0).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } }).payload).toBe(false);
+		expect(project(0, 'setGameView', { gameView, sequenceNumber: 1, printedTypes }).payload.printedTypes).toEqual([[onField, land, false]]);
+		expect(project(1, 'applyDelta', { packet: EMPTY_PACKET, printedTypes }).payload.printedTypes).toEqual(printedTypes);
+		expect('printedTypes' in project(0, 'setGameView', { gameView, sequenceNumber: 1 }).payload).toBe(false);
 	});
 });
 
 describe('conditionMet', () => {
 	it('keeps the cards a seat may read, and drops a card in the other seat’s hand, on both state frames', () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const onField = ids(1, 'Battlefield')[0]!;
-		const inTheirHand = ids(1, 'Hand')[0]!;
+		const { gameView, onField, inTheirHand } = fixture;
 		const conditionMet = [onField, inTheirHand];
-		const out = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1, conditionMet } }) as Extract<
-			StateFrame,
-			{ method: 'setGameView' }
-		>;
-		expect(out.payload.conditionMet).toEqual([onField]);
-		const owner = createProjector(1);
-		owner.project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } });
-		const delta = owner.project({
-			kind: 'notify',
-			method: 'applyDelta',
-			payload: { packet: { seq: 2, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: {}, events: [] }, conditionMet },
-		}) as Extract<StateFrame, { method: 'applyDelta' }>;
-		expect(delta.payload.conditionMet).toEqual([onField, inTheirHand]);
+		expect(project(0, 'setGameView', { gameView, sequenceNumber: 1, conditionMet }).payload.conditionMet).toEqual([onField]);
+		expect(project(1, 'applyDelta', { packet: EMPTY_PACKET, conditionMet }).payload.conditionMet).toEqual([onField, inTheirHand]);
 	});
 
 	it('leaves the field off a frame that carried none', () => {
-		const gameView = Object.fromEntries(fold(fixtureFrames()));
-		const out = createProjector(0).project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } });
-		expect('conditionMet' in out.payload).toBe(false);
+		expect('conditionMet' in project(0, 'setGameView', { gameView: fixture.gameView, sequenceNumber: 1 }).payload).toBe(false);
 	});
 });
 
 describe('deaths', () => {
 	it('keeps the deaths of cards this seat is sent, and rides applyDelta', () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const onField = ids(1, 'Battlefield')[0]!;
-		const inTheirHand = ids(1, 'Hand')[0]!;
-		const seat0 = createProjector(0);
-		seat0.project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } });
-		const delta = seat0.project({
-			kind: 'notify',
-			method: 'applyDelta',
-			payload: {
-				packet: { seq: 2, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: {}, events: [] },
-				deaths: [
-					[onField, 'DESTROYED'],
-					[inTheirHand, 'SACRIFICED'],
-				],
-			},
-		}) as Extract<StateFrame, { method: 'applyDelta' }>;
-		expect(delta.payload.deaths).toEqual([[onField, 'DESTROYED']]);
+		const { onField, inTheirHand } = fixture;
+		const deaths: [number, 'DESTROYED' | 'SACRIFICED'][] = [
+			[onField, 'DESTROYED'],
+			[inTheirHand, 'SACRIFICED'],
+		];
+		expect(project(0, 'applyDelta', { packet: EMPTY_PACKET, deaths }).payload.deaths).toEqual([[onField, 'DESTROYED']]);
 	});
 });
 
 describe('damage', () => {
 	it('keeps the hits on a card this seat is sent, names a source it may not see as none, and rides applyDelta only', () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const onField = ids(1, 'Battlefield')[0]!;
-		const inTheirHand = ids(1, 'Hand')[0]!;
-		const seat0 = createProjector(0);
-		seat0.project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } });
-		const delta = seat0.project({
-			kind: 'notify',
-			method: 'applyDelta',
-			payload: {
-				packet: { seq: 2, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: {}, events: [] },
-				damage: [
-					[onField, inTheirHand, 3],
-					[inTheirHand, onField, 1],
-					[onField, -1, 2],
-				],
-			},
-		}) as Extract<StateFrame, { method: 'applyDelta' }>;
-		expect(delta.payload.damage).toEqual([
+		const { onField, inTheirHand } = fixture;
+		const damage: [number, number, number][] = [
+			[onField, inTheirHand, 3],
+			[inTheirHand, onField, 1],
+			[onField, -1, 2],
+		];
+		expect(project(0, 'applyDelta', { packet: EMPTY_PACKET, damage }).payload.damage).toEqual([
 			[onField, -1, 3],
 			[onField, -1, 2],
 		]);
 	});
 
 	it('leaves the field off a frame whose hits this seat sees none of', () => {
-		const raw = fold(fixtureFrames());
-		const gameView = Object.fromEntries(raw);
-		const inTheirHand = ((raw.get(deltaKey(DELTA_TYPE.player, 1))?.Hand as { v: { v: number }[] }).v[0]!).v;
-		const seat0 = createProjector(0);
-		seat0.project({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } });
-		const delta = seat0.project({
-			kind: 'notify',
-			method: 'applyDelta',
-			payload: { packet: { seq: 2, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: {}, events: [] }, damage: [[inTheirHand, -1, 1]] },
-		});
-		expect('damage' in delta.payload).toBe(false);
+		expect('damage' in project(0, 'applyDelta', { packet: EMPTY_PACKET, damage: [[fixture.inTheirHand, -1, 1]] }).payload).toBe(false);
 	});
 });
 
@@ -645,12 +509,10 @@ describe('damage', () => {
  */
 describe('the siblings beside both state frames', () => {
 	it('are answered alike on setGameView and applyDelta, each filtered by its own rule or passed through', () => {
-		const raw = fold(fixtureFrames());
-		const ids = (pid: number, zone: string) => ((raw.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-		const [onField, faceDown] = ids(1, 'Battlefield') as [number, number];
-		const inTheirHand = ids(1, 'Hand')[0]!;
-		const turned = { ...(raw.get(deltaKey(DELTA_TYPE.card, faceDown)) as WireObj), Facedown: { t: 'bool', v: true } };
-		const gameView = { ...Object.fromEntries(raw), [deltaKey(DELTA_TYPE.card, faceDown)]: turned };
+		const { gameView: whole, onField, inTheirHand } = fixture;
+		const faceDown = ids(1, 'Battlefield')[1]!;
+		const turned = { ...whole[deltaKey(DELTA_TYPE.card, faceDown)]!, Facedown: { t: 'bool', v: true } };
+		const gameView = structuredClone({ ...whole, [deltaKey(DELTA_TYPE.card, faceDown)]: turned });
 		const land = { t: 'cardtype' as const, sup: [], core: ['Land'], sub: [], all: false, exc: [] };
 		const sent: Omit<Extract<StateFrame, { method: 'applyDelta' }>['payload'], 'packet'> = {
 			stackTargetSpells: [[50, 49]],
@@ -726,7 +588,7 @@ describe('the siblings beside both state frames', () => {
 			const delta = seat.project({
 				kind: 'notify',
 				method: 'applyDelta',
-				payload: { packet: { seq: 2, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: {}, events: [] }, ...sent },
+				payload: { packet: EMPTY_PACKET, ...sent },
 			});
 			return { view: besideTheState(view.payload), delta: besideTheState(delta.payload), seen: [onField, faceDown, inTheirHand].map((id) => seat.visibilityOf(id)) };
 		};
