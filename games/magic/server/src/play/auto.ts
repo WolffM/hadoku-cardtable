@@ -97,7 +97,7 @@
  * is a stop.
  */
 
-import { PHASE_TYPES, PRIORITY_PROMPT, REPLY_SCHEMAS, type ClientFrame, type PhaseType, type ServerFrame, type ZoneType } from '@hadoku/forge-wire';
+import { PHASE_TYPES, PRIORITY_PROMPT, REPLY_SCHEMAS, type ClientFrame, type manaPoolOf, type PhaseType, type ServerFrame, type ZoneType } from '@hadoku/forge-wire';
 import { LIFE_PAYMENT, oneAbility, onlyCombatDamage } from '@hadoku/shared';
 import { copyTargets, type SpellCopy } from './spell-copiers.js';
 
@@ -258,11 +258,11 @@ export interface StopPolicy {
 	 * plan rather than asked. `FULL_CONTROL_POLICY` keeps `'ask'`, which is the
 	 * escape, and `'auto'` remains for a policy that wants provable-only.
 	 *
-	 * **Pre-tapping is unaffected**, and that is a property of WHEN this fires
-	 * rather than a case handled here: mana floated before a cast is already in
-	 * Forge's pool when the payment input opens, Forge applies the pool first, and
-	 * Auto covers only what is left. The pool is `PlayerView.Mana` on the wire and
-	 * nothing in our UI draws it yet — see the board.
+	 * **Pre-tapping is unaffected**: mana floated before a cast is in Forge's pool
+	 * when the payment input opens, and Auto's plan spends the pool first
+	 * (`ComputerUtilMana.payManaCost`'s `payManaCostFromPool`). A press by the
+	 * player spends it one mana at a time (`poolPays`, `InputPayMana.useManaFromPool`):
+	 * the payment input itself never does.
 	 */
 	readonly unambiguousPayment: PaymentPreference;
 	/**
@@ -868,6 +868,11 @@ export interface SeatNotes {
 	tappersIds?: readonly number[];
 	/** The bridge's `setWeaklySelectable.attackers`: creatures attacking in the current combat, 0 outside one. */
 	attackers?: number;
+	/**
+	 * The mana floating in this seat's own pool, by colour (`SeatProjector.floatingMana`); absent or
+	 * null when not known, which counts none of it.
+	 */
+	floating?: ReturnType<typeof manaPoolOf> | null;
 }
 
 /* ── The structured facts the decisions are made on ──────────────────── */
@@ -927,6 +932,15 @@ export interface PromptFacts {
 	 * highlighted cards never understates what they can pay. Fewer of them than
 	 * the fewest mana that pays the cost is a payment nobody can finish; as many or more is a
 	 * payment the player may finish by hand, and it is theirs to make.
+	 *
+	 * Mana already floating counts as well: every mana in the pool of a colour the bridge says pays
+	 * part of the cost (`poolPays`) is one more. A human's payment does not spend the pool by
+	 * itself (`InputPayMana.useManaFromPool` is a press), and Forge's Auto is no witness for it
+	 * either: its plan is worked out once per payment (`ensureAutoPayManaSources`, cached until a
+	 * mana ability with a cost of its own invalidates it), so a Phyrexian shard paid with life
+	 * (`InputPayManaOfCostPayment.onPlayerSelected`) leaves Auto as dead as the whole cost made it.
+	 * {2}{W/P} with {W}{W} floating and no untapped land: life pays {W/P}, Auto stays dead, no card
+	 * is highlighted, and the pool pays the {2}.
 	 */
 	readonly noWayToPay: boolean;
 	/** Forge's button 2 is live — in a payment, its Cancel, live for exactly an optional payment (`InputPayMana.java:389-395`). */
@@ -1193,6 +1207,8 @@ export function readPromptFacts(notes: SeatNotes): PromptFacts {
 
 	const all = notes.actionable;
 	const manaOnly = notes.manaOnlyIds;
+	const poolPays = new Set<string>(prompt.poolPays ?? []);
+	const floating = (notes.floating ?? []).reduce((n, m) => n + (poolPays.has(m.color) ? m.count : 0), 0);
 	return {
 		window,
 		phase: phaseLabel === null ? null : (PHASE_BY_UI_NAME[phaseLabel] ?? null),
@@ -1205,7 +1221,7 @@ export function readPromptFacts(notes: SeatNotes): PromptFacts {
 		// Life is a second way to pay, and not a mana source: a prompt offering it has more than one payment however few lands are out.
 		alternativePayment: LIFE_PAYMENT.test(message),
 		poolChoice: prompt.poolChoice !== undefined,
-		noWayToPay: window === 'payment' && buttons.enable1 !== true && new Set(all ?? []).size < fewestManaToPay(cost),
+		noWayToPay: window === 'payment' && buttons.enable1 !== true && new Set(all ?? []).size + floating < fewestManaToPay(cost),
 		cancelLive: buttons.enable2 === true,
 		sources: all === null ? null : [...new Set(all)],
 		nonManaSources: all === null ? null : [...new Set(all)].filter((id) => !(manaOnly?.has(id) ?? false)),
@@ -1496,7 +1512,7 @@ export function decidePay(facts: PromptFacts, policy: StopPolicy): string | null
  *
  * | question | answerable when | not answerable → Forge's own answer |
  * | --- | --- | --- |
- * | payment (`InputPayMana`) | Auto is live (`ensureAutoPayManaSources` found a payment, `InputPayMana.java:402-407`), or life can pay (Phyrexian), or the floating pool chooses, or the highlighted cards could pay it by hand (not {@link PromptFacts.noWayToPay}: a Signet fed by a land, a man-land's own mana toward its own animation, a Signet fed by another Signet: what Forge's AI payer does not chain) | optional (Cancel live, `!mandatory`, `:389-395`): Cancel — the unpaid branch ("you may pay", "unless pays", an attack tax: that attacker does not attack, `PhaseHandler.java:578-583`) |
+ * | payment (`InputPayMana`) | Auto is live (`ensureAutoPayManaSources` found a payment, `InputPayMana.java:402-407`), or life can pay (Phyrexian), or the floating pool chooses, or the highlighted cards and the floating pool could pay it by hand (not {@link PromptFacts.noWayToPay}: a Signet fed by a land, a man-land's own mana toward its own animation, a Signet fed by another Signet: what Forge's AI payer does not chain) | optional (Cancel live, `!mandatory`, `:389-395`): Cancel — the unpaid branch ("you may pay", "unless pays", an attack tax: that attacker does not attack, `PhaseHandler.java:578-583`) |
  * | `getChoices`, `chooseEntitiesForEffect` | as many options as its minimum | fewer: every option, which is Forge's own clamp of the minimum (`InputSelectEntitiesFromList.java:46`) |
  * | `chooseSingleEntityForEffect` | one option, or optional | none and optional: no pick (null), Forge's own answer to an empty list (`PlayerControllerHuman.chooseSingleEntityForEffect`) |
  * | `getAbilityToPlay` | one ability | none: no pick (null), Forge's "play nothing" |
@@ -1510,8 +1526,8 @@ export function decidePay(facts: PromptFacts, policy: StopPolicy): string | null
  * left no press, and that is Forge's to answer, not ours to drop.
  *
  * Nothing here computes a payment: {@link PromptFacts.noWayToPay} is a dead Auto
- * AND fewer highlighted cards than the fewest mana that pays it, which no clicking can
- * finish. A dead Auto alone is Forge's AI payer finding no route, not proof there
+ * AND fewer highlighted cards and floating mana than the fewest mana that pays it, which no
+ * clicking can finish. A dead Auto alone is Forge's AI payer finding no route, not proof there
  * is none (a Signet fed by another Signet is paid by hand).
  *
  * Pure. Policy is the caller's: whether the server presses a payment's Cancel is

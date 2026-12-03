@@ -125,12 +125,13 @@
  * A seat's FLOATING mana is `PlayerView.Mana` — set to an empty map in the
  * constructor (`PlayerView.java:54`) and refilled by `updateMana`
  * (`PlayerView.java:501-507`) — and until wave 26 nothing here read it, so a
- * player could not see mana they had already tapped for. Forge applies the pool
- * to a cost before it asks for the rest, so the mana works; it was simply
- * invisible, which is the bug.
+ * player could not see mana they had already tapped for. A human's payment does not
+ * spend the pool by itself (`InputPayMana.useManaFromPool` is a press), so a pool the
+ * player cannot see is mana they cannot spend.
  *
  * It crosses as `ManaMapType` → `{ t: 'map', v: [[byte, int], …] }`
- * (`games/magic/packages/forge-wire/src/tier-c.ts`), and the keys are **`ManaAtom`'s**, not
+ * (`games/magic/packages/forge-wire/src/tier-c.ts`), read by forge-wire's `manaPoolOf`, which the
+ * server's unpayable check reads too, and the keys are **`ManaAtom`'s**, not
  * `MagicColor`'s. That distinction is the whole of the mapping and it is easy to
  * get wrong in exactly one place: `updateMana` iterates `ManaAtom.MANATYPES`
  * (`ManaAtom.java:15`), whose colourless is `1 << 5` = **32**, while
@@ -146,7 +147,7 @@
  * zeroes are not a pool. A player with nothing floating has an empty list.
  */
 
-import { DECK_COLORS, POOL_COLORS } from '@hadoku/deck';
+import { DECK_COLORS } from '@hadoku/deck';
 import type { DraftCard, Look, ManaColor, Rarity } from '@hadoku/shared';
 import type { FacePart, TileCard } from '../components/faceCrop.ts';
 
@@ -159,6 +160,7 @@ import {
   enumOf,
   gameOf,
   idsOf,
+  manaPoolOf,
   strOf,
 } from '@hadoku/forge-wire';
 import type { PrintedCard, SideTables, WireState } from './fold.ts';
@@ -1049,38 +1051,6 @@ function readEntityId(obj: WireObject | undefined, name: string): number | null 
   const v = prop(obj, name);
   if (v === undefined || (v.t !== 'int' && v.t !== 'long') || typeof v.v !== 'number') return null;
   return v.v === -1 ? null : v.v;
-}
-
-/**
- * `ManaAtom`'s byte → our letter (`ManaAtom.java:7-12`). **32, not 0, is
- * colourless**: `PlayerView.updateMana` walks `ManaAtom.MANATYPES`, and
- * `MagicColor.COLORLESS` — which is 0 — is a different constant that never
- * reaches this map. The committed capture's keys are exactly these six.
- */
-const MANA_ATOM: ReadonlyMap<number, PoolColor> = new Map(POOL_COLORS.map((c, i) => [1 << i, c]));
-
-/**
- * A `ManaMapType` — `{ t: 'map', v: [[byte, int], …] }` — as the pool the board
- * draws. Zero counts are dropped (Forge sends all six colours on every update),
- * an unknown key is ignored rather than guessed at, and the order is ours rather
- * than the `HashMap`'s: the capture's own iteration order is `16, 32, 1, 2, 4, 8`.
- */
-function readManaPool(obj: WireObject | undefined, name: string): ManaInPool[] {
-  const v = prop(obj, name);
-  if (v === undefined || v.t !== 'map' || !Array.isArray(v.v)) return [];
-  const counts = new Map<PoolColor, number>();
-  for (const entry of v.v as unknown[]) {
-    if (!Array.isArray(entry)) continue;
-    const [key, value] = entry as (Tagged | null | undefined)[];
-    if (key === null || key === undefined || value === null || value === undefined) continue;
-    if (key.t !== 'byte' && key.t !== 'int' && key.t !== 'short') continue;
-    if (value.t !== 'int' && value.t !== 'long') continue;
-    if (typeof key.v !== 'number' || typeof value.v !== 'number') continue;
-    const color = MANA_ATOM.get(key.v);
-    if (color === undefined || value.v <= 0) continue;
-    counts.set(color, (counts.get(color) ?? 0) + value.v);
-  }
-  return POOL_COLORS.filter((c) => counts.has(c)).map((c) => ({ color: c, count: counts.get(c)! }));
 }
 
 /**
@@ -2199,7 +2169,7 @@ export function toBoardView(
       battlefield: cardsIn(idsOf(p, 'Battlefield'), true),
       graveyard: cardsIn(idsOf(p, 'Graveyard')),
       exile: cardsIn(idsOf(p, 'Exile')),
-      manaPool: readManaPool(p, 'Mana'),
+      manaPool: manaPoolOf(p, 'Mana'),
       counters: countersOf(p),
       ...(emblems.length === 0 ? {} : { emblems }),
       ...(command.length === 0 ? {} : { command }),

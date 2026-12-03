@@ -260,6 +260,7 @@ export {
   currentFace,
   coreTypes,
   gameOf,
+  manaPoolOf,
   type PropertyBag,
 } from './state.ts';
 

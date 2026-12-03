@@ -207,6 +207,7 @@ import {
 	gameOf,
 	idsOf,
 	intOf,
+	manaPoolOf,
 	strOf,
 	tagOf,
 	type CanBlock,
@@ -574,6 +575,12 @@ export interface SeatProjector {
 	 * known is counted as a creature, because "when in doubt, the player is asked".
 	 */
 	creatureCount(): number | null;
+	/**
+	 * The mana floating in this seat's own pool (`PlayerView.Mana`), by colour, or null when the seat
+	 * has no player yet or the state does not know it. Public, as a life total is: a pool is on the
+	 * table. The fact behind a payment the pool can finish (`auto.ts`'s `PromptFacts.noWayToPay`).
+	 */
+	floatingMana(): ReturnType<typeof manaPoolOf> | null;
 	/**
 	 * The Forge player id that activated the item on top of the stack, or null when
 	 * the stack is empty or the state does not say. Wave 32, Q17 — the fact behind
@@ -1327,6 +1334,11 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 				if (core === null || core.includes('Creature')) creatures += 1;
 			}
 			return creatures;
+		},
+		floatingMana(): ReturnType<typeof manaPoolOf> | null {
+			if (who === null) return null;
+			const player = raw.get(deltaKey(DELTA_TYPE.player, who));
+			return player === undefined ? null : manaPoolOf(player, 'Mana');
 		},
 		turnNumber(): number | null {
 			const game = gameOf(raw);

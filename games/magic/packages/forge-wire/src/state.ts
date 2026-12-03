@@ -8,6 +8,8 @@
  * that is absent, null or of another tag reads as absent.
  */
 
+import { POOL_COLORS } from '@hadoku/deck';
+
 import { deltaKeyOf } from './tier-c.ts';
 
 /** `DeltaPacket.TYPE_*` (`DeltaPacket.java:34-38`), the same order as `DELTA_OBJECT_TYPES`. */
@@ -108,4 +110,33 @@ export function currentFace<T extends PropertyBag>(state: ReadonlyMap<string, T>
 export function coreTypes(state: ReadonlyMap<string, PropertyBag>, cardId: number): string[] | null {
   const type = tagOf(currentFace(state, cardId), 'Type') as { t: string; core?: unknown } | undefined;
   return type?.t === 'cardtype' && Array.isArray(type.core) ? (type.core as unknown[]).filter((t): t is string => typeof t === 'string') : null;
+}
+
+/** One colour of a mana pool (`@hadoku/deck`'s `POOL_COLORS`): WUBRG, then `C`, Forge's colourless mana type. */
+type PoolColor = (typeof POOL_COLORS)[number];
+
+/** `ManaAtom`'s byte → its letter (`ManaAtom.java:7-12`): 1/2/4/8/16 for WUBRG, and **32**, not `MagicColor.COLORLESS`'s 0, for colourless. */
+const MANA_ATOM: ReadonlyMap<number, PoolColor> = new Map(POOL_COLORS.map((c, i) => [1 << i, c]));
+
+/**
+ * A `ManaMapType` property (`PlayerView.Mana`, `{ t: 'map', v: [[byte, int], …] }`) as how much of
+ * each colour is floating, in `POOL_COLORS` order. Zero counts are dropped (Forge sends all six
+ * colours on every update), and an unknown key is ignored rather than guessed at.
+ */
+export function manaPoolOf(obj: PropertyBag | undefined, prop: string): { color: PoolColor; count: number }[] {
+  const v = tagOf(obj, prop);
+  if (v === undefined || v.t !== 'map' || !Array.isArray(v.v)) return [];
+  const counts = new Map<PoolColor, number>();
+  for (const entry of v.v as unknown[]) {
+    if (!Array.isArray(entry)) continue;
+    const [key, value] = entry as ({ t?: unknown; v?: unknown } | null | undefined)[];
+    if (key == null || value == null) continue;
+    if (key.t !== 'byte' && key.t !== 'int' && key.t !== 'short') continue;
+    if (value.t !== 'int' && value.t !== 'long') continue;
+    if (typeof key.v !== 'number' || typeof value.v !== 'number') continue;
+    const color = MANA_ATOM.get(key.v);
+    if (color === undefined || value.v <= 0) continue;
+    counts.set(color, (counts.get(color) ?? 0) + value.v);
+  }
+  return POOL_COLORS.filter((c) => counts.has(c)).map((c) => ({ color: c, count: counts.get(c)! }));
 }

@@ -2756,6 +2756,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			actionable: s.actionable,
 			openAsks: s.asks.size,
 			creatures: s.projector.creatureCount(),
+			floating: s.projector.floatingMana(),
 			stackTopActivator,
 			// Read only for the seat's own spell (`StopPolicy.holdForSpellCopy`).
 			...(ownSpell ? { stackTopTypes: s.projector.stackTopSpellTypes(), spellCopiers: this.spellCopiersOffered(s) } : {}),
