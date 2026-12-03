@@ -1,0 +1,20 @@
+# e2e/af744-exile-chips.spec.ts and exile-keepers.jvm.test.ts: permanents beside the cards exiled with them.
+# Food Chain (a cost exile) and Lion Sash (an exile from a graveyard) never read what they exiled; Banisher
+# Priest and Portable Hole hold theirs until they leave, Oblivion Ring returns its own, Agatha's Soul
+# Cauldron grants its creatures' abilities. Mosswort Bridge (Hideaway) and Gonti, Lord of Luxury each hold a
+# card face down. Alice (seat 0) is in her main with a Grizzly Bears, for Food Chain's cost.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Food Chain|Id:301;Lion Sash|Id:302;Banisher Priest|Id:303;Oblivion Ring|Id:304;Agatha's Soul Cauldron|Id:305;Mosswort Bridge|Id:306;Gonti, Lord of Luxury|Id:307;Portable Hole|Id:308;Grizzly Bears
+humanlibrary=Forest;Forest;Forest;Forest;Forest;Forest
+humangraveyard=
+humanexile=Hill Giant|ExiledWith:301;Llanowar Elves|ExiledWith:302;Lightning Bolt|ExiledWith:306|FaceDown
+aihand=
+aibattlefield=Plains
+ailibrary=Plains;Plains;Plains;Plains;Plains;Plains
+aigraveyard=
+aiexile=Serra Angel|ExiledWith:303;Sol Ring|ExiledWith:304;Craw Wurm|ExiledWith:305;Shock|ExiledWith:307|FaceDown;Ornithopter|ExiledWith:308
