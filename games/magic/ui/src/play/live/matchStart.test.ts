@@ -19,7 +19,7 @@ vi.mock('../../rooms/api.ts', () => ({
   roomsClient: () => ({ roomOfMatch: (matchId: string) => new Promise((resolve) => roomAnswers.set(matchId, resolve)) }),
 }));
 
-const { BOARD_WAIT_MS, enterMatch, followMatchOnce, forgetMatchesFollowed, holdOnScreen, knownRoomOfMatch, matchStartSounded, takeWarmMatch, warmMatchesFrom, warmMatchesWith } = await import(
+const { BOARD_WAIT_MS, enterMatch, followMatchOnce, forgetMatchesFollowed, holdOnScreen, knownRoomOfMatch, matchEntry, matchStartSounded, takeWarmMatch, warmMatchesFrom, warmMatchesWith } = await import(
   './matchStart.ts'
 );
 
@@ -62,6 +62,42 @@ describe('enterMatch', () => {
     expect(matchStartSounded('m-5')).toBe(false);
     expect(navigated).toEqual([{ kind: 'match', matchId: 'm-5' }]);
     expect(replaced).toEqual([]);
+  });
+});
+
+describe('what walked the page into a match, for the match’s log', () => {
+  /** An element inside the control with `testId`, as a press's target: what `closest` finds. */
+  const inside = (testId: string): unknown => ({ tagName: 'SPAN', closest: (selector: string) => (selector === '[data-testid]' ? { getAttribute: () => testId } : null) });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('a press records its event, trusted, the control pressed, the route it was pressed on and the caller', () => {
+    vi.stubGlobal('event', { type: 'click', isTrusted: true, target: inside('game-result-enter') });
+    vi.stubGlobal('location', { hash: '#/room/r-1/table/t-1' });
+    enterMatch('m-20', { sound: true, via: 'door-enter' });
+    expect(matchEntry('m-20')).toEqual({ entry: 'door-enter', entryEvent: 'click', entryTrusted: true, entryTarget: 'game-result-enter', entryRoute: '#/room/r-1/table/t-1', entryThen: '' });
+  });
+
+  it('a walk nobody pressed for (an answer, a follow) records no event and is not trusted', () => {
+    vi.stubGlobal('location', { hash: '#/room/r-1' });
+    followMatchOnce('m-21', true);
+    expect(matchEntry('m-21')).toEqual({ entry: 'follow', entryEvent: 'none', entryTrusted: false, entryTarget: '-', entryRoute: '#/room/r-1', entryThen: '' });
+  });
+
+  it('a script’s own click is recorded as untrusted', () => {
+    vi.stubGlobal('event', { type: 'click', isTrusted: false, target: inside('pod-tables-play') });
+    enterMatch('m-22', { sound: true, via: 'door-enter' });
+    expect(matchEntry('m-22')).toMatchObject({ entry: 'door-enter', entryEvent: 'click', entryTrusted: false, entryTarget: 'pod-tables-play' });
+  });
+
+  it('the first way in is the record; every later one is listed after it', () => {
+    enterMatch('m-23', { sound: true, via: 'start' });
+    vi.stubGlobal('event', { type: 'click', isTrusted: true, target: inside('pod-tables-play') });
+    followMatchOnce('m-23', true);
+    enterMatch('m-23', { sound: true, via: 'door-enter' });
+    expect(matchEntry('m-23')).toMatchObject({ entry: 'start', entryEvent: 'none', entryTrusted: false, entryThen: 'door-enter:click:T' });
+    expect(matchEntry('m-24'), 'a match this page never entered has no record').toBeUndefined();
   });
 });
 
