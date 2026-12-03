@@ -259,7 +259,7 @@ forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 				},
 			});
 			try {
-				const LANDS = ['Tundra', 'Sunbaked Canyon', 'Hallowed Fountain', 'Castle Locthwain', "Mishra's Factory"];
+				const LANDS = ['Tundra', 'Sunbaked Canyon', 'Glacial Fortress', 'Castle Locthwain', "Mishra's Factory"];
 				await waitUntil(() => (s.answerAsks(), inOwnMain(s, 0, 3)), 'seat 0 in its own main, turn 3', 60_000, s);
 				expect(s.zone(0, 'Battlefield').map((c) => c.name).sort()).toEqual([...LANDS, 'Swamp', 'Swamp', 'Plains', 'Island'].sort());
 				for (const card of s.zone(0, 'Battlefield')) expect(card.tapped, card.name).toBe(false);

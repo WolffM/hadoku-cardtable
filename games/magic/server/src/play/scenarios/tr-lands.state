@@ -3,23 +3,26 @@
 # land untapped:
 #   Tundra             a dual with no effect of its own
 #   Sunbaked Canyon    a dual whose effect is activatable: {1}, {T}, Sacrifice: draw a card
-#   Hallowed Fountain  a dual whose effect is not: as it enters, pay 2 life or it enters tapped
+#   Glacial Fortress   a dual whose effect is not: it enters tapped unless you control a Plains or an
+#                      Island (a shock land's "pay 2 life?" waits in hand: on the battlefield here it
+#                      would ask as the board is built, and the board would stop half-applied)
 #   Castle Locthwain   mono-black, two effects: enters tapped unless you control a Swamp, and
 #                      {1}{B}{B}, {T}: draw a card, then lose life
 #   Mishra's Factory   colourless, three: {T}: add {C}, {1}: becomes a 2/2 Assembly-Worker, and
 #                      {T}: target Assembly-Worker gets +1/+1
 # Two Swamps, a Plains and an Island pay for every activated ability in one turn (Locthwain's draw from
 # the Swamps and the Plains, the Canyon's {1} from the Island, the Factory's {1} from the Tundra). An
-# enters-the-battlefield effect only shows when the land is played, so a second Hallowed Fountain and a
-# second Castle Locthwain wait in hand for the turn's land drop (the Swamps let the castle enter
-# untapped). Seat 1 has three Mountains and nothing else.
+# enters-the-battlefield effect only shows when the land is played, so Hallowed Fountain (a shock land)
+# and a second Castle Locthwain wait in hand for the turn's land drop (the Swamps let the castle enter
+# untapped). A board's lands are put in one by one and each one's replacement effect runs, so only the
+# hand may hold a land whose entering asks something. Seat 1 has three Mountains and nothing else.
 turn=3
 activeplayer=human
 activephase=MAIN1
 humanlife=20
 ailife=20
 humanhand=Hallowed Fountain;Castle Locthwain
-humanbattlefield=Tundra;Sunbaked Canyon;Hallowed Fountain;Castle Locthwain;Mishra's Factory;Swamp;Swamp;Plains;Island
+humanbattlefield=Tundra;Sunbaked Canyon;Glacial Fortress;Castle Locthwain;Mishra's Factory;Swamp;Swamp;Plains;Island
 humanlibrary=Island;Plains;Swamp;Island;Plains;Swamp;Island;Plains;Swamp;Island
 humangraveyard=
 aihand=

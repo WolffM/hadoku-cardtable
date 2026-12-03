@@ -65,7 +65,7 @@ forgeTest(forge.ok ? 'an admin starts a board-state testing room vs the AI and l
 
     // tr-lands.state: the rest of the scripted board, not a fresh deal — a
     // fresh game never has five lands out before its first land drop.
-    for (const name of ['Tundra', 'Sunbaked Canyon', 'Hallowed Fountain']) {
+    for (const name of ['Tundra', 'Sunbaked Canyon', 'Glacial Fortress']) {
       await expect.poll(() => ownNamed(admin.page, name), `the scripted ${name} is on the board`).not.toHaveLength(0);
     }
     return /#\/match\/(m-[0-9a-f]{12})$/.exec(admin.page.url())![1]!;
