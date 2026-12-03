@@ -246,6 +246,23 @@ describe('one arrow per target', () => {
     aimAt(target, new Set([target]));
     expect(arrows()).toBe(0);
   });
+
+  /*
+   * Run 47029633166, Inquisition of Kozilek cast by drag: the ghost's tip sat on the pointer, not on the
+   * face's centre, so it had not snapped, and the chosen target's own arrow stood beside it. Whatever
+   * kept it from snapping at that moment, a tip inside a chosen target is a second arrow at it.
+   */
+  it('nor where the pointer is inside a chosen target the aim could not snap to', () => {
+    target.getBoundingClientRect = () => ({ left: 100, top: 100, right: 160, bottom: 160, width: 60, height: 60, x: 100, y: 100, toJSON: () => ({}) }) as DOMRect;
+    const free = (to: { x: number; y: number }, chosen?: ReadonlySet<Element>) =>
+      drawArrow(overlay, { from: { x: 300, y: 300 }, to, source: 1, target: null, snap: null, tail: null, mode: 'click', ...(chosen === undefined ? {} : { chosen }) });
+    free({ x: 130, y: 130 });
+    expect(arrows(), 'nothing chosen: the ghost follows the pointer').toBe(1);
+    free({ x: 130, y: 130 }, new Set([target]));
+    expect(arrows(), 'its tip would stand beside the arrow already at the target').toBe(0);
+    free({ x: 200, y: 200 }, new Set([target]));
+    expect(arrows(), 'off the target it follows the pointer again').toBe(1);
+  });
 });
 
 /*
