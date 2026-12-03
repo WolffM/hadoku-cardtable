@@ -33,7 +33,7 @@
     "@types/react-dom": "19.2.5",
     "@vitejs/plugin-react": "6.1.1",
     "@wolffm/catalogue": "npm:@hadoku/catalogue@^1.0.18",
-    "@wolffm/shared-vendor": "npm:@hadoku/shared-vendor@0.1.6",
+    "@wolffm/shared-vendor": "npm:@hadoku/shared-vendor@0.1.7",
     "@wolffm/watchparty-ui": "npm:@hadoku/watchparty-ui@0.45.153",
     "vite": "8.2.2"
   }
