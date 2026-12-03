@@ -197,9 +197,9 @@ import {
 	applyPacket,
 	boolOf,
 	cardIdOfState,
+	cardName,
 	cardStateKey,
 	coreTypes,
-	currentFace,
 	DELTA_TYPE,
 	deltaKey,
 	deltaKeyType,
@@ -209,7 +209,6 @@ import {
 	intOf,
 	manaPoolOf,
 	strOf,
-	tagOf,
 	type CanBlock,
 	type CounteredStackItems,
 	type Damage,
@@ -883,12 +882,6 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 		return { turn: intOf(game, 'Turn'), players: idsOf(game, 'Players') };
 	}
 
-	/** A card's current name off the raw state, null when it has none. */
-	function nameOf(cardId: number): string | null {
-		const name = tagOf(currentFace(raw, cardId), 'Name') ?? tagOf(raw.get(deltaKey(DELTA_TYPE.card, cardId)), 'Name');
-		return name?.t === 'str' && typeof name.v === 'string' && name.v !== '' ? name.v : null;
-	}
-
 	/** On the first state of a new turn: where every hand and library card stands, as the turn's snapshot has it. */
 	function markTurn(): void {
 		const { turn, players } = gameNow();
@@ -898,7 +891,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 			const player = raw.get(deltaKey(DELTA_TYPE.player, holder));
 			for (const zone of STICKY_ZONES) {
 				idsOf(player, zone).forEach((cardId, index) => {
-					const name = nameOf(cardId);
+					const name = cardName(raw, cardId);
 					if (name !== null) at.set(cardId, { holder, zone, index, name });
 				});
 			}
@@ -934,7 +927,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 			const holderId = players[holder];
 			if (knowerId === undefined || holderId === undefined) continue;
 			const cardId = idsOf(raw.get(deltaKey(DELTA_TYPE.player, holderId)), zone)[index];
-			if (cardId !== undefined && nameOf(cardId) === name) knownTo(knowerId).set(cardId, { zone, holder: holderId });
+			if (cardId !== undefined && cardName(raw, cardId) === name) knownTo(knowerId).set(cardId, { zone, holder: holderId });
 		}
 	}
 
@@ -1303,7 +1296,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 			return source === null ? null : coreTypes(raw, source);
 		},
 		cardAt(cardId: number): { name: string | null; zone: string | null } {
-			return { name: nameOf(cardId), zone: zones().byCard.get(cardId)?.zone ?? null };
+			return { name: cardName(raw, cardId), zone: zones().byCard.get(cardId)?.zone ?? null };
 		},
 		carried(): CarriedKnowledge | null {
 			// Not placed yet: this game has sent no state with a turn, so nothing newer is known.

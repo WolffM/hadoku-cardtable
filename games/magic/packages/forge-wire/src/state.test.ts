@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { deltaKeyOf } from './tier-c.ts';
-import { cardIdOfState, cardStateKey, coreTypes, currentFace, DELTA_TYPE, deltaKey, gameOf, idsOf, intOf, strOf, type PropertyBag } from './state.ts';
+import { cardIdOfState, cardName, cardStateKey, coreTypes, currentFace, DELTA_TYPE, deltaKey, gameOf, idsOf, intOf, strOf, type PropertyBag } from './state.ts';
 
 const card = (id: number, props: PropertyBag = {}): [string, PropertyBag] => [deltaKey(DELTA_TYPE.card, id), { _type: DELTA_TYPE.card, _id: id, ...props }];
 const face = (cardId: number, ordinal: number, props: PropertyBag): [string, PropertyBag] => [
@@ -44,6 +44,24 @@ describe('currentFace and coreTypes', () => {
   it('say null for a face whose type is not known, which is not a face with no types', () => {
     expect(coreTypes(new Map([card(5)]), 5)).toBeNull();
     expect(coreTypes(new Map([card(5), face(5, 0, { Type: cardtype([]) })]), 5)).toEqual([]);
+  });
+});
+
+describe('cardName', () => {
+  const name = (v: string) => ({ Name: { t: 'str', v } });
+
+  it('reads the face the card shows, then the card’s own name', () => {
+    const transformed = new Map([card(5, { CurrentState: { t: 'int', v: 1 }, ...name('Front') }), face(5, 0, name('Front')), face(5, 1, name('Back'))]);
+    expect(cardName(transformed, 5)).toBe('Back');
+    expect(cardName(new Map([card(5, name('Own')), face(5, 0, name(''))]), 5)).toBe('Own');
+    expect(cardName(new Map([card(5, name('Own'))]), 5)).toBe('Own');
+  });
+
+  it('is null for a card with no view, or no name, even when a face is known', () => {
+    expect(cardName(new Map([face(5, 0, name('Front'))]), 5)).toBeNull();
+    expect(cardName(new Map([card(5, name('')), face(5, 0, name(''))]), 5)).toBeNull();
+    expect(cardName(new Map([card(5)]), 5)).toBeNull();
+    expect(cardName(new Map(), 5)).toBeNull();
   });
 });
 

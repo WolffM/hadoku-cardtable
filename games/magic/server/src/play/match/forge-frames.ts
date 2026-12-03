@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { type ChoiceOption, type ClientFrame, type ServerFrame, currentFace, deltaKey, DELTA_TYPE, gameOf, idsOf, intOf, isPriorityPrompt, strOf } from '@hadoku/forge-wire';
+import { type ChoiceOption, type ClientFrame, type ServerFrame, deltaKey, DELTA_TYPE, gameOf, idsOf, intOf, isPriorityPrompt } from '@hadoku/forge-wire';
 
 import { PAY_MANA, priorityStatus, type PriorityStatus, type StopWindow } from '../auto.js';
 import type { SeatState } from './forge-session.js';
@@ -92,23 +92,8 @@ export const SAYS_KEPT = 2000;
  */
 export const LOG_HOLD_MAX_MS = 1000;
 
-/**
- * The name this seat is entitled to see for a card, off its own projected
- * state — never off the raw stream. A card the projection hid has no name here,
- * and the id it falls back to is the one the seat already holds.
- */
 /** Forge's own wording for a target question: "Select target noncreature spell", "Valakut, … - Select any target". */
 export const TARGET_QUESTION = /\btargets?\b/i;
-
-export function cardName(state: ReadonlyMap<string, WireObj>, id: number): string | null {
-	const view = state.get(deltaKey(DELTA_TYPE.card, id));
-	if (view === undefined) return null;
-	for (const obj of [currentFace(state, id), view]) {
-		const name = strOf(obj, 'Name');
-		if (name !== null && name !== '') return name;
-	}
-	return null;
-}
 
 /**
  * The id of the card at the TOP of `Game.Stack`, or null with nothing on it.

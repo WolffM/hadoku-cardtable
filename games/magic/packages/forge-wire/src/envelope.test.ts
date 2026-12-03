@@ -34,6 +34,7 @@ import {
   parseClientFrame,
   parseServerFrame,
   safeParseClientFrame,
+  safeParseServerEnvelope,
   safeParseServerFrame,
 } from './envelope.ts';
 import { CLIENT_FRAME_EXAMPLES, REPLY_EXAMPLES, SERVER_FRAME_EXAMPLES } from './examples.ts';
@@ -263,5 +264,52 @@ describe('the transport itself', () => {
   it('a client cannot send a server frame, or the reverse', () => {
     expect(safeParseClientFrame(SERVER_FRAME_EXAMPLES.message).ok).toBe(false);
     expect(safeParseServerFrame(CLIENT_FRAME_EXAMPLES.concede).ok).toBe(false);
+  });
+});
+
+describe('the envelope parse: a frame checked by its outer shape, a state frame by the tables a fold walks', () => {
+  const PLAYER = '268435456';
+  const turn = (t: string) => ({
+    kind: 'notify',
+    method: 'applyDelta',
+    payload: {
+      packet: { seq: 5, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: { '805306369': { _type: 3, _id: 1, Turn: { t, v: 1 } } }, events: [] },
+    },
+  });
+  const view = (gameView: unknown) => ({ kind: 'notify', method: 'setGameView', payload: { gameView, sequenceNumber: 1 } });
+
+  it('accepts every server example, and is no method of the census', () => {
+    for (const frame of Object.values(SERVER_FRAME_EXAMPLES)) expect([frame, safeParseServerEnvelope(frame).ok]).toEqual([frame, true]);
+    expect(safeParseServerEnvelope(view({ [PLAYER]: { _type: 1, _id: 0 } })).ok).toBe(true);
+    expect(REQUIRED_METHODS).toHaveLength(34);
+  });
+
+  it('refuses junk, a frame with no method, and a client frame', () => {
+    for (const junk of [null, 42, 'frame', [], {}, { kind: 'notify' }, { kind: 'notify', method: '' }, { kind: 'invented', method: 'applyDelta' }, CLIENT_FRAME_EXAMPLES.concede]) {
+      expect([junk, safeParseServerEnvelope(junk).ok]).toEqual([junk, false]);
+    }
+  });
+
+  it('passes a state frame whose packet the full parse refuses, as the frame itself', () => {
+    const broken = turn('long');
+    expect(safeParseServerFrame(turn('int')).ok).toBe(true);
+    expect(safeParseServerFrame(broken).ok).toBe(false);
+    const outcome = safeParseServerEnvelope(broken);
+    expect(outcome.ok && outcome.value).toBe(broken);
+  });
+
+  it('refuses a state frame whose tables a fold would throw part way through', () => {
+    const good = turn('int');
+    const packet = good.payload.packet;
+    const cases = [
+      { ...good, payload: { packet: { ...packet, objectDeltas: { ...packet.objectDeltas, [PLAYER]: null } } } },
+      { kind: 'notify', method: 'setGameView', payload: { sequenceNumber: 1 } },
+      view(null),
+      view({ '805306369': { _type: 3, _id: 1 }, [PLAYER]: null }),
+      { kind: 'notify', method: 'applyDelta', payload: { packet: null } },
+      { ...good, payload: { packet: { ...packet, newObjects: undefined } } },
+      { kind: 'ask', method: 'applyDelta', callId: 'c1', payload: { packet } },
+    ];
+    for (const frame of cases) expect([frame, safeParseServerEnvelope(frame).ok]).toEqual([frame, false]);
   });
 });

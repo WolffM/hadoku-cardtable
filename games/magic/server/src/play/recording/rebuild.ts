@@ -45,7 +45,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { isBlocking, safeParseServerFrame, type ServerFrame } from '@hadoku/forge-wire';
+import { cardName, isBlocking, safeParseServerFrame, type ServerFrame } from '@hadoku/forge-wire';
 
 import { artOf } from '../art.js';
 import { seatDeckColors, type DeckCosts } from '../deck-colors.js';
@@ -56,7 +56,7 @@ import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 import type { StateFrame } from '../visibility.js';
 import { createWatcherChannel } from '../match/watcher-channel.js';
-import { asReveal, cardName, opensAnInput, shownCards } from '../match/forge-frames.js';
+import { asReveal, opensAnInput, shownCards } from '../match/forge-frames.js';
 import { createArtIds, type ArtCatalog, type ArtIds } from '../art-ids.js';
 import { bridgeDigest, forgePin } from './recorder.js';
 import { recordingChanged } from '@hadoku/game-server/play/recording/changes';

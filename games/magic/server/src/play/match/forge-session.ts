@@ -12,16 +12,19 @@ import {
 	isBlocking,
 	isPriorityPrompt,
 	isTierC,
+	safeParseServerEnvelope,
 	safeParseServerFrame,
 	STALE_ACT,
 	WINDOW_FRAMES,
 	type ChoiceOption,
 	type ClientFrame,
 	type GameLogLine,
+	type ParseOutcome,
 	type PhaseType,
 	type ServerFrame,
 	type TriggerDecision,
 	YIELDING,
+	cardName,
 	deltaKey,
 	DELTA_TYPE,
 	idsOf,
@@ -86,7 +89,6 @@ import {
 	barForgeKept,
 	type ButtonsFrame,
 	buttonsShape,
-	cardName,
 	choiceCardIds,
 	forgeAct,
 	type FrameLogEntry,
@@ -783,8 +785,13 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		}));
 	}
 
-	/** Frames Forge sent that forge-wire refused. Dropped, counted, logged. */
+	/**
+	 * Frames Forge sent that forge-wire refused, dropped and logged: every prompt, ask and small frame it refuses,
+	 * and a live state frame only when its envelope is refused or it falls on a sample ({@link parseFrame}).
+	 */
 	invalidFrames = 0;
+	/** Each seat's live state frames so far, by `seat method`: what {@link parseFrame} samples on. */
+	private readonly stateFramesSeen = new Map<string, number>();
 	/**
 	 * The id of the input each window frame was shown for (the bridge's `frame` line `input`), keyed on
 	 * the line's raw frame and on the frame parsed from it: the envelope carries it to the seat
@@ -1829,6 +1836,18 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		};
 	}
 
+	/**
+	 * Every frame parsed whole, but a seat's live `applyDelta` and `setGameView`: checked by their envelope, all a fold needs
+	 * (a big packet's whole parse holds the event loop), and parsed whole on its 16th, 32nd, … of each. A replay parses all.
+	 */
+	private parseFrame(seat: number, raw: unknown, method: unknown): ParseOutcome<ServerFrame> {
+		if (this.shell.replaying || (method !== 'applyDelta' && method !== 'setGameView')) return safeParseServerFrame(raw);
+		const key = `${seat} ${method}`;
+		const n = this.stateFramesSeen.get(key) ?? 0;
+		this.stateFramesSeen.set(key, n + 1);
+		return n % 16 === 15 ? safeParseServerFrame(raw) : safeParseServerEnvelope(raw);
+	}
+
 	private onFrame(seat: number, raw: unknown): void {
 		const s = this.seats[seat];
 		if (s === undefined || s.ai) {
@@ -1860,7 +1879,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			}
 			s.seenAsks.add(askId);
 		}
-		const parsed = safeParseServerFrame(raw);
+		const parsed = this.parseFrame(seat, raw, head?.method);
 		if (!parsed.ok) {
 			this.invalidFrames += 1;
 			const errors = parsed.errors.slice(0, 5);

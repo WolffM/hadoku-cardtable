@@ -103,6 +103,13 @@ export function currentFace<T extends PropertyBag>(state: ReadonlyMap<string, T>
   return state.get(cardStateKey(cardId, intOf(state.get(deltaKey(DELTA_TYPE.card, cardId)), 'CurrentState') ?? 0));
 }
 
+/** A card's name: its current face's, else its own; null for a card with no view or no name. */
+export function cardName(state: ReadonlyMap<string, PropertyBag>, cardId: number): string | null {
+  const view = state.get(deltaKey(DELTA_TYPE.card, cardId));
+  if (view === undefined) return null;
+  return strOf(currentFace(state, cardId), 'Name') || strOf(view, 'Name') || null;
+}
+
 /**
  * The core types of a card's current face (`Land`, `Creature`, …), or null when
  * the face's type is not known — which is not the same as a face with none.
