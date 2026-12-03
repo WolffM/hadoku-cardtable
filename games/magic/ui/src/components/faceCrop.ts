@@ -19,7 +19,7 @@
 import type { CSSProperties } from 'react';
 
 import type { CardFace, DraftCard } from '../draft/types.ts';
-import type { BoardCopy } from '../play/adapter.ts';
+import type { BoardCopy } from '../play/board-view.ts';
 import { CARD_RATIO } from './cardFit.ts';
 
 export type FacePart = 'split-left' | 'split-right' | 'aftermath-top' | 'aftermath-bottom' | 'adventure';
@@ -35,7 +35,7 @@ export const DOOR_TIP: Readonly<Record<DoorState, string>> = {
 
 /**
  * One of a card's other faces as a tile draws it: a face that shares the card's image says which part of
- * it is its own, and a Room's door says whether it is unlocked (`play/adapter.ts`'s `BoardCard.doors`).
+ * it is its own, and a Room's door says whether it is unlocked (`play/board-view.ts`'s `BoardCard.doors`).
  */
 export type TileFace = CardFace & { readonly faceCrop?: FacePart; readonly door?: DoorState };
 

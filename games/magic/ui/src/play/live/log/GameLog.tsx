@@ -19,7 +19,7 @@ import { nextFrame } from '@hadoku/ui-shell/motion';
 
 import { ManaPip } from '../../../components/ManaPip.tsx';
 import { plainRulesText } from '../../prompts/lookup.ts';
-import type { BoardView, SeatRename } from '../../adapter.ts';
+import type { BoardView, SeatRename } from '../../board-view.ts';
 import type { Say } from '../match.ts';
 import { buildLog, type LogItem, type LogNode, type LogPlayer, type LogRow, type LogTurn, type RowKind } from './model.ts';
 import { cardIdsNamedInView, piecesOf } from './names.ts';

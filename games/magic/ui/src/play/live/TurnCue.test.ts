@@ -6,7 +6,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { BoardView } from '../adapter.ts';
+import type { BoardView } from '../board-view.ts';
 import { TURN_CUE_MS, useYourTurnCue } from './TurnCue.tsx';
 
 const view = (turn: number, active: number): BoardView =>

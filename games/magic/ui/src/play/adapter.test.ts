@@ -31,20 +31,9 @@ import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
 import { FACE_REGIONS } from '../components/faceCrop.ts';
 import poolData from '../draft/pool.json';
-import {
-  abilityTextOf,
-  boardPT,
-  cardFaces,
-  COUNTER_GLYPHS,
-  counterGlyph,
-  drawsFaceUp,
-  HIDDEN_CARD_NAME,
-  keepUnchangedCards,
-  keywordTags,
-  toBoardView,
-  type BoardCard,
-  type BoardView,
-} from './adapter.ts';
+import { abilityTextOf, cardFaces, HIDDEN_CARD_NAME, keepUnchangedCards, toBoardView } from './adapter.ts';
+import { boardPT, drawsFaceUp, type BoardCard, type BoardView } from './board-view.ts';
+import { COUNTER_GLYPHS, counterGlyph, keywordTags } from './card-words.ts';
 import { serverArtId, withServerArt } from './art.testing.ts';
 import { loadPackets, PLAY_FIXTURES } from './fixtures.ts';
 import { foldPackets, type WireState } from './fold.ts';

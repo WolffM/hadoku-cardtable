@@ -21,7 +21,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
-import { PHASE_LABEL, type BoardView } from '../adapter.ts';
+import { PHASE_LABEL, type BoardView } from '../board-view.ts';
 import { phaseSegmentsOf, PHASE_ORDER } from './phase-segments.ts';
 import { StopPhaseSchema, stopStep, type StopPhase } from './transport.ts';
 

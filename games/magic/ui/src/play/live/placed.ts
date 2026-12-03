@@ -105,7 +105,7 @@ import { nextFrame, prefersReducedMotion, restartMark, Stage, timerSet, writeDur
 import { AbilityChip } from './AbilityChip.tsx';
 import { resolvedTempo } from './tempo.ts';
 import { HiddenCard } from '../HiddenCard.tsx';
-import { viewerOf, type BoardView, type StackEntry } from '../adapter.ts';
+import { battlefieldEntry, viewerOf, type BoardView, type StackEntry } from '../board-view.ts';
 import { aimBetween, breathe, landArrow, newArrow, positionArrow, removeArrow, retireCommitted } from './gestures/arrow.ts';
 import { shards } from './departures.ts';
 import { centreOf } from '../lift.ts';
@@ -1197,7 +1197,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
   }
 
   function onBattlefieldNow(cardId: number): boolean {
-    return (lastView?.players ?? []).some((p) => p.battlefield.some((c) => c.id === cardId));
+    return battlefieldEntry(lastView, cardId) !== undefined;
   }
 
   function mount(el: HTMLElement, item: StackEntry, wantBack: boolean): Root | null {

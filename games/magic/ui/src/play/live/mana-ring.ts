@@ -20,7 +20,7 @@
 
 import type { ManaFacts, OfferedAbility, WithheldAbility } from '@hadoku/forge-wire';
 
-import { counterGlyph } from '../adapter.ts';
+import { counterGlyph } from '../card-words.ts';
 import type { AskOf, ReplyOf } from '../prompts/types.ts';
 
 export type Mana = 'W' | 'U' | 'B' | 'R' | 'G' | 'C';

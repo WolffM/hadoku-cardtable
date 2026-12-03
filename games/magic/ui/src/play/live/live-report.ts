@@ -10,7 +10,7 @@ import { YIELDING } from '@hadoku/forge-wire';
 import { playRole, playSoundEvents } from '@hadoku/game-ui/sound/index.ts';
 import { firstSounding } from '@hadoku/game-ui/sound/once.ts';
 import { isMuted, type DelayedSoundEvent } from '@hadoku/ui-shell/sound';
-import { viewerOf, type BoardView } from '../adapter.ts';
+import { viewerOf, type BoardView } from '../board-view.ts';
 import { BAR_STUCK_MS, barStuck, type BarSurfaces } from './bar-hold.ts';
 import { FLIP_MS } from './CoinToss.tsx';
 import { pressButton, type LiveMatch, type MatchTransport } from './match.ts';

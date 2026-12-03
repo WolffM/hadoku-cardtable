@@ -16,7 +16,7 @@
  */
 import type { DraftCard } from '@hadoku/shared';
 
-import { drawnCards, type BoardView } from '../../adapter.ts';
+import { drawnCards, type BoardView } from '../../board-view.ts';
 import type { Say } from '../match.ts';
 
 /** A piece of a line: words, or a card name and the ids the inspector may show for it. */

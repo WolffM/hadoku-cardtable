@@ -2,7 +2,7 @@
 /* Cards milled (`mill.ts`): which cards a frame milled, how a run is timed, and the copies flown to the pile. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { BoardCard, BoardPlayer, BoardView } from '../adapter.ts';
+import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
 import { LANDING_ATTR } from './departures.ts';
 import { boardStage } from '../motion.ts';
 import { installNumbers } from './numbers.ts';

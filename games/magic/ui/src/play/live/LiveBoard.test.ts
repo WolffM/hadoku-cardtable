@@ -35,7 +35,7 @@ import type { SoundEvent } from '@hadoku/ui-shell/sound';
 
 import type { BoardLayout } from '../arrangement.ts';
 import type { BoardInteraction } from '../interaction.ts';
-import { PHASE_LABEL, viewerOf, type BoardPlayer, type BoardView, type StackEntry } from '../adapter.ts';
+import { PHASE_LABEL, viewerOf, type BoardPlayer, type BoardView, type StackEntry } from '../board-view.ts';
 import { PROMPT_FIXTURES, askFor } from '../prompts/fixtures.ts';
 import { PROMPT_COMPONENTS, PROMPT_METHODS } from '../prompts/index.ts';
 

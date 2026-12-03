@@ -51,7 +51,8 @@
  */
 
 import game1 from './fixtures/tierc-game1-seq1-27.json';
-import { toBoardView, type BoardView } from './adapter.ts';
+import { toBoardView } from './adapter.ts';
+import type { BoardView } from './board-view.ts';
 import { foldPackets } from './fold.ts';
 import { expectWirePackets, type WirePacket } from './wire.ts';
 

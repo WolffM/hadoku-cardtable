@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { Board } from '../Board.tsx';
 import type { BoardLayout } from '../arrangement.ts';
 import { forgetArrangements, onOwnArrangement } from '../arrangement-store.ts';
-import type { BoardCard, BoardView } from '../adapter.ts';
+import type { BoardCard, BoardView } from '../board-view.ts';
 import { boardFromFixture, PLAY_FIXTURES } from '../fixtures.ts';
 import { CARD_LONG_PRESS } from '../inspect/index.ts';
 

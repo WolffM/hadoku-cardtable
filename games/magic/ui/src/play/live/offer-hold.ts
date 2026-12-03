@@ -50,7 +50,7 @@
  * answers anything Forge did not offer.
  */
 
-import type { BoardView } from '../adapter.ts';
+import type { BoardView } from '../board-view.ts';
 import type { LiveClickables } from './match.ts';
 import { holdStands, type TimedHold } from './timed-hold.ts';
 

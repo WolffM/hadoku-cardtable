@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { battlefieldCardWidth, forgetCardWidths, handCardWidth, onCardWidthsChanged } from './card-size.ts';
 import { installPlaced } from './live/placed.ts';
-import type { BoardView, StackEntry } from './adapter.ts';
+import type { BoardView, StackEntry } from './board-view.ts';
 import { observeZoneBoxes } from './zone-box.ts';
 
 /** A board whose battlefield row lays its cards out at 64px (the row's own `--card-w`). */

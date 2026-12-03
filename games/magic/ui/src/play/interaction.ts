@@ -7,7 +7,7 @@
  * seat's name and its face are both buttons, and an unselectable one is neither. The board never
  * decides what may be selected: we implement no rules. With no interaction every card is inert.
  */
-import type { PoolColor } from './adapter.ts';
+import type { PoolColor } from './board-view.ts';
 
 /** One held card's tags (`BoardInteraction.held`): its changed cost as cost tokens, and the keywords it is given (a flash, a storm once cast), each with its tooltip. */
 export interface HeldTags {

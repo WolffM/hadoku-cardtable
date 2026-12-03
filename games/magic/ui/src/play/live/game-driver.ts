@@ -17,7 +17,7 @@
 import { createElement } from 'react';
 import { render } from '@testing-library/react';
 
-import { opponentOf, viewerOf, type BoardPlayer, type BoardView } from '../adapter.ts';
+import { opponentOf, viewerOf, type BoardPlayer, type BoardView } from '../board-view.ts';
 import { LiveBoard } from './LiveBoard.tsx';
 import { currentAsk } from './match.ts';
 import type { LiveHarness, SeatClient } from './jvm-harness.ts';

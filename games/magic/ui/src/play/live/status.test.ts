@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { BoardView, StackEntry } from '../adapter.ts';
+import type { BoardView, StackEntry } from '../board-view.ts';
 import { closeMatch, startMatch, type LiveMatch, type MatchTransport } from './match.ts';
 import { isMatchGone, liveStatus, MATCH_GONE_SENTENCE, refusalOf, statusText } from './status.ts';
 import { isWaitingForOpponent, theirWaitingOn, waitingSentence } from './waiting.ts';

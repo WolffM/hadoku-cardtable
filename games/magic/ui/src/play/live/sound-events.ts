@@ -30,7 +30,7 @@
 import { COLOR_OF_BASIC_LAND, DECK_COLORS } from '@hadoku/deck';
 import { COLOUR_IDS, landingRole, type ColourId, type DraftCard, type ParadigmId } from '@hadoku/shared';
 
-import { attackLockedIn, boardPT, viewerOf, type BoardCard, type BoardCardChoice, type BoardPlayer, type BoardView } from '../adapter.ts';
+import { attackLockedIn, boardPT, viewerOf, type BoardCard, type BoardCardChoice, type BoardPlayer, type BoardView } from '../board-view.ts';
 import { damagePower } from '../motion.ts';
 import type { DelayedSoundEvent, Seat } from '@hadoku/ui-shell/sound';
 import type { ShownFlip, ShownRoll } from './shown.ts';

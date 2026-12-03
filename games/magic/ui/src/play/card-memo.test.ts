@@ -12,11 +12,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { boardFromFixture, PLAY_FIXTURES } from './fixtures.ts';
 import { Board } from './Board.tsx';
 import type { BoardInteraction } from './interaction.ts';
-import { keepUnchangedCards, type BoardView } from './adapter.ts';
+import { keepUnchangedCards } from './adapter.ts';
+import type { BoardView } from './board-view.ts';
 
 const drawn = vi.hoisted(() => ({ cards: 0 }));
-vi.mock('./adapter.ts', async (importOriginal) => {
-  const real = await importOriginal<typeof import('./adapter.ts')>();
+vi.mock('./card-words.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./card-words.ts')>();
   return {
     ...real,
     hasKeyword: (keywords: readonly string[] | undefined, keyword: string) => {

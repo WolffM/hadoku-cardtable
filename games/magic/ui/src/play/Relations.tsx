@@ -30,7 +30,7 @@
  * is already named "Hidden card" there.
  */
 
-import type { BoardCard, BoardCardRelation, RelationKind } from './adapter.ts';
+import type { BoardCard, BoardCardRelation, RelationKind } from './board-view.ts';
 
 /** Said with the joined names in place of the parameter. */
 const WITH_NAMES: Readonly<Record<RelationKind, (names: string) => string>> = {

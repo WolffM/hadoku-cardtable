@@ -32,7 +32,7 @@
  * before the other seat's resolutions (`nextResolveTempo`).
  */
 
-import type { BoardView, StackEntry } from '../adapter.ts';
+import { battlefieldEntry, type BoardView, type StackEntry } from '../board-view.ts';
 import type { Mill } from './mill.ts';
 import type { ViewDiff } from './numbers.ts';
 
@@ -70,11 +70,7 @@ export function itemKey(item: StackEntry): string {
 }
 
 function nameOf(view: BoardView, cardId: number): string {
-  for (const player of view.players) {
-    const card = player.battlefield.find((c) => c.id === cardId);
-    if (card !== undefined) return card.card.name;
-  }
-  return String(cardId);
+  return battlefieldEntry(view, cardId)?.card.card.name ?? String(cardId);
 }
 
 /** The instance a view draws, by what made it (module header), or null when it draws nothing. */

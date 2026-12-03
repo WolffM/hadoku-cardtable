@@ -20,7 +20,7 @@ import { CardTile } from '../../components/CardTile.tsx';
 import { PlayerMark } from '../marks.tsx';
 import type { DraftCard } from '@hadoku/shared';
 import type { AskSource } from '@hadoku/forge-wire';
-import type { BoardCopy } from '../adapter.ts';
+import type { BoardCopy } from '../board-view.ts';
 
 import { useConfirmKey } from '../live/keys.ts';
 import './prompts.css';

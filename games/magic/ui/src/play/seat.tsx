@@ -12,7 +12,7 @@ import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
 
 import { ManaPip } from '../components/ManaPip.tsx';
 import { cardImageUrl } from '../draft/cardImage.ts';
-import type { BoardEmblem, BoardPlayer, PoolColor } from './adapter.ts';
+import type { BoardEmblem, BoardPlayer, PoolColor } from './board-view.ts';
 import type { BoardInteraction } from './interaction.ts';
 import { AbilityChip } from './live/AbilityChip.tsx';
 import { MatchClock } from './live/Clock.tsx';

@@ -107,7 +107,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterAll, expect, it } from 'vitest';
 import type { ClientFrame } from '@hadoku/forge-wire';
 
-import type { BoardCard, BoardPlayer, BoardView } from '../adapter.ts';
+import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
 import { EVERY_PRIORITY_POLICY } from '../../../../server/src/play/auto.ts';
 import { liveJvmCount, startLiveScenario, waitUntil, type LiveHarness, type SeatClient } from './jvm-harness.ts';
 import { LiveBoard } from './LiveBoard.tsx';
@@ -301,7 +301,7 @@ forgeDescribe('an attack and a block, declared by dragging on a real Forge match
         const mine = draggedThisTurn.get(key);
         if (mine !== undefined) {
           // Forge's combat as this board has it: the attackers of a band, or its planned blockers,
-          // which ride every frame while `InputBlock` runs (`adapter.ts` `CombatBand`).
+          // which ride every frame while `InputBlock` runs (`board-view.ts` `CombatBand`).
           const bands = s.live.view?.combat ?? [];
           const declared = bands.some((b) => (how === 'attacking' ? b.attackers : (b.plannedBlockers ?? [])).includes(mine));
           if (declared && pressOk(root)) return `${how === 'attacking' ? 'attackers' : 'blockers'} done`;

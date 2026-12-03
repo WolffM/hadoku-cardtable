@@ -13,7 +13,7 @@ import { createElement } from 'react';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 
 import { currentRoute, navigate } from '@hadoku/game-ui/screens/route.ts';
-import type { BoardPlayer, BoardView } from '../../adapter.ts';
+import type { BoardPlayer, BoardView } from '../../board-view.ts';
 import type { PodView } from '../../../screens/pod/wire.ts';
 import type { LiveMatch } from '../match.ts';
 import { GameResultScreen, MatchEndedNotice } from './GameResultScreen.tsx';

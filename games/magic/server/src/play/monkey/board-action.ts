@@ -27,7 +27,7 @@ import {
   selectPlayer,
   type LiveMatch,
 } from '../../../../ui/src/play/live/match.ts';
-import type { BoardView } from '../../../../ui/src/play/adapter.ts';
+import type { BoardView } from '../../../../ui/src/play/board-view.ts';
 
 import type { Rng } from './rng.ts';
 

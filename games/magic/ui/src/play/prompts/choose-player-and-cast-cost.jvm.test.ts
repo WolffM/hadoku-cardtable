@@ -25,7 +25,7 @@ import { createElement } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 
-import { viewerOf } from '../adapter.ts';
+import { viewerOf } from '../board-view.ts';
 import { startLiveScenario, waitUntil, type LiveHarness } from '../live/jvm-harness.ts';
 import { LiveBoard } from '../live/LiveBoard.tsx';
 import { boardInteraction, currentAsk, pressButton, selectCard } from '../live/match.ts';

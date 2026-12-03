@@ -63,7 +63,7 @@ import { withEndStepStop } from '../../../../server/src/play/auto.ts';
 import { createMatchRegistry, type Match } from '../../../../server/src/play/match.ts';
 import { WATCHER_SEAT, type ForgeSession } from '../../../../server/src/play/match/forge-session.ts';
 import { available, dumpTimeoutReport, forgeJvmHostFactory, scenarioText, summarizeFrame } from '../../../../server/src/play/scenario.ts';
-import type { BoardView, DamageHit, FaceHit } from '../adapter.ts';
+import type { BoardView, DamageHit, FaceHit } from '../board-view.ts';
 import { closeMatch, startMatch, type LiveMatch, type MatchTransport } from './match.ts';
 import { MATCH_EVENTS, type MatchSnapshot, type ServerEnvelope, type WireCursor } from './transport.ts';
 

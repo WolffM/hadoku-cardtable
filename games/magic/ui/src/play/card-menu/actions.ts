@@ -15,7 +15,7 @@
  */
 
 import { group, sameCard, withMove, type Arrangement, type BoardLayout, type BoardRow, type Grouped } from '../arrangement.ts';
-import type { BoardCard } from '../adapter.ts';
+import type { BoardCard } from '../board-view.ts';
 
 /** Cards to gather into the pile `onto` is in. */
 export interface StackGroup {

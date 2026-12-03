@@ -27,7 +27,7 @@
  * rows on seat 1's side.
  */
 import { ARRANGEMENT_EVENT, ArrangementEchoSchema, type ArrangementMessage } from '@hadoku/shared';
-import { viewerOf, type BoardView } from '../adapter.ts';
+import { viewerOf, type BoardView } from '../board-view.ts';
 import { applyTheirArrangement, onOwnArrangement } from '../arrangement-store.ts';
 import type { BoardLayout } from '../arrangement.ts';
 import type { MatchTransport } from './match.ts';

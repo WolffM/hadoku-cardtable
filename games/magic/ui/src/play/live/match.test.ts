@@ -21,7 +21,7 @@ import { parseServerFrame, type ServerFrame, DELTA_TYPE, deltaKey } from '@hadok
 import { buttonsFrame, deltaFrame, highlightFrame, phaseDelta, promptFrame, selectablesFrame, weaklyFrame } from '../../../../packages/forge-wire/src/frames.testing.ts';
 import { ClientEventSchema } from '@hadoku/shared';
 
-import { opponentOf, viewerOf, type BoardCard, type BoardView } from '../adapter.ts';
+import { opponentOf, viewerOf, type BoardCard, type BoardView } from '../board-view.ts';
 import { boardFromFixture, PLAY_FIXTURES } from '../fixtures.ts';
 import { type Tagged } from '../wire.ts';
 import {
@@ -3202,7 +3202,7 @@ describe('combat, off the state channel: the intent mark and the block target', 
    * `pushBlockerCandidates` drops a creature from the offer once it IS
    * assigned, so the second click that would undo it had nowhere to land.
    * `declaredBlockers` (through `boardInteraction`) reads the wire's own
-   * planned map (`adapter.ts`'s `CombatBand.plannedBlockers`) to offer it
+   * planned map (`board-view.ts`'s `CombatBand.plannedBlockers`) to offer it
    * back, and stops offering it the moment Forge's own next frame no longer
    * carries the assignment — with no click of ours in between, so this is
    * the map's own say, not `spent` catching up with one.

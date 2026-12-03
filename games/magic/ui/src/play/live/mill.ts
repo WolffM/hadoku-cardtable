@@ -50,7 +50,7 @@
  * Reduced motion: no flight; each card fades in on the pile at its turn.
  */
 
-import type { BoardView } from '../adapter.ts';
+import type { BoardView } from '../board-view.ts';
 import { artReady, cardImageUrl } from '../../draft/cardImage.ts';
 import { markTempo, prefersReducedMotion, timerSet } from '@hadoku/ui-shell/motion';
 import { faceBox, overlayOf } from './board-dom.ts';

@@ -16,7 +16,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
-import type { BoardView } from '../adapter.ts';
+import type { BoardView } from '../board-view.ts';
 
 /** How long the cue stays up; `live.css`'s `--turn-cue-ms` spends it on a fade in, a hold and a fade out. */
 export const TURN_CUE_MS = 1200;

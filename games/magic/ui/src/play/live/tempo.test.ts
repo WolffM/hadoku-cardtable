@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../adapter.ts';
+import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { BOLT_STAGGER_MS, HIT_MS } from '../motion.ts';
 import type { Departure } from './departures.ts';
 import { diffViews, installNumbers, type ViewDiff } from './numbers.ts';

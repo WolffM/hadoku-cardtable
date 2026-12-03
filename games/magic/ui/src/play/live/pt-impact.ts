@@ -18,7 +18,7 @@
  * face, never on the card itself, so nothing in a row moves (table-fit).
  */
 
-import type { BoardCard, BoardView } from '../adapter.ts';
+import type { BoardCard, BoardView } from '../board-view.ts';
 import './pt-impact.css';
 import { markTempo, restartMark } from '@hadoku/ui-shell/motion';
 import { placeOver } from './departures.ts';

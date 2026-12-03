@@ -120,7 +120,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { createElement } from 'react';
 
 import { STRICT_PAYMENT_POLICY } from '../../../../server/src/play/auto.ts';
-import type { BoardCard, BoardPlayer } from '../adapter.ts';
+import type { BoardCard, BoardPlayer } from '../board-view.ts';
 import { liveJvmCount, startLiveMatch, waitUntil, type LiveHarness, type SeatClient } from './jvm-harness.ts';
 import { LiveBoard } from './LiveBoard.tsx';
 import { currentAsk, type LiveSelectables } from './match.ts';

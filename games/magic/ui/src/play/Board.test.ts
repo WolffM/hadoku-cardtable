@@ -22,17 +22,9 @@ import { HIT_MS, UNLOCK_BEAT_MS } from './motion.ts';
 import { forgetCardWidths } from './card-size.ts';
 import { cardImageUrl } from '../draft/cardImage.ts';
 import { artFrom, withServerArt } from './art.testing.ts';
-import {
-  keywordGlyph,
-  toBoardView,
-  type BoardCard,
-  type BoardCardChoice,
-  type BoardCardState,
-  type BoardCardWaiting,
-  type BoardEmblem,
-  type BoardView,
-  type StackEntry,
-} from './adapter.ts';
+import { toBoardView } from './adapter.ts';
+import type { BoardCard, BoardCardChoice, BoardCardState, BoardCardWaiting, BoardEmblem, BoardView, StackEntry } from './board-view.ts';
+import { keywordGlyph } from './card-words.ts';
 import { Board, groupedStack } from './Board.tsx';
 import {
   group,

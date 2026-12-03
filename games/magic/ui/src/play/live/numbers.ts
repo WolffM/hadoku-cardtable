@@ -129,7 +129,8 @@
 
 import { cheerRole, impactRole, type ManaColor } from '@hadoku/shared';
 
-import { hasKeyword, type BoardCard, type BoardView, type DamageHit, type FaceHit, type StackEntry } from '../adapter.ts';
+import { battlefieldEntry, onOwnBattlefield, type BoardView, type DamageHit, type FaceHit, type StackEntry } from '../board-view.ts';
+import { hasKeyword } from '../card-words.ts';
 import {
   ATTACK_BEAT_MS,
   BEAT_STAGGER_MS,
@@ -1147,7 +1148,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     };
     /** Whether `cardId` stood on the viewer's side of the table: whose sound it is. */
     const viewers = (cardId: number): boolean =>
-      prevView?.players.some((p) => p.isViewer && p.battlefield.some((c) => c.id === cardId)) === true ||
+      onOwnBattlefield(prevView, cardId) ||
       diff.departures.some((d) => d.cardId === cardId && prevView?.players.find((p) => p.id === d.playerId)?.isViewer === true);
 
     /*
@@ -1164,23 +1165,8 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     /** The players a ram strikes, this view. */
     const charged = new Set(diff.faceHits.filter((h) => combat?.hitAt.has(h.seq) === true).map((h) => h.playerId));
 
-    /** Who stood on a battlefield as this fought, in whichever of `before`/the view just drawn still has it. */
-    const controllerOf = (cardId: number): number | null => {
-      for (const v of [before, prevView]) {
-        const found = v?.players.find((p) => p.battlefield.some((c) => c.id === cardId));
-        if (found !== undefined) return found.id;
-      }
-      return null;
-    };
-    const cardOn = (cardId: number): BoardCard | null => {
-      for (const v of [before, prevView]) {
-        for (const p of v?.players ?? []) {
-          const found = p.battlefield.find((c) => c.id === cardId);
-          if (found !== undefined) return found;
-        }
-      }
-      return null;
-    };
+    /** A card as it stood on a battlefield in this fight, and whose: in `before`, else in the view just drawn. */
+    const fought = (cardId: number) => battlefieldEntry(before, cardId) ?? battlefieldEntry(prevView, cardId);
     /**
      * `playerId`'s own sources that struck in this combat (see the header's "A life gain in combat"):
      * lifelink-tagged ones win when any are, else every source of theirs that landed a blow this view.
@@ -1193,14 +1179,14 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       ];
       const bySource = new Map<number, { cardId: number; at: number; amount: number }>();
       for (const h of struck) {
-        if (h.cardId === null || controllerOf(h.cardId) !== playerId) continue;
+        if (h.cardId === null || fought(h.cardId)?.player.id !== playerId) continue;
         const at = combat.hitAt.get(h.seq);
         if (at === undefined) continue;
         const prior = bySource.get(h.cardId);
         if (prior === undefined || h.amount > prior.amount) bySource.set(h.cardId, { cardId: h.cardId, at, amount: h.amount });
       }
       const all = [...bySource.values()];
-      const lifelinkers = all.filter((s) => hasKeyword(cardOn(s.cardId)?.keywords, 'lifelink'));
+      const lifelinkers = all.filter((s) => hasKeyword(fought(s.cardId)?.card.keywords, 'lifelink'));
       return lifelinkers.length > 0 ? lifelinkers : all;
     };
 

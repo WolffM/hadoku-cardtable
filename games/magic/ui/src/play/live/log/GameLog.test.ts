@@ -14,7 +14,7 @@ import type { ReplayData, ReplayHeader } from '../../../replay/transport.ts';
 import { closeMatch } from '../match.ts';
 
 import type { Say } from '../match.ts';
-import type { BoardPlayer, BoardView } from '../../adapter.ts';
+import type { BoardPlayer, BoardView } from '../../board-view.ts';
 import { GameLog } from './GameLog.tsx';
 import { buildLog } from './model.ts';
 import { revealScroll } from './reveal.ts';

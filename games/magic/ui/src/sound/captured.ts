@@ -11,7 +11,8 @@
 
 import { SOUND_ROLES } from '@hadoku/shared';
 
-import { toBoardView, type BoardView } from '../play/adapter.ts';
+import { toBoardView } from '../play/adapter.ts';
+import type { BoardView } from '../play/board-view.ts';
 import { loadPackets, PLAY_FIXTURES } from '../play/fixtures.ts';
 import { foldPackets } from '../play/fold.ts';
 import { deriveSoundEvents } from '../play/live/sound-events.ts';

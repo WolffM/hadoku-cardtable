@@ -17,7 +17,7 @@
  * turn — nothing told the two apart. `Board.tsx` passes `player.clock.grace` straight through; this file does not
  * derive it from `ms`/`running` itself — the server (`Match.clockGrace`, cardtable's server) is
  * what actually knows whether this instant is inside the grace, and rides it on `SeatIdentity.clock`
- * (`adapter.ts`'s `PlayerClock.grace`).
+ * (`board-view.ts`'s `PlayerClock.grace`).
  *
  * `paused`: the room's leader or an operator has stopped both clocks. The face's hands become two
  * pause bars, so a stopped clock never reads as one merely waiting on the other seat.
@@ -25,7 +25,7 @@
 
 import { useEffect, useState } from 'react';
 
-import type { PlayerClock } from '../adapter.ts';
+import type { PlayerClock } from '../board-view.ts';
 
 import './clock.css';
 

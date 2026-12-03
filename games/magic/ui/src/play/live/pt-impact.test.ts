@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../adapter.ts';
+import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { BEAT_STAGGER_MS } from '../motion.ts';
 import { diffViews, installNumbers } from './numbers.ts';
 import { impactBadge, PT_IMPACT_MS, ptChanges, ptDirection, type PT, type PTChange } from './pt-impact.ts';

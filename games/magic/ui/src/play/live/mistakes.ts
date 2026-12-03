@@ -32,7 +32,7 @@
  * those is mana: a card the bridge does not name still says nothing.
  */
 
-import type { BoardPlayer, BoardView } from '../adapter.ts';
+import { battlefieldEntry, type BoardView } from '../board-view.ts';
 
 export type MistakeKey = 'land' | 'priority' | 'sick' | 'mana';
 
@@ -51,30 +51,24 @@ export const MISTAKE_LINES: Readonly<Record<MistakeKey, string>> = {
 const LAND = /\bLand\b/;
 const CREATURE = /\bCreature\b/;
 
-/** `cardId` off the viewer's own hand or battlefield — the only two zones a mistake can name. */
-function ownCard(me: BoardPlayer, cardId: number): BoardPlayer['battlefield'][number] | undefined {
-  return (me.hand ?? []).find((c) => c.id === cardId) ?? me.battlefield.find((c) => c.id === cardId);
-}
-
 /**
  * A board click `match.ts`'s `refusal()` turned away. `reason` is `refusal()`'s own return value —
  * this function reads it, never recomputes it, so the two stay one rule. Null for everything this
  * classifier cannot say for certain.
  *
- * **Every shape below is about this seat trying to ACT with its own card** — `ownCard`'s own two
- * zones. A click on anything else (a graveyard or exile card, either seat's; the opponent's
- * battlefield) was never an attempt to act, whatever `reason` reads as: Board.tsx sends every
- * unselectable card's click here, including a plain click to look at a card never offered to this
- * seat. The operator's own report was exactly that: clicking an opponent's permanent while this
- * seat waited (match m-dadc9e87cb11, seat 1 clicking seat 0's own battlefield cards) read
- * `nothing-offered` and said "I have to wait for priority" for a card this seat was never trying
- * to play or activate. `card` is looked up once, first, so neither check below can fire for it.
+ * **Every shape below is about this seat trying to ACT with its own card**, in its own hand or on
+ * its own battlefield. A click on anything else (a graveyard or exile card, either seat's; the
+ * opponent's battlefield) was never an attempt to act, whatever `reason` reads as: Board.tsx sends
+ * every unselectable card's click here, including a plain click to look at an opponent's permanent
+ * while this seat waits, which reads `nothing-offered` and is no mistake of this seat's. `card` is
+ * looked up once, first, so neither check below can fire for it.
  */
 export function mistakeOfClick(view: BoardView | null, reason: string, cardId: number, unaffordable: ReadonlySet<number> | null = null): MistakeKey | null {
   if (view === null) return null;
   const me = view.players.find((p) => p.isViewer);
   if (me === undefined) return null;
-  const card = ownCard(me, cardId);
+  const field = battlefieldEntry(view, cardId);
+  const card = (me.hand ?? []).find((c) => c.id === cardId) ?? (field?.player === me ? field.card : undefined);
   if (card === undefined) return null;
   // `InputPassPriority` and the gap between one input ending and the next starting read
   // `nothing-offered`/`no-input`/`offer-of-another-input` — either way, a press with no priority on

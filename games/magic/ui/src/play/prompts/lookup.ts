@@ -25,7 +25,8 @@ import { currentFace, DELTA_TYPE, deltaKey, intOf, strOf, type ServerFrame } fro
 import { LIFE_PAYMENT_LINE } from '@hadoku/shared';
 import type { TileCard } from '../../components/faceCrop.ts';
 
-import { cardFaces, copyOfCard, type BoardCopy } from '../adapter.ts';
+import { cardFaces, copyOfCard } from '../adapter.ts';
+import type { BoardCopy } from '../board-view.ts';
 import type { WireState } from '../fold.ts';
 
 export interface PromptCardFacts {

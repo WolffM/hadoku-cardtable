@@ -14,7 +14,7 @@
  */
 import { flushSync } from 'react-dom';
 
-import { viewerOf, type BoardView } from './adapter.ts';
+import { viewerOf, type BoardView } from './board-view.ts';
 import { NO_ARRANGEMENT, withHandMove, type Arrangement, type DropTarget } from './arrangement.ts';
 
 /**

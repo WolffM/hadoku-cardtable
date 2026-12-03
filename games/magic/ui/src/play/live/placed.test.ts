@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // file, so the credit's own import is answered from the module cache: fetched inside a test, the half
 // megabyte crosses to a main thread that is serving every other worker, and took longer than a wait allows.
 import '../../draft/art-artists.json';
-import type { BoardView, StackEntry } from '../adapter.ts';
+import type { BoardView, StackEntry } from '../board-view.ts';
 import { boardStage, CUE, GLIDE_MS, PLACEMENT_WAIT_MS, unlockAfter } from '../motion.ts';
 import {
   besideSource,

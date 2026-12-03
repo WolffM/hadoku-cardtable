@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { BoardCard, BoardPlayer, BoardView } from '../adapter.ts';
+import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
 import { mistakeOfClick, MISTAKE_LINES, type MistakeKey } from './mistakes.ts';
 
 function card(id: number, typeLine: string, extra: Partial<BoardCard> = {}): BoardCard {

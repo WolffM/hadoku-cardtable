@@ -17,8 +17,8 @@ import type { BoardInteraction } from './interaction.ts';
 
 /** `hasKeyword(…, 'vigilance')` is read once per card drawn, so it counts the draws (`card-memo.test.ts` reads it the same way). */
 const drawn = vi.hoisted(() => ({ cards: 0 }));
-vi.mock('./adapter.ts', async (importOriginal) => {
-  const real = await importOriginal<typeof import('./adapter.ts')>();
+vi.mock('./card-words.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./card-words.ts')>();
   return {
     ...real,
     hasKeyword: (keywords: readonly string[] | undefined, keyword: string) => {

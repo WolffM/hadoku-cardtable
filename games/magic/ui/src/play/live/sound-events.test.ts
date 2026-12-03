@@ -4,7 +4,8 @@ import { LANDING_TIERS, type DraftCard } from '@hadoku/shared';
 
 import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
-import { toBoardView, type BoardCard, type BoardPlayer, type BoardView, type StackEntry } from '../adapter.ts';
+import { toBoardView } from '../adapter.ts';
+import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { loadPackets, PLAY_FIXTURES } from '../fixtures.ts';
 import { foldPackets } from '../fold.ts';
 import { type WireObject } from '../wire.ts';

@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import type { BoardCard } from './adapter.ts';
+import type { BoardCard } from './board-view.ts';
 import { copiesIn, drawnRows, group, handOrder, slotKey, withMove, type Arrangement, type Grouped } from './arrangement.ts';
 import { boardFromFixture, PLAY_FIXTURES } from './fixtures.ts';
 import { SNAP_RADIUS, snapTo, virtualColumns, type SlotGeometry } from './snap.ts';

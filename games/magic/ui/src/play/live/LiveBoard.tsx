@@ -175,7 +175,7 @@ import { usePrefs } from '@wolffm/prefs-client/react';
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
 import { ActionButton } from '@hadoku/game-ui/components/ActionButton.tsx';
 import { NO_FACE, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
-import { opponentOf, sameValue, seatOfCard, viewerOf, type BoardView, type PoolColor, type StackEntry } from '../adapter.ts';
+import { opponentOf, sameValue, seatOfCard, viewerOf, type BoardView, type PoolColor, type StackEntry } from '../board-view.ts';
 import { Board } from '../Board.tsx';
 import type { BoardLayout } from '../arrangement.ts';
 import type { BoardInteraction, HeldTags } from '../interaction.ts';

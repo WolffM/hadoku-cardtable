@@ -2,7 +2,7 @@
  * What the board's marks say on hover (`./index.ts`). Our own words, short:
  * what the mark means for play, not the comprehensive rules.
  */
-import type { BoardCardChoice, BoardCardState, BoardCardWaiting, ChoiceKind, StateKind } from '../adapter.ts';
+import type { BoardCardChoice, BoardCardState, BoardCardWaiting, ChoiceKind, StateKind } from '../board-view.ts';
 
 /** A corner mark (`Board.tsx`'s `StateMarks`). */
 export const MARK_TIP: Readonly<Record<'sick' | 'cantBlock', string>> = {

@@ -19,7 +19,7 @@
  * `withAttachments` applies that after the player's arrangement, so rearranging the board cannot
  * separate them. The player decides where the stack sits; Forge decides what is in it.
  */
-import type { BoardCard } from './adapter.ts';
+import type { BoardCard } from './board-view.ts';
 
 /**
  * Item 11. *"i said this should be an alternate ui and the real ui should

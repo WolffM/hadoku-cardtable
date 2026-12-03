@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Arrangement } from '../arrangement.ts';
-import type { BoardCard } from '../adapter.ts';
+import type { BoardCard } from '../board-view.ts';
 import { boardFromFixture, PLAY_FIXTURES } from '../fixtures.ts';
 import { actionsFor, CARD_ACTIONS, pilesOf, sameToken, sameTokensAs, stackGroups, withStacked, type CardActionContext } from './actions.ts';
 

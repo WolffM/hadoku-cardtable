@@ -23,7 +23,7 @@
  */
 import type { GameLogLine } from '@hadoku/forge-wire';
 
-import { seatRenamer, type SeatRename } from '../../adapter.ts';
+import { seatRenamer, type SeatRename } from '../../board-view.ts';
 import type { Say } from '../match.ts';
 
 /** Whose line it is, from the viewer's side. */

@@ -26,7 +26,7 @@ import {
   type LongFrame,
   type ObserverClass,
 } from './frame-watch.ts';
-import type { BoardView } from '../adapter.ts';
+import type { BoardView } from '../board-view.ts';
 
 type Data = Record<string, string | number | boolean>;
 

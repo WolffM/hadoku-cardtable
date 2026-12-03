@@ -287,7 +287,7 @@ import {
 import { CardOnBoard, HoldsContext, type BoardHolds } from './CardOnBoard.tsx';
 import { usePortraitHandPeek, usePortraitLanes, usePortraitLayout, usePortraitZoom } from './portrait.ts';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
-import { type BoardCard, type BoardPlayer, type BoardView, type StackEntry, viewerOf } from './adapter.ts';
+import { battlefieldEntry, onOwnBattlefield, type BoardCard, type BoardPlayer, type BoardView, type StackEntry, viewerOf } from './board-view.ts';
 import { mountInspector } from './inspect/index.ts';
 import { mountTips } from './tip/index.ts';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
@@ -1225,7 +1225,7 @@ export function Board({
   let leaving = shown.leaving;
   if (shown.view !== view) {
     let next: ReadonlyMap<number, Leaving> = leaving;
-    for (const id of leaving.keys()) if (view.players.some((p) => p.battlefield.some((c) => c.id === id))) next = placeClosed(next, id);
+    for (const id of leaving.keys()) if (battlefieldEntry(view, id) !== undefined) next = placeClosed(next, id);
     // Indexed as the battlefield is drawn, with the places still kept: a wipe Forge sends in two views keeps every gap where its card stood.
     const gone = fastMode ? [] : departuresOf(shown.view, view, [...next.values()].map((l) => l.departure));
     if (gone.length > 0) next = new Map([...next, ...gone.map((departure) => [departure.cardId, { departure, at: Date.now() }] as const)]);
@@ -1398,7 +1398,7 @@ export function Board({
     // Never reached — `slot` narrows `withMove`'s own `BoardRow` for the type checker, the
     // runtime fact being that `useArrangeDrag` never starts a drag from a hand card at all.
     if (slot === 'hand') return;
-    if (!cardIds.every((id) => viewer.battlefield.some((c) => c.id === id))) return;
+    if (!cardIds.every((id) => onOwnBattlefield(view, id))) return;
     setArranged(
       key,
       viewer.id,
@@ -1453,7 +1453,8 @@ export function Board({
       if (pending === undefined) continue;
       // A placement takes its card whenever it is on the battlefield — already there, or arriving
       // later: the message is the authority, whichever came first.
-      const card = pending.expiresAt < now ? undefined : player.battlefield.find((c) => c.id === pending.cardId);
+      const entry = pending.expiresAt < now ? undefined : battlefieldEntry(view, pending.cardId);
+      const card = entry?.player.id === player.id ? entry.card : undefined;
       if (card !== undefined) {
         next = withMove(
           group(player.battlefield, player.id, next, boardLayout, foreignBattlefieldOf(player.id)),

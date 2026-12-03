@@ -132,7 +132,7 @@
  * and drops a creature once it is already assigned to one — so the undo
  * click had nowhere to land either. `declaredBlockers` offers it back, off
  * the SAME wire fact `gestures/install.ts`'s `blockArrows` draws from: the
- * planned map (`adapter.ts`'s `CombatBand.plannedBlockers`).
+ * planned map (`board-view.ts`'s `CombatBand.plannedBlockers`).
  *
  * ### Players
  *
@@ -264,7 +264,9 @@ import { watchRestart } from '@hadoku/game-ui/restart-notice.ts';
 
 import { defaultSocketPath, openSocket, socketOptions } from '@hadoku/game-ui/room/socket-options.ts';
 import { normalizeAvatarId } from '@hadoku/game-ui/room/avatar.ts';
-import { attackLockedIn, drawsFaceUp, hasKeyword, keepUnchangedCards, manaCostTokens, opponentOf, toBoardView, viewerOf, type BoardCard, type BoardView, type DamageHit, type DeathCause, type FaceHit, type PlayerClock, type PoolColor } from '../adapter.ts';
+import { keepUnchangedCards, manaCostTokens, toBoardView } from '../adapter.ts';
+import { attackLockedIn, battlefieldEntry, drawsFaceUp, onOwnBattlefield, opponentOf, viewerOf, type BoardCard, type BoardView, type DamageHit, type DeathCause, type FaceHit, type PlayerClock, type PoolColor } from '../board-view.ts';
+import { hasKeyword } from '../card-words.ts';
 import type { Revealed } from './numbers.ts';
 import { shownFlip, shownRoll, type ShownFlip, type ShownRoll } from './shown.ts';
 import { preloadMatchArt } from './art-preload.ts';
@@ -2778,9 +2780,8 @@ export function lifePayer(match: LiveMatch): number | null {
  * one) is honoured exactly as Forge currently sees it.
  */
 function isOwnBattlefieldLand(view: BoardView, id: number): boolean {
-  const me = viewerOf(view);
-  const card = me?.battlefield.find((c) => c.id === id);
-  return card !== undefined && card.card.typeLine.includes('Land');
+  const entry = battlefieldEntry(view, id);
+  return entry?.player.isViewer === true && entry.card.card.typeLine.includes('Land');
 }
 
 /**
@@ -3022,7 +3023,7 @@ function soleAttacker(match: LiveMatch): number | null {
  *
  * So this offers every creature the viewer's own that the wire already says
  * is blocking SOMETHING, read off `view.combat`'s planned map
- * (`adapter.ts`'s `CombatBand.plannedBlockers`, which rides
+ * (`board-view.ts`'s `CombatBand.plannedBlockers`, which rides
  * `AttackersWithPlannedBlockers` the whole time `InputBlock` runs). A
  * click Forge actually refuses (it is blocking a different attacker than the
  * current one) costs nothing: `selectCard` only ever offers the click, Forge
@@ -3144,8 +3145,7 @@ export type AttackAssignment = 'assign' | 'already' | null;
 export function attackAssignment(match: LiveMatch, attacker: number, target: { kind: 'card' | 'player'; id: number }): AttackAssignment {
   const view = match.view;
   if (view === null || !declaringAttackers(match)) return null;
-  const me = viewerOf(view);
-  if (me === undefined || !me.battlefield.some((c) => c.id === attacker)) return null;
+  if (!onOwnBattlefield(view, attacker)) return null;
   const isDefender =
     target.kind === 'player'
       ? view.players.some((p) => p.id === target.id && !p.isViewer)
@@ -3224,8 +3224,8 @@ export function undoableManaSource(match: LiveMatch, ask: LiveAsk): number | nul
   // seat's own click that began this act at priority does ({@link LiveMatch.actCard}).
   const card = ask.source?.card.id ?? match.actCard;
   if (card === null) return null;
-  const tapped = match.view?.players.some((p) => p.isViewer && p.battlefield.some((c) => c.id === card && c.tapped)) === true;
-  return tapped ? card : null;
+  const entry = battlefieldEntry(match.view, card);
+  return entry?.player.isViewer === true && entry.card.tapped ? card : null;
 }
 
 /**
@@ -3239,7 +3239,10 @@ export function undoManaChoice(match: LiveMatch, ask: Extract<LiveAsk, { method:
   // would name the input Forge leaves once the colour is in, and be refused as stale. Its next one counts.
   const tappedIn = match.inputId;
   if (first === undefined || !answerAsk(match, ask.callId, 'getChoices', [first.key])) return;
-  const tapped = (): boolean => match.view?.players.some((p) => p.isViewer && p.battlefield.some((c) => c.id === source && c.tapped)) === true;
+  const tapped = (): boolean => {
+    const entry = battlefieldEntry(match.view, source);
+    return entry?.player.isViewer === true && entry.card.tapped;
+  };
   afterState(
     match,
     () => match.asks.length === 0 && (tappedIn === null || match.inputId !== tappedIn) && tapped() && boardInteraction(match).selectable.has(source),
@@ -3277,7 +3280,7 @@ export function isBlockAssignment(match: LiveMatch, blocker: number, attacker: n
  * against the attacker's live `menace` keyword instead of parsing that prose, so it names the
  * right attacker rather than guessing one out of it, and it keeps working for anything that GRANTS
  * menace (an aura, an anthem) the same as a card printed with it, because `keywords` is Forge's
- * current list either way (`adapter.ts`'s `hasKeyword`, not the printed-only one).
+ * current list either way (`card-words.ts`'s `hasKeyword`, not the printed-only one).
  *
  * Once Done Blocking actually applies, Forge's own refusal has already ruled out exactly this
  * shape (one blocker on a menace attacker) — so it only ever holds while the window is still
@@ -3304,7 +3307,7 @@ export function insufficientBlockers(view: BoardView): ReadonlySet<number> {
  */
 export function ownBlocker(match: LiveMatch, card: number): boolean {
   if (blockFocusOf(match) === null) return false;
-  return match.view?.players.some((p) => p.isViewer && p.battlefield.some((c) => c.id === card)) === true;
+  return onOwnBattlefield(match.view, card);
 }
 
 /** The attackers `blocker` is assigned to right now — the first attacker of each band whose planned blockers name it. */
@@ -3389,7 +3392,7 @@ export type AttackIntent = 'sent' | 'declared' | 'refused';
 function noteAttackIntent(match: LiveMatch, cardId: number): void {
   if (!declaringAttackers(match)) return;
   // A click on a defender picks what to attack; only the seat's own cards attack.
-  if (!match.view!.players.some((p) => p.isViewer && p.battlefield.some((c) => c.id === cardId))) return;
+  if (!onOwnBattlefield(match.view, cardId)) return;
   const turn = match.view!.turn;
   if (match.attackIntent === null || match.attackIntent.turn !== turn) match.attackIntent = { turn, ids: new Set() };
   match.attackIntent.ids.add(cardId);

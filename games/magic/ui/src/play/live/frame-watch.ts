@@ -38,7 +38,7 @@
  */
 import type { ClientEvent } from '@hadoku/shared';
 
-import type { BoardView } from '../adapter.ts';
+import type { BoardView } from '../board-view.ts';
 import { workSpent } from './work-meter.ts';
 
 type Data = ClientEvent['data'];

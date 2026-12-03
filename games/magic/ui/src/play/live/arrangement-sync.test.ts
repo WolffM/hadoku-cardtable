@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ARRANGEMENT_EVENT } from '@hadoku/shared';
 
-import type { BoardView } from '../adapter.ts';
+import type { BoardView } from '../board-view.ts';
 
 const board = vi.hoisted(() => ({
   applyTheirArrangement: vi.fn(),

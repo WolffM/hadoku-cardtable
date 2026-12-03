@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { LiveClickables } from './match.ts';
-import type { BoardView, StackEntry } from '../adapter.ts';
+import type { BoardView, StackEntry } from '../board-view.ts';
 import { drawnOfferOf, dropMarked, resolvedByAnother, type OfferFacts, type OfferHold } from './offer-hold.ts';
 import { HOLD_MAX_MS } from './timed-hold.ts';
 

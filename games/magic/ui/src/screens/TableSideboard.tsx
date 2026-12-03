@@ -110,7 +110,7 @@ export function TableSideboard({ roomId, tableId, refresh, tables: given }: Tabl
   /**
    * Once the next game exists (this screen's own ask, right away, or its own feed-triggered table
    * read, once the OTHER screen's ask lands), this stays here — never the board — with one press
-   * onward. `openNewMatch` is called ONLY from that press, exactly as `GameResultScreen`'s own.
+   * onward. Only the player's own press on it enters the newer game, as on `GameResultScreen`.
    */
   const next = readyMatchId ?? table?.room.matchId ?? null;
 

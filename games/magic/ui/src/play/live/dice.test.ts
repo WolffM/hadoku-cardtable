@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { BoardPlayer, BoardView } from '../adapter.ts';
+import type { BoardPlayer, BoardView } from '../board-view.ts';
 import { boardStage } from '../motion.ts';
 import { Stage } from '@hadoku/ui-shell/motion';
 import { diceOf, diePath, facesOf, installDice, nextFace, rollMs, shapeOf, TUMBLE_MS, tumbleFrames } from './dice.ts';

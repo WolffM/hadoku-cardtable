@@ -4,7 +4,7 @@
  * prompt (Heirloom Epic's tap choice, Draft Major #1) reads as the copy it is, exactly as it does on
  * the battlefield. The rules are `card.css`'s `.board-card__mark*`.
  */
-import type { BoardCopy } from './adapter.ts';
+import type { BoardCopy } from './board-view.ts';
 
 /** A state that draws as a corner mark. The rest of them draw as themselves. */
 export type StateMark = 'sick' | 'cantBlock' | 'copy';

@@ -18,7 +18,7 @@ import { createElement } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 
 import { cardImageUrl } from '../../draft/cardImage.ts';
-import type { BoardCard, BoardPlayer, BoardView } from '../adapter.ts';
+import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
 import { Board } from '../Board.tsx';
 import type { BoardInteraction } from '../interaction.ts';
 import { CARD_LONG_PRESS, LONG_PRESS_MS, mountInspector, OPEN_WINDOW, openCardView, PREF_W, type CardLongPress } from './index.ts';

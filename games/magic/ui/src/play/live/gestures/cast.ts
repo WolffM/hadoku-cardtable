@@ -19,8 +19,8 @@
  * on its own zone and the viewer's battlefield while a card is lifted.
  */
 import { clearPlacementColumns, showPlacementColumns } from '../../placement.ts';
-import { viewerOf } from '../../adapter.ts';
-import type { BoardView } from '../../adapter.ts';
+import { battlefieldEntry, viewerOf } from '../../board-view.ts';
+import type { BoardView } from '../../board-view.ts';
 import type { LiveMatch } from '../match.ts';
 import { handCardWidth, sizeAsCard } from '../../card-size.ts';
 import { GLIDE_MS } from '../../motion.ts';
@@ -298,13 +298,8 @@ export const CAST_LANDING_ATTR = 'data-cast-landing';
  * slot and nothing more).
  */
 export function castLandingWeight(view: BoardView | null, cardId: number | null): EntryWeight | null {
-  if (cardId === null || view === null) return null;
-  for (const p of view.players) {
-    const card = p.battlefield.find((c) => c.id === cardId);
-    if (card === undefined) continue;
-    return landingWeight(entryHeft(card.card));
-  }
-  return null;
+  const card = cardId === null ? undefined : battlefieldEntry(view, cardId)?.card;
+  return card === undefined ? null : landingWeight(entryHeft(card.card));
 }
 
 /**

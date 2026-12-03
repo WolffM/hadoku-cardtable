@@ -47,7 +47,7 @@ import { useNamedArt } from '../../../screens/libraryPeek.ts';
 import { ActionButton } from '@hadoku/game-ui/components/ActionButton.tsx';
 import { Avatar } from '@hadoku/game-ui/components/Avatar.tsx';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
-import { opponentOf, viewerOf, type BoardPlayer, type BoardView } from '../../adapter.ts';
+import { opponentOf, viewerOf, type BoardPlayer, type BoardView } from '../../board-view.ts';
 import { poisonOf, POISON_TO_LOSE } from '../../Board.tsx';
 import { CheckMark } from '../../marks.tsx';
 import { GoLink } from '../../../screens/GoLink.tsx';

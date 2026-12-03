@@ -33,7 +33,7 @@
  * Every element is in the board's overlay, never a transform on a card in a row (table-fit).
  */
 
-import { viewerOf, type BoardView } from '../adapter.ts';
+import { viewerOf, type BoardView } from '../board-view.ts';
 import { animate, everyFrame, prefersReducedMotion, Stage, timerSet, type AnimateContext } from '@hadoku/ui-shell/motion';
 import { battlefieldCard, faceBox, overlayOf } from './board-dom.ts';
 import type { ShownRoll } from './shown.ts';

@@ -9,7 +9,7 @@
  * cache.
  */
 
-import type { BoardCard, BoardView } from '../play/adapter.ts';
+import type { BoardCard, BoardView } from '../play/board-view.ts';
 import { preloadMatchArt } from '../play/live/art-preload.ts';
 import { subscribe } from '../play/live/match.ts';
 import { artReady, cardImageUrl } from '../draft/cardImage.ts';

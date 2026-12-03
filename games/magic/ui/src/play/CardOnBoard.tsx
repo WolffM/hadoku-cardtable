@@ -15,7 +15,7 @@
  *
  * A creature on a battlefield wears `3 / 1` — the current power and what is LEFT of the toughness — in a
  * badge this file draws (`PowerToughness`), because the art covers `CardTile`'s printed `.card__stat`.
- * `adapter.ts`'s `boardPT` decides what the numbers mean; this decides what they look like. Buffed is
+ * `board-view.ts`'s `boardPT` decides what the numbers mean; this decides what they look like. Buffed is
  * blue, hurt is red, and **colour is never the only signal**: each state also carries a marker glyph, a
  * heavier weight, and the whole thing in words in the badge's accessible name. A card with no printed base
  * draws plain, which is the honest answer and never a guessed buff.
@@ -37,17 +37,14 @@ import type { TileCard } from '../components/faceCrop.ts';
 import { colorWordToken, ManaPip } from '../components/ManaPip.tsx';
 import {
   boardPT,
-  counterGlyph,
-  hasKeyword,
-  keywordGlyph,
-  keywordTags,
   type BoardCard,
   type BoardCardChoice,
   type BoardCardState,
   type BoardCardWaiting,
   type BoardDoor,
   type PTState,
-} from './adapter.ts';
+} from './board-view.ts';
+import { counterGlyph, hasKeyword, keywordGlyph, keywordTags } from './card-words.ts';
 import { copiesIn, permanentType, type ArrangeSlot, type Pile } from './arrangement.ts';
 import { CornerMark, copyTip, type StateMark } from './copyMark.tsx';
 import { HiddenCard } from './HiddenCard.tsx';
@@ -93,7 +90,7 @@ function Loyalty({ entry }: { entry: BoardCard }) {
  * the 2 in the danger ink with no marker (the operator, 2026-10-11, *"just show
  * 4/2(red)"*), and its accessible name says the toughness and the damage.
  *
- * `adapter.ts`'s `boardPT` decides what the numbers mean; this draws them. It
+ * `board-view.ts`'s `boardPT` decides what the numbers mean; this draws them. It
  * is the board's own badge rather than the tile's `.card__stat`, because the art
  * covers the tile and the printed stat with it, and because `CardTile` is not
  * this lane's file.
@@ -312,7 +309,7 @@ function StateMarks({ entry }: { entry: BoardCard }) {
  * are a signed number (`+3`, `−1`). The operator, 2026-11-30, on a card wearing several kinds:
  * *"make sure that a creature with multiple different kinds of counters on it has different
  * markers for each of them"*, and *"hovering the counter tells you what it is"*. So a kind the Mana
- * font draws (`adapter.ts`'s `counterGlyph`: charge, time, shield, stun, lore …) is its glyph and
+ * font draws (`card-words.ts`'s `counterGlyph`: charge, time, shield, stun, lore …) is its glyph and
  * its count, and any other kind its count and its name, clipped by the stylesheet. The tip
  * (`counterTip`) and the list's accessible name say each in full.
  */
@@ -537,7 +534,7 @@ function CostNow({ entry, cost }: { entry: BoardCard; cost: NonNullable<HeldTags
 }
 
 /**
- * A keyword tag: its Mana ability glyph in a round chip (`adapter.ts`'s `keywordGlyph`), our own
+ * A keyword tag: its Mana ability glyph in a round chip (`card-words.ts`'s `keywordGlyph`), our own
  * mark where the board already draws one for it (storm, the seat status's), or its first two
  * letters where neither is. The word itself is the tip's and the rail's label's.
  */
@@ -1023,7 +1020,7 @@ function protectionOf(keywords: readonly string[] | undefined): 'shroud' | 'hexp
 
 /**
  * A Room's two doors as the tiles to draw, left then right — its faces, each cropped to its half of
- * the card and marked with its state (`adapter.ts`'s `BoardCard.doors`). Null for any other card.
+ * the card and marked with its state (`board-view.ts`'s `BoardCard.doors`). Null for any other card.
  */
 function roomDoors(entry: BoardCard): readonly [TileCard, TileCard] | null {
   if (entry.doors === undefined) return null;

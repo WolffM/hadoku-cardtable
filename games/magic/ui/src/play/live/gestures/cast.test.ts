@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CAST_LANDING_ATTR, CAST_LIFT_ATTR, castLandingWeight, landCastGhost } from './cast.ts';
 import { GLIDE_MS } from '../../motion.ts';
 import { entryHeft, entryWeight } from '../entries.ts';
-import type { BoardCard, BoardPlayer, BoardView } from '../../adapter.ts';
+import type { BoardCard, BoardPlayer, BoardView } from '../../board-view.ts';
 
 afterEach(() => {
   document.body.innerHTML = '';

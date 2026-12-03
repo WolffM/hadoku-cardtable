@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { createElement } from 'react';
 
-import type { BoardCard, BoardCardRelation } from './adapter.ts';
+import type { BoardCard, BoardCardRelation } from './board-view.ts';
 import { Relations, relationLabel } from './Relations.tsx';
 
 afterEach(cleanup);

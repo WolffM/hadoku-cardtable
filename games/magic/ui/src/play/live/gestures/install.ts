@@ -307,7 +307,7 @@ import { guardTextSelection } from './text-press.ts';
 import { commitStackTarget, stackAsk, stackItemBox, stackItemUnder } from './stack.ts';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
 import { centreOf } from '../../lift.ts';
-import { viewerOf } from '../../adapter.ts';
+import { battlefieldEntry, viewerOf } from '../../board-view.ts';
 import { battlefieldCard, cardBox, faceBox, overlayOf } from '../board-dom.ts';
 import { boxOf, cardIdUnder, targetUnder } from './targets.ts';
 import { CARD_LONG_PRESS, openCardView, refreshCardView, type CardViewAction } from '../../inspect/index.ts';
@@ -476,7 +476,7 @@ function offersCard(match: LiveMatch, id: number): boolean {
 
 /** Forge's state has the card on a battlefield — the one zone that draws an element per card for it to land on. */
 function onBattlefield(match: LiveMatch, id: number): boolean {
-  return (match.view?.players ?? []).some((p) => p.battlefield.some((c) => c.id === id));
+  return battlefieldEntry(match.view, id) !== undefined;
 }
 
 /**

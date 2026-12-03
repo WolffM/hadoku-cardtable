@@ -5,7 +5,7 @@
 
 import type { ReactNode } from 'react';
 
-import type { BoardPlayer } from './adapter.ts';
+import type { BoardPlayer } from './board-view.ts';
 import { untucked } from './arrangement.ts';
 import type { BoardInteraction } from './interaction.ts';
 import { ExileArt, GraveyardArt, HandArt, InitiativeArt, MonarchArt } from './marks.tsx';

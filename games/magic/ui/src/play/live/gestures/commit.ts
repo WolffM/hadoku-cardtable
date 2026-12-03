@@ -22,7 +22,7 @@ import {
   selectPlayer,
   type LiveMatch,
 } from '../match.ts';
-import { viewerOf } from '../../adapter.ts';
+import { viewerOf } from '../../board-view.ts';
 import { cardBox } from '../board-dom.ts';
 import { cardElements, cardIdUnder, targetUnder } from './targets.ts';
 import type { DragState, DropTarget } from './types.ts';
