@@ -407,7 +407,7 @@ export function drawArrow(overlay: HTMLElement, spec: ArrowSpec): void {
   // A target that already has its arrow gets no second one. And a press that chose one stays under the
   // pointer: a drift of the hand repaints before Forge has answered, over a face no longer offered, so
   // until that answer the aim the press committed is the only arrow from its source.
-  if ((spec.snap !== null && spec.chosen?.has(spec.snap) === true) || awaiting(spec.source)) {
+  if (endsOnChosen(spec) || awaiting(spec.source)) {
     clearArrow(overlay);
     return;
   }
@@ -427,6 +427,18 @@ export function drawArrow(overlay: HTMLElement, spec: ArrowSpec): void {
   positionArrow(svg, aimed.from, aimed.tip, box, to);
   if (to !== undefined) markArrow(svg, to, box);
   else svg.querySelector('.arrow__mark')?.remove();
+}
+
+/**
+ * The arrow would end on a target already chosen: snapped to it, or, not snapped, with its tip (the
+ * pointer) inside it. The aim snaps only to what Forge offers this instant, and a chosen target can stop
+ * reading as offered while the pointer is still on it, so the snap alone let a second arrow stand there.
+ */
+function endsOnChosen(spec: ArrowSpec): boolean {
+  if (spec.chosen === undefined || spec.chosen.size === 0) return false;
+  if (spec.snap !== null) return spec.chosen.has(spec.snap);
+  for (const el of spec.chosen) if (within(el.getBoundingClientRect(), spec.to)) return true;
+  return false;
 }
 
 /** The element each targeter's tip snapped to when it was last drawn. */
