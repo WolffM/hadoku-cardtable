@@ -9,7 +9,7 @@ presses it, as `seats-remove`, `seats-bot`, …):
 
 ```sh
 K=$(node -p "require('./.devvault.local.json').key")
-curl -s -A "Mozilla/5.0 hadoku-agent" -H "X-User-Key: $K" \
+curl -s -A "Mozilla/5.0 hadoku-agent" -H "X-User-Key: $K" -H "X-Hadoku-Install: $(cat ~/.config/hadoku/install-id 2>/dev/null)" \
   "https://hadoku.me/health/api/service-events?service=cardtable&since=2026-11-29T00:00:00Z" | grep admin-act
 ```
 
