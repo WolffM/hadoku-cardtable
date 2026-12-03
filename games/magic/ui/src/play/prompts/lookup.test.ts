@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
+import { HIDDEN_CARD_NAME, toBoardView } from '../adapter.ts';
 import { withServerArt } from '../art.testing.ts';
+import { drawnCards, type BoardCard } from '../board-view.ts';
+import { loadPackets, PLAY_FIXTURES } from '../fixtures.ts';
+import { foldPackets } from '../fold.ts';
 import type { WireObject } from '../wire.ts';
 import { promptTileFor } from './PromptShell.tsx';
 import { isZoneDividerLabel, lookupFromState, offeredAbilityLabel, plainRulesText, promptLines, promptText, selectionText, translateTargetWords, type PromptParts } from './lookup.ts';
@@ -46,6 +50,78 @@ describe('lookupFromState', () => {
   it('a face the server sent no art id draws no art', () => {
     const tile = promptTileFor(lookupFromState(new Map([card(12), face(12, 'Forest', 'TRK')])), 12);
     expect(tile.scryfallId).toBeUndefined();
+  });
+});
+
+/*
+ * A prompt names a card the way the board draws it: the committed capture, one card changed, and the name the
+ * lookup gives set beside the name the board's own `BoardCard` carries for that id on the same state.
+ */
+describe('lookupFromState names a card as the board does', () => {
+  const fixture = PLAY_FIXTURES[0]!;
+  const ZONES = ['Hand', 'Library', 'Battlefield', 'Graveyard', 'Exile'] as const;
+
+  function setCard(state: Map<string, WireObject>, id: number, props: Record<string, unknown>): void {
+    const key = deltaKey(DELTA_TYPE.card, id);
+    state.set(key, { ...state.get(key)!, ...props } as WireObject);
+  }
+
+  /** Card `id` alone in `zone` of the viewer's side, out of every other list, with its `Zone` saying so. */
+  function moveTo(state: Map<string, WireObject>, id: number, zone: (typeof ZONES)[number]): void {
+    for (const pid of [0, 1]) {
+      const key = deltaKey(DELTA_TYPE.player, pid);
+      const player = state.get(key)!;
+      const lists = ZONES.map((z) => {
+        const ids = ((player[z] as { v?: { v: number }[] } | null | undefined)?.v ?? []).map((t) => t.v).filter((c) => c !== id);
+        return [z, { t: 'list', v: [...ids, ...(pid === fixture.viewerPlayerId && z === zone ? [id] : [])].map((v) => ({ t: 'int', v })) }];
+      });
+      state.set(key, { ...player, ...Object.fromEntries(lists) } as WireObject);
+    }
+    setCard(state, id, { Zone: { t: 'enum', c: 'forge.game.zone.ZoneType', v: zone } });
+  }
+
+  function setFace(state: Map<string, WireObject>, id: number, ordinal: number, props: Record<string, unknown>): void {
+    state.set(cardStateKey(id, ordinal), { _type: DELTA_TYPE.cardState, _id: id * 16 + ordinal, ...props } as WireObject);
+  }
+
+  /** The capture, and the id of a card on the viewer's battlefield to change. */
+  function capture(): { state: Map<string, WireObject>; id: number } {
+    const state = new Map(foldPackets(loadPackets(fixture)).state);
+    const id = toBoardView(state, 1, { viewerPlayerId: fixture.viewerPlayerId }).players.find((p) => p.isViewer)!.battlefield[0]!.id;
+    return { state, id };
+  }
+
+  /** The `BoardCard` the board draws for `id` on `state`. */
+  function boardCard(state: Map<string, WireObject>, id: number): BoardCard {
+    return toBoardView(state, 1, { viewerPlayerId: fixture.viewerPlayerId }).players.flatMap(drawnCards).find((c) => c.id === id)!;
+  }
+
+  it('a Room on the battlefield by both its doors, whichever door Forge shows', () => {
+    const { state, id } = capture();
+    moveTo(state, id, 'Battlefield');
+    setFace(state, id, 5, { Name: { t: 'str', v: 'Walk-In Closet' } });
+    setFace(state, id, 6, { Name: { t: 'str', v: 'Forgotten Cellar' } });
+    setCard(state, id, { Room: { t: 'bool', v: true }, LeftSplitState: { t: 'int', v: 5 }, RightSplitState: { t: 'int', v: 6 }, CurrentState: { t: 'int', v: 5 } });
+    expect(boardCard(state, id).card.name).toBe('Walk-In Closet // Forgotten Cellar');
+    expect(lookupFromState(state).card(id)?.name).toBe(boardCard(state, id).card.name);
+  });
+
+  it('a face-down exiled card the seat may look at by its Original face’s name (Hideaway, to the player who exiled it)', () => {
+    const { state, id } = capture();
+    moveTo(state, id, 'Exile');
+    setFace(state, id, 0, { Name: { t: 'str', v: 'Serra Angel' }, SetCode: { t: 'str', v: '' } });
+    setFace(state, id, 1, {});
+    const { Name: _name, ...view } = state.get(deltaKey(DELTA_TYPE.card, id))!;
+    state.set(deltaKey(DELTA_TYPE.card, id), { ...view, Facedown: { t: 'bool', v: true }, CurrentState: { t: 'int', v: 1 } } as WireObject);
+    expect(boardCard(state, id).card.name).toBe('Serra Angel');
+    expect(lookupFromState(state).card(id)?.name).toBe(boardCard(state, id).card.name);
+  });
+
+  it('a card whose face name is blank as one the seat may not see: no name, where the board draws it hidden', () => {
+    const { state, id } = capture();
+    setFace(state, id, 0, { ...state.get(cardStateKey(id, 0)), Name: { t: 'str', v: ' ' } });
+    expect(boardCard(state, id)).toMatchObject({ hidden: true, card: { name: HIDDEN_CARD_NAME } });
+    expect(lookupFromState(state).card(id)?.name).toBeNull();
   });
 });
 

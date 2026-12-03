@@ -663,6 +663,22 @@ describe('choices, generically', () => {
     expect(cardsById(view).get(21)!.choices).toEqual([{ kind: 'player', values: ['Bob'] }]);
   });
 
+  it('a known library top card’s chosen player is named as the board names the seat, not Forge’s raw name', () => {
+    const state = baseState();
+    const viewer = fixture.viewerPlayerId;
+    const other = viewer === 0 ? 1 : 0;
+    const id = cardIdNamed(state, 'Mountain');
+    for (const pid of [viewer, other]) {
+      for (const zone of ['Hand', 'Library', 'Battlefield', 'Graveyard', 'Exile']) {
+        const list = ((state.get(deltaKey(DELTA_TYPE.player, pid))?.[zone] as { v?: { v: number }[] } | undefined)?.v ?? []).map((t) => t.v);
+        setZone(state, pid, zone, [...(pid === viewer && zone === 'Library' ? [id] : []), ...list.filter((c) => c !== id)]);
+      }
+    }
+    setCard(state, id, 'ChosenPlayer', { t: 'int', v: other });
+    const view = toBoardView(state, 27, { viewerPlayerId: viewer, nameByPlayerId: new Map([[other, 'Bob']]) });
+    expect(view.players.find((p) => p.isViewer)!.libraryTop?.[0]).toMatchObject({ id, choices: [{ kind: 'player', values: ['Bob'] }] });
+  });
+
   it('a blank value is Forge’s "nothing chosen" — a cleared ChosenNumber, an empty list — never a tag', () => {
     const state = baseState();
     setCard(state, 21, 'ChosenNumber', { t: 'str', v: '' });

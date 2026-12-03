@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { battlefieldEntry, onOwnBattlefield, type BoardCard, type BoardPlayer, type BoardView } from './board-view.ts';
+import { battlefieldEntry, onOwnBattlefield, seatOfCard, type BoardCard, type BoardPlayer, type BoardView } from './board-view.ts';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ADAPTER = join(SRC, 'play/adapter.ts');
@@ -26,7 +26,7 @@ const card = (id: number): BoardCard => ({
   token: false,
 });
 
-const player = (id: number, isViewer: boolean, zones: Partial<Pick<BoardPlayer, 'hand' | 'battlefield' | 'graveyard'>>): BoardPlayer => ({
+const player = (id: number, isViewer: boolean, zones: Partial<Pick<BoardPlayer, 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'handShown' | 'libraryTop'>>): BoardPlayer => ({
   id,
   name: `player ${id}`,
   life: 20,
@@ -39,7 +39,9 @@ const player = (id: number, isViewer: boolean, zones: Partial<Pick<BoardPlayer, 
   libraryCount: 0,
   battlefield: zones.battlefield ?? [],
   graveyard: zones.graveyard ?? [],
-  exile: [],
+  exile: zones.exile ?? [],
+  ...(zones.handShown === undefined ? {} : { handShown: zones.handShown }),
+  ...(zones.libraryTop === undefined ? {} : { libraryTop: zones.libraryTop }),
 });
 
 const me = player(1, true, { hand: [card(10)], battlefield: [card(11)], graveyard: [card(12)] });
@@ -72,6 +74,27 @@ describe('which battlefield holds a card', () => {
     expect(onOwnBattlefield(view, 11)).toBe(true);
     for (const id of [21, 10, 12, 99]) expect(onOwnBattlefield(view, id)).toBe(false);
     expect(onOwnBattlefield(undefined, 11)).toBe(false);
+  });
+});
+
+describe('whose side of the table draws a card', () => {
+  const mine = player(1, true, { hand: [card(10)], battlefield: [card(11)], graveyard: [card(12)], exile: [card(13)] });
+  const theirs = player(2, false, { handShown: [null, card(23)], libraryTop: [card(24)], exile: [card(25)] });
+  const table: BoardView = { ...view, players: [mine, theirs] };
+
+  it('finds a card another seat was shown: one in its revealed hand, one known on top of its library', () => {
+    expect(seatOfCard(table, 23)).toBe(theirs);
+    expect(seatOfCard(table, 24)).toBe(theirs);
+  });
+
+  it('finds a card on a battlefield, in a graveyard, in exile and in the viewer\'s hand', () => {
+    for (const id of [10, 11, 12, 13]) expect(seatOfCard(table, id), `card ${id}`).toBe(mine);
+    expect(seatOfCard(table, 25)).toBe(theirs);
+  });
+
+  it('finds no seat for a card no side draws', () => {
+    expect(seatOfCard(table, 99)).toBeUndefined();
+    expect(seatOfCard(null, 10)).toBeUndefined();
   });
 });
 
