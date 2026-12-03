@@ -408,6 +408,12 @@ describe('a pick of some (Forge’s `many`)', () => {
     expect(answers).toEqual([{ ordered: ['s1'], rememberDecision: false }]);
     expectWireReply('order', answers[0]);
   });
+
+  it('a zone the server names (a split into two piles) is headed by that name', () => {
+    const ask = cardsAsk({ title: 'Divide cards into two piles', top: 'Pile 1', sourceName: 'Pile 2', remainingObjectsMin: 0, remainingObjectsMax: 3 });
+    const { container } = zones(ask);
+    expect(heads(container)).toEqual(['Pile 2', 'Pile 1']);
+  });
 });
 
 describe('manipulateCardList: Top | Bottom of the library', () => {

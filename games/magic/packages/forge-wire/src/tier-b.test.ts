@@ -23,6 +23,7 @@ import { CLIENT_FRAME_EXAMPLES, SERVER_FRAME_EXAMPLES } from './examples.ts';
 import { malformedTable } from './malformed.ts';
 import { safeParseClientFrame, safeParseServerFrame } from './envelope.ts';
 import {
+  OrderSchema,
   SelectPlayerSchema,
   SendYieldUpdateSchema,
   SetHighlightedSchema,
@@ -404,5 +405,14 @@ describe('wave 52 §S — the offer facts and the confirm ability are strict and
     const base = { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Choose the one to stay on battlefield', card: null };
     expect(ShowPromptMessageSchema.safeParse({ ...base, selection: { targets: false, keepOne: { cards: [card(9), card(10)] } } }).success).toBe(true);
     expect(ShowPromptMessageSchema.safeParse({ ...base, selection: { targets: false, keepOne: { cards: [card(9)], min: 1 } } }).success).toBe(false);
+  });
+});
+
+describe('order — the name of the zone the cards start in', () => {
+  it('accepts a sourceName and refuses an empty one', () => {
+    const ask = SERVER_FRAME_EXAMPLES.order as Record<string, unknown>;
+    expect(OrderSchema.safeParse({ ...ask, sourceName: 'Pile 2' }).success).toBe(true);
+    expect(OrderSchema.safeParse({ ...ask, sourceName: '' }).success).toBe(false);
+    expect(OrderSchema.safeParse(ask).success, 'absent is the zone Forge does not name').toBe(true);
   });
 });

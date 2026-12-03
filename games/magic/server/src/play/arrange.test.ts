@@ -185,3 +185,42 @@ describe('the order questions after a dig', () => {
 		expect(answerPending(fateseal([1, 3]), pending)).toBeNull();
 	});
 });
+
+/**
+ * Forge's split into two piles (`TwoPilesEffect`): `chooseCardsForEffect`'s `many`, every card
+ * offered, any number of them taken, Forge's caption for the answer "Chosen Cards".
+ */
+const split = (title: string, ids = [1, 2, 3, 4, 5]): OrderAsk => ({
+	kind: 'ask',
+	callId: 'c-split',
+	method: 'order',
+	title,
+	top: 'Chosen Cards',
+	remainingObjectsMin: 0,
+	remainingObjectsMax: ids.length,
+	sourceChoices: ids.map((id, i) => ({ key: `s${i}`, label: `X (${id})`, ref: card(id) })),
+	destChoices: [],
+	referenceCard: card(99),
+	sideboardingMode: false,
+	showRememberCheckbox: false,
+});
+
+describe('a split into two piles', () => {
+	it.each(['Divide cards into two piles', 'Select cards for the left pile', 'Select cards for a face down pile'])('"%s" names its zones Pile 1, the answer, and Pile 2', (title) => {
+		const ask = split(title);
+		expect(arrangeAsk(ask)).toEqual({ ...ask, top: 'Pile 1', sourceName: 'Pile 2' });
+	});
+
+	it('leaves any other pick of some alone', () => {
+		expect(arrangeAsk(split('Choose cards to exile'))).toBeNull();
+	});
+
+	it('is a split only in its shape: the caption alone never renames', () => {
+		const ask = split('Divide cards into two piles');
+		expect(arrangeAsk({ ...ask, remainingObjectsMin: 1 })).toBeNull();
+		expect(arrangeAsk({ ...ask, remainingObjectsMax: 4 })).toBeNull();
+		expect(arrangeAsk({ ...ask, destChoices: [{ key: 'd0', label: 'X (6)', ref: card(6) }] })).toBeNull();
+		expect(arrangeAsk({ ...ask, sourceChoices: [...ask.sourceChoices.slice(1), { key: 's9', label: 'Words', ref: null }] })).toBeNull();
+		expect(arrangeAsk({ ...ask, rest: { zone: 'library', end: 'top', first: 'top' } })).toBeNull();
+	});
+});
