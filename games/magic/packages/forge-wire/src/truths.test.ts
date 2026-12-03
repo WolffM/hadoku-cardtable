@@ -1,11 +1,18 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { applyPacket, CHECKED_ACTS, INPUT_FRAMES, isPriorityPrompt, PRIORITY_PROMPT, STALE_ACT, WINDOW_FRAMES } from './truths.ts';
 
-const BRIDGE = join(dirname(fileURLToPath(import.meta.url)), '../../../server/src/play/bridge/PlayBridge.java');
+const BRIDGE = join(dirname(fileURLToPath(import.meta.url)), '../../../server/src/play/bridge');
+
+/** Every source file of the bridge, as one text: a class may sit in any of them. */
+const bridgeSource = (): string =>
+  readdirSync(BRIDGE)
+    .filter((name) => name.endsWith('.java'))
+    .map((name) => readFileSync(join(BRIDGE, name), 'utf8'))
+    .join('\n');
 
 describe('the Forge truths', () => {
   it('names the window frames and the checked acts, the same sets on both sides of the wire', () => {
@@ -26,8 +33,8 @@ describe('the Forge truths', () => {
     for (const method of WINDOW_FRAMES) expect(INPUT_FRAMES.has(method), method).toBe(true);
   });
 
-  it('STALE_ACT is the words PlayBridge.java drops a stale act with, so the two cannot drift', () => {
-    expect(readFileSync(BRIDGE, 'utf8')).toContain(`"${STALE_ACT}"`);
+  it('STALE_ACT is the words the bridge drops a stale act with, so the two cannot drift', () => {
+    expect(bridgeSource()).toContain(`"${STALE_ACT}"`);
   });
 
   it("knows Forge's priority prompt by its first words, with the space, and reads whose priority it is", () => {

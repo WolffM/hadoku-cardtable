@@ -1,0 +1,81 @@
+/**
+ * The bridge's source, read as text: the Java under `bridge/` is compiled only where a JVM runs, so
+ * what can be held without one is held here. It has one launch mode, it is a directory of
+ * top-level classes each in a file of its own name under the notice PoolService.java carries,
+ * every javadoc sits on the declaration it describes, and it carries what forge-wire models.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+import { REQUIRED_METHODS } from '@hadoku/forge-wire';
+import { CLIENT_FRAME_EXAMPLES } from '../../../packages/forge-wire/src/examples.ts';
+
+const BRIDGE = join(dirname(fileURLToPath(import.meta.url)), 'bridge');
+
+const SOURCES: ReadonlyMap<string, string> = new Map(
+	readdirSync(BRIDGE)
+		.filter((name) => name.endsWith('.java'))
+		.sort()
+		.map((name) => [name, readFileSync(join(BRIDGE, name), 'utf8')]),
+);
+
+/** The classes that are top-level files of their own, not nested in PlayBridge. */
+const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui'];
+
+const TOP_LEVEL = /^(?:(?:public|final|abstract|sealed|non-sealed|strictfp)\s+)*(?:class|interface|record|enum)\s+(\w+)/gm;
+
+describe('the bridge source', () => {
+	it('has one launch mode: --host', () => {
+		for (const [name, text] of SOURCES) {
+			for (const gone of ['hostMode', '"--spare"', 'readConfig(', 'bootServerOrExit']) {
+				expect(text.includes(gone), `${name} names ${gone}`).toBe(false);
+			}
+		}
+	});
+
+	it('is one top-level type per file, named for it, under the notice PoolService.java carries', () => {
+		const notice = (SOURCES.get('PoolService.java') ?? '').split('\n').slice(2, 16);
+		expect(notice).toHaveLength(14);
+		for (const name of OWN_FILES) {
+			expect(SOURCES.has(`${name}.java`), `${name}.java`).toBe(true);
+			expect(SOURCES.get('PlayBridge.java'), `PlayBridge nests ${name}`).not.toMatch(new RegExp(`^\\s+(?:\\w+\\s+)*(?:class|interface|record|enum)\\s+${name}\\b`, 'm'));
+		}
+		for (const [name, text] of SOURCES) {
+			const lines = text.split('\n');
+			expect(lines[0], name).toBe('/*');
+			expect(lines[1], name).toMatch(/^ \* hadoku-cardtable: .+\.$/);
+			expect(lines.slice(2, 16), name).toEqual(notice);
+			expect([...text.matchAll(TOP_LEVEL)].map((m) => m[1]), name).toEqual([name.replace(/\.java$/, '')]);
+		}
+	});
+
+	it('seats every javadoc on its declaration, and FAULT names every fault the bridge tests for', () => {
+		for (const [name, text] of SOURCES) {
+			const lines = text.split('\n');
+			const stacked = lines.flatMap((line, i) => (i > 0 && /\*\/\s*$/.test(lines[i - 1]) && /^\s*\/\*\*/.test(line) ? [i + 1] : []));
+			expect(stacked, `${name}: a doc ends straight into another`).toEqual([]);
+		}
+		const all = [...SOURCES.values()].join('\n');
+		const kinds = [...new Set([...all.matchAll(/"([\w-]+)"\.equals\((?:PlayBridge\.)?FAULT\)/g)].map((m) => m[1]))];
+		expect(kinds.length).toBeGreaterThan(0);
+		const doc = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*static final String FAULT\b/.exec(all)?.[1];
+		expect(doc, 'FAULT has a javadoc').toBeDefined();
+		for (const kind of kinds) expect(doc, kind).toContain(`{@code ${kind}}`);
+	});
+
+	it('carries what forge-wire models: the act switch is its client acts, and every server method is sent', () => {
+		const all = [...SOURCES.values()].join('\n');
+		const start = all.indexOf('void act(final JsonObject frame');
+		const end = all.indexOf('default -> throw new IllegalArgumentException("not an act: "', start);
+		expect(start, 'the seat has an act switch').toBeGreaterThan(-1);
+		expect(end, 'the act switch refuses what it does not know').toBeGreaterThan(start);
+		const arms = [...all.slice(start, end).matchAll(/case "(\w+)" ->/g)].map((m) => m[1]).sort();
+		const acts = Object.keys(CLIENT_FRAME_EXAMPLES);
+		expect(arms).toEqual([...acts, 'sendYieldUpdate'].sort());
+		for (const method of REQUIRED_METHODS.filter((m) => !acts.includes(m))) {
+			expect(all.includes(`notify("${method}")`) || all.includes(`open("${method}"`) || all.includes(`"method", "${method}"`), method).toBe(true);
+		}
+	});
+});

@@ -26,7 +26,6 @@ import com.google.gson.JsonParser;
 
 import forge.LobbyPlayer;
 import forge.StaticData;
-import forge.GuiDesktop;
 import forge.card.CardDb;
 import forge.card.CardRules;
 import forge.card.CardTypeView;
@@ -41,17 +40,14 @@ import forge.game.Game;
 import forge.game.GameEndReason;
 import forge.game.GameEntityView;
 import forge.game.GameRules;
-import forge.game.GameState;
 import forge.game.GameType;
 import forge.game.GameView;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.ability.effects.ChosenSet;
-import forge.game.event.GameEventCombatUpdate;
 import forge.game.card.CardFaceView;
 import forge.game.card.CardView;
 import forge.game.card.CounterType;
-import forge.game.cost.*;
 import forge.game.keyword.KeywordCollectionView;
 import forge.game.keyword.KeywordView;
 import forge.game.phase.PhaseType;
@@ -67,14 +63,12 @@ import forge.game.spellability.TargetChoices;
 import forge.game.trigger.WrappedAbility;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.GameLobby.GameLobbyData;
-import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.match.LobbySlot;
 import forge.gamemodes.match.input.ActGate;
 import forge.gamemodes.match.input.Input;
 import forge.gamemodes.match.input.InputLockUI;
 import forge.gamemodes.match.input.InputPayMana;
 import forge.gamemodes.match.LobbySlotType;
-import forge.gamemodes.match.NextGameDecision;
 import forge.gamemodes.match.YieldUpdate;
 import forge.gamemodes.match.Selection;
 import forge.gamemodes.net.ChatMessage;
@@ -89,7 +83,6 @@ import forge.gamemodes.net.server.RemoteClient;
 import forge.gamemodes.net.server.RemoteClientGuiGame;
 import forge.gamemodes.net.server.ServerGameLobby;
 import forge.gui.GuiBase;
-import forge.gui.interfaces.IGuiGame;
 import forge.interfaces.IGameController;
 import forge.interfaces.ILobbyListener;
 import forge.interfaces.IUpdateable;
@@ -104,7 +97,6 @@ import forge.player.AutoYieldStore;
 import forge.player.GamePlayerUtil;
 import forge.player.PlayerControllerHuman;
 import forge.player.PlayerZoneUpdate;
-import forge.sound.MusicPlaylist;
 import forge.toolbox.MouseTriggerEvent;
 import forge.trackable.TrackableCollection;
 import forge.trackable.TrackableObject;
@@ -127,8 +119,6 @@ import java.io.PrintStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -142,7 +132,6 @@ import java.util.Map;
 import java.security.SecureRandom;
 import java.util.Random;
 import java.util.Set;
-import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -151,7 +140,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 
 import org.apache.commons.lang3.tuple.Pair;
@@ -189,27 +177,24 @@ import org.apache.commons.lang3.tuple.Pair;
  *
  * <p><b>Matches per JVM.</b> Each match has a Forge server of its own (our fork makes
  * {@link FServerManager} an instance per server; {@code getInstance()} is only the default
- * one), and everything per match lives in its {@link MatchContext}. A cold start or a spare
- * hosts one match and exits with it, which is how {@code host.ts} runs every match today;
- * {@code --host} ({@link #hostMode}) hosts any number, each addressed by its id. See
- * {@code docs/spikes/multi-match-jvm.md}.
+ * one), and everything per match lives in its {@link MatchContext}. {@code --host} hosts any
+ * number of matches, each addressed by its id. See {@code docs/spikes/multi-match-jvm.md}.
  *
  * <p><b>Protocol.</b> Stdout carries JSON lines and nothing else — {@code System.out} is
  * pointed at stderr before Forge is touched, so Forge's own logging cannot interleave.
- * Lines out: {@code warm} (a spare only), {@code ready}, {@code frame} (a
+ * Lines out: {@code warm}, {@code ready}, {@code frame} (a
  * {@code @hadoku/forge-wire} ServerFrame for one seat), {@code probe}, {@code gameover}, {@code log}
  * (one entry of Forge's game log, or an action it does not log, worded per player:
  * {@link BridgeGui.GameLogForward}), {@code cutoff} (Forge cut an AI decision short:
  * {@link CutoffWatch}),
- * {@code fatal}. Lines in: {@code start} (a spare's first line only), {@code reply},
- * {@code abort}, {@code act}, {@code probe}, {@code stop}. See {@link #main} for the
- * warm spare.
+ * {@code fatal}. Lines in: {@code start}, {@code reply}, {@code abort}, {@code act},
+ * {@code probe}, {@code stop}. See {@link #main}.
  *
  * <p><b>What is not forwarded.</b> The events arm of every {@code applyDelta} is left out:
  * events carry card names, including the card an opponent just drew, and the Node side
  * has no per-event visibility rule. What a player may read of the game's events is
- * Forge's own game log, which {@code log} carries instead. {@code applyYieldUpdate} and the 20 protocol
- * methods outside the 38 a browser needs are not forwarded either. {@code sideboard} is
+ * Forge's own game log, which {@code log} carries instead. What forge-wire does not model is not
+ * forwarded either. {@code sideboard} is
  * answered with {@code null} (keep the deck as it is) and reported — a one-game match
  * never asks it.
  */
@@ -228,23 +213,10 @@ public final class PlayBridge {
      */
     private static final Gson GSON = new GsonBuilder().serializeNulls().create();
 
-    /**
-     * What a line about no match in particular carries as its {@code match}: a spare's or a
-     * host's own id until it hosts anything, and in a one-match JVM the match's id from then
-     * on — so a one-match JVM stamps every line with its match, as it always has.
-     */
+    /** What a line about no match in particular carries as its {@code match}: the host's own id. */
     static volatile String processId = "";
 
-    /**
-     * {@code --host <hostId>}: this JVM hosts any number of matches at once, each begun by a
-     * {@code start} line and ended by its own {@code stop}, and runs until stdin closes or a
-     * {@code stop} names the host. Otherwise (a cold start or a spare) it hosts one match and
-     * exits with it. Test- and host-agent-only today: {@code host.ts} still runs one JVM per
-     * match. See {@code docs/spikes/multi-match-jvm.md}.
-     */
-    static volatile boolean hostMode = false;
-
-    /** Every match this JVM hosts, by id: one, unless {@link #hostMode}. */
+    /** Every match this JVM hosts, by id. */
     static final Map<String, MatchContext> MATCHES = new ConcurrentHashMap<>();
 
     /**
@@ -269,6 +241,7 @@ public final class PlayBridge {
      * client applies it, so what Node does with a card it was just shown meets a view without it.
      * {@code life-throw}: every read of {@link SeatGui#lifePaying} throws, as one did when the game thread
      * took a mind-control controller off a player between Forge's own isEmpty and lastEntry.
+     * {@code act-throw}: a seat's OK press throws as Forge's server runs it, as an engine bug in an act would.
      */
     static final String FAULT = System.getProperty("cardtable.fault", "");
 
@@ -383,16 +356,11 @@ public final class PlayBridge {
      * sets that.
      *
      * <p>This is the JVM's default, for what the per-thread one cannot cover: a game thread that
-     * throws before its match's hook ran. In a one-match JVM that thread can only be the match's;
-     * in a {@link #hostMode} JVM it cannot be told whose, and is printed like anything else.
+     * throws before its match's hook ran. Whose it is cannot be told, so it is printed like anything else.
      * Installed after Forge's own {@code forge.error.ExceptionHandler} is loaded, because that
      * class's static initializer replaces the default handler whenever it first loads.
      */
     static void uncaught(final Thread t, final Throwable e) {
-        if (!hostMode && t.getName().startsWith("Game") && MATCHES.size() == 1) {
-            MATCHES.values().iterator().next().fail("Forge's game thread failed", e);
-            return;
-        }
         System.err.print("Exception in thread \"" + t.getName() + "\" ");
         e.printStackTrace(System.err);
     }
@@ -430,456 +398,44 @@ public final class PlayBridge {
 
     /** The JVM cannot go on: say so for {@code match} and exit. */
     static void fatal(final String match, final String message, final Throwable cause) {
-        final JsonObject o = line("fatal");
-        o.addProperty("message", message + (cause == null ? "" : ": " + cause));
-        emit(match, o);
-        if (cause != null) {
-            cause.printStackTrace(System.err);
-        }
+        emit(match, fatalLine(message, cause));
         Runtime.getRuntime().halt(1);
     }
+
+    /**
+     * A {@code fatal} line: what failed, and where it threw, on the line itself. Stderr is a file of the
+     * run, often gone by the time anyone reads the failure, and a {@code ConcurrentModificationException}'s
+     * message names nothing. The whole trace still goes to stderr.
+     */
+    static JsonObject fatalLine(final String message, final Throwable cause) {
+        final JsonObject o = line("fatal");
+        o.addProperty("message", message + (cause == null ? "" : ": " + cause));
+        if (cause != null) {
+            final JsonArray frames = new JsonArray();
+            final StackTraceElement[] trace = cause.getStackTrace();
+            for (int i = 0; i < Math.min(FATAL_FRAMES, trace.length); i++) {
+                frames.add(trace[i].toString());
+            }
+            o.add("frames", frames);
+            cause.printStackTrace(System.err);
+        }
+        return o;
+    }
+
+    /** How many of a failure's stack frames its {@code fatal} line carries. */
+    private static final int FATAL_FRAMES = 12;
 
     // =========================================================== configuration
 
     /** {@code {"matchId":..,"seed":long?,"seats":[{"name":..,"ai":bool,"deck":".dck text"|null}, ...]}} */
     record SeatConfig(String name, boolean ai, String deck) { }
 
-    static MatchContext readConfig(final Path file) throws IOException {
-        return new MatchContext(JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject());
-    }
-
-    /** A match ended by its own {@link MatchContext#fatal} in a {@link #hostMode} JVM; the others go on. */
+    /** A match ended by its own {@link MatchContext#fatal}; the others go on. */
     static final class MatchFailed extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
         MatchFailed(final String message) {
             super(message);
-        }
-    }
-
-    /**
-     * One match and everything that is its own: its config, its Forge server and lobby, its
-     * seats, its journal of effects. Nothing per match is static, so one JVM can host several
-     * ({@link #hostMode}); what stays static is per JVM — Forge's model, the stdout protocol,
-     * {@link #CLIENT_THREADS} (each seat client has threads of its own).
-     */
-    static final class MatchContext {
-        /**
-         * The match a {@code hostMatch} call on this thread is for. Forge's lobby asks the
-         * process-wide GUI ({@link BridgeGui}) for a {@code HostedMatch} with no argument, on the
-         * thread that runs {@code lobby.startGame()}'s runnable — {@link PlayBridge#play}'s own.
-         */
-        static final ThreadLocal<MatchContext> STARTING = new ThreadLocal<>();
-
-        /** Stamped on every line out and required on every line in. */
-        final String matchId;
-
-        /**
-         * Optional. Seeds the match's own random (shuffles, the coin toss) and the
-         * precon pick, so a test run can be repeated. A match is still not fully
-         * deterministic: the AI and thread timing are not seeded.
-         */
-        final Long seed;
-
-        /**
-         * Optional. Wave 33 §S — a TEST-only starting position: the text of a Forge puzzle
-         * file's {@code [state]} section ({@code humanlife=}, {@code humanhand=}, … — see
-         * {@code GameState.parseLine}), applied to the match once the mulligan step is over
-         * and before either seat is given priority. {@code null} for an ordinary match. The
-         * Node side only ever sets this behind {@code CARDTABLE_PLAY_PROBE=1}
-         * ({@code socket.ts}'s {@code parseStartBody}); the bridge itself does not gate it —
-         * a production server simply never sends it.
-         */
-        final String scenario;
-
-        /**
-         * Optional. A board-state room's match opens on {@link #scenario}'s board with no
-         * coin toss and no mulligan: the match runs under Forge's Puzzle game type, whose
-         * only effects in {@code GameAction.startGame} are exactly those two skips (seat 0
-         * goes first; the scenario's {@code activeplayer=} still decides whose turn it is)
-         * and no sideboarding between games. {@code false} keeps the ordinary opening.
-         */
-        final boolean skipOpening;
-
-        /**
-         * Optional. {@link #scenario} is this match's own turn-start snapshot ({@link TurnSnapshot}),
-         * restored after its host failed: {@code GameState.setRestore} puts the board back running no
-         * replacement effect, so no seat is asked "pay 2 life?" for a land that was already there.
-         */
-        final boolean restore;
-
-        /**
-         * Optional, with {@link #restore}: the state of the match's random ({@link MatchRandom#state}) as the
-         * snapshot's turn began, put back at the restored game's own first upkeep ({@link TurnSnapshot}), the
-         * moment it was read. Without it the turn replays on a different random, and a shuffle in it (Land
-         * Tax's, before the draw) deals a different card.
-         */
-        final Long rng;
-
-        /** The match's own random, made by {@link #play}; {@link TurnSnapshot} reads and restores its state. */
-        volatile MatchRandom random;
-
-        /**
-         * The room's hand smoothing setting: Forge's filtered hands, a rule of this game
-         * ({@code GameRules.setFilteredHands}), which keeps the opening hand closer to the
-         * deck's land ratio and weights each mulligan's redraw toward it
-         * ({@code forge.game.mulligan.HandSmoothing}). Absent is off, Forge's own default;
-         * a room always says which.
-         */
-        final boolean handSmoothing;
-
-        /**
-         * How hard Forge's AI thinks in this match: Forge's Flat Monte Carlo search, which plays each
-         * of an AI decision's options out a few times on a copy of the game and takes the best.
-         * {@code off}, {@code base} (the AI profile's own search), {@code lite} (Forge's phone
-         * setting) or {@code max} (its desktop setting). The server's {@code CARDTABLE_AI_FLAT_MC};
-         * absent or unknown is {@code off}, the heuristic AI alone.
-         */
-        final String aiFlatMc;
-
-        /**
-         * Wave 71 §E. Optional. Names the seat ({@code 0} or {@code 1}) the room wants
-         * asked play-or-draw. {@code null} (the room sent no {@code chooser}): the
-         * match's coin toss is untouched, byte-identical to before this wave.
-         * {@link PlayBridge#play} applies it by rigging the match's random, since
-         * {@code forge/} always tosses a fresh coin for the first game of its own
-         * {@code Match} — see {@link RiggedCoinToss}'s doc for why that is enough.
-         */
-        final Integer chooser;
-
-        /**
-         * Optional. Both seats' starting life, a room ruleset's ({@code ForgeSpecFields.startingLife}),
-         * set on every {@link RegisteredPlayer} before Forge builds the game, which reads it
-         * ({@code Game}'s constructor, {@code RegisteredPlayer.getStartingLife}). {@code null}: Forge's 20.
-         * A {@link #restore} keeps its snapshot's own life and ignores it.
-         */
-        final Integer startingLife;
-
-        final List<SeatConfig> seats = new ArrayList<>();
-
-        /**
-         * Optional. A bot game: AI against AI, played straight through Forge's own {@code Match} with no
-         * server, no seat and no frame ({@link PlayBridge#playHeadless}), as Forge's {@code sim} mode does.
-         * {@code bestOf} games at most, first to a majority; each game past {@code gameS} seconds of wall
-         * clock is drawn, as Forge's sim clock draws one. {@code 0} for an ordinary match.
-         */
-        final int headlessBestOf;
-        final int headlessGameS;
-
-        /** The game a bot game is playing now, for its {@code stop}; null between games and in any other match. */
-        volatile Game headlessGame;
-
-        /**
-         * The server's own lobby, set once in {@link PlayBridge#play} — the one live
-         * {@code Game} every {@link SeatGui} reads off directly for
-         * {@link SeatGui#liveMulliganFlag()}. See that method's doc for why a seat's
-         * client-side {@code IGuiGame} reads the SERVER's object at all.
-         */
-        volatile ServerGameLobby lobby;
-
-        /** This match's Forge server, set with {@link #lobby}: its own port, clients and event loops. */
-        volatile FServerManager server;
-
-        final Map<Integer, SeatGui> seatGuis = new ConcurrentHashMap<>();
-
-        /**
-         * Each seat's own {@link SeatController}, as it was made: read for the seat's open input
-         * ({@link SeatGui#frame}). Never through {@code Player.getController()}, which a scan swaps for
-         * an AI's for its length ({@code runWithController}, {@code heldBackByCost}): a frame emitted
-         * then read no input, went untagged, and the seat's next act named the window before it.
-         */
-        final Map<Integer, SeatController> seatControllers = new ConcurrentHashMap<>();
-        /** The current game's log forward, which a rewind truncates ({@link GameLogForward#mark}). */
-        volatile BridgeGui.GameLogForward logForward;
-
-        /**
-         * The human controller deciding for {@code p}: its own, or, while a scan has swapped an AI's in
-         * for the scan's length ({@code runWithController}), the seat controller made for it. A read from
-         * a seat's thread runs alongside the game thread's scan; through {@code Player.getController()}
-         * alone it read "no human" then (no input, no offer facts, no yield). A mind-slave's controller
-         * is human and is returned as it is. Null for a player no seat holds.
-         */
-        PlayerControllerHuman humanOf(final forge.game.player.Player p) {
-            if (p == null) { return null; }
-            if (p.getController() instanceof PlayerControllerHuman h) { return h; }
-            for (final SeatController sc : seatControllers.values()) {
-                if (sc.getPlayer() == p) { return sc; }
-            }
-            return null;
-        }
-        /**
-         * Each player's last call of a coin flip ({@link SeatController#chooseBinary}): heads or not, and how many
-         * coins they had flipped this turn when they called it — the flip it is for is told before Forge counts it.
-         */
-        final Map<Integer, int[]> coinCalls = new ConcurrentHashMap<>();
-
-        /**
-         * Wave 78 §A — the applied-act echo's own ordering. One counter for BOTH
-         * seats, so {@code applied} lines from either one share a single, strictly
-         * increasing {@code seq}: Forge's {@code ActGate} already takes every act of
-         * this game one at a time in arrival order (ticket order), so this just
-         * stamps that same order onto the lines the echo emits, for the recorder to
-         * trust without re-deriving it. See {@link SeatController#applied}.
-         */
-        final AtomicLong appliedSeq = new AtomicLong();
-
-        /**
-         * Each seat's clicks sent to answer a selection, oldest first: the card and the selection's own
-         * input, recorded as the click leaves this seat's client ({@link SeatGui#act}) and taken by the
-         * click itself where Forge applies it ({@link SeatController#selectCard}). Forge's {@link ActGate}
-         * holds a click until the game waits on an input and then gives it to WHATEVER input that is
-         * — what lets a creature clicked right after a land play cast. A click that answered a
-         * selection (Brainstorm's "up to 2 cards") is never meant for the next input, though: a burst
-         * of them, past the last one the selection took, reached the priority window after it, where a
-         * castable card would have been cast. So such a click is applied only to its own selection.
-         */
-        final Map<Integer, java.util.Deque<Object[]>> selectionClicks = new ConcurrentHashMap<>();
-
-        java.util.Deque<Object[]> selectionClicks(final int seat) {
-            return selectionClicks.computeIfAbsent(seat, s -> new java.util.concurrent.ConcurrentLinkedDeque<>());
-        }
-
-        /**
-         * Every input Forge opens, numbered as it is first seen: the id each seat's {@code frame} lines
-         * carry ({@link SeatGui#frame}) and its acts name back ({@link #actInputs}). Weak, so a closed
-         * input is never held; 0 is "no input open".
-         */
-        private final Map<Object, Integer> inputIds = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-        private final java.util.concurrent.atomic.AtomicInteger nextInputId = new java.util.concurrent.atomic.AtomicInteger();
-
-        int inputId(final Object input) {
-            if (input == null || input instanceof InputLockUI) { return 0; }
-            return inputIds.computeIfAbsent(input, k -> nextInputId.incrementAndGet());
-        }
-
-        /**
-         * Each seat's acts that name the input they were made on, oldest first: the method, the card or
-         * player (-1 for a button) and the input's id, recorded as the act leaves the seat's client
-         * ({@link SeatGui#act}) and taken where Forge applies it ({@link SeatController#madeOnAnother}).
-         * Forge's {@link ActGate} holds an act made between two inputs and hands it to whatever input
-         * opens next; an act made on an input that is gone by then answered a window the seat never saw
-         * (a click Forge refused there, a Cancel that became the next window's End Turn, #40). Checked
-         * at the moment Forge applies it, so no ordering between the bridge's lines matters.
-         */
-        final Map<Integer, java.util.Deque<Object[]>> actInputs = new ConcurrentHashMap<>();
-
-        java.util.Deque<Object[]> actInputs(final int seat) {
-            return actInputs.computeIfAbsent(seat, s -> new java.util.concurrent.ConcurrentLinkedDeque<>());
-        }
-
-        /**
-         * Wave 33 §S item 4 — the concede race, ORDERED shut rather than merely
-         * narrowed. {@code false} until the {@code gameover} line is emitted,
-         * exactly once ({@link #gameOverEmitted}'s {@code compareAndSet} is the
-         * only writer).
-         *
-         * <p>The race: a browser learns the game is over from an ORDINARY
-         * wire-synced {@code GameView} property (the client's {@code
-         * view.gameOver}, `apps/ui/src/play/adapter.ts`'s {@code readBool(game,
-         * 'GameOver')}) — carried by whatever {@code setGameView}/{@code
-         * applyDelta} call happens to include it. {@code Match.status} only
-         * becomes {@code 'over'} once THIS bridge emits a {@code gameover} line;
-         * before wave 33 that line came only from {@link PlayBridge#watchForGameOver}, a
-         * thread polling {@code game.isGameOver()} on its own clock — so a client
-         * could see the end and a reconnect-and-second-concede could reach the
-         * server before the next poll tick, landing on {@code Match.status ===
-         * 'running'} and skipping the refusal entirely (measured: 3 of 10 runs of
-         * `e2e/w31.spec.ts`'s concede test; see {@code wave33-evidence/s4-concede.md}).
-         *
-         * <p>{@link #maybeEmitGameOverFirst()} closes this by ORDER rather than by
-         * a narrower window: called at the top of {@link SeatGui#setGameView} and
-         * {@link SeatGui#applyDelta} — the only two places a {@code GameOver}
-         * property can reach a seat's wire — it checks the SAME live {@code Game}
-         * {@link #lobby} already reads for {@link SeatGui#liveMulliganFlag()}, and
-         * if it is over, emits {@code gameover} BEFORE the frame that is about to
-         * carry {@code GameOver} to the client. Both lines go out on the same
-         * `stdout` stream, read by Node in that same order (`host.ts`'s line
-         * reader, one JSON object per line) and processed by {@code match.ts}'s
-         * `onLine` synchronously in arrival order — so {@code Match.status} is
-         * {@code 'over'} before the state frame that lets any client learn the
-         * same thing is even written, let alone acted on. {@link PlayBridge#watchForGameOver}
-         * stays as a backstop for the one case this does not cover — the match
-         * ending with no seat connected to notice via a frame at all (a bot vs
-         * bot match, out of scope for this bridge, but cheap to keep correct for).
-         */
-        final AtomicBoolean gameOverEmitted = new AtomicBoolean(false);
-
-        /** What this match's resolutions did that the view cannot say ({@link BridgeGui.EffectJournal}). */
-        final BridgeGui.EffectJournal effects = new BridgeGui.EffectJournal(this);
-
-        /** Per player id, the mode count a remembered choice could not answer ({@link BridgeGui.ModeCounts}). */
-        final Map<Integer, int[]> modesPending = new ConcurrentHashMap<>();
-
-        /** Counted down by this match's {@code stop}, or by stdin closing. */
-        final CountDownLatch stop = new CountDownLatch(1);
-
-        /** The config object itself — from the file (cold) or a {@code start} command. */
-        MatchContext(final JsonObject root) {
-            matchId = root.get("matchId").getAsString();
-            seed = root.has("seed") && !root.get("seed").isJsonNull() ? root.get("seed").getAsLong() : null;
-            scenario = root.has("scenario") && !root.get("scenario").isJsonNull() ? root.get("scenario").getAsString() : null;
-            handSmoothing = root.has("handSmoothing") && root.get("handSmoothing").getAsBoolean();
-            final String flatMc = root.has("aiFlatMc") && !root.get("aiFlatMc").isJsonNull() ? root.get("aiFlatMc").getAsString() : "off";
-            aiFlatMc = switch (flatMc) {
-                case "base", "lite", "max" -> flatMc;
-                default -> "off";
-            };
-            skipOpening = root.has("skipOpening") && root.get("skipOpening").getAsBoolean();
-            restore = root.has("restore") && root.get("restore").getAsBoolean();
-            rng = root.has("rng") && !root.get("rng").isJsonNull() ? root.get("rng").getAsLong() : null;
-            chooser = root.has("chooser") && !root.get("chooser").isJsonNull() ? root.get("chooser").getAsInt() : null;
-            startingLife = root.has("startingLife") && !root.get("startingLife").isJsonNull() ? root.get("startingLife").getAsInt() : null;
-            final JsonObject headless = root.has("headless") && root.get("headless").isJsonObject() ? root.getAsJsonObject("headless") : null;
-            headlessBestOf = headless == null ? 0 : headless.get("bestOf").getAsInt();
-            headlessGameS = headless == null ? 0 : headless.get("gameS").getAsInt();
-            for (final JsonElement e : root.getAsJsonArray("seats")) {
-                final JsonObject s = e.getAsJsonObject();
-                seats.add(new SeatConfig(
-                        s.get("name").getAsString(),
-                        s.has("ai") && s.get("ai").getAsBoolean(),
-                        s.has("deck") && !s.get("deck").isJsonNull() ? s.get("deck").getAsString() : null));
-            }
-        }
-
-        /**
-         * Why this config cannot be played, or null. Asked before Forge is touched. A match
-         * with no human seat cannot: Forge's {@code HostedMatch.startGame} watches such a game
-         * through {@code GuiBase.getInterface().getNewGuiGame()}, which here is the desktop
-         * GUI, and its Swing frame throws {@code HeadlessException} on the match's thread. A bot game
-         * ({@link #headlessBestOf}) never reaches {@code HostedMatch}, so it is the one that may, and must.
-         */
-        String refusal() {
-            if (seats.size() != 2) { return "a match has exactly two seats, got " + seats.size(); }
-            final boolean allAi = seats.stream().allMatch(SeatConfig::ai);
-            if (headlessBestOf > 0) {
-                if (!allAi) { return "a bot game is AI against AI"; }
-                // Forge tells its players apart by name (LobbyPlayer.equals): one name would be one player.
-                if (seats.get(0).name().equals(seats.get(1).name())) { return "a bot game's two seats need two names"; }
-                if (headlessGameS <= 0) { return "a bot game needs a clock for each game"; }
-                return null;
-            }
-            if (allAi) { return "a match needs a human seat: Forge cannot host AI against AI headless"; }
-            return null;
-        }
-
-        void emit(final JsonObject line) {
-            PlayBridge.emit(matchId, line);
-        }
-
-        /** Set once by {@link #fail}: a match is failed at most once, whoever notices first. */
-        final AtomicBoolean failed = new AtomicBoolean(false);
-
-        /**
-         * This match cannot go on, said from outside the match's code: the game thread's
-         * uncaught-exception handler ({@link PlayBridge#uncaught}), a seat client's Netty thread
-         * ({@link #seatDisconnected}), or a throw out of the match's own thread
-         * ({@link PlayBridge#startMatch}). Never throws. A one-match JVM says {@code fatal} and
-         * exits, as {@link #fatal} does; a {@link #hostMode} JVM says {@code fatal} for this
-         * match and stops it, and its own thread unwinds through {@link PlayBridge#startMatch}.
-         */
-        void fail(final String message, final Throwable cause) {
-            if (!failed.compareAndSet(false, true)) { return; }
-            if (!hostMode) {
-                PlayBridge.fatal(matchId, message, cause);
-            }
-            final JsonObject o = line("fatal");
-            o.addProperty("message", message + (cause == null ? "" : ": " + cause));
-            // Where it threw, on the line itself: stderr is a file of the run, often gone by the time
-            // anyone reads the failure, and a ConcurrentModificationException's message names nothing.
-            if (cause != null) {
-                final JsonArray frames = new JsonArray();
-                final StackTraceElement[] trace = cause.getStackTrace();
-                for (int i = 0; i < Math.min(FATAL_FRAMES, trace.length); i++) {
-                    frames.add(trace[i].toString());
-                }
-                o.add("frames", frames);
-            }
-            emit(o);
-            if (cause != null) {
-                cause.printStackTrace(System.err);
-            }
-            stop.countDown();
-        }
-
-        /** How many of a failure's stack frames its {@code fatal} line carries. */
-        private static final int FATAL_FRAMES = 12;
-
-        /**
-         * A seat's loopback client lost its connection to this match's Forge server
-         * ({@code FGameClient}'s {@code channelInactive} tells every lobby listener). Nothing
-         * reconnects it — Forge's server forgets the client, and every later press logs
-         * {@code No encoder in client pipeline} — so the seat can never act again and the match
-         * is failed, which tells both players. A close this bridge made itself (the match was
-         * stopped, or its game is over) is not a failure.
-         */
-        void seatDisconnected(final int seat) {
-            // Forge's clients try to come back on their own; this match is over, so none of them does.
-            for (final FGameClient c : clients) { c.beginShutdown(); }
-            if (stop.getCount() == 0 || gameOverEmitted.get()) { return; }
-            fail("seat " + seat + " lost its connection to Forge's server", null);
-        }
-
-        /** The seats' loopback clients ({@link #startMatch}). */
-        final List<FGameClient> clients = new java.util.concurrent.CopyOnWriteArrayList<>();
-
-        /**
-         * This match cannot go on. A one-match JVM exits, as it always has; a {@link #hostMode}
-         * JVM ends this match alone ({@link MatchFailed}, caught by the match's own thread).
-         */
-        void fatal(final String message, final Throwable cause) {
-            if (!hostMode) {
-                PlayBridge.fatal(matchId, message, cause);
-            }
-            final JsonObject o = line("fatal");
-            o.addProperty("message", message + (cause == null ? "" : ": " + cause));
-            emit(o);
-            if (cause != null) {
-                cause.printStackTrace(System.err);
-            }
-            throw new MatchFailed(message);
-        }
-
-        /**
-         * The live {@code Game}, straight off {@link #lobby} — the same access
-         * {@link SeatGui#liveMulliganFlag()} uses, and for the same reason: this
-         * bridge's own synthetic/additive data has no other route to the engine's
-         * current truth.
-         */
-        Game liveGame() {
-            final ServerGameLobby l = lobby;
-            if (l == null) { return null; }
-            final HostedMatch hosted = l.getHostedMatch();
-            return hosted == null ? null : hosted.getGame();
-        }
-
-        /** See {@link #gameOverEmitted}'s doc. Idempotent; safe to call from any seat's thread. */
-        void maybeEmitGameOverFirst() {
-            final Game game = liveGame();
-            if (game == null || !game.isGameOver()) { return; }
-            if (!gameOverEmitted.compareAndSet(false, true)) { return; }
-            final JsonObject o = line("gameover");
-            final var outcome = game.getOutcome();
-            o.addProperty("winner", outcome == null || outcome.getWinningLobbyPlayer() == null
-                    ? null : outcome.getWinningLobbyPlayer().getName());
-            // Who lost, by the ids the views carry: the server tells every seat with this
-            // (`Match.finishSeat`), because neither `GameOver` nor `finishGame()` is sure to reach one.
-            final JsonArray losers = new JsonArray();
-            // Why each of them lost, in Forge's own terms (`PlayerOutcome.lossState`, `GameLossReason`), so a
-            // screen says what Forge decided instead of guessing it from the board.
-            final JsonArray lost = new JsonArray();
-            for (final forge.game.player.Player p : game.getRegisteredPlayers()) {
-                if (!p.hasLost()) { continue; }
-                losers.add(p.getId());
-                final forge.game.player.PlayerOutcome why = p.getOutcome();
-                final JsonObject l = new JsonObject();
-                l.addProperty("player", p.getId());
-                l.addProperty("reason", why.lossState.name());
-                if (why.loseConditionSpell != null) { l.addProperty("source", why.loseConditionSpell); }
-                lost.add(l);
-            }
-            o.add("losers", losers);
-            o.add("lost", lost);
-            emit(o);
         }
     }
 
@@ -1067,7 +623,7 @@ public final class PlayBridge {
         return o;
     }
 
-    // ---- Tier C: the same tagged encoding Wave 7's JsonDelta proved lossless ----
+    // ---- Tier C: the tagged encoding tier-c.ts reads ----
 
     static JsonObject tagged(final String t) {
         final JsonObject o = new JsonObject();
@@ -1076,9 +632,8 @@ public final class PlayBridge {
     }
 
     /**
-     * {@code scripts/spike/tierc/src/JsonDelta.java}'s {@code encode}, the STATE half only:
-     * the values {@code DeltaSyncManager.toNetworkValue} leaves in a packet. It proved
-     * 73,549 of 73,549 values round-trip; {@code tier-c.ts} is fitted to exactly this form.
+     * One value {@code DeltaSyncManager.toNetworkValue} leaves in a packet, tagged by its Java type;
+     * {@code tier-c.ts} is fitted to exactly this form.
      */
     @SuppressWarnings("unchecked")
     static JsonElement encode(final Object v) {
@@ -1458,7 +1013,6 @@ public final class PlayBridge {
         return null;
     }
 
-    /** The bridge's own facts beside a state frame's packet: what each stack item targets on the stack, the triggers still to go on it, what resolved abilities left waiting, who made each token, and which creatures can't block. */
     /**
      * One of the bridge's own reads of Forge beside a frame, or null when it throws: the frame goes without
      * it. The bridge reads Forge's live objects from a seat's thread while the game thread moves them, and
@@ -1484,6 +1038,7 @@ public final class PlayBridge {
         }
     }
 
+    /** The bridge's own facts beside a state frame's packet: what each stack item targets on the stack, the triggers still to go on it, what resolved abilities left waiting, who made each token, and which creatures can't block. */
     static void addStackFacts(final Game game, final JsonObject payload) {
         // The stack is walked off the game thread, and what it targets is resolved through Forge's own
         // ability reads (`stackTargetOf`): a state frame never waits on them.
@@ -1773,680 +1328,6 @@ public final class PlayBridge {
     }
 
     /**
-     * Whether a card's conditional ability is on, asked of Forge's own checks. Four places carry a
-     * condition, and each is asked with the method Forge itself asks it with:
-     * <ul>
-     * <li>a static ability: {@code StaticAbility.checkConditions} ({@code Condition$ Metalcraft},
-     *     {@code CheckSVar$}, {@code IsPresent$} …), on a copy that is active in every zone, so a
-     *     card in hand is asked what it would be on the battlefield;</li>
-     * <li>a trigger's or replacement's intervening "if": {@code CardTraitBase.meetsCommonRequirements}
-     *     ({@code Delirium$ True}, {@code Revolt$ True}, {@code CheckSVar$} …);</li>
-     * <li>a spell or ability, a trigger's effect, and each sub-ability under them:
-     *     {@code SpellAbilityCondition.areMet} ({@code ConditionCheckSVar$}, {@code ConditionPresent$},
-     *     {@code Condition$ Metalcraft} …) — not a replacement's effect, whose condition is a land's
-     *     "enters tapped unless …", a drawback rather than a bonus — and
-     *     an activated ability's {@code Activation$ Threshold}-style restriction. A spell or ability
-     *     lights only while Forge's own restriction lets it be used
-     *     ({@code SpellAbilityRestriction.checkOtherRestrictions}): that is the restriction above,
-     *     and it is what decides an alternative cost. Forge makes each way of casting a spell its own
-     *     copy, paid that way by construction, so the surge copy's {@code Condition$ Surge} always
-     *     holds there; whether it lights is whether the spell can be cast that way now (surge's
-     *     "another spell this turn", spectacle's, prowl's, freerunning's). Such a copy lights
-     *     whether or not its script has a "paid" bonus ({@link #conditional}), and the hand shows its
-     *     cost while it does ({@code SeatGui.heldChanges});</li>
-     * <li>a branching count: an SVar {@code Count$<Name>.<if>.<else>} (Galvanic Blast's
-     *     {@code Count$Metalcraft.4.2}, {@code Count$Compare X GE1.<if>.<else>}), asked through
-     *     {@code AbilityUtils.xCount} with two marker numbers in place of its branches: the marker
-     *     that comes back says which branch Forge took. Any other SVar returns neither marker. Only
-     *     an SVar one of the traits above names as an amount is asked: a replacement's own plumbing
-     *     (Starting Town's "enters tapped unless …" count) is not a bonus.</li>
-     * </ul>
-     * Whether a trait HAS a condition is not a list of ability words either: its parameter map is
-     * wrapped in a {@link Recorder} while Forge's checker reads it, and a trait the checker found no
-     * parameter of is unconditional.
-     *
-     * <p>A trait in {@link #quiet} never lights a card: the default branch of an "instead" (Forge
-     * scripts one as two traits comparing the same count, Fiery Impulse's {@code LT2} beside its spell
-     * mastery's {@code GE2}, and the default is the one met when nothing has been counted), and a lone
-     * check that means "none" ({@code EQ0}, a {@code False} flag). A branching count lights only when
-     * the branch Forge takes now is not the one it takes at 0. Nor does a check that is only a turn
-     * or a phase ("during your turn"): it is when an ability works, and would light the card every
-     * turn. Nor does a presence check whose only subject is the card itself ({@code IsPresent$ Card.Self},
-     * {@link #self}): the card being where it is, not a condition it can meet. Nor does a combat
-     * trigger's count of the creatures its own declaration made attackers or blockers
-     * ({@link #declared}): Frontline Medic's battalion is the attack, not a state. Nor does a count of the
-     * card's memory that the same ability acts on ({@link #referent}): Spell Queller's guard that "the
-     * exiled card" is still there, its referent and not a condition. Nor do two triggers on one event
-     * one of which always holds ({@link #eitherOr}): Preacher of the Schism's draw while you have the
-     * most life, its token while it attacks the player who has. Nor does a static whose
-     * only effect is a permission to play a card ({@link #permission}): Gravecrawler castable from the
-     * graveyard is the can-act glow's, not a condition's.
-     *
-     * <p>A card shows its condition where the condition works ({@link #worksHere}): a static, trigger
-     * or replacement is asked only in the zones Forge makes it active in, and a spell or activated
-     * ability only in the zone it is cast or activated from (Anger's haste works from the graveyard,
-     * so it lights there and never on the battlefield; a spell mastery in a graveyard is not asked),
-     * and in hand also when it works on the battlefield — what the card would be once cast. And a trait whose event is this card itself
-     * doing something it can no longer do from where it is ({@link #spent}) is not asked: a
-     * "when this enters, if …" on a card already on the battlefield, a "when you cast this spell,
-     * if …" on a permanent.
-     */
-    static final class ConditionsOn {
-        private static final int IF = 1_000_001;
-        private static final int ELSE = 1_000_002;
-        /**
-         * An activated ability's "activate only if …" keys, of everything
-         * {@code SpellAbilityRestriction.setRestrictions} reads; the rest of what it reads is a zone, a
-         * timing or a limit, which are not conditions.
-         */
-        private static final Set<String> RESTRICTION_CONDITIONS = Set.of("Activation", "CheckSVar", "IsPresent", "ActivationLifeTotal");
-        private static java.lang.reflect.Method commonRequirements;
-        private static java.lang.reflect.Method generateLayer;
-        private static java.lang.reflect.Field mapParams;
-
-        /** A parameter map that remembers which of its keys a checker found. */
-        static final class Recorder extends com.google.common.collect.ForwardingMap<String, String> {
-            private final Map<String, String> params;
-            final Set<String> found = new java.util.LinkedHashSet<>();
-            Recorder(final Map<String, String> params) { this.params = params; }
-            @Override protected Map<String, String> delegate() { return params; }
-            @Override public boolean containsKey(final Object key) {
-                final boolean has = params.containsKey(key);
-                if (has) { found.add((String) key); }
-                return has;
-            }
-            @Override public String get(final Object key) {
-                final String v = params.get(key);
-                if (v != null) { found.add((String) key); }
-                return v;
-            }
-        }
-
-        static boolean met(final forge.game.card.Card c) throws ReflectiveOperationException {
-            final forge.game.player.Player controller = c.getController();
-            if (controller == null || c.getZone() == null) { return false; }
-            final ZoneType here = c.getZone().getZoneType();
-            /* Every parameter value of the traits asked below, with the trait it is on: the SVars they name are the amounts the branch probe asks. */
-            final Map<String, forge.game.CardTraitBase> named = new HashMap<>();
-            final List<forge.game.CardTraitBase> asked = new ArrayList<>();
-            for (final forge.game.staticability.StaticAbility st : c.getStaticAbilities()) {
-                if (st.isIntrinsic()) { asked.add(st); }
-            }
-            for (final forge.game.trigger.Trigger t : c.getTriggers()) {
-                if (!t.isIntrinsic()) { continue; }
-                asked.add(t);
-                for (SpellAbility s = t.getOverridingAbility(); s != null; s = s.getSubAbility()) { asked.add(s); }
-            }
-            for (final forge.game.replacement.ReplacementEffect r : c.getReplacementEffects()) {
-                if (r.isIntrinsic()) { asked.add(r); }
-            }
-            for (final SpellAbility sa : c.getSpellAbilities()) {
-                if (!sa.isIntrinsic()) { continue; }
-                for (SpellAbility s = sa; s != null; s = s.getSubAbility()) { asked.add(s); }
-            }
-            final Set<forge.game.CardTraitBase> quiet = quiet(c, asked);
-            quiet.addAll(eitherOr(c));
-            for (final forge.game.staticability.StaticAbility st : c.getStaticAbilities()) {
-                if (!st.isIntrinsic()) { continue; }
-                name(named, st);
-                if (!quiet.contains(st) && worksHere(st, here) && staticOn(st, c) && !permission(st)) { return true; }
-            }
-            for (final forge.game.trigger.Trigger t : c.getTriggers()) {
-                if (!t.isIntrinsic() || !worksHere(t.getActiveZone(), here) || spent(t, here)) { continue; }
-                name(named, t);
-                for (SpellAbility s = t.getOverridingAbility(); s != null; s = s.getSubAbility()) { name(named, s); }
-                if ((!quiet.contains(t) && commonOn(t)) || chainOn(t.getOverridingAbility(), controller, quiet)) { return true; }
-            }
-            for (final forge.game.replacement.ReplacementEffect r : c.getReplacementEffects()) {
-                if (r.isIntrinsic() && !quiet.contains(r) && worksHere(r.getActiveZone(), here) && !spent(r, here) && commonOn(r)) { return true; }
-            }
-            for (final SpellAbility sa : c.getSpellAbilities()) {
-                if (!sa.isIntrinsic() || !worksHere(sa, here)) { continue; }
-                for (SpellAbility s = sa; s != null; s = s.getSubAbility()) { name(named, s); }
-                if (((!quiet.contains(sa) && restricted(sa)) || chainOn(sa, controller, quiet) || conditional(sa, controller)) && usable(sa, c, controller)) { return true; }
-            }
-            return branchOn(c, named);
-        }
-
-        /** Whether Forge's own restriction lets {@code p} cast or activate {@code sa} of {@code c} now. */
-        static boolean usable(final SpellAbility sa, final forge.game.card.Card c, final forge.game.player.Player p) {
-            return sa.getRestrictions().checkOtherRestrictions(c, sa, p);
-        }
-
-        /**
-         * Whether {@code sa} is a way of casting its spell that a condition unlocks (surge, spectacle,
-         * prowl, freerunning), as Forge's restriction decides it
-         * ({@code SpellAbilityRestriction.alternativeCostMet}); an unconditional alternative cost (evoke,
-         * dash, overload …) and the spell's own cost are not.
-         */
-        static boolean conditional(final SpellAbility sa, final forge.game.player.Player p) {
-            return forge.game.spellability.SpellAbilityRestriction.alternativeCostMet(sa, p) != null;
-        }
-
-        /** The static modes whose whole effect is a permission to cast a spell. */
-        private static final Set<forge.game.staticability.StaticAbilityMode> PERMISSION_MODES =
-                EnumSet.of(forge.game.staticability.StaticAbilityMode.CastWithFlash);
-
-        /**
-         * Whether a static's only effect is a permission to play a card: {@code Mode$ CastWithFlash}
-         * (Bard's Company's "as though it had flash if you control a Human"), or a continuous effect
-         * whose only effect Forge's own layer sort ({@code StaticAbility.generateLayer}, read through a
-         * {@link Recorder}) finds is {@code MayPlay$} — Gravecrawler's "you may cast this from your
-         * graveyard as long as you control a Zombie", with its {@code MayPlayWithoutManaCost$},
-         * {@code MayPlayAltManaCost$}, {@code MayPlayWithFlash$}, {@code MayPlayLimit$} and
-         * {@code MayLookAt$}, which that sort does not read. Its being live is the card being
-         * playable, which Forge's actionable set already shows (the can-act glow), so it is not a
-         * condition.
-         */
-        private static boolean permission(final forge.game.staticability.StaticAbility st) throws ReflectiveOperationException {
-            for (final forge.game.staticability.StaticAbilityMode mode : st.getMode()) {
-                if (PERMISSION_MODES.contains(mode)) { continue; }
-                if (mode != forge.game.staticability.StaticAbilityMode.Continuous) { return false; }
-                final forge.game.staticability.StaticAbility copy = st.copy(st.getHostCard(), true);
-                final Recorder effects = new Recorder(copy.getMapParams());
-                mapParams().set(copy, effects);
-                generateLayer().invoke(copy);
-                if (!effects.found.equals(Set.of("MayPlay"))) { return false; }
-            }
-            return !st.getMode().isEmpty();
-        }
-
-        /** {@link #worksHere(Set, ZoneType)} for a static, whose zone Forge leaves unset for "on the battlefield" ({@code StaticAbility.zonesCheck}). */
-        private static boolean worksHere(final forge.game.staticability.StaticAbility st, final ZoneType here) {
-            if (st.isCharacteristicDefining()) { return true; }
-            return worksHere(st.getActiveZone() == null ? EnumSet.of(ZoneType.Battlefield) : st.getActiveZone(), here);
-        }
-
-        /**
-         * {@link #worksHere(Set, ZoneType)} for a spell or ability: the zone Forge casts or activates it
-         * from ({@code SpellAbilityRestriction.checkZoneRestrictions}: a spell's hand, an ability's
-         * battlefield, an {@code ActivationZone$}, a flashback's graveyard) and its
-         * {@code AdditionalActivationZone$}.
-         */
-        private static boolean worksHere(final SpellAbility sa, final ZoneType here) {
-            final ZoneType from = sa.getRestrictions().getZone();
-            if (from == null) { return true; }
-            final Set<ZoneType> zones = EnumSet.of(from);
-            if (sa.hasParam("AdditionalActivationZone")) { zones.add(ZoneType.smartValueOf(sa.getParam("AdditionalActivationZone"))); }
-            return worksHere(zones, here);
-        }
-
-        /**
-         * Whether a trait Forge makes active in {@code zones} (null: anywhere) is asked of a card in
-         * {@code here}: where it works, or in hand when it works on the battlefield.
-         */
-        private static boolean worksHere(final Set<ZoneType> zones, final ZoneType here) {
-            return zones == null || zones.isEmpty() || zones.contains(here)
-                    || (here == ZoneType.Hand && zones.contains(ZoneType.Battlefield));
-        }
-
-        /** The trigger modes whose event is a spell being cast or copied. */
-        private static final Set<forge.game.trigger.TriggerType> CAST = EnumSet.of(
-                forge.game.trigger.TriggerType.SpellCast, forge.game.trigger.TriggerType.SpellCastOrCopy,
-                forge.game.trigger.TriggerType.SpellCopy, forge.game.trigger.TriggerType.SpellAbilityCast,
-                forge.game.trigger.TriggerType.SpellAbilityCopy);
-
-        /**
-         * Whether a trigger's or replacement's event is this card itself ({@code ValidCard$ Card.Self})
-         * doing something it can no longer do from {@code here}: moving from here to where the trait
-         * waits for it ({@link #movesFrom}), or being cast while it is on the battlefield. A card in
-         * hand is never spent: it is asked what it would do once cast.
-         */
-        private static boolean spent(final forge.game.CardTraitBase trait, final ZoneType here) {
-            if (here == ZoneType.Hand || !trait.hasParam("ValidCard") || !self(trait.getParam("ValidCard"))) { return false; }
-            if (trait instanceof final forge.game.trigger.Trigger t) {
-                if (CAST.contains(t.getMode())) { return here == ZoneType.Battlefield; }
-                return t.getMode() == forge.game.trigger.TriggerType.ChangesZone && !movesFrom(trait, here);
-            }
-            return trait instanceof final forge.game.replacement.ReplacementEffect r
-                    && r.getMode() == forge.game.replacement.ReplacementType.Moved && !movesFrom(trait, here);
-        }
-
-        /**
-         * Whether a move of the card from {@code here} to another zone meets the trait's zones, read as
-         * {@code TriggerChangesZone.performTest} reads them: {@code Origin$}, {@code Destination$}
-         * ({@code Any} or absent for every zone), {@code ExcludedOrigins$}, {@code ExcludedDestinations$}.
-         */
-        private static boolean movesFrom(final forge.game.CardTraitBase trait, final ZoneType here) {
-            if (!among(trait, "Origin", here, true) || among(trait, "ExcludedOrigins", here, false)) { return false; }
-            for (final ZoneType to : ZoneType.values()) {
-                if (to != here && among(trait, "Destination", to, true) && !among(trait, "ExcludedDestinations", to, false)) { return true; }
-            }
-            return false;
-        }
-
-        /** Whether the trait's zone list {@code key} names {@code zone}; {@code absent} when it has none or says {@code Any}. */
-        private static boolean among(final forge.game.CardTraitBase trait, final String key, final ZoneType zone, final boolean absent) {
-            final String zones = trait.getParam(key);
-            if (zones == null || zones.equals("Any")) { return absent; }
-            return ZoneType.listValueOf(zones).contains(zone);
-        }
-
-        private static void name(final Map<String, forge.game.CardTraitBase> named, final forge.game.CardTraitBase trait) {
-            for (final String value : trait.getMapParams().values()) { named.putIfAbsent(value, trait); }
-        }
-
-        private static boolean staticOn(final forge.game.staticability.StaticAbility st, final forge.game.card.Card c) throws ReflectiveOperationException {
-            final forge.game.staticability.StaticAbility copy = st.copy(c, true);
-            copy.setActiveZone(java.util.EnumSet.allOf(ZoneType.class));
-            final Recorder zones = new Recorder(copy.getMapParams());
-            mapParams().set(copy, zones);
-            copy.zonesCheck();
-            final Recorder all = new Recorder(zones.params);
-            mapParams().set(copy, all);
-            final boolean on = copy.checkConditions();
-            all.found.removeAll(zones.found);
-            return on && counts(all.found, copy);
-        }
-
-        private static boolean commonOn(final forge.game.CardTraitBase trait) throws ReflectiveOperationException {
-            final Recorder r = new Recorder(trait.getMapParams());
-            final boolean on = (Boolean) commonRequirements().invoke(trait, r);
-            return on && counts(r.found, trait);
-        }
-
-        /** Whether an activated ability's own restriction is an "activate only if …" ({@link #RESTRICTION_CONDITIONS}). */
-        private static boolean restricted(final SpellAbility sa) {
-            if (!sa.isActivatedAbility()) { return false; }
-            final Recorder r = new Recorder(sa.getMapParams());
-            new forge.game.spellability.SpellAbilityRestriction().setRestrictions(r);
-            r.found.retainAll(RESTRICTION_CONDITIONS);
-            return counts(r.found, sa);
-        }
-
-        /**
-         * A spell or ability and every sub-ability under it. Forge asks a condition of the player
-         * activating it; a card in hand has none yet, so the chain is asked on a copy its controller
-         * activates (the live one is never touched).
-         */
-        private static boolean chainOn(final SpellAbility root, final forge.game.player.Player controller, final Set<forge.game.CardTraitBase> quiet) {
-            if (root == null) { return false; }
-            SpellAbility asked = null;
-            for (SpellAbility s = root; s != null; s = s.getSubAbility()) {
-                if (quiet.contains(s)) { continue; }
-                final Recorder r = new Recorder(s.getMapParams());
-                new forge.game.spellability.SpellAbilityCondition().setConditions(r);
-                if (!counts(r.found, s)) { continue; }
-                if (asked == null) { asked = root.getActivatingPlayer() == null ? root.copy(root.getHostCard(), controller, true) : root; }
-                final SpellAbility same = same(asked, root, s);
-                if (same != null && same.getConditions().areMet(same)) { return true; }
-            }
-            return false;
-        }
-
-        /** {@code s}'s place in {@code root}'s chain, in {@code copy}'s chain. */
-        private static SpellAbility same(final SpellAbility copy, final SpellAbility root, final SpellAbility s) {
-            SpellAbility a = copy;
-            for (SpellAbility b = root; b != null && a != null; b = b.getSubAbility(), a = a.getSubAbility()) {
-                if (b == s) { return a; }
-            }
-            return null;
-        }
-
-        /**
-         * The card's branching counts that one of its asked traits names as an amount, each asked through
-         * that trait: on when Forge takes a different branch now than at the floor. A branch is itself an
-         * either/or; only a {@code Compare} (its comparison asked at 0) takes the first branch there.
-         */
-        private static boolean branchOn(final forge.game.card.Card c, final Map<String, forge.game.CardTraitBase> named) {
-            for (final Map.Entry<String, String> svar : c.getSVars().entrySet()) {
-                final forge.game.CardTraitBase asker = named.get(svar.getKey());
-                final String expression = svar.getValue();
-                if (asker == null || !expression.startsWith("Count$") || expression.contains("/")) { continue; }
-                final String[] parts = expression.split("\\.");
-                if (parts.length != 3) { continue; }
-                try {
-                    final boolean now = forge.game.ability.AbilityUtils.xCount(c, parts[0] + "." + IF + "." + ELSE, asker) == IF;
-                    final String[] compare = parts[0].split(" ");
-                    final boolean floor = compare[0].equals("Count$Compare") && compare.length == 3
-                            && new Check(compare[1], compare[2], asker).holds(0);
-                    if (now != floor) { return true; }
-                } catch (final RuntimeException notABranch) {
-                    // Not a branching count: Forge could not read it with markers in its branches.
-                }
-            }
-            return false;
-        }
-
-        /**
-         * One count a trait compares: what it counts (an SVar's expression, a "present" spec with its
-         * zone and owner, the mana a spell was paid with, a flag), the comparison, and the trait.
-         */
-        static final class Check {
-            final String count;
-            final String compare;
-            final forge.game.CardTraitBase trait;
-            Check(final String count, final String compare, final forge.game.CardTraitBase trait) {
-                this.count = count;
-                this.compare = compare;
-                this.trait = trait;
-            }
-            /** Whether {@code value} meets the comparison, by Forge's own compare, its right side counted by Forge for the trait. */
-            boolean holds(final int value) {
-                return forge.util.Expressions.compare(value, compare, right());
-            }
-            int right() {
-                return forge.game.ability.AbilityUtils.calculateAmount(trait.getHostCard(), compare.substring(2), trait);
-            }
-        }
-
-        /**
-         * The traits that never light, from the counts they compare:
-         * <ul>
-         * <li>the default branch of an "instead". Forge scripts one as two or more traits comparing the
-         *     same count with comparisons that between them take every value exactly once (Fiery
-         *     Impulse's {@code LT2} beside its spell mastery's {@code GE2}, Scythecat Cub's {@code NE2}
-         *     beside {@code EQ2}, Mythos of Illuna's mana not spent beside spent, a flag's
-         *     {@code False} beside {@code True}); the one met when nothing has been counted is the
-         *     default;</li>
-         * <li>a lone check that means "none" — met at 0 and not at 1 ({@code EQ0}, {@code LT1}, a
-         *     {@code False} flag, "not present", mana not spent): Curious Obsession's "if you didn't
-         *     attack".</li>
-         * </ul>
-         * Any other lone comparison lights when met, whichever way it points: Bloodghast's opponent at
-         * {@code LE10} life, a god's devotion below five.
-         *
-         * <p><b>One count's floor is the notable state, not the default</b> (Infernal Tutor):
-         * {@code Count$ValidHand …} is a hand, which starts full and is spent toward empty over the
-         * game, so reaching its floor — no cards in hand — is Hellbent (CR 702.78a), the rare state a
-         * card's "Hellbent —" clause is written to light for, not the "nothing has happened yet"
-         * default the rule above assumes a floor means. Infernal Tutor pairs exactly that floor
-         * ({@code ConditionSVarCompare$ LT1}, its printed Hellbent clause) against the ordinary branch
-         * left to default to {@code GE1} by omitting the compare — so the general rule, unchanged,
-         * would call the floor "default" and light the card on every full hand instead of none. Every
-         * other complementary pair this file is proven against counts a resource that starts at zero
-         * and is built up DURING the window being asked about (attackers declared, creatures that died,
-         * mana spent) — Arrow Storm's Raid, Gruesome Discovery's Morbid, Mythos of Illuna's mana spent —
-         * so their floor genuinely is the common, default state, and {@link #floorIsRare} leaves them
-         * exactly as this rule already had them.
-         */
-        private static boolean floorIsRare(final String count) {
-            return count.startsWith("svar:Count$ValidHand");
-        }
-
-        private static Set<forge.game.CardTraitBase> quiet(final forge.game.card.Card c, final List<forge.game.CardTraitBase> traits) {
-            final Map<String, List<Check>> byCount = new HashMap<>();
-            for (final forge.game.CardTraitBase trait : traits) {
-                for (final Check check : checks(c, trait)) { byCount.computeIfAbsent(check.count, k -> new ArrayList<>()).add(check); }
-            }
-            final Set<forge.game.CardTraitBase> quiet = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-            for (final Map.Entry<String, List<Check>> group : byCount.entrySet()) {
-                final List<Check> same = group.getValue();
-                final boolean rare = floorIsRare(group.getKey());
-                for (final Check a : same) {
-                    if (!rare && a.holds(0) && !a.holds(1)) { quiet.add(a.trait); continue; }
-                    for (final Check b : same) {
-                        if (b.trait != a.trait && complementary(a, b) && (rare ? !a.holds(0) : a.holds(0))) { quiet.add(a.trait); }
-                    }
-                }
-            }
-            return quiet;
-        }
-
-        /** A "has the most … or is tied for it" player property: in any game at least one player has it. */
-        private static final java.util.regex.Pattern MOST = java.util.regex.Pattern.compile("(You|Player|Opponent)\\.(withMost\\w+)");
-
-        /**
-         * The card's triggers on one event (the same mode and {@code ValidCard$}) that between them
-         * cover every state of a two-seat game, so one of them is always on and lighting tells the
-         * player nothing. That is a pair asking one {@link #MOST} property of the two seats: one
-         * requires it of you ({@code CheckDefinedPlayer$ You.withMostLife}), the other of your
-         * opponent — the attacked player ({@code Attacked$ Player.withMostLife}, a seat only attacks
-         * its opponent) or {@code CheckDefinedPlayer$ Opponent.…}. With ties counted, whoever is not
-         * behind has it: Preacher of the Schism draws while you lead and makes a token while it attacks
-         * the leader. A planeswalker or battle attacked meets neither, which is the attack, not a state.
-         */
-        private static Set<forge.game.trigger.Trigger> eitherOr(final forge.game.card.Card c) {
-            final Set<forge.game.trigger.Trigger> out = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-            for (final forge.game.trigger.Trigger mine : c.getTriggers()) {
-                final String yours = most(mine.getParam("CheckDefinedPlayer"), "You");
-                if (!mine.isIntrinsic() || yours == null) { continue; }
-                for (final forge.game.trigger.Trigger theirs : c.getTriggers()) {
-                    if (theirs == mine || !theirs.isIntrinsic() || theirs.getMode() != mine.getMode()
-                            || !java.util.Objects.equals(theirs.getParam("ValidCard"), mine.getParam("ValidCard"))) { continue; }
-                    final String attacked = theirs.getMode() == forge.game.trigger.TriggerType.Attacks ? most(theirs.getParam("Attacked"), "Player") : null;
-                    if (yours.equals(attacked) || yours.equals(most(theirs.getParam("Attacked"), "Opponent"))
-                            || yours.equals(most(theirs.getParam("CheckDefinedPlayer"), "Opponent"))) {
-                        out.add(mine);
-                        out.add(theirs);
-                    }
-                }
-            }
-            return out;
-        }
-
-        /** The {@link #MOST} property {@code value} asks of {@code subject}, or null when it asks none. */
-        private static String most(final String value, final String subject) {
-            if (value == null) { return null; }
-            final java.util.regex.Matcher m = MOST.matcher(value.trim());
-            return m.matches() && m.group(1).equals(subject) ? m.group(2) : null;
-        }
-
-        /** Whether exactly one of the two comparisons holds at every value from 0 to the larger of their right sides. */
-        private static boolean complementary(final Check a, final Check b) {
-            final int top = Math.min(1000, Math.max(0, Math.max(a.right(), b.right())));
-            for (int v = 0; v <= top; v++) {
-                if (a.holds(v) == b.holds(v)) { return false; }
-            }
-            return true;
-        }
-
-        /** The counts {@code trait}'s parameters compare, in Forge's names for them, with Forge's default comparison {@code GE1}. */
-        private static List<Check> checks(final forge.game.card.Card c, final forge.game.CardTraitBase trait) {
-            final Map<String, String> p = trait.getMapParams();
-            final List<Check> out = new ArrayList<>();
-            svar(out, c, trait, p, "CheckSVar", "SVarCompare");
-            svar(out, c, trait, p, "CheckSecondSVar", "SecondSVarCompare");
-            svar(out, c, trait, p, "ConditionCheckSVar", "ConditionSVarCompare");
-            for (final Presence presence : PRESENCES) {
-                final String spec = p.get(presence.spec);
-                if (spec == null || ownSubject(trait, spec)) { continue; }
-                final StringBuilder count = new StringBuilder("present:").append(spec);
-                for (final String where : presence.where) { count.append('|').append(p.get(where)); }
-                out.add(new Check(count.toString(), presence.compare(p), trait));
-            }
-            for (final String spent : List.of("ManaSpent", "ConditionManaSpent")) {
-                if (p.containsKey(spent)) { out.add(new Check("mana:" + p.get(spent), "EQ1", trait)); }
-            }
-            for (final String notSpent : List.of("ManaNotSpent", "ConditionManaNotSpent")) {
-                if (p.containsKey(notSpent)) { out.add(new Check("mana:" + p.get(notSpent), "EQ0", trait)); }
-            }
-            for (final Map.Entry<String, String> e : p.entrySet()) {
-                final String v = e.getValue();
-                if (timing(e.getKey(), v)) { continue; }
-                if ("True".equalsIgnoreCase(v)) { out.add(new Check("flag:" + e.getKey(), "EQ1", trait)); }
-                if ("False".equalsIgnoreCase(v) || "None".equalsIgnoreCase(v)) { out.add(new Check("flag:" + e.getKey(), "EQ0", trait)); }
-            }
-            return out;
-        }
-
-        private static void svar(final List<Check> out, final forge.game.card.Card c, final forge.game.CardTraitBase trait, final Map<String, String> p, final String check, final String compare) {
-            final String name = p.get(check);
-            if (name == null) { return; }
-            final String expression = c.getSVar(name);
-            out.add(new Check("svar:" + (expression == null || expression.isEmpty() ? name : expression), p.getOrDefault(compare, "GE1"), trait));
-        }
-
-        /**
-         * One of Forge's "how many cards match" checks, in its own parameter names: the spec, the key
-         * of its comparison (null for {@code ConditionNotPresent$}, always {@code EQ0}), and the keys
-         * saying where it looks.
-         */
-        record Presence(String spec, String compareKey, String fixedCompare, List<String> where) {
-            String compare(final Map<String, String> p) {
-                return compareKey == null ? fixedCompare : p.getOrDefault(compareKey, fixedCompare);
-            }
-        }
-
-        private static final List<Presence> PRESENCES = List.of(
-                new Presence("IsPresent", "PresentCompare", "GE1", List.of("PresentZone", "PresentPlayer", "PresentDefined")),
-                new Presence("IsPresent2", "PresentCompare2", "GE1", List.of("PresentZone2", "PresentPlayer2")),
-                new Presence("ConditionPresent", "ConditionCompare", "GE1", List.of("ConditionZone", "ConditionPlayerDefined", "ConditionDefined")),
-                new Presence("ConditionPresent2", "ConditionCompare2", "GE1", List.of("ConditionZone", "ConditionPlayerDefined", "ConditionDefined2")),
-                new Presence("ConditionNotPresent", null, "EQ0", List.of("ConditionZone", "ConditionPlayerDefined", "ConditionDefined")));
-
-        /**
-         * Whether a presence spec's only subject is the card itself, unqualified — {@code Card.Self}, or
-         * {@code Card.StrictlySelf} (the same object, not one that left and came back), in whatever
-         * zone or defined set. That is Forge's "only while this card is here" (Kappa Cannoneer's
-         * trigger, Oubliette's phasing, Durkwood Tracker's activation, Edgar Markov's eminence) or "if it was
-         * this card" (an "if you do" checking what was remembered), never a printed condition, and
-         * the card's own presence would light it for as long as it stays. A qualified self
-         * ({@code Card.Self+untapped}, {@code +attacking}, level counters, a solved case) is a
-         * printed "as long as this …" the card's own state turns on and off, and still counts.
-         */
-        private static boolean self(final String spec) {
-            return SELF.contains(spec.trim());
-        }
-
-        private static final Set<String> SELF = Set.of("Card.Self", "Card.StrictlySelf");
-
-        /**
-         * Whether a presence spec of {@code trait} counts what the trait is not conditioned on but
-         * about: the card itself ({@link #self}), or the creatures a combat trigger's own declaration
-         * put in a combat role ({@link #declared}).
-         */
-        private static boolean ownSubject(final forge.game.CardTraitBase trait, final String spec) {
-            return self(spec) || declared(trait, spec);
-        }
-
-        /**
-         * Whether {@code trait} is a trigger on a combat declaration (Forge's {@code Attack…} and
-         * {@code Block…} modes: attackers or blockers declared, a creature attacking, blocking,
-         * blocked or not) whose presence spec counts creatures in a combat role (a Forge property
-         * {@code attacking…}, {@code blocking…}, {@code blocked…}). Those creatures are the event's own,
-         * declared by the very event the trigger waits on: Frontline Medic's battalion
-         * ({@code IsPresent$ Creature.attacking+Other | PresentCompare$ GE2}) counts anyone's attackers,
-         * so it is met while the opponent attacks with two and while its trigger has already fired,
-         * and never before an attack, which is when the player could act on it. A combat trigger's
-         * standing board is still a condition: Courageous Goblin's "attacks while you control a
-         * creature with power 4 or greater" ({@code Creature.YouCtrl+powerGE4}).
-         */
-        private static boolean declared(final forge.game.CardTraitBase trait, final String spec) {
-            if (!(trait instanceof final forge.game.trigger.Trigger t)) { return false; }
-            final String mode = t.getMode().name();
-            if (!mode.startsWith("Attack") && !mode.startsWith("Block")) { return false; }
-            for (final String property : spec.split("[.+,]")) {
-                final String p = property.trim();
-                if (p.startsWith("attack") || p.startsWith("block")) { return true; }
-            }
-            return false;
-        }
-
-        /**
-         * Whether the condition keys a checker {@code found} make a condition this card lights for: at
-         * least one that is neither timing, nor part of a presence check on the trait's own subject
-         * ({@link #ownSubject}), nor a check on the trait's own referent.
-         */
-        private static boolean counts(final Set<String> found, final forge.game.CardTraitBase trait) {
-            final Map<String, String> params = trait.getMapParams();
-            final Set<String> conditions = new java.util.HashSet<>(found);
-            conditions.removeIf(key -> timing(key, params.get(key)));
-            conditions.removeAll(ownPresence(trait));
-            conditions.removeAll(referent(trait));
-            return !conditions.isEmpty();
-        }
-
-        /** Forge's SVar checks, each with the key of its comparison. */
-        private static final Map<String, String> SVAR_CHECKS = Map.of(
-                "CheckSVar", "SVarCompare", "CheckSecondSVar", "SecondSVarCompare", "ConditionCheckSVar", "ConditionSVarCompare");
-
-        /** What a card remembers of the objects its own abilities chose, as Forge's SVar and Defined$ values name it. */
-        private static final List<String> MEMORIES = List.of("Remembered", "Imprinted");
-
-        /**
-         * The keys of the trait's SVar checks that count the card's memory ({@link #MEMORIES}:
-         * {@code Remembered$Amount}, {@code Count$RememberedSize}, {@code Imprinted$…}) when another of
-         * the trait's own parameters names that memory as what it acts on. That check is the
-         * ability's referent — "the exiled card", "that card", "if you do" — met whenever there is
-         * something for the ability to act on, not a condition the game state builds toward: Spell
-         * Queller's "the exiled card's owner may cast it" ({@code Defined$ Remembered.ExiledWithSource},
-         * guarded by {@code Remembered$Amount EQ1}), on the whole time it holds a spell. A check whose
-         * trait only counts the memory is still a condition: Cobra Trap's alternative cost counting
-         * the permanents an opponent destroyed this turn. A zone count is not memory: Veteran
-         * Survivor's {@code ExiledWith$Amount}.
-         */
-        private static Set<String> referent(final forge.game.CardTraitBase trait) {
-            final Map<String, String> params = trait.getMapParams();
-            final Set<String> out = new java.util.HashSet<>();
-            for (final Map.Entry<String, String> check : SVAR_CHECKS.entrySet()) {
-                final String name = params.get(check.getKey());
-                if (name == null) { continue; }
-                final String expression = trait.getSVar(name);
-                for (final String memory : MEMORIES) {
-                    if (!expression.startsWith(memory) && !expression.startsWith("Count$" + memory)) { continue; }
-                    final boolean actsOn = params.entrySet().stream().anyMatch(p -> !p.getKey().equals(check.getKey())
-                            && !p.getKey().equals(check.getValue()) && p.getValue().startsWith(memory));
-                    if (actsOn) {
-                        out.add(check.getKey());
-                        out.add(check.getValue());
-                    }
-                }
-            }
-            return out;
-        }
-
-        /**
-         * The keys of the presence checks that count the trait's own subject ({@link #ownSubject}),
-         * less any key a real presence check on the same trait shares (two of Forge's checks read one
-         * {@code ConditionZone$}).
-         */
-        private static Set<String> ownPresence(final forge.game.CardTraitBase trait) {
-            final Map<String, String> params = trait.getMapParams();
-            final Set<String> own = new java.util.HashSet<>();
-            final Set<String> real = new java.util.HashSet<>();
-            for (final Presence presence : PRESENCES) {
-                final String spec = params.get(presence.spec);
-                if (spec == null) { continue; }
-                final Set<String> keys = ownSubject(trait, spec) ? own : real;
-                keys.add(presence.spec);
-                if (presence.compareKey != null) { keys.add(presence.compareKey); }
-                keys.addAll(presence.where);
-            }
-            own.removeAll(real);
-            return own;
-        }
-
-        /**
-         * Whether a key is a turn or phase — {@code PlayerTurn$}, {@code Phases$},
-         * {@code ConditionPlayerTurn$}, {@code ActivationPhases$}, {@code Condition$ PlayerTurn}: "during
-         * your turn" is when an ability works, not a count the player builds toward, and would light
-         * the card every turn.
-         */
-        private static boolean timing(final String key, final String value) {
-            return key.contains("Turn") || key.contains("Phase")
-                    || (key.equals("Condition") && value != null && (value.contains("Turn") || value.contains("Phase")));
-        }
-
-        private static java.lang.reflect.Method commonRequirements() throws NoSuchMethodException {
-            if (commonRequirements == null) {
-                final java.lang.reflect.Method m = forge.game.CardTraitBase.class.getDeclaredMethod("meetsCommonRequirements", Map.class);
-                m.setAccessible(true);
-                commonRequirements = m;
-            }
-            return commonRequirements;
-        }
-
-        private static java.lang.reflect.Method generateLayer() throws NoSuchMethodException {
-            if (generateLayer == null) {
-                final java.lang.reflect.Method m = forge.game.staticability.StaticAbility.class.getDeclaredMethod("generateLayer");
-                m.setAccessible(true);
-                generateLayer = m;
-            }
-            return generateLayer;
-        }
-
-        private static java.lang.reflect.Field mapParams() throws NoSuchFieldException {
-            if (mapParams == null) {
-                final java.lang.reflect.Field f = forge.game.CardTraitBase.class.getDeclaredField("mapParams");
-                f.setAccessible(true);
-                mapParams = f;
-            }
-            return mapParams;
-        }
-    }
-
-    /**
      * Which card made each effect card a stack item or a waiting trigger comes from: {@code
      * [effectId, sourceId]}, off {@code Card.getEffectSource}. An effect card is Forge's stand-in for
      * "until your next turn, whenever …" (Jace, Architect of Thought's +1): its trigger's source is the
@@ -2476,105 +1357,6 @@ public final class PlayBridge {
             out.add(pair);
         }
         return out;
-    }
-
-    /**
-     * Which card gave each keyword a battlefield card has from an effect (the operator, 2026-11-28: a
-     * keyword's tip said "from an effect" and should name the card). Forge keeps a layer-6 keyword change
-     * per {@code (timestamp, static ability id)} ({@code Card.changedCardKeywords},
-     * {@code Card.addChangedCardKeywords}): a static's change names its ability, whose host is the source
-     * (an aura, an equipment, an anthem), but a one-shot effect's ({@code PumpEffect}, {@code PumpAllEffect},
-     * {@code AnimateEffectBase}, {@code ProtectEffect} …) is filed under static id 0 with nothing but its
-     * timestamp. Those are made while their spell or ability resolves, so this journal reads each new one
-     * as it appears ({@code GameEventCardStatsChanged}, which those effects fire, the resolution's own
-     * {@code GameEventSpellResolved}, and every state frame) and files its timestamp under
-     * {@code MagicStack.getResolvingAbility()}'s host; one first seen outside a resolution is filed as
-     * unknown, so a later resolution never claims it. One journal per game.
-     */
-    static final class KeywordGrants {
-        private static final java.util.Map<Game, KeywordGrants> BY_GAME = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-        private static final int UNKNOWN = -1;
-
-        private final Game game;
-        private final java.util.Map<Long, Integer> sourceOf = new java.util.HashMap<>();
-
-        private KeywordGrants(final Game game) {
-            this.game = game;
-        }
-
-        /** The game's journal, made and subscribed the first time it is asked for. */
-        static KeywordGrants of(final Game game) {
-            synchronized (BY_GAME) {
-                return BY_GAME.computeIfAbsent(game, g -> {
-                    final KeywordGrants k = new KeywordGrants(g);
-                    g.subscribeToEvents(k);
-                    return k;
-                });
-            }
-        }
-
-        @Subscribe
-        public void statsChanged(final forge.game.event.GameEventCardStatsChanged ev) {
-            note();
-        }
-
-        @Subscribe
-        public void resolved(final forge.game.event.GameEventSpellResolved ev) {
-            note();
-        }
-
-        /** Files every effect keyword change on a battlefield not seen yet under what is resolving now. */
-        private synchronized void note() {
-            final forge.game.zone.MagicStack stack = game.getStack();
-            final SpellAbility resolving = stack.isResolving() ? stack.getResolvingAbility() : null;
-            final forge.game.card.Card host = resolving == null ? null : shown(resolving.getHostCard());
-            final int source = host == null ? UNKNOWN : host.getId();
-            for (final forge.game.card.Card c : game.getCardsIn(ZoneType.Battlefield)) {
-                for (final com.google.common.collect.Table.Cell<Long, Long, forge.game.keyword.KeywordsChange> cell : c.getChangedCardKeywords().cellSet()) {
-                    if (cell.getColumnKey() != 0L) { continue; }
-                    sourceOf.putIfAbsent(cell.getRowKey(), source);
-                }
-            }
-        }
-
-        /** The card the board draws for {@code host}: an effect card (drawn nowhere) is the card that made it. */
-        private static forge.game.card.Card shown(final forge.game.card.Card host) {
-            return host != null && host.isImmutable() && host.getEffectSource() != null ? host.getEffectSource() : host;
-        }
-
-        /** The card a keyword instance came from, or null when Forge's record does not say. */
-        private synchronized Integer sourceOf(final long timestamp, final forge.game.keyword.KeywordInterface kw) {
-            final forge.game.staticability.StaticAbility st = kw.getStatic();
-            if (st != null) { return st.getHostCard() == null ? null : shown(st.getHostCard()).getId(); }
-            final Integer id = sourceOf.get(timestamp);
-            return id == null || id == UNKNOWN ? null : id;
-        }
-
-        /**
-         * {@code [cardId, keyword, sourceId]} for every keyword an effect gave a battlefield card whose
-         * source is known, the keyword in Forge's own words ({@code KeywordInterface.getOriginal}). A full
-         * snapshot each time; null when the battlefields cannot be read, so the client keeps what it had.
-         */
-        static JsonArray json(final Game game) {
-            if (game == null) { return new JsonArray(); }
-            final KeywordGrants grants = of(game);
-            grants.note();
-            final JsonArray out = new JsonArray();
-            for (final forge.game.card.Card c : game.getCardsIn(ZoneType.Battlefield)) {
-                for (final com.google.common.collect.Table.Cell<Long, Long, forge.game.keyword.KeywordsChange> cell : c.getChangedCardKeywords().cellSet()) {
-                    for (final forge.game.keyword.KeywordInterface kw : cell.getValue().getKeywords()) {
-                        final Integer source = grants.sourceOf(cell.getRowKey(), kw);
-                        if (source == null) { continue; }
-                        final JsonArray row = new JsonArray();
-                        row.add(c.getId());
-                        row.add(kw.getOriginal());
-                        row.add(source);
-                        out.add(row);
-                    }
-                }
-            }
-            return out;
-        }
     }
 
     /**
@@ -2824,85 +1606,6 @@ public final class PlayBridge {
     static final Map<Thread, SeatGui> CLIENT_THREADS = new ConcurrentHashMap<>();
 
     /** A blocking question waiting on the browser. */
-    /**
-     * {@code CostAdjustment}'s private steps, called one static at a time so the bridge knows which
-     * card changed a held spell's cost ({@code SeatGui.heldChanges}). Forge's public
-     * {@code adjust(ManaCostBeingPaid, …)} runs the same steps but asks the payer as it goes (which
-     * reduction first, delve, convoke) and names no source, so it cannot answer "what would this cost
-     * and why" without a prompt. Resolved once; a Forge that renamed a step fails here, loudly, and the
-     * hand goes without tags.
-     */
-    static final class CostSteps {
-        private static CostSteps instance;
-        private final java.lang.reflect.Method requirement;
-        private final java.lang.reflect.Method raise;
-        private final java.lang.reflect.Method reduce;
-        private final java.lang.reflect.Method set;
-
-        private CostSteps() throws ReflectiveOperationException {
-            final Class<?> ca = forge.game.cost.CostAdjustment.class;
-            final Class<?> st = forge.game.staticability.StaticAbility.class;
-            final Class<?> paid = forge.game.mana.ManaCostBeingPaid.class;
-            requirement = ca.getDeclaredMethod("checkRequirement", SpellAbility.class, st);
-            raise = ca.getDeclaredMethod("applyRaiseCostAbility", forge.game.cost.Cost.class, SpellAbility.class, st);
-            reduce = ca.getDeclaredMethod("applyReduceCostAbility", st, SpellAbility.class, paid, int.class);
-            set = ca.getDeclaredMethod("applySetCostAbility", st, SpellAbility.class, paid);
-            for (final java.lang.reflect.Method m : List.of(requirement, raise, reduce, set)) { m.setAccessible(true); }
-        }
-
-        static synchronized CostSteps get() throws ReflectiveOperationException {
-            if (instance == null) { instance = new CostSteps(); }
-            return instance;
-        }
-
-        /**
-         * The mana {@code sa} would cost its activating player now, in {@code CostAdjustment.adjust}'s
-         * order, from the statics of {@code around} (the battlefield, stack and command zones) and of
-         * the card itself. Every static that changed it is added to {@code by}, by its source's name.
-         */
-        ManaCost cost(final SpellAbility sa, final List<forge.game.card.Card> around, final java.util.Set<String> by)
-                throws ReflectiveOperationException {
-            final forge.game.card.Card host = sa.getHostCard();
-            final List<forge.game.card.Card> cards = new ArrayList<>(around);
-            if (!cards.contains(host)) { cards.add(host); }
-            final List<forge.game.staticability.StaticAbility> raises = new ArrayList<>();
-            final List<forge.game.staticability.StaticAbility> reductions = new ArrayList<>();
-            final List<forge.game.staticability.StaticAbility> sets = new ArrayList<>();
-            for (final forge.game.card.Card c : cards) {
-                for (final forge.game.staticability.StaticAbility st : c.getStaticAbilities()) {
-                    if (st.checkMode(forge.game.staticability.StaticAbilityMode.RaiseCost)) { raises.add(st); }
-                    else if (st.checkMode(forge.game.staticability.StaticAbilityMode.ReduceCost)) { reductions.add(st); }
-                    else if (st.checkMode(forge.game.staticability.StaticAbilityMode.SetCost)) { sets.add(st); }
-                }
-            }
-            final forge.game.cost.Cost raised = sa.getPayCosts().copy();
-            for (final forge.game.staticability.StaticAbility st : raises) {
-                final String before = ManaCost.serialize(raised.getTotalMana());
-                raise.invoke(null, raised, sa, st);
-                if (!before.equals(ManaCost.serialize(raised.getTotalMana()))) { by.add(SeatGui.sourceName(st)); }
-            }
-            final forge.game.mana.ManaCostBeingPaid paid = new forge.game.mana.ManaCostBeingPaid(raised.getTotalMana());
-            int generic = 0;
-            for (final forge.game.staticability.StaticAbility st : reductions) {
-                if (st.hasParam("UpTo") || !(boolean) requirement.invoke(null, sa, st)) { continue; }
-                final String before = paid.toString();
-                final int less = (int) reduce.invoke(null, st, sa, paid, generic);
-                generic += less;
-                if (less > 0 || !before.equals(paid.toString())) { by.add(SeatGui.sourceName(st)); }
-            }
-            paid.decreaseGenericMana(generic);
-            for (final String pip : sa.getPipsToReduce()) {
-                paid.decreaseShard(forge.card.mana.ManaCostShard.parseNonGeneric(pip), 1);
-            }
-            for (final forge.game.staticability.StaticAbility st : sets) {
-                final String before = paid.toString();
-                set.invoke(null, st, sa, paid);
-                if (!before.equals(paid.toString())) { by.add(SeatGui.sourceName(st)); }
-            }
-            return paid.toManaCost();
-        }
-    }
-
     static final class PendingAsk {
         final String callId;
         final String method;
@@ -2931,8 +1634,6 @@ public final class PlayBridge {
         final int seat;
         private final AtomicInteger calls = new AtomicInteger();
         final Map<String, PendingAsk> pending = new ConcurrentHashMap<>();
-        /** SpellAbilityViews this seat has been offered, for {@code selectAbility}. */
-        final Map<Integer, SpellAbilityView> abilities = new ConcurrentHashMap<>();
         /**
          * What this seat was LAST TOLD the Game object's {@code Mulligan} property is —
          * real wire traffic or this bridge's own synthetic correction, either one. {@code
@@ -3310,7 +2011,6 @@ public final class PlayBridge {
             for (final Object o : items) {
                 final String k = refKey(o);
                 if (k != null) { ask.byKey.put(k, o); }
-                if (o instanceof SpellAbilityView sa) { abilities.put(sa.getId(), sa); }
             }
         }
 
@@ -3620,8 +2320,8 @@ public final class PlayBridge {
          * Worded as Forge words it.
          */
         @Override protected String currentYieldMessage() {
-            final forge.game.player.Player mine = liveSelf(liveGame());
-            if (mine == null || !(match.humanOf(mine) instanceof PlayerControllerHuman human)) { return null; }
+            final PlayerControllerHuman human = liveHuman();
+            if (human == null) { return null; }
             final forge.gamemodes.match.YieldController yielding = human.getYieldController();
             if (!yielding.isYieldActive()) { return null; }
             final forge.util.Localizer loc = forge.util.Localizer.getInstance();
@@ -3791,8 +2491,8 @@ public final class PlayBridge {
          */
         private JsonObject targetAbility() {
             final Game game = liveGame();
-            final forge.game.player.Player mine = liveSelf(game);
-            if (mine == null || !(match.humanOf(mine) instanceof PlayerControllerHuman human)) { return null; }
+            final PlayerControllerHuman human = match.humanOf(liveSelf(game));
+            if (human == null) { return null; }
             try {
                 final SpellAbility sa = targetedAbility(human);
                 if (sa == null || sa.getHostCard() == null) { return null; }
@@ -3963,31 +2663,14 @@ public final class PlayBridge {
         }
 
         /**
-         * Wave 52 §S (B) — the ability a Yes/No confirm belongs to, or null.
-         *
-         * Forge asks a cost confirm ("sacrifice Augur of Skulls?") through
-         * {@code HumanCostDecision} → {@code PlayerControllerHuman.confirmPayment} →
-         * {@code InputConfirm.confirm(controller, sa, question)}, and an optional
-         * trigger through {@code confirmTrigger} → the same {@code InputConfirm} with the
-         * trigger's wrapper. Both reach this method with {@code card == null}, so the
-         * prose is all the wire carried and the two could not be told apart. The input
-         * itself still holds the {@code SpellAbility} ({@code InputConfirm.sa}), and the
-         * game thread is parked on it while its prompt is shown, so it is read here the
-         * way {@link #legalPlayers} reads its input. The server answers Yes only when
-         * the seat chose this same ability from {@code getAbilityToPlay} just before
-         * ({@code auto.ts}'s {@code chosenCostConfirm}); every other confirm still asks.
-         *
-         * <p>An optional trigger's confirm also names the trigger ({@code trigger}): its
-         * {@code InputConfirm.sa} is the {@code WrappedAbility} {@code confirmTrigger} was
-         * handed ({@code PlayerControllerHuman.java:787-828}), and {@code key} is the
-         * storage key Forge's own default auto-decision mode keeps an answer under — per
-         * ability ({@code UI_AUTO_DECISION_MODE} = {@code AUTO_DECISION_PER_ABILITY},
-         * {@code ForgePreferences.java:147}), so {@code AutoYieldStore.abilitySuffix} of the
-         * wrapper's {@code yieldKey()}. {@link #act} stores a decision under it.
-         *
-         * <p>An optional search's "Search your hand?" also names the search ({@code search},
-         * {@link #optionalSearch}), so the server can answer the one a No gains nothing on.
+         * The last prompt {@link #promptParts} split, and its split. Forge re-shows a payment after
+         * its input has left the queue's top (qt-prompt-parts, run 39845586028: Thrill of
+         * Possibility's {1}{R} twice, the second with no input to read); the same words are the
+         * same prompt, split the same way.
          */
+        private String partsMessage;
+        private JsonObject partsSplit;
+
         /**
          * The open input's prompt split into the decision it asks for and the ability text Forge
          * wrote in front of it, or null when the prompt holds no ability text.
@@ -4012,15 +2695,6 @@ public final class PlayBridge {
          * text (a trigger's without Forge's bracket of trigger objects, {@link #withoutTriggerObjects}), and {@code input} says which input asked ({@code select}, {@code target},
          * {@code confirm}, {@code pay}). {@code message} stays the whole string.
          */
-        /**
-         * The last prompt {@link #promptParts} split, and its split. Forge re-shows a payment after
-         * its input has left the queue's top (qt-prompt-parts, run 39845586028: Thrill of
-         * Possibility's {1}{R} twice, the second with no input to read); the same words are the
-         * same prompt, split the same way.
-         */
-        private String partsMessage;
-        private JsonObject partsSplit;
-
         private JsonObject promptParts(final String message) {
             if (message == null) { return null; }
             final Object input = myInput();
@@ -4216,6 +2890,32 @@ public final class PlayBridge {
             }
         }
 
+        /**
+         * The ability a Yes/No confirm belongs to, or null.
+         *
+         * Forge asks a cost confirm ("sacrifice Augur of Skulls?") through
+         * {@code HumanCostDecision} → {@code PlayerControllerHuman.confirmPayment} →
+         * {@code InputConfirm.confirm(controller, sa, question)}, and an optional
+         * trigger through {@code confirmTrigger} → the same {@code InputConfirm} with the
+         * trigger's wrapper. Both reach this method with {@code card == null}, so the
+         * prose is all the wire carried and the two could not be told apart. The input
+         * itself still holds the {@code SpellAbility} ({@code InputConfirm.sa}), and the
+         * game thread is parked on it while its prompt is shown, so it is read here the
+         * way {@link #legalPlayers} reads its input. The server answers Yes only when
+         * the seat chose this same ability from {@code getAbilityToPlay} just before
+         * ({@code auto.ts}'s {@code chosenCostConfirm}); every other confirm still asks.
+         *
+         * <p>An optional trigger's confirm also names the trigger ({@code trigger}): its
+         * {@code InputConfirm.sa} is the {@code WrappedAbility} {@code confirmTrigger} was
+         * handed ({@code PlayerControllerHuman.java:787-828}), and {@code key} is the
+         * storage key Forge's own default auto-decision mode keeps an answer under — per
+         * ability ({@code UI_AUTO_DECISION_MODE} = {@code AUTO_DECISION_PER_ABILITY},
+         * {@code ForgePreferences.java:147}), so {@code AutoYieldStore.abilitySuffix} of the
+         * wrapper's {@code yieldKey()}. {@link #act} stores a decision under it.
+         *
+         * <p>An optional search's "Search your hand?" also names the search ({@code search},
+         * {@link #optionalSearch}), so the server can answer the one a No gains nothing on.
+         */
         private JsonObject confirmAbility() {
             final Object input = myInput();
             if (!(input instanceof forge.gamemodes.match.input.InputConfirm)) { return null; }
@@ -4286,8 +2986,13 @@ public final class PlayBridge {
 
         /** This seat's open input, which the game thread is parked on; null when it has none or is not human. */
         private Object myInput() {
-            final forge.game.player.Player mine = liveSelf(liveGame());
-            return mine != null && match.humanOf(mine) instanceof PlayerControllerHuman human ? human.getInputQueue().getInput() : null;
+            final PlayerControllerHuman human = liveHuman();
+            return human == null ? null : human.getInputQueue().getInput();
+        }
+
+        /** This seat's live human controller ({@link MatchContext#humanOf}), or null when the game or the seat is not readable. */
+        private PlayerControllerHuman liveHuman() {
+            return match.humanOf(liveSelf(liveGame()));
         }
 
         /** This seat's own live {@code Player}, or null when the game or the seat is not readable. */
@@ -4594,8 +3299,7 @@ public final class PlayBridge {
          * about mana, as it did before.
          */
         private void unaffordable(final JsonObject f) {
-            final forge.game.player.Player mine = liveSelf(liveGame());
-            if (mine == null || !(match.humanOf(mine) instanceof SeatController controller)) { return; }
+            if (!(liveHuman() instanceof SeatController controller)) { return; }
             final Object[] read = controller.unaffordable();
             if (read[0] == null || read[0] != myInput()) { return; }
             final JsonArray out = new JsonArray();
@@ -4682,7 +3386,7 @@ public final class PlayBridge {
         }
 
         /** The card a static belongs to as its player knows it: an effect's source card (Reflector Mage's effect is Reflector Mage's), else the static's own card. */
-        private static String sourceName(final forge.game.staticability.StaticAbility st) {
+        static String sourceName(final forge.game.staticability.StaticAbility st) {
             final forge.game.card.Card host = st.getHostCard();
             return (host.isImmutable() && host.getEffectSource() != null ? host.getEffectSource() : host).getName();
         }
@@ -5000,7 +3704,7 @@ public final class PlayBridge {
          * {@code CombatUtil.canAttack} (summoning sickness, defender, every static that forbids it).
          * Empty in any other window, which leaves {@code tappers} empty.
          */
-        private static java.util.List<forge.game.card.Card> couldAttackBeforeAttacks(final Game game, final forge.game.player.Player mine) {
+        static java.util.List<forge.game.card.Card> couldAttackBeforeAttacks(final Game game, final forge.game.player.Player mine) {
             final forge.game.phase.PhaseHandler ph = game.getPhaseHandler();
             if (ph.isPlayerTurn(mine) || ph.getPhase() != PhaseType.COMBAT_BEGIN) { return java.util.List.of(); }
             final java.util.List<forge.game.card.Card> out = new java.util.ArrayList<>();
@@ -5011,7 +3715,7 @@ public final class PlayBridge {
         }
 
         /** An ability that taps a target creature and can target one of {@code creatures}. */
-        private static boolean tapsOneOf(final SpellAbility sa, final java.util.List<forge.game.card.Card> creatures) {
+        static boolean tapsOneOf(final SpellAbility sa, final java.util.List<forge.game.card.Card> creatures) {
             if (creatures.isEmpty() || !sa.usesTargeting()) { return false; }
             if (sa.getApi() != ApiType.Tap && sa.getApi() != ApiType.TapOrUntap) { return false; }
             for (final forge.game.card.Card creature : creatures) {
@@ -5054,7 +3758,6 @@ public final class PlayBridge {
             return false;
         }
 
-        /** A non-mana ability that puts a land onto the battlefield from its controller's library: a fetchland's. */
         /**
          * A permanent whose every non-mana ability plays cards it names, and that names none now: a
          * Mosswort Bridge whose hidden card was already played ({@code AB$ Play | Defined$ ExiledWith}).
@@ -5077,6 +3780,7 @@ public final class PlayBridge {
             return AbilityUtils.getDefinedCards(sa.getHostCard(), sa.getParam("Defined"), sa).isEmpty();
         }
 
+        /** A non-mana ability that puts a land onto the battlefield from its controller's library: a fetchland's. */
         private static boolean fetchesLand(final SpellAbility sa) {
             for (SpellAbility a = sa; a != null; a = a.getSubAbility()) {
                 if (a.getApi() != forge.game.ability.ApiType.ChangeZone || !"Battlefield".equals(a.getParam("Destination"))
@@ -5134,8 +3838,7 @@ public final class PlayBridge {
                 clearWeaklySelectable();
             }
             if (!atPrompt || !scansActionable(input)) { return; }
-            final forge.game.player.Player mine = liveSelf(liveGame());
-            if (mine == null || !(match.humanOf(mine) instanceof SeatController controller)) { return; }
+            if (!(liveHuman() instanceof SeatController controller)) { return; }
             final Object[] scanned = controller.lastActionable();
             @SuppressWarnings("unchecked")
             final List<CardView> cards = scanned[0] == input ? (List<CardView>) scanned[1] : List.of();
@@ -5297,7 +4000,6 @@ public final class PlayBridge {
                 final T item = items.get(i);
                 final String key = prefix + i;
                 ask.byKey.put(key, item);
-                if (item instanceof SpellAbilityView sa) { abilities.put(sa.getId(), sa); }
                 final JsonObject o = new JsonObject();
                 o.addProperty("key", key);
                 String label;
@@ -5462,8 +4164,8 @@ public final class PlayBridge {
 
         /** The ability whose number Forge is announcing for this seat right now ({@code PlayerControllerHuman.getAnnouncing}), or null. */
         private SpellAbility announcing() {
-            final forge.game.player.Player mine = liveSelf(liveGame());
-            if (mine == null || !(match.humanOf(mine) instanceof PlayerControllerHuman human)) { return null; }
+            final PlayerControllerHuman human = liveHuman();
+            if (human == null) { return null; }
             try {
                 return (SpellAbility) PlayerControllerHuman.class.getMethod("getAnnouncing").invoke(human);
             } catch (final ReflectiveOperationException e) {
@@ -6580,12 +5282,6 @@ public final class PlayBridge {
             }
         }
 
-        /**
-         * The mana types the open payment still needs, as letters, the way {@code InputPayMana.activateManaAbility}
-         * computes its {@code colorNeeded}: Forge then fills a chosen ability's colour from these without
-         * asking (probed: City of Brass, Adarkar Wastes paying {U}). Empty outside a payment, or when only
-         * generic mana is left.
-         */
         /** The payment {@link #showPromptMessage} last showed, kept until a prompt that is not a payment. */
         private volatile InputPayMana openPayment;
 
@@ -6596,6 +5292,12 @@ public final class PlayBridge {
             return shown != null && !shown.isPaid() ? shown : null;
         }
 
+        /**
+         * The mana types the open payment still needs, as letters, the way {@code InputPayMana.activateManaAbility}
+         * computes its {@code colorNeeded}: Forge then fills a chosen ability's colour from these without
+         * asking (probed: City of Brass, Adarkar Wastes paying {U}). Empty outside a payment, or when only
+         * generic mana is left.
+         */
         private String owedInPayment() {
             final InputPayMana pay = payInput();
             if (pay == null) { return ""; }
@@ -6861,8 +5563,8 @@ public final class PlayBridge {
          * ended a yield; anything else, or a yield that did not end, goes to Forge as it came.
          */
         private boolean cancelYield() {
-            final forge.game.player.Player mine = liveSelf(liveGame());
-            if (mine == null || !(match.humanOf(mine) instanceof PlayerControllerHuman human)) { return false; }
+            final PlayerControllerHuman human = liveHuman();
+            if (human == null) { return false; }
             final Input open = human.getInputQueue().getInput();
             // The bar can stand over a priority window the yield is passing (the seat composes it on each
             // notice, AbstractGuiGame.updatePromptForAwait): Cancel there is the bar's too, never End Turn again.
@@ -6882,9 +5584,8 @@ public final class PlayBridge {
          */
         void rewind(final long version) {
             final Game game = liveGame();
-            final forge.game.player.Player mine = liveSelf(game);
-            final boolean ok = mine != null && match.humanOf(mine) instanceof PlayerControllerHuman human
-                    && game.getUndoManager().version() == version && human.rewindLastAction();
+            final PlayerControllerHuman human = match.humanOf(liveSelf(game));
+            final boolean ok = human != null && game.getUndoManager().version() == version && human.rewindLastAction();
             if (!ok && match.seatControllers.get(seat) instanceof SeatController mineNow) { mineNow.refreshUndoState(); }
             final JsonObject o = line("rewind");
             o.addProperty("seat", seat);
@@ -6906,7 +5607,7 @@ public final class PlayBridge {
          *
          * <p>An act names cards by id, and {@link #card}/{@link #player} look them up in the client's
          * tracker; Forge's client then encodes the act against the same tracker ({@code FGameClient.trySend}).
-         * Read from {@code bridge-stdin} those reads raced the seat's thread: {@link #applyDelta} sends Node a
+         * Read from the thread that reads stdin, those reads raced the seat's thread: {@link #applyDelta} sends Node a
          * frame before Forge's client applies it, and the client registers a frame's new objects only in that
          * apply ({@code NetworkGuiGame.createObjectOnly}), so an act naming a card Node had just been shown
          * found {@code no card} and was rejected; and the tracker is a plain hash table
@@ -6915,7 +5616,7 @@ public final class PlayBridge {
          *
          * <p>Acts stay in the order Node sent them (one executor). A concede goes at once: it names nothing,
          * and must reach Forge while the seat's thread is parked on an ask ({@link #await}). A failed act
-         * says so as {@code rejected}, as it did from {@code bridge-stdin}.
+         * says so as {@code rejected}.
          */
         void actOnUi(final JsonObject frame, final int input, final String raw) {
             if ("concede".equals(frame.get("method").getAsString())) {
@@ -6960,9 +5661,7 @@ public final class PlayBridge {
                     c.selectButtonCancel();
                 }
                 case "concede" -> c.concede();
-                case "requestResync" -> c.requestResync();
                 case "useMana" -> c.useMana(frame.get("color").getAsByte());
-                case "nextGameDecision" -> c.nextGameDecision(NextGameDecision.valueOf(frame.get("decision").getAsString()));
                 case "selectPlayer" -> {
                     final PlayerView who = player(frame.get("player"));
                     madeOn(input, method, who.getId());
@@ -6984,14 +5683,6 @@ public final class PlayBridge {
                     for (final JsonElement e : frame.getAsJsonArray("otherCardViewsToSelect")) { others.add(card(e)); }
                     madeOn(input, method, picked.getId());
                     c.selectCard(picked, others, trigger(frame.get("triggerEvent")));
-                }
-                case "selectAbility" -> {
-                    final int id = frame.getAsJsonObject("ability").get("id").getAsInt();
-                    final SpellAbilityView sa = abilities.get(id);
-                    if (sa == null) {
-                        throw new IllegalArgumentException("spell ability " + id + " was never offered to seat " + seat);
-                    }
-                    c.selectAbility(sa);
                 }
                 case "sendYieldUpdate" -> setTriggerDecision(frame.getAsJsonObject("update"));
                 default -> throw new IllegalArgumentException("not an act: " + method);
@@ -7045,8 +5736,8 @@ public final class PlayBridge {
             final IGameController c = getGameController();
             if (c == null || phaseDelayOff == off) { return; }
             phaseDelayOff = off;
-            final forge.game.player.Player mine = liveSelf(liveGame());
-            if (mine != null && match.humanOf(mine) instanceof PlayerControllerHuman human) {
+            final PlayerControllerHuman human = liveHuman();
+            if (human != null) {
                 human.getYieldController().setPref(FPref.YIELD_SKIP_PHASE_DELAY, String.valueOf(off));
             } else {
                 System.err.println("[bridge] setPhaseDelayOff: no live PlayerControllerHuman for seat " + seat + "; pacing exemption NOT applied");
@@ -7075,8 +5766,8 @@ public final class PlayBridge {
             if (!"triggerDecision".equals(update.get("update").getAsString())) {
                 throw new IllegalArgumentException("only a triggerDecision is taken from a seat: " + update);
             }
-            final forge.game.player.Player mine = liveSelf(liveGame());
-            if (mine == null || !(match.humanOf(mine) instanceof PlayerControllerHuman human)) {
+            final PlayerControllerHuman human = liveHuman();
+            if (human == null) {
                 throw new IllegalStateException("seat " + seat + " has no live PlayerControllerHuman");
             }
             human.getYieldController().apply(new YieldUpdate.TriggerDecision(
@@ -7105,13 +5796,6 @@ public final class PlayBridge {
         }
     }
 
-    /**
-     * A human seat's Forge player, the stock {@link forge.player.LobbyPlayerHuman} except that the
-     * controller it makes for each game is a {@link SeatController}. {@link BridgeGui#hostMatch}
-     * puts one in place of every human {@link RegisteredPlayer} Forge's lobby registered, before the
-     * match makes its first game, so every game of the match and a mind-slave control alike ask
-     * through it.
-     */
     /**
      * A die roll as the board draws it ({@code tier-a.ts}'s {@code DieRollSchema}): {@code player}, {@code sides}
      * (null when no die this reads names it), {@code results} in Forge's order, {@code ignored} when the roll
@@ -7229,6 +5913,13 @@ public final class PlayBridge {
         }
     }
 
+    /**
+     * A human seat's Forge player, the stock {@link forge.player.LobbyPlayerHuman} except that the
+     * controller it makes for each game is a {@link SeatController}. {@link BridgeGui#hostMatch}
+     * puts one in place of every human {@link RegisteredPlayer} Forge's lobby registered, before the
+     * match makes its first game, so every game of the match and a mind-slave control alike ask
+     * through it.
+     */
     static final class SeatPlayer extends forge.player.LobbyPlayerHuman {
         /** This seat's match and index, so {@link SeatController} can echo an applied act (see its own doc). */
         final MatchContext match;
@@ -7257,2133 +5948,6 @@ public final class PlayBridge {
         }
     }
 
-    /**
-     * Forge's human controller, with the questions it asks one card at a time asked once.
-     *
-     * <p>Delve: {@code PlayerControllerHuman.chooseCardsToDelve} asks "Delve how many cards?"
-     * ({@code getGui().one} over {@code 0..min(generic, graveyard)}), then "Exile which card (i/N)?"
-     * once per card ({@code getGui().oneOrNone} over what is left of the graveyard). Here it is one
-     * pick of up to that many graveyard cards: how many are picked is how many are delved, and none
-     * picked is no delve, as Forge's cancel was.
-     */
-    static final class SeatController extends PlayerControllerHuman {
-        private final MatchContext match;
-        private final int seat;
-
-        SeatController(final Game game, final forge.game.player.Player player, final LobbyPlayer lobbyPlayer) {
-            super(game, player, lobbyPlayer);
-            final SeatPlayer sp = (SeatPlayer) lobbyPlayer;
-            match = sp.match;
-            seat = sp.seat;
-            match.seatControllers.put(seat, this);
-            getInputQueue().addObserver((o, arg) -> emitInputState());
-        }
-
-        SeatController(final forge.game.player.Player slave, final LobbyPlayer lobbyPlayer, final PlayerControllerHuman owner) {
-            super(slave, lobbyPlayer, owner);
-            final SeatPlayer sp = (SeatPlayer) lobbyPlayer;
-            match = sp.match;
-            seat = sp.seat;
-            // A mind-slave shares its owner's own InputQueue (PlayerControllerHuman.java:138,
-            // `inputQueue = owner.getInputQueue();`), already observed by the owner's own
-            // SeatController. A second observer here just emits the same seat's line twice on a
-            // change — harmless, since the rebuild only ever reads the LATEST one.
-            getInputQueue().addObserver((o, arg) -> emitInputState());
-        }
-
-        /**
-         * No opening-hand action on a board that is set rather than dealt ({@link MatchContext#skipOpening}: a board
-         * room, a resumed game). Forge runs opening-hand actions even in a Puzzle game
-         * ({@code GameAction.runOpeningHandActions}, after the skipped mulligan), on the throwaway hand dealt before the
-         * board is applied: a seat was asked which of cards it never held to activate (pk-park-resume).
-         */
-        @Override public List<SpellAbility> chooseSaToActivateFromOpeningHand(final List<SpellAbility> usableFromOpeningHand) {
-            return match.skipOpening ? List.of() : super.chooseSaToActivateFromOpeningHand(usableFromOpeningHand);
-        }
-
-        /** The last {@code YIELD_SKIP_PHASE_DELAY} value {@link #chooseSpellAbilityToPlay} read; Forge's default is false. */
-        private boolean readSkipPhaseDelay;
-
-        /**
-         * Emits {@code {"t":"pace-read","seat":n,"skipPhaseDelay":bool,"turn":n,"phase":"<PhaseType>"}}
-         * each time the value this seat's game thread reads for {@code YIELD_SKIP_PHASE_DELAY}
-         * changes. Read here, at the top of the call whose auto-pass branch decides Forge's
-         * phase-pacing sleep ({@code PlayerControllerHuman.chooseSpellAbilityToPlay}, the
-         * {@code getBoolPref} at {@code PlayerControllerHuman.java:1820}), from the same
-         * {@code YieldController} that branch reads. The {@code pace} line says the bridge wrote the
-         * pref; this one says Forge saw it, phase by phase, which a suite can assert without a clock.
-         */
-        @Override public List<SpellAbility> chooseSpellAbilityToPlay() {
-            final boolean skip = getYieldController().getBoolPref(FPref.YIELD_SKIP_PHASE_DELAY);
-            if (skip != readSkipPhaseDelay) {
-                readSkipPhaseDelay = skip;
-                final forge.game.phase.PhaseHandler ph = getGame().getPhaseHandler();
-                final JsonObject o = line("pace-read");
-                o.addProperty("seat", seat);
-                o.addProperty("skipPhaseDelay", skip);
-                o.addProperty("turn", ph.getTurn());
-                o.addProperty("phase", String.valueOf(ph.getPhase()));
-                emit(match.matchId, o);
-            }
-            return super.chooseSpellAbilityToPlay();
-        }
-
-        /**
-         * Emits {@code {"t":"input","seat":n,"open":bool,"input":"<input class>"?}} whenever this
-         * seat's {@code InputQueue} changes — an open or a close alike, so the rebuild (wave 78
-         * §A, after the claw dispatch found the first version's time-based resend unsound: it
-         * could double-apply an act onto whatever opened right after ActGate's own hold decided
-         * the original was dropped) can wait for "this seat HAS an open input" before ever
-         * sending, instead of guessing from a timeout whether one is about to.
-         *
-         * <p>Registered as a SECOND {@code Observer} on the seat's own {@code InputQueue}
-         * ({@code InputQueue extends java.util.Observable}; {@code addObserver(inputProxy)} is
-         * already its own constructor's only call, {@code InputQueue.java:41}) rather than by
-         * overriding anything on {@code InputProxy} (its methods are all {@code final}). Computed
-         * independently of {@code InputProxy}'s own {@code update()} via the SAME call it uses
-         * ({@code getInputQueue().getActualInput(this)}, {@code InputProxy.java:54} /
-         * {@code InputQueue.getActualInput}, which already returns a fresh {@code InputLockUI}
-         * for "no real input" rather than null), so this needs no ordering guarantee between the
-         * two observers — `java.util.Observable` does not document one.
-         */
-        private void emitInputState() {
-            final Input actual = getInputQueue().getActualInput(this);
-            final boolean open = actual != null && !(actual instanceof InputLockUI);
-            final JsonObject o = line("input");
-            o.addProperty("seat", seat);
-            o.addProperty("open", open);
-            if (open) { o.addProperty("input", actual.getClass().getSimpleName()); }
-            emit(match.matchId, o);
-            final boolean atPriority = open && actual instanceof forge.gamemodes.match.input.InputPassPriority;
-            final var log = match.logForward;
-            if (atPriority && log != null) { log.mark(); }
-            emitUndoState(atPriority);
-        }
-
-        /** {@link #emitUndoState} off the seat's open input: a barrier can fall while the input stays (a mana ability that mills). */
-        void refreshUndoState() {
-            emitUndoState(getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputPassPriority);
-        }
-
-        private boolean lastCanRewind;
-        private long lastUndoVersion = -1;
-
-        /**
-         * {@code {"t":"undo","seat":n,"can":bool,"version":v}} when what this seat could take back changed: {@code can}
-         * whether its priority prompt is open with a step of its own to rewind to ({@code canRewind}), {@code version}
-         * the game's undo history count ({@code UndoManager.version}), which moves with every step and barrier. Told
-         * on the input queue's every change, which every step and barrier of the seat's own history goes with.
-         */
-        private synchronized void emitUndoState(final boolean atPriority) {
-            final Game game = getGame();
-            if (game == null) { return; }
-            final boolean can = atPriority && canRewind();
-            final long version = game.getUndoManager().version();
-            if (can == lastCanRewind && version == lastUndoVersion) { return; }
-            lastCanRewind = can;
-            lastUndoVersion = version;
-            final JsonObject o = line("undo");
-            o.addProperty("seat", seat);
-            o.addProperty("can", can);
-            o.addProperty("version", version);
-            o.addProperty("bytes", game.getUndoManager().retainedBytes());
-            emit(match.matchId, o);
-        }
-
-        /**
-         * The ability whose cost this controller is deciding right now, as it is cast or activated, or null.
-         *
-         * <p>Forge decides each part of a cost in {@code HumanCostDecision}'s {@code visit} of it
-         * ({@code CostPayment.payCost} and {@code chooseObjectsBeforeTargets} → {@code part.accept}), and a
-         * Yes/No raised in there with that ability on it asks whether to pay a part the ability already has:
-         * most through {@code confirmPayment} ("Sacrifice Black Lotus?"), "Remove all counters?" through
-         * {@code InputConfirm.confirm} directly ({@code visit(CostRemoveCounter)}). Forge asks every other
-         * Yes/No of an ability through the same {@code InputConfirm} with the same ability on it, and only
-         * where it is asked from tells them apart. An optional additional cost is asked before any part is
-         * decided ({@code PlaySpellAbility.playAbility} → {@code GameActionUtil.addExtraKeywordCost}:
-         * "Pay for Offspring? {B}"); what paying a decided part sets off is asked after its visit returned
-         * ({@code payAsDecided}: a die roll's "Increase or Decrease?" carries the ability too); a cost an
-         * effect asks for as it resolves is the payer's to decline ({@link #getCostDecisionMaker}).
-         *
-         * <p>A mana ability activated while a mana part is decided nests its own decisions, so the outer
-         * ability is put back when the inner visit returns. Read by {@code SeatGui.confirmAbility} while the
-         * game thread is parked on the confirm; written on the game thread alone.
-         */
-        private volatile SpellAbility decidingCostOf;
-
-        boolean decidingCostOf(final SpellAbility sa) { return sa != null && decidingCostOf == sa; }
-
-        /**
-         * {@code HumanCostDecision} for a spell being cast or an ability being activated, which says so for
-         * as long as each part is decided ({@link #decidingCostOf}). Forage's Yes/No is the exception: with
-         * three cards to exile it chooses between two ways to pay (sacrifice a Food, or exile them), which
-         * the click on the ability did not, so it is left as Forge has it; without them a No only cancels.
-         */
-        private final class CastCostDecision extends forge.player.HumanCostDecision {
-            CastCostDecision(final forge.game.player.Player payer, final SpellAbility sa, final String prompt) {
-                super(SeatController.this, payer, sa, false, prompt);
-            }
-
-            private PaymentDecision deciding(final java.util.function.Supplier<PaymentDecision> visit) {
-                final SpellAbility outer = decidingCostOf;
-                decidingCostOf = ability;
-                try {
-                    return visit.get();
-                } finally {
-                    decidingCostOf = outer;
-                }
-            }
-
-            @Override public PaymentDecision visit(final CostAddMana cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostBehold cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostBeholdExile cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostBlight cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostChooseColor cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostChooseCreatureType cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostCollectEvidence cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostDamage cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostDiscard cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostDraw cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostEnlist cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostExert cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostExile cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostExiledMoveToGrave cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostExileFromStack cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostFlipCoin cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostForage cost) {
-                // HumanCostDecision.visit(CostForage)'s own test of the second way to pay
-                final boolean mayExile = forge.game.card.CardLists.filter(player.getCardsIn(forge.game.zone.ZoneType.Graveyard), forge.game.card.CardPredicates.canExiledBy(ability, isEffect())).size() >= 3;
-                return mayExile ? super.visit(cost) : deciding(() -> super.visit(cost));
-            }
-            @Override public PaymentDecision visit(final CostGainControl cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostGainLife cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostMill cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostPartMana cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostPayEnergy cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostPayLife cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostPayShards cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostPromiseGift cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostPutCardToLib cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostPutCounter cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostPutCounterYou cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostRemoveAnyCounter cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostRemoveCounter cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostReturn cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostReveal cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostRevealChosen cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostRollDice cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostSacrifice cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostTap cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostTapType cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostUnattach cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostUntap cost) { return deciding(() -> super.visit(cost)); }
-            @Override public PaymentDecision visit(final CostUntapType cost) { return deciding(() -> super.visit(cost)); }
-        }
-
-        /** A cost paid while an effect resolves ("unless you pay", echo, cumulative upkeep) keeps Forge's own decisions: each of its questions is a choice. */
-        @Override
-        public CostDecisionMakerBase getCostDecisionMaker(final forge.game.player.Player payer, final SpellAbility sa, final boolean effect, final String prompt) {
-            return effect ? super.getCostDecisionMaker(payer, sa, effect, prompt) : new CastCostDecision(payer, sa, prompt);
-        }
-
-        @Override
-        public forge.game.card.CardCollectionView chooseCardsToDelve(final int genericAmount, final forge.game.card.CardCollection grave) {
-            final int most = Math.min(genericAmount, grave.size());
-            if (most == 0) { return forge.game.card.CardCollection.EMPTY; }
-            final forge.game.GameEntityViewMap<forge.game.card.Card, CardView> byView = GameEntityView.getMap(grave);
-            final List<CardView> picked = getGui().getChoices(forge.util.Localizer.getInstance().getMessage("lblDelveHowManyCards"),
-                    0, most, byView.getTrackableKeys(), null, null);
-            final forge.game.card.CardCollection toExile = new forge.game.card.CardCollection();
-            if (picked != null) { byView.addToList(picked, toExile); }
-            return toExile;
-        }
-
-        /**
-         * A die roll and a coin flip are told as prose alone ({@code RollDiceEffect.rollDiceForPlayer}: "Alice
-         * rolled 3, 17", with an ignored and a natural line when the roll had them; {@code FlipCoinEffect.flipCoin}:
-         * "heads", or "win" for a called flip), and the board draws the die or the coin itself. Read here, where
-         * Forge still holds the ability, and handed to the seat's {@code message} frame that says it
-         * ({@link SeatGui#message}) as its {@code roll} ({@link DieRoll}) or its {@code flip} ({@link CoinFlip}).
-         */
-        @Override
-        public void notifyOfValue(final SpellAbility sa, final forge.game.GameObject relatedTarget, final String value) {
-            final SeatGui gui = match.seatGuis.get(seat);
-            final boolean messaged = sa == null || !sa.isManaAbility() && (sa.getHostCard() == null || !getGui().isLibgdxPort());
-            if (gui != null && messaged) {
-                final JsonObject roll = orNull("roll", () -> DieRoll.of(sa, relatedTarget, value, getPlayer()));
-                final JsonObject flip = roll != null ? null : orNull("flip", () -> CoinFlip.of(sa, relatedTarget, value, getPlayer(), match.coinCalls));
-                if (roll != null || flip != null) {
-                    final String said = forge.util.MessageUtil.formatNotificationMessage(sa, getPlayer(), relatedTarget, value);
-                    gui.told.addLast(new Object[] { said, roll != null ? "roll" : "flip", roll != null ? roll : flip });
-                    while (gui.told.size() > DieRoll.KEPT) { gui.told.pollFirst(); }
-                }
-            }
-            super.notifyOfValue(sa, relatedTarget, value);
-        }
-
-        /** A coin's call, kept for the flip it is for ({@link MatchContext#coinCalls}): every seat draws that flip's face. */
-        @Override
-        public boolean chooseBinary(final SpellAbility sa, final String question, final forge.game.player.PlayerController.BinaryChoiceType kindOfChoice, final Boolean defaultVal) {
-            final boolean answer = super.chooseBinary(sa, question, kindOfChoice, defaultVal);
-            if (kindOfChoice == forge.game.player.PlayerController.BinaryChoiceType.HeadsOrTails) {
-                match.coinCalls.put(getPlayer().getId(), new int[] { answer ? 1 : 0, getPlayer().getNumFlipsThisTurn() });
-            }
-            return answer;
-        }
-
-        /**
-         * A set chosen at once under rules ({@code ChosenSet}: a constrained search, a card of each type,
-         * a total or different powers; any search, for its {@code Exactly}) asks through this seat's GUI with no ability
-         * ({@code chooseEntitiesForEffect}); the seat's {@link SeatGui} holds it for the length of the call,
-         * so the ask can carry the rules the chosen set must meet ({@link SeatGui#searchRules}). Forge's
-         * search ({@code chooseCardsForZoneChange}) reaches the GUI through this method too.
-         */
-        @Override
-        public <T extends forge.game.GameEntity> List<T> chooseEntitiesForEffect(final forge.util.collect.FCollectionView<T> optionList,
-                final int min, final int max, final DelayedReveal delayedReveal, final SpellAbility sa, final String title,
-                final forge.game.player.Player targetedPlayer, final Map<String, Object> params) {
-            final SeatGui gui = match.seatGuis.get(seat);
-            final boolean ruled = gui != null && (ChosenSet.constrains(sa) || sa != null && sa.getApi() == ApiType.ChangeZone);
-            if (ruled) { gui.searching = sa; }
-            try {
-                return super.chooseEntitiesForEffect(optionList, min, max, delayedReveal, sa, title, targetedPlayer, params);
-            } finally {
-                if (ruled) { gui.searching = null; }
-            }
-        }
-
-        // ------------------------------------------------ the applied-act echo (wave 78 §A)
-
-        /**
-         * <p><b>Why this needs no fork change.</b> {@code IGameController} is implemented
-         * directly by {@code PlayerControllerHuman} ({@code player/PlayerControllerHuman.java:109}),
-         * and {@code this} SeatController IS the live object {@code GameLobby.startGame}'s runnable
-         * registers as {@code gameControllers.get(slot)} ({@code GameLobby.java:559-560}, from
-         * {@code p.getController()} — the real {@code Player}'s controller, the one
-         * {@code SeatPlayer.createIngamePlayer} set). The server's own net dispatch
-         * ({@code GameServerHandler.getToInvoke}, {@code net/server/GameServerHandler.java:77-80})
-         * invokes the decoded protocol call straight on that object, and Forge's prior fork change
-         * (ActGate, {@code a77e5ea8e1d}/{@code ad902a1e744}) already wraps that invocation in a
-         * single, strictly-ordered, one-at-a-time gate per game — so by the time an overridden
-         * method here runs, no other act of this game is being applied concurrently. This override
-         * sits exactly at the point {@code selectButtonOk}/{@code selectCard}/… forward into
-         * {@code InputProxy} ({@code PlayerControllerHuman.java:2808-2862}, {@code :2841-2849} for
-         * {@code selectCard}'s own forward), which is the moment Forge actually consumes the act.
-         *
-         * <p><b>Applied vs. dropped.</b> {@code InputProxy}'s own methods are all
-         * {@code if (inp != null) inp.selectXxx(...)} ({@code InputProxy.java}), so an act Forge
-         * drops (no input open, or the hold timed out — {@code ActGate}'s own
-         * {@code BETWEEN_INPUTS_MS}/{@code ActGate.settle}) is one where {@code getInputProxy()
-         * .getInput()} reads null or an {@code InputLockUI} the instant this method runs — the SAME
-         * test {@code ActGate.settleThenRun} itself uses to decide whether an act is
-         * really waiting on an input ({@code input != null && !(input instanceof InputLockUI)},
-         * {@code ActGate.java:73}); an act that settles into a game already over is dropped there
-         * and never reaches this method. Read it BEFORE calling {@code super}, since the call is
-         * what may close this input and open the next one.
-         */
-        private Object liveInput() {
-            final Object in = getInputProxy().getInput();
-            return in instanceof InputLockUI ? null : in;
-        }
-
-        /** The input open on this seat now, or null: what its frames are tagged with ({@link SeatGui#frame}). */
-        Object openInput() {
-            final Object in = getInputQueue().getInput();
-            return in instanceof InputLockUI ? null : in;
-        }
-
-        /**
-         * Whether this act was made on an input other than the one Forge is applying it to: taken off
-         * its record ({@link MatchContext#actInputs}) and, if so, dropped with a {@code dropped} line,
-         * never applied. An act with no record named no input and is applied as Forge applies it.
-         */
-        private boolean madeOnAnother(final String method, final int id, final Object before) {
-            final var pending = match.actInputs(seat);
-            for (final var it = pending.iterator(); it.hasNext();) {
-                final Object[] entry = it.next();
-                if (method.equals(entry[0]) && (int) entry[1] == id) {
-                    it.remove();
-                    final int open = match.inputId(before);
-                    if ((int) entry[2] == open) { return false; }
-                    System.err.println("[bridge] seat " + seat + " " + method + " " + id + " made on input " + entry[2] + ", open input " + open
-                            + (before == null ? " (none)" : " (" + before.getClass().getSimpleName() + ")") + ": dropped");
-                    dropped(match, seat, method, id, "made on an input Forge has moved past");
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        /** The selection this seat's click on {@code cardId} was sent to answer, taken off its record; null for any other click. */
-        private Object takeSelectionClick(final int cardId) {
-            final var pending = match.selectionClicks(seat);
-            for (final var it = pending.iterator(); it.hasNext();) {
-                final Object[] entry = it.next();
-                if ((int) entry[0] == cardId) {
-                    it.remove();
-                    return entry[1];
-                }
-            }
-            return null;
-        }
-
-        /**
-         * The hand cards held back by their cost alone, and the input they were read for — for
-         * {@code unaffordable} on that input's {@code setWeaklySelectable} ({@link SeatGui#unaffordable}).
-         * A card is one when the fork's scan of this window offers nothing on it and one of its
-         * playable spells fails the fork's {@code AvailableActions.canAfford}: "I don't have enough mana for that" is then
-         * true of it, whatever else may also stand in its way. A spell its timing forbids is not
-         * playable ({@code getAllPossibleAbilities(…, true)}), so a sorcery out of turn is never one.
-         */
-        private volatile Object[] unaffordable = { null, java.util.Set.of() };
-
-        /**
-         * The actionable cards of this seat's last priority or payment scan, with the input it was made
-         * for. Forge works it out before it shows the input's prompt; its selection reaches the seat's
-         * GUI later (a selection is decoded after the deltas before it), so the GUI reads it here.
-         */
-        private volatile Object[] lastActionable = { null, List.of() };
-
-        Object[] lastActionable() { return lastActionable; }
-
-        Object[] unaffordable() { return unaffordable; }
-
-        /**
-         * Read here because this is where the fork reads the offer itself: on the input's own showing,
-         * the game parked on it, so the AI payer it asks under a swapped controller cannot act for the
-         * seat (asked from the channel thread, it once did — see {@code offerFacts}).
-         */
-        @Override
-        public List<CardView> getActionableCards(final boolean paymentMode, final Iterable<CardView> emphasized) {
-            // Run on Forge's event thread while the game thread waits on the input, and it swaps this seat's
-            // player's controller for an AI's (ours, heldBackByCost; the fork's own AvailableActions.scan). An
-            // input that finished meanwhile let the game thread ask that player for its next decision under the
-            // swap — the suspect in yield.jvm's run 42403314200 (#40's follow-up). Said when it happens.
-            final Object shown = liveInput();
-            if ("slow-scan".equals(FAULT) && shown != null) {
-                try {
-                    Thread.sleep(1_000);
-                } catch (final InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            }
-            if (!paymentMode) {
-                unaffordable = new Object[] { shown, heldBackByCost() };
-                handTappers = new Object[] { shown, tappersInHand() };
-            }
-            final List<CardView> actionable = super.getActionableCards(paymentMode, emphasized);
-            if (shown != null) { lastActionable = new Object[] { shown, List.copyOf(actionable) }; }
-            final Object after = liveInput();
-            if (shown != null && after != shown) {
-                System.err.println("[bridge] seat " + seat + ": its input " + shown.getClass().getSimpleName() + " finished while its offer scan held a swapped controller (now "
-                        + (after == null ? "none" : after.getClass().getSimpleName()) + ")");
-                final JsonObject o = line("scan-overtaken");
-                o.addProperty("seat", seat);
-                o.addProperty("input", shown.getClass().getSimpleName());
-                emit(match.matchId, o);
-            }
-            return actionable;
-        }
-
-        /**
-         * The hand cards with a playable spell that taps a creature that could attack now, at another
-         * player's Beginning of Combat (Ice, Frost Breath), and the input they were read for: for
-         * {@code offerFacts}' {@code tappers}, read here for the reason {@link #heldBackByCost} is.
-         */
-        private java.util.Set<Integer> tappersInHand() {
-            final forge.game.player.Player me = getPlayer();
-            final java.util.List<forge.game.card.Card> couldAttack = SeatGui.couldAttackBeforeAttacks(me.getGame(), me);
-            if (couldAttack.isEmpty()) { return java.util.Set.of(); }
-            final java.util.Set<Integer> out = new java.util.HashSet<>();
-            try {
-                for (final forge.game.card.Card c : me.getCardsIn(ZoneType.Hand).threadSafeIterable()) {
-                    for (final SpellAbility sa : c.getAllPossibleAbilities(me, true)) {
-                        if (!sa.isManaAbility() && SeatGui.tapsOneOf(sa, couldAttack)) { out.add(c.getId()); break; }
-                    }
-                }
-            } catch (final RuntimeException e) {
-                System.err.println("[bridge] tappers: could not read the hand's spells (" + e + "); none named");
-                return java.util.Set.of();
-            }
-            return out;
-        }
-        private volatile Object[] handTappers = { null, java.util.Set.of() };
-        Object[] handTappers() { return handTappers; }
-
-        private java.util.Set<Integer> heldBackByCost() {
-            final forge.game.player.Player me = getPlayer();
-            final java.util.Set<Integer> out = new java.util.HashSet<>();
-            // What this window offers is the fork's own scan of it; a card it marks has something to take.
-            // No scan (none run for this window) names nothing.
-            final forge.ai.AvailableActions.Scan scan = getActionableScan();
-            if (scan == null) { return out; }
-            final java.util.Set<Integer> offered = new java.util.HashSet<>();
-            for (final CardView cv : scan.actionable()) { offered.add(cv.getId()); }
-            try {
-                final java.lang.reflect.Method canAfford = forge.ai.AvailableActions.class.getDeclaredMethod("canAfford", SpellAbility.class, forge.game.player.Player.class);
-                canAfford.setAccessible(true);
-                final java.util.Map<forge.game.card.Card, List<SpellAbility>> spells = new java.util.LinkedHashMap<>();
-                for (final forge.game.card.Card c : me.getCardsIn(ZoneType.Hand).threadSafeIterable()) {
-                    final List<SpellAbility> playable = new ArrayList<>();
-                    for (final SpellAbility sa : c.getAllPossibleAbilities(me, true)) {
-                        if (!sa.isManaAbility() && !sa.isLandAbility()) { playable.add(sa); }
-                    }
-                    if (!playable.isEmpty() && !offered.contains(c.getId())) { spells.put(c, playable); }
-                }
-                if (spells.isEmpty()) { return out; }
-                final RuntimeException[] failed = { null };
-                me.runWithController(() -> {
-                    try {
-                        for (final var e : spells.entrySet()) {
-                            for (final SpellAbility sa : e.getValue()) {
-                                if (!(boolean) canAfford.invoke(null, sa, me)) { out.add(e.getKey().getId()); break; }
-                            }
-                        }
-                    } catch (final ReflectiveOperationException ex) {
-                        failed[0] = new IllegalStateException(ex);
-                    }
-                }, new forge.ai.PlayerControllerAi(me.getGame(), me, me.getOriginalLobbyPlayer()));
-                if (failed[0] != null) { throw failed[0]; }
-            } catch (final ReflectiveOperationException | RuntimeException e) {
-                System.err.println("[bridge] unaffordable: could not read the hand's costs (" + e + "); none named");
-                return java.util.Set.of();
-            }
-            return out;
-        }
-
-        /**
-         * Emits {@code {"t":"applied","seat":n,"seq":k,"input":"<input class>","act":<the act, in
-         * the same shape {@code host.ts}'s {@code BridgeCommand}'s {@code act} frame sent it>}} —
-         * never, when {@code inputBeforeCall} is null: this act was never applied, so it is never
-         * echoed, and the recorder (wave 78 §A item 2) must never log it.
-         *
-         * <p><b>Called BEFORE {@code super.selectXxx(...)}, not after — found live.</b> Several of
-         * these methods do not return once Forge has merely dispatched the click: {@code
-         * InputPassPriority.onCardSelected} calls {@code getAbilityToPlay} INSIDE {@code
-         * selectCard}'s own call ({@code InputPassPriority.java:361}), which is a BLOCKING ask —
-         * the server-side {@code getAbilityToPlay} does not return until the SAME seat's reply
-         * arrives (it is not gated by {@code ActGate}'s {@code ACTS} set at all: a reply answers an
-         * already-open ask on its own path). Emitting after {@code super.selectCard(...)} returned
-         * put that reply's own log line (built at {@code host.send} time, immediately) BEFORE this
-         * act's `applied` line in the log — the rebuild then read the reply before the act that
-         * opens its ask, and the ask never arrives, every time, at the exact same point: a two-human
-         * jar run reproduced it identically across three tries. Emitting here, the instant {@code
-         * before != null} proves the click WILL reach the open input (before any of its own
-         * recursive consequences run), keeps every act's line ahead of anything that act causes.
-         */
-        private void applied(final Object inputBeforeCall, final JsonObject act) {
-            if (inputBeforeCall == null) { return; }
-            echoApplied(inputBeforeCall.getClass().getSimpleName(), act);
-        }
-
-        private void echoApplied(final String input, final JsonObject act) {
-            final JsonObject o = line("applied");
-            o.addProperty("seat", seat);
-            o.addProperty("seq", match.appliedSeq.incrementAndGet());
-            o.addProperty("input", input);
-            o.add("act", act);
-            emit(match.matchId, o);
-        }
-
-        /** {@code act.kind}/{@code act.method}: the two fields every {@code ClientAction} (`forge-wire`'s `envelope.ts`) has. */
-        private static JsonObject act(final String method) {
-            final JsonObject o = new JsonObject();
-            o.addProperty("kind", "act");
-            o.addProperty("method", method);
-            return o;
-        }
-
-        /** {@code refs.ts}'s {@code TriggerEventSchema}: null where the client sent none. */
-        private static JsonElement triggerEventJson(final ITriggerEvent e) {
-            if (e == null) { return JsonNull.INSTANCE; }
-            final JsonObject o = new JsonObject();
-            o.addProperty("button", e.getButton());
-            o.addProperty("x", e.getX());
-            o.addProperty("y", e.getY());
-            return o;
-        }
-
-        /**
-         * Run one of this seat's acts as Forge's server received it. Forge's handler
-         * ({@code GameProtocolHandler.channelRead}) logs a throw out of an act and swallows it: the
-         * seat's input stands, nothing more is ever shown for it, and the seat goes silent with no
-         * error (a {@code ConcurrentModificationException} in an act did exactly that before Forge's
-         * show-latch). The act's failure is this match's ({@link MatchContext#fail}), so both seats are
-         * told it ended. It is rethrown, so Forge's own handling of it is unchanged.
-         */
-        private <T> T acting(final String method, final java.util.function.Supplier<T> act) {
-            try {
-                if ("act-throw".equals(FAULT) && "selectButtonOk".equals(method)) {
-                    throw new IllegalStateException("cardtable.fault=act-throw: a test-only failure in a seat's act");
-                }
-                return act.get();
-            } catch (final RuntimeException | Error e) {
-                match.fail("seat " + seat + "'s " + method + " failed in Forge", e);
-                throw e;
-            }
-        }
-
-        private void acting(final String method, final Runnable act) {
-            acting(method, () -> {
-                act.run();
-                return null;
-            });
-        }
-
-        /**
-         * A concede needs no input: Forge runs it whether or not the seat has one open, so it is echoed
-         * whenever it runs, tagged {@code none} when the seat had none. Echoed only on an open input, a
-         * concede from a seat waiting on its opponent was applied and never logged, and its game's
-         * rebuild stopped on the board before it. One into a game already over never gets here
-         * ({@code ActGate.settleThenRun} drops it), so it is never echoed.
-         */
-        @Override
-        public void concede() {
-            acting("concede", () -> {
-                final Object before = liveInput();
-                echoApplied(before == null ? "none" : before.getClass().getSimpleName(), act("concede"));
-                super.concede();
-            });
-        }
-
-        @Override
-        public void useMana(final byte mana) {
-            acting("useMana", () -> {
-                final Object before = liveInput();
-                final JsonObject a = act("useMana");
-                a.addProperty("color", mana);
-                applied(before, a);
-                super.useMana(mana);
-            });
-        }
-
-        @Override
-        public void selectButtonOk() {
-            acting("selectButtonOk", () -> {
-                final Object before = liveInput();
-                if (madeOnAnother("selectButtonOk", -1, before)) { return; }
-                applied(before, act("selectButtonOk"));
-                super.selectButtonOk();
-            });
-        }
-
-        @Override
-        public void selectButtonCancel() {
-            acting("selectButtonCancel", () -> {
-                final Object before = liveInput();
-                if (madeOnAnother("selectButtonCancel", -1, before)) { return; }
-                applied(before, act("selectButtonCancel"));
-                super.selectButtonCancel();
-            });
-        }
-
-        @Override
-        public void selectPlayer(final PlayerView playerView, final ITriggerEvent triggerEvent) {
-            acting("selectPlayer", () -> {
-                final Object before = liveInput();
-                if (madeOnAnother("selectPlayer", playerView.getId(), before)) { return; }
-                final JsonObject a = act("selectPlayer");
-                a.add("player", ref("player", playerView.getId()));
-                a.add("triggerEvent", triggerEventJson(triggerEvent));
-                applied(before, a);
-                super.selectPlayer(playerView, triggerEvent);
-            });
-        }
-
-        @Override
-        public boolean selectCard(final CardView cardView, final List<CardView> otherCardViewsToSelect, final ITriggerEvent triggerEvent) {
-            return acting("selectCard", () -> clicked(cardView, otherCardViewsToSelect, triggerEvent));
-        }
-
-        private boolean clicked(final CardView cardView, final List<CardView> otherCardViewsToSelect, final ITriggerEvent triggerEvent) {
-            final Object before = liveInput();
-            if (madeOnAnother("selectCard", cardView.getId(), before)) {
-                takeSelectionClick(cardView.getId());
-                return false;
-            }
-            final Object selection = takeSelectionClick(cardView.getId());
-            if (selection != null && selection != before) {
-                dropped(match, seat, "selectCard", cardView.getId(), "its selection had closed before Forge reached it");
-                return false;
-            }
-            final JsonObject a = act("selectCard");
-            a.add("card", ref("card", cardView.getId()));
-            final JsonArray others = new JsonArray();
-            if (otherCardViewsToSelect != null) {
-                for (final CardView c : otherCardViewsToSelect) { others.add(ref("card", c.getId())); }
-            }
-            a.add("otherCardViewsToSelect", others);
-            a.add("triggerEvent", triggerEventJson(triggerEvent));
-            applied(before, a);
-            return super.selectCard(cardView, otherCardViewsToSelect, triggerEvent);
-        }
-
-        @Override
-        public void selectAbility(final SpellAbilityView sa) {
-            acting("selectAbility", () -> {
-                final Object before = liveInput();
-                final JsonObject a = act("selectAbility");
-                a.add("ability", ref("spellAbility", sa.getId()));
-                applied(before, a);
-                super.selectAbility(sa);
-            });
-        }
-
-        @Override
-        public void undoLastAction() {
-            acting("undoLastAction", () -> super.undoLastAction());
-        }
-
-        @Override
-        public void alphaStrike() {
-            acting("alphaStrike", () -> super.alphaStrike());
-        }
-    }
-
-    /**
-     * The headless {@code GuiBase}.
-     *
-     * <p><b>Two "event dispatch threads", because one deadlocks.</b> Stock Forge runs its
-     * server and its client in different processes, each with its own Swing EDT. This
-     * bridge runs both in one JVM, and both halves use the EDT for blocking work:
-     * <ul>
-     *   <li>the SERVER's input code calls {@code tempShowZones} from inside
-     *       {@code FThreads.invokeInEdtNowOrLater}
-     *       ({@code InputSelectEntitiesFromList.java:65-68}), and that call parks the EDT
-     *       in {@code RemoteClientGuiGame.syncAndSendAndWait} until the client replies;</li>
-     *   <li>the CLIENT dispatches every protocol call on the EDT
-     *       ({@code GameClientHandler} passes {@code runInEdt = true},
-     *       {@code GameClientHandler.java:38}) — including that {@code tempShowZones}.</li>
-     * </ul>
-     * One EDT, so the ask the server is waiting on queues behind the server's own wait,
-     * forever. Observed in the first live two-seat run: a cleanup-step discard froze the
-     * game at turn 2, and a thread dump showed {@code AWT-EventQueue-0} parked in
-     * {@code ReplyPool.get} under {@code InputSelectEntitiesFromList}. Wave 6 and 7's
-     * spikes never met it because their remote seat was handed to the AI.
-     *
-     * <p>So work a seat's CLIENT submits "to the EDT" goes to that seat's own single
-     * thread ({@link SeatGui#ui}) and everything else still goes to the real EDT. A
-     * client's calls are recognised by the thread they come from: each
-     * {@code FGameClient} has its own {@code NioEventLoopGroup}
-     * ({@code FGameClient.java:62}), so a client's channel reads — protocol calls and
-     * lobby updates alike — always arrive on the one thread {@link #CLIENT_THREADS}
-     * recorded from its first lobby update. Order within a seat is kept (one thread),
-     * and seats no longer wait on each other or on the server.
-     *
-     * <p>The dialog overrides answer a dialog Forge might open on the SERVER side with no
-     * one to see it; the values match
-     * {@code forge-gui-desktop/src/test/java/forge/net/HeadlessGuiDesktop.java}, whose
-     * comments say why each one is safe. Seats never reach these — their dialogs go
-     * through {@link SeatGui}.
-     */
-    static final class BridgeGui extends GuiDesktop {
-        static SeatGui seatUiOf(final Thread t) {
-            for (final MatchContext m : MATCHES.values()) {
-                for (final SeatGui s : m.seatGuis.values()) {
-                    if (s.uiThread == t) { return s; }
-                }
-            }
-            return null;
-        }
-
-        @Override public boolean isGuiThread() {
-            return super.isGuiThread() || seatUiOf(Thread.currentThread()) != null;
-        }
-
-        @Override public void invokeInEdtLater(final Runnable proc) {
-            final SeatGui client = CLIENT_THREADS.get(Thread.currentThread());
-            final SeatGui own = client != null ? client : seatUiOf(Thread.currentThread());
-            if (own != null) {
-                own.ui.execute(proc);
-            } else {
-                super.invokeInEdtLater(proc);
-            }
-        }
-
-        @Override public void invokeInEdtAndWait(final Runnable proc) {
-            if (seatUiOf(Thread.currentThread()) != null) {
-                proc.run();
-                return;
-            }
-            final SeatGui client = CLIENT_THREADS.get(Thread.currentThread());
-            if (client == null) {
-                super.invokeInEdtAndWait(proc);
-                return;
-            }
-            try {
-                client.ui.submit(proc).get();
-            } catch (final InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new RuntimeException(e);
-            } catch (final java.util.concurrent.ExecutionException e) {
-                throw new RuntimeException(e.getCause());
-            }
-        }
-
-        /**
-         * {@code GuiDesktop.hostMatch} registers the match with the desktop's
-         * {@code FControl}, which a headless process never creates (NPE at
-         * {@code GuiDesktop.java:394}, observed on the first run of this bridge).
-         *
-         * <p><b>Wave 33 §S — the scenario hook.</b> {@link MatchContext#scenario}, when set, is
-         * parsed once per match and applied from {@code HostedMatch}'s own
-         * {@code startGameHook} — the identical seam Forge's own puzzle screens use
-         * ({@code PuzzleScreen.java:63}: {@code hostedMatch.setStartGameHook(() ->
-         * chosen.applyToGame(hostedMatch.getGame()))}). That hook runs from
-         * {@code PhaseHandler.setupFirstTurn} ({@code :1018-1021}), AFTER
-         * {@code MulliganService.perform()} ({@code GameAction.java:2351-2373}) and
-         * before priority is given to either seat ({@code givePriorityToPlayer} is
-         * still false) — so the mulligan still happens and a scenario starts the game
-         * already in its scripted position.
-         *
-         * <p><b>Verified safe to call directly, not from a second {@code invoke}.</b>
-         * {@code setupFirstTurn} runs on whatever thread called
-         * {@code startFirstTurn} — here, the game thread {@code HostedMatch.startGame}
-         * already dispatched onto via {@code game.getAction().invoke(() -> …
-         * match.startGame(currentGame, startGameHook) …)} ({@code HostedMatch.java:280-294}).
-         * {@code GameState.applyToGame} itself calls {@code game.getAction().invoke(() ->
-         * applyGameOnThread(game))} ({@code GameState.java:582-583}), and
-         * {@code GameAction.invoke} checks {@code ThreadUtil.isGameThread()} first and
-         * runs the proc INLINE when it is already on it ({@code GameAction.java:2526-2531}
-         * — the only other branch hands off to the game thread pool, which would be the
-         * deadlock risk this comment is here to rule out). So the call chain
-         * {@code startGameHook -> applyToGame -> invoke} never leaves the thread it
-         * started on; see {@code wave33-evidence/s1-harness.md}.
-         *
-         * <p><b>Why {@link #refreshActionable} runs after the scenario applies.</b>
-         * Wave 33 §S, the "empty actionable set at MAIN1" finding: the FIRST
-         * {@code chooseSpellAbilityToPlay()} of the match runs during the natural
-         * UNTAP step, before this hook has replaced anyone's hand, and caches its
-         * (correctly empty, for UNTAP) result in {@code PlayerControllerHuman}'s
-         * {@code cachedActionableCards}, which a later non-payment scan reuses
-         * ({@code PlayerControllerHuman.getActionableCards}). Emptying that cache once the
-         * scenario applies makes the first window's own scan read the scripted zones.
-         * Nothing is sent from here: a seat's set goes out with the input it is for
-         * ({@code syncActionable}), and a set sent now is for no input at all — the server
-         * would forward it as the seat's offer while the other seat holds priority, and a
-         * click on it is refused (ei-end-turn-interrupt).
-         *
-         * <p>The first window's set still lost intermittently: Wave 37 §A found the scan
-         * was right and the CLIENT dropped its cards on decode. {@link #resyncSeats} runs
-         * first for that; its doc is the cause.
-         */
-        @Override public HostedMatch hostMatch() {
-            final MatchContext m = MatchContext.STARTING.get();
-            if (m == null) {
-                throw new IllegalStateException("hostMatch outside a match's start: no match is starting on " + Thread.currentThread().getName());
-            }
-            final HostedMatch hm = new HostedMatch() {
-                /**
-                 * Every other {@code startMatch} overload lands here with the rules
-                 * {@code HostedMatch.getDefaultRules} built. Forge's own Adventure mode
-                 * turns the AI-cards warning off the same way ({@code DuelScene.java:519}):
-                 * it reveals the cards an AI deck plays badly to every seat at the start
-                 * ({@code Match.java:347}) and removes none of them.
-                 *
-                 * <p>Each human seat's player becomes a {@link SeatPlayer} here, before
-                 * {@code Match} creates a game's players from them. The registered player is
-                 * the key of {@code guis} and of {@code GameLobby}'s slot map, so swapping
-                 * the player it holds keeps both.
-                 */
-                @Override public void startMatch(final GameRules rules, final Set<GameType> variants,
-                        final List<RegisteredPlayer> players, final Map<RegisteredPlayer, IGuiGame> guis,
-                        final MusicPlaylist playlist) {
-                    final GameRules played = m.skipOpening ? puzzleRules(rules) : rules;
-                    played.setWarnAboutAICards(false);
-                    played.setFilteredHands(m.handSmoothing);
-                    // `players` is built from `activeSlots` in slot order (GameLobby.startGame), the
-                    // same order the seat-connect loop in `play` asserts seat i lands in slot i, so
-                    // index i here is this seat's own number — what SeatController needs to echo an
-                    // applied act under the right seat.
-                    for (int i = 0; i < players.size(); i++) {
-                        final RegisteredPlayer rp = players.get(i);
-                        if (rp.getPlayer() instanceof forge.player.LobbyPlayerHuman stock && !(stock instanceof SeatPlayer)) {
-                            rp.setPlayer(new SeatPlayer(stock, m, i));
-                        }
-                        if (m.startingLife != null && !m.restore) { rp.setStartingLife(m.startingLife); }
-                    }
-                    super.startMatch(played, variants, players, guis, playlist);
-                }
-
-                /** {@code rules} under Forge's Puzzle game type ({@link MatchContext#skipOpening}); a game type is fixed when its rules are built. */
-                private GameRules puzzleRules(final GameRules rules) {
-                    final GameRules puzzle = new GameRules(GameType.Puzzle);
-                    puzzle.setManaBurn(rules.hasManaBurn());
-                    puzzle.setOrderCombatants(rules.hasOrderCombatants());
-                    puzzle.setPoisonCountersToLose(rules.getPoisonCountersToLose());
-                    puzzle.setGamesPerMatch(rules.getGamesPerMatch());
-                    puzzle.setPlayForAnte(rules.useAnte());
-                    puzzle.setMatchAnteRarity(rules.getMatchAnteRarity());
-                    puzzle.setAnteIncludeBasicLands(rules.getAnteIncludeBasicLands());
-                    puzzle.setSideboardForAI(rules.getSideboardForAI());
-                    puzzle.setAISideboardingEnabled(rules.getAISideboardingEnabled());
-                    puzzle.setAllowCheatShuffle(rules.isAllowCheatShuffle());
-                    puzzle.setUseGrayText(rules.useGrayText());
-                    puzzle.setSimTimeout(rules.getSimTimeout());
-                    return puzzle;
-                }
-            };
-            final String text = m.scenario;
-            final GameState state;
-            if (text != null) {
-                state = new GameState();
-                state.parse(Arrays.asList(text.split("\\r?\\n")));
-                state.setRestore(m.restore);
-                // A restore's text advances to its upkeep: done after every seat holds the restored game.
-                state.setDeferAdvance(m.restore);
-            } else {
-                state = null;
-            }
-            // The game thread is a pooled one: the handler is this game's only while it runs.
-            hm.setEndGameHook(() -> {
-                Thread.currentThread().setUncaughtExceptionHandler(null);
-                GAME_THREADS.remove(Thread.currentThread(), m);
-            });
-            // Karn Liberated's restart runs this hook again on the same game: GameAction.playGame loops while
-            // the game is RestartedByKarn and calls startFirstTurn(first, startGameHook) each time. A second run
-            // put the room's scenario back over the restarted game (the operator, 2026-11-21: "put me back earlier
-            // in the game") and subscribed every listener below a second time, so each log line went out twice.
-            final boolean[] started = { false };
-            hm.setStartGameHook(() -> {
-                if (started[0]) {
-                    return;
-                }
-                started[0] = true;
-                Thread.currentThread().setUncaughtExceptionHandler((t, e) -> m.fail("Forge's game thread failed", e));
-                GAME_THREADS.put(Thread.currentThread(), m);
-                if (AI_TIMEOUT_SEC >= 0) {
-                    hm.getGame().AI_TIMEOUT = AI_TIMEOUT_SEC;
-                }
-                // HostedMatch.startGame set these from the JVM's preferences and GuiBase.isMobile; the
-                // match's own setting wins.
-                hm.getGame().AI_FLAT_MONTE_CARLO = !"off".equals(m.aiFlatMc);
-                hm.getGame().AI_FLAT_MONTE_CARLO_MAX = "max".equals(m.aiFlatMc);
-                hm.getGame().AI_FLAT_MONTE_CARLO_LITE = "lite".equals(m.aiFlatMc);
-                // Undo (docs/planning/undo-plan.md): the host decides it per game, not the JVM's preference.
-                hm.getGame().getUndoManager().setHostMode(forge.game.undo.UndoManager.Mode.FREE);
-                hm.getGame().getUndoManager().setRetainedBudget(UNDO_BUDGET_BYTES);
-                if ("game-throw".equals(FAULT)) {
-                    throw new Error("cardtable.fault=game-throw: a test-only failure on the game thread");
-                }
-                hm.getGame().subscribeToEvents(new CombatSync(hm.getGame()));
-                hm.getGame().subscribeToEvents(new TurnSnapshot(hm.getGame(), m));
-                hm.getGame().subscribeToEvents(m.effects.reset());
-                KeywordGrants.of(hm.getGame());
-                hm.getGame().subscribeToEvents(new Impersonation(m));
-                hm.getGame().subscribeToEvents(new Rewound(hm.getGame(), m));
-                final GameLogForward log = GameLogForward.install(hm.getGame(), m);
-                m.logForward = log;
-                ModeCounts.install(hm.getGame(), m.modesPending);
-                if (state == null) {
-                    log.listen();
-                    return;
-                }
-                state.applyToGame(hm.getGame());
-                log.listen();
-                resyncSeats(hm.getGame());
-                refreshActionable(hm.getGame());
-                // The upkeep's triggers ask the seats about cards the resync above has just shown them.
-                state.advanceDeferred(hm.getGame());
-            });
-            return hm;
-        }
-
-        /**
-         * What a resolution or a state-based action did that the view cannot say, as Forge fires it,
-         * numbered as it happens. Each seat sends what happened since its own last state frame
-         * ({@link SeatGui#effectsSince}), so it rides the frame that shows the result. A bounded window:
-         * a seat that has not sent a frame for {@link #KEEP} entries loses the oldest.
-         *
-         * <ul>
-         * <li>{@code damage}: every point of damage dealt to a card ({@code GameEventCardDamaged},
-         * {@code Card.java:6229}) as {@code [targetId, sourceId, amount]}. A creature that takes lethal
-         * damage is in its graveyard, its damage wiped, by the time the delta is built (the operator,
-         * 2026-10-15: Slagstorm and five creatures "instantly went to the graveyard").</li>
-         * <li>{@code deaths}: why each permanent went to its graveyard ({@code GameEventCardDied}, the
-         * fork's, pin {@code b6b2deff}) as {@code [cardId, cause]}, cause one of its {@code Cause}
-         * names — the operator: "forge should tell the cause". Read by name and by reflection, so this
-         * file still compiles against a jar from before that event, where none ever comes.</li>
-         * <li>{@code faceDamage}: every point of damage dealt to a player ({@code GameEventPlayerDamaged},
-         * {@code Player.java:703}) as {@code [playerId, sourceId, amount, combat]} — the life total says
-         * how much was lost, never who dealt it, and a creature's attack is drawn as that creature
-         * ramming its player (the operator, 2026-10-16).</li>
-         * <li>Damage to a planeswalker or a battle, combat or not, goes into {@code damage} too, though
-         * Forge fires no {@code GameEventCardDamaged} for it (see {@link #countersLost}).</li>
-         * </ul>
-         */
-        static final class EffectJournal {
-            static final int KEEP = 256;
-            private final MatchContext match;
-            private record Entry(long seq, JsonArray damage, JsonArray death, JsonArray face, Integer countered) {}
-            private final java.util.ArrayDeque<Entry> entries = new java.util.ArrayDeque<>();
-            private long next = 1;
-
-            /**
-             * Each planeswalker or battle that lost loyalty or defense this turn, with how many of the damage
-             * instances it received this turn are journaled already: the ones after that are hits still to journal.
-             */
-            private final java.util.Map<forge.game.card.Card, Integer> watched = new java.util.IdentityHashMap<>();
-
-            /**
-             * AE27: the SpellAbility id ({@code SpellAbilityView.getId()}, stable for a SpellAbility's whole
-             * life — {@code SpellAbility.getView()} always returns the same cached view) that each stack item
-             * went on the stack as, by that SAME id — {@code GameEventSpellAbilityCast} is the one event that
-             * carries both ({@code sa}, the ability; {@code si}, the stack item it was just pushed as:
-             * {@code MagicStack.push} always creates {@code si} before firing it). Never cleared: ids are
-             * {@code SpellAbility}'s own incrementing counter, never reused inside a game. {@link #removed}
-             * and {@link #resolved} both key off it to recover the stack item id their events do not carry.
-             */
-            private final java.util.Map<Integer, Integer> stackIdOfSa = new java.util.HashMap<>();
-            /**
-             * SpellAbility ids whose own {@code GameEventSpellResolved} has fired, read and consumed by
-             * {@link #removed}: the {@code GameEventSpellRemovedFromStack} that follows an ordinary
-             * resolution (fizzled or not) is that spell leaving the stack it just resolved off, never a
-             * counter — only an item removed with NO resolved event of its own ever having fired (
-             * {@code CounterEffect.resolve}'s {@code removeFromStack} calls {@code game.getStack().remove(si)}
-             * directly on its TARGET, which never runs {@code SpellAbility.resolve()}; confirmed against the
-             * real jar, {@code scenario-countered-counterspell.jvm.test.ts}) is one.
-             */
-            private final java.util.Set<Integer> resolvedSaIds = new java.util.HashSet<>();
-
-            EffectJournal(final MatchContext match) {
-                this.match = match;
-            }
-
-            private Game liveGame() {
-                return match.liveGame();
-            }
-
-            /** A new game: nothing has happened yet. Returns itself, to subscribe. */
-            synchronized EffectJournal reset() {
-                entries.clear();
-                watched.clear();
-                stackIdOfSa.clear();
-                resolvedSaIds.clear();
-                return this;
-            }
-
-            private synchronized void add(final JsonArray damage, final JsonArray death, final JsonArray face, final Integer countered) {
-                entries.addLast(new Entry(next++, damage, death, face, countered));
-                while (entries.size() > KEEP) { entries.removeFirst(); }
-            }
-
-            @Subscribe
-            public void cardDamaged(final forge.game.event.GameEventCardDamaged ev) {
-                if (ev.card() == null || ev.amount() <= 0) { return; }
-                final JsonArray hit = new JsonArray();
-                hit.add(ev.card().getId());
-                hit.add(ev.source() == null ? -1 : ev.source().getId());
-                hit.add(ev.amount());
-                add(hit, null, null, null);
-            }
-
-            @Subscribe
-            public void playerDamaged(final forge.game.event.GameEventPlayerDamaged ev) {
-                if (ev.target() == null || ev.amount() <= 0) { return; }
-                final JsonArray hit = new JsonArray();
-                hit.add(ev.target().getId());
-                hit.add(ev.source() == null ? -1 : ev.source().getId());
-                hit.add(ev.amount());
-                hit.add(ev.combat());
-                add(null, null, hit, null);
-            }
-
-            /** AE27: a spell or ability just went on the stack — remembers which stack item its own ability id became. */
-            @Subscribe
-            public synchronized void cast(final forge.game.event.GameEventSpellAbilityCast ev) {
-                if (ev.sa() != null && ev.si() != null) { stackIdOfSa.put(ev.sa().getId(), ev.si().getId()); }
-            }
-
-            /**
-             * AE27: a spell or ability resolving off the stack. {@code hasFizzled}: its own targets were gone
-             * when it got there — a spell countered by circumstance rather than by another spell, drawn the
-             * same as a direct counter ({@code placed.ts}'s wire-driven crack-and-fade), never the ordinary
-             * glide a clean resolution gets.
-             */
-            @Subscribe
-            public synchronized void resolved(final forge.game.event.GameEventSpellResolved ev) {
-                if (ev.spell() == null) { return; }
-                resolvedSaIds.add(ev.spell().getId());
-                if (ev.hasFizzled()) {
-                    final Integer stackId = stackIdOfSa.get(ev.spell().getId());
-                    if (stackId != null) { add(null, null, null, stackId); }
-                }
-            }
-
-            /**
-             * AE27: an item leaves the stack. One whose own {@code GameEventSpellResolved} never fired for
-             * it — {@link #resolved} would have marked its ability id in {@link #resolvedSaIds} — left by a
-             * direct counter ({@code CounterEffect.removeFromStack}), never by resolving: journaled the same
-             * as a fizzle, above.
-             */
-            @Subscribe
-            public synchronized void removed(final forge.game.event.GameEventSpellRemovedFromStack ev) {
-                if (ev.sa() == null || resolvedSaIds.remove(ev.sa().getId())) { return; }
-                final Integer stackId = stackIdOfSa.get(ev.sa().getId());
-                if (stackId != null) { add(null, null, null, stackId); }
-            }
-
-            /**
-             * Damage to a planeswalker or a battle, from an attacker or a spell (the operator, 2026-10-17: "make
-             * sure that works when attacking planeswalkers also"; "cover spells too"). Forge fires
-             * {@code GameEventCardDamaged} for a creature only ({@code Card.java:6207-6229}): on anything else the
-             * damage just takes loyalty or defense counters off, before Forge records the hit on the card itself
-             * ({@code GameEntity.receiveDamage}, from {@code CardDamageHistory.registerDamage}, with its source in
-             * {@code Game.getDamageLKI}). So a counter lost marks the card watched for the rest of the turn, and
-             * every event after journals each damage instance it has received since ({@link #journalWatched}). A
-             * counter lost to a cost or an effect is no damage instance and journals nothing; a card that is a
-             * creature too has its hit already.
-             */
-            @Subscribe
-            public synchronized void countersLost(final forge.game.event.GameEventCardCounters ev) {
-                journalWatched();
-                if (ev.card() == null || ev.newValue() >= ev.oldValue()) { return; }
-                if (!ev.type().is(forge.game.card.CounterEnumType.LOYALTY) && !ev.type().is(forge.game.card.CounterEnumType.DEFENSE)) { return; }
-                final Game game = liveGame();
-                final forge.game.card.Card card = game == null ? null : game.findById(ev.card().getId());
-                if (card == null || card.isCreature()) { return; }
-                watched.putIfAbsent(card, card.getDamageReceivedThisTurn().size());
-            }
-
-            /** Every damage instance a watched card has received since it was last journaled, as a hit from its source. */
-            private void journalWatched() {
-                if (watched.isEmpty()) { return; }
-                final Game game = liveGame();
-                if (game == null) { return; }
-                for (final java.util.Map.Entry<forge.game.card.Card, Integer> w : watched.entrySet()) {
-                    final java.util.List<org.apache.commons.lang3.tuple.Pair<Integer, Boolean>> got = w.getKey().getDamageReceivedThisTurn();
-                    // Nothing new; or the record was cleared at cleanup, and counts from empty.
-                    if (got.size() <= w.getValue()) {
-                        w.setValue(got.size());
-                        continue;
-                    }
-                    for (final org.apache.commons.lang3.tuple.Pair<Integer, Boolean> dmg : got.subList(w.getValue(), got.size())) {
-                        final org.apache.commons.lang3.tuple.Pair<forge.game.card.Card, forge.game.GameEntity> lki = game.getDamageLKI(dmg);
-                        final JsonArray hit = new JsonArray();
-                        hit.add(w.getKey().getId());
-                        hit.add(lki == null || lki.getLeft() == null ? -1 : lki.getLeft().getId());
-                        hit.add(dmg.getLeft());
-                        add(hit, null, null, null);
-                    }
-                    w.setValue(got.size());
-                }
-            }
-
-            /** Every event, so {@code GameEventCardDied} is heard without naming its class (see above). */
-            @Subscribe
-            public synchronized void any(final forge.game.event.GameEvent ev) {
-                if (ev instanceof forge.game.event.GameEventTurnBegan) { watched.clear(); }
-                else if (!(ev instanceof forge.game.event.GameEventCardCounters)) { journalWatched(); }
-                if (!"GameEventCardDied".equals(ev.getClass().getSimpleName())) { return; }
-                try {
-                    final Object card = ev.getClass().getMethod("card").invoke(ev);
-                    final Object cause = ev.getClass().getMethod("cause").invoke(ev);
-                    if (!(card instanceof CardView view) || cause == null) { return; }
-                    final JsonArray death = new JsonArray();
-                    death.add(view.getId());
-                    death.add(cause.toString());
-                    add(null, death, null, null);
-                } catch (final ReflectiveOperationException e) {
-                    System.err.println("[bridge] GameEventCardDied: could not read it (" + e + ")");
-                }
-            }
-
-            /** The number the next entry will get: a cursor past everything so far. */
-            synchronized long head() {
-                return next;
-            }
-
-            /**
-             * Every entry numbered at or after {@code from}, oldest first, into {@code payload}'s
-             * {@code damage}, {@code deaths}, {@code faceDamage} and {@code counteredStackItems}.
-             */
-            synchronized void since(final long from, final JsonObject payload) {
-                final JsonArray damage = new JsonArray();
-                final JsonArray deaths = new JsonArray();
-                final JsonArray faces = new JsonArray();
-                final JsonArray countered = new JsonArray();
-                for (final Entry e : entries) {
-                    if (e.seq() < from) { continue; }
-                    if (e.damage() != null) { damage.add(e.damage()); }
-                    if (e.death() != null) { deaths.add(e.death()); }
-                    if (e.face() != null) { faces.add(e.face()); }
-                    if (e.countered() != null) { countered.add(e.countered()); }
-                }
-                if (!damage.isEmpty()) { payload.add("damage", damage); }
-                if (!deaths.isEmpty()) { payload.add("deaths", deaths); }
-                if (!faces.isEmpty()) { payload.add("faceDamage", faces); }
-                if (!countered.isEmpty()) { payload.add("counteredStackItems", countered); }
-            }
-        }
-
-        /**
-         * Every seat sees a declaration as it is made: the defender's blocks on the
-         * attacker's screen, the attacker's attacks on the defender's.
-         *
-         * <p>{@code InputBlock}/{@code InputAttack} fire {@code GameEventCombatUpdate}
-         * after each click has changed {@code Combat} ({@code InputBlock.java:87-88},
-         * {@code InputAttack.java:358-359}). The acting seat's own stream carries the change
-         * with its next prompt, but every other seat hears of it only through its
-         * {@code GameEventForwarder}, which flushes when an event arrives 500 ms or more
-         * after its last flush, or when an input queue changes
-         * ({@code GameEventForwarder.java:38-46}, {@code :65-68}). Inside one input no
-         * queue changes, so a click within 500 ms of the previous one sat in the buffer
-         * until the next click — measured: an undo 300 ms after a block never reached the
-         * attacker. Flushing every seat's buffer here, on the thread that fired the event
-         * (where the forwarder itself flushes), sends each click as it lands.
-         */
-        static final class CombatSync {
-            private final Game game;
-
-            CombatSync(final Game game) {
-                this.game = game;
-            }
-
-            @Subscribe
-            public void combatUpdated(final GameEventCombatUpdate ev) {
-                for (final var player : game.getPlayers()) {
-                    if (player.getController() instanceof PlayerControllerHuman human
-                            && human.getGui() instanceof RemoteClientGuiGame remote
-                            && remote.getForwarder() != null) {
-                        remote.getForwarder().flush();
-                    }
-                }
-            }
-        }
-
-        /**
-         * The game at the start of each turn, as Forge's own {@code GameState} text: one
-         * {@code snapshot} line per turn, which the server keeps so a match whose JVM is lost can
-         * start again from it ({@code match.ts}'s {@code restore}).
-         *
-         * <p><b>When.</b> As the turn's upkeep begins: {@code PhaseHandler.advanceToNextPhase} fires
-         * {@code GameEventTurnPhase(UPKEEP, "")} after the untap step has ended and before
-         * {@code onPhaseBegin} runs the upkeep, on the game thread (Guava's {@code EventBus} is
-         * synchronous). The board is untapped, nothing is on the stack and no upkeep trigger has
-         * fired. Additional upkeeps ({@code "Additional"}) and dev moves ({@code "dev"}) are not a
-         * turn's start.
-         *
-         * <p><b>Restoring it.</b> The text is a scenario that applies as it stands, under
-         * {@link MatchContext#skipOpening}: it names the untap step as the phase and asks
-         * {@code GameState} to advance to the upkeep ({@code activephaseadvance}), so the restored
-         * game runs the upkeep's turn-based actions and triggers exactly once, as the lost game was
-         * about to. A restore fires this event too, and snapshots the game it just restored.
-         */
-        static final class TurnSnapshot {
-            private static final String AT_UPKEEP = "activephase=UPKEEP\n";
-            private final Game game;
-            private final MatchContext match;
-            /** A restore's {@link MatchContext#rng}, until the restored game's first upkeep puts it back. */
-            private Long pendingRng;
-
-            TurnSnapshot(final Game game, final MatchContext match) {
-                this.game = game;
-                this.match = match;
-                this.pendingRng = match.restore ? match.rng : null;
-            }
-
-            @Subscribe
-            public void phase(final forge.game.event.GameEventTurnPhase ev) {
-                if (ev.phase() != PhaseType.UPKEEP || !ev.phaseDesc().isEmpty()) { return; }
-                final long at = System.nanoTime();
-                final MatchRandom random = match.random;
-                if (pendingRng != null) {
-                    random.restore(pendingRng);
-                    pendingRng = null;
-                }
-                final GameState state = new GameState();
-                state.initFromGame(game);
-                final String taken = state.toString();
-                if (!taken.contains(AT_UPKEEP)) {
-                    System.err.println("[bridge] ERROR turn " + game.getPhaseHandler().getTurn() + ": no snapshot, GameState did not write " + AT_UPKEEP.trim());
-                    return;
-                }
-                final String text = taken.replace(AT_UPKEEP, "activephase=UNTAP\nactivephaseadvance=UPKEEP\n");
-                final JsonObject o = line("snapshot");
-                o.addProperty("turn", game.getPhaseHandler().getTurn());
-                o.addProperty("state", text);
-                o.addProperty("rng", random.state());
-                o.addProperty("ms", (System.nanoTime() - at) / 1_000_000.0);
-                final JsonArray lossy = new JsonArray();
-                for (final String kind : lossy()) { lossy.add(kind); }
-                if (!lossy.isEmpty()) { o.add("lossy", lossy); }
-                match.emit(o);
-            }
-
-            /**
-             * What the game holds that the text above cannot ({@code docs/planning/restart-turn-plan.md}
-             * part 2): {@code GameState.unwritten}, which the fork keeps beside the text it describes, so a
-             * kind leaves the list in the same commit that teaches the text to carry it. A restart refuses
-             * a turn whose snapshot names any of it, rather than restore a board that is not the game's.
-             */
-            private List<String> lossy() {
-                return GameState.unwritten(game);
-            }
-        }
-
-        /**
-         * Forge's own game log, one {@code log} line per entry, worded for each player —
-         * and the game actions Forge's log has no entry for, written here in its words.
-         *
-         * <p>{@code GameLog} is what Forge's desktop log panel draws: its
-         * {@code GameLogFormatter} turns the game's events into entries (a cast and its
-         * target, damage, life, combat, a land, a discard, a mill, a card put into a
-         * graveyard or exile from the battlefield, a scry, a turn) and a few effects add
-         * their own. It is an {@code Observable}, notified on the game thread as each entry
-         * is added, so this reads the game exactly as it stands when the entry was written.
-         *
-         * <p><b>What Forge does not log</b> is read off the same game's events, on the same
-         * thread, and joins the same stream: a draw and any other move between library,
-         * hand, battlefield, graveyard and exile ({@code GameEventCardChangeZone}, fired by
-         * {@code GameAction.changeZone}; a draw is the move {@code Player.doDraw} marks
-         * {@code setDrawnThisTurn}), a token ({@code GameEventCardChangeZone} from no zone,
-         * {@code GameAction.java:582}), a tap or untap ({@code GameEventCardTapped},
-         * {@code Card.tap}/{@code untap}) and a counter put or removed
-         * ({@code GameEventCardCounters}, {@code Card.java:1788}, {@code :1917}). Each is held
-         * as a {@link Pending} until the next entry Forge writes, so a burst is one line —
-         * the untap step is "Bob untaps their permanents", three tokens are one "creates
-         * three" — and so nothing is said twice:
-         * <ul>
-         * <li>an entry that names the card of a held line, other than a new token ("Unsummon - Return Llanowar
-         * Elves to its owner's hand.", "Alice played Mountain", a mana ability's line for
-         * the land it tapped) is that line, and the held line is dropped;</li>
-         * <li>what happens while a spell or ability resolves waits for that resolution's
-         * own line ({@code GameEventSpellResolved} fires after the effect,
-         * {@code MagicStack.java:660}), which already says what it did in general terms
-         * ("Alice draws a card."): the held line then goes only to the players it tells
-         * a card name, and a token only when that line does not already name it outside
-         * reminder text ("create a 1/1 white Spirit creature token");</li>
-         * <li>a payment is one line: Forge writes one {@code MANA} entry per mana ability
-         * ({@code MagicStack.java:321}), and the run of them up to the next other entry is
-         * sent as "Alice taps Forest and Forest for {G}{G}".</li>
-         * </ul>
-         * A priority window ({@code GameEventPlayerPriority}) or a new step sends whatever
-         * is still held.
-         *
-         * <p>Forge's log is written to be public, but its words carry card names the way
-         * {@code CardView.toString()} does, {@code "Name (id)"}, and so do the lines written
-         * here. Each name is checked against Forge's own visibility rule,
-         * {@code CardView.canBeShownTo}, for each player, on the card as it is NOW (a
-         * discarded card is already in the graveyard when its line is written): a card the
-         * player may see keeps its name and is listed with its id, so the browser can hand
-         * that exact card to the inspector; one they may not is "a card", and a run of them
-         * is counted ("Bob draws three cards"). A card that left a public zone (a bounced
-         * creature) keeps the name it had there. A name this cannot place is never guessed
-         * at: a player who may not see that card gets no line at all ({@code text: null}).
-         *
-         * <p>{@code PHASE} entries are not sent: one per step, and the phase rail says it.
-         */
-        @SuppressWarnings("deprecation")
-        /**
-         * After a rewind ({@code UndoManager.undo}) has put the game back: the views were refreshed in place, under
-         * the delta sync's feet, so every seat is sent the whole state again ({@link #resyncSeats}), and the server
-         * hears {@code {"t":"rewound"}}. The log's own lines went with {@code GameLog.truncateTo}
-         * ({@link GameLogForward}'s {@code log-truncated}).
-         */
-        static final class Rewound {
-            private final Game game;
-            private final MatchContext match;
-
-            Rewound(final Game game, final MatchContext match) {
-                this.game = game;
-                this.match = match;
-            }
-
-            @Subscribe
-            public void restored(final forge.game.event.GameEventSnapshotRestored e) {
-                if (e.start()) { return; }
-                resyncSeats(game);
-                match.emit(line("rewound"));
-            }
-
-            /** Whatever the game did may have ended a seat's history (a draw, a mill, a reveal): each seat's undo line follows. */
-            @Subscribe
-            public void any(final forge.game.event.GameEvent e) {
-                for (final SeatController seat : match.seatControllers.values()) { seat.refreshUndoState(); }
-            }
-        }
-
-        static final class GameLogForward implements java.util.Observer {
-            private static final java.util.regex.Pattern CARD_ID = java.util.regex.Pattern.compile(" \\((\\d+)\\)");
-            private static final java.util.regex.Pattern HIDDEN_RUN = java.util.regex.Pattern.compile("\\ba card((?:, a card)*,? and a card)");
-            private static final java.util.regex.Pattern REMINDER = java.util.regex.Pattern.compile("\\([^)]*\\)");
-            private static final java.util.regex.Pattern MANA_ADDED = java.util.regex.Pattern.compile("Add ([^.]*)");
-            private static final java.util.Set<ZoneType> LOGGED_ZONES = java.util.EnumSet.of(
-                    ZoneType.Library, ZoneType.Hand, ZoneType.Battlefield, ZoneType.Graveyard, ZoneType.Exile);
-            private static final java.util.Set<ZoneType> PUBLIC_ZONES = java.util.EnumSet.of(
-                    ZoneType.Battlefield, ZoneType.Graveyard, ZoneType.Exile);
-
-            /** A game action Forge's log has no entry for. */
-            private enum Kind { MOVE, TOKEN, TAP, UNTAP, COUNTER }
-
-            /**
-             * One action waiting for the entry that closes it. {@code shown}: a moved card
-             * that left a public zone, named to everyone; a token's printed power and
-             * toughness as it entered. {@code of}: the id of the stack item that was
-             * resolving when it happened (0 for none); it waits for that resolution's line.
-             */
-            private record Pending(Kind kind, forge.game.player.Player player, forge.game.card.Card card,
-                    ZoneType from, ZoneType to, CounterType counter, int delta, String shown, int of) {
-                boolean resolving() { return of > 0; }
-            }
-
-            private final Game game;
-            private int sent;
-            private final List<Pending> pending = new ArrayList<>();
-            private final List<forge.game.GameLogEntry> payment = new ArrayList<>();
-            /**
-             * Each stack item's targets that were in a public zone when it went on the stack, by
-             * the item's id. Its own lines may name them wherever they are when the line is
-             * written (Azorius Charm's attacker is in its owner's library by then, and was public
-             * when it was targeted).
-             */
-            private final Map<Integer, java.util.Set<Integer>> shownTargets = new java.util.HashMap<>();
-
-            private final MatchContext match;
-
-            private GameLogForward(final Game game, final MatchContext match) {
-                this.game = game;
-                this.match = match;
-                this.sent = game.getGameLog().getLogEntries(null).size();
-            }
-
-            /** Forwards Forge's log from now on; {@link #listen} adds the actions it does not log. */
-            static GameLogForward install(final Game game, final MatchContext match) {
-                final GameLogForward forward = new GameLogForward(game, match);
-                game.getGameLog().addObserver(forward);
-                return forward;
-            }
-
-            /**
-             * Starts reading the game's events. Called once the game is set up (after a
-             * scenario has put its cards in place), so setting up a board is not logged.
-             */
-            void listen() {
-                game.subscribeToEvents(this);
-            }
-
-            /** How many {@code log} lines had gone out when Forge's log held each count of entries, at its last count. */
-            private final java.util.TreeMap<Integer, Integer> linesAt = new java.util.TreeMap<>();
-            private int lines;
-
-            /** A seat's priority prompt opened: what a rewind to here keeps of the log is what has gone out now. */
-            synchronized void mark() {
-                linesAt.put(game.getGameLog().size(), lines);
-            }
-
-            @Override
-            public synchronized void update(final java.util.Observable o, final Object arg) {
-                // Newest first, as Forge returns it.
-                final List<forge.game.GameLogEntry> entries = game.getGameLog().getLogEntries(null);
-                if (entries.size() < sent) {
-                    truncated(entries.size());
-                    return;
-                }
-                for (int i = entries.size() - 1 - sent; i >= 0; i--) {
-                    final forge.game.GameLogEntry entry = entries.get(i);
-                    sent++;
-                    written(entry);
-                }
-            }
-
-            private void written(final forge.game.GameLogEntry entry) {
-                // A mana colour picked for a payment ("Alice picked {G}", PlayerControllerHuman.notifyOfValue,
-                // typed LAND with no card): the payment line already says what the mana was.
-                if (entry.type() == forge.game.GameLogEntryType.LAND && entry.sourceCard() == null) { return; }
-                // "Turn 12": Forge's count of rounds, which the turn lines already number turn by turn.
-                if (entry.type() == forge.game.GameLogEntryType.GAME_OUTCOME && entry.message() != null
-                        && entry.message().matches(java.util.regex.Pattern.quote(forge.util.Localizer.getInstance().getMessage("lblTurn")) + " \\d+")) {
-                    return;
-                }
-                final java.util.Set<Integer> named = namedIds(entry);
-                // A token is new: a later line naming it ("… gain hexproof") did not say it was created.
-                pending.removeIf(p -> p.kind() != Kind.TOKEN && p.card() != null && named.contains(p.card().getId()));
-                if (entry.type() == forge.game.GameLogEntryType.MANA) {
-                    send(false, null);
-                    payment.add(entry);
-                    return;
-                }
-                final SpellAbilityStackInstance added = entry.type() == forge.game.GameLogEntryType.STACK_ADD ? stackItemOf(entry) : null;
-                final String paid = added == null ? null : takePayment(added.getActivatingPlayer());
-                sendPayment();
-                if (entry.type() == forge.game.GameLogEntryType.PHASE) {
-                    send(true, null);
-                    return;
-                }
-                final boolean resolution = entry.type() == forge.game.GameLogEntryType.STACK_RESOLVE
-                        && entry.sourceCard() != null && game.getStack().isResolving() && game.getStack().peek() != null;
-                send(false, resolution ? entry : null);
-                final JsonObject meta = new JsonObject();
-                String message = entry.message();
-                if (added != null) {
-                    meta.addProperty("actor", added.getActivatingPlayer().getId());
-                    meta.addProperty("stack", added.getId());
-                    final SpellAbilityStackInstance under = below(added);
-                    if (under != null) { meta.addProperty("parent", under.getId()); }
-                    if (paid != null && !paid.isEmpty()) { meta.addProperty("mana", paid); }
-                    shownTargets.put(added.getId(), publicTargets(added));
-                } else if (resolution) {
-                    final SpellAbilityStackInstance done = game.getStack().peek();
-                    meta.addProperty("resolves", done.getId());
-                    message = resolved(done, entry);
-                } else if (entry.type() != forge.game.GameLogEntryType.COMBAT) {
-                    // Combat is its own block; an attack Forge logs while the stack resolves is not the spell's doing.
-                    final int of = resolvingId();
-                    if (of > 0) { meta.addProperty("of", of); }
-                }
-                if (entry.type() == forge.game.GameLogEntryType.TURN) {
-                    meta.addProperty("turn", game.getPhaseHandler().getTurn());
-                    if (game.getPhaseHandler().getPlayerTurn() != null) { meta.addProperty("actor", game.getPhaseHandler().getPlayerTurn().getId()); }
-                }
-                if (entry.type() == forge.game.GameLogEntryType.LIFE) { life(meta, message); }
-                if (!meta.has("actor") && entry.sourceCard() != null) {
-                    final forge.game.card.Card source = game.findById(entry.sourceCard().getId());
-                    if (source != null && source.getController() != null) { meta.addProperty("actor", source.getController().getId()); }
-                }
-                forward(entry.type(), message, entry.sourceCard(), java.util.Set.of(), false, meta);
-            }
-
-            /** The stack item a {@code STACK_ADD} entry is about: the newest one of its card. */
-            private SpellAbilityStackInstance stackItemOf(final forge.game.GameLogEntry entry) {
-                for (final SpellAbilityStackInstance si : game.getStack()) {
-                    if (entry.sourceCard() == null || si.getSourceCard() != null && si.getSourceCard().getId() == entry.sourceCard().getId()) { return si; }
-                }
-                return null;
-            }
-
-            /** The item directly under {@code si} on the stack: what {@code si} was put on top of. */
-            private SpellAbilityStackInstance below(final SpellAbilityStackInstance si) {
-                boolean found = false;
-                for (final SpellAbilityStackInstance each : game.getStack()) {
-                    if (found) { return each; }
-                    found = each == si;
-                }
-                return null;
-            }
-
-            /** The stack item resolving now, 0 for none. */
-            private int resolvingId() {
-                if (!game.getStack().isResolving()) { return 0; }
-                final SpellAbilityStackInstance si = game.getStack().peek();
-                return si == null ? 0 : si.getId();
-            }
-
-            /** {@code si}'s target cards that are in a public zone, face up, now (as it goes on the stack). */
-            private static java.util.Set<Integer> publicTargets(final SpellAbilityStackInstance si) {
-                final java.util.Set<Integer> ids = new java.util.HashSet<>();
-                for (final forge.game.spellability.TargetChoices tc : si.getSpellAbility().getAllTargetChoices()) {
-                    for (final forge.game.card.Card c : tc.getTargetCards()) {
-                        if (c.getZone() != null && PUBLIC_ZONES.contains(c.getZone().getZoneType()) && !c.isFaceDown()) { ids.add(c.getId()); }
-                    }
-                }
-                return ids;
-            }
-
-            /**
-             * A resolution's line, said as what it did where Forge's says what the card is. A
-             * permanent spell's is {@code "Grizzly Bears - Creature 2 / 2"}: its PRINTED stats, so a
-             * Prime Speaker Zegana that entered with four counters read 1/1. It now says how it
-             * entered: as a 5/5, with 4 loyalty, attached to the creature it was bestowed on. A spell
-             * that fizzled is named with its id, so the name can show the card, and says why.
-             */
-            private String resolved(final SpellAbilityStackInstance si, final forge.game.GameLogEntry entry) {
-                final String message = entry.message() == null ? "" : entry.message();
-                final forge.game.card.Card host = game.findById(entry.sourceCard().getId());
-                if (host == null) { return message; }
-                if (message.equals(forge.util.Localizer.getInstance().getMessage("lblLogCardAbilityFizzles", host.getName()))) {
-                    return host.getView() + (si.isSpell() ? " fizzles: no legal target." : "'s ability fizzles: no legal target.");
-                }
-                if (!si.isSpell() || !host.isPermanent() || !host.isInZone(ZoneType.Battlefield)) { return message; }
-                final forge.game.card.Card on = host.getAttachedTo();
-                if (on != null) { return host.getView() + " enters attached to " + on.getView() + "."; }
-                if (host.isCreature()) { return host.getView() + " enters as a " + host.getNetPower() + "/" + host.getNetToughness() + "."; }
-                if (host.isPlaneswalker()) { return host.getView() + " enters with " + host.getCurrentLoyalty() + " loyalty."; }
-                return host.getView() + " enters.";
-            }
-
-            private static final java.util.regex.Pattern LIFE_LINE = java.util.regex.Pattern.compile("^Life: (.+) (-?\\d+) > (-?\\d+)$");
-
-            /** A {@code LIFE} line's change ("Life: Bob 20 > 17", {@code lblLogPlayerLifeChange}) as numbers. */
-            private void life(final JsonObject meta, final String message) {
-                final java.util.regex.Matcher m = LIFE_LINE.matcher(message == null ? "" : message);
-                if (!m.matches()) { return; }
-                for (final forge.game.player.Player p : game.getPlayers()) {
-                    if (!p.getName().equals(m.group(1))) { continue; }
-                    final JsonObject life = new JsonObject();
-                    life.addProperty("player", p.getId());
-                    life.addProperty("from", Integer.parseInt(m.group(2)));
-                    life.addProperty("to", Integer.parseInt(m.group(3)));
-                    meta.add("life", life);
-                    meta.addProperty("actor", p.getId());
-                    return;
-                }
-            }
-
-            /**
-             * The held payment as the mana that paid for a spell or ability {@code payer} just put on
-             * the stack ({@code "{G}{G}{U}"}, empty when nothing was made), or null when the run is not
-             * wholly that player's own cards' mana abilities and goes as lines of its own.
-             */
-            private String takePayment(final forge.game.player.Player payer) {
-                if (payment.isEmpty() || payer == null) { return null; }
-                final StringBuilder mana = new StringBuilder();
-                for (final forge.game.GameLogEntry entry : payment) {
-                    final String message = entry.message() == null ? "" : entry.message();
-                    final java.util.regex.Matcher id = CARD_ID.matcher(message);
-                    final forge.game.card.Card card = id.find() ? game.findById(Integer.parseInt(id.group(1))) : null;
-                    if (card == null || card.getController() != payer) { return null; }
-                    mana.append(produced(card, message.substring(id.end())));
-                }
-                payment.clear();
-                return mana.toString();
-            }
-
-            private static java.util.Set<Integer> namedIds(final forge.game.GameLogEntry entry) {
-                final java.util.Set<Integer> ids = new java.util.HashSet<>();
-                final java.util.regex.Matcher m = CARD_ID.matcher(entry.message() == null ? "" : entry.message());
-                while (m.find()) { ids.add(Integer.parseInt(m.group(1))); }
-                if (entry.sourceCard() != null) { ids.add(entry.sourceCard().getId()); }
-                return ids;
-            }
-
-            @Subscribe
-            public synchronized void zoneChanged(final forge.game.event.GameEventCardChangeZone ev) {
-                if (game.getAge() != forge.game.GameStage.Play || ev.to() == null || ev.card() == null) { return; }
-                final forge.game.card.Card card = game.findById(ev.card().getId());
-                if (card == null) { return; }
-                final ZoneType to = ev.to().zoneType();
-                if (ev.from() == null) {
-                    if (card.isToken() && to == ZoneType.Battlefield) {
-                        final String pt = card.isCreature() ? card.getNetPower() + "/" + card.getNetToughness() + " " : "";
-                        hold(Kind.TOKEN, card.getController(), card, null, to, null, 0, pt);
-                    }
-                    return;
-                }
-                final ZoneType from = ev.from().zoneType();
-                // Forge logs a permanent put into a graveyard or exile itself (GameLogFormatter.visit(GameEventCardChangeZone)).
-                final boolean logged = from == ZoneType.Battlefield && (to == ZoneType.Graveyard || to == ZoneType.Exile);
-                if (from == to || logged || !LOGGED_ZONES.contains(from) || !LOGGED_ZONES.contains(to)) { return; }
-                hold(Kind.MOVE, card.getOwner(), card, from, to, null, 0, PUBLIC_ZONES.contains(from) && !card.isFaceDown() ? "public" : null);
-            }
-
-            @Subscribe
-            public synchronized void tapped(final forge.game.event.GameEventCardTapped ev) {
-                if (game.getAge() != forge.game.GameStage.Play || ev.card() == null) { return; }
-                final forge.game.card.Card card = game.findById(ev.card().getId());
-                // A card leaving the battlefield tapped is untapped on its way out (GameAction.java:537): the move says it.
-                if (card == null || !card.isInZone(ZoneType.Battlefield)) { return; }
-                final forge.game.phase.PhaseHandler ph = game.getPhaseHandler();
-                // The untap step untaps everything, every turn: a line a turn that says nothing.
-                if (!ev.tapped() && ph.getPhase() == PhaseType.UNTAP && card.getController() == ph.getPlayerTurn()) { return; }
-                hold(ev.tapped() ? Kind.TAP : Kind.UNTAP, card.getController(), card, null, null, null, 0, null);
-            }
-
-            @Subscribe
-            public synchronized void counters(final forge.game.event.GameEventCardCounters ev) {
-                if (game.getAge() != forge.game.GameStage.Play || ev.card() == null || ev.newValue() == ev.oldValue()) { return; }
-                final forge.game.card.Card card = game.findById(ev.card().getId());
-                if (card == null || !card.isInZone(ZoneType.Battlefield) && !card.isInZone(ZoneType.Exile)) { return; }
-                final int delta = ev.newValue() - ev.oldValue();
-                final Pending last = pending.isEmpty() ? null : pending.get(pending.size() - 1);
-                if (last != null && last.kind() == Kind.COUNTER && last.card() == card && last.counter().equals(ev.type())
-                        && Integer.signum(last.delta()) == Integer.signum(delta)) {
-                    pending.set(pending.size() - 1, new Pending(Kind.COUNTER, last.player(), card, null, null, ev.type(),
-                            last.delta() + delta, null, last.of()));
-                    return;
-                }
-                hold(Kind.COUNTER, card.getController(), card, null, null, ev.type(), delta, null);
-            }
-
-            /** A player is given priority: nothing that happened before it is still unsaid. */
-            @Subscribe
-            public synchronized void priority(final forge.game.event.GameEventPlayerPriority ev) {
-                sendPayment();
-                send(true, null);
-            }
-
-            private void hold(final Kind kind, final forge.game.player.Player player, final forge.game.card.Card card,
-                    final ZoneType from, final ZoneType to, final CounterType counter, final int delta, final String shown) {
-                pending.add(new Pending(kind, player, card, from, to, counter, delta, shown, resolvingId()));
-            }
-
-            /**
-             * Sends the held lines, oldest first, a run of the same action by the same
-             * player as one line. {@code all}: the ones waiting for a resolution's line
-             * too (no resolution is in progress any more). {@code resolution}: the line
-             * of the resolution they waited for, which has already said what they did.
-             */
-            private void send(final boolean all, final forge.game.GameLogEntry resolution) {
-                final List<Pending> out = new ArrayList<>();
-                for (final java.util.Iterator<Pending> it = pending.iterator(); it.hasNext(); ) {
-                    final Pending p = it.next();
-                    if (p.resolving() && !all && resolution == null) { continue; }
-                    it.remove();
-                    if (p.resolving() && resolution != null && p.kind() == Kind.TOKEN && says(resolution, p.card())) { continue; }
-                    out.add(p);
-                }
-                for (int i = 0; i < out.size(); ) {
-                    final Pending first = out.get(i);
-                    final List<Pending> run = new ArrayList<>();
-                    while (i < out.size() && sameLine(first, out.get(i))) { run.add(out.get(i++)); }
-                    say(run, resolution != null && first.resolving());
-                }
-            }
-
-            /** Whether a resolution's line already names this token's kind, outside reminder text. */
-            private static boolean says(final forge.game.GameLogEntry resolution, final forge.game.card.Card token) {
-                final String kind = token.getName().replaceFirst("(?i)\\s*token$", "").trim().toLowerCase(java.util.Locale.ROOT);
-                final String text = REMINDER.matcher(resolution.message() == null ? "" : resolution.message()).replaceAll("");
-                return !kind.isEmpty() && text.toLowerCase(java.util.Locale.ROOT).contains(kind);
-            }
-
-            private static boolean drawn(final Pending p) {
-                return p.kind() == Kind.MOVE && p.from() == ZoneType.Library && p.to() == ZoneType.Hand && p.card().getDrawnThisTurn();
-            }
-
-            private static boolean sameLine(final Pending a, final Pending b) {
-                if (a.kind() != b.kind() || a.player() != b.player() || a.of() != b.of()) { return false; }
-                return switch (a.kind()) {
-                    case MOVE -> drawn(a) == drawn(b) && a.from() == b.from() && a.to() == b.to();
-                    case COUNTER -> a == b;
-                    default -> true;
-                };
-            }
-
-            private void say(final List<Pending> run, final boolean revealOnly) {
-                final Pending first = run.get(0);
-                final String who = first.player() == null ? "" : first.player().getName();
-                final List<String> cards = new ArrayList<>();
-                final java.util.Set<Integer> publicIds = new java.util.HashSet<>();
-                for (final Pending p : run) {
-                    if (p.card() == null) { continue; }
-                    cards.add(p.card().getView().toString());
-                    if (p.kind() == Kind.MOVE && p.shown() != null) { publicIds.add(p.card().getId()); }
-                }
-                final String list = forge.util.Lang.joinHomogenous(cards);
-                final forge.game.GameLogEntryType type;
-                final String text;
-                switch (first.kind()) {
-                    case MOVE -> {
-                        type = forge.game.GameLogEntryType.ZONE_CHANGE;
-                        text = drawn(first)
-                                ? who + " draws " + list + "."
-                                : list + (run.size() == 1 ? " was" : " were") + " put into " + first.to() + " from " + first.from() + ".";
-                    }
-                    case TOKEN -> {
-                        type = forge.game.GameLogEntryType.ZONE_CHANGE;
-                        text = who + " creates " + tokens(run) + ".";
-                    }
-                    case TAP, UNTAP -> {
-                        type = forge.game.GameLogEntryType.INFORMATION;
-                        text = who + (first.kind() == Kind.TAP ? " taps " : " untaps ") + list + ".";
-                    }
-                    default -> {
-                        type = forge.game.GameLogEntryType.INFORMATION;
-                        final int n = Math.abs(first.delta());
-                        final String counter = first.counter().getName() + " counter";
-                        text = list + (first.delta() > 0 ? " gets " : " loses ")
-                                + (n == 1 ? (forge.util.Lang.startsWithVowel(counter) ? "an " : "a ") + counter : forge.util.Lang.nounWithNumeral(n, counter))
-                                + ".";
-                    }
-                }
-                final JsonObject meta = new JsonObject();
-                if (first.player() != null) { meta.addProperty("actor", first.player().getId()); }
-                if (first.resolving()) { meta.addProperty("of", first.of()); }
-                forward(type, text, null, publicIds, revealOnly, meta);
-            }
-
-            /** "a 1/1 Goblin Token (45)", "three 1/1 Goblin Token (45)s and a Clue Token (48)". */
-            private static String tokens(final List<Pending> run) {
-                final Map<String, List<Pending>> byName = new java.util.LinkedHashMap<>();
-                for (final Pending p : run) { byName.computeIfAbsent(p.shown() + p.card().getName(), k -> new ArrayList<>()).add(p); }
-                final List<String> parts = new ArrayList<>();
-                for (final List<Pending> same : byName.values()) {
-                    final Pending p = same.get(0);
-                    final String one = p.shown() + p.card().getView().toString();
-                    parts.add(same.size() == 1
-                            ? (forge.util.Lang.startsWithVowel(one) ? "an " : "a ") + one
-                            : forge.util.Lang.getNumeral(same.size()) + " " + one + "s");
-                }
-                return forge.util.Lang.joinHomogenous(parts);
-            }
-
-            /** The held run of mana abilities, as one line per player: "Alice taps Forest and Forest for {G}{G}." */
-            private void sendPayment() {
-                if (payment.isEmpty()) { return; }
-                final List<forge.game.GameLogEntry> run = new ArrayList<>(payment);
-                payment.clear();
-                forge.game.player.Player payer = null;
-                final List<String> cards = new ArrayList<>();
-                final StringBuilder mana = new StringBuilder();
-                boolean tapped = true;
-                for (final forge.game.GameLogEntry entry : run) {
-                    final String message = entry.message() == null ? "" : entry.message();
-                    final java.util.regex.Matcher id = CARD_ID.matcher(message);
-                    final forge.game.card.Card card = id.find() ? game.findById(Integer.parseInt(id.group(1))) : null;
-                    if (card == null) {
-                        // Not a card's mana ability: Forge's own line as it is.
-                        forward(entry.type(), message, entry.sourceCard(), java.util.Set.of(), false, new JsonObject());
-                        continue;
-                    }
-                    if (payer != null && payer != card.getController()) {
-                        forward(forge.game.GameLogEntryType.MANA, paid(payer, cards, mana, tapped), null, java.util.Set.of(), false, actor(payer));
-                        cards.clear();
-                        mana.setLength(0);
-                        tapped = true;
-                    }
-                    payer = card.getController();
-                    cards.add(card.getView().toString());
-                    tapped &= card.isTapped();
-                    mana.append(produced(card, message.substring(id.end())));
-                }
-                if (payer != null) { forward(forge.game.GameLogEntryType.MANA, paid(payer, cards, mana, tapped), null, java.util.Set.of(), false, actor(payer)); }
-            }
-
-            private static String paid(final forge.game.player.Player payer, final List<String> cards, final CharSequence mana, final boolean tapped) {
-                return payer.getName() + (tapped ? " taps " : " uses ") + forge.util.Lang.joinHomogenous(cards)
-                        + (mana.length() == 0 ? "" : " for " + mana) + ".";
-            }
-
-            /**
-             * What a mana ability made, off the ability itself
-             * ({@code AbilityManaPart.getLastManaProduced}); the {@code "Add …"} of the
-             * ability's text when it cannot be told which ability it was. {@code rest} is the
-             * entry's text after the card, {@code " - <ability>"} ({@code MagicStack.java:321}).
-             */
-            private static String produced(final forge.game.card.Card card, final String rest) {
-                final String text = rest.startsWith(" - ") ? rest.substring(3) : rest;
-                SpellAbility used = null;
-                for (final SpellAbility sa : card.getManaAbilities()) {
-                    if (text.equals(sa.toString()) || card.getManaAbilities().size() == 1) { used = sa; }
-                }
-                if (used != null && used.getManaPart() != null && !used.getManaPart().getLastManaProduced().isEmpty()) {
-                    final StringBuilder sb = new StringBuilder();
-                    for (final forge.game.mana.Mana m : used.getManaPart().getLastManaProduced()) { sb.append('{').append(m).append('}'); }
-                    return sb.toString();
-                }
-                final java.util.regex.Matcher add = MANA_ADDED.matcher(text);
-                return add.find() ? add.group(1).trim() : "";
-            }
-
-            private static JsonObject actor(final forge.game.player.Player p) {
-                final JsonObject meta = new JsonObject();
-                meta.addProperty("actor", p.getId());
-                return meta;
-            }
-
-            /**
-             * One line to every player, each in their own words ({@link #worded}), with its public
-             * {@code meta} (the wire's {@code GameLogMeta}). A line no actor was found for is the
-             * doing of the player its words open with ("Bob didn't block …").
-             */
-            private void forward(final forge.game.GameLogEntryType type, final String message, final CardView source,
-                    final java.util.Set<Integer> publicIds, final boolean revealOnly, final JsonObject meta) {
-                if (!meta.has("actor") && message != null) {
-                    for (final forge.game.player.Player p : game.getPlayers()) {
-                        if (message.regionMatches(true, 0, p.getName() + " ", 0, p.getName().length() + 1)) { meta.addProperty("actor", p.getId()); break; }
-                    }
-                }
-                final PhaseType step = game.getPhaseHandler().getPhase();
-                if (step != null) { meta.addProperty("phase", step.name()); }
-                final int item = meta.has("resolves") ? meta.get("resolves").getAsInt() : meta.has("of") ? meta.get("of").getAsInt() : 0;
-                final java.util.Set<Integer> targets = shownTargets.get(item);
-                final java.util.Set<Integer> shown;
-                if (targets == null || targets.isEmpty()) {
-                    shown = publicIds;
-                } else {
-                    shown = new java.util.HashSet<>(publicIds);
-                    shown.addAll(targets);
-                }
-                final JsonObject o = line("log");
-                o.addProperty("type", type.name());
-                o.add("meta", meta);
-                final JsonArray players = new JsonArray();
-                for (final forge.game.player.Player p : game.getPlayers()) {
-                    players.add(worded(message, source, p.getView(), shown, revealOnly));
-                }
-                o.add("players", players);
-                match.emit(o);
-                lines++;
-            }
-
-            /**
-             * Forge's log went back to {@code size} entries (a rewind, {@code GameLog.truncateTo}): the lines sent since
-             * the prompt at that size go too, {@code {"t":"log-truncated","keep":n}}, and what waited to be told with a
-             * later entry is dropped, since it did not happen.
-             */
-            private void truncated(final int size) {
-                sent = size;
-                pending.clear();
-                payment.clear();
-                final Map.Entry<Integer, Integer> at = linesAt.floorEntry(size);
-                linesAt.tailMap(size, false).clear();
-                final int keep = at == null ? 0 : at.getValue();
-                if (keep >= lines) { return; }
-                lines = keep;
-                final JsonObject o = line("log-truncated");
-                o.addProperty("keep", keep);
-                match.emit(o);
-            }
-
-            /**
-             * {@code raw} as {@code viewer} may read it. {@code publicIds}: cards named to
-             * everyone whatever their zone now. {@code revealOnly}: a line the viewer gets
-             * only if it names them a card — Forge's own line has already said the rest.
-             */
-            private JsonObject worded(final String raw, final CardView source, final PlayerView viewer,
-                    final java.util.Set<Integer> publicIds, final boolean revealOnly) {
-                final JsonObject out = new JsonObject();
-                out.addProperty("player", viewer.getId());
-                final String message = raw == null ? "" : raw;
-                final JsonArray cards = new JsonArray();
-                final StringBuilder text = new StringBuilder();
-                final java.util.regex.Matcher m = CARD_ID.matcher(message);
-                int at = 0;
-                boolean namesACard = false;
-                while (m.find()) {
-                    final int id = Integer.parseInt(m.group(1));
-                    final forge.game.card.Card card = game.findById(id);
-                    final CardView view = card == null ? null : card.getView();
-                    final String before = message.substring(at, m.start());
-                    at = m.end();
-                    if (view == null) {
-                        // Gone from the game (a token that left the battlefield): it was public where it was.
-                        text.append(before);
-                        continue;
-                    }
-                    final String name = view.getName();
-                    final boolean placed = name != null && !name.isEmpty() && before.endsWith(name);
-                    final boolean visible = view.canBeShownTo(viewer);
-                    final boolean shown = visible || publicIds.contains(id);
-                    if (!placed && !shown) {
-                        return silent(out);
-                    }
-                    if (!shown) {
-                        text.append(before, 0, before.length() - name.length()).append("a card");
-                        continue;
-                    }
-                    namesACard = true;
-                    text.append(before);
-                    // Listed only where the viewer can see it now: the inspector has nothing to show of a
-                    // bounced card in another hand, and the server holds a line until its listed cards show.
-                    if (placed && visible) { cards.add(cardRef(id, name)); }
-                }
-                text.append(message.substring(at));
-                if (revealOnly && !namesACard) {
-                    return silent(out);
-                }
-                final java.util.regex.Matcher hidden = HIDDEN_RUN.matcher(text);
-                final StringBuilder counted = new StringBuilder();
-                while (hidden.find()) {
-                    final int n = hidden.group().split("a card", -1).length - 1;
-                    hidden.appendReplacement(counted, forge.util.Lang.getNumeral(n) + " cards");
-                }
-                hidden.appendTail(counted);
-                // "a card was …" opens a sentence; a player's name stays as they wrote it.
-                if (!counted.isEmpty() && !opensWithAName(counted)) { counted.setCharAt(0, Character.toUpperCase(counted.charAt(0))); }
-                out.addProperty("text", counted.toString());
-                final forge.game.card.Card host = source == null ? null : game.findById(source.getId());
-                if (host != null && host.getView().canBeShownTo(viewer)) {
-                    final String name = host.getView().getName();
-                    boolean listed = false;
-                    for (final JsonElement c : cards) { listed |= c.getAsJsonObject().get("id").getAsInt() == host.getId(); }
-                    if (!listed && name != null && !name.isEmpty() && counted.indexOf(name) >= 0) { cards.add(cardRef(host.getId(), name)); }
-                }
-                out.add("cards", cards);
-                return out;
-            }
-
-            private boolean opensWithAName(final CharSequence text) {
-                for (final forge.game.player.Player p : game.getPlayers()) {
-                    final String name = p.getName();
-                    if (text.length() > name.length() && text.toString().regionMatches(true, 0, name, 0, name.length())) { return true; }
-                }
-                return false;
-            }
-
-            /** The line is not this viewer's to read. */
-            private static JsonObject silent(final JsonObject out) {
-                out.add("text", JsonNull.INSTANCE);
-                out.add("cards", new JsonArray());
-                return out;
-            }
-
-            private static JsonObject cardRef(final int id, final String name) {
-                final JsonObject c = new JsonObject();
-                c.addProperty("id", id);
-                c.addProperty("name", name);
-                return c;
-            }
-        }
-
-        /**
-         * How many modes a modal spell's caster picks, as Forge itself counts them.
-         *
-         * <p>{@code CharmEffect.makeChoices} works out {@code min} and {@code num} ("choose
-         * two", "choose one or both", "choose one or more") and hands them to
-         * {@code PlayerControllerHuman.chooseModeForAbility}, which then asks ONE mode at a
-         * time — {@code getGui().one(...)} per mode, {@code oneOrNone} past {@code min}
-         * ({@code PlayerControllerHuman.java:1925-1951}) — so the wire never carries the
-         * count. Just before that loop the controller offers the choice to its macro system
-         * ({@code macros().consumeRememberedModeChoice(choices, min, num, allowRepeat)},
-         * {@code :1917}), with the count. Each human seat's macro system is wrapped here
-         * (Forge's own {@code RecordActionsMacroSystem} kept underneath, every call passed
-         * through) so that call also leaves {@code {min, num}} under the chooser's player
-         * id; the seat's next {@code getChoices} — Forge's first mode question — carries it
-         * as {@code modes} ({@link SeatGui#modesOf}), and the server asks the seat once,
-         * a spell that may pick one mode again ({@code CanRepeatModes}) included: it is
-         * recorded with {@code allowRepeat}, and the seat counts each mode rather than ticks it.
-         * The private {@code macros} field is set by reflection, as
-         * {@link #refreshActionable} does; no Forge file changes.
-         */
-        static final class ModeCounts implements forge.interfaces.IMacroSystem {
-            private final forge.interfaces.IMacroSystem forge;
-            private final int playerId;
-            private final Map<Integer, int[]> pending;
-
-            private ModeCounts(final forge.interfaces.IMacroSystem forge, final int playerId, final Map<Integer, int[]> pending) {
-                this.forge = forge;
-                this.playerId = playerId;
-                this.pending = pending;
-            }
-
-            static void install(final Game game, final Map<Integer, int[]> pending) {
-                for (final var player : game.getPlayers()) {
-                    if (!(player.getController() instanceof PlayerControllerHuman human) || human.macros() instanceof ModeCounts) { continue; }
-                    try {
-                        final java.lang.reflect.Field macros = PlayerControllerHuman.class.getDeclaredField("macros");
-                        macros.setAccessible(true);
-                        macros.set(human, new ModeCounts(human.macros(), player.getId(), pending));
-                    } catch (final ReflectiveOperationException e) {
-                        System.err.println("[bridge] ModeCounts: macros reflection failed (" + e + "); modes are asked one at a time");
-                    }
-                }
-            }
-
-            @Override public List<String> consumeRememberedModeChoice(final List<String> choices, final int min, final int num, final boolean allowRepeat) {
-                final List<String> remembered = forge.consumeRememberedModeChoice(choices, min, num, allowRepeat);
-                if (remembered == null && num > 1) { pending.put(playerId, new int[] { min, num, allowRepeat ? 1 : 0 }); }
-                return remembered;
-            }
-
-            @Override public void addRememberedAction(final forge.game.player.actions.PlayerAction action) { forge.addRememberedAction(action); }
-            @Override public void setRememberedActions() { forge.setRememberedActions(); }
-            @Override public void nextRememberedAction() { forge.nextRememberedAction(); }
-            @Override public void repeatRememberedActions() { forge.repeatRememberedActions(); }
-            @Override public void cancelPlayback() { forge.cancelPlayback(); }
-            @Override public void cancelCurrentMacro() { forge.cancelCurrentMacro(); }
-            @Override public boolean isRecording() { return forge.isRecording(); }
-            @Override public boolean isReplaying() { return forge.isReplaying(); }
-            @Override public boolean hasRememberedActions() { return forge.hasRememberedActions(); }
-            @Override public Byte consumeRememberedColorChoice(final List<MagicColor.Color> choices) { return forge.consumeRememberedColorChoice(choices); }
-            @Override public Map<Byte, Integer> consumeRememberedManaCombo(final List<MagicColor.Color> choices, final int manaAmount, final boolean different) {
-                return forge.consumeRememberedManaCombo(choices, manaAmount, different);
-            }
-            @Override public List<String> consumeRememberedAbilityOrder(final List<String> choices) { return forge.consumeRememberedAbilityOrder(choices); }
-            @Override public org.apache.commons.lang3.tuple.ImmutablePair<forge.game.card.CardCollection, forge.game.card.CardCollection> consumeRememberedScry(final forge.game.card.CardCollection topN) {
-                return forge.consumeRememberedScry(topN);
-            }
-            @Override public String playbackText() { return forge.playbackText(); }
-        }
-
-        /**
-         * Wave 37 §A — make every seat's client hold the scenario's cards before any
-         * frame that names them is decoded, so the first priority window offers exactly
-         * what the scripted zones make castable, every time.
-         *
-         * <p><b>The race.</b> The in-JVM client resolves a frame's card references while
-         * its netty thread DECODES the frame ({@code CObjectInputStream.resolveObject} →
-         * {@code TrackableSerializer.resolve}, {@code TrackableSerializer.java:136-141}: an
-         * id its tracker does not hold yet becomes {@code null}). The cards
-         * {@code applyToGame} just created reach the client in an {@code applyDelta},
-         * and a delta's new objects enter the tracker only when
-         * {@code NetworkGuiGame.applyDelta} runs ({@code NetworkGuiGame.java:66-107}, via
-         * {@code createObjectOnly}, {@code :427-462}) — dispatched to the GUI thread
-         * ({@code GameClientHandler} is {@code super(true)}, {@code GameClientHandler.java:38};
-         * {@code GameProtocolHandler.java:117-118}), which here is the seat's own
-         * {@code seat-N-ui} executor ({@link BridgeGui#invokeInEdtLater}). So a
-         * {@code setWeaklySelectable} decoded before that executor has applied the delta
-         * arrives with the scenario's cards dropped ({@link #refs} skips the nulls) —
-         * the empty first window CI failed on. Our own hook push lost it almost always;
-         * the real priority window's push lost it whenever the seat's executor was still
-         * behind its netty thread.
-         *
-         * <p><b>The fix is ordering, not timing.</b> {@code setResyncPending} is Forge's
-         * own resync request ({@code RemoteClientGuiGame.java:266-269}): the next
-         * {@code updateGameView} on the game thread — the one {@code setWeaklySelectable}
-         * performs before it sends ({@code :507-510}) — sends the full state as
-         * {@code setGameView} instead of a delta ({@code :223-227}, {@code :275-283}). The
-         * client registers a {@code setGameView}'s objects ON THE NETTY THREAD, in
-         * {@code beforeCall}, before the next frame on that channel is even decoded
-         * ({@code GameClientHandler.java:116-126}: {@code updateObjLookup} plus
-         * {@code refreshTrackerCardViews}). One channel, one netty thread, frames in
-         * order: every frame after it resolves the scenario's cards. Scenario-only — the
-         * hook is set only when {@link MatchContext#scenario} is non-null.
-         *
-         * <p><b>Sent now, to every seat.</b> Left pending, the full state went with the seat's
-         * own next {@code updateGameView}, which only the seat given the first window has
-         * soon: the other seat kept the apply's deltas — the scenario's cards dropped from
-         * them — until play reached it, so a restored game drew its waiting player's board
-         * without the cards it had just restored (a Wurm token, restore.jvm). This runs on
-         * the game thread right after {@code applyToGame}, where {@code updateGameView} may run.
-         */
-        private static void resyncSeats(final Game game) {
-            if (game == null) { return; }
-            for (final var player : game.getPlayers()) {
-                if (player.getController() instanceof PlayerControllerHuman human
-                        && human.getGui() instanceof RemoteClientGuiGame remote) {
-                    remote.setResyncPending();
-                    remote.updateGameView();
-                }
-            }
-        }
-
-        /**
-         * Empty each human seat's {@code cachedActionableCards} (by reflection on Forge's
-         * {@code private} field; no Forge file changes), so the first priority window's scan
-         * ({@code getActionableCards}) reads the scenario's scripted zones instead of reusing the
-         * UNTAP step's empty set. See {@link #hostMatch}'s doc. It sends nothing.
-         */
-        private static void refreshActionable(final Game game) {
-            if (game == null) { return; }
-            for (final var player : game.getPlayers()) {
-                if (player.getController() instanceof PlayerControllerHuman human) {
-                    try {
-                        final java.lang.reflect.Field cache = PlayerControllerHuman.class.getDeclaredField("cachedActionableCards");
-                        cache.setAccessible(true);
-                        cache.set(human, null);
-                    } catch (final ReflectiveOperationException e) {
-                        // Forge's own field renamed under us: the first window reuses
-                        // whatever's cached rather than fail the match over a highlight.
-                        System.err.println("[bridge] refreshActionable: cachedActionableCards reflection failed: " + e);
-                    }
-                }
-            }
-        }
-        @Override public void showSpellShop() { }
-        @Override public void showBazaar() { }
-        @Override public int showOptionDialog(final String message, final String title, final FSkinProp icon,
-                                              final List<String> options, final int defaultOption) {
-            System.err.println("[bridge] server-side dialog, dismissed: " + title + ": " + message);
-            return -1;
-        }
-        @Override public String showInputDialog(final String message, final String title, final FSkinProp icon,
-                                                final String initialInput, final List<String> inputOptions, final boolean isNumeric) {
-            System.err.println("[bridge] server-side input, defaulted: " + title + ": " + message);
-            if (initialInput != null) { return initialInput; }
-            if (inputOptions != null && !inputOptions.isEmpty()) { return inputOptions.get(0); }
-            return isNumeric ? "0" : "";
-        }
-        @Override public void showImageDialog(final forge.localinstance.skin.ISkinImage image, final String message, final String title) { }
-        @Override public String showFileDialog(final String title, final String defaultDir) { return null; }
-        @Override public void showBugReportDialog(final String title, final String text, final boolean showExitAppBtn) {
-            System.err.println("[bridge] bug report - " + title + ":\n" + text);
-        }
-        @Override public forge.sound.IAudioClip createAudioClip(final String filename) { return null; }
-        @Override public forge.sound.IAudioMusic createAudioMusic(final String filename) { return null; }
-        @Override public void startAltSoundSystem(final String filename, final boolean isSynchronized) { }
-    }
-
     // ==================================================================== main
 
     /** Where every match's Forge server listens and its seats connect: nothing off this machine reaches it. */
@@ -9395,99 +5959,36 @@ public final class PlayBridge {
         }
     }
 
-    /** Stdin, shared: a spare reads its {@code start} line from it, then {@link #readCommands} the rest. */
-    static final BufferedReader IN = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-
     /**
-     * Three ways in. {@code PlayBridge <config.json>} is a cold start: read the match, boot
-     * Forge, play. {@code PlayBridge --spare <spareId>} is the warm spare
-     * ({@code host.ts}): boot Forge and its server with no match, say {@code warm}, then
-     * block on stdin for ONE {@code start} line carrying the same config object the file
-     * would have held. Everything {@link #bootModel} and {@link #bootServer} do is independent
-     * of the match, so a spare and a cold start run the same code in a different order.
-     *
-     * <p>Until {@code start} the spare's lines carry {@code spareId} as their
-     * {@code match}; from then on, the match's id. The {@code start} command itself is
-     * addressed to {@code spareId} and names the match in its config.
-     *
-     * <p>{@code PlayBridge --host <hostId>} ({@link #hostMode}) boots Forge's model alone, says
-     * {@code warm}, and then takes any number of {@code start} lines addressed to {@code hostId},
-     * each starting one more match on a Forge server of its own. Every match's lines carry its
-     * own id, its commands are routed by it, and its {@code stop} ends it alone, answered by a
-     * {@code stopped} line. A {@code stop} addressed to {@code hostId}, or stdin closing, ends
-     * the JVM.
+     * {@code PlayBridge --host <hostId>} boots Forge's model alone, says {@code warm}, and then takes
+     * any number of {@code start} lines addressed to {@code hostId}, each starting one more match on a
+     * Forge server of its own. Every match's lines carry its own id, its commands are routed by it, and
+     * its {@code stop} ends it alone, answered by a {@code stopped} line. A {@code stop} addressed to
+     * {@code hostId}, or stdin closing, ends the JVM.
      */
     public static void main(final String[] args) throws Exception {
         protocol = new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
         System.setOut(new CutoffWatch(System.err));
         installUncaught();
         startAlive();
-        if (args.length == 2 && "--host".equals(args[0])) {
-            hostMode = true;
-            processId = args[1];
-            final long bootStart = System.currentTimeMillis();
-            bootModel();
-            final JsonObject warm = line("warm");
-            warm.addProperty("bootMs", System.currentTimeMillis() - bootStart);
-            emit(processId, warm);
-            readCommands();
-            // Stdin closed: the Node side is gone, and matches nobody can reach are not worth a JVM.
-            Runtime.getRuntime().halt(0);
-            return;
+        if (args.length != 2 || !"--host".equals(args[0])) {
+            fatal(processId, "PlayBridge takes --host <hostId>", null);
         }
-        final MatchContext match;
-        final Booted booted;
-        final long startAt;
-        if (args.length == 2 && "--spare".equals(args[0])) {
-            processId = args[1];
-            final long bootStart = System.currentTimeMillis();
-            bootModel();
-            booted = bootServerOrExit();
-            final JsonObject warm = line("warm");
-            warm.addProperty("bootMs", System.currentTimeMillis() - bootStart);
-            emit(processId, warm);
-            final String first = IN.readLine();
-            if (first == null) {
-                // Node went away before this spare was needed. Nothing to clean up but Netty.
-                Runtime.getRuntime().halt(0);
-            }
-            final JsonObject cmd = JsonParser.parseString(first).getAsJsonObject();
-            if (!cmd.has("match") || !processId.equals(cmd.get("match").getAsString())) {
-                fatal(processId, "the spare's first command is not addressed to spare " + processId, null);
-            }
-            final String t = cmd.get("t").getAsString();
-            if ("stop".equals(t)) {
-                Runtime.getRuntime().halt(0);
-            }
-            if (!"start".equals(t)) {
-                fatal(processId, "a spare's first command is start or stop, got " + t, null);
-            }
-            startAt = System.currentTimeMillis();
-            match = new MatchContext(cmd.getAsJsonObject("config"));
-        } else if (args.length == 1) {
-            match = readConfig(Path.of(args[0]));
-            processId = match.matchId;
-            startAt = System.currentTimeMillis();
-            bootModel();
-            booted = bootServerOrExit();
-        } else {
-            fatal(processId, "usage: PlayBridge <config.json> | PlayBridge --spare <spareId> | PlayBridge --host <hostId>", null);
-            return;
-        }
-        processId = match.matchId;
-        if (match.refusal() != null) {
-            fatal(processId, match.refusal(), null);
-        }
-        MATCHES.put(match.matchId, match);
-        startMatch(match, () -> booted, startAt);
-        // Netty's event loops are non-daemon in places; do not wait for them.
+        processId = args[1];
+        final long bootStart = System.currentTimeMillis();
+        bootModel();
+        final JsonObject warm = line("warm");
+        warm.addProperty("bootMs", System.currentTimeMillis() - bootStart);
+        emit(processId, warm);
+        readCommands();
+        // Stdin closed: the Node side is gone, and matches nobody can reach are not worth a JVM.
         Runtime.getRuntime().halt(0);
     }
 
     /**
-     * {@link #hostMode}'s {@code start}: one more match, on a thread and a Forge server of its own.
-     * The thread is not a {@code Game…} one ({@code ThreadUtil.isGameThread} goes by name), so
-     * Forge runs this match's game on its own {@code Game-N} pool, as for a one-match JVM.
+     * A {@code start}: one more match, on a thread and a Forge server of its own. The thread is not a
+     * {@code Game…} one ({@code ThreadUtil.isGameThread} goes by name), so Forge runs this match's game
+     * on its own {@code Game-N} pool.
      */
     static void startHosted(final JsonObject config) {
         final MatchContext match = new MatchContext(config);
@@ -9503,7 +6004,7 @@ public final class PlayBridge {
                 if (match.headlessBestOf > 0) {
                     playHeadless(match, startAt);
                 } else {
-                    startMatch(match, PlayBridge::bootServer, startAt);
+                    startMatch(match, startAt);
                 }
             } finally {
                 MATCHES.remove(match.matchId);
@@ -9531,35 +6032,22 @@ public final class PlayBridge {
     static void playHeadless(final MatchContext match, final long startAt) {
         try {
             final List<RegisteredPlayer> players = new ArrayList<>();
-            final JsonArray seatInfo = new JsonArray();
+            final List<Deck> decks = new ArrayList<>();
             for (int i = 0; i < match.seats.size(); i++) {
                 final SeatConfig seat = match.seats.get(i);
                 final Deck deck = seat.deck() == null ? randomPrecon(new Random()) : parseDeck(seat.deck());
+                decks.add(deck);
                 final RegisteredPlayer rp = new RegisteredPlayer(deck);
                 rp.setPlayer(GamePlayerUtil.createAiPlayer(seat.name(), i));
                 if (match.startingLife != null) { rp.setStartingLife(match.startingLife); }
                 players.add(rp);
-                final JsonObject s = new JsonObject();
-                s.addProperty("seat", i);
-                s.addProperty("ai", true);
-                s.addProperty("deck", deck.getName());
-                final JsonArray removed = new JsonArray();
-                for (final String name : unsupportedIn(deck)) { removed.add(name); }
-                s.add("removed", removed);
-                seatInfo.add(s);
             }
             final GameRules rules = new GameRules(GameType.Constructed);
             rules.setAppliedVariants(EnumSet.of(GameType.Constructed));
             rules.setGamesPerMatch(match.headlessBestOf);
             final forge.game.Match forgeMatch = new forge.game.Match(rules, players, "Bot game");
 
-            final JsonObject ready = line("ready");
-            ready.addProperty("forgePort", 0);
-            final long now = System.currentTimeMillis();
-            ready.addProperty("bootMs", now - java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime());
-            ready.addProperty("startMs", now - startAt);
-            ready.add("seats", seatInfo);
-            match.emit(ready);
+            readyLine(match, 0, decks, startAt);
 
             final ExecutorService games = Executors.newSingleThreadExecutor(r -> new Thread(r, "bot-game-" + match.matchId));
             try {
@@ -9599,16 +6087,6 @@ public final class PlayBridge {
             }
         } catch (final Exception | StackOverflowError e) {
             match.fail("a bot game failed", e);
-        }
-    }
-
-    /** {@link #bootServer} for a one-match JVM, which cannot go on without it. */
-    static Booted bootServerOrExit() {
-        try {
-            return bootServer();
-        } catch (final IOException e) {
-            fatal(processId, e.getMessage(), null);
-            return null;
         }
     }
 
@@ -9796,25 +6274,53 @@ public final class PlayBridge {
     }
 
     /**
+     * Says {@code ready} for a match whose seats are dealt: its Forge server's port ({@code 0} for a bot game,
+     * which has none), the JVM's age, how long since the match was handed over ({@code startAt}), and each
+     * seat's {@code ai}, deck and {@code removed}, the cards the deck named that Forge has no card for. Forge
+     * drops those as the game starts ({@code Deck.getValid}) and reveals them in a "Removed from your Deck" list.
+     */
+    static void readyLine(final MatchContext match, final int forgePort, final List<Deck> decks, final long startAt) {
+        final JsonObject ready = line("ready");
+        ready.addProperty("forgePort", forgePort);
+        final long now = System.currentTimeMillis();
+        ready.addProperty("bootMs", now - java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime());
+        ready.addProperty("startMs", now - startAt);
+        final JsonArray seats = new JsonArray();
+        for (int i = 0; i < decks.size(); i++) {
+            final JsonObject s = new JsonObject();
+            s.addProperty("seat", i);
+            s.addProperty("ai", match.seats.get(i).ai());
+            s.addProperty("deck", decks.get(i).getName());
+            final JsonArray removed = new JsonArray();
+            for (final String name : unsupportedIn(decks.get(i))) {
+                removed.add(name);
+                System.err.println("[bridge] ERROR seat " + i + ": Forge has no card \"" + name + "\" and removes it from the deck");
+            }
+            s.add("removed", removed);
+            seats.add(s);
+        }
+        ready.add("seats", seats);
+        match.emit(ready);
+    }
+
+    /**
      * The match: decks, seats, clients, go, and then park until it is stopped. {@code startAt}
-     * is when the match was handed to this JVM (the config file read, or the {@code start}); the
-     * {@code ready} line's {@code startMs} is measured from it, and its {@code bootMs}
-     * from the JVM's own start — which for a spare includes however long it sat idle.
+     * is when the match was handed to this JVM (its {@code start}); the {@code ready} line's
+     * {@code startMs} is measured from it, and its {@code bootMs} from the JVM's own start, which
+     * includes however long the host sat idle.
      *
-     * <p>Runs on the match's own thread (the JVM's main one, or {@link #startHosted}'s). Anything
+     * <p>Runs on the match's own thread ({@link #startHosted}'s). Anything
      * thrown on it, an {@code Error} included, fails the match through {@link MatchContext#fail}
      * before its seats are closed, so the match reads as {@code fatal}, never as a clean stop.
      */
-    static void startMatch(final MatchContext match, final Callable<Booted> boot, final long startAt) {
+    static void startMatch(final MatchContext match, final long startAt) {
         final List<FGameClient> clients = match.clients;
         Booted booted = null;
         try {
-            booted = boot.call();
+            booted = bootServer();
             play(match, booted, startAt, clients);
             match.stop.await();
-            if (hostMode) {
-                endGame(match);
-            }
+            endGame(match);
         } catch (final MatchFailed e) {
             System.err.println("[bridge] match " + match.matchId + " failed: " + e.getMessage());
         } catch (final Throwable e) {
@@ -9826,12 +6332,10 @@ public final class PlayBridge {
             if (booted != null) {
                 try { booted.server().stopServer(); } catch (final RuntimeException e) { e.printStackTrace(System.err); }
             }
-            // A one-match JVM exits next; a host goes on, without this match's threads.
-            if (hostMode) {
-                for (final SeatGui g : match.seatGuis.values()) {
-                    CLIENT_THREADS.values().removeIf(s -> s == g);
-                    g.ui.shutdownNow();
-                }
+            // The host goes on, without this match's threads.
+            for (final SeatGui g : match.seatGuis.values()) {
+                CLIENT_THREADS.values().removeIf(s -> s == g);
+                g.ui.shutdownNow();
             }
         }
     }
@@ -9918,29 +6422,7 @@ public final class PlayBridge {
             match.fatal("Forge refused to start the match (lobby.startGame returned null)", null);
         }
 
-        final JsonObject ready = line("ready");
-        ready.addProperty("forgePort", port);
-        final long now = System.currentTimeMillis();
-        ready.addProperty("bootMs", now - java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime());
-        ready.addProperty("startMs", now - startAt);
-        final JsonArray seatInfo = new JsonArray();
-        for (int i = 0; i < seats.size(); i++) {
-            final JsonObject s = new JsonObject();
-            s.addProperty("seat", i);
-            s.addProperty("ai", seats.get(i).ai());
-            s.addProperty("deck", decks.get(i).getName());
-            // Forge drops these from the seat's deck as the game starts (Deck.getValid) and reveals
-            // them in a "Removed from your Deck" list: a card the deck named that Forge has no card for.
-            final JsonArray removed = new JsonArray();
-            for (final String name : unsupportedIn(decks.get(i))) {
-                removed.add(name);
-                System.err.println("[bridge] ERROR seat " + i + ": Forge has no card \"" + name + "\" and removes it from the deck");
-            }
-            s.add("removed", removed);
-            seatInfo.add(s);
-        }
-        ready.add("seats", seatInfo);
-        match.emit(ready);
+        readyLine(match, port, decks, startAt);
         if ("match-throw".equals(FAULT)) {
             throw new Error("cardtable.fault=match-throw: a test-only failure on the match's own thread");
         }
@@ -9951,12 +6433,6 @@ public final class PlayBridge {
             }, "bridge-fault-oom");
             oom.setDaemon(true);
             oom.start();
-        }
-
-        if (!hostMode) {
-            final Thread reader = new Thread(PlayBridge::readCommands, "bridge-stdin");
-            reader.setDaemon(true);
-            reader.start();
         }
 
         final Thread watcher = new Thread(() -> watchForGameOver(match), "bridge-gameover-" + match.matchId);
@@ -9976,10 +6452,9 @@ public final class PlayBridge {
     }
 
     /**
-     * {@link #hostMode}: a match stopped while its game runs is conceded by every human seat, and
-     * every ask a seat is parked on is answered as aborted until Forge's game is over, so its game
-     * thread finishes instead of waiting for good on a seat that is gone. A one-match JVM has no
-     * need: it exits.
+     * A match stopped while its game runs is conceded by every human seat, and every ask a seat is
+     * parked on is answered as aborted until Forge's game is over, so its game thread finishes
+     * instead of waiting for good on a seat that is gone.
      */
     static void endGame(final MatchContext match) throws InterruptedException {
         final Game game = match.liveGame();
@@ -10015,16 +6490,6 @@ public final class PlayBridge {
     }
 
     /**
-     * The game ends as a draw, through Forge's own end: every player's {@code intentionalDraw()} and
-     * {@code setGameOver(GameEndReason.Draw)}, what a "the game is a draw" card does
-     * ({@code GameDrawEffect}). The server asks for it when a
-     * game has run eight hours (`Match.forceDraw`). Taken through the game's {@link ActGate} like a
-     * concede, once the game waits on an input, so it never runs beside the game thread's own moves
-     * (a concede that did met a {@code ConcurrentModificationException}, `concede-deal.jvm.test.ts`);
-     * then every human seat's input queue is let go, as Forge's own concede does, since a seat
-     * parked on an input is woken by nothing else. The {@code gameover} line follows as for any end.
-     */
-    /**
      * A spell or ability put on the stack for a seat's player while that player's controller was not
      * a human's: the AI made a play for the seat (the offer scan's controller swap,
      * {@link SeatController#pushActionableCards}, or any other). Never expected; an {@code impersonated} line names it, so it is an event in the log
@@ -10059,6 +6524,16 @@ public final class PlayBridge {
         }
     }
 
+    /**
+     * The game ends as a draw, through Forge's own end: every player's {@code intentionalDraw()} and
+     * {@code setGameOver(GameEndReason.Draw)}, what a "the game is a draw" card does
+     * ({@code GameDrawEffect}). The server asks for it when a
+     * game has run eight hours (`Match.forceDraw`). Taken through the game's {@link ActGate} like a
+     * concede, once the game waits on an input, so it never runs beside the game thread's own moves
+     * (a concede that did met a {@code ConcurrentModificationException}, `concede-deal.jvm.test.ts`);
+     * then every human seat's input queue is let go, as Forge's own concede does, since a seat
+     * parked on an input is woken by nothing else. The {@code gameover} line follows as for any end.
+     */
     static void forceDraw(final MatchContext match) {
         final Game game = match.liveGame();
         if (game == null || game.isGameOver()) { return; }
@@ -10126,9 +6601,10 @@ public final class PlayBridge {
     }
 
     static void readCommands() {
+        final BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         try {
             String raw;
-            while ((raw = IN.readLine()) != null) {
+            while ((raw = in.readLine()) != null) {
                 if (raw.isBlank()) { continue; }
                 JsonObject cmd = null;
                 try {
@@ -10167,7 +6643,7 @@ public final class PlayBridge {
     }
 
     static void handle(final JsonObject cmd, final String raw) {
-        if (hostMode && cmd.has("match") && processId.equals(cmd.get("match").getAsString())) {
+        if (cmd.has("match") && processId.equals(cmd.get("match").getAsString())) {
             switch (cmd.get("t").getAsString()) {
                 case "start" -> startHosted(cmd.getAsJsonObject("config"));
                 case "stop" -> Runtime.getRuntime().halt(0);
@@ -10177,9 +6653,7 @@ public final class PlayBridge {
         }
         final MatchContext match = addressed(cmd);
         if (match == null) {
-            throw new IllegalArgumentException(hostMode
-                    ? "no match " + cmd.get("match") + " is hosted here"
-                    : "command is not for match " + processId);
+            throw new IllegalArgumentException("no match " + cmd.get("match") + " is hosted here");
         }
         switch (cmd.get("t").getAsString()) {
             case "reply" -> seat(match, cmd).resolve(cmd.get("callId").getAsString(), cmd.get("result"));
