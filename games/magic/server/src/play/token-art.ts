@@ -74,7 +74,7 @@ interface Token {
 }
 
 /** Every token with art, by name. */
-const TOKENS: readonly Token[] = Object.entries((tokenIndex as { tokens: Record<string, [string, string, string?]> }).tokens)
+const TOKENS: readonly Token[] = Object.entries((tokenIndex as { tokens: Record<string, string[]> }).tokens)
 	.map(([script, [name, typeLine, pt]]) => ({ key: `t:${script}`, name, typeLine, pt, lowerName: name.toLowerCase(), lowerType: typeLine.toLowerCase() }))
 	.filter((t) => PRINTINGS.has(t.key))
 	.sort((a, b) => (a.lowerName === b.lowerName ? (a.key < b.key ? -1 : 1) : a.lowerName < b.lowerName ? -1 : 1));
