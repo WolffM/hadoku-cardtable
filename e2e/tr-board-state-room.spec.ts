@@ -1,7 +1,7 @@
 /**
  * Lane testing-states — the operator, 2026-10-23: "construct some more
  * complex board states … that i can jump into." This is the UI-level proof
- * for one of them: an admin presses Enter on "Testing: Board — Midgame" in the
+ * for one of them: an admin presses Enter on "Testing: Board — Nonbasic lands" in the
  * front page's Testing section and lands straight in a REAL Forge match against
  * the AI whose battlefield already carries the scenario's permanents — no deck to
  * pick, no coin toss, no mulligan (the operator, 2026-10-23: "i would have
@@ -21,7 +21,7 @@ import { confirmYes } from './play/confirm.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
-const ROOM_NAME = 'Testing: Board — Midgame';
+const ROOM_NAME = 'Testing: Board — Nonbasic lands';
 
 forgeTest(forge.ok ? 'an admin starts a board-state testing room vs the AI and lands on the scripted board' : `SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
@@ -59,15 +59,13 @@ forgeTest(forge.ok ? 'an admin starts a board-state testing room vs the AI and l
     }, { timeout: 60_000 });
     await expect(admin.page.locator('[aria-label="Game board"]'), 'the match board is up').toBeVisible({ timeout: 30_000 });
     // No coin toss and no mulligan: the board room's match opens on the board.
-    await expect.poll(() => ownNamed(admin.page, "Elspeth, Sun's Champion"), 'the scripted board, unasked').not.toHaveLength(0);
+    await expect.poll(() => ownNamed(admin.page, 'Castle Locthwain'), 'the scripted board, unasked').not.toHaveLength(0);
     await expect(admin.page.getByTestId('live-play-or-draw-play'), 'no coin toss').toHaveCount(0);
     await expect(confirmYes(admin.page), 'no mulligan').toHaveCount(0);
 
-    // tr-midgame.state: the rest of the scripted board, not a fresh deal —
-    // the admin's own hand would otherwise be whatever their loaded deck's
-    // first seven were, and a fresh game never has an equipped creature or a
-    // +1/+1 counter on turn 1.
-    for (const name of ['Llanowar Elves', 'Bonesplitter', 'Hill Giant', 'Rancor']) {
+    // tr-lands.state: the rest of the scripted board, not a fresh deal — a
+    // fresh game never has five lands out before its first land drop.
+    for (const name of ['Tundra', 'Sunbaked Canyon', 'Hallowed Fountain']) {
       await expect.poll(() => ownNamed(admin.page, name), `the scripted ${name} is on the board`).not.toHaveLength(0);
     }
     return /#\/match\/(m-[0-9a-f]{12})$/.exec(admin.page.url())![1]!;

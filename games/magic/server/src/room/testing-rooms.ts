@@ -25,11 +25,10 @@
  *
  * ## The set-draft room needs a catalog
  *
- * Four of the five specs need nothing beyond `Lobby.create`/`setSettings` —
- * the cube-draft room does not even need `setPodPlan`, since
- * `draftRooms.ts`'s `DEFAULT_PLAN` already IS "MTGO Vintage Cube 2025-04 ×
- * 3". Only "Testing: Set draft" needs the newest set Forge's catalog
- * currently offers, which needs a jar. Without one (every unit test, and any
+ * The `SPECS` rooms need nothing beyond `Lobby.create` — the cube-draft room
+ * does not even need `setPodPlan`, since `draftRooms.ts`'s `DEFAULT_PLAN`
+ * already IS "MTGO Vintage Cube 2025-04 × 3". "Testing: Set draft" needs the
+ * newest set Forge's catalog currently offers, which needs a jar. Without one (every unit test, and any
  * boot with no Forge configured) `deps.newestSetCode` answers `null` and
  * this room is skipped and logged — never created with a wrong or empty
  * pool. `index.ts` wires the real `newestSetCode` from `setsStore.list()`
@@ -68,7 +67,6 @@ interface TestingRoomSpec {
 	name: string;
 	gameType: 'constructed-1v1' | 'draft';
 	mode?: RoomMode;
-	settings?: { tournament?: boolean; tournamentDecks?: 'locked' | 'per-round' };
 	/** This room's own board, carried onto every match it starts (`CreateRoomInput.scenario`'s doc). */
 	scenario?: string;
 }
@@ -92,19 +90,6 @@ const BOARD_STATE_MODE: RoomMode = { mode: 'classic', modeOptions: {} };
 
 /** Every testing room but the set draft, which needs an async catalog lookup (`seedSetDraft`, below). */
 const SPECS: readonly TestingRoomSpec[] = [
-	{ name: 'Testing: Constructed 1v1 (Classic)', gameType: 'constructed-1v1', mode: { mode: 'classic', modeOptions: {} } },
-	{
-		name: 'Testing: Constructed tournament (Classic, per-round decks)',
-		gameType: 'constructed-1v1',
-		mode: { mode: 'classic', modeOptions: {} },
-		settings: { tournament: true, tournamentDecks: 'per-round' },
-	},
-	{
-		name: 'Testing: Gauntlet tournament',
-		gameType: 'constructed-1v1',
-		mode: { mode: 'gauntlet', modeOptions: {} },
-		settings: { tournament: true },
-	},
 	// The default plan every fresh draft room opens on is already "MTGO
 	// Vintage Cube 2025-04 × 3" (`draftRooms.ts`'s `DEFAULT_PLAN`) — nothing
 	// here has to set it.
@@ -116,37 +101,14 @@ const SPECS: readonly TestingRoomSpec[] = [
 	// in its `.state` file (`docs/planning/playtest-ledger.md`'s AF row has
 	// the exact run). `scenario-tr-board-states.jvm.test.ts` is each file's
 	// own proof against real Forge.
-	{ name: 'Testing: Board — Midgame', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-midgame') },
-	{ name: 'Testing: Board — Protection & evasion', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-protection') },
-	{ name: 'Testing: Board — Combat', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-combat') },
-	{ name: 'Testing: Board — Stack', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-stack') },
-	{ name: 'Testing: Board — Big board', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-bigboard') },
-	// The operator, 2026-10-23: "a very complex board with tons of creatures and potential triggers".
-	{ name: 'Testing: Board — Trigger storm', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-triggers') },
-	// The operator, 2026-10-26: "give me a test room with a gifts ungiven deck and four mana on turn one".
-	{ name: 'Testing: Board — Gifts Ungiven', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-gifts') },
 	{ name: 'Testing: Board — Play test 11-16', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-playtest-1116') },
+	// The operator, 2026-12-03: a dual with no effect, a dual whose effect is activatable, a dual whose
+	// effect is not, and a mono-coloured and a colourless land with several.
+	{ name: 'Testing: Board — Nonbasic lands', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-lands') },
 ];
 
 /** The set-draft room's own stable name — never the set's name, so a new set releasing never orphans this one and spawns a second. */
 export const TESTING_SET_DRAFT_NAME = 'Testing: Set draft';
-
-/**
- * The two "already in progress" tournament rooms (the operator, 2026-10-23:
- * "some rooms that have tournaments and games in progress so i can validate
- * the ui and game actions better"). Each is seeded through the SAME lobby
- * APIs a real field uses — `sitSeat`/`aiSeat`/`recordGameResult` — never a
- * parallel pod-construction path, with `TESTING_SEED_CALLER` standing in for
- * the human entrant through round 1, then leaving: `join`'s "an emptied
- * room's leader left with everyone else: whoever comes in first leads it"
- * already covers a seeded room that empties a SECOND time (round 1 starts
- * with the same empty-room convention the four lobby-phase rooms use), and
- * `room/lobby.ts`'s `#settleSeries` now skips `onSeriesEnd` for any
- * `room.testing` table, so that `leave()` re-settling round 1's decided
- * series never reaches the real match-stats store.
- */
-export const TESTING_CLASSIC_ROUND2_NAME = 'Testing: Constructed tournament — round 2';
-export const TESTING_GAUNTLET_ROUND2_NAME = 'Testing: Gauntlet tournament — round 2';
 
 export interface TestingRoomsDeps {
 	lobby: Lobby;
@@ -162,9 +124,9 @@ export interface TestingRoomsDeps {
 	 * Classic tournament's lock (`#lockTournament`'s own
 	 * `GameHooks.hasLegalSeatDeck` gate, which reads back exactly the shape
 	 * `legalClassicDeckState` below builds). Omitted entirely (every unit test
-	 * that never wires it): `TESTING_CLASSIC_ROUND2_NAME` is skipped and
-	 * logged, same discipline as `newestSetCode`. The Gauntlet room needs none
-	 * of this — `humanReady` there is just the room's own `ready` flag.
+	 * that never wires it): the between-games rooms are skipped and logged,
+	 * same discipline as `newestSetCode`. The Gauntlet rooms need none of
+	 * this — `humanReady` there is just the room's own `ready` flag.
 	 */
 	library?: TablesLibrary;
 	/**
@@ -189,10 +151,6 @@ function seedOne(lobby: Lobby, spec: TestingRoomSpec, log: (entry: Record<string
 	if (!result.ok) {
 		log({ event: 'testing-room-seed-failed', name: spec.name, reason: result.reason });
 		return;
-	}
-	if (spec.settings !== undefined) {
-		const settled = lobby.setSettings(result.room.id, TESTING_SEED_CALLER.id, spec.settings);
-		if (!settled.ok) log({ event: 'testing-room-settings-failed', name: spec.name, reason: settled.reason });
 	}
 	lobby.leave(result.room.id, TESTING_SEED_CALLER.id);
 	log({ event: 'testing-room-seeded', name: spec.name, roomId: result.room.id });
@@ -238,9 +196,8 @@ async function seedSetDraft(deps: TestingRoomsDeps, log: (entry: Record<string, 
  * fabricated `{ legal: true }`, so `GameHooks.hasLegalSeatDeck` (which reads
  * this shape straight back off the member) passes on a deck that genuinely
  * is legal. "The picker's first legal option" — `legalLibraryDecks`'s own
- * offered order — rather than a fixed deck id, the same rule
- * `e2e/tr-board-state-room.spec.ts` already picked for a board-state room
- * (a fixed id can stop being legal under a library change). `null` when
+ * offered order — rather than a fixed deck id (a fixed id can stop being
+ * legal under a library change). `null` when
  * `format` offers no legal library deck at all (a thin test library).
  */
 function legalClassicDeckState(library: TablesLibrary, format: string): unknown | null {
@@ -317,74 +274,6 @@ function playSeedSeries(
 	return next;
 }
 
-/** The three-entrant "round 2" rooms' field: `roundsFor(3) === 2`, round 1 a 2-0 win over the lower AI seat (the higher draws the bye). */
-const ROUND2_FIELD = { aiEntrants: 2, series: [[0, 0]] } as const;
-
-/**
- * "Testing: Constructed tournament — round 2": Classic, `per-round` decks
- * (so round 2's table holds no deck at all once it pairs — `#newPodTable`'s
- * `#seatTournamentDeck` clears a per-round hold on every round, the seed's
- * own included), its round-2 table starting from a board scenario once the
- * admin presses Start — the SAME `startFromRoom` every room's vs-AI start
- * already carries `room.scenario` through (`http/routes.ts`), so this needed
- * no new plumbing. Skipped and logged, never half-built, when `deps.library`
- * is not wired or offers no legal deck for this room's format.
- */
-async function seedTournamentRound2Classic(deps: TestingRoomsDeps, log: (entry: Record<string, unknown>) => void): Promise<void> {
-	const { lobby } = deps;
-	if (deps.library === undefined) {
-		log({ event: 'testing-room-seed-skipped', name: TESTING_CLASSIC_ROUND2_NAME, reason: 'no library wired' });
-		return;
-	}
-	const created = lobby.create(TESTING_SEED_CALLER, {
-		name: TESTING_CLASSIC_ROUND2_NAME,
-		gameType: 'constructed-1v1',
-		clientMode: 'builtin',
-		mode: { mode: 'classic', modeOptions: {} },
-		testing: true,
-		scenario: scenarioText('tr-combat'),
-	});
-	if (!created.ok) {
-		log({ event: 'testing-room-seed-failed', name: TESTING_CLASSIC_ROUND2_NAME, reason: created.reason });
-		return;
-	}
-	const roomId = created.room.id;
-	const settled = lobby.setSettings(roomId, TESTING_SEED_CALLER.id, { tournament: true, tournamentDecks: 'per-round' });
-	if (!settled.ok) {
-		log({ event: 'testing-room-settings-failed', name: TESTING_CLASSIC_ROUND2_NAME, reason: settled.reason });
-		return;
-	}
-	const deckState = legalClassicDeckState(deps.library, created.room.game?.format ?? '');
-	if (deckState === null) {
-		log({ event: 'testing-room-seed-skipped', name: TESTING_CLASSIC_ROUND2_NAME, reason: 'no legal deck for this format', format: created.room.game?.format ?? '' });
-		return;
-	}
-	const makeEntrantReady = (): void => {
-		lobby.setPlayerState(roomId, TESTING_SEED_CALLER.id, deckState);
-		// `setPlayerState` does not itself retrigger the lock (`playSeedSeries`'s
-		// own doc) — a redundant re-`sitSeat` at the same seat does.
-		lobby.sitSeat(roomId, TESTING_SEED_CALLER.id, 0);
-	};
-	if (playSeedSeries(lobby, roomId, TESTING_CLASSIC_ROUND2_NAME, ROUND2_FIELD, makeEntrantReady, log) === null) return;
-	lobby.leave(roomId, TESTING_SEED_CALLER.id);
-	log({ event: 'testing-room-seeded', name: TESTING_CLASSIC_ROUND2_NAME, roomId });
-}
-
-/**
- * "Testing: Gauntlet tournament — round 2": Gauntlet's own `humanReady` is
- * just the room's `ready` flag (no deck to hold before the lock), and its
- * round-2 table deals fresh through its own draw/banpick/choose flow — never
- * a held deck `#newPodTable` could clear. No board scenario: Gauntlet's
- * `ready` ultimately starts its match through the same `startFromRoom` a
- * Classic vs-AI table does, but nothing here has traced that interaction
- * against a real Forge puzzle `.state` file the way the Classic room's
- * reuses an already-proven path, so this is left a fresh board rather than
- * guessed at.
- */
-async function seedTournamentRound2Gauntlet(deps: TestingRoomsDeps, log: (entry: Record<string, unknown>) => void): Promise<void> {
-	seedGauntletTournament(deps.lobby, TESTING_GAUNTLET_ROUND2_NAME, ROUND2_FIELD, 'leaves', log);
-}
-
 /**
  * The eight-entrant rooms (the operator, 2026-11-02, reviewing the bracket,
  * standings and podium): the seed and seven AI entrants, `roundsFor(8) === 3`.
@@ -398,18 +287,17 @@ const EIGHT_FIELD_DONE = { aiEntrants: 7, series: [[0, 1, 0], [1, 0, 1], [0, 0]]
 const EIGHT_FIELD_MID = { aiEntrants: 7, series: [[0, 1, 0]] } as const;
 
 async function seedTournamentDone(deps: TestingRoomsDeps, log: (entry: Record<string, unknown>) => void): Promise<void> {
-	seedGauntletTournament(deps.lobby, TESTING_TOURNAMENT_DONE_NAME, EIGHT_FIELD_DONE, 'stays', log);
+	seedGauntletTournament(deps.lobby, TESTING_TOURNAMENT_DONE_NAME, EIGHT_FIELD_DONE, log);
 }
 
 async function seedTournamentMid(deps: TestingRoomsDeps, log: (entry: Record<string, unknown>) => void): Promise<void> {
-	seedGauntletTournament(deps.lobby, TESTING_TOURNAMENT_MID_NAME, EIGHT_FIELD_MID, 'stays', log);
+	seedGauntletTournament(deps.lobby, TESTING_TOURNAMENT_MID_NAME, EIGHT_FIELD_MID, log);
 }
 
 function seedGauntletTournament(
 	lobby: Lobby,
 	name: string,
 	field: { aiEntrants: number; series: readonly SeedSeries[] },
-	seed: 'leaves' | 'stays',
 	log: (entry: Record<string, unknown>) => void,
 ): void {
 	const created = lobby.create(TESTING_SEED_CALLER, {
@@ -433,7 +321,6 @@ function seedGauntletTournament(
 		lobby.setReady(roomId, TESTING_SEED_CALLER.id, true);
 	};
 	if (playSeedSeries(lobby, roomId, name, field, makeEntrantReady, log) === null) return;
-	if (seed === 'leaves') lobby.leave(roomId, TESTING_SEED_CALLER.id);
 	log({ event: 'testing-room-seeded', name, roomId });
 }
 
@@ -605,7 +492,7 @@ const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(reso
  *
  * The async seeds each start on their own turn and none waits for another to
  * finish: the set draft's catalog lookup can take half a minute on a loaded
- * host, and the round-2 rooms need no JVM at all.
+ * host, and the tournament rooms need no JVM at all.
  */
 export async function seedTestingRooms(deps: TestingRoomsDeps): Promise<void> {
 	const { lobby } = deps;
@@ -621,8 +508,6 @@ export async function seedTestingRooms(deps: TestingRoomsDeps): Promise<void> {
 	}
 	const seeds: [string, (deps: TestingRoomsDeps, log: (entry: Record<string, unknown>) => void) => Promise<void>][] = [
 		[TESTING_SET_DRAFT_NAME, seedSetDraft],
-		[TESTING_CLASSIC_ROUND2_NAME, seedTournamentRound2Classic],
-		[TESTING_GAUNTLET_ROUND2_NAME, seedTournamentRound2Gauntlet],
 		[TESTING_TOURNAMENT_DONE_NAME, seedTournamentDone],
 		[TESTING_TOURNAMENT_MID_NAME, seedTournamentMid],
 		[TESTING_DRAFT_WALK_NAME, seedDraftWalk],

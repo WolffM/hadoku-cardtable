@@ -40,7 +40,7 @@ import * as lobbyMod from '../room/lobby.ts';
 import { openLobby } from '../room/lobby.ts';
 import * as podsMod from '../room/pods.ts';
 import { challenges } from '../room/challenge.ts';
-import { seedTestingRooms, TESTING_FIRST_GAME_NAME, TESTING_SIDEBOARDING_NAME, TESTING_WAITING_NAME, TESTING_CLASSIC_ROUND2_NAME, TESTING_GAUNTLET_ROUND2_NAME, TESTING_TOURNAMENT_DONE_NAME, TESTING_TOURNAMENT_MID_NAME, TESTING_SEED_CALLER, TESTING_DRAFT_WALK_NAME, TESTING_STAND_IN } from '../room/testing-rooms.ts';
+import { seedTestingRooms, TESTING_FIRST_GAME_NAME, TESTING_SIDEBOARDING_NAME, TESTING_WAITING_NAME, TESTING_TOURNAMENT_DONE_NAME, TESTING_TOURNAMENT_MID_NAME, TESTING_SEED_CALLER, TESTING_DRAFT_WALK_NAME, TESTING_STAND_IN } from '../room/testing-rooms.ts';
 import { packOf, pick } from '@hadoku/draft';
 import { seatOf } from '@wolffm/rooms-protocol';
 import { createSeatPresence, SEAT_RELEASE_MS } from '../room/socket.js';
@@ -2718,29 +2718,14 @@ describe('testing rooms (admin only, seeded)', () => {
 		const adminList = await call(h, 'GET', '/api/rooms', { headers: { 'x-hadoku-tier': 'admin' } });
 		const adminRooms = (adminList.json() as { rooms: { id: string; name: string; testing: boolean }[] }).rooms;
 		const testingRooms = adminRooms.filter((r) => r.testing);
-		// Fourteen rooms need nothing beyond `Lobby.create`/`setSettings`/
-		// `sitPod`/`aiPod`/`recordGameResult` (the four original testing rooms,
-		// seven board-state rooms — lane testing-states, 2026-10-23, trigger storm
-		// Gifts Ungiven and the 2026-11-16 play test's board included — and the two "round 2" tournament rooms — lane
-		// testing-tourney, 2026-10-23); the fifteenth (the set draft) is
-		// skipped and logged with no catalog wired — this harness's own
-		// `checkPlan`/`newestSetCode` are both omitted.
+		// Every room that needs no catalog and no drafts: the cube draft, the board-state rooms and the
+		// tournaments caught mid-way. The set draft and the draft walk are skipped and logged — this
+		// harness's own `checkPlan`/`newestSetCode`/`draftRooms` are all omitted.
 		expect(testingRooms.map((r) => r.name).sort()).toEqual(
 			[
-				'Testing: Constructed 1v1 (Classic)',
-				'Testing: Constructed tournament (Classic, per-round decks)',
 				'Testing: Cube draft (MTGO Vintage Cube 2025-04)',
-				'Testing: Gauntlet tournament',
-				'Testing: Board — Midgame',
-				'Testing: Board — Protection & evasion',
-				'Testing: Board — Combat',
-				'Testing: Board — Stack',
-				'Testing: Board — Big board',
-				'Testing: Board — Trigger storm',
-				'Testing: Board — Gifts Ungiven',
 				'Testing: Board — Play test 11-16',
-				'Testing: Constructed tournament — round 2',
-				'Testing: Gauntlet tournament — round 2',
+				'Testing: Board — Nonbasic lands',
 				'Testing: Tournament — finished (8 players)',
 				'Testing: Tournament — round 2 of 3 (8 players)',
 				'Testing: Tournament — your series, sideboarding after game 1',
@@ -2750,7 +2735,7 @@ describe('testing rooms (admin only, seeded)', () => {
 		);
 		expect(logged).toContainEqual(expect.objectContaining({ event: 'testing-room-seed-skipped', name: 'Testing: Set draft' }));
 
-		const target = testingRooms[0]!;
+		const target = testingRooms.find((r) => r.name === 'Testing: Cube draft (MTGO Vintage Cube 2025-04)')!;
 
 		// A non-admin: 404 on the room itself, on joining it, and on its table —
 		// one guard, every `/:id…` and `/rooms/:roomId…` route, as if it never existed.
@@ -2769,10 +2754,10 @@ describe('testing rooms (admin only, seeded)', () => {
 		// A board-state room's DOES carry its scenario — to an admin, which is
 		// never a problem: a non-admin cannot reach this room at all (the 404s
 		// just above), so there is no body for the field to leak into.
-		const board = adminRooms.find((r) => r.name === 'Testing: Board — Midgame')!;
+		const board = adminRooms.find((r) => r.name === 'Testing: Board — Nonbasic lands')!;
 		const boardGet = await call(h, 'GET', `/api/rooms/${board.id}`, { headers: { 'x-hadoku-tier': 'admin' } });
 		expect(boardGet.status).toBe(200);
-		expect((boardGet.json() as { game: { scenario: string } }).game.scenario).toContain('Elspeth');
+		expect((boardGet.json() as { game: { scenario: string } }).game.scenario).toContain('Castle Locthwain');
 	});
 
 	// Lane testing-states, 2026-10-23: `scenario` rides the same "no field for
@@ -2837,7 +2822,7 @@ describe('testing rooms (admin only, seeded)', () => {
 		await seedTestingRooms({ lobby: h.lobby, log: () => {} });
 		const admin = { headers: { 'x-hadoku-tier': 'admin' } };
 		const before = (await call(h, 'GET', '/api/rooms', admin)).json() as { rooms: { id: string; name: string }[] };
-		const room = before.rooms.find((r) => r.name === 'Testing: Board — Stack')!;
+		const room = before.rooms.find((r) => r.name === 'Testing: Board — Nonbasic lands')!;
 		const originalScenario = h.lobby.get(room.id)?.game!.scenario;
 		expect(originalScenario).toBeDefined();
 
@@ -2850,7 +2835,7 @@ describe('testing rooms (admin only, seeded)', () => {
 		await seedTestingRooms({ lobby: h.lobby, log: () => {} });
 
 		const after = (await call(h, 'GET', '/api/rooms', admin)).json() as { rooms: { id: string; name: string }[] };
-		const recreated = after.rooms.find((r) => r.name === 'Testing: Board — Stack')!;
+		const recreated = after.rooms.find((r) => r.name === 'Testing: Board — Nonbasic lands')!;
 		expect(recreated.id).not.toBe(room.id);
 		expect(h.lobby.get(recreated.id)?.game!.scenario).toBe(originalScenario);
 	});
@@ -2860,7 +2845,7 @@ describe('testing rooms (admin only, seeded)', () => {
 		await seedTestingRooms({ lobby: h.lobby, log: () => {} });
 		const admin = { headers: { 'x-hadoku-tier': 'admin' } };
 		const listed = (await call(h, 'GET', '/api/rooms', admin)).json() as { rooms: { id: string; name: string; testing: boolean }[] };
-		const room = listed.rooms.find((r) => r.name === 'Testing: Constructed 1v1 (Classic)')!;
+		const room = listed.rooms.find((r) => r.name === 'Testing: Board — Nonbasic lands')!;
 		expect(h.lobby.get(room.id)?.members, 'nobody is in a seeded room').toEqual([]);
 
 		expect((await call(h, 'POST', `/api/rooms/${room.id}/join`, admin)).status).toBe(200);
@@ -2875,7 +2860,7 @@ describe('testing rooms (admin only, seeded)', () => {
 		await seedTestingRooms({ lobby: h.lobby, log: () => {} });
 		const admin = { headers: { 'x-hadoku-tier': 'admin' } };
 		const listed = (await call(h, 'GET', '/api/rooms', admin)).json() as { rooms: { id: string; name: string; testing: boolean }[] };
-		const room = listed.rooms.find((r) => r.name === 'Testing: Constructed 1v1 (Classic)')!;
+		const room = listed.rooms.find((r) => r.name === 'Testing: Board — Nonbasic lands')!;
 
 		expect((await call(h, 'POST', `/api/rooms/${room.id}/reset`)).status, 'a friend: as if it did not exist').toBe(404);
 		expect(h.lobby.get(room.id)).toBeDefined();
@@ -2920,11 +2905,11 @@ describe('testing rooms (admin only, seeded)', () => {
 		});
 		await expect(seeded).resolves.toBeUndefined();
 		expect(seen).toContainEqual(expect.objectContaining({ event: 'testing-room-seed-failed', name: 'Testing: Set draft', detail: 'pool JVM did not answer "sets" within 30000ms' }));
-		expect(h.lobby.list().filter((r) => r.testing).map((r) => r.name)).toContain(TESTING_GAUNTLET_ROUND2_NAME);
+		expect(h.lobby.list().filter((r) => r.testing).map((r) => r.name)).toContain(TESTING_TOURNAMENT_MID_NAME);
 	});
 
 	it('never waits on the catalog: every room that needs no JVM is listed while the set catalog is still pending', async () => {
-		// A loaded host's pool JVM took 32 s to answer "sets"; the round-2 rooms seeded behind it, and an admin saw none of them.
+		// A loaded host's pool JVM took 32 s to answer "sets"; the tournament rooms seeded behind it, and an admin saw none of them.
 		const h = await openFullApp(await tempDir());
 		let answerCatalog: (code: string | null) => void = () => {};
 		const seeded = seedTestingRooms({
@@ -2937,10 +2922,10 @@ describe('testing rooms (admin only, seeded)', () => {
 		// The seed gives way for a turn before each room (`seedTestingRooms`'s doc): wait those turns
 		// out, a bounded number, with the catalog still unanswered throughout.
 		const listed = (): string[] => h.lobby.list().filter((r) => r.testing).map((r) => r.name);
-		for (let turn = 0; turn < 64 && !listed().includes(TESTING_GAUNTLET_ROUND2_NAME); turn += 1) await new Promise((resolve) => setImmediate(resolve));
+		for (let turn = 0; turn < 64 && !listed().includes(TESTING_WAITING_NAME); turn += 1) await new Promise((resolve) => setImmediate(resolve));
 		const names = listed();
-		expect(names).toContain(TESTING_CLASSIC_ROUND2_NAME);
-		expect(names).toContain(TESTING_GAUNTLET_ROUND2_NAME);
+		expect(names).toContain(TESTING_TOURNAMENT_MID_NAME);
+		expect(names).toContain(TESTING_WAITING_NAME);
 		expect(names).not.toContain('Testing: Set draft');
 		answerCatalog(null);
 		await expect(seeded).resolves.toBeUndefined();
@@ -3056,113 +3041,6 @@ describe('the walk room: a pod drafted down to its last pick, against an AI that
 		expect(h.lobby.get(second)!.members.map((m) => m.id)).not.toContain(alice.id);
 		const state = stateOf(draftRooms.find(second)!);
 		expect(state.pools[seatOf(state.table, TESTING_STAND_IN.id)!]).toHaveLength(44);
-	});
-});
-
-/**
- * Lane testing-tourney, 2026-10-23 (the operator: "some rooms that have
- * tournaments and games in progress so i can validate the ui and game
- * actions better") — `testing-rooms.ts`'s two "round 2" rooms, seeded through
- * the real lobby/table routes (`openFullApp`), never a parallel pod
- * construction path: round 1 is "played" with real `recordGameResult` calls
- * (the same call a real table's own match end makes), the seed identity
- * leaves, and an admin picks up its freed seat exactly as a real entrant
- * would mid-tournament.
- */
-describe('the "round 2" tournament rooms (admin only, seeded in progress)', () => {
-	const admin = { headers: { 'x-hadoku-tier': 'admin' } };
-
-	/** Round 2's own table id, standings and an admin reads: both rooms share this shape. */
-	async function round2Of(h: Harness, name: string): Promise<{ id: string; pod: { round: number; results: unknown[]; standings: unknown[]; pairings: { tableId: string; players: [string, string] }[] } }> {
-		const listed = (await call(h, 'GET', '/api/rooms', admin)).json() as { rooms: { id: string; name: string }[] };
-		const room = listed.rooms.find((r) => r.name === name);
-		expect(room, `${name} is seeded`).toBeDefined();
-		const got = (await call(h, 'GET', `/api/rooms/${room!.id}`, admin)).json() as {
-			game: { pod: { round: number; results: unknown[]; standings: unknown[]; pairings: { tableId: string; players: [string, string] }[] } | null };
-		};
-		expect(got.game.pod, `${name} uses a pod`).not.toBeNull();
-		return { id: room!.id, pod: got.game.pod! };
-	}
-
-	it('both rooms seed with round 1 decided (a result per entrant) and standings for all three, paired into round 2 with one live table', async () => {
-		const h = await openFullApp(await tempDir());
-		await seedTestingRooms({ lobby: h.lobby, log: () => {}, library: TABLES_LIBRARY });
-
-		for (const name of [TESTING_CLASSIC_ROUND2_NAME, TESTING_GAUNTLET_ROUND2_NAME]) {
-			const { id, pod } = await round2Of(h, name);
-			expect(pod.round, `${name}: round 2 is open`).toBe(2);
-			// Round 1: the seed's live win over one AI, and the other AI's bye — PLUS
-			// round 2's own bye, awarded the instant it pairs (`#advancePodRound`'s
-			// own doc), before its one live game is ever played. The room holds all
-			// three; its page is sent the seed's alone, a bot's bye being no match a
-			// person played (`podForPeople`).
-			expect(h.lobby.get(id)?.game?.pod?.results, `${name}: round 1 decided, plus round 2's own bye`).toHaveLength(3);
-			expect(pod.results, `${name}: the page draws the seed's own match`).toHaveLength(1);
-			// The seed plus two AI entrants, each met by the seed: three standings rows.
-			expect(pod.standings, `${name}: standings for all three`).toHaveLength(3);
-			// Round 2: one live pairing, the seed's seat against the other AI (never the one it already played).
-			expect(pod.pairings, `${name}: round 2 paired`).toHaveLength(1);
-			const [a, b] = pod.pairings[0]!.players;
-			expect([isPodAi(a), isPodAi(b)].filter(Boolean), `${name}: one human, one AI`).toHaveLength(1);
-		}
-	});
-
-	it('the admin can join an emptied room, sit in round 2’s freed seat, and (Classic) load a legal deck — refused only by this harness’s own "no match registry", never a game-state refusal', async () => {
-		const h = await openFullApp(await tempDir());
-		await seedTestingRooms({ lobby: h.lobby, log: () => {}, library: TABLES_LIBRARY });
-		const { id, pod } = await round2Of(h, TESTING_CLASSIC_ROUND2_NAME);
-		const tableId = pod.pairings[0]!.tableId;
-
-		expect(h.lobby.get(id)?.members, 'the seed has left; the room is empty').toEqual([]);
-		expect((await call(h, 'POST', `/api/rooms/${id}/join`, admin)).status).toBe(200);
-		expect(h.lobby.get(id)?.leader, 'the first admin in leads it').toBe(h.lobby.get(id)?.members[0]?.id);
-
-		expect((await call(h, 'POST', `/api/tables/rooms/${id}/sit`, { ...admin, body: { table: tableId } })).status).toBe(200);
-		const legalDeck = (await call(h, 'GET', `/api/rooms/${id}`, admin)).json() as { game: { format: string } };
-		const anyLegalDeck = TABLES_LIBRARY.decks.find((d) => d.era === legalDeck.game.format)?.id ?? TABLES_LIBRARY.decks[0]!.id;
-		const deckRes = await call(h, 'PUT', `/api/tables/rooms/${id}/deck`, { ...admin, body: { deck: { library: anyLegalDeck }, table: tableId } });
-		expect(deckRes.status, deckRes.text).toBe(200);
-
-		const started = await call(h, 'POST', '/api/play/matches', { ...admin, body: { room: id, bot: true, table: tableId } });
-		expect(started.status, started.text).toBe(503);
-		expect((started.json() as { error: string }).error).toMatch(/match registry/);
-	});
-
-	it('the admin can join and sit in the Gauntlet room’s round 2, and readying deals a fresh board against the tournament AI', async () => {
-		const timers: (() => void)[] = [];
-		const schedule = (fn: () => void): void => void timers.push(fn);
-		const flush = (): void => {
-			while (timers.length > 0) timers.shift()!();
-		};
-		const h = await openFullApp(await tempDir(), { schedule });
-		await seedTestingRooms({ lobby: h.lobby, log: () => {} });
-		const { id, pod } = await round2Of(h, TESTING_GAUNTLET_ROUND2_NAME);
-		const tableId = pod.pairings[0]!.tableId;
-
-		expect((await call(h, 'POST', `/api/rooms/${id}/join`, admin)).status).toBe(200);
-		expect((await call(h, 'POST', `/api/tables/rooms/${id}/sit`, { ...admin, body: { table: tableId } })).status).toBe(200);
-
-		const readied = await call(h, 'POST', `/api/tables/rooms/${id}/gauntlet/ready`, { ...admin, body: { ready: true, table: tableId } });
-		expect(readied.status, readied.text).toBe(200);
-		flush(); // the reveal's own end timer
-		const view = (await call(h, 'GET', `/api/tables/rooms/${id}/gauntlet?table=${tableId}`, admin)).json() as { phase: string };
-		expect(view.phase, 'a fresh draw, banned/picked against the tournament AI').toBe('banpick');
-	});
-
-	it('Reset recreates a round-2 room fresh, in the same round-2 starting state', async () => {
-		const h = await openFullApp(await tempDir());
-		await seedTestingRooms({ lobby: h.lobby, log: () => {}, library: TABLES_LIBRARY });
-		const before = await round2Of(h, TESTING_CLASSIC_ROUND2_NAME);
-
-		expect((await call(h, 'POST', `/api/rooms/${before.id}/reset`, admin)).status).toBe(200);
-		expect(h.lobby.get(before.id)).toBeUndefined();
-		await seedTestingRooms({ lobby: h.lobby, log: () => {}, library: TABLES_LIBRARY });
-
-		const after = await round2Of(h, TESTING_CLASSIC_ROUND2_NAME);
-		expect(after.id).not.toBe(before.id);
-		expect(after.pod.round).toBe(2);
-		expect(h.lobby.get(after.id)?.game?.pod?.results).toHaveLength(3);
-		expect(after.pod.standings).toHaveLength(3);
 	});
 });
 

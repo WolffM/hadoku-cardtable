@@ -2027,7 +2027,7 @@ describe('a Constructed series — Bo1, a Rematch converts it to Bo3, and its re
 /**
  * Lane testing-tourney, 2026-10-23: a seeded testing room's series (even one
  * "played" with fabricated `recordGameResult` calls to stand up a
- * tournament's round 1 — `room/testing-rooms.ts`'s round-2 rooms) must never
+ * tournament's round 1 — `room/testing-rooms.ts`'s tournament rooms) must never
  * write into the REAL match-stats store. The settlement path a leave()
  * re-triggers (`#settleSeries`) is the one place this is guarded
  * (`room.testing`), proved here directly rather than through the tournament

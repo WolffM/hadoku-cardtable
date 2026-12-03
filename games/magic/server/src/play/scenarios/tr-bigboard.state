@@ -1,4 +1,4 @@
-# "Testing: Board — Big board" (room/testing-rooms.ts): 15 permanents a side
+# The board of the retired "Testing: Board — Big board" room, kept for the specs that read it: 15 permanents a side
 # — five lands, seven real creatures (or a planeswalker on the AI's side) and
 # three tokens each — to stress the battlefield's row-fit and layout at a
 # size no ordinary game reaches this early. Tokens never need an art-id row

@@ -258,13 +258,14 @@ test('end after this round: the leader’s press, confirmed, makes the round in 
 });
 
 // The operator's own room was a Classic tournament: its pool (the format tabs and the year) and its Room
-// settings answered a press with "this room is drafting; the format cannot change now".
+// settings answered a press with "this room is drafting; the format cannot change now". The seeded
+// "your series" room is one in its first round, led by the first admin in.
 test('a Classic tournament in its rounds: the pool, the year and the room settings are all read-only for its leader', async ({ browser }) => {
   const admin = await openFriend(browser, 'admin');
   try {
-    await openSeeded(admin.page, 'Testing: Constructed tournament — round 2');
+    await openSeeded(admin.page, 'Testing: Tournament — your series, game 1 not started');
     await expect(admin.page.getByTestId('pod-rounds'), 'the hub').toBeVisible({ timeout: UI_TIMEOUT });
-    // The seed left: the first admin in leads the room.
+    // The stand-in hands its place over: the first admin in leads the room.
     await expect(admin.page.getByTestId('format-tabs'), 'the leader’s pool controls are drawn').toBeVisible({ timeout: UI_TIMEOUT });
     const states = await admin.page
       .locator('[data-testid="format-tabs"] button, [data-testid^="format-"][data-testid$="-year"], [data-testid="format-earlier"], [data-testid="format-later"], [data-testid="room-event"] input')

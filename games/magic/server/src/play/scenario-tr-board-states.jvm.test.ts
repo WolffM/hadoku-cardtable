@@ -3,10 +3,11 @@
  * that have tournaments and games in progress so i can validate the ui and
  * game actions better. can you construct some more complex board states …
  * that i can jump into?" This is the "a state Forge rejects is a bug" proof
- * for the `tr-*.state` files `room/testing-rooms.ts` starts its new
- * board-state testing rooms from, against a REAL Forge match: each board
- * comes up with exactly the permanents, counters, attachments, loyalty and
- * zones the file asks for.
+ * for the `tr-*.state` boards — the ones `room/testing-rooms.ts` starts its
+ * board-state testing rooms from, and the ones that seeded a room once and
+ * other specs still read — against a REAL Forge match: each board comes up
+ * with exactly the permanents, counters, attachments, loyalty and zones the
+ * file asks for.
  *
  *   CARDTABLE_FORGE_JAR=… CARDTABLE_FORGE_RES=… CARDTABLE_PLAY_WORK_DIR=~/.cache/… \
  *   pnpm exec vitest run games/magic/server/src/play/scenario-tr-board-states.jvm.test.ts \
@@ -15,7 +16,11 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, forgeDescribe, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import type { ServerFrame } from '@hadoku/forge-wire';
+
+import { deck, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+
+type AbilityAsk = Extract<ServerFrame, { method: 'getAbilityToPlay' }>;
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -54,6 +59,17 @@ function counters(obj: Record<string, unknown>): [string, number][] {
 /** How many OTHER permanents are attached to this one (`AttachedCards`, absent when none). */
 function attachedCount(obj: Record<string, unknown>): number {
 	return ((obj.AttachedCards as { v?: unknown[] } | undefined)?.v ?? []).length;
+}
+
+/** The cards Forge offers seat 0 now: its last `setWeaklySelectable`, none after a `clearWeaklySelectable`. */
+function offered(s: Scenario): number[] {
+	for (let i = s.lines.length - 1; i >= 0; i -= 1) {
+		const l = s.lines[i]!;
+		const f = (l as { frame?: { method?: string; cards?: { id: number }[] } }).frame;
+		if (l.t !== 'frame' || (l as { seat?: number }).seat !== 0 || !/^(set|clear)WeaklySelectable$/.test(String(f?.method))) continue;
+		return f?.method === 'setWeaklySelectable' ? (f.cards ?? []).map((c) => c.id) : [];
+	}
+	return [];
 }
 
 /** This player's life total, off their own `Life` property. */
@@ -217,6 +233,61 @@ forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 				expect(s.zone(0, 'Hand').map((c) => c.name)).toEqual(['Pyroclasm', 'Lightning Bolt', 'Raise the Alarm', 'Siege-Gang Commander']);
 				expect(life(s, 0)).toBe(40);
 				expect(life(s, 1)).toBe(40);
+			} finally {
+				await s.stop();
+			}
+		},
+		300_000,
+	);
+
+	it(
+		"tr-lands: five non-basic lands untapped on seat 0's side, the land drop open for the two in hand, and each land with an activated ability offers it",
+		async () => {
+			const asks = new Map<number, AbilityAsk>();
+			const s = await startScenario(config, {
+				seed: 1,
+				decks: DECKS,
+				scenario: scenarioText('tr-lands'),
+				skipOpening: true,
+				aiOpponent: true,
+				// Every click is a look: the ask is kept and backed out of, so the board stays as the file built it.
+				reply: (f) => {
+					if (f.method !== 'getAbilityToPlay') return undefined;
+					const ask = f as unknown as AbilityAsk;
+					asks.set(ask.hostCard.id, ask);
+					return null;
+				},
+			});
+			try {
+				const LANDS = ['Tundra', 'Sunbaked Canyon', 'Hallowed Fountain', 'Castle Locthwain', "Mishra's Factory"];
+				await waitUntil(() => (s.answerAsks(), inOwnMain(s, 0, 3)), 'seat 0 in its own main, turn 3', 60_000, s);
+				expect(s.zone(0, 'Battlefield').map((c) => c.name).sort()).toEqual([...LANDS, 'Swamp', 'Swamp', 'Plains', 'Island'].sort());
+				for (const card of s.zone(0, 'Battlefield')) expect(card.tapped, card.name).toBe(false);
+				expect(s.zone(1, 'Battlefield').map((c) => c.name)).toEqual(['Mountain', 'Mountain', 'Mountain']);
+				expect(life(s, 0)).toBe(20);
+				expect(life(s, 1)).toBe(20);
+				const hand = s.zone(0, 'Hand');
+				expect(hand.map((c) => c.name).sort()).toEqual(['Castle Locthwain', 'Hallowed Fountain']);
+
+				// A click on each land with an activated ability asks which ability, and that ability is one Forge offers now.
+				const id = (name: string): number => s.zone(0, 'Battlefield').find((c) => c.name === name)!.id;
+				for (const [name, ability] of [
+					['Sunbaked Canyon', /Draw a card/],
+					['Castle Locthwain', /Draw a card/],
+					["Mishra's Factory", /2\/2 Assembly-Worker/],
+				] as const) {
+					const card = id(name);
+					s.select(0, card);
+					await waitUntil(() => (s.answerAsks(), asks.has(card)), `a click on ${name} asks which ability`, 20_000, s);
+					const labels = asks.get(card)!.abilities.map((a) => a.label ?? '');
+					console.log(`[tr-lands] ${name}: ${JSON.stringify(labels)}`);
+					expect(labels.some((l) => ability.test(l)), `${name} offers its ability`).toBe(true);
+					await waitUntil(() => (s.answerAsks(), inOwnMain(s, 0, 3)), `the look at ${name} backed out to priority`, 20_000, s);
+				}
+				expect(s.zone(0, 'Battlefield').every((c) => !c.tapped), 'a look taps nothing').toBe(true);
+				// The shock land and the castle wait in hand with the turn's land drop open: both are playable. Read after
+				// the looks: the first offer after a scenario applies can be a stale empty one (`auto-pass-land.jvm.test.ts`).
+				await waitUntil(() => hand.every((c) => offered(s).includes(c.id)), 'both lands in hand offered to play', 20_000, s);
 			} finally {
 				await s.stop();
 			}

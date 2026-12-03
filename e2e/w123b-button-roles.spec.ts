@@ -54,7 +54,7 @@ forgeTest('the room card’s own Reset highlights exactly as Join does, and so d
   /* ── the operator's own sentence: a room.testing card's Join and Reset, side by side ── */
   const admin = await openFriend(browser, 'admin');
   await admin.page.goto(`${stack.origin}${PREFIX}/`);
-  const seeded = admin.page.getByTestId('room-row').filter({ has: admin.page.getByTestId('room-name').getByText('Testing: Constructed 1v1 (Classic)', { exact: true }) });
+  const seeded = admin.page.getByTestId('room-row').filter({ has: admin.page.getByTestId('room-name').getByText('Testing: Board — Nonbasic lands', { exact: true }) });
   await expect(seeded, 'the admin sees the seeded testing room, open, in the Testing section').toBeVisible({ timeout: 20_000 });
   const join = seeded.getByTestId('room-enter');
   const cardReset = seeded.getByTestId('room-reset');
