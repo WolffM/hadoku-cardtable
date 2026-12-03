@@ -202,29 +202,15 @@ export function createForgePools(config: JvmHostConfig, log: (entry: Record<stri
 
 	function spawnChild(): ChildProcessWithoutNullStreams {
 		const run = stagePoolDir(poolConfig);
-		const bridge = bridgeLaunch(poolConfig, log);
-		if (bridge.how !== 'compiled') {
-			// PoolService.java calls PlayBridge.forgeCardName, resolved only via
-			// javac's -sourcepath (host.ts's bridgeLaunch). JEP 330's single-file
-			// source launcher has no sourcepath equivalent, so it would fail to
-			// compile PoolService.java INSIDE the JVM — a late, opaque crash well
-			// after this point. Refuse to spawn at all instead: a clear, synchronous
-			// rejection here beats a mysterious "the pool JVM is gone" after one.
-			throw new Error(
-				'the pool service needs a compiled bridge (javac) and none is available — PoolService.java calls ' +
-					"PlayBridge.forgeCardName, which the no-javac source launcher cannot resolve; see the preceding " +
-					'"bridge-compile-failed" log line, or that no javac exists beside CARDTABLE_JAVA',
-			);
-		}
 		// Out of heap, the JVM exits rather than limping on at ~94 % GC (hosting-test-plan H7): every
 		// waiter is then rejected by `onExit` and the next call spawns a fresh pool JVM. Idle, it hands
 		// its spare heap back and keeps its live set paged in (`FORGE_JVM_FLAGS`).
 		const flags = ['-Djava.awt.headless=true', ...FORGE_JVM_FLAGS, `-Xmx${POOL_JVM_HEAP_MB}m`, `-Djava.io.tmpdir=${join(run, 'tmp')}`, ...poolConfig.jvmOpts];
-		const c = spawn(poolConfig.java, [...flags, ...bridge.args], {
+		const c = spawn(poolConfig.java, [...flags, ...bridgeLaunch(poolConfig, log).args], {
 			cwd: run,
 			stdio: ['pipe', 'pipe', 'pipe'],
 		});
-		log({ evt: 'pool-spawned', pid: c.pid, bridge: bridge.how });
+		log({ evt: 'pool-spawned', pid: c.pid });
 		createInterface({ input: c.stdout }).on('line', onLine);
 		c.stderr.on('data', (buf: Buffer) => log({ evt: 'pool-stderr', text: buf.toString('utf8') }));
 		c.on('exit', (code, signal) => onExit(`exited (code ${code}, signal ${signal})`));

@@ -36,9 +36,8 @@
  *
  * **Two known mutations never reach this log, and this file cannot replay them** — ruled out for
  * today's drivers (neither is ever sent by a browser act today, `match.ts`'s own automation never
- * calls either, confirmed by reading both): `PlayBridge.java:5160`'s `setTriggerDecision` writes a
- * remembered trigger answer straight into the live `YieldController`, and `PlayBridge.java:5130`'s
- * `setPhaseDelayOff` writes the phase-pacing-skip pref the same way — both bypass every
+ * calls either, confirmed by reading both): the bridge's `setTriggerDecision` writes a remembered
+ * trigger answer straight into the live `YieldController`, and its `setPhaseDelayOff` writes the phase-pacing-skip pref the same way — both bypass every
  * `IGameController` act this file's echo covers. A future driver of a real recorded browser
  * session (not this wave's drivers) would need its own echo for either.
  */

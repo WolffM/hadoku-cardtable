@@ -373,9 +373,6 @@ export interface SeatState extends ShellSeat {
 	paidInto: number | null;
 	/** The last question `ask-unclassified` was logged for, so a re-sent window says it once. */
 	unclassifiedLogged: string | null;
-	/** How many asks were answered for this seat, and how many stops passed. */
-	autoAnswered: number;
-	autoPassed: number;
 	/**
 	 * Why {@link maybeAutoPass} last kept or passed this seat's window: a
 	 * `judgeStop` rule, or the gate in front of it (`stop-at` — the seat's own
@@ -743,8 +740,6 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 			autoCancelled: null,
 			paidInto: null,
 			unclassifiedLogged: null,
-			autoAnswered: 0,
-			autoPassed: 0,
 			lastStop: null,
 			mulligans: 0,
 			says: [],
@@ -887,7 +882,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * The lost-ask safety net. An input act went to a live JVM; if nothing at
 	 * all comes back for its seat within {@link ACT_SILENCE_MS}, the bridge is
 	 * asked to re-send every ask the seat is still parked on, each with its
-	 * original callId (`PlayBridge.SeatGui.resendPending`). An ask frame lost
+	 * original callId (`SeatGui.resendPending`). An ask frame lost
 	 * between the bridge and this server leaves Forge's game thread waiting on
 	 * a question nobody was shown, and every later click queues behind it on
 	 * the fork's act gate — silent, which is exactly what this watches for.
@@ -1174,16 +1169,6 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		return { method, hostCard: cardName(otherState, cardId) };
 	}
 
-	/**
-	 * Re-broadcast the seat roster when, and only when, somebody's
-	 * {@link waitingOnFor} actually moved — call from every place
-	 * {@link SeatState.asks} or {@link SeatState.payment} changes. Wave 64 §S
-	 * (S4) folded the three ask-opening call sites into one
-	 * ({@link openAskFrame}'s own tail), so that half of the list is one
-	 * call site now, not three to keep in sync by hand; `closeAsk` and
-	 * `trackPayment` call it directly, same as before.
-	 * Cheap to over-call: the key comparison is the guard, not the call site.
-	 */
 	/** The roster for any other change (a clock, a face, a coin toss, an absence): it carries the halt as it stands, so that is told too. */
 	tellRoster(): void {
 		const seats = this.seatIdentities();
@@ -1214,6 +1199,11 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.deps.seatsChanged?.(seats);
 	}
 
+	/**
+	 * Re-broadcast the seat roster when, and only when, somebody's {@link waitingOnFor} moved:
+	 * called wherever {@link SeatState.asks} or {@link SeatState.payment} changes ({@link openAskFrame},
+	 * `closeAsk`, `trackPayment`). Cheap to over-call: the key comparison is the guard.
+	 */
 	private checkWaitingOn(): void {
 		this.shell.syncClock();
 		const facts = this.seats.map((s) => this.waitingOnFor(s));
@@ -2680,7 +2670,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 
 	/**
 	 * One entry of Forge's own game log, to every seat, in the words the bridge
-	 * chose for that seat's player (`PlayBridge.GameLogForward`).
+	 * chose for that seat's player (`BridgeGui.GameLogForward`).
 	 *
 	 * The operator, 2026-10-12: *"the log still sucks. there are tons of game
 	 * actions it still doesn't track."* The log was this repo's own lines — what a
@@ -2925,21 +2915,6 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.checkWaitingOn();
 	}
 
-	/**
-	 * Pass a stop the seat cannot act in — **silently**.
-	 *
-	 * Wave 25 §D, item 3. This used to `say` `auto-passed <phase>`, and the
-	 * operator's verdict on the corner box that carried it, 2026-09-27, was *"i
-	 * mostly hate all the text in the bottom right it's totally useless"*. The line
-	 * was ours, not Forge's — `say` fabricates a Forge frame — and the phase it
-	 * named is on the turn bar and the phase rail already, so it told the seat
-	 * nothing the board was not showing. The LOG entry stays: that is where a pass
-	 * nobody expected gets diagnosed, and it costs the player nothing.
-	 *
-	 * Returns whether it passed — wave 35 §S follow-up, item 3: the caller uses
-	 * this to suppress the `updateButtons` frame that would otherwise show the
-	 * player a stop they were never actually given (Q17's transient-stack race).
-	 */
 	/** The seat's Auto Yield is on for this turn, and the window in hand is its own, live and asking nothing else. */
 	private yieldOn(s: SeatState, facts: PromptFacts): boolean {
 		return (
@@ -2988,6 +2963,15 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		);
 	}
 
+	/**
+	 * Pass a stop the seat cannot act in, **silently**: the phase is on the turn bar and the phase
+	 * rail already, so the seat is told nothing (the operator, 2026-09-27, of the line it once said:
+	 * *"i mostly hate all the text in the bottom right it's totally useless"*). The `auto-passed`
+	 * log entry is where a pass nobody expected gets diagnosed.
+	 *
+	 * Returns whether it passed, so the caller withholds the `updateButtons` frame of a stop the
+	 * seat was never given.
+	 */
 	private maybeAutoPass(s: SeatState, { facts }: WindowRead): boolean {
 		// The prompt in hand was already passed on, so these buttons belong to the input
 		// AFTER it (see `SeatState.passedOn`): not ours to press for.
@@ -3062,7 +3046,6 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		}
 		if (phase === null) return false;
 		s.passedOn = s.prompt;
-		s.autoPassed += 1;
 		// Forge clears the set as the input stops; drop ours with it so the next
 		// stop is judged on the next answer rather than on this one.
 		s.actionable = null;
@@ -3092,10 +3075,9 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * trigger's "you may pay" or a ward cost is shown to the seat with Forge's own
 	 * pay and Cancel, never paid for it (`auto.ts`'s `decidePay`).
 	 *
-	 * The payment that CANNOT be made is the same shape and is answered here too,
-	 * with the other button (item 7).
+	 * Returns whether it pressed Auto for this cost just now, so the caller can
+	 * withhold the prompt.
 	 */
-	/** Returns whether it pressed Auto for this cost just now, so the caller can withhold the prompt (Z4). */
 	private maybeAutoPay(s: SeatState, read: WindowRead): boolean {
 		const gate = this.autoGateFacts(s, read);
 		if (gate === null) return false;
@@ -3184,7 +3166,6 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		return true;
 	}
 
-	/** Yes to "Do you want to …?" for an ability whose target this seat chose. Returns whether it answered. */
 	/** The ability the seat chose (or none), with no cost confirm of it answered yet. */
 	private choose(s: SeatState, ability: { hostCard: number; abilityId: number } | null): void {
 		s.chosenAbility = ability;
@@ -3201,19 +3182,18 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.choose(s, ability);
 	}
 
+	/** Yes to "Do you want to …?" for an ability whose target this seat chose. Returns whether it answered. */
 	private maybeConfirmChosenTarget(s: SeatState, read: WindowRead): boolean {
 		const gate = this.answerGateFacts(s, read);
 		if (gate === null) return false;
 		const abilityId = chosenTargetConfirm(gate.notes, s.chosenTargets);
 		if (abilityId === null) return false;
 		s.chosenTargets.delete(abilityId);
-		this.deps.log({ evt: 'auto-confirmed', matchId: this.id, seat: s.seat, why: 'the seat chose its target' });
-		this.command({ t: 'act', seat: s.seat, frame: { kind: 'act', method: 'selectButtonOk' } });
-		return true;
+		return this.pressOk(s, 'the seat chose its target');
 	}
 
 	/**
-	 * Wave 52 §S B — answer Yes to a cost confirm for the ability this seat just
+	 * Answer Yes to a cost confirm for the ability this seat just
 	 * chose (*"it AGAIN asks me if i want to sacrifice the augur of skulls. thats a
 	 * redundant ask."*). Once per question of that choice ({@link SeatState.confirmedCosts}).
 	 * Returns whether it answered, so the caller withholds the prompt.
@@ -3225,9 +3205,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		const question = gate.notes.prompt?.method === 'showPromptMessage' ? gate.notes.prompt.message : null;
 		if (why === null || question === null || s.confirmedCosts.has(question)) return false;
 		s.confirmedCosts.add(question);
-		this.deps.log({ evt: 'auto-confirmed', matchId: this.id, seat: s.seat, why });
-		this.command({ t: 'act', seat: s.seat, frame: { kind: 'act', method: 'selectButtonOk' } });
-		return true;
+		return this.pressOk(s, why);
 	}
 
 	/**
@@ -3240,6 +3218,11 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		if (gate === null) return false;
 		const why = freeSearchConfirm(gate.notes);
 		if (why === null) return false;
+		return this.pressOk(s, why);
+	}
+
+	/** OK for the seat, to a confirm it is never shown, logged with why (`auto-confirmed`). True, for the decider to return. */
+	private pressOk(s: SeatState, why: string): true {
 		this.deps.log({ evt: 'auto-confirmed', matchId: this.id, seat: s.seat, why });
 		this.command({ t: 'act', seat: s.seat, frame: { kind: 'act', method: 'selectButtonOk' } });
 		return true;
@@ -3409,7 +3392,6 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 
 	/** Answer an ask the seat is never shown, and log why. */
 	private autoReply(s: SeatState, callId: string, method: string, why: string, result: unknown): void {
-		s.autoAnswered += 1;
 		this.deps.log({ evt: 'ask-auto-answered', matchId: this.id, seat: s.seat, callId, method, why });
 		this.command({ t: 'reply', seat: s.seat, callId, result });
 	}
@@ -3538,20 +3520,6 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.openAskFrame(s, choose.callId, 'chooseSingleEntityForEffect', merged);
 	}
 
-	/**
-	 * Show a reveal Forge has ALREADY been answered for (its `[]`, sent the
-	 * instant it arrived — see `onFrame`'s header). Every reveal
-	 * the R4 fold does NOT claim as the front half of a discard choice (Dark
-	 * Confidant's top card, an opponent's hand shown by a tutor, Secluded
-	 * Glen's reveal to the other seat, …) still reaches the seat, because
-	 * answering it must not take the information away. It reaches it as what
-	 * it is: a `getChoices` reveal ({@link asReveal}), marked
-	 * `displayOnly` on the envelope, never registered as an ask — nothing waits
-	 * on it, nothing replies to it, and the browser draws it as a notice the
-	 * seat closes with its own OK, which sends nothing. The operator,
-	 * 2026-10-09: *"why is it necessary for this to require an 'ok' press at
-	 * all?"* — the game never waits on that OK.
-	 */
 	/** The frames held behind a reveal ({@link SeatState.behindReveal}), handled in Forge's order now that it is out. */
 	private releaseReveal(s: SeatState): void {
 		const held = s.behindReveal;
@@ -3560,6 +3528,14 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 		this.releaseLog(s, false);
 	}
 
+	/**
+	 * Show a reveal Forge has ALREADY been answered for (its `[]`, sent the instant it arrived:
+	 * see `onFrame`'s header). Every reveal not claimed as the front half of a discard choice (Dark
+	 * Confidant's top card, an opponent's hand shown by a tutor, …) still reaches the seat, because
+	 * answering it must not take the information away. It goes as a `getChoices` reveal
+	 * ({@link asReveal}) marked `displayOnly`, never registered as an ask: nothing waits on it, and
+	 * the browser draws it as a notice the seat closes with its own OK, which sends nothing.
+	 */
 	private showReveal(s: SeatState, frame: RevealFrame): void {
 		const named = frame.choices.filter((c) => c.ref === null).map((c) => c.label);
 		const forceNotice = this.revealMustForceNotice(s, frame);
@@ -3684,7 +3660,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand> {
 	 * if Forge happens to flush to that seat after the end, and a game that ends before Forge has
 	 * started it (a concede during the deal) gets no `finishGame` at all and a final delta to one seat
 	 * only — the other screen kept a live board with nothing to say the game was over. Forge's own
-	 * call arrives after the line (`PlayBridge.SeatGui.finishGame` emits the line first), so it is
+	 * call arrives after the line (`SeatGui.finishGame` emits the line first), so it is
 	 * the same news and is not sent twice.
 	 */
 	finishSeat(s: SeatState, frame: ServerFrame): void {

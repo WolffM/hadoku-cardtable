@@ -13,8 +13,10 @@
  * The jar is `CARDTABLE_FORGE_JAR` when set, else the jar built for this
  * tree's `forge` pin — the same `~/.local/share/cardtable/jars/<pin>.jar`, with
  * `forge.jar` beside it as the fallback, that hadoku_site's wrapper resolves.
- * With no jar or no `javac` it says so and exits 0: a build on a machine
- * without Forge (CI, a claw, `pnpm dev`) is not a failed build.
+ * With no jar it says so and exits 0: a build on a machine without Forge (CI,
+ * a claw, `pnpm dev`) is not a failed build. A bridge that does not compile
+ * (no `javac`, or javac's own error) fails the build: it could start no match,
+ * and a failed build keeps the last good one serving.
  *
  *   tsx games/magic/server/src/cli/warm-bridges.ts   (the site's build runs it)
  */
@@ -46,8 +48,8 @@ function main(): void {
 	if (jar === null) return say({ evt: 'skipped', why: 'no Forge jar for this tree' });
 	const base = { java: process.env.CARDTABLE_JAVA ?? defaultJava(), jar: resolve(jar), bridgeCache: defaultBridgeCache() };
 	for (const bridgeSource of [BRIDGE_SOURCE, POOL_SERVICE_SOURCE]) {
-		const { how } = bridgeLaunch({ ...base, bridgeSource }, say);
-		say({ evt: 'bridge', source: bridgeSource, how });
+		const classpath = bridgeLaunch({ ...base, bridgeSource }, say).args[1] ?? '';
+		say({ evt: 'bridge', source: bridgeSource, dir: classpath.split(':')[0] });
 	}
 }
 

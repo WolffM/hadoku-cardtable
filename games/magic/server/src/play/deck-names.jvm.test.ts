@@ -95,13 +95,11 @@ describe.skipIf(!available.ok)(title, () => {
 		const removed = (line: string): boolean => line === 'Etali, Primal Conqueror // Stomp';
 
 		const launch = bridgeLaunch(available.config, (e) => console.log(`[deck-names.jvm] ${JSON.stringify(e)}`));
-		expect(launch.how, 'the bridge compiles, so the check can load its classes').toBe('compiled');
 		const dir = mkdtempSync(join(tmpdir(), 'deck-names-'));
 		try {
 			const file = join(dir, 'lines.txt');
 			writeFileSync(file, [...lines.keys()].join('\n'));
-			// Compiled beside the bridge's classes rather than source-launched: the source launcher's own
-			// class loader is another runtime package, and `parseDeck` is package-private.
+			// Compiled beside the bridge's classes: `parseDeck` is package-private.
 			const classpath = `${dir}:${launch.args[1]!}`;
 			const javac = spawnSync(join(dirname(available.config.java), 'javac'), ['-proc:none', '-nowarn', '-cp', launch.args[1]!, '-d', dir, CHECK], { encoding: 'utf8', timeout: 120_000 });
 			expect(javac.status, javac.stderr).toBe(0);

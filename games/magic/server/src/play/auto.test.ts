@@ -1193,7 +1193,7 @@ describe('a Match with the shortcuts on (the default)', () => {
 		push(h, 0, oneAbilityAsk('a-1'));
 		expect(frames(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'a-1')).toHaveLength(1);
 		expect(h.host.commands.filter((c) => c.t === 'reply')).toEqual([]);
-		expect(h.match.seats[0]?.autoAnswered).toBe(0);
+		expect(h.logs.filter((l) => l.evt === 'ask-auto-answered' && l.seat === 0)).toEqual([]);
 
 		// A bounds question with one answer never becomes a modal.
 		const seen = frames(h, 1).length;
@@ -1205,8 +1205,7 @@ describe('a Match with the shortcuts on (the default)', () => {
 			callId: 'a-2',
 			result: ['k1', 'k2', 'k3', 'k4', 'k5'],
 		});
-		expect(h.logs.some((l) => l.evt === 'ask-auto-answered' && l.callId === 'a-2')).toBe(true);
-		expect(h.match.seats[1]?.autoAnswered).toBe(1);
+		expect(h.logs.filter((l) => l.evt === 'ask-auto-answered' && l.seat === 1).map((l) => l.callId)).toEqual(['a-2']);
 	});
 
 	it('passes a stop with nothing to do, presses OK exactly once, and says NOTHING (item 3)', () => {
@@ -1224,7 +1223,6 @@ describe('a Match with the shortcuts on (the default)', () => {
 		expect(h.logs.filter((l) => l.evt === 'auto-passed')).toEqual([
 			{ evt: 'auto-passed', matchId: h.match.id, seat: 0, phase: 'End of Combat Step', rule: 'skip-phase' },
 		]);
-		expect(h.match.seats[0]?.autoPassed).toBe(1);
 	});
 
 	it('does NOT pass a stop PHASE, whatever Forge named the seat could do there', () => {

@@ -44,8 +44,8 @@ const SLOW_TIMEOUT = process.env.CI ? 60_000 : 20_000;
 
 const scratch = mkdtempSync(join(tmpdir(), 'cardtable-host-test-'));
 
-// The pool runs `<java> <jvm flags> -cp <jar> <bridge source> --host <hostId>`; this
-// "java" drops everything up to the source and runs the fake with the rest.
+// The pool runs `<java> <jvm flags> -cp <classes>:<jar> BRIDGE --host <hostId>`; this
+// "java" drops everything up to the main and runs the fake with the rest.
 // It says so on stderr first, so a crash record has something of its own to keep.
 const java = join(scratch, 'java');
 writeFileSync(
@@ -53,16 +53,22 @@ writeFileSync(
 	`#!/bin/sh\nargv="$*"\nwhile [ "$1" != "BRIDGE" ]; do shift; done\nshift\necho "fake-bridge stderr: $*" >&2\necho "fake-java argv: $argv" >&2\nexec "${process.execPath}" "${FAKE}" "$@"\n`,
 );
 chmodSync(java, 0o755);
+// The `javac` beside it "compiles" the bridge: it writes the class file `bridgeLaunch` looks for.
+writeFileSync(join(scratch, 'javac'), '#!/bin/sh\nwhile [ "$1" != "-d" ]; do shift; done\ntouch "$2/BRIDGE.class"\n');
+chmodSync(join(scratch, 'javac'), 0o755);
+mkdirSync(join(scratch, 'bridge'));
+writeFileSync(join(scratch, 'bridge', 'BRIDGE.java'), 'class BRIDGE {}');
+writeFileSync(join(scratch, 'forge.jar'), '');
 
 const config: JvmHostConfig = {
 	java,
-	jar: 'unused.jar',
+	jar: join(scratch, 'forge.jar'),
 	// Forge's res/, symlinked into every run dir. It holds the marker below, so
 	// a cleanup that followed the symlink instead of unlinking it is caught.
 	res: join(scratch, 'res'),
 	workDir: join(scratch, 'runs'),
 	jvmOpts: [],
-	bridgeSource: 'BRIDGE',
+	bridgeSource: join(scratch, 'bridge', 'BRIDGE.java'),
 	bridgeCache: join(scratch, 'bridge-cache'),
 	stopGraceMs: 1000,
 	warmJvm: true,
@@ -405,7 +411,6 @@ describe('the bridge is compiled once per version, not in every JVM', () => {
 	it('compiles on the first launch and launches the classes from then on', () => {
 		const f = fixture('works');
 		const first = f.launch();
-		expect(first.how).toBe('compiled');
 		const [dir] = readdirSync(f.cfg.bridgeCache);
 		expect(first.args).toEqual(['-cp', `${join(f.cfg.bridgeCache, dir as string)}:${f.cfg.jar}`, 'Bridge']);
 		expect(f.logs.map((l) => l.evt)).toEqual(['bridge-compiled']);
@@ -420,7 +425,6 @@ describe('the bridge is compiled once per version, not in every JVM', () => {
 		const before = f.launch();
 		writeFileSync(f.cfg.bridgeSource, 'class Bridge { int edited; }');
 		const after = f.launch();
-		expect(after.how).toBe('compiled');
 		expect(after.args[1]).not.toBe(before.args[1]);
 		expect(f.javacRuns()).toBe(2);
 	});
@@ -442,7 +446,6 @@ describe('the bridge is compiled once per version, not in every JVM', () => {
 		const before = f.launch();
 		writeFileSync(sibling, 'class Sibling { int edited; }');
 		const after = f.launch();
-		expect(after.how).toBe('compiled');
 		expect(after.args[1]).not.toBe(before.args[1]);
 		expect(f.javacRuns()).toBe(2);
 	});
@@ -461,8 +464,6 @@ describe('the bridge is compiled once per version, not in every JVM', () => {
 		writeFileSync(other, 'class Other {}');
 		const bridge = f.launch();
 		const otherLaunch = bridgeLaunch({ ...f.cfg, bridgeSource: other }, (e) => f.logs.push(e));
-		expect(bridge.how).toBe('compiled');
-		expect(otherLaunch.how).toBe('compiled');
 		expect(otherLaunch.args).toEqual(['-cp', otherLaunch.args[1], 'Other']);
 		expect(otherLaunch.args[1]).not.toBe(bridge.args[1]);
 		// Both directories exist at once, each with only its own main's class —
@@ -470,20 +471,33 @@ describe('the bridge is compiled once per version, not in every JVM', () => {
 		expect(readdirSync(f.cfg.bridgeCache)).toHaveLength(2);
 	});
 
-	it('a compile that fails is logged with javac\'s own words, and the JVM gets the source launcher', () => {
+	it("a compile that fails is refused with javac's own words, and nothing is source-launched", () => {
 		const f = fixture('fails');
-		expect(f.launch()).toEqual({ args: ['-cp', f.cfg.jar, f.cfg.bridgeSource], how: 'source' });
+		expect(() => f.launch()).toThrow(/not a statement/);
 		expect(f.logs).toHaveLength(1);
 		expect(f.logs[0]).toMatchObject({ evt: 'bridge-compile-failed' });
 		expect(f.logs[0]?.error).toContain('not a statement');
 		expect(readdirSync(f.cfg.bridgeCache)).toEqual([]);
 	});
 
-	it('with no javac beside java it is the source launcher, and nothing is attempted', () => {
+	it('no javac beside java is refused before anything is attempted', () => {
 		const f = fixture('absent');
-		expect(f.launch()).toEqual({ args: ['-cp', f.cfg.jar, f.cfg.bridgeSource], how: 'source' });
-		expect(f.logs).toEqual([]);
+		expect(() => f.launch()).toThrow(/no javac/);
+		expect(f.logs).toEqual([expect.objectContaining({ evt: 'bridge-compile-failed', error: expect.stringContaining('no javac') })]);
+		expect(f.javacRuns()).toBe(0);
 		expect(existsSync(f.cfg.bridgeCache)).toBe(false);
+	});
+
+	it('a launch that cannot compile its bridge fails as a JVM that could not be started, and the pool throws nothing of its own', async () => {
+		const f = fixture('absent');
+		const poolLog: Record<string, unknown>[] = [];
+		const pool = jvmHostFactory(f.cfg, { warm: true, sweep: false, log: (e) => poolLog.push(e) });
+		pools.push(pool);
+		await waitUntil(() => poolLog.some((l) => l.evt === 'jvm-launch-failed'), 'the warm launch to fail');
+		expect(poolLog.find((l) => l.evt === 'jvm-launch-failed')?.error).toMatch(/^the JVM could not be started: the bridge does not compile: no javac/);
+		expect(() => pool('m-0000000000c1', SPEC, recorder())).toThrow(/^the JVM could not be started: the bridge does not compile: no javac/);
+		expect(pool.jvms()).toEqual([]);
+		expect(poolLog.filter((l) => l.evt === 'jvm-spawned')).toEqual([]);
 	});
 
 	it('a version nobody has launched for BRIDGE_CACHE_MAX_AGE_MS goes when the next one is compiled; a recent one stays', () => {

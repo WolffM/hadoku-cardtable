@@ -38,10 +38,9 @@ describe.skipIf(!available.ok)(title, () => {
 	it('the listing and its reverse deal each seed the same two precons', { timeout: 190_000 }, () => {
 		if (!available.ok) return;
 		const launch = bridgeLaunch(available.config, (e) => console.log(`[precon-pick.jvm] ${JSON.stringify(e)}`));
-		expect(launch.how, 'the bridge compiles, so the check can load its classes').toBe('compiled');
 		const dir = mkdtempSync(join(tmpdir(), 'precon-pick-'));
 		try {
-			// Compiled beside the bridge's classes rather than source-launched: `randomPrecon` is package-private.
+			// Compiled beside the bridge's classes: `randomPrecon` is package-private.
 			const javac = spawnSync(join(dirname(available.config.java), 'javac'), ['-proc:none', '-nowarn', '-cp', launch.args[1]!, '-d', dir, CHECK], { encoding: 'utf8', timeout: 120_000 });
 			expect(javac.status, javac.stderr).toBe(0);
 			const run = spawnSync(available.config.java, ['-cp', `${dir}:${launch.args[1]!}`, 'PreconPickCheck', available.config.res, ...SEEDS], {

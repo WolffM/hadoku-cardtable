@@ -44,6 +44,7 @@ import { createArtIds, type ArtCatalog } from '../art-ids.js';
 import type { DeckCosts } from '../deck-colors.js';
 import { seatDeckColors } from '../deck-colors.js';
 import type { HostEvents, MatchHost, MatchHostFactory } from '@hadoku/game-server/play/match-host';
+import { bridgeSources } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec, ForgeSeatSpec } from '../forge-spec.js';
 import { gameOutcome } from '../match.js';
@@ -75,9 +76,11 @@ export function forgePin(jarPath: string): string | null {
 	return FORGE_PIN_RE.test(dir) ? dir : null;
 }
 
-/** sha-256 of `PlayBridge.java`'s own text, exactly as `host.ts` reads it to compile or launch it — contract 1's `bridge` field. */
+/** sha-256 of every `.java` the bridge compiles from (`bridgeSources`), in order: contract 1's `bridge` field. */
 export function bridgeDigest(bridgeSourcePath: string): string {
-	return createHash('sha256').update(readFileSync(bridgeSourcePath)).digest('hex');
+	const hash = createHash('sha256');
+	for (const file of bridgeSources(bridgeSourcePath)) hash.update(readFileSync(file));
+	return hash.digest('hex');
 }
 
 /**

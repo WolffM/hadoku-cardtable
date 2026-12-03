@@ -87,9 +87,7 @@ export async function packBase(config: Pick<JvmHostConfig, 'java' | 'jar' | 'res
 
 /** Pack (once) everything a remote `--host` bridge JVM runs on. */
 export async function packRuntime(config: JvmHostConfig, cache: string, log: (entry: Record<string, unknown>) => void = () => {}): Promise<PackedRuntime> {
-	const bridge = bridgeLaunch(config, log);
-	if (bridge.how !== 'compiled') throw new Error('the bridge did not compile here; a remote JVM needs its classes');
-	const [cp, main] = bridge.args.slice(1) as [string, string];
+	const [cp, main] = bridgeLaunch(config, log).args.slice(1) as [string, string];
 	const classes = cp.split(':')[0] as string;
 	return { files: { ...(await packBase(config, cache)), bridge: await packDir(cache, 'bridge', classes, classes, []) }, main };
 }

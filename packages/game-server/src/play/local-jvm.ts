@@ -68,9 +68,8 @@
  *                                    (`AiFlatMc`); default `AI_FLAT_MC`. Read per match, so a restart of the
  *                                    server flips it for every match started after, on JVMs already running too
  *
- * The bridge needs a JDK — `javac` to compile, or `jdk.compiler` for the source launcher it falls
- * back to — which is why the user-local Temurin comes first, ahead of whatever `java` is on `PATH`
- * (on the production host that is a JRE with no `javac`).
+ * The bridge needs a JDK: `bridgeLaunch` compiles it with the `javac` beside `java`, and refuses a
+ * `java` with none (a JRE).
  */
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -281,65 +280,40 @@ export function jvmHostConfig(bridgeSource: string, env: NodeJS.ProcessEnv = pro
 export const BRIDGE_CACHE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 
 /**
- * What a bridge JVM is launched with after its flags: `-cp <classpath> <main>`.
+ * What a bridge JVM is launched with after its flags: `-cp <classes>:<jar> <main>`.
  *
- * Launching the SOURCE (`java -cp <jar> PlayBridge.java`, JEP 330) compiles the
- * whole file inside every JVM before `main` runs — about 0.6 s of a 5 s cold
- * start (median 5.68 s against 5.03 s over sixteen alternating starts,
- * 2026-10-06). So it is
- * compiled once instead, by the `javac` beside `config.java`, into a directory
- * named for a hash of everything that decides the result: the source's bytes,
- * the jar it is compiled against, and the JDK. An edited bridge is therefore a
- * different directory, never a stale one, and it still takes effect at the next
- * JVM with no restart, as it did under the source launcher. `-proc:none` is what
- * that launcher does too.
+ * The bridge is compiled once, by the `javac` beside `config.java`, into a directory named for
+ * `bridgeVersion`: an edited bridge is a different directory, never a stale one, and it takes
+ * effect at the next JVM with no restart. `-sourcepath <the bridge's directory>` lets `javac` find
+ * every class the main reads in the files beside it (`PoolService` calls `PlayBridge.forgeCardName`).
  *
- * Two processes may compile the same version at once (a deploy beside a CI job):
- * each compiles into its own temporary directory and RENAMES it into place, so
- * a JVM never sees half a directory, and the loser's copy is deleted. The
- * directory name carries the main's own name as well as `bridgeVersion`
- * (below) precisely so this stays true even though two different mains
- * (`PlayBridge`, `PoolService`) can share a version: each still gets its own
- * directory, so a reader finding ITS main's class already there is never
- * looking at one another process is still mid-write on for a DIFFERENT main.
+ * Two processes may compile the same version at once (a deploy beside a CI job): each compiles
+ * into its own temporary directory and RENAMES it into place, so a JVM never sees half a
+ * directory, and the loser's copy is deleted. The directory carries the main's own name as well as
+ * the version, because two mains (`PlayBridge`, `PoolService`) share a version: a reader that
+ * finds ITS main's class there is never looking at a directory another process is still writing.
  *
- * With no `javac` there (a `java` from `PATH`), or a compile that fails, this is
- * the source launcher exactly as before, and a failed compile is logged. Each
- * `jvm-spawned` line says which one that JVM got.
- *
- * `-sourcepath <bridgeSource's own directory>` is on every `javac` invocation
- * (wave 73 §D): `PlayBridge.java` and `PoolService.java` sit beside each other
- * there, and `PoolService.java` calls `PlayBridge.forgeCardName` — a
- * package-private static method, reachable because both are top-level classes
- * in the same (unnamed) package — so compiling `PoolService.java` alone needs
- * `javac` to find and compile `PlayBridge.java` too. It is a no-op for
- * `PlayBridge.java`'s own compile: nothing in that file references a sibling
- * class `javac` cannot already resolve from the jar, so `-sourcepath` is never
- * consulted for it, and the compiled output is unchanged.
+ * With no `javac` there (a JRE), or a compile that fails, it logs `bridge-compile-failed` with
+ * javac's own words and throws: a bridge that does not compile can start nothing.
  */
 /** What compiling and launching a bridge reads from a host's configuration. */
 export type BridgeConfig = Pick<JvmHostConfig, 'java' | 'jar' | 'bridgeSource' | 'bridgeCache'>;
 
-export function bridgeLaunch(config: BridgeConfig, log: (entry: Record<string, unknown>) => void): { args: string[]; how: 'compiled' | 'source' } {
-	const source = { args: ['-cp', config.jar, config.bridgeSource], how: 'source' as const };
+export function bridgeLaunch(config: BridgeConfig, log: (entry: Record<string, unknown>) => void): { args: string[] } {
+	const refused = (error: string): Error => {
+		log({ evt: 'bridge-compile-failed', error });
+		return new Error(`the bridge does not compile: ${error}`);
+	};
 	const javac = join(dirname(config.java), 'javac');
-	if (!existsSync(javac)) return source;
+	if (!existsSync(javac)) throw refused(`no javac beside ${config.java}`);
 	const main = basename(config.bridgeSource, '.java');
 	let dir: string;
 	try {
-		// The main's own name is part of the directory, not just the version: two
-		// mains compiling the same siblings (PlayBridge.java and PoolService.java,
-		// most of the time) must never share one, or a reader that finds ITS
-		// main's class already there could be looking at a directory ANOTHER
-		// process is still mid-write on the OTHER main's classes. One main, one
-		// directory, keeps the rename below the only thing that makes a directory
-		// visible at all — no reader ever sees a half-written one.
 		dir = join(config.bridgeCache, `${main}-${bridgeVersion(config)}`);
 	} catch (err) {
-		log({ evt: 'bridge-compile-failed', error: (err as Error).message });
-		return source;
+		throw refused((err as Error).message);
 	}
-	const compiled = { args: ['-cp', `${dir}:${config.jar}`, main], how: 'compiled' as const };
+	const compiled = { args: ['-cp', `${dir}:${config.jar}`, main] };
 	if (existsSync(join(dir, `${main}.class`))) {
 		try {
 			// Launched now, so not stale: the pruning below goes by this.
@@ -370,8 +344,7 @@ export function bridgeLaunch(config: BridgeConfig, log: (entry: Record<string, u
 		}
 		log({ evt: 'bridge-compiled', dir, ms: Date.now() - started });
 	} catch (err) {
-		log({ evt: 'bridge-compile-failed', error: (err as Error).message });
-		return source;
+		throw refused((err as Error).message);
 	} finally {
 		rmSync(staging, { recursive: true, force: true });
 	}
@@ -387,33 +360,24 @@ export function bridgeLaunch(config: BridgeConfig, log: (entry: Record<string, u
 	return compiled;
 }
 
+/** Every `.java` beside `bridgeSource`, sorted: the files one compile of it can read, so what "the bridge" is. */
+export function bridgeSources(bridgeSource: string): string[] {
+	const dir = dirname(bridgeSource);
+	return readdirSync(dir)
+		.filter((f) => f.endsWith('.java'))
+		.sort()
+		.map((f) => join(dir, f));
+}
+
 /**
- * Every input that decides a compiled bridge's cache directory. Not just
- * `config.bridgeSource`'s own bytes: `javac`'s `-sourcepath` (above) can pull
- * ANY `.java` file beside it into the compile, so the key has to cover every
- * sibling in that directory, hashed in a fixed (sorted) order for a
- * deterministic digest — otherwise an edit to a file that IS referenced,
- * with the referencing file itself unchanged, would keep the old key and so
- * silently serve a stale compiled class for it.
- *
- * Covering the whole directory means `PlayBridge.java`'s own key also changes
- * when `PoolService.java` changes, and vice versa, even on an edit that
- * changes nothing either file's compile actually depends on. Accepted for
- * simplicity: the alternative is having `javac` report exactly which
- * siblings it resolved for THAT compile (it does not expose this), and
- * tracking it per bridge source — real staleness is worse than an occasional
- * needless recompile.
- *
- * Exported so the key itself is unit-testable (`host.test.ts`, "an edited
- * SIBLING .java changes the key too") without a real compile.
+ * The compiled bridge's cache key: every `bridgeSources` file (`-sourcepath` can pull any of them
+ * into the compile), the jar it is compiled against, and the JDK. So `PlayBridge` recompiles when
+ * only `PoolService.java` changed, and the other way round: `javac` does not say which siblings
+ * one compile read, and a stale class is worse than a needless compile.
  */
 export function bridgeVersion(config: BridgeConfig): string {
-	const dir = dirname(config.bridgeSource);
-	const siblings = readdirSync(dir)
-		.filter((f) => f.endsWith('.java'))
-		.sort();
 	const hash = createHash('sha256');
-	for (const file of siblings) hash.update(readFileSync(join(dir, file)));
+	for (const file of bridgeSources(config.bridgeSource)) hash.update(readFileSync(file));
 	const jar = statSync(config.jar);
 	hash.update(JSON.stringify([config.jar, jar.size, jar.mtimeMs, realpathSync(config.java)]));
 	return hash.digest('hex').slice(0, 24);
@@ -690,23 +654,22 @@ class LocalJvm implements JvmTransport {
 		// The child gets its OWN fds on the fifos, closed here once it holds them.
 		const childIn = openSync(join(run, IN_FIFO), 'r+');
 		const childOut = openSync(join(run, OUT_FIFO), 'r+');
-		// `.how` alone, for the log below; the flags and the actual `child_process.spawn` call both
-		// come from `forgeEngineRuntime`, not from a second, hand-built copy here — "--host hostId"
-		// is appended after it because the sketch's `argv(dir, size)` carries no host id,
-		// `forgeEngineRuntime`'s doc names that gap.
+		// The flags and the `child_process.spawn` call both come from `forgeEngineRuntime`; "--host
+		// hostId" is appended because the sketch's `argv(dir, size)` carries no host id.
 		const runtime = forgeEngineRuntime(config, log);
-		const bridge = bridgeLaunch(config, log);
-		const argv = [...runtime.argv(run, { memoryMb: source.xmxMb }), '--host', hostId];
 		let engineProcess: EngineProcess;
 		try {
-			engineProcess = runtime.spawn(argv, run, { stdin: childIn, stdout: childOut, stderr: stderrFd });
+			engineProcess = runtime.spawn([...runtime.argv(run, { memoryMb: source.xmxMb }), '--host', hostId], run, { stdin: childIn, stdout: childOut, stderr: stderrFd });
+		} catch (err) {
+			// A bridge that does not compile: the launch fails as a spawn that failed would.
+			throw new Error(`the JVM could not be started: ${(err as Error).message}`, { cause: err });
 		} finally {
 			for (const fd of [childIn, childOut, stderrFd]) closeSync(fd);
 		}
 		this.engineProcess = engineProcess;
 		this.pid = engineProcess.pid;
 		live.add(this);
-		log({ evt: 'jvm-spawned', id: hostId, pid: this.pid, run, bridge: bridge.how });
+		log({ evt: 'jvm-spawned', id: hostId, pid: this.pid, run });
 		writeFileAtomicSync(join(run, LAUNCH_RECORD_FILE), `${JSON.stringify({ hostId, pid: this.pid, startedAt: new Date().toISOString() })}\n`);
 		this.read();
 		engineProcess.onError((err) => this.finish(`the JVM could not be started: ${err.message}`, { code: null, signal: null }));

@@ -76,6 +76,17 @@ describe('forgePin / bridgeDigest / serverVersion', () => {
 		expect(bridgeDigest(file)).not.toBe(digest);
 	});
 
+	it('an edit to a SIBLING .java changes bridgeDigest: the bridge is every class beside it', () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-bridge-'));
+		const file = join(dir, 'PlayBridge.java');
+		const other = join(dir, 'Other.java');
+		writeFileSync(file, 'class PlayBridge {}');
+		writeFileSync(other, 'class Other {}');
+		const digest = bridgeDigest(file);
+		writeFileSync(other, 'class Other { int edited; }');
+		expect(bridgeDigest(file)).not.toBe(digest);
+	});
+
 	it('reads the version the build wrote to dist/version.txt, and "unknown" when there is none', () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-pkg-'));
 		mkdirSync(join(dir, 'dist'));
