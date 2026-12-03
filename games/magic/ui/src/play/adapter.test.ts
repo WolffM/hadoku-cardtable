@@ -1693,7 +1693,7 @@ describe('view.combat — Forge’s CombatView, read off the state channel (X1)'
     throw new Error('no Game object in the fixture state');
   }
 
-  function withCombat(v: { t: 'combat'; atk: number[][]; def: number[][]; blk: number[][]; pblk: number[][] }): WireState {
+  function withCombat(v: Extract<Tagged, { t: 'combat' }>): WireState {
     const state = baseState();
     const key = gameKey(state);
     state.set(key, { ...state.get(key)!, CombatView: v });
