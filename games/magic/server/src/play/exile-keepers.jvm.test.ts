@@ -13,7 +13,8 @@
  *   - the cards Banisher Priest and Portable Hole hold until they leave, Oblivion Ring's and the Cauldron's
  *     name their keeper;
  *   - a face-down card names its keeper, whatever the keeper reads: Hideaway's and Gonti's.
- * Then Food Chain pays its cost with alice's Grizzly Bears, and the Bears in exile names no keeper either.
+ * Then alice pays for her Llanowar Elves with Food Chain, exiling her Grizzly Bears, and the card it exiled
+ * names no keeper either.
  *
  *   CARDTABLE_FORGE_JAR=… CARDTABLE_FORGE_RES=… CARDTABLE_PLAY_WORK_DIR=$HOME/.cache/cardtable-play-work/exile-keepers \
  *   pnpm exec vitest run games/magic/server/src/play/exile-keepers.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
@@ -75,22 +76,28 @@ forgeDescribe('a permanent holds the exiled cards it reads, and no other, on bot
 	});
 
 	it('Food Chain pays its cost mid-game: the creature it exiled names no keeper on either wire', async () => {
-		const bears = keeper('Grizzly Bears');
+		const before = new Set(s.zone(0, 'Exile', 0).map((c) => c.id));
+		const added = (seat: number): number[] => s.zone(seat, 'Exile', 0).filter((c) => !before.has(c.id)).map((c) => c.id);
+		let paying = false;
 		let picked = false;
-		s.select(0, keeper('Food Chain'));
+		s.select(0, s.zone(0, 'Hand').find((c) => c.name === 'Llanowar Elves')!.id);
 		await waitUntil(
 			() => {
 				s.answerAsks();
-				if (!picked && /exile/i.test(s.prompt(0))) {
+				const said = s.prompt(0);
+				if (!paying && /Pay Mana Cost/.test(said)) {
+					paying = true;
+					s.select(0, keeper('Food Chain'));
+				} else if (paying && !picked && /exile/i.test(said) && !/Pay Mana Cost/.test(said)) {
 					picked = true;
-					s.select(0, bears);
+					s.select(0, keeper('Grizzly Bears'));
 				}
-				return SEATS.every((seat) => s.zone(seat, 'Exile', 0).some((c) => c.name === 'Grizzly Bears'));
+				return SEATS.every((seat) => added(seat).length > 0);
 			},
-			'the Bears exiled to pay for Food Chain, on both wires',
+			'alice pays for Llanowar Elves with Food Chain, and the creature it exiled is in exile on both wires',
 			45_000,
 			s,
 		);
-		for (const seat of SEATS) expect(heldBy(seat, exiled('Grizzly Bears', 0)), `seat ${seat}: exiled by Food Chain's cost`).toBeNull();
+		for (const seat of SEATS) for (const id of added(seat)) expect(heldBy(seat, id), `seat ${seat}: card ${id}, exiled by Food Chain's cost`).toBeNull();
 	}, 60_000);
 });
