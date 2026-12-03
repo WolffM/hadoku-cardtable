@@ -741,8 +741,13 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 });
 
 describe('per-recipient emission, over whole serialised payloads', () => {
+	// Built when the file is collected and read when each case runs, so the counts must be the
+	// transcript's own: on a fake clock nobody advances, the withheld Upkeep pair's STUCK_WINDOW_MS
+	// timer never fires and never re-sends that pair to seat 1, however late the cases run.
+	vi.useFakeTimers();
 	const h = harness();
 	h.host.push(...TRANSCRIPT);
+	vi.useRealTimers();
 	const raw = [0, 1].map((seat) => rawStatesOf(TRANSCRIPT, seat));
 
 	it.each([0, 1])("seat %i's envelopes carry none of the other seat's hidden cards", (seat) => {
