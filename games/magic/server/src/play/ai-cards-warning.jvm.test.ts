@@ -11,22 +11,17 @@
  *   pnpm exec vitest run games/magic/server/src/play/ai-cards-warning.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'ai-cards-warning: a vs-AI match starts without the "AI can’t play these cards" reveal, against real Forge'
-	: `ai-cards-warning: a vs-AI match starts without the "AI can’t play these cards" reveal, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Plains', ['60 Plains']), deck('Beasts', ['40 Forest', '20 Beast Within'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('ai-cards-warning: a vs-AI match starts without the "AI can’t play these cards" reveal, against real Forge', (config) => {
 	it(
 		'the human seat is shown no reveal before its first turn when the AI deck holds Beast Within',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 15, decks: DECKS, aiOpponent: true });
+			const s = await startScenario(config, { seed: 15, decks: DECKS, aiOpponent: true });
 			try {
 				await waitUntil(
 					() => {

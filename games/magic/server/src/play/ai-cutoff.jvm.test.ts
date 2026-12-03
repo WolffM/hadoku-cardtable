@@ -19,20 +19,14 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 
-import { jvmHostFactory as jvmHostFactoryGeneric, type AiCutoff, type JvmHostFactory } from '@hadoku/game-server/play/host';
+import { type AiCutoff, type JvmHostFactory } from '@hadoku/game-server/play/host';
 import type { HostEvents, MatchHost } from '@hadoku/game-server/play/match-host';
 import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
-import { available, deck, scenarioText, waitUntil } from './scenario.js';
-
-const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
-
-const title = available.ok
-	? 'an AI cutoff in a shared JVM is counted for its own match, against a real bridge'
-	: `an AI cutoff in a shared JVM is counted for its own match, against a real bridge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, forgeJvmHostFactory, scenarioText, waitUntil } from './scenario.js';
 
 interface Rec extends HostEvents<BridgeLine, BridgeCommand> {
 	lines: BridgeLine[];
@@ -44,7 +38,7 @@ function rec(): Rec {
 	return r;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('an AI cutoff in a shared JVM is counted for its own match, against a real bridge', (base) => {
 	const poolLog: Record<string, unknown>[] = [];
 	const cutoffs: AiCutoff[] = [];
 	const hosts: MatchHost<BridgeCommand>[] = [];
@@ -57,9 +51,8 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 90_000);
 
 	it('two matches in one JVM: each cutoff names its own match, reaches onCutoff and the match log, and stays on stderr', async () => {
-		if (!available.ok) throw new Error('unreachable');
-		const config = { ...available.config, perJvm: 2, jvmOpts: [...available.config.jvmOpts, '-Dcardtable.aiTimeoutSec=0'] };
-		pool = jvmHostFactory(config, { warm: false, sweep: false, log: (e) => poolLog.push(e), onCutoff: (c) => cutoffs.push(c) });
+		const config = { ...base, perJvm: 2, jvmOpts: [...base.jvmOpts, '-Dcardtable.aiTimeoutSec=0'] };
+		pool = forgeJvmHostFactory(config, { warm: false, sweep: false, log: (e) => poolLog.push(e), onCutoff: (c) => cutoffs.push(c) });
 		const spec: ForgeMatchSpec = {
 			seed: 20261027,
 			skipOpening: true,

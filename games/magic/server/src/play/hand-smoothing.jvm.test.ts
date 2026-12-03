@@ -30,19 +30,18 @@
  *   pnpm exec vitest run games/magic/server/src/play/hand-smoothing.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { ClientFrameSchema, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { jvmHostFactory } from '@hadoku/game-server/play/host';
-import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
+import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { createMatchRegistry } from './match.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { BRIDGE_SOURCE } from '../root.js';
-import { waitUntil } from './scenario.js';
+import { forgeDescribe, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok ? 'hand smoothing, against real Forge' : `hand smoothing, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECK = '[metadata]\nName=Half lands\n[main]\n20 Forest\n20 Grizzly Bears\n';
 const EXPECTED_LANDS = 3.5;
@@ -60,10 +59,9 @@ const distance = (h: Hand): number => Math.abs(h.lands - EXPECTED_LANDS);
  * Every hand each seat is asked to keep, in order: the opening seven first, then
  * one per mulligan. Seat 0 mulligans `mulligans` times; everyone else keeps.
  */
-async function handsDealt(seed: number, handSmoothing: boolean, mulligans: number): Promise<[Hand[], Hand[]]> {
-	if (!available.ok) throw new Error('unreachable');
+async function handsDealt(config: JvmHostConfig, seed: number, handSmoothing: boolean, mulligans: number): Promise<[Hand[], Hand[]]> {
 	const sent: { seat: number; envelope: ServerEnvelope }[] = [];
-	const jvm = jvmHostFactory(available.config, { warm: false, log: () => {} });
+	const jvm = jvmHostFactory(config, { warm: false, log: () => {} });
 	try {
 		const registry = createMatchRegistry({
 			host: (id, spec, events) => jvm(id, spec, events),
@@ -144,12 +142,12 @@ async function handsDealt(seed: number, handSmoothing: boolean, mulligans: numbe
 	}
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('hand smoothing, against real Forge', (config) => {
 	it('keeps an opening hand at least as close to the land ratio as the deal it replaces, for every seat', async () => {
 		const SEEDS = [7, 11, 20260918];
 		let improved = 0;
 		for (const seed of SEEDS) {
-			const [off, on] = [await handsDealt(seed, false, 0), await handsDealt(seed, true, 0)];
+			const [off, on] = [await handsDealt(config, seed, false, 0), await handsDealt(config, seed, true, 0)];
 			for (const seat of [0, 1]) {
 				const [plain, smoothed] = [off[seat]![0]!, on[seat]![0]!];
 				console.log(`[smoothing] seed ${seed} seat ${seat}: ${plain.lands} lands unsmoothed, ${smoothed.lands} smoothed`);
@@ -165,9 +163,9 @@ describe.skipIf(!available.ok)(title, () => {
 		// Seed 11 keeps seat 0's first candidate under smoothing, so both runs
 		// mulligan from one and the same library: only the redraws can differ.
 		const SEED = 11;
-		const plain = await handsDealt(SEED, false, MULLIGANS);
-		const again = await handsDealt(SEED, false, MULLIGANS);
-		const smoothed = await handsDealt(SEED, true, MULLIGANS);
+		const plain = await handsDealt(config, SEED, false, MULLIGANS);
+		const again = await handsDealt(config, SEED, false, MULLIGANS);
+		const smoothed = await handsDealt(config, SEED, true, MULLIGANS);
 		const redraws = (hands: Hand[]): number[][] => hands.slice(1).map((h) => h.ids);
 		console.log(
 			`[smoothing] seed ${SEED} seat 0 lands per hand: unsmoothed ${plain[0].map((h) => h.lands).join(',')}, smoothed ${smoothed[0].map((h) => h.lands).join(',')}`,
@@ -177,4 +175,4 @@ describe.skipIf(!available.ok)(title, () => {
 		expect(redraws(again[0])).toEqual(redraws(plain[0]));
 		expect(redraws(smoothed[0])).not.toEqual(redraws(plain[0]));
 	}, 600_000);
-});
+}, { jvm: available });

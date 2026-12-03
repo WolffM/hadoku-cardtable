@@ -17,13 +17,12 @@
  *   pnpm exec vitest run games/magic/server/src/play/blb-cards.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { currentFace, intOf, type ServerFrame } from '@hadoku/forge-wire';
 
-import { available, deck, landPayer, startScenario, timeline, waitUntil, type Card, type Scenario } from './scenario.js';
-
-const title = (t: string): string => (available.ok ? t : `${t} — SKIPPED: ${available.reason}`);
+import { deck, forgeDescribe, landPayer, startScenario, timeline, waitUntil, type Card, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 type Side = 'me' | 'ai';
 type Zone = 'Hand' | 'Battlefield' | 'Graveyard' | 'Exile';
@@ -210,10 +209,9 @@ const ability =
 	(f) =>
 		f.method === 'getAbilityToPlay' ? ((f.abilities as { label?: string }[]).find((a) => label.test(a.label ?? '')) ?? undefined) : undefined;
 
-async function withBoard(seed: number, board: Board, answers: Answer[], body: (s: Scenario, asked: Ask[]) => Promise<void>): Promise<void> {
-	if (!available.ok) return;
+async function withBoard(config: JvmHostConfig, seed: number, board: Board, answers: Answer[], body: (s: Scenario, asked: Ask[]) => Promise<void>): Promise<void> {
 	const asked: Ask[] = [];
-	const s = await startScenario(available.config, {
+	const s = await startScenario(config, {
 		seed,
 		decks: [deck('BLB A', ['40 Plains']), deck('BLB B', ['40 Plains'])],
 		aiOpponent: true,
@@ -255,10 +253,10 @@ async function lossyAt(s: Scenario, turn: number): Promise<string[]> {
 	return snapshot()!.lossy ?? [];
 }
 
-describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card says, against real Forge'), () => {
+forgeDescribe('Bloomburrow mechanics do what the card says, against real Forge', (config) => {
 	it('gift a card: Wear Down promised destroys two, the opponent draws, and Jolly Gerbils draws for the giver', { timeout: T }, async () => {
 		await withBoard(
-			2911,
+			config, 2911,
 			{ hand: ['Wear Down'], battlefield: [...n('Forest', 2), 'Jolly Gerbils'], aiBattlefield: ['Ornithopter', 'Intangible Virtue', 'Plains'] },
 			[PROMISE],
 			async (s) => {
@@ -276,7 +274,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 
 	it('gift a card refused: Wear Down destroys one, nobody draws', { timeout: T }, async () => {
 		await withBoard(
-			2912,
+			config, 2912,
 			{ hand: ['Wear Down'], battlefield: [...n('Forest', 2), 'Jolly Gerbils'], aiBattlefield: ['Ornithopter', 'Intangible Virtue', 'Plains'] },
 			[],
 			async (s) => {
@@ -293,7 +291,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('gift a Food: Crumb and Get It promised gives the opponent a Food and makes the Bears 4/4', { timeout: T }, async () => {
-		await withBoard(2913, { hand: ['Crumb and Get It'], battlefield: ['Plains', 'Grizzly Bears'] }, [PROMISE], async (s) => {
+		await withBoard(config, 2913, { hand: ['Crumb and Get It'], battlefield: ['Plains', 'Grizzly Bears'] }, [PROMISE], async (s) => {
 			const bears = one(s, 'me', 'Battlefield', 'Grizzly Bears');
 			await cast(s, 'Crumb and Get It', () => count(s, 'ai', 'Battlefield', 'Food Token') === 1 && pt(s, bears.id)[0] === 4, {
 				picks: [{ when: /Select target creature you control/, ids: [bears.id] }],
@@ -304,7 +302,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('gift a Treasure: Blooming Blast promised kills the Bears, deals 3 to their controller, and gives them a Treasure', { timeout: T }, async () => {
-		await withBoard(2914, { hand: ['Blooming Blast'], battlefield: n('Mountain', 2), aiBattlefield: ['Grizzly Bears'] }, [PROMISE], async (s) => {
+		await withBoard(config, 2914, { hand: ['Blooming Blast'], battlefield: n('Mountain', 2), aiBattlefield: ['Grizzly Bears'] }, [PROMISE], async (s) => {
 			const bears = one(s, 'ai', 'Battlefield', 'Grizzly Bears');
 			await cast(s, 'Blooming Blast', () => life(s, 'ai') === 17 && count(s, 'ai', 'Battlefield', 'Treasure Token') === 1, { picks: [{ when: /Select target creature/, ids: [bears.id] }] });
 			expect(names(s, 'ai', 'Graveyard')).toEqual(['Grizzly Bears']);
@@ -312,7 +310,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('gift a tapped Fish: Into the Flood Maw promised bounces a nonland permanent instead of a creature, and the Fish enters tapped', { timeout: T }, async () => {
-		await withBoard(2915, { hand: ['Into the Flood Maw'], battlefield: ['Island'], aiBattlefield: ['Grizzly Bears', 'Mind Stone', 'Plains'] }, [PROMISE], async (s) => {
+		await withBoard(config, 2915, { hand: ['Into the Flood Maw'], battlefield: ['Island'], aiBattlefield: ['Grizzly Bears', 'Mind Stone', 'Plains'] }, [PROMISE], async (s) => {
 			const stone = one(s, 'ai', 'Battlefield', 'Mind Stone');
 			const theirHand = cards(s, 'ai', 'Hand').length;
 			await cast(s, 'Into the Flood Maw', () => cards(s, 'ai', 'Hand').length === theirHand + 1 && count(s, 'ai', 'Battlefield', 'Fish Token') === 1, {
@@ -324,7 +322,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('gift refused: Into the Flood Maw bounces a creature, and no Fish', { timeout: T }, async () => {
-		await withBoard(2934, { hand: ['Into the Flood Maw'], battlefield: ['Island'], aiBattlefield: ['Grizzly Bears', 'Mind Stone', 'Plains'] }, [], async (s) => {
+		await withBoard(config, 2934, { hand: ['Into the Flood Maw'], battlefield: ['Island'], aiBattlefield: ['Grizzly Bears', 'Mind Stone', 'Plains'] }, [], async (s) => {
 			const bears = one(s, 'ai', 'Battlefield', 'Grizzly Bears');
 			await cast(s, 'Into the Flood Maw', () => !names(s, 'ai', 'Battlefield').includes('Grizzly Bears'), {
 				picks: [{ when: /Select target creature an opponent controls/, ids: [bears.id] }],
@@ -334,7 +332,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('offspring: Coruscation Mage paid makes a token copy, and both copies ping when a noncreature spell is cast', { timeout: T }, async () => {
-		await withBoard(2916, { hand: ['Coruscation Mage', 'Mind Stone'], battlefield: n('Mountain', 6) }, [], async (s) => {
+		await withBoard(config, 2916, { hand: ['Coruscation Mage', 'Mind Stone'], battlefield: n('Mountain', 6) }, [], async (s) => {
 			await cast(s, 'Coruscation Mage', () => count(s, 'me', 'Battlefield', 'Coruscation Mage') === 2, { bars: [{ when: /Offspring/, yes: true }] });
 			const mages = cards(s, 'me', 'Battlefield').filter((c) => c.name === 'Coruscation Mage');
 			expect(mages.map((m) => pt(s, m.id)).sort(), 'the card and its 1/1 copy').toEqual([
@@ -347,7 +345,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('offspring through a snapshot: the next turn writes the real 1/1 copy Offspring made (Coruscation Mage)', { timeout: T }, async () => {
-		await withBoard(2930, { hand: ['Coruscation Mage'], battlefield: n('Mountain', 6) }, [], async (s) => {
+		await withBoard(config, 2930, { hand: ['Coruscation Mage'], battlefield: n('Mountain', 6) }, [], async (s) => {
 			await cast(s, 'Coruscation Mage', () => count(s, 'me', 'Battlefield', 'Coruscation Mage') === 2, { bars: [{ when: /Offspring/, yes: true }] });
 			expect(await lossyAt(s, 4), 'nothing the snapshot cannot write').toEqual([]);
 		});
@@ -359,7 +357,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 		['Starscape Cleric', 'Swamp', 2939],
 	] as const) {
 		it(`offspring through a snapshot: the next turn writes ${card}'s 1/1 copy`, { timeout: T }, async () => {
-			await withBoard(seed, { hand: [card], battlefield: n(land, 6) }, [], async (s) => {
+			await withBoard(config, seed, { hand: [card], battlefield: n(land, 6) }, [], async (s) => {
 				await cast(s, card, () => count(s, 'me', 'Battlefield', card) === 2, { bars: [{ when: /Offspring/, yes: true }] });
 				expect(await lossyAt(s, 4), 'nothing the snapshot cannot write').toEqual([]);
 			});
@@ -373,7 +371,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 		['Starscape Cleric', 'Swamp', 2941],
 	] as const) {
 		it(`offspring the AI paid, through a snapshot: the turn after writes ${card}'s 1/1 copy`, { timeout: T }, async () => {
-			await withBoard(seed, { aiHand: [card], aiBattlefield: n(land, 7) }, [], async (s) => {
+			await withBoard(config, seed, { aiHand: [card], aiBattlefield: n(land, 7) }, [], async (s) => {
 				await drive(s, `the AI to cast ${card} with offspring`, () => count(s, 'ai', 'Battlefield', card) === 2, { pass: true }, 120_000);
 				expect(await lossyAt(s, 5), 'nothing the snapshot cannot write').toEqual([]);
 			});
@@ -386,7 +384,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 			if (f.method !== 'getChoices' || !/Choose a mode/.test(String(f.message))) return undefined;
 			return picked++ === 0 ? choose(/Create a token that's a copy/)(f) : [];
 		};
-		await withBoard(2936, { hand: ['Season of Weaving'], battlefield: [...n('Island', 6), 'Coruscation Mage'] }, [copyOnce], async (s) => {
+		await withBoard(config, 2936, { hand: ['Season of Weaving'], battlefield: [...n('Island', 6), 'Coruscation Mage'] }, [copyOnce], async (s) => {
 			await cast(s, 'Season of Weaving', () => count(s, 'me', 'Battlefield', 'Coruscation Mage') === 2, { picks: [{ when: /Choose an artifact or creature|Select/, ids: [one(s, 'me', 'Battlefield', 'Coruscation Mage').id] }] });
 			expect(await lossyAt(s, 4), 'nothing the snapshot cannot write').toEqual([]);
 		});
@@ -402,7 +400,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 			picked++;
 			return choose(want)(f);
 		};
-		await withBoard(2931, { hand: ['Season of the Bold'], battlefield: n('Mountain', 5), library: [...n('Shock', 2), ...n('Mountain', 8)] }, [season], async (s) => {
+		await withBoard(config, 2931, { hand: ['Season of the Bold'], battlefield: n('Mountain', 5), library: [...n('Shock', 2), ...n('Mountain', 8)] }, [season], async (s) => {
 			await cast(s, 'Season of the Bold', () => cards(s, 'me', 'Exile').length === 2);
 			expect(await lossyAt(s, 4), 'nothing the snapshot cannot write').toEqual([]);
 		});
@@ -410,7 +408,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 
 	it('forage by Food: Feed the Cycle with the forage cost sacrifices the Food and destroys the target', { timeout: T }, async () => {
 		await withBoard(
-			2917,
+			config, 2917,
 			{ hand: ['Feed the Cycle'], battlefield: [...n('Swamp', 2), 'T:c_a_food_sac'], graveyard: ['Grizzly Bears', 'Shock', 'Forest'], aiBattlefield: ['Hill Giant'] },
 			[ability(/Additional cost: Forage/)],
 			async (s) => {
@@ -431,7 +429,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 
 	it('forage by graveyard: Feed the Cycle exiles three graveyard cards when the Food is refused', { timeout: T }, async () => {
 		await withBoard(
-			2918,
+			config, 2918,
 			{ hand: ['Feed the Cycle'], battlefield: [...n('Swamp', 2), 'T:c_a_food_sac'], graveyard: ['Grizzly Bears', 'Shock', 'Forest', 'Island'], aiBattlefield: ['Hill Giant'] },
 			[ability(/Additional cost: Forage/)],
 			async (s) => {
@@ -452,7 +450,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('expend 4: Bakersbane Duo gets +1/+1 as the fourth mana is spent on spells this turn', { timeout: T }, async () => {
-		await withBoard(2919, { hand: ['Grizzly Bears', 'Grizzly Bears'], battlefield: [...n('Forest', 4), 'Bakersbane Duo'] }, [], async (s) => {
+		await withBoard(config, 2919, { hand: ['Grizzly Bears', 'Grizzly Bears'], battlefield: [...n('Forest', 4), 'Bakersbane Duo'] }, [], async (s) => {
 			const duo = one(s, 'me', 'Battlefield', 'Bakersbane Duo');
 			await cast(s, 'Grizzly Bears', () => count(s, 'me', 'Battlefield', 'Grizzly Bears') === 1);
 			expect(pt(s, duo.id), 'two mana spent: not yet').toEqual([2, 2]);
@@ -462,7 +460,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('valiant: Heartfire Hero gets one counter the first time it is targeted this turn, none the second', { timeout: T }, async () => {
-		await withBoard(2920, { hand: ['Giant Growth', 'Giant Growth'], battlefield: [...n('Forest', 2), 'Heartfire Hero'] }, [], async (s) => {
+		await withBoard(config, 2920, { hand: ['Giant Growth', 'Giant Growth'], battlefield: [...n('Forest', 2), 'Heartfire Hero'] }, [], async (s) => {
 			const hero = one(s, 'me', 'Battlefield', 'Heartfire Hero');
 			const target = { picks: [{ when: /Select target creature/, ids: [hero.id] }] };
 			await cast(s, 'Giant Growth', () => pt(s, hero.id)[0] === 5, target);
@@ -481,7 +479,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 			return modes.map((want) => choices.find((c) => want.test(c.label))?.key);
 		};
 		await withBoard(
-			2921,
+			config, 2921,
 			{ hand: ['Season of Loss'], battlefield: [...n('Swamp', 5), 'Grizzly Bears', 'Savannah Lions'], aiBattlefield: ['Hill Giant', 'Craw Wurm'] },
 			[season],
 			async (s, asked) => {
@@ -498,7 +496,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('a Talent levels up: Caretaker’s Talent level 2 copies a token (drawing once), level 3 makes creature tokens +2/+2', { timeout: T }, async () => {
-		await withBoard(2922, { hand: ["Caretaker's Talent"], battlefield: [...n('Plains', 8), 'T:g_1_1_squirrel'] }, [ability(/Level 2/), ability(/Level 3/)], async (s) => {
+		await withBoard(config, 2922, { hand: ["Caretaker's Talent"], battlefield: [...n('Plains', 8), 'T:g_1_1_squirrel'] }, [ability(/Level 2/), ability(/Level 3/)], async (s) => {
 			const squirrel = one(s, 'me', 'Battlefield', 'Squirrel Token');
 			await cast(s, "Caretaker's Talent", () => count(s, 'me', 'Battlefield', "Caretaker's Talent") === 1);
 			const talent = one(s, 'me', 'Battlefield', "Caretaker's Talent");
@@ -514,7 +512,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 
 	it('Dragonhawk exiles one card per big creature, one is played from exile, and the end step deals 2 for the one left', { timeout: T }, async () => {
 		await withBoard(
-			2923,
+			config, 2923,
 			{ hand: ["Dragonhawk, Fate's Tempest"], battlefield: [...n('Mountain', 5), 'Craw Wurm|SummonSick'], library: ['Forest', 'Plains', ...n('Plains', 8)] },
 			[],
 			async (s) => {
@@ -530,7 +528,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('Eluge floods a Forest into an Island, counts it, and makes the first instant or sorcery {U} cheaper', { timeout: T }, async () => {
-		await withBoard(2924, { hand: ['Eluge, the Shoreless Sea', 'Divination'], battlefield: [...n('Island', 4), 'Forest', 'Mountain'] }, [], async (s) => {
+		await withBoard(config, 2924, { hand: ['Eluge, the Shoreless Sea', 'Divination'], battlefield: [...n('Island', 4), 'Forest', 'Mountain'] }, [], async (s) => {
 			const forest = one(s, 'me', 'Battlefield', 'Forest');
 			await cast(s, 'Eluge, the Shoreless Sea', () => counters(s, forest.id, /flood/i) === 1, { picks: [{ when: /Select target land/, ids: [forest.id] }] });
 			const eluge = one(s, 'me', 'Battlefield', 'Eluge, the Shoreless Sea');
@@ -542,7 +540,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('Bat life payoffs: a Food’s life gain drains with Starscape Cleric and pumps the Bats with Moonstone Harbinger', { timeout: T }, async () => {
-		await withBoard(2925, { battlefield: [...n('Plains', 2), 'Starscape Cleric', 'Moonstone Harbinger', 'T:c_a_food_sac'] }, [], async (s) => {
+		await withBoard(config, 2925, { battlefield: [...n('Plains', 2), 'Starscape Cleric', 'Moonstone Harbinger', 'T:c_a_food_sac'] }, [], async (s) => {
 			const cleric = one(s, 'me', 'Battlefield', 'Starscape Cleric');
 			const harbinger = one(s, 'me', 'Battlefield', 'Moonstone Harbinger');
 			const food = one(s, 'me', 'Battlefield', 'Food Token');
@@ -553,7 +551,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('Ygra makes other creatures Food: eating the Bears gains 3 and puts two counters on Ygra', { timeout: T }, async () => {
-		await withBoard(2926, { battlefield: [...n('Forest', 2), 'Ygra, Eater of All', 'Grizzly Bears'] }, [ability(/gain 3 life/i)], async (s) => {
+		await withBoard(config, 2926, { battlefield: [...n('Forest', 2), 'Ygra, Eater of All', 'Grizzly Bears'] }, [ability(/gain 3 life/i)], async (s) => {
 			const ygra = one(s, 'me', 'Battlefield', 'Ygra, Eater of All');
 			const bears = one(s, 'me', 'Battlefield', 'Grizzly Bears');
 			await activate(s, bears.id, 'the Bears eaten', () => life(s, 'me') === 23 && counters(s, ygra.id, /p1p1|\+1\/\+1/i) === 2);
@@ -563,7 +561,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 
 	it('Lumra mills four, returns the lands among them tapped, and counts every land', { timeout: T }, async () => {
 		await withBoard(
-			2927,
+			config, 2927,
 			{ hand: ['Lumra, Bellow of the Woods'], battlefield: n('Forest', 6), library: ['Island', 'Grizzly Bears', 'Mountain', 'Shock', ...n('Plains', 6)] },
 			[],
 			async (s) => {
@@ -576,7 +574,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	});
 
 	it('Fountainport: {3}, {T}, pay 1 life makes a Fish', { timeout: T }, async () => {
-		await withBoard(2928, { battlefield: [...n('Plains', 3), 'Fountainport'] }, [ability(/Fish/)], async (s) => {
+		await withBoard(config, 2928, { battlefield: [...n('Plains', 3), 'Fountainport'] }, [ability(/Fish/)], async (s) => {
 			const port = one(s, 'me', 'Battlefield', 'Fountainport');
 			await activate(s, port.id, 'the Fish made', () => count(s, 'me', 'Battlefield', 'Fish Token') === 1);
 			expect(life(s, 'me')).toBe(19);
@@ -589,7 +587,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 		[2, false],
 	] as const) {
 		it(`Fabled Passage with ${lands} other lands: the basic enters ${untapped ? 'and untaps' : 'tapped'}`, { timeout: T }, async () => {
-			await withBoard(2929 + lands, { battlefield: [...n('Plains', lands), 'Fabled Passage'], library: ['Island', 'Forest', ...n('Plains', 6)] }, [], async (s) => {
+			await withBoard(config, 2929 + lands, { battlefield: [...n('Plains', lands), 'Fabled Passage'], library: ['Island', 'Forest', ...n('Plains', 6)] }, [], async (s) => {
 				const passage = one(s, 'me', 'Battlefield', 'Fabled Passage');
 				await activate(s, passage.id, 'the Passage cracked', () => cards(s, 'me', 'Battlefield').filter((c) => c.land).length === lands + 1 && !names(s, 'me', 'Battlefield').includes('Fabled Passage'));
 				expect(names(s, 'me', 'Graveyard')).toEqual(['Fabled Passage']);
@@ -601,7 +599,7 @@ describe.skipIf(!available.ok)(title('Bloomburrow mechanics do what the card say
 	}
 
 	it('Hunter’s Talent enters and makes the Wurm fight-bite the Giant', { timeout: T }, async () => {
-		await withBoard(2933, { hand: ["Hunter's Talent"], battlefield: [...n('Forest', 2), 'Craw Wurm'], aiBattlefield: ['Hill Giant'] }, [], async (s) => {
+		await withBoard(config, 2933, { hand: ["Hunter's Talent"], battlefield: [...n('Forest', 2), 'Craw Wurm'], aiBattlefield: ['Hill Giant'] }, [], async (s) => {
 			const wurm = one(s, 'me', 'Battlefield', 'Craw Wurm');
 			const giant = one(s, 'ai', 'Battlefield', 'Hill Giant');
 			await cast(s, "Hunter's Talent", () => names(s, 'ai', 'Graveyard').includes('Hill Giant'), {

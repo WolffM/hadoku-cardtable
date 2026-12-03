@@ -21,15 +21,11 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import type { ServerFrame } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'where an order’s cards go, read off real Forge'
-	: `where an order’s cards go, read off real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -57,12 +53,11 @@ async function untilOrder(s: Scenario, what: string): Promise<OrderAsk> {
 	return ask;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('where an order’s cards go, read off real Forge', (config) => {
 	it(
 		'Tezzeret’s +1, captioned “Closest to top” by Forge: the bottom of the library, the answer’s first card lowest',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 16, decks: DECKS, scenario: scenarioText('od-tezzeret-pile') });
+			const s = await startScenario(config, { seed: 16, decks: DECKS, scenario: scenarioText('od-tezzeret-pile') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -85,8 +80,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Ponder: the top of the library, the answer’s first card highest',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 11, decks: DECKS, scenario: scenarioText('order-drag-ponder') });
+			const s = await startScenario(config, { seed: 11, decks: DECKS, scenario: scenarioText('order-drag-ponder') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -108,8 +102,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Foresee’s Scry 4: the picked cards under the library, first highest; the rest back on top, first highest',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4, decks: DECKS, scenario: scenarioText('scry-one-prompt') });
+			const s = await startScenario(config, { seed: 4, decks: DECKS, scenario: scenarioText('scry-one-prompt') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {

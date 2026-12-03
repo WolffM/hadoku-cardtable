@@ -19,13 +19,9 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'wave 35 §S follow-up: a 2-mana cast with lands left over, through a real Auto payment window, against real Forge'
-	: `wave 35 §S follow-up: a 2-mana cast with lands left over, through a real Auto payment window, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Mana A', ['40 Mountain']), deck('Mana B', ['40 Mountain'])];
 
@@ -48,12 +44,11 @@ function dump(sent: { seat: number; envelope: { frame: Record<string, unknown> }
 		});
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('wave 35 §S follow-up: a 2-mana cast with lands left over, through a real Auto payment window, against real Forge', (config) => {
 	it(
 		"a 2-mana cast through a real Auto payment window resolves without either seat pressing anything",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 35, decks: DECKS, scenario: scenarioText('two-mana-pass') });
+			const s = await startScenario(config, { seed: 35, decks: DECKS, scenario: scenarioText('two-mana-pass') });
 			try {
 				await finishMulligan(s);
 				const logsBefore = s.logs.length;

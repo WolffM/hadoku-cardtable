@@ -26,16 +26,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { cardRequestOf, composeCardRequest } from '@hadoku/deck';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { loadPool } from '../room/pool.js';
 import { bridgeLaunch, jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { BRIDGE_SOURCE } from '../root.js';
+import { forgeDescribe } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? 'a deck line naming a two-faced card the Scryfall way is the card Forge plays'
-	: `a deck line naming a two-faced card the Scryfall way is the card Forge plays — SKIPPED: ${available.reason}`;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CHECK = join(HERE, 'jvm', 'DeckNamesCheck.java');
@@ -79,9 +77,8 @@ const OTHERS: Record<string, string> = {
 	'Lightning Bolt': 'Lightning Bolt',
 };
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a deck line naming a two-faced card the Scryfall way is the card Forge plays', (config) => {
 	it('every two-faced card of the cube, and one of each other layout, is the card Forge files it under', { timeout: 190_000 }, () => {
-		if (!available.ok) return;
 		const twoFaced = cube.pool.cards.filter((c) => c.name.includes(' // '));
 		expect(twoFaced.map((c) => c.name).sort()).toEqual(Object.keys(CUBE).sort());
 
@@ -94,16 +91,16 @@ describe.skipIf(!available.ok)(title, () => {
 		]);
 		const removed = (line: string): boolean => line === 'Etali, Primal Conqueror // Stomp';
 
-		const launch = bridgeLaunch(available.config, (e) => console.log(`[deck-names.jvm] ${JSON.stringify(e)}`));
+		const launch = bridgeLaunch(config, (e) => console.log(`[deck-names.jvm] ${JSON.stringify(e)}`));
 		const dir = mkdtempSync(join(tmpdir(), 'deck-names-'));
 		try {
 			const file = join(dir, 'lines.txt');
 			writeFileSync(file, [...lines.keys()].join('\n'));
 			// Compiled beside the bridge's classes: `parseDeck` is package-private.
 			const classpath = `${dir}:${launch.args[1]!}`;
-			const javac = spawnSync(join(dirname(available.config.java), 'javac'), ['-proc:none', '-nowarn', '-cp', launch.args[1]!, '-d', dir, CHECK], { encoding: 'utf8', timeout: 120_000 });
+			const javac = spawnSync(join(dirname(config.java), 'javac'), ['-proc:none', '-nowarn', '-cp', launch.args[1]!, '-d', dir, CHECK], { encoding: 'utf8', timeout: 120_000 });
 			expect(javac.status, javac.stderr).toBe(0);
-			const run = spawnSync(available.config.java, ['-cp', classpath, 'DeckNamesCheck', available.config.res, file], {
+			const run = spawnSync(config.java, ['-cp', classpath, 'DeckNamesCheck', config.res, file], {
 				encoding: 'utf8',
 				maxBuffer: 16 * 1024 * 1024,
 				timeout: 180_000,
@@ -127,4 +124,4 @@ describe.skipIf(!available.ok)(title, () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
-});
+}, { jvm: available });

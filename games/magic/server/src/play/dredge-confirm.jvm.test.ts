@@ -13,12 +13,10 @@
  *   pnpm exec vitest run games/magic/server/src/play/dredge-confirm.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DEFAULT_STOP_POLICY } from './auto.js';
-import { available, deck, finishMulligan, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok ? 'an optional replacement’s yes/no names its card and its effect, against real Forge' : `dredge confirm, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Swamp']), deck('Any B', ['40 Island'])];
 
@@ -31,12 +29,11 @@ const sentFrom = (s: Scenario, from: number) =>
     .map((e) => e.frame)
     .filter((f) => f?.method === 'showPromptMessage' || f?.method === 'updateButtons');
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('an optional replacement’s yes/no names its card and its effect, against real Forge', (config) => {
   it(
     'Stinkweed Imp’s dredge asks with its own question and its card, never the turn’s status lines',
     async () => {
-      if (!available.ok) return;
-      const s: Scenario = await startScenario(available.config, { seed: 2311, decks: DECKS, scenario: scenarioText('dredge-confirm'), policy: DEFAULT_STOP_POLICY });
+      const s: Scenario = await startScenario(config, { seed: 2311, decks: DECKS, scenario: scenarioText('dredge-confirm'), policy: DEFAULT_STOP_POLICY });
       try {
         await finishMulligan(s);
         let mark = 0;

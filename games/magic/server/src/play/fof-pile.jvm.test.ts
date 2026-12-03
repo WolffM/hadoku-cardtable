@@ -17,13 +17,10 @@
  *   pnpm exec vitest run games/magic/server/src/play/fof-pile.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'Fact or Fiction’s pile choice, against real Forge'
-	: `Fact or Fiction’s pile choice, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('FoF A', ['40 Island']), deck('FoF B', ['40 Island'])];
 
@@ -48,11 +45,10 @@ function pilesOf(choices: Choice[]): [number, number] {
  * (the first two cards revealed into pile 1, the rest into pile 2), and
  * `caster` answers the pile-choice ask with `wantPile`.
  */
-async function castAndChoose(caster: 0 | 1, wantPile: 1 | 2): Promise<{ hand: string[]; graveyard: string[]; sawHeaders: boolean }> {
-	if (!available.ok) throw new Error('unreachable');
+async function castAndChoose(config: JvmHostConfig, caster: 0 | 1, wantPile: 1 | 2): Promise<{ hand: string[]; graveyard: string[]; sawHeaders: boolean }> {
 	const text = caster === 0 ? scenarioText('fof-pile') : scenarioText('fof-pile').replace('activeplayer=human', 'activeplayer=ai');
 	let sawHeaders = false;
-	const s = await startScenario(available.config, {
+	const s = await startScenario(config, {
 		seed: 2602,
 		decks: DECKS,
 		scenario: text,
@@ -100,12 +96,11 @@ async function castAndChoose(caster: 0 | 1, wantPile: 1 | 2): Promise<{ hand: st
 	}
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Fact or Fiction’s pile choice, against real Forge', (config) => {
 	it(
 		'the caster casts, the opponent separates, the caster picks the full pile: it reaches their hand',
 		async () => {
-			if (!available.ok) return;
-			const { hand, graveyard, sawHeaders } = await castAndChoose(0, 1);
+			const { hand, graveyard, sawHeaders } = await castAndChoose(config, 0, 1);
 			expect(sawHeaders, 'the pile-choice ask carried Forge’s own two sentinel headers, in order').toBe(true);
 			// The separator's reply moved the first two revealed cards (Llanowar Elves, Lightning Bolt) into pile 1.
 			expect(hand).toEqual(['Lightning Bolt', 'Llanowar Elves']);
@@ -117,8 +112,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'the caster picks the OTHER pile: the three left-behind cards reach their hand instead',
 		async () => {
-			if (!available.ok) return;
-			const { hand, graveyard } = await castAndChoose(0, 2);
+			const { hand, graveyard } = await castAndChoose(config, 0, 2);
 			expect(hand).toEqual(['Brainstorm', 'Opt', 'Ponder']);
 			expect(graveyard).toEqual(['Lightning Bolt', 'Llanowar Elves']);
 		},
@@ -128,8 +122,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'the opposite seat: seat 1 casts, seat 0 separates (still a real chooseCardsForEffect), seat 1 chooses',
 		async () => {
-			if (!available.ok) return;
-			const { hand, graveyard, sawHeaders } = await castAndChoose(1, 1);
+			const { hand, graveyard, sawHeaders } = await castAndChoose(config, 1, 1);
 			expect(sawHeaders, 'the pile-choice ask carried Forge’s own two sentinel headers, in order').toBe(true);
 			expect(hand).toEqual(['Lightning Bolt', 'Llanowar Elves']);
 			expect(graveyard).toEqual(['Brainstorm', 'Opt', 'Ponder']);

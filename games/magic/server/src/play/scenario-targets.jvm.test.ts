@@ -38,29 +38,24 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { idsOf } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 /** Evidence files land under the harness's own run directory, never a literal `/tmp`. */
 function evidencePath(name: string): string {
 	return join(process.env.CARDTABLE_PLAY_WORK_DIR ?? tmpdir(), 'evidence', name);
 }
 
-const title = available.ok
-	? 'targets on the wire, set up by a scenario, against real Forge'
-	: `targets on the wire, set up by a scenario, against real Forge — SKIPPED: ${available.reason}`;
-
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('targets on the wire, set up by a scenario, against real Forge', (config) => {
 	it(
 		'the auto-target arrow: TargetCards is on the wire for a mandatory single-target spell',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 1008, decks: DECKS, scenario: scenarioText('auto-target') });
+			const s = await startScenario(config, { seed: 1008, decks: DECKS, scenario: scenarioText('auto-target') });
 			try {
 				await finishMulligan(s);
 				const doomBlade = await waitUntil(
@@ -117,8 +112,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Q18 evidence: an activated ability on the stack is identified by its SOURCE PERMANENT, still on the battlefield',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 18, decks: DECKS, scenario: scenarioText('glint-hawk') });
+			const s = await startScenario(config, { seed: 18, decks: DECKS, scenario: scenarioText('glint-hawk') });
 			try {
 				await finishMulligan(s);
 				const dragon = await waitUntil(

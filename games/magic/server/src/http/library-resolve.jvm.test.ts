@@ -33,7 +33,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { parseDck } from '@hadoku/carddata/dck';
 import { LIBRARY, deckPath } from '@hadoku/deck/library';
@@ -41,11 +41,9 @@ import { LIBRARY, deckPath } from '@hadoku/deck/library';
 import { jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { BRIDGE_SOURCE } from '../root.js';
 import { REPO_ROOT } from '../root.js';
+import { forgeDescribe } from '../play/scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? 'every library card resolves in Forge’s own card database'
-	: `every library card resolves in Forge’s own card database — SKIPPED: ${available.reason}`;
 
 const RESOLVE_CHECK = join(dirname(fileURLToPath(import.meta.url)), 'jvm', 'ResolveCheck.java');
 
@@ -85,18 +83,17 @@ function parseResolveOutput(stdout: string): ResolveResult[] {
 	return results;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('every library card resolves in Forge’s own card database', (config) => {
 	// The spawnSync below already allows the java process 180_000ms; vitest's
 	// own default 5000ms test timeout was killing this before that ever
 	// mattered, even at wave 34's 96-deck size — wave 48 §T's 338 decks (the
 	// library growing 2003-2016 + Modern + Legacy) only made it concrete.
 	it('every (name, set) pair the library plays is a printing Forge itself knows', { timeout: 190_000 }, () => {
-		if (!available.ok) return;
 		const pairs = [...libraryCardSetPairs()].sort();
 		expect(pairs.length).toBeGreaterThan(1000); // 1151 at the time this was written — a sanity floor, not a pin.
 
 		const input = pairs.map((p) => `${p}\n`).join('');
-		const result = spawnSync(available.config.java, ['-cp', available.config.jar, RESOLVE_CHECK, available.config.res], {
+		const result = spawnSync(config.java, ['-cp', config.jar, RESOLVE_CHECK, config.res], {
 			input,
 			encoding: 'utf8',
 			maxBuffer: 64 * 1024 * 1024,
@@ -111,4 +108,4 @@ describe.skipIf(!available.ok)(title, () => {
 		const bad = results.filter((r) => r.kind !== 'OK');
 		expect(bad.map((r) => `${r.kind}\t${r.name}\t${r.set}`)).toEqual([]);
 	});
-});
+}, { jvm: available });

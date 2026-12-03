@@ -7,16 +7,12 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import type { ServerFrame } from '@hadoku/forge-wire';
 
 import { onlyAnswer } from './auto.js';
-import { available, castResolved, cleanupDiscard, deck, forgeFrames, inOwnMain, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'what the caster is shown after casting, against real Forge'
-	: `what the caster is shown after casting, against real Forge — SKIPPED: ${available.reason}`;
+import { castResolved, cleanupDiscard, deck, forgeDescribe, forgeFrames, inOwnMain, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 function dump(s: Scenario, from: number, seats: number[], t0: number): string[] {
 	const out: string[] = [];
@@ -34,12 +30,11 @@ function dump(s: Scenario, from: number, seats: number[], t0: number): string[] 
 	return out;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('what the caster is shown after casting, against real Forge', (config) => {
 	it(
 		'casts a spell and reports who holds priority and which stop fired',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 32,
 				decks: [deck('P A', ['30 Mountain', '30 Lightning Bolt']), deck('P B', ['30 Mountain', '30 Lightning Bolt'])],
 			});
@@ -159,9 +154,8 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Q7: "Select target spell" with one spell on the stack is a getChoices with min 0, which onlyAnswer rightly leaves',
 		async () => {
-			if (!available.ok) return;
 			const cards = ['25 Island', '20 Mana Leak', '15 Memnite'];
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 7,
 				decks: [deck('C A', cards), deck('C B', cards)],
 				// The player's own answer to the target question: the one spell.

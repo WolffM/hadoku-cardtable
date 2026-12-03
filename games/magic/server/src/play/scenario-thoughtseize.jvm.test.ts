@@ -37,14 +37,11 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { ServerFrame } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, forgeFrames, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'R4: casting Thoughtseize, against real Forge'
-	: `R4: casting Thoughtseize, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Seize A', ['40 Mountain']), deck('Seize B', ['40 Mountain'])];
 
@@ -77,9 +74,8 @@ interface Hand {
 	mtn: { id: number };
 }
 
-async function castThoughtseize(seed: number): Promise<{ s: Scenario; hand: Hand; oppId: number; mark: number; t0: number }> {
-	if (!available.ok) throw new Error(available.reason);
-	const s = await startScenario(available.config, { seed, decks: DECKS, scenario: scenarioText('thoughtseize') });
+async function castThoughtseize(config: JvmHostConfig, seed: number): Promise<{ s: Scenario; hand: Hand; oppId: number; mark: number; t0: number }> {
+	const s = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText('thoughtseize') });
 	await finishMulligan(s);
 	await waitUntil(() => s.zone(0, 'Hand').some((c) => c.name === 'Thoughtseize'), "seat 0's hand to reflect Thoughtseize", 20_000, s);
 	const seize = s.zone(0, 'Hand').find((c) => c.name === 'Thoughtseize');
@@ -131,12 +127,11 @@ async function castThoughtseize(seed: number): Promise<{ s: Scenario; hand: Hand
 	return { s, hand: { seize, mystic, guide, mtn }, oppId, mark, t0 };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('R4: casting Thoughtseize, against real Forge', (config) => {
 	it(
 		'the fold: ONE ask reaches the caster (the whole hand visible, only nonland choosable), and the discarder sees NO ask at all',
 		async () => {
-			if (!available.ok) return;
-			const { s, hand, mark, t0 } = await castThoughtseize(3001);
+			const { s, hand, mark, t0 } = await castThoughtseize(config, 3001);
 			try {
 				const mergedAsk = await waitUntil(
 					() => {
@@ -217,8 +212,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'the land is never a legal choice: picking the land is refused by Forge itself',
 		async () => {
-			if (!available.ok) return;
-			const { s, hand, mark } = await castThoughtseize(3002);
+			const { s, hand, mark } = await castThoughtseize(config, 3002);
 			try {
 				const mergedAsk = await waitUntil(
 					() => {
@@ -279,8 +273,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'conceding while its own question is open (the Thoughtseize pick, unanswered) ends the game, seat 0 the loser',
 		async () => {
-			if (!available.ok) return;
-			const { s, mark } = await castThoughtseize(3003);
+			const { s, mark } = await castThoughtseize(config, 3003);
 			try {
 				await waitUntil(
 					() => s.sent.slice(mark).some((x) => x.seat === 0 && x.envelope.frame.kind === 'ask' && x.envelope.frame.method === 'chooseSingleEntityForEffect'),

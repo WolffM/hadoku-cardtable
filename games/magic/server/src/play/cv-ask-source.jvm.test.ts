@@ -11,12 +11,10 @@
  *   pnpm exec vitest run games/magic/server/src/play/cv-ask-source.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { ServerFrame } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = (t: string): string => (available.ok ? t : `${t} — SKIPPED: ${available.reason}`);
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 type Frame = ServerFrame & Record<string, unknown>;
 
@@ -30,9 +28,9 @@ function reply(f: Frame): unknown {
 	return undefined;
 }
 
-describe.skipIf(!available.ok)(title('an ask carries its source card, against real Forge'), () => {
+forgeDescribe('an ask carries its source card, against real Forge', (config) => {
 	it('Cavern of Souls played from the hand: its creature-type question names Cavern and Forge’s text for the effect', async () => {
-		const s = await startScenario(available.ok ? available.config : (undefined as never), {
+		const s = await startScenario(config, {
 			seed: 11,
 			decks: [deck('cv-a', ['20 Mountain']), deck('cv-b', ['20 Mountain'])],
 			names: ['Alice', 'Bob'],

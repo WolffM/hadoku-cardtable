@@ -1,12 +1,9 @@
 /**
  * Can a match whose public stream has expired be rebuilt from its action log alone
- * (`docs/planning/wave77-2026-10-27.md` §D, `docs/planning/wave78-2026-10-27.md` §A)? Proven here,
- * cheapest first:
+ * (`docs/planning/wave77-2026-10-27.md` §D, `docs/planning/wave78-2026-10-27.md` §A)? Proven here
+ * against real Forge, cheapest first; what needs no JVM is in `rebuild.test.ts`:
  *
- * - `canRebuild` is a pure gate (every seat human, this server's own pin/bridge, a seed) — fast,
- *   always run.
- * - `rebuild` runs one at a time per server, and how it sends a log's rewind and its trailing
- *   concede — fast, a stub host, always run. A refused rebuild writes nothing.
+ * - `currentForge` reads the pin off the jar this server runs.
  * - Forge's concede is in the log whichever seat makes it, the one holding priority or the one
  *   waiting on it — one short real game a case.
  * - A real two-human match, driven by a crude scripted player, is recorded through the REAL
@@ -22,26 +19,24 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 import { ClientFrameSchema, deltaKey, DELTA_TYPE, type ServerFrame } from '@hadoku/forge-wire';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import type { ServerEnvelope } from '@hadoku/shared';
 
 import type { DeckCosts } from '../deck-colors.js';
-import { jvmHostFactory as jvmHostFactoryGeneric } from '@hadoku/game-server/play/host';
 import type { MatchSpec } from '@hadoku/game-server/play/match-host';
-import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
-import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
+import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
+import type { BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
-const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
 import { createMatchRegistry } from '../match.js';
 import { WATCHER_SEAT } from '../match/forge-session.js';
 import { boardDiff, boardDigest, normalisedBoard } from './position.js';
-import { available as scenarioJvm, deck, finishMulligan, inOwnMain, nightly, startScenario, waitUntil } from '../scenario.js';
+import { deck, finishMulligan, forgeDescribe, forgeJvmHostFactory, inOwnMain, startScenario, waitUntil } from '../scenario.js';
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';
 import { foldFrames, type StateFrame, type WireObj } from '../visibility.js';
 import { createRecorder, forgePin } from './recorder.js';
-import { createMatchRecordingWriter, readLines, type PublicEnvLine } from '@hadoku/game-server/play/recording/writer';
+import { readLines, type PublicEnvLine } from '@hadoku/game-server/play/recording/writer';
 import {
 	actionLogPath,
 	canRebuild,
@@ -54,17 +49,11 @@ import {
 import { BRIDGE_SOURCE } from '../../root.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = !available.ok
-	? `rebuild from the action log [nightly] — SKIPPED: ${available.reason}`
-	: !nightly
-		? 'rebuild from the action log [nightly] — SKIPPED: CARDTABLE_JVM_NIGHTLY is not 1'
-		: 'rebuild from the action log [nightly]';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-function precon(name: string): string {
-	if (!available.ok) throw new Error('unreachable');
-	return readFileSync(join(available.config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
+function precon(config: JvmHostConfig, name: string): string {
+	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
 }
 
 const recordingsDir = process.env.CARDTABLE_RECORDINGS_DIR ?? join(tmpdir(), 'cardtable-rebuild-test');
@@ -79,362 +68,20 @@ const boardOfEnvelopeFrames = (frames: readonly ServerFrame[]): string => normal
 /** The game log lines a stream's frames carry, as their text, in order. */
 const logTexts = (frames: readonly ServerFrame[]): string[] => frames.filter((f) => f.method === 'message' && (f as { log?: unknown }).log !== undefined).map((f) => (f as { message: string }).message);
 
-/* ── canRebuild: fast, no JVM ─────────────────────────────────────────────────────────────── */
-
-describe('canRebuild', () => {
-	const specWith = (seed: number | undefined, seat1Ai: boolean): ForgeMatchSpec => ({
-		seed,
-		seats: [
-			{ name: 'A', ai: false, deck: null },
-			{ name: 'B', ai: seat1Ai, deck: null },
-		],
-	});
-	const running = { pin: 'pin-1', bridge: 'bridge-1' };
-
-	it('refuses an AI seat: the AI never decides in a replay', () => {
-		const r = canRebuild({ pin: 'pin-1', bridge: 'bridge-1', spec: specWith(1, true) }, running);
-		expect(r).toEqual({ ok: false, reason: expect.stringContaining('AI') as unknown as string });
-	});
-
-	it('refuses when this server cannot resolve its own Forge', () => {
-		const r = canRebuild({ pin: 'pin-1', bridge: 'bridge-1', spec: specWith(1, false) }, null);
-		expect(r).toEqual({ ok: false, reason: expect.stringContaining('not available') as unknown as string });
-	});
-
-	it('refuses an unpinned jar on either side', () => {
-		expect(canRebuild({ pin: null, bridge: 'bridge-1', spec: specWith(1, false) }, running).ok).toBe(false);
-		expect(canRebuild({ pin: 'pin-1', bridge: 'bridge-1', spec: specWith(1, false) }, { pin: null, bridge: 'bridge-1' }).ok).toBe(false);
-	});
-
-	it('refuses a different jar (pin)', () => {
-		const r = canRebuild({ pin: 'other-pin', bridge: 'bridge-1', spec: specWith(1, false) }, running);
-		expect(r.ok).toBe(false);
-	});
-
-	it('refuses a different bridge', () => {
-		const r = canRebuild({ pin: 'pin-1', bridge: 'other-bridge', spec: specWith(1, false) }, running);
-		expect(r.ok).toBe(false);
-	});
-
-	it('refuses a spec with no seed', () => {
-		const r = canRebuild({ pin: 'pin-1', bridge: 'bridge-1', spec: specWith(undefined, false) }, running);
-		expect(r.ok).toBe(false);
-	});
-
-	it('allows two humans, this server\'s own pin and bridge, and a seed', () => {
-		const r = canRebuild({ pin: 'pin-1', bridge: 'bridge-1', spec: specWith(1, false) }, running);
-		expect(r).toEqual({ ok: true });
-	});
-
+forgeDescribe('canRebuild', (config) => {
 	it('currentForge resolves the live jar\'s pin, from its name or its bundle directory', () => {
-		if (!available.ok) return;
 		const forge = currentForge();
 		expect(forge).not.toBeNull();
 		// Production names the jar `<pin>.jar`; CI's bundle names it `<pin>/forge.jar` (`forgePin`).
-		expect(forge!.pin).toBe(forgePin(available.config.jar));
+		expect(forge!.pin).toBe(forgePin(config.jar));
 		expect(forge!.pin).toMatch(/^[0-9a-f]{40}$/);
 		expect(forge!.bridge).toMatch(/^[0-9a-f]{64}$/);
 	});
-});
-
-/* ── one rebuild at a time per server: fast, a stub host, no JVM ───────────────────────────── */
-
-describe('rebuild: one at a time per server', () => {
-	it('never starts the second while the first is still running', async () => {
-		const dir = join(recordingsDir, 'mutex');
-		mkdirSync(dir, { recursive: true });
-		const writerFor = (matchId: string) =>
-			createMatchRecordingWriter({
-				dir,
-				matchId,
-				actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-				publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
-				log: () => {},
-			});
-		// A reply, not an act: a reply waits for its ask, which this stub host (silent) never
-		// produces, so the drive loop is still blocked on command 0 when the second `rebuild` call
-		// starts — exactly what this test needs to prove they never overlap.
-		const cmd: Omit<ActionCmdLine, 't'> = { seat: 0, cmd: { t: 'reply', seat: 0, callId: 'never-mapped', result: null } };
-		for (const matchId of ['mutex-1', 'mutex-2']) {
-			const writer = writerFor(matchId);
-			writer.actionCmd(cmd);
-			await writer.finish({ endedAt: new Date().toISOString(), reason: 'test' }, { endedAt: new Date().toISOString(), winner: null });
-			rmSync(publicStreamPath(dir, matchId)); // simulate "expired" — only the action log is used
-		}
-
-		const order: string[] = [];
-		const stubHostFor = (label: string) => (_id: string, _spec: MatchSpec, _events: unknown) => {
-			order.push(`start:${label}`);
-			return { send: () => {}, stop: () => {} };
-		};
-		const depsFor = (label: string) => ({ recordingsDir: dir, host: stubHostFor(label), log: () => {}, deckCosts, positionBudgetMs: 60, running: { pin: 'p', bridge: 'b' } });
-
-		const [r1, r2] = await Promise.all([
-			rebuild('mutex-1', depsFor('mutex-1')).then((r) => {
-				order.push('end:mutex-1');
-				return r;
-			}),
-			rebuild('mutex-2', depsFor('mutex-2')).then((r) => {
-				order.push('end:mutex-2');
-				return r;
-			}),
-		]);
-
-		expect(order.indexOf('start:mutex-2')).toBeGreaterThan(order.indexOf('end:mutex-1'));
-		expect(r1.ok).toBe(false);
-		expect(r2.ok).toBe(false);
-		// A refused rebuild writes nothing: a different game is never served.
-		for (const matchId of ['mutex-1', 'mutex-2']) expect(existsSync(publicStreamPath(dir, matchId))).toBe(false);
-	});
-});
-
-describe('rebuild: a rewind in the log', () => {
-	it('is sent at the rebuilt run\'s own history once the seat can take an action back, and waits for Forge to do it', async () => {
-		const dir = join(recordingsDir, 'rewind');
-		mkdirSync(dir, { recursive: true });
-		const matchId = 'rewind-1';
-		const writer = createMatchRecordingWriter({
-			dir,
-			matchId,
-			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
-			log: () => {},
-		});
-		// The live run's history was at 3; the rebuilt run's is its own.
-		writer.actionCmd({ seat: 0, cmd: { t: 'rewind', seat: 0, version: 3 } });
-		await writer.finish({ endedAt: new Date().toISOString(), reason: 'test' }, { endedAt: new Date().toISOString(), winner: null });
-		rmSync(publicStreamPath(dir, matchId));
-
-		const sent: BridgeCommand[] = [];
-		const host = (_id: string, _spec: MatchSpec, events: { line(l: BridgeLine): void }) => {
-			setTimeout(() => events.line({ t: 'undo', seat: 0, can: false, version: 6 }), 5);
-			setTimeout(() => events.line({ t: 'undo', seat: 0, can: true, version: 7 }), 20);
-			return {
-				send: (c: BridgeCommand) => {
-					sent.push(c);
-					if (c.t === 'rewind') setTimeout(() => events.line({ t: 'rewind', seat: c.seat, ok: c.version === 7, version: c.version }), 5);
-				},
-				stop: () => {},
-			};
-		};
-		const r = await rebuild(matchId, { recordingsDir: dir, host, log: () => {}, deckCosts, positionBudgetMs: 2_000, running: { pin: 'p', bridge: 'b' } });
-		expect(sent.filter((c) => c.t === 'rewind')).toEqual([{ t: 'rewind', seat: 0, version: 7 }]);
-		// The stub plays no game, so its boards are not the recording's: refused, never a different game.
-		expect(r.ok).toBe(false);
-		if (!r.ok) expect(r.reason).not.toMatch(/rewind/);
-		expect(existsSync(publicStreamPath(dir, matchId))).toBe(false);
-	});
-});
-
-describe('rebuild: where it settles', () => {
-	/** A seat's whole board as one `setGameView`: a card, and the game over or not. */
-	const view = (seat: number, gameOver: boolean): BridgeLine => ({
-		t: 'frame',
-		seat,
-		frame: { kind: 'notify', method: 'setGameView', payload: { gameView: { 'card:1': { _type: 1, _id: 1, Name: 'Lightning Bolt' }, ...(gameOver ? { 'game:1': { _type: 3, _id: 1, GameOver: { t: 'bool', v: true } } } : {}) }, sequenceNumber: 0 } },
-	});
-	/** A seat shown its player, which is when its game controller is wired (`rebuild.ts`'s `wired`): a concede waits for it. */
-	const opened = (seat: number): BridgeLine => ({ t: 'frame', seat, frame: { kind: 'notify', method: 'openView', payload: { myPlayers: [seat] } } });
-
-	it('a log with no commands waits for the rebuilt game to draw its first board, however long the JVM takes to boot, before it settles', async () => {
-		const dir = join(recordingsDir, 'no-commands');
-		mkdirSync(dir, { recursive: true });
-		const matchId = 'no-commands-1';
-		// The match ended before anyone acted: its board is the one Forge drew at the start.
-		const board = (seat: number): BridgeLine => ({ t: 'frame', seat, frame: { kind: 'notify', method: 'setGameView', payload: { gameView: { 'card:1': { _type: 1, _id: 1, Name: 'Lightning Bolt' } }, sequenceNumber: 0 } } });
-		const writer = createMatchRecordingWriter({
-			dir,
-			matchId,
-			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
-			log: () => {},
-		});
-		const boards: [string, string] = [boardDigest([board(0)], 0), boardDigest([board(1)], 1)];
-		await writer.finish({ endedAt: new Date().toISOString(), reason: 'test', boards }, { endedAt: new Date().toISOString(), winner: null });
-		rmSync(publicStreamPath(dir, matchId));
-
-		// A cold JVM: nothing for longer than the quiet window the rebuild settles on (1.5 s).
-		const host = (_id: string, _spec: MatchSpec, events: { line(l: BridgeLine): void }) => {
-			setTimeout(() => {
-				events.line(board(0));
-				events.line(board(1));
-			}, 2_000);
-			return { send: () => {}, stop: () => {} };
-		};
-		const r = await rebuild(matchId, { recordingsDir: dir, host, log: () => {}, deckCosts, positionBudgetMs: 10_000, running: { pin: 'p', bridge: 'b' } });
-		expect(r.ok, r.ok ? '' : r.reason).toBe(true);
-	}, 20_000);
-
-	it.each([
-		{ live: 'never showed', liveGameOver: [false, false], sends: 0 },
-		{ live: 'showed', liveGameOver: [true, true], sends: 1 },
-		// The JVM ended between the two seats' screens: one got the concede's board, the other never did.
-		{ live: "showed on seat 0's screen alone", liveGameOver: [true, false], sends: 1 },
-	])('a trailing concede the live board $live is sent $sends time(s): stopping a match concedes, then ends the JVM', async ({ liveGameOver, sends }) => {
-		const matchId = `teardown-concede-${liveGameOver.join('-')}`;
-		const dir = join(recordingsDir, matchId);
-		mkdirSync(dir, { recursive: true });
-		const writer = createMatchRecordingWriter({
-			dir,
-			matchId,
-			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
-			log: () => {},
-		});
-		// Forge applied the stop's concede, and the log kept it; the board it led to reached the live run, or the JVM ended first.
-		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: { kind: 'act', method: 'concede' } } });
-		const boards: [string, string] = [boardDigest([opened(0), view(0, liveGameOver[0]!)], 0), boardDigest([opened(1), view(1, liveGameOver[1]!)], 1)];
-		await writer.finish({ endedAt: new Date().toISOString(), reason: 'stopped', boards }, { endedAt: new Date().toISOString(), winner: null });
-		rmSync(publicStreamPath(dir, matchId));
-
-		const sent: BridgeCommand[] = [];
-		const host = (_id: string, _spec: MatchSpec, events: { line(l: BridgeLine): void }) => {
-			setTimeout(() => {
-				events.line(opened(0));
-				events.line(opened(1));
-				events.line(view(0, false));
-				events.line(view(1, false));
-				events.line({ t: 'input', seat: 0, open: true, input: 'i1' });
-			}, 5);
-			return {
-				send: (c: BridgeCommand) => {
-					sent.push(c);
-					if (c.t !== 'act') return;
-					setTimeout(() => {
-						events.line({ t: 'applied', seat: 0, seq: 0, input: 'i1', act: c.frame as never });
-						events.line(view(0, true));
-						events.line(view(1, true));
-					}, 5);
-				},
-				stop: () => {},
-			};
-		};
-		const r = await rebuild(matchId, { recordingsDir: dir, host, log: () => {}, deckCosts, positionBudgetMs: 10_000, running: { pin: 'p', bridge: 'b' } });
-		expect(r.ok, r.ok ? '' : r.reason).toBe(true);
-		expect(sent).toHaveLength(sends);
-		if (r.ok) expect(r.perSeatBoard, 'each seat ends on the board the live run ended on').toEqual(boards);
-	}, 20_000);
-
-	// A stopped match is freed at the stop (`match.ts`'s registry), so its watchers are told nothing Forge writes
-	// after it, and the game over its concede leads to is ignored: the replay ends where they were left, winnerless.
-	// A match that ended on its own game over told its watchers that end, its log lines and its winner.
-	it.each([
-		{ reason: 'stopped', endTold: false },
-		{ reason: 'game-over', endTold: true },
-	])('the rebuilt watchers are told a trailing concede\'s log lines, game over and winner only as the live ones were: a match that ended $reason', async ({ reason, endTold }) => {
-		const matchId = `teardown-end-${reason}`;
-		const dir = join(recordingsDir, matchId);
-		mkdirSync(dir, { recursive: true });
-		const writer = createMatchRecordingWriter({
-			dir,
-			matchId,
-			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
-			log: () => {},
-		});
-		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: { kind: 'act', method: 'concede' } } });
-		const boards: [string, string] = [boardDigest([opened(0), view(0, true)], 0), boardDigest([opened(1), view(1, true)], 1)];
-		await writer.finish({ endedAt: new Date().toISOString(), reason, boards }, { endedAt: new Date().toISOString(), winner: endTold ? 1 : null });
-		rmSync(publicStreamPath(dir, matchId));
-
-		const said = (text: string): BridgeLine => ({ t: 'log', type: 'GAME_OUTCOME', players: [0, 1].map((player) => ({ player, text, cards: [] })) });
-		const host = (_id: string, _spec: MatchSpec, events: { line(l: BridgeLine): void }) => {
-			setTimeout(() => {
-				events.line(opened(0));
-				events.line(opened(1));
-				events.line(view(0, false));
-				events.line(view(1, false));
-				events.line(said('Turn 1 (A)'));
-				events.line({ t: 'input', seat: 0, open: true, input: 'i1' });
-			}, 5);
-			return {
-				send: (c: BridgeCommand) => {
-					if (c.t !== 'act') return;
-					setTimeout(() => {
-						events.line({ t: 'applied', seat: 0, seq: 0, input: 'i1', act: c.frame as never });
-						events.line(said('A has conceded'));
-						events.line(said('B has won because all opponents have lost'));
-						events.line(view(0, true));
-						events.line(view(1, true));
-						events.line({ t: 'gameover', winner: 'B', losers: [0] });
-					}, 5);
-				},
-				stop: () => {},
-			};
-		};
-		const r = await rebuild(matchId, { recordingsDir: dir, host, log: () => {}, deckCosts, positionBudgetMs: 10_000, running: { pin: 'p', bridge: 'b' } });
-		expect(r.ok, r.ok ? '' : r.reason).toBe(true);
-		if (!r.ok) return;
-		const frames = r.lines.flatMap((l) => (l.t === 'env' ? [(l.env as ServerEnvelope).frame] : []));
-		expect(logTexts(frames)).toEqual(endTold ? ['Turn 1 (A)', 'A has conceded', 'B has won because all opponents have lost'] : ['Turn 1 (A)']);
-		expect(frames.some((f) => f.method === 'finishGame')).toBe(endTold);
-		expect(r.lines.find((l) => l.t === 'end')).toMatchObject({ winner: endTold ? 1 : null });
-	}, 20_000);
-
-	// Stopping a match concedes every seat, then lets go of every ask a seat is parked on, unlogged
-	// (`PlayBridge.java`'s `endGame`). Whichever seat's concede Forge ran first is the log's, and here
-	// seat 0 is parked on the ask its own click opened, so neither seat has an open input.
-	it.each([
-		{ conceder: 0, who: 'the seat parked on its own ask' },
-		{ conceder: 1, who: 'the seat waiting on its opponent' },
-	])('a stop\'s concede from $who is sent with no open input, and the ask the log never answers is let go after it', async ({ conceder }) => {
-		const matchId = `stop-open-ask-${conceder}`;
-		const dir = join(recordingsDir, matchId);
-		mkdirSync(dir, { recursive: true });
-		const writer = createMatchRecordingWriter({
-			dir,
-			matchId,
-			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
-			log: () => {},
-		});
-		const click = { kind: 'act', method: 'selectCard', card: { kind: 'card', id: 1 }, otherCardViewsToSelect: [], triggerEvent: null } as const;
-		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: click } });
-		writer.actionCmd({ seat: conceder, cmd: { t: 'act', seat: conceder, frame: { kind: 'act', method: 'concede' } } });
-		await writer.finish({ endedAt: new Date().toISOString(), reason: 'stopped', boards: [boardDigest([opened(0), view(0, true)], 0), boardDigest([opened(1), view(1, true)], 1)] }, { endedAt: new Date().toISOString(), winner: null });
-		rmSync(publicStreamPath(dir, matchId));
-
-		const sent: BridgeCommand[] = [];
-		const host = (_id: string, _spec: MatchSpec, events: { line(l: BridgeLine): void }) => {
-			let held: number | null = null;
-			setTimeout(() => {
-				events.line(opened(0));
-				events.line(opened(1));
-				events.line(view(0, false));
-				events.line(view(1, false));
-				// Seat 0 holds priority; seat 1 waits on it, and has never had an input of its own.
-				events.line({ t: 'input', seat: 0, open: true, input: 'priority' });
-			}, 5);
-			return {
-				send: (c: BridgeCommand) => {
-					sent.push(c);
-					setTimeout(() => {
-						if (c.t === 'act' && c.frame.method === 'selectCard') {
-							events.line({ t: 'applied', seat: 0, seq: 1, input: 'priority', act: c.frame as never });
-							events.line({ t: 'input', seat: 0, open: false });
-							events.line({ t: 'frame', seat: 0, frame: { kind: 'ask', callId: 'live-1', method: 'getAbilityToPlay' } as never });
-						} else if (c.t === 'act' && c.frame.method === 'concede') {
-							// Forge takes it behind the act that holds the game: seat 0's click, parked on its ask.
-							held = c.seat;
-						} else if (c.t === 'abort' && held !== null) {
-							events.line({ t: 'applied', seat: held, seq: 2, input: 'none', act: { kind: 'act', method: 'concede' } as never });
-							events.line(view(0, true));
-							events.line(view(1, true));
-						}
-					}, 5);
-				},
-				stop: () => {},
-			};
-		};
-		const r = await rebuild(matchId, { recordingsDir: dir, host, log: () => {}, deckCosts, positionBudgetMs: 10_000, running: { pin: 'p', bridge: 'b' } });
-		expect(r.ok, r.ok ? '' : r.reason).toBe(true);
-		expect(sent.map((c) => (c.t === 'act' ? `act ${c.seat} ${c.frame.method}` : c.t === 'abort' ? `abort ${c.seat} ${c.callId}` : c.t))).toEqual(['act 0 selectCard', `act ${conceder} concede`, 'abort 0 live-1']);
-	}, 20_000);
-});
+}, { jvm: available });
 
 /* ── a concede is in the log, whoever's input is open: real Forge, one short game a case ────── */
 
-describe.skipIf(!scenarioJvm.ok)(scenarioJvm.ok ? 'a concede Forge runs is echoed as applied, against real Forge' : `a concede Forge runs is echoed as applied — SKIPPED: ${scenarioJvm.reason}`, () => {
+forgeDescribe('a concede Forge runs is echoed as applied, against real Forge', (config) => {
 	// The seat holding priority has an input open; its opponent waits on it with none. Forge runs a
 	// concede from either, so the log (every act Forge echoed applied) must hold either: one it lacked
 	// left its game's rebuild on the board before the concede.
@@ -442,8 +89,7 @@ describe.skipIf(!scenarioJvm.ok)(scenarioJvm.ok ? 'a concede Forge runs is echoe
 		{ who: 'holding priority', holding: true, input: 'InputPassPriority' },
 		{ who: 'waiting on its opponent', holding: false, input: 'none' },
 	])('the seat $who concedes: one applied concede, and it lost', async ({ holding, input }) => {
-		if (!scenarioJvm.ok) return;
-		const s = await startScenario(scenarioJvm.config, { seed: 20261201, decks: [deck('Mountains', ['40 Mountain']), deck('Islands', ['40 Island'])] });
+		const s = await startScenario(config, { seed: 20261201, decks: [deck('Mountains', ['40 Mountain']), deck('Islands', ['40 Island'])] });
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => {
@@ -468,19 +114,18 @@ describe.skipIf(!scenarioJvm.ok)(scenarioJvm.ok ? 'a concede Forge runs is echoe
 
 /* ── a real match, rebuilt on a second JVM ──────────────────────────────────────────────────── */
 
-describe.skipIf(!available.ok || !nightly)(title, () => {
+forgeDescribe('rebuild from the action log [nightly]', (config) => {
 	afterAll(async () => {
 		await waitUntil(() => liveJvmCount() === 0, 'every JVM to exit', 20_000);
 	});
 
 	it('rebuilds the same game, and the same watcher stream, from the action log alone', async () => {
-		if (!available.ok) return;
 		const spec: ForgeMatchSpec = {
 			seed: Number(process.env.CARDTABLE_PLAY_SEED ?? 20261027),
 			seats: [
 				// Names no card's text has as a word: the rebuild reads each wherever Forge writes it (`position.ts`).
-				{ name: 'Alba', ai: false, deck: precon(process.env.CARDTABLE_REBUILD_DECK_A ?? 'Spirit Flames') },
-				{ name: 'Brio', ai: false, deck: precon(process.env.CARDTABLE_REBUILD_DECK_B ?? 'Decay') },
+				{ name: 'Alba', ai: false, deck: precon(config, process.env.CARDTABLE_REBUILD_DECK_A ?? 'Spirit Flames') },
+				{ name: 'Brio', ai: false, deck: precon(config, process.env.CARDTABLE_REBUILD_DECK_B ?? 'Decay') },
 			],
 		};
 
@@ -500,7 +145,7 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 			deckCosts,
 			log: () => {},
 		});
-		const jvmA = queueColdStarts(jvmHostFactory({ ...available.config, workDir: join(available.config.workDir, 'a') }, { warm: false, log: () => {} }), COLD_STARTS, () => {});
+		const jvmA = queueColdStarts(forgeJvmHostFactory({ ...config, workDir: join(config.workDir, 'a') }, { warm: false, log: () => {} }), COLD_STARTS, () => {});
 		const hostedA = recorder.host(jvmA);
 		const registry = createMatchRegistry({
 			host: (id, s, events) => {
@@ -682,7 +327,7 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 
 		// ---- Rebuild it on a second JVM, through the same kind of queued factory a real server uses. ----
 		// A pool of its own directory, as the server's rebuild pool has: one sharing jvmA's would take its JVMs back.
-		const jvmR = queueColdStarts(jvmHostFactory({ ...available.config, workDir: join(available.config.workDir, 'rebuild') }, { warm: false, log: () => {} }), COLD_STARTS, () => {});
+		const jvmR = queueColdStarts(forgeJvmHostFactory({ ...config, workDir: join(config.workDir, 'rebuild') }, { warm: false, log: () => {} }), COLD_STARTS, () => {});
 		const tR = Date.now();
 		const result = await rebuild(matchId, { recordingsDir, host: jvmR, log: (e) => console.log('[rebuild-log]', JSON.stringify(e)), deckCosts });
 		const rebuildMs = Date.now() - tR;
@@ -711,4 +356,4 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 		const rebuiltWatcherBoard = boardOfEnvelopeFrames(rebuiltEnvs.map((e) => (e.env as ServerEnvelope).frame));
 		expect(boardDiff(liveWatcherBoard, rebuiltWatcherBoard), 'the rebuilt watcher stream ends on the live one\'s board').toBe('same');
 	}, 900_000);
-});
+}, { jvm: available, nightly: true });

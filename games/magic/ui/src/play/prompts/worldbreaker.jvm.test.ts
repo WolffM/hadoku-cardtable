@@ -35,14 +35,11 @@
  *   pnpm exec vitest run games/magic/ui/src/play/prompts/worldbreaker.jvm.test.ts --fileParallelism=false
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { classifySelection } from './SelectionPrompt.tsx';
-
-const title = available.ok
-  ? "W16: World Breaker's cast-trigger target, against a real Forge match"
-  : `W16: World Breaker's cast-trigger target, against a real Forge match — SKIPPED: ${available.reason}`;
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('WB A', ['40 Mountain']), deck('WB B', ['40 Mountain'])];
 
@@ -52,9 +49,8 @@ interface OpenSelection {
   max: number;
 }
 
-async function castWorldBreakerAndWaitForTarget(seed: number): Promise<{ s: Scenario; selection: OpenSelection }> {
-  if (!available.ok) throw new Error(available.reason);
-  const s = await startScenario(available.config, { seed, decks: DECKS, scenario: scenarioText('w42-worldbreaker') });
+async function castWorldBreakerAndWaitForTarget(config: JvmHostConfig, seed: number): Promise<{ s: Scenario; selection: OpenSelection }> {
+  const s = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText('w42-worldbreaker') });
   await finishMulligan(s);
   // A cast sent before Forge's priority input is live is dropped, and the
   // hand can show the card a frame before that input opens.
@@ -92,12 +88,11 @@ async function castWorldBreakerAndWaitForTarget(seed: number): Promise<{ s: Scen
   return { s, selection };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("W16: World Breaker's cast-trigger target, against a real Forge match", (config) => {
   it(
     'is a real setSelectables naming every land on the table (on-board), carrying Forge’s own trigger text — the data a pop-up needs is on the wire',
     async () => {
-      if (!available.ok) return;
-      const { s, selection } = await castWorldBreakerAndWaitForTarget(5301);
+      const { s, selection } = await castWorldBreakerAndWaitForTarget(config, 5301);
       try {
         expect(selection.min).toBe(1);
         expect(selection.max).toBe(1);
@@ -131,8 +126,7 @@ describe.skipIf(!available.ok)(title, () => {
   it(
     'clicking one of the on-board targets exiles exactly that permanent',
     async () => {
-      if (!available.ok) return;
-      const { s, selection } = await castWorldBreakerAndWaitForTarget(5302);
+      const { s, selection } = await castWorldBreakerAndWaitForTarget(config, 5302);
       try {
         const targetId = selection.cards.find((id) => s.zone(1, 'Battlefield').some((c) => c.id === id)) ?? selection.cards[0]!;
         s.select(0, targetId);

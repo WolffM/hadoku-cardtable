@@ -33,37 +33,31 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { ClientFrameSchema, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { jvmHostFactory as jvmHostFactoryGeneric } from '@hadoku/game-server/play/host';
 import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
-import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
-const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
+import type { BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry } from './match.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { BRIDGE_SOURCE } from '../root.js';
-import { waitUntil } from './scenario.js';
+import { forgeDescribe, forgeJvmHostFactory, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? 'the London mulligan step, against real Forge'
-	: `the London mulligan step, against real Forge — SKIPPED: ${available.reason}`;
 
 function deck(name: string, lines: readonly string[]): string {
 	return `[metadata]\nName=${name}\n[main]\n${lines.join('\n')}\n`;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the London mulligan step, against real Forge', (config) => {
 	it(
 		'carries the Mulligan flag true at the London step and false once it is answered',
 		async () => {
-			if (!available.ok) return;
 			const raw: BridgeLine[] = [];
 			const sent: { seat: number; envelope: ServerEnvelope }[] = [];
 			const logs: Record<string, unknown>[] = [];
-			const jvm = jvmHostFactory(available.config, { warm: false, log: (e) => logs.push(e) });
+			const jvm = forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
 
 			const registry = createMatchRegistry({
 				host: (id, spec, events) => jvm(id, spec, { ...events, line: (l) => { raw.push(l); events.line(l); } }),
@@ -196,10 +190,9 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'asks keep-or-mulligan on the full new hand and puts the card back only after Keep',
 		async () => {
-			if (!available.ok) return;
 			const sent: { seat: number; envelope: ServerEnvelope }[] = [];
 			const logs: Record<string, unknown>[] = [];
-			const jvm = jvmHostFactory(available.config, { warm: false, log: (e) => logs.push(e) });
+			const jvm = forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
 			const registry = createMatchRegistry({
 				host: (id, spec, events) => jvm(id, spec, events),
 				log: (e) => logs.push(e),
@@ -333,10 +326,9 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'asks the order of the cards a London mulligan puts on the bottom, and puts them there in that order',
 		async () => {
-			if (!available.ok) return;
 			const sent: { seat: number; envelope: ServerEnvelope }[] = [];
 			const logs: Record<string, unknown>[] = [];
-			const jvm = jvmHostFactory(available.config, { warm: false, log: (e) => logs.push(e) });
+			const jvm = forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
 			const registry = createMatchRegistry({
 				host: (id, spec, events) => jvm(id, spec, events),
 				log: (e) => logs.push(e),
@@ -454,4 +446,4 @@ describe.skipIf(!available.ok)(title, () => {
 		},
 		240_000,
 	);
-});
+}, { jvm: available });

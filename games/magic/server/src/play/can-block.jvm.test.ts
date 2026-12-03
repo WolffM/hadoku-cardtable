@@ -17,13 +17,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/can-block.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'can-block: the frame names who may block each attacker, and Forge agrees, against real Forge'
-	: `can-block: the frame names who may block each attacker, and Forge agrees, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Plains', ['40 Plains']), deck('Mountains', ['40 Mountain'])];
 
@@ -67,12 +63,11 @@ function blocking(s: Scenario, seat: number, id: number): boolean {
 	return (view?.Blocking as { v?: boolean } | undefined)?.v === true;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('can-block: the frame names who may block each attacker, and Forge agrees, against real Forge', (config) => {
 	it(
 		'a Hill Giant is named for the Grizzly Bears and not the Beloved Chaplain, and Forge takes exactly the named block',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 82, decks: DECKS, scenario: STATE });
+			const s = await startScenario(config, { seed: 82, decks: DECKS, scenario: STATE });
 			try {
 				await finishMulligan(s);
 				let pressed = false;

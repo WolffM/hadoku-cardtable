@@ -23,16 +23,13 @@
  *   pnpm exec vitest run games/magic/server/src/play/wait-names.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, startScenario, waitUntil } from './scenario.js';
+import { deck, forgeDescribe, startScenario, waitUntil } from './scenario.js';
 
-const title = (t: string): string => (available.ok ? t : `${t} — SKIPPED: ${available.reason}`);
-
-describe.skipIf(!available.ok)(title('a seat’s wait reads its view between updates, against real Forge'), () => {
+forgeDescribe('a seat’s wait reads its view between updates, against real Forge', (base) => {
 	it('every wait the coin toss loser composes names the winner', async () => {
-		if (!available.ok) throw new Error('unreachable');
-		const config = { ...available.config, jvmOpts: [...available.config.jvmOpts, '-Dcardtable.fault=slow-view'] };
+		const config = { ...base, jvmOpts: [...base.jvmOpts, '-Dcardtable.fault=slow-view'] };
 		const names: [string, string] = ['Alice', 'Bob'];
 		const s = await startScenario(config, {
 			seed: 658,

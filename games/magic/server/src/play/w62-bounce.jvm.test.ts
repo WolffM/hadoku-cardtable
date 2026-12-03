@@ -19,13 +19,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/w62-bounce.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a bounceland played as the only land: the shortcut returns it and the other seat is NOT told to wait, against real Forge'
-	: `a bounceland played as the only land: the shortcut returns it and the other seat is NOT told to wait, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 
 function story(s: Scenario, from: number): string {
 	const t0 = s.seats[0]?.t ?? 0;
@@ -43,10 +39,9 @@ function story(s: Scenario, from: number): string {
 	return [...rows.map((r) => `+${Math.round(r.t - t0)}ms ${r.text}`), '--- decisions, in order', ...decisions].join('\n');
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a bounceland played as the only land: the shortcut returns it and the other seat is NOT told to wait, against real Forge', (config) => {
 	it('records the roster, the asks and the window decisions; after the play the other seat is never told alice has a decision — only that she holds priority', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 7,
 			decks: [deck('bounce-a', ['20 Forest']), deck('bounce-b', ['20 Forest'])],
 			names: ['Bella', 'Eisen'],

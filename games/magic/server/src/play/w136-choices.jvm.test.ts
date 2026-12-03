@@ -17,14 +17,12 @@
  *   pnpm exec vitest run games/magic/server/src/play/w136-choices.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import type { ServerFrame } from '@hadoku/forge-wire';
 import { oneAbility } from '@hadoku/shared';
 
-import { available, deck, inOwnMain, landPayer, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = (t: string): string => (available.ok ? t : `${t} — SKIPPED: ${available.reason}`);
+import { deck, forgeDescribe, inOwnMain, landPayer, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 type Ask = ServerFrame & Record<string, unknown>;
 type AbilityAsk = Extract<ServerFrame, { method: 'getAbilityToPlay' }>;
@@ -60,14 +58,13 @@ function lastOffer(s: Scenario): Offer | null {
 
 const nonMana = (r: Ring | undefined) => (r?.abilities ?? []).filter((a) => a.mana === undefined);
 
-describe.skipIf(!available.ok)(title('lands show every choice and a Season its pawprints, against real Forge'), () => {
+forgeDescribe('lands show every choice and a Season its pawprints, against real Forge', (config) => {
 	it(
 		'Raging Ravine and Castle Locthwain with two lands out: the press offer and the click both name the ability they cannot take',
 		async () => {
-			if (!available.ok) return;
 			const asks = new Map<number, AbilityAsk>();
 			let hold = true;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 1361,
 				decks: [deck('Swamps', ['40 Swamp']), deck('Plains', ['40 Plains'])],
 				aiOpponent: true,
@@ -129,9 +126,8 @@ describe.skipIf(!available.ok)(title('lands show every choice and a Season its p
 	it(
 		'Season of Loss: one question with five pawprints and repeats, and one sacrifice alone is a reply Forge takes',
 		async () => {
-			if (!available.ok) return;
 			const seen: Ask[] = [];
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 1362,
 				decks: [deck('Swamps', ['40 Swamp']), deck('Plains', ['40 Plains'])],
 				aiOpponent: true,

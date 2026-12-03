@@ -21,20 +21,17 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { closeSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { bridgeLaunch, jvmHostConfig, stageRunDir } from '@hadoku/game-server/play/local-jvm';
 import { BRIDGE_SOURCE } from '../root.js';
-import { waitUntil } from './scenario.js';
+import { forgeDescribe, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? 'a --host match that cannot be played, or throws, is never a clean stop'
-	: `a --host match that cannot be played, or throws, is never a clean stop — SKIPPED: ${available.reason}`;
 
 type Line = { t: string; match: string; [k: string]: unknown };
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a --host match that cannot be played, or throws, is never a clean stop', (config) => {
 	const hostId = `h12-host-${process.pid}`;
 	const lines: Line[] = [];
 	const raw: string[] = [];
@@ -52,8 +49,6 @@ describe.skipIf(!available.ok)(title, () => {
 		`${raw.filter((l) => !l.includes('"t":"alive"')).slice(-20).join('\n')}\n--- bridge.stderr.txt\n${readFileSync(join(run, 'bridge.stderr.txt'), 'utf8')}`;
 
 	beforeAll(async () => {
-		if (!available.ok) throw new Error('unreachable');
-		const config = available.config;
 		deck = readFileSync(join(config.res, 'quest', 'precons', 'Spirit Flames.dck'), 'utf8');
 		run = stageRunDir(config, hostId);
 		const bridge = bridgeLaunch(config, () => {});
@@ -125,4 +120,4 @@ describe.skipIf(!available.ok)(title, () => {
 		expect(await exited, detail()).toBe(0);
 		child = null;
 	});
-});
+}, { jvm: available });

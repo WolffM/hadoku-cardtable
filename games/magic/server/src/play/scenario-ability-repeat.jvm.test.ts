@@ -60,13 +60,9 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, landPayer, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'the repeated getAbilityToPlay ask, under Full Control, against real Forge'
-	: `the repeated getAbilityToPlay ask, under Full Control, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -78,12 +74,11 @@ function abilityAsksFor(s: Awaited<ReturnType<typeof startScenario>>, seat: numb
 		.filter((f) => f.kind === 'ask' && f.method === 'getAbilityToPlay' && f.hostCard?.id === hostCardId);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the repeated getAbilityToPlay ask, under Full Control, against real Forge', (config) => {
 	it(
 		'Mana Leak over Memnite: exactly one getAbilityToPlay ask, then mana payment',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 7,
 				decks: DECKS,
 				scenario: scenarioText('lone-spell'),
@@ -141,8 +136,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Ponder: exactly one getAbilityToPlay ask, then the order ask and the shuffle confirm reach the client',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 11, decks: DECKS, scenario: scenarioText('ponder') });
+			const s = await startScenario(config, { seed: 11, decks: DECKS, scenario: scenarioText('ponder') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {

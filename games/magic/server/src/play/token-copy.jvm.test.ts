@@ -18,15 +18,11 @@
  *   pnpm exec vitest run games/magic/server/src/play/token-copy.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'token-copy: a token copy of a card is named a token printed as that card, against real Forge'
-	: `token-copy: a token copy of a card is named a token printed as that card, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Plains', ['40 Plains'])];
 
@@ -113,12 +109,11 @@ async function castAt(s: Scenario, spell: string, target: () => number, done: ()
 	});
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('token-copy: a token copy of a card is named a token printed as that card, against real Forge', (config) => {
 	it(
 		'Vaultborn Tyrant’s death copy and a Cackling Counterpart copy are tokens printed as the cards they copied, on both sides',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 86, decks: DECKS, scenario: STATE });
+			const s = await startScenario(config, { seed: 86, decks: DECKS, scenario: STATE });
 			try {
 				await finishMulligan(s);
 				const tyrant = s.zone(0, 'Battlefield').find((c) => c.name === 'Vaultborn Tyrant')!;

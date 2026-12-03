@@ -23,17 +23,13 @@
 
 import { createElement } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 
 import { viewerOf } from '../adapter.ts';
-import { forgeAvailability, startLiveScenario, waitUntil, type LiveHarness } from '../live/jvm-harness.ts';
+import { startLiveScenario, waitUntil, type LiveHarness } from '../live/jvm-harness.ts';
 import { LiveBoard } from '../live/LiveBoard.tsx';
 import { boardInteraction, currentAsk, pressButton, selectCard } from '../live/match.ts';
-
-const available = forgeAvailability();
-const title = available.ok
-  ? 'a players-only selection is asked, and a spell’s casts say their costs, against a real Forge match'
-  : `a players-only selection is asked, and a spell’s casts say their costs, against a real Forge match — SKIPPED: ${available.reason}`;
+import { forgeDescribe } from '../../../../server/src/play/scenario.ts';
 
 afterEach(cleanup);
 
@@ -55,7 +51,7 @@ function mount(h: LiveHarness): HTMLElement {
   return root;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a players-only selection is asked, and a spell’s casts say their costs, against a real Forge match', () => {
   it(
     'True-Name Nemesis returned by Portal to Phyrexia asks its player choice in the selection sheet, and picking the opponent from it resolves the choice',
     async () => {

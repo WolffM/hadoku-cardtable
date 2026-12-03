@@ -14,13 +14,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/led-softlock.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? "two Lion's Eye Diamonds sacrificed one after the other, against real Forge"
-	: `two Lion's Eye Diamonds sacrificed one after the other, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Forests', ['40 Forest']), deck('Islands', ['40 Island'])];
 
@@ -32,12 +28,11 @@ function offeredTo(s: Scenario, seat: number): number[] {
 	return frame?.method === 'setWeaklySelectable' ? (frame.cards ?? []).map((c) => c.id) : [];
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("two Lion's Eye Diamonds sacrificed one after the other, against real Forge", (config) => {
 	it(
 		'each LED takes its two cost confirms without the seat, and priority comes back after the second',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 474, decks: DECKS, scenario: scenarioText('led-two') });
+			const s = await startScenario(config, { seed: 474, decks: DECKS, scenario: scenarioText('led-two') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "seat 0's main phase with two LEDs", 60_000, s);

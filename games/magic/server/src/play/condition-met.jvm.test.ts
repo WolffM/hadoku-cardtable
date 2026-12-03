@@ -124,13 +124,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/condition-met.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, castNamed, deck, finishMulligan, inOwnMain, passUntil, startScenario, toDeclareAttackers, waitUntil, type Card, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'condition-met: the frame names the cards whose condition is on, against real Forge'
-	: `condition-met: the frame names the cards whose condition is on, against real Forge — SKIPPED: ${available.reason}`;
+import { castNamed, deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, startScenario, toDeclareAttackers, waitUntil, type Card, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Swamps', ['40 Swamp']), deck('Plains', ['40 Plains'])];
 
@@ -365,12 +361,11 @@ function named(cards: readonly Card[], name: string): Card {
 	return c;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('condition-met: the frame names the cards whose condition is on, against real Forge', (config) => {
 	it(
 		'metalcraft, threshold, delirium, hellbent and spell mastery light where they are met and nowhere else; an unconditional card never does',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 82, decks: DECKS, scenario: STATE });
+			const s = await startScenario(config, { seed: 82, decks: DECKS, scenario: STATE });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -427,8 +422,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'an "instead" whose bonus is off does not light from its default branch: Fiery Impulse with an empty graveyard',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 84, decks: DECKS, scenario: EMPTY_GRAVEYARDS });
+			const s = await startScenario(config, { seed: 84, decks: DECKS, scenario: EMPTY_GRAVEYARDS });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -457,8 +451,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a presence check whose only subject is the card itself is not a condition: Kappa Cannoneer on the battlefield stays dark',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 85, decks: DECKS, scenario: SELF_PRESENCE });
+			const s = await startScenario(config, { seed: 85, decks: DECKS, scenario: SELF_PRESENCE });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -488,8 +481,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a card shows its condition where it works: Anger lights in the graveyard beside a Mountain, and stays dark on the battlefield, in exile and without one; a spent "when this enters, if …" stays dark',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 86, decks: DECKS, scenario: WHERE_IT_WORKS });
+			const s = await startScenario(config, { seed: 86, decks: DECKS, scenario: WHERE_IT_WORKS });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -537,8 +529,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a permission to play the card is not a condition: Gravecrawler in the graveyard beside a Zombie stays dark and is offered instead; Anger beside it lights',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 87, decks: DECKS, scenario: PERMISSIONS });
+			const s = await startScenario(config, { seed: 87, decks: DECKS, scenario: PERMISSIONS });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -580,8 +571,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a conditional alternative cost lights and sets the hand cost only while it can be cast that way: Crush of Tentacles 4UU and dark in an opening hand, 3UU and lit after another spell, 4UU and dark next turn; Skewer the Critics at R once an opponent lost life; Mulldrifter keeps its printed cost; a reducer still reduces',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 88, decks: DECKS, scenario: ALTERNATIVE_COSTS });
+			const s = await startScenario(config, { seed: 88, decks: DECKS, scenario: ALTERNATIVE_COSTS });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -659,8 +649,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"a check on what the ability itself acts on is not a condition: Spell Queller holding the spell it exiled stays dark; Veteran Survivor's three exiled cards and Cobra Trap's remembered permanent light",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 89, decks: DECKS, scenario: MEMORY });
+			const s = await startScenario(config, { seed: 89, decks: DECKS, scenario: MEMORY });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -686,8 +675,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'conditions one of which always holds are not a condition: Preacher of the Schism ahead on life stays dark; Carapace Forger beside three artifacts lights',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 90, decks: DECKS, scenario: EITHER_OR });
+			const s = await startScenario(config, { seed: 90, decks: DECKS, scenario: EITHER_OR });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -713,8 +701,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a hand that empties toward Hellbent lights its floor, not its default — Infernal Tutor stays dark in a full hand, unlike Arrow Storm’s Raid and Gruesome Discovery’s Morbid, which count a per-turn event and stay dark for the opposite reason',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 91, decks: DECKS, scenario: HELLBENT_HAND });
+			const s = await startScenario(config, { seed: 91, decks: DECKS, scenario: HELLBENT_HAND });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -741,8 +728,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"a count of the creatures a combat trigger's own declaration made attackers is not a condition: no Frontline Medic lights while two creatures attack, whether it attacks, stays home or is the opponent's; Courageous Goblin beside Craw Wurm lights throughout",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 92, decks: DECKS, scenario: COMBAT_EVENT });
+			const s = await startScenario(config, { seed: 92, decks: DECKS, scenario: COMBAT_EVENT });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {

@@ -17,13 +17,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/karn-restart.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, inOwnMain, passUntil, pidNow, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'Karn Liberated’s ultimate restarts the game once, without the scenario, against real Forge'
-	: `Karn Liberated’s ultimate restarts the game once, without the scenario, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, inOwnMain, passUntil, pidNow, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const PLAINS = Array.from({ length: 20 }, () => 'Plains').join(';');
 
@@ -56,15 +52,14 @@ function life(s: Scenario, who: 'me' | 'ai'): number {
 
 const names = (s: Scenario, seat: number, zone: 'Hand' | 'Battlefield' | 'Exile', of?: number): string[] => s.zone(seat, zone, of).map((c) => c.name);
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Karn Liberated’s ultimate restarts the game once, without the scenario, against real Forge', (config) => {
 	it.each([
 		{ room: 'a scenario room (coin toss and mulligan first)', skipOpening: false },
 		{ room: 'a board-state room (no opening)', skipOpening: true },
 	])(
 		'$room: the −14 starts a new game at 20 life with every card back in the libraries, and logs each line once',
 		async ({ skipOpening }) => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 1121,
 				decks: [deck('Plains A', ['40 Plains']), deck('Plains B', ['40 Plains'])],
 				aiOpponent: true,
@@ -134,11 +129,7 @@ function loyalty(s: Scenario, id: number): number | null {
 /** Every card name in `zone` on both sides, as seat 0 sees them. */
 const both = (s: Scenario, zone: 'Battlefield' | 'Exile'): string[] => [...names(s, 0, zone), ...names(s, 0, zone, 1)];
 
-const exiledTitle = available.ok
-	? 'Karn Liberated’s ultimate brings back the permanents he exiled, against real Forge'
-	: `Karn Liberated’s ultimate brings back the permanents he exiled, against real Forge — SKIPPED: ${available.reason}`;
-
-describe.skipIf(!available.ok)(exiledTitle, () => {
+forgeDescribe('Karn Liberated’s ultimate brings back the permanents he exiled, against real Forge', (config) => {
 	/** The ability `getAbilityToPlay` picks next; Karn's three are offered together on every click. */
 	let want = ULTIMATE;
 	const pickWanted = (f: Record<string, unknown>): unknown =>
@@ -162,8 +153,7 @@ describe.skipIf(!available.ok)(exiledTitle, () => {
 	it(
 		'links set by the scenario: the creature and the artifact Karn exiled come back under seat 0, while the Aura and the instant he exiled and the card something else exiled are shuffled in',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 1122,
 				decks: [deck('Plains A', ['40 Plains']), deck('Plains B', ['40 Plains'])],
 				aiOpponent: true,
@@ -212,8 +202,7 @@ describe.skipIf(!available.ok)(exiledTitle, () => {
 	])(
 		'$room: the creatures Karn exiled come back with targeted enter triggers, both are answered, and the restarted game plays on to its turn 3',
 		async ({ restored }) => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 1124,
 				decks: [deck('Plains A', ['40 Plains']), deck('Plains B', ['40 Plains'])],
 				aiOpponent: true,
@@ -285,8 +274,7 @@ describe.skipIf(!available.ok)(exiledTitle, () => {
 	it(
 		'played for real: the card Karn’s +4 took from the AI’s hand and the permanent his −3 exiled come back under seat 0',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 1123,
 				decks: [deck('Plains A', ['40 Plains']), deck('Plains B', ['40 Plains'])],
 				aiOpponent: true,

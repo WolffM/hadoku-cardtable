@@ -52,7 +52,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 
 // This suite's evidence is the server's `stop-decided` trace, which `match.ts` writes only in probe mode and
 // decides once, when it is first imported. CI does not set CARDTABLE_PLAY_PROBE, so every decision list came
@@ -68,11 +68,7 @@ afterAll(() => {
 	else process.env.CARDTABLE_PLAY_PROBE = probeBefore;
 });
 
-import { available, deck, finishMulligan, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? "the defender's clicks around a declared attack, against real Forge"
-	: `the defender's clicks around a declared attack, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('W46C A', ['40 Mountain']), deck('W46C B', ['40 Mountain'])];
 const EVIDENCE_DIR = join(tmpdir(), 'cardtable-wave46-evidence', 'C');
@@ -265,12 +261,11 @@ function expectPreBlockAutoPassed(result: DriveResult): void {
 	expect(result.decisions.some((d) => d.phase === 'COMBAT_DECLARE_ATTACKERS' && d.decision === 'Declare Attackers Step')).toBe(true);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("the defender's clicks around a declared attack, against real Forge", (config) => {
 	it(
 		'idle blocker: the defender declares the block and nothing else — no pre-block stop, and the post-block priority auto-passes',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4601, decks: DECKS, scenario: scenarioText('w46-c-blocker-idle') });
+			const s = await startScenario(config, { seed: 4601, decks: DECKS, scenario: scenarioText('w46-c-blocker-idle') });
 			try {
 				await finishMulligan(s);
 				const attackerCreature = await waitUntil(
@@ -315,8 +310,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'reactive defender: a held instant with mana up is a real stop once the attack is declared and again after the block — three clicks',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4602, decks: DECKS, scenario: scenarioText('w46-c-blocker-reactive') });
+			const s = await startScenario(config, { seed: 4602, decks: DECKS, scenario: scenarioText('w46-c-blocker-reactive') });
 			try {
 				await finishMulligan(s);
 				const attackerCreature = await waitUntil(

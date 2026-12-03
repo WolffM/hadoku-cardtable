@@ -15,13 +15,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/emerge-fodder.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a permanent an emerge in hand would sacrifice stays usable, against real Forge'
-	: `a permanent an emerge in hand would sacrifice stays usable, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Swamps', ['40 Swamp']), deck('Islands', ['40 Island'])];
 
@@ -56,11 +52,10 @@ const ROWS = [
 	{ kind: 'emerge (Elder Deep-Fiend), a mana creature', hand: 'Elder Deep-Fiend', source: 'Llanowar Elves' },
 ] as const;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a permanent an emerge in hand would sacrifice stays usable, against real Forge', (config) => {
 	for (const row of ROWS) {
 		it(`${row.kind}: the source is offered at priority and a click taps it`, async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 1128, decks: DECKS, scenario: state(row.hand, `Swamp;Swamp;Swamp;${row.source}`) });
+			const s = await startScenario(config, { seed: 1128, decks: DECKS, scenario: state(row.hand, `Swamp;Swamp;Swamp;${row.source}`) });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 3) && offeredTo(s, 0).length > 0; }, 'seat 0 main, its offer sent', 60_000, s);

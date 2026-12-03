@@ -32,18 +32,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 import { cleanup } from '@testing-library/react';
 
 import { createDriver, drive, type Plan } from '../live/game-driver.ts';
-import { forgeAvailability, liveJvmCount, startLiveMatch, waitUntil, type LiveHarness } from '../live/jvm-harness.ts';
+import { liveJvmCount, startLiveMatch, waitUntil, type LiveHarness } from '../live/jvm-harness.ts';
 import { searchRows } from './rules.ts';
 import type { AskOf } from './types.ts';
-
-const available = forgeAvailability();
-const title = available.ok
-  ? 'a library search against a real Forge match'
-  : `a library search against a real Forge match — SKIPPED: ${available.reason}`;
+import { forgeDescribe } from '../../../../server/src/play/scenario.ts';
 
 function deck(name: string, lines: readonly string[]): string {
   return `[metadata]\nName=${name}\n[main]\n${lines.join('\n')}\n`;
@@ -79,7 +75,7 @@ function snapshotOpenPrompt(root: Element, seat: number): Seen | null {
   return { seat, method, title: sheet.querySelector('.prompt__title')?.textContent ?? '', tiles };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a library search against a real Forge match', () => {
   const running: LiveHarness[] = [];
 
   afterAll(async () => {

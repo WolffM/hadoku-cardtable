@@ -14,15 +14,11 @@
  *   pnpm exec vitest run games/magic/server/src/play/extra-turn.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { available, castNamed, deck, everySeat, finishMulligan, inOwnMain, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'extra turns: ExtraTurnCount and IsExtraTurn on both seats’ frames through a Time Walk, against real Forge'
-	: `extra turns: ExtraTurnCount and IsExtraTurn on both seats’ frames through a Time Walk, against real Forge — SKIPPED: ${available.reason}`;
+import { castNamed, deck, everySeat, finishMulligan, forgeDescribe, inOwnMain, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const STATE = [
 	'turn=1',
@@ -77,12 +73,11 @@ function changes(s: Scenario, seat: number): string[] {
 	return out;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('extra turns: ExtraTurnCount and IsExtraTurn on both seats’ frames through a Time Walk, against real Forge', (config) => {
 	it(
 		'Time Walk: one turn to come on both seats until it starts; during it the caster’s flag is up and the count is 0; the flag stays on the caster into the next turn',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 1019, decks: [deck('Islands', ['40 Island']), deck('Plains', ['40 Plains'])], scenario: STATE });
+			const s = await startScenario(config, { seed: 1019, decks: [deck('Islands', ['40 Island']), deck('Plains', ['40 Plains'])], scenario: STATE });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {

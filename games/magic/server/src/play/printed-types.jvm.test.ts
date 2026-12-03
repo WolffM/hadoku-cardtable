@@ -17,13 +17,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/printed-types.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'printed-types: the frame names each changed permanent’s printed type, against real Forge'
-	: `printed-types: the frame names each changed permanent’s printed type, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Plains', ['40 Plains'])];
 
@@ -64,12 +60,11 @@ function latestPrintedTypes(s: Scenario, seat: number): Map<number, CardType> | 
 
 const line = (t: CardType | undefined): string | undefined => (t === undefined ? undefined : `${[...t.sup, ...t.core].join(' ')}${t.sub.length > 0 ? ` — ${t.sub.join(' ')}` : ''}`);
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('printed-types: the frame names each changed permanent’s printed type, against real Forge', (config) => {
 	it(
 		'a Metamorph copy of Grizzly Bears was printed Creature — Bear; Urborg’s Swamps were printed Land, on both sides; Bears and a changeling are not named',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 85, decks: DECKS, scenario: STATE });
+			const s = await startScenario(config, { seed: 85, decks: DECKS, scenario: STATE });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {

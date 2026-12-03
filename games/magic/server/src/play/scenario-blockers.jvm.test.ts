@@ -39,13 +39,9 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, forgeFrames, scenarioText, startScenario, timeline, waitUntil, type Card, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'Declare Blockers, set up by a scenario, against real Forge'
-	: `Declare Blockers, set up by a scenario, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, forgeFrames, scenarioText, startScenario, timeline, waitUntil, type Card, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -73,12 +69,11 @@ async function passDeclareAttackers(s: Scenario, attacker: number): Promise<void
 	);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Declare Blockers, set up by a scenario, against real Forge', (config) => {
 	it(
 		'Q10: a defender with no creature is passed through Declare Blockers, with nothing to assign',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 10, decks: DECKS, scenario: scenarioText('no-creatures') });
+			const s = await startScenario(config, { seed: 10, decks: DECKS, scenario: scenarioText('no-creatures') });
 			try {
 				await finishMulligan(s);
 				// The precondition, so "no stop" below is not vacuous because the
@@ -121,8 +116,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Q12: a defender with one creature is NOT auto-passed through Declare Blockers, and can assign the block',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 12, decks: DECKS, scenario: scenarioText('one-creature') });
+			const s = await startScenario(config, { seed: 12, decks: DECKS, scenario: scenarioText('one-creature') });
 			try {
 				await finishMulligan(s);
 				const blocker = await waitUntil(
@@ -188,8 +182,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"a menace attacker with one blocker: the defender's OK carries Forge's refusal until a second blocker joins or the one leaves, and Forge takes it then",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 13, decks: DECKS, scenario: scenarioText('menace-block') });
+			const s = await startScenario(config, { seed: 13, decks: DECKS, scenario: scenarioText('menace-block') });
 			const refusal = (): string | undefined => s.buttons(0)?.refusal1;
 			const blocking = (id: number): boolean => {
 				const view = [...s.state(0).values()].find((o) => o._type === 0 && o._id === id);

@@ -11,13 +11,11 @@
  *   pnpm exec vitest run games/magic/ui/src/play/live/enkor-effects.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DEFAULT_STOP_POLICY } from '../../../../server/src/play/auto.ts';
-import { available, deck, finishMulligan, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { toBoardView } from '../adapter.ts';
-
-const title = available.ok ? 'Nomads en-Kor’s effects stay off the board and leave at end of turn, against real Forge' : `en-Kor effects, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECKS: [string, string] = [deck('Any A', ['40 Plains']), deck('Any B', ['40 Island'])];
 
@@ -50,12 +48,11 @@ async function activate(s: Scenario): Promise<void> {
   );
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Nomads en-Kor’s effects stay off the board and leave at end of turn, against real Forge', (config) => {
   it(
     'two activations are two effects in Forge’s Command zone, drawn by neither seat, and gone once the turn ends',
     async () => {
-      if (!available.ok) return;
-      const s: Scenario = await startScenario(available.config, { seed: 2310, decks: DECKS, scenario: scenarioText('enkor-redirection'), policy: DEFAULT_STOP_POLICY });
+      const s: Scenario = await startScenario(config, { seed: 2310, decks: DECKS, scenario: scenarioText('enkor-redirection'), policy: DEFAULT_STOP_POLICY });
       try {
         await finishMulligan(s);
         await waitUntil(() => (s.answerAsks(), inOwnMain(s, 0, 3)), 'seat 0’s main 1', 90_000, s);

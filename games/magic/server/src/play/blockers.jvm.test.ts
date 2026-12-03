@@ -15,7 +15,7 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 
 // A timed-out wait's dump is only as good as the log behind it: Q10 lost the defender's pass at
 // Declare Blockers to a press no logged decider made (run 40854445398), and who sends a press
@@ -31,11 +31,7 @@ afterAll(() => {
 	else process.env.CARDTABLE_PLAY_PROBE = probeBefore;
 });
 
-import { available, castNamed, deck, inOwnMain, isStop, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a real attack at a seat, against real Forge'
-	: `a real attack at a seat, against real Forge — SKIPPED: ${available.reason}`;
+import { castNamed, deck, forgeDescribe, inOwnMain, isStop, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Q A', ['20 Mountain', '40 Memnite']), deck('Q B', ['20 Mountain', '40 Memnite'])];
 
@@ -93,12 +89,11 @@ async function attack(s: Scenario, attacker: number, defender: number, until: ()
 	}, 'the attack to reach the defender', 60_000, s);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a real attack at a seat, against real Forge', (config) => {
 	it(
 		'Q12: a seat attacked while it holds a summoning-sick creature is offered the block, and can make it',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 32, decks: DECKS });
+			const s = await startScenario(config, { seed: 32, decks: DECKS });
 			const report: string[] = [];
 			try {
 				const { attacker, defender } = await setUp(s, true);
@@ -171,8 +166,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Q10: a seat attacked with no creature is passed through Declare Blockers; with one it is not',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 32, decks: DECKS });
+			const s = await startScenario(config, { seed: 32, decks: DECKS });
 			try {
 				const { attacker, defender } = await setUp(s, false);
 				expect(s.zone(defender, 'Battlefield').some((c) => c.creature), 'the defender has no creature').toBe(false);

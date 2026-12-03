@@ -14,24 +14,19 @@
  *   pnpm exec vitest run games/magic/server/src/play/triggered-by.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { DELTA_TYPE } from "@hadoku/forge-wire";
 
 import {
-  available,
   deck,
   finishMulligan,
+  forgeDescribe,
   startScenario,
   toDeclareAttackers,
   waitUntil,
   type Scenario,
 } from "./scenario.js";
-
-const title = available.ok
-  ? "triggered-by: two of one attack trigger each name their own attacker, against real Forge"
-  : "triggered-by: two of one attack trigger each name their own attacker — SKIPPED: " +
-    available.reason;
 
 const DECKS: [string, string] = [
   deck("Mountains", ["40 Mountain"]),
@@ -78,10 +73,9 @@ function triggeredBy(
   };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("triggered-by: two of one attack trigger each name their own attacker, against real Forge", (config) => {
   it("Hellrider with Grizzly Bears and Hill Giant attacking: two triggers on the stack, one per attacker, told to both seats", async () => {
-    if (!available.ok) return;
-    const s = await startScenario(available.config, {
+    const s = await startScenario(config, {
       seed: 91,
       decks: DECKS,
       scenario: STATE,
@@ -167,13 +161,12 @@ describe.skipIf(!available.ok)(title, () => {
   }, 120_000);
 
   it("Ondu Rising's effect with two attackers: each trigger's chip is named for Ondu Rising, its effect's source, on both seats", async () => {
-    if (!available.ok) return;
     // Ondu Rising sits in the graveyard and its effect is precast from there, so its source is a card both
     // seats see. Its trigger ("whenever a creature attacks this turn") lives on an effect card, named
     // "Ondu Rising (<id>)'s Effect" and drawn nowhere.
     const state = STATE.replace('humanbattlefield=Hellrider|SummonSick;', 'humanbattlefield=')
       .replace('humangraveyard=', 'humangraveyard=Ondu Rising|Id:501\nhumanprecast=501');
-    const s = await startScenario(available.config, { seed: 92, decks: DECKS, scenario: state });
+    const s = await startScenario(config, { seed: 92, decks: DECKS, scenario: state });
     try {
       await finishMulligan(s);
       await waitUntil(() => {

@@ -6,20 +6,15 @@
  * payment: neither tax can be paid, and Forge's own decline (Cancel) is that creature not attacking.
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, promptBar, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'an attack tax the seat cannot pay, against real Forge'
-	: `an attack tax the seat cannot pay, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, promptBar, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
 
 const ATTACK_TAX = /an attacker[\s\S]*Pay Mana Cost/;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('an attack tax the seat cannot pay, against real Forge', (config) => {
 	it('Elephant Grass with no way to pay: no tax reaches the seat, nobody attacks, the turn goes on', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 4000,
 			decks: [deck('Mountains', ['40 Mountain']), deck('Forests', ['40 Forest'])],
 			scenario: scenarioText('af400-elephant-grass'),

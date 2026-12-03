@@ -14,13 +14,11 @@
  *   pnpm exec vitest run games/magic/server/src/play/search-rules.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { deltaKey, DELTA_TYPE, idsOf, strOf, type SearchRule } from '@hadoku/forge-wire';
 
-import { available, castResolved, deck, landPayer, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok ? 'constrained searches, against real Forge' : `constrained searches, against real Forge — SKIPPED: ${available.reason}`;
+import { castResolved, deck, forgeDescribe, landPayer, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Island']), deck('Any B', ['40 Island'])];
 
@@ -122,11 +120,10 @@ function searchReplies() {
 const asksOf = (s: Scenario, seat: number, from: number) =>
 	(s.asks.slice(from) as unknown as Ask[]).filter((f) => s.sent.find((x) => (x.envelope.frame as { callId?: unknown }).callId === f.callId)?.seat === seat);
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('constrained searches, against real Forge', (config) => {
 	it(
 		'Gifts Ungiven (tr-gifts): one pick of up to four with different names, a repeated name refused, the four found split between graveyard and hand',
 		async () => {
-			if (!available.ok) return;
 			const { searches, reply } = searchReplies();
 			// The library's names as seat 0 sees them while it searches: once the search is over, a card
 			// left in the library is hidden again, and whether its name is still in the state by the time
@@ -140,7 +137,7 @@ describe.skipIf(!available.ok)(title, () => {
 				}
 				return reply(f) ?? (f.method === 'chooseEntitiesForEffect' ? (f.optionList as Ref[]).slice(0, f.max as number) : undefined);
 			};
-			const s = await startScenario(available.config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-gifts'), reply: both });
+			const s = await startScenario(config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-gifts'), reply: both });
 			live = s;
 			try {
 				const oppId = s.match.seats[1]?.playerId as number;
@@ -184,9 +181,8 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Seasons Past (mp-seasons): one pick with different mana values, a repeated mana value refused, the valid set returned to hand',
 		async () => {
-			if (!available.ok) return;
 			const { searches, reply } = searchReplies();
-			const s = await startScenario(available.config, { seed: 2, decks: DECKS, scenario: scenarioText('mp-seasons'), skipOpening: true, reply });
+			const s = await startScenario(config, { seed: 2, decks: DECKS, scenario: scenarioText('mp-seasons'), skipOpening: true, reply });
 			try {
 				await castAndResolve(s, 'Seasons Past');
 				expect(asksOf(s, 0, 0).filter((a) => a.method === 'chooseSingleEntityForEffect')).toEqual([]);
@@ -208,7 +204,6 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Lively Dirge (mp-dirge): one pick of up to two with total mana value 4 or less, a set over it refused, the valid set returned',
 		async () => {
-			if (!available.ok) return;
 			const { searches, reply } = searchReplies();
 			// Spree: the second mode alone.
 			const modes = (f: Record<string, unknown>): unknown => {
@@ -219,7 +214,7 @@ describe.skipIf(!available.ok)(title, () => {
 				}
 				return reply(f);
 			};
-			const s = await startScenario(available.config, { seed: 3, decks: DECKS, scenario: scenarioText('mp-dirge'), skipOpening: true, reply: modes });
+			const s = await startScenario(config, { seed: 3, decks: DECKS, scenario: scenarioText('mp-dirge'), skipOpening: true, reply: modes });
 			try {
 				await castAndResolve(s, 'Lively Dirge');
 				expect(asksOf(s, 0, 0).filter((a) => a.method === 'chooseSingleEntityForEffect')).toEqual([]);
@@ -244,8 +239,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'the AI’s own constrained search (mp-ai-landscape: Myriad Landscape, two basics that share a land type) still resolves on its one-card path',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4, decks: DECKS, scenario: scenarioText('mp-ai-landscape'), skipOpening: true, aiOpponent: true });
+			const s = await startScenario(config, { seed: 4, decks: DECKS, scenario: scenarioText('mp-ai-landscape'), skipOpening: true, aiOpponent: true });
 			try {
 				const theirs = () => theirZone(s, 'Battlefield');
 				await passUntil(s, () => theirs().includes('Myriad Landscape'), 'the AI’s board', 30_000);

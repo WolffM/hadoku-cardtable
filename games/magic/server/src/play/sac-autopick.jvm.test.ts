@@ -16,13 +16,10 @@
  *   pnpm exec vitest run games/magic/server/src/play/sac-autopick.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, forgeFrames, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a sacrifice with one way to make it is taken for the seat, against real Forge'
-	: `a sacrifice with one way to make it is taken for the seat, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('sac-a', ['40 Island']), deck('sac-b', ['40 Mountain'])];
 
@@ -56,9 +53,8 @@ async function cast(s: Scenario, spell: string, done: () => boolean, pick: (said
 	);
 }
 
-async function opened(scenario: string): Promise<Scenario> {
-	if (!available.ok) throw new Error(available.reason);
-	const s = await startScenario(available.config, { seed: 20, decks: DECKS, names: ['Alice', 'Bob'], scenario });
+async function opened(config: JvmHostConfig, scenario: string): Promise<Scenario> {
+	const s = await startScenario(config, { seed: 20, decks: DECKS, names: ['Alice', 'Bob'], scenario });
 	await finishMulligan(s);
 	await waitUntil(() => inOwnMain(s, 0, 1), 'alice to hold priority in her first main', 30_000, s);
 	return s;
@@ -104,9 +100,9 @@ function bobPicks(s: Scenario, n: number): () => number {
 /** Tinker resolved: it is in her graveyard. */
 const tinkered = (s: Scenario): boolean => s.zone(0, 'Graveyard').some((c) => c.name === 'Tinker');
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a sacrifice with one way to make it is taken for the seat, against real Forge', (config) => {
 	it('Tinker with only the Bauble: the Bauble is sacrificed for her, and the selection never reaches her', async () => {
-		const s = await opened(scenarioText('tk-tinker'));
+		const s = await opened(config, scenarioText('tk-tinker'));
 		try {
 			const [bauble] = named(s, "Mishra's Bauble");
 			const from = s.lines.length;
@@ -124,7 +120,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 180_000);
 
 	it('Tinker with two artifacts: she is asked, and picks', async () => {
-		const s = await opened(scenarioText('tk-tinker-two'));
+		const s = await opened(config, scenarioText('tk-tinker-two'));
 		try {
 			const [bauble] = named(s, "Mishra's Bauble");
 			const sentFrom = s.sent.length;
@@ -150,7 +146,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 180_000);
 
 	it('Innocent Blood: alice\'s one creature is sacrificed for her; bob, with two, is asked', async () => {
-		const s = await opened(edict('Innocent Blood', ['Grizzly Bears'], ['Hill Giant', 'Llanowar Elves']));
+		const s = await opened(config, edict('Innocent Blood', ['Grizzly Bears'], ['Hill Giant', 'Llanowar Elves']));
 		try {
 			const [bears] = named(s, 'Grizzly Bears');
 			const sentFrom = s.sent.length;
@@ -174,7 +170,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 180_000);
 
 	it('Barter in Blood: alice\'s two creatures are both sacrificed for her; bob, with three, is asked', async () => {
-		const s = await opened(edict('Barter in Blood', ['Grizzly Bears', 'Llanowar Elves'], ['Hill Giant', 'Hill Giant', 'Llanowar Elves']));
+		const s = await opened(config, edict('Barter in Blood', ['Grizzly Bears', 'Llanowar Elves'], ['Hill Giant', 'Hill Giant', 'Llanowar Elves']));
 		try {
 			const mine = [...named(s, 'Grizzly Bears'), ...named(s, 'Llanowar Elves')].map((c) => c.id).sort((a, b) => a - b);
 			const sentFrom = s.sent.length;
@@ -211,7 +207,7 @@ describe.skipIf(!available.ok)(title, () => {
 			'ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain',
 			'aigraveyard=',
 		].join('\n');
-		const s = await opened(state);
+		const s = await opened(config, state);
 		try {
 			const [bauble] = named(s, "Mishra's Bauble");
 			const sentFrom = s.sent.length;
@@ -246,7 +242,7 @@ describe.skipIf(!available.ok)(title, () => {
 			'ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain',
 			'aigraveyard=',
 		].join('\n');
-		const s = await opened(state);
+		const s = await opened(config, state);
 		try {
 			const [island] = s.zone(0, 'Hand').filter((c) => c.name === 'Island');
 			const from = s.lines.length;

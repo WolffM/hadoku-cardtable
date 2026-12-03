@@ -19,16 +19,13 @@
  *   pnpm exec vitest run games/magic/server/src/play/act-lookup.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
 
-const title = (t: string): string => (available.ok ? t : `${t} — SKIPPED: ${available.reason}`);
-
-describe.skipIf(!available.ok)(title('a seat’s act reads its view on the seat’s own thread, against real Forge'), () => {
+forgeDescribe('a seat’s act reads its view on the seat’s own thread, against real Forge', (base) => {
 	it('a click on a token the seat was just shown waits for the seat to hold it, and is not rejected', async () => {
-		if (!available.ok) throw new Error('unreachable');
-		const config = { ...available.config, jvmOpts: [...available.config.jvmOpts, '-Dcardtable.fault=slow-apply'] };
+		const config = { ...base, jvmOpts: [...base.jvmOpts, '-Dcardtable.fault=slow-apply'] };
 		const s = await startScenario(config, {
 			seed: 107,
 			decks: [deck('al-a', ['40 Plains']), deck('al-b', ['40 Plains'])],

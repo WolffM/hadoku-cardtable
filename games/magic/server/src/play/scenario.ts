@@ -16,12 +16,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ClientFrameSchema, coreTypes, currentFace, deltaKey, deltaKeyId, deltaKeyType, DELTA_TYPE, idsOf, isPriorityPrompt, strOf, type ServerFrame } from '@hadoku/forge-wire';
-import { afterEach } from 'vitest';
+import { afterEach, describe } from 'vitest';
 
 import { playWorkDir } from '@hadoku/game-server/play/local-jvm';
-import { jvmHostFactory, matchStderrPath } from '@hadoku/game-server/play/host';
+import { jvmHostFactory, matchStderrPath, type JvmHostFactory, type JvmPoolOptions } from '@hadoku/game-server/play/host';
 import type { HostEvents, MatchHost } from '@hadoku/game-server/play/match-host';
-import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
+import { jvmHostConfig, liveJvmCount, type JvmAvailability, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import type { SeatIdentity } from '@hadoku/shared';
 import { createMatchRegistry, type Match } from './match.js';
@@ -40,6 +40,34 @@ export const available = jvmHostConfig(BRIDGE_SOURCE, { ...process.env, CARDTABL
  * skip only on a push — so the marker and the gate go together, or the job reds.
  */
 export const nightly = process.env.CARDTABLE_JVM_NIGHTLY === '1';
+
+/**
+ * A jar suite's one gate: `describe(name, …)` when Forge is there, and when it is not, a skipped
+ * suite titled `<name> — SKIPPED: <reason>`, so a run without the jar says why it ran nothing.
+ * `jvm` is the availability the suite runs on (scenario's own, warm spare off, unless the suite
+ * names another), and `nightly` gates it on {@link nightly} as well. `body` gets the config; a
+ * skipped suite's body still runs, for vitest to collect its titles, and gets a config whose every
+ * read throws the reason, because only hooks and tests read it and a skipped suite runs neither.
+ */
+export function forgeDescribe(name: string, body: (config: JvmHostConfig) => void, options: { jvm?: JvmAvailability; nightly?: boolean } = {}): void {
+	const jvm = options.jvm ?? available;
+	const reason = !jvm.ok ? jvm.reason : options.nightly === true && !nightly ? 'CARDTABLE_JVM_NIGHTLY is not 1' : null;
+	const config = jvm.ok && reason === null ? jvm.config : unreadableConfig(reason ?? '');
+	describe.skipIf(reason !== null)(reason === null ? name : `${name} — SKIPPED: ${reason}`, () => body(config));
+}
+
+function unreadableConfig(reason: string): JvmHostConfig {
+	return new Proxy({} as JvmHostConfig, {
+		get: () => {
+			throw new Error(`this suite has no Forge: ${reason}`);
+		},
+	});
+}
+
+/** The platform's JVM pool typed with this bridge's lines and commands. */
+export function forgeJvmHostFactory(config: JvmHostConfig, options?: JvmPoolOptions): JvmHostFactory<BridgeLine, BridgeCommand> {
+	return jvmHostFactory<BridgeLine, BridgeCommand>(config, options);
+}
 
 /** Every scenario started and not yet stopped, by the function that ends it. */
 const running = new Set<() => void>();
@@ -406,7 +434,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 	const logs: Record<string, unknown>[] = [];
 	const seats: Scenario['seats'] = [];
 	const pressed = new Set<number>();
-	let jvm = jvmHostFactory<BridgeLine, BridgeCommand>(config, { warm: false, log: (e) => logs.push(e) });
+	let jvm = forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
 	let host: MatchHost<BridgeCommand> | null = null;
 	const tapped = (events: HostEvents<BridgeLine, BridgeCommand>): HostEvents<BridgeLine, BridgeCommand> => ({
 		...events,
@@ -639,7 +667,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 		async restart() {
 			if (!current().handOver()) throw new Error(`match ${first.id} could not be handed over`);
 			jvm.handOverAll();
-			const next = jvmHostFactory<BridgeLine, BridgeCommand>(config, { warm: false, log: (e) => logs.push(e) });
+			const next = forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
 			jvm = next;
 			const record = (await next.orphans()).find((r) => r.matchId === first.id);
 			if (record === undefined) throw new Error(`match ${first.id} was not left for the next server`);

@@ -19,22 +19,17 @@
  *   pnpm exec vitest run games/magic/server/src/play/calibrated-blast.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, forgeFrames, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? "Calibrated Blast's DigUntil reveal, against real Forge"
-	: `Calibrated Blast's DigUntil reveal, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('CB A', ['40 Mountain']), deck('CB B', ['40 Mountain'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("Calibrated Blast's DigUntil reveal, against real Forge", (config) => {
 	it(
 		"both seats' wire carries a reveal of the three dug cards (Mountain, Mountain, Lightning Bolt)",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4030, decks: DECKS, scenario: scenarioText('calibrated-blast') });
+			const s = await startScenario(config, { seed: 4030, decks: DECKS, scenario: scenarioText('calibrated-blast') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 holds priority at their own turn-1 main phase', 20_000, s);

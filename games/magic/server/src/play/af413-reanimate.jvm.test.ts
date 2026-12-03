@@ -10,18 +10,13 @@
  * graveyard. The test casts it and reads both zones before and after.
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
 
-const title = available.ok
-	? 'Reanimate puts Griselbrand on the battlefield: a real graveyard -> battlefield arrival'
-	: `Reanimate puts Griselbrand on the battlefield: a real graveyard -> battlefield arrival — SKIPPED: ${available.reason}`;
-
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Reanimate puts Griselbrand on the battlefield: a real graveyard -> battlefield arrival', (config) => {
 	it('Griselbrand leaves the graveyard and lands on the battlefield once Reanimate resolves', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 4130,
 			decks: [deck('Swamps', ['40 Swamp']), deck('Mountains', ['40 Mountain'])],
 			scenario: scenarioText('af413-reanimate'),

@@ -74,17 +74,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { cleanup, render } from '@testing-library/react';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { LiveBoard } from './LiveBoard.tsx';
 import { boardInteraction, currentAsk, pressButton, selectCard, setFullControl, type LiveMatch } from './match.ts';
-import { forgeAvailability, liveJvmCount, startLiveMatch, waitUntil, type LiveHarness, type SeatClient } from './jvm-harness.ts';
+import { liveJvmCount, startLiveMatch, waitUntil, type LiveHarness, type SeatClient } from './jvm-harness.ts';
 import { answerOpenPrompt } from './prompt-driver.ts';
-
-const available = forgeAvailability();
-const title = available.ok
-  ? 'wave 20 lane B: turns that flow, against a real Forge match'
-  : `wave 20 lane B: turns that flow — SKIPPED: ${available.reason}`;
+import { forgeDescribe } from '../../../../server/src/play/scenario.ts';
 
 function deck(name: string, lines: readonly string[]): string {
   return `[metadata]\nName=${name}\n[main]\n${lines.join('\n')}\n`;
@@ -446,7 +442,7 @@ function dump(label: string, payload: unknown): void {
   writeFileSync(join(dir, `w20-flow-${label}.json`), JSON.stringify(payload, null, 1));
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('wave 20 lane B: turns that flow, against a real Forge match', () => {
   const running: LiveHarness[] = [];
 
   afterAll(async () => {

@@ -16,13 +16,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/combat-damage-one-answer.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, passUntil, startScenario, toDeclareAttackers, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'combat-damage-one-answer: a trampler with nothing to divide is not asked, against real Forge'
-	: `combat-damage-one-answer: a trampler with nothing to divide is not asked, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, passUntil, startScenario, toDeclareAttackers, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Forests', ['40 Forest']), deck('Plains', ['40 Plains'])];
 
@@ -90,12 +86,11 @@ async function attackInto(s: Scenario, blocker: string): Promise<Outcome> {
 
 const holdDamage = (f: { method?: unknown }): boolean => f.method === 'assignCombatDamage';
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('combat-damage-one-answer: a trampler with nothing to divide is not asked, against real Forge', (config) => {
 	it(
 		'Vaultborn Tyrant (6/6 trample) blocked by Atraxa (7/7): all six go to Atraxa, and nobody is asked',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 91, decks: DECKS, scenario: state('Atraxa, Grand Unifier'), hold: holdDamage });
+			const s = await startScenario(config, { seed: 91, decks: DECKS, scenario: state('Atraxa, Grand Unifier'), hold: holdDamage });
 			try {
 				const out = await attackInto(s, 'Atraxa, Grand Unifier');
 				expect(out.asked, 'the Tyrant’s controller is never asked to divide damage it cannot divide').toBe(false);
@@ -116,8 +111,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Vaultborn Tyrant blocked by Grizzly Bears: four can trample over, so seat 0 is asked',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 92, decks: DECKS, scenario: state('Grizzly Bears'), hold: holdDamage });
+			const s = await startScenario(config, { seed: 92, decks: DECKS, scenario: state('Grizzly Bears'), hold: holdDamage });
 			try {
 				const out = await attackInto(s, 'Grizzly Bears');
 				expect(out.asked, 'a real division reaches the seat').toBe(true);
@@ -133,8 +127,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Vaultborn Tyrant with deathtouch (Ohran Frostfang) blocked by Atraxa: one is lethal, so seat 0 is asked',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 93,
 				decks: DECKS,
 				scenario: state('Atraxa, Grand Unifier', 'Ohran Frostfang'),

@@ -10,13 +10,12 @@
  * `availableCards` itself (`PlayBridge.java`'s `syncConvokeSelectables`).
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
-const title = available.ok
-	? 'improvise and convoke offer what they can tap, against real Forge'
-	: `improvise and convoke offer what they can tap, against real Forge — SKIPPED: ${available.reason}`;
+const title = 'improvise and convoke offer what they can tap, against real Forge';
 
 interface Selectables {
 	cards: number[];
@@ -53,9 +52,8 @@ function highlighted(s: Scenario, seat: number, from: number): Set<number> {
 	return on;
 }
 
-async function atOwnMain(scenario: string): Promise<Scenario> {
-	if (!available.ok) throw new Error(available.reason);
-	const s = await startScenario(available.config, {
+async function atOwnMain(config: JvmHostConfig, scenario: string): Promise<Scenario> {
+	const s = await startScenario(config, {
 		seed: 7301,
 		decks: [deck('Islands', ['40 Island']), deck('Mountains', ['40 Mountain'])],
 		scenario: scenarioText(scenario),
@@ -69,9 +67,9 @@ for (const { scenario, spell, tapper, land, keyword } of [
 	{ scenario: 'ip-improvise', spell: 'Kappa Cannoneer', tapper: "Mishra's Bauble", land: 'Island', keyword: 'Improvise' },
 	{ scenario: 'ip-convoke', spell: 'Siege Wurm', tapper: 'Grizzly Bears', land: 'Forest', keyword: 'Convoke' },
 ] as const) {
-	describe.skipIf(!available.ok)(`${title} (${keyword})`, () => {
+	forgeDescribe(`${title} (${keyword})`, (config) => {
 		it(`${keyword} offers every untapped ${tapper}, waits for the seat, and each one tapped pays for one`, async () => {
-			const s = await atOwnMain(scenario);
+			const s = await atOwnMain(config, scenario);
 			try {
 				const card = s.zone(0, 'Hand').find((c) => c.name === spell)!;
 				const tappers = s.zone(0, 'Battlefield').filter((c) => c.name === tapper).map((c) => c.id);

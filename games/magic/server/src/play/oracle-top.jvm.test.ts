@@ -7,25 +7,20 @@
  * opponent, told only Oracle's top card, saw it. Against real Forge: alice cracks Misty Rainforest with Oracle
  * of Mul Daya out; after the shuffle each seat names exactly one card of her library, the top one.
  */
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DELTA_TYPE, deltaKey, idsOf } from '@hadoku/forge-wire';
 
 import { identifyingStrings } from './fixtures/transcript.js';
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'a library search is not kept as a reveal, against real Forge'
-	: `a library search is not kept as a reveal, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Top A', ['40 Island']), deck('Top B', ['40 Mountain'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a library search is not kept as a reveal, against real Forge', (config) => {
 	it(
 		"Oracle of Mul Daya after a fetch: each seat names alice's top card and no other card of her library",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4401, decks: DECKS, scenario: scenarioText('oracle-top-revealed') });
+			const s = await startScenario(config, { seed: 4401, decks: DECKS, scenario: scenarioText('oracle-top-revealed') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 to hold priority at its own turn-1 main phase', 20_000, s);

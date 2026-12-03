@@ -14,14 +14,12 @@
  *   pnpm exec vitest run games/magic/ui/src/play/live/designations.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DEFAULT_STOP_POLICY } from '../../../../server/src/play/auto.ts';
-import { available, deck, everySeat, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, everySeat, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { toBoardView } from '../adapter.ts';
 import { currentFace, DELTA_TYPE, deltaKey, idsOf, strOf } from '@hadoku/forge-wire';
-
-const title = available.ok ? 'the initiative, the Undercity and the monarch reach the board, against real Forge' : `designations, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECKS: [string, string] = [deck('Any A', ['40 Plains']), deck('Any B', ['40 Island'])];
 
@@ -54,12 +52,11 @@ async function castAndResolve(s: Scenario, name: string): Promise<void> {
   );
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the initiative, the Undercity and the monarch reach the board, against real Forge', (config) => {
   it(
     'logs the Command zone as the wire carries it, and draws each designation at its player',
     async () => {
-      if (!available.ok) return;
-      const s: Scenario = await startScenario(available.config, { seed: 2210, decks: DECKS, scenario: scenarioText('initiative-monarch'), policy: DEFAULT_STOP_POLICY });
+      const s: Scenario = await startScenario(config, { seed: 2210, decks: DECKS, scenario: scenarioText('initiative-monarch'), policy: DEFAULT_STOP_POLICY });
       try {
         await finishMulligan(s);
         await waitUntil(() => (s.answerAsks(), inOwnMain(s, 0, 3)), 'seat 0’s main 1', 90_000, s);

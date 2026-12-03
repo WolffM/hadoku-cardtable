@@ -16,13 +16,12 @@
  *   pnpm exec vitest run games/magic/server/src/play/chosen-sets.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { deltaKey, DELTA_TYPE, idsOf as zoneIds, searchRuleProblems, strOf, tickPick, type SearchRule } from '@hadoku/forge-wire';
 
-import { available, castResolved, deck, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok ? 'sets chosen at once, against real Forge' : `sets chosen at once, against real Forge — SKIPPED: ${available.reason}`;
+import { castResolved, deck, forgeDescribe, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Island']), deck('Any B', ['40 Island'])];
 
@@ -122,13 +121,12 @@ function named(ask: Ask, name: (id: number) => string, wanted: readonly string[]
  * resolvable from `check`'s own moment but might not be (below).
  */
 async function chosenOnce(
-	scenario: string,
+	config: JvmHostConfig, scenario: string,
 	card: string,
 	seed: number,
 	check: (s: Scenario, first: Ask, taken: Ref[], nameAt: (id: number) => string) => void,
 	answer: Answer = (ask, nth) => (nth === 0 ? brokenSet(ask) : validSet(ask)),
 ): Promise<void> {
-	if (!available.ok) return;
 	const searches: { ask: Ask; answer: Ref[] }[] = [];
 	const at: { s?: Scenario } = {};
 	// Every option a ChosenSet ask ever offered, named as seat 0 saw it AT THE TIME. A card this
@@ -147,7 +145,7 @@ async function chosenOnce(
 		searches.push({ ask: f, answer: chosen });
 		return chosen;
 	};
-	const s = await startScenario(available.config, { seed, decks: DECKS, scenario: scenarioText(scenario), skipOpening: true, aiOpponent: true, reply });
+	const s = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText(scenario), skipOpening: true, aiOpponent: true, reply });
 	at.s = s;
 	try {
 		await castAndResolve(s, card);
@@ -169,12 +167,11 @@ const names = (s: Scenario, refs: readonly Ref[]) => refs.map((r) => nameOf(s, 0
 const zoneNames = (s: Scenario, zone: Parameters<Scenario['zone']>[1]) => s.zone(0, zone).map((c) => c.name).sort();
 const slotsOf = (ask: Ask) => ask.rules?.find((r): r is Extract<SearchRule, { kind: 'slots' }> => r.kind === 'slots');
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('sets chosen at once, against real Forge', (config) => {
 	it(
 		'Shard Convergence (ChangeZone EACH): one pick of a Plains, Island, Swamp and Mountain; two Plains refused; Volcanic Island fills one slot',
 		async () => {
-			if (!available.ok) return;
-			await chosenOnce('set-shard', 'Shard Convergence', 11, (s, first, taken, nameAt) => {
+			await chosenOnce(config, 'set-shard', 'Shard Convergence', 11, (s, first, taken, nameAt) => {
 				expect(first.max).toBe(4);
 				const slots = slotsOf(first)!;
 				expect(slots.fill).toBe(false);
@@ -200,7 +197,6 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Guided Passage (ChangeZone EACH, the opponent chooses): Dryad Arbor as both the creature and the land refused; three different cards to hand',
 		async () => {
-			if (!available.ok) return;
 			const searches: { seat: number; ask: Ask; answer: Ref[] }[] = [];
 			const at: { s?: Scenario } = {};
 			const seatOf = (f: Ask) => at.s!.sent.find((x) => (x.envelope.frame as { callId?: unknown }).callId === f.callId)?.seat ?? -1;
@@ -212,7 +208,7 @@ describe.skipIf(!available.ok)(title, () => {
 				searches.push({ seat, ask: f, answer });
 				return answer;
 			};
-			const s = await startScenario(available.config, { seed: 21, decks: DECKS, scenario: scenarioText('set-passage'), skipOpening: true, reply });
+			const s = await startScenario(config, { seed: 21, decks: DECKS, scenario: scenarioText('set-passage'), skipOpening: true, reply });
 			at.s = s;
 			try {
 				await castAndResolve(s, 'Guided Passage');
@@ -233,8 +229,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Cataclysm (ChooseCard ChooseEach): one pick that must fill every kind some permanent fits; two lands refused; the rest sacrificed',
 		async () => {
-			if (!available.ok) return;
-			await chosenOnce('set-cataclysm', 'Cataclysm', 12, (s, first, taken) => {
+			await chosenOnce(config, 'set-cataclysm', 'Cataclysm', 12, (s, first, taken) => {
 				const slots = slotsOf(first)!;
 				expect(slots.fill).toBe(true);
 				expect(slots.slots).toHaveLength(4);
@@ -249,9 +244,8 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Cataclysm: Ornithopter chosen as both the artifact and the creature, with Glorious Anthem and a Plains; a set with no enchantment refused; Grizzly Bears and the other Plains sacrificed',
 		async () => {
-			if (!available.ok) return;
 			await chosenOnce(
-				'set-cataclysm-share',
+				config, 'set-cataclysm-share',
 				'Cataclysm',
 				19,
 				(s, first, taken) => {
@@ -269,7 +263,6 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Sundering Titan (ChooseCard EachBasicType, every player’s lands): the AI’s Volcanic Island chosen as both the Island and the Mountain; a set with no Forest refused; exactly the chosen lands destroyed as it enters and as it leaves',
 		async () => {
-			if (!available.ok) return;
 			const searches: { ask: Ask; answer: Ref[] }[] = [];
 			const at: { s?: Scenario } = {};
 			const name = (id: number) => nameOf(at.s!, 0, id);
@@ -289,7 +282,7 @@ describe.skipIf(!available.ok)(title, () => {
 				searches.push({ ask: f, answer });
 				return answer;
 			};
-			const s = await startScenario(available.config, { seed: 20, decks: DECKS, scenario: scenarioText('set-titan'), skipOpening: true, aiOpponent: true, reply });
+			const s = await startScenario(config, { seed: 20, decks: DECKS, scenario: scenarioText('set-titan'), skipOpening: true, aiOpponent: true, reply });
 			at.s = s;
 			try {
 				await castAndResolve(s, 'Sundering Titan');
@@ -326,8 +319,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Global Ruin (ChooseCard EachBasicType): one pick of a land of each basic type; two Plains refused; Volcanic Island the Mountain',
 		async () => {
-			if (!available.ok) return;
-			await chosenOnce('set-ruin', 'Global Ruin', 13, (s, first, taken) => {
+			await chosenOnce(config, 'set-ruin', 'Global Ruin', 13, (s, first, taken) => {
 				expect(slotsOf(first)).toMatchObject({ fill: true });
 				expect(names(s, taken)).toEqual(['Forest', 'Island', 'Plains', 'Volcanic Island']);
 				expect(zoneNames(s, 'Battlefield')).toEqual(['Forest', 'Island', 'Plains', 'Volcanic Island']);
@@ -339,8 +331,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Celestial Judgment (ChooseCard EachDifferentPower): one pick of a creature of each power; both Bears refused; the other Bears destroyed',
 		async () => {
-			if (!available.ok) return;
-			await chosenOnce('set-judgment', 'Celestial Judgment', 14, (s, first, taken) => {
+			await chosenOnce(config, 'set-judgment', 'Celestial Judgment', 14, (s, first, taken) => {
 				expect(slotsOf(first)?.slots).toHaveLength(3);
 				expect(names(s, taken).filter((n) => n === 'Grizzly Bears')).toHaveLength(1);
 				expect(zoneNames(s, 'Battlefield').filter((n) => n !== 'Plains')).toEqual(['Grizzly Bears', 'Ornithopter']);
@@ -352,8 +343,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Slaughter the Strong (ChooseCard WithTotalPower): one pick of creatures with total power 4 or less; Bears and Hill Giant refused; Hill Giant sacrificed',
 		async () => {
-			if (!available.ok) return;
-			await chosenOnce('set-slaughter', 'Slaughter the Strong', 15, (s, first, taken) => {
+			await chosenOnce(config, 'set-slaughter', 'Slaughter the Strong', 15, (s, first, taken) => {
 				expect(first.rules?.map((r) => r.kind)).toEqual(['totalPower']);
 				expect(first.rules?.[0]).toMatchObject({ atMost: 4 });
 				expect(names(s, taken)).toEqual(['Grizzly Bears', 'Grizzly Bears', 'Ornithopter']);
@@ -366,8 +356,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Sigarda’s Vanguard (ChooseCard WithDifferentPowers): one pick of creatures with different powers; both Bears refused',
 		async () => {
-			if (!available.ok) return;
-			await chosenOnce('set-vanguard', "Sigarda's Vanguard", 18, (s, first, taken) => {
+			await chosenOnce(config, 'set-vanguard', "Sigarda's Vanguard", 18, (s, first, taken) => {
 				expect(first.rules?.map((r) => r.kind)).toEqual(['differentPowers']);
 				expect(names(s, first.optionList!)).toEqual(['Grizzly Bears', 'Grizzly Bears', 'Ornithopter', "Sigarda's Vanguard"]);
 				expect(names(s, taken)).toEqual(['Grizzly Bears', 'Ornithopter', "Sigarda's Vanguard"]);
@@ -379,8 +368,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Michelangelo’s Technique (Dig WithTotalCMC): the dig is one pick in the search prompt, a set over 6 refused, the valid one on the battlefield',
 		async () => {
-			if (!available.ok) return;
-			await chosenOnce('set-technique', "Michelangelo's Technique", 16, (s, first, taken) => {
+			await chosenOnce(config, 'set-technique', "Michelangelo's Technique", 16, (s, first, taken) => {
 				expect(first.rules?.map((r) => r.kind)).toEqual(['totalManaValue']);
 				expect(first.rules?.[0]).toMatchObject({ atMost: 6 });
 				expect(taken.length).toBeGreaterThan(0);
@@ -394,8 +382,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Niv-Mizzet Reborn (Dig ForEachColorPair): one pick of a card of each colour pair; both Izzet Charms refused; one Charm and the Helix to hand',
 		async () => {
-			if (!available.ok) return;
-			await chosenOnce('set-niv', 'Niv-Mizzet Reborn', 17, (s, first, taken) => {
+			await chosenOnce(config, 'set-niv', 'Niv-Mizzet Reborn', 17, (s, first, taken) => {
 				const slots = slotsOf(first)!;
 				expect(slots.fill).toBe(true);
 				expect(slots.slots).toHaveLength(10);

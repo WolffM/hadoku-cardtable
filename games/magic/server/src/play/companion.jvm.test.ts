@@ -20,24 +20,19 @@
  *   pnpm exec vitest run games/magic/server/src/play/companion.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'companion: a companion is a required choice, and the game goes on, against real Forge'
-	: `companion: a companion is a required choice, and the game goes on, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, startScenario, waitUntil } from './scenario.js';
 
 const WITH_COMPANIONS = `[metadata]\nName=Plains and two companions\n[main]\n40 Plains\n[sideboard]\n1 Jegantha, the Wellspring\n1 Lurrus of the Dream-Den\n`;
 const DECKS: [string, string] = [WITH_COMPANIONS, deck('Forests', ['40 Forest'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('companion: a companion is a required choice, and the game goes on, against real Forge', (config) => {
 	it(
 		'Forge asks seat 0 for its companion as a required choice naming each, and the game goes on with the one chosen',
 		async () => {
-			if (!available.ok) return;
 			const seen: { method: string; required: boolean; options: string[] }[] = [];
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 91,
 				decks: DECKS,
 				reply: (f) => {

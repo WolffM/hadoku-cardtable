@@ -14,14 +14,11 @@
  *   pnpm exec vitest run games/magic/server/src/play/mana-click-race.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DEFAULT_STOP_POLICY } from './auto.js';
-import { available, deck, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a mana source clicked while the last one’s ability still resolves, against real Forge'
-	: `a mana source clicked while the last one’s ability still resolves, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Plains', ['40 Plains'])];
 const CASTS = 12;
@@ -34,8 +31,7 @@ type Ability = { label?: string };
 const failed = (s: Scenario): Record<string, unknown> | undefined =>
 	s.logs.find((l) => l.evt === 'match-failed') ?? (s.lines.find((l) => l.t === 'fatal') as Record<string, unknown> | undefined);
 
-async function race(seed: number): Promise<{ s: Scenario; cast: number }> {
-	if (!available.ok) throw new Error(available.reason);
+async function race(config: JvmHostConfig, seed: number): Promise<{ s: Scenario; cast: number }> {
 	let tarPitAnswered = false;
 	const reply = (f: Frame): unknown => {
 		if (f.method !== 'getAbilityToPlay') return undefined;
@@ -49,7 +45,7 @@ async function race(seed: number): Promise<{ s: Scenario; cast: number }> {
 		}
 		return undefined;
 	};
-	const s = await startScenario(available.config, { seed, decks: DECKS, scenario: scenarioText('mana-click-race'), skipOpening: true, aiOpponent: true, reply, policy: { ...DEFAULT_STOP_POLICY, unambiguousPayment: 'ask' } });
+	const s = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText('mana-click-race'), skipOpening: true, aiOpponent: true, reply, policy: { ...DEFAULT_STOP_POLICY, unambiguousPayment: 'ask' } });
 	let cast = 0;
 	let stage: 'cast' | 'target' | 'pay' | 'resolving' = 'cast';
 	let answered = -1;
@@ -106,12 +102,12 @@ async function race(seed: number): Promise<{ s: Scenario; cast: number }> {
 	return { s, cast };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a mana source clicked while the last one’s ability still resolves, against real Forge', (config) => {
 	for (let run = 0; run < RUNS; run++) {
 		it(
 			`run ${run + 1}: Ice paid with Tar Pit's {U} and an Island clicked at once, ${CASTS} times: the match never fails`,
 			async () => {
-				const { s, cast } = await race(31 + run);
+				const { s, cast } = await race(config, 31 + run);
 				try {
 					expect(failed(s)).toBeUndefined();
 					expect(s.stderr().match(/Should wait till previous call to playAbility finishes/g) ?? []).toEqual([]);

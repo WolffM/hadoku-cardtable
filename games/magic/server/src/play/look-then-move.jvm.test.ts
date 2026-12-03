@@ -21,13 +21,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/look-then-move.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, landPayer, startScenario, waitUntil, type Scenario, type Stamped } from './scenario.js';
-
-const title = available.ok
-	? 'a look the same resolution moves opens a window, against real Forge'
-	: `a look the same resolution moves opens a window, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, startScenario, waitUntil, type Scenario, type Stamped } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Islands', ['40 Island'])];
 
@@ -78,10 +74,9 @@ function wire(s: Scenario, from: number): { env: Env; f: Frame }[] {
 
 const isReveal = (w: { env: Env; f: Frame }): boolean => w.env.displayOnly === true && w.f.method === 'getChoices';
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a look the same resolution moves opens a window, against real Forge', (config) => {
 	it("Lim-Dûl's Vault: each look is a notice that stays through \"pay 1 life?\" and closes on the order; paid twice, then declined", async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 1128, decks: DECKS, scenario: state("Lim-Dûl's Vault", 'Island;Swamp') });
+		const s = await startScenario(config, { seed: 1128, decks: DECKS, scenario: state("Lim-Dûl's Vault", 'Island;Swamp') });
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 main', 60_000, s);
@@ -136,8 +131,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 200_000);
 
 	it("Mishra's Bauble: a look nothing moves stays on the library, no notice forced", async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 1128, decks: DECKS, scenario: state('', "Mishra's Bauble") });
+		const s = await startScenario(config, { seed: 1128, decks: DECKS, scenario: state('', "Mishra's Bauble") });
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 main', 60_000, s);

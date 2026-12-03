@@ -10,17 +10,13 @@
  *   2. `fs-scry-keep`: alice's Serum Visions draws, then scries 2 and keeps both. Her state names both
  *      at every state frame after; bob is never sent either.
  */
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DELTA_TYPE, deltaKey, idsOf } from '@hadoku/forge-wire';
 
 import { identifyingStrings } from './fixtures/transcript.js';
-import { available, deck, finishMulligan, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
-
-const title = available.ok
-	? 'a looked-at library top stays known to the seat that looked, against real Forge'
-	: `a looked-at library top stays known to the seat that looked, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECKS: [string, string] = [deck('Top A', ['40 Island']), deck('Top B', ['40 Mountain'])];
 
@@ -54,13 +50,12 @@ function sentText(s: Scenario, seat: number, from: number): string {
 		.join('\n');
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a looked-at library top stays known to the seat that looked, against real Forge', (config) => {
 	it(
 		"Fate Seal: Jace's +2 keeps bob's Lightning Bolt on top — alice's state names it until bob draws it, and Shock under it never reaches her",
 		async () => {
-			if (!available.ok) return;
 			// The look is one sheet of bob's library, Top | Bottom (`./arrange.ts`'s `digAsk`): nothing moved to Bottom keeps the Bolt on top.
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 4301,
 				decks: DECKS,
 				scenario: scenarioText('fs-fate-seal'),
@@ -118,11 +113,10 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"Scry keep: Serum Visions keeps Lightning Bolt and Shock on top — alice's state names both, top first, and bob is never sent either",
 		async () => {
-			if (!available.ok) return;
 			// The scry is an `order` ask whose picked cards go to the BOTTOM (`order-destination.jvm.test.ts`, Foresee), so
 			// keeping both is picking none. The default answer picks every card, which bottomed both: the test then read the
 			// top only before or after that move reached seat 0, and passed or failed on which (runs 44828404697, 44845468480).
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 4302,
 				decks: DECKS,
 				scenario: scenarioText('fs-scry-keep'),

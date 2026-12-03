@@ -43,28 +43,23 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DELTA_TYPE, idsOf } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, landPayer, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'Counterspell over Memnite: the resulting stack item’s TargetCards/TargetPlayers, against real Forge'
-	: `Counterspell over Memnite, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Counterspell over Memnite: the resulting stack item’s TargetCards/TargetPlayers, against real Forge', (config) => {
 	it(
 		'the countering stack item carries no target id at all — confirmed against the real jar',
 		async () => {
-			if (!available.ok) return;
 
 			/** Every `getChoices` ask seen, with the live stack items at the moment it arrived. */
 			const targetAsks: { message: string; choiceRefs: unknown[]; stackItemsAtAsk: { id: number; desc: string | null }[] }[] = [];
 
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 7,
 				decks: DECKS,
 				scenario: scenarioText('w46-b-counterspell'),

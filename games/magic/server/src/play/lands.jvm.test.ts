@@ -13,20 +13,15 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, inOwnMain, startScenario, waitUntil } from './scenario.js';
+import { deck, forgeDescribe, inOwnMain, startScenario, waitUntil } from './scenario.js';
 
-const title = available.ok
-	? 'an untapped land is offered at priority, and clicking it taps for mana and nothing else, against real Forge'
-	: `an untapped land is offered at priority, and clicking it taps for mana and nothing else, against real Forge — SKIPPED: ${available.reason}`;
-
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('an untapped land is offered at priority, and clicking it taps for mana and nothing else, against real Forge', (config) => {
 	it(
 		'a basic land on the battlefield is in the offered set and taps cleanly when clicked',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 35,
 				decks: [deck('L A', ['40 Mountain']), deck('L B', ['40 Mountain'])],
 			});

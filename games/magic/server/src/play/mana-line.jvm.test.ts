@@ -9,13 +9,9 @@
  * browser says the mana line for exactly those (`mistakes.ts`).
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, forgeFrames, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'the bridge names the held cards a seat cannot pay for, and only those, against real Forge'
-	: `the bridge names the held cards a seat cannot pay for, and only those, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 /** The names on the seat's last offer that carried an `unaffordable` reading, and the names it offered. */
 function lastOffer(s: Scenario): { unaffordable: string[]; offered: string[] } | null {
@@ -27,10 +23,9 @@ function lastOffer(s: Scenario): { unaffordable: string[]; offered: string[] } |
 	return { unaffordable: frame.unaffordable.map((c) => name(c.id)).sort(), offered: [...new Set(frame.cards.map((c) => name(c.id)))].sort() };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the bridge names the held cards a seat cannot pay for, and only those, against real Forge', (config) => {
 	it('turn 1, no land: Bears, Bolt and Elves are named, Ornithopter and the Forest are offered; after the Forest, the Elves are not', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 41,
 			decks: [deck('Forests', ['40 Forest']), deck('Mountains', ['40 Mountain'])],
 			scenario: scenarioText('mana-line'),

@@ -13,11 +13,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/coin-flip.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = (t: string): string => (available.ok ? t : `${t} — SKIPPED: ${available.reason}`);
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 interface Said {
 	seat: number;
@@ -33,9 +31,9 @@ function flips(s: Scenario, from: number): Said[] {
 		.map((x) => ({ seat: x.seat, ...(x.envelope.frame as unknown as Omit<Said, 'seat'>) }));
 }
 
-describe.skipIf(!available.ok)(title('a coin flip carries its coin, against real Forge'), () => {
+forgeDescribe('a coin flip carries its coin, against real Forge', (config) => {
 	it('a called flip and uncalled flips: both seats are told each flip, its face, the call’s outcome and its source', async () => {
-		const s = await startScenario(available.ok ? available.config : (undefined as never), {
+		const s = await startScenario(config, {
 			seed: 4242,
 			decks: [deck('wc-a', ['20 Mountain']), deck('wc-b', ['20 Mountain'])],
 			names: ['Alice', 'Bob'],

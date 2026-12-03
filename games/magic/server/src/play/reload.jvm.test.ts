@@ -21,13 +21,13 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { ClientFrameSchema, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
-import { waitUntil } from './scenario.js';
+import { forgeDescribe, waitUntil } from './scenario.js';
 import { boot, connect } from './socket-harness.testing.ts';
 import { foldFrames, type StateFrame } from './visibility.js';
 import { BRIDGE_SOURCE } from '../root.js';
@@ -39,9 +39,6 @@ vi.hoisted(() => {
 });
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? 'a reload with a selection open, against real Forge'
-	: `a reload with a selection open, against real Forge — SKIPPED: ${available.reason}`;
 
 let closeServer: (() => Promise<void>) | null = null;
 
@@ -93,13 +90,12 @@ function handOf(p: Peer): number[] {
 	return (me?.['Hand']?.v ?? []).map((c) => c.v);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a reload with a selection open, against real Forge', (config) => {
 	it(
 		're-sends the marks Forge holds open to a socket that rejoins, and the same card is still clickable',
 		async () => {
-			if (!available.ok) return;
 			// `log: undefined` keeps the server's own stdout log, which a red run is read from.
-			const { port, handle, close } = await boot(available.config, { log: undefined, startTimeoutMs: 120_000, joinWaitMs: 60_000, disconnectGraceMs: 60_000 });
+			const { port, handle, close } = await boot(config, { log: undefined, startTimeoutMs: 120_000, joinWaitMs: 60_000, disconnectGraceMs: 60_000 });
 			closeServer = async () => {
 				await close();
 				await waitUntil(() => liveJvmCount() === 0, 'the JVM to exit', 20_000);
@@ -173,4 +169,4 @@ describe.skipIf(!available.ok)(title, () => {
 		},
 		300_000,
 	);
-});
+}, { jvm: available });

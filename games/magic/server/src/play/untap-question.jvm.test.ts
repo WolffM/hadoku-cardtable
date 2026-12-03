@@ -13,14 +13,10 @@
  *   pnpm exec vitest run games/magic/server/src/play/untap-question.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { STRICT_PAYMENT_POLICY } from './auto.js';
-import { available, deck, finishMulligan, inOwnMain, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a land tapped for mana untaps on a click while a question is open, against real Forge'
-	: `a land tapped for mana untaps on a click while a question is open, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Mountains', ['40 Mountain']), deck('Islands', ['40 Island'])];
 
@@ -76,12 +72,11 @@ async function forestTapped(s: Scenario, hand: string): Promise<number> {
 const targeting = (s: Scenario): boolean => /^Shock\b.*target/im.test(s.prompt(0)) && !paying(s);
 const paying = (s: Scenario): boolean => /Pay Mana Cost/.test(s.prompt(0));
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a land tapped for mana untaps on a click while a question is open, against real Forge', (config) => {
 	it(
 		'while Shock’s target is chosen: the tapped Forest is offered, and a click untaps it',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 2401, decks: DECKS, scenario: state('Shock') });
+			const s = await startScenario(config, { seed: 2401, decks: DECKS, scenario: state('Shock') });
 			try {
 				const forest = await forestTapped(s, 'Shock');
 				s.select(0, named(s, 'Hand', 'Shock'));
@@ -104,8 +99,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'while Shock’s cost is paid: the tapped Forest is offered and untaps; the Mountain that paid stays tapped',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 2402, decks: DECKS, scenario: state('Shock'), policy: STRICT_PAYMENT_POLICY });
+			const s = await startScenario(config, { seed: 2402, decks: DECKS, scenario: state('Shock'), policy: STRICT_PAYMENT_POLICY });
 			try {
 				const forest = await forestTapped(s, 'Shock');
 				s.select(0, named(s, 'Hand', 'Shock'));
@@ -137,9 +131,8 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'while Fireball asks for X: a click on the tapped Forest untaps it once the question is answered',
 		async () => {
-			if (!available.ok) return;
 			let holding = true;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 2403,
 				decks: DECKS,
 				scenario: state('Fireball'),

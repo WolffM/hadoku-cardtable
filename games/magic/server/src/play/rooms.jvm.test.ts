@@ -17,16 +17,12 @@
  *   pnpm exec vitest run games/magic/server/src/play/rooms.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { type WireObj } from './visibility.js';
-
-const title = available.ok
-	? 'rooms: which of a Room’s doors are unlocked reaches both seats, against real Forge'
-	: `rooms: which of a Room’s doors are unlocked reaches both seats, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECKS: [string, string] = [deck('Forests', ['40 Forest']), deck('Forests B', ['40 Forest'])];
 
@@ -55,14 +51,13 @@ function doors(s: Scenario, seat: number, id: number): Record<string, unknown> {
 	return { room: tag(view, 'Room'), current: face('CurrentState'), left: face('LeftSplitState'), right: face('RightSplitState'), whole: typeof whole === 'string' ? whole : null };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('rooms: which of a Room’s doors are unlocked reaches both seats, against real Forge', (config) => {
 	it(
 		'cast Walk-In Closet: its door alone is current on both seats; unlock Forgotten Cellar: both are; a never-cast Room offers each door by name',
 		async () => {
-			if (!available.ok) return;
 			const offers: { label?: string; face?: string }[][] = [];
 			const pick = 'Walk-In Closet';
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 19,
 				decks: DECKS,
 				scenario: scenarioText('rooms'),

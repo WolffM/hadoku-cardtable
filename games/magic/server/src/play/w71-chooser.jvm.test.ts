@@ -45,28 +45,22 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { jvmHostFactory as jvmHostFactoryGeneric } from '@hadoku/game-server/play/host';
-import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
+import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { ForgeMatchSpec } from './forge-spec.js';
-import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
-const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
+import type { BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry } from './match.js';
 import { BRIDGE_SOURCE } from '../root.js';
-import { waitUntil } from './scenario.js';
+import { forgeDescribe, forgeJvmHostFactory, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? 'wave 71 chooser: who Forge asks play-or-draw'
-	: `wave 71 chooser: who Forge asks play-or-draw — SKIPPED: ${available.reason}`;
 
 /** Five fixed seeds. The first is `seed.jvm.test.ts`'s own, for continuity with its evidence. */
 const SEEDS = [20260918, 20261011, 20261012, 20261013, 20261014];
 
-function precon(name: string): string {
-	if (!available.ok) throw new Error('unreachable');
-	return readFileSync(join(available.config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
+function precon(config: JvmHostConfig, name: string): string {
+	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
 }
 
 /** Forge's own `IGuiGame.updateButtons` for the play/draw ask — see this file's header. */
@@ -75,22 +69,21 @@ function isPlayOrDraw(frame: unknown): boolean {
 	return f?.method === 'updateButtons' && f.label1 === 'Play' && f.label2 === 'Draw' && f.enable1 === true && f.enable2 === true;
 }
 
-function spec(seed: number, chooser: 0 | 1 | undefined): ForgeMatchSpec {
+function spec(config: JvmHostConfig, seed: number, chooser: 0 | 1 | undefined): ForgeMatchSpec {
 	return {
 		seed,
 		...(chooser === undefined ? {} : { chooser }),
 		seats: [
-			{ name: 'Seat 1', ai: false, deck: precon('Spirit Flames') },
-			{ name: 'Seat 2', ai: false, deck: precon('Decay') },
+			{ name: 'Seat 1', ai: false, deck: precon(config, 'Spirit Flames') },
+			{ name: 'Seat 2', ai: false, deck: precon(config, 'Decay') },
 		],
 	};
 }
 
 /** One cold match, run to the play-or-draw ask: which seat Forge asked. */
-async function askedSeat(seed: number, chooser: 0 | 1 | undefined): Promise<number> {
-	if (!available.ok) throw new Error('unreachable');
+async function askedSeat(config: JvmHostConfig, seed: number, chooser: 0 | 1 | undefined): Promise<number> {
 	const raw: BridgeLine[] = [];
-	const jvm = jvmHostFactory(available.config, { warm: false, log: () => {} });
+	const jvm = forgeJvmHostFactory(config, { warm: false, log: () => {} });
 	try {
 		const registry = createMatchRegistry({
 			host: (id, s, events) =>
@@ -105,7 +98,7 @@ async function askedSeat(seed: number, chooser: 0 | 1 | undefined): Promise<numb
 			overGraceMs: 60_000,
 			emit: () => {},
 		});
-		const match = registry.create(spec(seed, chooser));
+		const match = registry.create(spec(config, seed, chooser));
 		expect(await match.whenRunning(120_000)).toEqual({ ok: true });
 		await waitUntil(
 			() => raw.some((l) => l.t === 'frame' && isPlayOrDraw(l.frame)),
@@ -122,21 +115,18 @@ async function askedSeat(seed: number, chooser: 0 | 1 | undefined): Promise<numb
 	}
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('wave 71 chooser: who Forge asks play-or-draw', (config) => {
 	for (const seed of SEEDS) {
 		it(`chooser 0, seed ${seed} — Forge asks seat 0`, async () => {
-			if (!available.ok) return;
-			await expect(askedSeat(seed, 0)).resolves.toBe(0);
+			await expect(askedSeat(config, seed, 0)).resolves.toBe(0);
 		}, 180_000);
 
 		it(`chooser 1, seed ${seed} — Forge asks seat 1`, async () => {
-			if (!available.ok) return;
-			await expect(askedSeat(seed, 1)).resolves.toBe(1);
+			await expect(askedSeat(config, seed, 1)).resolves.toBe(1);
 		}, 180_000);
 
 		it(`absent, seed ${seed} — still a real ask, no crash, byte-identical code path`, async () => {
-			if (!available.ok) return;
-			const winner = await askedSeat(seed, undefined);
+			const winner = await askedSeat(config, seed, undefined);
 			expect([0, 1]).toContain(winner);
 		}, 180_000);
 	}
@@ -146,9 +136,8 @@ describe.skipIf(!available.ok)(title, () => {
 	// shows that branch untouched by any other read), so the toss is exactly the
 	// pre-wave-71 seeded one — which a fixed seed must reproduce run over run.
 	it('absent is deterministic run over run, for one fixed seed (the untouched path)', async () => {
-		if (!available.ok) return;
-		const first = await askedSeat(SEEDS[0], undefined);
-		const second = await askedSeat(SEEDS[0], undefined);
+		const first = await askedSeat(config, SEEDS[0], undefined);
+		const second = await askedSeat(config, SEEDS[0], undefined);
 		expect(second).toBe(first);
 	}, 300_000);
-});
+}, { jvm: available });

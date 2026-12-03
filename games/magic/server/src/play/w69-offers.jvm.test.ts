@@ -13,13 +13,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/w69-offers.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, forgeFrames, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'w69 offers: the highlight and the ability choice leave out what Forge would refuse, against real Forge'
-	: `w69 offers: the highlight and the ability choice leave out what Forge would refuse, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Plains', ['40 Plains']), deck('Mountains', ['40 Mountain'])];
 const TAP_TARGET_LAND = /tap target land/i;
@@ -45,12 +41,11 @@ async function landed(s: Scenario, name: string): Promise<void> {
 	await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1) && offeredTo(s, 0).length > 0; }, "seat 0's own first main with Forge's offer", 30_000, s);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('w69 offers: the highlight and the ability choice leave out what Forge would refuse, against real Forge', (config) => {
 	it(
 		'Rishadan Port with no other mana: a click asks no "Tap target land", and taps the Port for mana',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 69, decks: DECKS, scenario: scenarioText('w69-port-alone') });
+			const s = await startScenario(config, { seed: 69, decks: DECKS, scenario: scenarioText('w69-port-alone') });
 			try {
 				await landed(s, 'Rishadan Port');
 				const port = cardNamed(s, 0, 'Battlefield', 'Rishadan Port')!;
@@ -72,8 +67,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Rishadan Port beside a Forest: a click asks "Tap target land" too',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 69, decks: DECKS, scenario: scenarioText('w69-port-forest') });
+			const s = await startScenario(config, { seed: 69, decks: DECKS, scenario: scenarioText('w69-port-forest') });
 			try {
 				await landed(s, 'Rishadan Port');
 				const port = cardNamed(s, 0, 'Battlefield', 'Rishadan Port')!;
@@ -94,8 +88,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"Serra Avenger is offered from its caster's fourth turn, never before",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 69, decks: DECKS, scenario: scenarioText('w69-serra') });
+			const s = await startScenario(config, { seed: 69, decks: DECKS, scenario: scenarioText('w69-serra') });
 			try {
 				await landed(s, 'Serra Avenger');
 				const serra = cardNamed(s, 0, 'Hand', 'Serra Avenger')!;
@@ -145,7 +138,6 @@ describe.skipIf(!available.ok)(title, () => {
 		it(
 			`Searing Blaze ${row.what} is ${row.offered ? '' : 'not '}offered at its caster's own main phase`,
 			async () => {
-				if (!available.ok) return;
 				const state = [
 					'turn=1',
 					'activeplayer=human',
@@ -161,7 +153,7 @@ describe.skipIf(!available.ok)(title, () => {
 					'ailibrary=Plains;Plains;Plains;Plains;Plains;Plains',
 					'aigraveyard=',
 				].join('\n');
-				const s = await startScenario(available.config, { seed: 69, decks: DECKS, scenario: state });
+				const s = await startScenario(config, { seed: 69, decks: DECKS, scenario: state });
 				try {
 					await landed(s, 'Searing Blaze');
 					const blaze = cardNamed(s, 0, 'Hand', 'Searing Blaze')!;

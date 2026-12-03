@@ -19,13 +19,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/scenario-nykthos.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, castNamed, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'Nykthos, Shrine to Nyx does not stop the game, against real Forge'
-	: `Nykthos, Shrine to Nyx does not stop the game, against real Forge — SKIPPED: ${available.reason}`;
+import { castNamed, deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Nyx A', ['40 Forest']), deck('Nyx B', ['40 Mountain'])];
 
@@ -34,10 +30,9 @@ function crashOf(s: Scenario): string | undefined {
 	return s.logs.map((l) => JSON.stringify(l)).find((l) => l.includes('NullPointerException') || l.includes('getManaPart'));
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Nykthos, Shrine to Nyx does not stop the game, against real Forge', (config) => {
 	it('playing Nykthos lands it and gives seat 0 its next priority window', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 4242, decks: DECKS, scenario: scenarioText('nykthos') });
+		const s = await startScenario(config, { seed: 4242, decks: DECKS, scenario: scenarioText('nykthos') });
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => {
@@ -53,8 +48,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 150_000);
 
 	it('a first priority window with Nykthos already in play arrives', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 4243, decks: DECKS, scenario: scenarioText('nykthos-in-play') });
+		const s = await startScenario(config, { seed: 4243, decks: DECKS, scenario: scenarioText('nykthos-in-play') });
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => {

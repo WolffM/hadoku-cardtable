@@ -48,14 +48,11 @@
  *   pnpm exec vitest run games/magic/ui/src/play/prompts/offboard.jvm.test.ts --fileParallelism=false
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { paymentCost } from '../../../../server/src/play/auto.ts';
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
-
-const title = available.ok
-  ? "the W18 soft-lock: Relentless Dead's graveyard target, against a real Forge match"
-  : `the W18 soft-lock: Relentless Dead's graveyard target, against a real Forge match — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('RD A', ['40 Mountain']), deck('RD B', ['40 Mountain'])];
 
@@ -66,9 +63,8 @@ interface OpenSelection {
 }
 
 /** Cast Kozilek's Return, whose damage kills Relentless Dead and puts both its dies triggers on the stack. */
-async function castKozileksReturn(seed: number): Promise<Scenario> {
-  if (!available.ok) throw new Error(available.reason);
-  const s = await startScenario(available.config, {
+async function castKozileksReturn(config: JvmHostConfig, seed: number): Promise<Scenario> {
+  const s = await startScenario(config, {
     seed,
     decks: DECKS,
     scenario: scenarioText('w42-relentless-dead'),
@@ -125,12 +121,11 @@ async function reachTheGraveyardSelection(s: Scenario): Promise<OpenSelection> {
   return selection;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("the W18 soft-lock: Relentless Dead's graveyard target, against a real Forge match", (config) => {
   it(
     'the real "you may pay {X}" decision is the {X} payment after the target — declining it (Cancel) leaves both graveyard cards untouched and the game continues normally',
     async () => {
-      if (!available.ok) return;
-      const s = await castKozileksReturn(4210);
+      const s = await castKozileksReturn(config, 4210);
       try {
         const selection = await reachTheGraveyardSelection(s);
         s.select(0, selection.cards[0]!);
@@ -166,8 +161,7 @@ describe.skipIf(!available.ok)(title, () => {
   it(
     'the trigger opens the real target selection: a setSelectables naming two cards, both in the graveyard — nothing on the battlefield can answer it by clicking the board',
     async () => {
-      if (!available.ok) return;
-      const s = await castKozileksReturn(4211);
+      const s = await castKozileksReturn(config, 4211);
       try {
         const selection = await reachTheGraveyardSelection(s);
         expect(selection.min).toBe(1);
@@ -196,8 +190,7 @@ describe.skipIf(!available.ok)(title, () => {
   it(
     'picking one of the two graveyard cards returns exactly that card to the battlefield',
     async () => {
-      if (!available.ok) return;
-      const s = await castKozileksReturn(4212);
+      const s = await castKozileksReturn(config, 4212);
       try {
         const selection = await reachTheGraveyardSelection(s);
         const chosen = selection.cards[0]!;

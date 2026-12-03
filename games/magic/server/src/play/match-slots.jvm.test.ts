@@ -17,13 +17,13 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
-import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
-import { waitUntil } from './scenario.js';
+import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
+import { forgeDescribe, waitUntil } from './scenario.js';
 import { boot, connect } from './socket-harness.testing.ts';
 import { BRIDGE_SOURCE } from '../root.js';
 
@@ -34,7 +34,6 @@ vi.hoisted(() => {
 });
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok ? 'match slots, against real Forge' : `match slots, against real Forge — SKIPPED: ${available.reason}`;
 
 let closeServer: (() => Promise<void>) | null = null;
 
@@ -73,9 +72,8 @@ function deck(name: string): string {
 const last = (frames: Frame[], method: string): Frame | undefined => [...frames].reverse().find((f) => f.method === method);
 
 /** One server, one slot, real Forge behind it. */
-async function server(options: { disconnectGraceMs: number; rejoinGraceMs: number }) {
-	if (!available.ok) throw new Error(available.reason);
-	const h = await boot(available.config, { startTimeoutMs: 120_000, joinWaitMs: 60_000, maxMatches: 1, ...options });
+async function server(config: JvmHostConfig, options: { disconnectGraceMs: number; rejoinGraceMs: number }) {
+	const h = await boot(config, { startTimeoutMs: 120_000, joinWaitMs: 60_000, maxMatches: 1, ...options });
 	closeServer = async () => {
 		await h.close();
 		await waitUntil(() => liveJvmCount() === 0, 'every JVM to exit', 30_000);
@@ -89,11 +87,11 @@ async function server(options: { disconnectGraceMs: number; rejoinGraceMs: numbe
 	return { port: h.port, handle: h.handle, logs: h.logs, start };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('match slots, against real Forge', (config) => {
 	it(
 		'a running match both seats have left stops after the rejoin grace, its JVM exits, and the slot takes a new match',
 		async () => {
-			const s = await server({ disconnectGraceMs: 1000, rejoinGraceMs: 5000 });
+			const s = await server(config, { disconnectGraceMs: 1000, rejoinGraceMs: 5000 });
 			const res = await s.start();
 			expect(res.status).toBe(201);
 			const matchId = ((await res.json()) as { matchId: string }).matchId;
@@ -121,7 +119,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a finished game holds no slot: a new match starts at once beside it',
 		async () => {
-			const s = await server({ disconnectGraceMs: 30_000, rejoinGraceMs: 5 * 60_000 });
+			const s = await server(config, { disconnectGraceMs: 30_000, rejoinGraceMs: 5 * 60_000 });
 			const res = await s.start();
 			expect(res.status).toBe(201);
 			const matchId = ((await res.json()) as { matchId: string }).matchId;
@@ -159,4 +157,4 @@ describe.skipIf(!available.ok)(title, () => {
 		},
 		300_000,
 	);
-});
+}, { jvm: available });

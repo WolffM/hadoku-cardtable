@@ -8,23 +8,18 @@
  * exactly the legal targets while that choice stands open.
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'a target choice that would exile its target carries selection.offBattlefield, against real Forge'
-	: `a target choice that would exile its target carries selection.offBattlefield, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
 
 interface SelectionFrame {
 	method: string;
 	selection?: { targets: boolean; offBattlefield?: { cards: { kind: string; id: number }[] } };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a target choice that would exile its target carries selection.offBattlefield, against real Forge', (config) => {
 	it('Swords to Plowshares targeting Grizzly Bears: the open target choice names the bear as off-battlefield', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 3971,
 			decks: [deck('Swords', ['40 Forest']), deck('Bears', ['40 Forest'])],
 			scenario: scenarioText('af397-swords-target'),

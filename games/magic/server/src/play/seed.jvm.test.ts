@@ -30,29 +30,25 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { jvmHostFactory as jvmHostFactoryGeneric } from '@hadoku/game-server/play/host';
-import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
+import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { ForgeMatchSpec } from './forge-spec.js';
-import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
-const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
+import type { BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry, type Match } from './match.js';
 import { type WireObj } from './visibility.js';
 import { rawStatesOf } from './fixtures/transcript.js';
 import { BRIDGE_SOURCE } from '../root.js';
-import { waitUntil } from './scenario.js';
+import { forgeDescribe, forgeJvmHostFactory, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok ? 'one seed, one deal' : `one seed, one deal — SKIPPED: ${available.reason}`;
 
 const SEED = 20260918;
 
-function precon(name: string): string {
-	if (!available.ok) throw new Error('unreachable');
-	return readFileSync(join(available.config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
+function precon(config: JvmHostConfig, name: string): string {
+	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
 }
 
 /** A zone list on a PlayerView, as the wire codec shapes it: `{ v: [{ v: id }] }`. */
@@ -93,19 +89,18 @@ function hasLibraries(raw: readonly BridgeLine[]): boolean {
 	return last !== undefined && [0, 1].every((p) => zoneIds(last.get(deltaKey(DELTA_TYPE.player, p)), 'Library').length > 0);
 }
 
-const spec = (): ForgeMatchSpec => ({
+const spec = (config: JvmHostConfig): ForgeMatchSpec => ({
 	seed: SEED,
 	seats: [
-		{ name: 'Seat 1', ai: false, deck: precon('Spirit Flames') },
-		{ name: 'Seat 2', ai: false, deck: precon('Decay') },
+		{ name: 'Seat 1', ai: false, deck: precon(config, 'Spirit Flames') },
+		{ name: 'Seat 2', ai: false, deck: precon(config, 'Decay') },
 	],
 });
 
 /** One cold match, far enough to have been dealt, then gone: the deal, the frames up to where it was read, and which reached seat 0 first. */
-async function dealtOnce(): Promise<{ dealt: string; trace: string; promptFirst: boolean }> {
-	if (!available.ok) throw new Error('unreachable');
+async function dealtOnce(config: JvmHostConfig): Promise<{ dealt: string; trace: string; promptFirst: boolean }> {
 	const raw: BridgeLine[] = [];
-	const jvm = jvmHostFactory(available.config, { warm: false, log: () => {} });
+	const jvm = forgeJvmHostFactory(config, { warm: false, log: () => {} });
 	try {
 		const registry = createMatchRegistry({
 			host: (id, s, events) =>
@@ -120,7 +115,7 @@ async function dealtOnce(): Promise<{ dealt: string; trace: string; promptFirst:
 			overGraceMs: 60_000,
 			emit: () => {},
 		});
-		const match: Match = registry.create(spec());
+		const match: Match = registry.create(spec(config));
 		expect(await match.whenRunning(120_000)).toEqual({ ok: true });
 		// Read at the first frame by which seat 0 has had a prompt AND been told both
 		// libraries, whichever came last. A prompt bar can reach seat 0 before the delta
@@ -151,11 +146,10 @@ async function dealtOnce(): Promise<{ dealt: string; trace: string; promptFirst:
 	}
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('one seed, one deal', (config) => {
 	it('deals the same library order twice', async () => {
-		if (!available.ok) return;
-		const first = await dealtOnce();
-		const second = await dealtOnce();
+		const first = await dealtOnce(config);
+		const second = await dealtOnce(config);
 		console.log(`[seed] ${SEED} run 1:\n${first.dealt}\n[seed] ${SEED} run 2:\n${second.dealt}`);
 		console.log(`[seed] seat 0's prompt reached it before the deal: run 1 ${first.promptFirst}, run 2 ${second.promptFirst}`);
 		// Non-vacuity: a comparison of two empty libraries would pass and prove
@@ -163,4 +157,4 @@ describe.skipIf(!available.ok)(title, () => {
 		for (const run of [first, second]) expect(run.dealt, `read after: ${run.trace}`).toMatch(/library=(\d+,){39}/);
 		expect(second.dealt).toBe(first.dealt);
 	}, 400_000);
-});
+}, { jvm: available });

@@ -12,13 +12,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/match-frames.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'the match-frames ring over a real 20-turn match'
-	: `the match-frames ring over a real 20-turn match — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [
 	deck('Bears', ['20 Forest', '20 Grizzly Bears']),
@@ -62,12 +58,11 @@ function drive(s: Scenario, acted: Set<number>): void {
 	}
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the match-frames ring over a real 20-turn match', (config) => {
 	it(
 		`a ${TURNS}-turn match logs one ring, bounded, both decisions present`,
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 57, decks: DECKS });
+			const s = await startScenario(config, { seed: 57, decks: DECKS });
 			let turn = 0;
 			try {
 				await finishMulligan(s);

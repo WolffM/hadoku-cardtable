@@ -8,17 +8,13 @@
  * The restart-turn path keeps it through `inheritKnowledge` (`restart-known.test.ts`); this is the
  * server-restart path.
  */
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { DELTA_TYPE, deltaKey, idsOf, strOf, type ServerFrame } from '@hadoku/forge-wire';
 import type { MatchSnapshot } from '@hadoku/shared';
 
 import type { Match } from './match.js';
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
 import { foldFrames, type StateFrame } from './visibility.js';
-
-const title = available.ok
-	? 'a server restart keeps what a reveal showed, against real Forge'
-	: `a server restart keeps what a reveal showed, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECKS: [string, string] = [deck('Kept A', ['40 Mountain']), deck('Kept B', ['40 Mountain'])];
 
@@ -41,12 +37,11 @@ function held(match: Match, ids: readonly number[]): Record<'seat0' | 'seat1' | 
 	return { seat0: seen(match.session.snapshot(0), ids), seat1: seen(match.session.snapshot(1), ids), watcher: seen(match.session.watcherSnapshot(), ids) };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a server restart keeps what a reveal showed, against real Forge', (config) => {
 	it(
 		'Thoughtseize, then a restart: seat 0 still sees the two cards left in hand, and seat 1 and the watcher still know it saw them',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4301, decks: DECKS, scenario: scenarioText('thoughtseize') });
+			const s = await startScenario(config, { seed: 4301, decks: DECKS, scenario: scenarioText('thoughtseize') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 to hold priority at its own turn-1 main phase', 20_000, s);

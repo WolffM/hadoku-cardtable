@@ -13,25 +13,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/w129-target-cost.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import {
-	available,
-	deck,
-	finishMulligan,
-	forgeFrames,
-	inOwnMain,
-	landPayer,
-	scenarioText,
-	startScenario,
-	timeline,
-	waitUntil,
-	type Scenario,
-} from './scenario.js';
-
-const title = available.ok
-	? 'a cost reduction that depends on the target, against real Forge'
-	: `a cost reduction that depends on the target, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, landPayer, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Forests', ['40 Forest'])];
 
@@ -85,10 +69,9 @@ async function castOnBears(s: Scenario): Promise<void> {
 	);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a cost reduction that depends on the target, against real Forge', (config) => {
 	it('the Major: an attacker in play and three Islands, Dire Downdraft is offered and cast on it for {2}{U}', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 1291, decks: DECKS, scenario: scenarioText('w129-downdraft-attacker') });
+		const s = await startScenario(config, { seed: 1291, decks: DECKS, scenario: scenarioText('w129-downdraft-attacker') });
 		try {
 			const lineFrom = s.lines.length;
 			const sentFrom = s.sent.length;
@@ -122,8 +105,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 180_000);
 
 	it('a tapped creature earns it too: offered in the main phase and cast for {2}{U}', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 1292, decks: DECKS, scenario: scenarioText('w129-downdraft-tapped') });
+		const s = await startScenario(config, { seed: 1292, decks: DECKS, scenario: scenarioText('w129-downdraft-tapped') });
 		try {
 			const lineFrom = s.lines.length;
 			await finishMulligan(s);
@@ -138,8 +120,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 180_000);
 
 	it('the control: no attacking or tapped creature, and three Islands do not offer it at {3}{U}', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 1293, decks: DECKS, scenario: scenarioText('w129-downdraft-untapped') });
+		const s = await startScenario(config, { seed: 1293, decks: DECKS, scenario: scenarioText('w129-downdraft-untapped') });
 		try {
 			const lineFrom = s.lines.length;
 			await finishMulligan(s);

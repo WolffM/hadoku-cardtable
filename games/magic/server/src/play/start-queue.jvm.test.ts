@@ -22,14 +22,14 @@
 import express from 'express';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
 
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { jvmHostFactory } from '@hadoku/game-server/play/host';
 import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
-import { nightly, waitUntil } from './scenario.js';
+import { forgeDescribe, waitUntil } from './scenario.js';
 import * as socketMod from './socket.ts';
 import { BRIDGE_SOURCE } from '../root.js';
 
@@ -43,11 +43,6 @@ const BURST = 8;
 const COLD_STARTS = 2;
 /** Small, so a burst of eight needs JVM boots and the queue between them. */
 const PER_JVM = 2;
-const title = !available.ok
-	? `a burst of starts, against real Forge — SKIPPED: ${available.reason}`
-	: !nightly
-		? 'a burst of starts, against real Forge [nightly] — SKIPPED: CARDTABLE_JVM_NIGHTLY is not 1'
-		: 'a burst of starts, against real Forge [nightly]';
 
 let closeServer: (() => Promise<void>) | null = null;
 
@@ -93,11 +88,10 @@ function peak(intervals: readonly { from: number; to: number }[]): number {
 	return most;
 }
 
-describe.skipIf(!available.ok || !nightly)(title, () => {
+forgeDescribe('a burst of starts, against real Forge [nightly]', (config) => {
 	it(
 		`${BURST} starts at once, ${PER_JVM} matches per JVM: at most ${COLD_STARTS} JVM boots and the warm one at a time, every start answered, every waiter told its place`,
 		async () => {
-			if (!available.ok) throw new Error(available.reason);
 			const logs: Entry[] = [];
 			const log = (e: Record<string, unknown>): void => {
 				logs.push({ ...e, at: Date.now() });
@@ -109,7 +103,7 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 			app.use('/api', api);
 			const http: HttpServer = createServer(app);
 			const io = new SocketIOServer(http, { serveClient: false });
-			const factory = jvmHostFactory({ ...available.config, perJvm: PER_JVM }, { warm: true, log });
+			const factory = jvmHostFactory({ ...config, perJvm: PER_JVM }, { warm: true, log });
 			const handle = socketMod.attachPlay(io, api, {
 				minTier: 'friend',
 				host: factory,
@@ -180,4 +174,4 @@ describe.skipIf(!available.ok || !nightly)(title, () => {
 		},
 		600_000,
 	);
-});
+}, { jvm: available, nightly: true });

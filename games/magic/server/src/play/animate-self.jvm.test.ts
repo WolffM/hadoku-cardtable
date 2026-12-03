@@ -19,13 +19,10 @@
  *   pnpm exec vitest run games/magic/server/src/play/animate-self.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'an ability that makes its own permanent a creature stops only where that creature could fight, against real Forge'
-	: `an ability that makes its own permanent a creature stops only where that creature could fight, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Mountains', ['40 Mountain']), deck('Forests', ['40 Forest'])];
 
@@ -62,9 +59,8 @@ const pickAnimate = (f: Record<string, unknown>): unknown =>
 	f.method === 'getAbilityToPlay' ? ((f.abilities as { label?: string }[]).find((a) => ANIMATE.test(a.label ?? '')) ?? null) : undefined;
 
 /** Seat 0's own Main 1, then OK: Beginning of Combat either reaches the seat or is passed by the server. */
-async function ownCombat(name: string): Promise<{ s: Scenario; stopped: boolean }> {
-	if (!available.ok) throw new Error(available.reason);
-	const s = await startScenario(available.config, { seed: 23, decks: DECKS, scenario: scenarioText(name) });
+async function ownCombat(config: JvmHostConfig, name: string): Promise<{ s: Scenario; stopped: boolean }> {
+	const s = await startScenario(config, { seed: 23, decks: DECKS, scenario: scenarioText(name) });
 	await finishMulligan(s);
 	await waitUntil(
 		() => {
@@ -93,9 +89,8 @@ async function ownCombat(name: string): Promise<{ s: Scenario; stopped: boolean 
  * with OK (a declaration with nothing declared), except that `animateAt` seat 0's first stop in that
  * phase activates Inkmoth Nexus's animation instead.
  */
-async function theirTurn(name: string, animateAt?: string): Promise<Scenario> {
-	if (!available.ok) throw new Error(available.reason);
-	const s = await startScenario(available.config, { seed: 23, decks: DECKS, scenario: scenarioText(name), skipOpening: true, aiOpponent: true, reply: pickAnimate });
+async function theirTurn(config: JvmHostConfig, name: string, animateAt?: string): Promise<Scenario> {
+	const s = await startScenario(config, { seed: 23, decks: DECKS, scenario: scenarioText(name), skipOpening: true, aiOpponent: true, reply: pickAnimate });
 	let animated = false;
 	let answered = -1;
 	await waitUntil(
@@ -123,11 +118,11 @@ async function theirTurn(name: string, animateAt?: string): Promise<Scenario> {
 	return s;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('an ability that makes its own permanent a creature stops only where that creature could fight, against real Forge', (config) => {
 	it(
 		'a tapped Inkmoth Nexus and a Mountain: Beginning of Combat is passed, and the Inkmoth is no play',
 		async () => {
-			const { s, stopped } = await ownCombat('animate-tapped');
+			const { s, stopped } = await ownCombat(config, 'animate-tapped');
 			try {
 				expect(stopped).toBe(false);
 				expect(animatesOffered(s)).toEqual([]);
@@ -144,7 +139,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'an untapped Inkmoth Nexus and no other source: Beginning of Combat is passed',
 		async () => {
-			const { s, stopped } = await ownCombat('animate-self-paid');
+			const { s, stopped } = await ownCombat(config, 'animate-self-paid');
 			try {
 				expect(stopped).toBe(false);
 				expect(animatesOffered(s)).toEqual([]);
@@ -161,7 +156,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'the control — an untapped Inkmoth Nexus and a Mountain: Beginning of Combat stops, for the Inkmoth',
 		async () => {
-			const { s, stopped } = await ownCombat('animate-control');
+			const { s, stopped } = await ownCombat(config, 'animate-control');
 			try {
 				expect(stopped).toBe(true);
 				expect(new Set(animatesOffered(s))).toEqual(new Set([inkmoth(s)]));
@@ -178,7 +173,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'their attack, an Inkmoth Nexus and two Mountains: Declare Attackers stops for a block, and after the block and in the End step it is no play',
 		async () => {
-			const s = await theirTurn('animate-their-turn');
+			const s = await theirTurn(config, 'animate-their-turn');
 			try {
 				expect(stopsIn(s, 'Declare Attackers Step')).toBe(1);
 				expect(stopsIn(s, 'Declare Blockers Step')).toBe(0);
@@ -197,7 +192,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'their attack, the Inkmoth Nexus animated in Declare Attackers: once it is a creature, its ability is no play',
 		async () => {
-			const s = await theirTurn('animate-their-turn', 'Declare Attackers Step');
+			const s = await theirTurn(config, 'animate-their-turn', 'Declare Attackers Step');
 			try {
 				expect(stopsIn(s, 'Declare Attackers Step')).toBe(1);
 				expect(stopsIn(s, 'Declare Blockers Step')).toBe(0);
@@ -215,7 +210,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'their attack, an Inkmoth Nexus and no other source: no window of their turn stops for it',
 		async () => {
-			const s = await theirTurn('animate-their-turn-self-paid');
+			const s = await theirTurn(config, 'animate-their-turn-self-paid');
 			try {
 				expect(stopsIn(s, 'Declare Attackers Step')).toBe(0);
 				expect(stopsIn(s, 'Declare Blockers Step')).toBe(0);

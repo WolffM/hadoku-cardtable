@@ -13,22 +13,19 @@
  *   pnpm exec vitest run games/magic/ui/src/play/live/acererak-venture.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DEFAULT_STOP_POLICY } from '../../../../server/src/play/auto.ts';
-import { available, deck, everySeat, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, everySeat, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { toBoardView } from '../adapter.ts';
-
-const title = available.ok ? 'a ventured dungeon is drawn in its player’s Command zone, against real Forge' : `acererak-venture, against real Forge — SKIPPED: ${available.reason}`;
 
 const DUNGEON = 'Tomb of Annihilation';
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a ventured dungeon is drawn in its player’s Command zone, against real Forge', (config) => {
   it(
     'Acererak ventures into Tomb of Annihilation: both seats draw it in seat 0’s Command zone with its art, and each creature token with its stats',
     async () => {
-      if (!available.ok) return;
-      const s: Scenario = await startScenario(available.config, {
+      const s: Scenario = await startScenario(config, {
         seed: 2710,
         decks: [deck('Swamps', ['40 Swamp']), deck('Islands', ['40 Island'])],
         scenario: scenarioText('acererak-venture'),

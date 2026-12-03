@@ -23,16 +23,12 @@
  *   pnpm exec vitest run games/magic/server/src/play/hidden-offers.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { boolOf, DELTA_TYPE, deltaKey, intOf, type ServerFrame } from '@hadoku/forge-wire';
 import { oneAbility } from '@hadoku/shared';
 
-import { available, deck, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'hidden offers: an empty exile ability is no play, a walker names what it cannot pay, a hidden card names its keeper, against real Forge'
-	: `hidden offers: an empty exile ability is no play, a walker names what it cannot pay, a hidden card names its keeper, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const STATE = [
 	'turn=1',
@@ -63,14 +59,13 @@ function lastOffer(s: Scenario): Frame | null {
 	return null;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('hidden offers: an empty exile ability is no play, a walker names what it cannot pay, a hidden card names its keeper, against real Forge', (config) => {
 	it(
 		'Mosswort Bridge, Karn Liberated at 1 loyalty and a face-down card exiled with a permanent',
 		async () => {
-			if (!available.ok) return;
 			const karnAsks: (ServerFrame & Record<string, unknown>)[] = [];
 			let karnId = -1;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 1127,
 				decks: [deck('Forests', ['40 Forest']), deck('Plains', ['40 Plains'])],
 				scenario: STATE,

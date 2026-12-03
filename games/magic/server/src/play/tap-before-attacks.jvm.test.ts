@@ -14,13 +14,10 @@
  *   pnpm exec vitest run games/magic/server/src/play/tap-before-attacks.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a permanent that can tap an attacker stops the other player’s Beginning of Combat, against real Forge'
-	: `a permanent that can tap an attacker stops the other player’s Beginning of Combat, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Plains', ['40 Plains']), deck('Forests', ['40 Forest'])];
 
@@ -67,9 +64,8 @@ const castIce = (f: Record<string, unknown> & { method?: string }): unknown =>
  * OK, except that with `tap` set seat 0's first Beginning of Combat stop plays that card, and its
  * target prompt is answered with Craw Wurm.
  */
-async function theirTurn(name: string, tap: Tapper | null): Promise<{ s: Scenario; tapped: boolean }> {
-	if (!available.ok) throw new Error(available.reason);
-	const s = await startScenario(available.config, { seed: 23, decks: DECKS, scenario: scenarioText(name), skipOpening: true, aiOpponent: true, reply: castIce });
+async function theirTurn(config: JvmHostConfig, name: string, tap: Tapper | null): Promise<{ s: Scenario; tapped: boolean }> {
+	const s = await startScenario(config, { seed: 23, decks: DECKS, scenario: scenarioText(name), skipOpening: true, aiOpponent: true, reply: castIce });
 	let activated = false;
 	let targeted = false;
 	let answered = -1;
@@ -104,11 +100,11 @@ async function theirTurn(name: string, tap: Tapper | null): Promise<{ s: Scenari
 	return { s, tapped: targeted };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a permanent that can tap an attacker stops the other player’s Beginning of Combat, against real Forge', (config) => {
 	it(
 		'their Craw Wurm, a Master Decoy and a Plains: Beginning of Combat stops for the Decoy, and the tapped Wurm never attacks',
 		async () => {
-			const { s, tapped } = await theirTurn('tap-before-attacks', DECOY);
+			const { s, tapped } = await theirTurn(config, 'tap-before-attacks', DECOY);
 			try {
 				expect(tapped).toBe(true);
 				expect(new Set(tappersOffered(s))).toEqual(new Set([card(s, 0, 'Master Decoy')]));
@@ -137,7 +133,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'their Craw Wurm, and Fire // Ice in hand with an Island and a Mountain: Beginning of Combat stops for Ice, and the tapped Wurm never attacks',
 		async () => {
-			const { s, tapped } = await theirTurn('tap-before-attacks-ice', ICE);
+			const { s, tapped } = await theirTurn(config, 'tap-before-attacks-ice', ICE);
 			try {
 				// Cast and resolved: the card the bridge named in hand is the one in the graveyard now
 				const ice = s.zone(0, 'Graveyard').find((c) => c.name === ICE.name)?.id ?? -1;
@@ -166,7 +162,7 @@ describe.skipIf(!available.ok)(title, () => {
 		it(
 			`${why}: Beginning of Combat is passed`,
 			async () => {
-				const { s } = await theirTurn(name, null);
+				const { s } = await theirTurn(config, name, null);
 				try {
 					expect(tappersOffered(s)).toEqual([]);
 					expect(stopsIn(s, COMBAT_BEGIN)).toBe(0);

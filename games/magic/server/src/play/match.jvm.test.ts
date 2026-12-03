@@ -52,30 +52,27 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import { afterAll, expect, it, onTestFinished } from 'vitest';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 
-import { jvmHostFactory as jvmHostFactoryGeneric, type JvmHostFactory } from '@hadoku/game-server/play/host';
-import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
+import { type JvmHostFactory } from '@hadoku/game-server/play/host';
+import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
-const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
 import { createMatchRegistry, type Match } from './match.js';
 import { foldFrames, type StateFrame } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { leaked, rawStatesOf, secretsFor } from './fixtures/transcript.js';
 import { BRIDGE_SOURCE } from '../root.js';
-import { waitUntil } from './scenario.js';
+import { forgeDescribe, forgeJvmHostFactory, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok ? 'a real Forge match in a child JVM' : `a real Forge match in a child JVM — SKIPPED: ${available.reason}`;
 
-function precon(name: string): string {
-	if (!available.ok) throw new Error('unreachable');
-	return readFileSync(join(available.config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
+function precon(config: JvmHostConfig, name: string): string {
+	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a real Forge match in a child JVM', (config) => {
 	const matches: Match[] = [];
 	const pools: JvmHostFactory<BridgeLine, BridgeCommand>[] = [];
 
@@ -93,8 +90,8 @@ describe.skipIf(!available.ok)(title, () => {
 			() => ({
 				seed: 20260918,
 				seats: [
-					{ name: 'Seat 1', ai: false, deck: precon('Spirit Flames') },
-					{ name: 'Seat 2', ai: false, deck: precon('Decay') },
+					{ name: 'Seat 1', ai: false, deck: precon(config, 'Spirit Flames') },
+					{ name: 'Seat 2', ai: false, deck: precon(config, 'Decay') },
 				],
 			}),
 			false,
@@ -115,11 +112,10 @@ describe.skipIf(!available.ok)(title, () => {
 	it.each(runs)(
 		'%s — starts, opens both seats, projects per seat, answers a real ask, moves on an act',
 		async (label, spec, warm) => {
-			if (!available.ok) return;
 			const raw: BridgeLine[] = [];
 			const sent: { seat: number; envelope: ServerEnvelope }[] = [];
 			const logs: Record<string, unknown>[] = [];
-			const jvm = jvmHostFactory(available.config, { warm, log: (e) => logs.push(e) });
+			const jvm = forgeJvmHostFactory(config, { warm, log: (e) => logs.push(e) });
 			pools.push(jvm);
 			if (warm) await waitUntil(() => jvm.room() === 'warm', 'the warm JVM to boot', 120_000);
 			const registry = createMatchRegistry({
@@ -236,10 +232,9 @@ describe.skipIf(!available.ok)(title, () => {
 	);
 
 	it('refresh, then crash: an ask parked in Forge survives the seat going and coming back; a SIGKILLed JVM tells both seats', async () => {
-		if (!available.ok) return;
 		const sent: { seat: number; envelope: ServerEnvelope }[] = [];
 		const logs: Record<string, unknown>[] = [];
-		const jvm = jvmHostFactory(available.config, { warm: false, log: (e) => logs.push(e) });
+		const jvm = forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
 		pools.push(jvm);
 		const registry = createMatchRegistry({
 			host: jvm,
@@ -251,8 +246,8 @@ describe.skipIf(!available.ok)(title, () => {
 		const match = registry.create({
 			seed: 20260918,
 			seats: [
-				{ name: 'Seat 1', ai: false, deck: precon('Spirit Flames') },
-				{ name: 'Seat 2', ai: false, deck: precon('Decay') },
+				{ name: 'Seat 1', ai: false, deck: precon(config, 'Spirit Flames') },
+				{ name: 'Seat 2', ai: false, deck: precon(config, 'Decay') },
 			],
 		});
 		matches.push(match);
@@ -303,4 +298,4 @@ describe.skipIf(!available.ok)(title, () => {
 		expect(liveJvmCount()).toBe(0);
 		jvm.close();
 	}, 240_000);
-});
+}, { jvm: available });

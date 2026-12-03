@@ -26,16 +26,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseDck } from '@hadoku/carddata/dck';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 
 import { jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { createForgePools, type ForgePools } from './forge.js';
 import { BRIDGE_SOURCE } from '../root.js';
+import { forgeDescribe } from '../play/scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? 'the pool service answers check, sets, setCards and boosters'
-	: `the pool service answers check, sets, setCards and boosters — SKIPPED: ${available.reason}`;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** Lane A's generated cubes, if they have landed (`games/magic/server/pools/cubes/*.json`). */
@@ -117,7 +115,7 @@ const ISD_DFC_FRONTS = new Set([
 	'Villagers of Estwald',
 ]);
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the pool service answers check, sets, setCards and boosters', (config) => {
 	let pools: ForgePools | null = null;
 	/** Every `pool-stderr` text the service wrote, for what reaches the server's log. */
 	const stderr: string[] = [];
@@ -126,10 +124,9 @@ describe.skipIf(!available.ok)(title, () => {
 		if (pools !== null) await pools.close();
 	});
 
-	/** Thrown only if a test body somehow runs without the `available.ok` guard below — never in practice. */
+	/** The pool service, started on first use and closed after the suite. */
 	function service(): ForgePools {
-		if (!available.ok) throw new Error(available.reason);
-		pools ??= createForgePools(available.config, (entry) => {
+		pools ??= createForgePools(config, (entry) => {
 			if (entry.evt === 'pool-stderr') stderr.push(String(entry.text));
 			console.log(`[forge.jvm] ${JSON.stringify(entry)}`);
 		});
@@ -140,8 +137,7 @@ describe.skipIf(!available.ok)(title, () => {
 		'check reports every unplayable name, per shortlisted cube — a finding for the operator, not a test failure',
 		{ timeout: 120_000 },
 		async () => {
-			if (!available.ok) return;
-			const cubeDir = join(available.config.res, 'cube');
+			const cubeDir = join(config.res, 'cube');
 			const findings: Record<string, string[]> = {};
 			for (const name of SHORTLIST) {
 				const names = loadShortlistNames(name, cubeDir);
@@ -158,7 +154,6 @@ describe.skipIf(!available.ok)(title, () => {
 	);
 
 	it('check(["Not A Real Card"]) returns it', async () => {
-		if (!available.ok) return;
 		const unplayable = await service().check(['Not A Real Card']);
 		expect(unplayable).toEqual(['Not A Real Card']);
 	});
@@ -176,7 +171,6 @@ describe.skipIf(!available.ok)(title, () => {
 	 * own filing name first, exactly as a drafted deck's own lines do.
 	 */
 	it("check resolves a two-faced card's Scryfall name to Forge's own, and still refuses a wrong pairing", async () => {
-		if (!available.ok) return;
 		const realDfcs = await service().check([
 			"Jace, Vryn's Prodigy // Jace, Telepath Unbound", // transform
 			'Fire // Ice', // split — already Forge's own joined name
@@ -188,14 +182,12 @@ describe.skipIf(!available.ok)(title, () => {
 	});
 
 	it('names each set by the code Scryfall prints it as too, on the set and on every booster card (Conflux: CFX, CON)', { timeout: 60_000 }, async () => {
-		if (!available.ok) return;
 		expect((await service().sets()).find((s) => s.code === 'CFX')?.scryfallCode).toBe('CON');
 		const [pack] = await service().boosters('CFX', 1, 'scryfall-code');
 		expect(pack!.every((c) => c.set === 'CON'), JSON.stringify(pack!.map((c) => c.set))).toBe(true);
 	});
 
 	it('sets() includes ISD and ARB', async () => {
-		if (!available.ok) return;
 		const sets = await service().sets();
 		const codes = sets.map((s) => s.code);
 		expect(codes).toContain('ISD');
@@ -203,7 +195,6 @@ describe.skipIf(!available.ok)(title, () => {
 	});
 
 	it("setCards('AFR') is the paper set: no Arena rebalanced (A-) card, the original still in", async () => {
-		if (!available.ok) return;
 		const names = await service().setCards('AFR');
 		expect(names.filter((n) => n.startsWith('A-'))).toEqual([]);
 		expect(names).toContain('Demilich');
@@ -211,7 +202,6 @@ describe.skipIf(!available.ok)(title, () => {
 
 	// Claw run 39856808361: the top-up added a common Delver of Secrets beside the pack's own DFC.
 	it('every ISD pack holds exactly one DFC across 200 seeds — the top-up commons are never double-faced', { timeout: 120_000 }, async () => {
-		if (!available.ok) return;
 		for (let i = 0; i < 200; i++) {
 			const [pack] = await service().boosters('ISD', 1, `one-dfc-${i}`);
 			const dfcs = pack!.filter((c) => ISD_DFC_FRONTS.has(c.name)).map((c) => c.name);
@@ -223,7 +213,6 @@ describe.skipIf(!available.ok)(title, () => {
 		'two ISD booster calls with one seed are identical, and every ISD booster holds a DFC',
 		{ timeout: 60_000 },
 		async () => {
-			if (!available.ok) return;
 			const seed = 'wave73-lane-d-isd';
 			const first = await service().boosters('ISD', 3, seed);
 			const second = await service().boosters('ISD', 3, seed);
@@ -242,7 +231,6 @@ describe.skipIf(!available.ok)(title, () => {
 		'every pack is 15 cards with no basic land — a play booster (BLB, 14 with a land and a foil) and a land-slot draft booster (DMU) alike',
 		{ timeout: 60_000 },
 		async () => {
-			if (!available.ok) return;
 			const basics = /^(Snow-Covered )?(Plains|Island|Swamp|Mountain|Forest|Wastes)$/;
 			for (const code of ['BLB', 'DMU', 'ISD']) {
 				const packs = await service().boosters(code, 4, `packs-15-${code}`);
@@ -261,7 +249,6 @@ describe.skipIf(!available.ok)(title, () => {
 		'no ISD pack carries a foil across 200 seeds, and every card says foil:false',
 		{ timeout: 120_000 },
 		async () => {
-			if (!available.ok) return;
 			for (let i = 0; i < 200; i++) {
 				const [pack] = await service().boosters('ISD', 1, `wave-foil-search-${i}`);
 				expect(pack!.every((c) => c.foil === false), `wave-foil-search-${i}: ${JSON.stringify(pack)}`).toBe(true);
@@ -272,7 +259,6 @@ describe.skipIf(!available.ok)(title, () => {
 	// Forge prints a line per booster slot to System.out (`BoosterGenerator`, `BoosterSlot`): two-thirds of the
 	// server's log. The service counts them instead, one summary line a phase; Forge's warnings still pass.
 	it('logs one summary line for a phase of Forge’s own output, never the lines themselves', { timeout: 60_000 }, async () => {
-		if (!available.ok) return;
 		stderr.length = 0;
 		// A play booster set: Forge prints a line per slot of its draw (an older set such as ISD prints nothing, and leaves no summary).
 		await service().boosters('BLB', 3, 'quiet-log');
@@ -283,4 +269,4 @@ describe.skipIf(!available.ok)(title, () => {
 			.toBe(true);
 		expect(lines().filter((l) => /^\d+ of type |^Attempting to lookup: |^Parsing from main code: |^Replaced a base slot! /.test(l)), 'Forge’s per-slot chatter').toEqual([]);
 	});
-});
+}, { jvm: available });

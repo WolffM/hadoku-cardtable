@@ -15,11 +15,10 @@
 import { withDraftNotes } from '@hadoku/deck';
 import type { ServerFrame } from '@hadoku/forge-wire';
 import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, castNamed, deck, finishMulligan, inOwnMain, passUntil, startScenario, toDeclareAttackers, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok ? "a drafted deck's notes are read in the match, against real Forge" : `a drafted deck's notes are read in the match, against real Forge — SKIPPED: ${available.reason}`;
+import { castNamed, deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, startScenario, toDeclareAttackers, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const MOUNTAINS = Array.from({ length: 10 }, () => 'Mountain').join(';');
 const lands = (name: string, n: number): string[] => Array.from({ length: n }, () => name);
@@ -55,9 +54,8 @@ function board(b: Board): string {
 	].join('\n')}\n`;
 }
 
-async function start(notes: Record<string, string[]>, b: Board, reply?: (f: ServerFrame & Record<string, unknown>) => unknown): Promise<Scenario> {
-	if (!available.ok) throw new Error('unreachable: the suite is skipped without a jar');
-	const s = await startScenario(available.config, {
+async function start(config: JvmHostConfig, notes: Record<string, string[]>, b: Board, reply?: (f: ServerFrame & Record<string, unknown>) => unknown): Promise<Scenario> {
+	const s = await startScenario(config, {
 		seed: 2026,
 		decks: [notedDeck(notes), deck('Mountains', ['40 Mountain'])],
 		scenario: board(b),
@@ -162,12 +160,12 @@ async function castGoingAlong(s: Scenario, name: string, done: () => boolean): P
 	return offered;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("a drafted deck's notes are read in the match, against real Forge", (config) => {
 	it(
 		'Lurking Automaton and Pyretic Hunter enter with the highest number noted for them, Cogwork Grinder with one counter a card it removed',
 		async () => {
 			const s = await start(
-				{ 'Lurking Automaton': ['3', '7'], 'Pyretic Hunter': ['5', '2'], 'Cogwork Grinder': ['Island', 'Borborygmos, Enraged', 'Island'] },
+				config, { 'Lurking Automaton': ['3', '7'], 'Pyretic Hunter': ['5', '2'], 'Cogwork Grinder': ['Island', 'Borborygmos, Enraged', 'Island'] },
 				{ hand: ['Lurking Automaton', 'Pyretic Hunter', 'Cogwork Grinder'], battlefield: lands('Mountain', 16) },
 			);
 			try {
@@ -185,7 +183,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'with nothing noted, Lurking Automaton enters with no counters and dies, and Spire Phantasm draws nothing',
 		async () => {
-			const s = await start({}, { hand: ['Lurking Automaton', 'Spire Phantasm'], battlefield: [...lands('Mountain', 6), ...lands('Island', 6)] });
+			const s = await start(config, {}, { hand: ['Lurking Automaton', 'Spire Phantasm'], battlefield: [...lands('Mountain', 6), ...lands('Island', 6)] });
 			try {
 				await castNamed(s, 0, 'Lurking Automaton');
 				await waitUntil(() => mine(s, 'Lurking Automaton', 'Graveyard').length === 1, 'the Automaton with no counters to die', 20_000, s);
@@ -203,7 +201,7 @@ describe.skipIf(!available.ok)(title, () => {
 		'Noble Banneret and the creature it noted get +1/+1 and lifelink, Paliano Vanguard pumps the type it noted, Animus of Predation has the keywords it noted',
 		async () => {
 			const s = await start(
-				{ 'Noble Banneret': ['Grizzly Bears'], 'Paliano Vanguard': ['Bear'], 'Animus of Predation': ['Flying,First Strike'] },
+				config, { 'Noble Banneret': ['Grizzly Bears'], 'Paliano Vanguard': ['Bear'], 'Animus of Predation': ['Flying,First Strike'] },
 				{ battlefield: ['Noble Banneret', 'Paliano Vanguard', 'Animus of Predation', 'Grizzly Bears', 'Raging Goblin', 'Mountain'] },
 			);
 			try {
@@ -227,7 +225,7 @@ describe.skipIf(!available.ok)(title, () => {
 		'Regicide may target only a creature of a noted colour, Custodi Peacekeeper only power up to its highest number, and Garbage Fire deals its highest number',
 		async () => {
 			const s = await start(
-				{ 'Custodi Peacekeeper': ['1', '2'], 'Garbage Fire': ['2', '3'], Regicide: ['blue,black,red'] },
+				config, { 'Custodi Peacekeeper': ['1', '2'], 'Garbage Fire': ['2', '3'], Regicide: ['blue,black,red'] },
 				{
 					hand: ['Regicide', 'Garbage Fire', 'Garbage Fire'],
 					battlefield: ['Custodi Peacekeeper', ...lands('Plains', 2), ...lands('Swamp', 2), ...lands('Mountain', 8)],
@@ -259,7 +257,7 @@ describe.skipIf(!available.ok)(title, () => {
 		'Spire Phantasm draws for a right guess, Smuggler Captain fetches the card it noted, Aether Searcher casts the card it noted for nothing',
 		async () => {
 			const s = await start(
-				{ 'Spire Phantasm': ['Shock'], 'Smuggler Captain': ['Shock'], 'Aether Searcher': ['Grizzly Bears'] },
+				config, { 'Spire Phantasm': ['Shock'], 'Smuggler Captain': ['Shock'], 'Aether Searcher': ['Grizzly Bears'] },
 				{
 					hand: ['Spire Phantasm', 'Smuggler Captain', 'Aether Searcher', 'Grizzly Bears'],
 					battlefield: [...lands('Island', 6), ...lands('Swamp', 6), ...lands('Mountain', 8)],
@@ -295,7 +293,7 @@ describe.skipIf(!available.ok)(title, () => {
 		async () => {
 			const isColourAsk = (f: { method?: string; message?: unknown }): boolean => f.method === 'getChoices' && /Select Mana to Produce/.test(String(f.message));
 			const s = await start(
-				{ 'Paliano, the High City': ['white,blue,black'], 'Cogwork Tracker': ['3'] },
+				config, { 'Paliano, the High City': ['white,blue,black'], 'Cogwork Tracker': ['3'] },
 				{ hand: ['Savannah Lions', 'Raging Goblin', 'Llanowar Elves'], battlefield: ['Paliano, the High City', 'Cogwork Tracker'] },
 				(f) => (isColourAsk(f) ? [(f.choices as { key: string; label: string }[]).find((c) => /white/i.test(c.label))?.key] : undefined),
 			);

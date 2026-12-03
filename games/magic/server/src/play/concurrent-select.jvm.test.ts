@@ -31,16 +31,12 @@
  *   pnpm exec vitest run games/magic/server/src/play/concurrent-select.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DELTA_TYPE, idsOf } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { type WireObj } from './visibility.js';
-
-const title = available.ok
-	? 'a burst of clicks reaches Forge one at a time, against real Forge'
-	: `a burst of clicks reaches Forge one at a time, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECKS: [string, string] = [deck('Mountains', ['40 Mountain']), deck('Islands', ['40 Island'])];
 const BURST = 8;
@@ -61,10 +57,9 @@ function offered(s: Scenario): number[] {
 
 const HOLD_MS = 2_000;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a burst of clicks reaches Forge one at a time, against real Forge', (config) => {
 	it(`${BURST} selects for one card in one burst: the cast reaches the stack, nothing fails to encode`, async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 68, decks: DECKS, scenario: scenarioText('w52-s-signet') });
+		const s = await startScenario(config, { seed: 68, decks: DECKS, scenario: scenarioText('w52-s-signet') });
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Hand').some((c) => c.name === 'Raging Goblin'); }, "seat 0's scripted Raging Goblin", 20_000, s);

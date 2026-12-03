@@ -41,13 +41,10 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? "R13 diagnosis: Secluded Glen's reveal, against real Forge"
-	: `R13 diagnosis: Secluded Glen's reveal, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Glen A', ['40 Mountain']), deck('Glen B', ['40 Mountain'])];
 
@@ -73,9 +70,8 @@ function dump(s: Scenario, from: number, t0: number): string[] {
 }
 
 /** Start the scenario, play Secluded Glen from hand, and wait for the reveal selection to open. */
-async function clickGlenAndWaitForReveal(seed: number): Promise<{ s: Scenario; mark: number; t0: number; faerieId: number }> {
-	if (!available.ok) throw new Error(available.reason);
-	const s = await startScenario(available.config, { seed, decks: DECKS, scenario: scenarioText('secluded-glen') });
+async function clickGlenAndWaitForReveal(config: JvmHostConfig, seed: number): Promise<{ s: Scenario; mark: number; t0: number; faerieId: number }> {
+	const s = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText('secluded-glen') });
 	await finishMulligan(s);
 	await waitUntil(() => s.zone(0, 'Hand').some((c) => c.name === 'Secluded Glen'), "seat 0's hand to reflect the scripted Secluded Glen", 20_000);
 	const glen = s.zone(0, 'Hand').find((c) => c.name === 'Secluded Glen');
@@ -102,12 +98,11 @@ async function clickGlenAndWaitForReveal(seed: number): Promise<{ s: Scenario; m
 	return { s, mark, t0, faerieId: faerie.id };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("R13 diagnosis: Secluded Glen's reveal, against real Forge", (config) => {
 	it(
 		'Forge DOES ask: a real selection (not an auto-decision) opens, naming the Faerie Seer',
 		async () => {
-			if (!available.ok) return;
-			const { s, mark, t0, faerieId } = await clickGlenAndWaitForReveal(1335);
+			const { s, mark, t0, faerieId } = await clickGlenAndWaitForReveal(config, 1335);
 			try {
 				const lines = dump(s, mark, t0);
 				console.log(`[w35-s1]\n${lines.join('\n')}`);
@@ -146,8 +141,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'revealing the Faerie Seer: the land enters UNTAPPED, and the card is revealed, not spent',
 		async () => {
-			if (!available.ok) return;
-			const { s, faerieId } = await clickGlenAndWaitForReveal(1336);
+			const { s, faerieId } = await clickGlenAndWaitForReveal(config, 1336);
 			try {
 				s.select(0, faerieId);
 				await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Battlefield').some((c) => c.name === 'Secluded Glen'); }, 'Secluded Glen to resolve', 20_000);
@@ -165,8 +159,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'declining the reveal (Cancel): the land enters TAPPED',
 		async () => {
-			if (!available.ok) return;
-			const { s } = await clickGlenAndWaitForReveal(1337);
+			const { s } = await clickGlenAndWaitForReveal(config, 1337);
 			try {
 				s.cancel(0);
 				await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Battlefield').some((c) => c.name === 'Secluded Glen'); }, 'Secluded Glen to resolve', 20_000);

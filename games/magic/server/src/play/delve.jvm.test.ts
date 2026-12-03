@@ -13,11 +13,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/delve.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok ? 'delve, against real Forge' : `delve, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Delve A', ['40 Island']), deck('Delve B', ['40 Island'])];
 
@@ -27,14 +25,13 @@ interface Choice {
 	ref: { kind: string; id: number } | null;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('delve, against real Forge', (config) => {
 	it(
 		'one pick of graveyard cards: six picked, six exiled, the cost six less',
 		async () => {
-			if (!available.ok) return;
 			const seen: { message: string; min: number; max: number; cards: number[]; labels: string[] }[] = [];
 			let picked: number[] = [];
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 1019,
 				decks: DECKS,
 				scenario: scenarioText('dv-delve'),

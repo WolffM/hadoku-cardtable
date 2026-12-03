@@ -6,16 +6,16 @@
  * SKIPS, and says so in its name, unless the Forge build is configured.
  */
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 
-import { jvmHostFactory as jvmHostFactoryGeneric, type JvmHostFactory } from '@hadoku/game-server/play/host';
+import { type JvmHostFactory } from '@hadoku/game-server/play/host';
 import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from '../play/bridge-protocol.js';
-const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
 import { createMatchRegistry, type Match } from '../play/match.js';
 import { POWER_2012, UW_DELVER, ctx, drafted, draftedDeckText } from './gate-fixture.js';
 import { checkSeat, type SeatVerdict } from './gate.js';
 import { BRIDGE_SOURCE } from '../root.js';
+import { forgeDescribe, forgeJvmHostFactory } from '../play/scenario.js';
 
 /**
  * Every `Library` collection in a frame, as sizes. Forge sends a player's zones
@@ -36,11 +36,8 @@ function librarySizes(node: unknown, key = ''): number[] {
 }
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? 'the accepted drafted deck starts a real Forge match'
-	: `the accepted drafted deck starts a real Forge match — SKIPPED: ${available.reason}`;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the accepted drafted deck starts a real Forge match', (config) => {
 	const matches: Match[] = [];
 	const pools: JvmHostFactory<BridgeLine, BridgeCommand>[] = [];
 
@@ -53,13 +50,12 @@ describe.skipIf(!available.ok)(title, () => {
 	});
 
 	it('hands Forge the checked text and the match runs', async () => {
-		if (!available.ok) return;
 		const mine = checkSeat(drafted(draftedDeckText()), ctx) as SeatVerdict;
 		const theirs = checkSeat({ deck: { library: UW_DELVER }, rules: { kind: 'standard', format: POWER_2012 } }, ctx) as SeatVerdict;
 		expect([mine.legal, theirs.legal]).toEqual([true, true]);
 
 		const raw: BridgeLine[] = [];
-		const jvm = jvmHostFactory(available.config, { warm: false, log: () => {} });
+		const jvm = forgeJvmHostFactory(config, { warm: false, log: () => {} });
 		pools.push(jvm);
 		const registry = createMatchRegistry({
 			host: (id, spec, events) =>
@@ -107,4 +103,4 @@ describe.skipIf(!available.ok)(title, () => {
 		match.stop();
 		jvm.close();
 	}, 300_000);
-});
+}, { jvm: available });

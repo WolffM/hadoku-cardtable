@@ -36,17 +36,13 @@
  */
 
 import type { ServerFrame } from '@hadoku/forge-wire';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 import { cleanup, fireEvent } from '@testing-library/react';
 
-import { available, deck, finishMulligan, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { numericChoiceRange } from './rules.ts';
 import { mountPrompt } from './testing.ts';
 import type { AskOf } from './types.ts';
-
-const title = available.ok
-  ? 'the Choose X slider, against a real Forge match'
-  : `the Choose X slider, against a real Forge match — SKIPPED: ${available.reason}`;
 
 const XCARD = 'Fireball';
 // The scenario scripts the whole hand/battlefield itself; these decks only
@@ -61,7 +57,7 @@ interface Seen {
   reply: readonly string[];
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the Choose X slider, against a real Forge match', (config) => {
   let s: Scenario | undefined;
 
   afterAll(async () => {
@@ -72,10 +68,9 @@ describe.skipIf(!available.ok)(title, () => {
   it(
     'renders the real ask as a slider (not the checkbox fallback), defaults to the minimum, reads enabled at every legal value, and answers Forge’s own key',
     async () => {
-      if (!available.ok) return;
       let seen: Seen | null = null;
 
-      s = await startScenario(available.config, {
+      s = await startScenario(config, {
         seed: 1,
         decks: DECKS,
         scenario: scenarioText('choose-x'),

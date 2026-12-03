@@ -20,15 +20,13 @@ import { parseDck } from '@hadoku/carddata/dck';
 import { deckFromDeckFile, deckIssues, mainDeckSize } from '@hadoku/deck';
 import { createDraft, deal, runBots } from '@hadoku/draft';
 import type { DraftCard, DraftPlan } from '@hadoku/shared';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 
-import { available, startScenario, waitUntil } from '../play/scenario.js';
+import { forgeDescribe, startScenario, waitUntil } from '../play/scenario.js';
 import { loadCardCatalog } from '../pools/catalog.js';
 import { createForgePools, type ForgePools } from '../pools/forge.js';
 import { createSetsStore } from '../pools/sets.js';
 import { BOT_DECK_SIZE, botDeckText } from './botDeck.js';
-
-const title = (t: string): string => (available.ok ? t : `${t} — SKIPPED: ${available.reason}`);
 
 const SEATS = 8;
 const PACKS = 3;
@@ -42,15 +40,14 @@ const BLB_SET_CUBE: DraftPlan = { rounds: [0, 1, 2].map(() => ({ kind: 'set' as 
 /** The main deck's card names, one entry a copy. */
 const mainNames = (text: string): string[] => (parseDck(text).sections.get('main') ?? []).flatMap((e) => Array.from({ length: e.count }, () => e.card.name));
 
-describe.skipIf(!available.ok)(title('a Bloomburrow set-cube pod deals, drafts and builds decks that Forge plays'), () => {
+forgeDescribe('a Bloomburrow set-cube pod deals, drafts and builds decks that Forge plays', (config) => {
 	let pools: ForgePools | null = null;
 	afterAll(async () => {
 		if (pools !== null) await pools.close();
 	});
 
 	it('three seeds: 15-card packs with no basic, eight bots draft 45 each, and every bot deck is legal and playable', { timeout: 300_000 }, async () => {
-		if (!available.ok) return;
-		pools = createForgePools(available.config, () => {});
+		pools = createForgePools(config, () => {});
 		const catalog = loadCardCatalog(resolve(import.meta.dirname, '../../../../../e2e/fixtures/sets-catalog.json'));
 		const store = createSetsStore({ forge: pools, catalog, log: () => {} });
 		const cards = await store.cardsFor('BLB');
@@ -88,7 +85,7 @@ describe.skipIf(!available.ok)(title('a Bloomburrow set-cube pod deals, drafts a
 		expect(await pools.check(everyName), 'every card a bot built in is one Forge can play').toEqual([]);
 
 		// Two of them, at a real table: the deck seat 0 plays and the AI's.
-		const s = await startScenario(available.config, { seed: 2929, decks: [decks[0]!, decks[1]!], aiOpponent: true });
+		const s = await startScenario(config, { seed: 2929, decks: [decks[0]!, decks[1]!], aiOpponent: true });
 		try {
 			await waitUntil(
 				() => {

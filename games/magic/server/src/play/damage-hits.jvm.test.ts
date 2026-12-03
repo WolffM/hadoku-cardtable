@@ -25,13 +25,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/damage-hits.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, castNamed, deck, finishMulligan, inOwnMain, landPayer, startScenario, toDeclareAttackers, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'damage-hits: a sweeper’s hits reach both seats, killed creatures included, against real Forge'
-	: `damage-hits: a sweeper’s hits reach both seats, killed creatures included, against real Forge — SKIPPED: ${available.reason}`;
+import { castNamed, deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, startScenario, toDeclareAttackers, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Mountains', ['40 Mountain']), deck('Forests', ['40 Forest'])];
 
@@ -68,12 +64,11 @@ function buries(p: Payload, cardId: number): boolean {
 	return [...Object.values(p.packet?.newObjects ?? {}), ...Object.values(p.packet?.objectDeltas ?? {})].some((o) => o._id === cardId && o.Zone?.v === 'Graveyard');
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('damage-hits: a sweeper’s hits reach both seats, killed creatures included, against real Forge', (config) => {
 	it(
 		'Pyroclasm’s three hits — on the Bears it kills, the Giant it does not and the AI’s Elves — reach both seats by the frame that buries the Bears',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 82, decks: DECKS, scenario: STATE });
+			const s = await startScenario(config, { seed: 82, decks: DECKS, scenario: STATE });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -108,9 +103,8 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Flame Rift’s hit on each player reaches both seats as faceDamage, from Flame Rift, for 4, not combat',
 		async () => {
-			if (!available.ok) return;
 			const state = STATE.replace('humanhand=Pyroclasm', 'humanhand=Flame Rift');
-			const s = await startScenario(available.config, { seed: 83, decks: DECKS, scenario: state });
+			const s = await startScenario(config, { seed: 83, decks: DECKS, scenario: state });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -140,11 +134,10 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Grizzly Bears attacking Jace Beleren: the hit on Jace reaches both seats, from the Bears, for 2, once',
 		async () => {
-			if (!available.ok) return;
 			const state = STATE.replace('humanhand=Pyroclasm', 'humanhand=')
 				.replace('humanbattlefield=Grizzly Bears;Hill Giant;Mountain;Mountain', 'humanbattlefield=Grizzly Bears;Mountain')
 				.replace('aibattlefield=Llanowar Elves;Forest', 'aibattlefield=Jace Beleren|Counters:LOYALTY=5;Forest');
-			const s = await startScenario(available.config, { seed: 84, decks: DECKS, scenario: state });
+			const s = await startScenario(config, { seed: 84, decks: DECKS, scenario: state });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {
@@ -181,11 +174,10 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Lightning Bolt at Jace Beleren: the hit on Jace reaches both seats, from the Bolt, for 3, once',
 		async () => {
-			if (!available.ok) return;
 			const state = STATE.replace('humanhand=Pyroclasm', 'humanhand=Lightning Bolt')
 				.replace('humanbattlefield=Grizzly Bears;Hill Giant;Mountain;Mountain', 'humanbattlefield=Mountain')
 				.replace('aibattlefield=Llanowar Elves;Forest', 'aibattlefield=Jace Beleren|Counters:LOYALTY=5;Forest');
-			const s = await startScenario(available.config, { seed: 85, decks: DECKS, scenario: state });
+			const s = await startScenario(config, { seed: 85, decks: DECKS, scenario: state });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {

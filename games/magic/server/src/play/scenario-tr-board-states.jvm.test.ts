@@ -13,11 +13,9 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok ? 'the board-state testing rooms, against real Forge' : `the board-state testing rooms, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -65,12 +63,11 @@ function life(s: Scenario, seat: number): number {
 	return ((obj?.Life as { v?: number } | undefined)?.v) ?? -1;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 	it(
 		'tr-midgame: both sides built out — tapped and untapped creatures, an equipped and an enchanted one, a +1/+1 counter, a token, a planeswalker, hands and graveyards, life not 20',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-midgame') });
+			const s = await startScenario(config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-midgame') });
 			try {
 				await toPriority(s);
 				expect(s.zone(0, 'Battlefield').map((c) => c.name).sort()).toEqual(
@@ -102,8 +99,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"a board room's opening: straight onto the board, no coin toss and no mulligan for anyone to answer",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-combat'), skipOpening: true, aiOpponent: true });
+			const s = await startScenario(config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-combat'), skipOpening: true, aiOpponent: true });
 			try {
 				// Nothing is answered: an ask for play-or-draw or a mulligan would hold this short of priority.
 				await waitUntil(() => s.prompt(0).startsWith('Priority:') && s.buttons(0)?.enable1 === true, 'priority on the board, unasked', 60_000, s);
@@ -120,8 +116,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"tr-playtest-1116: seat 1's menace Brute attacking two Walls, Abzan Devotee and Betor on seat 0's side, three cards in seat 1's graveyard",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-playtest-1116'), skipOpening: true });
+			const s = await startScenario(config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-playtest-1116'), skipOpening: true });
 			try {
 				// Each seat's view arrives on its own frame: wait for both, or the AI side reads empty.
 				await waitUntil(
@@ -145,8 +140,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'tr-protection: flying, ward (both shapes), hexproof, shroud, menace and trample on one board, including a flyer with ward on each side',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-protection') });
+			const s = await startScenario(config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-protection') });
 			try {
 				await toPriority(s);
 				expect(s.zone(0, 'Battlefield').map((c) => c.name).sort()).toEqual(
@@ -164,8 +158,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'tr-combat: seat 0 at its own Main Phase 1 with several live attackers, facing first strike and deathtouch blockers',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-combat') });
+			const s = await startScenario(config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-combat') });
 			try {
 				await toPriority(s);
 				expect(s.turn(0)).toEqual({ n: 4, owner: s.names[0] });
@@ -188,8 +181,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'tr-stack: the ai\'s spell sits on the stack, unresolved, with a live priority window for the admin holding Counterspell',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-stack') });
+			const s = await startScenario(config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-stack') });
 			try {
 				await toPriority(s);
 				expect(s.buttons(0)?.enable1).toBe(true);
@@ -207,8 +199,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'tr-triggers: fifteen creatures a side, the human\'s nearly all triggers, every one ready to attack, and the hand that sets them off',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-triggers') });
+			const s = await startScenario(config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-triggers') });
 			try {
 				await toPriority(s);
 				expect(s.turn(0)).toEqual({ n: 3, owner: s.names[0] });
@@ -236,8 +227,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'tr-bigboard: 15 permanents a side',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-bigboard') });
+			const s = await startScenario(config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-bigboard') });
 			try {
 				await toPriority(s);
 				expect(s.zone(0, 'Battlefield')).toHaveLength(15);

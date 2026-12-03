@@ -27,15 +27,11 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { available, deck, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'End Turn passes phases without the pacing sleep, against real Forge'
-	: `End Turn passes phases without the pacing sleep, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 /** Every game-object `Phase` change seat `seat` was sent, in order, with its arrival time. */
 function phaseChanges(s: Scenario, seat: number): { phase: string; t: number }[] {
@@ -52,12 +48,11 @@ function phaseChanges(s: Scenario, seat: number): { phase: string; t: number }[]
 	return out;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('End Turn passes phases without the pacing sleep, against real Forge', (config) => {
 	it(
 		'an End Turn click passes its phases with no 200 ms pacing sleep between them, and the pacing is back afterwards',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 32,
 				decks: [deck('E A', ['40 Mountain']), deck('E B', ['40 Mountain'])],
 			});

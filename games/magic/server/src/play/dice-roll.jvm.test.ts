@@ -14,11 +14,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/dice-roll.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = (t: string): string => (available.ok ? t : `${t} — SKIPPED: ${available.reason}`);
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 interface Said {
 	seat: number;
@@ -34,9 +32,9 @@ function rolls(s: Scenario, from: number): Said[] {
 		.map((x) => ({ seat: x.seat, ...(x.envelope.frame as unknown as Omit<Said, 'seat'>) }));
 }
 
-describe.skipIf(!available.ok)(title('a die roll carries its die, against real Forge'), () => {
+forgeDescribe('a die roll carries its die, against real Forge', (config) => {
 	it('an activated d20, a spell’s d6 and two d20 with the lower ignored: both seats are told each roll, its dice and its source', async () => {
-		const s = await startScenario(available.ok ? available.config : (undefined as never), {
+		const s = await startScenario(config, {
 			seed: 2020,
 			decks: [deck('wd-a', ['20 Mountain']), deck('wd-b', ['20 Mountain'])],
 			names: ['Alice', 'Bob'],

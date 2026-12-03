@@ -13,13 +13,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/faces.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'faces: an offer between a card’s faces names each ability’s face, against real Forge'
-	: `faces: an offer between a card’s faces names each ability’s face, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Forests', ['40 Forest'])];
 
@@ -44,12 +40,11 @@ async function offerFor(s: Scenario, name: string): Promise<{ id: number; label?
 	return ask!.abilities as { id: number; label?: string; face?: string }[];
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('faces: an offer between a card’s faces names each ability’s face, against real Forge', (config) => {
 	it(
 		'an adventure, a modal double-faced card and a split card each name both faces',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 17,
 				decks: DECKS,
 				scenario: scenarioText('faces'),

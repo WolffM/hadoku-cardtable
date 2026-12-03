@@ -10,15 +10,16 @@
  * windows, as full control does, so a cast stays undoable while its caster holds priority over it.
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { ServerFrame } from '@hadoku/forge-wire';
 
 import { DEFAULT_STOP_POLICY, type StopPolicy } from './auto.js';
 import type { BridgeLine } from './bridge-protocol.js';
 import { RESTART_ASK_MS } from '@hadoku/game-server/play/match/shell';
-import { available, deck, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
-const title = available.ok ? 'undo, against real Forge' : `undo, against real Forge — SKIPPED: ${available.reason}`;
+const title = 'undo, against real Forge';
 
 const DECKS: [string, string] = [deck('Undo A', ['20 Forest', '20 Grizzly Bears']), deck('Undo B', ['20 Forest', '20 Grizzly Bears'])];
 
@@ -50,9 +51,8 @@ function green(f: ServerFrame & Record<string, unknown>): unknown {
 	return choice === undefined ? undefined : [choice.key];
 }
 
-function start(field: string[], hand: string[], aiOpponent: boolean): Promise<Scenario> {
-	if (!available.ok) throw new Error('unreachable');
-	return startScenario(available.config, { seed: 5, decks: DECKS, scenario: board(field, hand), skipOpening: true, aiOpponent, policy: HOLD_STACK, reply: green });
+function start(config: JvmHostConfig, field: string[], hand: string[], aiOpponent: boolean): Promise<Scenario> {
+	return startScenario(config, { seed: 5, decks: DECKS, scenario: board(field, hand), skipOpening: true, aiOpponent, policy: HOLD_STACK, reply: green });
 }
 
 const lastUndo = (s: Scenario, seat: number): UndoLine | null => (s.lines.findLast((l) => l.t === 'undo' && l.seat === seat) as UndoLine | undefined) ?? null;
@@ -110,11 +110,11 @@ async function undo(s: Scenario): Promise<void> {
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-describe.skipIf(!available.ok)(`${title}: against the AI`, () => {
+forgeDescribe(`${title}: against the AI`, (config) => {
 	it(
 		'a cast is taken back on the press, then the activation before it: the card in hand, the lands untapped, the life paid back, the log as it was',
 		async () => {
-			const s = await start(['Forest', 'Mana Confluence'], ['Grizzly Bears'], true);
+			const s = await start(config, ['Forest', 'Mana Confluence'], ['Grizzly Bears'], true);
 			try {
 				await waitUntil(() => inOwnMain(s, 0, 3), 'turn 3, seat 0 in its first main', 120_000, s);
 				const before = { hand: handNames(s), field: field(s), log: seat0Log(s) };
@@ -154,7 +154,7 @@ describe.skipIf(!available.ok)(`${title}: against the AI`, () => {
 	it(
 		'two presses take back two actions, the last first; a tapped land still untaps on its own click, in any order',
 		async () => {
-			const s = await start(['Forest', 'Forest'], ['Forest', 'Grizzly Bears'], true);
+			const s = await start(config, ['Forest', 'Forest'], ['Forest', 'Grizzly Bears'], true);
 			try {
 				await waitUntil(() => inOwnMain(s, 0, 3), 'turn 3, seat 0 in its first main', 120_000, s);
 				const start0 = { hand: handNames(s), field: field(s) };
@@ -187,7 +187,7 @@ describe.skipIf(!available.ok)(`${title}: against the AI`, () => {
 	it(
 		'once the AI has held priority nothing before it is offered, and a mana ability that mills ends the history too',
 		async () => {
-			const s = await start(['Forest', 'Forest', 'Deranged Assistant'], ['Forest', 'Grizzly Bears'], true);
+			const s = await start(config, ['Forest', 'Forest', 'Deranged Assistant'], ['Forest', 'Grizzly Bears'], true);
 			try {
 				await waitUntil(() => inOwnMain(s, 0, 3), 'turn 3, seat 0 in its first main', 120_000, s);
 				await play(s, 'Grizzly Bears', 'items');
@@ -213,11 +213,11 @@ describe.skipIf(!available.ok)(`${title}: against the AI`, () => {
 	);
 });
 
-describe.skipIf(!available.ok)(`${title}: human against human`, () => {
+forgeDescribe(`${title}: human against human`, (config) => {
 	it(
 		'a decline leaves the game as it was, and greys Undo until the history moves',
 		async () => {
-			const s = await start(['Forest', 'Forest'], ['Grizzly Bears'], false);
+			const s = await start(config, ['Forest', 'Forest'], ['Grizzly Bears'], false);
 			try {
 				await waitUntil(() => inOwnMain(s, 0, 3), 'turn 3, seat 0 in its first main', 120_000, s);
 				await play(s, 'Grizzly Bears', 'items');
@@ -245,7 +245,7 @@ describe.skipIf(!available.ok)(`${title}: human against human`, () => {
 	it(
 		'an open ask is cancelled when its asker acts, and an unanswered one counts as a decline',
 		async () => {
-			const s = await start(['Forest', 'Forest', 'Forest', 'Forest'], ['Forest', 'Grizzly Bears', 'Grizzly Bears'], false);
+			const s = await start(config, ['Forest', 'Forest', 'Forest', 'Forest'], ['Forest', 'Grizzly Bears', 'Grizzly Bears'], false);
 			try {
 				await waitUntil(() => inOwnMain(s, 0, 3), 'turn 3, seat 0 in its first main', 120_000, s);
 				await play(s, 'Forest', 'empty');

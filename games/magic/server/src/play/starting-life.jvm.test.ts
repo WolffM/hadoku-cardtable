@@ -21,27 +21,21 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { jvmHostFactory as jvmHostFactoryGeneric } from '@hadoku/game-server/play/host';
-import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
+import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { DELTA_TYPE, intOf } from '@hadoku/forge-wire';
-import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
+import type { BridgeLine } from './bridge-protocol.js';
 import { rawStatesOf } from './fixtures/transcript.js';
 import { createMatchRegistry } from './match.js';
 import { parseStartBody } from './socket.js';
 import { BRIDGE_SOURCE } from '../root.js';
-import { waitUntil } from './scenario.js';
-
-const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) =>
-	jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
+import { forgeDescribe, forgeJvmHostFactory, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok ? 'starting life, against real Forge' : `starting life, against real Forge — SKIPPED: ${available.reason}`;
 
-function precon(name: string): string {
-	if (!available.ok) throw new Error('unreachable');
-	return readFileSync(join(available.config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
+function precon(config: JvmHostConfig, name: string): string {
+	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
 }
 
 /** Every player's life in seat 0's newest folded state, in player-id order: empty before Forge sends one. */
@@ -55,12 +49,11 @@ function livesOf(raw: readonly BridgeLine[]): (number | null)[] {
 }
 
 /** One cold match started from `body`, run to the first state that names both players' life: those two totals. */
-async function firstLife(body: Record<string, unknown>): Promise<[number | null, number | null]> {
-	if (!available.ok) throw new Error('unreachable');
-	const parsed = parseStartBody({ decks: [precon('Spirit Flames'), precon('Decay')], ...body });
+async function firstLife(config: JvmHostConfig, body: Record<string, unknown>): Promise<[number | null, number | null]> {
+	const parsed = parseStartBody({ decks: [precon(config, 'Spirit Flames'), precon(config, 'Decay')], ...body });
 	if (!parsed.ok) throw new Error(parsed.error);
 	const raw: BridgeLine[] = [];
-	const jvm = jvmHostFactory(available.config, { warm: false, log: () => {} });
+	const jvm = forgeJvmHostFactory(config, { warm: false, log: () => {} });
 	try {
 		const registry = createMatchRegistry({
 			host: (id, s, events) =>
@@ -90,12 +83,12 @@ async function firstLife(body: Record<string, unknown>): Promise<[number | null,
 	}
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('starting life, against real Forge', (config) => {
 	it('a body with startingLife 3 starts both seats at 3', async () => {
-		await expect(firstLife({ startingLife: 3 })).resolves.toEqual([3, 3]);
+		await expect(firstLife(config, { startingLife: 3 })).resolves.toEqual([3, 3]);
 	}, 180_000);
 
 	it('the same deal without it starts both at Forge\'s 20', async () => {
-		await expect(firstLife({})).resolves.toEqual([20, 20]);
+		await expect(firstLife(config, {})).resolves.toEqual([20, 20]);
 	}, 180_000);
-});
+}, { jvm: available });

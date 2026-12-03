@@ -39,9 +39,9 @@ import { expect } from 'vitest';
 import { isTierC, safeParseClientFrame, type ClientFrame, type ServerFrame } from '@hadoku/forge-wire';
 import { ARRANGEMENT_EVENT, CLIENT_EVENT, OFFERED_EVENT, PLACED_EVENT, PRESENCE_EVENT } from '@hadoku/shared';
 
-import { jvmHostFactory, matchStderrPath } from '@hadoku/game-server/play/host';
+import { matchStderrPath } from '@hadoku/game-server/play/host';
 import type { MatchSpec, SeatSpec } from '@hadoku/game-server/play/match-host';
-import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
+import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 
 /**
  * `.dck` text, puzzle scenarios and coin-toss rigging moved off the platform's generic
@@ -58,23 +58,17 @@ export type HarnessMatchSpec = Omit<MatchSpec, 'seats'> & {
   restore?: boolean;
   chooser?: 0 | 1;
 };
-import type { BridgeCommand, BridgeLine } from '../../../../server/src/play/bridge-protocol.ts';
+import type { BridgeLine } from '../../../../server/src/play/bridge-protocol.ts';
 import { withEndStepStop } from '../../../../server/src/play/auto.ts';
 import { createMatchRegistry, type Match } from '../../../../server/src/play/match.ts';
 import { WATCHER_SEAT, type ForgeSession } from '../../../../server/src/play/match/forge-session.ts';
-import { dumpTimeoutReport, scenarioText, summarizeFrame } from '../../../../server/src/play/scenario.ts';
+import { available, dumpTimeoutReport, forgeJvmHostFactory, scenarioText, summarizeFrame } from '../../../../server/src/play/scenario.ts';
 import type { BoardView, DamageHit, FaceHit } from '../adapter.ts';
 import { closeMatch, startMatch, type LiveMatch, type MatchTransport } from './match.ts';
 import { MATCH_EVENTS, type MatchSnapshot, type ServerEnvelope, type WireCursor } from './transport.ts';
-import { BRIDGE_SOURCE } from '../../../../server/src/root.ts';
 
 export type { BridgeLine, MatchSpec };
 export { liveJvmCount };
-
-/** Is a Forge build configured? The same check the server's JVM test skips on. Warm spare off: one JVM per test match, nothing left behind. */
-export function forgeAvailability() {
-  return jvmHostConfig(BRIDGE_SOURCE, { ...process.env, CARDTABLE_PLAY_WARM_JVM: '0' });
-}
 
 type Notify<M extends string> = Extract<ServerFrame, { method: M }>;
 
@@ -335,9 +329,8 @@ export function startLiveScenario(name: string, decks: [string, string] = ['40 M
 }
 
 export async function startLiveMatch(spec: HarnessMatchSpec): Promise<LiveHarness> {
-  const available = forgeAvailability();
   if (!available.ok) throw new Error(available.reason);
-  const host = jvmHostFactory<BridgeLine, BridgeCommand>(available.config);
+  const host = forgeJvmHostFactory(available.config);
 
   const handlers: Map<string, (payload: unknown) => void>[] = [new Map(), new Map()];
   const notes: SeatNotes[] = [0, 1].map(() => ({ prompt: null, buttons: null, selectables: null, version: 0 }));

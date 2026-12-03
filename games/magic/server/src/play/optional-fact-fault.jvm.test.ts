@@ -14,20 +14,15 @@
  *   CI=1 node_modules/.bin/vitest run games/magic/server/src/play/optional-fact-fault.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'a state frame goes without an optional fact that cannot be read, against a real bridge'
-	: `a state frame goes without an optional fact that cannot be read, against a real bridge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a state frame goes without an optional fact that cannot be read, against a real bridge', (base) => {
 	it('every state frame still reaches the seat, carrying the life it was last told', async () => {
-		if (!available.ok) return;
-		const config = { ...available.config, jvmOpts: [...available.config.jvmOpts, '-Dcardtable.fault=life-throw'] };
+		const config = { ...base, jvmOpts: [...base.jvmOpts, '-Dcardtable.fault=life-throw'] };
 		const s = await startScenario(config, { seed: 20261126, decks: DECKS, aiOpponent: true, skipOpening: true });
 		try {
 			await waitUntil(() => s.buttons(0)?.enable1 === true, "seat 0's first live bar", 90_000, s);

@@ -11,13 +11,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/w70-clue.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, forgeFrames, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'w70 clue: a Clue is offered with two lands untapped, against real Forge'
-	: `w70 clue: a Clue is offered with two lands untapped, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, forgeFrames, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Plains', ['40 Plains'])];
 const CLUE = 'T:c_a_clue_draw';
@@ -64,13 +60,12 @@ const CASES: { name: string; battlefield: string[]; hand?: string[] }[] = [
 	},
 ];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('w70 clue: a Clue is offered with two lands untapped, against real Forge', (config) => {
 	for (const c of CASES) {
 		it(
 			`Clue beside ${c.name}: offered at priority`,
 			async () => {
-				if (!available.ok) return;
-				const s = await startScenario(available.config, { seed: 70, decks: DECKS, scenario: state(c.battlefield, c.hand) });
+				const s = await startScenario(config, { seed: 70, decks: DECKS, scenario: state(c.battlefield, c.hand) });
 				try {
 					await finishMulligan(s);
 					await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Battlefield').some((x) => x.name.startsWith('Clue')) && mainOffer(s) !== null; }, "seat 0's own first main", 30_000, s);

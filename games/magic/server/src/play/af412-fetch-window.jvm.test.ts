@@ -7,22 +7,17 @@
  * fetch there, then declares and pays.
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, passUntil, promptBar, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'the Beginning of Combat window before an attack tax, against real Forge'
-	: `the Beginning of Combat window before an attack tax, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, promptBar, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
 
 const BEGIN_COMBAT = /^Priority: A\n[\s\S]*^Phase: Beginning of Combat Step$[\s\S]*^Stack: Empty$/m;
 const DECLARE = /^Select creatures to attack/;
 const UPKEEP_TRIGGER = /^Priority: A\n[\s\S]*^Phase: Upkeep step$[\s\S]*^Stack: 1 to Resolve/m;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the Beginning of Combat window before an attack tax, against real Forge', (config) => {
 	it('Elephant Grass, one land short and a fetchland: the seat stops at Beginning of Combat, cracks it, then attacks and pays', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 4120,
 			decks: [deck('Mountains', ['40 Mountain']), deck('Forests', ['40 Forest'])],
 			scenario: scenarioText('af412-fetch-window'),
@@ -74,8 +69,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 180_000);
 
 	it('Elephant Grass’s cumulative upkeep with only a fetchland: the seat keeps the trigger’s window, cracks it, then pays', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 4121,
 			decks: [deck('Mountains', ['40 Mountain']), deck('Forests', ['40 Forest'])],
 			scenario: scenarioText('af412-upkeep-window'),

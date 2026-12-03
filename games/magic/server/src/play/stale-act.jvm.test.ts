@@ -12,24 +12,19 @@
  *   pnpm exec vitest run games/magic/server/src/play/stale-act.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 
-import { available, deck, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'an act made on an input Forge has moved past, against real Forge'
-	: `an act made on an input Forge has moved past, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Plains', ['40 Plains']), deck('Islands', ['40 Island'])];
 const STALE = 'made on an input Forge has moved past';
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('an act made on an input Forge has moved past, against real Forge', (config) => {
 	it(
 		'a click naming a past input is dropped and never applied; the same click naming the open input is applied',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 40, decks: DECKS, scenario: scenarioText('nf-nomads'), skipOpening: true, aiOpponent: true });
+			const s = await startScenario(config, { seed: 40, decks: DECKS, scenario: scenarioText('nf-nomads'), skipOpening: true, aiOpponent: true });
 			try {
 				expect(s.match.session.setFullControl(0, true)).toEqual({ ok: true });
 				await waitUntil(() => s.prompt(0).startsWith('Priority: ') && s.buttons(0)?.enable1 === true, 'alice holds priority in her Main 1', 60_000, s);

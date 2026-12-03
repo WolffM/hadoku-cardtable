@@ -24,16 +24,13 @@ import { connect } from 'node:net';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { bridgeLaunch, jvmHostConfig, stageRunDir } from '@hadoku/game-server/play/local-jvm';
 import { BRIDGE_SOURCE } from '../root.js';
-import { waitUntil } from './scenario.js';
+import { forgeDescribe, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? "a match's Forge server is for its own seats alone"
-	: `a match's Forge server is for its own seats alone — SKIPPED: ${available.reason}`;
 
 const PROBE = join(dirname(fileURLToPath(import.meta.url)), 'jvm', 'StrangerProbe.java');
 
@@ -60,7 +57,7 @@ function isLoopback(hex: string): boolean {
 	return hex.startsWith('0000000000000000FFFF0000') && hex.endsWith('7F');
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("a match's Forge server is for its own seats alone", (config) => {
 	const hostId = `h16-host-${process.pid}`;
 	const M = `h16-match-${process.pid}`;
 	const lines: Line[] = [];
@@ -81,8 +78,7 @@ describe.skipIf(!available.ok)(title, () => {
 
 	/** The probe's own lines, one array of tab-separated cells each. */
 	const stranger = (mode: 'chat' | 'login'): string[][] => {
-		if (!available.ok) throw new Error('unreachable');
-		const out = spawnSync(available.config.java, ['-cp', `${probeDir}:${available.config.jar}`, 'StrangerProbe', '127.0.0.1', String(port), mode, '3000'], {
+		const out = spawnSync(config.java, ['-cp', `${probeDir}:${config.jar}`, 'StrangerProbe', '127.0.0.1', String(port), mode, '3000'], {
 			encoding: 'utf8',
 			timeout: 60_000,
 		});
@@ -96,8 +92,6 @@ describe.skipIf(!available.ok)(title, () => {
 	};
 
 	beforeAll(async () => {
-		if (!available.ok) throw new Error('unreachable');
-		const config = available.config;
 		probeDir = mkdtempSync(join(config.workDir, 'h16-probe-'));
 		const javac = spawnSync(join(dirname(config.java), 'javac'), ['-proc:none', '-nowarn', '-cp', config.jar, '-d', probeDir, PROBE], {
 			encoding: 'utf8',
@@ -177,4 +171,4 @@ describe.skipIf(!available.ok)(title, () => {
 		expect(await exited, detail()).toBe(0);
 		child = null;
 	});
-});
+}, { jvm: available });

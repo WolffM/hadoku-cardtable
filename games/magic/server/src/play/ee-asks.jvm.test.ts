@@ -14,15 +14,14 @@
  *   pnpm exec vitest run games/magic/server/src/play/ee-asks.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { ServerFrame } from '@hadoku/forge-wire';
 
 import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
 import type { BridgeLine } from './bridge-protocol.js';
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario, type ScenarioOptions } from './scenario.js';
-
-const title = (t: string): string => (available.ok ? t : `${t} — SKIPPED: ${available.reason}`);
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario, type ScenarioOptions } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 type Frame = ServerFrame & Record<string, unknown>;
 type Offered = { id: number; label?: string };
@@ -53,8 +52,8 @@ function pool(s: Scenario): Record<number, number> {
 const askLines = (s: Scenario, method: string) =>
 	s.lines.filter((l): l is Extract<BridgeLine, { t: 'frame' }> & { hostT: number } => l.t === 'frame' && (l.frame as { method?: string }).method === method);
 
-async function start(options: Partial<ScenarioOptions>): Promise<Scenario> {
-	const s = await startScenario(available.ok ? available.config : (undefined as never), {
+async function start(config: JvmHostConfig, options: Partial<ScenarioOptions>): Promise<Scenario> {
+	const s = await startScenario(config, {
 		seed: 11,
 		decks: [deck('thicket-a', ['20 Forest']), deck('thicket-b', ['20 Mountain'])],
 		names: ['Alice', 'Bob'],
@@ -92,9 +91,9 @@ async function activate(s: Scenario, done: () => boolean, label: string): Promis
 
 const priorityBack = (s: Scenario): boolean => s.prompt(0).startsWith('Priority: Alice') && s.buttons(0)?.enable1 === true && s.match.seats[0]!.asks.size === 0;
 
-describe.skipIf(!available.ok)(title('the mana combination ask, against real Forge'), () => {
+forgeDescribe('the mana combination ask, against real Forge', (config) => {
 	it('Fire-Lit Thicket under Full control: the {R}{R}/{R}{G}/{G}{G} question reaches the seat as colours, is answered, and {R}{G} floats', async () => {
-		const s = await start({});
+		const s = await start(config, {});
 		try {
 			await activate(s, () => pool(s)[8] === 1 && pool(s)[16] === 1, '{R}{G} to float');
 			const asked = s.asks.filter((a) => a.method === 'assignGenericAmount') as Frame[];
@@ -114,7 +113,7 @@ describe.skipIf(!available.ok)(title('the mana combination ask, against real For
 
 	it('an ask the server cannot parse is shown as a pick of its whole answers, never dropped or aborted, and the pick reaches Forge', async () => {
 		let broken = 0;
-		const s = await start({
+		const s = await start(config, {
 			// One field forge-wire refuses (a number where Forge's label goes); the keys stay real.
 			mapLine: (l) => {
 				if (l.t !== 'frame' || (l.frame as { method?: string }).method !== 'assignGenericAmount' || broken > 0) return l;
@@ -145,7 +144,7 @@ describe.skipIf(!available.ok)(title('the mana combination ask, against real For
 
 	it('an ask frame lost on the way is re-asked after the act gets nothing back, and the game goes on', async () => {
 		let dropped = 0;
-		const s = await start({
+		const s = await start(config, {
 			actSilenceMs: 3000,
 			// The first getAbilityToPlay (the Thicket's two abilities) is lost between the bridge and the server.
 			mapLine: (l) => {
@@ -171,9 +170,8 @@ describe.skipIf(!available.ok)(title('the mana combination ask, against real For
 	}, 180_000);
 
 	it("a card-name ask outlives its seat's departure: re-shown on return, answered, and Cabal Therapy resolves (prod m-dd37bda1c441)", async () => {
-		if (!available.ok) return;
 		const isNameAsk = (f: Frame): boolean => f.method === 'getChoices' && Array.isArray(f.names);
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 17,
 			decks: [deck('therapy-a', ['20 Swamp']), deck('therapy-b', ['20 Mountain'])],
 			names: ['Alice', 'Bob'],

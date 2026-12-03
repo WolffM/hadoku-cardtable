@@ -19,16 +19,12 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { basicLand, cardRequestOf, moveToMain, newDeck, setBasicLand, toDeckFile, writeDck } from '@hadoku/deck';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DELTA_TYPE, deltaKey, idsOf } from '@hadoku/forge-wire';
 
 import { loadPool } from '../room/pool.js';
-import { available, deck, finishMulligan, inOwnMain, landPayer, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a drafted two-faced card is in the deck Forge plays, and is cast, against real Forge'
-	: `a drafted two-faced card is in the deck Forge plays, and is cast, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const cube = loadPool(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../games/magic/ui/src/draft/pool.json'));
 if (!cube.ok) throw new Error(`cube pool did not load: ${cube.detail}`);
@@ -58,12 +54,11 @@ function cardsHeld(s: Scenario): number {
 
 const FABLE_NAME = 'Fable of the Mirror-Breaker';
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a drafted two-faced card is in the deck Forge plays, and is cast, against real Forge', (config) => {
 	it(
 		'every drafted Fable reaches the library, and one is cast and resolves',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 11, decks: [fableDeck(), deck('Islands', ['40 Island'])] });
+			const s = await startScenario(config, { seed: 11, decks: [fableDeck(), deck('Islands', ['40 Island'])] });
 			try {
 				await finishMulligan(s);
 				const removed = s.lines.filter((l) => l.t === 'frame' && /Removed/.test(String((l.frame as { message?: unknown }).message ?? '')));

@@ -11,22 +11,18 @@
  */
 
 import { ClientFrameSchema } from '@hadoku/forge-wire';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a click sent to answer a selection never reaches the input after it, against real Forge'
-	: `a click sent to answer a selection never reaches the input after it, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const click = (id: number, forSelection: boolean) =>
 	ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id }, otherCardViewsToSelect: [], triggerEvent: null, ...(forSelection ? { forSelection: true } : {}) });
 const handNames = (s: Scenario): string[] => s.zone(0, 'Hand').map((c) => c.name).sort();
 
 /** Brainstorm cast and resolved to its put-back pick; the hand then holds Bolt and the three cards drawn. */
-async function toThePick(seed: number): Promise<Scenario> {
-	if (!available.ok) throw new Error(available.reason);
-	const s = await startScenario(available.config, {
+async function toThePick(config: JvmHostConfig, seed: number): Promise<Scenario> {
+	const s = await startScenario(config, {
 		seed,
 		decks: [deck('Islands', ['40 Island']), deck('Mountains', ['40 Mountain'])],
 		scenario: scenarioText('selection-burst'),
@@ -38,10 +34,9 @@ async function toThePick(seed: number): Promise<Scenario> {
 	return s;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a click sent to answer a selection never reaches the input after it, against real Forge', (config) => {
 	it('two cards for the pick, then Bolt, all marked for the pick: the two go back, and Bolt is dropped, never cast', async () => {
-		if (!available.ok) return;
-		const s = await toThePick(31);
+		const s = await toThePick(config, 31);
 		try {
 			const hand = s.zone(0, 'Hand');
 			const burst = ['Forest', 'Plains', 'Lightning Bolt'].map((n) => hand.find((c) => c.name === n)!);
@@ -59,8 +54,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 180_000);
 
 	it('the same burst with Bolt unmarked — a play, not an answer — still carries to the next window, as a click after a land play does', async () => {
-		if (!available.ok) return;
-		const s = await toThePick(32);
+		const s = await toThePick(config, 32);
 		try {
 			const hand = s.zone(0, 'Hand');
 			const [forest, plains, bolt] = ['Forest', 'Plains', 'Lightning Bolt'].map((n) => hand.find((c) => c.name === n)!);

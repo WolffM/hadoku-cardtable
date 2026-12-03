@@ -13,13 +13,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/qt-prompt-parts.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, forgeFrames, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a prompt Forge writes an ability into reaches the seat split into its decision and the ability, against real Forge'
-	: `a prompt Forge writes an ability into reaches the seat split into its decision and the ability, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 interface Parts {
 	question: string;
@@ -64,10 +60,9 @@ async function cast(s: Scenario, spell: string, cost: number, target: number | n
 	);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a prompt Forge writes an ability into reaches the seat split into its decision and the ability, against real Forge', (config) => {
 	it('the target, the sacrifice, the discard and the payment each carry their own question, and the ability apart', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 7,
 			decks: [deck('qt-a', ['20 Swamp']), deck('qt-b', ['20 Island'])],
 			names: ['Alice', 'Bob'],

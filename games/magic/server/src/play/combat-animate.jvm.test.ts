@@ -11,13 +11,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/combat-animate.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'a man-land stops its controller’s Beginning of Combat, against real Forge'
-	: `a man-land stops its controller’s Beginning of Combat, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Mountains', ['40 Mountain']), deck('Islands', ['40 Island'])];
 
@@ -32,12 +28,11 @@ function animatesOffered(s: Awaited<ReturnType<typeof startScenario>>): number[]
 	);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a man-land stops its controller’s Beginning of Combat, against real Forge', (config) => {
 	it(
 		'Mutavault and a Mountain: passing Main 1 stops at Beginning of Combat, and Mutavault is the card that kept it',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 23, decks: DECKS, scenario: scenarioText('combat-animate') });
+			const s = await startScenario(config, { seed: 23, decks: DECKS, scenario: scenarioText('combat-animate') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(
@@ -77,8 +72,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'the same Mutavault played this turn, and a Lightning Bolt in hand: Beginning of Combat is passed',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 23, decks: DECKS, scenario: scenarioText('combat-animate-sick') });
+			const s = await startScenario(config, { seed: 23, decks: DECKS, scenario: scenarioText('combat-animate-sick') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(

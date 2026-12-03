@@ -12,23 +12,18 @@
  * never a card name. Answering the selection with one of them should keep exactly that one.
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'the legend rule’s own choice carries selection.keepOne, and answering it keeps the chosen card, against real Forge'
-	: `the legend rule’s own choice carries selection.keepOne, and answering it keeps the chosen card, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
 
 interface SelectionFrame {
 	method: string;
 	selection?: { targets: boolean; keepOne?: { cards: { kind: string; id: number }[] } };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the legend rule’s own choice carries selection.keepOne, and answering it keeps the chosen card, against real Forge', (config) => {
 	it('two Griselbrands: the open selection names both via keepOne; selecting one keeps it and sends the other to the graveyard', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 3970,
 			decks: [deck('Griselbrands', ['40 Forest']), deck('Forests', ['40 Forest'])],
 			scenario: scenarioText('af397-legend-rule'),

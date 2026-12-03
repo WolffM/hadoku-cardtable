@@ -13,16 +13,12 @@
  *   pnpm exec vitest run games/magic/server/src/play/token-art.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { createArtIds } from './art-ids.js';
-import { available, castNamed, deck, finishMulligan, inOwnMain, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'token-art: a token arrives with its own tokenscript in its image key, against real Forge'
-	: `token-art: a token arrives with its own tokenscript in its image key, against real Forge — SKIPPED: ${available.reason}`;
+import { castNamed, deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil } from './scenario.js';
 
 /** The server's own resolver, as a match stamps a face with it. */
 const ART_IDS = createArtIds(null);
@@ -51,12 +47,11 @@ const STATE = [
 	'aigraveyard=',
 ].join('\n');
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('token-art: a token arrives with its own tokenscript in its image key, against real Forge', (config) => {
 	it(
 		'Wurmcoil Engine’s two Phyrexian Wurms carry the deathtouch and the lifelink tokenscript — on both seats',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 87, decks: DECKS, scenario: STATE });
+			const s = await startScenario(config, { seed: 87, decks: DECKS, scenario: STATE });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {

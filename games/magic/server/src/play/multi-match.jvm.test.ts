@@ -30,22 +30,18 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 
-import { bridgeLaunch, jvmHostConfig, stageRunDir } from '@hadoku/game-server/play/local-jvm';
+import { bridgeLaunch, jvmHostConfig, stageRunDir, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { BRIDGE_SOURCE } from '../root.js';
-import { waitUntil } from './scenario.js';
+import { forgeDescribe, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? 'two Forge matches in one bridge JVM'
-	: `two Forge matches in one bridge JVM — SKIPPED: ${available.reason}`;
 
 type Line = { t: string; match: string; [k: string]: unknown };
 
-function precon(name: string): string {
-	if (!available.ok) throw new Error('unreachable');
-	return readFileSync(join(available.config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
+function precon(config: JvmHostConfig, name: string): string {
+	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
 }
 
 /** The card names a `.dck` lists (`4 Shock|M19` → `Shock`). */
@@ -58,7 +54,7 @@ function cardNames(dck: string): Set<string> {
 	return names;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('two Forge matches in one bridge JVM', (config) => {
 	let child: ChildProcess | null = null;
 	let run = '';
 
@@ -68,8 +64,6 @@ describe.skipIf(!available.ok)(title, () => {
 	});
 
 	it('hosts two matches at once, keeps them apart, and ends one without the other', { timeout: 240_000 }, async () => {
-		if (!available.ok) throw new Error('unreachable');
-		const config = available.config;
 		const hostId = `mm-host-${process.pid}`;
 		run = stageRunDir(config, hostId);
 		const bridge = bridgeLaunch(config, () => {});
@@ -102,8 +96,8 @@ describe.skipIf(!available.ok)(title, () => {
 
 		const A = `mm-a-${process.pid}`;
 		const B = `mm-b-${process.pid}`;
-		const flames = precon('Spirit Flames');
-		const decay = precon('Decay');
+		const flames = precon(config, 'Spirit Flames');
+		const decay = precon(config, 'Decay');
 		const onlyA = [...cardNames(flames)].filter((n) => !cardNames(decay).has(n));
 		const onlyB = [...cardNames(decay)].filter((n) => !cardNames(flames).has(n));
 		expect(onlyA.length).toBeGreaterThan(5);
@@ -249,4 +243,4 @@ describe.skipIf(!available.ok)(title, () => {
 		expect(await exited).toBe(0);
 		child = null;
 	});
-});
+}, { jvm: available });

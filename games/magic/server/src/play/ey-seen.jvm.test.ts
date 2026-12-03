@@ -5,16 +5,12 @@
  * exactly the two cards still in its hand, and seat 0 is never sent a `PlayerMayLook` naming
  * anyone but itself.
  */
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { ServerFrame } from '@hadoku/forge-wire';
 
 import { DELTA_TYPE, deltaKey, idsOf } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? "the owner is told which of its cards the other seat saw, against real Forge"
-	: `the owner is told which of its cards the other seat saw, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Seen A', ['40 Mountain']), deck('Seen B', ['40 Mountain'])];
 
@@ -29,12 +25,11 @@ function lookIds(frames: readonly string[]): number[] {
 	return [...ids].sort();
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("the owner is told which of its cards the other seat saw, against real Forge", (config) => {
 	it(
 		"Thoughtseize: seat 1 is told seat 0 knows its two remaining cards; seat 0 is told nothing of anyone's knowledge",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4201, decks: DECKS, scenario: scenarioText('thoughtseize') });
+			const s = await startScenario(config, { seed: 4201, decks: DECKS, scenario: scenarioText('thoughtseize') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 to hold priority at its own turn-1 main phase', 20_000, s);

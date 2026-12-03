@@ -6,20 +6,15 @@
  * legal answer is Forge's own Cancel (the unpaid branch: the card stays in the graveyard).
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'an unpayable optional payment is answered by the server, against real Forge'
-	: `an unpayable optional payment is answered by the server, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
 
 const PAY_PUNISHING = /Punishing Fire[\s\S]*Pay Mana Cost/;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('an unpayable optional payment is answered by the server, against real Forge', (config) => {
 	it('Punishing Fire with no red source: neither trigger reaches the seat, both stay in the graveyard', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 3980,
 			decks: [deck('Forests', ['40 Forest']), deck('Forests', ['40 Forest'])],
 			scenario: scenarioText('af398-punishing-fire'),

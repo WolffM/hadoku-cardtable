@@ -12,7 +12,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { StopPhase } from '@hadoku/shared';
 
 import { jvmHostFactory } from '@hadoku/game-server/play/host';
@@ -20,11 +20,7 @@ import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry, type Match } from './match.js';
 import { openParkedStore, type ParkedStoreDeps } from './parked.js';
-import { available, deck, inOwnMain, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? "a seat's own settings come back with its game, against real Forge"
-	: `a seat's own settings come back with its game, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, inOwnMain, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Carry A', ['40 Forest']), deck('Carry B', ['40 Mountain'])];
 const TRIGGER = { key: 'carry-trigger', name: 'Carry Trigger', decision: 'ACCEPT' as const };
@@ -46,12 +42,11 @@ function settings(match: Match): { fullControl: boolean; autoYield: boolean; pha
 	return { fullControl: match.session.fullControl(0), autoYield: match.seats[0]?.autoYield?.on === true, phaseStop: match.session.phaseStop(0) };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("a seat's own settings come back with its game, against real Forge", (config) => {
 	it(
 		'a server restart: the adopted match has full control, auto-yield, the stop and the remembered trigger answer',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4401, decks: DECKS });
+			const s = await startScenario(config, { seed: 4401, decks: DECKS });
 			try {
 				await toTurnOne(s);
 				// The upkeep is behind this turn: a stop there is for turn 2, and the replay goes through turn 1's.
@@ -73,8 +68,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a parked game picked up again from its record keeps full control and the stop',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4402, decks: DECKS });
+			const s = await startScenario(config, { seed: 4402, decks: DECKS });
 			const dir = mkdtempSync(join(tmpdir(), 'cardtable-carry-parked-'));
 			let resumed: Match | null = null;
 			let pool: ReturnType<typeof jvmHostFactory<BridgeLine, BridgeCommand>> | null = null;
@@ -88,7 +82,7 @@ describe.skipIf(!available.ok)(title, () => {
 				expect(record, 'the game is parked').not.toBeNull();
 				await s.stop();
 				// Only now: a pool takes over every JVM it finds in its work directory when it is made.
-				pool = jvmHostFactory<BridgeLine, BridgeCommand>(available.config, { warm: false, log: () => {} });
+				pool = jvmHostFactory<BridgeLine, BridgeCommand>(config, { warm: false, log: () => {} });
 				const registry = createMatchRegistry({ host: pool, emit: () => {}, log: () => {}, overGraceMs: 60_000 });
 				resumed = registry.create(record!.spec, { owners: record!.seats.map((seat) => seat.owner), snapshot: record!.snapshot, ...(record!.carry === undefined ? {} : { carry: record!.carry }) });
 				console.log(`[carry] parked resume: ${JSON.stringify({ carry: record!.carry ?? null, settings: settings(resumed) })}`);
@@ -109,8 +103,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a Restart turn keeps full control, auto-yield and the stop, and not the trigger answers Forge no longer has',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4403, decks: DECKS });
+			const s = await startScenario(config, { seed: 4403, decks: DECKS });
 			try {
 				await toTurnOne(s);
 				settle(s.match, 'END_OF_TURN');

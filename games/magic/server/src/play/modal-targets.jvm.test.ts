@@ -14,14 +14,12 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DELTA_TYPE, idsOf, strOf } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { type WireObj } from './visibility.js';
-
-const title = available.ok ? 'a modal spell’s targets reach the wire, against real Forge' : `a modal spell’s targets, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -55,12 +53,11 @@ function latestStackTargets(s: Scenario, seat: number): [number, number][] {
 	return frames.at(-1) ?? [];
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a modal spell’s targets reach the wire, against real Forge', (config) => {
 	it(
 		'Izzet Charm’s counter mode pairs the charm with the spell it targets, for both seats',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 7,
 				decks: DECKS,
 				scenario: scenarioText('modal-charm'),
@@ -118,8 +115,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Kolaghan’s Command’s two modes carry a creature and a player target, for both seats',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 8, decks: DECKS, scenario: scenarioText('modal-command') });
+			const s = await startScenario(config, { seed: 8, decks: DECKS, scenario: scenarioText('modal-command') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {

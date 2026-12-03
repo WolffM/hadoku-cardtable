@@ -13,13 +13,9 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, forgeFrames, promptBar, scenarioText, startScenario, timeline, toDeclareAttackers, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'the live declare-attackers window, set up by a scenario, against real Forge'
-	: `the live declare-attackers window, set up by a scenario, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, forgeFrames, promptBar, scenarioText, startScenario, timeline, toDeclareAttackers, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -29,12 +25,11 @@ function attackingOnWire(s: Scenario, id: number): boolean {
 	return (view?.Attacking as { v?: boolean } | undefined)?.v === true;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the live declare-attackers window, set up by a scenario, against real Forge', (config) => {
 	it(
 		'Q14: clicking a creature declares it as an attacker (Call Back); clicking it again pulls it back',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 14, decks: DECKS, scenario: scenarioText('attackers-declared') });
+			const s = await startScenario(config, { seed: 14, decks: DECKS, scenario: scenarioText('attackers-declared') });
 			try {
 				await finishMulligan(s);
 				const memnite = await waitUntil(
@@ -88,8 +83,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'T3: once the attacker is declared and the window closed with one OK, the priority window in the same step passes on its own — no second OK',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 14, decks: DECKS, scenario: scenarioText('attackers-declared') });
+			const s = await startScenario(config, { seed: 14, decks: DECKS, scenario: scenarioText('attackers-declared') });
 			try {
 				await finishMulligan(s);
 				const memnite = await waitUntil(
@@ -138,8 +132,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"Juggernaut must attack: the attacker's OK carries Forge's refusal until Juggernaut is declared, and Forge takes it then",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 31, decks: DECKS, scenario: scenarioText('must-attack') });
+			const s = await startScenario(config, { seed: 31, decks: DECKS, scenario: scenarioText('must-attack') });
 			const refusal = (): string | undefined => s.buttons(0)?.refusal1;
 			const say = (step: string): void => console.log(`[must-attack] ${step} | ${JSON.stringify(s.buttons(0))}`);
 			try {

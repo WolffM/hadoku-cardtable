@@ -22,21 +22,15 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { ClientFrameSchema, type ServerFrame, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { jvmHostFactory } from '@hadoku/game-server/play/host';
-import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
+import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import { createMatchRegistry } from './match.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
-import { BRIDGE_SOURCE } from '../root.js';
-import { waitUntil } from './scenario.js';
-
-const available = jvmHostConfig(BRIDGE_SOURCE, { ...process.env, CARDTABLE_PLAY_WARM_JVM: '0' });
-const title = available.ok
-	? 'a Phyrexian spell with no untapped land, against real Forge'
-	: `a Phyrexian spell with no untapped land, against real Forge — SKIPPED: ${available.reason}`;
+import { forgeDescribe, waitUntil } from './scenario.js';
 
 function deck(name: string, lines: readonly string[]): string {
 	return `[metadata]\nName=${name}\n[main]\n${lines.join('\n')}\n`;
@@ -48,14 +42,13 @@ function ids(o: WireObj | undefined, k: string): number[] {
 	return (v.v as { t?: string; v?: unknown }[]).filter((x) => x?.t === 'int' && typeof x.v === 'number').map((x) => x.v as number);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a Phyrexian spell with no untapped land, against real Forge', (config) => {
 	it(
 		'offers Gitaxian Probe at {U/P} with no land, and casting it pays 2 life and draws',
 		async () => {
-			if (!available.ok) return;
 			const sent: { seat: number; envelope: ServerEnvelope }[] = [];
 			const logs: Record<string, unknown>[] = [];
-			const jvm = jvmHostFactory(available.config, { warm: false, log: (e) => logs.push(e) });
+			const jvm = jvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
 
 			const notes = [0, 1].map(() => ({ prompt: '', ok: false, actionable: null as number[] | null }));
 			const registry = createMatchRegistry({

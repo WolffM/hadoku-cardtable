@@ -13,12 +13,10 @@
  *   pnpm exec vitest run games/magic/server/src/play/chromatic-star.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { ServerFrame } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = (t: string): string => (available.ok ? t : `${t} — SKIPPED: ${available.reason}`);
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 type Frame = ServerFrame & Record<string, unknown>;
 
@@ -39,10 +37,10 @@ const triggerWindowsShown = (s: Scenario, from: number): string[] =>
 		.map((x) => String((x.envelope.frame as unknown as Frame).message))
 		.filter((m) => m.startsWith('Priority:') && TRIGGER_WINDOW.test(m));
 
-describe.skipIf(!available.ok)(title("Chromatic Star's draw trigger and priority, against real Forge"), () => {
+forgeDescribe("Chromatic Star's draw trigger and priority, against real Forge", (config) => {
 	for (const mode of ['full control', 'default'] as const) {
 		it(`${mode}: ${mode === 'full control' ? 'alice holds priority over the Star’s trigger, then has her Main 1 back with the mana floating' : 'the Star’s trigger is passed for her (own-spell), and she has her Main 1 back after the draw'}`, async () => {
-			const s = await startScenario(available.ok ? available.config : (undefined as never), {
+			const s = await startScenario(config, {
 				seed: 21,
 				decks: [deck('star-a', ['20 Island']), deck('star-b', ['20 Island'])],
 				names: ['Alice', 'Bob'],

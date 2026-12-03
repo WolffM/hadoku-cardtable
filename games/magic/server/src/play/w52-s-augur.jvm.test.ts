@@ -20,24 +20,19 @@
  *   pnpm exec vitest run games/magic/server/src/play/w52-s-augur.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'wave 52 §S: the upkeep-only ability stops the upkeep, and its chosen cost confirms itself, against real Forge'
-	: `wave 52 §S: the upkeep-only ability stops the upkeep, and its chosen cost confirms itself, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Swamps A', ['40 Swamp']), deck('Swamps B', ['40 Swamp'])];
 
 const UPKEEP = /^Phase: Upkeep step$/m;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('wave 52 §S: the upkeep-only ability stops the upkeep, and its chosen cost confirms itself, against real Forge', (config) => {
 	it(
 		'Augur and two Swamps: the upkeep stops; choosing the sacrifice asks nothing more; the optional trigger still asks',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 52,
 				decks: DECKS,
 				scenario: scenarioText('w52-s-augur'),
@@ -148,8 +143,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a castable instant in hand and no Augur: the upkeep is passed, as wave 28 decided',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 52, decks: DECKS, scenario: scenarioText('w52-s-instant') });
+			const s = await startScenario(config, { seed: 52, decks: DECKS, scenario: scenarioText('w52-s-instant') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(

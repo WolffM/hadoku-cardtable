@@ -25,22 +25,17 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, forgeFrames, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'priority on the stack, set up by a scenario, against real Forge'
-	: `priority on the stack, set up by a scenario, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, forgeFrames, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('priority on the stack, set up by a scenario, against real Forge', (config) => {
 	it(
 		'Q17: the caster does not hold priority on its own spell (no opponent, no response)',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 17, decks: DECKS, scenario: scenarioText('own-spell') });
+			const s = await startScenario(config, { seed: 17, decks: DECKS, scenario: scenarioText('own-spell') });
 			try {
 				await finishMulligan(s);
 				const memnite = await waitUntil(
@@ -115,8 +110,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Q7: a lone spell on the stack answers "select target spell" with a one-option, optional ask (min 0, max 1)',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 7,
 				decks: DECKS,
 				scenario: scenarioText('lone-spell'),

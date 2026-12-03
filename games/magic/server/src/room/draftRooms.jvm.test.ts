@@ -33,7 +33,7 @@
  */
 
 import { resolve } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 import type { DraftCard, DraftPlan } from '@hadoku/shared';
 import { deal, type RealisticPacks } from '@hadoku/draft';
 
@@ -42,19 +42,17 @@ import { createForgePools, type ForgePools } from '../pools/forge.js';
 import { loadCardCatalog } from '../pools/catalog.js';
 import { BRIDGE_SOURCE } from '../root.js';
 import { REPO_ROOT } from '../root.js';
+import { forgeDescribe } from '../play/scenario.js';
 
 /** The repo root from `games/magic/server/src/room/` — four levels up, same arithmetic `http/rooms.test.ts`'s own `REPO_ROOT` uses. */
 /** F's committed fixture for the claws (ISD/ALA/ARB, `6ef44860`) — never the host's own catalog. */
 const FIXTURE_CATALOG_PATH = resolve(REPO_ROOT, 'e2e/fixtures/sets-catalog.json');
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? "a realistic ISD pack, dealt end to end, carries Forge's guaranteed DFC slot"
-	: `a realistic ISD pack, dealt end to end, carries Forge's guaranteed DFC slot — SKIPPED: ${available.reason}`;
 
 const SEAT_COUNT = 8;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("a realistic ISD pack, dealt end to end, carries Forge's guaranteed DFC slot", (config) => {
 	let pools: ForgePools | null = null;
 
 	afterAll(async () => {
@@ -62,8 +60,7 @@ describe.skipIf(!available.ok)(title, () => {
 	});
 
 	it('every seat\'s pack has at least one card whose resolved name is a DFC\'s "Front // Back"', { timeout: 60_000 }, async () => {
-		if (!available.ok) return;
-		pools ??= createForgePools(available.config, (entry) => console.log(`[draftRooms.jvm] ${JSON.stringify(entry)}`));
+		pools ??= createForgePools(config, (entry) => console.log(`[draftRooms.jvm] ${JSON.stringify(entry)}`));
 
 		const catalog = loadCardCatalog(FIXTURE_CATALOG_PATH);
 		const boosters = await pools.boosters('ISD', SEAT_COUNT, 'draftRooms-jvm-isd-dfc');
@@ -115,4 +112,4 @@ describe.skipIf(!available.ok)(title, () => {
 		}
 		expect(missingDfc).toEqual([]);
 	});
-});
+}, { jvm: available });

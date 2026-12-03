@@ -15,7 +15,7 @@
  *   CI=1 node_modules/.bin/vitest run games/magic/server/src/play/history.jvm.test.ts
  */
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 
 import { gameOf, intOf, type ServerFrame } from '@hadoku/forge-wire';
 import { jvmHostFactory, type JvmHostFactory } from '@hadoku/game-server/play/host';
@@ -26,11 +26,7 @@ import { DEFAULT_STOP_POLICY, type StopPolicy } from './auto.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import { createMatchRegistry, type Match } from './match.js';
-import { available, deck, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'a match on a JVM that already runs another compacts its history and counts its turns, against real Forge'
-	: `a match on a JVM that already runs another compacts its history and counts its turns, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, waitUntil } from './scenario.js';
 
 /** The turn match B is conceded at. */
 const TURNS = 8;
@@ -81,7 +77,7 @@ function size(frames: readonly ServerFrame[]): { frames: number; bytes: number }
 	return { frames: frames.length, bytes: JSON.stringify(frames).length };
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a match on a JVM that already runs another compacts its history and counts its turns, against real Forge', (config) => {
 	const logs: Record<string, unknown>[] = [];
 	const matches: Match[] = [];
 	let pool: JvmHostFactory<BridgeLine, BridgeCommand> | null = null;
@@ -93,8 +89,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 90_000);
 
 	it(`the second match's game is not game 1, and by turn ${TURNS} its histories hold one turn and its facts every turn`, async () => {
-		if (!available.ok) throw new Error('unreachable');
-		pool = jvmHostFactory<BridgeLine, BridgeCommand>({ ...available.config, perJvm: 2 }, { warm: false, sweep: false, log: (e) => logs.push(e) });
+		pool = jvmHostFactory<BridgeLine, BridgeCommand>({ ...config, perJvm: 2 }, { warm: false, sweep: false, log: (e) => logs.push(e) });
 		const registry = createMatchRegistry({
 			host: (id, s, events) => pool!(id, s, events),
 			log: (e) => logs.push(e),

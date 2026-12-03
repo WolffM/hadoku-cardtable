@@ -21,15 +21,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { sweepRooms } from '../boot.js';
 import { GAME_DRAWN_AFTER_MS, openLobby } from '../room/lobby.js';
-import { available, deck, finishMulligan, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a game eight hours old is called a draw, against real Forge'
-	: `a game eight hours old is called a draw, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Mountains', ['40 Mountain', '20 Raging Goblin']), deck('Forests', ['40 Forest', '20 Grizzly Bears'])];
 
@@ -67,10 +63,9 @@ async function expectDrawn(s: Scenario, when: string): Promise<void> {
 	expect(died, 'the draw ran without an error').toEqual([]);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a game eight hours old is called a draw, against real Forge', (config) => {
 	it('at the keep-or-mulligan question', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 82, decks: DECKS });
+		const s = await startScenario(config, { seed: 82, decks: DECKS });
 		try {
 			await waitUntil(() => [0, 1].some((seat) => /keep your hand|play or draw/i.test(s.prompt(seat))), 'the opening question', 90_000, s);
 			const logged = await sweepEightHoursOn(s);
@@ -82,8 +77,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 180_000);
 
 	it('in a main phase, between two people', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 83, decks: DECKS });
+		const s = await startScenario(config, { seed: 83, decks: DECKS });
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => [0, 1].some((seat) => inOwnMain(s, seat, 1)), 'the first main phase', 60_000, s);
@@ -95,8 +89,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 180_000);
 
 	it('against the AI', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 84, decks: DECKS, aiOpponent: true });
+		const s = await startScenario(config, { seed: 84, decks: DECKS, aiOpponent: true });
 		try {
 			await waitUntil(
 				() => {

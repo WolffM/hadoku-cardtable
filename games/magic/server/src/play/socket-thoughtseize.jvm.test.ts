@@ -19,25 +19,19 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
-import { jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
-import { deck, scenarioText, waitUntil } from './scenario.js';
+import { deck, forgeDescribe, scenarioText, waitUntil } from './scenario.js';
 import { boot, connect, type Harness, type Peer } from './socket-harness.testing.ts';
 import { foldFrames } from './visibility.js';
-import { BRIDGE_SOURCE } from '../root.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
 	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
 });
-
-const available = jvmHostConfig(BRIDGE_SOURCE, { ...process.env, CARDTABLE_PLAY_WARM_JVM: '0' });
-const title = available.ok
-	? 'R4 over the real socket path, against real Forge'
-	: `R4 over the real socket path, against real Forge — SKIPPED: ${available.reason}`;
 
 let harness: Harness | null = null;
 
@@ -46,9 +40,8 @@ afterEach(async () => {
 	harness = null;
 });
 
-async function serve(): Promise<Harness> {
-	if (!available.ok) throw new Error(available.reason);
-	harness = await boot(available.config, {
+async function serve(config: JvmHostConfig): Promise<Harness> {
+	harness = await boot(config, {
 		log: (e) => {
 			if (e.evt === 'c2s-malformed' || e.evt === 'c2s-refused') console.log('[s2-socket] server log:', JSON.stringify(e));
 		},
@@ -132,11 +125,11 @@ function dump(peer: Peer): string[] {
 	});
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('R4 over the real socket path, against real Forge', (config) => {
 	it(
 		'casting Thoughtseize through POST /api/play/matches + socket.io, against the real jar',
 		async () => {
-			const h = await serve();
+			const h = await serve(config);
 			const alice = await connect(h.port, edgeHeaders('alice'));
 			const bob = await connect(h.port, edgeHeaders('bob'));
 

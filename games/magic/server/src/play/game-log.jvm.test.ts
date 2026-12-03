@@ -15,16 +15,12 @@
  *     Unsummon on its own target, so the Bolt fizzles; then alice's Grizzly Bears
  *     resolves, said as what entered rather than as its printed type line.
  */
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import type { GameLogMeta } from '@hadoku/forge-wire';
 
 import type { BridgeLine } from './bridge-protocol.js';
-import { available, castNamed, deck, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'the game log says who did what, to what, paid with what, in answer to what, against real Forge'
-	: `the game log says who did what, against real Forge — SKIPPED: ${available.reason}`;
+import { castNamed, deck, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Log A', ['40 Island']), deck('Log B', ['40 Forest'])];
 const ALICE = 0;
@@ -123,12 +119,11 @@ aibattlefield=Llanowar Elves|Id:301;Island
 ailibrary=Island;Island;Island;Island;Island
 `;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the game log says who did what, to what, paid with what, in answer to what, against real Forge', (config) => {
 	it(
 		'one turn of lg-gamelog: every line has its actor, casts carry their stack ids and payment, results carry what they came of',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 11, decks: DECKS, names: ['alice', 'bob'], scenario: scenarioText('lg-gamelog') });
+			const s = await startScenario(config, { seed: 11, decks: DECKS, names: ['alice', 'bob'], scenario: scenarioText('lg-gamelog') });
 			try {
 				await drive(s, () => inMain2(s, ALICE), "alice's Main Phase 2 with the stack resolved", 120_000);
 				const opt = s.zone(ALICE, 'Hand').find((c) => c.name === 'Opt');
@@ -189,8 +184,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a response nests under what it answered; a fizzle says so; a creature spell says how it entered',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 12, decks: DECKS, names: ['alice', 'bob'], scenario: RESPONSE });
+			const s = await startScenario(config, { seed: 12, decks: DECKS, names: ['alice', 'bob'], scenario: RESPONSE });
 			try {
 				const bobAtPriority = (): boolean =>
 					s.prompt(BOB).startsWith('Priority: bob') && /^Stack: 1 to Resolve/m.test(s.prompt(BOB)) && s.buttons(BOB)?.enable1 === true;

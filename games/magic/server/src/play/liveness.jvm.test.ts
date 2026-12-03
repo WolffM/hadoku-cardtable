@@ -25,25 +25,21 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { basename } from 'node:path';
+import { afterEach, expect, it } from 'vitest';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 import type { ServerEnvelope } from '@hadoku/shared';
 
-import { jvmHostFactory as jvmHostFactoryGeneric, type JvmHostFactory } from '@hadoku/game-server/play/host';
-import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
+import { type JvmHostFactory } from '@hadoku/game-server/play/host';
+import { bridgeSources, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
-const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
 import { createMatchRegistry, type Match } from './match.js';
-import { nightly, waitUntil } from './scenario.js';
+import { forgeDescribe, forgeJvmHostFactory, nightly, waitUntil } from './scenario.js';
 import { BRIDGE_SOURCE } from '../root.js';
 
-const available = jvmHostConfig(BRIDGE_SOURCE, { ...process.env, CARDTABLE_PLAY_WARM_JVM: '0' });
 /** `host.ts`'s liveness check period (not exported): the pool looks at a JVM's silence this often. */
 const LIVENESS_CHECK_MS = 1000;
-const title = available.ok
-	? 'a match whose Forge cannot move any more ends, against a real bridge'
-	: `a match whose Forge cannot move any more ends, against a real bridge — SKIPPED: ${available.reason}`;
 
 function deck(name: string): string {
 	return `[metadata]\nName=${name}\n[main]\n30 Mountain\n30 Memnite\n`;
@@ -78,12 +74,11 @@ afterEach(async () => {
 	await waitUntil(() => liveJvmCount() === 0, 'every JVM to exit', 30_000);
 });
 
-function start(patch: Partial<JvmHostConfig>, spec: ForgeMatchSpec = VS_AI): Run {
-	if (!available.ok) throw new Error('unreachable');
-	const config = { ...available.config, ...patch, jvmOpts: [...available.config.jvmOpts, ...(patch.jvmOpts ?? [])] };
+function start(base: JvmHostConfig, patch: Partial<JvmHostConfig>, spec: ForgeMatchSpec = VS_AI): Run {
+	const config = { ...base, ...patch, jvmOpts: [...base.jvmOpts, ...(patch.jvmOpts ?? [])] };
 	const logs: Record<string, unknown>[] = [];
 	const sent: { seat: number; envelope: ServerEnvelope }[] = [];
-	const pool = jvmHostFactory(config, { warm: false, sweep: false, log: (e) => logs.push(e) });
+	const pool = forgeJvmHostFactory(config, { warm: false, sweep: false, log: (e) => logs.push(e) });
 	const registry = createMatchRegistry({
 		host: pool,
 		log: (e) => logs.push(e),
@@ -106,12 +101,15 @@ function start(patch: Partial<JvmHostConfig>, spec: ForgeMatchSpec = VS_AI): Run
 	return run;
 }
 
+/** A stack frame in one of the bridge's own classes, each a `.java` the bridge compiles from: `SeatController.acting(…)`, `BridgeGui.lambda$hostMatch$2(…)`. */
+const BRIDGE_FRAME = new RegExp(`^(${bridgeSources(BRIDGE_SOURCE).map((f) => basename(f, '.java')).join('|')})[.$]`);
+
 const status = (r: Run) => (): string =>
 	`status ${r.match.status}, failure ${r.match.failure}; log tail ${JSON.stringify(r.logs.slice(-6))}\nstderr tail:\n${r.stderr().split('\n').slice(-40).join('\n')}`;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a match whose Forge cannot move any more ends, against a real bridge', (config) => {
 	it('H9: a throw on the game thread fails its match through the bridge\'s fatal; the JVM, empty, is retired', async () => {
-		const r = start({ jvmOpts: ['-Dcardtable.fault=game-throw'] }, { ...VS_AI, skipOpening: true });
+		const r = start(config, { jvmOpts: ['-Dcardtable.fault=game-throw'] }, { ...VS_AI, skipOpening: true });
 		await waitUntil(() => r.match.status === 'failed', 'the match to fail', 60_000, status(r));
 		console.log(`[jvm] H9: ${r.match.failure}`);
 		expect(r.match.failure).toBe("Forge's game thread failed: java.lang.Error: cardtable.fault=game-throw: a test-only failure on the game thread");
@@ -120,7 +118,7 @@ describe.skipIf(!available.ok)(title, () => {
 		console.log(`[jvm] H9 frames: ${JSON.stringify(failed?.frames)}`);
 		expect(failed?.frames?.length, 'the match-failed row carries the top frames, at most 12').toBeGreaterThan(0);
 		expect(failed!.frames!.length).toBeLessThanOrEqual(12);
-		expect(failed!.frames![0], 'its first frame is the throw site, in the bridge').toMatch(/PlayBridge/);
+		expect(failed!.frames![0], 'its first frame is the throw site, in the bridge').toMatch(BRIDGE_FRAME);
 		// The JVM hosts any number of matches, so one match's failure does not end it; with no
 		// warm JVM wanted, its last match ending retires it, and it goes cleanly.
 		await waitUntil(() => liveJvmCount() === 0, 'the JVM to be retired', 20_000);
@@ -132,7 +130,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 120_000);
 
 	it('an act Forge throws on fails its match, and the seat is told, instead of leaving it silent', async () => {
-		const r = start({ jvmOpts: ['-Dcardtable.fault=act-throw'] });
+		const r = start(config, { jvmOpts: ['-Dcardtable.fault=act-throw'] });
 		// The opening's first bar (play or draw, keep or mulligan): seat 0's to press.
 		const bar = (): boolean =>
 			r.sent.some((s) => s.seat === 0 && s.envelope.frame.method === 'updateButtons' && (s.envelope.frame as { enable1?: boolean }).enable1 === true);
@@ -142,12 +140,12 @@ describe.skipIf(!available.ok)(title, () => {
 		console.log(`[jvm] act-throw: ${r.match.failure}`);
 		expect(r.match.failure).toBe("seat 0's selectButtonOk failed in Forge: java.lang.IllegalStateException: cardtable.fault=act-throw: a test-only failure in a seat's act");
 		const failed = r.logs.find((l) => l.evt === 'match-failed') as { frames?: string[] } | undefined;
-		expect(failed?.frames?.[0], 'its first frame is the throw site, in the bridge').toMatch(/PlayBridge/);
+		expect(failed?.frames?.[0], 'its first frame is the throw site, in the bridge').toMatch(BRIDGE_FRAME);
 		expect(r.told()).toBe(true);
 	}, 150_000);
 
 	it("H3: a seat's client dropped by Forge's own server fails the match instead of leaving it to wait for good", async () => {
-		const r = start({ jvmOpts: ['-Dforge.net.heartbeatTimeout=2'] });
+		const r = start(config, { jvmOpts: ['-Dforge.net.heartbeatTimeout=2'] });
 		await waitUntil(() => r.match.status === 'failed', 'the match to fail', 60_000, status(r));
 		console.log(`[jvm] H3: ${r.match.failure}`);
 		expect(r.match.failure).toBe("seat 0 lost its connection to Forge's server");
@@ -156,7 +154,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 120_000);
 
 	it('H2: a SIGSTOPped JVM is killed once it has said nothing for unresponsiveMs, and both seats are told', async () => {
-		const r = start({ unresponsiveMs: 6000 });
+		const r = start(config, { unresponsiveMs: 6000 });
 		expect(await r.match.whenRunning(120_000)).toEqual({ ok: true });
 		// Alive: a running bridge says so well inside the window.
 		await new Promise((done) => setTimeout(done, 8000));
@@ -177,7 +175,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 180_000);
 
 	it('H7: a JVM out of heap exits (ExitOnOutOfMemoryError) and its match is failed with that exit', async () => {
-		const r = start({ jvmOpts: ['-Dcardtable.fault=oom'] });
+		const r = start(config, { jvmOpts: ['-Dcardtable.fault=oom'] });
 		await waitUntil(() => r.match.status === 'failed', 'the match to fail', 60_000, status(r));
 		console.log(`[jvm] H7: ${r.match.failure}`);
 		expect(r.match.failure).toMatch(/^the JVM exited \(code 3, signal null\)/);
@@ -187,7 +185,7 @@ describe.skipIf(!available.ok)(title, () => {
 
 	it.skipIf(!nightly)("[nightly] H3: Forge's 45 s client timeout is raised, so seats whose clients sent nothing for 50 s still answer", async () => {
 		// The clients' heartbeat every 15 s is what kept Forge's 45 s read timeout from firing; turned off here.
-		const r = start({ jvmOpts: ['-Dforge.net.heartbeatInterval=600'] }, { ...VS_AI, seats: [VS_AI.seats[0], { ...VS_AI.seats[0], name: 'Seat 2' }] });
+		const r = start(config, { jvmOpts: ['-Dforge.net.heartbeatInterval=600'] }, { ...VS_AI, seats: [VS_AI.seats[0], { ...VS_AI.seats[0], name: 'Seat 2' }] });
 		expect(await r.match.whenRunning(120_000)).toEqual({ ok: true });
 		await new Promise((done) => setTimeout(done, 50_000));
 		expect(r.match.status).toBe('running');

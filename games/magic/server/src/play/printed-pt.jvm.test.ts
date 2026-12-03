@@ -17,13 +17,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/printed-pt.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'printed-pt: the frame names each changed creature’s printed power and toughness, against real Forge'
-	: `printed-pt: the frame names each changed creature’s printed power and toughness, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Forests', ['40 Forest']), deck('Plains', ['40 Plains'])];
 
@@ -53,12 +49,11 @@ function latestPrintedPT(s: Scenario, seat: number): Map<number, [number, number
 	return last === undefined ? null : new Map(last.map(([id, p, t]) => [id, [p, t]]));
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('printed-pt: the frame names each changed creature’s printed power and toughness, against real Forge', (config) => {
 	it(
 		'an anthem’s Grizzly Bears was printed 2/2, on both sides; an unbuffed Bears, a Tarmogoyf and a creature Gideon are not named',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 86, decks: DECKS, scenario: STATE });
+			const s = await startScenario(config, { seed: 86, decks: DECKS, scenario: STATE });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {

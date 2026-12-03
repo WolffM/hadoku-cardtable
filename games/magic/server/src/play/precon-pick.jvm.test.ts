@@ -21,29 +21,26 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { bridgeLaunch, jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { BRIDGE_SOURCE } from '../root.js';
+import { forgeDescribe } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? 'a seed deals the same precons whatever order the directory lists them in'
-	: `a seed deals the same precons whatever order the directory lists them in — SKIPPED: ${available.reason}`;
 
 const CHECK = join(dirname(fileURLToPath(import.meta.url)), 'jvm', 'PreconPickCheck.java');
 const SEEDS = ['1', '7', '42', '1234', '20261020'];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a seed deals the same precons whatever order the directory lists them in', (config) => {
 	it('the listing and its reverse deal each seed the same two precons', { timeout: 190_000 }, () => {
-		if (!available.ok) return;
-		const launch = bridgeLaunch(available.config, (e) => console.log(`[precon-pick.jvm] ${JSON.stringify(e)}`));
+		const launch = bridgeLaunch(config, (e) => console.log(`[precon-pick.jvm] ${JSON.stringify(e)}`));
 		const dir = mkdtempSync(join(tmpdir(), 'precon-pick-'));
 		try {
 			// Compiled beside the bridge's classes: `randomPrecon` is package-private.
-			const javac = spawnSync(join(dirname(available.config.java), 'javac'), ['-proc:none', '-nowarn', '-cp', launch.args[1]!, '-d', dir, CHECK], { encoding: 'utf8', timeout: 120_000 });
+			const javac = spawnSync(join(dirname(config.java), 'javac'), ['-proc:none', '-nowarn', '-cp', launch.args[1]!, '-d', dir, CHECK], { encoding: 'utf8', timeout: 120_000 });
 			expect(javac.status, javac.stderr).toBe(0);
-			const run = spawnSync(available.config.java, ['-cp', `${dir}:${launch.args[1]!}`, 'PreconPickCheck', available.config.res, ...SEEDS], {
+			const run = spawnSync(config.java, ['-cp', `${dir}:${launch.args[1]!}`, 'PreconPickCheck', config.res, ...SEEDS], {
 				encoding: 'utf8',
 				maxBuffer: 16 * 1024 * 1024,
 				timeout: 180_000,
@@ -63,4 +60,4 @@ describe.skipIf(!available.ok)(title, () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
-});
+}, { jvm: available });

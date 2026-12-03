@@ -16,13 +16,13 @@
  */
 
 import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import type { BridgeLine } from './bridge-protocol.js';
-import { available, deck, inOwnMain, landPayer, passUntil, pidNow, promptBar, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, forgeDescribe, inOwnMain, landPayer, passUntil, pidNow, promptBar, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { normalizedSnapshot as normalized } from './snapshot-text.js';
 
-const title = available.ok ? 'restore from a turn-start snapshot, against real Forge' : `restore from a turn-start snapshot, against real Forge — SKIPPED: ${available.reason}`;
+const title = 'restore from a turn-start snapshot, against real Forge';
 
 type Snapshot = Extract<BridgeLine, { t: 'snapshot' }>;
 
@@ -125,14 +125,13 @@ async function playALand(s: Scenario, turn: number): Promise<number> {
 	return seat;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe(title, (config) => {
 	it(
 		'a match played to turn 3, its JVM killed mid-turn: restored to that upkeep with every zone, library order, life and the turn, then both seats play on',
 		async () => {
-			if (!available.ok) return;
 			const lands = ['16 Forest', '12 Mountain'];
 			const decks: [string, string] = [deck('Restore A', [...lands, '12 Grizzly Bears']), deck('Restore B', [...lands, '12 Hill Giant'])];
-			const s = await startScenario(available.config, { seed: 31, decks });
+			const s = await startScenario(config, { seed: 31, decks });
 			try {
 				await playALand(s, 1);
 				await playALand(s, 2);
@@ -176,9 +175,8 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a built-out board — attachments, tokens, counters, a planeswalker, life not 20 — comes back from its snapshot as it was',
 		async () => {
-			if (!available.ok) return;
 			const decks: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
-			const s = await startScenario(available.config, { seed: 5, decks, scenario: scenarioText('tr-midgame'), skipOpening: true });
+			const s = await startScenario(config, { seed: 5, decks, scenario: scenarioText('tr-midgame'), skipOpening: true });
 			try {
 				// tr-midgame opens on turn 6, seat 0's main: the next turn's upkeep is the first snapshot.
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 7) && inOwnMain(s, 1, 7)), 'turn 7, its first main', 120_000);
@@ -224,7 +222,6 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"Saproling Burst's tokens come through a restart, still as big as its fade counters",
 		async () => {
-			if (!available.ok) return;
 			// 2026-11-27 (m-d908b5de0dc2): Saproling Burst made two Saprolings, and every restart of the next turn
 			// opened with no Saprolings. A t: line made each one a bare 0/0 without the static that sizes it.
 			const scenario = [
@@ -239,7 +236,7 @@ describe.skipIf(!available.ok)(title, () => {
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
 			const decks: [string, string] = [deck('Burst', ['40 Forest']), deck('Any B', ['40 Mountain'])];
-			const s = await startScenario(available.config, { seed: 7, decks, scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 7, decks, scenario, skipOpening: true });
 			try {
 				const saprolings = () => s.zone(0, 'Battlefield').filter((c) => c.name === 'Saproling Token');
 				const power = (id: number): number => {
@@ -291,7 +288,6 @@ describe.skipIf(!available.ok)(title, () => {
 		it(
 			`a Treasure ${restore ? 'comes through a restart and' : 'on a turn not restarted'} sacrifices itself for mana`,
 			async () => {
-				if (!available.ok) return;
 				// The control case proves the click; the restored one failed on fd5eb2fb, its t: line rebuilt with no ability.
 				const scenario = [
 					'turn=3',
@@ -305,7 +301,7 @@ describe.skipIf(!available.ok)(title, () => {
 					'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 				].join('\n');
 				const decks: [string, string] = [deck('Treasure', ['40 Forest']), deck('Any B', ['40 Mountain'])];
-				const s = await startScenario(available.config, {
+				const s = await startScenario(config, {
 					seed: 7,
 					decks,
 					scenario,
@@ -348,7 +344,6 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"a turn that shuffles before its draw draws the same card when restored: the snapshot carries the game's random",
 		async () => {
-			if (!available.ok) return;
 			// 2026-11-21 (m-548a719f5326): a player restarted turn 11 and drew a different card. Land Tax's
 			// upkeep trigger searched and shuffled before the draw, and the restored game shuffled on a
 			// random started again from the match's seed, not the one the turn had.
@@ -365,7 +360,7 @@ describe.skipIf(!available.ok)(title, () => {
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
 			const decks: [string, string] = [deck('Tax', ['40 Plains']), deck('Any B', ['40 Mountain'])];
-			const s = await startScenario(available.config, { seed: 11, decks, scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 11, decks, scenario, skipOpening: true });
 			try {
 				// Turn 7, not 5: turn 5 is this game's first upkeep, where a random started again from the seed is
 				// still the same random. Turn 5's own Land Tax shuffle is what moves it on.
@@ -386,7 +381,6 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a restore puts the board back as it was: no replacement effect runs, a token keeps its printing, and the turn shows at once',
 		async () => {
-			if (!available.ok) return;
 			// 2026-10-28 (m-b7b9edfcefd6): the restored game asked "pay 2 life?" for a Temple Garden that
 			// had been on the battlefield for turns, drew the board half-built until it was answered,
 			// showed turn 1, and drew Advent of the Wurm's token as Wurmcoil Engine's. The shocklands are
@@ -404,7 +398,7 @@ describe.skipIf(!available.ok)(title, () => {
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
 			const decks: [string, string] = [deck('Any A', ['40 Forest']), deck('Any B', ['40 Mountain'])];
-			const s = await startScenario(available.config, { seed: 3, decks, scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks, scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 5)), 'turn 5, its upkeep', 120_000);
 				const lines = s.lines.length;
@@ -434,7 +428,6 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a big board — 60-card libraries, 30 permanents a side, full graveyards — measures what a snapshot costs and still comes back as it was',
 		async () => {
-			if (!available.ok) return;
 			const repeat = (n: number, cards: readonly string[]): string => Array.from({ length: n }, (_, i) => cards[i % cards.length]).join(';');
 			const side = (who: 'human' | 'ai', base: number): string[] => [
 				`${who}life=${who === 'human' ? 9 : 13}`,
@@ -453,7 +446,7 @@ describe.skipIf(!available.ok)(title, () => {
 			];
 			const scenario = ['turn=9', 'activeplayer=human', 'activephase=MAIN1', ...side('human', 501), ...side('ai', 601)].join('\n');
 			const decks: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
-			const s = await startScenario(available.config, { seed: 9, decks, scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 9, decks, scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 10) && inOwnMain(s, 1, 10)), 'turn 10, its first main', 120_000);
 				const { from, again } = await killAndRestore(s, 10);
@@ -472,7 +465,6 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a Bloomburrow board comes back from a failover as it was: an Offspring token copy keeps its abilities, counters, an Equipment, a Food and a forage-sized graveyard',
 		async () => {
-			if (!available.ok) return;
 			// Sunday's set. Agate Instigator's Offspring copy is `CopyPermanent | SetPower$ 1 | SetToughness$ 1`
 			// (CardFactoryUtil's Offspring), precast here as the keyword's trigger makes it.
 			const scenario = [
@@ -488,7 +480,7 @@ describe.skipIf(!available.ok)(title, () => {
 				'aibattlefield=Mountain;Mountain',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 11, decks: [deck('BLB A', ['40 Mountain']), deck('BLB B', ['40 Mountain'])], scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 11, decks: [deck('BLB A', ['40 Mountain']), deck('BLB B', ['40 Mountain'])], scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
 				const instigators = (): { id: number; token: boolean }[] =>
@@ -540,14 +532,13 @@ describe.skipIf(!available.ok)(title, () => {
  * turn it is and allowed by the other, with the old JVM still playing. The turn starts again from its
  * own snapshot: what the active seat did this turn is undone, and it draws the same card again.
  */
-describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
+forgeDescribe(`${title}: restart turn`, (config) => {
 	const decks = (): [string, string] => [deck('Restart A', ['16 Forest', '12 Mountain', '12 Grizzly Bears']), deck('Restart B', ['16 Forest', '12 Mountain', '12 Hill Giant'])];
 
 	it(
 		'allowed: the land played this turn is back in hand, the board is the snapshot’s, the same card is drawn, and both seats play on',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 31, decks: decks() });
+			const s = await startScenario(config, { seed: 31, decks: decks() });
 			try {
 				await playALand(s, 1);
 				const active = await playALand(s, 2);
@@ -589,7 +580,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'a turn whose snapshot cannot hold the whole game names what it lacks, and is not restarted',
 		async () => {
-			if (!available.ok) return;
 			// Seat 0 takes seat 1's Grizzly Bears "until the end of your next turn" as the board applies: a
 			// condition kept by the end-of-turn handler, not by a card, which no text carries yet
 			// (control-condition). The host is seat 0's Forest.
@@ -605,7 +595,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				'aibattlefield=Mountain;Grizzly Bears|Id:601',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
 				expect(s.zone(0, 'Battlefield').map((c) => c.name), 'seat 0 took the Bears').toContain('Grizzly Bears');
@@ -623,7 +613,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'a token copy of a card comes back as that card, ability and all; a copy with an exception no line carries is named and not restarted',
 		async () => {
-			if (!available.ok) return;
 			// A plain copy (Cackling Counterpart's, Offspring's without its 1/1) is written as the card it copied (`TokenCopy:`);
 			// one that also gained a keyword is written as a body and keywords, so the snapshot names it and the turn is refused.
 			const scenario = (precast: string): string =>
@@ -643,7 +632,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				['DB$ CopyPermanent | Defined$ Self', true],
 				['DB$ CopyPermanent | Defined$ Self | AddKeywords$ Haste', false],
 			] as const) {
-				const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario: scenario(precast), skipOpening: true });
+				const s = await startScenario(config, { seed: 3, decks: decks(), scenario: scenario(precast), skipOpening: true });
 				try {
 					await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
 					expect(s.zone(0, 'Battlefield').filter((c) => c.name === 'Prodigal Sorcerer'), 'the Sorcerer and its token copy').toHaveLength(2);
@@ -668,7 +657,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'a turn with a command the snapshot cannot write is named by what made it and not restarted: a pump until your next turn',
 		async () => {
-			if (!available.ok) return;
 			// Seat 0's Grizzly Bears gets +1/+1 until seat 0's next turn as the board applies: the end is a command
 			// waiting in the cleanup step, which no text line writes yet. The snapshot names it by its ability.
 			const scenario = [
@@ -683,7 +671,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				'aibattlefield=Mountain',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
 				expect(snapshots(s).find((l) => l.turn === 4)?.lossy).toEqual(['command:Pump']);
@@ -700,7 +688,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'a player\'s keyword from a static does not stop a restart: Leyline of Sanctity\'s hexproof comes back with the Leyline',
 		async () => {
-			if (!available.ok) return;
 			// Seat 0 has hexproof from Leyline of Sanctity: Forge keeps it on a keyword card in seat 0's command zone
 			// (its "can't be targeted" static lives there), which the text does not write; the Leyline's static gives
 			// it again on the restored board. Before the fork kept that card in its zone, the restore's empty command
@@ -717,7 +704,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				'aibattlefield=Mountain',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
 				expect(s.zone(0, 'Command').map((c) => c.name), "seat 0's keyword card").toEqual(['Keyword Effects']);
@@ -743,7 +730,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'a card exiled until its exiler leaves comes through a restart and still comes back: Banisher Priest, then a Lightning Bolt',
 		async () => {
-			if (!available.ok) return;
 			// Seat 0's Banisher Priest exiles seat 1's Grizzly Bears until the Priest leaves the battlefield, as the
 			// board applies. The return is a command waiting on the Priest. Turn 4 is restarted; then seat 1 bolts
 			// the Priest, and the Bears must come back, which only the return, made again, does.
@@ -760,7 +746,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				'aihand=Lightning Bolt',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
 				expect(s.zone(1, 'Exile').map((c) => c.name), 'the Priest exiled the Bears').toEqual(['Grizzly Bears']);
@@ -805,7 +791,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'a control that ends when its source leaves comes through a restart with its condition: Sower of Temptation',
 		async () => {
-			if (!available.ok) return;
 			const scenario = [
 				'turn=3',
 				'activeplayer=human',
@@ -817,7 +802,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				'aibattlefield=Mountain;Grizzly Bears|Id:601',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
 				const from = snapshots(s).find((l) => l.turn === 4)!;
@@ -844,7 +829,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'stolen permanents come through a restart in their layers: an Aura\'s control, an effect\'s, and a reanimated creature\'s',
 		async () => {
-			if (!available.ok) return;
 			// Seat 0 controls three of seat 1's creatures three ways. Control Magic's Bears: base controller
 			// its owner, control from the Aura's static, so the Aura leaving would give them back. The Hill
 			// Giant: control a resolved effect gave for good. The Elves: put onto the battlefield under seat
@@ -860,7 +844,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				'aibattlefield=Mountain',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
 				const from = snapshots(s).find((l) => l.turn === 4)!;
@@ -895,7 +879,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'stolen creatures their controller has held since its last turn come through a restart able to attack, not summoning sick',
 		async () => {
-			if (!available.ok) return;
 			// pre-blb-cards' monkey run: a stolen Downwind Ambusher came back from Restart turn summoning
 			// sick (Owner:P1|BaseController:P1 on p0battlefield: control from a static), because a restore
 			// moves a stolen card between battlefields after setting its sickness, and arriving on one makes
@@ -912,7 +895,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				'aibattlefield=Mountain',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 5) && inOwnMain(s, 0, 5)), 'turn 5, its first main', 180_000);
 				const from = snapshots(s).find((l) => l.turn === 5)!;
@@ -938,7 +921,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'the monarch, the initiative, night, speed and radiation come through a restart as they were, with nothing left unwritten',
 		async () => {
-			if (!available.ok) return;
 			// Seat 1 is the monarch, seat 0 has the initiative, and it is night: turn 4 is seat 1's, so
 			// no upkeep venture runs, and no spell is cast, so night stays night. Seat 0 has speed 2 and
 			// seat 1 three rad counters: both effect cards come back from those lines alone. Seat 1's
@@ -959,7 +941,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				'aibattlefield=Mountain',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
 				const from = snapshots(s).find((l) => l.turn === 4)!;
@@ -986,7 +968,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'a delayed trigger waiting for the upkeep comes through a restart and fires once more: Casey Jones\'s random discard',
 		async () => {
-			if (!available.ok) return;
 			// Casey Jones's own delayed trigger, run as the board applies on seat 1's turn 3: at the beginning of
 			// seat 0's next upkeep, discard three cards at random. Turn 4's snapshot is taken as that upkeep begins,
 			// before the trigger fires, so it must carry the trigger; the restart then plays the upkeep again.
@@ -1002,7 +983,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				'aibattlefield=Mountain',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 0, 4)), 'turn 4, its first main', 120_000);
 				const from = snapshots(s).find((l) => l.turn === 4)!;
@@ -1032,7 +1013,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'an emblem and a boon come through a restart, rebuilt from the abilities that made them: Elspeth\'s emblem, Swiftspear\'s Teachings',
 		async () => {
-			if (!available.ok) return;
 			// As the board applies on seat 1's turn 3, seat 0's Elspeth, Knight-Errant uses her -8 (her fourth
 			// ability; the first is casting her) and Swiftspear's Teachings resolves from seat 0's graveyard: an
 			// emblem and a one-time boon, both lasting the game. Turn 4's snapshot must carry both, and the
@@ -1050,7 +1030,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				'aibattlefield=Mountain',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 0, 4)), 'turn 4, its first main', 120_000);
 				const from = snapshots(s).find((l) => l.turn === 4)!;
@@ -1088,7 +1068,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'a card on an adventure comes through a restart still castable from exile: Lovestruck Beast after Heart\'s Desire',
 		async () => {
-			if (!available.ok) return;
 			// Seat 0 casts Heart's Desire on turn 3: the card goes on an adventure, exiled with an effect that lets
 			// its owner cast the creature from exile. Seat 1's turn 4 is restarted from its snapshot; on turn 5
 			// seat 0 casts Lovestruck Beast from exile, which only that effect, made again, allows.
@@ -1110,7 +1089,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				f.method === 'getAbilityToPlay'
 					? ((f.abilities as { label?: string }[]).find((a) => /Create a 1\/1 white Human creature token/.test(a.label ?? '') === adventure) ?? null)
 					: undefined;
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true, reply });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true, reply });
 			try {
 				await passUntil(s, () => inOwnMain(s, 0, 3), 'turn 3, its first main', 60_000);
 				const payLands = landPayer(s, 0);
@@ -1163,7 +1142,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'effects with a duration come through a restart and end when they would have: until your next turn, and until the end of your next turn',
 		async () => {
-			if (!available.ok) return;
 			// On seat 1's turn 3: seat 1's Chronomantic Escape as the board applies (creatures can't attack it
 			// until its next turn), and seat 0's Reckless Impulse from the stack (seat 0 may play the two exiled
 			// cards until the end of its next turn; cast on seat 1's turn, so that is turn 4). Turn 4 is restarted: Reckless
@@ -1185,7 +1163,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				'aiprecast=602',
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 0, 4)), 'turn 4, its first main', 120_000);
 				const from = snapshots(s).find((l) => l.turn === 4)!;
@@ -1223,7 +1201,6 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		"a spell Wishing Well cast from the graveyard comes back exiled by its caster, and a Kitnapped Fish token comes back able to attack",
 		async () => {
-			if (!available.ok) return;
 			// forge-pvp 46159833850 (#111): Wishing Well's "exile it instead" is an Effect that exiles itself once
 			// the spell leaves the stack, so the turn-start text wrote `ExiledWith:<a card no line wrote>` and
 			// Restart turn dropped the link, and with it who exiled the card. The same run's Kitnapped Fish (a
@@ -1242,7 +1219,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 				`aibattlefield=Island;${fish}|Id:601`,
 				'ailibrary=' + Array.from({ length: 20 }, () => 'Island').join(';'),
 			].join('\n');
-			const s = await startScenario(available.config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await waitUntil(() => inOwnMain(s, 0, 3), 'turn 3, its first main', 60_000, s);
 				s.select(0, s.zone(0, 'Battlefield').find((c) => c.name === 'Wishing Well')!.id);
@@ -1285,8 +1262,7 @@ describe.skipIf(!available.ok)(`${title}: restart turn`, () => {
 	it(
 		'declined: the game goes on untouched, on the same match, and the active seat cannot ask again this turn',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 31, decks: decks() });
+			const s = await startScenario(config, { seed: 31, decks: decks() });
 			try {
 				const active = await playALand(s, 1);
 				const before = s.match;

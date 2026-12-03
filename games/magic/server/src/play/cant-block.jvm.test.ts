@@ -11,13 +11,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/cant-block.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, everySeat, finishMulligan, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'cant-block: the frame names the creatures that can’t block, against real Forge'
-	: `cant-block: the frame names the creatures that can’t block, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, everySeat, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Swamps', ['40 Swamp']), deck('Plains', ['40 Plains'])];
 
@@ -46,12 +42,11 @@ function latestCantBlock(s: Scenario, seat: number): number[] | null {
 	return snapshots.at(-1) ?? null;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('cant-block: the frame names the creatures that can’t block, against real Forge', (config) => {
 	it(
 		'Bloodghast and a Pacified Llanowar Elves are named for both seats; a tapped Hill Giant and a plain Grizzly Bears are not',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 81, decks: DECKS, scenario: STATE });
+			const s = await startScenario(config, { seed: 81, decks: DECKS, scenario: STATE });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {

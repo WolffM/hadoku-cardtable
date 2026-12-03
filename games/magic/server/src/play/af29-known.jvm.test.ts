@@ -6,25 +6,20 @@
  * Scenario `af29-lantern`: Lantern of Insight shows both seats bob's top card, Lightning Bolt; alice
  * sacrifices it to make bob shuffle.
  */
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DELTA_TYPE, deltaKey, idsOf } from '@hadoku/forge-wire';
 
 import { identifyingStrings, leaked } from './fixtures/transcript.js';
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'a shown card stops being shown when it is shuffled away, against real Forge'
-	: `a shown card stops being shown when it is shuffled away, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Known A', ['40 Mountain']), deck('Known B', ['40 Mountain'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a shown card stops being shown when it is shuffled away, against real Forge', (config) => {
 	it(
 		"Lantern of Insight shows seat 0 bob's top card; once bob shuffles, seat 0 holds no card of his library and is sent the name no more",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4101, decks: DECKS, scenario: scenarioText('af29-lantern') });
+			const s = await startScenario(config, { seed: 4101, decks: DECKS, scenario: scenarioText('af29-lantern') });
 			try {
 				await finishMulligan(s);
 				await waitUntil(

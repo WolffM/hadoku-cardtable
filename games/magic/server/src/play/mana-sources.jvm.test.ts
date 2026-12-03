@@ -30,22 +30,9 @@
  * and `w52-s-signet.jvm.test.ts` (the Signet window) proved one card each.
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import {
-	available,
-	deck,
-	finishMulligan,
-	inOwnMain,
-	landPayer,
-	startScenario,
-	waitUntil,
-	type Scenario,
-} from './scenario.js';
-
-const title = available.ok
-	? 'every kind of mana source, against real Forge'
-	: `every kind of mana source, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Forests', ['40 Forest']), deck('Islands', ['40 Island'])];
 
@@ -190,12 +177,11 @@ const AFFORD: readonly AffordRow[] = [
 	},
 ];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('every kind of mana source, against real Forge', (config) => {
 	for (const row of AFFORD) {
 		it(`afford: with ${row.kind}, Forge offers what it pays for and nothing more`, async () => {
-			if (!available.ok) return;
 			const hand = [...row.playable, ...row.unplayable].join(';');
-			const s = await startScenario(available.config, { seed: 6501, decks: DECKS, scenario: state({ hand0: hand, field0: row.field, field1: 'Island' }) });
+			const s = await startScenario(config, { seed: 6501, decks: DECKS, scenario: state({ hand0: hand, field0: row.field, field1: 'Island' }) });
 			try {
 				await finishMulligan(s);
 				const signet = (): number | undefined => s.zone(0, 'Battlefield').find((c) => c.name === 'Izzet Signet')?.id;
@@ -214,9 +200,8 @@ describe.skipIf(!available.ok)(title, () => {
 
 	for (const row of UNTAP) {
 		it(`untap: a ${row.kind} (${row.source}) tapped at priority untaps on a click, before a Forest tapped after it`, async () => {
-			if (!available.ok) return;
 			const field0 = [row.source, ...(row.with === undefined ? [] : [row.with]), 'Forest'].join(';');
-			const s = await startScenario(available.config, { seed: 6501, decks: DECKS, scenario: state({ hand0: row.hand, field0, field1: row.opponent ?? 'Island' }) });
+			const s = await startScenario(config, { seed: 6501, decks: DECKS, scenario: state({ hand0: row.hand, field0, field1: row.opponent ?? 'Island' }) });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "seat 0's main phase with the scripted board", 60_000, s);
@@ -245,8 +230,7 @@ describe.skipIf(!available.ok)(title, () => {
 	// as undoable as the first — the {U} part made nothing this time and must not still claim the
 	// {U} the undo already took back.
 	it('untap: River of Tears tapped for {U} and untapped, then tapped for {B} after a land drop, untaps on a click again', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 6501, decks: DECKS, scenario: state({ hand0: 'Island', field0: 'River of Tears', field1: 'Island' }) });
+		const s = await startScenario(config, { seed: 6501, decks: DECKS, scenario: state({ hand0: 'Island', field0: 'River of Tears', field1: 'Island' }) });
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "seat 0's main phase with the scripted board", 60_000, s);
@@ -273,8 +257,7 @@ describe.skipIf(!available.ok)(title, () => {
 
 	for (const row of ACTIVATE) {
 		it(`activate: a ${row.kind} (${row.source}) is offered at your own main phase and a click takes its mana ability`, async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 6501,
 				decks: DECKS,
 				scenario: state({ hand0: row.hand, field0: row.source, field1: 'Island' }),
@@ -307,8 +290,7 @@ describe.skipIf(!available.ok)(title, () => {
 	// inside the Island's activation, adding to the same pool. Untapping the Island takes back
 	// both — the Island's {U} and the {U} High Tide added for it — while both still float.
 	it('untap: an Island tapped under a resolved High Tide untaps on a click, taking back both {U}', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed: 6501, decks: DECKS, scenario: state({ hand0: 'High Tide', field0: 'Island;Island', field1: 'Island' }) });
+		const s = await startScenario(config, { seed: 6501, decks: DECKS, scenario: state({ hand0: 'High Tide', field0: 'Island;Island', field1: 'Island' }) });
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "seat 0's main phase with the scripted board", 60_000, s);
@@ -337,8 +319,7 @@ describe.skipIf(!available.ok)(title, () => {
 	for (const row of HOLD) {
 		const name = row.source.split(';')[0]!;
 		it(`hold: seat 1 holding only a ${row.kind} (${name}) is ${row.stops ? 'stopped' : 'passed'} in seat 0's spell's window`, async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 52,
 				decks: DECKS,
 				scenario: state({ hand0: 'Raging Goblin', field0: 'Mountain', field1: row.source }),

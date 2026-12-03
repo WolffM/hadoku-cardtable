@@ -17,17 +17,13 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { selfAnswer } from '@hadoku/shared';
 import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, forgeFrames, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { onlyAnswer } from './auto.js';
-
-const title = available.ok
-	? 'Auto Yield hides a real response window, against real Forge'
-	: `Auto Yield hides a real response window, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECKS: [string, string] = [deck('Y A', ['40 Mountain']), deck('Y B', ['40 Mountain'])];
 const ALICE = 0;
@@ -133,12 +129,11 @@ function aliceBars(s: Scenario, sentFrom: number): unknown[] {
 	});
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Auto Yield hides a real response window, against real Forge', (config) => {
 	it(
 		"hides alice's response window while it is on, and stops hiding it once bob's turn comes round again",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 63,
 				decks: DECKS,
 				names: ['alice', 'bob'],
@@ -214,8 +209,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"auto-yield passes bob's Bolt for alice even with full control also on — her word for this turn wins",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 63,
 				decks: DECKS,
 				names: ['alice', 'bob'],
@@ -277,16 +271,12 @@ describe.skipIf(!available.ok)(title, () => {
  * stack-item option, never any other `getChoices` shape — which is exactly
  * what makes it safe to answer where the server's general rule must not.
  */
-const title6 = available.ok
-	? 'S6: selfAnswer answers the one case onlyAnswer must leave, against real Forge'
-	: `S6: selfAnswer answers the one case onlyAnswer must leave, against real Forge — SKIPPED: ${available.reason}`;
 
-describe.skipIf(!available.ok)(title6, () => {
+forgeDescribe('S6: selfAnswer answers the one case onlyAnswer must leave, against real Forge', (config) => {
 	it(
 		"a real \"Select target spell\" ask is min 0 (onlyAnswer leaves it); selfAnswer answers it anyway",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 49,
 				decks: [deck('S6 A', ['40 Mountain']), deck('S6 B', ['40 Mountain'])],
 				names: ['alice', 'bob'],

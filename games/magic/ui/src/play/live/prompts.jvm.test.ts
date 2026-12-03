@@ -104,7 +104,7 @@
  * server's `match.jvm.test.ts`.
  */
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 import { cleanup } from '@testing-library/react';
 
 import type { ChoiceOption } from '@hadoku/forge-wire';
@@ -115,13 +115,9 @@ import { cardImageUrl } from '../../draft/cardImage.ts';
 import { lookupFromState, type PromptCardFacts } from '../prompts/lookup.ts';
 import { nameFromForgeLabel } from '../prompts/PromptShell.tsx';
 import { createDriver, drive, type Plan } from './game-driver.ts';
-import { expectNoDesync, forgeAvailability, liveJvmCount, startLiveScenario, waitUntil, type LiveHarness } from './jvm-harness.ts';
+import { expectNoDesync, liveJvmCount, startLiveScenario, waitUntil, type LiveHarness } from './jvm-harness.ts';
 import type { LiveAsk } from './match.ts';
-
-const available = forgeAvailability();
-const title = available.ok
-  ? 'the fifteen prompts against a real Forge match'
-  : `the fifteen prompts against a real Forge match — SKIPPED: ${available.reason}`;
+import { forgeDescribe } from '../../../../server/src/play/scenario.ts';
 
 function answered(h: LiveHarness, method: string) {
   return h.asks.filter((a) => a.method === method && a.outcome?.ok === true && a.framesAfter > 0);
@@ -426,7 +422,7 @@ const ROWS: readonly AskRow[] = [
 /** Long enough for a loaded CI runner; each row reaches its ask in one turn. */
 const ROW_MS = 90_000;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the fifteen prompts against a real Forge match', () => {
   const running: LiveHarness[] = [];
 
   afterAll(async () => {

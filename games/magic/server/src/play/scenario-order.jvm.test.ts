@@ -27,13 +27,9 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, forgeFrames, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'Q8: the order ask, exercised against real Forge'
-	: `Q8: the order ask, exercised against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, forgeFrames, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -81,13 +77,12 @@ async function driveToUpkeepWithBothTriggers(s: Scenario): Promise<void> {
 	);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Q8: the order ask, exercised against real Forge', (config) => {
 	it(
 		'default policy: the order ask is answered server-side and never reaches the client',
 		async () => {
-			if (!available.ok) return;
 			const seen: { method: string }[] = [];
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 8,
 				decks: DECKS,
 				scenario: scenarioText('two-triggers'),
@@ -121,8 +116,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'each upkeep trigger leaves Forge’s own log line in both seats’ logs, under its controller’s name',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 8, decks: DECKS, scenario: scenarioText('two-triggers') });
+			const s = await startScenario(config, { seed: 8, decks: DECKS, scenario: scenarioText('two-triggers') });
 			try {
 				await finishMulligan(s);
 				await driveToUpkeepWithBothTriggers(s);
@@ -147,9 +141,8 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'full control: a real order ask reaches the client, unanswered by the server',
 		async () => {
-			if (!available.ok) return;
 			const seen: { method: string; showRememberCheckbox?: boolean; sourceChoices?: unknown[] }[] = [];
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 8,
 				decks: DECKS,
 				scenario: scenarioText('two-triggers'),

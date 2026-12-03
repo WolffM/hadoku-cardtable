@@ -27,13 +27,10 @@
  * would each wait on the other. Load comes from running several processes at once.
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, dumpOnTimeout, finishMulligan, inOwnMain, nightly, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a scenario start, against real Forge'
-	: `a scenario start, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, dumpOnTimeout, finishMulligan, forgeDescribe, inOwnMain, nightly, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -61,10 +58,9 @@ interface Outcome {
 	readonly error?: string;
 }
 
-async function startOnce(c: Case, seed: number, fault?: string): Promise<Outcome> {
-	if (!available.ok) throw new Error('unreachable: caller checks available.ok');
+async function startOnce(base: JvmHostConfig, c: Case, seed: number, fault?: string): Promise<Outcome> {
 	const label = `${c.scenario} seed ${seed}${fault === undefined ? '' : ` (${fault})`}`;
-	const config = fault === undefined ? available.config : { ...available.config, jvmOpts: [...available.config.jvmOpts, `-Dcardtable.fault=${fault}`] };
+	const config = fault === undefined ? base : { ...base, jvmOpts: [...base.jvmOpts, `-Dcardtable.fault=${fault}`] };
 	const s: Scenario = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText(c.scenario) });
 	try {
 		await finishMulligan(s);
@@ -106,18 +102,18 @@ async function startOnce(c: Case, seed: number, fault?: string): Promise<Outcome
 	}
 }
 
-async function runAll(c: Case): Promise<Outcome[]> {
+async function runAll(config: JvmHostConfig, c: Case): Promise<Outcome[]> {
 	const out: Outcome[] = [];
-	for (let i = 0; i < RUNS; i++) out.push(await startOnce(c, 1000 + i));
+	for (let i = 0; i < RUNS; i++) out.push(await startOnce(config, c, 1000 + i));
 	return out;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a scenario start, against real Forge', (config) => {
 	for (const c of CASES) {
 		it(
 			`${c.scenario}: every actionable set seat ${c.seat} is sent through its first priority window names ${c.card}, ${RUNS} starts`,
 			async () => {
-				const results = await runAll(c);
+				const results = await runAll(config, c);
 				const windowLost = results.filter((r) => !r.windowOk);
 				const pushLost = results.filter((r) => !r.allOk);
 				console.log(
@@ -138,7 +134,7 @@ describe.skipIf(!available.ok)(title, () => {
 	// actionable set; read for the live input, whose scan was not made yet, it sent `[]`.
 	it('lone-spell: a wait composed while the first window is open but not yet shown sends no actionable set', async () => {
 		const c = CASES[0]!;
-		const r = await startOnce(c, 1016, 'slow-scan');
+		const r = await startOnce(config, c, 1016, 'slow-scan');
 		console.log(`[scenario-start] ${r.label}: ${r.error ?? r.pushes.map((p) => `[${p.join(',')}]`).join(' ')}`);
 		expect(r.windowOk, r.error).toBe(true);
 		expect(r.allOk, r.error).toBe(true);

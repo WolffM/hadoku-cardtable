@@ -70,16 +70,12 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DELTA_TYPE, idsOf } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { type WireObj } from './visibility.js';
-
-const title = available.ok
-	? "wave 35 §S follow-up: a spell resolves unattended for the seat holding only lands, against real Forge"
-	: `wave 35 §S follow-up: a spell resolves unattended for the seat holding only lands, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECKS: [string, string] = [deck('Land A', ['40 Mountain']), deck('Land B', ['40 Mountain'])];
 
@@ -98,12 +94,11 @@ function offeredTo(s: Scenario, seat: number): number[] {
 	return frame?.method === 'setWeaklySelectable' ? (frame.cards ?? []).map((c) => c.id) : [];
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("wave 35 §S follow-up: a spell resolves unattended for the seat holding only lands, against real Forge", (config) => {
 	it(
 		"seat 1 holds only untapped lands while seat 0's spell is on the stack, and is auto-passed without ever acting",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 35, decks: DECKS, scenario: scenarioText('land-only-pass') });
+			const s = await startScenario(config, { seed: 35, decks: DECKS, scenario: scenarioText('land-only-pass') });
 			try {
 				await finishMulligan(s);
 				const logsBefore = s.logs.length;

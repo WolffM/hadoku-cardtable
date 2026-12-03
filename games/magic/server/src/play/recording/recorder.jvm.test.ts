@@ -17,32 +17,26 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 import type { ServerEnvelope } from '@hadoku/shared';
 
-import { jvmHostFactory as jvmHostFactoryGeneric } from '@hadoku/game-server/play/host';
-import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
+import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { ForgeMatchSpec } from '../forge-spec.js';
-import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
-const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
+import type { BridgeCommand } from '../bridge-protocol.js';
 import { createMatchRegistry } from '../match.js';
 import { WATCHER_SEAT } from '../match/forge-session.js';
 import { bridgeDigest, createRecorder, forgePin, serverVersion } from './recorder.js';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from '@hadoku/game-server/play/recording/retention';
 import { BRIDGE_SOURCE } from '../../root.js';
-import { deck, waitUntil } from '../scenario.js';
+import { deck, forgeDescribe, forgeJvmHostFactory, waitUntil } from '../scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? 'records a real match through the wrapped host factory'
-	: `records a real match through the wrapped host factory — SKIPPED: ${available.reason}`;
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-function precon(name: string): string {
-	if (!available.ok) throw new Error('unreachable');
-	return readFileSync(join(available.config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
+function precon(config: JvmHostConfig, name: string): string {
+	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
 }
 
 function linesOf(path: string): { t: string; [k: string]: unknown }[] {
@@ -53,7 +47,7 @@ function linesOf(path: string): { t: string; [k: string]: unknown }[] {
 		.map((l) => JSON.parse(l) as { t: string; [k: string]: unknown });
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('records a real match through the wrapped host factory', (config) => {
 	afterAll(async () => {
 		await waitUntil(() => liveJvmCount() === 0, 'every JVM to exit', 20_000);
 	});
@@ -61,17 +55,16 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"the action log holds one cmd per applied act and per answer, and the public stream holds exactly the watcher channel's envelopes",
 		async () => {
-			if (!available.ok) return;
 			const dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-jvm-'));
 			try {
 				const recorder = createRecorder({
 					dir,
-					identity: { pin: forgePin(available.config.jar), bridge: bridgeDigest(available.config.bridgeSource), server: serverVersion(process.cwd()) },
+					identity: { pin: forgePin(config.jar), bridge: bridgeDigest(config.bridgeSource), server: serverVersion(process.cwd()) },
 					roomOf: () => 'r-jvm-test',
 					deckCosts: () => ({}),
 					log: () => {},
 				});
-				const jvm = jvmHostFactory(available.config, { warm: false, log: () => {} });
+				const jvm = forgeJvmHostFactory(config, { warm: false, log: () => {} });
 				const hosted = recorder.host(jvm);
 
 				let sentCommands = 0;
@@ -113,8 +106,8 @@ describe.skipIf(!available.ok)(title, () => {
 				const spec: ForgeMatchSpec = {
 					seed: 20261027,
 					seats: [
-						{ name: 'A', ai: false, deck: precon('Spirit Flames') },
-						{ name: 'B', ai: false, deck: precon('Decay') },
+						{ name: 'A', ai: false, deck: precon(config, 'Spirit Flames') },
+						{ name: 'B', ai: false, deck: precon(config, 'Decay') },
 					],
 				};
 				const match = registry.create(spec);
@@ -172,18 +165,17 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a match handed over at turn 2 and adopted by the next server is one recording, from its first envelope and every act before the hand-over',
 		async () => {
-			if (!available.ok) return;
 			const dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-jvm-'));
 			const recorderOf = () =>
 				createRecorder({
 					dir,
-					identity: { pin: forgePin(available.config.jar), bridge: bridgeDigest(available.config.bridgeSource), server: serverVersion(process.cwd()) },
+					identity: { pin: forgePin(config.jar), bridge: bridgeDigest(config.bridgeSource), server: serverVersion(process.cwd()) },
 					roomOf: () => 'r-jvm-test',
 					deckCosts: () => ({}),
 					log: () => {},
 				});
 			const first = recorderOf();
-			const firstPool = jvmHostFactory(available.config, { warm: false, log: () => {} });
+			const firstPool = forgeJvmHostFactory(config, { warm: false, log: () => {} });
 			const firstHosted = first.host(firstPool);
 			let applied = 0;
 			let answers = 0;
@@ -224,7 +216,7 @@ describe.skipIf(!available.ok)(title, () => {
 					{ name: 'B', ai: false, deck: deck('Handed B', ['40 Mountain']) },
 				],
 			});
-			let secondPool: ReturnType<typeof jvmHostFactory> | null = null;
+			let secondPool: ReturnType<typeof forgeJvmHostFactory> | null = null;
 			let adopted: ReturnType<typeof registry.adopt> = null;
 			try {
 				expect(await match.whenRunning(120_000)).toEqual({ ok: true });
@@ -242,7 +234,7 @@ describe.skipIf(!available.ok)(title, () => {
 				expect(match.handOver(), 'the match is handed over').toBe(true);
 				firstPool.handOverAll();
 				// Only now: a pool takes over every JVM it finds in its work directory when it is made.
-				secondPool = jvmHostFactory(available.config, { warm: false, log: () => {} });
+				secondPool = forgeJvmHostFactory(config, { warm: false, log: () => {} });
 				const second = recorderOf();
 				const secondHosted = second.host(secondPool);
 				const record = (await secondHosted.orphans!()).find((r) => r.matchId === match.id);
@@ -287,4 +279,4 @@ describe.skipIf(!available.ok)(title, () => {
 		},
 		180_000,
 	);
-});
+}, { jvm: available });

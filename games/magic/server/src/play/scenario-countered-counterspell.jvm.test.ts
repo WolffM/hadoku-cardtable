@@ -17,25 +17,20 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, landPayer, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'Counterspell on Memnite: once it resolves, counteredStackItems names Memnite, never Counterspell — against real Forge'
-	: `Counterspell on Memnite resolving — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Counterspell on Memnite: once it resolves, counteredStackItems names Memnite, never Counterspell — against real Forge', (config) => {
 	it(
 		'counteredStackItems names the countered spell (Memnite), never the countering one (Counterspell)',
 		async () => {
-			if (!available.ok) return;
 
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 7,
 				decks: DECKS,
 				scenario: scenarioText('w46-b-counterspell'),

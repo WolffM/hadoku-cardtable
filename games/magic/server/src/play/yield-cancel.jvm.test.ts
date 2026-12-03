@@ -21,14 +21,11 @@
  *   pnpm exec vitest run games/magic/server/src/play/yield-cancel.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { ClientActionSchema, ClientFrameSchema } from '@hadoku/forge-wire';
 
-import { available, deck, dumpOnTimeout, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'Cancel on the yield bar, pressed again and again, against real Forge'
-	: `Cancel on the yield bar, pressed again and again, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, dumpOnTimeout, forgeDescribe, scenarioText, startScenario, waitUntil } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Mountains', ['40 Mountain']), deck('Swamps', ['40 Swamp'])];
 const YIELDING = /^Yielding until end of turn/;
@@ -37,9 +34,8 @@ const CANCEL = ClientActionSchema.parse({ kind: 'act', method: 'selectButtonCanc
 type Started = Awaited<ReturnType<typeof startScenario>>;
 
 /** The AI's turn, End Turn pressed on its first window that reaches seat 0, and the yield's bar up. */
-async function yielding(): Promise<Started> {
-	if (!available.ok) throw new Error(available.reason);
-	const s = await startScenario(available.config, { seed: 41, decks: DECKS, scenario: scenarioText('yield-flood'), skipOpening: true, aiOpponent: true });
+async function yielding(config: JvmHostConfig): Promise<Started> {
+	const s = await startScenario(config, { seed: 41, decks: DECKS, scenario: scenarioText('yield-flood'), skipOpening: true, aiOpponent: true });
 	expect(s.match.session.setFullControl(0, true)).toEqual({ ok: true });
 	await waitUntil(
 		() => s.prompt(0).startsWith('Priority: ') && s.buttons(0)?.enable2 === true && s.buttons(0)?.label2 === 'End Turn',
@@ -55,11 +51,11 @@ async function yielding(): Promise<Started> {
 /** The Cancels the bridge kept from Forge because the yield they were pressed on had already ended. */
 const droppedCancels = (s: Started) => s.lines.filter((l) => l.t === 'dropped' && (l as { seat: number }).seat === 0 && (l as { method: string }).method === 'selectButtonCancel').length;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Cancel on the yield bar, pressed again and again, against real Forge', (config) => {
 	it(
 		'the first Cancel ends the yield, no press queues, and a concede after them ends the game within one hold',
 		async () => {
-			const s = await yielding();
+			const s = await yielding(config);
 			try {
 				// Cancel on every live yield bar, as a player hammering the button does, for six seconds.
 				const bars = () => s.sent.filter((x) => x.seat === 0 && x.envelope.frame.method === 'showPromptMessage' && YIELDING.test((x.envelope.frame as { message: string }).message)).length;
@@ -99,7 +95,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'a second Cancel on the yield bar, reaching the bridge after the first ended the yield, is dropped and never ends the next window',
 		async () => {
-			const s = await yielding();
+			const s = await yielding(config);
 			try {
 				const mark = s.sent.length;
 				// Both presses as the bridge receives them, back to back on the seat's thread: the second meets the bar the

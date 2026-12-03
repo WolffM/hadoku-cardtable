@@ -38,10 +38,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DEFAULT_STOP_POLICY } from './auto.js';
-import { available, deck, finishMulligan, forgeFrames, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 /** Evidence files land under the harness's own run directory, never a literal `/tmp`. */
 function evidencePath(name: string): string {
@@ -59,8 +59,6 @@ function evidencePath(name: string): string {
  * exercises two separate manual taps rather than one server-side auto-pay.
  */
 const MANUAL_PAYMENT_POLICY = { ...DEFAULT_STOP_POLICY, unambiguousPayment: 'ask' } as const;
-
-const title = available.ok ? "a cast stays hidden until it is on the stack (V3), against real Forge" : `V3, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -106,12 +104,11 @@ async function castAtOpponent(
 	});
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("a cast stays hidden until it is on the stack (V3), against real Forge", (config) => {
 	it(
 		'the other seat sees nothing between the first ask and the spell landing on the stack, then sees it there',
 		async () => {
-			if (!available.ok) return;
-			const s: Scenario = await startScenario(available.config, { seed: 4040, decks: DECKS, scenario: scenarioText('bolt-player') });
+			const s: Scenario = await startScenario(config, { seed: 4040, decks: DECKS, scenario: scenarioText('bolt-player') });
 			try {
 				const markAll = s.sent.length;
 				const oppId = s.match.seats[1]?.playerId as number;
@@ -152,8 +149,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'the other seat sees nothing at all when the cast is cancelled at the target step',
 		async () => {
-			if (!available.ok) return;
-			const s: Scenario = await startScenario(available.config, { seed: 4041, decks: DECKS, scenario: scenarioText('bolt-player') });
+			const s: Scenario = await startScenario(config, { seed: 4041, decks: DECKS, scenario: scenarioText('bolt-player') });
 			try {
 				const markAll = s.sent.length;
 				await castAtOpponent(s, 0, 'Lightning Bolt', () => {
@@ -184,8 +180,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'manual payment, one land tap at a time (Doom Blade, {1}{B}, two Swamps) — the opponent sees nothing between taps',
 		async () => {
-			if (!available.ok) return;
-			const s: Scenario = await startScenario(available.config, {
+			const s: Scenario = await startScenario(config, {
 				seed: 4043,
 				decks: DECKS,
 				scenario: scenarioText('auto-target'),
@@ -296,8 +291,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'cancel AFTER tapping the first of two lands, before the second — the opponent never sees the name',
 		async () => {
-			if (!available.ok) return;
-			const s: Scenario = await startScenario(available.config, {
+			const s: Scenario = await startScenario(config, {
 				seed: 4044,
 				decks: DECKS,
 				scenario: scenarioText('auto-target'),

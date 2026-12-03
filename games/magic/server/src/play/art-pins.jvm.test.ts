@@ -17,34 +17,27 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 import { buildCardIndex, buildCatalog, type GameplayCard } from '@hadoku/carddata';
 import { cardIdOfState, deltaKey, DELTA_TYPE, intOf, strOf } from '@hadoku/forge-wire';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import type { ServerEnvelope } from '@hadoku/shared';
 
-import { jvmHostFactory as jvmHostFactoryGeneric } from '@hadoku/game-server/play/host';
 import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from '@hadoku/game-server/play/recording/retention';
 import { loadCardCatalog } from '../pools/catalog.js';
 import { createMagicUserStore } from '../users/index.js';
 import { createArtIds } from './art-ids.js';
 import { artRulesOf, pinArtAtStart } from './art-pins.js';
-import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
+import type { BridgeLine } from './bridge-protocol.js';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import { createMatchRegistry } from './match.js';
 import { WATCHER_SEAT } from './match/forge-session.js';
 import { boardDiff, normalisedBoard } from './recording/position.js';
 import { bridgeDigest, createRecorder, forgePin } from './recording/recorder.js';
 import { publicStreamPath, rebuild } from './recording/rebuild.js';
-import { available, deck, waitUntil } from './scenario.js';
+import { deck, forgeDescribe, forgeJvmHostFactory, waitUntil } from './scenario.js';
 import { foldFrames, type StateFrame } from './visibility.js';
-
-const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
-
-const title = available.ok
-	? "art pins: each seat's Bolt is drawn by its owner's pin on every screen, and the replay draws the same, against real Forge"
-	: `art pins against real Forge — SKIPPED: ${available.reason}`;
 
 /** Scryfall's own ids: Alpha's Bolt (LEA 161) and Magic 2010's (M10 146). */
 const BOLT_LEA = 'd573ef03-4730-45aa-93dd-e45ac1dbaf4a';
@@ -102,7 +95,7 @@ function linesOf(path: string): { t: string; [k: string]: unknown }[] {
 		.map((l) => JSON.parse(l) as { t: string; [k: string]: unknown });
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe("art pins: each seat's Bolt is drawn by its owner's pin on every screen, and the replay draws the same, against real Forge", (config) => {
 	afterAll(async () => {
 		await waitUntil(() => liveJvmCount() === 0, 'every JVM to exit', 50_000);
 	}, 60_000);
@@ -110,7 +103,6 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		"seat 0's pin draws its own Bolt as LEA on both screens; seat 1's Bolt keeps its default; the replay draws the same",
 		async () => {
-			if (!available.ok) return;
 			const dir = mkdtempSync(join(tmpdir(), 'cardtable-art-pins-jvm-'));
 			try {
 				const catalogPath = join(dir, 'cards.json');
@@ -131,9 +123,9 @@ describe.skipIf(!available.ok)(title, () => {
 				expect(unpinned, "seat 1's default must differ from the pin, or this proves nothing").not.toBe(BOLT_LEA);
 
 				const recordingsDir = join(dir, 'recordings');
-				const identity = { pin: forgePin(available.config.jar), bridge: bridgeDigest(available.config.bridgeSource), server: 'art-pins-jvm' };
+				const identity = { pin: forgePin(config.jar), bridge: bridgeDigest(config.bridgeSource), server: 'art-pins-jvm' };
 				const recorder = createRecorder({ dir: recordingsDir, identity, roomOf: () => 'r-art-pins', deckCosts: () => LIBRARY_CARD_COSTS, catalog, log: () => {} });
-				const jvm = jvmHostFactory(available.config, { warm: false, log: () => {} });
+				const jvm = forgeJvmHostFactory(config, { warm: false, log: () => {} });
 				const seen = new Map<number, unknown[]>([[0, []], [1, []], [WATCHER_SEAT, []]]);
 				let firstArtAt: number | null = null;
 				// The live run's raw lines, so a refused rebuild can be diffed against what the match itself folded.
@@ -204,7 +196,7 @@ describe.skipIf(!available.ok)(title, () => {
 
 				// The public stream expires: the replay is rebuilt from the action log alone, on its own JVM.
 				rmSync(publicStreamPath(recordingsDir, match.id));
-				const rebuildJvm = jvmHostFactory(available.config, { warm: false, log: () => {} });
+				const rebuildJvm = forgeJvmHostFactory(config, { warm: false, log: () => {} });
 				const rebuildLog: Record<string, unknown>[] = [];
 				const rebuilt = await rebuild(match.id, { recordingsDir, host: rebuildJvm, log: (e) => rebuildLog.push(e), deckCosts: () => LIBRARY_CARD_COSTS, catalog, positionBudgetMs: 180_000, running: { pin: identity.pin, bridge: identity.bridge } });
 				rebuildJvm.close();

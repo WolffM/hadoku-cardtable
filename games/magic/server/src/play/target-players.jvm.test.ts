@@ -7,13 +7,10 @@
  * `selectPlayer` sent twice locked the game). The bridge now runs Forge's own player checks
  * when the selection opens and sends the players that pass.
  */
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a target selection names the players it accepts, against real Forge'
-	: `a target selection names the players it accepts, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -27,9 +24,8 @@ function lastSelectables(s: Scenario, seat: number, since: number): SelectablesF
 	return frames.at(-1);
 }
 
-async function selectionFor(scenario: string, seed: number, spell: string): Promise<SelectablesFrame> {
-	if (!available.ok) throw new Error('unreachable');
-	const s = await startScenario(available.config, { seed, decks: DECKS, scenario: scenarioText(scenario) });
+async function selectionFor(config: JvmHostConfig, scenario: string, seed: number, spell: string): Promise<SelectablesFrame> {
+	const s = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText(scenario) });
 	try {
 		await finishMulligan(s);
 		await waitUntil(
@@ -59,11 +55,11 @@ async function selectionFor(scenario: string, seed: number, spell: string): Prom
 	}
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a target selection names the players it accepts, against real Forge', (config) => {
 	it(
 		'Doom Blade (target nonblack creature) names no player',
 		async () => {
-			const frame = await selectionFor('auto-target', 4101, 'Doom Blade');
+			const frame = await selectionFor(config, 'auto-target', 4101, 'Doom Blade');
 			expect(frame.cards.length, 'its legal creature is offered').toBeGreaterThan(0);
 			expect(frame.players, 'the bridge read the selection').toBeDefined();
 			expect(frame.players).toEqual([]);
@@ -74,7 +70,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Lightning Bolt (any target) names both players',
 		async () => {
-			const frame = await selectionFor('bolt-player', 4102, 'Lightning Bolt');
+			const frame = await selectionFor(config, 'bolt-player', 4102, 'Lightning Bolt');
 			expect(frame.players, 'the bridge read the selection').toBeDefined();
 			expect(frame.players!.length).toBe(2);
 		},

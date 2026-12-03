@@ -11,13 +11,10 @@
  * cancels a payment that is open.
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'an auto-cancel that arrives after its payment, against real Forge'
-	: `an auto-cancel that arrives after its payment, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const STATE = [
 	'turn=1',
@@ -43,9 +40,8 @@ const yielding = (s: Scenario, from: number): string[] =>
 		.map((x) => (x.envelope.frame as { message: string }).message)
 		.filter((m) => /Yielding/.test(m));
 
-async function atOwnMain(): Promise<Scenario> {
-	if (!available.ok) throw new Error(available.reason);
-	const s = await startScenario(available.config, {
+async function atOwnMain(config: JvmHostConfig): Promise<Scenario> {
+	const s = await startScenario(config, {
 		seed: 6501,
 		decks: [deck('Forests', ['40 Forest']), deck('Islands', ['40 Island'])],
 		scenario: STATE,
@@ -55,10 +51,10 @@ async function atOwnMain(): Promise<Scenario> {
 	return s;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('an auto-cancel that arrives after its payment, against real Forge', (config) => {
 	// What the server sent before: a plain Cancel at a priority window is Forge's End Turn.
 	it('a plain Cancel there is End Turn: the seat yields', async () => {
-		const s = await atOwnMain();
+		const s = await atOwnMain(config);
 		try {
 			const from = s.sent.length;
 			s.cancel(0);
@@ -69,7 +65,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 120_000);
 
 	it('presses nothing at the priority window open by then: the seat keeps its turn and the next click still lands', async () => {
-		const s = await atOwnMain();
+		const s = await atOwnMain(config);
 		try {
 			const forest = s.zone(0, 'Battlefield').find((c) => c.name === 'Forest')!;
 			const from = s.sent.length;

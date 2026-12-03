@@ -12,26 +12,20 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
-import { jvmHostConfig } from '@hadoku/game-server/play/local-jvm';
-import { deck, scenarioText, waitUntil } from './scenario.js';
+import { deck, forgeDescribe, scenarioText, waitUntil } from './scenario.js';
 import { boot, connect, type Harness, type Peer } from './socket-harness.testing.ts';
 import { foldFrames } from './visibility.js';
-import { BRIDGE_SOURCE } from '../root.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
 	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
 });
-
-const available = jvmHostConfig(BRIDGE_SOURCE, { ...process.env, CARDTABLE_PLAY_WARM_JVM: '0' });
-const title = available.ok
-	? 'a 2-mana cast with lands left over, over the real socket path, against real Forge'
-	: `a 2-mana cast with lands left over, over the real socket path, against real Forge — SKIPPED: ${available.reason}`;
 
 let harness: Harness | null = null;
 
@@ -40,9 +34,8 @@ afterEach(async () => {
 	harness = null;
 });
 
-async function serve(): Promise<Harness> {
-	if (!available.ok) throw new Error(available.reason);
-	harness = await boot(available.config, { startTimeoutMs: 120_000, joinWaitMs: 8000, probe: true });
+async function serve(config: JvmHostConfig): Promise<Harness> {
+	harness = await boot(config, { startTimeoutMs: 120_000, joinWaitMs: 8000, probe: true });
 	return harness;
 }
 
@@ -94,11 +87,11 @@ function keepHands(peers: Peer[], matchId: string, handled: Set<unknown>): void 
 	}
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a 2-mana cast with lands left over, over the real socket path, against real Forge', (config) => {
 	it(
 		'Goblin Piker resolves over the real socket, both seats having pressed nothing since the cast',
 		async () => {
-			const h = await serve();
+			const h = await serve(config);
 			const alice = await connect(h.port, edgeHeaders('alice'));
 			const bob = await connect(h.port, edgeHeaders('bob'));
 

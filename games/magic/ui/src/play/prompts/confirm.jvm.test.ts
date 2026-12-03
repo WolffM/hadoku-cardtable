@@ -35,14 +35,10 @@
  * other jar-gated suite in this directory.
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { isConfirmPrompt } from './ConfirmPrompt.tsx';
-
-const title = available.ok
-  ? 'isConfirmPrompt against a real Forge match: mulligan, a shockland’s pay-life, and a priority pass'
-  : `isConfirmPrompt against a real Forge match — SKIPPED: ${available.reason}`;
 
 const DECKS: [string, string] = [deck('Confirm A', ['40 Mountain']), deck('Confirm B', ['40 Mountain'])];
 
@@ -94,12 +90,11 @@ function pressExceptSeat0Mulligan(s: Scenario, handled: Set<number>): void {
   }
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('isConfirmPrompt against a real Forge match: mulligan, a shockland’s pay-life, and a priority pass', (config) => {
   it(
     'Keep/Mulligan and a shockland’s pay-2-life are both isConfirmPrompt; an ordinary priority pass is not',
     async () => {
-      if (!available.ok) return;
-      const s = await startScenario(available.config, { seed: 3601, decks: DECKS, scenario: SHOCKLAND_STATE });
+      const s = await startScenario(config, { seed: 3601, decks: DECKS, scenario: SHOCKLAND_STATE });
       try {
         // 1) Press through the coin toss (and seat 1's own mulligan, if it
         // comes up first) without touching seat 0's Keep/Mulligan bar, then

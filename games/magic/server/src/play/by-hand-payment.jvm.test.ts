@@ -15,22 +15,17 @@
  *   pnpm exec vitest run games/magic/server/src/play/by-hand-payment.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'a payment the highlighted cards finish by hand while Auto is dead, against real Forge'
-	: `a payment the highlighted cards finish by hand while Auto is dead, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Mountains', ['40 Mountain'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a payment the highlighted cards finish by hand while Auto is dead, against real Forge', (config) => {
 	it(
 		'Divination over an Island and two Signets, one paying the other: Auto dead, the window reaches the seat, and the server has a rule for it',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 31, decks: DECKS, scenario: scenarioText('by-hand-signets'), skipOpening: true, aiOpponent: true });
+			const s = await startScenario(config, { seed: 31, decks: DECKS, scenario: scenarioText('by-hand-signets'), skipOpening: true, aiOpponent: true });
 			try {
 				await waitUntil(
 					() => {

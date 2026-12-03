@@ -15,15 +15,11 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'Auto Yield never passes the Declare Blockers window, against real Forge'
-	: `Auto Yield never passes the Declare Blockers window, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('YN A', ['40 Mountain']), deck('YN B', ['40 Mountain'])];
 const ATTACKER = 0;
@@ -116,12 +112,11 @@ async function blockAndTrade(s: Scenario, blocker: number, life: number): Promis
 /** Whatever Forge and the server send right behind a decision has arrived. */
 const settle = () => new Promise((r) => setTimeout(r, 600));
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Auto Yield never passes the Declare Blockers window, against real Forge', (config) => {
 	it(
 		'pressed while the block window is open: the window stays open, and the seat blocks',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4611, decks: DECKS, scenario: scenarioText('w46-c-blocker-idle') });
+			const s = await startScenario(config, { seed: 4611, decks: DECKS, scenario: scenarioText('w46-c-blocker-idle') });
 			try {
 				await finishMulligan(s);
 				const attacker = await creatureOf(s, ATTACKER);
@@ -146,8 +141,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'on before the attack: the block window reaches the seat with its OK live, and the seat blocks',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 4612, decks: DECKS, scenario: scenarioText('w46-c-blocker-idle') });
+			const s = await startScenario(config, { seed: 4612, decks: DECKS, scenario: scenarioText('w46-c-blocker-idle') });
 			try {
 				await finishMulligan(s);
 				const attacker = await creatureOf(s, ATTACKER);

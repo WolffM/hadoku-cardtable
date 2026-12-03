@@ -12,11 +12,11 @@
  *   CARDTABLE_FORGE_JAR=… CARDTABLE_FORGE_RES=… CARDTABLE_PLAY_WORK_DIR=… \
  *   pnpm exec vitest run games/magic/server/src/play/w65-yield-wire.jvm.test.ts
  */
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Y A', ['40 Mountain']), deck('Y B', ['40 Mountain'])];
 const ALICE = 0;
@@ -90,12 +90,11 @@ async function boltAliceLikeTheBoard(s: Scenario, label: string): Promise<void> 
 	console.log(`[w65-yield-wire] ${label}: setSelectables on bob's wire ${Math.round(tSel)} ms after the click; alice ${lifeBefore} → ${lifeOf(s, ALICE)}`);
 }
 
-describe.skipIf(!available.ok)('auto-yield, measured on the wire the board reads (w63-yield’s reds)', () => {
+forgeDescribe('auto-yield, measured on the wire the board reads (w63-yield’s reds)', (config) => {
 	it(
 		"while alice yields, bob's Bolt is offered a target on his wire, resolves at alice, twice running",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 63,
 				decks: DECKS,
 				names: ['alice', 'bob'],

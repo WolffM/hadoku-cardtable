@@ -25,23 +25,19 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, it } from 'vitest';
+import { it } from 'vitest';
 
 import { LIBRARY, deckPath } from '@hadoku/deck/library';
 
 import { jvmHostFactory } from '@hadoku/game-server/play/host';
-import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
+import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import type { ForgeMatchSpec } from '../play/forge-spec.js';
 import { createMatchRegistry, type Match } from '../play/match.js';
-import { nightly, waitUntil } from '../play/scenario.js';
+import { forgeDescribe, waitUntil } from '../play/scenario.js';
 import { BRIDGE_SOURCE } from '../root.js';
 import { REPO_ROOT } from '../root.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok
-	? '[nightly] a real match starts with one deck from each power-summer era'
-	: `[nightly] a real match starts with one deck from each power-summer era — SKIPPED: ${available.reason}`;
-
 
 function deckText(eraIndex: number, deckIndex: number): { name: string; text: string } {
 	const collection = LIBRARY[eraIndex]!;
@@ -50,9 +46,8 @@ function deckText(eraIndex: number, deckIndex: number): { name: string; text: st
 }
 
 /** One match, started and immediately torn down. Throws if Forge never reached running. */
-async function startsAndRuns(seatA: { name: string; text: string }, seatB: { name: string; text: string }): Promise<void> {
-	if (!available.ok) throw new Error('unreachable');
-	const jvm = jvmHostFactory(available.config, { warm: false, log: () => {} });
+async function startsAndRuns(config: JvmHostConfig, seatA: { name: string; text: string }, seatB: { name: string; text: string }): Promise<void> {
+	const jvm = jvmHostFactory(config, { warm: false, log: () => {} });
 	try {
 		const registry = createMatchRegistry({
 			host: jvm,
@@ -76,10 +71,10 @@ async function startsAndRuns(seatA: { name: string; text: string }, seatB: { nam
 	}
 }
 
-describe.skipIf(!available.ok || !nightly)(title, () => {
+forgeDescribe('[nightly] a real match starts with one deck from each power-summer era', (config) => {
 	it.each(LIBRARY.map((c, i) => [i, c.id] as const))('era %i (%s): its own first two decks start a real match', async (eraIndex) => {
 		const a = deckText(eraIndex, 0);
 		const b = deckText(eraIndex, Math.min(1, LIBRARY[eraIndex]!.decks.length - 1));
-		await startsAndRuns(a, b);
+		await startsAndRuns(config, a, b);
 	}, 150_000);
-});
+}, { jvm: available, nightly: true });

@@ -67,23 +67,18 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, landPayer, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
-
-const title = available.ok
-  ? 'Condescend over Grizzly Bears: whether bob’s pay-or-decline and alice’s scry open at once, against real Forge'
-  : `Condescend over Grizzly Bears, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Condescend over Grizzly Bears: whether bob’s pay-or-decline and alice’s scry open at once, against real Forge', (config) => {
   it(
     'records the wire order of bob’s pay-or-decline window and alice’s scry ask, with timestamps',
     async () => {
-      if (!available.ok) return;
 
-      const s = await startScenario(available.config, {
+      const s = await startScenario(config, {
         seed: 62,
         decks: DECKS,
         scenario: scenarioText('w62-condescend'),

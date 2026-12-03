@@ -12,13 +12,10 @@
  *   pnpm exec vitest run games/magic/server/src/play/w129-autopay-hand.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, castNamed, deck, finishMulligan, forgeFrames, inOwnMain, startScenario, scenarioText, timeline, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'auto-pay that keeps the hand castable, against real Forge'
-	: `auto-pay that keeps the hand castable, against real Forge — SKIPPED: ${available.reason}`;
+import { castNamed, deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, startScenario, scenarioText, timeline, waitUntil, type Scenario } from './scenario.js';
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Swamps', ['40 Swamp']), deck('Forests', ['40 Forest'])];
 
@@ -37,9 +34,8 @@ async function offerOf(s: Scenario, from: number, card?: number): Promise<number
 }
 
 /** Seat 0's own main phase on the scripted board. */
-async function atOwnMain(seed: number, scenario: string): Promise<Scenario> {
-	if (!available.ok) throw new Error(available.reason);
-	const s = await startScenario(available.config, { seed, decks: DECKS, scenario: scenarioText(scenario) });
+async function atOwnMain(config: JvmHostConfig, seed: number, scenario: string): Promise<Scenario> {
+	const s = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText(scenario) });
 	await finishMulligan(s);
 	await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "seat 0's main phase with the scripted board", 60_000, s);
 	return s;
@@ -47,9 +43,9 @@ async function atOwnMain(seed: number, scenario: string): Promise<Scenario> {
 
 const tapped = (s: Scenario, name: string): boolean[] => s.zone(0, 'Battlefield').filter((c) => c.name === name).map((c) => c.tapped);
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('auto-pay that keeps the hand castable, against real Forge', (config) => {
 	it('the Major: Valley Rotcaller is paid with the Village’s {B} and a Plains, and Consumed by Greed stays castable', async () => {
-		const s = await atOwnMain(1294, 'w129-autopay-village');
+		const s = await atOwnMain(config, 1294, 'w129-autopay-village');
 		try {
 			const lineFrom = s.lines.length;
 			const sentFrom = s.sent.length;
@@ -67,7 +63,7 @@ describe.skipIf(!available.ok)(title, () => {
 	}, 180_000);
 
 	it('nothing in hand to keep castable: Auto pays as it always has, a Swamp and a Plains', async () => {
-		const s = await atOwnMain(1295, 'w129-autopay-plain');
+		const s = await atOwnMain(config, 1295, 'w129-autopay-plain');
 		try {
 			await castNamed(s, 0, 'Valley Rotcaller');
 			const board = JSON.stringify(s.zone(0, 'Battlefield').map((c) => `${c.name}${c.tapped ? ' (tapped)' : ''}`));

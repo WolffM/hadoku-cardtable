@@ -27,14 +27,10 @@
  *   pnpm exec vitest run games/magic/server/src/play/concede-deal.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { ClientFrameSchema } from '@hadoku/forge-wire';
-import { available, deck, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'a concede during the opening deal ends the game, against real Forge'
-	: `a concede during the opening deal ends the game, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 /** Big libraries, so the deal's shuffles and moves last long enough to be met. */
 const DECKS: [string, string] = [deck('Mountains', ['200 Mountain']), deck('Islands', ['200 Island'])];
@@ -46,11 +42,10 @@ const MOST = 400;
 
 const over = (s: Scenario): boolean => s.lines.some((l) => l.t === 'gameover');
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('a concede during the opening deal ends the game, against real Forge', (config) => {
 	// Three matches, each its own deal: one dispatch is three chances to meet the game thread.
 	it.each([69, 70, 71])('seed %i: concedes sent through the deal end the game with seat 1 the loser, and none dies mid-walk', async (seed) => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, { seed, decks: DECKS });
+		const s = await startScenario(config, { seed, decks: DECKS });
 		try {
 			const dealing = (): boolean => s.lines.some((l) => l.t === 'frame' && (l as { frame?: { method?: unknown } }).frame?.method === 'applyDelta');
 			await waitUntil(dealing, "the deal's first frame", 60_000, s);

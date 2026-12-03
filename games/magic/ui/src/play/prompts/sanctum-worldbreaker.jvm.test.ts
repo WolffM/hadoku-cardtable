@@ -48,15 +48,12 @@
  *   pnpm exec vitest run games/magic/ui/src/play/prompts/sanctum-worldbreaker.jvm.test.ts --fileParallelism=false
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { classifySelection } from './SelectionPrompt.tsx';
 import { isConfirmPrompt } from './ConfirmPrompt.tsx';
-
-const title = available.ok
-  ? 'W18+W16 are one event: World Breaker’s own target then Sanctum’s own Yes/No, against a real Forge match'
-  : `W18+W16 are one event: World Breaker’s own target then Sanctum’s own Yes/No, against a real Forge match — SKIPPED: ${available.reason}`;
+import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('SW A', ['40 Mountain']), deck('SW B', ['40 Mountain'])];
 
@@ -67,9 +64,8 @@ interface OpenSelection {
 }
 
 /** Cast World Breaker and drive to its own target selection — never answers it. */
-async function castWorldBreakerWithSanctum(seed: number): Promise<{ s: Scenario; selection: OpenSelection }> {
-  if (!available.ok) throw new Error(available.reason);
-  const s = await startScenario(available.config, { seed, decks: DECKS, scenario: scenarioText('w42-sanctum-worldbreaker') });
+async function castWorldBreakerWithSanctum(config: JvmHostConfig, seed: number): Promise<{ s: Scenario; selection: OpenSelection }> {
+  const s = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText('w42-sanctum-worldbreaker') });
   await finishMulligan(s);
   // A cast sent before Forge's priority input is live is dropped, and the
   // hand can show the card a frame before that input opens.
@@ -132,12 +128,11 @@ async function resolveTargetAndReachSanctum(s: Scenario, selection: OpenSelectio
   );
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('W18+W16 are one event: World Breaker’s own target then Sanctum’s own Yes/No, against a real Forge match', (config) => {
   it(
     "World Breaker's own target selection is on-board (every id a battlefield land) and carries World Breaker's OWN text — never Sanctum's",
     async () => {
-      if (!available.ok) return;
-      const { s, selection } = await castWorldBreakerWithSanctum(6101);
+      const { s, selection } = await castWorldBreakerWithSanctum(config, 6101);
       try {
         expect(selection.min).toBe(1);
         expect(selection.max).toBe(1);
@@ -161,8 +156,7 @@ describe.skipIf(!available.ok)(title, () => {
   it(
     "after picking World Breaker's target, Sanctum's OWN Yes/No question appears next — sequential, not conflated — and isConfirmPrompt is true for it",
     async () => {
-      if (!available.ok) return;
-      const { s, selection } = await castWorldBreakerWithSanctum(6102);
+      const { s, selection } = await castWorldBreakerWithSanctum(config, 6102);
       try {
         await resolveTargetAndReachSanctum(s, selection);
         const bar = s.buttons(0);
@@ -184,8 +178,7 @@ describe.skipIf(!available.ok)(title, () => {
   );
 
   it('answering Yes sacrifices the Sanctum and searches the library', async () => {
-    if (!available.ok) return;
-    const { s, selection } = await castWorldBreakerWithSanctum(6103);
+    const { s, selection } = await castWorldBreakerWithSanctum(config, 6103);
     try {
       await resolveTargetAndReachSanctum(s, selection);
       s.ok(0); // "Yes"
@@ -205,8 +198,7 @@ describe.skipIf(!available.ok)(title, () => {
   }, 60_000);
 
   it('answering No keeps the Sanctum in play, and the game continues (priority returns, no lock)', async () => {
-    if (!available.ok) return;
-    const { s, selection } = await castWorldBreakerWithSanctum(6104);
+    const { s, selection } = await castWorldBreakerWithSanctum(config, 6104);
     try {
       await resolveTargetAndReachSanctum(s, selection);
       s.cancel(0); // "No"

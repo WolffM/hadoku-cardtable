@@ -115,22 +115,17 @@
  * Skips visibly without `CARDTABLE_FORGE_JAR` / `CARDTABLE_FORGE_RES`.
  */
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { createElement } from 'react';
 
 import { STRICT_PAYMENT_POLICY } from '../../../../server/src/play/auto.ts';
 import type { BoardCard, BoardPlayer } from '../adapter.ts';
-import { forgeAvailability, liveJvmCount, startLiveMatch, waitUntil, type LiveHarness, type SeatClient } from './jvm-harness.ts';
+import { liveJvmCount, startLiveMatch, waitUntil, type LiveHarness, type SeatClient } from './jvm-harness.ts';
 import { LiveBoard } from './LiveBoard.tsx';
 import { currentAsk, type LiveSelectables } from './match.ts';
 import { answerOpenPrompt } from './prompt-driver.ts';
-
-const available = forgeAvailability();
-const title = available.ok
-  ? 'playing by clicking the board, against a real Forge match'
-  : `playing by clicking the board, against a real Forge match — SKIPPED: ${available.reason}`;
-if (!available.ok) console.warn(`[board-play.jvm] SKIPPED — no Forge build: ${available.reason}`);
+import { forgeDescribe } from '../../../../server/src/play/scenario.ts';
 
 /**
  * How many clicks the product may decline before this is a defect rather than
@@ -196,7 +191,7 @@ function seatButton(root: HTMLElement, playerId: number): HTMLButtonElement | nu
   return root.querySelector<HTMLButtonElement>(`[data-testid="player"][data-player-id="${playerId}"] button`);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('playing by clicking the board, against a real Forge match', () => {
   const running: LiveHarness[] = [];
 
   afterAll(async () => {

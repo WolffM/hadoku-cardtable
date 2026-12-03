@@ -19,14 +19,12 @@
  *   pnpm exec vitest run games/magic/server/src/play/any-colour-mana.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { ServerFrame } from '@hadoku/forge-wire';
 
 import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = (t: string): string => (available.ok ? t : `${t} — SKIPPED: ${available.reason}`);
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 type Frame = ServerFrame & Record<string, unknown>;
 
@@ -53,10 +51,10 @@ function pool(s: Scenario): Record<number, number> {
 const sentToSeat0 = (s: Scenario, from: number): Frame[] =>
 	s.sent.slice(from).filter((x) => x.seat === 0).map((x) => x.envelope.frame as unknown as Frame);
 
-describe.skipIf(!available.ok)(title('an any-colour mana source asks its colour, against real Forge'), () => {
+forgeDescribe('an any-colour mana source asks its colour, against real Forge', (config) => {
 	for (const mode of ['default', 'full control'] as const) {
 		it(`${mode}: tapping Black Lotus asks no sacrifice, asks the colour of five, and Blue floats {U}{U}{U}`, async () => {
-			const s = await startScenario(available.ok ? available.config : (undefined as never), {
+			const s = await startScenario(config, {
 				seed: 19,
 				decks: [deck('lotus-a', ['20 Island']), deck('lotus-b', ['20 Island'])],
 				names: ['Alice', 'Bob'],

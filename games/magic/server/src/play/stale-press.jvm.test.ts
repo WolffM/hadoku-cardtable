@@ -11,22 +11,17 @@
  */
 
 import { ClientFrameSchema } from '@hadoku/forge-wire';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'an OK sent right after the seat’s own act is refused until Forge shows the next window, against real Forge'
-	: `an OK sent right after the seat’s own act is refused until Forge shows the next window, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 
 const OK = ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' });
 const click = (id: number) => ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id }, otherCardViewsToSelect: [], triggerEvent: null });
 const refusals = (s: Scenario) => s.logs.filter((l) => l.evt === 'press-refused' && l.seat === 0).length;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('an OK sent right after the seat’s own act is refused until Forge shows the next window, against real Forge', (config) => {
 	it('Swords to Plowshares then OK, and a Plains then OK: each OK refused, the target picked, the spell resolved, the land played, the next OK taken', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 18,
 			decks: [deck('Swords', ['40 Plains']), deck('Bears', ['40 Forest'])],
 			scenario: scenarioText('stale-press'),

@@ -104,21 +104,17 @@
 
 import { createElement } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 import type { ClientFrame } from '@hadoku/forge-wire';
 
 import type { BoardCard, BoardPlayer, BoardView } from '../adapter.ts';
 import { EVERY_PRIORITY_POLICY } from '../../../../server/src/play/auto.ts';
-import { forgeAvailability, liveJvmCount, startLiveScenario, waitUntil, type LiveHarness, type SeatClient } from './jvm-harness.ts';
+import { liveJvmCount, startLiveScenario, waitUntil, type LiveHarness, type SeatClient } from './jvm-harness.ts';
 import { LiveBoard } from './LiveBoard.tsx';
 import { boardInteraction, currentAsk, liveBar } from './match.ts';
 import { answerOpenPrompt } from './prompt-driver.ts';
 import { MATCH_EVENTS } from './transport.ts';
-
-const available = forgeAvailability();
-const title = available.ok
-  ? 'an attack and a block, declared by dragging on a real Forge match'
-  : `an attack and a block, declared by dragging on a real Forge match — SKIPPED: ${available.reason}`;
+import { forgeDescribe } from '../../../../server/src/play/scenario.ts';
 
 type Act = Extract<ClientFrame, { kind: 'act' }>;
 
@@ -216,7 +212,7 @@ interface Driven {
   log: string[];
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('an attack and a block, declared by dragging on a real Forge match', () => {
   const running: LiveHarness[] = [];
 
   afterAll(async () => {

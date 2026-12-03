@@ -6,21 +6,16 @@
  * Ring, it stays in exile, because the card the Ring would return is a new object.
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'Blight Herder processes an Oblivion Ring’d card; the Ring then returns nothing'
-	: `Blight Herder processes an Oblivion Ring’d card; the Ring then returns nothing — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const names = (s: Scenario, zone: 'Battlefield' | 'Graveyard' | 'Exile', of: number) => s.zone(0, zone, of).map((c) => c.name).sort();
 const stackEmpty = (s: Scenario) => /^Stack: Empty$/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Blight Herder processes an Oblivion Ring’d card; the Ring then returns nothing', (config) => {
 	it('the Angel goes to Bob’s graveyard, three Scions arrive, and no Ring leaving brings it back', async () => {
-		if (!available.ok) return;
-		const s = await startScenario(available.config, {
+		const s = await startScenario(config, {
 			seed: 2811,
 			decks: [deck('Plains', ['40 Plains']), deck('Mountains', ['40 Mountain'])],
 			scenario: scenarioText('processor-oring'),

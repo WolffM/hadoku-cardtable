@@ -12,13 +12,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/death-causes.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, castNamed, deck, finishMulligan, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'death-causes: why each permanent died reaches both seats, against real Forge'
-	: `death-causes: why each permanent died reaches both seats, against real Forge — SKIPPED: ${available.reason}`;
+import { castNamed, deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Mountains', ['20 Mountain', '20 Plains']), deck('Forests', ['40 Forest'])];
 
@@ -45,12 +41,11 @@ function deaths(s: Scenario, seat: number): [number, string][] {
 		.flatMap((x) => (x.envelope.frame as unknown as { payload?: { deaths?: [number, string][] } }).payload?.deaths ?? []);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('death-causes: why each permanent died reaches both seats, against real Forge', (config) => {
 	it(
 		'Pyroclasm’s Bears died of LETHAL_DAMAGE; Wrath of God’s two Hill Giants were DESTROYED — on both seats',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 83, decks: DECKS, scenario: STATE });
+			const s = await startScenario(config, { seed: 83, decks: DECKS, scenario: STATE });
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => {

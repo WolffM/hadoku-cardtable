@@ -11,22 +11,17 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'the scenario harness, against real Forge'
-	: `the scenario harness, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the scenario harness, against real Forge', (config) => {
 	it(
 		'own-spell.state: the mulligan still runs, then the scripted hand/battlefield/life replace it exactly',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 1, decks: DECKS, scenario: scenarioText('own-spell') });
+			const s = await startScenario(config, { seed: 1, decks: DECKS, scenario: scenarioText('own-spell') });
 			try {
 				// The mulligan step happens on the ORIGINAL random hand, before the
 				// hook replaces it — keepHands() answers it the ordinary way.

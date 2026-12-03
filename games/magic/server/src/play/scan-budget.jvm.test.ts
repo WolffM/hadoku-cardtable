@@ -13,13 +13,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/scan-budget.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
-
-const title = available.ok
-	? 'the priority scan finishes, so a card it offers is one Forge takes, against real Forge'
-	: `the priority scan finishes, so a card it offers is one Forge takes, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Forests', ['40 Forest'])];
 
@@ -36,12 +32,11 @@ function offered(s: Scenario): Set<number> {
 	);
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('the priority scan finishes, so a card it offers is one Forge takes, against real Forge', (config) => {
 	it(
 		'seat 0’s own main phase on an empty stack: no counterspell is offered, and the scan never runs out',
 		async () => {
-			if (!available.ok) throw new Error(available.reason);
-			const s = await startScenario(available.config, { seed: 92, decks: DECKS, scenario: scenarioText('scan-budget-remand'), skipOpening: true, aiOpponent: true });
+			const s = await startScenario(config, { seed: 92, decks: DECKS, scenario: scenarioText('scan-budget-remand'), skipOpening: true, aiOpponent: true });
 			try {
 				await waitUntil(
 					() => {

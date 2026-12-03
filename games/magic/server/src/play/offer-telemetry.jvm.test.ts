@@ -7,13 +7,9 @@
  *   pnpm exec vitest run games/magic/server/src/play/offer-telemetry.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { available, deck, finishMulligan, inOwnMain, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'offer telemetry: offered sets and card clicks reach the match log, against real Forge'
-	: `offer telemetry: offered sets and card clicks reach the match log, against real Forge — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Plains', ['40 Plains'])];
 
@@ -33,12 +29,11 @@ const STATE = [
 	'aigraveyard=',
 ].join('\n');
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('offer telemetry: offered sets and card clicks reach the match log, against real Forge', (config) => {
 	it(
 		"seat 0's main logs the Clue as offered, and its click as answered",
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, { seed: 70, decks: DECKS, scenario: STATE });
+			const s = await startScenario(config, { seed: 70, decks: DECKS, scenario: STATE });
 			try {
 				await finishMulligan(s);
 				const clueOf = () => s.zone(0, 'Battlefield').find((c) => c.name.startsWith('Clue'));

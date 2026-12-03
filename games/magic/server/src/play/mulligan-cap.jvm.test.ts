@@ -13,7 +13,7 @@
  *   pnpm exec vitest run games/magic/server/src/play/mulligan-cap.jvm.test.ts
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 
 import { jvmHostFactory } from '@hadoku/game-server/play/host';
@@ -21,18 +21,16 @@ import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm'
 import { createMatchRegistry } from './match.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { BRIDGE_SOURCE } from '../root.js';
-import { waitUntil } from './scenario.js';
+import { forgeDescribe, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-const title = available.ok ? 'seven mulligans at most, against real Forge' : `seven mulligans at most, against real Forge — SKIPPED: ${available.reason}`;
 
 const DECK = '[metadata]\nName=Half lands\n[main]\n20 Forest\n20 Grizzly Bears\n';
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('seven mulligans at most, against real Forge', (config) => {
 	it('a seat that mulligans every hand is asked to keep seven times, then returns seven cards to the bottom', { timeout: 180_000 }, async () => {
-		if (!available.ok) return;
 		const sent: { seat: number; envelope: ServerEnvelope }[] = [];
-		const jvm = jvmHostFactory(available.config, { warm: false, log: () => {} });
+		const jvm = jvmHostFactory(config, { warm: false, log: () => {} });
 		const registry = createMatchRegistry({
 			host: (id, spec, events) => jvm(id, spec, events),
 			log: () => {},
@@ -87,4 +85,4 @@ describe.skipIf(!available.ok)(title, () => {
 			await waitUntil(() => liveJvmCount() === 0, 'the JVM to exit', 20_000);
 		}
 	});
-});
+}, { jvm: available });

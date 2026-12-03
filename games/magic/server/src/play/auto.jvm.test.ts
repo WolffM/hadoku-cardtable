@@ -66,7 +66,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { ClientFrameSchema, type ServerFrame, deltaKey, DELTA_TYPE, WINDOW_FRAMES } from '@hadoku/forge-wire';
 
 import {
@@ -80,20 +80,12 @@ import {
 	type SeatNotes,
 } from './auto.js';
 import { decideStop, isOwnMainPhaseEntry } from './auto.testing.js';
-import { jvmHostFactory as jvmHostFactoryGeneric } from '@hadoku/game-server/play/host';
-import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
-import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
-const jvmHostFactory = (config: Parameters<typeof jvmHostFactoryGeneric>[0], options?: Parameters<typeof jvmHostFactoryGeneric>[1]) => jvmHostFactoryGeneric<BridgeLine, BridgeCommand>(config, options);
+import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
+import type { BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry, type Match } from './match.js';
-import { finishMulligan, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { finishMulligan, forgeDescribe, forgeJvmHostFactory, scenarioText, startScenario, waitUntil } from './scenario.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
-import { BRIDGE_SOURCE } from '../root.js';
-
-const available = jvmHostConfig(BRIDGE_SOURCE, { ...process.env, CARDTABLE_PLAY_WARM_JVM: '0' });
-const title = available.ok
-	? 'wave 19 lane C against a real Forge match'
-	: `wave 19 lane C against a real Forge match — SKIPPED: ${available.reason}`;
 
 function deck(name: string, lines: readonly string[]): string {
 	return `[metadata]\nName=${name}\n[main]\n${lines.join('\n')}\n`;
@@ -211,15 +203,14 @@ function actedAlready(n: { input: number | undefined; actedOn: number | undefine
 	return n.input !== undefined && n.input === n.actedOn;
 }
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 	it(
 		'stops only where the seat can act, says what it paid, and never asks a one-answer question',
 		async () => {
-			if (!available.ok) return;
 			const raw: BridgeLine[] = [];
 			const sent: { seat: number; envelope: ServerEnvelope }[] = [];
 			const logs: Record<string, unknown>[] = [];
-			const jvm = jvmHostFactory(available.config, { warm: false, log: (e) => logs.push(e) });
+			const jvm = forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
 
 			/** What each seat was last told, and what happened at each priority stop. */
 			const notes = [0, 1].map(() => ({ prompt: '', ok: false, actionable: null as number[] | null, input: undefined as number | undefined, actedOn: undefined as number | undefined }));
@@ -601,11 +592,10 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'records what #16 and #22 actually carry: a prose Yes/No with no cost, and a two-source payment with no plan',
 		async () => {
-			if (!available.ok) return;
 			const raw: BridgeLine[] = [];
 			const sent: { seat: number; envelope: ServerEnvelope }[] = [];
 			const logs: Record<string, unknown>[] = [];
-			const jvm = jvmHostFactory(available.config, { warm: false, log: (e) => logs.push(e) });
+			const jvm = forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
 
 			// rows are read off `raw` (the bridge's own stream), via
 			// the shared `rowsFromRaw` — never off `emit` (this seat's wire) — see
@@ -993,11 +983,10 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'records the window item 6 is: {R} with one red source among two lands',
 		async () => {
-			if (!available.ok) return;
 			const raw: BridgeLine[] = [];
 			const sent: { seat: number; envelope: ServerEnvelope }[] = [];
 			const logs: Record<string, unknown>[] = [];
-			const jvm = jvmHostFactory(available.config, { warm: false, log: (e) => logs.push(e) });
+			const jvm = forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
 
 			// rows are read off `raw` via the shared `rowsFromRaw`,
 			// never off `emit` — see that function's own header. `setWeaklySelectable`/
@@ -1322,8 +1311,7 @@ describe.skipIf(!available.ok)(title, () => {
 	it(
 		'Bitterblossom: the payment and the priority that follows it never reach the seat',
 		async () => {
-			if (!available.ok) return;
-			const s = await startScenario(available.config, {
+			const s = await startScenario(config, {
 				seed: 55,
 				decks: [deck('Bitterblossom A', ['40 Swamp']), deck('Bitterblossom B', ['40 Swamp'])],
 				scenario: scenarioText('bitterblossom'),

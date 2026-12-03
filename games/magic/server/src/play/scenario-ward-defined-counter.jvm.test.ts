@@ -47,25 +47,20 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { available, deck, finishMulligan, scenarioText, startScenario, waitUntil } from './scenario.js';
-
-const title = available.ok
-	? 'Ward {1} counters by a Defined reference, never a target — the pairing still reaches stackTargetSpells, against real Forge'
-	: `Ward {1} counters by a Defined reference — SKIPPED: ${available.reason}`;
+import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
-describe.skipIf(!available.ok)(title, () => {
+forgeDescribe('Ward {1} counters by a Defined reference, never a target — the pairing still reaches stackTargetSpells, against real Forge', (config) => {
 	it(
 		'stackTargetSpells pairs the ward trigger with Doom Blade while both are on the stack, then Doom Blade is countered',
 		async () => {
-			if (!available.ok) return;
 
-			const s = await startScenario(available.config, { seed: 67, decks: DECKS, scenario: scenarioText('ward-defined-counter') });
+			const s = await startScenario(config, { seed: 67, decks: DECKS, scenario: scenarioText('ward-defined-counter') });
 			try {
 				await finishMulligan(s);
 
