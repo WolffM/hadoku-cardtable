@@ -1056,9 +1056,10 @@ export interface PromptFacts {
  * owner is read out of the brackets rather than to end of line. `Priority:` is
  * forge-wire's `PRIORITY_PROMPT`, which the browser reads too.
  *
- * It reads prose because the bridge sends these facts only inside Forge's
- * prompt. Nothing new belongs here: a new shortcut is a field of
- * {@link StopPolicy}.
+ * It reads prose, not the projector's phase, turn and stack, because the prompt
+ * names the window Forge's input was opened for, and a state delta can carry
+ * the board past that window before the next prompt arrives. Nothing new
+ * belongs here: a new shortcut is a field of {@link StopPolicy}.
  */
 
 /** Forge's priority block, read: null for a line the message does not carry. */
