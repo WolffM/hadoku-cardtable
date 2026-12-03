@@ -72,10 +72,14 @@ function offered(s: Scenario): number[] {
 	return [];
 }
 
-/** This player's life total, off their `Life` property as `viewer` sees it: an AI seat has no view of its own. */
+/**
+ * This player's life total, off their `Life` property as `viewer` sees it. An AI seat has no view of its own and is
+ * never told its player id, so it is the one player in the viewer's view that is not the viewer.
+ */
 function life(s: Scenario, seat: number, viewer = seat): number {
-	const playerId = s.match.seats[seat]?.playerId ?? -1;
-	const obj = [...s.state(viewer).values()].find((o) => o._type === 1 && o._id === playerId);
+	const theirs = s.match.seats[seat]?.playerId ?? null;
+	const mine = s.match.seats[viewer]?.playerId ?? null;
+	const obj = [...s.state(viewer).values()].find((o) => o._type === 1 && (theirs !== null ? o._id === theirs : o._id !== mine));
 	return ((obj?.Life as { v?: number } | undefined)?.v) ?? -1;
 }
 
