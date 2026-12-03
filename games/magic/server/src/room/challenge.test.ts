@@ -29,7 +29,16 @@ describe('Challenge catalogue', () => {
 	it('lists every tournament import with its standings, each player joined to their own list by rank', async () => {
 		const { lobby } = await lobbyIn();
 		const list = challenges(lobby, REPO_ROOT).list();
-		expect(list.map((c) => c.collection).sort()).toEqual([LEGACY, 'tournament-modern-2026-02-07']);
+		// Every tournament in the catalog, and only those: the three Feb imports added
+		// alongside the original Feb 7 Legacy and Modern events join by rank exactly as
+		// the pinned one does (a rank with no deck throws, and this call does not).
+		expect(list.map((c) => c.collection).sort()).toEqual([
+			'tournament-legacy-2026-02-01',
+			'tournament-legacy-2026-02-04',
+			LEGACY,
+			'tournament-legacy-2026-02-08',
+			'tournament-modern-2026-02-07',
+		]);
 		const legacy = list.find((c) => c.collection === LEGACY)!;
 		expect(legacy).toMatchObject({ name: 'Legacy Challenge 32', date: '2026-02-07', format: 'Legacy (2026-01-26)' });
 		expect(legacy.standings).toHaveLength(32);

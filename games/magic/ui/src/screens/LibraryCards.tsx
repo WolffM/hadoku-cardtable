@@ -78,7 +78,10 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
     const q = query.trim();
     if (q === '' && pickedNames === null) return;
     let live = true;
-    const ask = q === '' ? () => facesForNames(lookup, pickedNames === '' || pickedNames === null ? [] : pickedNames.split('\n'), []) : () => search(q, []);
+    // The typed leg opts into tokens: this screen exists to find art, and a token's art is
+    // as pickable as a card's. The deck builder calls the same route WITHOUT the flag, so a
+    // token can never be drafted as if it were a real card.
+    const ask = q === '' ? () => facesForNames(lookup, pickedNames === '' || pickedNames === null ? [] : pickedNames.split('\n'), []) : () => search(q, [], SEARCH_LIMIT, true);
     const timer = setTimeout(
       () =>
         ask().then(

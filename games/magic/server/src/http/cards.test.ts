@@ -155,6 +155,19 @@ describe('GET /api/cards/search', () => {
 		expect(SearchBody.parse((await get('/api/cards/search?q=lightning&limit=2')).json).cards.map((c) => c.name)).toEqual(['Lightning Bolt', 'Lightning Helix']);
 	});
 
+	it('token art joins the search only when it is asked for', async () => {
+		const get = await serve({ catalog: await catalogOf(CORPUS), rateLimit: null });
+		// The other half of the contract the test above pins: unasked, never; asked, on
+		// the end, as a `t:<script>` id with no printing of its own.
+		const asked = SearchBody.parse((await get('/api/cards/search?q=lightning&tokens=1')).json).cards;
+		expect(asked.map((c) => c.name)).toEqual(['Lightning Bolt', 'Lightning Helix', 'Chain Lightning', 'Lightning Rager']);
+		expect(asked.at(-1)!.cardId).toBe('t:lightning_rager');
+		// Asking does not survive an era: `sets` names one era's printings, and a token
+		// is no era's, so an era-narrowed search is cards only whatever the flag says.
+		const era = SearchBody.parse((await get('/api/cards/search?q=lightning&tokens=1&sets=M10')).json).cards;
+		expect(era.map((c) => c.name)).toEqual(['Lightning Bolt']);
+	});
+
 	it('sets narrows it to an era, each card as the first listed set printed it', async () => {
 		const get = await serve({ catalog: await catalogOf(CORPUS), rateLimit: null });
 		const m10 = SearchBody.parse((await get('/api/cards/search?q=l&sets=M10')).json).cards;

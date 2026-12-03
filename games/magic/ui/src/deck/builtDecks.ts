@@ -127,13 +127,16 @@ export function deleteBuiltDeck(id: string): Promise<BuiltDelete> {
 /** The most results one search shows. */
 export const SEARCH_LIMIT = 40;
 
-/** Cards by name, prefix matches first; `sets` narrows them to an era's sets (none: any card). */
-export type CardSearch = (q: string, sets: readonly string[], limit?: number) => Promise<DraftCard[]>;
+/** Cards by name, prefix matches first; `sets` narrows them to an era's sets (none: any card).
+ *  `tokens` opts the answer into token art (`t:` ids, no scryfall identity): deck building
+ *  leaves it off and sees cards only; the library art picker turns it on. */
+export type CardSearch = (q: string, sets: readonly string[], limit?: number, tokens?: boolean) => Promise<DraftCard[]>;
 
 export function cardSearch(fetchImpl: Fetch = pageFetch, base: string = apiBase()): CardSearch {
-  return async (q, sets, limit = SEARCH_LIMIT) => {
+  return async (q, sets, limit = SEARCH_LIMIT, tokens = false) => {
     const params = new URLSearchParams({ q, limit: String(limit) });
     if (sets.length > 0) params.set('sets', sets.join(','));
+    if (tokens) params.set('tokens', '1');
     const what = { failed: null, miss: 'The server sent something this app cannot read as cards.' };
     return (await readJson(`${base}cards/search?${params.toString()}`, z.object({ cards: z.array(DraftCardSchema) }), what, fetchImpl)).cards;
   };

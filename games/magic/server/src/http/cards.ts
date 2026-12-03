@@ -97,13 +97,20 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 		}
 		if (!searchLimit(req, res)) return;
 		const cap = limit ?? SEARCH_DEFAULT;
-		// Token results join the cards when NO era narrows the search (a token is
-		// every era's). They take a RESERVED share of the page — a third, at least
-		// one, at most eight — rather than the leftovers: the cards answer with
-		// fewer results so both share the page, and a full card page can never
-		// push every token off the end (appending after a complete page and
-		// slicing was exactly that bug, twice: once by slice, once by shortfall).
-		const tokenShare = sets === undefined || sets.length === 0 ? Math.min(Math.max(Math.floor(cap / 3), 1), 8) : 0;
+		// Tokens are OPT-IN (`tokens=1`). Without it the route answers cards only,
+		// exactly as it did before this feature: the deck builder asks the same
+		// route for name completion and must never see a token, and every other
+		// consumer expects main's contract — "tokens and planes never". When opted
+		// in and NO era narrows the search (a token is every era's), tokens take a
+		// RESERVED share of the page — a third, at least one, at most eight —
+		// rather than the leftovers: the cards answer with fewer results so both
+		// share the page, and a full card page can never push every token off the
+		// end (appending after a complete page and slicing was exactly that bug,
+		// twice: once by slice, once by shortfall).
+		const wantsTokens = one(req.query.tokens) === '1';
+		const tokenShare = wantsTokens && (sets === undefined || sets.length === 0)
+			? Math.min(Math.max(Math.floor(cap / 3), 1), 8)
+			: 0;
 		const cards = searchCatalog(deps.catalog, q, { ...(sets === undefined ? {} : { sets }), limit: cap - tokenShare });
 		const tokens = tokenShare > 0 ? tokenSearch(q, tokenShare) : [];
 		res.json({ cards: [...cards, ...tokens] });
