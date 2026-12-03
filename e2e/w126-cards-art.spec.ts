@@ -16,17 +16,13 @@
  * Needs a Forge build (`CARDTABLE_FORGE_JAR` + `CARDTABLE_FORGE_RES`); without one the test SKIPS
  * and its title says why.
  */
-import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
 import { ART_ROUTE } from './art.ts';
 import { PREFIX } from './identities.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, startPlayStack } from './play/harness.ts';
-import { enabledOk, says } from './play/board.ts';
-import { answerConfirm, confirmOpen } from './play/confirm.ts';
-import { submitCreateRoom } from './play/rooms.ts';
-import { turnNumber } from './play/turn.ts';
+import { handTiles, keepHandWith, playBuiltDeckVsBot } from './play/vs-bot.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
 
 const forge = forgeAvailability();
@@ -40,47 +36,6 @@ const ART_STAND_IN = '<svg xmlns="http://www.w3.org/2000/svg" width="488" height
 
 interface Printing {
   scryfallId: string;
-}
-
-/** My hand's tiles on the board, each with its name and the art it draws. */
-const handTiles = (page: Page) => page.locator('.seat[data-viewer] [data-zone="hand"] [data-board-card]');
-
-async function handNames(page: Page): Promise<string[]> {
-  return handTiles(page).locator('.card__name').allTextContents();
-}
-
-/**
- * Through the play-or-draw and the mulligan to turn 1, keeping only a hand that holds every one of
- * `names`. A London bottom pick sets aside copies of the name the hand holds most of, so both stay.
- */
-async function keepHandWith(page: Page, names: readonly string[]): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        const text = await says(page);
-        const playOrDraw = page.getByTestId('live-play-or-draw-play');
-        if ((await playOrDraw.count()) > 0) {
-          await playOrDraw.click({ timeout: 2_000 }).catch(() => undefined);
-        } else if (/return \d+ card/i.test(text)) {
-          const ok = enabledOk(page);
-          if ((await ok.count()) > 0 && (await ok.isEnabled())) {
-            await ok.click({ timeout: 2_000 }).catch(() => undefined);
-          } else {
-            const held = await handNames(page);
-            const most = names.reduce((a, b) => (held.filter((n) => n === b).length > held.filter((n) => n === a).length ? b : a));
-            const spare = handTiles(page).filter({ has: page.locator('.card__name', { hasText: most }) }).and(page.locator('[data-selectable="true"]:not([data-picked="true"])'));
-            if ((await spare.count()) > 0) await spare.first().locator('button').click({ timeout: 2_000 }).catch(() => undefined);
-          }
-        } else if (await confirmOpen(page)) {
-          const held = await handNames(page);
-          const keep = !/keep your hand/i.test(text) || names.every((n) => held.includes(n));
-          await answerConfirm(page, keep ? 'yes' : 'no').catch(() => undefined);
-        }
-        return turnNumber(await page.getByTestId('live-turn-n').textContent());
-      },
-      { message: `the match reaches turn 1 with a hand holding ${names.join(' and ')}`, timeout: 120_000, intervals: [250] },
-    )
-    .toBeGreaterThanOrEqual(1);
 }
 
 /** The Cards tab with `CARD` searched and opened: its printings strip, in the order drawn. */
@@ -157,26 +112,9 @@ test(forge.ok ? 'a picked printing survives a reload and beats "always use oldes
     await expect((await openSettings(page)).getByTestId('settings-art-oldest'), '"always use oldest" survives a reload').toBeChecked({ timeout: 15_000 });
     await closeSettings(page);
 
-    // A deck of the picked card and the unpicked one, built for Any card.
-    const DECK = `[metadata]\nName=${DECK_NAME}\n[Main]\n30 ${CARD}\n30 ${other!.name}\n`;
-    const builtId = `built:${randomUUID()}`;
-    const saved = await api.put(`${stack.origin}${PREFIX}/api/me/built/${encodeURIComponent(builtId)}`, { data: { name: DECK_NAME, format: 'free', dck: DECK } });
-    expect(saved.status(), await saved.text()).toBe(200);
-
-    // A room in Free play, the deck, against the AI, to turn 1.
-    await page.goto(`${stack.origin}${PREFIX}/`);
-    await submitCreateRoom(page, { name: `w126 cards ${Date.now()}`, mode: 'freeplay' });
-    await page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
-    await page.getByTestId('freeplay-shelf-tab-mine').click();
-    const deckTile = page.getByTestId('deck-mine').locator(`[data-deck-id="mine:${builtId}"]`);
-    await expect(deckTile, 'the built deck is one of My decks').toBeVisible({ timeout: 30_000 });
-    await deckTile.click();
-    await expect(page.getByTestId('ready-toggle'), 'the deck is legal here').toBeEnabled({ timeout: 30_000 });
-    await expect(page.getByTestId('play-vs-bot')).toBeEnabled({ timeout: 15_000 });
-    await page.getByTestId('play-vs-bot').click();
-    await page.waitForURL(/#\/match\/m-[0-9a-f]{12}$/, { timeout: 90_000 });
-    await expect(page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 30_000 });
-    await keepHandWith(page, [CARD, other!.name]);
+    // A deck of the picked card and the unpicked one, against the AI, to turn 1.
+    await playBuiltDeckVsBot(page, api, stack.origin, DECK_NAME, `[metadata]\nName=${DECK_NAME}\n[Main]\n30 ${CARD}\n30 ${other!.name}\n`);
+    await keepHandWith(page, { [CARD]: 1, [other!.name]: 1 });
 
     // Each card in my hand is drawn by the settled order: the picked card as my pick (a pick beats
     // "always use oldest"), the unpicked one as its oldest printing (never its default).
