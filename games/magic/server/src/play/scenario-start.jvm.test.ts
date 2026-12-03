@@ -30,7 +30,7 @@
 import { expect, it } from 'vitest';
 
 import { deck, dumpOnTimeout, finishMulligan, forgeDescribe, inOwnMain, nightly, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
-import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
+import { liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -139,4 +139,23 @@ forgeDescribe('a scenario start, against real Forge', (config) => {
 		expect(r.windowOk, r.error).toBe(true);
 		expect(r.allOk, r.error).toBe(true);
 	}, 120_000);
+});
+
+forgeDescribe('one JVM per file, against real Forge', (config) => {
+	it('two scenarios in one file boot one JVM', async () => {
+		const spawned = new Set<unknown>();
+		for (const seed of [1101, 1102]) {
+			const s = await startScenario(config, { seed, decks: DECKS });
+			await s.stop();
+			for (const l of s.logs) if (l.evt === 'jvm-spawned') spawned.add(l.id);
+		}
+		expect([...spawned], 'the JVMs the two scenarios booted').toHaveLength(1);
+	}, 240_000);
+});
+
+// After every suite above: each one's JVM was reaped when it ended, so none is left for this file's next.
+forgeDescribe('the suites before it, against real Forge', () => {
+	it('left no JVM running', () => {
+		expect(liveJvmCount()).toBe(0);
+	});
 });

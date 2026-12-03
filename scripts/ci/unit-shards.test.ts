@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,7 @@ const tracked = execFileSync('git', ['ls-files', '*.test.ts', '*.test.tsx'], { c
   .split('\n')
   .filter((f) => f !== '' && !/^(e2e|forge)\//.test(f));
 const seconds = (files: string[]) => Object.values(unitWeights(files)).reduce((a, b) => a + b, 0);
+const JAR_SUITE = /\.jvm\.test\.ts$/;
 const LIVE_BOARD = 'games/magic/ui/src/play/live/LiveBoard.test.ts';
 const GESTURES = 'games/magic/ui/src/play/live/gestures/gestures.test.ts';
 
@@ -45,5 +47,22 @@ describe('unit-shards', () => {
   it("holds the two shards' measured seconds within 10 % of each other", () => {
     const [one, two] = [seconds(unitShard(tracked, 1, 2)), seconds(unitShard(tracked, 2, 2))];
     expect(Math.abs(one - two) / Math.max(one, two)).toBeLessThanOrEqual(0.1);
+  });
+
+  it('no shard plans a *.jvm.test.ts: pick lists every other unit file, since jar suites run only in forge.yml', () => {
+    const pick = (index: number) =>
+      execFileSync(process.execPath, [join(import.meta.dirname, 'unit-shards.ts'), 'pick', String(index), '2'], { cwd: ROOT, encoding: 'utf8' })
+        .split('\n')
+        .filter((f) => f !== '');
+    const picked = [...pick(1), ...pick(2)];
+    expect(picked.filter((f) => JAR_SUITE.test(f))).toEqual([]);
+    expect(picked.sort()).toEqual(tracked.filter((f) => !JAR_SUITE.test(f)).sort());
+  });
+
+  it("ci.yml's unit step does not collect a *.jvm.test.ts", () => {
+    const ci = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+    const step = ci.split('\n').filter((l) => /^\s*run: pnpm exec vitest run .*--shard=/.test(l));
+    expect(step).toHaveLength(1);
+    expect(step[0]).toContain("--exclude '**/*.jvm.test.ts'");
   });
 });
