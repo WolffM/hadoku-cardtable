@@ -1468,8 +1468,7 @@ describe('Leave is deleted (item 5); Concede is the cluster’s only own control
   it('live.css reaches into the canvas in exactly the places it already did', () => {
     // `import.meta.dirname` and not `import.meta.url`: under jsdom the URL is
     // not a file one. Same read as `Board.test.ts`'s own CSS guard.
-    const css = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', 'live.css'), 'utf8');
-    const selectors = css
+    const selectors = liveCss()
       .split('}')
       .map((rule) => rule.slice(0, rule.indexOf('{')))
       .map((sel) => sel.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').trim())
@@ -1502,10 +1501,11 @@ describe('Leave is deleted (item 5); Concede is the cluster’s only own control
  */
 
 /**
- * `live.css` as text. Shared by the rule assertions below and by the canvas
- * guard above it.
+ * The match's sheets as text, in the order `LiveBoard.tsx` imports them: `live.css`, the result screen,
+ * the phase rail and the action bar. Shared by the rule assertions below and by the canvas guard above it.
  */
-const liveCss = (): string => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', 'live.css'), 'utf8');
+const liveCss = (): string =>
+  ['live.css', 'series/result.css', 'phase-rail.css', 'action-bar.css'].map((f) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', f), 'utf8')).join('\n');
 
 /**
  * `live.css` on the document for this test, and a reader of what the cascade
@@ -1847,7 +1847,7 @@ describe('the controls are a cluster over the board, not a bar under it', () => 
     };
     const overlay = tokens.get('--z-overlay')!;
     const logbook = level(/z-index:\s*([^;]+);/.exec(declarations(liveCss(), '.live__logbook'))![1]!);
-    const table = [...readFileSync(resolve(dir, '../board.css'), 'utf8').matchAll(/^\s*z-index:\s*([^;]+);/gm)].map((m) => level(m[1]!)).filter((z) => z < overlay);
+    const table = [...['../board.css', '../seat.css', '../zones.css'].map((f) => readFileSync(resolve(dir, f), 'utf8')).join('\n').matchAll(/^\s*z-index:\s*([^;]+);/gm)].map((m) => level(m[1]!)).filter((z) => z < overlay);
     expect(table.length, 'the table declares layers of its own (a revealed library top, the focus layer)').toBeGreaterThan(0);
     expect(logbook, 'over the table').toBeGreaterThan(Math.max(...table));
     expect(logbook, 'under the overlay layer').toBeLessThan(overlay);
@@ -3387,7 +3387,7 @@ describe('a decision window has the panel line of every other dialog', () => {
    * only along the straight edges, on the questions and the confirmation and nowhere else.
    */
   it('neither the question sheet nor the confirmation draws its border in the accent', () => {
-    const css = liveCss();
+    const css = `${liveCss()}\n${readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', '../prompts/ConfirmPrompt.css'), 'utf8')}`;
     const rule = (selector: string): string => css.slice(css.indexOf(`${selector} {`)).split('}')[0] ?? '';
     expect(rule('.live__prompt > .prompt,\n.live__prompt > .confirm')).not.toMatch(/border/);
     expect(rule('\n.confirm')).toMatch(/border: 1px solid var\(--line\);/);

@@ -1188,7 +1188,8 @@ describe('marks', () => {
  * `e2e/table-fit.spec.ts`'s "the canvas is static" phase.
  */
 
-const BOARD_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', 'board.css'), 'utf8');
+/** The board's three sheets, in the order `Board.tsx` imports them. */
+const BOARD_CSS = ['board.css', 'seat.css', 'zones.css'].map((f) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', f), 'utf8')).join('\n');
 /** The card's three sheets, in the order `Board.tsx` imports them. */
 const CARD_CSS = ['card.css', 'card-badges.css', 'face.css'].map((f) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', f), 'utf8')).join('\n');
 /** The flight loop's keyframes, sampled from its curves (`flight.test.ts` reads them against those). */
@@ -6260,7 +6261,7 @@ describe('seen — an eye on a card of yours the opponent was shown', () => {
  * the stats have been changed." Theme tokens only.
  */
 describe('2026-10-17 — the other seat’s marks in danger, a raised number in green', () => {
-  const LIVE_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', 'live/live.css'), 'utf8');
+  const RAIL_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', 'live/phase-rail.css'), 'utf8');
   const rule = (css: string, selector: string): string => {
     const at = css.indexOf(`${selector} {`);
     expect(at, `${selector} has a rule`).toBeGreaterThanOrEqual(0);
@@ -6273,9 +6274,9 @@ describe('2026-10-17 — the other seat’s marks in danger, a raised number in 
   });
 
   it('marks the current step in danger on the other seat’s turn, a stop on it keeping its warning ink', () => {
-    expect(rule(LIVE_CSS, ".live__phases[data-whose='theirs'] .live__step[data-current]")).toMatch(/inset 3px 0 0 0 var\(--danger\)/);
-    expect(rule(LIVE_CSS, ".live__phases[data-whose='theirs'] .live__step[data-current]:not([data-stop]) .live__step-name")).toMatch(/var\(--danger-ink\)/);
-    expect(rule(LIVE_CSS, ".live__phases[data-whose='theirs'] .live__step[data-stop][data-current]")).toMatch(/inset -3px 0 0 0 var\(--warn\)/);
+    expect(rule(RAIL_CSS, ".live__phases[data-whose='theirs'] .live__step[data-current]")).toMatch(/inset 3px 0 0 0 var\(--danger\)/);
+    expect(rule(RAIL_CSS, ".live__phases[data-whose='theirs'] .live__step[data-current]:not([data-stop]) .live__step-name")).toMatch(/var\(--danger-ink\)/);
+    expect(rule(RAIL_CSS, ".live__phases[data-whose='theirs'] .live__step[data-stop][data-current]")).toMatch(/inset -3px 0 0 0 var\(--warn\)/);
   });
 
   it('lights the active seat’s edge in the theme’s danger on the other seat’s turn, and in its success on the viewer’s — one shadow, coloured per seat', () => {

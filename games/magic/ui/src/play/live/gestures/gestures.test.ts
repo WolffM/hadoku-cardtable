@@ -410,7 +410,7 @@ describe('dragging a card, and the targeter arrow', () => {
    * It is deliberately NOT done on a press the arrangement owns: cancelling
    * `pointerdown` is also how the native HTML5 drag is cancelled, and that press
    * IS a native drag. The card carries a static `user-select: none` instead
-   * (`../../board.css`), which is what covers it.
+   * (`../../zones.css`), which is what covers it.
    */
   it('refuses the browser’s default on a press it claims, and never on the arrangement’s', async () => {
     const { s, m, canvas } = await gestureBoard();
@@ -2732,7 +2732,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
    * AD2: *"when card is dragged out of hand it should show a card that
    * matches the size of what's currently on board. sometimes cards in hand
    * can display bigger."* A hand row's own `--card-w` has no `--card-max`
-   * ceiling (`board.css`'s T6 comment), so it can be bigger than the
+   * ceiling (`zones.css`'s T6 comment), so it can be bigger than the
    * battlefield's; `drawCastLift`'s `'lifted'` pins the battlefield's own
    * value onto the card the instant it lifts, not later.
    */

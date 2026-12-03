@@ -18,7 +18,10 @@ import { describe, expect, it } from 'vitest';
 
 import { writeZoneBox } from './zone-box.ts';
 
-const CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', 'board.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const CSS = ['board.css', 'seat.css', 'zones.css']
+  .map((f) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', f), 'utf8'))
+  .join('\n')
+  .replace(/\/\*[\s\S]*?\*\//g, '');
 const REM = 16;
 
 interface Block {

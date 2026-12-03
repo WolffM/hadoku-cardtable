@@ -186,7 +186,7 @@ describe('a card’s width is measured once, and again only when what it was rea
     expect(handCardWidth(canvas), 'no hand width yet: the battlefield’s').toBe(64);
     const heard = vi.fn();
     const stop = onCardWidthsChanged(heard);
-    // `board.css`'s `--card-w` resolves off the `--zone-h` the observer writes; jsdom computes no calc, so the row says it.
+    // `zones.css`'s `--card-w` resolves off the `--zone-h` the observer writes; jsdom computes no calc, so the row says it.
     zone.querySelector<HTMLElement>('.zone__cards')!.style.setProperty('--card-w', '92px');
     observers[0]!.resize(zone);
     expect(heard).toHaveBeenCalledTimes(1);

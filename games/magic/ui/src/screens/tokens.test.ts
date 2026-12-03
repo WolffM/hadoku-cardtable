@@ -191,10 +191,10 @@ describe('danger and success as text', () => {
   }
 
   it('nothing on the board says danger, success or emphasis in a colour-pie hue any more', () => {
-    const play = ['../play/card.css', '../play/card-badges.css', '../play/face.css', '../play/live/live.css', '../play/live/gestures/gestures.css'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'));
+    const play = ['../play/card.css', '../play/card-badges.css', '../play/face.css', '../play/prompts/ConfirmPrompt.css', '../play/live/live.css', '../play/live/series/result.css', '../play/live/phase-rail.css', '../play/live/action-bar.css', '../play/live/gestures/gestures.css'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'));
     for (const css of play) expect(css).not.toMatch(/var\(--c-(red|green|blue|white|black)\)/);
-    // board.css keeps them for exactly one thing, the mana pool's pips, which ARE the colour pie.
-    const board = readFileSync(new URL('../play/board.css', import.meta.url), 'utf8');
+    // The board's sheets keep them for exactly one thing, the mana pool's pips (`seat.css`), which ARE the colour pie.
+    const board = ['board.css', 'seat.css', 'zones.css'].map((f) => readFileSync(new URL(`../play/${f}`, import.meta.url), 'utf8')).join('\n');
     for (const rule of board.matchAll(/([^{}]+)\{[^{}]*var\(--c-(?:red|green|blue|white|black)\)[^{}]*\}/g)) {
       expect(rule[1], 'a colour-pie hue outside the mana pool').toMatch(/seat__mana-pip/);
     }

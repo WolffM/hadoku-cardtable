@@ -8,6 +8,8 @@ import { CARD_BOXES, observeZoneBoxes, writeCardBox, writeZoneBox, ZONE_BOXES } 
 
 const dir = import.meta.dirname ?? 'games/magic/ui/src/play';
 const rules = (file: string): string => readFileSync(resolve(dir, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+/** The board's three sheets, in the order `Board.tsx` imports them. */
+const board = (): string => ['board.css', 'seat.css', 'zones.css'].map(rules).join('\n');
 
 describe('a zone’s box, measured instead of queried (the operator, 2026-10-10: "buttery smooth")', () => {
   it('writes the content box as px and the aspect band the row count steps on', () => {
@@ -29,7 +31,7 @@ describe('a zone’s box, measured instead of queried (the operator, 2026-10-10:
   });
 
   it('no stylesheet sizes from a size container any more: no container, no query, no container unit', () => {
-    for (const file of ['board.css', 'live/presence.css', 'card.css', 'pile-view.css']) {
+    for (const file of ['board.css', 'seat.css', 'zones.css', 'live/presence.css', 'card.css', 'pile-view.css']) {
       const css = rules(file);
       expect(css, file).not.toMatch(/container(-type|-name)?\s*:/);
       expect(css, file).not.toContain('@container');
@@ -38,12 +40,12 @@ describe('a zone’s box, measured instead of queried (the operator, 2026-10-10:
   });
 
   it('a measured zone is size-contained but never layout-contained: a lifted card’s position: fixed stays the window’s', () => {
-    const css = rules('board.css');
+    const css = board();
     expect(css.match(/contain: [^;]+;/g)).toEqual(['contain: inline-size style;', 'contain: size style;', 'contain: size style;', 'contain: size style;', 'contain: inline-size style;']);
   });
 
   it('every band the row count steps on has its rule, on the zones the query used to resolve to — a hand of backs included', () => {
-    const css = rules('board.css');
+    const css = board();
     for (const band of [3, 4, 5, 6, 8, 10]) {
       expect(css).toMatch(new RegExp(`\\[data-zone-aspect='${band}'\\] \\{\\s*--rows-two-at: \\d+;\\s*--rows-three-at: \\d+;`));
     }
