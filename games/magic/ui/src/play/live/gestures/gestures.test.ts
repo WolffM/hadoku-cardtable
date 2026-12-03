@@ -38,6 +38,7 @@ import { resetFrames } from '@hadoku/ui-shell/motion';
 import { createElement, useSyncExternalStore } from 'react';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { parseServerFrame, type OfferedAbility, type ServerFrame } from '@hadoku/forge-wire';
+import { buttonsFrame, deltaFrame, highlightFrame, phaseDelta, promptFrame, selectablesFrame, weaklyFrame } from '../../../../../packages/forge-wire/src/frames.testing.ts';
 
 import { Board } from '../../Board.tsx';
 // The namespace, alongside the named `Board` import above, purely so R9's
@@ -196,135 +197,29 @@ async function deliver(s: ReplayServer, m: LiveMatch, frames: readonly ServerFra
   await untilMatch(m, () => expect(m.stats.applied).toBeGreaterThanOrEqual(target));
 }
 
-const prompt = (message: string) =>
-  parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: null });
-/** A prompt that names the ability it is about — what `InputPayMana` announces itself with. */
-const promptFor = (message: string, cardId: number) =>
-  parseServerFrame({
-    kind: 'notify',
-    method: 'showPromptMessage',
-    player: { kind: 'player', id: 0 },
-    message,
-    card: { kind: 'card', id: cardId },
-  });
-/** `InputPayMana`'s bar: `lblAuto` in button 1. `enable1` is the auto-pay offer, not the input. */
-const autoBar = (enable1: boolean) =>
-  parseServerFrame({
-    kind: 'notify',
-    method: 'updateButtons',
-    owner: { kind: 'player', id: 0 },
-    label1: 'Auto',
-    label2: 'Cancel',
-    enable1,
-    enable2: true,
-    focus1: enable1,
-  });
-/** Any other input's bar — a priority window's. */
-const okBar = () =>
-  parseServerFrame({
-    kind: 'notify',
-    method: 'updateButtons',
-    owner: { kind: 'player', id: 0 },
-    label1: 'OK',
-    label2: 'Cancel',
-    enable1: true,
-    enable2: true,
-    focus1: true,
-  });
-/**
- * `InputAttack`'s own bar — button 2 reads `Alpha Strike` before anything is
- * declared, `Call Back` once something is (`match.ts`'s `CALL_BACK_LABEL`).
- * The one bar shape that makes a defender (card or player) a drop target.
- */
-const attackBar = (declared = false) =>
-  parseServerFrame({
-    kind: 'notify',
-    method: 'updateButtons',
-    owner: { kind: 'player', id: 0 },
-    label1: 'OK',
-    label2: declared ? 'Call Back' : 'Alpha Strike',
-    enable1: true,
-    enable2: true,
-    focus1: true,
-  });
-const actionable = (ids: number[]) =>
-  parseServerFrame({ kind: 'notify', method: 'setWeaklySelectable', cards: ids.map((id) => ({ kind: 'card', id })) });
-const selectables = (ids: number[], min: number, max: number) =>
-  parseServerFrame({ kind: 'notify', method: 'setSelectables', cards: ids.map((id) => ({ kind: 'card', id })), min, max });
-const highlight = (ids: number[], on: boolean) =>
-  parseServerFrame({
-    kind: 'notify',
-    method: 'setHighlighted',
-    entities: ids.map((id) => ({ kind: 'card', id })),
-    on,
-  });
-const highlightPlayers = (ids: number[], on: boolean) =>
-  parseServerFrame({
-    kind: 'notify',
-    method: 'setHighlighted',
-    entities: ids.map((id) => ({ kind: 'player', id })),
-    on,
-  });
-
 /** The Game object's wire key: `(_type << 28) | _id`, and `DELTA_TYPE.game` is 3. */
 const GAME_KEY = String((3 << 28) | 1);
 
 let seq = 27;
 
-/** One synthetic state delta. The state channel carries the phase; no prose is read. */
-function stateDelta(objectDeltas: Record<string, unknown>): ServerFrame {
-  seq += 1;
-  return parseServerFrame({
-    kind: 'notify',
-    method: 'applyDelta',
-    payload: {
-      packet: { seq, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas, events: [] },
-    },
-  });
-}
-
-const phaseDelta = (phase: string, playerTurn: number): ServerFrame =>
-  stateDelta({
-    [GAME_KEY]: {
-      _type: 3,
-      _id: 1,
-      Phase: { t: 'enum', c: 'forge.game.phase.PhaseType', v: phase },
-      PlayerTurn: { t: 'int', v: playerTurn },
-    },
-  });
-
 const attackingDelta = (ids: number[]): ServerFrame =>
-  stateDelta(Object.fromEntries(ids.map((id) => [String(id), { _type: 0, _id: id, Attacking: { t: 'bool', v: true } }])));
+  parseServerFrame(deltaFrame(++seq, Object.fromEntries(ids.map((id) => [String(id), { _type: 0, _id: id, Attacking: { t: 'bool', v: true } }]))));
 
 /** A spell on the stack, as a brand-new StackItem naming its card. */
 function stackItem(stackId: number, sourceCardId: number, ability = false): ServerFrame {
-  seq += 1;
-  return parseServerFrame({
-    kind: 'notify',
-    method: 'applyDelta',
-    payload: {
-      packet: {
-        seq,
-        checksum: 0,
-        checksumProperties: [],
-        newObjects: {
-          [String((2 << 28) | stackId)]: { _type: 2, _id: stackId, SourceCard: { t: 'int', v: sourceCardId }, Ability: { t: 'bool', v: ability } },
-        },
-        objectDeltas: {},
-        events: [],
-      },
-    },
-  });
+  return parseServerFrame(
+    deltaFrame(++seq, {}, { [String((2 << 28) | stackId)]: { _type: 2, _id: stackId, SourceCard: { t: 'int', v: sourceCardId }, Ability: { t: 'bool', v: ability } } }),
+  );
 }
 
 /** The game's stack, top first, as Forge now holds it. */
-const stackIs = (stackIds: number[]): ServerFrame => stateDelta({ [GAME_KEY]: { _type: 3, _id: 1, Stack: { t: 'list', v: stackIds.map((id) => ({ t: 'int', v: id })) } } });
+const stackIs = (stackIds: number[]): ServerFrame => parseServerFrame(deltaFrame(++seq, { [GAME_KEY]: { _type: 3, _id: 1, Stack: { t: 'list', v: stackIds.map((id) => ({ t: 'int', v: id })) } } }));
 
 /** The viewer's hand as Forge now holds it — a card being cast leaves it the moment the cast goes out. */
 const handDelta = (ids: number[]): ServerFrame =>
-  stateDelta({
+  parseServerFrame(deltaFrame(++seq, {
     [String((1 << 28) | 0)]: { _type: 1, _id: 0, Hand: { t: 'list', v: ids.map((id) => ({ t: 'int', v: id })) } },
-  });
+  }));
 
 /**
  * What actually left this client, as `[method, id]` pairs — the whole point of these tests — read
@@ -387,7 +282,7 @@ describe('dragging a card, and the targeter arrow', () => {
     const mine = mineOf(m).battlefield.map((c) => c.id);
     const [source, other] = [mine[0]!, mine[1]!];
     // A selection Forge wants TWO of, so the source is sent as well as the drop.
-    for (const f of notify([prompt('Choose two'), selectables([source, other], 1, 2)])) s.send(f);
+    for (const f of notify([promptFrame('Choose two'), selectablesFrame([source, other], 1, 2)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     drag(cardEl(canvas, source), faceEl(canvas, 1));
@@ -402,7 +297,7 @@ describe('dragging a card, and the targeter arrow', () => {
     const { s, m, canvas } = await gestureBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
     const [source, target] = [mine[0]!, mine[1]!];
-    for (const f of notify([prompt('Choose two'), selectables([source, target], 1, 2)])) s.send(f);
+    for (const f of notify([promptFrame('Choose two'), selectablesFrame([source, target], 1, 2)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     drag(cardEl(canvas, source), cardEl(canvas, target));
@@ -417,7 +312,7 @@ describe('dragging a card, and the targeter arrow', () => {
     const { s, m, canvas } = await gestureBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
     const [source, target] = [mine[0]!, mine[1]!];
-    for (const f of notify([prompt('Choose a target'), selectables([source, target], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([source, target], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables!.max).toBe(1));
 
     drag(cardEl(canvas, source), cardEl(canvas, target));
@@ -429,7 +324,7 @@ describe('dragging a card, and the targeter arrow', () => {
     const { s, m, canvas } = await gestureBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Choose a target'), selectables([mine[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([mine[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     // The opponent's card is not offered — dragged to the stack (the one zone
@@ -451,7 +346,7 @@ describe('dragging a card, and the targeter arrow', () => {
     const { s, m, canvas } = await gestureBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Choose a target'), selectables([mine[0]!, mine[1]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([mine[0]!, mine[1]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     drag(cardEl(canvas, mine[0]!), cardEl(canvas, theirs[0]!));
@@ -476,7 +371,7 @@ describe('dragging a card, and the targeter arrow', () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
     expect(hand.length).toBeGreaterThan(0);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     expect(cardEl(canvas, hand[0]!).hasAttribute('data-arrange-card')).toBe(false);
 
@@ -493,7 +388,7 @@ describe('dragging a card, and the targeter arrow', () => {
   it('a press that does not move is still a click, and sends exactly once', async () => {
     const { s, m, canvas } = await gestureBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([mine[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([mine[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
 
     const face = cardEl(canvas, mine[0]!).querySelector<HTMLButtonElement>('button')!;
@@ -528,7 +423,7 @@ describe('dragging a card, and the targeter arrow', () => {
      * with nothing sent, so the dangling press does not reach the next
      * assertion.
      */
-    for (const f of notify([prompt('Priority'), actionable([mine[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([mine[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const arrangeable = cardEl(canvas, hand.at(-1)!);
     expect(arrangeable.hasAttribute('data-arrange-card'), 'never the arrangement’s to begin with').toBe(false);
@@ -542,7 +437,7 @@ describe('dragging a card, and the targeter arrow', () => {
 
     // And Forge ASKING about a permanent: this layer claims that press, so the
     // browser's default — a text selection — is refused at the press itself.
-    for (const f of notify([prompt('Choose a target'), selectables([mine[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([mine[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     expect(
       fireEvent.pointerDown(cardEl(canvas, mine[0]!), { button: 0, clientX: 10, clientY: 10 }),
@@ -558,7 +453,7 @@ describe('dragging a card, and the targeter arrow', () => {
     const overlay = overlayOf(canvas);
     const mine = mineOf(m).battlefield.map((c) => c.id);
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Choose a target'), selectables([mine[0]!, mine[1]!], 1, 2)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([mine[0]!, mine[1]!], 1, 2)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     expect(overlay.querySelector('[data-testid="targeter"]')).toBeNull();
@@ -594,7 +489,7 @@ describe('dragging a card, and the targeter arrow', () => {
     const { s, m, canvas } = await gestureBoard();
     const overlay = overlayOf(canvas);
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Choose a target'), selectables([mine[0]!, mine[1]!], 1, 2)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([mine[0]!, mine[1]!], 1, 2)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     boxAt(overlay, 0, 0, 800, 600);
     boxAt(cardEl(canvas, mine[0]!), 0, 0); // tail: centre (20, 28)
@@ -633,7 +528,7 @@ describe('dragging a card, and the targeter arrow', () => {
     canvas.querySelector('[data-board-overlay]')?.remove();
     expect(canvas.querySelector('[data-board-overlay]')).toBeNull();
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Choose two'), selectables([mine[0]!, mine[1]!], 1, 2)])) s.send(f);
+    for (const f of notify([promptFrame('Choose two'), selectablesFrame([mine[0]!, mine[1]!], 1, 2)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     fireEvent.pointerDown(cardEl(canvas, mine[0]!), { button: 0, clientX: 10, clientY: 10 });
@@ -652,7 +547,7 @@ describe('dragging a card, and the targeter arrow', () => {
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
     // Forge offers only the opponent's creature — nothing of the viewer's to
     // drag from, which is the ordinary shape of a targeting input.
-    for (const f of notify([prompt('Choose a target'), selectables([theirs[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     const stack = canvas.querySelector<HTMLElement>('[data-zone="stack"]') ?? canvas.querySelector<HTMLElement>('.board')!;
@@ -668,19 +563,12 @@ describe('dragging a card, and the targeter arrow', () => {
   // selection accepts; a face it did not name takes no arrow and no release.
   describe('a selection that names its players', () => {
     const withPlayers = (cards: number[], players: number[]) =>
-      parseServerFrame({
-        kind: 'notify',
-        method: 'setSelectables',
-        cards: cards.map((id) => ({ kind: 'card', id })),
-        min: 1,
-        max: 1,
-        players: players.map((id) => ({ kind: 'player', id })),
-      });
+      parseServerFrame({ ...selectablesFrame(cards, 1, 1), players: players.map((id) => ({ kind: 'player', id })) });
 
     async function pointAtFace(players: number[]) {
       const { s, m, canvas } = await gestureBoard();
       const theirs = theirsOf(m).battlefield.map((c) => c.id);
-      for (const f of notify([prompt('Choose a target')])) s.send(f);
+      for (const f of notify([promptFrame('Choose a target')])) s.send(f);
       s.send(withPlayers([theirs[0]!], players));
       await untilMatch(m, () => expect(m.selectables).not.toBeNull());
       const stack = canvas.querySelector<HTMLElement>('[data-zone="stack"]') ?? canvas.querySelector<HTMLElement>('.board')!;
@@ -714,7 +602,7 @@ describe('dragging a card, and the targeter arrow', () => {
     const { s, m, canvas } = await gestureBoard();
     const overlay = overlayOf(canvas);
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Choose two'), selectables([mine[0]!, mine[1]!], 1, 2)])) s.send(f);
+    for (const f of notify([promptFrame('Choose two'), selectablesFrame([mine[0]!, mine[1]!], 1, 2)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     fireEvent.pointerDown(cardEl(canvas, mine[0]!), { button: 0, clientX: 10, clientY: 10 });
@@ -729,7 +617,7 @@ describe('dragging a card, and the targeter arrow', () => {
   it('dispose takes the layer away: no arrow, no marks, and a drag sends nothing', async () => {
     const { s, m, canvas } = await gestureBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Choose two'), selectables([mine[0]!, mine[1]!], 1, 2)])) s.send(f);
+    for (const f of notify([promptFrame('Choose two'), selectablesFrame([mine[0]!, mine[1]!], 1, 2)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     gestures!.dispose();
     gestures = null;
@@ -762,10 +650,10 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
     const { s, m, canvas } = await gestureBoard();
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
     const blocker = mineOf(m).battlefield[0]!.id;
-    s.send(phaseDelta('COMBAT_DECLARE_BLOCKERS', theirsOf(m).id));
+    s.send(parseServerFrame(phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', theirsOf(m).id)));
     s.send(attackingDelta([theirs[0]!]));
     await untilMatch(m, () => expect(m.view!.phase).toBe('COMBAT_DECLARE_BLOCKERS'));
-    for (const f of notify([prompt('Select a blocker'), actionable([blocker]), highlight([theirs[0]!], true)])) s.send(f);
+    for (const f of notify([promptFrame('Select a blocker'), weaklyFrame([blocker]), highlightFrame([theirs[0]!], true)])) s.send(f);
     await untilMatch(m, () => expect(m.highlighted!.size).toBe(1));
     // Forge publishes NO selection in combat declaration, so lane A's rule
     // (`!selectionOpen`) leaves the blocker arrangeable. This layer must still win.
@@ -782,7 +670,7 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
   it('outside combat declaration, arranging wins even on a card Forge offered — and a CLICK still plays it', async () => {
     const { s, m, canvas } = await gestureBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([mine[0]!, mine[1]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([mine[0]!, mine[1]!])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.size).toBe(2));
     // At priority Forge's ACTIONABLE set names most of the viewer's own
     // permanents — "you could", not "I am asking" — and lane A keeps those
@@ -808,7 +696,7 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
     // A selection is open and names only the OPPONENT's creature, so the
     // viewer's own battlefield is all un-offered — and all arrangeable.
-    for (const f of notify([prompt('Choose a target'), selectables([theirs[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     for (const id of mine) cardEl(canvas, id).setAttribute('data-arrange-card', 'creatures');
     expect(boardInteraction(m).selectable.has(mine[0]!)).toBe(false);
@@ -881,7 +769,7 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
     const { s, m, canvas } = await declaringAttackersBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
     const [offered, from] = [mine[0]!, mine[1]!];
-    for (const f of notify([prompt('Declare attackers'), actionable([offered])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([offered])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.size).toBe(1));
     cardEl(canvas, from).setAttribute('data-arrange-card', 'creatures');
     boxAt(overlayOf(canvas), 0, 0, 800, 600);
@@ -910,7 +798,7 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
     const land = mineOf(m).battlefield[0]!.id;
     // Forge's payment input: the bar first (it is emitted before the prompt), then
     // the prompt naming the ability paid for, then what can pay.
-    for (const f of [autoBar(true), promptFor('Pay {1}{U}', land), actionable([land])]) s.send(f);
+    for (const f of notify([buttonsFrame({ label1: 'Auto', enable1: true, focus1: true }), promptFrame('Pay {1}{U}', { card: land }), weaklyFrame([land])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(land)).toBe(true));
     expect(cardEl(canvas, land).hasAttribute('data-arrange-card')).toBe(true);
 
@@ -927,7 +815,7 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
     const land = mineOf(m).battlefield[0]!.id;
     // `InputPayMana.java:391` — the input's FIRST bar, Auto present and disabled.
     // Tapping sources by hand is exactly what this window is for.
-    for (const f of [autoBar(false), promptFor('Pay {7}', land), actionable([land])]) s.send(f);
+    for (const f of notify([buttonsFrame({ label1: 'Auto', enable1: false, focus1: false }), promptFrame('Pay {7}', { card: land }), weaklyFrame([land])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(land)).toBe(true));
 
     drag(cardEl(canvas, land), canvas.querySelector<HTMLElement>('[data-zone="battlefield"]')!);
@@ -944,12 +832,12 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
   it('a STALE Auto bar does not make this layer claim the press: the prompt, not the bar, says which input is live', async () => {
     const { s, m, canvas } = await gestureBoard();
     const land = mineOf(m).battlefield[0]!.id;
-    for (const f of [autoBar(true), promptFor('Pay {1}{U}', land), actionable([land])]) s.send(f);
+    for (const f of notify([buttonsFrame({ label1: 'Auto', enable1: true, focus1: true }), promptFrame('Pay {1}{U}', { card: land }), weaklyFrame([land])])) s.send(f);
     await untilMatch(m, () => expect(m.promptCard).toBe(land));
 
     // The payment ends and priority comes back. Forge's next PROMPT names no
     // card; the Auto bar has not been replaced yet.
-    s.send(prompt('Priority'));
+    s.send(parseServerFrame(promptFrame('Priority')));
     await untilMatch(m, () => expect(m.promptCard).toBeNull());
     expect(m.buttons!.label1).toBe('Auto'); // still stale, and still enabled
     expect(m.buttons!.enable1).toBe(true);
@@ -971,7 +859,7 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
   it('an ordinary priority window with its own bar is arranging’s, land and all', async () => {
     const { s, m, canvas } = await gestureBoard();
     const land = mineOf(m).battlefield[0]!.id;
-    for (const f of [okBar(), prompt('Priority'), actionable([land])]) s.send(f);
+    for (const f of notify([buttonsFrame(), promptFrame('Priority'), weaklyFrame([land])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(land)).toBe(true));
 
     expect(fireEvent.pointerDown(cardEl(canvas, land), { button: 0, clientX: 10, clientY: 10 })).toBe(true);
@@ -984,7 +872,7 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
   it('outside declare-attackers an arrangeable permanent starts no box-draw at all', async () => {
     const { s, m, canvas } = await gestureBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([mine[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([mine[0]!])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.size).toBe(1));
     cardEl(canvas, mine[1]!).setAttribute('data-arrange-card', 'creatures');
     boxAt(overlayOf(canvas), 0, 0, 800, 600);
@@ -1001,7 +889,7 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
   it('empty table space is unchanged: the box-draw still starts there', async () => {
     const { s, m, canvas } = await declaringAttackersBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Declare attackers'), actionable([mine[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([mine[0]!])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.size).toBe(1));
     // Every card arrangeable — the ZONE is not.
     for (const id of mine) cardEl(canvas, id).setAttribute('data-arrange-card', 'creatures');
@@ -1021,7 +909,7 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
     const { s, m, canvas } = await gestureBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Choose a target'), selectables([theirs[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     for (const id of mine) cardEl(canvas, id).setAttribute('data-arrange-card', 'creatures');
 
@@ -1045,7 +933,7 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
 async function declaringAttackersBoard() {
   const ctx = await gestureBoard();
   const me = mineOf(ctx.m);
-  ctx.s.send(phaseDelta('COMBAT_DECLARE_ATTACKERS', me.id));
+  ctx.s.send(parseServerFrame(phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me.id)));
   await untilMatch(ctx.m, () => expect(ctx.m.view!.phase).toBe('COMBAT_DECLARE_ATTACKERS'));
   expect(ctx.m.view!.activePlayerId).toBe(me.id);
   return ctx;
@@ -1062,7 +950,7 @@ describe.each([
   it('a click marks the card the moment the frame leaves, and the wire carries exactly one selectCard', async () => {
     const { s, m, canvas } = await declaringAttackersBoard();
     const attacker = mineOf(m).battlefield.find((c) => !c.tapped)!.id;
-    for (const f of notify([prompt('Declare attackers'), actionable([attacker])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([attacker])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(attacker)).toBe(true));
 
     const li = cardEl(canvas, attacker);
@@ -1076,7 +964,7 @@ describe.each([
   it('the mark never claims Forge’s tapped state: an untapped attacker stays untapped', async () => {
     const { s, m, canvas } = await declaringAttackersBoard();
     const card = mineOf(m).battlefield.find((c) => !c.tapped)!;
-    for (const f of notify([prompt('Declare attackers'), actionable([card.id])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([card.id])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(card.id)).toBe(true));
 
     fireEvent.click(cardEl(canvas, card.id).querySelector('button')!);
@@ -1093,7 +981,7 @@ describe.each([
   it('Forge agreed: its own Attacking takes the mark over', async () => {
     const { s, m, canvas } = await declaringAttackersBoard();
     const attacker = mineOf(m).battlefield.find((c) => !c.tapped)!.id;
-    for (const f of notify([prompt('Declare attackers'), actionable([attacker])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([attacker])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(attacker)).toBe(true));
     fireEvent.click(cardEl(canvas, attacker).querySelector('button')!);
     await waitFor(() => expect(cardEl(canvas, attacker).dataset.attackIntent).toBe('sent'));
@@ -1105,7 +993,7 @@ describe.each([
   it('Forge did NOT declare it: the disagreement is shown, not papered over', async () => {
     const { s, m, canvas } = await declaringAttackersBoard();
     const attacker = mineOf(m).battlefield.find((c) => !c.tapped)!.id;
-    for (const f of notify([prompt('Declare attackers'), actionable([attacker])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([attacker])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(attacker)).toBe(true));
     fireEvent.click(cardEl(canvas, attacker).querySelector('button')!);
     await waitFor(() => expect(cardEl(canvas, attacker).dataset.attackIntent).toBe('sent'));
@@ -1113,7 +1001,7 @@ describe.each([
     // Forge speaks again and still offers the card. `pushAttackerCandidates`
     // drops the attackers it HAS declared, so an id re-offered is an id it did
     // not take — Forge wins, and the card says so.
-    s.send(actionable([attacker]));
+    s.send(parseServerFrame(weaklyFrame([attacker])));
     await waitFor(() => expect(cardEl(canvas, attacker).dataset.attackIntent).toBe('refused'));
     expect(cardEl(canvas, attacker).hasAttribute('data-tapped')).toBe(false);
   });
@@ -1121,7 +1009,7 @@ describe.each([
   it('outside declare-attackers nothing is marked at all', async () => {
     const { s, m, canvas } = await gestureBoard();
     const card = mineOf(m).battlefield[0]!.id;
-    for (const f of notify([prompt('Priority'), actionable([card])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([card])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(card)).toBe(true));
     fireEvent.click(cardEl(canvas, card).querySelector('button')!);
     await s.untilClientFrames(1);
@@ -1131,7 +1019,7 @@ describe.each([
   it('a card React draws again as a new element gets its mark back', async () => {
     const { s, m, canvas } = await declaringAttackersBoard();
     const attacker = mineOf(m).battlefield.find((c) => !c.tapped)!.id;
-    for (const f of notify([prompt('Declare attackers'), actionable([attacker])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([attacker])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(attacker)).toBe(true));
     fireEvent.click(cardEl(canvas, attacker).querySelector('button')!);
     await waitFor(() => expect(cardEl(canvas, attacker).dataset.attackIntent).toBe('sent'));
@@ -1147,7 +1035,7 @@ describe.each([
   it('dispose takes every mark away', async () => {
     const { s, m, canvas } = await declaringAttackersBoard();
     const attacker = mineOf(m).battlefield.find((c) => !c.tapped)!.id;
-    for (const f of notify([prompt('Declare attackers'), actionable([attacker])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([attacker])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(attacker)).toBe(true));
     fireEvent.click(cardEl(canvas, attacker).querySelector('button')!);
     await waitFor(() => expect(cardEl(canvas, attacker).dataset.attackIntent).toBe('sent'));
@@ -1165,7 +1053,7 @@ describe('§B.2 — a box-draw declares several attackers, and only ones Forge o
     const { s, m, canvas } = await declaringAttackersBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
     const [a, b, far] = [mine[0]!, mine[1]!, mine[2]!];
-    for (const f of notify([prompt('Declare attackers'), actionable([a, b, far])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([a, b, far])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.size).toBe(3));
 
     boxAt(overlayOf(canvas), 0, 0, 800, 600);
@@ -1196,7 +1084,7 @@ describe('§B.2 — a box-draw declares several attackers, and only ones Forge o
     const notOffered = mine[1]!;
     // Forge names ONE of the two creatures under the box, and the opponent's
     // creature is under it too.
-    for (const f of notify([prompt('Declare attackers'), actionable([offered])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([offered])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.size).toBe(1));
 
     boxAt(overlayOf(canvas), 0, 0, 800, 600);
@@ -1218,7 +1106,7 @@ describe('§B.2 — a box-draw declares several attackers, and only ones Forge o
   it('a box that never passes the slop is a click, and sends nothing of its own', async () => {
     const { s, m, canvas } = await declaringAttackersBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Declare attackers'), actionable([mine[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([mine[0]!])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.size).toBe(1));
     boxAt(overlayOf(canvas), 0, 0, 800, 600);
     boxAt(cardEl(canvas, mine[0]!), 100, 100);
@@ -1247,7 +1135,7 @@ describe('a finger on empty board never draws a box: it stays the browser’s pa
   async function attackersOffered() {
     const board = await declaringAttackersBoard();
     const mine = mineOf(board.m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Declare attackers'), actionable([mine[0]!, mine[1]!])])) board.s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([mine[0]!, mine[1]!])])) board.s.send(f);
     await untilMatch(board.m, () => expect(boardInteraction(board.m).selectable.size).toBe(2));
     boxAt(overlayOf(board.canvas), 0, 0, 800, 600);
     boxAt(cardEl(board.canvas, mine[0]!), 120, 120);
@@ -1289,7 +1177,7 @@ describe('a finger on empty board never draws a box: it stays the browser’s pa
   it('inside a selection, a finger’s sideways swipe over a sideways-scrolling lane is the lane’s scroll, not the pointing drag', async () => {
     const { s, m, canvas } = await gestureBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Choose a target'), selectables([mine[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([mine[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     const lane = canvas.querySelector<HTMLElement>('[data-zone="battlefield"]')!;
     lane.style.touchAction = 'pan-x';
@@ -1311,8 +1199,8 @@ describe('the London mulligan’s bottom pick: a hand card is a click, never an 
   it('a press on an offered hand card is not claimed, and moving the pointer draws nothing', async () => {
     const { s, m, canvas } = await gestureBoard();
     // What Forge sends for the bottom pick: its prompt and bar (the input is live), and its own flag; no selection, no actionable set.
-    for (const f of notify([prompt('Return 1 card(s) to the bottom of your library'), okBar()])) s.send(f);
-    s.send(stateDelta({ [GAME_KEY]: { _type: 3, _id: 1, Mulligan: { t: 'bool', v: true } } }));
+    for (const f of notify([promptFrame('Return 1 card(s) to the bottom of your library'), buttonsFrame()])) s.send(f);
+    s.send(parseServerFrame(deltaFrame(++seq, { [GAME_KEY]: { _type: 3, _id: 1, Mulligan: { t: 'bool', v: true } } })));
     const hand = mineOf(m).hand!.map((c) => c.id);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(hand[0]!), 'Forge’s flag offers the hand').toBe(true));
     const card = cardEl(canvas, hand[0]!);
@@ -1333,7 +1221,7 @@ describe('the London mulligan’s bottom pick: a hand card is a click, never an 
  */
 describe('a box drawn over the viewer’s own lands taps them, one at a time', () => {
   /** A card's `Tapped`, as Forge reports it. */
-  const tappedDelta = (id: number, v = true): ServerFrame => stateDelta({ [String(id)]: { _type: 0, _id: id, Tapped: { t: 'bool', v } } });
+  const tappedDelta = (id: number, v = true): ServerFrame => parseServerFrame(deltaFrame(++seq, { [String(id)]: { _type: 0, _id: id, Tapped: { t: 'bool', v } } }));
   /** What Forge sends the moment it takes a click at priority, before any state: the offer is withdrawn. */
   const offerWithdrawn = (): ServerFrame => parseServerFrame({ kind: 'notify', method: 'clearWeaklySelectable' });
 
@@ -1348,20 +1236,20 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
     // The recorded game left most of this seat's permanents tapped: untap them, as an untap step would.
     const untap = mineOf(m).battlefield.filter((c) => c.tapped).map((c) => c.id);
     if (untap.length > 0) {
-      s.send(stateDelta(Object.fromEntries(untap.map((id) => [String(id), { _type: 0, _id: id, Tapped: { t: 'bool', v: false } }]))));
+      s.send(parseServerFrame(deltaFrame(++seq, Object.fromEntries(untap.map((id) => [String(id), { _type: 0, _id: id, Tapped: { t: 'bool', v: false } }])))));
       await untilMatch(m, () => expect(mineOf(m).battlefield.some((c) => c.tapped)).toBe(false));
     }
     const lands = mineOf(m).battlefield.filter((c) => c.card.typeLine.includes('Land')).map((c) => c.id);
     const tap = lands.filter((_, i) => tapped(i));
     if (tap.length > 0) {
-      s.send(stateDelta(Object.fromEntries(tap.map((id) => [String(id), { _type: 0, _id: id, Tapped: { t: 'bool', v: true } }]))));
+      s.send(parseServerFrame(deltaFrame(++seq, Object.fromEntries(tap.map((id) => [String(id), { _type: 0, _id: id, Tapped: { t: 'bool', v: true } }])))));
       await untilMatch(m, () => expect(mineOf(m).battlefield.filter((c) => c.tapped)).toHaveLength(tap.length));
     }
     const mine = mineOf(m).battlefield;
     const other = mine.find((c) => !c.card.typeLine.includes('Land'))?.id;
     expect(lands.length, 'the fixture gives this seat two lands').toBeGreaterThanOrEqual(2);
     const offered = other === undefined ? lands : [...lands, other];
-    for (const f of notify([prompt('Priority'), actionable(offered), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame(offered), buttonsFrame()])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.size).toBe(offered.length));
     boxAt(overlayOf(canvas), 0, 0, 800, 600);
     lands.forEach((id, i) => boxAt(cardEl(canvas, id), 120 + i * 60, 120));
@@ -1412,7 +1300,7 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
     // Forge takes the click, taps the land, and only then offers the board again.
     await deliver(s, m, [offerWithdrawn(), tappedDelta(lands[0]!)]);
     expect(await s.framesFrom(m), 'tapped, but not offered again yet: still waiting').toHaveLength(1);
-    for (const f of notify([prompt('Priority'), actionable(offered.filter((id) => id !== lands[0])), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame(offered.filter((id) => id !== lands[0])), buttonsFrame()])) s.send(f);
     await s.untilClientFrames(2);
     expect((await sent(s, m))[1]).toEqual(['selectCard', lands[1]]);
   });
@@ -1426,18 +1314,18 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
   it('the next land waits for Forge’s next input, not just the board’s tapped land: a click on the old one is refused', async () => {
     const { s, m, lands, offered, sweep } = await landsOffered();
     const rest = offered.filter((id) => id !== lands[0]);
-    for (const f of notify([prompt('Priority'), actionable(offered), okBar()])) s.send(f, 6);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame(offered), buttonsFrame()])) s.send(f, 6);
     await untilMatch(m, () => expect(m.inputId).toBe(6));
     sweep(700, 300);
     await s.untilClientFrames(1);
 
     // The land is tapped and the old window is drawn again: its input is still 6.
     await deliver(s, m, [offerWithdrawn(), tappedDelta(lands[0]!)]);
-    for (const f of notify([prompt('Priority'), actionable(rest), okBar()])) s.send(f, 6);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame(rest), buttonsFrame()])) s.send(f, 6);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.size).toBe(rest.length));
     expect(await s.framesFrom(m), 'nothing goes out on the input the first land answered').toHaveLength(1);
 
-    for (const f of notify([prompt('Priority'), actionable(rest), okBar()])) s.send(f, 7);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame(rest), buttonsFrame()])) s.send(f, 7);
     await s.untilClientFrames(2);
     expect(await sent(s, m)).toEqual([
       ['selectCard', lands[0]],
@@ -1495,7 +1383,7 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
     expect(answerAsk(m, 's0-1', 'getAbilityToPlay', { kind: 'spellAbility', id: 249, label: '{T}: Add {W}.' })).toBe(true);
     s.send(offerWithdrawn());
     s.send(tappedDelta(lands[0]!));
-    for (const f of notify([prompt('Priority'), actionable(offered.filter((id) => id !== lands[0])), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame(offered.filter((id) => id !== lands[0])), buttonsFrame()])) s.send(f);
     // The first land, the ability answered by hand, the second land.
     await s.untilClientFrames(3);
     expect((await sent(s, m)).filter((f) => Array.isArray(f) && f[0] === 'selectCard')).toEqual([
@@ -1510,9 +1398,9 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
     await s.untilClientFrames(1);
     s.send(offerWithdrawn());
     s.send(tappedDelta(lands[0]!));
-    for (const f of notify([prompt('Choose a target'), selectables([lands[1]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([lands[1]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
-    await deliver(s, m, notify([prompt('Priority'), actionable([lands[1]!]), okBar()]));
+    await deliver(s, m, notify([promptFrame('Priority'), weaklyFrame([lands[1]!]), buttonsFrame()]));
     expect((await sent(s, m)), 'the land a selection named was not tapped by a sweep that had ended').toEqual([['selectCard', lands[0]]]);
     // The land the sweep never reached is no longer drawn pending once the sweep ends.
     expect(cardEl(canvas, lands[1]!).hasAttribute(TAPPED_PENDING_ATTR)).toBe(false);
@@ -1537,7 +1425,7 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
     expect(await s.framesFrom(m), 'the second waits for Forge').toHaveLength(1);
     await deliver(s, m, [offerWithdrawn(), tappedDelta(lands[0]!, false)]);
     expect(await s.framesFrom(m), 'untapped, but not offered again yet: still waiting').toHaveLength(1);
-    for (const f of notify([prompt('Priority'), actionable(offered), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame(offered), buttonsFrame()])) s.send(f);
     await s.untilClientFrames(2);
     expect((await sent(s, m))[1]).toEqual(['selectCard', lands[1]]);
   });
@@ -1549,12 +1437,12 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
    */
   it('an untap sweep goes on in the same input: Forge opens no new one for an undo', async () => {
     const { s, m, lands, offered, sweep } = await landsOffered(() => true);
-    for (const f of notify([prompt('Priority'), actionable(offered), okBar()])) s.send(f, 12);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame(offered), buttonsFrame()])) s.send(f, 12);
     await untilMatch(m, () => expect(m.inputId).toBe(12));
     sweep(700, 300);
     await s.untilClientFrames(1);
     await deliver(s, m, [offerWithdrawn(), tappedDelta(lands[0]!, false)]);
-    for (const f of notify([prompt('Priority'), actionable(offered), okBar()])) s.send(f, 12);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame(offered), buttonsFrame()])) s.send(f, 12);
     await s.untilClientFrames(2);
     expect(await sent(s, m)).toEqual([
       ['selectCard', lands[0]],
@@ -1588,7 +1476,7 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
 
   it('a tapped land Forge does not offer (its mana spent) is not untapped by a box', async () => {
     const { s, m, lands, offered, sweep } = await landsOffered(() => true);
-    for (const f of notify([prompt('Priority'), actionable(offered.filter((id) => id !== lands[0])), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame(offered.filter((id) => id !== lands[0])), buttonsFrame()])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(lands[0]!)).toBe(false));
     sweep(700, 300);
     await s.untilClientFrames(1);
@@ -1598,7 +1486,7 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
   it('with no land of this seat’s to tap, a press on the table starts no box', async () => {
     const { s, m, canvas } = await gestureBoard();
     const creature = mineOf(m).battlefield.find((c) => !c.card.typeLine.includes('Land'))!.id;
-    for (const f of notify([prompt('Priority'), actionable([creature]), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([creature]), buttonsFrame()])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.size).toBe(1));
     const zone = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
     fireEvent.pointerDown(zone, { button: 0, clientX: 100, clientY: 100 });
@@ -1626,7 +1514,7 @@ describe('Q14 — a click or a box pulls declared attackers back', () => {
     const mine = mineOf(ctx.m).battlefield.map((c) => c.id);
     const [a, b, free] = [mine[0]!, mine[1]!, mine[2]!];
     ctx.s.send(attackingDelta([a, b]));
-    for (const f of notify([prompt('Declare attackers'), actionable([a, b, free])])) ctx.s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), weaklyFrame([a, b, free])])) ctx.s.send(f);
     await untilMatch(ctx.m, () => expect(boardInteraction(ctx.m).selectable.size).toBe(3));
     await untilMatch(ctx.m, () => expect(mineOf(ctx.m).battlefield.find((c) => c.id === a)!.attacking).toBe(true));
     boxAt(overlayOf(ctx.canvas), 0, 0, 800, 600);
@@ -1681,10 +1569,10 @@ describe('§B.3 — a blocker is assigned by dragging it onto an attacker', () =
     const { s, m } = ctx;
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
     const blocker = mineOf(m).battlefield[0]!.id;
-    s.send(phaseDelta('COMBAT_DECLARE_BLOCKERS', theirsOf(m).id));
+    s.send(parseServerFrame(phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', theirsOf(m).id)));
     s.send(attackingDelta([theirs[0]!, theirs[1]!]));
     await untilMatch(m, () => expect(m.view!.phase).toBe('COMBAT_DECLARE_BLOCKERS'));
-    for (const f of notify([prompt('Select a blocker'), actionable([blocker]), highlight([theirs[0]!], true)])) s.send(f);
+    for (const f of notify([promptFrame('Select a blocker'), weaklyFrame([blocker]), highlightFrame([theirs[0]!], true)])) s.send(f);
     await untilMatch(m, () => expect(m.highlighted!.size).toBe(1));
     return { ...ctx, blocker, attackers: [theirs[0]!, theirs[1]!] as const };
   }
@@ -1700,8 +1588,8 @@ describe('§B.3 — a blocker is assigned by dragging it onto an attacker', () =
     await s.untilClientFrames(1);
     expect(await sent(s, m)).toEqual([['selectCard', attackers[1]]]);
     // `InputBlock.setCurrentAttacker`: the old one unmarked, the new one marked.
-    s.send(highlight([attackers[0]!], false));
-    s.send(highlight([attackers[1]!], true));
+    s.send(parseServerFrame(highlightFrame([attackers[0]!], false)));
+    s.send(parseServerFrame(highlightFrame([attackers[1]!], true)));
     await s.untilClientFrames(2);
     expect(await sent(s, m)).toEqual([
       ['selectCard', attackers[1]],
@@ -1743,10 +1631,10 @@ describe('§B.3 — a blocker is assigned by dragging it onto an attacker', () =
     const { s, m, canvas } = await gestureBoard();
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
     const blocker = mineOf(m).battlefield[0]!.id;
-    s.send(phaseDelta('COMBAT_DECLARE_BLOCKERS', theirsOf(m).id));
+    s.send(parseServerFrame(phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', theirsOf(m).id)));
     s.send(attackingDelta([theirs[0]!]));
     await untilMatch(m, () => expect(m.view!.phase).toBe('COMBAT_DECLARE_BLOCKERS'));
-    for (const f of notify([prompt('Priority'), actionable([blocker])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([blocker])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(blocker)).toBe(true));
     expect(boardInteraction(m).selectable.has(theirs[0]!)).toBe(false);
 
@@ -1773,7 +1661,7 @@ describe('a block already assigned stays clickable, and draws its own arrow', ()
     const blocker = mineOf(m).battlefield[0]!.id;
     /** Forge's `CombatView`: the blocker planned on the first attacker (`pblk`), or on none. */
     const combat = (pblk: number[], blk: number[] = [], second: number[] = []): ServerFrame =>
-      stateDelta({
+      parseServerFrame(deltaFrame(++seq, {
         [GAME_KEY]: {
           _type: 3,
           _id: 1,
@@ -1788,14 +1676,14 @@ describe('a block already assigned stays clickable, and draws its own arrow', ()
             pblk: [pblk, second],
           },
         },
-      });
-    s.send(phaseDelta('COMBAT_DECLARE_BLOCKERS', theirsOf(m).id));
+      }));
+    s.send(parseServerFrame(phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', theirsOf(m).id)));
     s.send(attackingDelta([theirs[0]!, theirs[1]!]));
     await untilMatch(m, () => expect(m.view!.phase).toBe('COMBAT_DECLARE_BLOCKERS'));
     // `pushBlockerCandidates` has dropped it (it is assigned, not a candidate
     // any more); only the wire's planned map still names it. The attacker it
     // blocks is `InputBlock`'s current one.
-    for (const f of notify([prompt('Select a blocker'), actionable([]), highlight([theirs[0]!], true)])) s.send(f);
+    for (const f of notify([promptFrame('Select a blocker'), weaklyFrame([]), highlightFrame([theirs[0]!], true)])) s.send(f);
     s.send(combat([blocker]));
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(blocker)).toBe(true));
     return { ...ctx, blocker, attacker: theirs[0]!, other: theirs[1]!, combat };
@@ -1827,15 +1715,15 @@ describe('a block already assigned stays clickable, and draws its own arrow', ()
     expect(await sent(s, m)).toEqual([['selectCard', blocker]]);
     // Forge undoes it and offers it again as a candidate.
     s.send(combat([]));
-    for (const f of notify([actionable([blocker])])) s.send(f);
+    for (const f of notify([weaklyFrame([blocker])])) s.send(f);
     await s.untilClientFrames(2);
     expect(await sent(s, m)).toEqual([
       ['selectCard', blocker],
       ['selectCard', other],
     ]);
     // `setCurrentAttacker`: the other attacker is current now, and the blocker's click follows.
-    s.send(highlight([attacker], false));
-    s.send(highlight([other], true));
+    s.send(parseServerFrame(highlightFrame([attacker], false)));
+    s.send(parseServerFrame(highlightFrame([other], true)));
     await s.untilClientFrames(3);
     expect(await sent(s, m)).toEqual([
       ['selectCard', blocker],
@@ -1846,7 +1734,7 @@ describe('a block already assigned stays clickable, and draws its own arrow', ()
 
   it('a creature Forge still offers as a candidate (it can block one more) keeps its first block', async () => {
     const { s, m, canvas, blocker, other } = await alreadyBlocking();
-    await deliver(s, m, notify([actionable([blocker])]));
+    await deliver(s, m, notify([weaklyFrame([blocker])]));
     drag(cardEl(canvas, blocker), cardEl(canvas, other));
     await s.untilClientFrames(1);
     expect(await sent(s, m)).toEqual([['selectCard', other]]);
@@ -1882,15 +1770,15 @@ describe('a block already assigned stays clickable, and draws its own arrow', ()
     const { s, m, canvas, blocker, attacker } = await alreadyBlocking();
     // `GameView.updateCombat` starts sending `blk` too once declare-blockers
     // has resolved (`Combat.java:677-679`) — the step ending, as Forge sends it.
-    s.send(phaseDelta('COMBAT_FIRST_STRIKE_DAMAGE', theirsOf(m).id));
+    s.send(parseServerFrame(phaseDelta(++seq, 'COMBAT_FIRST_STRIKE_DAMAGE', theirsOf(m).id)));
     s.send(
-      stateDelta({
+      parseServerFrame(deltaFrame(++seq, {
         [GAME_KEY]: {
           _type: 3,
           _id: 1,
           CombatView: { t: 'combat', atk: [[attacker]], def: [[1, mineOf(m).id]], blk: [[blocker]], pblk: [[blocker]] },
         },
-      }),
+      })),
     );
     await untilMatch(m, () => expect(declaringBlockers(m)).toBe(false));
     await waitFor(() =>
@@ -1909,14 +1797,14 @@ describe('on the attacking screen, the defender’s blocks draw as they are assi
     const attacker = mineOf(m).battlefield[0]!.id;
     const blocker = theirsOf(m).battlefield[0]!.id;
     const combat = (pblk: number[]): ServerFrame =>
-      stateDelta({
+      parseServerFrame(deltaFrame(++seq, {
         [GAME_KEY]: {
           _type: 3,
           _id: 1,
           CombatView: { t: 'combat', atk: [[attacker]], def: [[1, theirsOf(m).id]], blk: [[]], pblk: [pblk] },
         },
-      });
-    s.send(phaseDelta('COMBAT_DECLARE_BLOCKERS', mineOf(m).id));
+      }));
+    s.send(parseServerFrame(phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', mineOf(m).id)));
     s.send(attackingDelta([attacker]));
     await untilMatch(m, () => expect(m.view!.phase).toBe('COMBAT_DECLARE_BLOCKERS'));
     expect(declaringBlockers(m)).toBe(false);
@@ -1937,7 +1825,7 @@ describe('an attacker’s arrows go the moment its ram sets off', () => {
     const [first, second] = theirsOf(m).battlefield.map((c) => c.id) as [number, number];
     const blocker = mineOf(m).battlefield[0]!.id;
     const combat = (on: boolean): ServerFrame =>
-      stateDelta({
+      parseServerFrame(deltaFrame(++seq, {
         [GAME_KEY]: {
           _type: 3,
           _id: 1,
@@ -1945,9 +1833,9 @@ describe('an attacker’s arrows go the moment its ram sets off', () => {
             ? { t: 'combat', atk: [[first], [second]], def: [[1, mineOf(m).id], [1, mineOf(m).id]], blk: [[blocker], []], pblk: [[blocker], []] }
             : null,
         },
-      });
+      }));
     const arrow = (key: string) => overlayOf(canvas).querySelector(`[data-testid="stack-target-arrow"][data-key="${key}"]`);
-    s.send(phaseDelta('COMBAT_DAMAGE', theirsOf(m).id));
+    s.send(parseServerFrame(phaseDelta(++seq, 'COMBAT_DAMAGE', theirsOf(m).id)));
     s.send(attackingDelta([first, second]));
     s.send(combat(true));
     await waitFor(() => expect([arrow(`combat:${first}`), arrow(`combat:${second}`), arrow(`block:${blocker}:${first}`)]).not.toContain(null));
@@ -1960,7 +1848,7 @@ describe('an attacker’s arrows go the moment its ram sets off', () => {
 
     // Home again, and the board repainted: still gone, for as long as this combat stands.
     cardEl(canvas, first).removeAttribute(RAMMING_ATTR);
-    s.send(phaseDelta('COMBAT_END', theirsOf(m).id));
+    s.send(parseServerFrame(phaseDelta(++seq, 'COMBAT_END', theirsOf(m).id)));
     await untilMatch(m, () => expect(m.view!.phase).toBe('COMBAT_END'));
     await frame();
     expect(arrow(`combat:${first}`)).toBeNull();
@@ -1988,9 +1876,9 @@ describe('an attacker’s arrows go the moment its ram sets off', () => {
  */
 const cardStateKeyOf = (id: number) => String((4 << 28) | (id * 16));
 const retypeDelta = (id: number, core: string[], sub: string[] = []): ServerFrame =>
-  stateDelta({
+  parseServerFrame(deltaFrame(++seq, {
     [cardStateKeyOf(id)]: { _type: 4, _id: id * 16, Type: { t: 'cardtype', sup: [], core, sub, all: false, exc: [] } },
-  });
+  }));
 
 describe('X1/W14 — a drop on a planeswalker or a face attacks it; the defender’s frame goes first', () => {
   /** Declaring attackers, with the opponent's first battlefield card retyped a planeswalker. */
@@ -2005,7 +1893,7 @@ describe('X1/W14 — a drop on a planeswalker or a face attacks it; the defender
     // only ever offered while Forge's own bar for this exact window is live,
     // never merely because the phase changed and the actionable set named
     // this seat's own creatures.
-    for (const f of notify([prompt('Declare attackers'), attackBar(), actionable([attacker])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), buttonsFrame({ label2: 'Alpha Strike' }), weaklyFrame([attacker])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(attacker)).toBe(true));
     return { ...ctx, attacker, pw };
   }
@@ -2018,7 +1906,7 @@ describe('X1/W14 — a drop on a planeswalker or a face attacks it; the defender
     // Only the defender's click until Forge marks the planeswalker current (`InputAttack.setCurrentDefender`).
     await s.untilClientFrames(1);
     expect(await sent(s, m)).toEqual([['selectCard', pw]]);
-    s.send(highlight([pw], true));
+    s.send(parseServerFrame(highlightFrame([pw], true)));
     await s.untilClientFrames(2);
     expect(await sent(s, m)).toEqual([
       ['selectCard', pw],
@@ -2043,7 +1931,7 @@ describe('X1/W14 — a drop on a planeswalker or a face attacks it; the defender
     holdBoardClock();
     drag(cardEl(canvas, attacker), faceEl(canvas, opponent));
     await s.untilClientFrames(1);
-    s.send(highlightPlayers([opponent], true));
+    s.send(parseServerFrame(highlightFrame([opponent], true, 'player')));
     await s.untilClientFrames(2);
     expect(await sent(s, m)).toEqual([
       ['selectPlayer', opponent],
@@ -2054,7 +1942,7 @@ describe('X1/W14 — a drop on a planeswalker or a face attacks it; the defender
   it('a drop on the face Forge already has as the defender sends only the attacker', async () => {
     const { s, m, canvas, attacker } = await attackingBoard();
     const opponent = theirsOf(m).id;
-    s.send(highlightPlayers([opponent], true));
+    s.send(parseServerFrame(highlightFrame([opponent], true, 'player')));
     await untilMatch(m, () => expect(m.highlightedPlayers?.has(opponent)).toBe(true));
     drag(cardEl(canvas, attacker), faceEl(canvas, opponent));
     await s.untilClientFrames(1);
@@ -2066,13 +1954,13 @@ describe('X1/W14 — a drop on a planeswalker or a face attacks it; the defender
     const opponent = theirsOf(m).id;
     // Already declared: Forge's own CombatView says this band's defender is the opponent.
     s.send(
-      stateDelta({
+      parseServerFrame(deltaFrame(++seq, {
         [GAME_KEY]: {
           _type: 3,
           _id: 1,
           CombatView: { t: 'combat', atk: [[attacker]], def: [[1, opponent]], blk: [[]], pblk: [[]] },
         },
-      }),
+      })),
     );
     await untilMatch(m, () => expect(attackAssignment(m, attacker, { kind: 'player', id: opponent })).toBe('already'));
     drag(cardEl(canvas, attacker), faceEl(canvas, opponent));
@@ -2100,7 +1988,7 @@ describe('a box with a choice of defender is aimed before anything is sent', () 
       s.send(retypeDelta(pw, ['Planeswalker'], ['Jace']));
       await untilMatch(m, () => expect(theirsOf(m).battlefield.find((c) => c.id === pw)!.card.typeLine).toContain('Planeswalker'));
     }
-    for (const f of notify([prompt('Declare attackers'), attackBar(), actionable([a, b, far])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), buttonsFrame({ label2: 'Alpha Strike' }), weaklyFrame([a, b, far])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(far)).toBe(true));
     if (planeswalker) await untilMatch(m, () => expect(boardInteraction(m).selectable.has(pw)).toBe(true));
     boxAt(overlayOf(canvas), 0, 0, 800, 600);
@@ -2146,7 +2034,7 @@ describe('a box with a choice of defender is aimed before anything is sent', () 
     await s.untilClientFrames(1);
     expect(await sent(s, m), 'the defender alone, and the face’s own click swallowed').toEqual([['selectPlayer', opponent]]);
     expect(pending(), 'the group is let go at the press').toEqual([]);
-    s.send(highlightPlayers([opponent], true));
+    s.send(parseServerFrame(highlightFrame([opponent], true, 'player')));
     await s.untilClientFrames(3);
     expect(await sent(s, m)).toEqual([
       ['selectPlayer', opponent],
@@ -2162,7 +2050,7 @@ describe('a box with a choice of defender is aimed before anything is sent', () 
     press(cardEl(canvas, pw));
     await s.untilClientFrames(1);
     expect(await sent(s, m)).toEqual([['selectCard', pw]]);
-    s.send(highlight([pw], true));
+    s.send(parseServerFrame(highlightFrame([pw], true)));
     await s.untilClientFrames(3);
     expect(await sent(s, m)).toEqual([
       ['selectCard', pw],
@@ -2173,7 +2061,7 @@ describe('a box with a choice of defender is aimed before anything is sent', () 
 
   it('the defender Forge already has current: only the attackers go', async () => {
     const { s, m, canvas, a, b, opponent, sweep, press } = await boxBoard({ planeswalker: true });
-    s.send(highlightPlayers([opponent], true));
+    s.send(parseServerFrame(highlightFrame([opponent], true, 'player')));
     await untilMatch(m, () => expect(m.highlightedPlayers?.has(opponent)).toBe(true));
     sweep();
     press(faceEl(canvas, opponent));
@@ -2211,7 +2099,7 @@ describe('a box with a choice of defender is aimed before anything is sent', () 
     const { s, m, canvas, sweep, pending } = await boxBoard({ planeswalker: true });
     sweep();
     expect(pending()).toHaveLength(2);
-    await deliver(s, m, [phaseDelta('COMBAT_DECLARE_BLOCKERS', mineOf(m).id)]);
+    await deliver(s, m, notify([phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', mineOf(m).id)]));
     expect(pending()).toEqual([]);
     expect(canvas.hasAttribute('data-aiming')).toBe(false);
     expect(overlayOf(canvas).querySelector('[data-testid="targeter"]')).toBeNull();
@@ -2261,7 +2149,7 @@ describe('the arrow snaps only to a target the release would send', () => {
     const ctx = await declaringAttackersBoard();
     const { s, m, canvas } = ctx;
     const [attacker, other] = mineOf(m).battlefield.filter((c) => !c.tapped).map((c) => c.id) as [number, number];
-    for (const f of notify([prompt('Declare attackers'), attackBar(), actionable([attacker, other])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), buttonsFrame({ label2: 'Alpha Strike' }), weaklyFrame([attacker, other])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(other)).toBe(true));
     const overlay = overlayOf(canvas);
     boxAt(overlay, 0, 0, 800, 600);
@@ -2298,7 +2186,7 @@ describe('the arrow snaps only to a target the release would send', () => {
     const { s, m, canvas } = await gestureBoard();
     const overlay = overlayOf(canvas);
     const [source, target] = mineOf(m).battlefield.map((c) => c.id) as [number, number];
-    for (const f of notify([prompt('Choose two'), selectables([source, target], 1, 2)])) s.send(f);
+    for (const f of notify([promptFrame('Choose two'), selectablesFrame([source, target], 1, 2)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     boxAt(overlay, 0, 0, 800, 600);
     boxAt(cardEl(canvas, source), 100, 300, 80, 112);
@@ -2325,12 +2213,12 @@ describe('the arrow snaps only to a target the release would send', () => {
     const overlay = overlayOf(canvas);
     const spell = mineOf(m).battlefield[0]!.id;
     const theirs = theirsOf(m).battlefield[0]!.id;
-    for (const f of notify([prompt('Priority'), actionable([spell])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([spell])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(spell)).toBe(true));
     fireEvent.click(cardEl(canvas, spell).querySelector('button')!);
     await untilMatch(m, () => expect(m.lastSelectedCard).toBe(spell));
     // A selection that may take the source itself.
-    for (const f of notify([prompt('Choose a target'), selectables([spell, theirs], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([spell, theirs], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     boxAt(overlay, 0, 0, 800, 600);
     boxAt(cardEl(canvas, spell), 100, 300, 80, 112);
@@ -2353,12 +2241,12 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
     const spell = mine[0]!;
     // The player clicks the card to cast it…
-    for (const f of notify([prompt('Priority'), actionable([spell])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([spell])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(spell)).toBe(true));
     fireEvent.click(cardEl(canvas, spell).querySelector('button')!);
     await untilMatch(m, () => expect(m.lastSelectedCard).toBe(spell));
     // …and Forge answers with the target selection. No drag: just the pointer.
-    for (const f of notify([prompt('Choose a target'), selectables([theirs[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     const overlay = overlayOf(canvas);
@@ -2397,11 +2285,11 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
   it('a player is a legal target for the whole selection, but the arrow only snaps to their FACE — never their whole seat by default', async () => {
     const { s, m, canvas } = await gestureBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([mine[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([mine[0]!])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(mine[0]!)).toBe(true));
     fireEvent.click(cardEl(canvas, mine[0]!).querySelector('button')!);
     // No cards named at all — Forge is asking for a PLAYER.
-    for (const f of notify([prompt('Choose a target'), selectables([], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     expect(boardInteraction(m).selectablePlayers.size, 'both seats are legal targets throughout the selection').toBeGreaterThan(0);
 
@@ -2428,10 +2316,10 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     const { s, m, canvas } = await gestureBoard();
     const mine = mineOf(m).battlefield.map((c) => c.id);
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([mine[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([mine[0]!])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(mine[0]!)).toBe(true));
     fireEvent.click(cardEl(canvas, mine[0]!).querySelector('button')!);
-    for (const f of notify([prompt('Choose a target'), selectables([theirs[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     fireEvent.pointerMove(cardEl(canvas, theirs[0]!), { clientX: 220, clientY: 180 });
     const overlay = overlayOf(canvas);
@@ -2457,7 +2345,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
     // A selection with no preceding click of ours: the ability put itself on
     // the stack, so its source card is the only sensible tail.
-    for (const f of notify([prompt('Choose a target'), selectables([theirs[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     expect(m.lastSelectedCard).toBeNull();
     const origin = stackOrigin(m, canvas);
@@ -2489,33 +2377,15 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     // goes through `newObjects`, never `objectDeltas`: the client has not
     // seen this id before, and a delta to an unknown object is skipped
     // outright (`fold.ts` rule 4).
-    seq += 1;
-    s.send(
-      parseServerFrame({
-        kind: 'notify',
-        method: 'applyDelta',
-        payload: {
-          packet: {
-            seq,
-            checksum: 0,
-            checksumProperties: [],
-            newObjects: {
-              [String((2 << 28) | STACK_ID)]: { _type: 2, _id: STACK_ID, SourceCard: { t: 'int', v: SOURCE_ID } },
-            },
-            objectDeltas: {},
-            events: [],
-          },
-        },
-      }),
-    );
-    s.send(stateDelta({ [GAME_KEY]: { _type: 3, _id: 1, Stack: { t: 'list', v: [{ t: 'int', v: STACK_ID }] } } }));
+    s.send(parseServerFrame(deltaFrame(++seq, {}, { [String((2 << 28) | STACK_ID)]: { _type: 2, _id: STACK_ID, SourceCard: { t: 'int', v: SOURCE_ID } } })));
+    s.send(parseServerFrame(deltaFrame(++seq, { [GAME_KEY]: { _type: 3, _id: 1, Stack: { t: 'list', v: [{ t: 'int', v: STACK_ID }] } } })));
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(1));
     expect(m.view!.stack[0]!.sourceCardId, 'the synthetic stack item carries its source id').toBe(SOURCE_ID);
     expect(canvas.querySelector(`[data-board-card="${SOURCE_ID}"]`), 'the source has no board element').toBeNull();
     const stackEl = await waitFor(() => canvas.querySelector<HTMLElement>(`[data-stack-id="${STACK_ID}"]`)!);
     boxAt(stackEl, 500, 10, 120, 40); // centre (560, 30) — jsdom has no layout otherwise.
 
-    for (const f of notify([prompt('Choose a target'), selectables([theirs[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     expect(m.lastSelectedCard).toBeNull();
 
@@ -2534,7 +2404,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     const clicked = mineOf(m).hand![0]!.id;
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
     // A click of this seat's own, turns ago: on record, and nothing to do with what comes next.
-    for (const f of notify([prompt('Priority'), actionable([clicked])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([clicked])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     selectCard(m, clicked);
     expect(m.lastSelectedCard).toBe(clicked);
@@ -2542,24 +2412,8 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
 
     const SPELL = 9001;
     const STACK_ID = 9101;
-    seq += 1;
-    s.send(
-      parseServerFrame({
-        kind: 'notify',
-        method: 'applyDelta',
-        payload: {
-          packet: {
-            seq,
-            checksum: 0,
-            checksumProperties: [],
-            newObjects: { [String((2 << 28) | STACK_ID)]: { _type: 2, _id: STACK_ID, SourceCard: { t: 'int', v: SPELL } } },
-            objectDeltas: {},
-            events: [],
-          },
-        },
-      }),
-    );
-    s.send(stateDelta({ [GAME_KEY]: { _type: 3, _id: 1, Stack: { t: 'list', v: [{ t: 'int', v: STACK_ID }] } } }));
+    s.send(parseServerFrame(deltaFrame(++seq, {}, { [String((2 << 28) | STACK_ID)]: { _type: 2, _id: STACK_ID, SourceCard: { t: 'int', v: SPELL } } })));
+    s.send(parseServerFrame(deltaFrame(++seq, { [GAME_KEY]: { _type: 3, _id: 1, Stack: { t: 'list', v: [{ t: 'int', v: STACK_ID }] } } })));
     const item = await waitFor(() => {
       const el = canvas.querySelector<HTMLElement>(`[data-stack-id="${STACK_ID}"]`);
       expect(el).not.toBeNull();
@@ -2567,7 +2421,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     });
     boxAt(item, 500, 10, 120, 40); // centre (560, 30)
     // The spell's own question, as Forge announces it: the prompt names the spell.
-    for (const f of notify([promptFor('Sacrifice a land', SPELL), selectables([theirs[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Sacrifice a land', { card: SPELL }), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     fireEvent.pointerMove(cardEl(canvas, theirs[0]!), { clientX: 220, clientY: 180 });
@@ -2581,13 +2435,13 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     const hand = mineOf(m).hand!.map((c) => c.id);
     const clicked = hand[0]!;
     // Her own click, earlier: a land drop or a cast. On record until Forge asks about something else.
-    for (const f of notify([prompt('Priority'), actionable([clicked])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([clicked])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     selectCard(m, clicked);
     expect(m.lastSelectedCard).toBe(clicked);
     for (const id of hand) boxAt(cardEl(canvas, id), 100 + 50 * hand.indexOf(id), 400);
     // Forge's cleanup discard: `InputSelectCardsFromList` with no spell ability, so its prompt names no card.
-    for (const f of notify([prompt('Cleanup Phase\nSelect 1 card(s) to discard to bring your hand down to the maximum of 7 cards.'), selectables(hand, 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Cleanup Phase\nSelect 1 card(s) to discard to bring your hand down to the maximum of 7 cards.'), selectablesFrame(hand, 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     expect(m.promptCard).toBeNull();
     // Both tails `clickOrigin` could reach are on record — the last click and the fixture's stack
@@ -2619,10 +2473,10 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     boxAt(cardEl(canvas, mine), 200, 300);
     boxAt(cardEl(canvas, theirs), 300, 50);
     const promptOf = (message: string, selection: unknown) =>
-      parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: { kind: 'card', id: spell }, selection });
+      parseServerFrame({ ...promptFrame(message, { card: spell }), selection });
 
     // The target: a target choice, which aims.
-    for (const f of notify([selectables([mine, theirs], 1, 1), promptOf('Select target creature or planeswalker', { targets: true })])) s.send(f);
+    for (const f of notify([selectablesFrame([mine, theirs], 1, 1), promptOf('Select target creature or planeswalker', { targets: true })])) s.send(f);
     await untilMatch(m, () => expect(m.promptSelection?.targets).toBe(true));
     fireEvent.pointerMove(cardEl(canvas, theirs), { clientX: 310, clientY: 70 });
     const aiming = await waitFor(() => overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')!);
@@ -2631,7 +2485,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
 
     // The sacrifice, after the target was chosen: a pick, aimed at nothing — and the spell's target shows.
     s.send(parseServerFrame({ kind: 'notify', method: 'clearSelectables' }));
-    for (const f of notify([selectables([mine], 1, 1), promptOf('Select creature to sacrifice (1 left)', { targets: false, aimed: [{ kind: 'card', id: theirs }] })])) s.send(f);
+    for (const f of notify([selectablesFrame([mine], 1, 1), promptOf('Select creature to sacrifice (1 left)', { targets: false, aimed: [{ kind: 'card', id: theirs }] })])) s.send(f);
     await untilMatch(m, () => expect(m.promptSelection?.targets).toBe(false));
     fireEvent.pointerMove(cardEl(canvas, mine), { clientX: 210, clientY: 320 });
     await frame();
@@ -2643,7 +2497,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
 
     // The cast goes on: the pick closes, priority comes back, and the aimed arrow goes with it.
     s.send(parseServerFrame({ kind: 'notify', method: 'clearSelectables' }));
-    s.send(prompt('Priority'));
+    s.send(parseServerFrame(promptFrame('Priority')));
     await untilMatch(m, () => expect(m.promptSelection).toBeNull());
     fireEvent.pointerMove(canvas, { clientX: 5, clientY: 5 });
     await frame();
@@ -2667,16 +2521,16 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     boxAt(faceEl(canvas, 1), 500, 10);
     const aimed = () => [...overlayOf(canvas).querySelectorAll('[data-testid="stack-target-arrow"][data-role="aim"]')].map((e) => e.getAttribute('data-key')).sort();
     const target = (message: string) =>
-      parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: { kind: 'card', id: spell }, selection: { targets: true } });
+      parseServerFrame({ ...promptFrame(message, { card: spell }), selection: { targets: true } });
 
-    for (const f of notify([selectables([first!, second!], 0, 3), target('Select targets to distribute damage among')])) s.send(f);
+    for (const f of notify([selectablesFrame([first!, second!], 0, 3), target('Select targets to distribute damage among')])) s.send(f);
     await untilMatch(m, () => expect(m.promptSelection?.targets).toBe(true));
     fireEvent.pointerMove(cardEl(canvas, first!), { clientX: 310, clientY: 70 });
     await waitFor(() => expect(overlayOf(canvas).querySelector('[data-testid="targeter"]')).not.toBeNull());
     expect(aimed(), 'nothing chosen yet').toEqual([]);
 
     // The first target is chosen: its arrow stays, and the next is aimed from the same spell.
-    s.send(highlight([first!], true));
+    s.send(parseServerFrame(highlightFrame([first!], true)));
     s.send(target('Select targets to distribute damage among (1 chosen)'));
     await untilMatch(m, () => expect(m.highlighted?.has(first!)).toBe(true));
     fireEvent.pointerMove(cardEl(canvas, second!), { clientX: 410, clientY: 70 });
@@ -2686,21 +2540,21 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     expect(following.dataset.target, 'a fresh arrow follows the pointer').toBe(`card:${second}`);
 
     // A player too.
-    s.send(highlightPlayers([1], true));
+    s.send(parseServerFrame(highlightFrame([1], true, 'player')));
     await untilMatch(m, () => expect(m.highlightedPlayers?.has(1)).toBe(true));
     fireEvent.pointerMove(canvas, { clientX: 5, clientY: 5 });
     await waitFor(() => expect(aimed()).toEqual([`aim:card:${first}`, 'aim:player:1']));
 
     // A target taken back loses its arrow.
-    s.send(highlight([first!], false));
+    s.send(parseServerFrame(highlightFrame([first!], false)));
     await untilMatch(m, () => expect(m.highlighted?.has(first!)).toBe(false));
     fireEvent.pointerMove(canvas, { clientX: 6, clientY: 6 });
     await waitFor(() => expect(aimed()).toEqual(['aim:player:1']));
 
     // Done: Forge unmarks the lot and the choice closes — every arrow goes with it.
-    s.send(highlightPlayers([1], false));
+    s.send(parseServerFrame(highlightFrame([1], false, 'player')));
     s.send(parseServerFrame({ kind: 'notify', method: 'clearSelectables' }));
-    s.send(prompt('Priority'));
+    s.send(parseServerFrame(promptFrame('Priority')));
     await untilMatch(m, () => expect(m.promptSelection).toBeNull());
     fireEvent.pointerMove(canvas, { clientX: 7, clientY: 7 });
     await frame();
@@ -2711,7 +2565,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
   it('with nothing to draw from, the pointer draws no arrow', async () => {
     const { s, m, canvas } = await gestureBoard();
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Choose a target'), selectables([theirs[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     expect(m.lastSelectedCard).toBeNull();
     // Every stack source's own card AND its stack item taken out of the DOM
@@ -2851,7 +2705,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     const { s, m, canvas } = await gestureBoard();
     const overlay = overlayOf(canvas);
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!, hand[1]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!, hand[1]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
 
@@ -2885,7 +2739,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   it('a lifted card is sized like the battlefield’s own card, not the hand’s', async () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
     // The battlefield's own card size, and the hand's own (bigger) one the lifted card starts with.
@@ -2904,7 +2758,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   it('stays the battlefield’s size once the press leaves the hand — it does not shrink back on the way out', async () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
     const myHand = canvas.querySelector<HTMLElement>('[data-zone="hand"][data-owner="you"]')!;
@@ -2931,7 +2785,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     const { s, m, canvas } = await gestureBoard();
     const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
 
@@ -2962,7 +2816,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     const { s, m, canvas } = await gestureBoard();
     const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const board = canvas.querySelector<HTMLElement>('.board')!;
 
@@ -2992,7 +2846,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     // `hand.test.ts`'s own to prove). Forge still hears nothing either way.
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!, hand[2]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!, hand[2]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myHand = canvas.querySelector<HTMLElement>('[data-zone="hand"][data-owner="you"]')!;
 
@@ -3009,7 +2863,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   it('a card that needs a target is cast at the release, wherever it was released outside the hand, and parks there', async () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[2]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[2]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
     const theirBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="them"]')!;
@@ -3033,7 +2887,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     const { s, m, canvas } = await gestureBoard();
     const overlay = overlayOf(canvas);
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[2]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[2]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const theirBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="them"]')!;
 
@@ -3042,7 +2896,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     fireEvent.pointerUp(theirBattlefield, { clientX: 500, clientY: 50 });
     await s.untilClientFrames(1);
 
-    s.send(selectables([], 0, 1)); // every player legal, same shape every other click-target case uses
+    s.send(parseServerFrame(selectablesFrame([], 0, 1))); // every player legal, same shape every other click-target case uses
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     fireEvent.pointerMove(faceEl(canvas, 1), { clientX: 500, clientY: 50 });
@@ -3068,7 +2922,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     const { s, m, canvas } = await gestureBoard();
     const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
     const face = cardEl(canvas, hand[0]!).querySelector<HTMLButtonElement>('button')!;
@@ -3111,7 +2965,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     // nothing Forge ever hears.
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myHand = canvas.querySelector<HTMLElement>('[data-zone="hand"][data-owner="you"]')!;
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
@@ -3144,7 +2998,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     const { s, m, canvas } = await gestureBoard();
     const overlay = overlayOf(canvas);
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
 
     fireEvent.pointerDown(cardEl(canvas, hand[0]!), { button: 0, clientX: 10, clientY: 10 });
@@ -3165,7 +3019,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   it('Escape while a cast is parked and Forge is asking sends Forge’s own Cancel, not silence', async () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[2]!]), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[2]!]), buttonsFrame()])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const theirBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="them"]')!;
 
@@ -3173,7 +3027,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     fireEvent.pointerMove(theirBattlefield, { clientX: 500, clientY: 50 });
     fireEvent.pointerUp(theirBattlefield, { clientX: 500, clientY: 50 });
     await s.untilClientFrames(1);
-    s.send(selectables([theirsOf(m).battlefield[0]!.id], 1, 1));
+    s.send(parseServerFrame(selectablesFrame([theirsOf(m).battlefield[0]!.id], 1, 1)));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     // Held: the float home lasts `GLIDE_MS`, and the round trips below can outlast it on a loaded host.
@@ -3194,17 +3048,8 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   it('right-click before any cast sends nothing, whatever button 2 currently means on the control bar', async () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    const endTurnBar = parseServerFrame({
-      kind: 'notify',
-      method: 'updateButtons',
-      owner: { kind: 'player', id: 0 },
-      label1: 'OK',
-      label2: 'End Turn',
-      enable1: true,
-      enable2: true,
-      focus1: true,
-    });
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!]), endTurnBar])) s.send(f);
+    const endTurnBar = buttonsFrame({ label2: 'End Turn' });
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!]), endTurnBar])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myHand = canvas.querySelector<HTMLElement>('[data-zone="hand"][data-owner="you"]')!;
 
@@ -3219,7 +3064,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   it('right-click mid-target, while a cast is parked, sends exactly one selectButtonCancel', async () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[2]!]), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[2]!]), buttonsFrame()])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const theirBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="them"]')!;
 
@@ -3227,7 +3072,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     fireEvent.pointerMove(theirBattlefield, { clientX: 500, clientY: 50 });
     fireEvent.pointerUp(theirBattlefield, { clientX: 500, clientY: 50 });
     await s.untilClientFrames(1);
-    s.send(selectables([theirsOf(m).battlefield[0]!.id], 1, 1));
+    s.send(parseServerFrame(selectablesFrame([theirsOf(m).battlefield[0]!.id], 1, 1)));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     fireEvent.pointerDown(theirBattlefield, { button: 2, clientX: 500, clientY: 50 });
@@ -3240,14 +3085,14 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   async function parkedOnTarget() {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[2]!]), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[2]!]), buttonsFrame()])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const theirBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="them"]')!;
     fireEvent.pointerDown(cardEl(canvas, hand[2]!), { button: 0, clientX: 10, clientY: 10 });
     fireEvent.pointerMove(theirBattlefield, { clientX: 500, clientY: 50 });
     fireEvent.pointerUp(theirBattlefield, { clientX: 500, clientY: 50 });
     await s.untilClientFrames(1);
-    s.send(selectables([theirsOf(m).battlefield[0]!.id], 1, 1));
+    s.send(parseServerFrame(selectablesFrame([theirsOf(m).battlefield[0]!.id], 1, 1)));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     return { s, m, hand, theirBattlefield };
   }
@@ -3272,14 +3117,14 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   it('the right-click that cancels a parked cast is the gesture’s: its contextmenu goes no further, the next one does', async () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[2]!]), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[2]!]), buttonsFrame()])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const theirBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="them"]')!;
     fireEvent.pointerDown(cardEl(canvas, hand[2]!), { button: 0, clientX: 10, clientY: 10 });
     fireEvent.pointerMove(theirBattlefield, { clientX: 500, clientY: 50 });
     fireEvent.pointerUp(theirBattlefield, { clientX: 500, clientY: 50 });
     await s.untilClientFrames(1);
-    s.send(selectables([theirsOf(m).battlefield[0]!.id], 1, 1));
+    s.send(parseServerFrame(selectablesFrame([theirsOf(m).battlefield[0]!.id], 1, 1)));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     const reached = vi.fn();
@@ -3303,7 +3148,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   it('a left click on nothing Forge’s selection names, while a cast is parked, cancels the same way', async () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[2]!]), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[2]!]), buttonsFrame()])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const theirBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="them"]')!;
 
@@ -3311,7 +3156,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     fireEvent.pointerMove(theirBattlefield, { clientX: 500, clientY: 50 });
     fireEvent.pointerUp(theirBattlefield, { clientX: 500, clientY: 50 });
     await s.untilClientFrames(1);
-    s.send(selectables([theirsOf(m).battlefield[0]!.id], 1, 1));
+    s.send(parseServerFrame(selectablesFrame([theirsOf(m).battlefield[0]!.id], 1, 1)));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     // The zone itself, not a card inside it: nothing Forge's selection names.
@@ -3323,8 +3168,8 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   it('a left click on nothing once the cast’s own selection has a pick in it cancels nothing: the pick stays, and a right-click still cancels', async () => {
     const { s, m, hand, theirBattlefield } = await parkedOnTarget();
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
-    s.send(selectables(theirs, 0, 2));
-    s.send(highlight([theirs[0]!], true));
+    s.send(parseServerFrame(selectablesFrame(theirs, 0, 2)));
+    s.send(parseServerFrame(highlightFrame([theirs[0]!], true)));
     await untilMatch(m, () => expect(m.highlighted?.size).toBe(1));
     fireEvent.pointerDown(theirBattlefield, { button: 0, clientX: 999, clientY: 999 });
     await new Promise((r) => setTimeout(r, 50));
@@ -3341,7 +3186,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     s.send(handDelta(hand.filter((id) => id !== cast)));
     s.send(stackItem(9201, cast));
     s.send(stackIs([9201]));
-    s.send(selectables(theirsOf(m).battlefield.map((c) => c.id), 0, 3));
+    s.send(parseServerFrame(selectablesFrame(theirsOf(m).battlefield.map((c) => c.id), 0, 3)));
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(1));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     fireEvent.pointerDown(theirBattlefield, { button: 0, clientX: 999, clientY: 999 });
@@ -3363,7 +3208,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     const board = await gestureBoard();
     const { s, m, canvas } = board;
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[2]!]), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[2]!]), buttonsFrame()])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const theirBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="them"]')!;
 
@@ -3373,9 +3218,9 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     await s.untilClientFrames(1);
 
     s.send(handDelta(hand.filter((id) => id !== hand[2])));
-    s.send(prompt('Select any target'));
+    s.send(parseServerFrame(promptFrame('Select any target')));
     await waitFor(() => expect(canvas.querySelector(`[data-board-card="${hand[2]}"]`)).toBeNull());
-    s.send(selectables([theirsOf(m).battlefield[0]!.id], 1, 1));
+    s.send(parseServerFrame(selectablesFrame([theirsOf(m).battlefield[0]!.id], 1, 1)));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     return { ...board, cast: hand[2]!, theirBattlefield };
   }
@@ -3398,7 +3243,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     expect(canvas.querySelector(`[data-cast-ghost="${cast}"]`)?.getAttribute('data-cast-lift'), 'the stand-in floats home').toBe('returning');
     // Forge rolls the cast back: the card is in the hand again, offered again — and lifted again before the float is over.
     s.send(handDelta(mineOf(m).hand!.map((c) => c.id).concat(cast)));
-    for (const f of notify([prompt('Priority'), actionable([cast]), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([cast]), buttonsFrame()])) s.send(f);
     // On the match, not `waitFor`: under a held clock each of its polls moves the clock, and would end the float.
     await untilMatch(m, () => {
       expect(mineOf(m).hand!.some((c) => c.id === cast)).toBe(true);
@@ -3463,7 +3308,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   it('a parked cast that Forge finishes without ever asking a question clears on its own', async () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[2]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[2]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const theirBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="them"]')!;
 
@@ -3474,9 +3319,9 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     expect(cardEl(canvas, hand[2]!).getAttribute('data-cast-lift')).toBe('parked');
 
     // Forge never opened a selection for this cast: it left the hand, resolved, and is in the graveyard.
-    s.send(stateDelta({ [String((1 << 28) | 0)]: { _type: 1, _id: 0, Graveyard: { t: 'list', v: [{ t: 'int', v: hand[2]! }] } } }));
+    s.send(parseServerFrame(deltaFrame(++seq, { [String((1 << 28) | 0)]: { _type: 1, _id: 0, Graveyard: { t: 'list', v: [{ t: 'int', v: hand[2]! }] } } })));
     s.send(handDelta(hand.filter((id) => id !== hand[2])));
-    s.send(prompt('Priority'));
+    s.send(parseServerFrame(promptFrame('Priority')));
     await waitFor(() => expect(canvas.querySelector('[data-cast-lift]')).toBeNull());
     expect(canvas.querySelector('[data-cast-ghost]')).toBeNull();
   });
@@ -3486,7 +3331,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     const mine = mineOf(m).battlefield.map((c) => c.id);
     // A battlefield permanent Forge offers (a land, for its mana ability, say)
     // must not be treated as a hand card to cast, whatever Forge offers it for.
-    for (const f of notify([prompt('Priority'), actionable([mine[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([mine[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
 
     fireEvent.pointerDown(cardEl(canvas, mine[0]!), { button: 0, clientX: 10, clientY: 10 });
@@ -3509,9 +3354,9 @@ describe('a card Forge offers from the graveyard is picked up like a hand card',
     const { s, m, canvas } = board;
     const hand = mineOf(m).hand!.map((c) => c.id);
     const card = hand[0]!;
-    s.send(stateDelta({ [String((1 << 28) | 0)]: { _type: 1, _id: 0, Graveyard: { t: 'list', v: [{ t: 'int', v: card }] } } }));
+    s.send(parseServerFrame(deltaFrame(++seq, { [String((1 << 28) | 0)]: { _type: 1, _id: 0, Graveyard: { t: 'list', v: [{ t: 'int', v: card }] } } })));
     s.send(handDelta(hand.slice(1)));
-    for (const f of notify([prompt('Priority'), actionable([card])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([card])])) s.send(f);
     await waitFor(() => expect(canvas.querySelector(`[data-zone="graveyard"][data-owner="you"] [data-board-card="${card}"]`)).not.toBeNull());
     await untilMatch(m, () => expect(m.weaklySelectable?.has(card)).toBe(true));
     const pile = canvas.querySelector<HTMLElement>('[data-zone="graveyard"][data-owner="you"]')!;
@@ -3541,9 +3386,9 @@ describe('a card Forge offers from the graveyard is picked up like a hand card',
     await s.untilClientFrames(1);
     await waitFor(() => expect(canvas.querySelector('[data-cast-lift="parked"]')).not.toBeNull());
 
-    s.send(stateDelta({ [String((1 << 28) | 0)]: { _type: 1, _id: 0, Graveyard: { t: 'list', v: [] } } }));
+    s.send(parseServerFrame(deltaFrame(++seq, { [String((1 << 28) | 0)]: { _type: 1, _id: 0, Graveyard: { t: 'list', v: [] } } })));
     s.send(handDelta([...hand, card]));
-    s.send(prompt('Priority'));
+    s.send(parseServerFrame(promptFrame('Priority')));
     await waitFor(() => expect(canvas.querySelector('[data-cast-lift]')).toBeNull());
     expect(canvas.querySelector('[data-cast-ghost]')).toBeNull();
   });
@@ -3563,7 +3408,7 @@ describe('a card Forge offers from the graveyard is picked up like a hand card',
 
   it('a selection that names the graveyard card is answered as before, never lifted', async () => {
     const { s, canvas, card } = await inGraveyard();
-    s.send(selectables([card], 1, 1));
+    s.send(parseServerFrame(selectablesFrame([card], 1, 1)));
     await waitFor(() => expect(canvas.querySelector(`[data-board-card="${card}"][data-selectable]`)).not.toBeNull());
     fireEvent.pointerDown(cardEl(canvas, card), { button: 0, clientX: 10, clientY: 10 });
     expect(cardEl(canvas, card).getAttribute('data-cast-lift')).toBeNull();
@@ -3582,9 +3427,9 @@ describe('the top card of the library, offered while the board draws it, is pick
     const { s, m, canvas } = board;
     const hand = mineOf(m).hand!.map((c) => c.id);
     const card = hand[0]!;
-    s.send(stateDelta({ [String((1 << 28) | 0)]: { _type: 1, _id: 0, Library: { t: 'list', v: [{ t: 'int', v: card }] } } }));
+    s.send(parseServerFrame(deltaFrame(++seq, { [String((1 << 28) | 0)]: { _type: 1, _id: 0, Library: { t: 'list', v: [{ t: 'int', v: card }] } } })));
     s.send(handDelta(hand.slice(1)));
-    for (const f of notify([prompt('Priority'), actionable([card])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([card])])) s.send(f);
     await waitFor(() => expect(canvas.querySelector(`[data-zone="library"][data-owner="you"] [data-library-top][data-board-card="${card}"]`)).not.toBeNull());
     await untilMatch(m, () => expect(m.weaklySelectable?.has(card)).toBe(true));
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
@@ -3611,7 +3456,7 @@ describe('the top card of the library, offered while the board draws it, is pick
     expect(cardEl(canvas, card).getAttribute('data-cast-lift')).toBe('lifted');
     const rest = mineOf(m).hand!.map((c) => c.id);
     const next = rest[0]!;
-    s.send(stateDelta({ [String((1 << 28) | 0)]: { _type: 1, _id: 0, Library: { t: 'list', v: [{ t: 'int', v: next }] } } }));
+    s.send(parseServerFrame(deltaFrame(++seq, { [String((1 << 28) | 0)]: { _type: 1, _id: 0, Library: { t: 'list', v: [{ t: 'int', v: next }] } } })));
     s.send(handDelta(rest.slice(1)));
     await waitFor(() => expect(canvas.querySelector(`[data-zone="library"] [data-library-top][data-board-card="${next}"]`)).not.toBeNull());
     const fresh = cardEl(canvas, next);
@@ -3622,7 +3467,7 @@ describe('the top card of the library, offered while the board draws it, is pick
   it('is never arranged, offered or not: it sits under the avatar, and a drag of it is only ever the play', async () => {
     const { s: server, canvas, card } = await onLibrary();
     expect(cardEl(canvas, card).hasAttribute('data-arrange-card')).toBe(false);
-    for (const f of notify([prompt('Priority'), actionable([])])) server.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([])])) server.send(f);
     await waitFor(() => expect(cardEl(canvas, card).hasAttribute('data-can-act')).toBe(false));
     expect(cardEl(canvas, card).hasAttribute('data-arrange-card')).toBe(false);
   });
@@ -3683,7 +3528,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   const ints = (ids: number[]) => ({ t: 'list', v: ids.map((id) => ({ t: 'int', v: id })) });
   /** The viewer's own zones as Forge now holds them. */
   const zones = (lists: Record<string, number[]>): ServerFrame =>
-    stateDelta({ [PLAYER_KEY]: { _type: 1, _id: 0, ...Object.fromEntries(Object.entries(lists).map(([zone, ids]) => [zone, ints(ids)])) } });
+    parseServerFrame(deltaFrame(++seq, { [PLAYER_KEY]: { _type: 1, _id: 0, ...Object.fromEntries(Object.entries(lists).map(([zone, ids]) => [zone, ints(ids)])) } }));
   const stackEl = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-zone="stack"]')!;
 
   /** Lift the first hand card and let it go over the viewer's own battlefield, at (400, 300). */
@@ -3698,7 +3543,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     const hand = mineOf(m).hand!.map((c) => c.id);
     const battlefield = mineOf(m).battlefield.map((c) => c.id);
     const card = hand[0]!;
-    for (const f of notify([prompt('Priority'), actionable([card]), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([card]), buttonsFrame()])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
     if (holdClock) holdBoardClock();
@@ -3777,7 +3622,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     const hand = mineOf(m).hand!.map((c) => c.id);
     const land = mineOf(m).battlefield[0]!.id;
     const card = hand[0]!;
-    for (const f of notify([prompt('Priority'), actionable([card, land]), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([card, land]), buttonsFrame()])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     // The hand card is clicked, not dragged: lifted, following the pointer, resolved by the next press.
     fireEvent.pointerDown(cardEl(canvas, card), { button: 0, clientX: 10, clientY: 10 });
@@ -3898,7 +3743,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     expect(stackEl(canvas).getAttribute('data-carried'), 'the stack says a played card is also standing in for it').toBe('1');
     // The opponent holds priority past the park’s own clock, twice, then Forge asks this seat something about the resolving spell.
     vi.advanceTimersByTime(PARK_UNANSWERED_MS * 2);
-    for (const f of notify([prompt('Choose a creature'), selectables([battlefield[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a creature'), selectablesFrame([battlefield[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     const placed = canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')!;
     expect(placed, 'still drawn, still at the park point').not.toBeNull();
@@ -3930,7 +3775,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(1));
     const placed = await waitFor(() => canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')!);
     boxAt(placed, 370, 270, 60, 60); // centre (400, 300) — jsdom has no layout otherwise.
-    for (const f of notify([prompt('Choose a target'), selectables([theirs[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     // The played card, waiting at its park point, is the spell — `live/placed.ts`'s own element now, not the ghost.
     expect(canvas.querySelector(`[data-cast-ghost="${card}"]`)).toBeNull();
@@ -3955,7 +3800,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(1));
     const placed = await waitFor(() => canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')!);
     boxAt(placed, 370, 270, 60, 60); // centre (400, 300)
-    for (const f of notify([prompt('Choose a target'), selectables([theirs[0]!], 1, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     for (const [x, y] of [
@@ -4065,7 +3910,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     const { s, m, canvas, card, rest } = await play(undefined, { holdClock: true });
     // Out of the hand and into no zone this screen is told of, with nothing of it on the stack.
     s.send(zones({ Hand: rest }));
-    s.send(prompt('Priority'));
+    s.send(parseServerFrame(promptFrame('Priority')));
     await untilMatch(m, () => expect(mineOf(m).hand!.some((c) => c.id === card)).toBe(false));
     expect(canvas.querySelector(`[data-cast-ghost="${card}"]`), 'still up: a card mid-cast reads the same').not.toBeNull();
     vi.advanceTimersByTime(PARK_UNANSWERED_MS);
@@ -4092,7 +3937,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     const hand = mineOf(m).hand!.map((c) => c.id);
     const graveyard = mineOf(m).graveyard.map((c) => c.id);
     const gaps = () => canvas.querySelectorAll('[data-zone="hand"][data-owner="you"] [data-hand-gap]');
-    for (const f of notify([prompt('Priority'), actionable([hand[1]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[1]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     fireEvent.pointerDown(cardEl(canvas, hand[1]!), { button: 0, clientX: 10, clientY: 10 });
     expect(gaps(), 'the slot it left is held open').toHaveLength(1);
@@ -4133,7 +3978,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     // The next cast: an instant, aimed — it reserves no column of its own.
     const instant = rest[0]!;
     s.send(retypeDelta(instant, ['Instant']));
-    for (const f of notify([prompt('Priority'), actionable([instant]), okBar()])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([instant]), buttonsFrame()])) s.send(f);
     await untilMatch(m, () => expect(mineOf(m).hand!.find((c) => c.id === instant)!.card.typeLine).toContain('Instant'));
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     fireEvent.pointerDown(cardEl(canvas, instant), { button: 0, clientX: 10, clientY: 10 });
@@ -4160,8 +4005,8 @@ describe('a played card waits where it was let go until Forge has it on the batt
     expect(standIn.getAttribute('data-cast-lift')).toBe('parked');
     expect(cardEl(canvas, card).getAttribute('data-cast-lift'), 'the hand element is carried (hidden) while it waits').toBe('carried');
     // The cleanup discard: a selection over the whole hand, the parked card among it. Not about the play.
-    s.send(prompt('Cleanup Phase\nSelect 1 card(s) to discard to bring your hand down to the maximum of 7 cards.'));
-    s.send(selectables([card, ...rest], 1, 1));
+    s.send(parseServerFrame(promptFrame('Cleanup Phase\nSelect 1 card(s) to discard to bring your hand down to the maximum of 7 cards.')));
+    s.send(parseServerFrame(selectablesFrame([card, ...rest], 1, 1)));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     expect(standIn.getAttribute('data-cast-lift')).toBe('returning');
     vi.advanceTimersByTime(GLIDE_MS);
@@ -4179,8 +4024,8 @@ describe('a played card waits where it was let go until Forge has it on the batt
     s.send(zones({ Hand: rest, Battlefield: battlefield }));
     await untilMatch(m, () => expect(mineOf(m).hand!.some((c) => c.id === card)).toBe(false));
     // …the cleanup discard opens…
-    s.send(prompt('Cleanup Phase\nSelect 1 card(s) to discard to bring your hand down to the maximum of 7 cards.'));
-    s.send(selectables([card, ...rest], 1, 1));
+    s.send(parseServerFrame(promptFrame('Cleanup Phase\nSelect 1 card(s) to discard to bring your hand down to the maximum of 7 cards.')));
+    s.send(parseServerFrame(selectablesFrame([card, ...rest], 1, 1)));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     // …and the card is back in the hand, offered for the discard, with the selection still open.
     s.send(zones({ Hand: [card, ...rest], Battlefield: battlefield }));
@@ -4267,8 +4112,8 @@ describe('a played card waits where it was let go until Forge has it on the batt
   it('a play keeps waiting past PARK_UNANSWERED_MS while a selection that does not offer it is open', async () => {
     const { s, m, canvas, card, rest } = await play(undefined, { holdClock: true });
     const standIn = canvas.querySelector<HTMLElement>(`[data-cast-ghost="${card}"]`)!;
-    s.send(prompt('Select a card to put on top of your library'));
-    s.send(selectables(rest, 1, 1));
+    s.send(parseServerFrame(promptFrame('Select a card to put on top of your library')));
+    s.send(parseServerFrame(selectablesFrame(rest, 1, 1)));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     vi.advanceTimersByTime(PARK_UNANSWERED_MS + 500);
     expect(standIn.getAttribute('data-cast-lift'), 'still parked').toBe('parked');
@@ -4297,12 +4142,12 @@ describe('a played card waits where it was let go until Forge has it on the batt
   it('a card Forge stopped offering between the lift and the release is not sent, and floats back', async () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
     fireEvent.pointerDown(cardEl(canvas, hand[0]!), { button: 0, clientX: 10, clientY: 10 });
     fireEvent.pointerMove(myBattlefield, { clientX: 400, clientY: 300 });
-    s.send(actionable([]));
+    s.send(parseServerFrame(weaklyFrame([])));
     await untilMatch(m, () => expect(m.weaklySelectable?.size ?? 0).toBe(0));
     fireEvent.pointerUp(myBattlefield, { clientX: 400, clientY: 300 });
     expect(cardEl(canvas, hand[0]!).getAttribute('data-cast-lift')).toBe('returning');
@@ -4315,7 +4160,7 @@ describe('a hand card named by an open selection or ask is an ordinary click, ne
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
     // The selection names the hand card directly, not Forge's priority-time actionable set.
-    for (const f of notify([prompt('Reveal a Faerie?'), selectables([hand[0]!], 0, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Reveal a Faerie?'), selectablesFrame([hand[0]!], 0, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     const face = cardEl(canvas, hand[0]!).querySelector<HTMLButtonElement>('button')!;
@@ -4332,7 +4177,7 @@ describe('a hand card named by an open selection or ask is an ordinary click, ne
   it('a selection naming a hand card: a drag still works the pre-wave way — commitDrag on release, no lift/arrow', async () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Reveal a Faerie?'), selectables([hand[0]!], 0, 1)])) s.send(f);
+    for (const f of notify([promptFrame('Reveal a Faerie?'), selectablesFrame([hand[0]!], 0, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
 
@@ -4361,7 +4206,7 @@ describe('a hand card named by an open selection or ask is an ordinary click, ne
       options: ['A', 'B'],
       defaultOption: 0,
     });
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!]), dialogAsk])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!]), dialogAsk])) s.send(f);
     await untilMatch(m, () => expect(m.asks).toHaveLength(1));
 
     fireEvent.pointerDown(cardEl(canvas, hand[0]!), { button: 0, clientX: 10, clientY: 10 });
@@ -4373,7 +4218,7 @@ describe('a hand card named by an open selection or ask is an ordinary click, ne
   it('no selection, no ask, the card IS in the actionable set: lifts exactly as before', async () => {
     const { s, m, canvas } = await gestureBoard();
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
 
     fireEvent.pointerDown(cardEl(canvas, hand[0]!), { button: 0, clientX: 10, clientY: 10 });
@@ -4394,7 +4239,7 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
     const { s, m, canvas } = await gestureBoard();
     const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
 
@@ -4411,7 +4256,7 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
     const { s, m, canvas } = await gestureBoard();
     const previewSpy = vi.spyOn(Placement, 'previewPlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
     const myHand = canvas.querySelector<HTMLElement>('[data-zone="hand"][data-owner="you"]')!;
@@ -4435,7 +4280,7 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
     const { s, m, canvas } = await gestureBoard();
     const previewSpy = vi.spyOn(Placement, 'previewPlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
     fireEvent.pointerDown(cardEl(canvas, hand[0]!), { button: 0, clientX: 10, clientY: 10 });
@@ -4453,7 +4298,7 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
     const { s, m, canvas } = await gestureBoard();
     const previewSpy = vi.spyOn(Placement, 'previewPlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[2]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[2]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
 
@@ -4467,7 +4312,7 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
     const { s, m, canvas } = await gestureBoard();
     const previewSpy = vi.spyOn(Placement, 'previewPlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
 
@@ -4485,7 +4330,7 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
     const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
     const previewSpy = vi.spyOn(Placement, 'previewPlayedTo');
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([mine[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([mine[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
 
@@ -4527,7 +4372,7 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
     const { s, m, canvas } = await gestureBoard();
     const board = mountedBoard(canvas);
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const face = cardEl(canvas, hand[0]!).querySelector<HTMLButtonElement>('button')!;
 
@@ -4555,7 +4400,7 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
     expect(view, 'the view opens on a read-tap with nothing offered').not.toBeNull();
     expect(view!.querySelector('[data-testid="card-view-action"]'), 'nothing to do yet').toBeNull();
 
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     await expect
       .poll(() => board.querySelector<HTMLElement>('[data-testid="card-view-action"]')?.dataset.verb, { message: 'the same open view now offers the cast' })
@@ -4574,7 +4419,7 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
     const board = mountedBoard(canvas);
     const hand = mineOf(m).hand!.map((c) => c.id);
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
 
     tap(cardEl(canvas, theirs[0]!).querySelector<HTMLButtonElement>('button')!);
@@ -4588,7 +4433,7 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
     const board = mountedBoard(canvas);
     const mine = mineOf(m).battlefield.map((c) => c.id);
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([mine[0]!, theirs[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([mine[0]!, theirs[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
 
     // The viewer's own permanent (arrangeable, so `Board`'s own press) and one this layer claims
@@ -4609,7 +4454,7 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
     const { s, m, canvas } = await gestureBoard();
     const board = mountedBoard(canvas);
     const mine = mineOf(m).battlefield.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([mine[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([mine[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const face = cardEl(canvas, mine[0]!).querySelector<HTMLButtonElement>('button')!;
 
@@ -4634,7 +4479,7 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
     const { s, m, canvas } = await gestureBoard();
     const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
     const face = cardEl(canvas, hand[0]!).querySelector<HTMLButtonElement>('button')!;
@@ -4651,7 +4496,7 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
   it('while a selection is open, a touch tap still chooses — Settled 6, same as a mouse click', async () => {
     const { s, m, canvas } = await gestureBoard();
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
-    s.send(selectables([theirs[0]!], 1, 1));
+    s.send(parseServerFrame(selectablesFrame([theirs[0]!], 1, 1)));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     const face = cardEl(canvas, theirs[0]!).querySelector<HTMLButtonElement>('button')!;
 
@@ -4667,7 +4512,7 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
     const { s, m, canvas } = await gestureBoard();
     const board = mountedBoard(canvas);
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
-    s.send(selectables([theirs[0]!], 1, 1));
+    s.send(parseServerFrame(selectablesFrame([theirs[0]!], 1, 1)));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     const cardLi = cardEl(canvas, theirs[0]!);
     const face = cardLi.querySelector<HTMLButtonElement>('button')!;
@@ -4693,7 +4538,7 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
     const { s, m, canvas } = await gestureBoard();
     const board = mountedBoard(canvas);
     const hand = mineOf(m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) s.send(f);
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     const face = cardEl(canvas, hand[0]!).querySelector<HTMLButtonElement>('button')!;
 
@@ -4724,7 +4569,7 @@ describe('a mana source’s ring opens only on a release that crossed no drag (A
   async function ringBoard() {
     const board = await gestureBoard();
     const land = mineOf(board.m).battlefield[0]!.id;
-    for (const f of notify([prompt('Priority'), actionable([land])])) board.s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([land])])) board.s.send(f);
     await untilMatch(board.m, () => expect(boardInteraction(board.m).selectable.has(land)).toBe(true));
     const ask = parseServerFrame({
       kind: 'ask',
@@ -4785,7 +4630,7 @@ describe('portrait hand carousel — a sideways swipe scrolls, an upward drag pl
   async function carouselBoard() {
     const board = await gestureBoard();
     const hand = mineOf(board.m).hand!.map((c) => c.id);
-    for (const f of notify([prompt('Priority'), actionable([hand[0]!])])) board.s.send(f);
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([hand[0]!])])) board.s.send(f);
     await untilMatch(board.m, () => expect(board.m.weaklySelectable).not.toBeNull());
     const li = cardEl(board.canvas, hand[0]!);
     li.style.touchAction = 'pan-x';
@@ -4889,7 +4734,7 @@ describe('a click takes an attacker or a blocker up, and the next click is where
     const pw = theirsOf(m).battlefield[0]!.id;
     s.send(retypeDelta(pw, ['Planeswalker'], ['Jace']));
     await untilMatch(m, () => expect(theirsOf(m).battlefield.find((c) => c.id === pw)!.card.typeLine).toContain('Planeswalker'));
-    for (const f of notify([prompt('Declare attackers'), attackBar(), actionable([attacker])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), buttonsFrame({ label2: 'Alpha Strike' }), weaklyFrame([attacker])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(pw)).toBe(true));
     return { ...ctx, attacker, pw, opponent: theirsOf(m).id };
   }
@@ -4900,10 +4745,10 @@ describe('a click takes an attacker or a blocker up, and the next click is where
     const { s, m } = ctx;
     const theirs = theirsOf(m).battlefield.map((c) => c.id);
     const blocker = mineOf(m).battlefield[0]!.id;
-    s.send(phaseDelta('COMBAT_DECLARE_BLOCKERS', theirsOf(m).id));
+    s.send(parseServerFrame(phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', theirsOf(m).id)));
     s.send(attackingDelta([theirs[0]!, theirs[1]!]));
     await untilMatch(m, () => expect(m.view!.phase).toBe('COMBAT_DECLARE_BLOCKERS'));
-    for (const f of notify([prompt('Select a blocker'), actionable([blocker]), highlight([theirs[0]!], true)])) s.send(f);
+    for (const f of notify([promptFrame('Select a blocker'), weaklyFrame([blocker]), highlightFrame([theirs[0]!], true)])) s.send(f);
     await untilMatch(m, () => expect(m.highlighted!.size).toBe(1));
     return { ...ctx, blocker, attackers: [theirs[0]!, theirs[1]!] as const };
   }
@@ -4932,7 +4777,7 @@ describe('a click takes an attacker or a blocker up, and the next click is where
     click(cardEl(canvas, pw));
     await s.untilClientFrames(1);
     expect(await sent(s, m), 'the defender alone, and its own click swallowed').toEqual([['selectCard', pw]]);
-    s.send(highlight([pw], true));
+    s.send(parseServerFrame(highlightFrame([pw], true)));
     await s.untilClientFrames(2);
     expect(await sent(s, m)).toEqual([
       ['selectCard', pw],
@@ -4948,7 +4793,7 @@ describe('a click takes an attacker or a blocker up, and the next click is where
     click(faceEl(canvas, opponent));
     await s.untilClientFrames(1);
     expect(await sent(s, m)).toEqual([['selectPlayer', opponent]]);
-    s.send(highlightPlayers([opponent], true));
+    s.send(parseServerFrame(highlightFrame([opponent], true, 'player')));
     await s.untilClientFrames(2);
     expect(await sent(s, m)).toEqual([
       ['selectPlayer', opponent],
@@ -5001,7 +4846,7 @@ describe('a click takes an attacker or a blocker up, and the next click is where
     const { s, m, canvas, attacker } = await attackingBoard();
     click(cardEl(canvas, attacker));
     expect(canvas.hasAttribute('data-aiming')).toBe(true);
-    await deliver(s, m, [phaseDelta('COMBAT_DECLARE_BLOCKERS', mineOf(m).id)]);
+    await deliver(s, m, notify([phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', mineOf(m).id)]));
     expect(canvas.hasAttribute('data-aiming')).toBe(false);
     expect(arrowOf(canvas)).toBeNull();
     expect(await s.framesFrom(m)).toHaveLength(0);
@@ -5026,8 +4871,8 @@ describe('a click takes an attacker or a blocker up, and the next click is where
     click(cardEl(canvas, attackers[1]));
     await s.untilClientFrames(1);
     expect(await sent(s, m)).toEqual([['selectCard', attackers[1]]]);
-    s.send(highlight([attackers[0]!], false));
-    s.send(highlight([attackers[1]!], true));
+    s.send(parseServerFrame(highlightFrame([attackers[0]!], false)));
+    s.send(parseServerFrame(highlightFrame([attackers[1]!], true)));
     await s.untilClientFrames(2);
     expect(await sent(s, m)).toEqual([
       ['selectCard', attackers[1]],
@@ -5047,7 +4892,7 @@ describe('a click takes an attacker or a blocker up, and the next click is where
     const ctx = await declaringAttackersBoard();
     const { s, m } = ctx;
     const attacker = mineOf(m).battlefield.find((c) => !c.tapped)!.id;
-    for (const f of notify([prompt('Declare attackers'), attackBar(), actionable([attacker])])) s.send(f);
+    for (const f of notify([promptFrame('Declare attackers'), buttonsFrame({ label2: 'Alpha Strike' }), weaklyFrame([attacker])])) s.send(f);
     await untilMatch(m, () => expect(boardInteraction(m).selectable.has(attacker)).toBe(true));
     return { ...ctx, attacker };
   }
@@ -5058,10 +4903,10 @@ describe('a click takes an attacker or a blocker up, and the next click is where
     const { s, m } = ctx;
     const attacker = theirsOf(m).battlefield[0]!.id;
     const blocker = mineOf(m).battlefield[0]!.id;
-    s.send(phaseDelta('COMBAT_DECLARE_BLOCKERS', theirsOf(m).id));
+    s.send(parseServerFrame(phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', theirsOf(m).id)));
     s.send(attackingDelta([attacker]));
     await untilMatch(m, () => expect(m.view!.phase).toBe('COMBAT_DECLARE_BLOCKERS'));
-    for (const f of notify([prompt('Select a blocker'), actionable([blocker]), highlight([attacker], true)])) s.send(f);
+    for (const f of notify([promptFrame('Select a blocker'), weaklyFrame([blocker]), highlightFrame([attacker], true)])) s.send(f);
     await untilMatch(m, () => expect(m.highlighted!.size).toBe(1));
     return { ...ctx, blocker };
   }

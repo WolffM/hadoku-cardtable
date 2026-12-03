@@ -24,6 +24,7 @@ import { resolve } from 'node:path';
 import { createElement, Fragment, type ComponentType, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { parseServerFrame, type GameLogLine, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
+import { buttonsFrame, deltaFrame, phaseDelta, promptFrame, selectablesFrame, weaklyFrame } from '../../../../packages/forge-wire/src/frames.testing.ts';
 import { ClientEventSchema, SERVER_RESTARTING_EVENT } from '@hadoku/shared';
 import { QUIET_RECONNECT_MS } from '@hadoku/game-ui/restart-notice.ts';
 import { parseDck } from '@hadoku/carddata/dck';
@@ -431,7 +432,6 @@ const lines = (container: HTMLElement): string[] =>
 const currentStep = (container: HTMLElement): HTMLElement | null =>
   container.querySelector<HTMLElement>('.live__step[data-current] .live__step-name');
 
-
 /**
  * `.live`'s children by class, less the "Your turn" cue (`TurnCue.tsx`): the fixture replays a turn
  * beginning, so the cue is up for its 1.2 s or not depending on how fast a test runs, and it is a
@@ -641,28 +641,6 @@ describe('the other twelve prompts, on the live board', () => {
  * tests are the ones that bite instead.
  */
 describe('Forge asks with buttons, not only with asks', () => {
-  function buttonFrames(message: string, label1: string, label2: string, manaLost?: number) {
-    return parseFrames([
-      { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: null },
-      {
-        kind: 'notify',
-        method: 'updateButtons',
-        owner: { kind: 'player', id: 0 },
-        label1,
-        label2,
-        enable1: true,
-        enable2: true,
-        focus1: true,
-        ...(manaLost === undefined ? {} : { manaLost }),
-      },
-    ]);
-  }
-
-  /** Each literal through forge-wire, so a shape the server could not send cannot be tested. */
-  function parseFrames(raw: unknown[]) {
-    return raw.map((r) => parseServerFrame(r));
-  }
-
   /*
    * R2, wave 35: the coin toss / play-draw question moved OFF the control bar
    * and into the decision area (`PlayOrDrawPrompt`, lane G) — this used to
@@ -673,7 +651,7 @@ describe('Forge asks with buttons, not only with asks', () => {
   it('the coin toss / play-draw question renders in the decision area, not the control bar, and sends the click Forge is waiting for', async () => {
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
 
-    for (const f of buttonFrames('Seat 1, you have won the coin toss.\n\nPlay or draw?', 'Play', 'Draw')) {
+    for (const f of [promptFrame('Seat 1, you have won the coin toss.\n\nPlay or draw?'), buttonsFrame({ label1: 'Play', label2: 'Draw' })].map((r) => parseServerFrame(r))) {
       s.send(f);
     }
 
@@ -706,7 +684,7 @@ describe('Forge asks with buttons, not only with asks', () => {
 
     s.send(stackDelta(m));
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(0));
-    for (const f of buttonFrames('Priority', 'OK', 'End Turn', 1)) s.send(f);
+    for (const f of [promptFrame('Priority'), buttonsFrame({ label2: 'End Turn', manaLost: 1 })]) s.send(parseServerFrame(f));
     const end = await waitFor(() => getByTestId('live-button-end-turn') as HTMLButtonElement);
     await waitFor(() => expect(end.disabled).toBe(false));
 
@@ -724,7 +702,7 @@ describe('Forge asks with buttons, not only with asks', () => {
 
     s.send(stackDelta(m));
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(0));
-    for (const f of buttonFrames('Priority', 'OK', 'End Turn')) s.send(f);
+    for (const f of [promptFrame('Priority'), buttonsFrame({ label2: 'End Turn' })]) s.send(parseServerFrame(f));
     const pass = await waitFor(() => getByTestId('live-decision-ok'));
 
     fireEvent.click(pass);
@@ -752,7 +730,7 @@ describe('Forge asks with buttons, not only with asks', () => {
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
     s.send(stackDelta(m));
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(0));
-    for (const f of buttonFrames('Priority', 'OK', 'End Turn')) s.send(f);
+    for (const f of [promptFrame('Priority'), buttonsFrame({ label2: 'End Turn' })]) s.send(parseServerFrame(f));
     const pass = await waitFor(() => getByTestId('live-decision-ok'));
     expect((getByTestId('live-button-end-turn') as HTMLButtonElement).disabled, 'Forge’s End Turn, enabled').toBe(false);
 
@@ -1570,23 +1548,6 @@ describe('wave 89 §B — the action bar', () => {
     delete document.documentElement.dataset.chatSheet;
   });
 
-  /** Forge's bar, as a `showPromptMessage` + `updateButtons` pair — the same shape `buttonFrames` wherever it is locally defined builds, repeated here because it is a per-`describe` helper in this file, not a module-level one. */
-  function buttonFrames(message: string, label1: string, label2: string) {
-    return [
-      { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: null },
-      {
-        kind: 'notify',
-        method: 'updateButtons',
-        owner: { kind: 'player', id: 0 },
-        label1,
-        label2,
-        enable1: true,
-        enable2: true,
-        focus1: true,
-      },
-    ].map((r) => parseServerFrame(r));
-  }
-
   it('action-chat toggles aria-expanded and document.documentElement’s data-chat-sheet', async () => {
     const { getByTestId } = await liveBoard();
     const chat = getByTestId('action-chat');
@@ -1671,7 +1632,7 @@ describe('wave 89 §B — the action bar', () => {
     const { s, m, getByTestId, getAllByTestId } = await liveBoard();
     s.send(stackDelta(m));
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(0));
-    for (const f of buttonFrames('Priority', 'OK', 'End Turn')) s.send(f);
+    for (const f of [promptFrame('Priority'), buttonsFrame({ label2: 'End Turn' })]) s.send(parseServerFrame(f));
     const ok = await waitFor(() => getByTestId('live-decision-ok'));
 
     expect(getAllByTestId('live-decision-ok'), 'drawn once').toHaveLength(1);
@@ -2170,7 +2131,7 @@ describe('the phase reads down the side', () => {
   it('shows ticks for the current segment’s sub-steps once the game is in combat', async () => {
     const { s, m, container } = await liveBoard();
     const me = m.view!.players.find((p) => p.isViewer)!.id;
-    s.send(phaseDelta(m, 'COMBAT_DECLARE_ATTACKERS', me));
+    s.send(parseServerFrame(phaseDelta(m.view!.seq + 1, 'COMBAT_DECLARE_ATTACKERS', me)));
     await untilMatch(m, () => expect(m.view!.phase).toBe('COMBAT_DECLARE_ATTACKERS'));
     const combat = container.querySelector<HTMLElement>('.live__segment[data-group="combat"]')!;
     expect(combat.hasAttribute('data-current')).toBe(true);
@@ -2241,33 +2202,11 @@ describe('a prompt belongs where the player is looking', () => {
  * input live) and assert where the text comes out.
  */
 describe('a mana payment pops out of the corner', () => {
-  const payBar = (enable1: boolean) =>
-    parseServerFrame({
-      kind: 'notify',
-      method: 'updateButtons',
-      owner: { kind: 'player', id: 0 },
-      label1: 'Auto',
-      label2: 'Cancel',
-      enable1,
-      enable2: true,
-      focus1: enable1,
-    });
-  const payPrompt = (message: string, cardId: number) =>
-    parseServerFrame({
-      kind: 'notify',
-      method: 'showPromptMessage',
-      player: { kind: 'player', id: 0 },
-      message,
-      card: { kind: 'card', id: cardId },
-    });
-  const actionable = (ids: number[]) =>
-    parseServerFrame({ kind: 'notify', method: 'setWeaklySelectable', cards: ids.map((id) => ({ kind: 'card', id })) });
-
   /** Into the payment input, exactly as Forge enters it. */
   async function payment(enable1 = true) {
     const live = await liveBoard();
     const mine = live.m.view!.players.find((p) => p.isViewer)!.battlefield.map((c) => c.id);
-    for (const f of [payBar(enable1), payPrompt('Mana Leak - Counter target spell.\n\nPay Mana Cost: {3}', mine[0]!), actionable(mine)]) {
+    for (const f of [parseServerFrame(buttonsFrame({ label1: 'Auto', enable1, focus1: enable1 })), parseServerFrame(promptFrame('Mana Leak - Counter target spell.\n\nPay Mana Cost: {3}', { card: mine[0]! })), parseServerFrame(weaklyFrame(mine))]) {
       live.s.send(f);
     }
     await untilMatch(live.m, () => expect(live.m.promptCard).toBe(mine[0]!));
@@ -2278,7 +2217,7 @@ describe('a mana payment pops out of the corner', () => {
     const live = await liveBoard();
     const mine = live.m.view!.players.find((p) => p.isViewer)!.battlefield.map((c) => c.id);
     const parts = { question: 'Pay Mana Cost: {3}', context: 'Mana Leak - Counter target spell.', input: 'pay' };
-    for (const f of [payBar(true), parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Mana Leak - Counter target spell.\n\nPay Mana Cost: {3}', card: { kind: 'card', id: mine[0]! }, parts }), actionable(mine)])
+    for (const f of [parseServerFrame(buttonsFrame({ label1: 'Auto' })), parseServerFrame({ ...promptFrame('Mana Leak - Counter target spell.\n\nPay Mana Cost: {3}', { card: mine[0]! }), parts }), parseServerFrame(weaklyFrame(mine))])
       live.s.send(f);
     const sheet = await waitFor(() => live.getByTestId('live-payment'));
     expect(sheet.querySelector('.confirm__message')?.textContent).toBe('Pay Mana Cost: ');
@@ -2327,8 +2266,8 @@ describe('a mana payment pops out of the corner', () => {
     const { getByTestId, queryByTestId } = live;
     expect(queryByTestId('live-payment-life')).toBeNull();
     const mine = live.m.view!.players.find((p) => p.isViewer)!;
-    live.s.send(payBar(false));
-    live.s.send(payPrompt('Gitaxian Probe\n\nPay Mana Cost: {U/P}\n(Click on your life total to pay life for phyrexian mana.)', mine.battlefield[0]!.id));
+    live.s.send(parseServerFrame(buttonsFrame({ label1: 'Auto', enable1: false, focus1: false })));
+    live.s.send(parseServerFrame(promptFrame('Gitaxian Probe\n\nPay Mana Cost: {U/P}\n(Click on your life total to pay life for phyrexian mana.)', { card: mine.battlefield[0]!.id })));
     const life = await waitFor(() => getByTestId('live-payment-life'));
     // What one press costs, in the Phyrexian symbol; Forge's "click on your life total" is not repeated.
     expect(life.textContent).toBe(' 2 life');
@@ -2411,13 +2350,7 @@ describe('a mana payment pops out of the corner', () => {
     const { s, queryByTestId, getByTestId } = await payment();
     await waitFor(() => getByTestId('live-payment'));
     s.send(
-      parseServerFrame({
-        kind: 'notify',
-        method: 'showPromptMessage',
-        player: { kind: 'player', id: 0 },
-        message: 'Priority: you\nTurn: 14\nPhase: Main 1\nStack: Empty',
-        card: null,
-      }),
+      parseServerFrame(promptFrame('Priority: you\nTurn: 14\nPhase: Main 1\nStack: Empty')),
     );
     await waitFor(() => expect(queryByTestId('live-payment')).toBeNull());
     expect(queryByTestId('live-payment-host')).toBeNull();
@@ -2531,13 +2464,6 @@ describe('Concede asks first', () => {
  */
 describe('what the board is told about Forge’s input', () => {
   const notify = (raw: unknown) => parseServerFrame(raw);
-  const selectables = (ids: number[], min: number, max: number) =>
-    notify({ kind: 'notify', method: 'setSelectables', cards: ids.map((id) => ({ kind: 'card', id })), min, max });
-  const actionable = (ids: number[]) =>
-    notify({ kind: 'notify', method: 'setWeaklySelectable', cards: ids.map((id) => ({ kind: 'card', id })) });
-  const prompt = (message: string) =>
-    notify({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: null });
-  const phase = phaseDelta;
 
   it('no selection open and not declaring attackers, at rest', async () => {
     const { m } = await liveBoard();
@@ -2552,7 +2478,7 @@ describe('what the board is told about Forge’s input', () => {
     const mine = m.view!.players.find((p) => p.isViewer)!.battlefield.map((c) => c.id);
     expect(captured.interaction!.selectionOpen).toBe(false);
 
-    for (const f of [prompt('Choose one'), selectables([mine[0]!], 1, 1)]) s.send(f);
+    for (const f of [promptFrame('Choose one'), selectablesFrame([mine[0]!], 1, 1)]) s.send(notify(f));
     // Wait on the STATE and on a settled RENDER, never on the field under test —
     // a `waitFor` on the assertion itself passes on any transient that happens to
     // satisfy it, which is how an inverted field got past an earlier version of
@@ -2581,7 +2507,7 @@ describe('what the board is told about Forge’s input', () => {
   it('actionable is not asking: a full selectable set with no selection open', async () => {
     const { s, m } = await liveBoard();
     const mine = m.view!.players.find((p) => p.isViewer)!.battlefield.map((c) => c.id);
-    for (const f of [prompt('Priority: you'), actionable(mine)]) s.send(f);
+    for (const f of [promptFrame('Priority: you'), weaklyFrame(mine)]) s.send(notify(f));
     await waitFor(() => expect(captured.interaction!.selectable.size).toBe(mine.length));
     expect(mine.length).toBeGreaterThan(1);
     expect(captured.interaction!.selectionOpen).toBe(false);
@@ -2604,7 +2530,7 @@ describe('what the board is told about Forge’s input', () => {
     expect(getByTestId('live-phases').dataset.phase).toBe('MAIN1');
     expect(captured.interaction!.declaringAttackers).toBe(false);
 
-    for (const f of [phase(m, 'COMBAT_DECLARE_ATTACKERS', me.id), prompt('Declare attackers'), actionable(mine)]) {
+    for (const f of [parseServerFrame(phaseDelta(m.view!.seq + 1, 'COMBAT_DECLARE_ATTACKERS', me.id)), notify(promptFrame('Declare attackers')), notify(weaklyFrame(mine))]) {
       s.send(f);
     }
     await untilMatch(m, () => expect(m.view!.phase).toBe('COMBAT_DECLARE_ATTACKERS'));
@@ -2616,7 +2542,7 @@ describe('what the board is told about Forge’s input', () => {
     expect(m.selectables).toBeNull();
 
     // The same step, but the OTHER seat is the one declaring.
-    s.send(phase(m, 'COMBAT_DECLARE_ATTACKERS', them.id));
+    s.send(parseServerFrame(phaseDelta(m.view!.seq + 1, 'COMBAT_DECLARE_ATTACKERS', them.id)));
     await untilMatch(m, () => expect(m.view!.activePlayerId).toBe(them.id));
     await waitFor(() => expect(getByTestId('live-phases').dataset.whose).toBe('theirs'));
     expect(getByTestId('live-phases').dataset.phase).toBe('COMBAT_DECLARE_ATTACKERS');
@@ -2624,7 +2550,6 @@ describe('what the board is told about Forge’s input', () => {
     expect(captured.interaction!.selectionOpen).toBe(false);
   });
 });
-
 
 /* ── §A.6 / item 16 — Forge's second button during declare-attackers ─── */
 
@@ -2643,58 +2568,10 @@ describe('what the board is told about Forge’s input', () => {
  * client that breaks in French.
  */
 describe('§A.6 / item 16 — Forge’s second button is refused for the whole of declare-attackers', () => {
-  const GAME_KEY = String(deltaKey(DELTA_TYPE.game, 1));
   const notify = (raw: unknown) => parseServerFrame(raw);
-  const bar = (label2: string, enable2 = true) =>
-    notify({
-      kind: 'notify',
-      method: 'updateButtons',
-      owner: { kind: 'player', id: 0 },
-      label1: 'OK',
-      label2,
-      enable1: true,
-      enable2,
-      focus1: true,
-    });
-  const phase = (m: LiveMatch, name: string, playerTurn: number) =>
-    notify({
-      kind: 'notify',
-      method: 'applyDelta',
-      payload: {
-        packet: {
-          seq: m.view!.seq + 1,
-          checksum: 0,
-          checksumProperties: [],
-          newObjects: {},
-          objectDeltas: {
-            [GAME_KEY]: {
-              _type: DELTA_TYPE.game,
-              _id: 1,
-              Phase: { t: 'enum', c: 'forge.game.phase.PhaseType', v: name },
-              PlayerTurn: { t: 'int', v: playerTurn },
-            },
-          },
-          events: [],
-        },
-      },
-    });
+
   const attacking = (m: LiveMatch, ids: number[]) =>
-    notify({
-      kind: 'notify',
-      method: 'applyDelta',
-      payload: {
-        packet: {
-          seq: m.view!.seq + 1,
-          checksum: 0,
-          checksumProperties: [],
-          newObjects: {},
-          objectDeltas: Object.fromEntries(
-            ids.map((id) => [String(id), { _type: DELTA_TYPE.card, _id: id, Attacking: { t: 'bool', v: true } }]),
-          ),
-          events: [],
-        },
-      },
-    });
+    notify(deltaFrame(m.view!.seq + 1, Object.fromEntries(ids.map((id) => [String(id), { _type: DELTA_TYPE.card, _id: id, Attacking: { t: 'bool', v: true } }]))));
 
   it('paints Forge’s label2 while Forge enables it, and refuses it whether or not an attacker is declared', async () => {
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
@@ -2702,14 +2579,14 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
     const cancel = () => queryByTestId('live-decision-cancel') as HTMLButtonElement | null;
 
     // 1. Outside combat, Forge's word is Forge's word, on the decision pop-up.
-    s.send(bar('Cancel'));
+    s.send(notify(buttonsFrame()));
     await waitFor(() => expect(cancel()).not.toBeNull());
     expect(cancel()!.textContent).toBe('Cancel');
 
     // 2. Declaring attackers with none declared (the old Alpha Strike state):
     //    the button is not offered at all, and never says Forge's word.
-    s.send(phase(m, 'COMBAT_DECLARE_ATTACKERS', me.id));
-    s.send(bar('Alpha Strike'));
+    s.send(notify(phaseDelta(m.view!.seq + 1, 'COMBAT_DECLARE_ATTACKERS', me.id)));
+    s.send(notify(buttonsFrame({ label2: 'Alpha Strike' })));
     await waitFor(() => expect(cancel()).toBeNull());
     expect(m.buttons!.label2, 'Forge still sent it — we simply do not offer it').toBe('Alpha Strike');
     expect(getByTestId('live-buttons').textContent).not.toContain('Alpha Strike');
@@ -2724,7 +2601,7 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
     //    and it sends `Call Back` — item 16 refuses this one too, on the operator's
     //    own instruction, so the button stays absent instead of becoming Forge's undo.
     s.send(attacking(m, [me.battlefield.find((c) => !c.tapped)!.id]));
-    s.send(bar('Call Back'));
+    s.send(notify(buttonsFrame({ label2: 'Call Back' })));
     await untilMatch(m, () => expect(m.buttons!.label2).toBe('Call Back'));
     expect(cancel(), 'Call Back is refused too (item 16)').toBeNull();
     expect(getByTestId('live-buttons').textContent).not.toContain('Call Back');
@@ -2741,11 +2618,11 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
     const { s, getByTestId, queryByTestId } = await liveBoard();
     expect(queryByTestId('live-decision-cancel'), 'no bar yet').toBeNull();
 
-    s.send(bar('Auto'));
+    s.send(notify(buttonsFrame({ label2: 'Auto' })));
     await waitFor(() => expect(queryByTestId('live-decision-cancel')).not.toBeNull());
     expect(getByTestId('live-decision-cancel').textContent).toBe('Auto');
 
-    s.send(bar('Auto', false));
+    s.send(notify(buttonsFrame({ label2: 'Auto', enable2: false })));
     await waitFor(() => expect(queryByTestId('live-decision-cancel')).toBeNull());
     expect(getByTestId('live-decision-ok').textContent).toBe('OK');
     expect([...getByTestId('live-buttons').querySelectorAll('button')].map((b) => b.textContent)).toEqual([
@@ -2780,7 +2657,7 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
       });
     const done = () => getByTestId('live-decision-ok') as HTMLButtonElement;
 
-    s.send(phase(m, 'COMBAT_DECLARE_BLOCKERS', opponent.id));
+    s.send(notify(phaseDelta(m.view!.seq + 1, 'COMBAT_DECLARE_BLOCKERS', opponent.id)));
     s.send(blockBar("Boggart Brute (57) cannot be blocked with 1 creatures you've assigned"));
     await waitFor(() => expect(done().disabled, 'one blocker on a menace attacker').toBe(true));
     expect(done().textContent).toBe('Done Blocking');
@@ -2811,8 +2688,8 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
       ['COMBAT_DECLARE_ATTACKERS', me.id],
       ['COMBAT_DECLARE_BLOCKERS', opponent.id],
     ] as const) {
-      s.send(phase(m, step, active));
-      s.send(bar('End Turn'));
+      s.send(notify(phaseDelta(m.view!.seq + 1, step, active)));
+      s.send(notify(buttonsFrame({ label2: 'End Turn' })));
       // The pass's own word: Next Phase with the stack empty, Resolve over this fixture's stack (`passLabel`).
       const pass = m.view!.stack.length === 0 ? 'Next Phase' : 'Resolve';
       await waitFor(() => expect(ok().textContent, `${step}: the priority stop`).toBe(pass));
@@ -2839,12 +2716,11 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
     const mine = me.battlefield.map((c) => c.id);
     expect(mine.length, 'the fixture gives the viewer at least two of their own creatures').toBeGreaterThanOrEqual(2);
     const offered = mine.slice(0, 2);
-    const actionable = (ids: number[]) =>
-      notify({ kind: 'notify', method: 'setWeaklySelectable', cards: ids.map((id) => ({ kind: 'card', id })) });
+
     const defenderMarked = () => notify({ kind: 'notify', method: 'setHighlighted', entities: [{ kind: 'player', id: them.id }], on: true });
 
     expect(queryByTestId('live-attack-all'), 'not declaring attackers yet').toBeNull();
-    for (const f of [phase(m, 'COMBAT_DECLARE_ATTACKERS', me.id), bar('Alpha Strike'), actionable(offered)]) s.send(f);
+    for (const f of [phaseDelta(m.view!.seq + 1, 'COMBAT_DECLARE_ATTACKERS', me.id), buttonsFrame({ label2: 'Alpha Strike' }), weaklyFrame(offered)]) s.send(notify(f));
     await waitFor(() => expect((getByTestId('live-attack-all') as HTMLButtonElement).disabled).toBe(false));
 
     const before = s.clientFrames().length;
@@ -2877,9 +2753,9 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
     const { s, m, getByTestId } = await liveBoard();
     const me = m.view!.players.find((p) => p.isViewer)!;
     const offered = me.battlefield.slice(0, 2).map((c) => c.id);
-    s.send(phase(m, 'COMBAT_DECLARE_ATTACKERS', me.id));
-    s.send(bar('Alpha Strike'));
-    s.send(notify({ kind: 'notify', method: 'setWeaklySelectable', cards: offered.map((id) => ({ kind: 'card', id })) }));
+    s.send(notify(phaseDelta(m.view!.seq + 1, 'COMBAT_DECLARE_ATTACKERS', me.id)));
+    s.send(notify(buttonsFrame({ label2: 'Alpha Strike' })));
+    s.send(notify(weaklyFrame(offered)));
     const all = await waitFor(() => getByTestId('live-attack-all'));
     const done = getByTestId('live-decision-ok');
     expect(done.textContent).toBe('Done Attacking');
@@ -2888,8 +2764,8 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
     expect(row.hasAttribute('data-second-first'), 'the attack row is set apart').toBe(true);
 
     // A priority stop's two answers keep Forge's order, unmarked.
-    s.send(phase(m, 'MAIN1', me.id));
-    s.send(bar('End Turn'));
+    s.send(notify(phaseDelta(m.view!.seq + 1, 'MAIN1', me.id)));
+    s.send(notify(buttonsFrame({ label2: 'End Turn' })));
     await waitFor(() => expect(document.querySelector('[data-testid="live-attack-all"]')).toBeNull());
     expect(getByTestId('live-decision').querySelector('.answers')!.hasAttribute('data-second-first')).toBe(false);
   });
@@ -3190,39 +3066,8 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
   const notify = (raw: unknown) => parseServerFrame(raw);
   const GAME_KEY = String(deltaKey(DELTA_TYPE.game, 1));
   const inCombat = (m: LiveMatch, name: string) =>
-    notify({
-      kind: 'notify',
-      method: 'applyDelta',
-      payload: {
-        packet: {
-          seq: m.view!.seq + 1,
-          checksum: 0,
-          checksumProperties: [],
-          newObjects: {},
-          objectDeltas: {
-            [GAME_KEY]: {
-              _type: DELTA_TYPE.game,
-              _id: 1,
-              Phase: { t: 'enum', c: 'forge.game.phase.PhaseType', v: name },
-            },
-          },
-          events: [],
-        },
-      },
-    });
-  const selectables = (ids: number[]) =>
-    notify({ kind: 'notify', method: 'setSelectables', cards: ids.map((id) => ({ kind: 'card', id })), min: 1, max: 1 });
-  const buttons = () =>
-    notify({
-      kind: 'notify',
-      method: 'updateButtons',
-      owner: { kind: 'player', id: 0 },
-      label1: 'OK',
-      label2: 'Cancel',
-      enable1: true,
-      enable2: true,
-      focus1: true,
-    });
+    notify(deltaFrame(m.view!.seq + 1, { [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, Phase: { t: 'enum', c: 'forge.game.phase.PhaseType', v: name } } }));
+
   const flag = (m: LiveMatch, patch: Partial<Pick<LiveMatch, 'role' | 'source' | 'over' | 'followsTurn'>>, rerender: (ui: ReturnType<typeof createElement>) => void) => {
     Object.assign(m, patch);
     rerender(createElement(LiveBoard, { match: m }));
@@ -3235,8 +3080,8 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
     // Forge is enabling the buttons and offering a card: every one of them is a
     // thing a player could press or click, so refusing them is the watcher's.
     const offeredId = m.view!.players.find((p) => p.isViewer)!.battlefield[0]!.id;
-    s.send(selectables([offeredId]));
-    s.send(buttons());
+    s.send(notify(selectablesFrame([offeredId], 1, 1)));
+    s.send(notify(buttonsFrame()));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     await untilMatch(m, () => expect(m.buttons?.enable1).toBe(true));
     const frames = (await s.framesFrom(m)).length;
@@ -3289,7 +3134,7 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
 
   it('watcher (2026-10-12): no control box at all, and a Watching line with the one control it has — switching sides (2026-11-01)', async () => {
     const { s, m, getByTestId, queryByTestId, rerender } = await liveBoard();
-    s.send(buttons());
+    s.send(notify(buttonsFrame()));
     await untilMatch(m, () => expect(m.buttons?.enable1).toBe(true));
     const frames = (await s.framesFrom(m)).length;
 
@@ -3335,7 +3180,7 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
   it('spectator: a click on a card Forge offered sends nothing — and does, for the seat’s own window', async () => {
     const { s, m, rerender } = await liveBoard();
     const offeredId = m.view!.players.find((p) => p.isViewer)!.battlefield[0]!.id;
-    s.send(selectables([offeredId]));
+    s.send(notify(selectablesFrame([offeredId], 1, 1)));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     const replies = m.stats.replies;
 
@@ -3372,20 +3217,7 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
     const attacker = theirs.battlefield[0]!.id;
     const blocker = mine.battlefield[0]!.id;
     const combat = (atk: number[][], pblk: number[][]) =>
-      notify({
-        kind: 'notify',
-        method: 'applyDelta',
-        payload: {
-          packet: {
-            seq: m.view!.seq + 1,
-            checksum: 0,
-            checksumProperties: [],
-            newObjects: {},
-            objectDeltas: { [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, CombatView: { t: 'combat', atk, def: atk.map(() => [1, mine.id]), blk: atk.map(() => []), pblk } } },
-            events: [],
-          },
-        },
-      });
+      notify(deltaFrame(m.view!.seq + 1, { [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, CombatView: { t: 'combat', atk, def: atk.map(() => [1, mine.id]), blk: atk.map(() => []), pblk } } }));
     const arrow = (key: string) => document.querySelector(`.live [data-testid="stack-target-arrow"][data-key="${key}"]`);
     s.send(combat([[attacker]], [[blocker]]));
     await waitFor(() => expect(arrow(`combat:${attacker}`), 'the attack').not.toBeNull());
@@ -3515,26 +3347,7 @@ describe('wave 32 lane L: chrome', () => {
     const { s, m, getByTestId } = await liveBoard();
     expect(getByTestId('live-phases').hasAttribute('data-combat')).toBe(false);
     const delta = (name: string) =>
-      parseServerFrame({
-        kind: 'notify',
-        method: 'applyDelta',
-        payload: {
-          packet: {
-            seq: m.view!.seq + 1,
-            checksum: 0,
-            checksumProperties: [],
-            newObjects: {},
-            objectDeltas: {
-              [String(deltaKey(DELTA_TYPE.game, 1))]: {
-                _type: DELTA_TYPE.game,
-                _id: 1,
-                Phase: { t: 'enum', c: 'forge.game.phase.PhaseType', v: name },
-              },
-            },
-            events: [],
-          },
-        },
-      });
+      parseServerFrame(deltaFrame(m.view!.seq + 1, { [String(deltaKey(DELTA_TYPE.game, 1))]: { _type: DELTA_TYPE.game, _id: 1, Phase: { t: 'enum', c: 'forge.game.phase.PhaseType', v: name } } }));
     s.send(delta('COMBAT_DECLARE_BLOCKERS'));
     await waitFor(() => expect(getByTestId('live-phases').hasAttribute('data-combat')).toBe(true));
     s.send(delta('MAIN2'));
@@ -3618,71 +3431,12 @@ describe('R8 — the log button is an icon with an accessible name', () => {
  * Phase` presses).
  */
 function stackDelta(m: LiveMatch, ids: number[] = []) {
-  return parseServerFrame({
-    kind: 'notify',
-    method: 'applyDelta',
-    payload: {
-      packet: {
-        seq: m.view!.seq + 1,
-        checksum: 0,
-        checksumProperties: [],
-        newObjects: {},
-        objectDeltas: {
-          [String(deltaKey(DELTA_TYPE.game, 1))]: { _type: DELTA_TYPE.game, _id: 1, Stack: { t: 'list', v: ids.map((id) => ({ t: 'int', v: id })) } },
-        },
-        events: [],
-      },
-    },
-  });
-}
-
-function phaseDelta(m: LiveMatch, name: string, playerTurn: number) {
-  return parseServerFrame({
-    kind: 'notify',
-    method: 'applyDelta',
-    payload: {
-      packet: {
-        seq: m.view!.seq + 1,
-        checksum: 0,
-        checksumProperties: [],
-        newObjects: {},
-        objectDeltas: {
-          [String(deltaKey(DELTA_TYPE.game, 1))]: {
-            _type: DELTA_TYPE.game,
-            _id: 1,
-            Phase: { t: 'enum', c: 'forge.game.phase.PhaseType', v: name },
-            PlayerTurn: { t: 'int', v: playerTurn },
-          },
-        },
-        events: [],
-      },
-    },
-  });
+  return parseServerFrame(deltaFrame(m.view!.seq + 1, { [String(deltaKey(DELTA_TYPE.game, 1))]: { _type: DELTA_TYPE.game, _id: 1, Stack: { t: 'list', v: ids.map((id) => ({ t: 'int', v: id })) } } }));
 }
 
 /** `PlayerTurn` (whose turn — `view.activePlayerId`) and `Turn` (`view.turn`) together, for the Auto Yield cases below. */
 function turnDelta(m: LiveMatch, playerTurn: number, turn: number) {
-  return parseServerFrame({
-    kind: 'notify',
-    method: 'applyDelta',
-    payload: {
-      packet: {
-        seq: m.view!.seq + 1,
-        checksum: 0,
-        checksumProperties: [],
-        newObjects: {},
-        objectDeltas: {
-          [String(deltaKey(DELTA_TYPE.game, 1))]: {
-            _type: DELTA_TYPE.game,
-            _id: 1,
-            PlayerTurn: { t: 'int', v: playerTurn },
-            Turn: { t: 'int', v: turn },
-          },
-        },
-        events: [],
-      },
-    },
-  });
+  return parseServerFrame(deltaFrame(m.view!.seq + 1, { [String(deltaKey(DELTA_TYPE.game, 1))]: { _type: DELTA_TYPE.game, _id: 1, PlayerTurn: { t: 'int', v: playerTurn }, Turn: { t: 'int', v: turn } } }));
 }
 
 /*
@@ -3699,17 +3453,17 @@ describe('End Turn goes straight to the other turn', () => {
     const { s, m, getByTestId } = await liveBoard();
     const me = m.view!.players.find((p) => p.isViewer)!;
     const them = m.view!.players.find((p) => !p.isViewer)!;
-    s.send(parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Priority', card: null }));
+    s.send(parseServerFrame(promptFrame('Priority')));
     s.send(
-      parseServerFrame({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'OK', label2: 'End Turn', enable1: true, enable2: true, focus1: true }),
+      parseServerFrame(buttonsFrame({ label2: 'End Turn' })),
     );
     await waitFor(() => expect((getByTestId('live-button-end-turn') as HTMLButtonElement).disabled).toBe(false));
 
     fireEvent.click(getByTestId('live-button-end-turn'));
     soundCalls.length = 0;
-    s.send(phaseDelta(m, 'MAIN2', me.id));
+    s.send(parseServerFrame(phaseDelta(m.view!.seq + 1, 'MAIN2', me.id)));
     await untilMatch(m, () => expect(m.view!.phase).toBe('MAIN2'));
-    s.send(phaseDelta(m, 'END_OF_TURN', me.id));
+    s.send(parseServerFrame(phaseDelta(m.view!.seq + 1, 'END_OF_TURN', me.id)));
     await untilMatch(m, () => expect(m.view!.phase).toBe('END_OF_TURN'));
     expect(soundCalls.map((e) => e.role)).not.toContain('g.phase');
 
@@ -3721,7 +3475,7 @@ describe('End Turn goes straight to the other turn', () => {
         | { data: Record<string, unknown> }
         | undefined;
     await waitFor(() => expect(endTurnLine()?.data.phases, 'the log says how many phases End Turn passed').toBe(2));
-    s.send(phaseDelta(m, 'UPKEEP', them.id));
+    s.send(parseServerFrame(phaseDelta(m.view!.seq + 1, 'UPKEEP', them.id)));
     // The settle starts when the pacer releases the phase, which a loaded host delays: time the sound from there.
     await untilMatch(m, () => expect(m.view!.phase).toBe('UPKEEP'));
     await waitFor(() => expect(soundCalls.map((e) => e.role)).toContain('g.phase'), { timeout: PHASE_SETTLE_MS + 1000 });
@@ -3738,16 +3492,16 @@ describe('a phase passed straight through makes no sound', () => {
     const me = m.view!.players.find((p) => p.isViewer)!;
     soundCalls.length = 0;
     for (const step of ['COMBAT_BEGIN', 'COMBAT_DECLARE_ATTACKERS', 'COMBAT_END']) {
-      s.send(phaseDelta(m, step, me.id));
+      s.send(parseServerFrame(phaseDelta(m.view!.seq + 1, step, me.id)));
       await untilMatch(m, () => expect(m.view!.phase).toBe(step));
     }
-    s.send(phaseDelta(m, 'MAIN2', me.id));
+    s.send(parseServerFrame(phaseDelta(m.view!.seq + 1, 'MAIN2', me.id)));
     await untilMatch(m, () => expect(m.view!.phase).toBe('MAIN2'));
     expect(soundCalls.map((e) => e.role), 'no step so far has held').not.toContain('g.phase');
 
-    s.send(parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Priority', card: null }));
+    s.send(parseServerFrame(promptFrame('Priority')));
     s.send(
-      parseServerFrame({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'OK', label2: 'End Turn', enable1: true, enable2: true, focus1: true }),
+      parseServerFrame(buttonsFrame({ label2: 'End Turn' })),
     );
     await waitFor(() => expect(soundCalls.filter((e) => e.role === 'g.phase')).toHaveLength(1), { timeout: 400 });
     const phaseLine = () =>
@@ -3825,33 +3579,20 @@ describe('R5 — End Turn is highlighted when there is nothing left to decide', 
   // The fixture is the viewer's own MAIN1 with an untapped Fire Urchin: attacking
   // is still to come there, so End Turn is not highlighted (attackersLeft). These
   // cases start in MAIN2, after combat, and test their own reason.
-  const pastAttackers = (m: LiveMatch) => phaseDelta(m, 'MAIN2', m.view!.players.find((p) => p.isViewer)!.id);
+  const pastAttackers = (m: LiveMatch) => parseServerFrame(phaseDelta(m.view!.seq + 1, 'MAIN2', m.view!.players.find((p) => p.isViewer)!.id));
 
   const clearSelectables = () => parseServerFrame({ kind: 'notify', method: 'clearSelectables' });
-  const weaklySelectable = (ids: number[]) =>
-    parseServerFrame({ kind: 'notify', method: 'setWeaklySelectable', cards: ids.map((id) => ({ kind: 'card', id })) });
-  const bar2 = (label2: string) =>
-    parseServerFrame({
-      kind: 'notify',
-      method: 'updateButtons',
-      owner: { kind: 'player', id: 0 },
-      label1: 'OK',
-      label2,
-      enable1: true,
-      enable2: true,
-      focus1: true,
-    });
 
   it('highlights End Turn (Forge’s label2) exactly when nothingToDecide is true', async () => {
     const { s, m, getByTestId } = await liveBoard();
     s.send(pastAttackers(m));
     await untilMatch(m, () => expect(m.view!.phase).toBe('MAIN2'));
     s.send(clearSelectables());
-    s.send(bar2('End Turn'));
+    s.send(parseServerFrame(buttonsFrame({ label2: 'End Turn' })));
     await waitFor(() => expect((getByTestId('live-button-end-turn') as HTMLButtonElement).disabled).toBe(false));
     expect(getByTestId('live-button-end-turn').hasAttribute('data-highlight'), 'Forge has not said "nothing" yet').toBe(false);
 
-    s.send(weaklySelectable([]));
+    s.send(parseServerFrame(weaklyFrame([])));
     await untilMatch(m, () => expect(nothingToDecide(m)).toBe(true));
     await waitFor(() => expect(getByTestId('live-button-end-turn').hasAttribute('data-highlight')).toBe(true));
 
@@ -3861,7 +3602,7 @@ describe('R5 — End Turn is highlighted when there is nothing left to decide', 
     // `nothingToDecide` counts (see the next case).
     const viewerBattlefield = m.view!.players.find((p) => p.isViewer)!.battlefield;
     const nonLand = viewerBattlefield.find((c) => !c.card.typeLine.includes('Land'))!.id;
-    s.send(weaklySelectable([nonLand]));
+    s.send(parseServerFrame(weaklyFrame([nonLand])));
     await untilMatch(m, () => expect(nothingToDecide(m)).toBe(false));
     await waitFor(() => expect(getByTestId('live-button-end-turn').hasAttribute('data-highlight')).toBe(false));
   });
@@ -3872,15 +3613,15 @@ describe('R5 — End Turn is highlighted when there is nothing left to decide', 
     s.send(stackDelta(m));
     await untilMatch(m, () => expect([m.view!.phase, m.view!.stack.length]).toEqual(['MAIN2', 0]));
     s.send(clearSelectables());
-    s.send(bar2('End Turn'));
+    s.send(parseServerFrame(buttonsFrame({ label2: 'End Turn' })));
     await waitFor(() => expect(getByTestId('live-decision-ok').textContent).toBe('Next Phase'));
     expect(getByTestId('live-decision-ok').hasAttribute('data-highlight'), 'Forge has not said "nothing" yet').toBe(false);
 
-    s.send(weaklySelectable([]));
+    s.send(parseServerFrame(weaklyFrame([])));
     await waitFor(() => expect(getByTestId('live-decision-ok').hasAttribute('data-highlight')).toBe(true));
 
     const inHand = m.view!.players.find((p) => p.isViewer)!.hand![0]!.id;
-    s.send(weaklySelectable([inHand]));
+    s.send(parseServerFrame(weaklyFrame([inHand])));
     await untilMatch(m, () => expect(nothingToDecide(m)).toBe(false));
     await waitFor(() => expect(getByTestId('live-decision-ok').hasAttribute('data-highlight')).toBe(false));
   });
@@ -3891,8 +3632,8 @@ describe('R5 — End Turn is highlighted when there is nothing left to decide', 
     await untilMatch(m, () => expect(m.view!.phase).toBe('MAIN2'));
     expect(m.view!.stack.length, 'the fixture has spells on the stack').toBeGreaterThan(0);
     s.send(clearSelectables());
-    s.send(bar2('End Turn'));
-    s.send(weaklySelectable([]));
+    s.send(parseServerFrame(buttonsFrame({ label2: 'End Turn' })));
+    s.send(parseServerFrame(weaklyFrame([])));
     await waitFor(() => expect(getByTestId('live-button-end-turn').hasAttribute('data-highlight')).toBe(true));
     expect(getByTestId('live-decision-ok').textContent).toBe('Resolve');
     expect(getByTestId('live-decision-ok').hasAttribute('data-highlight')).toBe(false);
@@ -3903,12 +3644,12 @@ describe('R5 — End Turn is highlighted when there is nothing left to decide', 
     s.send(pastAttackers(m));
     await untilMatch(m, () => expect(m.view!.phase).toBe('MAIN2'));
     s.send(clearSelectables());
-    s.send(bar2('End Turn'));
+    s.send(parseServerFrame(buttonsFrame({ label2: 'End Turn' })));
     await waitFor(() => expect((getByTestId('live-button-end-turn') as HTMLButtonElement).disabled).toBe(false));
 
     const viewerBattlefield = m.view!.players.find((p) => p.isViewer)!.battlefield;
     const land = viewerBattlefield.find((c) => c.card.typeLine.includes('Land'))!.id;
-    s.send(weaklySelectable([land]));
+    s.send(parseServerFrame(weaklyFrame([land])));
     await untilMatch(m, () => expect(nothingToDecide(m)).toBe(true));
     await waitFor(() => expect(getByTestId('live-button-end-turn').hasAttribute('data-highlight')).toBe(true));
   });
@@ -3923,8 +3664,8 @@ describe('R5 — End Turn is highlighted when there is nothing left to decide', 
     s.send(pastAttackers(m));
     await untilMatch(m, () => expect(m.view!.phase).toBe('MAIN2'));
     s.send(clearSelectables());
-    s.send(bar2('End Turn'));
-    s.send(weaklySelectable([]));
+    s.send(parseServerFrame(buttonsFrame({ label2: 'End Turn' })));
+    s.send(parseServerFrame(weaklyFrame([])));
     await waitFor(() => expect(endTurn().hasAttribute('data-highlight')).toBe(true));
     // The fixture's stack still holds two items, so the pass-to-resolve pop-up is open
     // under the highlight: the nudge never fires over a decision.
@@ -3945,7 +3686,7 @@ describe('R5 — End Turn is highlighted when there is nothing left to decide', 
     await waitFor(() => expect(endTurn().hasAttribute('data-nudge')).toBe(true));
 
     // Forge shows a new input with the same answer: the highlight stays, the nudge restarts.
-    s.send(weaklySelectable([]));
+    s.send(parseServerFrame(weaklyFrame([])));
     await waitFor(() => expect(endTurn().hasAttribute('data-nudge')).toBe(false));
     expect(endTurn().hasAttribute('data-highlight')).toBe(true);
     act(() => {
@@ -3955,7 +3696,7 @@ describe('R5 — End Turn is highlighted when there is nothing left to decide', 
 
     // A real decision appears: highlight and nudge both come off at once.
     const nonLand = m.view!.players.find((p) => p.isViewer)!.battlefield.find((c) => !c.card.typeLine.includes('Land'))!.id;
-    s.send(weaklySelectable([nonLand]));
+    s.send(parseServerFrame(weaklyFrame([nonLand])));
     await waitFor(() => expect(endTurn().hasAttribute('data-highlight')).toBe(false));
     expect(endTurn().hasAttribute('data-nudge')).toBe(false);
   });
@@ -4225,28 +3966,7 @@ describe('R16 — Victory, Defeat or Draw, and how it ended (pure logic)', () =>
 describe('R16 — the result screen, drawn over the board', () => {
   const GAME_KEY = String(deltaKey(DELTA_TYPE.game, 1));
   const gameOverDelta = (seq: number, loserId: number) =>
-    parseServerFrame({
-      kind: 'notify',
-      method: 'applyDelta',
-      payload: {
-        packet: {
-          seq,
-          checksum: 0,
-          checksumProperties: [],
-          newObjects: {},
-          objectDeltas: {
-            [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, GameOver: { t: 'bool', v: true } },
-            [String(deltaKey(DELTA_TYPE.player, loserId))]: {
-              _type: DELTA_TYPE.player,
-              _id: loserId,
-              HasLost: { t: 'bool', v: true },
-              Life: { t: 'int', v: 0 },
-            },
-          },
-          events: [],
-        },
-      },
-    });
+    parseServerFrame(deltaFrame(seq, { [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, GameOver: { t: 'bool', v: true } }, [String(deltaKey(DELTA_TYPE.player, loserId))]: { _type: DELTA_TYPE.player, _id: loserId, HasLost: { t: 'bool', v: true }, Life: { t: 'int', v: 0 } } }));
 
   it("Victory from Forge's finishGame alone, when the view's GameOver delta never comes (w35 R16, 2026-10-08)", async () => {
     // No GameOver delta ever arrives, so the result screen only shows once `useGameEnded`'s
@@ -4259,22 +3979,7 @@ describe('R16 — the result screen, drawn over the board', () => {
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
     const loserId = m.view!.players.find((p) => !p.isViewer)!.id;
     // Forge's last flush carried only the loser's outcome: no `GameOver` on the game.
-    const outcomeOnly = parseServerFrame({
-      kind: 'notify',
-      method: 'applyDelta',
-      payload: {
-        packet: {
-          seq: m.view!.seq + 1,
-          checksum: 0,
-          checksumProperties: [],
-          newObjects: {},
-          objectDeltas: {
-            [String(deltaKey(DELTA_TYPE.player, loserId))]: { _type: DELTA_TYPE.player, _id: loserId, HasLost: { t: 'bool', v: true } },
-          },
-          events: [],
-        },
-      },
-    });
+    const outcomeOnly = parseServerFrame(deltaFrame(m.view!.seq + 1, { [String(deltaKey(DELTA_TYPE.player, loserId))]: { _type: DELTA_TYPE.player, _id: loserId, HasLost: { t: 'bool', v: true } } }));
     s.send(outcomeOnly);
     await untilMatch(m, () => expect(m.view!.players.find((p) => p.id === loserId)!.hasLost).toBe(true));
     expect(queryByTestId('game-result'), 'the loser is drawn as lost, but nothing yet says the game is over').toBeNull();
@@ -4558,24 +4263,7 @@ describe('R16 — the result screen, drawn over the board', () => {
     const viewerId = m.view!.players.find((p) => p.isViewer)!.id;
     const opponentId = m.view!.players.find((p) => !p.isViewer)!.id;
     s.send(
-      parseServerFrame({
-        kind: 'notify',
-        method: 'applyDelta',
-        payload: {
-          packet: {
-            seq: m.view!.seq + 1,
-            checksum: 0,
-            checksumProperties: [],
-            newObjects: {},
-            objectDeltas: {
-              [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, GameOver: { t: 'bool', v: true } },
-              [String(deltaKey(DELTA_TYPE.player, viewerId))]: { _type: DELTA_TYPE.player, _id: viewerId, HasLost: { t: 'bool', v: true } },
-              [String(deltaKey(DELTA_TYPE.player, opponentId))]: { _type: DELTA_TYPE.player, _id: opponentId, HasLost: { t: 'bool', v: true } },
-            },
-            events: [],
-          },
-        },
-      }),
+      parseServerFrame(deltaFrame(m.view!.seq + 1, { [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, GameOver: { t: 'bool', v: true } }, [String(deltaKey(DELTA_TYPE.player, viewerId))]: { _type: DELTA_TYPE.player, _id: viewerId, HasLost: { t: 'bool', v: true } }, [String(deltaKey(DELTA_TYPE.player, opponentId))]: { _type: DELTA_TYPE.player, _id: opponentId, HasLost: { t: 'bool', v: true } } })),
     );
     await untilMatch(m, () => expect(m.over).toBe(true));
     await untilBoardStill();
@@ -5126,18 +4814,6 @@ describe('T5 — the current phase’s highlight on the rail is stronger', () =>
 });
 
 describe('T2 — a calm "waiting for the other player"', () => {
-  const updateButtons = (enable1: boolean, label1 = 'OK', label2 = 'Cancel') =>
-    parseServerFrame({
-      kind: 'notify',
-      method: 'updateButtons',
-      owner: { kind: 'player', id: 0 },
-      label1,
-      label2,
-      enable1,
-      enable2: true,
-      focus1: enable1,
-    });
-
   it('shows the server’s own fact — a verb, and the host card’s name when the ask has one', async () => {
     const { s, m, getByTestId } = await liveBoard();
     const theirName = m.view!.players.find((p) => !p.isViewer)!.name;
@@ -5248,15 +4924,9 @@ describe('T2 — a calm "waiting for the other player"', () => {
     // The operator, 2026-10-11: "can we make it so the cointoss finishes before showing the prompt of who goes first?"
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
     s.send(
-      parseServerFrame({
-        kind: 'notify',
-        method: 'showPromptMessage',
-        player: { kind: 'player', id: 0 },
-        message: 'Seat 1, you have won the coin toss.\n\nPlay or draw?',
-        card: null,
-      }),
+      parseServerFrame(promptFrame('Seat 1, you have won the coin toss.\n\nPlay or draw?')),
     );
-    s.send(updateButtons(true, 'Play', 'Draw'));
+    s.send(parseServerFrame(buttonsFrame({ label1: 'Play', label2: 'Draw' })));
     // The toss is stamped on a stopped clock. The coin reads `Date.now()` against its stamp once, as it
     // mounts (`useCoinFlipping`), so it is in the air then however long the frame took to arrive, and
     // its own timer lands it `FLIP_MS` later.
@@ -5279,15 +4949,9 @@ describe('T2 — a calm "waiting for the other player"', () => {
   it('the coin toss: a toss already landed (a reload, a late joiner) shows the Play/Draw question at once', async () => {
     const { s, m, getByTestId } = await liveBoard();
     s.send(
-      parseServerFrame({
-        kind: 'notify',
-        method: 'showPromptMessage',
-        player: { kind: 'player', id: 0 },
-        message: 'Seat 1, you have won the coin toss.\n\nPlay or draw?',
-        card: null,
-      }),
+      parseServerFrame(promptFrame('Seat 1, you have won the coin toss.\n\nPlay or draw?')),
     );
-    s.send(updateButtons(true, 'Play', 'Draw'));
+    s.send(parseServerFrame(buttonsFrame({ label1: 'Play', label2: 'Draw' })));
     const at = Date.now() - FLIP_MS - 1_000;
     s.sendSeats([
       { seat: 0, claimed: true, playerId: m.playerId, coinToss: { winner: 0, at } },
@@ -5352,7 +5016,7 @@ describe('T2 — a calm "waiting for the other player"', () => {
   it('is gone while a SELECTION is open for the viewer, even with the bar’s OK disabled — a reveal or a discard is their move (T12)', async () => {
     const { s, m, queryByTestId } = await liveBoard();
     const hand = m.view!.players.find((p) => p.isViewer)!.hand!.map((c) => c.id);
-    s.send(updateButtons(false));
+    s.send(parseServerFrame(buttonsFrame({ enable1: false, focus1: false })));
     s.send(parseServerFrame({ kind: 'notify', method: 'setSelectables', cards: [{ kind: 'card', id: hand[0]! }], min: 1, max: 1 }));
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     expect(isWaitingForOpponent(m)).toBe(false);
@@ -5364,16 +5028,16 @@ describe('T2 — a calm "waiting for the other player"', () => {
   it('is gone during the London bottom pick, and Forge’s own instruction is in the decision pop-up with OK as Forge enables it', async () => {
     const { s, m, queryByTestId, getByTestId } = await liveBoard();
     const GAME = String(deltaKey(DELTA_TYPE.game, 1));
-    s.send(parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Return 1 card(s) to the bottom of your library', card: null }));
-    s.send(updateButtons(false, 'OK', 'Cancel'));
-    s.send(parseServerFrame({ kind: 'notify', method: 'applyDelta', payload: { packet: { seq: 900, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: { [GAME]: { _type: DELTA_TYPE.game, _id: 1, Mulligan: { t: 'bool', v: true } } }, events: [] } } }));
+    s.send(parseServerFrame(promptFrame('Return 1 card(s) to the bottom of your library')));
+    s.send(parseServerFrame(buttonsFrame({ enable1: false, focus1: false })));
+    s.send(parseServerFrame(deltaFrame(900, { [GAME]: { _type: DELTA_TYPE.game, _id: 1, Mulligan: { t: 'bool', v: true } } })));
     await untilMatch(m, () => expect(choosingMulligan(m)).toBe(true));
     expect(isWaitingForOpponent(m), 'the pick is this seat’s move').toBe(false);
     expect(queryByTestId('live-waiting-pop'), 'no waiting pop-out either').toBeNull();
     const decision = getByTestId('live-decision');
     expect(decision.textContent).toContain('Return 1 card(s) to the bottom of your library');
     expect((getByTestId('live-decision-ok') as HTMLButtonElement).disabled, 'OK off until a card is set aside').toBe(true);
-    s.send(updateButtons(true, 'OK', 'Cancel'));
+    s.send(parseServerFrame(buttonsFrame()));
     await waitFor(() => expect((getByTestId('live-decision-ok') as HTMLButtonElement).disabled).toBe(false));
   });
 
@@ -5384,19 +5048,15 @@ describe('T2 — a calm "waiting for the other player"', () => {
   it('the FIRST "Return N card(s)…" sentence holds for the whole bottom pick, with one button, and lets go once the pick ends', async () => {
     const { s, m, queryByTestId, getByTestId } = await liveBoard();
     const GAME = String(deltaKey(DELTA_TYPE.game, 1));
-    const prompt = (message: string) => s.send(parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: null }));
+
     const setMulligan = (v: boolean) =>
       s.send(
-        parseServerFrame({
-          kind: 'notify',
-          method: 'applyDelta',
-          payload: { packet: { seq: 900, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: { [GAME]: { _type: DELTA_TYPE.game, _id: 1, Mulligan: { t: 'bool', v } } }, events: [] } },
-        }),
+        parseServerFrame(deltaFrame(900, { [GAME]: { _type: DELTA_TYPE.game, _id: 1, Mulligan: { t: 'bool', v } } })),
       );
 
     // Return 1 card(s)… — OK off, no second button.
-    prompt('Return 1 card(s) to the bottom of your library');
-    s.send(updateButtons(false, 'OK', 'Cancel'));
+    s.send(parseServerFrame(promptFrame('Return 1 card(s) to the bottom of your library')));
+    s.send(parseServerFrame(buttonsFrame({ enable1: false, focus1: false })));
     setMulligan(true);
     await untilMatch(m, () => expect(choosingMulligan(m)).toBe(true));
     expect(getByTestId('live-decision').textContent).toContain('Return 1 card(s) to the bottom of your library');
@@ -5405,8 +5065,8 @@ describe('T2 — a calm "waiting for the other player"', () => {
 
     // the pick narrows — Forge's own count-down sentence arrives and enables OK — but the pop-up
     // keeps the FIRST sentence, not the new one, and still draws no second button.
-    prompt('Return 0 card(s) to the bottom of your library');
-    s.send(updateButtons(true, 'OK', 'Cancel'));
+    s.send(parseServerFrame(promptFrame('Return 0 card(s) to the bottom of your library')));
+    s.send(parseServerFrame(buttonsFrame()));
     await waitFor(() => expect((getByTestId('live-decision-ok') as HTMLButtonElement).disabled).toBe(false));
     expect(getByTestId('live-decision').textContent, 'the first sentence the whole pick, not the count-down').toContain('Return 1 card(s) to the bottom of your library');
     expect(getByTestId('live-decision').textContent).not.toContain('Return 0 card(s)');
@@ -5415,8 +5075,8 @@ describe('T2 — a calm "waiting for the other player"', () => {
     // the pick ends; the next one gets its own fresh FIRST sentence — proof the hold let go.
     setMulligan(false);
     await untilMatch(m, () => expect(choosingMulligan(m)).toBe(false));
-    prompt('Return 2 card(s) to the bottom of your library');
-    s.send(updateButtons(false, 'OK', 'Cancel'));
+    s.send(parseServerFrame(promptFrame('Return 2 card(s) to the bottom of your library')));
+    s.send(parseServerFrame(buttonsFrame({ enable1: false, focus1: false })));
     setMulligan(true);
     await untilMatch(m, () => expect(choosingMulligan(m)).toBe(true));
     expect(getByTestId('live-decision').textContent).toContain('Return 2 card(s) to the bottom of your library');
@@ -5426,8 +5086,8 @@ describe('T2 — a calm "waiting for the other player"', () => {
   // cancel my 'end turn' decision. if i click end turn i'm locked in" — "no popup is needed for the end turn decision".
   it('Forge’s yield window after End Turn draws no decision pop-up and no cancel', async () => {
     const { s, m, queryByTestId } = await liveBoard();
-    s.send(parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Yielding until end of turn.\nYou may cancel this yield at any time.', card: null }));
-    s.send(updateButtons(false, 'OK', 'Cancel'));
+    s.send(parseServerFrame(promptFrame('Yielding until end of turn.\nYou may cancel this yield at any time.')));
+    s.send(parseServerFrame(buttonsFrame({ enable1: false, focus1: false })));
     await untilMatch(m, () => expect(m.prompt).toMatch(/^Yielding until/));
     await new Promise((r) => setTimeout(r, 30));
     expect(queryByTestId('live-decision-host'), 'no pop-up').toBeNull();
@@ -5436,7 +5096,7 @@ describe('T2 — a calm "waiting for the other player"', () => {
 
   it('is gone the instant Forge enables the viewer’s own OK — that is "my move"', async () => {
     const { s, m, queryByTestId } = await liveBoard();
-    s.send(updateButtons(true));
+    s.send(parseServerFrame(buttonsFrame()));
     await untilMatch(m, () => expect(m.buttons?.enable1).toBe(true));
     expect(isWaitingForOpponent(m)).toBe(false);
     expect(queryByTestId('live-waiting-pop')).toBeNull();
@@ -5456,7 +5116,7 @@ describe('T2 — a calm "waiting for the other player"', () => {
   it('is independent of the viewer’s OWN ask or bar — only the server’s fact about the OTHER seat decides (closes the mulligan-end flash)', async () => {
     const { s, m } = await liveBoard();
     await sendTheirWaitingOn(s, m, { method: 'confirm', hostCard: null });
-    s.send(updateButtons(true));
+    s.send(parseServerFrame(buttonsFrame()));
     s.send(confirmAsk('c-wait'));
     await untilMatch(m, () => expect(currentAsk(m)).not.toBeNull());
     // The viewer's own stale bar and open ask change nothing about the fact
@@ -5478,7 +5138,7 @@ describe('T2 — a calm "waiting for the other player"', () => {
     const { s, m, queryByTestId } = await liveBoard();
     await sendTheirWaitingOn(s, m, { method: 'confirm', hostCard: null });
     await untilMatch(m, () => expect(isWaitingForOpponent(m)).toBe(true));
-    s.send(updateButtons(true));
+    s.send(parseServerFrame(buttonsFrame()));
     s.send(confirmAsk('c-wait'));
     await untilMatch(m, () => expect(currentAsk(m)).not.toBeNull());
     expect(isWaitingForOpponent(m), 'the fact itself is unchanged — this is a render rule, not a fact change').toBe(true);
@@ -5489,22 +5149,12 @@ describe('T2 — a calm "waiting for the other player"', () => {
   it('is gone during a mana payment — the one state neither an open ask nor bar.enable1 alone would catch', async () => {
     const { s, m } = await liveBoard();
     const mine = m.view!.players.find((p) => p.isViewer)!.battlefield.map((c) => c.id);
-    s.send(updateButtons(true, 'Auto', 'Cancel'));
+    s.send(parseServerFrame(buttonsFrame({ label1: 'Auto' })));
     s.send(
-      parseServerFrame({
-        kind: 'notify',
-        method: 'showPromptMessage',
-        player: { kind: 'player', id: 0 },
-        message: 'Pay Mana Cost: {1}',
-        card: { kind: 'card', id: mine[0]! },
-      }),
+      parseServerFrame(promptFrame('Pay Mana Cost: {1}', { card: mine[0]! })),
     );
     s.send(
-      parseServerFrame({
-        kind: 'notify',
-        method: 'setWeaklySelectable',
-        cards: mine.map((id) => ({ kind: 'card', id })),
-      }),
+      parseServerFrame(weaklyFrame(mine)),
     );
     await untilMatch(m, () => expect(m.promptCard).toBe(mine[0]!));
     expect(isWaitingForOpponent(m)).toBe(false);
@@ -5557,20 +5207,7 @@ describe('T2 — a calm "waiting for the other player"', () => {
 describe('W1 — the pregame decision-area pop-up (the coin toss, either seat’s opening mulligan)', () => {
   const GAME_KEY = String(deltaKey(DELTA_TYPE.game, 1));
   const setTurn = (m: LiveMatch, turn: number) =>
-    parseServerFrame({
-      kind: 'notify',
-      method: 'applyDelta',
-      payload: {
-        packet: {
-          seq: m.view!.seq + 1,
-          checksum: 0,
-          checksumProperties: [],
-          newObjects: {},
-          objectDeltas: { [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, Turn: { t: 'int', v: turn } } },
-          events: [],
-        },
-      },
-    });
+    parseServerFrame(deltaFrame(m.view!.seq + 1, { [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, Turn: { t: 'int', v: turn } } }));
 
   it('a fresh coin toss in the pregame sounds Game start once, and says so in the match log', async () => {
     const { s, m } = await liveBoard();
@@ -5704,16 +5341,7 @@ describe('W1 — the pregame decision-area pop-up (the coin toss, either seat’
     const { s, m, queryByTestId } = await liveBoard();
     s.send(setTurn(m, 0));
     s.send(
-      parseServerFrame({
-        kind: 'notify',
-        method: 'updateButtons',
-        owner: { kind: 'player', id: 0 },
-        label1: 'Play',
-        label2: 'Draw',
-        enable1: true,
-        enable2: true,
-        focus1: true,
-      }),
+      parseServerFrame(buttonsFrame({ label1: 'Play', label2: 'Draw' })),
     );
     await untilMatch(m, () => expect(m.buttons?.enable1).toBe(true));
     expect(isWaitingForPregameDecision(m)).toBe(false);
@@ -5745,8 +5373,6 @@ describe('W1 — the pregame decision-area pop-up (the coin toss, either seat’
  * stands on the Keep/Mulligan prompt (`mulligans`), and the popup says it under the question.
  */
 describe("the Keep/Mulligan popup says where the other player's hand stands", () => {
-  const keepBar = () =>
-    parseServerFrame({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'Keep', label2: 'Mulligan', enable1: true, enable2: true, focus1: true });
   const keepPrompt = (mulligans?: { player: { kind: 'player'; id: number }; mulligans: number; kept?: number }[]) =>
     parseServerFrame({
       kind: 'notify',
@@ -5761,35 +5387,27 @@ describe("the Keep/Mulligan popup says where the other player's hand stands", ()
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
     const them = m.view!.players.find((p) => !p.isViewer)!;
     s.send(keepPrompt([{ player: { kind: 'player', id: them.id }, mulligans: 1, kept: 6 }]));
-    s.send(keepBar());
+    s.send(parseServerFrame(buttonsFrame({ label1: 'Keep', label2: 'Mulligan' })));
     await waitFor(() => expect(getByTestId('live-confirm').textContent).toContain('keep your hand?'));
     expect(getByTestId('prompt-source-text').textContent).toBe(`${them.name} mulliganed and kept 6`);
 
     s.send(keepPrompt([{ player: { kind: 'player', id: them.id }, mulligans: 2 }]));
-    s.send(keepBar());
+    s.send(parseServerFrame(buttonsFrame({ label1: 'Keep', label2: 'Mulligan' })));
     await waitFor(() => expect(getByTestId('prompt-source-text').textContent).toBe(`${them.name} mulliganed twice`));
 
     s.send(keepPrompt());
-    s.send(keepBar());
+    s.send(parseServerFrame(buttonsFrame({ label1: 'Keep', label2: 'Mulligan' })));
     await waitFor(() => expect(queryByTestId('prompt-source-text')).toBeNull());
   });
 });
 
 describe("an optional trigger's confirm has an Always box", () => {
   const KEY = 'Whenever another creature enters the battlefield, you may gain 1 life.';
-  const bar = () =>
-    parseServerFrame({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'Yes', label2: 'No', enable1: true, enable2: true, focus1: true });
+
   function triggerFrames() {
     return [
-      parseServerFrame({
-        kind: 'notify',
-        method: 'showPromptMessage',
-        player: { kind: 'player', id: 0 },
-        message: "Use triggered ability of Soul's Attendant?\nTriggered by: Memnite",
-        card: null,
-        confirmAbility: { hostCard: { kind: 'card', id: 40 }, abilityId: 7, trigger: { key: KEY, name: "Soul's Attendant" } },
-      }),
-      bar(),
+      parseServerFrame({ ...promptFrame("Use triggered ability of Soul's Attendant?\nTriggered by: Memnite"), confirmAbility: { hostCard: { kind: 'card', id: 40 }, abilityId: 7, trigger: { key: KEY, name: "Soul's Attendant" } } }),
+      parseServerFrame(buttonsFrame({ label1: 'Yes', label2: 'No' })),
     ];
   }
   const sentEvents = (s: { received: { event: string }[] }) =>
@@ -5824,8 +5442,8 @@ describe("an optional trigger's confirm has an Always box", () => {
     fireEvent.click(getByTestId('prompt-confirm-yes'));
     await waitFor(() => expect(sentEvents(s)).toEqual(['forge:c2s']));
 
-    s.send(parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Watery Grave\n\nPay 2 life?', card: null }));
-    s.send(bar());
+    s.send(parseServerFrame(promptFrame('Watery Grave\n\nPay 2 life?')));
+    s.send(parseServerFrame(buttonsFrame({ label1: 'Yes', label2: 'No' })));
     await waitFor(() => expect(getByTestId('live-confirm').textContent).toContain('Pay 2 life?'));
     expect(queryByTestId('live-confirm-always')).toBeNull();
   });
@@ -5844,25 +5462,9 @@ describe("an optional trigger's confirm has an Always box", () => {
 });
 
 describe('T4 — every yes/no confirm is the pop-up, never the control bar', () => {
-  function buttonFrames(message: string, label1: string, label2: string) {
-    return [
-      parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: null }),
-      parseServerFrame({
-        kind: 'notify',
-        method: 'updateButtons',
-        owner: { kind: 'player', id: 0 },
-        label1,
-        label2,
-        enable1: true,
-        enable2: true,
-        focus1: true,
-      }),
-    ];
-  }
-
   it('the shockland’s "pay 2 life?" (Yes/No) renders in the decision area, and the control box answers none of it', async () => {
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
-    for (const f of buttonFrames('Watery Grave\n\nPay 2 life?', 'Yes', 'No')) s.send(f);
+    for (const f of [promptFrame('Watery Grave\n\nPay 2 life?'), buttonsFrame({ label1: 'Yes', label2: 'No' })]) s.send(parseServerFrame(f));
 
     await waitFor(() => expect(getByTestId('live-confirm-host')).toBeTruthy());
     expect(getByTestId('live-confirm').textContent).toContain('Pay 2 life?');
@@ -5881,7 +5483,7 @@ describe('T4 — every yes/no confirm is the pop-up, never the control bar', () 
 
   it('the "No" side sends Forge’s cancel, the same sender the bar already uses', async () => {
     const { s, m, getByTestId } = await liveBoard();
-    for (const f of buttonFrames('Watery Grave\n\nPay 2 life?', 'Yes', 'No')) s.send(f);
+    for (const f of [promptFrame('Watery Grave\n\nPay 2 life?'), buttonsFrame({ label1: 'Yes', label2: 'No' })]) s.send(parseServerFrame(f));
     await waitFor(() => getByTestId('prompt-confirm-no'));
 
     fireEvent.click(getByTestId('prompt-confirm-no'));
@@ -5893,7 +5495,7 @@ describe('T4 — every yes/no confirm is the pop-up, never the control bar', () 
 
   it('the mulligan’s Keep/Mulligan is the same pop-up, with Forge’s own words', async () => {
     const { s, getByTestId } = await liveBoard();
-    for (const f of buttonFrames('Keep this hand of seven?', 'Keep', 'Mulligan')) s.send(f);
+    for (const f of [promptFrame('Keep this hand of seven?'), buttonsFrame({ label1: 'Keep', label2: 'Mulligan' })]) s.send(parseServerFrame(f));
 
     await waitFor(() => getByTestId('live-confirm-host'));
     expect(getByTestId('prompt-confirm-yes').textContent).toBe('Keep');
@@ -5910,7 +5512,7 @@ describe('T4 — every yes/no confirm is the pop-up, never the control bar', () 
   describe('bar-stuck after a press', () => {
     const stuckReports = (emit: { mock: { calls: unknown[][] } }) =>
       emit.mock.calls.filter(([, payload]) => (payload as { kind?: string }).kind === 'bar-stuck').map(([, payload]) => (payload as { data: { phase: string } }).data);
-    const keepOff = parseServerFrame({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'Keep', label2: 'Mulligan', enable1: false, enable2: false, focus1: false });
+    const keepOff = parseServerFrame(buttonsFrame({ label1: 'Keep', label2: 'Mulligan', enable1: false, enable2: false, focus1: false }));
 
     async function pressedKeep() {
       vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
@@ -5918,7 +5520,7 @@ describe('T4 — every yes/no confirm is the pop-up, never the control bar', () 
         vi.useRealTimers();
       });
       const board = await liveBoard();
-      for (const f of buttonFrames('Alice, you are going first!\n\nDo you want to keep your hand?', 'Keep', 'Mulligan')) board.s.send(f);
+      for (const f of [promptFrame('Alice, you are going first!\n\nDo you want to keep your hand?'), buttonsFrame({ label1: 'Keep', label2: 'Mulligan' })]) board.s.send(parseServerFrame(f));
       const keep = await waitFor(() => board.getByTestId('prompt-confirm-yes'));
       const emit = vi.spyOn(board.m.transport, 'emit');
       fireEvent.click(keep);
@@ -5954,7 +5556,7 @@ describe('T4 — every yes/no confirm is the pop-up, never the control bar', () 
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
     s.send(stackDelta(m));
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(0));
-    for (const f of buttonFrames('Priority: you', 'OK', 'End Turn')) s.send(f);
+    for (const f of [promptFrame('Priority: you'), buttonsFrame({ label2: 'End Turn' })]) s.send(parseServerFrame(f));
 
     await waitFor(() => expect(getByTestId('live-decision-ok').textContent).toBe('Next Phase'));
     expect((getByTestId('live-button-end-turn') as HTMLButtonElement).disabled).toBe(false);
@@ -5963,7 +5565,7 @@ describe('T4 — every yes/no confirm is the pop-up, never the control bar', () 
 
   it('a mana payment’s Auto/Cancel is not the yes/no pop-up — AUTO_PAY_LABEL is one of the excluded mechanical words', async () => {
     const { s, getByTestId, queryByTestId } = await liveBoard();
-    for (const f of buttonFrames('Pay Mana Cost: {1}', 'Auto', 'Cancel')) s.send(f);
+    for (const f of [promptFrame('Pay Mana Cost: {1}'), buttonsFrame({ label1: 'Auto' })]) s.send(parseServerFrame(f));
 
     // Forge named no card, so there is no payment window either: the bar is the decision pop-up's.
     await waitFor(() => getByTestId('live-decision'));
@@ -5972,7 +5574,7 @@ describe('T4 — every yes/no confirm is the pop-up, never the control bar', () 
 
   it('the coin toss keeps PlayOrDrawPrompt — the two pop-ups are mutually exclusive by construction', async () => {
     const { s, getByTestId, queryByTestId } = await liveBoard();
-    for (const f of buttonFrames('You have won the coin toss.\n\nPlay or draw?', 'Play', 'Draw')) s.send(f);
+    for (const f of [promptFrame('You have won the coin toss.\n\nPlay or draw?'), buttonsFrame({ label1: 'Play', label2: 'Draw' })]) s.send(parseServerFrame(f));
 
     await waitFor(() => getByTestId('live-play-or-draw-host'));
     expect(queryByTestId('live-confirm-host')).toBeNull();
@@ -5987,7 +5589,7 @@ describe('T4 — every yes/no confirm is the pop-up, never the control bar', () 
    */
   it('T4, finished: the box reads only its own words while the yes/no pop-up is up', async () => {
     const { s, getByTestId } = await liveBoard();
-    for (const f of buttonFrames('Keep this hand of seven?', 'Keep', 'Mulligan')) s.send(f);
+    for (const f of [promptFrame('Keep this hand of seven?'), buttonsFrame({ label1: 'Keep', label2: 'Mulligan' })]) s.send(parseServerFrame(f));
 
     await waitFor(() => getByTestId('live-confirm-host'));
     expect(getByTestId('live-buttons').textContent).toBe('End TurnFull control↶UndoRestart turnConcede');
@@ -5995,7 +5597,7 @@ describe('T4 — every yes/no confirm is the pop-up, never the control bar', () 
 
   it('T4, finished: the box never says "Play" while the coin-toss pop-up is up', async () => {
     const { s, getByTestId } = await liveBoard();
-    for (const f of buttonFrames('You have won the coin toss.\n\nPlay or draw?', 'Play', 'Draw')) s.send(f);
+    for (const f of [promptFrame('You have won the coin toss.\n\nPlay or draw?'), buttonsFrame({ label1: 'Play', label2: 'Draw' })]) s.send(parseServerFrame(f));
 
     await waitFor(() => getByTestId('live-play-or-draw-host'));
     expect(getByTestId('live-buttons').textContent).toBe('End TurnFull control↶UndoRestart turnConcede');
@@ -6010,7 +5612,7 @@ describe('T4 — every yes/no confirm is the pop-up, never the control bar', () 
    */
   it('the stack band stands aside for the yes/no pop-up too, the same as any other question', async () => {
     const { s, getByTestId, container } = await liveBoard();
-    for (const f of buttonFrames('Keep this hand of seven?', 'Keep', 'Mulligan')) s.send(f);
+    for (const f of [promptFrame('Keep this hand of seven?'), buttonsFrame({ label1: 'Keep', label2: 'Mulligan' })]) s.send(parseServerFrame(f));
 
     await waitFor(() => getByTestId('live-confirm-host'));
     expect(container.querySelector('[data-testid="board-mid"]')?.hasAttribute('data-question')).toBe(true);
@@ -6018,7 +5620,7 @@ describe('T4 — every yes/no confirm is the pop-up, never the control bar', () 
 
   it('the stack band stands aside for the coin-toss pop-up too', async () => {
     const { s, getByTestId, container } = await liveBoard();
-    for (const f of buttonFrames('You have won the coin toss.\n\nPlay or draw?', 'Play', 'Draw')) s.send(f);
+    for (const f of [promptFrame('You have won the coin toss.\n\nPlay or draw?'), buttonsFrame({ label1: 'Play', label2: 'Draw' })]) s.send(parseServerFrame(f));
 
     await waitFor(() => getByTestId('live-play-or-draw-host'));
     expect(container.querySelector('[data-testid="board-mid"]')?.hasAttribute('data-question')).toBe(true);
@@ -6034,10 +5636,7 @@ describe('T4 — every yes/no confirm is the pop-up, never the control bar', () 
  */
 describe('the control box is fixed furniture; every answer to Forge, passing priority included, is the decision pop-up', () => {
   const notify = (raw: unknown) => parseServerFrame(raw);
-  const bar = (label1: string, label2: string, enable1 = true, enable2 = true) =>
-    notify({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1, label2, enable1, enable2, focus1: enable1 });
-  const prompt = (message: string, cardId: number | null = null) =>
-    notify({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: cardId === null ? null : { kind: 'card', id: cardId } });
+
   const box = (getByTestId: (id: string) => HTMLElement) => ({
     labels: [...getByTestId('live-buttons').querySelectorAll('button')].map((el) => el.textContent),
     endTurn: !(getByTestId('live-button-end-turn') as HTMLButtonElement).disabled,
@@ -6052,13 +5651,13 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
     const mine = m.view!.players.find((p) => p.isViewer)!.battlefield.map((c) => c.id);
     const states: [string, () => unknown[], { endTurn: boolean; ok: string | null }][] = [
       ['no bar yet', () => [], { endTurn: false, ok: null }],
-      ['priority with spells on the stack', () => [prompt('Priority: you'), bar('OK', 'End Turn')], { endTurn: true, ok: 'Resolve' }],
-      ['priority, stack empty', () => [stackDelta(m), prompt('Priority: you'), bar('OK', 'End Turn')], { endTurn: true, ok: 'Next Phase' }],
-      ['priority after a mana tap (OK + Undo), stack empty', () => [bar('OK', 'Undo (1)')], { endTurn: false, ok: 'Next Phase' }],
-      ['a yes/no', () => [prompt('Pay 2 life?'), bar('Yes', 'No')], { endTurn: false, ok: null }],
-      ['the coin toss', () => [prompt('Play or draw?'), bar('Play', 'Draw')], { endTurn: false, ok: null }],
-      ['a target being chosen', () => [prompt('Select targets for Lightning Bolt'), bar('OK', 'Cancel', false, true)], { endTurn: false, ok: null }],
-      ['a payment', () => [bar('Auto', 'Cancel'), prompt('Pay Mana Cost: {1}', mine[0]!)], { endTurn: false, ok: null }],
+      ['priority with spells on the stack', () => [notify(promptFrame('Priority: you')), notify(buttonsFrame({ label2: 'End Turn' }))], { endTurn: true, ok: 'Resolve' }],
+      ['priority, stack empty', () => [stackDelta(m), notify(promptFrame('Priority: you')), notify(buttonsFrame({ label2: 'End Turn' }))], { endTurn: true, ok: 'Next Phase' }],
+      ['priority after a mana tap (OK + Undo), stack empty', () => [notify(buttonsFrame({ label2: 'Undo (1)' }))], { endTurn: false, ok: 'Next Phase' }],
+      ['a yes/no', () => [notify(promptFrame('Pay 2 life?')), notify(buttonsFrame({ label1: 'Yes', label2: 'No' }))], { endTurn: false, ok: null }],
+      ['the coin toss', () => [notify(promptFrame('Play or draw?')), notify(buttonsFrame({ label1: 'Play', label2: 'Draw' }))], { endTurn: false, ok: null }],
+      ['a target being chosen', () => [notify(promptFrame('Select targets for Lightning Bolt')), notify(buttonsFrame({ enable1: false, focus1: false }))], { endTurn: false, ok: null }],
+      ['a payment', () => [notify(buttonsFrame({ label1: 'Auto' })), notify(promptFrame('Pay Mana Cost: {1}', { card: mine[0]! }))], { endTurn: false, ok: null }],
     ];
     for (const [what, frames, expected] of states) {
       for (const f of frames()) s.send(f as never);
@@ -6073,7 +5672,7 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
   it('priority with spells on the stack: the pop-up’s Resolve passes; End Turn stays in the box', async () => {
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
     expect(m.view!.stack.length, 'the fixture has spells on the stack').toBeGreaterThan(0);
-    for (const f of [prompt('Priority: you\nStack: Direct Current'), bar('OK', 'End Turn')]) s.send(f);
+    for (const f of [promptFrame('Priority: you\nStack: Direct Current'), buttonsFrame({ label2: 'End Turn' })]) s.send(notify(f));
 
     const popup = await waitFor(() => getByTestId('live-decision'));
     expect(getByTestId('live-decision-host').className).toBe('live__prompt');
@@ -6099,7 +5698,7 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
     s.send(stackDelta(m));
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(0));
     expect(m.view!.phase, 'the fixture is in main 1').toBe('MAIN1');
-    for (const f of [prompt('Priority: you'), bar('OK', 'End Turn')]) s.send(f);
+    for (const f of [promptFrame('Priority: you'), buttonsFrame({ label2: 'End Turn' })]) s.send(notify(f));
     const popup = await waitFor(() => getByTestId('live-decision'));
     expect(popup.querySelector('.confirm__message')!.textContent).toBe('Proceed to Combat?');
     expect(getByTestId('live-decision-ok').textContent).toBe('Next Phase');
@@ -6112,7 +5711,7 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
 
   it('End Turn presses Forge’s button two', async () => {
     const { s, getByTestId } = await liveBoard();
-    s.send(bar('OK', 'End Turn'));
+    s.send(notify(buttonsFrame({ label2: 'End Turn' })));
     await waitFor(() => expect(box(getByTestId).endTurn).toBe(true));
     fireEvent.click(getByTestId('live-button-end-turn'));
     await waitFor(() => expect(acts(s)).toContain('selectButtonCancel'));
@@ -6120,7 +5719,7 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
 
   it('a target’s Cancel is the pop-up’s, alone, in Forge’s word — and it backs out', async () => {
     const { s, getByTestId, queryByTestId } = await liveBoard();
-    for (const f of [prompt('Select targets for Lightning Bolt'), bar('OK', 'Cancel', false, true)]) s.send(f);
+    for (const f of [promptFrame('Select targets for Lightning Bolt'), buttonsFrame({ enable1: false, focus1: false })]) s.send(notify(f));
     await waitFor(() => getByTestId('live-decision'));
     expect(queryByTestId('live-decision-ok'), 'Forge has not enabled OK: not drawn').toBeNull();
     expect(getByTestId('live-decision-cancel').textContent).toBe('Cancel');
@@ -6131,7 +5730,7 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
   it('OK + Undo (N) after a mana tap, stack empty: the pass, and Forge’s Undo is not drawn (the land itself untaps)', async () => {
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
     s.send(stackDelta(m));
-    s.send(bar('OK', 'Undo (1)'));
+    s.send(notify(buttonsFrame({ label2: 'Undo (1)' })));
     await waitFor(() => expect(getByTestId('live-decision-ok').textContent).toBe('Next Phase'));
     expect(queryByTestId('live-decision-cancel')).toBeNull();
     expect(box(getByTestId)).toEqual({ labels: FOUR, endTurn: false });
@@ -6140,7 +5739,7 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
   it('OK + Undo (N) with spells on the stack: Resolve, and Forge’s Undo is not drawn beside it either', async () => {
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
     expect(m.view!.stack.length, 'the fixture has spells on the stack').toBeGreaterThan(0);
-    for (const f of [prompt('Priority: you\nStack: Direct Current'), bar('OK', 'Undo (1)')]) s.send(f);
+    for (const f of [promptFrame('Priority: you\nStack: Direct Current'), buttonsFrame({ label2: 'Undo (1)' })]) s.send(notify(f));
     await waitFor(() => expect(getByTestId('live-decision-ok').textContent).toBe('Resolve'));
     expect(queryByTestId('live-decision-cancel')).toBeNull();
   });
@@ -6148,19 +5747,19 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
   it('the payment window and a selection pop-up keep their inputs: no decision pop-up beside them', async () => {
     const { s, m, getByTestId, queryByTestId } = await liveBoard();
     const mine = m.view!.players.find((p) => p.isViewer)!.battlefield.map((c) => c.id);
-    for (const f of [bar('Auto', 'Cancel'), prompt('Pay Mana Cost: {1}', mine[0]!)]) s.send(f);
+    for (const f of [buttonsFrame({ label1: 'Auto' }), promptFrame('Pay Mana Cost: {1}', { card: mine[0]! })]) s.send(notify(f));
     await waitFor(() => getByTestId('live-payment'));
     expect(queryByTestId('live-decision')).toBeNull();
 
     const GRAVEYARD_CARD = 555001;
     s.send(notify({ kind: 'notify', method: 'setSelectables', cards: [{ kind: 'card', id: GRAVEYARD_CARD }], min: 1, max: 1 }));
-    for (const f of [prompt('Return a Zombie from your graveyard?'), bar('OK', 'Cancel', false, true)]) s.send(f);
+    for (const f of [promptFrame('Return a Zombie from your graveyard?'), buttonsFrame({ enable1: false, focus1: false })]) s.send(notify(f));
     await waitFor(() => getByTestId('live-selection-host'));
     expect(queryByTestId('live-decision')).toBeNull();
     expect(queryByTestId('selection-done'), 'Forge has not enabled OK: no Done').toBeNull();
 
     // Enough picked (min 1 of up to 2): Forge enables OK, and the pop-up's Done is where it is pressed now.
-    s.send(bar('OK', 'Cancel', true, true));
+    s.send(notify(buttonsFrame()));
     await waitFor(() => expect(getByTestId('selection-done').textContent).toBe('OK'));
     expect(queryByTestId('live-decision')).toBeNull();
     fireEvent.click(getByTestId('selection-done'));
@@ -6221,7 +5820,7 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
     try {
       const root = container.querySelector<HTMLElement>('.live')!;
       expect(questionTopOf(root), 'nothing in the column').toBeNull();
-      for (const f of [prompt('Priority: you\nStack: Direct Current'), bar('OK', 'End Turn')]) s.send(f);
+      for (const f of [promptFrame('Priority: you\nStack: Direct Current'), buttonsFrame({ label2: 'End Turn' })]) s.send(notify(f));
       await waitFor(() => getByTestId('live-decision'));
       expect(questionTopOf(root)).toBe(300);
       await waitFor(() => expect(root.style.getPropertyValue('--question-top')).toBe('300px'));
@@ -6274,13 +5873,6 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
  */
 describe('W18/W16 — a selection that is an off-board target or a silent on-board choice', () => {
   const notify = (raw: unknown) => parseServerFrame(raw);
-  /** A selection as Forge sends it: the pick as the input starts, then that input's own buttons as it shows. */
-  const selectables = (ids: number[], min: number, max: number) => [
-    notify({ kind: 'notify', method: 'setSelectables', cards: ids.map((id) => ({ kind: 'card', id })), min, max }),
-    notify({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'OK', label2: 'Cancel', enable1: false, enable2: true, focus1: false }),
-  ];
-  const promptNaming = (message: string, cardId: number | null) =>
-    notify({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: cardId === null ? null : { kind: 'card', id: cardId } });
 
   /*
    * W18, the soft-lock: Relentless Dead's own dies trigger names a card in
@@ -6292,8 +5884,8 @@ describe('W18/W16 — a selection that is an off-board target or a silent on-boa
   it('the picker draws once, whole: never before the input’s own buttons, so its Cancel is there on its first frame', async () => {
     const { s, queryByTestId, getByTestId } = await liveBoard();
     const GRAVEYARD_CARD = 555002;
-    const [pick, buttons] = selectables([GRAVEYARD_CARD], 1, 1);
-    for (const f of [promptNaming('Return a Zombie from your graveyard?', null), pick!]) s.send(f);
+    const [pick, buttons] = [ notify(selectablesFrame([GRAVEYARD_CARD], 1, 1)), notify(buttonsFrame({ enable1: false, focus1: false })) ];
+    for (const f of [notify(promptFrame('Return a Zombie from your graveyard?')), pick!]) s.send(f);
     await new Promise((r) => setTimeout(r, 150));
     expect(queryByTestId('live-selection-host'), 'not drawn while its buttons have not come').toBeNull();
     s.send(buttons!);
@@ -6304,7 +5896,7 @@ describe('W18/W16 — a selection that is an off-board target or a silent on-boa
   it('a selection naming a card off any battlefield is the picker, not a silent lock', async () => {
     const { s, getByTestId, queryByTestId, container } = await liveBoard();
     const GRAVEYARD_CARD = 555001;
-    for (const f of [promptNaming('Return a Zombie from your graveyard?', null), ...selectables([GRAVEYARD_CARD], 1, 1)]) s.send(f);
+    for (const f of [notify(promptFrame('Return a Zombie from your graveyard?')), notify(selectablesFrame([GRAVEYARD_CARD], 1, 1)), notify(buttonsFrame({ enable1: false, focus1: false }))]) s.send(f);
 
     await waitFor(() => getByTestId('live-selection-host'));
     expect(getByTestId('live-selection-host').textContent).toContain('Return a Zombie from your graveyard?');
@@ -6324,7 +5916,7 @@ describe('W18/W16 — a selection that is an off-board target or a silent on-boa
     const { s, m, getByTestId, container } = await liveBoard();
     const mine = m.view!.players.find((p) => p.isViewer)!.battlefield.map((c) => c.id);
     expect(mine.length).toBeGreaterThan(0);
-    for (const f of [promptNaming('Choose a mode', null), ...selectables([mine[0]!], 1, 1)]) s.send(f);
+    for (const f of [notify(promptFrame('Choose a mode')), notify(selectablesFrame([mine[0]!], 1, 1)), notify(buttonsFrame({ enable1: false, focus1: false }))]) s.send(f);
 
     await waitFor(() => getByTestId('live-selection-host'));
     expect(getByTestId('live-selection-host').textContent).toContain('Choose a mode');
@@ -6339,7 +5931,7 @@ describe('W18/W16 — a selection that is an off-board target or a silent on-boa
    */
   const BONE_SHARDS = 'Destroy target creature or planeswalker. (Additional cost: Sacrifice a creature)';
   const splitPrompt = (message: string, cardId: number, parts: { question: string; context: string; input: string }) =>
-    notify({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: { kind: 'card', id: cardId }, parts });
+    notify({ ...promptFrame(message, { card: cardId }), parts });
   const sheetOf = (host: HTMLElement) => ({
     question: host.querySelector('.prompt__title')?.textContent ?? null,
     context: host.querySelector('[data-testid="prompt-source-text"]')?.textContent ?? null,
@@ -6353,7 +5945,7 @@ describe('W18/W16 — a selection that is an off-board target or a silent on-boa
     const creature = mine.battlefield[0]!.id;
     for (const f of [
       splitPrompt(`Bone Shards (${shards})\n - ${BONE_SHARDS}\nSelect creature to sacrifice (1 left)`, shards, { question: 'Select creature to sacrifice (1 left)', context: BONE_SHARDS, input: 'select' }),
-      ...selectables([creature], 1, 1),
+      notify(selectablesFrame([creature], 1, 1)), notify(buttonsFrame({ enable1: false, focus1: false })),
     ])
       s.send(f);
     await waitFor(() => getByTestId('live-selection-host'));
@@ -6371,7 +5963,7 @@ describe('W18/W16 — a selection that is an off-board target or a silent on-boa
     const creature = mine.battlefield[0]!.id;
     for (const f of [
       splitPrompt(`Bone Shards (${shards}) - ${BONE_SHARDS}\n\nSelect target creature or planeswalker`, shards, { question: 'Select target creature or planeswalker', context: BONE_SHARDS, input: 'target' }),
-      ...selectables([creature], 1, 1),
+      notify(selectablesFrame([creature], 1, 1)), notify(buttonsFrame({ enable1: false, focus1: false })),
     ])
       s.send(f);
     await waitFor(() => getByTestId('live-selection-host'));
@@ -6384,7 +5976,7 @@ describe('W18/W16 — a selection that is an off-board target or a silent on-boa
     // draws as a pile, never a per-card clickable tile — the same "off-board"
     // shape as a graveyard target, and one `selectCard` will actually accept.
     const HAND_CARD = m.view!.players.find((p) => p.isViewer)!.hand![0]!.id;
-    for (const f of [promptNaming('Discard a card?', null), ...selectables([HAND_CARD], 1, 1)]) s.send(f);
+    for (const f of [notify(promptFrame('Discard a card?')), notify(selectablesFrame([HAND_CARD], 1, 1)), notify(buttonsFrame({ enable1: false, focus1: false }))]) s.send(f);
     await waitFor(() => getByTestId(`live-selection-host`));
 
     fireEvent.click(getByTestId('prompt-choice'));
@@ -6464,23 +6056,8 @@ describe('wave 59 §P — "Resolve {name}?" names the top of the stack', () => {
     expect(spellItem!.isAbility, 'Direct Current is the spell underneath').toBe(false);
 
     for (const f of [
-      parseServerFrame({
-        kind: 'notify',
-        method: 'showPromptMessage',
-        player: { kind: 'player', id: 0 },
-        message: `Priority: you\nTurn: 14 (you)\nPhase: Main phase, precombat\nStack: 2 to Resolve.`,
-        card: null,
-      }),
-      parseServerFrame({
-        kind: 'notify',
-        method: 'updateButtons',
-        owner: { kind: 'player', id: 0 },
-        label1: 'OK',
-        label2: 'End Turn',
-        enable1: true,
-        enable2: true,
-        focus1: true,
-      }),
+      parseServerFrame(promptFrame(`Priority: you\nTurn: 14 (you)\nPhase: Main phase, precombat\nStack: 2 to Resolve.`)),
+      parseServerFrame(buttonsFrame({ label2: 'End Turn' })),
     ]) {
       s.send(f);
     }
@@ -6490,13 +6067,7 @@ describe('wave 59 §P — "Resolve {name}?" names the top of the stack', () => {
     // The trigger resolves off the stack — only Direct Current is left.
     s.send(stackDelta(m, [spellItem!.id]));
     s.send(
-      parseServerFrame({
-        kind: 'notify',
-        method: 'showPromptMessage',
-        player: { kind: 'player', id: 0 },
-        message: `Priority: you\nTurn: 14 (you)\nPhase: Main phase, precombat\nStack: 1 to Resolve.`,
-        card: null,
-      }),
+      parseServerFrame(promptFrame(`Priority: you\nTurn: 14 (you)\nPhase: Main phase, precombat\nStack: 1 to Resolve.`)),
     );
 
     await waitFor(() => expect(getByTestId('live-decision').textContent).toContain(`Resolve ${spellItem!.sourceName}?`));
@@ -6563,25 +6134,10 @@ describe('the priority ring is gated on a real decision, not drawn from Forge’
     const bothFlagsLit = (container: HTMLElement): boolean => seatFlag(container, 'you') !== null && seatFlag(container, 'opp') !== null;
 
     const priorityDelta = (seq: number, playerId: number, v: boolean) =>
-      parseServerFrame({
-        kind: 'notify',
-        method: 'applyDelta',
-        payload: {
-          packet: {
-            seq,
-            checksum: 0,
-            checksumProperties: [],
-            newObjects: {},
-            objectDeltas: { [String(deltaKey(DELTA_TYPE.player, playerId))]: { _type: DELTA_TYPE.player, _id: playerId, HasPriority: { t: 'bool', v } } },
-            events: [],
-          },
-        },
-      });
+      parseServerFrame(deltaFrame(seq, { [String(deltaKey(DELTA_TYPE.player, playerId))]: { _type: DELTA_TYPE.player, _id: playerId, HasPriority: { t: 'bool', v } } }));
     // `label2: 'End Turn'`: the control cluster's End Turn button is enabled
     // exactly when Forge's own button two is (`offersEndTurn`), independent
     // of button one.
-    const updateButtons = (enable2: boolean) =>
-      parseServerFrame({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'OK', label2: 'End Turn', enable1: false, enable2, focus1: false });
 
     it('an auto-passed window’s raw fact ping-pong never reaches the flag — nothing was ever withheld or forwarded for it', async () => {
       const { s, m, container } = await liveBoard();
@@ -6651,11 +6207,11 @@ describe('the priority ring is gated on a real decision, not drawn from Forge’
       const { s, m, container, getByTestId } = await liveBoard();
       const viewerId = m.view!.players.find((p) => p.isViewer)!.id;
       s.send(priorityDelta(m.view!.seq + 1, viewerId, true));
-      s.send(updateButtons(true));
+      s.send(parseServerFrame(buttonsFrame({ label2: 'End Turn', enable1: false, focus1: false })));
       await waitFor(() => expect((getByTestId('live-button-end-turn') as HTMLButtonElement).disabled).toBe(false));
       expect(seatFlag(container, 'you'), 'the viewer’s own live window lights their flag').not.toBeNull();
 
-      s.send(updateButtons(false));
+      s.send(parseServerFrame(buttonsFrame({ label2: 'End Turn', enable1: false, enable2: false, focus1: false })));
       await waitFor(() => expect((getByTestId('live-button-end-turn') as HTMLButtonElement).disabled).toBe(true));
       expect(seatFlag(container, 'you'), 'passed: no stale flag left lit').toBeNull();
     });
@@ -6671,7 +6227,7 @@ describe('the priority ring is gated on a real decision, not drawn from Forge’
 
       // The viewer's own window opens while the stale "waiting for them" fact has not cleared yet.
       s.send(priorityDelta(seq, viewerId, true));
-      s.send(updateButtons(true));
+      s.send(parseServerFrame(buttonsFrame({ label2: 'End Turn', enable1: false, focus1: false })));
       await waitFor(() => expect((getByTestId('live-button-end-turn') as HTMLButtonElement).disabled).toBe(false));
       expect(bothFlagsLit(container), 'the viewer’s own live window is never the stale one').toBe(false);
       expect(seatFlag(container, 'you')).not.toBeNull();
@@ -6688,11 +6244,11 @@ describe('the priority ring is gated on a real decision, not drawn from Forge’
       await waitFor(() => expect(pop()).not.toBeNull());
 
       s.send(priorityDelta(m.view!.seq + 1, viewerId, true));
-      s.send(updateButtons(true));
+      s.send(parseServerFrame(buttonsFrame({ label2: 'End Turn', enable1: false, focus1: false })));
       await waitFor(() => expect((getByTestId('live-button-end-turn') as HTMLButtonElement).disabled).toBe(false));
       expect(pop(), 'the viewer’s own bar is live: nothing to wait for').toBeNull();
 
-      s.send(updateButtons(false));
+      s.send(parseServerFrame(buttonsFrame({ label2: 'End Turn', enable1: false, enable2: false, focus1: false })));
       await waitFor(() => expect(pop(), 'passed: the other seat’s decision is theirs again').not.toBeNull());
     });
   });
@@ -6760,22 +6316,7 @@ describe('a stop on the phase rail', () => {
     expect(rowOf(container, 'COMBAT').hasAttribute('data-stop')).toBe(true);
 
     s.send(
-      parseServerFrame({
-        kind: 'notify',
-        method: 'applyDelta',
-        payload: {
-          packet: {
-            seq: m.view!.seq + 1,
-            checksum: 0,
-            checksumProperties: [],
-            newObjects: {},
-            objectDeltas: {
-              [String(deltaKey(DELTA_TYPE.game, 1))]: { _type: DELTA_TYPE.game, _id: 1, Phase: { t: 'enum', c: 'forge.game.phase.PhaseType', v: 'COMBAT_BEGIN' } },
-            },
-            events: [],
-          },
-        },
-      }),
+      parseServerFrame(deltaFrame(m.view!.seq + 1, { [String(deltaKey(DELTA_TYPE.game, 1))]: { _type: DELTA_TYPE.game, _id: 1, Phase: { t: 'enum', c: 'forge.game.phase.PhaseType', v: 'COMBAT_BEGIN' } } })),
     );
     await waitFor(() => expect(container.querySelector('[data-testid="live-phases"]')!.hasAttribute('data-combat')).toBe(true));
     const whose = container.querySelector('[data-testid="live-phases"]')!.getAttribute('data-whose');

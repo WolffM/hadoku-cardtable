@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { parseServerFrame, type ServerFrame, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
+import { buttonsFrame, deltaFrame, highlightFrame, phaseDelta, promptFrame, selectablesFrame, weaklyFrame } from '../../../../packages/forge-wire/src/frames.testing.ts';
 import { ClientEventSchema } from '@hadoku/shared';
 
 import { opponentOf, viewerOf, type BoardCard, type BoardView } from '../adapter.ts';
@@ -97,11 +98,7 @@ const FIXTURE_VIEW = boardFromFixture(PLAY_FIXTURES[0]!);
 
 /** A delta that changes nothing, sent to mark "everything before me has been processed". */
 function sentinel(): ServerFrame {
-  return parseServerFrame({
-    kind: 'notify',
-    method: 'applyDelta',
-    payload: { packet: { seq: 27, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: {}, events: [] } },
-  });
+  return parseServerFrame(deltaFrame(27, {}));
 }
 
 /** A blocking ask other than showConfirmDialog — drawn by `../prompts/`. */
@@ -139,9 +136,9 @@ async function connect(s: ReplayServer): Promise<LiveMatch> {
 }
 
 /** Send, and wait until the client has applied it. */
-async function sendAndApply(s: ReplayServer, m: LiveMatch, frames: readonly ServerFrame[], input?: number): Promise<void> {
+async function sendAndApply(s: ReplayServer, m: LiveMatch, frames: readonly unknown[], input?: number): Promise<void> {
   const target = m.stats.applied + frames.length;
-  for (const f of frames) s.send(f, input);
+  for (const f of frames) s.send(parseServerFrame(f), input);
   await until(`${frames.length} frame(s) applied`, () => m.stats.applied >= target);
 }
 
@@ -211,18 +208,18 @@ describe('a live delta stream', () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const view = m.view;
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable(mine), mark([mine[0]!]), mark([mine[0]!], false), clearActionable()]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame(mine), highlightFrame([mine[0]!], true), highlightFrame([mine[0]!], false), clearActionable()]);
     expect(m.view, 'no state frame: the same view').toBe(view);
-    await sendAndApply(s, m, [stateDelta({})]);
+    await sendAndApply(s, m, [deltaFrame(++seq, {})]);
     expect(m.view, 'a state frame that moves nothing this seat sees: the same view').toBe(view);
     const me = viewerOf(m.view)!;
-    await sendAndApply(s, m, [stateDelta({ [deltaKey(DELTA_TYPE.player, me.id)]: { _type: DELTA_TYPE.player, _id: me.id, Life: { t: 'int', v: me.life - 1 } } })]);
+    await sendAndApply(s, m, [deltaFrame(++seq, { [deltaKey(DELTA_TYPE.player, me.id)]: { _type: DELTA_TYPE.player, _id: me.id, Life: { t: 'int', v: me.life - 1 } } })]);
     expect(m.view).not.toBe(view);
   });
 
   it('the game’s end and the server’s ending notice still redraw (they drop the prompt card the view reads)', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Priority')]);
+    await sendAndApply(s, m, [promptFrame('Priority')]);
     const view = m.view;
     await sendAndApply(s, m, [parseServerFrame({ kind: 'notify', method: 'finishGame' })]);
     expect(m.promptCard, 'the prompt card is dropped').toBeNull();
@@ -872,58 +869,8 @@ describe('the viewer comes from the snapshot', () => {
   });
 });
 
-/*
- * Clicking the board. Forge says what it will take — a selection's cards via
- * `setSelectables`, everything else's via `setWeaklySelectable` — and a click
- * is checked against what Forge said LAST, when it is made. Every "sends
- * nothing" below is proven against a barrier: a valid act sent after it, which
- * must be the FIRST frame the server receives (socket.io keeps a socket's
- * order), so a refused click cannot be hiding behind a slow wire.
- *
- * The case that matters most is the negative one: with an input LIVE and Forge
- * having named nothing, the board offers nothing. Restoring the old
- * `cardIdsInView` fallback — "no selection, so offer every card in view" —
- * fails it, which is the point.
- */
-/* Frame builders the interaction cases share. */
-const prompt = (message: string) =>
-  parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message, card: null });
-const bar = (enable1: boolean) =>
-  parseServerFrame({
-    kind: 'notify',
-    method: 'updateButtons',
-    owner: { kind: 'player', id: 0 },
-    label1: 'OK',
-    label2: 'Cancel',
-    enable1,
-    enable2: false,
-    focus1: true,
-  });
-const selectables = (ids: number[], min: number, max: number) =>
-  parseServerFrame({ kind: 'notify', method: 'setSelectables', cards: ids.map((id) => ({ kind: 'card', id })), min, max });
 const clear = () => parseServerFrame({ kind: 'notify', method: 'clearSelectables' });
-/**
- * Forge's priority-time offer. `pushActionableCards` sends this, weighted.
- * `manaOnlyIds`, wave 53 T: w52 §S's own fact on the SAME frame — every
- * playable ability on these ids is a mana ability. Omitted (not an empty
- * array) when a case wants the "bridge could not tell" state.
- */
-const actionable = (ids: number[], manaOnlyIds?: number[]) =>
-  parseServerFrame({
-    kind: 'notify',
-    method: 'setWeaklySelectable',
-    cards: ids.map((id) => ({ kind: 'card', id })),
-    manaOnly: manaOnlyIds === undefined ? undefined : manaOnlyIds.map((id) => ({ kind: 'card', id })),
-  });
 const clearActionable = () => parseServerFrame({ kind: 'notify', method: 'clearWeaklySelectable' });
-/** Forge's mark. Incremental and signed — `on: false` is the un-mark. */
-const highlight = (entities: Array<{ kind: 'card' | 'player'; id: number }>, on: boolean) =>
-  parseServerFrame({ kind: 'notify', method: 'setHighlighted', entities, on });
-const mark = (ids: number[], on = true) =>
-  highlight(
-    ids.map((id) => ({ kind: 'card' as const, id })),
-    on,
-  );
 
 /** Card ids on the fixture board: the viewer's battlefield, and the opponent's. */
 function ids(m: LiveMatch): { mine: number[]; theirs: number[] } {
@@ -976,27 +923,10 @@ const selectionAct = (id: number) => ({ ok: true, value: { ...cardAct(id).value,
 /** The Game object's wire key, and one synthetic delta. */
 const GAME_KEY = String((DELTA_TYPE.game << 28) | 1);
 let seq = FRAMES.length;
-function stateDelta(objectDeltas: Record<string, unknown>): ServerFrame {
-  seq += 1;
-  return parseServerFrame({
-    kind: 'notify',
-    method: 'applyDelta',
-    payload: { packet: { seq, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas, events: [] } },
-  });
-}
-const phase = (name: string, playerTurn: number) =>
-  stateDelta({
-    [GAME_KEY]: {
-      _type: DELTA_TYPE.game,
-      _id: 1,
-      Phase: { t: 'enum', c: 'forge.game.phase.PhaseType', v: name },
-      PlayerTurn: { t: 'int', v: playerTurn },
-    },
-  });
 
 /** Send a known-good act and require it to be the first thing the server got. */
 async function barrier(s: ReplayServer, m: LiveMatch, id: number): Promise<void> {
-  await sendAndApply(s, m, [prompt('barrier'), actionable([id])]);
+  await sendAndApply(s, m, [promptFrame('barrier'), weaklyFrame([id])]);
   // A click while a selection is still open answers it, and is marked so (`selectCard`'s `forSelection`).
   const expected = m.selectables === null ? cardAct(id) : selectionAct(id);
   expect(selectCard(m, id)).toBe(true);
@@ -1005,7 +935,6 @@ async function barrier(s: ReplayServer, m: LiveMatch, id: number): Promise<void>
 }
 
 describe('clicking the board: only what Forge offered', () => {
-
   /*
    * THE mutation target for Wave 19 §B item 1 (the operator's #1 complaint).
    * The old code answered "Forge has named nothing" with "then offer
@@ -1016,7 +945,7 @@ describe('clicking the board: only what Forge offered', () => {
     const { mine, theirs } = ids(m);
     // Forge's input has shown itself — prompt and an enabled bar — but it has
     // sent neither a selection nor an actionable set.
-    await sendAndApply(s, m, [prompt('Priority'), bar(true)]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false })]);
     expect(m.inputLive).toBe(true);
     expect(m.selectables).toBeNull();
     expect(m.weaklySelectable).toBeNull();
@@ -1037,7 +966,7 @@ describe('clicking the board: only what Forge offered', () => {
     const { mine, theirs } = ids(m);
     // Forge weights its list — a card twice when the auto-tap preview names it
     // too. Membership is all a board needs, and a duplicate is not two cards.
-    await sendAndApply(s, m, [prompt('Priority'), actionable([mine[0]!, mine[0]!, theirs[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), weaklyFrame([mine[0]!, mine[0]!, theirs[0]!])]);
     expect(m.weaklySelectable).toEqual(new Set([mine[0], theirs[0]]));
     const open = boardInteraction(m);
     expect(open.selectable).toEqual(new Set([mine[0], theirs[0]]));
@@ -1051,7 +980,7 @@ describe('clicking the board: only what Forge offered', () => {
   it('an EMPTY actionable set is Forge saying "nothing here", not "I have not spoken"', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), actionable([])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), weaklyFrame([])]);
     expect(m.weaklySelectable).toEqual(new Set());
     expect(boardInteraction(m).selectable.size).toBe(0);
     expect(selectCard(m, mine[0]!)).toBe(false);
@@ -1061,7 +990,7 @@ describe('clicking the board: only what Forge offered', () => {
   it('clearWeaklySelectable ends the offer, and leaves the bar where it is', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!])]);
     expect(boardInteraction(m).selectable).toEqual(new Set([mine[0]]));
 
     await sendAndApply(s, m, [clearActionable()]);
@@ -1079,7 +1008,7 @@ describe('clicking the board: only what Forge offered', () => {
   it('a card Forge dropped from the view is not offered, whichever list still names it', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), actionable([mine[0]!, 999_999])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), weaklyFrame([mine[0]!, 999_999])]);
     expect(m.weaklySelectable!.has(999_999)).toBe(true);
     expect(boardInteraction(m).selectable).toEqual(new Set([mine[0]]));
     expect(selectCard(m, 999_999)).toBe(false);
@@ -1089,11 +1018,11 @@ describe('clicking the board: only what Forge offered', () => {
   it('setSelectables is held with its min and max, REPLACED by the next set, and dropped by clearSelectables', async () => {
     const { s, m } = await fullGame();
     const { mine, theirs } = ids(m);
-    await sendAndApply(s, m, [selectables([mine[0]!, theirs[0]!], 1, 2)]);
+    await sendAndApply(s, m, [selectablesFrame([mine[0]!, theirs[0]!], 1, 2)]);
     expect(m.selectables).toEqual({ cards: new Set([mine[0], theirs[0]]), min: 1, max: 2, players: null });
     expect(boardInteraction(m).selectable).toEqual(new Set([mine[0], theirs[0]]));
 
-    await sendAndApply(s, m, [selectables([mine[1]!], 0, 1)]);
+    await sendAndApply(s, m, [selectablesFrame([mine[1]!], 0, 1)]);
     expect(m.selectables).toEqual({ cards: new Set([mine[1]]), min: 0, max: 1, players: null });
     expect(boardInteraction(m).selectable).toEqual(new Set([mine[1]]));
 
@@ -1106,11 +1035,11 @@ describe('clicking the board: only what Forge offered', () => {
     const { s, m } = await fullGame();
     const { theirs } = ids(m);
     const mine = myUntapped(m);
-    await sendAndApply(s, m, [prompt('Priority'), actionable([mine[0]!, mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), weaklyFrame([mine[0]!, mine[1]!])]);
     expect(boardInteraction(m).selectablePlayers.size).toBe(0);
 
     // The spell is cast; Forge's targeting input opens.
-    await sendAndApply(s, m, [selectables([theirs[0]!], 1, 1)]);
+    await sendAndApply(s, m, [selectablesFrame([theirs[0]!], 1, 1)]);
     const open = boardInteraction(m);
     expect(open.selectable).toEqual(new Set([theirs[0]]));
     expect(open.selectablePlayers).toEqual(new Set(m.view!.players.map((p) => p.id)));
@@ -1121,12 +1050,12 @@ describe('clicking the board: only what Forge offered', () => {
   it('a click that answers a selection says so, for the bridge to keep it off the next input; a play says nothing', async () => {
     const { s, m } = await fullGame();
     const mine = myUntapped(m);
-    await sendAndApply(s, m, [prompt('Select cards'), selectables([mine[0]!], 1, 1)]);
+    await sendAndApply(s, m, [promptFrame('Select cards'), selectablesFrame([mine[0]!], 1, 1)]);
     expect(selectCard(m, mine[0]!)).toBe(true);
     await until('the answer at the server', () => s.clientFrames().length === 1);
     expect(s.clientFrames()[0]).toMatchObject({ ok: true, value: { method: 'selectCard', card: { id: mine[0] }, forSelection: true } });
 
-    await sendAndApply(s, m, [clear(), prompt('Priority'), actionable([mine[1]!])]);
+    await sendAndApply(s, m, [clear(), promptFrame('Priority'), weaklyFrame([mine[1]!])]);
     expect(selectCard(m, mine[1]!)).toBe(true);
     await until('the play at the server', () => s.clientFrames().length === 2);
     const play = s.clientFrames()[1];
@@ -1137,7 +1066,7 @@ describe('clicking the board: only what Forge offered', () => {
   it('a click on a selectable Forge has CLEARED sends nothing', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Select targets'), selectables([mine[0]!], 1, 1), clear()]);
+    await sendAndApply(s, m, [promptFrame('Select targets'), selectablesFrame([mine[0]!], 1, 1), clear()]);
     expect(selectCard(m, mine[0]!)).toBe(false);
     await barrier(s, m, mine[1]!);
   });
@@ -1145,7 +1074,7 @@ describe('clicking the board: only what Forge offered', () => {
   it('a click on a card only the REPLACED set held sends nothing', async () => {
     const { s, m } = await fullGame();
     const { mine, theirs } = ids(m);
-    await sendAndApply(s, m, [selectables([mine[0]!, theirs[0]!], 1, 1), selectables([theirs[0]!], 1, 1)]);
+    await sendAndApply(s, m, [selectablesFrame([mine[0]!, theirs[0]!], 1, 1), selectablesFrame([theirs[0]!], 1, 1)]);
     expect(selectCard(m, mine[0]!)).toBe(false);
     expect(selectCard(m, theirs[0]!)).toBe(true);
     await until('the act', () => s.clientFrames().length === 1);
@@ -1155,7 +1084,7 @@ describe('clicking the board: only what Forge offered', () => {
   it('a card clicked is spent until Forge speaks again: a double click sends once', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), actionable([mine[0]!, mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), weaklyFrame([mine[0]!, mine[1]!])]);
     expect(selectCard(m, mine[0]!)).toBe(true);
     expect(selectCard(m, mine[0]!)).toBe(false);
     // Another card Forge named is still Forge's to judge: an ignored click gets no answer.
@@ -1163,7 +1092,7 @@ describe('clicking the board: only what Forge offered', () => {
     await until('two acts', () => s.clientFrames().length === 2);
     expect(s.clientFrames()).toEqual([cardAct(mine[0]!), cardAct(mine[1]!)]);
 
-    await sendAndApply(s, m, [prompt('Priority again')]);
+    await sendAndApply(s, m, [promptFrame('Priority again')]);
     expect(selectCard(m, mine[0]!)).toBe(true);
     await until('the third act', () => s.clientFrames().length === 3);
     expect(m.stats.replies).toBe(3);
@@ -1174,7 +1103,7 @@ describe('clicking the board: only what Forge offered', () => {
     const mine = myUntapped(m);
     expect(selectCard(m, mine[0]!)).toBe(false);
     expect(selectPlayer(m, 1)).toBe(false);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!]), optionAsk('c-open')]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!]), optionAsk('c-open')]);
     expect(boardInteraction(m).selectable.size).toBe(0);
     expect(selectCard(m, mine[0]!)).toBe(false);
     expect(pressButton(m, 'ok')).toBe(false);
@@ -1198,7 +1127,7 @@ describe('clicking the board: only what Forge offered', () => {
   it('J12: a card-less ask (showOptionDialog) clears `lastSelectedCard` — a stale click must not supply the next arrow a tail', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), weaklyFrame([mine[0]!])]);
     expect(selectCard(m, mine[0]!)).toBe(true);
     expect(m.lastSelectedCard).toBe(mine[0]);
     s.send(optionAsk('c-ae-j12'));
@@ -1210,9 +1139,9 @@ describe('clicking the board: only what Forge offered', () => {
     const { s, m } = await fullGame();
     const { mine, theirs } = ids(m);
     const flash = parseServerFrame({ kind: 'notify', method: 'flashIncorrectAction' });
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!])]);
     expect(selectCard(m, mine[0]!)).toBe(true);
-    await sendAndApply(s, m, [prompt('Select target'), selectables([theirs[0]!], 1, 1)]);
+    await sendAndApply(s, m, [promptFrame('Select target'), selectablesFrame([theirs[0]!], 1, 1)]);
     expect(selectCard(m, theirs[0]!)).toBe(true);
     expect(m.actCard).toBe(mine[0]);
     // The mark goes on a timer, and a timer counts from its event-loop turn's own start, not from the
@@ -1224,7 +1153,7 @@ describe('clicking the board: only what Forge offered', () => {
       vi.useRealTimers();
     });
     let marked = 0;
-    for (const f of [clear(), prompt('Priority'), bar(true), flash]) s.send(f);
+    for (const f of [clear(), parseServerFrame(promptFrame('Priority')), parseServerFrame(buttonsFrame({ enable1: true, enable2: false })), flash]) s.send(f);
     await untilMatch(m, () => {
       expect(m.refused).toEqual({ card: mine[0], seq: 1 });
       marked = Date.now();
@@ -1238,7 +1167,7 @@ describe('clicking the board: only what Forge offered', () => {
 
   it('a refusal with no act of this seat behind it marks nothing', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), parseServerFrame({ kind: 'notify', method: 'flashIncorrectAction' })]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), parseServerFrame({ kind: 'notify', method: 'flashIncorrectAction' })]);
     expect(m.refused).toBeNull();
     expect(m.mistake).toBeNull();
   });
@@ -1246,19 +1175,19 @@ describe('clicking the board: only what Forge offered', () => {
   it('a button press spends the whole input: a click under it waits for the next one, and is sent there once', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!])]);
     expect(pressButton(m, 'ok')).toBe(true);
     expect(boardInteraction(m).selectable.size).toBe(0);
     expect(selectCard(m, mine[0]!), 'kept, the offer being drawn').toBe(true);
     await until('the press', () => s.clientFrames().length === 1);
-    await sendAndApply(s, m, [prompt('Next'), bar(true), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Next'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!])]);
     await until('the click', () => s.clientFrames().length === 2);
     expect(s.clientFrames().map((f) => (f.ok && 'method' in f.value ? f.value.method : null))).toEqual(['selectButtonOk', 'selectCard']);
   });
 
   it('a press holds the bar back until Forge shows the next one, and never longer than HOLD_MAX_MS', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Priority'), bar(true)]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false })]);
     expect(pressButton(m, 'ok')).toBe(true);
     expect(m.barHold?.reason).toBe('pressed-ok');
     // The server's bar is never edited: the hold is the only thing between it and the screen.
@@ -1278,9 +1207,9 @@ describe('clicking the board: only what Forge offered', () => {
 
   it('the next updateButtons lifts a hold at once, whatever it says', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Priority'), bar(true)]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false })]);
     expect(pressButton(m, 'ok')).toBe(true);
-    await sendAndApply(s, m, [bar(true)]);
+    await sendAndApply(s, m, [buttonsFrame({ enable1: true, enable2: false })]);
     expect(m.barHold).toBeNull();
     expect(liveBar(m)?.enable1).toBe(true);
   });
@@ -1293,14 +1222,14 @@ describe('clicking the board: only what Forge offered', () => {
   it('a mana pick outlives the prompt that pays its own ability, and no other prompt', async () => {
     const { s, m } = await fullGame();
     const about = (card: number | null) =>
-      parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Pay Mana Cost: {R/G}', card: card === null ? null : { kind: 'card', id: card } });
+      parseServerFrame(promptFrame('Pay Mana Cost: {R/G}', { card }));
     m.manaIntent = { colors: ['R', 'G'], source: 40 };
-    await sendAndApply(s, m, [about(40), bar(true)]);
+    await sendAndApply(s, m, [about(40), buttonsFrame({ enable1: true, enable2: false })]);
     expect(m.manaIntent, 'paying the Thicket’s own cost keeps the pick').toEqual({ colors: ['R', 'G'], source: 40 });
-    await sendAndApply(s, m, [about(41), bar(true)]);
+    await sendAndApply(s, m, [about(41), buttonsFrame({ enable1: true, enable2: false })]);
     expect(m.manaIntent, 'a prompt about another card drops it').toBeNull();
     m.manaIntent = { colors: ['R', 'G'], source: 40 };
-    await sendAndApply(s, m, [prompt('Priority'), bar(true)]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false })]);
     expect(m.manaIntent, 'so does a prompt about no card').toBeNull();
   });
 
@@ -1308,22 +1237,15 @@ describe('clicking the board: only what Forge offered', () => {
     const { s, m } = await fullGame();
     const { theirs } = ids(m);
     const target = (more: number) =>
-      parseServerFrame({
-        kind: 'notify',
-        method: 'showPromptMessage',
-        player: { kind: 'player', id: 0 },
-        message: 'Valakut, the Molten Pinnacle - Select any target',
-        card: null,
-        targetAbility: { hostCard: { kind: 'card', id: 40 }, abilityId: 7, trigger: '40:9', more },
-      });
-    await sendAndApply(s, m, [target(2), selectables([theirs[0]!], 1, 1)]);
+      parseServerFrame({ ...promptFrame('Valakut, the Molten Pinnacle - Select any target'), targetAbility: { hostCard: { kind: 'card', id: 40 }, abilityId: 7, trigger: '40:9', more } });
+    await sendAndApply(s, m, [target(2), selectablesFrame([theirs[0]!], 1, 1)]);
     expect(m.promptTargetMore).toBe(2);
     setSameTarget(m, true);
     expect(selectPlayer(m, 1)).toBe(true);
     await until('the act', () => s.clientFrames().length === 1);
     expect(s.clientFrames()[0]).toEqual({ ok: true, value: { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: 1 }, triggerEvent: null, sameTarget: true } });
 
-    await sendAndApply(s, m, [target(0), selectables([theirs[0]!], 1, 1)]);
+    await sendAndApply(s, m, [target(0), selectablesFrame([theirs[0]!], 1, 1)]);
     expect(m.sameTarget, 'unticked for each new question').toBe(false);
     setSameTarget(m, true);
     expect(selectPlayer(m, 1)).toBe(true);
@@ -1342,40 +1264,32 @@ describe('clicking the board: only what Forge offered', () => {
     const { s, m } = await fullGame();
     const { mine, theirs } = ids(m);
     const target = (more: number) =>
-      parseServerFrame({
-        kind: 'notify',
-        method: 'showPromptMessage',
-        player: { kind: 'player', id: 0 },
-        message: 'Valakut, the Molten Pinnacle - Select any target',
-        card: null,
-        targetAbility: { hostCard: { kind: 'card', id: 40 }, abilityId: 7, trigger: '40:9', more },
-        selection: { targets: true },
-      });
-    await sendAndApply(s, m, [selectables([theirs[0]!], 1, 1), highlight([], true), target(9), bar(false)]);
+      parseServerFrame({ ...promptFrame('Valakut, the Molten Pinnacle - Select any target'), targetAbility: { hostCard: { kind: 'card', id: 40 }, abilityId: 7, trigger: '40:9', more }, selection: { targets: true } });
+    await sendAndApply(s, m, [selectablesFrame([theirs[0]!], 1, 1), highlightFrame([], true), target(9), buttonsFrame({ enable1: false, enable2: false })]);
     expect(sameTargetOffered(m)).toBe(true);
     setSameTarget(m, true);
     expect(selectPlayer(m, 1)).toBe(true);
-    await sendAndApply(s, m, [highlight([{ kind: 'player', id: 1 }], true), highlight([{ kind: 'player', id: 1 }], false), clear()]);
+    await sendAndApply(s, m, [highlightFrame([1], true, 'player'), highlightFrame([1], false, 'player'), clear()]);
     expect(sameTargetOffered(m), 'gone on the answer').toBe(false);
     const after: Array<[string, ServerFrame]> = [
-      ['the last trigger’s empty mark', highlight([], true)],
-      ['the withheld priority’s offer', actionable([mine[0]!])],
+      ['the last trigger’s empty mark', parseServerFrame(highlightFrame([], true))],
+      ['the withheld priority’s offer', parseServerFrame(weaklyFrame([mine[0]!]))],
       ['its end', clearActionable()],
-      ['a bar', bar(false)],
+      ['a bar', parseServerFrame(buttonsFrame({ enable1: false, enable2: false }))],
     ];
     for (const [what, frame] of after) {
       await sendAndApply(s, m, [frame]);
       expect(sameTargetOffered(m), what).toBe(false);
       expect(m.promptSelection, what).toBeNull();
     }
-    await sendAndApply(s, m, [selectables([theirs[0]!], 1, 1), target(3)]);
+    await sendAndApply(s, m, [selectablesFrame([theirs[0]!], 1, 1), target(3)]);
     expect(sameTargetOffered(m), 'a new question draws it').toBe(true);
   });
 
   it('selectPlayer carries the player, and a snapshot is followed by the selection the server re-sends', async () => {
     const { s, m } = await fullGame();
     const { theirs } = ids(m);
-    await sendAndApply(s, m, [prompt('Target'), selectables([theirs[0]!], 1, 1)]);
+    await sendAndApply(s, m, [promptFrame('Target'), selectablesFrame([theirs[0]!], 1, 1)]);
     expect(selectPlayer(m, 1)).toBe(true);
     expect(selectPlayer(m, 1)).toBe(false);
     await until('the act', () => s.clientFrames().length === 1);
@@ -1384,8 +1298,8 @@ describe('clicking the board: only what Forge offered', () => {
       value: { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: 1 }, triggerEvent: null },
     });
 
-    s.lose(prompt('lost'));
-    s.send(prompt('after the gap'));
+    s.lose(parseServerFrame(promptFrame('lost')));
+    s.send(parseServerFrame(promptFrame('after the gap')));
     await until('the resync', () => m.stats.snapshots === 2);
     // Wave 31 §S (P10): the snapshot clears what the client held, and the
     // server then re-sends the open selection as normal frames — a reload with a
@@ -1429,7 +1343,7 @@ describe('the mistake bubble’s classifier, wired to a live refusal', () => {
     const { s, m } = await fullGame();
     const other = myHandCard(m, false);
     const land = mockCard(555_001, 'Basic Land — Forest');
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([other])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([other])]);
     patchViewer(m, { hand: [...(m.view!.players.find((p) => p.isViewer)!.hand ?? []), land], numLandThisTurn: 0, maxLandPlay: 1 });
     expect(selectCard(m, land.id)).toBe(false);
     expect(m.mistake, 'the limit is not reached yet').toBeNull();
@@ -1448,7 +1362,7 @@ describe('the mistake bubble’s classifier, wired to a live refusal', () => {
   it('a press with no priority is "priority" — the card shake’s own gate, not the click’s target', async () => {
     const { s, m } = await fullGame();
     const card = myNonLand(m);
-    await sendAndApply(s, m, [clearActionable(), prompt('Priority'), bar(true)]);
+    await sendAndApply(s, m, [clearActionable(), promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false })]);
     patchViewer(m, { hasPriority: false });
     expect(selectCard(m, card)).toBe(false);
     expect(m.mistake).toEqual({ key: 'priority', seq: 1 });
@@ -1457,7 +1371,7 @@ describe('the mistake bubble’s classifier, wired to a live refusal', () => {
   it('an attack aim at a summoning-sick creature is "sick" (the operator’s own wording)', async () => {
     const { s, m } = await fullGame();
     const sick = mockCard(555_002, 'Creature — Bear', { summoningSick: true });
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([myLand(m)])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([myLand(m)])]);
     patchViewer(m, { battlefield: [...m.view!.players.find((p) => p.isViewer)!.battlefield, sick] });
     expect(selectCard(m, sick.id)).toBe(false);
     expect(m.mistake).toEqual({ key: 'sick', seq: 1 });
@@ -1466,7 +1380,7 @@ describe('the mistake bubble’s classifier, wired to a live refusal', () => {
   it('a plain "not-offered" on a nonland spell says nothing — ambiguous, so the classifier is silent', async () => {
     const { s, m } = await fullGame();
     const spell = myHandCard(m, false);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([myLand(m)])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([myLand(m)])]);
     expect(selectCard(m, spell)).toBe(false);
     expect(m.mistake).toBeNull();
   });
@@ -1492,9 +1406,9 @@ describe('an act names the input of the window it was made on (#40)', () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const target = m.stats.applied + 3;
-    s.send(prompt('Priority'), 41);
-    s.send(bar(true), 41);
-    s.send(actionable([mine[0]!]), 41);
+    s.send(parseServerFrame(promptFrame('Priority')), 41);
+    s.send(parseServerFrame(buttonsFrame({ enable1: true, enable2: false })), 41);
+    s.send(parseServerFrame(weaklyFrame([mine[0]!])), 41);
     await until('the window', () => m.stats.applied >= target);
     expect(m.inputId).toBe(41);
     expect(selectCard(m, mine[0]!)).toBe(true);
@@ -1506,10 +1420,10 @@ describe('an act names the input of the window it was made on (#40)', () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const target = m.stats.applied + 4;
-    s.send(prompt('Priority'), 41);
-    s.send(prompt('Priority'));
-    s.send(bar(true));
-    s.send(actionable([mine[0]!]));
+    s.send(parseServerFrame(promptFrame('Priority')), 41);
+    s.send(parseServerFrame(promptFrame('Priority')));
+    s.send(parseServerFrame(buttonsFrame({ enable1: true, enable2: false })));
+    s.send(parseServerFrame(weaklyFrame([mine[0]!])));
     await until('the window', () => m.stats.applied >= target);
     expect(m.inputId).toBeNull();
     expect(selectCard(m, mine[0]!)).toBe(true);
@@ -1527,10 +1441,10 @@ describe('an act names the input of the window it was made on (#40)', () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const target = m.stats.applied + 4;
-    s.send(actionable([mine[0]!]), 71);
-    s.send(prompt('Priority'), 71);
-    s.send(bar(true), 71);
-    s.send(prompt('Yielding until end of turn.\nYou may cancel this yield to take an action.'));
+    s.send(parseServerFrame(weaklyFrame([mine[0]!])), 71);
+    s.send(parseServerFrame(promptFrame('Priority')), 71);
+    s.send(parseServerFrame(buttonsFrame({ enable1: true, enable2: false })), 71);
+    s.send(parseServerFrame(promptFrame('Yielding until end of turn.\nYou may cancel this yield to take an action.')));
     await until('the yield', () => m.stats.applied >= target);
     expect(boardInteraction(m).selectable.has(mine[0]!)).toBe(false);
     expect(selectCard(m, mine[0]!)).toBe(false);
@@ -1541,9 +1455,9 @@ describe('an act names the input of the window it was made on (#40)', () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const target = m.stats.applied + 3;
-    s.send(prompt('Priority'), 71);
-    s.send(actionable([mine[0]!]), 71);
-    s.send(bar(true), 71);
+    s.send(parseServerFrame(promptFrame('Priority')), 71);
+    s.send(parseServerFrame(weaklyFrame([mine[0]!])), 71);
+    s.send(parseServerFrame(buttonsFrame({ enable1: true, enable2: false })), 71);
     await until('the window', () => m.stats.applied >= target);
     expect(boardInteraction(m).selectable.has(mine[0]!)).toBe(true);
   });
@@ -1551,7 +1465,7 @@ describe('an act names the input of the window it was made on (#40)', () => {
   it('a state frame between windows leaves the window’s input standing', async () => {
     const { s, m } = await fullGame();
     const target = m.stats.applied + 2;
-    s.send(prompt('Priority'), 41);
+    s.send(parseServerFrame(promptFrame('Priority')), 41);
     s.send(clearActionable());
     await until('the frames', () => m.stats.applied >= target);
     expect(m.inputId).toBe(41);
@@ -1568,8 +1482,8 @@ describe('a mark a target selection sends after it closed', () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const [nexus, other] = [mine[0]!, mine[1]!];
-    await sendAndApply(s, m, [prompt('Select target artifact'), selectables([nexus, other], 1, 1), mark([nexus]), mark([nexus], false), clear(), mark([nexus])]);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([other])]);
+    await sendAndApply(s, m, [promptFrame('Select target artifact'), selectablesFrame([nexus, other], 1, 1), highlightFrame([nexus], true), highlightFrame([nexus], false), clear(), highlightFrame([nexus], true)]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([other])]);
     expect(m.highlighted?.has(nexus) ?? false, 'not drawn marked').toBe(false);
     expect(boardInteraction(m).selectable).toEqual(new Set([other]));
   });
@@ -1578,8 +1492,8 @@ describe('a mark a target selection sends after it closed', () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const [nexus, other] = [mine[0]!, mine[1]!];
-    await sendAndApply(s, m, [prompt('Select target artifact'), selectables([nexus, other], 1, 1), mark([nexus]), mark([nexus], false), clear()]);
-    await sendAndApply(s, m, [prompt('Declare attackers'), bar(true), mark([nexus])]);
+    await sendAndApply(s, m, [promptFrame('Select target artifact'), selectablesFrame([nexus, other], 1, 1), highlightFrame([nexus], true), highlightFrame([nexus], false), clear()]);
+    await sendAndApply(s, m, [promptFrame('Declare attackers'), buttonsFrame({ enable1: true, enable2: false }), highlightFrame([nexus], true)]);
     expect(m.highlighted?.has(nexus)).toBe(true);
   });
 });
@@ -1599,7 +1513,7 @@ describe('the offer through a click’s turnaround', () => {
     const { s, m } = await fullGame();
     const { mine, theirs } = ids(m);
     const [nomads, bears, land] = [mine[0]!, mine[1]!, theirs[0]!];
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([nomads, land])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([nomads, land])]);
     expect(selectCard(m, nomads)).toBe(true);
     // The clicked card goes dark at once; the rest stays drawn through each "nothing".
     expect(drawnOffer(m).selectable).toEqual(new Set([land]));
@@ -1620,7 +1534,7 @@ describe('the offer through a click’s turnaround', () => {
     drawnThrough('a second ask');
     expect(abortAsk(m, 's0-2', 'unsupported', 'not drawn as a question on this board')).toBe(true);
     drawnThrough('the asks closing');
-    await sendAndApply(s, m, [selectables([nomads, bears], 1, 1)]);
+    await sendAndApply(s, m, [selectablesFrame([nomads, bears], 1, 1)]);
     expect(drawnOffer(m).selectable).toEqual(new Set([nomads, bears]));
     expect(drawnOffer(m).selectionOpen).toBe(true);
     // The press waiting on the held land is a play, never an answer to the target question: dropped.
@@ -1631,7 +1545,7 @@ describe('the offer through a click’s turnaround', () => {
     expect(ClientEventSchema.safeParse(droppedAtServer(s)[0]).success, 'the match log keeps it').toBe(true);
     // And shown: the land wears the mark of a card Forge turned away.
     expect(m.refused?.card, 'the dropped press marks its card').toBe(land);
-    await sendAndApply(s, m, [clear(), prompt('Priority'), bar(true), actionable([land])]);
+    await sendAndApply(s, m, [clear(), promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([land])]);
     expect(await selects(), 'nor goes out later, once dropped').toBe(1);
   });
 
@@ -1668,14 +1582,14 @@ describe('the offer through a click’s turnaround', () => {
     const { mine } = ids(m);
     const [first, second] = [mine[0]!, mine[1]!];
     const selected = async () => (await s.framesFrom(m)).flatMap((f) => (f.ok && 'method' in f.value && f.value.method === 'selectCard' ? [f.value.card.id] : []));
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([first, second])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([first, second])]);
     expect(selectCard(m, first)).toBe(true);
     await sendAndApply(s, m, [clearActionable()]);
     expect(drawnOffer(m).selectable).toEqual(new Set([second]));
     expect(selectCard(m, first), 'the card already pressed is not pressed again').toBe(false);
     expect(selectCard(m, second), 'the held outline takes the press').toBe(true);
     expect(await selected(), 'not sent while Forge has not offered it').toEqual([first]);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([second])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([second])]);
     expect(await selected(), 'sent once Forge offers it').toEqual([first, second]);
   });
 
@@ -1684,12 +1598,12 @@ describe('the offer through a click’s turnaround', () => {
     const { mine } = ids(m);
     const [first, second] = [mine[0]!, mine[1]!];
     const selected = async () => (await s.framesFrom(m)).flatMap((f) => (f.ok && 'method' in f.value && f.value.method === 'selectCard' ? [f.value.card.id] : []));
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([first, second])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([first, second])]);
     expect(selectCard(m, first)).toBe(true);
     await sendAndApply(s, m, [clearActionable()]);
     expect(selectCard(m, second)).toBe(true);
-    await sendAndApply(s, m, [actionable([])]);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([second])]);
+    await sendAndApply(s, m, [weaklyFrame([])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([second])]);
     expect(await selected(), 'Forge named a set without it: the press was dropped there').toEqual([first]);
     await until('the drop at the server', () => droppedAtServer(s).length === 1);
     expect(droppedAtServer(s)[0]).toMatchObject({ data: { what: 'click-dropped', card: second, why: 'offer-withdrawn', selection: 'none' } });
@@ -1701,7 +1615,7 @@ describe('the offer through a click’s turnaround', () => {
     const { mine } = ids(m);
     const [first, second] = [mine[0]!, mine[1]!];
     const kept = async (): Promise<void> => {
-      await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([first, second])]);
+      await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([first, second])]);
       expect(selectCard(m, first)).toBe(true);
       await sendAndApply(s, m, [clearActionable()]);
       expect(selectCard(m, second), 'the held outline takes the press').toBe(true);
@@ -1714,7 +1628,7 @@ describe('the offer through a click’s turnaround', () => {
     const marked = m.refused?.seq;
 
     await kept();
-    await sendAndApply(s, m, [bar(true)]);
+    await sendAndApply(s, m, [buttonsFrame({ enable1: true, enable2: false })]);
     expect(pressButton(m, 'ok')).toBe(true);
     await until('the second drop at the server', () => droppedAtServer(s).length === 2);
     expect(droppedAtServer(s)[1]).toMatchObject({ data: { what: 'click-dropped', card: second, why: 'bar-pressed' } });
@@ -1725,14 +1639,14 @@ describe('the offer through a click’s turnaround', () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const [nomads, bears] = [mine[0]!, mine[1]!];
-    await sendAndApply(s, m, [prompt('Target'), bar(false), selectables([nomads, bears], 1, 1)]);
+    await sendAndApply(s, m, [promptFrame('Target'), buttonsFrame({ enable1: false, enable2: false }), selectablesFrame([nomads, bears], 1, 1)]);
     expect(selectCard(m, bears)).toBe(true);
     await sendAndApply(s, m, [clear()]);
     expect(drawnOffer(m).selectable).toEqual(new Set([nomads]));
     // The caster's own priority, passed by the server: its set shows, then clears — the newest is held.
-    await sendAndApply(s, m, [actionable([nomads, bears]), clearActionable()]);
+    await sendAndApply(s, m, [weaklyFrame([nomads, bears]), clearActionable()]);
     expect(drawnOffer(m).selectable).toEqual(new Set([nomads, bears]));
-    await sendAndApply(s, m, [actionable([nomads])]);
+    await sendAndApply(s, m, [weaklyFrame([nomads])]);
     expect(drawnOffer(m).selectable).toEqual(new Set([nomads]));
   });
 
@@ -1747,13 +1661,13 @@ describe('the offer through a click’s turnaround', () => {
     const { s, m } = await fullGame();
     const { theirs } = ids(m);
     const bob = m.view!.players.find((p) => !p.isViewer)!.id;
-    await sendAndApply(s, m, [prompt('Target'), bar(false), selectables([], 1, 1)]);
+    await sendAndApply(s, m, [promptFrame('Target'), buttonsFrame({ enable1: false, enable2: false }), selectablesFrame([], 1, 1)]);
     expect(selectPlayer(m, bob)).toBe(true);
-    await sendAndApply(s, m, [highlight([{ kind: 'player', id: bob }], true), clear(), anotherAsk('s0-5', theirs[0]!)]);
+    await sendAndApply(s, m, [highlightFrame([bob], true, 'player'), clear(), anotherAsk('s0-5', theirs[0]!)]);
     expect(drawnOffer(m).selectablePlayers.has(bob), 'the chosen player through the turnaround').toBe(false);
     expect(abortAsk(m, 's0-5', 'unsupported', 'not drawn as a question on this board')).toBe(true);
     expect(drawnOffer(m).selectablePlayers.has(bob), 'the chosen player once the asks close').toBe(false);
-    await sendAndApply(s, m, [selectables([theirs[0]!], 1, 1)]);
+    await sendAndApply(s, m, [selectablesFrame([theirs[0]!], 1, 1)]);
     expect(drawnOffer(m).selectable).toEqual(new Set([theirs[0]]));
   });
 
@@ -1761,27 +1675,27 @@ describe('the offer through a click’s turnaround', () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const [nomads, bears] = [mine[0]!, mine[1]!];
-    await sendAndApply(s, m, [prompt('Target'), bar(false), selectables([nomads, bears], 1, 1)]);
+    await sendAndApply(s, m, [promptFrame('Target'), buttonsFrame({ enable1: false, enable2: false }), selectablesFrame([nomads, bears], 1, 1)]);
     expect(selectCard(m, bears)).toBe(true);
-    await sendAndApply(s, m, [mark([bears]), clear()]);
+    await sendAndApply(s, m, [highlightFrame([bears], true), clear()]);
     expect(drawnOffer(m).selectable).toEqual(new Set([nomads]));
   });
 
   it('Forge naming an EMPTY set ends the hold: nothing is drawn', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!, mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!, mine[1]!])]);
     expect(selectCard(m, mine[0]!)).toBe(true);
     await sendAndApply(s, m, [clearActionable()]);
     expect(drawnOffer(m).selectable.size).toBe(1);
-    await sendAndApply(s, m, [actionable([])]);
+    await sendAndApply(s, m, [weaklyFrame([])]);
     expect(drawnOffer(m).selectable.size).toBe(0);
   });
 
   it('a question this seat answers by hand ends the hold: nothing is drawn under it', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!, mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!, mine[1]!])]);
     expect(selectCard(m, mine[0]!)).toBe(true);
     await sendAndApply(s, m, [clearActionable(), optionAsk('s0-9')]);
     expect(drawnOffer(m).selectable.size).toBe(0);
@@ -1797,22 +1711,22 @@ describe('the offer through a click’s turnaround', () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const viewer = m.view!.players.find((p) => p.isViewer)!.id;
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!, mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!, mine[1]!])]);
     expect(pressButton(m, 'ok')).toBe(true);
     expect(drawnOffer(m).selectable, 'the press').toEqual(new Set([mine[0], mine[1]]));
-    await sendAndApply(s, m, [clearActionable(), phase('COMBAT_BEGIN', viewer)]);
+    await sendAndApply(s, m, [clearActionable(), phaseDelta(++seq, 'COMBAT_BEGIN', viewer)]);
     expect(drawnOffer(m).selectable, 'Forge’s clear, and the next step').toEqual(new Set([mine[0], mine[1]]));
     // A step the server passes for this seat: its set shows, then clears — and stays drawn.
-    await sendAndApply(s, m, [actionable([mine[0]!]), clearActionable(), phase('COMBAT_DECLARE_ATTACKERS', viewer)]);
+    await sendAndApply(s, m, [weaklyFrame([mine[0]!]), clearActionable(), phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', viewer)]);
     expect(drawnOffer(m).selectable).toEqual(new Set([mine[0]]));
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[1]!])]);
     expect(drawnOffer(m).selectable, 'Forge’s word: the card it dropped goes').toEqual(new Set([mine[1]]));
   });
 
   it('a pass to a seat that then decides: nothing is drawn while it decides, nor once it is done', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!, mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!, mine[1]!])]);
     expect(pressButton(m, 'ok')).toBe(true);
     await sendAndApply(s, m, [clearActionable()]);
     expect(drawnOffer(m).selectable.size).toBe(2);
@@ -1827,13 +1741,13 @@ describe('the offer through a click’s turnaround', () => {
   it('the card pressed stays dark until Forge names it again: never lit from the set its press answered', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!, mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!, mine[1]!])]);
     expect(selectCard(m, mine[0]!)).toBe(true);
     // Forge disables the bar first: an input frame, so the spend is lifted while the old set still stands.
-    await sendAndApply(s, m, [bar(false)]);
+    await sendAndApply(s, m, [buttonsFrame({ enable1: false, enable2: false })]);
     expect(boardInteraction(m).selectable.has(mine[0]!), 'Forge’s stale set still names it').toBe(true);
     expect(drawnOffer(m).selectable).toEqual(new Set([mine[1]]));
-    await sendAndApply(s, m, [clearActionable(), prompt('Priority'), bar(true), actionable([mine[0]!, mine[1]!])]);
+    await sendAndApply(s, m, [clearActionable(), promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!, mine[1]!])]);
     expect(drawnOffer(m).selectable, 'Forge offers it again: drawn').toEqual(new Set([mine[0], mine[1]]));
   });
 
@@ -1847,25 +1761,11 @@ describe('the offer through a click’s turnaround', () => {
     const me = m.view!.players.find((p) => p.isViewer)!.id;
     const them = m.view!.players.find((p) => !p.isViewer)!.id;
     const item = (id: number, activator: number): ServerFrame => {
-      seq += 1;
-      return parseServerFrame({
-        kind: 'notify',
-        method: 'applyDelta',
-        payload: {
-          packet: {
-            seq,
-            checksum: 0,
-            checksumProperties: [],
-            newObjects: { [deltaKey(DELTA_TYPE.stackItem, id)]: { _type: DELTA_TYPE.stackItem, _id: id, ActivatingPlayer: { t: 'int', v: activator }, Description: { t: 'str', v: `item ${id}` } } },
-            objectDeltas: {},
-            events: [],
-          },
-        },
-      });
+      return parseServerFrame(deltaFrame(++seq, {}, { [deltaKey(DELTA_TYPE.stackItem, id)]: { _type: DELTA_TYPE.stackItem, _id: id, ActivatingPlayer: { t: 'int', v: activator }, Description: { t: 'str', v: `item ${id}` } } }));
     };
-    const stackOf = (ids: number[]): ServerFrame => stateDelta({ [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, Stack: { t: 'list', v: ids.map((id) => ({ t: 'int', v: id })) } } });
+    const stackOf = (ids: number[]): ServerFrame => parseServerFrame(deltaFrame(++seq, { [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, Stack: { t: 'list', v: ids.map((id) => ({ t: 'int', v: id })) } } }));
     const passOver = async (stack: number[]): Promise<void> => {
-      await sendAndApply(s, m, [stackOf(stack), prompt('Priority'), bar(true), actionable([mine[0]!, mine[1]!])]);
+      await sendAndApply(s, m, [stackOf(stack), promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!, mine[1]!])]);
       expect(pressButton(m, 'ok')).toBe(true);
       await sendAndApply(s, m, [clearActionable()]);
       expect(drawnOffer(m).selectable.size, 'her pass: the offer stays drawn').toBe(2);
@@ -1886,7 +1786,7 @@ describe('the offer through a click’s turnaround', () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const opponent = m.view!.players.find((p) => !p.isViewer)!.id;
-    await sendAndApply(s, m, [phase('UPKEEP', opponent), prompt('Priority'), bar(true), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'UPKEEP', opponent), promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!])]);
     expect(m.view!.players.find((p) => p.isViewer)!.isActive).toBe(false);
     await sendAndApply(s, m, [clearActionable()]);
     expect(drawnOffer(m).selectable.size).toBe(0);
@@ -1895,12 +1795,12 @@ describe('the offer through a click’s turnaround', () => {
   it('a pass drops a press kept under the hold: it was made for the window the pass answered', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!, mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!, mine[1]!])]);
     expect(selectCard(m, mine[0]!)).toBe(true);
-    await sendAndApply(s, m, [clearActionable(), prompt('Priority'), bar(true)]);
+    await sendAndApply(s, m, [clearActionable(), promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false })]);
     expect(selectCard(m, mine[1]!), 'kept').toBe(true);
     expect(pressButton(m, 'ok')).toBe(true);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[1]!])]);
     const sent = (await s.framesFrom(m)).flatMap((f) => (f.ok && 'method' in f.value ? [f.value.method] : []));
     expect(sent).toEqual(['selectCard', 'selectButtonOk']);
   });
@@ -1911,7 +1811,7 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
   // in which attacking is still to come (`attackersLeft`). Every case below
   // moves to MAIN2 first, so it tests its own reason and not that one.
   const viewerId = (m: LiveMatch) => m.view!.players.find((p) => p.isViewer)!.id;
-  const pastAttackers = (m: LiveMatch) => phase('MAIN2', viewerId(m));
+  const pastAttackers = (m: LiveMatch) => parseServerFrame(phaseDelta(++seq, 'MAIN2', viewerId(m)));
 
   it('false before any state has folded at all', () => {
     // No snapshot has landed, so every field this reads still holds its unset
@@ -1933,9 +1833,9 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
   it('false while a selection is open, even with an empty actionable set underneath', async () => {
     const { s, m } = await fullGame();
     const { theirs } = ids(m);
-    await sendAndApply(s, m, [pastAttackers(m), prompt('Priority'), actionable([])]);
+    await sendAndApply(s, m, [pastAttackers(m), promptFrame('Priority'), weaklyFrame([])]);
     expect(nothingToDecide(m)).toBe(true);
-    await sendAndApply(s, m, [selectables([theirs[0]!], 1, 1)]);
+    await sendAndApply(s, m, [selectablesFrame([theirs[0]!], 1, 1)]);
     expect(m.selectables).not.toBeNull();
     expect(nothingToDecide(m)).toBe(false);
     await barrier(s, m, theirs[0]!);
@@ -1943,7 +1843,7 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
 
   it('false while an ask is open, even with an empty actionable set underneath', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [pastAttackers(m), prompt('Priority'), actionable([])]);
+    await sendAndApply(s, m, [pastAttackers(m), promptFrame('Priority'), weaklyFrame([])]);
     expect(nothingToDecide(m)).toBe(true);
     await sendAndApply(s, m, [optionAsk('ask-1')]);
     expect(currentAsk(m)).not.toBeNull();
@@ -1954,7 +1854,7 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
   it('false when Forge named at least one actionable NON-land card', async () => {
     const { s, m } = await fullGame();
     const nonLand = myNonLand(m);
-    await sendAndApply(s, m, [pastAttackers(m), prompt('Priority'), actionable([nonLand])]);
+    await sendAndApply(s, m, [pastAttackers(m), promptFrame('Priority'), weaklyFrame([nonLand])]);
     expect(nothingToDecide(m)).toBe(false);
     await barrier(s, m, nonLand);
   });
@@ -1962,20 +1862,20 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
   it('true at a priority window with no open ask, no selection, and an explicit empty actionable set', async () => {
     const { s, m } = await fullGame();
     const nonLand = myNonLand(m);
-    await sendAndApply(s, m, [pastAttackers(m), prompt('Priority'), bar(true), actionable([])]);
+    await sendAndApply(s, m, [pastAttackers(m), promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([])]);
     expect(m.asks.length).toBe(0);
     expect(m.selectables).toBeNull();
     expect(m.weaklySelectable).toEqual(new Set());
     expect(nothingToDecide(m)).toBe(true);
     // And it goes false again the instant Forge names something that is NOT
     // one of the viewer's own lands.
-    await sendAndApply(s, m, [actionable([nonLand])]);
+    await sendAndApply(s, m, [weaklyFrame([nonLand])]);
     expect(nothingToDecide(m)).toBe(false);
   });
 
   it('clearWeaklySelectable un-decides it: Forge stopped saying "nothing", it did not start saying "something"', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [pastAttackers(m), prompt('Priority'), actionable([])]);
+    await sendAndApply(s, m, [pastAttackers(m), promptFrame('Priority'), weaklyFrame([])]);
     expect(nothingToDecide(m)).toBe(true);
     await sendAndApply(s, m, [clearActionable()]);
     expect(m.weaklySelectable).toBeNull();
@@ -1995,7 +1895,7 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
   it('true when the actionable set names ONLY the viewer’s own battlefield land(s)', async () => {
     const { s, m } = await fullGame();
     const land = myLand(m);
-    await sendAndApply(s, m, [pastAttackers(m), prompt('Priority'), actionable([land])]);
+    await sendAndApply(s, m, [pastAttackers(m), promptFrame('Priority'), weaklyFrame([land])]);
     expect(nothingToDecide(m)).toBe(true);
     await barrier(s, m, land);
   });
@@ -2010,7 +1910,7 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
   it('true when the actionable set names ONLY a manaOnly source (a Signet, not a land)', async () => {
     const { s, m } = await fullGame();
     const rock = myNonLand(m); // stands in for a mana rock on the viewer's own battlefield
-    await sendAndApply(s, m, [pastAttackers(m), prompt('Priority'), actionable([rock], [rock])]);
+    await sendAndApply(s, m, [pastAttackers(m), promptFrame('Priority'), weaklyFrame([rock], [rock])]);
     expect(nothingToDecide(m)).toBe(true);
     await barrier(s, m, rock);
   });
@@ -2018,7 +1918,7 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
   it('false for the SAME non-land card when manaOnly is absent — not every non-land is excused, only one the bridge named', async () => {
     const { s, m } = await fullGame();
     const rock = myNonLand(m);
-    await sendAndApply(s, m, [pastAttackers(m), prompt('Priority'), actionable([rock])]);
+    await sendAndApply(s, m, [pastAttackers(m), promptFrame('Priority'), weaklyFrame([rock])]);
     expect(nothingToDecide(m)).toBe(false);
     await barrier(s, m, rock);
   });
@@ -2026,7 +1926,7 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
   it('false for a land on the OPPONENT’s battlefield — only the viewer’s OWN battlefield lands are ignored', async () => {
     const { s, m } = await fullGame();
     const { theirs } = ids(m);
-    await sendAndApply(s, m, [pastAttackers(m), prompt('Priority'), actionable([theirs[0]!])]);
+    await sendAndApply(s, m, [pastAttackers(m), promptFrame('Priority'), weaklyFrame([theirs[0]!])]);
     expect(nothingToDecide(m)).toBe(false);
     await barrier(s, m, theirs[0]!);
   });
@@ -2034,7 +1934,7 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
   it('false for a castable creature in hand', async () => {
     const { s, m } = await fullGame();
     const creature = myHandCard(m, false);
-    await sendAndApply(s, m, [pastAttackers(m), prompt('Priority'), actionable([creature])]);
+    await sendAndApply(s, m, [pastAttackers(m), promptFrame('Priority'), weaklyFrame([creature])]);
     expect(nothingToDecide(m)).toBe(false);
     await barrier(s, m, creature);
   });
@@ -2043,7 +1943,7 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
   it('false in the viewer\'s own MAIN1 with a creature that can still attack, even with only lands actionable', async () => {
     const { s, m } = await fullGame();
     const land = myLand(m);
-    await sendAndApply(s, m, [phase('MAIN1', viewerId(m)), prompt('Priority'), actionable([land])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'MAIN1', viewerId(m)), promptFrame('Priority'), weaklyFrame([land])]);
     expect(attackersLeft(m.view!)).toBe(true);
     expect(nothingToDecide(m)).toBe(false);
     await barrier(s, m, land);
@@ -2051,7 +1951,7 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
 
   it('attackersLeft: only the viewer\'s own turn, before attackers, with an untapped, unsick, non-Defender creature', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [phase('MAIN1', viewerId(m))]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'MAIN1', viewerId(m))]);
     const view = m.view!;
     expect(attackersLeft(view)).toBe(true);
     const withMine = (f: (c: BoardView['players'][number]['battlefield'][number]) => object): BoardView => ({
@@ -2079,25 +1979,25 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
 describe('genuinelyAsked: the fact the board’s priority flag gates on (T9)', () => {
   it('"you": true on the bare bar case — Forge\'s bar live, nothing else open', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Priority'), bar(true)]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false })]);
     expect(genuinelyAsked(m, 'you', { ownDecisionOpen: false, waitingForOpponent: false })).toBe(true);
   });
 
   it('"you": true whenever the caller\'s own pop-ups say so, even with no bar at all', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Priority')]);
+    await sendAndApply(s, m, [promptFrame('Priority')]);
     expect(genuinelyAsked(m, 'you', { ownDecisionOpen: true, waitingForOpponent: false })).toBe(true);
   });
 
   it('"you": false once Forge\'s own yield window is up ("Yielding until…"), even with an enabled bar', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Yielding until end of turn. You may cancel this.'), bar(true)]);
+    await sendAndApply(s, m, [promptFrame('Yielding until end of turn. You may cancel this.'), buttonsFrame({ enable1: true, enable2: false })]);
     expect(genuinelyAsked(m, 'you', { ownDecisionOpen: false, waitingForOpponent: false })).toBe(false);
   });
 
   it('"you": false on the press itself, before Forge sends the next bar, and live again if the hold lapses', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Priority'), bar(true)]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false })]);
     expect(pressButton(m, 'ok')).toBe(true);
     expect(genuinelyAsked(m, 'you', { ownDecisionOpen: false, waitingForOpponent: true })).toBe(false);
     expect(genuinelyAsked(m, 'them', { ownDecisionOpen: false, waitingForOpponent: true })).toBe(true);
@@ -2107,7 +2007,7 @@ describe('genuinelyAsked: the fact the board’s priority flag gates on (T9)', (
 
   it('"them": the server\'s waitingForOpponent fact, but never while the viewer\'s own is also open', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Priority'), bar(false)]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: false, enable2: false })]);
     expect(genuinelyAsked(m, 'them', { ownDecisionOpen: false, waitingForOpponent: true })).toBe(true);
     expect(genuinelyAsked(m, 'them', { ownDecisionOpen: true, waitingForOpponent: true })).toBe(false);
     expect(genuinelyAsked(m, 'them', { ownDecisionOpen: false, waitingForOpponent: false })).toBe(false);
@@ -2132,10 +2032,10 @@ describe('setHighlighted: Forge’s mark is offered, and never widens an offer',
     const { mine, theirs } = ids(m);
     // The London mulligan's shape: prose, the OK/Auto pair, no selection, no
     // actionable set. Before the mark there is nothing to click.
-    await sendAndApply(s, m, [prompt('Return 1 card(s) to the bottom of your library'), bar(false)]);
+    await sendAndApply(s, m, [promptFrame('Return 1 card(s) to the bottom of your library'), buttonsFrame({ enable1: false, enable2: false })]);
     expect(boardInteraction(m).selectable.size).toBe(0);
 
-    await sendAndApply(s, m, [mark([mine[0]!])]);
+    await sendAndApply(s, m, [highlightFrame([mine[0]!], true)]);
     expect(m.highlighted).toEqual(new Set([mine[0]]));
     expect(m.selectables).toBeNull();
     expect(m.weaklySelectable).toBeNull();
@@ -2152,19 +2052,19 @@ describe('setHighlighted: Forge’s mark is offered, and never widens an offer',
   it('un-marking takes it back, one card at a time, and the set FOLDS rather than replacing', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Return 2 card(s) to the bottom of your library')]);
+    await sendAndApply(s, m, [promptFrame('Return 2 card(s) to the bottom of your library')]);
     // Forge marks one card per accepted click, so a second frame must ADD.
-    await sendAndApply(s, m, [mark([mine[0]!]), mark([mine[1]!])]);
+    await sendAndApply(s, m, [highlightFrame([mine[0]!], true), highlightFrame([mine[1]!], true)]);
     expect(m.highlighted).toEqual(new Set([mine[0], mine[1]]));
     expect(boardInteraction(m).selectable).toEqual(new Set([mine[0], mine[1]]));
 
-    await sendAndApply(s, m, [mark([mine[0]!], false)]);
+    await sendAndApply(s, m, [highlightFrame([mine[0]!], false)]);
     expect(m.highlighted).toEqual(new Set([mine[1]]));
     expect(boardInteraction(m).selectable).toEqual(new Set([mine[1]]));
     expect(selectCard(m, mine[0]!)).toBe(false);
 
     // `resetCardHighlights` un-marks the whole set at once (`:144`).
-    await sendAndApply(s, m, [mark([mine[0]!, mine[1]!], false)]);
+    await sendAndApply(s, m, [highlightFrame([mine[0]!, mine[1]!], false)]);
     expect(m.highlighted).toEqual(new Set());
     expect(boardInteraction(m).selectable.size).toBe(0);
     await barrier(s, m, mine[1]!);
@@ -2173,7 +2073,7 @@ describe('setHighlighted: Forge’s mark is offered, and never widens an offer',
   it('clearSelectables still clears, and drops the marks of the input that stopped', async () => {
     const { s, m } = await fullGame();
     const { mine, theirs } = ids(m);
-    await sendAndApply(s, m, [prompt('Select targets'), selectables([theirs[0]!], 1, 1), mark([theirs[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Select targets'), selectablesFrame([theirs[0]!], 1, 1), highlightFrame([theirs[0]!], true)]);
     expect(m.selectables).toEqual({ cards: new Set([theirs[0]]), min: 1, max: 1, players: null });
     expect(m.highlighted).toEqual(new Set([theirs[0]]));
 
@@ -2190,7 +2090,7 @@ describe('setHighlighted: Forge’s mark is offered, and never widens an offer',
     const { mine, theirs } = ids(m);
     // Forge's selection offers one card; its mark names a card the selection
     // does not (a target already chosen, `InputSelectManyBase.java:127`).
-    await sendAndApply(s, m, [prompt('Select targets'), selectables([theirs[0]!], 1, 1), mark([mine[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Select targets'), selectablesFrame([theirs[0]!], 1, 1), highlightFrame([mine[0]!], true)]);
     expect(m.highlighted).toEqual(new Set([mine[0]]));
     expect(boardInteraction(m).selectable).toEqual(new Set([theirs[0]]));
     expect(selectCard(m, mine[0]!)).toBe(false);
@@ -2202,7 +2102,7 @@ describe('setHighlighted: Forge’s mark is offered, and never widens an offer',
   it('outside a selection a mark joins the actionable set rather than replacing it', async () => {
     const { s, m } = await fullGame();
     const { mine, theirs } = ids(m);
-    await sendAndApply(s, m, [prompt('Declare attackers'), actionable([mine[0]!]), mark([mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('Declare attackers'), weaklyFrame([mine[0]!]), highlightFrame([mine[1]!], true)]);
     expect(boardInteraction(m).selectable).toEqual(new Set([mine[0], mine[1]]));
     expect(selectCard(m, theirs[0]!)).toBe(false);
     await barrier(s, m, theirs[0]!);
@@ -2212,9 +2112,9 @@ describe('setHighlighted: Forge’s mark is offered, and never widens an offer',
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     await sendAndApply(s, m, [
-      prompt('Return 1 card(s) to the bottom of your library'),
-      mark([mine[0]!, 999_999]),
-      highlight([{ kind: 'player', id: 1 }], true),
+      promptFrame('Return 1 card(s) to the bottom of your library'),
+      highlightFrame([mine[0]!, 999_999], true),
+      highlightFrame([1], true, 'player'),
     ]);
     // The wire carried the player; the offered set is cards only, and the view
     // is still the hidden-information boundary.
@@ -2229,11 +2129,11 @@ describe('setHighlighted: Forge’s mark is offered, and never widens an offer',
   it('a snapshot is followed by the marks too — the server re-sends them', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Return 1 card(s) to the bottom of your library'), mark([mine[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Return 1 card(s) to the bottom of your library'), highlightFrame([mine[0]!], true)]);
     expect(boardInteraction(m).selectable).toEqual(new Set([mine[0]]));
 
-    s.lose(prompt('lost'));
-    s.send(prompt('after the gap'));
+    s.lose(parseServerFrame(promptFrame('lost')));
+    s.send(parseServerFrame(promptFrame('after the gap')));
     await until('the resync', () => m.stats.snapshots === 2);
     await until('the marks to be re-sent', () => m.highlighted !== null);
     expect([...m.highlighted!]).toEqual([mine[0]]);
@@ -2273,20 +2173,7 @@ describe('the London mulligan: Forge’s own flag makes the seat’s own hand cl
   function mulligan(m: LiveMatch, on: boolean | null): ServerFrame {
     const { key, id } = gameEntry(m);
     const value: Tagged | null = on === null ? null : { t: 'bool', v: on };
-    return parseServerFrame({
-      kind: 'notify',
-      method: 'applyDelta',
-      payload: {
-        packet: {
-          seq: (seq += 1),
-          checksum: 0,
-          checksumProperties: [],
-          newObjects: {},
-          objectDeltas: { [key]: { _type: DELTA_TYPE.game, _id: id, Mulligan: value } },
-          events: [],
-        },
-      },
-    });
+    return parseServerFrame(deltaFrame((seq += 1), { [key]: { _type: DELTA_TYPE.game, _id: id, Mulligan: value } }));
   }
 
   /** The viewer's hand, from the view. */
@@ -2321,8 +2208,8 @@ describe('the London mulligan: Forge’s own flag makes the seat’s own hand cl
     // the prose, then the OK/Auto pair. No selection, no actionable set.
     await sendAndApply(s, m, [
       mulligan(m, true),
-      prompt('Return 1 card(s) to the bottom of your library'),
-      bar(false),
+      promptFrame('Return 1 card(s) to the bottom of your library'),
+      buttonsFrame({ enable1: false, enable2: false }),
     ]);
     expect(m.selectables).toBeNull();
     expect(m.weaklySelectable).toBeNull();
@@ -2339,7 +2226,7 @@ describe('the London mulligan: Forge’s own flag makes the seat’s own hand cl
 
     // Forge answers an accepted click with the mark, which un-spends the card so
     // the seat can click it again to take it back. That is the whole loop.
-    await sendAndApply(s, m, [mark([hand[0]!]), prompt('Return 0 card(s) to the bottom of your library'), bar(true)]);
+    await sendAndApply(s, m, [highlightFrame([hand[0]!], true), promptFrame('Return 0 card(s) to the bottom of your library'), buttonsFrame({ enable1: true, enable2: false })]);
     expect(m.highlighted).toEqual(new Set([hand[0]]));
     expect(boardInteraction(m).selectable).toEqual(new Set(hand));
     expect(selectCard(m, hand[0]!)).toBe(true);
@@ -2348,7 +2235,7 @@ describe('the London mulligan: Forge’s own flag makes the seat’s own hand cl
   it('a London return asks for hand cards (a phone docks it on the hand); with the flag down nothing does', async () => {
     const { s, m } = await fullGame();
     expect(asksForHandCards(m), 'no question').toBe(false);
-    await sendAndApply(s, m, [mulligan(m, true), prompt('Return 1 card(s) to the bottom of your library'), bar(false)]);
+    await sendAndApply(s, m, [mulligan(m, true), promptFrame('Return 1 card(s) to the bottom of your library'), buttonsFrame({ enable1: false, enable2: false })]);
     expect(asksForHandCards(m), 'the return publishes no pick, and still asks for hand cards').toBe(true);
     await sendAndApply(s, m, [mulligan(m, false)]);
     expect(asksForHandCards(m)).toBe(false);
@@ -2358,7 +2245,7 @@ describe('the London mulligan: Forge’s own flag makes the seat’s own hand cl
     const { s, m } = await fullGame();
     const hand = myHand(m);
     const hidden = theirHand(m);
-    await sendAndApply(s, m, [mulligan(m, true), prompt('Return 2 card(s) to the bottom of your library')]);
+    await sendAndApply(s, m, [mulligan(m, true), promptFrame('Return 2 card(s) to the bottom of your library')]);
 
     const open = boardInteraction(m);
     expect(open.selectable).toEqual(new Set(hand));
@@ -2372,7 +2259,7 @@ describe('the London mulligan: Forge’s own flag makes the seat’s own hand cl
   it('the HAND only — not the battlefield, graveyard or exile the seat can also see', async () => {
     const { s, m } = await fullGame();
     const hand = myHand(m);
-    await sendAndApply(s, m, [mulligan(m, true), prompt('Return 1 card(s) to the bottom of your library')]);
+    await sendAndApply(s, m, [mulligan(m, true), promptFrame('Return 1 card(s) to the bottom of your library')]);
 
     const open = boardInteraction(m);
     const me = m.view!.players.find((p) => p.isViewer)!;
@@ -2388,7 +2275,7 @@ describe('the London mulligan: Forge’s own flag makes the seat’s own hand cl
   it('it ends when Forge clears the flag — both as false and as a deleted property', async () => {
     const { s, m } = await fullGame();
     const hand = myHand(m);
-    await sendAndApply(s, m, [mulligan(m, true), prompt('Return 1 card(s) to the bottom of your library')]);
+    await sendAndApply(s, m, [mulligan(m, true), promptFrame('Return 1 card(s) to the bottom of your library')]);
     expect(boardInteraction(m).selectable).toEqual(new Set(hand));
 
     await sendAndApply(s, m, [mulligan(m, false)]);
@@ -2412,8 +2299,8 @@ describe('the London mulligan: Forge’s own flag makes the seat’s own hand cl
     const { theirs } = ids(m);
     await sendAndApply(s, m, [
       mulligan(m, true),
-      prompt('Select targets'),
-      selectables([theirs[0]!], 1, 1),
+      promptFrame('Select targets'),
+      selectablesFrame([theirs[0]!], 1, 1),
     ]);
     expect(boardInteraction(m).selectable).toEqual(new Set([theirs[0]]));
     for (const id of hand) expect(selectCard(m, id)).toBe(false);
@@ -2425,11 +2312,11 @@ describe('the London mulligan: Forge’s own flag makes the seat’s own hand cl
   it('the offer SURVIVES a resync — the flag is state, and the server re-sends the mark (wave 31 §S)', async () => {
     const { s, m } = await fullGame();
     const hand = myHand(m);
-    await sendAndApply(s, m, [mulligan(m, true), prompt('Return 1 card(s) to the bottom of your library'), mark([hand[0]!])]);
+    await sendAndApply(s, m, [mulligan(m, true), promptFrame('Return 1 card(s) to the bottom of your library'), highlightFrame([hand[0]!], true)]);
     expect(boardInteraction(m).selectable).toEqual(new Set(hand));
 
-    s.lose(prompt('lost'));
-    s.send(prompt('after the gap'));
+    s.lose(parseServerFrame(promptFrame('lost')));
+    s.send(parseServerFrame(promptFrame('after the gap')));
     await until('the resync', () => m.stats.snapshots === 2);
     // The snapshot itself drops the held mark (`adoptSnapshot`), and the server
     // then re-sends it: the London bottom pick is a mark, and before wave 31
@@ -2543,7 +2430,7 @@ describe('the says, and full control', () => {
   it('a message frame offers nothing, answers nothing, and spends nothing — it is display only', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!])]);
     expect(selectCard(m, mine[0]!)).toBe(true);
     await until('the act', () => s.clientFrames().length === 1);
     const before = boardInteraction(m);
@@ -2560,7 +2447,7 @@ describe('the says, and full control', () => {
     // And nothing was sent on the say's own account: the next legitimate act
     // must be the SECOND frame the server receives (the first was the click
     // above), with nothing between them.
-    await sendAndApply(s, m, [prompt('barrier'), actionable([mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('barrier'), weaklyFrame([mine[1]!])]);
     expect(selectCard(m, mine[1]!)).toBe(true);
     await until('the barrier act', () => s.clientFrames().length >= 2);
     expect(s.clientFrames()[1]).toEqual(cardAct(mine[1]!));
@@ -2603,7 +2490,7 @@ describe('the auto-yield toggle (opponent’s-turn only, one turn)', () => {
 
     // The turn moves on: the SAME stored toggle now reads off, by the lazy
     // compare alone — nothing here runs on the turn changing.
-    await sendAndApply(s, m, [stateDelta({ [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, Turn: { t: 'int', v: turn + 1 } } })]);
+    await sendAndApply(s, m, [deltaFrame(++seq, { [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, Turn: { t: 'int', v: turn + 1 } } })]);
     expect(isAutoYieldOn(m)).toBe(false);
     // So pressing Auto Yield again, on the new turn, is a real change and crosses again.
     expect(setAutoYield(m, true)).toBe(true);
@@ -2717,7 +2604,7 @@ describe('a known library top and the open decision', () => {
     const list = (xs: readonly number[]) => ({ t: 'list', v: xs.map((v) => ({ t: 'int', v })) });
     const player = m.state.get(deltaKey(DELTA_TYPE.player, me.id))!;
     const library = ((player.Library as { v?: { v: number }[] } | undefined)?.v ?? []).map((x) => x.v);
-    await sendAndApply(s, m, [stateDelta({ [deltaKey(DELTA_TYPE.player, me.id)]: { _type: DELTA_TYPE.player, _id: me.id, Hand: list(hand), Library: list([top!, ...library]) } })]);
+    await sendAndApply(s, m, [deltaFrame(++seq, { [deltaKey(DELTA_TYPE.player, me.id)]: { _type: DELTA_TYPE.player, _id: me.id, Hand: list(hand), Library: list([top!, ...library]) } })]);
     const drawn = () => m.view!.players.find((p) => p.isViewer)!.libraryTop?.map((c) => c.id);
     expect(drawn(), 'a card the seat knows, on top of its library').toEqual([top]);
     const look = parseServerFrame({ kind: 'ask', callId: 'look-1', method: 'chooseEntitiesForEffect', title: 'Put on the bottom', optionList: [{ kind: 'card', id: top }], min: 0, max: 1, delayedReveal: null });
@@ -2729,40 +2616,20 @@ describe('a known library top and the open decision', () => {
 });
 
 describe('payingMana: the payment input, and not a bar that outlived it', () => {
-  const payBar = (enable1: boolean) =>
-    parseServerFrame({
-      kind: 'notify',
-      method: 'updateButtons',
-      owner: { kind: 'player', id: 0 },
-      label1: 'Auto',
-      label2: 'Cancel',
-      enable1,
-      enable2: true,
-      focus1: enable1,
-    });
-  const promptFor = (message: string, cardId: number) =>
-    parseServerFrame({
-      kind: 'notify',
-      method: 'showPromptMessage',
-      player: { kind: 'player', id: 0 },
-      message,
-      card: { kind: 'card', id: cardId },
-    });
-
   it('promptCard is Forge’s third argument, and every prompt overwrites it — including with null', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     expect(m.promptCard).toBeNull();
-    await sendAndApply(s, m, [promptFor('Pay {1}{U}', mine[0]!)]);
+    await sendAndApply(s, m, [promptFrame('Pay {1}{U}', { card: mine[0]! })]);
     expect(m.promptCard).toBe(mine[0]!);
-    await sendAndApply(s, m, [prompt('Priority')]);
+    await sendAndApply(s, m, [promptFrame('Priority')]);
     expect(m.promptCard).toBeNull();
   });
 
   it('promptCard travels with the prompt across a snapshot — a resync mid-payment does not stop the payment', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [payBar(true), promptFor('Pay {1}{U}', mine[0]!)]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: true, focus1: true }), promptFrame('Pay {1}{U}', { card: mine[0]! })]);
     expect(m.promptCard).toBe(mine[0]!);
 
     // `adoptSnapshot` keeps `prompt` and `buttons` on purpose — the server
@@ -2777,7 +2644,7 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
     // …but the input is not live until Forge says so, so nothing is a payment yet.
     expect(m.inputLive).toBe(false);
     expect(payingMana(m)).toBe(false);
-    await sendAndApply(s, m, [actionable([mine[0]!])]);
+    await sendAndApply(s, m, [weaklyFrame([mine[0]!])]);
     expect(payingMana(m)).toBe(true);
   });
 
@@ -2785,7 +2652,7 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     expect(payingMana(m)).toBe(false);
-    await sendAndApply(s, m, [payBar(true), promptFor('Pay {1}{U}', mine[0]!), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: true, focus1: true }), promptFrame('Pay {1}{U}', { card: mine[0]! }), weaklyFrame([mine[0]!])]);
     expect(payingMana(m)).toBe(true);
   });
 
@@ -2795,7 +2662,7 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
     // `InputPayMana.java:391` — the input's first bar, Auto present and disabled.
     // Tapping sources by hand is precisely what this window is for, so gating on
     // `enable1` would refuse the gesture exactly when it is needed most.
-    await sendAndApply(s, m, [payBar(false), promptFor('Pay {7}', mine[0]!), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: false, focus1: false }), promptFrame('Pay {7}', { card: mine[0]! }), weaklyFrame([mine[0]!])]);
     expect(m.buttons!.enable1).toBe(false);
     expect(payingMana(m)).toBe(true);
   });
@@ -2803,8 +2670,8 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
   it('a pool that pays the cost two ways is spent by a press on its colour: Forge’s own useMana, once per prompt', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    const choice = parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Pay Mana Cost: {1}', card: { kind: 'card', id: mine[0]! }, poolPays: ['R', 'G'], poolChoice: ['R', 'G'] });
-    await sendAndApply(s, m, [payBar(true), choice, actionable([])]);
+    const choice = parseServerFrame({ ...promptFrame('Pay Mana Cost: {1}', { card: mine[0]! }), poolPays: ['R', 'G'], poolChoice: ['R', 'G'] });
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: true, focus1: true }), choice, weaklyFrame([])]);
     expect(poolPays(m)).toEqual(['R', 'G']);
     expect(poolChoice(m)).toBe(true);
     expect(payFromPool(m, 'U')).toBe(false);
@@ -2817,15 +2684,15 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
     expect(poolChoice(m)).toBe(false);
     expect(payFromPool(m, 'R')).toBe(false);
     // A prompt naming no pool mana offers none.
-    await sendAndApply(s, m, [payBar(true), promptFor('Pay Mana Cost: {1}', mine[0]!), actionable([])]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: true, focus1: true }), promptFrame('Pay Mana Cost: {1}', { card: mine[0]! }), weaklyFrame([])]);
     expect(poolPays(m)).toEqual([]);
   });
 
   it('a pool that pays the cost one way is pressable too, and not highlighted: {B}{B}{B} for Doomsday', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    const exact = parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Pay Mana Cost: {B}{B}{B}', card: { kind: 'card', id: mine[0]! }, poolPays: ['B'] });
-    await sendAndApply(s, m, [payBar(true), exact, actionable([])]);
+    const exact = parseServerFrame({ ...promptFrame('Pay Mana Cost: {B}{B}{B}', { card: mine[0]! }), poolPays: ['B'] });
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: true, focus1: true }), exact, weaklyFrame([])]);
     expect(poolPays(m)).toEqual(['B']);
     expect(poolChoice(m)).toBe(false);
     const before = s.clientFrames().length;
@@ -2837,10 +2704,10 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
   it('a press pays what Forge names: 2 life a Phyrexian shard, the named life for Channel’s life-paid mana', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [payBar(false), promptFor('Pay Mana Cost: {U/P}\n(Click on your life total to pay life for phyrexian mana.)', mine[0]!), actionable([])]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: false, focus1: false }), promptFrame('Pay Mana Cost: {U/P}\n(Click on your life total to pay life for phyrexian mana.)', { card: mine[0]! }), weaklyFrame([])]);
     expect(lifePerPress(m)).toBe(2);
     // `InputPayManaOfCostPayment.getMessage`: a Command-zone mana ability paid only with life.
-    await sendAndApply(s, m, [payBar(false), promptFor('Pay Mana Cost: {15}\n(Click on your life total to pay life for mana, 1 life a click.)', mine[0]!), actionable([])]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: false, focus1: false }), promptFrame('Pay Mana Cost: {15}\n(Click on your life total to pay life for mana, 1 life a click.)', { card: mine[0]! }), weaklyFrame([])]);
     expect(lifePayable(m)).toBe(true);
     expect(lifePerPress(m)).toBe(1);
   });
@@ -2850,7 +2717,7 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
     const { mine } = ids(m);
     const me = m.view!.players.find((p) => p.isViewer)!.id;
     // `InputPayManaOfCostPayment.getMessage`: the Phyrexian line, under a cost no land can pay.
-    await sendAndApply(s, m, [payBar(false), promptFor('Gitaxian Probe\n\nPay Mana Cost: {U/P}{U/P}\n(Click on your life total to pay life for phyrexian mana.)', mine[0]!), actionable([])]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: false, focus1: false }), promptFrame('Gitaxian Probe\n\nPay Mana Cost: {U/P}{U/P}\n(Click on your life total to pay life for phyrexian mana.)', { card: mine[0]! }), weaklyFrame([])]);
     expect(lifePayable(m)).toBe(true);
     expect([...boardInteraction(m).selectablePlayers]).toEqual([]);
     expect(selectPlayer(m, me)).toBe(false);
@@ -2862,10 +2729,10 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
     // Spent until Forge's next frame: {U/P}{U/P} is two presses, each answered first.
     expect(lifePayer(m)).toBeNull();
     expect(payWithLife(m)).toBe(false);
-    await sendAndApply(s, m, [payBar(false), promptFor('Pay Mana Cost: {U/P} (2 life paid for phyrexian mana)\n(Click on your life total to pay life for phyrexian mana.)', mine[0]!), actionable([])]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: false, focus1: false }), promptFrame('Pay Mana Cost: {U/P} (2 life paid for phyrexian mana)\n(Click on your life total to pay life for phyrexian mana.)', { card: mine[0]! }), weaklyFrame([])]);
     expect(lifePayer(m)).toBe(me);
     // A payment with no life line takes no life.
-    await sendAndApply(s, m, [payBar(true), promptFor('Pay Mana Cost: {1}{U}', mine[0]!), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: true, focus1: true }), promptFrame('Pay Mana Cost: {1}{U}', { card: mine[0]! }), weaklyFrame([mine[0]!])]);
     expect(lifePayable(m)).toBe(false);
     expect(payWithLife(m)).toBe(false);
   });
@@ -2873,11 +2740,11 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
   it('THE STALE BAR: an Auto bar that outlived its payment is not a payment', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [payBar(true), promptFor('Pay {1}{U}', mine[0]!), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: true, focus1: true }), promptFrame('Pay {1}{U}', { card: mine[0]! }), weaklyFrame([mine[0]!])]);
     expect(payingMana(m)).toBe(true);
 
     // Priority comes back. Its PROMPT names no card; the bar has not caught up.
-    await sendAndApply(s, m, [prompt('Priority')]);
+    await sendAndApply(s, m, [promptFrame('Priority')]);
     expect(m.buttons!.label1).toBe('Auto');
     expect(m.buttons!.enable1).toBe(true);
     expect(payingMana(m)).toBe(false);
@@ -2890,7 +2757,7 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
     // (`InputSelectTargets.java:129`, `InputSelectManyBase.java:92-94`), and the
     // latter's `updateButtons` overload sets only enablement, so an Auto label can
     // still be standing. A payment opens no selection, so this is excluded.
-    await sendAndApply(s, m, [payBar(true), promptFor('Choose a target', mine[0]!), selectables([mine[1]!], 1, 1)]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: true, focus1: true }), promptFrame('Choose a target', { card: mine[0]! }), selectablesFrame([mine[1]!], 1, 1)]);
     expect(m.promptCard).toBe(mine[0]!);
     expect(m.buttons!.label1).toBe('Auto');
     expect(payingMana(m)).toBe(false);
@@ -2899,7 +2766,7 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
   it('no live input, or a question queued in front of it, is not a payment either', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [payBar(true), promptFor('Pay {1}{U}', mine[0]!), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: true, focus1: true }), promptFrame('Pay {1}{U}', { card: mine[0]! }), weaklyFrame([mine[0]!])]);
     expect(payingMana(m)).toBe(true);
 
     // An ask queues in front: nothing on the board is clickable, so nothing here
@@ -2917,7 +2784,7 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
   it('a priority window with its own bar is not a payment, card or no card', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [bar(true), prompt('Priority'), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [buttonsFrame({ enable1: true, enable2: false }), promptFrame('Priority'), weaklyFrame([mine[0]!])]);
     expect(payingMana(m)).toBe(false);
   });
 
@@ -2927,7 +2794,7 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
   it('an unpayable cancel is the "mana" mistake, with no payment ever shown', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!])]);
     expect(selectCard(m, mine[0]!)).toBe(true);
     expect(payingMana(m)).toBe(false);
     await sendAndApply(s, m, [parseServerFrame({ kind: 'notify', method: 'flashIncorrectAction', cause: 'unpayable' })]);
@@ -2937,9 +2804,9 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
   it('Forge’s own flash, with no cause, says nothing — even mid-payment', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Priority'), bar(true), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame([mine[0]!])]);
     expect(selectCard(m, mine[0]!)).toBe(true);
-    await sendAndApply(s, m, [payBar(true), promptFor('Pay {7}', mine[0]!), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [buttonsFrame({ label1: 'Auto', enable1: true, focus1: true }), promptFrame('Pay {7}', { card: mine[0]! }), weaklyFrame([mine[0]!])]);
     expect(payingMana(m)).toBe(true);
     await sendAndApply(s, m, [parseServerFrame({ kind: 'notify', method: 'flashIncorrectAction' })]);
     expect(m.refused).toEqual({ card: mine[0], seq: 1 });
@@ -2958,16 +2825,7 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
  * under "Search your hand?"'s Yes/No, and "Select a card from your hand" under "Cancel Search?"'s.
  */
 describe('a window is applied whole: a prompt never stands under another input’s bar', () => {
-  const yesNo = parseServerFrame({
-    kind: 'notify',
-    method: 'updateButtons',
-    owner: { kind: 'player', id: 0 },
-    label1: 'Yes',
-    label2: 'No',
-    enable1: true,
-    enable2: true,
-    focus1: true,
-  });
+  const yesNo = parseServerFrame(buttonsFrame({ label1: 'Yes', label2: 'No' }));
 
   /** Deliver `frame` marked `pairsWithNext`, and wait until the client has taken it. */
   async function firstHalf(s: ReplayServer, m: LiveMatch, frame: ServerFrame): Promise<void> {
@@ -2979,13 +2837,13 @@ describe('a window is applied whole: a prompt never stands under another input�
 
   it("a confirm's Yes/No, sent before its question, is not drawn under the priority line", async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Priority: Alice'), bar(true)]);
+    await sendAndApply(s, m, [promptFrame('Priority: Alice'), buttonsFrame({ enable1: true, enable2: false })]);
 
     await firstHalf(s, m, yesNo);
     expect(m.prompt).toBe('Priority: Alice');
     expect(liveBar(m)).toMatchObject({ label1: 'OK', label2: 'Cancel' });
 
-    await sendAndApply(s, m, [prompt('Search your hand?')]);
+    await sendAndApply(s, m, [promptFrame('Search your hand?')]);
     expect(m.prompt).toBe('Search your hand?');
     expect(liveBar(m)).toMatchObject({ label1: 'Yes', label2: 'No', enable1: true, enable2: true });
     expect(m.windowHalf).toEqual([]);
@@ -2993,29 +2851,29 @@ describe('a window is applied whole: a prompt never stands under another input�
 
   it("a priority line, sent before its bar, is not drawn over the last window's Yes/No", async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [yesNo, prompt('Cancel Search?')]);
+    await sendAndApply(s, m, [yesNo, promptFrame('Cancel Search?')]);
 
-    await firstHalf(s, m, prompt('Priority: Alice'));
+    await firstHalf(s, m, parseServerFrame(promptFrame('Priority: Alice')));
     expect(m.prompt).toBe('Cancel Search?');
     expect(liveBar(m)).toMatchObject({ label1: 'Yes', label2: 'No' });
 
-    await sendAndApply(s, m, [bar(true)]);
+    await sendAndApply(s, m, [buttonsFrame({ enable1: true, enable2: false })]);
     expect(m.prompt).toBe('Priority: Alice');
     expect(liveBar(m)).toMatchObject({ label1: 'OK', label2: 'Cancel' });
   });
 
   it('a chain is applied whole: nothing marked pairsWithNext is drawn before the frame that ends it', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Priority: Alice'), bar(true)]);
+    await sendAndApply(s, m, [promptFrame('Priority: Alice'), buttonsFrame({ enable1: true, enable2: false })]);
 
     // The server's look hold: a delta, a bar, then the question that shows the card, each marked but the last.
     await firstHalf(s, m, yesNo);
-    await firstHalf(s, m, prompt('Search your hand?'));
+    await firstHalf(s, m, parseServerFrame(promptFrame('Search your hand?')));
     expect(m.prompt).toBe('Priority: Alice');
     expect(liveBar(m)).toMatchObject({ label1: 'OK', label2: 'Cancel' });
     expect(m.windowHalf).toHaveLength(2);
 
-    await sendAndApply(s, m, [bar(true)]);
+    await sendAndApply(s, m, [buttonsFrame({ enable1: true, enable2: false })]);
     expect(m.prompt).toBe('Search your hand?');
     expect(liveBar(m)).toMatchObject({ label1: 'OK', label2: 'Cancel' });
     expect(m.windowHalf).toEqual([]);
@@ -3023,12 +2881,12 @@ describe('a window is applied whole: a prompt never stands under another input�
 
   it('a resync drops a held half: the server re-sends the window whole after the snapshot', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Priority: Alice'), bar(true)]);
+    await sendAndApply(s, m, [promptFrame('Priority: Alice'), buttonsFrame({ enable1: true, enable2: false })]);
     await firstHalf(s, m, yesNo);
     expect(m.windowHalf).toHaveLength(1);
 
     // A frame lost on the way: the gap asks for a snapshot, and nothing held from before it survives.
-    s.lose(prompt('Search your hand?'));
+    s.lose(parseServerFrame(promptFrame('Search your hand?')));
     s.send(sentinel());
     await until('the resync snapshot', () => m.stats.snapshots === 2);
     expect(m.windowHalf).toEqual([]);
@@ -3044,9 +2902,7 @@ describe('a window is applied whole: a prompt never stands under another input�
  */
 describe('combat, off the state channel: the intent mark and the block target', () => {
   const attacking = (cardIds: number[]) =>
-    stateDelta(
-      Object.fromEntries(cardIds.map((id) => [String(id), { _type: DELTA_TYPE.card, _id: id, Attacking: { t: 'bool', v: true } }])),
-    );
+    parseServerFrame(deltaFrame(++seq, Object.fromEntries(cardIds.map((id) => [String(id), { _type: DELTA_TYPE.card, _id: id, Attacking: { t: 'bool', v: true } }]))));
   const me = (m: LiveMatch) => m.view!.players.find((p) => p.isViewer)!;
   const them = (m: LiveMatch) => m.view!.players.find((p) => !p.isViewer)!;
 
@@ -3054,9 +2910,9 @@ describe('combat, off the state channel: the intent mark and the block target', 
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const card = me(m).battlefield.find((c) => !c.tapped)!.id;
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id)]);
     expect(declaringAttackers(m)).toBe(true);
-    await sendAndApply(s, m, [prompt('Declare attackers'), actionable([card, mine[1]!])]);
+    await sendAndApply(s, m, [promptFrame('Declare attackers'), weaklyFrame([card, mine[1]!])]);
 
     expect(attackIntents(m).size).toBe(0);
     expect(selectCard(m, card)).toBe(true);
@@ -3074,14 +2930,14 @@ describe('combat, off the state channel: the intent mark and the block target', 
   it('Forge answered and did not declare it: the intent says so rather than going quiet', async () => {
     const { s, m } = await fullGame();
     const card = me(m).battlefield.find((c) => !c.tapped)!.id;
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id)]);
-    await sendAndApply(s, m, [prompt('Declare attackers'), actionable([card])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id)]);
+    await sendAndApply(s, m, [promptFrame('Declare attackers'), weaklyFrame([card])]);
     expect(selectCard(m, card)).toBe(true);
     expect(attackIntents(m).get(card)).toBe('sent');
 
     // Forge re-offers the card: `pushAttackerCandidates` drops the ones it HAS
     // declared, so this is Forge saying it did not take the click.
-    await sendAndApply(s, m, [actionable([card])]);
+    await sendAndApply(s, m, [weaklyFrame([card])]);
     expect(attackIntents(m).get(card)).toBe('refused');
 
     // Then it declares it, and Forge's own truth takes the mark over.
@@ -3092,16 +2948,16 @@ describe('combat, off the state channel: the intent mark and the block target', 
   it('an intent does not survive the phase or the turn', async () => {
     const { s, m } = await fullGame();
     const card = me(m).battlefield.find((c) => !c.tapped)!.id;
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id)]);
-    await sendAndApply(s, m, [prompt('Declare attackers'), actionable([card])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id)]);
+    await sendAndApply(s, m, [promptFrame('Declare attackers'), weaklyFrame([card])]);
     expect(selectCard(m, card)).toBe(true);
     expect(attackIntents(m).size).toBe(1);
 
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_BLOCKERS', me(m).id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', me(m).id)]);
     expect(attackIntents(m).size).toBe(0);
     // Back in declare-attackers, but the NEXT turn: an old intent is not a new one.
     await sendAndApply(s, m, [
-      stateDelta({
+      deltaFrame(++seq, {
         [GAME_KEY]: {
           _type: DELTA_TYPE.game,
           _id: 1,
@@ -3130,12 +2986,12 @@ describe('combat, off the state channel: the intent mark and the block target', 
     expect(boardInteraction(m).selectionOpen).toBe(false);
 
     // Priority: plenty offered, and NOT an open selection.
-    await sendAndApply(s, m, [prompt('Priority'), actionable(mine)]);
+    await sendAndApply(s, m, [promptFrame('Priority'), weaklyFrame(mine)]);
     expect(boardInteraction(m).selectable.size).toBe(mine.length);
     expect(boardInteraction(m).selectionOpen).toBe(false);
 
     // A selection: open, and it closes with `clearSelectables`.
-    await sendAndApply(s, m, [selectables([mine[0]!], 1, 1)]);
+    await sendAndApply(s, m, [selectablesFrame([mine[0]!], 1, 1)]);
     expect(boardInteraction(m).selectionOpen).toBe(true);
     expect(boardInteraction(m).selectionOpen).toBe(m.selectables !== null);
     await sendAndApply(s, m, [clear()]);
@@ -3145,7 +3001,7 @@ describe('combat, off the state channel: the intent mark and the block target', 
   it('selectionOpen survives an ask and a dropped socket: it is about Forge’s input, not about us', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
-    await sendAndApply(s, m, [prompt('Choose a target'), selectables([mine[0]!], 1, 1)]);
+    await sendAndApply(s, m, [promptFrame('Choose a target'), selectablesFrame([mine[0]!], 1, 1)]);
     expect(boardInteraction(m).selectionOpen).toBe(true);
 
     // An ask queues in front: nothing is clickable, the selection is still open.
@@ -3156,7 +3012,7 @@ describe('combat, off the state channel: the intent mark and the block target', 
 
     // And the phase never enters it: combat declaration opens no selection.
     await sendAndApply(s, m, [clear()]);
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id), prompt('Declare attackers'), actionable(mine)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id), promptFrame('Declare attackers'), weaklyFrame(mine)]);
     expect(declaringCombat(m)).toBe(true);
     expect(boardInteraction(m).selectionOpen).toBe(false);
   });
@@ -3175,12 +3031,12 @@ describe('combat, off the state channel: the intent mark and the block target', 
     const { s, m } = await fullGame();
     const { theirs } = ids(m);
     // InputBlock marks the attacker the next blocker click goes to (`InputBlock.java:192`).
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_BLOCKERS', them(m).id), mark([theirs[0]!])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', them(m).id), highlightFrame([theirs[0]!], true)]);
     expect(declaringBlockers(m)).toBe(true);
     expect(blockFocusOf(m)).toBe(theirs[0]);
     expect(pickedOf(m).size, 'no check on it').toBe(0);
     // Outside the block step the same mark is a pick, as before.
-    await sendAndApply(s, m, [phase('MAIN2', me(m).id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'MAIN2', me(m).id)]);
     expect(blockFocusOf(m)).toBeNull();
     expect(pickedOf(m).has(theirs[0]!)).toBe(true);
   });
@@ -3196,16 +3052,16 @@ describe('combat, off the state channel: the intent mark and the block target', 
     const { mine, theirs } = ids(m);
     const attackers = them(m).battlefield.map((c) => c.id).slice(0, 2);
     expect(attackers).toHaveLength(2);
-    const blocked = stateDelta({
+    const blocked = parseServerFrame(deltaFrame(++seq, {
       [GAME_KEY]: {
         _type: DELTA_TYPE.game,
         _id: 1,
         CombatView: { t: 'combat', atk: [attackers.slice(0, 1), attackers.slice(1)], def: [[1, me(m).id], [1, me(m).id]], blk: [[mine[0]!], []], pblk: [[mine[0]!], []] },
       },
-    });
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_BLOCKERS', them(m).id), attacking(attackers), blocked]);
+    }));
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', them(m).id), attacking(attackers), blocked]);
     // The spell's target selection: one target picked (Forge marks it), the own blocker still offered.
-    await sendAndApply(s, m, [prompt('Choose two target creatures'), selectables([mine[0]!, theirs[0]!], 2, 2), mark([theirs[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Choose two target creatures'), selectablesFrame([mine[0]!, theirs[0]!], 2, 2), highlightFrame([theirs[0]!], true)]);
     expect(blockFocusOf(m), 'a pick is not a block focus').toBeNull();
     expect(pickedOf(m).has(theirs[0]!), 'the picked target is drawn picked').toBe(true);
     expect(combatAimer(m, mine[0]!), 'a click on the blocker is a target click').toBe(false);
@@ -3216,23 +3072,23 @@ describe('combat, off the state channel: the intent mark and the block target', 
     const { mine } = ids(m);
     expect(declaringCombat(m)).toBe(false);
 
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id), prompt('Declare attackers'), actionable(mine)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id), promptFrame('Declare attackers'), weaklyFrame(mine)]);
     expect(declaringAttackers(m)).toBe(true);
     expect(declaringCombat(m)).toBe(true);
     expect(m.selectables).toBeNull();
 
     // The opponent's declare-attackers is not this seat's.
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', them(m).id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', them(m).id)]);
     expect(declaringCombat(m)).toBe(false);
 
     // Their attack, this seat's block.
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_BLOCKERS', them(m).id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', them(m).id)]);
     expect(declaringBlockers(m)).toBe(true);
     expect(declaringCombat(m)).toBe(true);
     expect(m.selectables).toBeNull();
 
     // And a phase that is neither is neither.
-    await sendAndApply(s, m, [phase('MAIN2', me(m).id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'MAIN2', me(m).id)]);
     expect(declaringCombat(m)).toBe(false);
   });
 
@@ -3245,19 +3101,10 @@ describe('combat, off the state channel: the intent mark and the block target', 
     const { s, m } = await fullGame();
     const [a, b] = me(m).battlefield.map((c) => c.id);
     const bar2 = (label2: string) =>
-      parseServerFrame({
-        kind: 'notify',
-        method: 'updateButtons',
-        owner: { kind: 'player', id: 0 },
-        label1: 'OK',
-        label2,
-        enable1: true,
-        enable2: true,
-        focus1: true,
-      });
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id), prompt('Declare attackers'), bar2('Alpha Strike')]);
+      parseServerFrame(buttonsFrame({ label2 }));
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id), promptFrame('Declare attackers'), bar2('Alpha Strike')]);
     // Forge offers the undeclared candidates only; `a` is declared and so is not among them.
-    await sendAndApply(s, m, [attacking([a!]), actionable([b!])]);
+    await sendAndApply(s, m, [attacking([a!]), weaklyFrame([b!])]);
     // Alpha Strike: no attacker is declared as far as Forge's own button says. Not offered.
     expect(boardInteraction(m).selectable.has(a!)).toBe(false);
 
@@ -3268,7 +3115,7 @@ describe('combat, off the state channel: the intent mark and the block target', 
     expect(selectCard(m, a!)).toBe(true);
 
     // The priority window that follows reads `End Turn`: nothing is undeclared by a click there.
-    await sendAndApply(s, m, [prompt('Priority'), bar2('End Turn'), actionable([b!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), bar2('End Turn'), weaklyFrame([b!])]);
     expect(boardInteraction(m).selectable.has(a!)).toBe(false);
   });
 
@@ -3277,20 +3124,20 @@ describe('combat, off the state channel: the intent mark and the block target', 
     const { mine } = ids(m);
     const attackers = them(m).battlefield.map((c) => c.id).slice(0, 2);
     expect(attackers).toHaveLength(2);
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_BLOCKERS', them(m).id), attacking(attackers)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', them(m).id), attacking(attackers)]);
     expect(declaringBlockers(m)).toBe(true);
 
     // Forge's priority input in the same step: blocker candidates, no mark.
     // `setCurrentAttacker` is the only thing that marks here, so no mark means
     // this is not InputBlock, and no attacker is offered.
-    await sendAndApply(s, m, [prompt('Priority'), actionable([mine[0]!])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), weaklyFrame([mine[0]!])]);
     expect(boardInteraction(m).selectable.has(attackers[0]!)).toBe(false);
     expect(isBlockAssignment(m, mine[0]!, attackers[1]!)).toBe(false);
     expect(selectCard(m, attackers[1]!)).toBe(false);
 
     // InputBlock: the mark appears, and BOTH attackers become offerable — the
     // marked one through `setHighlighted`, the other through `blockTargets`.
-    await sendAndApply(s, m, [mark([attackers[0]!])]);
+    await sendAndApply(s, m, [highlightFrame([attackers[0]!], true)]);
     expect(boardInteraction(m).selectable.has(attackers[0]!)).toBe(true);
     expect(boardInteraction(m).selectable.has(attackers[1]!)).toBe(true);
     expect(isBlockAssignment(m, mine[0]!, attackers[1]!)).toBe(true);
@@ -3307,8 +3154,8 @@ describe('combat, off the state channel: the intent mark and the block target', 
     const { mine } = ids(m);
     const attackers = them(m).battlefield.map((c) => c.id).slice(0, 2);
     expect(attackers).toHaveLength(2);
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_BLOCKERS', them(m).id), attacking(attackers)]);
-    await sendAndApply(s, m, [prompt('Select a blocker'), actionable([mine[0]!, mine[1]!]), mark([attackers[0]!])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', them(m).id), attacking(attackers)]);
+    await sendAndApply(s, m, [promptFrame('Select a blocker'), weaklyFrame([mine[0]!, mine[1]!]), highlightFrame([attackers[0]!], true)]);
     // Before the bridge names the attackers, Forge alone decides: both are aimed at.
     expect(isBlockAssignment(m, mine[0]!, attackers[0]!)).toBe(true);
     expect(isBlockAssignment(m, mine[0]!, attackers[1]!)).toBe(true);
@@ -3337,8 +3184,8 @@ describe('combat, off the state channel: the intent mark and the block target', 
     const { s, m } = await fullGame();
     const { mine } = ids(m);
     const attackers = them(m).battlefield.map((c) => c.id).slice(0, 1);
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_BLOCKERS', them(m).id), attacking(attackers)]);
-    await sendAndApply(s, m, [prompt('Select a blocker'), actionable([mine[0]!]), mark([attackers[0]!])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', them(m).id), attacking(attackers)]);
+    await sendAndApply(s, m, [promptFrame('Select a blocker'), weaklyFrame([mine[0]!]), highlightFrame([attackers[0]!], true)]);
     const offered = boardInteraction(m).selectable;
     // Every offered id is a card this seat holds a projection of. An id Forge
     // never sent (999) is not one of them, marked or not.
@@ -3365,19 +3212,19 @@ describe('combat, off the state channel: the intent mark and the block target', 
     const { mine } = ids(m);
     const attackers = them(m).battlefield.map((c) => c.id).slice(0, 1);
     const combat = (pblk: number[]) =>
-      stateDelta({
+      parseServerFrame(deltaFrame(++seq, {
         [GAME_KEY]: {
           _type: DELTA_TYPE.game,
           _id: 1,
           CombatView: { t: 'combat', atk: [attackers], def: [[1, me(m).id]], blk: [[]], pblk: [pblk] },
         },
-      });
+      }));
     await sendAndApply(s, m, [
-      phase('COMBAT_DECLARE_BLOCKERS', them(m).id),
-      prompt('Select a blocker'),
+      phaseDelta(++seq, 'COMBAT_DECLARE_BLOCKERS', them(m).id),
+      promptFrame('Select a blocker'),
       attacking(attackers),
       // InputBlock's own signature: its current attacker, marked (`InputBlock.setCurrentAttacker`).
-      highlight([{ kind: 'card', id: attackers[0]! }], true),
+      highlightFrame([attackers[0]!], true),
     ]);
     expect(declaringBlockers(m)).toBe(true);
     // Not offered before the wire says this creature is blocking anything.
@@ -3398,7 +3245,7 @@ describe('combat, off the state channel: the intent mark and the block target', 
 
     // Blocks confirmed: `InputBlock.onOk` unmarks its current attacker. The step's priority stop
     // that follows takes neither the attacker nor the blocker — nothing of combat is offered.
-    await sendAndApply(s, m, [highlight([{ kind: 'card', id: attackers[0]! }], false)]);
+    await sendAndApply(s, m, [highlightFrame([attackers[0]!], false)]);
     expect(boardInteraction(m).selectable.has(mine[0]!), 'the blocker, at priority').toBe(false);
     expect(boardInteraction(m).selectable.has(attackers[0]!), 'the attacker, at priority').toBe(false);
   });
@@ -3419,23 +3266,6 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
   const them = (m: LiveMatch) => m.view!.players.find((p) => !p.isViewer)!;
 
   /**
-   * `InputAttack`'s own bar — button 2 reads `Alpha Strike` before anything
-   * is declared, `Call Back` once something is (`CALL_BACK_LABEL`'s own
-   * note). The one bar shape that should ever make the opponent a drop
-   * target.
-   */
-  const attackBar = (declared = false) =>
-    parseServerFrame({
-      kind: 'notify',
-      method: 'updateButtons',
-      owner: { kind: 'player', id: 0 },
-      label1: 'OK',
-      label2: declared ? 'Call Back' : 'Alpha Strike',
-      enable1: true,
-      enable2: true,
-      focus1: true,
-    });
-  /**
    * A genuinely live, forwarded bar that is NOT about attacking — Forge's
    * own `InputPassPriority.showYieldSuggestionPrompt` ("Accept"/"Decline",
    * `en-US.properties`' `lblAccept`/`lblDecline`), which can land on this
@@ -3444,26 +3274,17 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
    * wire and lit the opponent up before this gate read the label).
    */
   const yieldSuggestionBar = () =>
-    parseServerFrame({
-      kind: 'notify',
-      method: 'updateButtons',
-      owner: { kind: 'player', id: 0 },
-      label1: 'Accept',
-      label2: 'Decline',
-      enable1: true,
-      enable2: true,
-      focus1: true,
-    });
+    parseServerFrame(buttonsFrame({ label1: 'Accept', label2: 'Decline' }));
 
   /** Retype one of the opponent's existing battlefield cards a planeswalker — the fixture's capture has none. */
   function retypePlaneswalker(id: number): ServerFrame {
-    return stateDelta({
+    return parseServerFrame(deltaFrame(++seq, {
       [deltaKey(DELTA_TYPE.cardState, id * 16)]: {
         _type: DELTA_TYPE.cardState,
         _id: id * 16,
         Type: { t: 'cardtype', sup: [], core: ['Planeswalker'], sub: ['Jace'], all: false, exc: [] },
       },
-    });
+    }));
   }
 
   it('a creature given every creature type reads (All), as Forge’s own type line does', async () => {
@@ -3471,13 +3292,13 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
     const creature = them(m).battlefield.find((c) => c.card.typeLine.startsWith('Creature'))!;
     const sub = creature.card.typeLine.split(' — ')[1]?.split(' ') ?? [];
     const allTypes = (exc: string[]) =>
-      stateDelta({
+      parseServerFrame(deltaFrame(++seq, {
         [deltaKey(DELTA_TYPE.cardState, creature.id * 16)]: {
           _type: DELTA_TYPE.cardState,
           _id: creature.id * 16,
           Type: { t: 'cardtype', sup: [], core: ['Creature'], sub, all: true, exc },
         },
-      });
+      }));
     await sendAndApply(s, m, [allTypes([])]);
     const all = them(m).battlefield.find((c) => c.id === creature.id)!;
     expect(all.card.typeLine).toBe([`Creature —`, ...sub, '(All)'].join(' '));
@@ -3489,17 +3310,17 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
     const { s, m } = await fullGame();
     const attacker = me(m).battlefield.find((c) => !c.tapped)!.id;
     expect(combatCandidates(m).size).toBe(0);
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id), prompt('Declare attackers'), attackBar(), actionable([attacker])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id), promptFrame('Declare attackers'), buttonsFrame({ label2: 'Alpha Strike' }), weaklyFrame([attacker])]);
     expect([...combatCandidates(m)]).toEqual([attacker]);
     // Attacks confirmed: the step's own priority pushes an ordinary actionable set, which is not this.
-    await sendAndApply(s, m, [yieldSuggestionBar(), actionable([attacker])]);
+    await sendAndApply(s, m, [yieldSuggestionBar(), weaklyFrame([attacker])]);
     expect(combatCandidates(m).size).toBe(0);
   });
 
   it('combatCandidates: the attack window closes on the OK press itself, and is live again if the hold lapses', async () => {
     const { s, m } = await fullGame();
     const attacker = me(m).battlefield.find((c) => !c.tapped)!.id;
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id), prompt('Declare attackers'), attackBar(true), actionable([attacker])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id), promptFrame('Declare attackers'), buttonsFrame({ label2: 'Call Back' }), weaklyFrame([attacker])]);
     expect([...combatCandidates(m)]).toEqual([attacker]);
     expect(pressButton(m, 'ok')).toBe(true);
     expect(combatCandidates(m).size).toBe(0);
@@ -3514,7 +3335,7 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
     await sendAndApply(s, m, [retypePlaneswalker(pw)]);
     expect(them(m).battlefield.find((c) => c.id === pw)!.card.typeLine).toContain('Planeswalker');
 
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id), prompt('Declare attackers'), attackBar(), actionable([attacker])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id), promptFrame('Declare attackers'), buttonsFrame({ label2: 'Alpha Strike' }), weaklyFrame([attacker])]);
     expect(declaringAttackers(m)).toBe(true);
     expect(boardInteraction(m).selectable.has(pw)).toBe(true);
     expect(attackAssignment(m, attacker, { kind: 'card', id: pw })).toBe('assign');
@@ -3531,20 +3352,11 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
     const attacker = me(m).battlefield.find((c) => !c.tapped)!.id;
     const pw = them(m).battlefield[0]!.id;
     await sendAndApply(s, m, [retypePlaneswalker(pw)]);
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id), prompt('Declare attackers'), attackBar(true), actionable([attacker])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id), promptFrame('Declare attackers'), buttonsFrame({ label2: 'Call Back' }), weaklyFrame([attacker])]);
     expect(boardInteraction(m).selectable.has(pw), 'InputAttack takes it').toBe(true);
     // Attacks confirmed: the same step's priority — Forge's own OK / End Turn bar and its ordinary offer.
-    const endTurnBar = parseServerFrame({
-      kind: 'notify',
-      method: 'updateButtons',
-      owner: { kind: 'player', id: 0 },
-      label1: 'OK',
-      label2: 'End Turn',
-      enable1: true,
-      enable2: true,
-      focus1: true,
-    });
-    await sendAndApply(s, m, [prompt('Priority'), endTurnBar, actionable([attacker])]);
+    const endTurnBar = parseServerFrame(buttonsFrame({ label2: 'End Turn' }));
+    await sendAndApply(s, m, [promptFrame('Priority'), endTurnBar, weaklyFrame([attacker])]);
     expect(declaringAttackers(m)).toBe(true);
     expect(boardInteraction(m).selectable.has(pw), 'the priority stop does not').toBe(false);
     expect(attackAssignment(m, attacker, { kind: 'card', id: pw })).toBe(null);
@@ -3559,7 +3371,7 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
     // The live window itself, bar included — real Forge opens InputAttack
     // with a pressable bar (`w51-control-box.spec.ts`'s own "declaring:
     // Forge's OK is the pop-up's"), not merely a phase change.
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id), prompt('Declare attackers'), attackBar(), actionable([attacker])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id), promptFrame('Declare attackers'), buttonsFrame({ label2: 'Alpha Strike' }), weaklyFrame([attacker])]);
     expect(boardInteraction(m).selectablePlayers.has(opponent)).toBe(true);
     expect(attackAssignment(m, attacker, { kind: 'player', id: opponent })).toBe('assign');
   });
@@ -3573,8 +3385,8 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
     // a weakly-selectable update for the seat's own creatures still arrives
     // — the shape a window the server is about to auto-pass leaves on the
     // wire. No live bar ever follows it, so the opponent must not light up.
-    await sendAndApply(s, m, [bar(false)]);
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id), actionable([attacker])]);
+    await sendAndApply(s, m, [buttonsFrame({ enable1: false, enable2: false })]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id), weaklyFrame([attacker])]);
     expect(declaringAttackers(m)).toBe(true);
     expect(boardInteraction(m).selectablePlayers.has(opponent)).toBe(false);
   });
@@ -3588,7 +3400,7 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
     // COMBAT_DECLARE_ATTACKERS — a real, live, forwarded bar, just not this
     // one. `boardInteraction` must tell the two apart by Forge's own button
     // label, not merely "something is pressable".
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id), prompt('Yielding until end of turn.'), yieldSuggestionBar(), actionable([attacker])]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id), promptFrame('Yielding until end of turn.'), yieldSuggestionBar(), weaklyFrame([attacker])]);
     expect(declaringAttackers(m)).toBe(true);
     expect(boardInteraction(m).selectablePlayers.has(opponent)).toBe(false);
   });
@@ -3598,11 +3410,11 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
     const attacker = me(m).battlefield.find((c) => !c.tapped)!.id;
     const opponent = them(m).id;
     await sendAndApply(s, m, [
-      phase('COMBAT_DECLARE_ATTACKERS', me(m).id),
-      prompt('Declare attackers'),
-      attackBar(true),
-      actionable([attacker]),
-      stateDelta({
+      phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id),
+      promptFrame('Declare attackers'),
+      buttonsFrame({ label2: 'Call Back' }),
+      weaklyFrame([attacker]),
+      deltaFrame(++seq, {
         [GAME_KEY]: {
           _type: DELTA_TYPE.game,
           _id: 1,
@@ -3624,11 +3436,11 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
     const theirCard = them(m).battlefield[0]!.id;
 
     // Outside the phase at all.
-    await sendAndApply(s, m, [phase('MAIN1', me(m).id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'MAIN1', me(m).id)]);
     expect(attackAssignment(m, attacker, { kind: 'player', id: opponent })).toBeNull();
 
     // Inside the phase, but the "attacker" is the OPPONENT's own card.
-    await sendAndApply(s, m, [phase('COMBAT_DECLARE_ATTACKERS', me(m).id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'COMBAT_DECLARE_ATTACKERS', me(m).id)]);
     expect(attackAssignment(m, theirCard, { kind: 'player', id: opponent })).toBeNull();
 
     // And a target that is neither a legal player nor an offered planeswalker/battle.
@@ -3658,22 +3470,20 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
 describe('a tapped permanent is clicked to untap exactly when Forge offers it', () => {
   const me = (m: LiveMatch) => m.view!.players.find((p) => p.isViewer)!;
   const tap = (id: number, tapped: boolean) =>
-    stateDelta({ [String(id)]: { _type: DELTA_TYPE.card, _id: id, Tapped: { t: 'bool', v: tapped } } });
-  const bar = (label2: string, enable2 = true) =>
-    parseServerFrame({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'OK', label2, enable1: true, enable2, focus1: true });
+    parseServerFrame(deltaFrame(++seq, { [String(id)]: { _type: DELTA_TYPE.card, _id: id, Tapped: { t: 'bool', v: tapped } } }));
 
   async function twoTapped() {
     const { s, m } = await fullGame();
     const lands = me(m).battlefield.filter((c) => c.card.typeLine.includes('Land')).map((c) => c.id);
     expect(lands.length, 'the fixture gives this seat two lands').toBeGreaterThanOrEqual(2);
     const [a, b] = lands as [number, number];
-    await sendAndApply(s, m, [tap(a, true), tap(b, true), prompt('Priority'), bar('Undo (2)')]);
+    await sendAndApply(s, m, [tap(a, true), tap(b, true), promptFrame('Priority'), buttonsFrame({ label2: 'Undo (2)' })]);
     return { s, m, a, b };
   }
 
   it('the FIRST of two tapped lands, offered by Forge, is clicked as a selectCard — no Undo button press', async () => {
     const { s, m, a, b } = await twoTapped();
-    await sendAndApply(s, m, [actionable([a, b])]);
+    await sendAndApply(s, m, [weaklyFrame([a, b])]);
     expect(boardInteraction(m).selectable.has(a)).toBe(true);
     expect(selectCard(m, a)).toBe(true);
     await until('the click at the server', () => s.clientFrames().length === 1);
@@ -3702,7 +3512,7 @@ describe('a tapped permanent is clicked to untap exactly when Forge offers it', 
   it("a mana source's colour question at priority is given up by its first colour, then the source's undo click", async () => {
     const { s, m } = await fullGame();
     const [a] = me(m).battlefield.filter((c) => !c.tapped).map((c) => c.id) as [number];
-    await sendAndApply(s, m, [prompt('Priority'), bar('End Turn')]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ label2: 'End Turn' })]);
     await sendAndApply(s, m, [tap(a, true), colourAsk(a)]);
     const ask = m.asks[0]!;
     expect(undoableManaSource(m, ask)).toBe(a);
@@ -3711,7 +3521,7 @@ describe('a tapped permanent is clicked to untap exactly when Forge offers it', 
     expect(s.clientFrames()[0]).toMatchObject({ ok: true, value: { kind: 'reply', callId: 'cc-1', method: 'getChoices', result: ['c0'] } });
     // Forge offers the tapped source back once nothing asks: that click is its undo.
     expect(m.asks, 'the answer closes the question').toHaveLength(0);
-    await sendAndApply(s, m, [actionable([a])]);
+    await sendAndApply(s, m, [weaklyFrame([a])]);
     await until('the undo click', () => s.clientFrames().length === 2);
     expect(s.clientFrames()[1]).toMatchObject({ ok: true, value: { kind: 'act', method: 'selectCard', card: { kind: 'card', id: a } } });
   });
@@ -3726,16 +3536,16 @@ describe('a tapped permanent is clicked to untap exactly when Forge offers it', 
   it('the undo click waits for the input Forge opens after the colour, not the old window still drawn', async () => {
     const { s, m } = await fullGame();
     const [a] = me(m).battlefield.filter((c) => !c.tapped).map((c) => c.id) as [number];
-    await sendAndApply(s, m, [prompt('Priority'), bar('End Turn'), actionable([a])], 4);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ label2: 'End Turn' }), weaklyFrame([a])], 4);
     expect(selectCard(m, a)).toBe(true);
     await sendAndApply(s, m, [tap(a, true), colourAsk(a)]);
     const ask = m.asks[0]!;
     undoManaChoice(m, ask as Extract<typeof ask, { method: 'getChoices' }>, a);
     await until('the colour at the server', () => s.clientFrames().length >= 2);
     // The old window drawn again, still input 4: nothing goes out on it.
-    await sendAndApply(s, m, [prompt('Priority'), actionable([a])], 4);
+    await sendAndApply(s, m, [promptFrame('Priority'), weaklyFrame([a])], 4);
     expect(s.clientFrames(), 'no click on the input Forge has left').toHaveLength(2);
-    await sendAndApply(s, m, [prompt('Priority'), actionable([a])], 5);
+    await sendAndApply(s, m, [promptFrame('Priority'), weaklyFrame([a])], 5);
     await until('the undo click', () => s.clientFrames().length === 3);
     expect(s.clientFrames()[2]).toMatchObject({ ok: true, value: { kind: 'act', method: 'selectCard', card: { kind: 'card', id: a } } });
     const inputs = s.received.filter((r) => r.event === MATCH_EVENTS.clientToServer).map((r) => (r.payload as { input?: number }).input);
@@ -3745,7 +3555,7 @@ describe('a tapped permanent is clicked to untap exactly when Forge offers it', 
   it("a mana ability's question names no source (it never uses the stack): the click that began the act does", async () => {
     const { s, m } = await fullGame();
     const [a] = me(m).battlefield.filter((c) => !c.tapped).map((c) => c.id) as [number];
-    await sendAndApply(s, m, [prompt('Priority'), bar('End Turn'), actionable([a])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ label2: 'End Turn' }), weaklyFrame([a])]);
     expect(selectCard(m, a)).toBe(true);
     await sendAndApply(s, m, [tap(a, true), colourAsk(null, 'cc-5')]);
     expect(undoableManaSource(m, m.asks[0]!)).toBe(a);
@@ -3756,7 +3566,7 @@ describe('a tapped permanent is clicked to untap exactly when Forge offers it', 
   it('the click that began the act still names the source of a colour question re-sent after a resync', async () => {
     const { s, m } = await fullGame();
     const [a] = me(m).battlefield.filter((c) => !c.tapped).map((c) => c.id) as [number];
-    await sendAndApply(s, m, [prompt('Priority'), bar('End Turn'), actionable([a])]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ label2: 'End Turn' }), weaklyFrame([a])]);
     expect(selectCard(m, a)).toBe(true);
     await sendAndApply(s, m, [tap(a, true), colourAsk(null, 'cc-6')]);
     s.lose(sentinel());
@@ -3769,11 +3579,11 @@ describe('a tapped permanent is clicked to untap exactly when Forge offers it', 
     const { s, m } = await fullGame();
     const [a] = me(m).battlefield.map((c) => c.id) as [number];
     const theirs = m.view!.players.find((p) => !p.isViewer)!.battlefield[0]!.id;
-    await sendAndApply(s, m, [prompt('Priority'), bar('End Turn'), colourAsk(theirs, 'cc-2'), colourAsk(a, 'cc-3', 'Choose a color')]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ label2: 'End Turn' }), colourAsk(theirs, 'cc-2'), colourAsk(a, 'cc-3', 'Choose a color')]);
     expect(undoableManaSource(m, m.asks.find((q) => q.callId === 'cc-2')!), 'their card').toBeNull();
     expect(undoableManaSource(m, m.asks.find((q) => q.callId === 'cc-3')!), 'not the mana label').toBeNull();
     await sendAndApply(s, m, [
-      parseServerFrame({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'Auto', label2: 'Cancel', enable1: true, enable2: true, focus1: true }),
+      parseServerFrame(buttonsFrame({ label1: 'Auto' })),
       colourAsk(a, 'cc-4'),
     ]);
     expect(undoableManaSource(m, m.asks.find((q) => q.callId === 'cc-4')!), 'under a payment').toBeNull();
@@ -3781,7 +3591,7 @@ describe('a tapped permanent is clicked to untap exactly when Forge offers it', 
 
   it('a tapped land Forge does not offer is not clickable, whatever the bar says', async () => {
     const { s, m, a, b } = await twoTapped();
-    await sendAndApply(s, m, [actionable([b])]);
+    await sendAndApply(s, m, [weaklyFrame([b])]);
     expect(boardInteraction(m).selectable.has(a)).toBe(false);
     expect(selectCard(m, a)).toBe(false);
     expect(await s.framesFrom(m)).toHaveLength(0);
@@ -3797,7 +3607,7 @@ describe('a tapped permanent is clicked to untap exactly when Forge offers it', 
     const { s, m, a } = await twoTapped();
     const other = me(m).battlefield.find((c) => !c.card.typeLine.includes('Land'))!.id;
     await sendAndApply(s, m, [
-      actionable([a, other]),
+      weaklyFrame([a, other]),
       parseServerFrame({ kind: 'ask', callId: 'q-1', method: 'showConfirmDialog', message: 'Pay the kicker?', title: 'Kicker', yesButtonText: 'Yes', noButtonText: 'No', defaultYes: true }),
     ]);
     expect(m.asks).toHaveLength(1);
@@ -3822,7 +3632,7 @@ describe('a tapped permanent is clicked to untap exactly when Forge offers it', 
 
   it('a click the board turns away is logged as a client event: the card, why, and what was open', async () => {
     const { s, m, a, b } = await twoTapped();
-    await sendAndApply(s, m, [actionable([b]), optionAsk('q-2')]);
+    await sendAndApply(s, m, [weaklyFrame([b]), optionAsk('q-2')]);
     expect(selectCard(m, a)).toBe(false);
     await until('the refusal at the server', () => s.received.some((r) => r.event === 'forge:client'));
     const payload = s.received.find((r) => r.event === 'forge:client')?.payload;
@@ -3838,7 +3648,7 @@ describe('a tapped permanent is clicked to untap exactly when Forge offers it', 
   it('while targets are chosen, the tapped land Forge offers is clickable beside the targets', async () => {
     const { s, m, a } = await twoTapped();
     const { theirs } = ids(m);
-    await sendAndApply(s, m, [selectables([theirs[0]!], 1, 1), actionable([a])]);
+    await sendAndApply(s, m, [selectablesFrame([theirs[0]!], 1, 1), weaklyFrame([a])]);
     expect(boardInteraction(m).selectable).toEqual(new Set([theirs[0], a]));
     expect(selectCard(m, a)).toBe(true);
     await until('the click at the server', () => s.clientFrames().length === 1);
@@ -3849,34 +3659,13 @@ describe('a tapped permanent is clicked to untap exactly when Forge offers it', 
 describe('stackTargetSpells (wave 49 §A) — the bridge’s own wire fact', () => {
   /** A brand new `StackItem` object, same shape the X3 block's own helper builds. */
   function newStackItem(id: number, activatingPlayer: number, description: string): ServerFrame {
-    seq += 1;
-    return parseServerFrame({
-      kind: 'notify',
-      method: 'applyDelta',
-      payload: {
-        packet: {
-          seq,
-          checksum: 0,
-          checksumProperties: [],
-          newObjects: {
-            [deltaKey(DELTA_TYPE.stackItem, id)]: {
-              _type: DELTA_TYPE.stackItem,
-              _id: id,
-              ActivatingPlayer: { t: 'int', v: activatingPlayer },
-              Description: { t: 'str', v: description },
-            },
-          },
-          objectDeltas: {},
-          events: [],
-        },
-      },
-    });
+    return parseServerFrame(deltaFrame(++seq, {}, { [deltaKey(DELTA_TYPE.stackItem, id)]: { _type: DELTA_TYPE.stackItem, _id: id, ActivatingPlayer: { t: 'int', v: activatingPlayer }, Description: { t: 'str', v: description }, }, }));
   }
 
   const stackOf = (ids: number[]): ServerFrame =>
-    stateDelta({
+    parseServerFrame(deltaFrame(++seq, {
       [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, Stack: { t: 'list', v: ids.map((id) => ({ t: 'int', v: id })) } },
-    });
+    }));
 
   /** The same two-item stack `applyDelta` naming the pairing as a SIBLING of `packet`. */
   function applyDeltaWithPairs(pairs: readonly (readonly [number, number])[]): ServerFrame {
@@ -3929,7 +3718,7 @@ describe('stackTargetSpells (wave 49 §A) — the bridge’s own wire fact', () 
     // `stackTargetSpells` field at all — never produced by a real bridge
     // (every live frame carries it), but this proves the fold does not wipe
     // what it already knew just because one packet did not restate it.
-    await sendAndApply(s, m, [phase('MAIN2', m.view!.players.find((p) => p.isViewer)!.id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'MAIN2', m.view!.players.find((p) => p.isViewer)!.id)]);
     expect(m.stackTargetSpells.get(counter)).toBe(target);
   });
 });
@@ -3951,7 +3740,7 @@ describe('cantBlock — the bridge’s own wire fact', () => {
     await sendAndApply(s, m, [applyDeltaWith({ cantBlock: [id] })]);
     expect([...m.cantBlock]).toEqual([id]);
     expect(m.view!.players.flatMap((p) => p.battlefield).filter((c) => c.cantBlock === true).map((c) => c.id)).toEqual([id]);
-    await sendAndApply(s, m, [phase('MAIN2', m.view!.players.find((p) => p.isViewer)!.id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'MAIN2', m.view!.players.find((p) => p.isViewer)!.id)]);
     expect([...m.cantBlock]).toEqual([id]);
     await sendAndApply(s, m, [applyDeltaWith({ cantBlock: [] })]);
     expect(m.view!.players.flatMap((p) => p.battlefield).some((c) => c.cantBlock === true)).toBe(false);
@@ -3976,7 +3765,7 @@ describe('printedTypes — the bridge’s own wire fact', () => {
     const printed = { t: 'cardtype', sup: ['Legendary'], core: ['Tribal'], sub: [], all: false, exc: [] };
     await sendAndApply(s, m, [applyDeltaWith({ printedTypes: [[permanent.id, printed, permanent.token]] })]);
     expect(changed().map((c) => [c.id, c.changedFrom])).toEqual([[permanent.id, { name: permanent.card.name, printed: 'Legendary Tribal', current: permanent.card.typeLine }]]);
-    await sendAndApply(s, m, [phase('MAIN2', m.view!.players.find((p) => p.isViewer)!.id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'MAIN2', m.view!.players.find((p) => p.isViewer)!.id)]);
     expect(changed().map((c) => c.id)).toEqual([permanent.id]);
     await sendAndApply(s, m, [applyDeltaWith({ printedTypes: [] })]);
     expect(changed()).toEqual([]);
@@ -4004,7 +3793,7 @@ describe('lifePaying — life committed to an open payment', () => {
     await sendAndApply(s, m, [applyDeltaWith({ lifePaying: [[me.id, 4]] })]);
     expect(lives(m)).toEqual({ ...start, me: me.life - 4 });
     // A delta that does not restate it keeps it.
-    await sendAndApply(s, m, [phase('MAIN2', me.id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'MAIN2', me.id)]);
     expect(lives(m)).toEqual({ ...start, me: me.life - 4 });
     // Forge takes the life: the frame with the new total no longer holds the payment.
     await sendAndApply(s, m, [applyDeltaWith({ lifePaying: [] }, lifeDelta(me.id, me.life - 4))]);
@@ -4070,7 +3859,7 @@ describe('counteredStackItems — AE27, the bridge’s own word a departure was 
     const { s, m } = await fullGame();
     await sendAndApply(s, m, [applyDeltaWith({ counteredStackItems: [701] })]);
     expect(m.view!.counteredStackItems?.has(701)).toBe(true);
-    await sendAndApply(s, m, [phase('MAIN2', m.view!.players.find((p) => p.isViewer)!.id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'MAIN2', m.view!.players.find((p) => p.isViewer)!.id)]);
     expect(m.view!.counteredStackItems?.has(701), 'still known, not dropped by an unrelated frame').toBe(true);
   });
 });
@@ -4094,7 +3883,7 @@ describe('damage — the bridge’s own hits', () => {
       { seq: 1, cardId: id, sourceId: 131, amount: 3 },
       { seq: 2, cardId: id, sourceId: null, amount: 1 },
     ]);
-    await sendAndApply(s, m, [phase('MAIN2', m.view!.players.find((p) => p.isViewer)!.id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'MAIN2', m.view!.players.find((p) => p.isViewer)!.id)]);
     expect(m.view!.hits?.map((h) => h.seq), 'an event list: kept, and never drawn twice (numbers reads above the last seq)').toEqual([1, 2]);
   });
 
@@ -4155,7 +3944,7 @@ describe('conditionMet — the bridge’s own wire fact', () => {
     expect([...m.conditionMet]).toEqual([field, held]);
     const lit = () => m.view!.players.flatMap((p) => [...p.battlefield, ...(p.hand ?? [])]).filter((c) => c.conditionMet === true).map((c) => c.id);
     expect(lit()).toEqual([field, held]);
-    await sendAndApply(s, m, [phase('MAIN2', viewer.id)]);
+    await sendAndApply(s, m, [phaseDelta(++seq, 'MAIN2', viewer.id)]);
     expect([...m.conditionMet]).toEqual([field, held]);
     await sendAndApply(s, m, [applyDeltaWith({ conditionMet: [] })]);
     expect(lit()).toEqual([]);
@@ -4431,11 +4220,7 @@ describe('role, names and the end of the game', () => {
   async function passTurn(s: ReplayServer, m: LiveMatch, to: number, seq: number): Promise<void> {
     const game = [...m.state.values()].find((o) => o._type === DELTA_TYPE.game)!;
     await sendAndApply(s, m, [
-      parseServerFrame({
-        kind: 'notify',
-        method: 'applyDelta',
-        payload: { packet: { seq, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: { [deltaKey(DELTA_TYPE.game, game._id)]: { _type: DELTA_TYPE.game, _id: game._id, PlayerTurn: { t: 'int', v: to } } }, events: [] } },
-      }),
+      parseServerFrame(deltaFrame(seq, { [deltaKey(DELTA_TYPE.game, game._id)]: { _type: DELTA_TYPE.game, _id: game._id, PlayerTurn: { t: 'int', v: to } } })),
     ]);
   }
 
@@ -4579,7 +4364,7 @@ describe('role, names and the end of the game', () => {
 
   it('the game’s end closes whatever Forge asked before it: a concede that met the coin toss leaves no Play/Draw under the result (#19)', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [bar(true), prompt('Do you want to play or draw?')]);
+    await sendAndApply(s, m, [buttonsFrame({ enable1: true, enable2: false }), promptFrame('Do you want to play or draw?')]);
     expect(m.buttons).not.toBeNull();
     await sendAndApply(s, m, [parseServerFrame({ kind: 'notify', method: 'finishGame', losers: [1] })]);
     expect(m.over).toBe(true);
@@ -4757,11 +4542,11 @@ describe('AF397: doomAskOf — what an open choice would send off the battlefiel
     sacrifice?: { cards: { kind: 'card'; id: number }[]; min: number; max: number };
     offBattlefield?: { cards: { kind: 'card'; id: number }[] };
     keepOne?: { cards: { kind: 'card'; id: number }[] };
-  }) => parseServerFrame({ kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Priority', card: null, selection });
+  }) => parseServerFrame({ ...promptFrame('Priority'), selection });
 
   it('no open selection: undefined', async () => {
     const { s, m } = await fullGame();
-    await sendAndApply(s, m, [prompt('Priority'), bar(true)]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false })]);
     expect(doomAskOf(m)).toBeUndefined();
   });
 
@@ -4808,7 +4593,7 @@ describe('AF397: doomAskOf — what an open choice would send off the battlefiel
     const [a, b] = [mine[0]!, mine[1]!];
     await sendAndApply(s, m, [selectionPrompt({ targets: false, keepOne: { cards: [{ kind: 'card', id: a }, { kind: 'card', id: b }] } })]);
     expect(doomAskOf(m)).not.toBeUndefined();
-    await sendAndApply(s, m, [prompt('Priority'), bar(true)]);
+    await sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false })]);
     expect(doomAskOf(m)).toBeUndefined();
   });
 
@@ -4818,7 +4603,7 @@ describe('AF397: doomAskOf — what an open choice would send off the battlefiel
     const [a, b] = [mine[0]!, mine[1]!];
     await sendAndApply(s, m, [selectionPrompt({ targets: false, sacrifice: { cards: [{ kind: 'card', id: a }, { kind: 'card', id: b }], min: 1, max: 1 } })]);
     expect(doomAskOf(m)).not.toBeUndefined();
-    await sendAndApply(s, m, [clear(), actionable([a])]);
+    await sendAndApply(s, m, [clear(), weaklyFrame([a])]);
     expect(doomAskOf(m)).toBeUndefined();
   });
 });
@@ -4877,7 +4662,7 @@ describe('the input a reset drops', () => {
 
     const { s, m } = await fullGame();
     const id = m.view!.players.find((p) => p.isViewer)!.battlefield[0]!.id;
-    await sendAndApply(s, m, [prompt('Choose a creature'), bar(true), selectables([id], 1, 1)]);
+    await sendAndApply(s, m, [promptFrame('Choose a creature'), buttonsFrame({ enable1: true, enable2: false }), selectablesFrame([id], 1, 1)]);
     expect(m.selectables, 'an input is open').not.toBeNull();
     await sendAndApply(s, m, [parseServerFrame({ kind: 'notify', method: 'finishGame' })]);
     for (const [key, value] of Object.entries(defaults)) expect(m[key as keyof LiveMatch], `${key} after the game's end`).toEqual(value);

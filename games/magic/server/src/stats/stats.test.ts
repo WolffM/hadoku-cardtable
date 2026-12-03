@@ -13,6 +13,7 @@ import type { ClientFrame } from '@hadoku/forge-wire';
 import { STAT_LIMITS, type MatchReport } from '@wolffm/prefs-client/games';
 
 import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
+import { buttonsFrame, deltaFrame } from '../../../packages/forge-wire/src/frames.testing.ts';
 
 import { loadTablesLibrary, type TablesLibrary } from '../http/library.js';
 import { attachTables, type StartedMatch, type TablesRooms } from '../http/routes.js';
@@ -74,9 +75,8 @@ let seq = 100;
 
 /** One `applyDelta` to both seats, changing tracked properties of existing objects or adding new ones. */
 function delta(objectDeltas: Record<string, Record<string, unknown>>, newObjects: Record<string, Record<string, unknown>> = {}): BridgeLine[] {
-	seq += 1;
-	const packet = { seq, checksum: 0, checksumProperties: [], newObjects, objectDeltas, events: [] };
-	return [0, 1].map((seat) => ({ t: 'frame', seat, frame: { kind: 'notify', method: 'applyDelta', payload: { packet } } }) as BridgeLine);
+	const frame = deltaFrame(++seq, objectDeltas, newObjects);
+	return [0, 1].map((seat): BridgeLine => ({ t: 'frame', seat, frame }));
 }
 
 const int = (v: number) => ({ t: 'int', v });
@@ -233,14 +233,9 @@ describe('what a finished match is read as', () => {
 
 	it('counts a press of Mulligan on the opening Keep/Mulligan bar, and not a Cancel anywhere else', () => {
 		const h = harness();
-		const bar = (label1: string, label2: string): BridgeLine => ({
-			t: 'frame',
-			seat: 0,
-			frame: { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1, label2, enable1: true, enable2: true, focus1: true },
-		});
-		h.host.push(bar('Keep', 'Mulligan'));
+		h.host.push({ t: 'frame', seat: 0, frame: buttonsFrame({ label1: 'Keep', label2: 'Mulligan' }) });
 		h.match.session.fromClient(0, { kind: 'act', method: 'selectButtonCancel' } as ClientFrame);
-		h.host.push(bar('OK', 'Cancel'));
+		h.host.push({ t: 'frame', seat: 0, frame: buttonsFrame() });
 		h.match.session.fromClient(0, { kind: 'act', method: 'selectButtonCancel' } as ClientFrame);
 		expect(h.match.seats[0]!.mulligans).toBe(1);
 	});

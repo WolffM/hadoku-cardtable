@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { parseServerFrame, type ServerFrame } from '@hadoku/forge-wire';
+import { buttonsFrame } from '../../../../packages/forge-wire/src/frames.testing.ts';
 
 import { LiveBoard } from './LiveBoard.tsx';
 import { closeMatch, ingest, startMatch, type LiveMatch, type MatchTransport } from './match.ts';
@@ -58,19 +59,16 @@ async function seated(): Promise<LiveMatch> {
   return m;
 }
 
-const bar = (): ServerFrame =>
-  parseServerFrame({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'OK', label2: 'Cancel', enable1: false, enable2: false, focus1: true });
-
 describe('an envelope that changes nothing the board draws', () => {
   it('tells the placed-cards layer nothing again', async () => {
     const m = await seated();
     let seq = fixtureFrames().length;
     const send = (frame: ServerFrame): void => act(() => ingest(m, { matchId: 'm', cursor: { epoch: 'e', seq: (seq += 1) }, frame }));
     render(createElement(LiveBoard, { match: m }));
-    send(bar());
+    send(parseServerFrame(buttonsFrame({ enable1: false, enable2: false })));
     expect(m.view, 'the capture is drawn').not.toBeNull();
     const before = told.views;
-    for (let i = 0; i < 10; i += 1) send(bar());
+    for (let i = 0; i < 10; i += 1) send(parseServerFrame(buttonsFrame({ enable1: false, enable2: false })));
     expect(told.views - before, 'ten envelopes that say the same').toBe(0);
   });
 });

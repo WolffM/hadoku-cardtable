@@ -16,6 +16,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClientFrameSchema, PHASE_TYPES, REPLY_SCHEMAS, parseServerFrame, type PhaseType, type ServerFrame } from '@hadoku/forge-wire';
+import { buttonsFrame, deltaFrame, promptFrame, weaklyFrame } from '../../../packages/forge-wire/src/frames.testing.ts';
 
 import {
 	DEFAULT_STOP_POLICY,
@@ -44,11 +45,9 @@ import {
 import { decideStop, isOwnMainPhaseEntry } from './auto.testing.js';
 import { FORGE_PREFERENCES } from '@hadoku/game-server/play/local-jvm';
 import { copyTargets, parseCardScript, type SpellCopy } from './spell-copiers.js';
-import { createMatchRegistry, type Match } from './match.js';
+import { castOwn, framesFor, harness, OWN_CARD, push, type Harness } from './match.testing.js';
 import { WATCHER_SEAT } from './match/forge-session.js';
 import { PROMPT_HOLD_FLUSH_MS } from './match/forge-frames.js';
-import type { ServerEnvelope } from '@hadoku/shared';
-import { loadTranscript, replayFactory, type ReplayHost } from './fixtures/transcript.js';
 
 /* ── The real prompt fixtures ────────────────────────────────────────── */
 
@@ -133,15 +132,15 @@ describe('onlyAnswer, over every committed prompt fixture', () => {
 		});
 
 		it('a seat in full control is still asked, end to end through the match', () => {
-			const h = harness();
+			const h = harness({}, { open: true });
 			const ask = { ...(fixture('order.json') as unknown as Record<string, unknown>), callId: 'o-1' };
 			h.match.session.setFullControl(0, true);
 			push(h, 0, ask);
-			expect(frames(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'o-1')).toHaveLength(1);
+			expect(framesFor(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'o-1')).toHaveLength(1);
 			expect(h.host.commands.filter((c) => c.t === 'reply')).toEqual([]);
 			// And without full control the same ask never reaches the browser.
 			push(h, 1, { ...ask, callId: 'o-2' });
-			expect(frames(h, 1).filter((f) => f.kind === 'ask' && f.callId === 'o-2')).toEqual([]);
+			expect(framesFor(h, 1).filter((f) => f.kind === 'ask' && f.callId === 'o-2')).toEqual([]);
 			expect(h.host.commands).toContainEqual({ t: 'reply', seat: 1, callId: 'o-2', result: { ordered: KEYS, rememberDecision: false } });
 		});
 	});
@@ -386,28 +385,9 @@ const PRIORITY_MESSAGE = 'Priority: B\nTurn: 4 (A)\nPhase: End of Combat Step\nS
 const THEIR_STOP_MESSAGE = 'Priority: B\nTurn: 4 (A)\nPhase: Declare Blockers Step\nStack: Empty';
 const MY_STOP_MESSAGE = 'Priority: A\nTurn: 4 (A)\nPhase: Main phase, precombat\nStack: Empty';
 
-function prompt(message: string, playerId = 1, card: number | null = null): ServerFrame {
-	return parseServerFrame({
-		kind: 'notify',
-		method: 'showPromptMessage',
-		player: { kind: 'player', id: playerId },
-		message,
-		card: card === null ? null : { kind: 'card', id: card },
-	});
-}
+const prompt = (message: string, player = 1, card: number | null = null): ServerFrame => parseServerFrame(promptFrame(message, { player, card }));
 
-function buttons(enable1: boolean, playerId = 1): ServerFrame {
-	return parseServerFrame({
-		kind: 'notify',
-		method: 'updateButtons',
-		owner: { kind: 'player', id: playerId },
-		label1: 'OK',
-		label2: 'End Turn',
-		enable1,
-		enable2: true,
-		focus1: true,
-	});
-}
+const buttons = (enable1: boolean, owner = 1): ServerFrame => parseServerFrame(buttonsFrame({ owner, label2: 'End Turn', enable1 }));
 
 const IDLE = {
 	playerId: 1,
@@ -536,18 +516,7 @@ describe('isOwnMainPhaseEntry — "your turn, your main phase, nothing on the st
 /* ── A payment with one source ───────────────────────────────────────── */
 
 /** The payment input's bar: Forge's own "Auto" (`InputPayMana.updateButtons`). */
-function autoBar(enable1: boolean, playerId = 1): ServerFrame {
-	return parseServerFrame({
-		kind: 'notify',
-		method: 'updateButtons',
-		owner: { kind: 'player', id: playerId },
-		label1: 'Auto',
-		label2: 'Cancel',
-		enable1,
-		enable2: true,
-		focus1: false,
-	});
-}
+const autoBar = (enable1: boolean, owner = 1): ServerFrame => parseServerFrame(buttonsFrame({ owner, label1: 'Auto', enable1, focus1: false }));
 
 const PAYING = {
 	playerId: 1,
@@ -637,49 +606,8 @@ describe('the payment prompt', () => {
 
 /* ── The whole thing, through a Match ────────────────────────────────── */
 
-const TRANSCRIPT = loadTranscript();
-const OPENING = TRANSCRIPT.slice(0, TRANSCRIPT.findIndex((l) => l.t === 'frame' && (l.frame as { kind: string }).kind === 'ask'));
-
-interface Harness {
-	match: Match;
-	host: ReplayHost;
-	sent: { seat: number; envelope: ServerEnvelope }[];
-	logs: Record<string, unknown>[];
-}
-
-/**
- * @param stopPolicy what a NEW match's seats start on (`MatchDeps.stopPolicy`,
- *   wave 27 §C). Omitted is production: `DEFAULT_STOP_POLICY`.
- */
-function harness(stopPolicy?: StopPolicy, spellCopiers?: (name: string) => readonly SpellCopy[] | undefined): Harness {
-	const { factory, hosts } = replayFactory();
-	const sent: Harness['sent'] = [];
-	const logs: Record<string, unknown>[] = [];
-	const registry = createMatchRegistry({
-		host: factory,
-		log: (e) => logs.push(e),
-		overGraceMs: 60_000,
-		...(stopPolicy === undefined ? {} : { stopPolicy }),
-		...(spellCopiers === undefined ? {} : { spellCopiers }),
-		emit: (_m, seat, envelope) => sent.push({ seat, envelope }),
-	});
-	const match = registry.create({
-		seats: [
-			{ name: 'Seat 1', ai: false, deck: null },
-			{ name: 'Seat 2', ai: false, deck: null },
-		],
-	});
-	const h: Harness = { match, host: hosts[0] as ReplayHost, sent, logs };
-	h.host.push(...OPENING);
-	return h;
-}
-
-function frames(h: Harness, seat: number): ServerFrame[] {
-	return h.sent.filter((s) => s.seat === seat).map((s) => s.envelope.frame);
-}
-
 function says(h: Harness, seat: number): string[] {
-	return frames(h, seat)
+	return framesFor(h, seat)
 		.filter((f) => f.method === 'message')
 		.map((f) => (f as Extract<ServerFrame, { method: 'message' }>).message);
 }
@@ -691,11 +619,6 @@ function playerOf(h: Harness, seat: number): number {
 	return id;
 }
 
-/** One bridge frame line; `input` is the id of the Forge input it was shown for, as `PlayBridge.java`'s `frame` tags it. */
-function push(h: Harness, seat: number, frame: ServerFrame | Record<string, unknown>, input?: number): void {
-	h.host.push({ t: 'frame', seat, frame, ...(input === undefined ? {} : { input }) } as never);
-}
-
 function oneAbilityAsk(callId: string): Record<string, unknown> {
 	return {
 		kind: 'ask',
@@ -705,35 +628,6 @@ function oneAbilityAsk(callId: string): Record<string, unknown> {
 		abilities: [{ kind: 'spellAbility', id: 9001 }],
 		triggerEvent: null,
 	};
-}
-
-/** The card {@link castOwn} casts, which its payment prompt names. */
-const OWN_CARD = 67;
-
-/**
- * The seat's own cast: Forge offers card {@link OWN_CARD}'s abilities and the
- * seat's browser answers. A payment that names the card after this is the
- * seat's own.
- */
-function castOwn(h: Harness, seat: number): void {
-	const before = frames(h, seat).length;
-	push(h, seat, {
-		kind: 'ask',
-		callId: `cast-${seat}`,
-		method: 'getAbilityToPlay',
-		hostCard: { kind: 'card', id: OWN_CARD },
-		abilities: [
-			{ kind: 'spellAbility', id: 9001 },
-			{ kind: 'spellAbility', id: 9002 },
-		],
-		triggerEvent: null,
-	});
-	const ask = frames(h, seat)
-		.slice(before)
-		.find((f) => f.kind === 'ask' && f.method === 'getAbilityToPlay');
-	if (ask === undefined || ask.kind !== 'ask') throw new Error('the ability ask never reached the seat');
-	const reply = ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9001 } });
-	expect(h.match.session.fromClient(seat, reply)).toEqual({ ok: true });
 }
 
 /** A `getChoices` where every option must be taken: exactly one legal reply. */
@@ -754,31 +648,7 @@ function allMustBeChosen(callId: string): ServerFrame {
 function putCreature(h: Harness, seat: number, cardId: number, core: string[] = ['Creature']): void {
 	const me = playerOf(h, seat);
 	const faceKey = String(((4 << 28) | ((cardId * 16) & 0x0fffffff)) >>> 0);
-	push(h, seat, {
-		kind: 'notify',
-		method: 'applyDelta',
-		payload: {
-			packet: {
-				seq: 900 + cardId,
-				checksum: 0,
-				checksumProperties: [],
-				newObjects: {
-					[String(((0 << 28) | cardId) >>> 0)]: {
-						_type: 0,
-						_id: cardId,
-						Zone: { t: 'enum', c: 'forge.game.zone.ZoneType', v: 'Battlefield' },
-						CurrentState: { t: 'int', v: 0 },
-						Sickness: { t: 'bool', v: true },
-					},
-					[faceKey]: { _type: 4, _id: cardId * 16, Type: { t: 'cardtype', sup: [], core, sub: [], all: false, exc: [] } },
-				},
-				objectDeltas: {
-					[String(((1 << 28) | me) >>> 0)]: { _type: 1, _id: me, Battlefield: { t: 'list', v: [{ t: 'int', v: cardId }] } },
-				},
-				events: [],
-			},
-		},
-	});
+	push(h, seat, deltaFrame(900 + cardId, { [String(((1 << 28) | me) >>> 0)]: { _type: 1, _id: me, Battlefield: { t: 'list', v: [{ t: 'int', v: cardId }] } } }, { [String(((0 << 28) | cardId) >>> 0)]: { _type: 0, _id: cardId, Zone: { t: 'enum', c: 'forge.game.zone.ZoneType', v: 'Battlefield' }, CurrentState: { t: 'int', v: 0 }, Sickness: { t: 'bool', v: true } }, [faceKey]: { _type: 4, _id: cardId * 16, Type: { t: 'cardtype', sup: [], core, sub: [], all: false, exc: [] } } }));
 }
 
 /*
@@ -794,23 +664,23 @@ describe('Q12: the block input is never passed on the prompt of the window befor
 	const BLOCK = 'Select creatures to block Memnite (40) or select another attacker to declare blockers for.';
 
 	it('passes the Declare Attackers window, and then leaves the block input that follows alone', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		// The window before: prompt, then buttons — passed, as the default always did.
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
+		push(h, 0, weaklyFrame([]));
 		push(h, 0, prompt(BEFORE, me));
 		push(h, 0, buttons(true, me));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toHaveLength(1);
 
 		// `InputBlock`: Forge offers the defender's creature, says its BUTTONS, then its prompt.
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 105 }] });
+		push(h, 0, weaklyFrame([105]));
 		push(h, 0, buttons(true, me));
 		push(h, 0, prompt(BLOCK, me));
 		// Still one press: the block input was not passed.
 		expect(h.host.commands.filter((c) => c.t === 'act')).toHaveLength(1);
 		expect(h.logs.filter((l) => l.evt === 'auto-passed')).toHaveLength(1);
 		// And a later window that IS prompt-then-buttons still passes: nothing was latched off.
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
+		push(h, 0, weaklyFrame([]));
 		push(h, 0, prompt(BEFORE.replace('Declare Attackers', 'End of Combat'), me));
 		push(h, 0, buttons(true, me));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toHaveLength(2);
@@ -841,7 +711,7 @@ describe('Q10: the Declare Blockers stop is skipped when the seat controls no cr
 	});
 
 	it('through the match: a seat with no creature passes its Declare Blockers step; one with a creature is stopped', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		// The recorded opening has nothing on either battlefield; card 67 is offered for its mana alone.
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }], manaOnly: [{ kind: 'card', id: 67 }], phaseRestricted: [], attackers: 1 });
@@ -856,17 +726,17 @@ describe('Q10: the Declare Blockers stop is skipped when the seat controls no cr
 
 		// Now the seat controls a creature — still summoning sick, which does not stop it blocking.
 		putCreature(h, 0, 900);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
+		push(h, 0, weaklyFrame([67]));
 		push(h, 0, prompt(THEIR_STOP_MESSAGE, me));
 		push(h, 0, buttons(true, me));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toHaveLength(1);
 	});
 
 	it('a seat in full control is stopped with no creature, as it is stopped everywhere', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		h.match.session.setFullControl(0, true);
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
+		push(h, 0, weaklyFrame([]));
 		push(h, 0, prompt(THEIR_STOP_MESSAGE, me));
 		push(h, 0, buttons(true, me));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([]);
@@ -897,13 +767,13 @@ describe('T3: the Declare Attackers stop is the declaration — the priority win
 	});
 
 	it('through the match: the attack input is never pressed for; the empty priority window after it is passed', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
+		push(h, 0, weaklyFrame([]));
 		push(h, 0, prompt('Select creatures to attack B or select player/card you wish to attack.', me));
 		push(h, 0, buttons(true, me));
 		expect(h.host.commands.filter((c) => c.t === 'act'), 'the declaration itself is the player’s').toEqual([]);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
+		push(h, 0, weaklyFrame([]));
 		push(h, 0, prompt(MY_ATTACK_MESSAGE, me));
 		push(h, 0, buttons(true, me));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([
@@ -915,9 +785,9 @@ describe('T3: the Declare Attackers stop is the declaration — the priority win
 	});
 
 	it('through the match: a castable spell after the declaration keeps the stop, and the log names the rule and the play', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
+		push(h, 0, weaklyFrame([67]));
 		push(h, 0, prompt(MY_ATTACK_MESSAGE, me));
 		push(h, 0, buttons(true, me));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([]);
@@ -933,7 +803,7 @@ describe('T3: the Declare Attackers stop is the declaration — the priority win
 	 * bridge's `manaOnly` says so. No play there, so the window passes.
 	 */
 	it('through the match: cards offered for nothing but their mana pass the window after the declaration', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		const lands = [{ kind: 'card' as const, id: 70 }, { kind: 'card' as const, id: 71 }];
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: lands, manaOnly: lands });
@@ -968,27 +838,7 @@ describe('T3: the Declare Attackers stop is the declaration — the priority win
 
 function putOnStack(h: Harness, seat: number, itemId: number, activator: number): void {
 	const gameKey = String(((3 << 28) | 1) >>> 0);
-	push(h, seat, {
-		kind: 'notify',
-		method: 'applyDelta',
-		payload: {
-			packet: {
-				seq: 1900 + itemId,
-				checksum: 0,
-				checksumProperties: [],
-				newObjects: {
-					[String(((2 << 28) | itemId) >>> 0)]: {
-						_type: 2,
-						_id: itemId,
-						Description: { t: 'str', v: 'a spell' },
-						ActivatingPlayer: { t: 'int', v: activator },
-					},
-				},
-				objectDeltas: { [gameKey]: { _type: 3, _id: 1, Stack: { t: 'list', v: [{ t: 'int', v: itemId }] } } },
-				events: [],
-			},
-		},
-	});
+	push(h, seat, deltaFrame(1900 + itemId, { [gameKey]: { _type: 3, _id: 1, Stack: { t: 'list', v: [{ t: 'int', v: itemId }] } } }, { [String(((2 << 28) | itemId) >>> 0)]: { _type: 2, _id: itemId, Description: { t: 'str', v: 'a spell' }, ActivatingPlayer: { t: 'int', v: activator } } }));
 }
 
 /*
@@ -1017,29 +867,29 @@ describe('Q17: a seat does not hold priority on its own spell', () => {
 	});
 
 	it('through the match: the caster’s priority is passed on with a second response in hand; the opponent’s spell is not passed', () => {
-		const mine = harness();
+		const mine = harness({}, { open: true });
 		const me = playerOf(mine, 0);
 		putOnStack(mine, 0, 5, me);
-		push(mine, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
+		push(mine, 0, weaklyFrame([67]));
 		push(mine, 0, prompt(OWN, me));
 		push(mine, 0, buttons(true, me));
 		expect(mine.host.commands.filter((c) => c.t === 'act')).toEqual([
 			{ t: 'act', seat: 0, frame: { kind: 'act', method: 'selectButtonOk' } },
 		]);
 
-		const theirs = harness();
+		const theirs = harness({}, { open: true });
 		const me2 = playerOf(theirs, 0);
 		putOnStack(theirs, 0, 5, playerOf(theirs, 1));
-		push(theirs, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
+		push(theirs, 0, weaklyFrame([67]));
 		push(theirs, 0, prompt(OWN, me2));
 		push(theirs, 0, buttons(true, me2));
 		expect(theirs.host.commands.filter((c) => c.t === 'act')).toEqual([]);
 
 		// And full control holds its own spell too.
-		const held = harness();
+		const held = harness({}, { open: true });
 		held.match.session.setFullControl(0, true);
 		putOnStack(held, 0, 5, playerOf(held, 0));
-		push(held, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
+		push(held, 0, weaklyFrame([67]));
 		push(held, 0, prompt(OWN, playerOf(held, 0)));
 		push(held, 0, buttons(true, playerOf(held, 0)));
 		expect(held.host.commands.filter((c) => c.t === 'act')).toEqual([]);
@@ -1115,12 +965,12 @@ describe('copy-available: the seat’s own spell is held while it can play a cop
 	it('through the match: Twincast in hand holds the caster at its own Lightning Bolt; a creature on top does not', () => {
 		const index = new Map(Object.values(SCRIPTS).flatMap((s) => parseCardScript(s).map((f) => [f.name, f.copies] as const)));
 		const run = (topTypes: string[]): Harness => {
-			const h = harness(undefined, (name) => index.get(name));
+			const h = harness({ spellCopiers: (name) => index.get(name) }, { open: true });
 			const me = playerOf(h, 0);
 			putCard(h, 0, COPIER, 'Hand', 'Twincast', ['Instant']);
 			putCard(h, 0, 70, 'Stack', 'Lightning Bolt', topTypes);
 			putSpellOnStack(h, 0, 5, me, 70);
-			push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: COPIER }] });
+			push(h, 0, weaklyFrame([COPIER]));
 			push(h, 0, prompt('Priority: A\nTurn: 4 (A)\nPhase: Main phase, precombat\nStack: 1 to Resolve.', me));
 			push(h, 0, buttons(true, me));
 			return h;
@@ -1138,67 +988,30 @@ describe('copy-available: the seat’s own spell is held while it can play a cop
 function putCard(h: Harness, seat: number, cardId: number, zone: string, name: string, core: string[]): void {
 	const me = playerOf(h, seat);
 	const faceKey = String(((4 << 28) | ((cardId * 16) & 0x0fffffff)) >>> 0);
-	push(h, seat, {
-		kind: 'notify',
-		method: 'applyDelta',
-		payload: {
-			packet: {
-				seq: 2900 + cardId,
-				checksum: 0,
-				checksumProperties: [],
-				newObjects: {
-					[String(((0 << 28) | cardId) >>> 0)]: { _type: 0, _id: cardId, Zone: { t: 'enum', c: 'forge.game.zone.ZoneType', v: zone }, CurrentState: { t: 'int', v: 0 } },
-					[faceKey]: { _type: 4, _id: cardId * 16, Name: { t: 'str', v: name }, Type: { t: 'cardtype', sup: [], core, sub: [], all: false, exc: [] } },
-				},
-				objectDeltas: zone === 'Stack' ? {} : { [String(((1 << 28) | me) >>> 0)]: { _type: 1, _id: me, [zone]: { t: 'list', v: [{ t: 'int', v: cardId }] } } },
-				events: [],
-			},
-		},
-	});
+	push(h, seat, deltaFrame(2900 + cardId, zone === 'Stack' ? {} : { [String(((1 << 28) | me) >>> 0)]: { _type: 1, _id: me, [zone]: { t: 'list', v: [{ t: 'int', v: cardId }] } } }, { [String(((0 << 28) | cardId) >>> 0)]: { _type: 0, _id: cardId, Zone: { t: 'enum', c: 'forge.game.zone.ZoneType', v: zone }, CurrentState: { t: 'int', v: 0 } }, [faceKey]: { _type: 4, _id: cardId * 16, Name: { t: 'str', v: name }, Type: { t: 'cardtype', sup: [], core, sub: [], all: false, exc: [] } } }));
 }
 
 /** A SPELL on top of the stack: {@link putOnStack} with the card it was cast from. */
 function putSpellOnStack(h: Harness, seat: number, itemId: number, activator: number, sourceCard: number): void {
 	const gameKey = String(((3 << 28) | 1) >>> 0);
-	push(h, seat, {
-		kind: 'notify',
-		method: 'applyDelta',
-		payload: {
-			packet: {
-				seq: 3900 + itemId,
-				checksum: 0,
-				checksumProperties: [],
-				newObjects: {
-					[String(((2 << 28) | itemId) >>> 0)]: {
-						_type: 2,
-						_id: itemId,
-						ActivatingPlayer: { t: 'int', v: activator },
-						SourceCard: { t: 'int', v: sourceCard },
-						Ability: { t: 'bool', v: false },
-					},
-				},
-				objectDeltas: { [gameKey]: { _type: 3, _id: 1, Stack: { t: 'list', v: [{ t: 'int', v: itemId }] } } },
-				events: [],
-			},
-		},
-	});
+	push(h, seat, deltaFrame(3900 + itemId, { [gameKey]: { _type: 3, _id: 1, Stack: { t: 'list', v: [{ t: 'int', v: itemId }] } } }, { [String(((2 << 28) | itemId) >>> 0)]: { _type: 2, _id: itemId, ActivatingPlayer: { t: 'int', v: activator }, SourceCard: { t: 'int', v: sourceCard }, Ability: { t: 'bool', v: false } } }));
 }
 
 describe('a Match with the shortcuts on (the default)', () => {
 	it('gives the one-ability ask its own click opened to the player, and answers a bounds question for them', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		// Payment open or not, the ability ask the seat's click opened is the player’s (see `auto.ts`).
 		push(h, 0, prompt('Preordain.\n\nPay Mana Cost: {U}', playerOf(h, 0)));
 		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 67 }, otherCardViewsToSelect: [], triggerEvent: null }));
 		push(h, 0, oneAbilityAsk('a-1'));
-		expect(frames(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'a-1')).toHaveLength(1);
+		expect(framesFor(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'a-1')).toHaveLength(1);
 		expect(h.host.commands.filter((c) => c.t === 'reply')).toEqual([]);
 		expect(h.logs.filter((l) => l.evt === 'ask-auto-answered' && l.seat === 0)).toEqual([]);
 
 		// A bounds question with one answer never becomes a modal.
-		const seen = frames(h, 1).length;
+		const seen = framesFor(h, 1).length;
 		push(h, 1, allMustBeChosen('a-2'));
-		expect(frames(h, 1).slice(seen).filter((f) => f.kind === 'ask')).toEqual([]);
+		expect(framesFor(h, 1).slice(seen).filter((f) => f.kind === 'ask')).toEqual([]);
 		expect(h.host.commands).toContainEqual({
 			t: 'reply',
 			seat: 1,
@@ -1209,9 +1022,9 @@ describe('a Match with the shortcuts on (the default)', () => {
 	});
 
 	it('passes a stop with nothing to do, presses OK exactly once, and says NOTHING (item 3)', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
+		push(h, 0, weaklyFrame([]));
 		push(h, 0, prompt(PRIORITY_MESSAGE.replace('Priority: B', 'Priority: A'), me));
 		push(h, 0, buttons(true, me));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([
@@ -1226,9 +1039,9 @@ describe('a Match with the shortcuts on (the default)', () => {
 	});
 
 	it('does NOT pass a stop PHASE, whatever Forge named the seat could do there', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
+		push(h, 0, weaklyFrame([67]));
 		push(h, 0, prompt(MY_STOP_MESSAGE, me));
 		push(h, 0, buttons(true, me));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([]);
@@ -1244,7 +1057,7 @@ describe('a Match with the shortcuts on (the default)', () => {
 	 */
 	it('item 5 — passes the upkeep the operator was stopped on, and passes it identically with nothing in hand', () => {
 		for (const actionable of [[{ kind: 'card' as const, id: 67 }], []]) {
-			const h = harness();
+			const h = harness({}, { open: true });
 			const me = playerOf(h, 0);
 			push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: actionable });
 			push(h, 0, prompt('Priority: A\nTurn: 4 (A)\nPhase: Upkeep step\nStack: Empty', me));
@@ -1259,9 +1072,9 @@ describe('a Match with the shortcuts on (the default)', () => {
 	});
 
 	it('does NOT pass on a cleared set where the policy still reads one — Forge has not answered, so neither do we', () => {
-		const h = harness(EVERY_PRIORITY_POLICY);
+		const h = harness({ stopPolicy: EVERY_PRIORITY_POLICY }, { open: true });
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
+		push(h, 0, weaklyFrame([]));
 		push(h, 0, { kind: 'notify', method: 'clearWeaklySelectable' });
 		push(h, 0, prompt(PRIORITY_MESSAGE.replace('Priority: B', 'Priority: A'), me));
 		push(h, 0, buttons(true, me));
@@ -1269,10 +1082,12 @@ describe('a Match with the shortcuts on (the default)', () => {
 	});
 
 	it('presses Forge’s Auto for a one-source payment, exactly once for that cost', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		castOwn(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
+		// The payment that follows is for the ability the seat picked, so that pick is what Forge was told.
+		expect(h.host.commands).toContainEqual({ t: 'reply', seat: 0, callId: 'cast-0', result: { kind: 'spellAbility', id: 9001 } });
+		push(h, 0, weaklyFrame([67]));
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Preordain - A scribes 2.\n\nPay Mana Cost: {U}', me, OWN_CARD));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([
@@ -1290,17 +1105,17 @@ describe('a Match with the shortcuts on (the default)', () => {
 		// cpy-copy-available, run 39845586028: Forge re-sent the {R} payment with its
 		// `setWeaklySelectable` 14 ms after the Auto; alice's screen pressed that Auto, and the
 		// press passed her priority over her own Bolt.
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		castOwn(h, 0);
 		const payment = (input: number): void => {
-			push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] }, input);
+			push(h, 0, weaklyFrame([67]), input);
 			push(h, 0, autoBar(true, me), input);
 			push(h, 0, prompt('Lightning Bolt - deals 3 damage to B.\n\nPay Mana Cost: {R}', me, OWN_CARD), input);
 		};
 		payment(1);
 		payment(1);
-		const shownPayments = () => frames(h, 0).filter((f) => f.kind === 'notify' && f.method === 'showPromptMessage' && f.message.includes('Pay Mana Cost'));
+		const shownPayments = () => framesFor(h, 0).filter((f) => f.kind === 'notify' && f.method === 'showPromptMessage' && f.message.includes('Pay Mana Cost'));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toHaveLength(1);
 		expect(h.logs.filter((l) => l.evt === 'prompt-withheld').map((l) => l.why)).toEqual(['auto-pay', 'repeat']);
 		expect(shownPayments()).toEqual([]);
@@ -1311,10 +1126,10 @@ describe('a Match with the shortcuts on (the default)', () => {
 	});
 
 	it('presses Auto when Forge offered two sources to tap — the default is Forge’s plan now', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		castOwn(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }, { kind: 'card', id: 68 }] });
+		push(h, 0, weaklyFrame([67, 68]));
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Pay Mana Cost: {1}{U}', me, OWN_CARD));
 		// One act, and it is the Auto press. Which land Forge taps is Forge's;
@@ -1330,20 +1145,20 @@ describe('a Match with the shortcuts on (the default)', () => {
 	 */
 	it('shows an unless-cost another player’s spell puts on the seat’s, with its pay and Cancel — never pays it', () => {
 		const IZZET_CHARM = 99;
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		castOwn(h, 0);
 		// The cast is over: the seat held priority since.
 		push(h, 0, prompt(PRIORITY_MESSAGE.replace('Priority: B', 'Priority: A'), me));
 		push(h, 0, buttons(true, me));
 		const passed = h.host.commands.filter((c) => c.t === 'act').length;
-		const before = frames(h, 0).length;
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }, { kind: 'card', id: 68 }] });
+		const before = framesFor(h, 0).length;
+		push(h, 0, weaklyFrame([67, 68]));
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Izzet Charm - Counter target noncreature spell unless its controller pays {2}.\n\nPay Mana Cost: {2}', me, IZZET_CHARM));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toHaveLength(passed);
 		expect(h.logs.filter((l) => l.evt === 'auto-paid')).toEqual([]);
-		const shown = frames(h, 0).slice(before);
+		const shown = framesFor(h, 0).slice(before);
 		expect(shown.filter((f) => f.method === 'showPromptMessage')).toHaveLength(1);
 		expect(shown.filter((f) => f.method === 'updateButtons').at(-1)).toMatchObject({ label1: 'Auto', enable1: true, label2: 'Cancel', enable2: true });
 
@@ -1351,9 +1166,9 @@ describe('a Match with the shortcuts on (the default)', () => {
 		// what is left is still the seat's to pay or decline.
 		const land = 68;
 		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: land }, otherCardViewsToSelect: [], triggerEvent: null }));
-		const offered = frames(h, 0).length;
+		const offered = framesFor(h, 0).length;
 		push(h, 0, { kind: 'ask', callId: 'land-1', method: 'getAbilityToPlay', hostCard: { kind: 'card', id: land }, abilities: [{ kind: 'spellAbility', id: 7001 }], triggerEvent: null });
-		const ask = frames(h, 0)
+		const ask = framesFor(h, 0)
 			.slice(offered)
 			.find((f) => f.kind === 'ask');
 		if (ask === undefined || ask.kind !== 'ask') throw new Error('the land’s mana ability was not offered to the seat');
@@ -1364,12 +1179,12 @@ describe('a Match with the shortcuts on (the default)', () => {
 	});
 
 	it('shows the payment for an ability the server played for the seat (a trigger’s “you may pay”) — the seat never chose it', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		// One ability, no click of the seat's opened it: answered by the server.
 		push(h, 0, oneAbilityAsk('trig-1'));
 		expect(h.logs.filter((l) => l.evt === 'ask-auto-answered')).toHaveLength(1);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 68 }] });
+		push(h, 0, weaklyFrame([68]));
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Pay Mana Cost: {1}', me, 67));
 		expect(h.logs.filter((l) => l.evt === 'auto-paid')).toEqual([]);
@@ -1382,7 +1197,7 @@ describe('a Match with the shortcuts on (the default)', () => {
 	 * hands each seat the copy for its own player, nothing else.
 	 */
 	it("hands each seat Forge's log line in its own player's words, with the cards it may see", () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const [p0, p1] = [playerOf(h, 0), playerOf(h, 1)];
 		for (const seat of [0, 1]) putCreature(h, seat, 4070);
 		putCreature(h, 0, 4071);
@@ -1404,7 +1219,7 @@ describe('a Match with the shortcuts on (the default)', () => {
 		} as never);
 		expect(says(h, 0)).toEqual(['Seat 1 cast Opt', 'Seat 1 discards Island.']);
 		expect(says(h, 1), 'a line the bridge could not word for this player is not sent').toEqual(['Seat 1 cast Opt']);
-		const sent = frames(h, 0).filter((f) => f.method === 'message');
+		const sent = framesFor(h, 0).filter((f) => f.method === 'message');
 		expect(sent.map((f) => (f as { log?: unknown }).log)).toEqual([
 			{ type: 'STACK_ADD', cards: [{ id: 4070, name: 'Opt' }], n: 0 },
 			{ type: 'DISCARD', cards: [{ id: 4071, name: 'Island' }], n: 1 },
@@ -1412,15 +1227,15 @@ describe('a Match with the shortcuts on (the default)', () => {
 	});
 
 	it("holds a line until this seat's board shows the card it names: the cast is never named before the delta that puts it on the stack", () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const [p0, p1] = [playerOf(h, 0), playerOf(h, 1)];
 		// Forge writes the cast's entry as the spell joins the stack; the delta that shows it comes after.
 		h.host.push({ t: 'log', type: 'STACK_ADD', players: [p0, p1].map((player) => ({ player, text: 'Seat 1 cast Lightning Bolt', cards: [{ id: 4072, name: 'Lightning Bolt' }] })) } as never);
 		h.host.push({ t: 'log', type: 'TURN', players: [p0, p1].map((player) => ({ player, text: 'Turn 2 (Seat 2)', cards: [] })) } as never);
 		expect(says(h, 1), 'nothing after a held line overtakes it').toEqual([]);
-		const before = frames(h, 1).length;
+		const before = framesFor(h, 1).length;
 		putCreature(h, 1, 4072);
-		const after = frames(h, 1).slice(before);
+		const after = framesFor(h, 1).slice(before);
 		expect(after.map((f) => f.method)).toEqual(['applyDelta', 'message', 'message']);
 		expect(says(h, 1)).toEqual(['Seat 1 cast Lightning Bolt', 'Turn 2 (Seat 2)']);
 		expect(says(h, 0), "the other seat's copy waits on its own board").toEqual([]);
@@ -1429,7 +1244,7 @@ describe('a Match with the shortcuts on (the default)', () => {
 	it('sends a held line anyway once it has waited long enough: the wait is about order, the bridge already settled who may read it', () => {
 		vi.useFakeTimers();
 		try {
-			const h = harness();
+			const h = harness({}, { open: true });
 			const p1 = playerOf(h, 1);
 			h.host.push({ t: 'log', type: 'REVEAL', players: [{ player: p1, text: 'Seat 1 reveals Opt', cards: [{ id: 4073, name: 'Opt' }] }] } as never);
 			expect(says(h, 1)).toEqual([]);
@@ -1441,7 +1256,7 @@ describe('a Match with the shortcuts on (the default)', () => {
 	});
 
 	it('keeps its lines across a refresh: a snapshot carries them', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const [p0, p1] = [playerOf(h, 0), playerOf(h, 1)];
 		h.host.push({ t: 'log', type: 'TURN', players: [p0, p1].map((player) => ({ player, text: 'Turn 2 (Seat 2)', cards: [] })) } as never);
 		expect(says(h, 0)).toEqual(['Turn 2 (Seat 2)']);
@@ -1458,7 +1273,7 @@ describe('a Match with the shortcuts on (the default)', () => {
  * their words, their reveals, dice, coins and announcements — never an ask, a bar or a selection.
  */
 describe('the watchers are told what the active player is told', () => {
-	const watched = (h: Harness): ServerFrame[] => frames(h, WATCHER_SEAT);
+	const watched = (h: Harness): ServerFrame[] => framesFor(h, WATCHER_SEAT);
 	const watchedSays = (h: Harness): string[] => says(h, WATCHER_SEAT);
 	const roll = (player: number, source: number | null, result = 7) => ({
 		kind: 'notify',
@@ -1469,14 +1284,10 @@ describe('the watchers are told what the active player is told', () => {
 	});
 	/** Make it `seat`'s turn, on the state stream the watchers' board is drawn from (seat 0's). */
 	const turnTo = (h: Harness, seat: number): void =>
-		push(h, 0, {
-			kind: 'notify',
-			method: 'applyDelta',
-			payload: { packet: { seq: 950 + seat, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: { [String(((3 << 28) | 1) >>> 0)]: { _type: 3, _id: 1, PlayerTurn: { t: 'int', v: playerOf(h, seat) } } }, events: [] } },
-		});
+		push(h, 0, deltaFrame(950 + seat, { [String(((3 << 28) | 1) >>> 0)]: { _type: 3, _id: 1, PlayerTurn: { t: 'int', v: playerOf(h, seat) } } }));
 
 	it('gets a log line once its board shows the card it names, and a late watcher gets it too', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const [p0, p1] = [playerOf(h, 0), playerOf(h, 1)];
 		h.host.push({ t: 'log', type: 'STACK_ADD', players: [p0, p1].map((player) => ({ player, text: 'Seat 1 cast Lightning Bolt', cards: [{ id: 4072, name: 'Lightning Bolt' }] })) } as never);
 		h.host.push({ t: 'log', type: 'TURN', players: [p0, p1].map((player) => ({ player, text: 'Turn 2 (Seat 2)', cards: [] })) } as never);
@@ -1494,7 +1305,7 @@ describe('the watchers are told what the active player is told', () => {
 	it("words a line as the player whose turn it is, and drops a line that player is not told", () => {
 		vi.useFakeTimers();
 		try {
-			const h = harness();
+			const h = harness({}, { open: true });
 			const [p0, p1] = [playerOf(h, 0), playerOf(h, 1)];
 			const draw = (n: number) =>
 				h.host.push({
@@ -1530,7 +1341,7 @@ describe('the watchers are told what the active player is told', () => {
 	});
 
 	it("throws the active seat's dice and coins on the watchers' table as that seat was told them, live only", () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const [p0, p1] = [playerOf(h, 0), playerOf(h, 1)];
 		turnTo(h, 0);
 		push(h, 0, roll(p0, 4072));
@@ -1549,7 +1360,7 @@ describe('the watchers are told what the active player is told', () => {
 	it("shows the watchers the active seat's reveal, display-only, and not the other seat's", () => {
 		vi.useFakeTimers();
 		try {
-			const h = harness();
+			const h = harness({}, { open: true });
 			const reveal = (callId: string, ids: number[]) => ({
 				kind: 'ask',
 				callId,
@@ -1574,7 +1385,7 @@ describe('the watchers are told what the active player is told', () => {
 	});
 
 	it("hears the active seat's announcements, and none of the other seat's, nor anyone's input, errors or full control", () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		turnTo(h, 0);
 		push(h, 0, { kind: 'notify', method: 'message', message: 'Seat 2 chose Red.', title: '' });
 		push(h, 1, { kind: 'notify', method: 'message', message: 'There is no card in your hand.', title: '' });
@@ -1591,7 +1402,7 @@ describe('the watchers are told what the active player is told', () => {
 
 describe('full control — the escape hatch, off by default', () => {
 	it('is off until the seat asks for it', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		expect(h.match.session.fullControl(0)).toBe(false);
 		expect(h.match.session.setFullControl(0, true)).toEqual({ ok: true });
 		expect(h.match.session.fullControl(0)).toBe(true);
@@ -1599,20 +1410,20 @@ describe('full control — the escape hatch, off by default', () => {
 	});
 
 	it('keeps the bounds shortcut: an ask with one legal reply is no question in any mode', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		h.match.session.setFullControl(0, true);
 		push(h, 0, allMustBeChosen('a-4'));
-		expect(frames(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'a-4')).toEqual([]);
+		expect(framesFor(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'a-4')).toEqual([]);
 		expect(h.host.commands.filter((c) => c.t === 'reply')).toEqual([{ t: 'reply', seat: 0, callId: 'a-4', result: ['k1', 'k2', 'k3', 'k4', 'k5'] }]);
 	});
 
 	it('a pick with fewer options than its minimum is never the seat’s, in any mode: every option goes, logged ask-unanswerable', () => {
 		for (const full of [false, true]) {
-			const h = harness();
+			const h = harness({}, { open: true });
 			h.match.session.setFullControl(0, full);
 			// Three options for a minimum of five: no pick our UI offers could ever be finished.
 			push(h, 0, parseServerFrame({ kind: 'ask', callId: 'a-5', method: 'getChoices', message: 'Choose', min: 5, max: 5, choices: [1, 2, 3].map((i) => ({ key: `k${i}`, label: `option ${i}`, ref: null })), selected: [] }));
-			expect(frames(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'a-5')).toEqual([]);
+			expect(framesFor(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'a-5')).toEqual([]);
 			expect(h.host.commands.filter((c) => c.t === 'reply')).toEqual([{ t: 'reply', seat: 0, callId: 'a-5', result: ['k1', 'k2', 'k3'] }]);
 			expect(h.logs.filter((l) => l.evt === 'ask-unanswerable')).toEqual([
 				{ evt: 'ask-unanswerable', matchId: h.match.id, seat: 0, card: null, method: 'getChoices', why: '3 option(s) for a minimum of 5' },
@@ -1621,27 +1432,27 @@ describe('full control — the escape hatch, off by default', () => {
 	});
 
 	it('stops at a phase with nothing to do instead of passing it', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		h.match.session.setFullControl(0, true);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
+		push(h, 0, weaklyFrame([]));
 		push(h, 0, prompt(PRIORITY_MESSAGE.replace('Priority: B', 'Priority: A'), me));
 		push(h, 0, buttons(true, me));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([]);
 	});
 
 	it('pays nothing for the seat either: Auto is a stop like any other', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		h.match.session.setFullControl(0, true);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
+		push(h, 0, weaklyFrame([67]));
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Pay Mana Cost: {U}', me));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([]);
 	});
 
 	it('is per seat: the other seat keeps its shortcuts', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		h.match.session.setFullControl(0, true);
 		push(h, 1, allMustBeChosen('a-3'));
 		expect(h.host.commands).toContainEqual({
@@ -1668,7 +1479,7 @@ describe('full control — the escape hatch, off by default', () => {
  */
 describe('a seat owns its stop policy', () => {
 	it('starts every seat on the default, and says so', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		expect(h.match.session.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
 		expect(h.match.session.stopPolicy(1).unambiguousPayment).toBe('forgeAuto');
 		expect(h.match.session.setStopPolicy(9, STRICT_PAYMENT_POLICY)).toEqual({ ok: false, error: 'no-such-seat' });
@@ -1676,7 +1487,7 @@ describe('a seat owns its stop policy', () => {
 	});
 
 	it('leaves a strict seat’s two-source payment alone, and presses the default seat’s', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		expect(h.match.session.setStopPolicy(0, STRICT_PAYMENT_POLICY)).toEqual({ ok: true });
 		expect(h.match.session.stopPolicy(0).unambiguousPayment).toBe('auto');
 		expect(h.logs.filter((l) => l.evt === 'stop-policy')).toEqual([
@@ -1697,7 +1508,7 @@ describe('a seat owns its stop policy', () => {
 		for (const seat of [0, 1]) {
 			const me = playerOf(h, seat);
 			castOwn(h, seat);
-			push(h, seat, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }, { kind: 'card', id: 68 }] });
+			push(h, seat, weaklyFrame([67, 68]));
 			push(h, seat, autoBar(true, me));
 			push(h, seat, prompt('Pay Mana Cost: {1}{U}', me, OWN_CARD));
 		}
@@ -1712,11 +1523,11 @@ describe('a seat owns its stop policy', () => {
 	});
 
 	it('still presses a strict seat’s ONE-source payment — the value, not a bypass', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		h.match.session.setStopPolicy(0, STRICT_PAYMENT_POLICY);
 		const me = playerOf(h, 0);
 		castOwn(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
+		push(h, 0, weaklyFrame([67]));
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Pay Mana Cost: {U}', me, OWN_CARD));
 		// This is step 1 of `board-play.jvm.test.ts` against a real jar: one
@@ -1727,14 +1538,14 @@ describe('a seat owns its stop policy', () => {
 	});
 
 	it('reaches the STOP decisions too, not only the payment', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		// Full control as a POLICY VALUE, without the flag: the same escape, by
 		// the long road, which is what proves the seat's policy is what is read.
 		h.match.session.setStopPolicy(0, FULL_CONTROL_POLICY);
 		expect(h.match.session.fullControl(0)).toBe(false);
 		for (const seat of [0, 1]) {
 			const me = playerOf(h, seat);
-			push(h, seat, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
+			push(h, seat, weaklyFrame([]));
 			push(h, seat, prompt(PRIORITY_MESSAGE.replace('Priority: B', `Priority: ${seat === 0 ? 'A' : 'B'}`), me));
 			push(h, seat, buttons(true, me));
 		}
@@ -1745,11 +1556,11 @@ describe('a seat owns its stop policy', () => {
 	});
 
 	it('keeps the flag as the escape hatch it was: full control still short-circuits a default policy', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		h.match.session.setFullControl(0, true);
 		expect(h.match.session.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
+		push(h, 0, weaklyFrame([67]));
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Pay Mana Cost: {U}', me));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([]);
@@ -1813,7 +1624,7 @@ describe('a stop policy can be named from outside', () => {
 	 * `setStopPolicy`. That is the ask reaching a browser.
 	 */
 	it('starts every seat of a new match on the named policy, so the payment is still the player’s', () => {
-		const h = harness(STRICT_PAYMENT_POLICY);
+		const h = harness({ stopPolicy: STRICT_PAYMENT_POLICY }, { open: true });
 		expect(h.match.session.stopPolicy(0)).toEqual(STRICT_PAYMENT_POLICY);
 		expect(h.match.session.stopPolicy(1)).toEqual(STRICT_PAYMENT_POLICY);
 		// Nobody moved a seat, so nothing logged a move.
@@ -1822,7 +1633,7 @@ describe('a stop policy can be named from outside', () => {
 		for (const seat of [0, 1]) {
 			const me = playerOf(h, seat);
 			castOwn(h, seat);
-			push(h, seat, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }, { kind: 'card', id: 68 }] });
+			push(h, seat, weaklyFrame([67, 68]));
 			push(h, seat, autoBar(true, me));
 			push(h, seat, prompt('Pay Mana Cost: {1}{U}', me, OWN_CARD));
 		}
@@ -1831,7 +1642,7 @@ describe('a stop policy can be named from outside', () => {
 		// And the window did reach both seats, which is what a browser draws — the
 		// assertion above would also pass if nothing had happened at all.
 		for (const seat of [0, 1]) {
-			const prompts = frames(h, seat).filter(
+			const prompts = framesFor(h, seat).filter(
 				(f) => f.method === 'showPromptMessage' && f.message === 'Pay Mana Cost: {1}{U}',
 			);
 			expect(prompts, `seat ${seat} must be SHOWN the payment`).toHaveLength(1);
@@ -1839,7 +1650,7 @@ describe('a stop policy can be named from outside', () => {
 	});
 
 	it('leaves production on DEFAULT_STOP_POLICY when nothing names one', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		expect(h.match.session.stopPolicy(0)).toEqual(DEFAULT_STOP_POLICY);
 		expect(h.match.session.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
 		// The same window, and the default presses Forge's Auto on both seats —
@@ -1847,7 +1658,7 @@ describe('a stop policy can be named from outside', () => {
 		for (const seat of [0, 1]) {
 			const me = playerOf(h, seat);
 			castOwn(h, seat);
-			push(h, seat, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }, { kind: 'card', id: 68 }] });
+			push(h, seat, weaklyFrame([67, 68]));
 			push(h, seat, autoBar(true, me));
 			push(h, seat, prompt('Pay Mana Cost: {1}{U}', me, OWN_CARD));
 		}
@@ -1858,14 +1669,14 @@ describe('a stop policy can be named from outside', () => {
 	});
 
 	it('is a STARTING value, not a second mechanism: one seat still moves alone', () => {
-		const h = harness(STRICT_PAYMENT_POLICY);
+		const h = harness({ stopPolicy: STRICT_PAYMENT_POLICY }, { open: true });
 		expect(h.match.session.setStopPolicy(1, DEFAULT_STOP_POLICY)).toEqual({ ok: true });
 		expect(h.match.session.stopPolicy(0)).toEqual(STRICT_PAYMENT_POLICY);
 		expect(h.match.session.stopPolicy(1)).toEqual(DEFAULT_STOP_POLICY);
 		// …and the escape hatch is still ahead of whatever was named.
 		h.match.session.setFullControl(0, true);
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
+		push(h, 0, weaklyFrame([67]));
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Pay Mana Cost: {U}', me));
 		expect(h.host.commands.filter((c) => c.t === 'act' && c.seat === 0)).toEqual([]);
@@ -2448,16 +2259,7 @@ describe('NEVER shortcut (2): a cost whose payment is a genuine choice', () => {
 	 * names what would change that.
 	 */
 	it('#16 — Evolving Wilds’ sacrifice confirm is asked, and stays asked', () => {
-		const yesNo = parseServerFrame({
-			kind: 'notify',
-			method: 'updateButtons',
-			owner: { kind: 'player', id: 1 },
-			label1: 'Yes',
-			label2: 'No',
-			enable1: true,
-			enable2: true,
-			focus1: true,
-		});
+		const yesNo = parseServerFrame(buttonsFrame({ owner: 1, label1: 'Yes', label2: 'No' }));
 		const notes = notesFor('Sacrifice Evolving Wilds?', yesNo, []);
 		const read = readPromptFacts(notes);
 		expect(read.window).toBe('other');
@@ -2757,7 +2559,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 	/** Forge's payment input with its own Auto dead and nothing to click. */
 	function unpayable(h: Harness, seat: number): void {
 		const me = playerOf(h, seat);
-		push(h, seat, { kind: 'notify', method: 'setWeaklySelectable', cards: [] }, 1);
+		push(h, seat, weaklyFrame([]), 1);
 		push(h, seat, autoBar(false, me), 1);
 		push(h, seat, prompt('Mana Leak - counter target spell.\n\nPay Mana Cost: {1}{U}', me), 1);
 	}
@@ -2766,25 +2568,25 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 	function unpayableOwnPlay(h: Harness): void {
 		const me = playerOf(h, 0);
 		push(h, 0, { kind: 'ask', callId: 'ab-own', method: 'getAbilityToPlay', hostCard: { kind: 'card', id: 70 }, abilities: [{ kind: 'spellAbility', id: 9001 }, { kind: 'spellAbility', id: 9002 }], triggerEvent: null });
-		const ask = frames(h, 0).find((f) => f.kind === 'ask' && f.method === 'getAbilityToPlay');
+		const ask = framesFor(h, 0).find((f) => f.kind === 'ask' && f.method === 'getAbilityToPlay');
 		if (ask === undefined || ask.kind !== 'ask') throw new Error('the ability ask never reached the seat');
 		expect(h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9001 } }))).toEqual({ ok: true });
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] }, 1);
+		push(h, 0, weaklyFrame([]), 1);
 		push(h, 0, autoBar(false, me), 1);
 		push(h, 0, prompt('Chain Lightning (70) - deals 3 damage.\n\nPay Mana Cost: {R}{R}', me, 70), 1);
 	}
 
 	it('the seat’s own play it cannot pay for is cancelled, and the seat sees it turned away', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		unpayableOwnPlay(h);
 		expect(h.host.commands.filter(pressed)).toEqual([{ t: 'cancel-payment', seat: 0 }]);
 		expect(h.logs.filter((l) => l.evt === 'auto-cancelled')).toEqual([{ evt: 'auto-cancelled', matchId: h.match.id, seat: 0, cost: '{R}{R}', own: true }]);
-		expect(frames(h, 0).filter((f) => f.method === 'flashIncorrectAction')).toEqual([{ kind: 'notify', method: 'flashIncorrectAction', cause: 'unpayable' }]);
-		expect(frames(h, 1).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
+		expect(framesFor(h, 0).filter((f) => f.method === 'flashIncorrectAction')).toEqual([{ kind: 'notify', method: 'flashIncorrectAction', cause: 'unpayable' }]);
+		expect(framesFor(h, 1).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
 	});
 
 	it('presses Forge’s own Cancel on a cost another player’s spell asks, exactly once for that cost, and says nothing: the seat tried nothing', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		unpayable(h, 0);
 		// Never a plain `selectButtonCancel`: one that lands after the payment ended presses the
 		// next window's End Turn (af57, run 39163377412).
@@ -2801,11 +2603,11 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 		expect(says(h, 0)).toEqual([]);
 		// The window was answered, so it never reached the seat: Forge asks it nothing more
 		// after the Cancel, and a forwarded one stayed on screen until the seat pressed Cancel too.
-		expect(frames(h, 0).filter((f) => f.method === 'showPromptMessage' && /Pay Mana Cost/.test(f.message))).toEqual([]);
+		expect(framesFor(h, 0).filter((f) => f.method === 'showPromptMessage' && /Pay Mana Cost/.test(f.message))).toEqual([]);
 		expect(h.logs.filter((l) => l.evt === 'prompt-withheld' && l.seat === 0).map((l) => l.why)).toContain('auto-cancel');
 		// No play of the seat's was turned away (the operator's Mana Tithe, m-7443b5cf1604): neither seat sees a refusal.
-		expect(frames(h, 0).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
-		expect(frames(h, 1).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
+		expect(framesFor(h, 0).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
+		expect(framesFor(h, 1).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
 	});
 
 	it('a press while the payment’s bar is still held is judged on that bar, not on a dead copy of it', () => {
@@ -2813,13 +2615,13 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 		// input sends its bar first and its prompt after. The seat pressed Cancel on the window before it
 		// in between, and the dead copy that press made of the HELD bar is what the payment was judged on:
 		// Auto dead and Cancel dead, which no rule answers.
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		push(h, 0, prompt('Waiting for B...', me));
-		push(h, 0, parseServerFrame({ kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: me }, label1: 'OK', label2: 'Cancel', enable1: false, enable2: true, focus1: false }));
+		push(h, 0, parseServerFrame(buttonsFrame({ owner: me, enable1: false, focus1: false })));
 		push(h, 0, autoBar(false, me), 58);
 		expect(h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }))).toEqual({ ok: true });
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 26 }] }, 58);
+		push(h, 0, weaklyFrame([26]), 58);
 		push(h, 0, prompt('Mana Leak (94) - Counter Lotus Petal (35) unless its controller pays {3}.\n\nPay Mana Cost: {3}', me, 94), 58);
 		expect(h.logs.filter((l) => l.evt === 'ask-unclassified')).toEqual([]);
 		expect(h.logs.filter((l) => l.evt === 'auto-cancelled')).toEqual([{ evt: 'auto-cancelled', matchId: h.match.id, seat: 0, cost: '{3}', own: false }]);
@@ -2832,13 +2634,13 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 		// the dead copy of the bar that press made: Auto dead and Cancel dead, which no rule answers.
 		vi.useFakeTimers();
 		try {
-			const h = harness();
+			const h = harness({}, { open: true });
 			const me = playerOf(h, 0);
 			push(h, 0, autoBar(false, me), 268);
 			vi.advanceTimersByTime(PROMPT_HOLD_FLUSH_MS);
-			expect(frames(h, 0).at(-1)).toMatchObject({ method: 'updateButtons', label2: 'Cancel', enable2: true });
+			expect(framesFor(h, 0).at(-1)).toMatchObject({ method: 'updateButtons', label2: 'Cancel', enable2: true });
 			expect(h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonCancel' }), 268)).toEqual({ ok: true });
-			push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [23, 13].map((id) => ({ kind: 'card', id })) }, 268);
+			push(h, 0, weaklyFrame([23, 13]), 268);
 			push(h, 0, prompt("Crater's Claws (39) - deals 12 damage to Savage Knuckleblade (2). (X=10)\n\nPay Mana Cost: {10}{R}", me, 39), 268);
 			expect(h.logs.filter((l) => l.evt === 'ask-unclassified')).toEqual([]);
 			// The seat's own Cancel is the answer: the server presses nothing on top of it.
@@ -2853,15 +2655,15 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 		// Run 40545910222 (w68-pay): alice clicks Izzet Signet inside Divination's payment. The Signet's {1}
 		// opens a payment of its own; when it closes Forge re-sends Divination's prompt once at {2}{U} with
 		// one source left, then at {1}.
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		const divination = (cost: string) => prompt(`Divination (102) - Alice draws two cards.\n\nPay Mana Cost: ${cost}`, me, 102);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [109, 110, 111].map((id) => ({ kind: 'card', id })) });
+		push(h, 0, weaklyFrame([109, 110, 111]));
 		push(h, 0, autoBar(false, me));
 		push(h, 0, divination('{2}{U}'));
 		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 111 }, otherCardViewsToSelect: [], triggerEvent: null }));
 		push(h, 0, prompt('Izzet Signet (111) - {1}, {T}: Add {U}{R}.\n\nPay Mana Cost: {1}', me, 111));
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 110 }] });
+		push(h, 0, weaklyFrame([110]));
 		push(h, 0, autoBar(false, me));
 		push(h, 0, divination('{2}{U}'));
 		push(h, 0, divination('{1}'));
@@ -2875,7 +2677,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 	});
 
 	it('cancels each of two payments of the same cost back to back: two Punishing Fires are two payments', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		for (const id of [88, 89]) {
 			push(h, 0, autoBar(false, me));
@@ -2889,20 +2691,20 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 	});
 
 	it('cancels an attack tax a highlighted source cannot finish, and the next attacker’s right behind it', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		// One Mountain is what Forge highlights for {2}: it pays part, and part is no payment.
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }] });
+		push(h, 0, weaklyFrame([67]));
 		push(h, 0, autoBar(false, me));
 		push(h, 0, prompt('Pay additional cost to declare Grizzly Bears (87) an attacker\nGrizzly Bears (87) - \n\nPay Mana Cost: {2}', me));
 		push(h, 0, autoBar(false, me));
 		push(h, 0, prompt('Pay additional cost to declare Hill Giant (88) an attacker\nHill Giant (88) - \n\nPay Mana Cost: {2}', me));
 		expect(h.host.commands.filter((c) => c.t === 'cancel-payment')).toHaveLength(2);
-		expect(frames(h, 0).filter((f) => f.method === 'showPromptMessage' && /Pay Mana Cost/.test(f.message))).toEqual([]);
+		expect(framesFor(h, 0).filter((f) => f.method === 'showPromptMessage' && /Pay Mana Cost/.test(f.message))).toEqual([]);
 	});
 
 	it('never cancels a payment Auto was pressed for: Forge is paying it between its taps', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Pay Mana Cost: {1}{U}', me));
@@ -2913,9 +2715,9 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 	});
 
 	it('never presses it when Forge’s Auto is live — that is the payment’s business', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 67 }, { kind: 'card', id: 68 }] });
+		push(h, 0, weaklyFrame([67, 68]));
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Pay Mana Cost: {1}{U}', me));
 		// The Auto press is the PAYMENT's business and is expected under the
@@ -2926,7 +2728,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 	});
 
 	it('full control leaves the Cancel to the player', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		h.match.session.setFullControl(0, true);
 		unpayable(h, 0);
 		expect(h.host.commands.filter(pressed)).toEqual([]);
@@ -2934,7 +2736,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 	});
 
 	it('is per seat, like every other shortcut', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		h.match.session.setFullControl(0, true);
 		unpayable(h, 0);
 		unpayable(h, 1);
@@ -2953,7 +2755,7 @@ describe('wave 52 §S — mana sources, the phase-restricted stop, the chosen co
 	const card = (id: number) => ({ kind: 'card' as const, id });
 	/** Seat 0 watching seat 1's spell on the stack — a window only "nothing to do" can pass. */
 	function stackWindow(cards: number[], manaOnly?: number[], land?: number): Harness {
-		const h = harness();
+		const h = harness({}, { open: true });
 		const me = playerOf(h, 0);
 		if (land !== undefined) putCreature(h, 0, land, ['Land']);
 		putOnStack(h, 0, 5, playerOf(h, 1));
@@ -3001,7 +2803,7 @@ describe('wave 52 §S — mana sources, the phase-restricted stop, the chosen co
 
 	const UPKEEP = 'Priority: A\nTurn: 4 (A)\nPhase: Upkeep step\nStack: Empty';
 	function upkeep(phaseRestricted: number[] | undefined, policy?: StopPolicy): Harness {
-		const h = harness(policy);
+		const h = harness({ stopPolicy: policy }, { open: true });
 		const me = playerOf(h, 0);
 		push(h, 0, {
 			kind: 'notify',
@@ -3084,54 +2886,47 @@ describe('wave 52 §S — mana sources, the phase-restricted stop, the chosen co
 			],
 			triggerEvent: null,
 		});
-		const ask = frames(h, 0).find((f) => f.kind === 'ask' && f.method === 'getAbilityToPlay');
+		const ask = framesFor(h, 0).find((f) => f.kind === 'ask' && f.method === 'getAbilityToPlay');
 		if (ask === undefined || ask.kind !== 'ask') throw new Error('the ability ask never reached the seat');
 		const reply = ClientFrameSchema.parse({ kind: 'reply', callId: ask.callId, method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: chosen } });
 		expect(h.match.session.fromClient(0, reply)).toEqual({ ok: true });
 	}
 	function confirm(h: Harness, hostCard: number, abilityId: number, message = 'Do you want to sacrifice Augur of Skulls?', input?: number, cost = true): void {
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: me }, label1: 'Yes', label2: 'No', enable1: true, enable2: true, focus1: true }, input);
-		push(h, 0, {
-			kind: 'notify',
-			method: 'showPromptMessage',
-			player: { kind: 'player', id: me },
-			message,
-			card: null,
-			confirmAbility: { hostCard: card(hostCard), abilityId, ...(cost ? { cost } : {}) },
-		}, input);
+		push(h, 0, buttonsFrame({ owner: me, label1: 'Yes', label2: 'No' }), input);
+		push(h, 0, { ...promptFrame(message, { player: me }), confirmAbility: { hostCard: card(hostCard), abilityId, ...(cost ? { cost } : {}) } }, input);
 	}
 	const confirmed = (h: Harness) => h.logs.filter((l) => l.evt === 'auto-confirmed').length;
 
 	it('(B) the cost confirm for the ability the seat just chose answers Yes, once', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		choose(h, 9002);
-		const before = frames(h, 0).length;
+		const before = framesFor(h, 0).length;
 		confirm(h, 70, 9002, undefined, 1);
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([{ t: 'act', seat: 0, frame: { kind: 'act', method: 'selectButtonOk' } }]);
 		expect(confirmed(h)).toBe(1);
 		// Nothing is sent for a window the server answers: not the question, and
 		// not its bar, which the seat's own choice already left disabled.
-		expect(frames(h, 0)).toHaveLength(before);
+		expect(framesFor(h, 0)).toHaveLength(before);
 		// Forge showing the same input again before the Yes reaches it is that
 		// same window: withheld, and not pressed twice.
 		confirm(h, 70, 9002, undefined, 1);
 		expect(h.host.commands.filter((c) => c.t === 'act')).toHaveLength(1);
-		expect(frames(h, 0)).toHaveLength(before);
+		expect(framesFor(h, 0)).toHaveLength(before);
 		expect(h.logs.filter((l) => l.evt === 'prompt-withheld').map((l) => [l.why, l.input])).toEqual([
 			['auto-confirm', 1],
 			['repeat', 1],
 		]);
 		// Once Forge has moved on, the choice is spent: the same confirm again is the player's.
 		push(h, 0, { kind: 'notify', method: 'clearWeaklySelectable' });
-		const moved = frames(h, 0).length;
+		const moved = framesFor(h, 0).length;
 		confirm(h, 70, 9002, undefined, 2);
 		expect(confirmed(h)).toBe(1);
-		expect(frames(h, 0).slice(moved).map((f) => f.method)).toEqual(['updateButtons', 'showPromptMessage']);
+		expect(framesFor(h, 0).slice(moved).map((f) => f.method)).toEqual(['updateButtons', 'showPromptMessage']);
 	});
 
 	it('(B) a cost with two parts asks twice, and each of its confirms answers Yes once (Lion’s Eye Diamond)', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		choose(h, 9002);
 		confirm(h, 70, 9002, 'Do you want to discard your hand?');
 		push(h, 0, { kind: 'notify', method: 'clearWeaklySelectable' });
@@ -3143,9 +2938,9 @@ describe('wave 52 §S — mana sources, the phase-restricted stop, the chosen co
 	it('(B) a second Lion’s Eye Diamond, with no hand left to discard: its two confirms follow with nothing between, and each is answered (m-474ce1ddd243)', () => {
 		// Prod, 2026-11-08: the second LED's "sacrifice it?" was taken for a repeat of its "discard your
 		// hand?" (one ability, one card) and withheld unanswered; Forge waited on it and the seat saw nothing.
-		const h = harness();
+		const h = harness({}, { open: true });
 		choose(h, 9002);
-		const before = frames(h, 0).length;
+		const before = framesFor(h, 0).length;
 		confirm(h, 70, 9002, 'Do you want to discard your hand?', 11);
 		confirm(h, 70, 9002, "Sacrifice Lion's Eye Diamond?", 12);
 		expect(confirmed(h)).toBe(2);
@@ -3155,11 +2950,11 @@ describe('wave 52 §S — mana sources, the phase-restricted stop, the chosen co
 			['auto-confirm', 12],
 		]);
 		expect(h.logs.filter((l) => l.evt === 'repeat-unproven')).toEqual([{ evt: 'repeat-unproven', matchId: h.match.id, seat: 0, input: 12, answered: 11 }]);
-		expect(frames(h, 0)).toHaveLength(before);
+		expect(framesFor(h, 0)).toHaveLength(before);
 	});
 
 	it('a window with no input from the bridge is never a repeat: its copy is decided again', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		choose(h, 9002);
 		confirm(h, 70, 9002);
 		confirm(h, 70, 9002);
@@ -3168,11 +2963,11 @@ describe('wave 52 §S — mana sources, the phase-restricted stop, the chosen co
 
 	describe('a withheld window Forge stays on', () => {
 		afterEach(() => vi.useRealTimers());
-		const shownConfirms = (h: Harness) => frames(h, 0).filter((f) => f.method === 'showPromptMessage' && f.confirmAbility !== undefined);
+		const shownConfirms = (h: Harness) => framesFor(h, 0).filter((f) => f.method === 'showPromptMessage' && f.confirmAbility !== undefined);
 
 		it('is shown to the seat, its bar live, once Forge’s input queue has not moved for STUCK_WINDOW_MS', () => {
 			vi.useFakeTimers();
-			const h = harness();
+			const h = harness({}, { open: true });
 			choose(h, 9002);
 			confirm(h, 70, 9002, undefined, 1);
 			confirm(h, 70, 9002, undefined, 1);
@@ -3180,14 +2975,14 @@ describe('wave 52 §S — mana sources, the phase-restricted stop, the chosen co
 			expect(shownConfirms(h)).toEqual([]);
 			vi.advanceTimersByTime(1);
 			expect(shownConfirms(h)).toHaveLength(1);
-			expect(frames(h, 0).filter((f) => f.method === 'updateButtons').at(-1)).toMatchObject({ label1: 'Yes', enable1: true });
+			expect(framesFor(h, 0).filter((f) => f.method === 'updateButtons').at(-1)).toMatchObject({ label1: 'Yes', enable1: true });
 			expect(h.logs.filter((l) => l.evt === 'stuck-window')).toEqual([{ evt: 'stuck-window', matchId: h.match.id, seat: 0, kind: 'other', withheld: 'repeat', input: 1, ms: 5000 }]);
 			expect(h.host.commands.filter((c) => c.t === 'act')).toHaveLength(1);
 		});
 
 		it('is never shown once Forge’s queue moves past it', () => {
 			vi.useFakeTimers();
-			const h = harness();
+			const h = harness({}, { open: true });
 			choose(h, 9002);
 			confirm(h, 70, 9002, undefined, 1);
 			h.host.push({ t: 'input', seat: 0, open: false } as never);
@@ -3198,7 +2993,7 @@ describe('wave 52 §S — mana sources, the phase-restricted stop, the chosen co
 
 		it('is never shown once Forge asks something', () => {
 			vi.useFakeTimers();
-			const h = harness();
+			const h = harness({}, { open: true });
 			choose(h, 9002);
 			confirm(h, 70, 9002, undefined, 1);
 			push(h, 0, oneAbilityAsk('s0-77'));
@@ -3209,39 +3004,39 @@ describe('wave 52 §S — mana sources, the phase-restricted stop, the chosen co
 	});
 
 	it('(B) an optional trigger’s confirm still asks — it names the trigger, not the chosen ability', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		choose(h, 9002);
 		confirm(h, 71, 555);
 		expect(confirmed(h)).toBe(0);
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([]);
-		expect(frames(h, 0).filter((f) => f.method === 'showPromptMessage' && f.confirmAbility !== undefined)).toHaveLength(1);
+		expect(framesFor(h, 0).filter((f) => f.method === 'showPromptMessage' && f.confirmAbility !== undefined)).toHaveLength(1);
 	});
 
 	it('an optional additional cost of the spell the seat chose still asks: the bridge marks no cost on it (Offspring, m-b05f9d974d63)', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		choose(h, 9002);
-		const before = frames(h, 0).length;
+		const before = framesFor(h, 0).length;
 		confirm(h, 70, 9002, 'Pay for Offspring? {B}', 199, false);
 		expect(confirmed(h)).toBe(0);
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([]);
-		expect(frames(h, 0).slice(before).map((f) => f.method)).toEqual(['updateButtons', 'showPromptMessage']);
+		expect(framesFor(h, 0).slice(before).map((f) => f.method)).toEqual(['updateButtons', 'showPromptMessage']);
 		// The spell's own cost, asked after it, is still answered for the seat.
 		confirm(h, 70, 9002, 'Sacrifice a creature?', 200);
 		expect(confirmed(h)).toBe(1);
 	});
 
 	it('(B) the other ability of the same card, or a confirm with no choice before it, still asks', () => {
-		const other = harness();
+		const other = harness({}, { open: true });
 		choose(other, 9001);
 		confirm(other, 70, 9002);
 		expect(confirmed(other)).toBe(0);
-		const none = harness();
+		const none = harness({}, { open: true });
 		confirm(none, 70, 9002);
 		expect(confirmed(none)).toBe(0);
 	});
 
 	it('(B) a priority prompt ends the activation: a later confirm for that ability is the player’s', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		choose(h, 9002);
 		push(h, 0, prompt(MY_STOP_MESSAGE, playerOf(h, 0)));
 		confirm(h, 70, 9002);
@@ -3249,7 +3044,7 @@ describe('wave 52 §S — mana sources, the phase-restricted stop, the chosen co
 	});
 
 	it('(B) full control answers it too: the seat chose that ability, there is nothing left to ask', () => {
-		const held = harness();
+		const held = harness({}, { open: true });
 		held.match.session.setFullControl(0, true);
 		choose(held, 9002);
 		confirm(held, 70, 9002);
@@ -3337,24 +3132,17 @@ describe("an optional search's \"Search your hand?\" — answered when No gains 
 	/** Forge's question before an optional search's card choice, as the bridge names it (Aether Vial's). */
 	function searchConfirm(h: Harness, search: (me: number) => Search, message = 'Search your hand?'): void {
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: me }, label1: 'Yes', label2: 'No', enable1: true, enable2: true, focus1: true });
-		push(h, 0, {
-			kind: 'notify',
-			method: 'showPromptMessage',
-			player: { kind: 'player', id: me },
-			message,
-			card: null,
-			confirmAbility: { hostCard: card(70), abilityId: 9003, search: search(me) },
-		});
+		push(h, 0, buttonsFrame({ owner: me, label1: 'Yes', label2: 'No' }));
+		push(h, 0, { ...promptFrame(message, { player: me }), confirmAbility: { hostCard: card(70), abilityId: 9003, search: search(me) } });
 	}
 	const own =
 		(origin: Search['origin'], mayChooseNothing = true) =>
 		(me: number): Search => ({ origin, player: { kind: 'player', id: me }, mayChooseNothing });
 	const presses = (h: Harness) => h.host.commands.filter((c) => c.t === 'act');
-	const shown = (h: Harness) => frames(h, 0).filter((f) => f.kind === 'notify' && f.method === 'showPromptMessage' && f.message.startsWith('Search'));
+	const shown = (h: Harness) => framesFor(h, 0).filter((f) => f.kind === 'notify' && f.method === 'showPromptMessage' && f.message.startsWith('Search'));
 
 	it('a search of its own hand, with a choice that may be none, is answered Yes and never shown', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		searchConfirm(h, own(['Hand']));
 		expect(presses(h)).toEqual([{ t: 'act', seat: 0, frame: { kind: 'act', method: 'selectButtonOk' } }]);
 		expect(h.logs.filter((l) => l.evt === 'auto-confirmed').map((l) => l.why)).toEqual(['searching its own hand costs nothing, and the choice after may be none']);
@@ -3363,27 +3151,27 @@ describe("an optional search's \"Search your hand?\" — answered when No gains 
 	});
 
 	it('a library search is the seat’s: No spares it the shuffle', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		searchConfirm(h, own(['Library']), 'Search your library?');
 		expect(presses(h)).toEqual([]);
 		expect(shown(h)).toHaveLength(1);
-		const both = harness();
+		const both = harness({}, { open: true });
 		searchConfirm(both, own(['Hand', 'Library']), 'Search your hand and library?');
 		expect(presses(both)).toEqual([]);
 	});
 
 	it('a search whose choice must take a card is the seat’s: No is the only way to take none', () => {
-		const h = harness();
+		const h = harness({}, { open: true });
 		searchConfirm(h, own(['Hand'], false));
 		expect(presses(h)).toEqual([]);
 		expect(shown(h)).toHaveLength(1);
 	});
 
 	it('another player’s hand is the seat’s question, full control or not', () => {
-		const theirs = harness();
+		const theirs = harness({}, { open: true });
 		searchConfirm(theirs, (me) => ({ origin: ['Hand'], player: { kind: 'player', id: me + 1 }, mayChooseNothing: true }), "Search Bob's hand?");
 		expect(presses(theirs)).toEqual([]);
-		const full = harness();
+		const full = harness({}, { open: true });
 		full.match.session.setFullControl(0, true);
 		searchConfirm(full, (me) => ({ origin: ['Hand'], player: { kind: 'player', id: me + 1 }, mayChooseNothing: true }), "Search Bob's hand?");
 		expect(presses(full)).toEqual([]);
@@ -3424,11 +3212,11 @@ describe("an optional search's \"Search your hand?\" — answered when No gains 
 describe('full control asks only real questions', () => {
 	const card = (id: number) => ({ kind: 'card' as const, id });
 	function fullControl(): Harness {
-		const h = harness();
+		const h = harness({}, { open: true });
 		h.match.session.setFullControl(0, true);
 		return h;
 	}
-	const asked = (h: Harness, callId: string) => frames(h, 0).filter((f) => f.kind === 'ask' && f.callId === callId);
+	const asked = (h: Harness, callId: string) => framesFor(h, 0).filter((f) => f.kind === 'ask' && f.callId === callId);
 	const replies = (h: Harness) => h.host.commands.filter((c) => c.t === 'reply');
 
 	it('a one-ability getAbilityToPlay (a trigger, nobody clicked) is answered with that ability', () => {
@@ -3451,7 +3239,7 @@ describe('full control asks only real questions', () => {
 		push(h, 0, { kind: 'ask', callId: 'fc-two', method: 'getChoices', message: 'Choose', min: 1, max: 1, choices: [1, 2].map((i) => ({ key: `k${i}`, label: `option ${i}`, ref: null })), selected: [] });
 		push(h, 0, fixture('getAbilityToPlay.json'));
 		expect(asked(h, 'fc-two')).toHaveLength(1);
-		expect(frames(h, 0).filter((f) => f.kind === 'ask' && f.method === 'getAbilityToPlay')).toHaveLength(1);
+		expect(framesFor(h, 0).filter((f) => f.kind === 'ask' && f.method === 'getAbilityToPlay')).toHaveLength(1);
 		expect(replies(h)).toEqual([]);
 	});
 
@@ -3473,41 +3261,34 @@ describe('full control asks only real questions', () => {
 		// The seat's own click: its browser answers (and says what it played), the server does not.
 		expect(asked(h, 'lotus')).toHaveLength(1);
 		expect(h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: 'lotus', method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9002 } }))).toEqual({ ok: true });
-		const before = frames(h, 0).length;
-		push(h, 0, { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: me }, label1: 'Yes', label2: 'No', enable1: true, enable2: true, focus1: true });
-		push(h, 0, { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: me }, message: 'Sacrifice Black Lotus?', card: null, confirmAbility: { hostCard: card(70), abilityId: 9002, cost: true } });
+		const before = framesFor(h, 0).length;
+		push(h, 0, buttonsFrame({ owner: me, label1: 'Yes', label2: 'No' }));
+		push(h, 0, { ...promptFrame('Sacrifice Black Lotus?', { player: me }), confirmAbility: { hostCard: card(70), abilityId: 9002, cost: true } });
 		expect(h.host.commands.filter((c) => c.t === 'act' && c.seat === 0).at(-1)).toEqual({ t: 'act', seat: 0, frame: { kind: 'act', method: 'selectButtonOk' } });
-		expect(frames(h, 0).slice(before).filter((f) => f.method === 'showPromptMessage')).toEqual([]);
+		expect(framesFor(h, 0).slice(before).filter((f) => f.method === 'showPromptMessage')).toEqual([]);
 		expect(h.logs).toContainEqual(expect.objectContaining({ evt: 'prompt-withheld', seat: 0, why: 'auto-confirm' }));
 	});
 
 	it('Aether Vial: "Search your hand?" is answered as it is by default', () => {
 		const h = fullControl();
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: me }, label1: 'Yes', label2: 'No', enable1: true, enable2: true, focus1: true });
-		push(h, 0, {
-			kind: 'notify',
-			method: 'showPromptMessage',
-			player: { kind: 'player', id: me },
-			message: 'Search your hand?',
-			card: null,
-			confirmAbility: { hostCard: card(70), abilityId: 9003, search: { origin: ['Hand'], player: { kind: 'player', id: me }, mayChooseNothing: true } },
-		});
+		push(h, 0, buttonsFrame({ owner: me, label1: 'Yes', label2: 'No' }));
+		push(h, 0, { ...promptFrame('Search your hand?', { player: me }), confirmAbility: { hostCard: card(70), abilityId: 9003, search: { origin: ['Hand'], player: { kind: 'player', id: me }, mayChooseNothing: true } } });
 		expect(h.host.commands.filter((c) => c.t === 'act' && c.seat === 0)).toEqual([{ t: 'act', seat: 0, frame: { kind: 'act', method: 'selectButtonOk' } }]);
 	});
 
 	it('an optional trigger’s "may" is still asked — it names the trigger, not a chosen ability', () => {
 		const h = fullControl();
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: me }, label1: 'Yes', label2: 'No', enable1: true, enable2: true, focus1: true });
-		push(h, 0, { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: me }, message: 'Use triggered ability of Augur?', card: null, confirmAbility: { hostCard: card(71), abilityId: 555 } });
+		push(h, 0, buttonsFrame({ owner: me, label1: 'Yes', label2: 'No' }));
+		push(h, 0, { ...promptFrame('Use triggered ability of Augur?', { player: me }), confirmAbility: { hostCard: card(71), abilityId: 555 } });
 		expect(h.host.commands.filter((c) => c.t === 'act' && c.seat === 0)).toEqual([]);
 	});
 
 	it('every priority window still stops, and no payment is pressed', () => {
 		const h = fullControl();
 		const me = playerOf(h, 0);
-		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [] });
+		push(h, 0, weaklyFrame([]));
 		push(h, 0, prompt(PRIORITY_MESSAGE.replace('Priority: B', 'Priority: A'), me));
 		push(h, 0, buttons(true, me));
 		push(h, 0, { kind: 'notify', method: 'setWeaklySelectable', cards: [card(67)] });

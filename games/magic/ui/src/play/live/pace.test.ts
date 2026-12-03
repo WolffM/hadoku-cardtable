@@ -10,6 +10,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INPUT_FRAMES } from '@hadoku/forge-wire';
+import { buttonsFrame, promptFrame } from '../../../../packages/forge-wire/src/frames.testing.ts';
 
 import { unlockAfter } from '../motion.ts';
 import type { Stage, StageHold } from '@hadoku/ui-shell/motion';
@@ -665,21 +666,20 @@ describe('pacedMatchTransport: one act at a time', () => {
 
   it('a prompt line under a dead bar is no decision: held behind a gap, it reports nothing; a live bar is one', async () => {
     // wresolve-chain on a loaded claw (run 42248044760): "Waiting for Bob..." after the killing trigger, behind its gap.
-    const prompt = (message: string) => ({ frame: { kind: 'notify', method: 'showPromptMessage', message }, matchId: 'm-1' });
-    const bar = (live: boolean) => ({ frame: { kind: 'notify', method: 'updateButtons', label1: 'OK', label2: 'Cancel', enable1: live, enable2: false }, matchId: 'm-1' });
+
     const inner = fakeInner();
     const { received } = paced(inner, { stage: fakeBoard().stage });
     inner.deliver({ ...(HAND_OUT as object), matchId: 'm-1' });
     inner.deliver({ ...(DEFAULT_DELTA as object), matchId: 'm-1' });
-    inner.deliver(prompt('Waiting for Bob...'));
-    inner.deliver(bar(false));
+    inner.deliver({ frame: promptFrame('Waiting for Bob...'), matchId: 'm-1' });
+    inner.deliver({ frame: buttonsFrame({ enable1: false, enable2: false }), matchId: 'm-1' });
     await vi.advanceTimersByTimeAsync(PACE_DELAYS_MS.default + 1);
     expect(received).toHaveLength(4);
     expect(inner.emits).toEqual([]);
 
     inner.deliver({ ...(DEFAULT_DELTA as object), matchId: 'm-1' });
-    inner.deliver(prompt('Priority: Alice'));
-    inner.deliver(bar(true));
+    inner.deliver({ frame: promptFrame('Priority: Alice'), matchId: 'm-1' });
+    inner.deliver({ frame: buttonsFrame({ enable2: false }), matchId: 'm-1' });
     await vi.advanceTimersByTimeAsync(PACE_DELAYS_MS.default + 1);
     expect(received).toHaveLength(7);
     expect(inner.emits.map((e) => (e.payload as { data: { method: string } }).data.method)).toEqual(['updateButtons']);
@@ -923,7 +923,7 @@ describe('the seat’s own act', () => {
     const sent = (method: string) => ({ matchId: 'm1', frame: { kind: 'act', method } });
     const attacking = (id: number) => deltaOf({ [`c${id}`]: { _type: 0, _id: id, Attacking: { t: 'bool', v: true } } });
     const blocking = (id: number) => deltaOf({ [`c${id}`]: { _type: 0, _id: id, Blocking: { t: 'bool', v: true } } });
-    const PROMPT = { frame: { kind: 'notify', method: 'showPromptMessage', message: 'Declare attackers' } };
+    const PROMPT = { frame: promptFrame('Declare attackers') };
     const step = (v: string) => deltaOf({ g: { _type: 3, _id: 1, Phase: { t: 'enum', c: 'PhaseType', v } } });
     const ATTACKERS_STEP = step('COMBAT_DECLARE_ATTACKERS');
     const BLOCKERS_STEP = step('COMBAT_DECLARE_BLOCKERS');
@@ -1268,8 +1268,7 @@ describe('a chain of resolutions nobody decides between', () => {
     expect(received.slice(triggers.length)).toEqual([...chain.slice(0, 16), ASK]);
   });
 
-  const bar = (live: boolean) => ({ frame: { kind: 'notify', method: 'updateButtons', label1: 'OK', label2: 'Cancel', enable1: live, enable2: false } });
-  const WAITING = { frame: { kind: 'notify', method: 'showPromptMessage', message: 'Waiting for Alice...' } };
+  const WAITING = { frame: promptFrame('Waiting for Alice...') };
 
   it('a live button bar mid-chain is the seat able to act: the rest catch up and the bar is up at once', async () => {
     const { inner, received } = watch(ALICE);
@@ -1277,7 +1276,7 @@ describe('a chain of resolutions nobody decides between', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     for (const f of chain.slice(0, 16)) inner.deliver(f);
     await vi.advanceTimersByTimeAsync(RESOLVE_CHAIN_GAP_MS + 2);
-    const live = bar(true);
+    const live = { frame: buttonsFrame({ enable2: false }) };
     inner.deliver(live);
     await vi.advanceTimersByTimeAsync(4);
     expect(received.at(-1)).toBe(live);
@@ -1292,7 +1291,7 @@ describe('a chain of resolutions nobody decides between', () => {
     board.busy(true);
     inner.deliver(chain[0]!);
     inner.deliver(WAITING);
-    inner.deliver(bar(false));
+    inner.deliver({ frame: buttonsFrame({ enable1: false, enable2: false }) });
     for (const f of chain.slice(1)) inner.deliver(f);
     await run(() => times.length === N);
     for (const g of gaps(times)) expect(g, `gaps ${gaps(times).join(',')}`).toBeGreaterThanOrEqual(RESOLVE_CHAIN_GAP_MS);
@@ -1310,8 +1309,8 @@ describe('a chain of resolutions nobody decides between', () => {
     await vi.advanceTimersByTimeAsync(PACE_DELAYS_MS.resolve);
     expect(received).toHaveLength(3);
     board.busy(true); // his Doom Blade's slice and the Bears' death
-    const PROMPT = { frame: { kind: 'notify', method: 'showPromptMessage', message: 'Priority: Alice' } };
-    for (const f of [INPUT_NOTIFY, PROMPT, bar(true)]) inner.deliver(f);
+    const PROMPT = { frame: promptFrame('Priority: Alice') };
+    for (const f of [INPUT_NOTIFY, PROMPT, { frame: buttonsFrame({ enable2: false }) }]) inner.deliver(f);
     await vi.advanceTimersByTimeAsync(2_000);
     expect(received, 'nothing of her decision shows while his effect plays').toHaveLength(3);
     board.busy(false);

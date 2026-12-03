@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
+import { deltaFrame, promptFrame } from '../../../../packages/forge-wire/src/frames.testing.ts';
 
 import { loadTranscript } from '../fixtures/transcript.js';
 import type { BridgeLine } from '../bridge-protocol.js';
@@ -10,15 +11,11 @@ function setGameView(seat: number, gameView: Record<string, { _type: number; _id
 }
 
 function delta(seat: number, objectDeltas: Record<string, Record<string, unknown>>): BridgeLine {
-	return {
-		t: 'frame',
-		seat,
-		frame: { kind: 'notify', method: 'applyDelta', payload: { packet: { seq: 0, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas } } },
-	};
+	return { t: 'frame', seat, frame: deltaFrame(0, objectDeltas) };
 }
 
 function prompt(seat: number, message: string): BridgeLine {
-	return { t: 'frame', seat, frame: { kind: 'notify', method: 'showPromptMessage', message } };
+	return { t: 'frame', seat, frame: promptFrame(message) };
 }
 
 describe('STATE_METHODS / isStateLine', () => {
