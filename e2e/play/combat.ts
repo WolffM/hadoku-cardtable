@@ -209,9 +209,16 @@ export async function dragBlockHome(page: Page, blockerId: number): Promise<void
   await page.mouse.up();
 }
 
-/** A click and a second click on a creature already blocking: it leaves combat. */
+/**
+ * A click and a second click on a creature already blocking: it leaves combat. Pressed once Forge
+ * offers it again: the press that made the block darkens the blocker until Forge's next offer, and
+ * the board can draw the block a frame before that offer (6–24 ms on a claw), so a blocker read as
+ * blocking is not yet one a press reaches.
+ */
 export async function undoBlock(page: Page, blockerId: number): Promise<void> {
-  await clickCombat(boardCard(page, blockerId));
+  const blocker = boardCard(page, blockerId);
+  await expect(blocker, `blocker ${blockerId} is offered again`).toHaveAttribute('data-selectable', /.*/, { timeout: 10_000 });
+  expect(await clickCombat(blocker), `blocker ${blockerId} pressed`).toBe(true);
 }
 
 /**
