@@ -2,7 +2,7 @@
  * A test's hand-built room list entry: a 1v1 table, a pod and a room view, each with every field the
  * front page reads and the room's default settings. A test passes only the fields it is about.
  */
-import { DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS, type MagicRoomGame, type PodView, type RoomTable } from '@hadoku/shared';
+import { CONSTRUCTED_GAME_TYPE, DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS, type MagicRoomGame, type PodView, type RoomTable } from '@hadoku/shared';
 
 import type { RoomView } from '../rooms/api.ts';
 
@@ -39,7 +39,7 @@ export const room = ({ format = '2026-01-01', mode = 'classic', modeOptions = {}
     name: 'Table',
     creator: '',
     leader: '',
-    gameType: 'constructed-1v1',
+    gameType: CONSTRUCTED_GAME_TYPE,
     settings: { ...DEFAULT_ROOM_SETTINGS },
     locks: { ...OPEN_ROOM_LOCKS },
     locked: false,

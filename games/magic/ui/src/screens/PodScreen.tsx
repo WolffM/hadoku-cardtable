@@ -76,7 +76,8 @@ import {
 import { connectionState, type ConnectionPhase, type ConnectionState } from '../draft/connection.ts';
 import { tallySeats } from '../draft/seatStatus.ts';
 import { initialState, nextTable, type TableState } from '../draft/table.ts';
-import { DraftScreen, DraftSkeleton, PackTools } from '../components/DraftScreen.tsx';
+import { DraftScreen, DraftSkeleton } from '../components/DraftScreen.tsx';
+import { PackTools } from '../components/PackTools.tsx';
 import { mountInspector } from '../play/inspect/index.ts';
 import { navigate, routeHash } from '@hadoku/game-ui/screens/route.ts';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
@@ -358,7 +359,6 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
               if (draft !== null) applyUse(draft, withCard, target);
             }}
             onLean={lean}
-            nextPayload={null}
             buildStore={buildStore}
             arrivedWhole={draft?.arrivedWhole ?? false}
             connection={connection}

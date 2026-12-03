@@ -1,7 +1,7 @@
 /*
  * `RadioCards`: the format tabs' look (`.lobby__format-tabs button`) for a row
- * of native radios. Two classes per selector, so the create form's generic
- * `.rooms__create label` / `.rooms__create input` rules never reach a card.
+ * of native radios. Two classes per selector, so a form's own one-class
+ * `label` / `input` rules never reach a card.
  */
 .radio-cards {
   display: flex;

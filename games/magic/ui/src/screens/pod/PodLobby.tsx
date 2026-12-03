@@ -1,7 +1,7 @@
 /*
  * A pod's lobby, for a draft room and a Constructed tournament alike: the
  * seat strip (`PodSeats`, with its Sit, AI and Close), my Ready, a refused
- * seat change, and the spectators (`../RoomSpectators.tsx`), whose open slot
+ * seat change, and the spectators (game-ui's `SpectatorRow`), whose open slot
  * gives my seat back. `children` is the one per-type
  * input under the strip: a draft's pool picker, Classic's deck chooser.
  *
@@ -22,7 +22,7 @@ import type { RoomMember } from '../../rooms/api.ts';
 import { aiPod, botReplacesPodSeat, closePod, passRoomLeader, removeFromPodSeat, sitPod, splitPod, standPod, startSplitDraft, type PodActionOutcome } from './client.ts';
 import { PodSeats } from './PodSeats.tsx';
 import { membersHere } from '@hadoku/game-ui/seats/platform.ts';
-import { RoomSpectators } from '../RoomSpectators.tsx';
+import { SpectatorRow } from '@hadoku/game-ui/seats/SpectatorRow.tsx';
 import { PodSplit, PodSplitAction, standingPods } from './PodSplit.tsx';
 import { ReadyToggle } from './ReadyToggle.tsx';
 import { podPlayers, type PodView } from './wire.ts';
@@ -147,7 +147,7 @@ export function PodLobby({ testId, roomId, pod, members, here, leaderId, myMembe
             </p>
           )}
           {!splitStands && (
-            <RoomSpectators
+            <SpectatorRow
               under
               spectators={membersHere(members, here, myMemberId).filter((m) => !podPlayers(pod).has(m.id))}
               myId={myMemberId}

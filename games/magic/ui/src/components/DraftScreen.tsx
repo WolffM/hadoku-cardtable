@@ -62,7 +62,6 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { usePrefs } from "@wolffm/prefs-client/react";
 
 import type { ConnectionState } from "../draft/connection.ts";
 import { viewerSeat, type DraftView } from "../draft/types.ts";
@@ -86,35 +85,20 @@ import {
 import { BurnPile, type BurnArrival } from "./BurnPile.tsx";
 import { ConnectionBanner } from "@hadoku/game-ui/components/ConnectionBanner.tsx";
 import { DeckView } from "./DeckView.tsx";
-import {
-  CARD_RATIO,
-  cssPx,
-  fitGrid,
-  smallestFitHeight,
-  useBox,
-  useFitScale,
-} from "./cardFit.ts";
+import { useFitScale } from "./cardFit.ts";
+import { fitToWindow, PackDivider } from "./draftFit.tsx";
 import { useNewPackSound } from "../draft/packSound.ts";
 import {
-  FAN_MIN_WIDTH,
   fanEdgeX,
-  fanGeometry,
   fanLayer,
   fanX,
-  MAX_CARD_H,
-  packFitStyle,
-  PACK_ROW_MIN,
-  packRowHeight,
   PackView,
-  phoneFanGeometry,
   PickRope,
-  POOL_MIN_H,
-  usePhoneLayout,
+  usePackFit,
   type PackDrop,
   type PackLayout,
 } from "./PackView.tsx";
-import { Icon } from "@wolffm/themes";
-import { Popover, usePopover } from "@hadoku/game-ui/components/Popover.tsx";
+import { PackTools, usePackLayout } from "./PackTools.tsx";
 import type { Area } from "../deck/dragMove.tsx";
 import { PoolView, POOL_ENTER_MS, type PoolEnterRect } from "./PoolView.tsx";
 import { useDraftBuild, type DraftBuildStore } from "../deck/useDraftBuild.ts";
@@ -123,9 +107,7 @@ import { CardSortBar } from "./CardSortBar.tsx";
 import type { ColorSymbolId } from "./ColorSymbol.tsx";
 import { DEFAULT_LAYOUT } from "../deck/cardOrder.ts";
 import { SpectatorNotice } from "./SpectatorNotice.tsx";
-import { nextFrame, prefersReducedMotion } from "@hadoku/ui-shell/motion";
-import { getPlayPrefsClient, PLAY_PREFS_DEFAULTS } from "../play/live/prefs.ts";
-import { uiLength, uiPx } from "@hadoku/ui-shell/settings";
+import { prefersReducedMotion } from "@hadoku/ui-shell/motion";
 import "./draft.css";
 
 const rectOf = (r: DOMRect): PoolEnterRect => ({
@@ -138,15 +120,13 @@ const rectOf = (r: DOMRect): PoolEnterRect => ({
 export interface DraftScreenProps {
   state: TableState;
   onChange: (next: TableState) => void;
-  /** The next authoritative payload, when the fixture stream has one. */
-  nextPayload?: DraftView | null;
   /**
    * Told that the local player took a card, after the optimistic update.
    *
    * The screen still applies the pick to its own state first, so the pool
    * updates the instant it is clicked whatever the source is doing. This is
-   * what a live source uses to send the pick on — in-process today, over a
-   * socket later. Absent for a fixture source, where nothing can be sent.
+   * what a live source uses to send the pick on. Absent for a fixture source,
+   * where nothing can be sent.
    * `options` names the seat's own face-up cards used with the pick and the
    * second card of a two-card pick.
    */
@@ -157,7 +137,6 @@ export interface DraftScreenProps {
   onUse?: (withCard: string, target?: string) => void;
   /** The card this seat would take if its timed pick ran out (`PackView`'s `onLean`); absent where nothing listens. */
   onLean?: (cardId: string | null) => void;
-  onAdvance?: () => void;
   /**
    * What the connection is doing, for the banner above the table.
    *
@@ -172,8 +151,6 @@ export interface DraftScreenProps {
    * it, which is what production wants; a test passes one to read the bytes.
    */
   onDownloadDeck?: (filename: string, text: string) => void;
-  /** The room's name, drawn when there is no `side` to name it. A screen with no room says Draft. */
-  title?: string;
   /** The room's own bar, drawn at the top of the side column (`PodScreen`). */
   side?: ReactNode;
   /** A spectator's choice of whose pack and picks to watch. Absent: the seats are not pressable. */
@@ -184,375 +161,15 @@ export interface DraftScreenProps {
   arrivedWhole?: boolean;
 }
 
-/** The nearest ancestor of `el` that scrolls vertically, if any. */
-function scrollBoxOf(el: HTMLElement): HTMLElement | null {
-  for (
-    let a = el.parentElement;
-    a !== null && a !== document.body;
-    a = a.parentElement
-  ) {
-    if (/^(auto|scroll)$/.test(getComputedStyle(a).overflowY)) return a;
-  }
-  return null;
-}
-
-/**
- * How tall the pack's row must be for the open question over it (`.draft__ask`) to show its first
- * card whole, its words above it: 0 when none is open. A question with no cards needs all of itself.
- */
-function askNeed(body: HTMLElement): number {
-  const ask = body.querySelector<HTMLElement>(":scope > .draft__main > .draft__ask");
-  if (ask === null) return 0;
-  const style = getComputedStyle(ask);
-  const card = ask.querySelector(".draft__ask-choices > .card");
-  if (card === null) return ask.scrollHeight;
-  return (
-    card.getBoundingClientRect().bottom -
-    ask.getBoundingClientRect().top +
-    ask.scrollTop +
-    (parseFloat(style.paddingBottom) || 0) +
-    (parseFloat(style.borderBottomWidth) || 0)
-  );
-}
-
-/**
- * The draft body's ref: exactly as tall as the window below it, so the two
- * rows fill the screen and the page itself never scrolls (`draft.css`,
- * layout), and the pack's row out of that height (`packRowHeight`), fan or
- * grid, leaving the picks' row at least what the pod's column beside them
- * needs at its smallest fit, but never less than a whole card above it (a
- * question's, when one is open): past that the column scrolls. The pod's skeleton (`PodScreen.tsx`) wears it
- * too, so the draft lands on the same lines. Where the player has dragged the
- * divider between the rows (`PackDivider`), the pack's row is their share of
- * the height instead, inside the same floors.
- */
-export function fitToWindow(
-  el: HTMLDivElement | null,
-): (() => void) | undefined {
-  if (el === null || typeof window === "undefined") return undefined;
-  const aside = el.querySelector<HTMLElement>(":scope > .draft__aside");
-  // The box the screen scrolls in when it is not the page: a room's, pinned to the window beside its chat (`chrome.css`).
-  const box = scrollBoxOf(el);
-  const fit = (): void => {
-    // Everything from the body's top to the window's bottom, less whatever
-    // that pushes off the page or out of its box (the shell's padding,
-    // anything after the body): set, measure the overflow, take it back.
-    // Always from the full height, so a window that grows gets the room back.
-    const full = Math.floor(
-      window.innerHeight -
-        (el.getBoundingClientRect().top +
-          window.scrollY +
-          (box?.scrollTop ?? 0)),
-    );
-    el.style.setProperty("--draft-h", `${Math.max(300, full)}px`);
-    const style = getComputedStyle(el);
-    // A phone's column (`draft.css`) scrolls with the page on purpose: there the row is the window's, not what is left of it.
-    const rows = style.display === "grid";
-    const over = rows
-      ? Math.max(
-          document.documentElement.scrollHeight - window.innerHeight,
-          box === null ? 0 : box.scrollHeight - box.clientHeight,
-        )
-      : 0;
-    const height = over > 0 ? Math.max(300, full - over) : Math.max(300, full);
-    if (over > 0) el.style.setProperty("--draft-h", `${height}px`);
-    // A format's burn pile is a row of its own over the pack (`draft__body--burns`): the two rows share what it leaves.
-    const burns = el.querySelector<HTMLElement>(":scope > .draft__main > .burnpile");
-    const inner =
-      height -
-      (parseFloat(style.paddingTop) || 0) -
-      (parseFloat(style.paddingBottom) || 0) -
-      (parseFloat(style.rowGap) || 0) -
-      (burns === null ? 0 : burns.getBoundingClientRect().height + (parseFloat(style.rowGap) || 0));
-    const unit = uiPx(1, el);
-    // Beside the picks, the pod's column must still be whole at its smallest fit: the room's bar is as tall as its room makes it.
-    const keep = Math.max(
-      POOL_MIN_H * unit,
-      rows && aside !== null ? smallestFitHeight(aside) : 0,
-    );
-    const least = Math.max(PACK_ROW_MIN * unit, rows ? askNeed(el) : 0);
-    const share = rows ? packShare() : null;
-    innerOf.set(el, inner);
-    const packRow =
-      share === null
-        ? packRowHeight(inner, unit, keep, least)
-        : Math.max(0, Math.min(share * inner, inner - keep), Math.min(least, inner - POOL_MIN_H * unit));
-    el.style.setProperty("--pack-row", `${packRow.toFixed(1)}px`);
-    el.style.setProperty("--picks-row", `${(inner - packRow).toFixed(1)}px`);
-  };
-  fit();
-  window.addEventListener("resize", fit);
-  window.addEventListener(PACK_SHARE_EVENT, fit);
-  const observer =
-    typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
-  observer?.observe(document.body);
-  // In a pinned box the page never grows: a line drawn above the body (the room's error) is seen by the screen's own size.
-  if (el.parentElement !== null) observer?.observe(el.parentElement);
-  // The column's own parts (a watcher joins the room's bar): measured again on the next frame, not inside
-  // this delivery, where a row that changed would resize the column already reported this frame.
-  let stop: (() => void) | null = null;
-  const parts =
-    typeof ResizeObserver === "undefined"
-      ? null
-      : new ResizeObserver(() => {
-          stop ??= nextFrame(() => {
-            stop = null;
-            fit();
-          });
-        });
-  for (const part of aside?.children ?? []) parts?.observe(part);
-  // A question opening over the pack, or answered, or a burn pile's row coming: its row is measured for it.
-  const main = el.querySelector(":scope > .draft__main");
-  const asks =
-    main === null || typeof MutationObserver === "undefined"
-      ? null
-      : new MutationObserver(fit);
-  if (main !== null) asks?.observe(main, { childList: true });
-  return () => {
-    window.removeEventListener("resize", fit);
-    window.removeEventListener(PACK_SHARE_EVENT, fit);
-    observer?.disconnect();
-    parts?.disconnect();
-    asks?.disconnect();
-    stop?.();
-  };
-}
-
-/**
- * Where the player put the divider between the pack and the picks: the pack row's share of the draft's
- * height, kept in this browser beside the pack's layout (a convenience of the screen in front of them,
- * not a preference to follow them to another). Absent, or storage refused: the row `packRowHeight`
- * gives, today's split.
- */
-export const PACK_SHARE_KEY = "cardtable.draft.pack-share";
-/** Sent when the share changes, so every draft body fits again at once. */
-const PACK_SHARE_EVENT = "cardtable:pack-share";
-/** This page's share: read from storage once, then whatever the divider set (undefined: not read yet). */
-let sharedShare: number | null | undefined;
-/** Each draft body's height for its two rows, as its fit last measured it: what a share is a share of. */
-const innerOf = new WeakMap<Element, number>();
-
-function packShare(): number | null {
-  if (sharedShare !== undefined) return sharedShare;
-  sharedShare = null;
-  try {
-    const n = Number(globalThis.localStorage?.getItem(PACK_SHARE_KEY) ?? "");
-    if (n > 0 && n < 1) sharedShare = n;
-  } catch (error) {
-    // Storage refused (a private window, blocked site data): today's split, for this page.
-    console.warn("[draft] pack share unreadable", error);
-  }
-  return sharedShare;
-}
-
-/** Sets the share (null: today's split again) and fits every draft body to it; `keep` also stores it. */
-function choosePackShare(share: number | null, keep: boolean): void {
-  sharedShare = share;
-  window.dispatchEvent(new Event(PACK_SHARE_EVENT));
-  if (!keep) return;
-  try {
-    if (share === null) globalThis.localStorage?.removeItem(PACK_SHARE_KEY);
-    else globalThis.localStorage?.setItem(PACK_SHARE_KEY, String(share));
-  } catch (error) {
-    // Not kept past this page: the divider still stands where it was put.
-    console.warn("[draft] pack share not stored", error);
-  }
-}
-
-/** One arrow key's move of the divider: a share of the draft's height. */
-const PACK_SHARE_STEP = 0.03;
-
-/**
- * The line between the pack and the picks: dragged, or moved with the arrow keys once focused, it gives
- * the pack the height above it and the picks the rest (the pack's cards scale to their row, as they do
- * to the window). A double-click puts it back where the screen would have it.
- */
-export function PackDivider() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [now, setNow] = useState<number | null>(null);
-  const drag = useRef<{ y: number; row: number; inner: number } | null>(null);
-  /** The body's pack row and the height it is a share of, as last fitted. */
-  const measured = (): { row: number; inner: number } | null => {
-    const body = ref.current?.closest(".draft__body");
-    const inner = body == null ? undefined : innerOf.get(body);
-    if (body == null || inner === undefined || inner <= 0) return null;
-    return { row: parseFloat((body as HTMLElement).style.getPropertyValue("--pack-row")) || 0, inner };
-  };
-  /** Moves it to `share`, then reads back where the floors let it go, so a move past one does not pile up. */
-  const move = (share: number | null, keep: boolean): void => {
-    choosePackShare(share, false);
-    const at = measured();
-    const stood = share === null || at === null ? share : at.row / at.inner;
-    choosePackShare(stood, keep);
-    setNow(at === null ? null : at.row / at.inner);
-  };
-  useEffect(() => {
-    const at = measured();
-    setNow(at === null ? null : at.row / at.inner);
-  }, []);
-  return (
-    <div
-      ref={ref}
-      className="draft__divider"
-      data-testid="pack-divider"
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label="Pack and picks"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={now === null ? undefined : Math.round(now * 100)}
-      tabIndex={0}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        const at = measured();
-        if (at === null) return;
-        e.preventDefault();
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        drag.current = { y: e.clientY, ...at };
-      }}
-      onPointerMove={(e) => {
-        const from = drag.current;
-        if (from === null) return;
-        move((from.row + e.clientY - from.y) / from.inner, false);
-      }}
-      onPointerUp={() => {
-        if (drag.current === null) return;
-        drag.current = null;
-        move(packShare(), true);
-      }}
-      onPointerCancel={() => {
-        drag.current = null;
-      }}
-      onDoubleClick={() => move(null, true)}
-      onKeyDown={(e) => {
-        const by = e.key === "ArrowUp" ? -PACK_SHARE_STEP : e.key === "ArrowDown" ? PACK_SHARE_STEP : 0;
-        if (by === 0) return;
-        e.preventDefault();
-        const at = measured();
-        if (at !== null) move(at.row / at.inner + by, true);
-      }}
-    />
-  );
-}
-
-/** The pack's layout: the player's own, wherever they draft next (`play/live/prefs.ts`). */
-export function usePackLayout(): [PackLayout, (layout: PackLayout) => void] {
-  const { prefs, save } = usePrefs(getPlayPrefsClient());
-  return [
-    prefs?.packLayout ?? PLAY_PREFS_DEFAULTS.packLayout,
-    (packLayout) => void save({ packLayout }),
-  ];
-}
-
-export function PackLayoutControl({
-  layout,
-  onLayout,
-}: {
-  layout: PackLayout;
-  onLayout: (layout: PackLayout) => void;
-}) {
-  return (
-    <div className="segmented" role="group" aria-label="Pack layout">
-      {(["fan", "grid"] as const).map((option) => (
-        <button
-          key={option}
-          type="button"
-          className={layout === option ? "segmented__on" : ""}
-          aria-pressed={layout === option}
-          onClick={() => onLayout(option)}
-        >
-          {option}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/**
- * The draft's controls, listed in a panel the (i) button opens. The operator, 2026-11-19: *"show an
- * (i) button that makes a popout modal explaining the controls of the draft: the arrow keys,
- * hovering to expand, mouse-wheel to see transforms, and enter to select."* This is their asked-for
- * exception to "no explanatory UI text": keep it, and keep it to the list of controls — each one the
- * pack answers to, the two drags (`packDrag.ts`) among them, and nothing else.
- */
-const PACK_CONTROLS: readonly (readonly [control: string, does: string])[] = [
-  ["Arrow keys", "Move along the pack"],
-  ["Hover", "Enlarge a card"],
-  ["Mouse wheel", "Turn an enlarged card to its other faces"],
-  ["Double-click a card", "Take it"],
-  ["Enter", "Take the card"],
-  ["Drag a card onto your pool", "Take it"],
-  ["Drag a card onto the sideboard", "Take it into your sideboard"],
-  ["Drag the fan sideways", "Scroll it"],
-];
-
-function PackHelp() {
-  const { trigger, toggle, close } = usePopover();
-  return (
-    <>
-      <button
-        type="button"
-        className="pack__help"
-        aria-label="Draft controls"
-        aria-expanded={trigger !== null}
-        data-testid="pack-help"
-        onClick={(event) => toggle(event.currentTarget)}
-      >
-        <Icon name="info" size={uiLength("0.95rem")} />
-      </button>
-      {trigger !== null && (
-        <Popover
-          trigger={trigger}
-          onClose={close}
-          title="Draft controls"
-          testId="pack-controls"
-        >
-          <dl className="pack__controls">
-            {PACK_CONTROLS.map(([control, does]) => (
-              <div key={control} className="pack__control">
-                <dt>{control}</dt>
-                <dd>{does}</dd>
-              </div>
-            ))}
-          </dl>
-        </Popover>
-      )}
-    </>
-  );
-}
-
-/**
- * The pack's own controls: the controls list and fan or grid. Not in the pack's box, which is all
- * cards (the operator, 2026-11-19: *"can we put the fan|grid and info buttons next to the close button
- * so we dont lose any space in the drafting area?"*): whoever draws the room's bar puts them in it,
- * beside Close (`PodScreen`), and a draft with no room draws them under its own title.
- */
-export function PackTools({ skeleton = false }: { skeleton?: boolean }) {
-  const [layout, setLayout] = usePackLayout();
-  return (
-    <div
-      className="pack__tools"
-      data-testid="pack-tools"
-      data-skeleton={skeleton ? "controls" : undefined}
-    >
-      <PackHelp />
-      <PackLayoutControl layout={layout} onLayout={setLayout} />
-    </div>
-  );
-}
-
 export function DraftScreen({
   state,
   onChange,
-  nextPayload = null,
   onPick,
   onAnswer,
   onUse,
   onLean,
-  onAdvance,
   connection = null,
   onDownloadDeck,
-  title = "Draft",
   side,
   onWatch,
   buildStore = null,
@@ -892,7 +509,7 @@ export function DraftScreen({
           {side === undefined && (
             <header className="draft__bar">
               <h1 className="draft__title" data-testid="draft-title">
-                {title}
+                Draft
               </h1>
               <div className="draft__controls">
                 <PackTools />
@@ -923,7 +540,7 @@ export function DraftScreen({
               ))}
             </ul>
           )}
-          {(shownUses.length > 0 || onAdvance) && (
+          {shownUses.length > 0 && (
             <header className="draft__bar">
               <div className="draft__controls">
                 {shownUses.map((u) => (
@@ -993,19 +610,6 @@ export function DraftScreen({
                       {t.label}
                     </button>
                   ))}
-                {onAdvance && (
-                  <button
-                    type="button"
-                    className="button"
-                    data-testid="advance"
-                    disabled={nextPayload === null}
-                    onClick={onAdvance}
-                  >
-                    {nextPayload
-                      ? `Next payload (seq ${nextPayload.seq})`
-                      : "No further payload"}
-                  </button>
-                )}
               </div>
             </header>
           )}
@@ -1053,9 +657,6 @@ function DraftLog({ view }: { view: DraftView }) {
 }
 
 /* ── until the draft's table arrives ──────────────────────────────────── */
-
-/** How many backs the skeleton's pack is dealt: a pack's worth, as many as the fan draws. */
-export const GHOST_PACK = 15;
 
 /** The skeleton's sort bar filters nothing. */
 const NO_COLORS: ReadonlySet<ColorSymbolId> = new Set();
@@ -1134,74 +735,29 @@ export function DraftSkeleton({
   );
 }
 
+/** How many backs the skeleton's pack is dealt: a pack's worth, as many as the fan draws. */
+export const GHOST_PACK = 15;
+
 /**
- * The pack as `PackView` lays it out, dealt face down: the same slots, fan or grid, at the same sizes
- * — the phone grid included (`usePhoneLayout`), which is plain CSS and needs no box measured at all.
- * The phone FAN is measured, the same as the desktop fan, just through `phoneFanGeometry` instead of
- * `fanGeometry` (`PackView.tsx`'s header has the real card's own version of this split).
+ * The pack as `PackView` lays it out, dealt face down: the same fit (`usePackFit`), the same slots, fan
+ * or grid. Here, not beside the pack: its backs are `card-back.css`'s, which this screen's tree reaches.
  */
 export function PackSkeleton({ layout }: { layout: PackLayout }) {
-  const [measure, box, root] = useBox<HTMLDivElement>();
-  const measured = box.width > 0 && box.height > 0;
-  const maxH = uiPx(MAX_CARD_H, root);
-  const phone = usePhoneLayout();
-  const desktopFan =
-    !phone && layout === "fan" && measured && box.width >= FAN_MIN_WIDTH
-      ? fanGeometry(box.width, box.height, maxH)
-      : null;
-  const desktopGrid =
-    !phone && desktopFan === null && measured
-      ? fitGrid(
-          GHOST_PACK,
-          box,
-          cssPx(root, "column-gap", 10),
-          maxH * CARD_RATIO,
-        )
-      : null;
-  const phoneFan =
-    phone && layout === "fan" && measured
-      ? phoneFanGeometry(box.width, box.height, maxH)
-      : null;
-  const mode: PackLayout = phone
-    ? layout
-    : !measured
-      ? layout === "fan"
-        ? "fan"
-        : "grid"
-      : desktopFan !== null
-        ? "fan"
-        : "grid";
-  const style = packFitStyle(desktopFan ?? phoneFan, desktopGrid);
+  const { measure, box, desktopFan, mode, style } = usePackFit(layout, GHOST_PACK);
   return (
-    <div
-      className={`pack pack--${mode}`}
-      data-skeleton="pack"
-      aria-hidden="true"
-      ref={measure}
-      style={style}
-    >
-      {measured &&
+    <div className={`pack pack--${mode}`} data-skeleton="pack" aria-hidden="true" ref={measure} style={style}>
+      {box.width > 0 &&
+        box.height > 0 &&
         Array.from({ length: GHOST_PACK }, (_, i) => {
           // The row the pack opens on, and the next card's edge past it, where the pack will draw them.
-          const x =
-            desktopFan === null
-              ? null
-              : (fanX(desktopFan, i, 0, GHOST_PACK) ??
-                fanEdgeX(desktopFan, i, 0, GHOST_PACK));
+          const x = desktopFan === null ? null : (fanX(desktopFan, i, 0, GHOST_PACK) ?? fanEdgeX(desktopFan, i, 0, GHOST_PACK));
           if (desktopFan !== null && x === null) return null;
           return (
             <div
               key={i}
               className="pack__slot"
               data-focused={mode === "fan" && i === 0 ? "" : undefined}
-              style={
-                x === null
-                  ? undefined
-                  : ({
-                      "--fan-x": `${x.toFixed(1)}px`,
-                      zIndex: fanLayer(i, 0, GHOST_PACK),
-                    } as CSSProperties)
-              }
+              style={x === null ? undefined : ({ "--fan-x": `${x.toFixed(1)}px`, zIndex: fanLayer(i, 0, GHOST_PACK) } as CSSProperties)}
             >
               <span className="card-back draft-ghost__card" />
             </div>

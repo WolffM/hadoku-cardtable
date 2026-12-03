@@ -56,7 +56,9 @@ import burnStep from '../draft/fixtures/seat0-burn-step.json';
 import { FIXTURES, loadFixtures } from '../draft/fixtures.ts';
 import { applyPayload, initialState, type TableState } from '../draft/table.ts';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
-import { DraftScreen, DraftSkeleton, PACK_SHARE_KEY, PackTools } from './DraftScreen.tsx';
+import { DraftScreen, DraftSkeleton } from './DraftScreen.tsx';
+import { PACK_SHARE_KEY } from './draftFit.tsx';
+import { PackTools } from './PackTools.tsx';
 import { POOL_ENTER_MS } from './PoolView.tsx';
 import { packRowHeight } from './PackView.tsx';
 
@@ -68,7 +70,8 @@ afterEach(() => {
 
 /**
  * The screen on the committed fixtures: a button per fixture, titled with its
- * file, and the payload after the one shown as the screen's "next payload".
+ * file, and beside the screen a button that applies the payload after the one
+ * shown, as the server's next one would arrive.
  */
 function OnFixtures() {
   const views = useMemo(() => loadFixtures(), []);
@@ -80,12 +83,12 @@ function OnFixtures() {
     FIXTURES.map((fixture, i) =>
       createElement('button', { key: fixture.file, type: 'button', title: fixture.file, onClick: () => setState(initialState(views[i]!)) }, fixture.label),
     ),
-    createElement(DraftScreen, {
-      state,
-      onChange: setState,
-      nextPayload: next,
-      onAdvance: next === null ? undefined : () => setState((prev) => applyPayload(prev, next)),
-    }),
+    createElement(
+      'button',
+      { type: 'button', 'data-testid': 'advance', disabled: next === null, onClick: () => next !== null && setState((prev) => applyPayload(prev, next)) },
+      next === null ? 'No further payload' : `Next payload (seq ${next.seq})`,
+    ),
+    createElement(DraftScreen, { state, onChange: setState }),
     createElement(TopLayer, { fixed: true }),
   );
 }

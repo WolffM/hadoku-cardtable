@@ -196,7 +196,7 @@ import { GauntletScreen } from './gauntlet/GauntletScreen.tsx';
 import { seatFaces } from './gauntlet/seats.tsx';
 import { membersHere } from '@hadoku/game-ui/seats/platform.ts';
 import { SeatList, type SeatSlot } from '@hadoku/game-ui/seats/SeatChip.tsx';
-import { RoomSpectators } from './RoomSpectators.tsx';
+import { SpectatorRow } from '@hadoku/game-ui/seats/SpectatorRow.tsx';
 import './pod/PodSeats.css';
 import { freshRoomMode, ModeRow } from './constructed-mode/ModeRow.tsx';
 import { TICK } from '@hadoku/game-ui/components/StatusPill.tsx';
@@ -1410,7 +1410,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   /**
    * Taking a seat, and giving it back. Joining the room seats you while a seat
    * is open (`room/lobby.ts`'s `#autoSeat`, 2026-11-02); after that an open
-   * seat sits you and the spectators' open slot (`RoomSpectators.tsx`) gives
+   * seat sits you and the spectators' open slot (`SpectatorRow`) gives
    * it back. Choosing a deck while unseated still seats you when a seat is
    * free (the server's `PUT …/deck` auto-sits), so the one-click Random → Ready
    * path every spec and the watchparty production run drive is unchanged; the
@@ -1824,7 +1824,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
                   }
                 />
               </div>
-              <RoomSpectators
+              <SpectatorRow
                 spectators={membersHere(members, view?.here, view?.you.id ?? null).filter((m) => !view?.seats.includes(m.id))}
                 myId={view?.you.id ?? null}
                 leaderId={view?.leader ?? ''}

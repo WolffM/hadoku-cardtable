@@ -31,7 +31,7 @@
  * `sitPod`/`aiPod`).
  *
  * No Stand: giving a seat back is the spectators' open slot under the strip
- * (`../RoomSpectators.tsx`), and an open seat here moves a seated player to it
+ * (game-ui's `SpectatorRow`), and an open seat here moves a seated player to it
  * (the operator, 2026-11-02: "click back and forth between player and
  * spectator … we dont need a stand button at all").
  *

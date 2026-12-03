@@ -1,14 +1,12 @@
 /*
- * L3a, shared: the spectator row — every member who holds no seat, drawn the way the seats are
- * (`pod-seats`), beside or under them. Lifted from
- * `games/magic/ui/src/screens/RoomSpectators.tsx` (wave 119 §U). Platform: the caller still
- * decides WHO is a spectator (a member not found among the room's seats — today three separate,
- * not-yet-unified derivations across Magic's own files; see this lane's closing note) and hands
- * this component the finished list.
+ * The spectator row: every member who holds no seat, drawn the way the seats are (`pod-seats`),
+ * beside or under them. Everyone in the room is on one side or the other, and moving is a click on
+ * the side you want: an open seat sits you, the open slot here gives your seat back. The caller
+ * decides WHO is a spectator (a member not found among the room's seats) and hands this component
+ * the finished list.
  *
- * Every class name and `data-testid` this draws is unchanged from `RoomSpectators.tsx`'s own —
- * `table-side`, `pod-seats`, `room-spectators`, `room-spectator`, `seat-stand` — so cardtable's
- * existing CSS and its callers' own tests key off the identical DOM this always drew.
+ * Its class names and `data-testid`s — `table-side`, `pod-seats`, `room-spectators`,
+ * `room-spectator`, `seat-stand` — are the ones cardtable's CSS and its callers' tests key off.
  */
 
 import { ActionButton } from '../components/ActionButton.tsx';

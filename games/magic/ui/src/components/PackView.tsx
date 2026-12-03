@@ -33,7 +33,7 @@
  * `FAN_MIN_WIDTH` the fan draws the grid. "fan"/"grid" is still a control, the
  * grid is what the tests read, and both render the same `CardTile`s in order.
  * That control and the draft's controls list are not the pack's to draw
- * (`DraftScreen`'s `PackTools`): the pack's box is all cards.
+ * (`PackTools.tsx`): the pack's box is all cards.
  *
  * ## The shared inspector: the grid, a fan nothing picks from, and the open card
  *
@@ -241,7 +241,7 @@ export function fanGeometry(width: number, height: number, maxH = MAX_CARD_H): F
 }
 
 /** The pack's inline style for a fit: the card's size, the fan's or the fitted grid's. */
-export function packFitStyle(fan: PhoneFanCardSize | null, grid: GridFit | null): CSSProperties | undefined {
+function packFitStyle(fan: PhoneFanCardSize | null, grid: GridFit | null): CSSProperties | undefined {
   if (fan !== null) return { '--fan-w': `${fan.cardW.toFixed(1)}px`, '--fan-h': `${fan.cardH.toFixed(1)}px` } as CSSProperties;
   if (grid !== null) return { '--grid-w': `${grid.cardW.toFixed(1)}px`, gridTemplateColumns: `repeat(${grid.cols}, var(--grid-w))` } as CSSProperties;
   return undefined;
@@ -316,40 +316,40 @@ function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
-export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held, emptyNote, chosen = null, burn = false }: PackViewProps) {
+/**
+ * The pack's fit in the box it is measured in: the fan or the grid, as `layout` asks and the box allows,
+ * and the style that sizes `count` cards to it. The pack and its skeleton (`DraftScreen`'s `PackSkeleton`)
+ * both take it, so the draft lands on the skeleton's lines.
+ *
+ * Unmeasured (the first frame, or a test environment), `mode` is `layout` and nothing is fanned: a
+ * layout drawn at a guessed size is the overflow this replaced. A phone's grid draws no fit-to-box math
+ * at all — `draft.css`'s phone rules fix it at two columns, the box's own width split evenly (a `fitGrid`
+ * box this narrow is fifteen tiny cards). The phone fan's carousel IS measured, through the same box,
+ * by `phoneFanGeometry`: one open card and two peeking neighbours, not the desktop's absolute seven-wide
+ * row. `desktopFan`/`desktopGrid` stay `null` on a phone, as on an unmeasured desktop frame. `fanned` is
+ * the interactive truth (does the fan's open/pick gesture apply now): on a phone exactly `layout`, on a
+ * desktop only once real geometry says so.
+ */
+export function usePackFit(layout: PackLayout, count: number) {
   const [measure, box, root] = useBox<HTMLDivElement>();
+  const measured = box.width > 0 && box.height > 0;
+  const maxH = uiPx(MAX_CARD_H, root);
+  const phone = usePhoneLayout();
+  const desktopFan = !phone && layout === 'fan' && measured && box.width >= FAN_MIN_WIDTH ? fanGeometry(box.width, box.height, maxH) : null;
+  const desktopGrid = !phone && desktopFan === null && measured ? fitGrid(count, box, cssPx(root, 'column-gap', GRID_GAP), maxH * CARD_RATIO) : null;
+  const phoneFan = phone && layout === 'fan' && measured ? phoneFanGeometry(box.width, box.height, maxH) : null;
+  const fanned = phone ? layout === 'fan' : desktopFan !== null;
+  const mode: PackLayout = phone || !measured ? layout : fanned ? 'fan' : 'grid';
+  return { measure, box, root, phone, desktopFan, desktopGrid, fanned, mode, style: packFitStyle(desktopFan ?? phoneFan, desktopGrid) };
+}
+
+export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held, emptyNote, chosen = null, burn = false }: PackViewProps) {
+  const { measure, box, root, phone, desktopFan, desktopGrid, fanned, mode, style } = usePackFit(layout, cards.length);
   // A new pack is drawn blank, and picks nothing, until all of its art can be drawn at once.
   const artLoaded = useArtLoaded(useMemo(() => cards.map((c) => c.scryfallId), [cards]));
   const disabled = held || !artLoaded;
   /** The open card, or the grid's cursor. `null` is the first in the fan: where a pack opens (the operator, 2026-10-19); in the grid, no cursor yet. */
   const [focus, setFocus] = useState<number | null>(null);
-  // Unmeasured (the first frame, or a test environment) draws the plain grid: a
-  // layout drawn at a guessed size is the overflow this replaced.
-  const measured = box.width > 0 && box.height > 0;
-  const maxH = uiPx(MAX_CARD_H, root);
-  // A phone's grid draws no fit-to-box math at all — `draft.css`'s phone rules fix it at two columns,
-  // the box's own width split evenly (the rework brief: a `fitGrid` box this narrow is the "fifteen
-  // tiny cards" bug the box-height contract below reintroduces if nothing replaces it). The phone
-  // fan's carousel IS measured, through the same `useBox` the desktop fan reads — `phoneFanGeometry`,
-  // not `fanGeometry` (a different shape: one open card and two peeking neighbours, not an absolute
-  // seven-wide row) — now that the box it measures is a real, page-layout-owned height (`--pack-row`),
-  // not the self-referential one a flex column gave it (see `draft.css`'s phone rules for that history).
-  // `desktopFan`/`desktopGrid` stay `null` on a phone (there is no desktop box-fit to feed them), which
-  // is also what an UNMEASURED desktop frame looks like — `fanned` is the interactive truth (does the
-  // fan's open/pick gesture apply right now), on a phone exactly `layout`, on a desktop only once real
-  // geometry says so (an unmeasured frame behaves as the grid regardless of `layout`, same as before a
-  // phone existed); `mode` is the className alone, which keeps the unmeasured frame's own skeleton class.
-  const phone = usePhoneLayout();
-  const desktopFan = !phone && layout === 'fan' && measured && box.width >= FAN_MIN_WIDTH ? fanGeometry(box.width, box.height, maxH) : null;
-  const desktopGrid = !phone && desktopFan === null && measured ? fitGrid(cards.length, box, cssPx(root, 'column-gap', GRID_GAP), maxH * CARD_RATIO) : null;
-  // The carousel's own geometry — measured the same way as the desktop fan's, just a different shape
-  // (`phoneFanGeometry`'s header). `fanGeo` is the two merged into whichever one is live, for the style
-  // below; `desktopFan` alone still gates the absolute-positioned row math further down, which only the
-  // desktop fan ever uses.
-  const phoneFan = phone && layout === 'fan' && measured ? phoneFanGeometry(box.width, box.height, maxH) : null;
-  const fanGeo = desktopFan ?? phoneFan;
-  const fanned = phone ? layout === 'fan' : desktopFan !== null;
-  const mode: PackLayout = phone ? layout : !measured ? (layout === 'fan' ? 'fan' : 'grid') : fanned ? 'fan' : 'grid';
   const shown = !fanned || cards.length === 0 ? null : Math.min(focus ?? 0, cards.length - 1);
   const cursor = fanned || focus === null || cards.length === 0 ? null : Math.min(focus, cards.length - 1);
   const cols = phone ? PHONE_GRID_COLS : desktopGrid?.cols ?? 1;
@@ -622,8 +622,6 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
   // under a carousel card for one either.
   const related = desktopFan === null || browsing || hovered === null || hoveredCard === undefined ? null : { at: hovered, cards: relatedCards(hoveredCard) };
 
-  const style = packFitStyle(fanGeo, desktopGrid);
-
   return (
     <div
       className={`pack pack--${mode}`}
@@ -787,3 +785,4 @@ export function PickRope({ timer, pickKey }: { timer: { totalMs: number; msLeft:
     </div>
   );
 }
+

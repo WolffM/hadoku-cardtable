@@ -476,6 +476,18 @@ describe('the Custom tab (wave 74 §F)', () => {
   const alice = member('u-alice', 'Alice', true);
   const bob = member('u-bob', 'Bob', true);
 
+  it('one set in its two styles is two sources: a plan of Realistic and Set-cube rounds opens on Custom', async () => {
+    const isd = setFixture();
+    vi.mocked(pools.listSets).mockResolvedValue([isd]);
+    const realistic: PoolSource = { kind: 'set', code: isd.code, style: 'realistic' };
+    const pod = plannedPod(customPlan([realistic, realistic, { ...realistic, style: 'set-cube' }]), 'Innistrad', { ok: true, cards: isd.cards });
+
+    render(createElement(DraftLobby, { ...baseProps, pod, myId: 'u-bob', members: [alice, bob] }));
+
+    await waitFor(() => expect(screen.getByTestId('pool-picker-tab-custom').getAttribute('aria-selected')).toBe('true'));
+    expect(screen.getByTestId('pool-picker-tab-set').getAttribute('aria-selected')).not.toBe('true');
+  });
+
   it('a refused round names which round and lists the cards, from that source’s own cached verdict — not a round trip', async () => {
     const good = cubeFixture({ id: 'good-cube', name: 'A fine cube' });
     const bad = setFixture({ code: 'ARB', name: 'Alara Reborn', verdict: { ok: false, unplayable: ['Some Card Forge Does Not Know'], missingText: [] } });
