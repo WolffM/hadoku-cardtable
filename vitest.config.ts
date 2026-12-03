@@ -3,6 +3,7 @@ import { availableParallelism, totalmem } from 'node:os';
 import { defineConfig } from 'vitest/config';
 
 import { BUILD_DEFINES } from './apps/ui/build-defines.js';
+import { UnitSequencer } from './scripts/ci/unit-shards.ts';
 
 const GIB = 1024 ** 3;
 
@@ -25,6 +26,8 @@ export default defineConfig({
     include: ['apps/*/src/**/*.test.ts', 'packages/*/src/**/*.test.ts', 'games/*/packages/*/src/**/*.test.ts', 'games/*/server/src/**/*.test.ts', 'games/*/ui/src/**/*.test.ts', 'scripts/**/*.test.ts'],
     exclude: ['**/node_modules/**', '**/dist/**', 'forge/**', '.claude/**'],
     passWithNoTests: true,
+    // `--shard` (ci.yml's `unit`) packs files by measured seconds rather than by count.
+    sequence: { sequencer: UnitSequencer },
     // Every run also writes vitest's JSON report, which ci.yml's `unit` posts to the fleet test
     // store (WolffM/hadoku-actions/report-tests). A CLI `--reporter` replaces these, as
     // forge.yml's `forge-jvm` does for its own report file.
