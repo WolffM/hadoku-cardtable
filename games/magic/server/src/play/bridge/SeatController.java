@@ -115,10 +115,9 @@ final class SeatController extends PlayerControllerHuman {
 
     /**
      * Emits {@code {"t":"input","seat":n,"open":bool,"input":"<input class>"?}} whenever this
-     * seat's {@code InputQueue} changes — an open or a close alike, so the rebuild (wave 78
-     * §A, after the claw dispatch found the first version's time-based resend unsound: it
-     * could double-apply an act onto whatever opened right after ActGate's own hold decided
-     * the original was dropped) can wait for "this seat HAS an open input" before ever
+     * seat's {@code InputQueue} changes — an open or a close alike, so the rebuild (a
+     * time-based resend is unsound there: it could double-apply an act onto whatever
+     * opened right after ActGate's own hold decided the original was dropped) can wait for "this seat HAS an open input" before ever
      * sending, instead of guessing from a timeout whether one is about to.
      *
      * <p>Registered as a SECOND {@code Observer} on the seat's own {@code InputQueue}
@@ -288,11 +287,11 @@ final class SeatController extends PlayerControllerHuman {
      * rolled 3, 17", with an ignored and a natural line when the roll had them; {@code FlipCoinEffect.flipCoin}:
      * "heads", or "win" for a called flip), and the board draws the die or the coin itself. Read here, where
      * Forge still holds the ability, and handed to the seat's {@code message} frame that says it
-     * ({@link PlayBridge.SeatGui#message}) as its {@code roll} ({@link PlayBridge.DieRoll}) or its {@code flip} ({@link PlayBridge.CoinFlip}).
+     * ({@link SeatGui#message}) as its {@code roll} ({@link PlayBridge.DieRoll}) or its {@code flip} ({@link PlayBridge.CoinFlip}).
      */
     @Override
     public void notifyOfValue(final SpellAbility sa, final forge.game.GameObject relatedTarget, final String value) {
-        final PlayBridge.SeatGui gui = match.seatGuis.get(seat);
+        final SeatGui gui = match.seatGuis.get(seat);
         final boolean messaged = sa == null || !sa.isManaAbility() && (sa.getHostCard() == null || !getGui().isLibgdxPort());
         if (gui != null && messaged) {
             final JsonObject roll = PlayBridge.orNull("roll", () -> PlayBridge.DieRoll.of(sa, relatedTarget, value, getPlayer()));
@@ -319,15 +318,15 @@ final class SeatController extends PlayerControllerHuman {
     /**
      * A set chosen at once under rules ({@code ChosenSet}: a constrained search, a card of each type,
      * a total or different powers; any search, for its {@code Exactly}) asks through this seat's GUI with no ability
-     * ({@code chooseEntitiesForEffect}); the seat's {@link PlayBridge.SeatGui} holds it for the length of the call,
-     * so the ask can carry the rules the chosen set must meet ({@link PlayBridge.SeatGui#searchRules}). Forge's
+     * ({@code chooseEntitiesForEffect}); the seat's {@link SeatGui} holds it for the length of the call,
+     * so the ask can carry the rules the chosen set must meet ({@link SeatGui#searchRules}). Forge's
      * search ({@code chooseCardsForZoneChange}) reaches the GUI through this method too.
      */
     @Override
     public <T extends forge.game.GameEntity> List<T> chooseEntitiesForEffect(final forge.util.collect.FCollectionView<T> optionList,
             final int min, final int max, final DelayedReveal delayedReveal, final SpellAbility sa, final String title,
             final forge.game.player.Player targetedPlayer, final Map<String, Object> params) {
-        final PlayBridge.SeatGui gui = match.seatGuis.get(seat);
+        final SeatGui gui = match.seatGuis.get(seat);
         final boolean ruled = gui != null && (ChosenSet.constrains(sa) || sa != null && sa.getApi() == ApiType.ChangeZone);
         if (ruled) { gui.searching = sa; }
         try {
@@ -337,7 +336,7 @@ final class SeatController extends PlayerControllerHuman {
         }
     }
 
-    // ------------------------------------------------ the applied-act echo (wave 78 §A)
+    // ------------------------------------------------------- the applied-act echo
 
     /**
      * <p><b>Why this needs no fork change.</b> {@code IGameController} is implemented
@@ -371,7 +370,7 @@ final class SeatController extends PlayerControllerHuman {
         return in instanceof InputLockUI ? null : in;
     }
 
-    /** The input open on this seat now, or null: what its frames are tagged with ({@link PlayBridge.SeatGui#frame}). */
+    /** The input open on this seat now, or null: what its frames are tagged with ({@link SeatGui#frame}). */
     Object openInput() {
         final Object in = getInputQueue().getInput();
         return in instanceof InputLockUI ? null : in;
@@ -414,7 +413,7 @@ final class SeatController extends PlayerControllerHuman {
 
     /**
      * The hand cards held back by their cost alone, and the input they were read for — for
-     * {@code unaffordable} on that input's {@code setWeaklySelectable} ({@link PlayBridge.SeatGui#unaffordable}).
+     * {@code unaffordable} on that input's {@code setWeaklySelectable} ({@link SeatGui#unaffordable}).
      * A card is one when the fork's scan of this window offers nothing on it and one of its
      * playable spells fails the fork's {@code AvailableActions.canAfford}: "I don't have enough mana for that" is then
      * true of it, whatever else may also stand in its way. A spell its timing forbids is not
@@ -477,13 +476,13 @@ final class SeatController extends PlayerControllerHuman {
      */
     private java.util.Set<Integer> tappersInHand() {
         final forge.game.player.Player me = getPlayer();
-        final java.util.List<forge.game.card.Card> couldAttack = PlayBridge.SeatGui.couldAttackBeforeAttacks(me.getGame(), me);
+        final java.util.List<forge.game.card.Card> couldAttack = SeatGui.couldAttackBeforeAttacks(me.getGame(), me);
         if (couldAttack.isEmpty()) { return java.util.Set.of(); }
         final java.util.Set<Integer> out = new java.util.HashSet<>();
         try {
             for (final forge.game.card.Card c : me.getCardsIn(ZoneType.Hand).threadSafeIterable()) {
                 for (final SpellAbility sa : c.getAllPossibleAbilities(me, true)) {
-                    if (!sa.isManaAbility() && PlayBridge.SeatGui.tapsOneOf(sa, couldAttack)) { out.add(c.getId()); break; }
+                    if (!sa.isManaAbility() && SeatGui.tapsOneOf(sa, couldAttack)) { out.add(c.getId()); break; }
                 }
             }
         } catch (final RuntimeException e) {
@@ -540,7 +539,7 @@ final class SeatController extends PlayerControllerHuman {
      * Emits {@code {"t":"applied","seat":n,"seq":k,"input":"<input class>","act":<the act, in
      * the same shape {@code host.ts}'s {@code BridgeCommand}'s {@code act} frame sent it>}} —
      * never, when {@code inputBeforeCall} is null: this act was never applied, so it is never
-     * echoed, and the recorder (wave 78 §A item 2) must never log it.
+     * echoed, and the recorder must never log it.
      *
      * <p><b>Called BEFORE {@code super.selectXxx(...)}, not after — found live.</b> Several of
      * these methods do not return once Forge has merely dispatched the click: {@code

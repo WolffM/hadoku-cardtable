@@ -69,11 +69,11 @@ import java.util.Set;
  * One EDT, so the ask the server is waiting on queues behind the server's own wait,
  * forever. Observed in the first live two-seat run: a cleanup-step discard froze the
  * game at turn 2, and a thread dump showed {@code AWT-EventQueue-0} parked in
- * {@code ReplyPool.get} under {@code InputSelectEntitiesFromList}. Wave 6 and 7's
- * spikes never met it because their remote seat was handed to the AI.
+ * {@code ReplyPool.get} under {@code InputSelectEntitiesFromList}. A test
+ * client never meets it when its remote seat is handed to the AI.
  *
  * <p>So work a seat's CLIENT submits "to the EDT" goes to that seat's own single
- * thread ({@link PlayBridge.SeatGui#ui}) and everything else still goes to the real EDT. A
+ * thread ({@link SeatGui#ui}) and everything else still goes to the real EDT. A
  * client's calls are recognised by the thread they come from: each
  * {@code FGameClient} has its own {@code NioEventLoopGroup}
  * ({@code FGameClient.java:62}), so a client's channel reads — protocol calls and
@@ -85,12 +85,12 @@ import java.util.Set;
  * one to see it; the values match
  * {@code forge-gui-desktop/src/test/java/forge/net/HeadlessGuiDesktop.java}, whose
  * comments say why each one is safe. Seats never reach these — their dialogs go
- * through {@link PlayBridge.SeatGui}.
+ * through {@link SeatGui}.
  */
 final class BridgeGui extends GuiDesktop {
-    static PlayBridge.SeatGui seatUiOf(final Thread t) {
+    static SeatGui seatUiOf(final Thread t) {
         for (final MatchContext m : PlayBridge.MATCHES.values()) {
-            for (final PlayBridge.SeatGui s : m.seatGuis.values()) {
+            for (final SeatGui s : m.seatGuis.values()) {
                 if (s.uiThread == t) { return s; }
             }
         }
@@ -102,8 +102,8 @@ final class BridgeGui extends GuiDesktop {
     }
 
     @Override public void invokeInEdtLater(final Runnable proc) {
-        final PlayBridge.SeatGui client = PlayBridge.CLIENT_THREADS.get(Thread.currentThread());
-        final PlayBridge.SeatGui own = client != null ? client : seatUiOf(Thread.currentThread());
+        final SeatGui client = PlayBridge.CLIENT_THREADS.get(Thread.currentThread());
+        final SeatGui own = client != null ? client : seatUiOf(Thread.currentThread());
         if (own != null) {
             own.ui.execute(proc);
         } else {
@@ -116,7 +116,7 @@ final class BridgeGui extends GuiDesktop {
             proc.run();
             return;
         }
-        final PlayBridge.SeatGui client = PlayBridge.CLIENT_THREADS.get(Thread.currentThread());
+        final SeatGui client = PlayBridge.CLIENT_THREADS.get(Thread.currentThread());
         if (client == null) {
             super.invokeInEdtAndWait(proc);
             return;
@@ -136,7 +136,7 @@ final class BridgeGui extends GuiDesktop {
      * {@code FControl}, which a headless process never creates (NPE at
      * {@code GuiDesktop.java:394}, observed on the first run of this bridge).
      *
-     * <p><b>Wave 33 §S — the scenario hook.</b> {@link MatchContext#scenario}, when set, is
+     * <p><b>The scenario hook.</b> {@link MatchContext#scenario}, when set, is
      * parsed once per match and applied from {@code HostedMatch}'s own
      * {@code startGameHook} — the identical seam Forge's own puzzle screens use
      * ({@code PuzzleScreen.java:63}: {@code hostedMatch.setStartGameHook(() ->
@@ -162,7 +162,7 @@ final class BridgeGui extends GuiDesktop {
      * started on; see {@code wave33-evidence/s1-harness.md}.
      *
      * <p><b>Why {@link #refreshActionable} runs after the scenario applies.</b>
-     * Wave 33 §S, the "empty actionable set at MAIN1" finding: the FIRST
+     * The "empty actionable set at MAIN1" finding: the FIRST
      * {@code chooseSpellAbilityToPlay()} of the match runs during the natural
      * UNTAP step, before this hook has replaced anyone's hand, and caches its
      * (correctly empty, for UNTAP) result in {@code PlayerControllerHuman}'s
@@ -174,8 +174,8 @@ final class BridgeGui extends GuiDesktop {
      * would forward it as the seat's offer while the other seat holds priority, and a
      * click on it is refused (ei-end-turn-interrupt).
      *
-     * <p>The first window's set still lost intermittently: Wave 37 §A found the scan
-     * was right and the CLIENT dropped its cards on decode. {@link #resyncSeats} runs
+     * <p>The first window's set can still be lost when the scan is right and the
+     * CLIENT drops its cards on decode. {@link #resyncSeats} runs
      * first for that; its doc is the cause.
      */
     @Override public HostedMatch hostMatch() {
@@ -302,7 +302,7 @@ final class BridgeGui extends GuiDesktop {
     /**
      * What a resolution or a state-based action did that the view cannot say, as Forge fires it,
      * numbered as it happens. Each seat sends what happened since its own last state frame
-     * ({@link PlayBridge.SeatGui#effectsSince}), so it rides the frame that shows the result. A bounded window:
+     * ({@link SeatGui#effectsSince}), so it rides the frame that shows the result. A bounded window:
      * a seat that has not sent a frame for {@link #KEEP} entries loses the oldest.
      *
      * <ul>
@@ -1341,7 +1341,7 @@ final class BridgeGui extends GuiDesktop {
      * (Forge's own {@code RecordActionsMacroSystem} kept underneath, every call passed
      * through) so that call also leaves {@code {min, num}} under the chooser's player
      * id; the seat's next {@code getChoices} — Forge's first mode question — carries it
-     * as {@code modes} ({@link PlayBridge.SeatGui#modesOf}), and the server asks the seat once,
+     * as {@code modes} ({@link SeatGui#modesOf}), and the server asks the seat once,
      * a spell that may pick one mode again ({@code CanRepeatModes}) included: it is
      * recorded with {@code allowRepeat}, and the seat counts each mode rather than ticks it.
      * The private {@code macros} field is set by reflection, as
@@ -1398,7 +1398,7 @@ final class BridgeGui extends GuiDesktop {
     }
 
     /**
-     * Wave 37 §A — make every seat's client hold the scenario's cards before any
+     * Make every seat's client hold the scenario's cards before any
      * frame that names them is decoded, so the first priority window offers exactly
      * what the scripted zones make castable, every time.
      *

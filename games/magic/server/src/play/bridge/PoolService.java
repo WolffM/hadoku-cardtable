@@ -58,15 +58,14 @@ import java.util.Set;
 
 /**
  * Answers draft-pool questions ({@code docs/planning/draft-pools-plan.md}, "The jar's pool
- * service") on its own long-lived JVM, separate from the per-match bridge
+ * service") on its own long-lived JVM, separate from the bridge that hosts the matches
  * ({@code PlayBridge.java}) so a pool request can never stall a game. One JSON object per
  * line on stdin, one back on stdout — the same shape of protocol, a different, much smaller
  * vocabulary: {@code check}, {@code sets}, {@code setCards}, {@code boosters}, {@code stop}.
  *
- * <p>Compiled and launched by {@code games/magic/server/src/pools/forge.ts}, which reuses
- * {@code host.ts}'s {@code jvmHostConfig}/{@code bridgeLaunch} (the same compile-once,
- * launch-by-classname helpers the match bridge uses) rather than duplicating them — see
- * that file's header for why.
+ * <p>Compiled and launched by {@code games/magic/server/src/pools/forge.ts} through
+ * {@code local-jvm.ts}'s {@code bridgeLaunch} (the same compile-once, launch-by-classname
+ * helper the match bridge uses) rather than a copy of it — see that file's header for why.
  *
  * <p>No match, no lobby, no network server: just {@code FModel.initialize} for the card
  * database ({@code StaticData}), then {@code CardEdition.hasBoosterTemplate},
@@ -78,13 +77,9 @@ import java.util.Set;
  * package-private static method of the sibling class, reachable because both
  * classes are top-level in the same (unnamed) package — rather than
  * reimplementing the Scryfall-name-to-Forge-name rule a second time. That is
- * why {@code host.ts}'s {@code bridgeLaunch} compiles this file with
- * {@code PlayBridge.java}'s own directory on {@code javac}'s
- * {@code -sourcepath}: without it, compiling {@code PoolService.java} alone
- * cannot resolve {@code PlayBridge}, and the no-javac source-launcher fallback
- * cannot resolve it at all (JEP 330's single-file mode has no sourcepath), so
- * {@code forge.ts} refuses to spawn in that case rather than let the JVM fail
- * to compile silently underneath it.
+ * why {@code bridgeLaunch} compiles this file with the bridge's directory on
+ * {@code javac}'s {@code -sourcepath}, and a bridge that does not compile is
+ * refused there.
  */
 public final class PoolService {
     private PoolService() { }

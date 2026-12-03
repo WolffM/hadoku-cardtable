@@ -77,7 +77,7 @@ final class CostSteps {
         for (final forge.game.staticability.StaticAbility st : raises) {
             final String before = ManaCost.serialize(raised.getTotalMana());
             raise.invoke(null, raised, sa, st);
-            if (!before.equals(ManaCost.serialize(raised.getTotalMana()))) { by.add(PlayBridge.SeatGui.sourceName(st)); }
+            if (!before.equals(ManaCost.serialize(raised.getTotalMana()))) { by.add(SeatGui.sourceName(st)); }
         }
         final forge.game.mana.ManaCostBeingPaid paid = new forge.game.mana.ManaCostBeingPaid(raised.getTotalMana());
         int generic = 0;
@@ -86,7 +86,7 @@ final class CostSteps {
             final String before = paid.toString();
             final int less = (int) reduce.invoke(null, st, sa, paid, generic);
             generic += less;
-            if (less > 0 || !before.equals(paid.toString())) { by.add(PlayBridge.SeatGui.sourceName(st)); }
+            if (less > 0 || !before.equals(paid.toString())) { by.add(SeatGui.sourceName(st)); }
         }
         paid.decreaseGenericMana(generic);
         for (final String pip : sa.getPipsToReduce()) {
@@ -95,7 +95,7 @@ final class CostSteps {
         for (final forge.game.staticability.StaticAbility st : sets) {
             final String before = paid.toString();
             set.invoke(null, st, sa, paid);
-            if (!before.equals(paid.toString())) { by.add(PlayBridge.SeatGui.sourceName(st)); }
+            if (!before.equals(paid.toString())) { by.add(SeatGui.sourceName(st)); }
         }
         return paid.toManaCost();
     }

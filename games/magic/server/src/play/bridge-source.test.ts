@@ -22,7 +22,7 @@ const SOURCES: ReadonlyMap<string, string> = new Map(
 );
 
 /** The classes that are top-level files of their own, not nested in PlayBridge. */
-const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui'];
+const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui', 'SeatGui'];
 
 const TOP_LEVEL = /^(?:(?:public|final|abstract|sealed|non-sealed|strictfp)\s+)*(?:class|interface|record|enum)\s+(\w+)/gm;
 

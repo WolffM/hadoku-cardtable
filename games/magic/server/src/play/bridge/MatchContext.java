@@ -63,7 +63,7 @@ final class MatchContext {
     final Long seed;
 
     /**
-     * Optional. Wave 33 §S — a TEST-only starting position: the text of a Forge puzzle
+     * Optional. A TEST-only starting position: the text of a Forge puzzle
      * file's {@code [state]} section ({@code humanlife=}, {@code humanhand=}, … — see
      * {@code GameState.parseLine}), applied to the match once the mulligan step is over
      * and before either seat is given priority. {@code null} for an ordinary match. The
@@ -119,9 +119,9 @@ final class MatchContext {
     final String aiFlatMc;
 
     /**
-     * Wave 71 §E. Optional. Names the seat ({@code 0} or {@code 1}) the room wants
+     * Optional. Names the seat ({@code 0} or {@code 1}) the room wants
      * asked play-or-draw. {@code null} (the room sent no {@code chooser}): the
-     * match's coin toss is untouched, byte-identical to before this wave.
+     * match's coin toss is untouched.
      * {@link PlayBridge#play} applies it by rigging the match's random, since
      * {@code forge/} always tosses a fresh coin for the first game of its own
      * {@code Match} — see {@link PlayBridge.RiggedCoinToss}'s doc for why that is enough.
@@ -152,8 +152,8 @@ final class MatchContext {
 
     /**
      * The server's own lobby, set once in {@link PlayBridge#play} — the one live
-     * {@code Game} every {@link PlayBridge.SeatGui} reads off directly for
-     * {@link PlayBridge.SeatGui#liveMulliganFlag()}. See that method's doc for why a seat's
+     * {@code Game} every {@link SeatGui} reads off directly for
+     * {@link SeatGui#liveMulliganFlag()}. See that method's doc for why a seat's
      * client-side {@code IGuiGame} reads the SERVER's object at all.
      */
     volatile ServerGameLobby lobby;
@@ -161,11 +161,11 @@ final class MatchContext {
     /** This match's Forge server, set with {@link #lobby}: its own port, clients and event loops. */
     volatile FServerManager server;
 
-    final Map<Integer, PlayBridge.SeatGui> seatGuis = new ConcurrentHashMap<>();
+    final Map<Integer, SeatGui> seatGuis = new ConcurrentHashMap<>();
 
     /**
      * Each seat's own {@link SeatController}, as it was made: read for the seat's open input
-     * ({@link PlayBridge.SeatGui#frame}). Never through {@code Player.getController()}, which a scan swaps for
+     * ({@link SeatGui#frame}). Never through {@code Player.getController()}, which a scan swaps for
      * an AI's for its length ({@code runWithController}, {@code heldBackByCost}): a frame emitted
      * then read no input, went untagged, and the seat's next act named the window before it.
      */
@@ -195,7 +195,7 @@ final class MatchContext {
     final Map<Integer, int[]> coinCalls = new ConcurrentHashMap<>();
 
     /**
-     * Wave 78 §A — the applied-act echo's own ordering. One counter for BOTH
+     * The applied-act echo's own ordering. One counter for BOTH
      * seats, so {@code applied} lines from either one share a single, strictly
      * increasing {@code seq}: Forge's {@code ActGate} already takes every act of
      * this game one at a time in arrival order (ticket order), so this just
@@ -206,7 +206,7 @@ final class MatchContext {
 
     /**
      * Each seat's clicks sent to answer a selection, oldest first: the card and the selection's own
-     * input, recorded as the click leaves this seat's client ({@link PlayBridge.SeatGui#act}) and taken by the
+     * input, recorded as the click leaves this seat's client ({@link SeatGui#act}) and taken by the
      * click itself where Forge applies it ({@link SeatController#selectCard}). Forge's {@link ActGate}
      * holds a click until the game waits on an input and then gives it to WHATEVER input that is
      * — what lets a creature clicked right after a land play cast. A click that answered a
@@ -222,7 +222,7 @@ final class MatchContext {
 
     /**
      * Every input Forge opens, numbered as it is first seen: the id each seat's {@code frame} lines
-     * carry ({@link PlayBridge.SeatGui#frame}) and its acts name back ({@link #actInputs}). Weak, so a closed
+     * carry ({@link SeatGui#frame}) and its acts name back ({@link #actInputs}). Weak, so a closed
      * input is never held; 0 is "no input open".
      */
     private final Map<Object, Integer> inputIds = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -236,7 +236,7 @@ final class MatchContext {
     /**
      * Each seat's acts that name the input they were made on, oldest first: the method, the card or
      * player (-1 for a button) and the input's id, recorded as the act leaves the seat's client
-     * ({@link PlayBridge.SeatGui#act}) and taken where Forge applies it ({@link SeatController#madeOnAnother}).
+     * ({@link SeatGui#act}) and taken where Forge applies it ({@link SeatController#madeOnAnother}).
      * Forge's {@link ActGate} holds an act made between two inputs and hands it to whatever input
      * opens next; an act made on an input that is gone by then answered a window the seat never saw
      * (a click Forge refused there, a Cancel that became the next window's End Turn, #40). Checked
@@ -249,7 +249,7 @@ final class MatchContext {
     }
 
     /**
-     * Wave 33 §S item 4 — the concede race, ORDERED shut rather than merely
+     * The concede race, ORDERED shut rather than merely
      * narrowed. {@code false} until the {@code gameover} line is emitted,
      * exactly once ({@link #gameOverEmitted}'s {@code compareAndSet} is the
      * only writer).
@@ -260,18 +260,18 @@ final class MatchContext {
      * 'GameOver')}) — carried by whatever {@code setGameView}/{@code
      * applyDelta} call happens to include it. {@code Match.status} only
      * becomes {@code 'over'} once THIS bridge emits a {@code gameover} line;
-     * before wave 33 that line came only from {@link PlayBridge#watchForGameOver}, a
-     * thread polling {@code game.isGameOver()} on its own clock — so a client
+     * were that line to come only from {@link PlayBridge#watchForGameOver}, a
+     * thread polling {@code game.isGameOver()} on its own clock, a client
      * could see the end and a reconnect-and-second-concede could reach the
      * server before the next poll tick, landing on {@code Match.status ===
      * 'running'} and skipping the refusal entirely (measured: 3 of 10 runs of
      * `e2e/w31.spec.ts`'s concede test; see {@code wave33-evidence/s4-concede.md}).
      *
      * <p>{@link #maybeEmitGameOverFirst()} closes this by ORDER rather than by
-     * a narrower window: called at the top of {@link PlayBridge.SeatGui#setGameView} and
-     * {@link PlayBridge.SeatGui#applyDelta} — the only two places a {@code GameOver}
+     * a narrower window: called at the top of {@link SeatGui#setGameView} and
+     * {@link SeatGui#applyDelta} — the only two places a {@code GameOver}
      * property can reach a seat's wire — it checks the SAME live {@code Game}
-     * {@link #lobby} already reads for {@link PlayBridge.SeatGui#liveMulliganFlag()}, and
+     * {@link #lobby} already reads for {@link SeatGui#liveMulliganFlag()}, and
      * if it is over, emits {@code gameover} BEFORE the frame that is about to
      * carry {@code GameOver} to the client. Both lines go out on the same
      * `stdout` stream, read by Node in that same order (`host.ts`'s line
@@ -389,7 +389,7 @@ final class MatchContext {
 
     /**
      * The live {@code Game}, straight off {@link #lobby} — the same access
-     * {@link PlayBridge.SeatGui#liveMulliganFlag()} uses, and for the same reason: this
+     * {@link SeatGui#liveMulliganFlag()} uses, and for the same reason: this
      * bridge's own synthetic/additive data has no other route to the engine's
      * current truth.
      */
