@@ -189,6 +189,9 @@ export function backFaceNames(index: ArtIdIndex, scryfallId: string | undefined)
   return byFront.get(scryfallId) ?? [];
 }
 
+/** A token's `ImageKey`: `t:<script>`, then its edition's set code (`t:c_3_3_a_phyrexian_wurm_deathtouch|2XM|29|1`). */
+const TOKEN_IMAGE_KEY = /^t:([a-z0-9_]+)(?:\|([A-Za-z0-9]+))?/;
+
 /**
  * A token's art by the tokenscript its `ImageKey` names (`t:c_3_3_a_phyrexian_wurm_deathtouch|2XM|29|1`):
  * the exact printing under `t:<script>|<SET>`, else any printing of that token under `t:<script>`.
@@ -197,7 +200,13 @@ export function backFaceNames(index: ArtIdIndex, scryfallId: string | undefined)
  * Undefined for anything that is not a token's image key, or a script the table has no row for.
  */
 export function tokenArtId(index: ArtIdIndex, imageKey: string | null | undefined): string | undefined {
-  const m = /^t:([a-z0-9_]+)(?:\|([A-Za-z0-9]+))?/.exec(imageKey ?? '');
+  const m = TOKEN_IMAGE_KEY.exec(imageKey ?? '');
   if (m === null) return undefined;
   return m[2] === undefined ? index.get(`t:${m[1]}`) : scryfallIdFor(index, `t:${m[1]}`, m[2]);
+}
+
+/** The `t:<script>` a token's `ImageKey` names (`t:b_2_2_zombie|2XM|29|1` → `t:b_2_2_zombie`): what a token pin is keyed by. Undefined for anything else. */
+export function tokenKeyOf(imageKey: string | null | undefined): string | undefined {
+  const m = TOKEN_IMAGE_KEY.exec(imageKey ?? '');
+  return m === null ? undefined : `t:${m[1]}`;
 }

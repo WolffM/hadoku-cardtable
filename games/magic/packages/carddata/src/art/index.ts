@@ -291,6 +291,7 @@ export {
   mergeArtIdIndexes,
   scryfallIdFor,
   tokenArtId,
+  tokenKeyOf,
   type ArtIdIndex,
   type ArtIdSource,
   type ArtIdTableFile,

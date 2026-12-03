@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { artClient, changeArt, withPick, type ArtRules } from './artRules.ts';
+import { artClient, artKey, changeArt, pickOf, withPick, type ArtRules } from './artRules.ts';
 
 const answer = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -29,6 +29,17 @@ describe('withPick', () => {
     expect(withPick(rules, ' Counterspell ', 'c')).toEqual({ oldest: true, picks: { 'lightning bolt': 'a', counterspell: 'c' } });
     expect(withPick(rules, 'Lightning Bolt', null)).toEqual({ oldest: true, picks: {} });
   });
+
+  it('keeps a token pick under its key in tokenPicks, never under its name with the cards', () => {
+    const rules: ArtRules = { oldest: false, picks: { zombie: 'card' } };
+    const zombie = { cardId: 't:b_2_2_zombie', name: 'Zombie' };
+    const picked = withPick(rules, artKey(zombie), 'z');
+    expect(picked).toEqual({ oldest: false, picks: { zombie: 'card' }, tokenPicks: { 't:b_2_2_zombie': 'z' } });
+    expect(pickOf(picked, artKey(zombie))).toBe('z');
+    expect(pickOf(picked, artKey({ cardId: 't:b_2_2_zombie_decayed', name: 'Zombie' })), 'another token of the same name').toBeUndefined();
+    expect(pickOf(picked, artKey({ cardId: 'c1', name: 'Zombie' })), 'a card of that name').toBe('card');
+    expect(withPick(picked, 't:b_2_2_zombie', null)).toEqual({ oldest: false, picks: { zombie: 'card' }, tokenPicks: {} });
+  });
 });
 
 describe('changeArt', () => {
@@ -38,6 +49,12 @@ describe('changeArt', () => {
     const r = await changeArt(client, (rules) => withPick(rules, 'Lightning Bolt', 'b'));
     expect(r).toEqual({ ok: true, rules: { oldest: true, picks: { counterspell: 'c', 'lightning bolt': 'b' } } });
     expect(asked).toEqual(['GET /api/me/art', 'PUT /api/me/art {"oldest":true,"picks":{"counterspell":"c","lightning bolt":"b"}}']);
+  });
+
+  it('sends the token picks it read back with a card change', async () => {
+    const { client, asked } = server({ oldest: false, picks: {}, tokenPicks: { 't:b_2_2_zombie': 'z' } });
+    await changeArt(client, (rules) => withPick(rules, 'Shock', 's'));
+    expect(asked[1]).toBe('PUT /api/me/art {"oldest":false,"picks":{"shock":"s"},"tokenPicks":{"t:b_2_2_zombie":"z"}}');
   });
 
   it('says why the server refused, and keeps nothing', async () => {

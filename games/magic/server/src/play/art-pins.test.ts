@@ -22,6 +22,7 @@ import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from '@hadoku/game-server/play/recordin
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.ts';
 import type { ForgeMatchSpec, ForgeSeatSpec } from './forge-spec.ts';
 import { createRecorder } from './recording/recorder.ts';
+import { tokenPrintings } from './token-art.ts';
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -207,6 +208,47 @@ describe('what the match draws with the pins', () => {
 		expect(lateArt.face({ name: 'Lightning Bolt', set: 'M10', seat: 0 })?.scryfallId).toBe(defaultBolt(catalog));
 		expect(logs).toMatchObject([{ evt: 'art-pins-late', matchId: 'm-late' }]);
 		expect(applyArtPins(late.seats, [{ 'lightning bolt': BOLT_LEA.id }])).toBe(false);
+	});
+});
+
+describe('token pins', () => {
+	/** Dragon Fodder makes two 1/1 Goblins (`related.json`); nothing in {@link DECK} makes a token. */
+	const FODDER = '[main]\n4 Dragon Fodder\n4 Lightning Bolt|M10\n';
+	const GOBLIN = 't:r_1_1_goblin';
+	const goblins = tokenPrintings(GOBLIN)!.map((p) => p.scryfallId);
+	const zombies = tokenPrintings('t:b_2_2_zombie')!.map((p) => p.scryfallId);
+
+	it("a token pick is pinned at match start when a deck in the match makes that token and the pick is one of that token's printings", async () => {
+		const { catalog, store, read } = await setup();
+		await store.update('alice', (doc) => {
+			// No deck here makes a Zombie.
+			doc.art = { oldest: false, picks: {}, tokenPicks: { [GOBLIN]: goblins[1]!, 't:b_2_2_zombie': zombies[1]! } };
+		});
+		await store.update('bob', (doc) => {
+			// A Zombie's printing is no Goblin's.
+			doc.art = { oldest: false, picks: {}, tokenPicks: { [GOBLIN]: zombies[1]! } };
+		});
+		const spec: { seats: ForgeSeatSpec[] } = { seats: [{ name: 'A', ai: false, deck: FODDER }, { name: 'B', ai: false, deck: FODDER }] };
+		await pinArtAtStart('m-tokens', spec, [seat('alice', false, FODDER), seat('bob', false, FODDER)], { read, catalog });
+		expect(spec.seats.map((s) => s.artPins)).toEqual([{ [GOBLIN]: goblins[1] }, undefined]);
+		// The other seat's card can make your token (Beast Within): any deck in the match counts.
+		expect(await resolveArtPins([seat('alice'), seat(null, false, FODDER)], { read, catalog })).toEqual([{ [GOBLIN]: goblins[1] }, undefined]);
+		// No deck makes a Goblin: no pin. A drafted deck still in its tournament: none at all.
+		expect(await resolveArtPins([seat('alice'), seat(null)], { read, catalog })).toEqual([undefined, undefined]);
+		expect(await resolveArtPins([seat('alice', true, FODDER)], { read, catalog })).toEqual([undefined]);
+	});
+
+	it("the board draws a seat's own token by its pin, keyed by the script its image key names; another seat's token, and a face nobody owns, as the table's row", () => {
+		const goblin = { name: 'Goblin Token', set: 'M10', imageKey: `${GOBLIN}|M10|1` };
+		const plain = createArtIds(null).face(goblin)?.scryfallId;
+		expect(plain).toBeDefined();
+		const pick = goblins.find((id) => id !== plain)!;
+		const art = createArtIds(null, [], [{ artPins: { [GOBLIN]: pick } }, {}]);
+		expect(art.face({ ...goblin, seat: 0 })?.scryfallId).toBe(pick);
+		expect(art.face({ ...goblin, seat: 1 })?.scryfallId).toBe(plain);
+		expect(art.face(goblin)?.scryfallId).toBe(plain);
+		// The pin is the token's, keyed by its script: a face with no token image key never reads it.
+		expect(art.face({ name: 'Goblin Token', set: 'M10', seat: 0 })?.scryfallId).not.toBe(pick);
 	});
 });
 

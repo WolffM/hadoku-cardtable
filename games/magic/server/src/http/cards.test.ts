@@ -19,6 +19,7 @@ import { DraftCardSchema } from '@hadoku/shared';
 import { z } from 'zod';
 
 import { loadCardCatalog, printingsOf, searchCatalog, type CardCatalog } from '../pools/catalog.ts';
+import artTable from '../play/art-ids.json' with { type: 'json' };
 import { attachCards, NAMED_MAX, type CardsDeps } from './cards.ts';
 
 const servers: HttpServer[] = [];
@@ -132,6 +133,20 @@ describe('GET /api/cards/printings', () => {
 		expect(ala).toEqual([...ala].sort((a, b) => a - b));
 	});
 
+	it("a token's key answers that token's printings from the art table, its default row first, each once", async () => {
+		const get = await serve({ catalog: await catalogOf(CORPUS), rateLimit: null });
+		const res = await get('/api/cards/printings?name=t:b_2_2_zombie');
+		expect(res.status).toBe(200);
+		const body = PrintingsBody.parse(res.json);
+		const rows = Object.entries((artTable as { ids: Record<string, string> }).ids).filter(([key]) => key === 't:b_2_2_zombie' || key.startsWith('t:b_2_2_zombie|'));
+		expect(body.name).toBe('Zombie');
+		expect(body.printings[0]!.scryfallId).toBe((artTable as { ids: Record<string, string> }).ids['t:b_2_2_zombie']);
+		expect(new Set(body.printings.map((p) => p.scryfallId))).toEqual(new Set(rows.map(([, id]) => id)));
+		expect(body.printings).toHaveLength(new Set(rows.map(([, id]) => id)).size);
+		expect(body.printings.slice(1).every((p) => p.set !== '' && p.releasedAt === null)).toBe(true);
+		expect((await get('/api/cards/printings?name=t:not_a_token')).status).toBe(404);
+	});
+
 	it('a stand-in catalog, not loaded from a file, has no printings and finds nothing', () => {
 		const standIn: CardCatalog = { byName: () => null, byNameInSet: () => null, byPrinting: () => null, isAlchemy: () => false, swap: () => false };
 		expect(printingsOf(standIn, 'Lightning Bolt')).toBeNull();
@@ -163,9 +178,28 @@ describe('GET /api/cards/search', () => {
 		expect(old.map((c) => [c.name, c.setCode])).toEqual([['Lightning Bolt', '2ED'], ['Chain Lightning', 'LEG']]);
 	});
 
-	it('refuses a missing query, a bad limit and a bad set list', async () => {
+	it('tokens=1 adds the tokens it finds after the cards, a third of the page at most; unasked or in an era, none', async () => {
 		const get = await serve({ catalog: await catalogOf(CORPUS), rateLimit: null });
-		for (const path of ['/api/cards/search', '/api/cards/search?q=', '/api/cards/search?q=a&limit=0', '/api/cards/search?q=a&limit=101', '/api/cards/search?q=a&limit=1.5', '/api/cards/search?q=a&sets=M10,<x>']) {
+		const search = async (query: string) => SearchBody.parse((await get(`/api/cards/search?${query}`)).json).cards;
+		const zombies = await search('q=zombie&tokens=1&limit=12');
+		expect(zombies).toHaveLength(4);
+		expect(zombies.every((c) => /^t:[a-z0-9_]+$/.test(c.cardId) && c.scryfallId !== undefined && c.typeLine.startsWith('Token '))).toBe(true);
+		expect(zombies.map((c) => c.name)).toContain('Zombie');
+		expect(zombies.find((c) => c.cardId === 't:b_2_2_zombie')).toMatchObject({ name: 'Zombie', typeLine: 'Token Creature — Zombie', power: '2', toughness: '2' });
+		// A token that is no creature reads as what it is.
+		expect((await search('q=treasure&tokens=1')).find((c) => c.cardId === 't:c_a_treasure_sac')).toMatchObject({ name: 'Treasure', typeLine: 'Token Artifact — Treasure' });
+		// The cards come first and keep the page's limit.
+		const page = await search('q=lightning&tokens=1&limit=4');
+		expect(page.map((c) => c.name).slice(0, 3)).toEqual(['Lightning Bolt', 'Lightning Helix', 'Chain Lightning']);
+		expect(page).toHaveLength(4);
+		expect((await search('q=lightning&tokens=1&limit=1')).map((c) => c.name)).toEqual(['Lightning Bolt']);
+		expect(await search('q=zombie')).toEqual([]);
+		expect(await search('q=zombie&tokens=1&sets=M10')).toEqual([]);
+	});
+
+	it('refuses a missing query, a bad limit, a bad set list and a bad token flag', async () => {
+		const get = await serve({ catalog: await catalogOf(CORPUS), rateLimit: null });
+		for (const path of ['/api/cards/search', '/api/cards/search?q=', '/api/cards/search?q=a&limit=0', '/api/cards/search?q=a&limit=101', '/api/cards/search?q=a&limit=1.5', '/api/cards/search?q=a&sets=M10,<x>', '/api/cards/search?q=a&tokens=yes']) {
 			expect((await get(path)).status, path).toBe(400);
 		}
 	});

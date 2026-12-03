@@ -1,12 +1,16 @@
 /*
  * The Library's Cards tab (`#/library/cards`): which printing each of your cards is drawn as.
  *
- * The box searches every card (`GET /api/cards/search`); empty, the grid is the cards you have
- * picked art for. A card opens its printings beside the grid, oldest first as the server sends
- * them (`GET /api/cards/printings`), each named by its set and year. The oldest wears an hourglass,
- * the default a dot, your pick a check and the accent ring; the large art above them is the one
- * your card draws (your pick, else the oldest when "Always use oldest art" is on, else the default),
- * credited as a deck tile's art is (`DeckArt`). Reset to default clears the pick.
+ * The box searches every card and token (`GET /api/cards/search?tokens=1`); empty, the grid is the
+ * cards you have picked art for. A card opens its printings beside the grid, oldest first as the
+ * server sends them (`GET /api/cards/printings`), each named by its set and year. The oldest wears an
+ * hourglass, the default a dot, your pick a check and the accent ring; the large art above them is
+ * the one your card draws (your pick, else the oldest when "Always use oldest art" is on, else the
+ * default), credited as a deck tile's art is (`DeckArt`). Reset to default clears the pick.
+ *
+ * A token is opened, picked and marked by its key (`artKey`, its `t:<tokenscript>` cardId), never its
+ * name: many tokens are called "Zombie". Its printings are undated, so none is the oldest, and its
+ * default is the art its search result came with.
  *
  * The rules are the server's (`GET`/`PUT /api/me/art`, `../deck/artRules.ts`), never the browser's.
  * A press draws its change at once and writes it; a refused write draws the rules as they were.
@@ -21,7 +25,7 @@ import { messageOf } from '@hadoku/game-ui/load.ts';
 
 import { CardTile } from '../components/CardTile.tsx';
 import { cardImageUrl } from '../draft/cardImage.ts';
-import { artClient, changeArt, pickKey, withPick, type ArtClient, type ArtRules, type CardPrinting } from '../deck/artRules.ts';
+import { artClient, artKey, changeArt, isTokenKey, pickOf, withPick, type ArtClient, type ArtRules, type CardPrinting } from '../deck/artRules.ts';
 import { cardLookup, cardSearch, facesForNames, SEARCH_LIMIT, type CardLookup, type CardSearch } from '../deck/builtDecks.ts';
 import { ChipFilterBar } from './DeckFilterBar.tsx';
 import { deckCardArtId, useNamedArt } from './libraryPeek.ts';
@@ -39,14 +43,14 @@ export interface StripPrinting extends CardPrinting {
   year: string | null;
 }
 
-/** The strip: the server's order (oldest first), the first marked oldest, the default and the pick marked. */
-export function printingStrip(printings: readonly CardPrinting[], pick: string | undefined, defaultId: string | undefined): StripPrinting[] {
-  return printings.map((p, i) => ({ ...p, oldest: i === 0, isDefault: p.scryfallId === defaultId, picked: p.scryfallId === pick, year: p.releasedAt?.slice(0, 4) ?? null }));
+/** The strip: the server's order (oldest first), the first marked oldest unless they are undated (a token's), the default and the pick marked. */
+export function printingStrip(printings: readonly CardPrinting[], pick: string | undefined, defaultId: string | undefined, dated = true): StripPrinting[] {
+  return printings.map((p, i) => ({ ...p, oldest: dated && i === 0, isDefault: p.scryfallId === defaultId, picked: p.scryfallId === pick, year: p.releasedAt?.slice(0, 4) ?? null }));
 }
 
 /** The printing a card of yours draws as: your pick, else the oldest when that rule is on, else the default. */
 export function drawnPrinting(strip: readonly StripPrinting[], oldest: boolean, defaultId: string | undefined): string | undefined {
-  return strip.find((p) => p.picked)?.scryfallId ?? (oldest ? strip[0]?.scryfallId : undefined) ?? defaultId;
+  return strip.find((p) => p.picked)?.scryfallId ?? (oldest ? strip.find((p) => p.oldest)?.scryfallId : undefined) ?? defaultId;
 }
 
 export function LibraryCards({ art: givenArt, search: givenSearch, lookup: givenLookup }: { art?: ArtClient; search?: CardSearch; lookup?: CardLookup }) {
@@ -78,7 +82,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
     const q = query.trim();
     if (q === '' && pickedNames === null) return;
     let live = true;
-    const ask = q === '' ? () => facesForNames(lookup, pickedNames === '' || pickedNames === null ? [] : pickedNames.split('\n'), []) : () => search(q, []);
+    const ask = q === '' ? () => facesForNames(lookup, pickedNames === '' || pickedNames === null ? [] : pickedNames.split('\n'), []) : () => search(q, [], SEARCH_LIMIT, true);
     const timer = setTimeout(
       () =>
         ask().then(
@@ -93,26 +97,27 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
     };
   }, [query, pickedNames, search, lookup]);
 
+  const openKey = open === null ? null : artKey(open);
   useEffect(() => {
-    if (open === null) return;
+    if (openKey === null) return;
     let live = true;
     setPrintings(null);
-    art.printings(open.name).then(
+    art.printings(openKey).then(
       (p) => live && setPrintings(p),
       (err: unknown) => live && setError(messageOf(err)),
     );
     return () => {
       live = false;
     };
-  }, [art, open?.name]);
+  }, [art, openKey]);
 
   const choose = useCallback((cardId: string) => setOpen(cards.find((c) => c.cardId === cardId) ?? null), [cards]);
 
-  const pick = (name: string, scryfallId: string | null): void => {
+  const pick = (key: string, scryfallId: string | null): void => {
     if (rules === null) return;
     const before = rules;
-    setRules(withPick(rules, name, scryfallId));
-    void changeArt(art, (r) => withPick(r, name, scryfallId)).then((r) => {
+    setRules(withPick(rules, key, scryfallId));
+    void changeArt(art, (r) => withPick(r, key, scryfallId)).then((r) => {
       if (r.ok) {
         setRules(r.rules);
         setError(null);
@@ -123,9 +128,10 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
     });
   };
 
-  const pickOf = (name: string): string | undefined => rules?.picks[pickKey(name)];
-  const defaultId = open === null ? undefined : deckCardArtId(open.name);
-  const strip = printings === null || open === null ? null : printingStrip(printings, pickOf(open.name), defaultId);
+  const pickFor = (key: string): string | undefined => (rules === null ? undefined : pickOf(rules, key));
+  const token = openKey !== null && isTokenKey(openKey);
+  const defaultId = open === null ? undefined : token ? open.scryfallId : deckCardArtId(open.name);
+  const strip = printings === null || openKey === null ? null : printingStrip(printings, pickFor(openKey), defaultId, !token);
 
   return (
     <section className="lobby__card library-cards" data-testid="library-cards">
@@ -140,9 +146,9 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
       <div className="library-cards__body">
         <div className="library-cards__grid" data-testid="library-cards-grid">
           {cards.map((card) => {
-            const picked = pickOf(card.name);
+            const picked = pickFor(artKey(card));
             return (
-              <div key={card.cardId} className="library-cards__result" data-testid="library-card" data-name={card.name} data-open={open?.name === card.name ? '' : undefined}>
+              <div key={card.cardId} className="library-cards__result" data-testid="library-card" data-name={card.name} data-open={open?.cardId === card.cardId ? '' : undefined}>
                 <CardTile card={picked === undefined ? card : { ...card, scryfallId: picked }} onPick={choose} />
                 {picked !== undefined && (
                   <span className="library-cards__mark" data-testid="library-card-picked">
@@ -153,7 +159,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
             );
           })}
         </div>
-        {open !== null && (
+        {open !== null && openKey !== null && (
           <aside className="library-cards__picker" aria-label={open.name} data-testid="library-printings">
             <h2 className="library-cards__name">
               {open.name}
@@ -175,7 +181,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
                   data-oldest={p.oldest ? '' : undefined}
                   data-default={p.isDefault ? '' : undefined}
                   disabled={rules === null}
-                  onClick={() => pick(open.name, p.scryfallId)}
+                  onClick={() => pick(openKey, p.scryfallId)}
                 >
                   <img src={cardImageUrl(p.scryfallId, 'small') ?? undefined} alt="" loading="lazy" />
                   <span className="library-cards__marks">
@@ -190,7 +196,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
                 </button>
               ))}
             </div>
-            <button type="button" className="ct-action library-cards__reset" data-testid="library-art-reset" disabled={rules === null || pickOf(open.name) === undefined} onClick={() => pick(open.name, null)}>
+            <button type="button" className="ct-action library-cards__reset" data-testid="library-art-reset" disabled={rules === null || pickFor(openKey) === undefined} onClick={() => pick(openKey, null)}>
               <span className="ct-action__label">Reset to default</span>
             </button>
           </aside>

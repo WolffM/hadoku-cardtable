@@ -1,17 +1,21 @@
 /*
  * The card catalog, asked by name (wave 125 §B, the contract in `docs/planning/wave125-2026-11-23.md`):
  *
- * GET /api/cards/search?q=<text>&sets=<CODE,CODE>&limit=<≤100> → `{ cards: DraftCard[] }`
+ * GET /api/cards/search?q=<text>&sets=<CODE,CODE>&limit=<≤100>&tokens=1 → `{ cards: DraftCard[] }`
  *
  *   The deck builder's search: every card whose name starts with `q`, then every card whose name
  *   contains it, each group by name (`pools/catalog.ts`'s `searchCatalog`). Alchemy is never in the
  *   catalog, and no plane, scheme, token or other card no deck holds is answered. `sets` (Scryfall
  *   codes, an era's list) narrows it to the cards printed in one of them, each as that set printed it.
+ *   `tokens=1` is the Library's art picker: with no era, the tokens `q` finds
+ *   (`play/token-art.ts`, each `cardId` its `t:<tokenscript>`) follow the cards, at most
+ *   {@link TOKEN_SHARE_MAX} and a third of the page, and the cards fill the rest.
  *
  * GET /api/cards/printings?name=<card name> → `{ name, printings: [{ scryfallId, set, collectorNumber, releasedAt, artist }] }`
  *
  *   A card's paper printings with art, oldest first (`printingsOf`): the art picker's choices, and
  *   `printings[0]` is what "always use oldest art" means. 404 for a name the catalog does not know.
+ *   A token's key (`t:<tokenscript>`) answers that token's printings, its default first, undated.
  *
  * POST /api/cards/named `{ names: string[], sets?: string[] }` → `{ cards: (DraftCard | null)[] }`
  *
@@ -29,7 +33,8 @@ import { refuse } from '@hadoku/game-server/http/room-core';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { z } from 'zod';
 
-import { cardsNamed, printingsOf, searchCatalog, SEARCH_MAX, type CardCatalog } from '../pools/catalog.js';
+import { cardsNamed, printingsOf, searchCatalog, SEARCH_DEFAULT, SEARCH_MAX, type CardCatalog } from '../pools/catalog.js';
+import { searchTokens, TOKEN_ART_KEY, tokenName, tokenPrintings } from '../play/token-art.js';
 
 export interface CardsDeps {
 	catalog: CardCatalog;
@@ -43,6 +48,8 @@ export const CARDS_RATE_LIMIT: RateLimitConfig = { capacity: 60, refillAmount: 4
 
 /** The longest query or card name a route reads. */
 const TEXT_MAX = 200;
+/** The most tokens one search page holds. */
+export const TOKEN_SHARE_MAX = 8;
 /** The most names one `named` ask holds: a 100-card deck and its sideboard, each line its own name, with room to spare. */
 export const NAMED_MAX = 250;
 /** The most sets one era names. */
@@ -91,8 +98,12 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 			sets = text === null ? [] : text.split(',').map((s) => s.trim()).filter((s) => s !== '');
 			if (text === null || sets.length > SETS_MAX || sets.some((s) => !SET_CODE.test(s))) return refuse(res, 400, `sets is a comma-separated list of at most ${SETS_MAX} set codes`);
 		}
+		const tokens = one(req.query.tokens);
+		if (req.query.tokens !== undefined && tokens !== '1') return refuse(res, 400, 'tokens is 1, or absent');
 		if (!searchLimit(req, res)) return;
-		res.json({ cards: searchCatalog(deps.catalog, q, { ...(sets === undefined ? {} : { sets }), ...(limit === undefined ? {} : { limit }) }) });
+		const page = limit ?? SEARCH_DEFAULT;
+		const found = tokens === '1' && (sets === undefined || sets.length === 0) ? searchTokens(q, Math.min(TOKEN_SHARE_MAX, Math.floor(page / 3))) : [];
+		res.json({ cards: [...searchCatalog(deps.catalog, q, { ...(sets === undefined ? {} : { sets }), limit: page - found.length }), ...found] });
 	});
 
 	api.post('/cards/named', express.json({ limit: '64kb' }), (req: Request, res: Response) => {
@@ -106,6 +117,12 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 		const name = one(req.query.name);
 		if (name === null || name.trim() === '' || name.length > TEXT_MAX) return refuse(res, 400, `name is a card name, 1 to ${TEXT_MAX} characters`);
 		if (!printingsLimit(req, res)) return;
+		if (TOKEN_ART_KEY.test(name)) {
+			const printings = tokenPrintings(name);
+			if (printings === null) return refuse(res, 404, 'no token by that key');
+			res.json({ name: tokenName(name), printings });
+			return;
+		}
 		const found = printingsOf(deps.catalog, name);
 		if (found === null) return refuse(res, 404, 'no card by that name');
 		res.json(found);

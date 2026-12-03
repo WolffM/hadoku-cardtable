@@ -6,14 +6,18 @@
  *   PUT    /api/me/pool-favourites/:poolKey { on } → 200 { poolFavourites } | 400 | 409 (at the limit)
  *   PUT    /api/me/built/:builtId       { name, format, dck } → 200 { built } | 400 | 409 (at the limit)
  *   DELETE /api/me/built/:builtId       → 204 | 404
- *   GET    /api/me/art                  → 200 { oldest, picks }
- *   PUT    /api/me/art                  { oldest, picks } → 200 { oldest, picks }
+ *   GET    /api/me/art                  → 200 { oldest, picks, tokenPicks? }
+ *   PUT    /api/me/art                  { oldest, picks, tokenPicks? } → 200 { oldest, picks, tokenPicks? }
  *
  * `favourites` is deck id → when it was starred; `decks` is deck id → `{ lastPlayedAt }`, which the
  * server stamps at match end (`stats/index.ts`); `built` is the caller's built decks, each with its
  * `built:<uuid>` id, newest change first. A `:builtId` is that id or its bare uuid. `poolFavourites`
 is the cubes and sets they starred, pool key (`cube:<cubeId>`, `set:<code>`) → when; a key is not
 checked against the lists, as a deck id is not, and the same cap bounds it.
+ *
+ * `picks` is a card's normalised name → the Scryfall id of the printing picked for it, `tokenPicks` a
+ * token's `t:<tokenscript>` → one of that token's printings (`play/token-art.ts`). A PUT without
+ * `tokenPicks` keeps the stored ones, so a page from before them still saves.
  *
  * The caller is the edge's `X-User-Id`, the key the document is stored under: a request the edge
  * named nobody on is refused, since there is no document it could be. Every write is a costly act
@@ -30,6 +34,7 @@ import { isStorableUserId } from '@hadoku/game-server/users/store';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { POOL_KEY_PATTERN } from '@hadoku/shared';
 import { SCRYFALL_ID_PATTERN } from '@hadoku/carddata/art';
+import { isTokenPrinting, TOKEN_ART_KEY } from '../play/token-art.js';
 import {
 	ArtRulesSchema,
 	BUILT_DCK_MAX_BYTES,
@@ -47,6 +52,8 @@ export const ME_WRITE_RATE_LIMIT: RateLimitConfig = { capacity: 60, refillAmount
 export const FAVOURITES_MAX = 1000;
 /** Hand-picked arts one person may keep. */
 export const ART_PICKS_MAX = 5000;
+/** Hand-picked token arts one person may keep: more than there are tokens with art. */
+export const TOKEN_PICKS_MAX = 1000;
 
 const DECK_ID = /^[A-Za-z0-9:_-]{1,200}$/;
 const BUILT_UUID = /^[A-Za-z0-9-]{1,64}$/;
@@ -62,6 +69,11 @@ const ArtBodySchema = z.strictObject({
 	picks: z
 		.record(z.string().min(1).max(200), z.string().regex(SCRYFALL_ID_PATTERN, 'a pick is a Scryfall id'))
 		.refine((p) => Object.keys(p).length <= ART_PICKS_MAX, `at most ${ART_PICKS_MAX} picks`),
+	/** Absent (a page from before token picks): the stored ones are kept. */
+	tokenPicks: z
+		.record(z.string().regex(TOKEN_ART_KEY, 'a token pick is keyed t:<tokenscript>'), z.string().regex(SCRYFALL_ID_PATTERN, 'a pick is a Scryfall id'))
+		.refine((p) => Object.keys(p).length <= TOKEN_PICKS_MAX, `at most ${TOKEN_PICKS_MAX} token picks`)
+		.optional(),
 });
 
 export interface BuiltDeckView {
@@ -225,12 +237,14 @@ export function attachMe(api: Router, deps: MeDeps): void {
 			const userId = callerOf(req, res);
 			if (userId === null) return;
 			const body = parseBody(ArtBodySchema, req, res);
-			if (body === null) return;
+			if (body === null || !writeLimit(req, res)) return;
 			const wrong = Object.entries(body.picks).find(([name, id]) => !(deps.printings(name)?.printings.some((p) => p.scryfallId === id) ?? false));
 			if (wrong !== undefined) return refuse(res, 400, `${JSON.stringify(wrong[1])} is not a printing of ${JSON.stringify(wrong[0])}`);
-			if (!writeLimit(req, res)) return;
+			const wrongToken = Object.entries(body.tokenPicks ?? {}).find(([key, id]) => !isTokenPrinting(key, id));
+			if (wrongToken !== undefined) return refuse(res, 400, `${JSON.stringify(wrongToken[1])} is not a printing of the token ${JSON.stringify(wrongToken[0])}`);
 			const doc = await deps.users.update(userId, (d) => {
-				d.art = { oldest: body.oldest, picks: normalisePicks(body.picks) };
+				const tokenPicks = body.tokenPicks ?? d.art.tokenPicks;
+				d.art = { oldest: body.oldest, picks: normalisePicks(body.picks), ...(tokenPicks === undefined ? {} : { tokenPicks }) };
 			});
 			res.json(doc.art);
 		}),

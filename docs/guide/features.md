@@ -225,7 +225,9 @@ is built, and once it reaches 60 cards it is offered under a room's **My decks**
 is drawn as. Search a card and open it: its printings line up oldest first,
 each with its set and year, the oldest and the default marked. Press one to
 pick it, or **Reset to default**. With the box empty, the tab shows the cards
-already picked. **Always use oldest art**, in Settings, draws every other card
+already picked. The search finds tokens too: type "zombie" for every Zombie
+token, open one and pick its art the same way, and the tokens your cards make
+are drawn with it. **Always use oldest art**, in Settings, draws every other card
 as its oldest printing; a hand pick still wins. The choice is fixed when a match starts,
 drawn that way on both screens and in the replay, and never changes the
 opponent's cards. A drafted deck keeps its drafted art while its tournament

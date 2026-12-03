@@ -1,13 +1,15 @@
 /*
  * The caller's own art rules, from the browser's side (`games/magic/server/src/http/me.ts`):
  *
- *   `GET /api/me/art`              → `{ oldest, picks }`
- *   `PUT /api/me/art`              `{ oldest, picks }` → `{ oldest, picks }`, the rules as stored
+ *   `GET /api/me/art`              → `{ oldest, picks, tokenPicks? }`
+ *   `PUT /api/me/art`              `{ oldest, picks, tokenPicks? }` → the rules as stored
  *   `GET /api/cards/printings?name=` → `{ name, printings }`, oldest first (`server/src/http/cards.ts`)
  *
  * `picks` maps a card's normalised name (trimmed, lower case: `normaliseName`) to the Scryfall id of
  * the printing its owner picked; `oldest` is "Always use oldest art". The server resolves them at
  * match start, a pick before "oldest" before the default printing (`server/src/play/art-pins.ts`).
+ * `tokenPicks` maps a token's key (`t:<tokenscript>`, its `cardId` in a search) the same way; a token
+ * is never drawn by "oldest", and its printings are its key's (`printings('t:…')`).
  *
  * The PUT replaces the whole document, so every change is a read, the change, then the write
  * (`changeArt`): a change made in another tab since this page last read is kept, not overwritten.
@@ -19,7 +21,7 @@ import { z } from 'zod';
 
 import { apiBase, pageFetch, readJson, replyAs, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
 
-const ArtRulesSchema = z.object({ oldest: z.boolean(), picks: z.record(z.string(), z.string()) });
+const ArtRulesSchema = z.object({ oldest: z.boolean(), picks: z.record(z.string(), z.string()), tokenPicks: z.record(z.string(), z.string()).optional() });
 export type ArtRules = z.infer<typeof ArtRulesSchema>;
 
 const PrintingSchema = z.object({
@@ -36,17 +38,34 @@ export type ArtChange = { ok: true; rules: ArtRules } | { ok: false; message: st
 export interface ArtClient {
   getArt(): Promise<ArtRules>;
   putArt(rules: ArtRules): Promise<ArtChange>;
-  /** A card's printings, oldest first. */
+  /** A card's printings, oldest first, or a token's by its key (`artKey`). */
   printings(name: string): Promise<CardPrinting[]>;
 }
 
 /** The key a card's pick is stored under: the server's `normaliseName` (`@hadoku/carddata`, whose index reads files and stays out of the browser). */
-export const pickKey = (name: string): string => name.trim().toLowerCase();
+const pickKey = (name: string): string => name.trim().toLowerCase();
 
-/** `rules` with `name`'s pick set to `scryfallId`, or cleared by `null`. */
-export function withPick(rules: ArtRules, name: string, scryfallId: string | null): ArtRules {
-  const { [pickKey(name)]: _dropped, ...picks } = rules.picks;
-  return { ...rules, picks: scryfallId === null ? picks : { ...picks, [pickKey(name)]: scryfallId } };
+/** A token's key, `t:<tokenscript>`: its `cardId` in a search, and what its pick is stored under. */
+const TOKEN_KEY = /^t:[a-z0-9_]+$/;
+
+/** What a search result's art is asked and picked by: a token's key, else the card's name. Tokens share names, never keys. */
+export const artKey = (card: { cardId: string; name: string }): string => (TOKEN_KEY.test(card.cardId) ? card.cardId : card.name);
+
+/** Whether `key` (an {@link artKey}) names a token. */
+export const isTokenKey = (key: string): boolean => TOKEN_KEY.test(key);
+
+/** The printing picked for `key` (an {@link artKey}), if one is. */
+export function pickOf(rules: ArtRules, key: string): string | undefined {
+  return isTokenKey(key) ? rules.tokenPicks?.[key] : rules.picks[pickKey(key)];
+}
+
+/** `rules` with the pick for `key` (an {@link artKey}) set to `scryfallId`, or cleared by `null`. */
+export function withPick(rules: ArtRules, key: string, scryfallId: string | null): ArtRules {
+  const token = isTokenKey(key);
+  const stored = token ? key : pickKey(key);
+  const { [stored]: _dropped, ...rest } = (token ? rules.tokenPicks : rules.picks) ?? {};
+  const next = scryfallId === null ? rest : { ...rest, [stored]: scryfallId };
+  return token ? { ...rules, tokenPicks: next } : { ...rules, picks: next };
 }
 
 export function artClient(fetchImpl: Fetch = pageFetch, base: string = apiBase()): ArtClient {

@@ -102,6 +102,39 @@ describe('LibraryCards', () => {
   });
 });
 
+describe('LibraryCards, a token', () => {
+  /** Two tokens Forge calls the same name: each is its own key, its own printings, its own pick. */
+  const token = (cardId: string, scryfallId: string): DraftCard => ({ ...card('Zombie'), cardId, scryfallId, typeLine: 'Token Creature — Zombie' }) as DraftCard;
+  const ZOMBIE = [printing('z0', '', null), printing('z1', '10E', null), printing('z2', 'M10', null)].map((p) => ({ ...p, collectorNumber: '', artist: null }));
+
+  it('opens by its key: its own strip, none of it the oldest, its default by id, and a pick kept under its key', async () => {
+    const art = artStub({ oldest: true, picks: {} }, true);
+    vi.mocked(art.printings).mockImplementation(async (key) => (key === 't:b_2_2_zombie' ? ZOMBIE : BOLT));
+    const search = vi.fn(async () => [token('t:b_2_2_zombie', 'z0'), token('t:b_2_2_zombie_decayed', 'd0')]);
+    render(createElement(LibraryCards, { art, search, lookup: async () => [] }));
+    fireEvent.change(screen.getByTestId('library-cards-search'), { target: { value: 'zombie' } });
+    const tiles = await waitFor(() => {
+      const found = screen.getAllByTestId('library-card');
+      expect(found).toHaveLength(2);
+      return found;
+    });
+    expect(search).toHaveBeenCalledWith('zombie', [], 40, true);
+    fireEvent.click(tiles[0]!.querySelector('button')!);
+    const strip = await waitFor(() => {
+      const found = screen.getAllByTestId('library-printing');
+      expect(found).toHaveLength(ZOMBIE.length);
+      return found;
+    });
+    expect(art.printings).toHaveBeenCalledWith('t:b_2_2_zombie');
+    expect(strip.map((el) => el.hasAttribute('data-oldest'))).toEqual([false, false, false]);
+    expect(strip.map((el) => el.hasAttribute('data-default'))).toEqual([true, false, false]);
+    expect(screen.getAllByTestId('library-card').map((el) => el.hasAttribute('data-open'))).toEqual([true, false]);
+    fireEvent.click(strip[2]!);
+    await waitFor(() => expect(art.puts).toEqual([{ oldest: true, picks: {}, tokenPicks: { 't:b_2_2_zombie': 'z2' } }]));
+    expect(screen.getAllByTestId('library-card').map((el) => el.querySelector('[data-testid="library-card-picked"]') !== null)).toEqual([true, false]);
+  });
+});
+
 describe('OldestArtToggle', () => {
   it('shows the stored rule, and draws it back when the server refuses a change', async () => {
     const art = artStub({ oldest: true, picks: {} }, false);

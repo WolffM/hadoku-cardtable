@@ -12,7 +12,7 @@ features:
   - name: Playing a match
     summary: "Play a drafted or constructed deck against a friend or against Forge's own AI, at Normal, Fast or Instant speed, with each kind of motion switchable off."
   - name: The Library
-    summary: "Your decks and drafted cubes on one page (star, sort, build a new deck from search, choose each card's art), beside preconstructed decks spanning Magic's Standard, Modern, Legacy and Vintage history."
+    summary: "Your decks and drafted cubes on one page (star, sort, build a new deck from search, choose each card's and token's art), beside preconstructed decks spanning Magic's Standard, Modern, Legacy and Vintage history."
   - name: Match music
     summary: "Rate the music each mode plays; only friends may weigh in on a pick."
     tier: friend

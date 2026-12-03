@@ -39,6 +39,8 @@ export const ArtRulesSchema = z.object({
 	oldest: z.boolean(),
 	/** Normalised card name (`normaliseName`) → the Scryfall id of the printing they picked. */
 	picks: z.record(z.string(), z.string()),
+	/** A token's key (`t:<tokenscript>`, `play/token-art.ts`) → the Scryfall id of the printing they picked. Absent: none. */
+	tokenPicks: z.record(z.string(), z.string()).optional(),
 });
 export type ArtRules = z.infer<typeof ArtRulesSchema>;
 
@@ -78,7 +80,11 @@ export function mergeMagicUserDocs(from: MagicUserDoc, into: MagicUserDoc): Magi
 		favourites: under(into.favourites, from.favourites),
 		decks,
 		built: under(into.built, from.built),
-		art: { oldest: into.art.oldest, picks: under(into.art.picks, from.art.picks) },
+		art: {
+			oldest: into.art.oldest,
+			picks: under(into.art.picks, from.art.picks),
+			...(into.art.tokenPicks === undefined && from.art.tokenPicks === undefined ? {} : { tokenPicks: under(into.art.tokenPicks ?? {}, from.art.tokenPicks ?? {}) }),
+		},
 		poolFavourites: under(into.poolFavourites, from.poolFavourites),
 	};
 }

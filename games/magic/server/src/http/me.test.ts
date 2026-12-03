@@ -16,6 +16,7 @@ import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { TEST_EDGE_SECRET } from '@hadoku/game-server/edge-headers.testing';
 import { loadCardCatalog, printingsOf, type CardCatalog } from '../pools/catalog.ts';
 import { createMagicUserStore, BUILT_DECKS_MAX, type MagicUserStore } from '../users/index.ts';
+import { tokenPrintings } from '../play/token-art.ts';
 import * as meMod from './me.ts';
 
 vi.hoisted(() => {
@@ -28,6 +29,10 @@ const BOB = 'b0b00000-2a4f-4e6b-8c9d-0f1e2d3c4b5a';
 const BOLT_LEA = 'e8b7e2a3-6c1f-4f0e-9b1a-0d2c3b4a5f60';
 const BOLT_M10 = 'e8b7e2a3-6c1f-4f0e-9b1a-0d2c3b4a5f61';
 const SHOCK_M10 = '5c0c4000-6c1f-4f0e-9b1a-0d2c3b4a5f62';
+/** The plain 2/2 Zombie token's printings and a Treasure's, from the committed art table. */
+const ZOMBIE = 't:b_2_2_zombie';
+const ZOMBIE_PRINTINGS = tokenPrintings(ZOMBIE)!.map((p) => p.scryfallId);
+const TREASURE = tokenPrintings('t:c_a_treasure_sac')![0]!.scryfallId;
 
 /** A Scryfall card as `cards.jsonl` holds it, cut to what the catalog reads (`cards.test.ts`'s shape). */
 const scryfall = (id: string, name: string, set: string, collector: string): GameplayCard =>
@@ -212,6 +217,35 @@ describe('/api/me', () => {
 			expect(refused.status, JSON.stringify(picks)).toBe(400);
 		}
 		expect((await call(base, 'GET', '/api/me/art', ALICE)).json).toEqual({ oldest: false, picks: { 'lightning bolt': BOLT_M10 } });
+	});
+
+	it('keeps token picks beside the card picks; a write without them keeps them, an empty map clears them', async () => {
+		const { base } = await openApp();
+		const picked = ZOMBIE_PRINTINGS[1]!;
+		const put = await call(base, 'PUT', '/api/me/art', ALICE, { oldest: false, picks: {}, tokenPicks: { [ZOMBIE]: picked } });
+		expect(put).toEqual({ status: 200, json: { oldest: false, picks: {}, tokenPicks: { [ZOMBIE]: picked } } });
+		// A page from before token picks sends none: what is stored stays.
+		expect((await call(base, 'PUT', '/api/me/art', ALICE, { oldest: true, picks: { 'Lightning Bolt': BOLT_LEA } })).status).toBe(200);
+		expect((await call(base, 'GET', '/api/me/art', ALICE)).json).toEqual({ oldest: true, picks: { 'lightning bolt': BOLT_LEA }, tokenPicks: { [ZOMBIE]: picked } });
+		expect((await call(base, 'PUT', '/api/me/art', ALICE, { oldest: true, picks: { 'Lightning Bolt': BOLT_LEA }, tokenPicks: {} })).json).toEqual({ oldest: true, picks: { 'lightning bolt': BOLT_LEA }, tokenPicks: {} });
+	});
+
+	it('refuses a token pick that is not a printing of its token, and keeps the rules it had', async () => {
+		const { base } = await openApp();
+		expect((await call(base, 'PUT', '/api/me/art', ALICE, { oldest: false, picks: {}, tokenPicks: { [ZOMBIE]: ZOMBIE_PRINTINGS[0]! } })).status).toBe(200);
+		// Another token's printing, a card's, a script nobody has, a key that is no script, an id that is no id.
+		for (const tokenPicks of [{ [ZOMBIE]: TREASURE }, { [ZOMBIE]: BOLT_LEA }, { 't:not_a_token': ZOMBIE_PRINTINGS[1]! }, { zombie: ZOMBIE_PRINTINGS[1]! }, { [ZOMBIE]: 'not-an-id' }]) {
+			const refused = await call(base, 'PUT', '/api/me/art', ALICE, { oldest: false, picks: {}, tokenPicks });
+			expect(refused.status, JSON.stringify(tokenPicks)).toBe(400);
+		}
+		expect((await call(base, 'GET', '/api/me/art', ALICE)).json).toEqual({ oldest: false, picks: {}, tokenPicks: { [ZOMBIE]: ZOMBIE_PRINTINGS[0]! } });
+	});
+
+	it('limits an art write before it checks a single pick', async () => {
+		const { base } = await openApp({ rateLimit: { capacity: 1, refillAmount: 1, refillIntervalMs: 60_000 } });
+		expect((await call(base, 'PUT', '/api/me/art', ALICE, { oldest: false, picks: {}, tokenPicks: { [ZOMBIE]: ZOMBIE_PRINTINGS[0]! } })).status).toBe(200);
+		// Over the limit, even a write whose picks are wrong is refused as too many, unread.
+		expect((await call(base, 'PUT', '/api/me/art', ALICE, { oldest: false, picks: {}, tokenPicks: { [ZOMBIE]: TREASURE } })).status).toBe(429);
 	});
 
 	it('limits writes per caller, never reads', async () => {

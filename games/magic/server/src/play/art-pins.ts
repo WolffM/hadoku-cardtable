@@ -14,6 +14,10 @@
  * never draw one card as another's picture. An AI seat, a seat with no player or no deck, a player
  * with no rules: no pins.
  *
+ * A token pick (`tokenPicks`, keyed `t:<script>`) is pinned the same way, checked against that
+ * token's own printings, and only for a token one of the match's decks makes (`token-art.ts`), so a
+ * match and its recording carry the pins it can draw and none of the rest.
+ *
  * It never delays a start. The documents are read in-process off local disk (`UserStore.get`) while
  * the JVM boots; {@link pinArtAtStart} gives the read {@link ART_PINS_BUDGET_MS}, and a document that
  * fails or is not read by then is default art for that seat, logged once. Pins that arrive after
@@ -27,6 +31,7 @@ import { printingsOf, type CatalogLike } from '../pools/catalog.js';
 import type { ArtRules, MagicUserStore } from '../users/index.js';
 import { normaliseName } from '@hadoku/carddata';
 import { artPinKey, artPinsSealed } from './art-ids.js';
+import { tokenPins, tokensMadeBy } from './token-art.js';
 import type { ArtPins, ForgeSeatSpec } from './forge-spec.js';
 
 /** One seat, as the start path knows it. */
@@ -73,12 +78,13 @@ function deckNames(deck: string): string[] {
 }
 
 /**
- * One seat's pins from its player's rules, in the settled order (see the header); undefined when
- * no card of its deck is pinned.
+ * One seat's pins from its player's rules, in the settled order (see the header), then its token
+ * picks for the tokens in `made` (the names of the tokens the match's decks make, `tokensMadeBy`);
+ * undefined when nothing is pinned.
  */
-export function pinsFor(deck: string, rules: ArtRules, catalog: CatalogLike | null): ArtPins | undefined {
+export function pinsFor(deck: string, rules: ArtRules, catalog: CatalogLike | null, made: ReadonlySet<string> = tokensMadeBy([deck])): ArtPins | undefined {
 	if (catalog === null) return undefined;
-	const pins: Record<string, string> = {};
+	const pins: Record<string, string> = tokenPins(rules.tokenPicks ?? {}, made);
 	for (const name of deckNames(deck)) {
 		const key = artPinKey(catalog, name);
 		if (key in pins) continue;
@@ -96,6 +102,8 @@ export function pinsFor(deck: string, rules: ArtRules, catalog: CatalogLike | nu
 export async function resolveArtPins(seats: readonly ArtPinSeat[], deps: ArtPinsDeps): Promise<(ArtPins | undefined)[]> {
 	const log = deps.log ?? (() => undefined);
 	const budget = deps.budgetMs ?? ART_PINS_BUDGET_MS;
+	// Any seat's card can make a token another seat owns (Beast Within): every deck counts.
+	const made = tokensMadeBy(seats.map((s) => s.deck));
 	let timer: NodeJS.Timeout | undefined;
 	const deadline = new Promise<typeof TIMED_OUT>((done) => {
 		timer = setTimeout(() => done(TIMED_OUT), budget);
@@ -116,7 +124,7 @@ export async function resolveArtPins(seats: readonly ArtPinSeat[], deps: ArtPins
 					log({ evt: 'art-pins-default', seat: at, reason: 'timeout', budgetMs: budget });
 					return undefined;
 				}
-				return rules === undefined ? undefined : pinsFor(seat.deck, rules, deps.catalog);
+				return rules === undefined ? undefined : pinsFor(seat.deck, rules, deps.catalog, made);
 			}),
 		);
 	} finally {

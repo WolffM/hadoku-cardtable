@@ -33,13 +33,14 @@
  * seat), and that seat's pin for the card's name is its art, its back as `<id>#back`. An opponent's
  * pins never touch your cards, and a face nobody owns (or a lookup by name alone) never reads a pin.
  * A drafted deck still in its tournament keeps its drafted printing because `art-pins.ts` gives
- * that seat no pins at all, so the deck's own lines decide it as before. Tokens are not pinned.
+ * that seat no pins at all, so the deck's own lines decide it as before. A token is pinned by the
+ * tokenscript its image key names (`t:<script>`, `token-art.ts`), before the table's row for it.
  *
  * The pins are read off the seat specs themselves, so pins written while the JVM boots are seen;
  * the first face stamped seals them ({@link artPinsSealed}), so a pin that arrives later is never
  * half-applied to a board already drawn.
  */
-import { artIdIndex, artIdIndexFromTable, artIdKey, BACK_FACE, backFaceNames, mergeArtIdIndexes, tokenArtId, type ArtIdSource, type ArtIdTableFile } from '@hadoku/carddata/art';
+import { artIdIndex, artIdIndexFromTable, artIdKey, BACK_FACE, backFaceNames, mergeArtIdIndexes, tokenArtId, tokenKeyOf, type ArtIdSource, type ArtIdTableFile } from '@hadoku/carddata/art';
 import { toScryfallSetCode } from '@hadoku/carddata/set-codes';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DraftCard } from '@hadoku/shared';
@@ -214,7 +215,8 @@ export function createArtIds(catalog: ArtCatalog | null, decks: readonly (string
 				sealed = seats.map((s) => s.artPins);
 				SEALED.add(seats);
 			}
-			const token = tokenArtId(TABLE, imageKey);
+			const tokenKey = tokenKeyOf(imageKey);
+			const token = (tokenKey === undefined || seat == null ? undefined : pinsOf(seat)?.[tokenKey]) ?? tokenArtId(TABLE, imageKey);
 			if (token !== undefined) return art(token);
 			const other = front == null || front === name || front.trim() === '' ? undefined : otherFaceId(name, front, set, seat);
 			const keyed = CARD_KEY.exec(imageKey ?? '');

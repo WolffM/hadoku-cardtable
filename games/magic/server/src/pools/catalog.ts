@@ -177,7 +177,7 @@ const NOT_A_DECK_CARD = /^(plane|phenomenon|scheme|ongoing|vanguard|dungeon|stic
 
 /** Most cards `search` answers at once, and its default. */
 export const SEARCH_MAX = 100;
-const SEARCH_DEFAULT = 40;
+export const SEARCH_DEFAULT = 40;
 
 /** Uppercase the set so a caller's case never misses; the file's own keys are already uppercase (`build-catalog.ts` upper-cases `setCode`). */
 function printingKey(setCode: string, collectorNumber: string): string {

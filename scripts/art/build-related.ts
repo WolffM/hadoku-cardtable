@@ -81,7 +81,7 @@ function fields(script: string, field: string): string[] {
 }
 
 /** A Forge token script as a related card. */
-function forgeToken(script: string, artId: string | undefined): Part {
+export function forgeToken(script: string, artId: string | undefined): Part {
   const name = fields(script, 'Name')[0]!.replace(/ Token$/, '');
   const words = (fields(script, 'Types')[0] ?? '').split(/\s+/).filter((w) => w.length > 0);
   const main = words.filter((w) => SUPERTYPES_AND_TYPES.has(w));
