@@ -114,15 +114,19 @@ function expectSameBoard(replay: Board, live: Mark, owners: Record<string, Board
   }
 }
 
-/** Watches the page for any text reading "Connecting" and for the board's error alert, from its first frame. */
-async function watchForTrouble(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+/**
+ * Watches `within` for any text reading "Connecting" and the page for the board's error alert, from its
+ * first frame. `within` is the surface under test, not the whole page: the front page's patch notes can
+ * quote the word ("… without the Connecting screen").
+ */
+async function watchForTrouble(page: Page, within: string): Promise<void> {
+  await page.addInitScript((root) => {
     const w = window as unknown as {
       __w81: { connecting: string[]; errors: string[] };
     };
     w.__w81 = { connecting: [], errors: [] };
     const scan = (): void => {
-      const text = document.body?.innerText ?? '';
+      const text = (document.querySelector(root) as HTMLElement | null)?.innerText ?? '';
       if (/Connecting/.test(text)) w.__w81.connecting.push(text.slice(0, 200));
       for (const el of Array.from(document.querySelectorAll('[data-testid="live-error"]'))) w.__w81.errors.push(el.textContent ?? '');
     };
@@ -131,8 +135,11 @@ async function watchForTrouble(page: Page): Promise<void> {
       childList: true,
       characterData: true,
     });
-  });
+  }, within);
 }
+
+/** The front page's featured card, its loading stand-in and its skeleton: everything the card draws. */
+const FEATURED_SLOT = '[data-testid="front-live-slot"]';
 
 const trouble = (page: Page): Promise<{ connecting: string[]; errors: string[] }> =>
   page.evaluate(
@@ -412,7 +419,8 @@ test(
 
       // ── #/replay/<id> ────────────────────────────────────────────────
       const carol = await openFriend(browser, 'carol');
-      await watchForTrouble(carol.page);
+      // The replay route draws nothing but the replay, so all of it is watched.
+      await watchForTrouble(carol.page, 'body');
       await serveArt(carol.page);
       await carol.page.goto(`${stack.origin}${PREFIX}/#/replay/${matchId}`);
       await expect(carol.page.getByTestId('replay-bar'), 'the transport bar').toBeVisible({ timeout: 30_000 });
@@ -509,7 +517,7 @@ test(
       ]);
       await keepPrefsLocal(visitor, PLAY_EDGE_ORIGIN);
       const front = await visitor.newPage();
-      await watchForTrouble(front);
+      await watchForTrouble(front, FEATURED_SLOT);
       const cdp = await visitor.newCDPSession(front);
       await cdp.send('Network.enable');
       await cdp.send('Network.setBlockedURLs', { urls: ['https://*'] });
@@ -561,7 +569,7 @@ test(
 
       // Three loops, on the page's own clock run fast.
       const looper = await visitor.newPage();
-      await watchForTrouble(looper);
+      await watchForTrouble(looper, FEATURED_SLOT);
       await looper.clock.install();
       await looper.goto(`${stack.origin}${PREFIX}/`);
       await expect(looper.locator('[data-testid="featured-match"] [data-testid="player"]').first()).toBeVisible({ timeout: 30_000 });
