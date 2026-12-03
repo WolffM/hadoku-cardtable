@@ -63,6 +63,8 @@ export function forgeDescribe(name: string, body: (config: JvmHostConfig) => voi
 		afterAll(async () => {
 			await reap(suite);
 			await waitUntil(() => liveJvmCount() === 0, 'every JVM this suite started to exit', 30_000);
+			console.log(`[jvm] ${name}: ${booted} JVM${booted === 1 ? '' : 's'} booted for its scenarios`);
+			booted = 0;
 		}, 60_000);
 		body(config);
 	});
@@ -82,6 +84,11 @@ interface SuiteJvm {
 }
 
 const suites = new WeakMap<JvmHostConfig, SuiteJvm>();
+/** JVMs scenarios booted since the last suite ended, theirs and their suite's. */
+let booted = 0;
+const countBoot = (e: Record<string, unknown>): void => {
+	if (e.evt === 'jvm-spawned') booted += 1;
+};
 /** The suites' pools built and not yet reaped. */
 const pools = new Set<SuiteJvm>();
 
@@ -94,6 +101,7 @@ function suitePool(suite: SuiteJvm, config: JvmHostConfig): JvmHostFactory<Bridg
 		suite.pool = forgeJvmHostFactory(config, {
 			warm: true,
 			log: (e) => {
+				countBoot(e);
 				if (e.evt === 'jvm-spawned') suite.spawned.push(e);
 				for (const logs of suite.live) logs.push(e);
 			},
@@ -508,7 +516,11 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 		logs.push(...suite.spawned);
 		suite.live.add(logs);
 	}
-	let jvm = suite === undefined ? forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) }) : suitePool(suite, config);
+	const ownLog = (e: Record<string, unknown>): void => {
+		countBoot(e);
+		logs.push(e);
+	};
+	let jvm = suite === undefined ? forgeJvmHostFactory(config, { warm: false, log: ownLog }) : suitePool(suite, config);
 	/** Where this scenario's match began in each JVM's stderr: a suite's JVM's file holds every match it ran. */
 	const stderrFrom = new Map<string, number>();
 	let host: MatchHost<BridgeCommand> | null = null;
@@ -755,7 +767,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 			if (suite !== undefined) throw new Error('restart() hands the JVM over to a second pool: start the scenario with ownJvm: true');
 			if (!current().handOver()) throw new Error(`match ${first.id} could not be handed over`);
 			jvm.handOverAll();
-			const next = forgeJvmHostFactory(config, { warm: false, log: (e) => logs.push(e) });
+			const next = forgeJvmHostFactory(config, { warm: false, log: ownLog });
 			jvm = next;
 			const record = (await next.orphans()).find((r) => r.matchId === first.id);
 			if (record === undefined) throw new Error(`match ${first.id} was not left for the next server`);
