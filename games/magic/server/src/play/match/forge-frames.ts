@@ -2,8 +2,69 @@ import { randomBytes } from 'node:crypto';
 import { type ChoiceOption, type ClientFrame, type ServerFrame, deltaKey, DELTA_TYPE, gameOf, idsOf, intOf, isPriorityPrompt } from '@hadoku/forge-wire';
 
 import { PAY_MANA, priorityStatus, type PriorityStatus, type StopWindow } from '../auto.js';
-import type { SeatState } from './forge-session.js';
+import { MAGIC_CONFIG } from '../../config.js';
+import type { SeatState } from './seat-state.js';
 import type { WireObj } from '../visibility.js';
+
+/** Trace every stop decision (`stop-decided`) — probe mode only, see `maybeAutoPass`. */
+export const TRACE_STOPS = MAGIC_CONFIG.playProbe;
+
+/**
+ * Trace every frame Forge sends (`forge-frame`), every command sent to Forge (`forge-command`) and
+ * every frame put on a seat's wire (`wire-frame`) — probe mode only. Each log line carries the ms
+ * `t` of its own write, so a gap between a cast and its landing reads straight off the log
+ * (w67-shaman: "2 s of lag" had no row to put a number on).
+ */
+export const TRACE_FRAMES = MAGIC_CONFIG.playProbe;
+
+/** The few fields of a frame that name it in a trace row. */
+export function frameGist(frame: unknown): Record<string, unknown> {
+	const f = (frame ?? {}) as Record<string, unknown>;
+	const gist: Record<string, unknown> = { method: f.method, kind: f.kind };
+	if (typeof f.callId === 'string') gist.callId = f.callId;
+	if (typeof f.message === 'string') gist.message = f.message.slice(0, 120);
+	if (f.method === 'updateButtons') gist.bar = [f.label1, f.enable1, f.label2, f.enable2];
+	const card = f.card as { id?: unknown } | null | undefined;
+	if (typeof card?.id === 'number') gist.card = card.id;
+	Object.assign(gist, gameGist(f));
+	return gist;
+}
+
+/**
+ * The game's `Turn` and `Phase`, when a state frame carries them: so which seat was told which turn
+ * reads straight off the trace, at the bridge (`forge-frame`) and on the seat's wire (`wire-frame`).
+ * A seat's board once sat at turn 0 through its opponent's Main 1 with no row to say where the turn
+ * was lost.
+ */
+function gameGist(f: Record<string, unknown>): { turn?: unknown; phase?: unknown } {
+	const payload = f.payload as { gameView?: unknown; packet?: { newObjects?: unknown; objectDeltas?: unknown } } | undefined;
+	const tables = f.method === 'setGameView' ? [payload?.gameView] : f.method === 'applyDelta' ? [payload?.packet?.newObjects, payload?.packet?.objectDeltas] : [];
+	const out: { turn?: unknown; phase?: unknown } = {};
+	for (const table of tables) {
+		if (typeof table !== 'object' || table === null) continue;
+		for (const obj of Object.values(table as Record<string, Record<string, unknown>>)) {
+			if (obj?._type !== DELTA_TYPE.game) continue;
+			if ('Turn' in obj) out.turn = (obj.Turn as { v?: unknown } | null)?.v ?? null;
+			if ('Phase' in obj) out.phase = (obj.Phase as { v?: unknown } | null)?.v ?? null;
+		}
+	}
+	return out;
+}
+
+/**
+ * What an ask is about, for its `ask-forwarded` and `ask-answered` lines: the card Forge raised it
+ * for (`source`, the bridge's `askSource`) and the words it was asked in (`title`, whichever of
+ * `title` / `message` / `question` the method has). So "which ask was Cavern's" reads off the log.
+ */
+export function askGist(frame: ServerFrame): { source?: number; title?: string } {
+	if (frame.kind !== 'ask') return {};
+	const f = frame as unknown as Record<string, unknown>;
+	const words = [f.title, f.message, f.question].find((w): w is string => typeof w === 'string' && w !== '');
+	return {
+		...(frame.source === undefined ? {} : { source: frame.source.card.id }),
+		...(words === undefined ? {} : { title: words.slice(0, 120) }),
+	};
+}
 
 /**
  * A bridge frame that tells the seat what it may do next — an ask, a prompt,

@@ -1,6 +1,6 @@
 import type { RememberedTrigger } from '@hadoku/shared';
 
-import type { SeatState } from './forge-session.js';
+import type { SeatState } from './seat-state.js';
 
 /** What each seat set for itself, kept by a server restart (`jvm.json`), a parked game (`ParkedRecord`) and a Restart turn. */
 export interface MatchCarry {

@@ -6,7 +6,7 @@ import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 import type { Match, MatchDeps } from '../match.js';
 import type { MatchCarry } from './carry.js';
-import type { SeatState } from './forge-session.js';
+import type { SeatState } from './seat-state.js';
 
 /**
  * The spec that starts a match again from a turn-start snapshot: the same seats, decks and room

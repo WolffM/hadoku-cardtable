@@ -7,7 +7,7 @@ import type { ForgeMatchSpec } from '../forge-spec.js';
 import { replayFactory } from '../fixtures/transcript.js';
 import { createMatchRegistry } from '../match.js';
 import { carryOf, takeCarry } from './carry.js';
-import type { SeatState } from './forge-session.js';
+import type { SeatState } from './seat-state.js';
 
 const TRIGGER = { key: 'k-1', name: 'Some Card', decision: 'ACCEPT' as const };
 
