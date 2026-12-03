@@ -37,6 +37,7 @@ import forge.trackable.TrackableProperty;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -59,12 +60,14 @@ final class BoardFacts {
             props.addProperty("_id", DeltaPacket.getIdFromDeltaKey(deltaKey));
             final boolean stackItem = DeltaPacket.getTypeFromDeltaKey(deltaKey) == DeltaPacket.TYPE_STACK_ITEM_VIEW;
             final boolean card = DeltaPacket.getTypeFromDeltaKey(deltaKey) == DeltaPacket.TYPE_CARD_VIEW;
+            final int id = DeltaPacket.getIdFromDeltaKey(deltaKey);
             for (final Map.Entry<TrackableProperty, Object> pe : e.getValue().entrySet()) {
-                final Object v = stackItem && pe.getKey() == TrackableProperty.Description
-                        ? liveStackText(game, DeltaPacket.getIdFromDeltaKey(deltaKey), pe.getValue())
-                        : card && pe.getKey() == TrackableProperty.ChosenCards && spentChoice(game, DeltaPacket.getIdFromDeltaKey(deltaKey))
-                        ? List.of() : pe.getValue();
-                props.add(pe.getKey().name(), BridgeJson.encode(v));
+                final TrackableProperty p = pe.getKey();
+                final Object v = stackItem && p == TrackableProperty.Description ? liveStackText(game, id, pe.getValue())
+                        : card && p == TrackableProperty.ChosenCards && spentChoice(game, id) ? List.of()
+                        : card && p == TrackableProperty.ExiledWith && pe.getValue() instanceof Integer keeper && heldForNothing(game, id, keeper) ? null
+                        : pe.getValue();
+                props.add(p.name(), BridgeJson.encode(v));
             }
             // DeltaSyncManager never puts a propertyless object in either map (:257, :281).
             if (props.size() > 2) {
@@ -90,12 +93,7 @@ final class BoardFacts {
         final forge.game.card.Card c = game == null ? null : game.findById(id);
         if (c == null) { return false; }
         try {
-            final List<forge.game.CardTraitBase> lasting = new ArrayList<>();
-            lasting.addAll(c.getStaticAbilities());
-            lasting.addAll(c.getTriggers());
-            lasting.addAll(c.getReplacementEffects());
-            for (final SpellAbility sa : c.getSpellAbilities()) { if (sa.isActivatedAbility()) { lasting.add(sa); } }
-            for (final forge.game.CardTraitBase t : lasting) {
+            for (final forge.game.CardTraitBase t : lasting(c)) {
                 for (final String value : t.getMapParams().values()) {
                     if (readsChosenCard(value)) { return false; }
                     final String named = c.hasSVar(value) ? c.getSVar(value) : null;
@@ -111,6 +109,66 @@ final class BoardFacts {
 
     private static boolean readsChosenCard(final String text) {
         return text.contains("ChosenCard");
+    }
+
+    /** What a card has that lasts: its static abilities, triggers, replacements and activated abilities. */
+    private static List<forge.game.CardTraitBase> lasting(final forge.game.card.Card c) {
+        final List<forge.game.CardTraitBase> out = new ArrayList<>();
+        out.addAll(c.getStaticAbilities());
+        out.addAll(c.getTriggers());
+        out.addAll(c.getReplacementEffects());
+        for (final SpellAbility sa : c.getSpellAbilities()) { if (sa.isActivatedAbility()) { out.add(sa); } }
+        return out;
+    }
+
+    /**
+     * Whether the face-up card {@code id}'s {@code ExiledWith}, the card {@code keeper} that exiled it,
+     * is bookkeeping: {@code keeper} never reads what it exiled ({@link #readsWhatItExiled}). Forge names
+     * the card that exiled it on every card an effect or a cost exiles, and the board draws each face-up
+     * one as a chip on that permanent, so Food Chain's cost and Lion Sash's graveyard exile would wear
+     * chips for cards they never look at again. Such a link is sent as none ({@link #objectTable}), as a
+     * spent chosen card is ({@link #spentChoice}). A face-down card always keeps its keeper: the board
+     * tucks it under that permanent. False when either card cannot be found.
+     */
+    private static boolean heldForNothing(final Game game, final int id, final int keeper) {
+        final forge.game.card.Card c = game == null ? null : game.findById(id);
+        return c != null && !c.isFaceDown() && !readsWhatItExiled(game, keeper);
+    }
+
+    /**
+     * Whether anything card {@code keeperId} has that lasts reads what it exiled: a param that names
+     * it ({@code Defined$ ExiledWith}, {@code ExiledWith$Amount}, {@code Creature.ExiledWithSource}),
+     * or an exile that lasts until something happens ({@code Duration$ UntilHostLeavesPlay}), in the
+     * trait or in any SVar it names, followed through the SVars those name (Banisher Priest's exile is
+     * its trigger's {@code TrigExile}, Oblivion Ring's return its {@code TrigReturn}). Food Chain's
+     * {@code Exiled$CardManaCost} reads the cost it paid, not what it holds. True when the card cannot
+     * be found or read, so its link is sent.
+     */
+    static boolean readsWhatItExiled(final Game game, final int keeperId) {
+        final forge.game.card.Card c = game == null ? null : game.findById(keeperId);
+        if (c == null) { return true; }
+        try {
+            final Set<String> seen = new HashSet<>();
+            for (final forge.game.CardTraitBase t : lasting(c)) {
+                if (readsExiled(c, t.getMapParams(), seen)) { return true; }
+            }
+            return false;
+        } catch (final RuntimeException ex) {
+            System.err.println("[bridge] readsWhatItExiled: could not read card " + keeperId + " (" + ex + "); what it exiled names it");
+            return true;
+        }
+    }
+
+    private static boolean readsExiled(final forge.game.card.Card c, final Map<String, String> params, final Set<String> seen) {
+        if ("Exile".equals(params.get("Destination")) && params.getOrDefault("Duration", "").startsWith("Until")) { return true; }
+        for (final String value : params.values()) {
+            if (value.contains("ExiledWith")) { return true; }
+            if (c.hasSVar(value) && seen.add(value)
+                    && readsExiled(c, forge.util.FileSection.parseToMap(c.getSVar(value), forge.util.FileSection.DOLLAR_SIGN_KV_SEPARATOR), seen)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

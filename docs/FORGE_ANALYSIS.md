@@ -1393,3 +1393,22 @@ Verified at the pin (`c2f7baafe1`), `forge-game/src/main/java/forge/game/mana/Ma
 - A scenario's `humanpersistentmana=` (`forge-game/src/main/java/forge/game/GameState.java:1331`, applied
   at `:2085` through `updateManaPool(…, persistent = true)`, `:1566-1582`) makes its mana with the same
   `PersistentMana` parameter a card's ability carries.
+
+## A card exiled by anything names it, whether or not it ever looks again — 2026-12-03 (exile chips)
+
+Verified at the pin (`1c2f48458`), `forge-game/src/main/java/forge/game/`:
+
+- `ability/SpellAbilityEffect.java`'s `handleExiledWith` (`:1145-1177`) runs for every card an effect
+  exiles: it adds the card to the source's exiled list (`addExiledCard`, `:1165`) and names the source on
+  the card (`setExiledWith`, `:1173`), which `Card.setExiledWith` (`card/Card.java:2177-2179`) writes to
+  the view as `TrackableProperty.ExiledWith`. A cost does the same: `cost/CostExile.java:294` calls it
+  from `doPayment`. Nothing on either path records whether the source ever reads the card again, so
+  Food Chain's cost and Lion Sash's graveyard exile name their permanent exactly as Banisher Priest does.
+- What does read it is in the source's own script: a param naming `ExiledWith` (Oblivion Ring's
+  `TrigReturn`: `Defined$ ExiledWith`; Agatha's Soul Cauldron's `Creature.ExiledWithSource`; every
+  Hideaway land's `AB$ Play | Defined$ ExiledWith`, 15 of 15 scripts) or an exile with a `Duration$
+  Until…` (Banisher Priest's and Portable Hole's `TrigExile`: `Duration$ UntilHostLeavesPlay`), often in
+  a `DB$` SVar a trigger names. Food Chain's `X` is `Exiled$CardManaCost/Plus.1`, the cost it paid.
+- The bridge reads those scripts (`BoardFacts.readsWhatItExiled`) and sends a face-up card's
+  `ExiledWith` as null when its keeper reads none of them; a face-down card keeps it (it is tucked
+  under the keeper). `e2e/af744-exile-chips.spec.ts`, `exile-keepers.jvm.test.ts`.
