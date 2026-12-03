@@ -36,23 +36,22 @@ function stubAnimate() {
 }
 
 describe('ModeRow', () => {
-  it('is large while no mode is chosen: each mode its name over its art, from the CDN; Free play, with none yet, its name alone', () => {
+  it('is large while no mode is chosen: each mode its name over its art, from the CDN', () => {
     render(row(null));
     expect(group().classList.contains('radio-cards--large')).toBe(true);
     const art = [...group().querySelectorAll<HTMLImageElement>('img.radio-cards__art')];
-    expect(art).toHaveLength(3);
+    expect(art).toHaveLength(4);
     for (const img of art) {
       expect(img.getAttribute('src')).toMatch(/^https:\/\/cdn\.hadoku\.me\/[0-9a-f]{64}\.webp$/);
       expect(img.getAttribute('alt'), 'decoration: the name says which mode').toBe('');
     }
-    expect(screen.getByTestId('constructed-mode-freeplay').closest('.radio-cards__card')!.querySelector('img')).toBeNull();
     expect(group().textContent).toBe('ClassicGauntletAll RandomFree play');
   });
 
   it('is the compact row once a mode is chosen, its art still in the page for the cards to grow back with', () => {
     render(row('gauntlet'));
     expect(group().classList.contains('radio-cards--large')).toBe(false);
-    expect(group().querySelectorAll('img.radio-cards__art'), 'loaded already, hidden by the small size').toHaveLength(3);
+    expect(group().querySelectorAll('img.radio-cards__art'), 'loaded already, hidden by the small size').toHaveLength(4);
     expect((screen.getByTestId('constructed-mode-gauntlet') as HTMLInputElement).checked).toBe(true);
   });
 
