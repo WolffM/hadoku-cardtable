@@ -1,5 +1,5 @@
 /*
- * Tier B — the 19 methods that carry entity references.
+ * Tier B — the 17 methods that carry entity references.
  *
  * Wave 6 lane F (`docs/spikes/itoclient.md`, "Tier B — carry entity
  * references. Needs an id scheme, which Forge already has. 21 methods."), plus
@@ -9,14 +9,14 @@
  * from `ProtocolMethod.java` and parameter names from `IGuiGame` /
  * `IGameController`.
  *
- * Sixteen are server→client (ten of them blocking) and three are
+ * Fifteen are server→client (ten of them blocking) and two are
  * client→server. Together with Tier A's three, the blocking set is the 13 lane
  * F re-derived independently from `RemoteClientGuiGame`'s `sendAndWait` call
  * sites.
  *
  * ## `setWeaklySelectable` is the set Forge offers at PRIORITY
  *
- * Lane F's 38 did not include it, and that omission is what made the board
+ * Lane F's tiering did not include it, and that omission is what made the board
  * invent its own affordance: `setSelectables` is sent only by the two SELECTION
  * inputs (`InputSelectTargets.java:68`, `InputSelectEntitiesFromList.java:57`),
  * so outside a selection the client had nothing to go on and offered every card
@@ -66,37 +66,13 @@
  *    (`refs.ts`): a key, a pre-rendered label, and the entity the option stands
  *    for when it stands for one. The reply quotes keys back.
  *
- * ## `applyYieldUpdate` is here rather than in Tier A
+ * ## `YieldUpdate` carries one arm
  *
- * `YieldUpdate` is a sealed interface whose records embed `PlayerView`
- * (YieldUpdate.java:16-58), so it carries references. Its twelve arms are
- * transcribed below. Java's records have no tag field, so the wire adds one
- * (`update`); Java's maps are keyed by `PlayerView` and `FPref`, which are not
- * JSON object keys, so every map is an array of pairs.
- *
- * ## `sendYieldUpdate` is modelled, and is deliberately NOT in the census
- *
- * Wave 24 lane E. `sendYieldUpdate` — the client→server counterpart
- * (ProtocolMethod.java:101 `Mode.CLIENT, Void.TYPE, YieldUpdate.class`,
- * IGameController.java:84-86) — is how a client tells Forge what it wants to
- * stop for. It is the frame the whole yield model travels on, and until wave 24
- * it existed nowhere but this comment.
- *
- * `SendYieldUpdateSchema` is below, beside `ApplyYieldUpdateSchema`, over the
- * same `YieldUpdateSchema`. It is **not** in `TIER_B_METHODS` and **not** in
- * `TIER_B_CLIENT_FRAMES`, because `envelope.test.ts` pins the census, and
- * wave 24 lane E owns neither that file nor `examples.ts`, `index.ts` or
- * `envelope.ts`. Adding it to the union is four edits in three files this
- * lane may not make, so the schema lands here and the wiring is named as the
- * next wave's: `TIER_B_METHODS` 19→20, `TIER_B_CLIENT_FRAMES` 3→4,
- * `CLIENT_FRAME_EXAMPLES.sendYieldUpdate`, the `index.ts` re-export, and
- * `envelope.test.ts`'s three counts. It is not lane F's exclusion any more —
- * it is a file boundary, and the exclusion is recorded rather than quietly
- * widened.
- *
- * It is not a BROWSER frame either way: the server builds one, `triggerDecision`
- * arm only, for the bridge (`ForgeSession.setTriggerDecision`, the `forge:trigger-decision`
- * event), so `SendYieldUpdate` types that command and nothing a seat sends.
+ * The one yield fact on the wire is a remembered answer to an optional trigger,
+ * which the server sends the bridge in `sendYieldUpdate` and the bridge's
+ * `setTriggerDecision` hands to Forge. Every other stop and yield is the
+ * server's own policy (`games/magic/server/src/play/auto.ts`), so no other
+ * `YieldUpdate` record crosses the wire and the union refuses them.
  */
 
 import { POOL_COLORS } from '@hadoku/deck';
@@ -109,9 +85,7 @@ import {
   DelayedRevealSchema,
   GameEntityRefSchema,
   JavaByteSchema,
-  PhaseTypeSchema,
   PlayerRefSchema,
-  PrefKeySchema,
   SpellAbilityRefSchema,
   TriggerDecisionSchema,
   TriggerEventSchema,
@@ -122,7 +96,7 @@ import { CardPoolSchema, DeckEntrySchema } from './sideboard.ts';
 /** A mana pool's colours on the wire, WUBRG then colourless (`@hadoku/deck`'s `POOL_COLORS`). */
 export const PoolColorSchema = z.enum(POOL_COLORS);
 
-/** The 19 Tier B method names, in `ProtocolMethod` declaration order per direction. */
+/** The 17 Tier B method names, in `ProtocolMethod` declaration order per direction. */
 export const TIER_B_METHODS = [
   // Mode.SERVER
   'showPromptMessage',
@@ -140,93 +114,27 @@ export const TIER_B_METHODS = [
   'setSelectables',
   'setHighlighted',
   'setWeaklySelectable',
-  'applyYieldUpdate',
   // Mode.CLIENT
   'selectPlayer',
   'selectCard',
-  'selectAbility',
 ] as const;
 
 export type TierBMethod = (typeof TIER_B_METHODS)[number];
 
-/* ── YieldUpdate — the sealed interface, arm by arm ──────────────────── */
+/* ── YieldUpdate ─────────────────────────────────────────────────────── */
 
-/**
- * `YieldStateSnapshot` (YieldStateSnapshot.java:21-29).
- *
- * Its two `Map<String, TriggerDecision>` fields could be `z.record`, but
- * `Map<PlayerView, EnumSet<PhaseType>>` and `Map<FPref, String>` cannot —
- * a `PlayerView` is not a JSON key. All four are arrays of pairs so the shape
- * is one thing rather than two, and so an unknown key inside one of them is a
- * parse error under `strictObject` rather than a silently accepted entry.
- */
-export const YieldStateSnapshotSchema = z.strictObject({
-  cardYields: z.array(z.string()),
-  abilityYields: z.array(z.string()),
-  cardTriggerDecisions: z.array(
-    z.strictObject({ key: z.string(), decision: TriggerDecisionSchema }),
-  ),
-  abilityTriggerDecisions: z.array(
-    z.strictObject({ key: z.string(), decision: TriggerDecisionSchema }),
-  ),
-  autoYieldsDisabled: z.boolean(),
-  autoTriggersDisabled: z.boolean(),
-  skipPhases: z.array(
-    z.strictObject({ player: PlayerRefSchema, phases: z.array(PhaseTypeSchema) }),
-  ),
-  prefOverrides: z.array(z.strictObject({ pref: PrefKeySchema, value: z.string() })),
-});
-
-/** `YieldUpdate` (YieldUpdate.java:16-58) — twelve permitted records, tagged. */
+/** `YieldUpdate.TriggerDecision` (YieldUpdate.java:16-58): the one record the wire carries, tagged. */
 export const YieldUpdateSchema = z.discriminatedUnion('update', [
-  z.strictObject({
-    update: z.literal('setMarker'),
-    phaseOwner: PlayerRefSchema,
-    phase: PhaseTypeSchema,
-    atOrPastAtClick: z.boolean(),
-  }),
-  z.strictObject({ update: z.literal('clearMarker'), player: PlayerRefSchema }),
-  z.strictObject({
-    update: z.literal('stackYield'),
-    player: PlayerRefSchema,
-    active: z.boolean(),
-    respectsInterrupts: z.boolean(),
-  }),
-  z.strictObject({
-    update: z.literal('setAutoPassUntilEndOfTurn'),
-    player: PlayerRefSchema,
-    active: z.boolean(),
-  }),
-  z.strictObject({
-    update: z.literal('cardAutoYield'),
-    cardKey: z.string(),
-    active: z.boolean(),
-  }),
   z.strictObject({
     update: z.literal('triggerDecision'),
     storageKey: z.string(),
     decision: TriggerDecisionSchema,
   }),
-  z.strictObject({ update: z.literal('setDisableYields'), disabled: z.boolean() }),
-  z.strictObject({ update: z.literal('setDisableTriggers'), disabled: z.boolean() }),
-  z.strictObject({
-    update: z.literal('skipPhase'),
-    turnPlayer: PlayerRefSchema,
-    phase: PhaseTypeSchema,
-    skip: z.boolean(),
-  }),
-  z.strictObject({
-    update: z.literal('setYieldPref'),
-    pref: PrefKeySchema,
-    value: z.string(),
-  }),
-  z.strictObject({ update: z.literal('seedFromClient'), snapshot: YieldStateSnapshotSchema }),
-  z.strictObject({ update: z.literal('clearAbilityOrders') }),
 ]);
 
 export type YieldUpdate = z.infer<typeof YieldUpdateSchema>;
 
-/* ── Server → client, fire-and-forget (7) ────────────────────────────── */
+/* ── Server → client, fire-and-forget (5) ────────────────────────────── */
 
 /** `void showPromptMessage(PlayerView playerView, String message, CardView card)` — IGuiGame.java:77. */
 export const ShowPromptMessageSchema = z.strictObject({
@@ -510,6 +418,13 @@ export const SetWeaklySelectableSchema = z.strictObject({
    */
   manaRings: z.array(z.strictObject({ card: CardRefSchema, abilities: z.array(z.lazy(() => OfferedAbilitySchema)) })).optional(),
   /**
+   * Ours: this seat's hand cards held back by their cost alone — nothing on them can be taken now,
+   * and a spell on them fails only the fork's `AvailableActions.canAfford` (the bridge's
+   * `SeatController.heldBackByCost`). What makes "I don't have enough mana for that" true of a
+   * click on one. Absent when the bridge could not read it for this window.
+   */
+  unaffordable: z.array(CardRefSchema).optional(),
+  /**
    * Ours: the cards this seat holds that an effect forbids it to cast (a
    * `CantBeCast` static — Reflector Mage's effect, Silence's), read by the
    * bridge the way Forge refuses the cast. `source` is the card that made the
@@ -517,13 +432,6 @@ export const SetWeaklySelectableSchema = z.strictObject({
    * `durationPlayer`, when the static is a temporary effect. Absent when the
    * bridge could not read them.
    */
-  /**
-   * Ours: this seat's hand cards held back by their cost alone — nothing on them can be taken now,
-   * and a spell on them fails only the fork's `AvailableActions.canAfford` (the bridge's
-   * `SeatController.heldBackByCost`). What makes "I don't have enough mana for that" true of a
-   * click on one. Absent when the bridge could not read it for this window.
-   */
-  unaffordable: z.array(CardRefSchema).optional(),
   castForbidden: z
     .array(
       z.strictObject({
@@ -558,32 +466,14 @@ export const SetWeaklySelectableSchema = z.strictObject({
     .optional(),
 });
 
-/** `void applyYieldUpdate(YieldUpdate update)` — IGuiGame.java:310. */
-export const ApplyYieldUpdateSchema = z.strictObject({
-  kind: z.literal('notify'),
-  method: z.literal('applyYieldUpdate'),
-  update: YieldUpdateSchema,
-});
-
 /**
  * `void sendYieldUpdate(YieldUpdate update)` — IGameController.java:84-86,
  * `ProtocolMethod.java:101` (`Mode.CLIENT, Void.TYPE, YieldUpdate.class`).
  *
- * The client→server half of the yield model: the frame a browser sends to tell
- * Forge what it wants to stop for. An `act`, not an `ask` — `Mode.CLIENT`
- * methods return void by Forge's own rule, and `IGameController`'s default
- * implementation routes straight to `applyYieldUpdate` on the receiving
- * controller's `YieldController`.
- *
- * It carries exactly the same twelve-arm payload as its server→client
- * counterpart: the union is Forge's one sealed `YieldUpdate`, and a direction is
- * not a shape. Nothing on this side narrows it — `SeedFromClient` is the arm a
- * client sends and `ClearMarker` is one Forge sends back, but both are legal
- * both ways, and `YieldController.apply` no-ops on a variant it does not expect
- * rather than refusing it (`YieldController.java:359-393`).
- *
- * **Not in `TIER_B_METHODS` or `TIER_B_CLIENT_FRAMES`** — see the module header
- * for why, and for the five edits that put it there.
+ * The server's command to the bridge carrying a remembered trigger answer
+ * (`ForgeSession.setTriggerDecision`). An `act`, because a `Mode.CLIENT` method
+ * returns void; outside `TIER_B_METHODS` and `TIER_B_CLIENT_FRAMES`, because no
+ * browser sends it.
  */
 export const SendYieldUpdateSchema = z.strictObject({
   kind: z.literal('act'),
@@ -654,7 +544,7 @@ export const ManaMarksSchema = ManaFactsSchema.pick({ life: true, damage: true, 
  * OPTIONAL, and on this offer's own shape rather than on `SpellAbilityRef`
  * itself, so an offer without labels — a bridge that predates this, the
  * committed fixtures — parses unchanged, and so a ref somewhere else
- * (`selectAbility`, an entity list) still carries identity only. The reply
+ * (the reply, an entity list) still carries identity only. The reply
  * echoes whatever it was offered; the bridge reads `kind` and `id` and
  * nothing else.
  */
@@ -1022,18 +912,6 @@ export const ChooseSingleEntityForEffectSchema = z.strictObject({
 export const ChooseSingleEntityForEffectReplySchema = GameEntityRefSchema.nullable();
 
 /**
- * `List<GameEntityView> chooseEntitiesForEffect(String title,
- * List<? extends GameEntityView> optionList, int min, int max,
- * DelayedReveal delayedReveal)` — IGuiGame.java:252.
- *
- * `dig` is ours, never Forge's: set by the bridge (`PlayBridge.java`'s
- * `digZones`) when a `Dig` is asking which of the cards it looked at go to its
- * first zone (`chosen`); the others go to `rest`. The server shows the seat one
- * prompt with both groups (`games/magic/server/src/play/arrange.ts`). `text` is the
- * `Dig`'s own written text (its `SpellDescription`, or its trigger's
- * description), absent when it has none.
- */
-/**
  * A rule a SET chosen at once must meet (`ChooseEntitiesForEffectSchema`'s `rules`), ours, never
  * Forge's: set by the bridge (`PlayBridge.java`'s `searchRules`) from the choosing ability's own
  * parameters (a search, a card of each type, a dig). Forge asks again until the set meets every one
@@ -1081,6 +959,18 @@ export const SearchRuleSchema = z.discriminatedUnion('kind', [
 
 export type SearchRule = z.infer<typeof SearchRuleSchema>;
 
+/**
+ * `List<GameEntityView> chooseEntitiesForEffect(String title,
+ * List<? extends GameEntityView> optionList, int min, int max,
+ * DelayedReveal delayedReveal)` — IGuiGame.java:252.
+ *
+ * `dig` is ours, never Forge's: set by the bridge (`PlayBridge.java`'s
+ * `digZones`) when a `Dig` is asking which of the cards it looked at go to its
+ * first zone (`chosen`); the others go to `rest`. The server shows the seat one
+ * prompt with both groups (`games/magic/server/src/play/arrange.ts`). `text` is the
+ * `Dig`'s own written text (its `SpellDescription`, or its trigger's
+ * description), absent when it has none.
+ */
 export const ChooseEntitiesForEffectSchema = z.strictObject({
   kind: z.literal('ask'),
   callId: z.string().min(1),
@@ -1117,7 +1007,7 @@ export const ManipulateCardListSchema = z.strictObject({
 
 export const ManipulateCardListReplySchema = z.array(CardRefSchema);
 
-/* ── Client → server (3) ─────────────────────────────────────────────── */
+/* ── Client → server (2) ─────────────────────────────────────────────── */
 
 /** `void selectPlayer(PlayerView playerView, ITriggerEvent triggerEvent)` — IGameController.java:34. */
 export const SelectPlayerSchema = z.strictObject({
@@ -1154,16 +1044,9 @@ export const SelectCardSchema = z.strictObject({
   forSelection: z.literal(true).optional(),
 });
 
-/** `void selectAbility(SpellAbilityView sa)` — IGameController.java:38. */
-export const SelectAbilitySchema = z.strictObject({
-  kind: z.literal('act'),
-  method: z.literal('selectAbility'),
-  ability: SpellAbilityRefSchema,
-});
-
 /* ── The tier, assembled ─────────────────────────────────────────────── */
 
-/** The 16 server→client Tier B frames. */
+/** The 15 server→client Tier B frames. */
 export const TIER_B_SERVER_FRAMES = [
   ShowPromptMessageSchema,
   UpdateButtonsSchema,
@@ -1180,15 +1063,10 @@ export const TIER_B_SERVER_FRAMES = [
   SetSelectablesSchema,
   SetHighlightedSchema,
   SetWeaklySelectableSchema,
-  ApplyYieldUpdateSchema,
 ] as const;
 
-/** The 3 client→server Tier B frames. */
-export const TIER_B_CLIENT_FRAMES = [
-  SelectPlayerSchema,
-  SelectCardSchema,
-  SelectAbilitySchema,
-] as const;
+/** The 2 client→server Tier B frames. */
+export const TIER_B_CLIENT_FRAMES = [SelectPlayerSchema, SelectCardSchema] as const;
 
 /** Reply payloads for the ten blocking Tier B methods, keyed by method. */
 export const TIER_B_REPLIES = {

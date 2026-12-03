@@ -822,28 +822,23 @@ cleanup discard's `tempShowZones` reached seat 0 and was answered (3 ms); the
 probe to seat 0 answered `{"answer":true,"ms":4.42}`; `GET` showed
 `running`, both seats claimed. Every process stopped afterwards.
 
-## The 15 asks and the 29 frames
+## The 13 asks and the 28 frames
 
-The bridge encodes **every** Tier A/B frame a browser needs except
-`applyYieldUpdate` (not forwarded) and answers `sideboard` with `null` (keep the
-deck) — a one-game match never asks it. Exercised live: `showConfirmDialog`
-(probe) and `tempShowZones` (the discard); the notifies `setGameView`,
-`openView`, `applyDelta`, `showPromptMessage`, `updateButtons`,
-`setSelectables`; the act `selectButtonOk`. **Encoded but never exercised
-live:** `showOptionDialog`, `showInputDialog`, `confirm`, `getChoices`, `order`,
-`chooseSingleEntityForEffect`, `chooseEntitiesForEffect`, `manipulateCardList`,
-`getAbilityToPlay`, `assignCombatDamage`, `assignGenericAmount`, `openZones`,
-and the acts `selectCard`, `selectPlayer`, `selectAbility`, `useMana`,
-`concede`, `nextGameDecision`, `requestResync`. Every frame is parsed with
-forge-wire on the Node side before it is forwarded; one that fails is dropped,
-counted (`ForgeSession.invalidFrames`) and logged. No refused `GameEvent` was needed
-(events are not forwarded at all). No sixteenth method.
+The bridge encodes every server frame forge-wire carries (10 Tier A, 15 Tier B,
+3 Tier C; 13 of them asks) and answers `sideboard` with `null` (keep the deck):
+a one-game match never asks it. A browser's acts reach it only as forge-wire's
+six: `selectCard`, `selectPlayer`, `useMana`, `selectButtonOk`,
+`selectButtonCancel` and `concede`. The server alone sends `sendYieldUpdate`,
+carrying a remembered trigger answer. Every frame is parsed with forge-wire on
+the Node side before it is forwarded; one that fails is dropped, counted
+(`ForgeSession.invalidFrames`) and logged. Events are not forwarded at all, so
+no `GameEvent` is refused.
 
 ## Not verified
 
 - **A browser on the live path.** Everything live here used the CLI seat; lane
   B's UI against this server is the manager's integration check.
-- **Most asks, live** (list above). Their encoders are exercised only by what
+- **Most asks, live.** Their encoders are exercised only by what
   the two live runs hit.
 - ~~**Reconnect across a Node restart.** A restart kills the JVM (by design: the
   exit hook SIGKILLs children)~~ — **no longer true, and it was the bug**: Wave
@@ -882,7 +877,7 @@ counted (`ForgeSession.invalidFrames`) and logged. No refused `GameEvent` was ne
 - A per-event visibility rule, so the events arm can be forwarded.
 - ~~Pass `devUser` on the handshake in a two-local-browsers harness~~ — moot:
   that harness (`apps/ui/src/play/live/harness.tsx`) was deleted on 2026-11-30.
-- `sideboard` and `applyYieldUpdate` when multi-game matches exist.
+- `sideboard` when multi-game matches exist.
 - ~~UI: render `showErrorDialog` (the crash notice) in `LiveBoard`~~ — **done**:
   `games/magic/ui/src/play/live/match.ts` handles the `matchEnded` notice and
   `LiveBoard.test.ts` covers it.

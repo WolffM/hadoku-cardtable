@@ -60,9 +60,9 @@ export type ActFrame = Extract<ClientFrame, { kind: 'act' }>;
 
 /**
  * The acts that are a game input — a click Forge's game thread must take and
- * answer with something. A yield preference, a concede and a resync are not.
+ * answer with something. A trigger answer and a concede are not.
  */
-export const INPUT_ACTS: ReadonlySet<string> = new Set(['selectButtonOk', 'selectButtonCancel', 'selectCard', 'selectPlayer', 'selectAbility', 'useMana']);
+export const INPUT_ACTS: ReadonlySet<string> = new Set<string>(['selectButtonOk', 'selectButtonCancel', 'selectCard', 'selectPlayer', 'useMana'] satisfies ActFrame['method'][]);
 
 /** The act as Forge takes it: `sameTarget` is the server's own (`./trigger-targets.ts`), never Forge's. */
 export function forgeAct(frame: ActFrame): ActFrame {

@@ -11,15 +11,12 @@
  *
  * ## The model, in four parts
  *
- * 1. **A stop preference** is a named field of {@link StopPolicy}. Every field
- *    is either a Forge `FPref.YIELD_*` value or a Forge `skipPhases` set — the
- *    exact Forge mechanism each one maps to is in the field's own doc, on the
- *    interface below. **Nothing here translates the policy to Forge's own
- *    `YieldUpdate` frames**: the bridge's `sendYieldUpdate` act takes an
- *    optional trigger's decision only, so nothing could call such a
- *    translation, and one with no caller is not a safety net, it is a second
- *    copy of the mapping table that can drift from the one the fields
- *    themselves carry.
+ * 1. **A stop preference** is a named field of {@link StopPolicy}. The policy
+ *    is ours: the server judges every window by it, and Forge never sees it.
+ *    Each field's doc, on the interface below, names the Forge mechanism it
+ *    mirrors (an `FPref.YIELD_*` value or a `skipPhases` set). The one yield
+ *    fact on the wire is a remembered trigger answer, `sendYieldUpdate`'s
+ *    `triggerDecision`.
  * 2. **{@link PromptFacts} are structured facts** about one window: a
  *    `PhaseType`, whose turn it is, whether the stack is empty, Forge's
  *    actionable multiset, the cost being paid. No prose.
@@ -85,9 +82,7 @@
  * `match.ts` also gates on the seat's `fullControl` flag, so the escape hatch
  * holds at both levels: the flag short-circuits before the seat's policy is
  * read at all, and setting the policy to {@link FULL_CONTROL_POLICY} reaches
- * the same place the long way round — item 5's "it clears the yields, so every
- * stop comes back" is true of the flag today; it will also be true of the
- * policy value once something maps it to Forge's own `YieldUpdate` frames.
+ * the same place the long way round.
  *
  * ## The rule the whole file still obeys
  *
@@ -172,15 +167,15 @@ export type SkipScope = 'never' | 'theirTurn' | 'always';
 /**
  * The player's stop preferences. **This is the model.**
  *
- * Each field names a Forge concept, and the `YieldUpdate` arm that would carry it:
+ * Each field names the Forge concept it mirrors:
  *
  * | field | Forge |
  * | --- | --- |
- * | `stopOnMyTurn` / `stopOnTheirTurn` | the COMPLEMENT of `YieldController.skipPhases` (`YieldController.java:105-113`), carried by `YieldUpdate.SkipPhase` |
+ * | `stopOnMyTurn` / `stopOnTheirTurn` | the COMPLEMENT of `YieldController.skipPhases` (`YieldController.java:105-113`) |
  * | `skipNonStopPhases` | whether a `skipPhases` set is sent at all |
  * | `passWhenNothingToDo` | `FPref.YIELD_AUTO_PASS_NO_ACTIONS` — APINA, `YieldController.isAutoPassingNoActions` (`:569-573`) |
  * | `interruptsRestoreStops` | `FPref.YIELD_AUTO_PASS_RESPECTS_INTERRUPTS` (`:507-518`) |
- * | `passStackWindows` | `YieldController.setAutoPassUntilStackEmpty` as a standing preference, carried by `YieldUpdate.StackYield` |
+ * | `passStackWindows` | `YieldController.setAutoPassUntilStackEmpty` as a standing preference |
  * | `unambiguousPayment` | `FPref.UI_SHOW_AUTOTAP_PREVIEW` — the pref that puts Forge's own auto-tap PLAN on our wire, which is what makes "unambiguous" provable |
  * | `unpayableCost` | Forge's own `Auto` button being DEAD, which is `ensureAutoPayManaSources` finding no payment (`InputPayMana.java:402-407`) |
  */
@@ -1039,19 +1034,17 @@ export interface PromptFacts {
  *
  * `Priority: …`, `Turn: N (…)`, `Phase: …`, `Stack: Empty` are
  * `InputBase.getTurnPhasePriorityMessage` (`InputBase.java:130-152`), with the
- * bridge's language pinned to `en-US` (`PlayBridge.java:1432`). A locale change
- * stops the shortcuts rather than mis-firing them: no match, no facts, every
- * window a stop.
+ * bridge's language pinned to `en-US` (its `bootModel` sets Forge's
+ * `UI_LANGUAGE` pref). A locale change stops the shortcuts rather than
+ * mis-firing them: no match, no facts, every window a stop.
  *
  * `Turn:` may carry a day/night marker after the bracket (`  [Day]`), so the
  * owner is read out of the brackets rather than to end of line. `Priority:` is
  * forge-wire's `PRIORITY_PROMPT`, which the browser reads too.
  *
- * **This adapter is a stand-in for a bridge that does not yet speak facts.**
- * When `PlayBridge` carries `sendYieldUpdate` and delegates
- * `isUiSetToSkipPhase` to the `YieldController`, Forge decides and every pattern
- * below stops being consulted. Nothing new belongs here: a new shortcut is a
- * field of {@link StopPolicy}.
+ * It reads prose because the bridge sends these facts only inside Forge's
+ * prompt. Nothing new belongs here: a new shortcut is a field of
+ * {@link StopPolicy}.
  */
 
 /** Forge's priority block, read: null for a line the message does not carry. */

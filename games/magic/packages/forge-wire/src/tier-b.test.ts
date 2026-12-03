@@ -1,5 +1,5 @@
 /*
- * Tier B — 19 methods that carry entity references.
+ * Tier B — 17 methods that carry entity references.
  *
  * The generated battery again, then the claims that make this tier more
  * than a transcription:
@@ -7,7 +7,8 @@
  *   1. A reference's KIND is load-bearing. Handing `selectPlayer` a card id is
  *      a parse error, because that is the whole reason the kind travels with
  *      the id instead of a bare int crossing the wire.
- *   2. `YieldUpdate` has exactly twelve arms and they are closed.
+ *   2. `YieldUpdate` carries one arm, the remembered trigger answer, and
+ *      refuses every other record Forge declares.
  *   3. `sideboard` uses `@hadoku/deck`'s pool model — asserted at RUNTIME by
  *      pushing parsed wire entries through that package and writing a `.dck`,
  *      not just by a type alias that a refactor could quietly widen.
@@ -22,7 +23,6 @@ import { CLIENT_FRAME_EXAMPLES, SERVER_FRAME_EXAMPLES } from './examples.ts';
 import { malformedTable } from './malformed.ts';
 import { safeParseClientFrame, safeParseServerFrame } from './envelope.ts';
 import {
-  ApplyYieldUpdateSchema,
   SelectPlayerSchema,
   SendYieldUpdateSchema,
   SetHighlightedSchema,
@@ -46,11 +46,11 @@ const clientExamples = Object.fromEntries(
   Object.entries(CLIENT_FRAME_EXAMPLES).filter(([method]) => TIER_B.has(method)),
 );
 
-describe('Tier B — the 19 reference-carrying methods', () => {
-  it('models exactly 19 methods, 16 server and 3 client', () => {
-    expect(TIER_B_METHODS).toHaveLength(19);
-    expect(Object.keys(serverExamples)).toHaveLength(16);
-    expect(Object.keys(clientExamples)).toHaveLength(3);
+describe('Tier B — the 17 reference-carrying methods', () => {
+  it('models exactly 17 methods, 15 server and 2 client', () => {
+    expect(TIER_B_METHODS).toHaveLength(17);
+    expect(Object.keys(serverExamples)).toHaveLength(15);
+    expect(Object.keys(clientExamples)).toHaveLength(2);
   });
 
   it.each(Object.keys(serverExamples))('%s parses as a server frame', (method) => {
@@ -110,19 +110,16 @@ describe('Tier B — a reference’s kind is load-bearing', () => {
   });
 });
 
-/**
- * Forge's twelve permitted `YieldUpdate` records, one example each. Module-level
- * because BOTH directions carry them: `applyYieldUpdate` (S→C) and, since wave
- * 24, `sendYieldUpdate` (C→S). A thirteenth arm must fail in both places, which
- * is what keeps the "closed" claim honest rather than half-checked.
- */
-const YIELD_ARMS: ReadonlyArray<Record<string, unknown>> = [
+/** The one yield fact on the wire: a remembered answer to an optional trigger. */
+const TRIGGER_ANSWER = { update: 'triggerDecision', storageKey: 'k', decision: 'ACCEPT' } as const;
+
+/** Forge's other `YieldUpdate` records, which nothing on our wire carries. */
+const NOT_CARRIED: ReadonlyArray<Record<string, unknown>> = [
   { update: 'setMarker', phaseOwner: { kind: 'player', id: 1 }, phase: 'MAIN1', atOrPastAtClick: true },
   { update: 'clearMarker', player: { kind: 'player', id: 1 } },
   { update: 'stackYield', player: { kind: 'player', id: 1 }, active: true, respectsInterrupts: false },
   { update: 'setAutoPassUntilEndOfTurn', player: { kind: 'player', id: 1 }, active: false },
   { update: 'cardAutoYield', cardKey: 'Lightning Bolt', active: true },
-  { update: 'triggerDecision', storageKey: 'k', decision: 'ACCEPT' },
   { update: 'setDisableYields', disabled: true },
   { update: 'setDisableTriggers', disabled: false },
   { update: 'skipPhase', turnPlayer: { kind: 'player', id: 1 }, phase: 'UPKEEP', skip: true },
@@ -143,98 +140,66 @@ const YIELD_ARMS: ReadonlyArray<Record<string, unknown>> = [
   { update: 'clearAbilityOrders' },
 ];
 
-describe('Tier B — YieldUpdate’s twelve arms', () => {
-  const arms = YIELD_ARMS;
-
-  it('covers all twelve permitted records', () => {
-    expect(arms).toHaveLength(12);
-  });
-
-  it.each(arms.map((arm) => [String(arm.update), arm] as const))('%s parses', (_name, arm) => {
-    const result = YieldUpdateSchema.safeParse(arm);
-    expect(result.success ? null : result.error.issues).toBeNull();
-  });
-
-  it('refuses an arm Forge does not permit', () => {
-    expect(YieldUpdateSchema.safeParse({ update: 'setEverything' }).success).toBe(false);
-  });
-
-  it('refuses an unknown PhaseType', () => {
-    expect(
-      YieldUpdateSchema.safeParse({
-        update: 'skipPhase',
-        turnPlayer: { kind: 'player', id: 1 },
-        phase: 'MAIN3',
-        skip: true,
-      }).success,
-    ).toBe(false);
-  });
-});
-
 /*
- * `sendYieldUpdate` — the client→server half of the yield model (wave 24 §E).
- *
- * `ProtocolMethod.java:101` declares it `Mode.CLIENT, Void.TYPE,
- * YieldUpdate.class` and `IGameController.java:84-86` routes it straight to
- * `applyYieldUpdate`, so it is an `act` carrying the SAME twelve-arm payload as
- * the notify. Everything below says that in a way a later "tidy" cannot quietly
- * narrow: the arms are closed in this direction too, the kind is an act and not
- * a notify, and the method name is the one Forge looks up.
- *
- * It is NOT in the tier's census arrays, and that boundary gets an assertion of
- * its own rather than a comment — see the module header in `tier-b.ts` for the
- * five edits that would move it in.
+ * `sendYieldUpdate` carries a remembered trigger answer from the server to the
+ * bridge (`ForgeSession.setTriggerDecision`). It is an `act` — a `Mode.CLIENT`
+ * method returns void — named for the `ProtocolMethod` Forge looks up, and no
+ * browser sends it, so it is outside the census.
  */
-describe('sendYieldUpdate — the same twelve arms, the other way', () => {
+describe('sendYieldUpdate — one arm, the remembered trigger answer', () => {
   const frame = (update: unknown) => ({ kind: 'act', method: 'sendYieldUpdate', update });
 
-  it('carries every one of Forge’s twelve arms', () => {
-    for (const arm of YIELD_ARMS) {
-      const result = SendYieldUpdateSchema.safeParse(frame(arm));
-      expect(result.success ? null : result.error.issues, String(arm.update)).toBeNull();
+  it('takes a trigger answer with each of Forge’s three decisions', () => {
+    for (const decision of ['ASK', 'ACCEPT', 'DECLINE']) {
+      const result = SendYieldUpdateSchema.safeParse(frame({ ...TRIGGER_ANSWER, decision }));
+      expect(result.success ? null : result.error.issues, decision).toBeNull();
+      expect(YieldUpdateSchema.safeParse({ ...TRIGGER_ANSWER, decision }).success).toBe(true);
     }
   });
 
-  it('refuses a thirteenth arm in this direction too — the union is closed both ways', () => {
-    expect(SendYieldUpdateSchema.safeParse(frame({ update: 'setEverything' })).success).toBe(false);
-    expect(ApplyYieldUpdateSchema.safeParse({
-      kind: 'notify',
-      method: 'applyYieldUpdate',
-      update: { update: 'setEverything' },
-    }).success).toBe(false);
+  it.each(NOT_CARRIED.map((arm) => [String(arm.update), arm] as const))('refuses %s', (_name, arm) => {
+    expect(YieldUpdateSchema.safeParse(arm).success).toBe(false);
+    expect(SendYieldUpdateSchema.safeParse(frame(arm)).success).toBe(false);
+  });
+
+  it('refuses an unknown decision and a missing key', () => {
+    expect(SendYieldUpdateSchema.safeParse(frame({ ...TRIGGER_ANSWER, decision: 'MAYBE' })).success).toBe(false);
+    expect(SendYieldUpdateSchema.safeParse(frame({ update: 'triggerDecision', decision: 'ACCEPT' })).success).toBe(false);
   });
 
   it('is an act, not a notify: a Mode.CLIENT method returns void and never blocks', () => {
-    // ProtocolMethod.java:84-86 — "these should all return void, to avoid
-    // awkward situations in which client and server wait for one another".
-    expect(SendYieldUpdateSchema.safeParse({ ...frame(YIELD_ARMS[0]), kind: 'notify' }).success).toBe(false);
-    expect(SendYieldUpdateSchema.safeParse({ ...frame(YIELD_ARMS[0]), kind: 'ask', callId: 'c-1' }).success).toBe(false);
+    expect(SendYieldUpdateSchema.safeParse({ ...frame(TRIGGER_ANSWER), kind: 'notify' }).success).toBe(false);
+    expect(SendYieldUpdateSchema.safeParse({ ...frame(TRIGGER_ANSWER), kind: 'ask', callId: 'c-1' }).success).toBe(false);
   });
 
   it('is named for the ProtocolMethod, because Forge looks it up by name', () => {
-    expect(SendYieldUpdateSchema.safeParse({ ...frame(YIELD_ARMS[0]), method: 'applyYieldUpdate' }).success).toBe(false);
+    expect(SendYieldUpdateSchema.safeParse({ ...frame(TRIGGER_ANSWER), method: 'applyYieldUpdate' }).success).toBe(false);
   });
 
   it('refuses a field nobody agreed to, and a missing payload', () => {
-    expect(SendYieldUpdateSchema.safeParse({ ...frame(YIELD_ARMS[0]), player: { kind: 'player', id: 1 } }).success).toBe(false);
+    expect(SendYieldUpdateSchema.safeParse({ ...frame(TRIGGER_ANSWER), player: { kind: 'player', id: 1 } }).success).toBe(false);
     expect(SendYieldUpdateSchema.safeParse({ kind: 'act', method: 'sendYieldUpdate' }).success).toBe(false);
   });
 
-  it('shares the payload with applyYieldUpdate — a direction is not a shape', () => {
-    for (const arm of YIELD_ARMS) {
-      expect(SendYieldUpdateSchema.safeParse(frame(arm)).success).toBe(true);
-      expect(
-        ApplyYieldUpdateSchema.safeParse({ kind: 'notify', method: 'applyYieldUpdate', update: arm }).success,
-      ).toBe(true);
-    }
+  it('is outside the census: the server sends it, no browser does', () => {
+    expect(TIER_B_METHODS as readonly string[]).not.toContain('sendYieldUpdate');
+    expect(safeParseClientFrame(frame(TRIGGER_ANSWER)).ok).toBe(false);
+    expect(TIER_B_CLIENT_FRAMES).toHaveLength(2);
+    expect(TIER_B_METHODS).toHaveLength(17);
+  });
+});
+
+describe('Tier B — what nothing sends is not on the wire', () => {
+  it('refuses an applyYieldUpdate frame: the bridge never sends one', () => {
+    expect(
+      safeParseServerFrame({ kind: 'notify', method: 'applyYieldUpdate', update: TRIGGER_ANSWER }).ok,
+    ).toBe(false);
   });
 
-  it('is deliberately outside the census — and this is the boundary, recorded', () => {
-    // `envelope.test.ts` pins TIER_B_METHODS at 19 and REQUIRED_METHODS at 38,
-    // and `examples.ts` would need an entry. Wave 24 lane E owns neither file.
-    expect(TIER_B_METHODS as readonly string[]).not.toContain('sendYieldUpdate');
-    expect(TIER_B_CLIENT_FRAMES).toHaveLength(3);
-    expect(TIER_B_METHODS).toHaveLength(19);
+  it('refuses selectAbility: an ability is picked by answering getAbilityToPlay', () => {
+    expect(
+      safeParseClientFrame({ kind: 'act', method: 'selectAbility', ability: { kind: 'spellAbility', id: 55 } }).ok,
+    ).toBe(false);
   });
 });
 

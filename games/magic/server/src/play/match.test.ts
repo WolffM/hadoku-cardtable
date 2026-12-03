@@ -1421,7 +1421,7 @@ describe('a lost ask: an input act that gets nothing back', () => {
 		vi.useFakeTimers();
 		const h = harness();
 		h.host.push(...OPENING);
-		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'requestResync' }));
+		h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'concede' }));
 		vi.advanceTimersByTime(ACT_SILENCE_MS * 2);
 		expect(resends(h)).toEqual([]);
 	});
@@ -3671,7 +3671,7 @@ describe('hold-decide-forward', () => {
 
 	/*
 	 * `turnFrame` is Forge's own Game-object `Turn`, off a delta — never off
-	 * this seat's own prompt text, which `auto.ts`'s `TURN_OWNER` reads for a
+	 * this seat's own prompt text, which `auto.ts`'s `priorityStatus` reads for a
 	 * different fact and only when this seat IS the one prompted.
 	 */
 	describe('a stop at a phase: held once, at the next occurrence, on either turn', () => {

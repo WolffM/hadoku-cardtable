@@ -8,7 +8,7 @@
  * int id (`TrackableObject.java:33,47`) and `DeltaPacket.makeDeltaKey` already
  * packs `(typeTag, id)` into one int (`DeltaPacket.java:61-70`). So the whole
  * of Tier B is "replace the object with its id", and this file is that id
- * scheme plus the handful of plain value objects the 38 methods also carry.
+ * scheme plus the handful of plain value objects the methods also carry.
  *
  * ## Why the kind travels with the id
  *
@@ -28,15 +28,13 @@
  *
  * ## Enums: named where they are small, opaque where they are not
  *
- * `ZoneType` (19), `PhaseType` (13), `NextGameDecision` (3) and
- * `AutoYieldStore.TriggerDecision` (3) are transcribed constant for constant,
- * so a typo is a parse error. `FSkinProp` (508 constants) and
- * `ForgePreferences.FPref` (291) are NOT: transcribing them would be five
- * hundred lines that go stale on the next upstream merge, and neither is
- * branched on by a browser — `FSkinProp` names a desktop skin asset we do not
- * and must not draw (no WotC trademarks), and `FPref` is an opaque storage key.
- * Both are modelled as the enum constant's NAME with a shape guard, which is
- * weaker than an enum and is stated here rather than pretended away.
+ * `ZoneType` (19), `PhaseType` (13) and `AutoYieldStore.TriggerDecision` (3)
+ * are transcribed constant for constant, so a typo is a parse error.
+ * `FSkinProp` (508 constants) is NOT: transcribing it would be five hundred
+ * lines that go stale on the next upstream merge, and a browser never branches
+ * on it — it names a desktop skin asset we do not and must not draw (no WotC
+ * trademarks). It is modelled as the enum constant's NAME with a shape guard,
+ * which is weaker than an enum and is stated here rather than pretended away.
  */
 
 import { z } from 'zod';
@@ -142,11 +140,6 @@ export const PHASE_TYPES = [
 export const PhaseTypeSchema = z.enum(PHASE_TYPES);
 export type PhaseType = z.infer<typeof PhaseTypeSchema>;
 
-/** `NextGameDecision` (NextGameDecision.java:3-7). */
-export const NEXT_GAME_DECISIONS = ['NEW', 'CONTINUE', 'QUIT'] as const;
-export const NextGameDecisionSchema = z.enum(NEXT_GAME_DECISIONS);
-export type NextGameDecision = z.infer<typeof NextGameDecisionSchema>;
-
 /** `AutoYieldStore.TriggerDecision` (AutoYieldStore.java:12). */
 export const TRIGGER_DECISIONS = ['ASK', 'ACCEPT', 'DECLINE'] as const;
 export const TriggerDecisionSchema = z.enum(TRIGGER_DECISIONS);
@@ -155,8 +148,8 @@ export type TriggerDecision = z.infer<typeof TriggerDecisionSchema>;
 /**
  * A Java enum constant's NAME, not the enum itself.
  *
- * Used for `FSkinProp` (508 constants) and `FPref` (291). The guard is the
- * shape Java's own naming gives these two — `SCREAMING_SNAKE_CASE`, first
+ * Used for `FSkinProp` (508 constants). The guard is the shape Java's own
+ * naming gives it — `SCREAMING_SNAKE_CASE`, first
  * character a letter — which rejects an empty string, a lowercased name and an
  * accidental JSON object, and does NOT reject a name Forge does not have. That
  * is the weakness, and it is deliberate: see the module header.
@@ -165,9 +158,6 @@ export const EnumConstantNameSchema = z.string().regex(/^[A-Z][A-Z0-9_]*$/);
 
 /** `FSkinProp` (FSkinProp.java) — a desktop skin asset name. Null where Forge passes no icon. */
 export const SkinPropSchema = EnumConstantNameSchema;
-
-/** `ForgePreferences.FPref` — an opaque preference key. */
-export const PrefKeySchema = EnumConstantNameSchema;
 
 /* ── Plain value objects ─────────────────────────────────────────────── */
 

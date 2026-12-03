@@ -9,8 +9,8 @@
  * `setHighlighted`, which Wave 22 lane L added for the inputs that offer
  * through neither (the London mulligan is the one that reached the operator):
  *
- *   Tier A — 16 methods, scalars only. Transcription. `tier-a.ts`
- *   Tier B — 19 methods, entity references. `refs.ts` is the id scheme,
+ *   Tier A — 14 methods, scalars only. Transcription. `tier-a.ts`
+ *   Tier B — 17 methods, entity references. `refs.ts` is the id scheme,
  *            `sideboard.ts` is the one method that is not a reference.
  *   Tier C —  3 methods, the state channel. `tier-c.ts`, modelled from and
  *            tested against Wave 7's captured packets. Its events arm is
@@ -48,13 +48,10 @@ export {
   ZoneTypeSchema,
   PHASE_TYPES,
   PhaseTypeSchema,
-  NEXT_GAME_DECISIONS,
-  NextGameDecisionSchema,
   TRIGGER_DECISIONS,
   TriggerDecisionSchema,
   EnumConstantNameSchema,
   SkinPropSchema,
-  PrefKeySchema,
   TriggerEventSchema,
   DelayedRevealSchema,
   ChoiceOptionSchema,
@@ -69,7 +66,6 @@ export {
   type EntityRef,
   type ZoneType,
   type PhaseType,
-  type NextGameDecision,
   type TriggerDecision,
   type TriggerEvent,
   type DelayedReveal,
@@ -123,8 +119,6 @@ export {
   SelectButtonOkSchema,
   SelectButtonCancelSchema,
   ConcedeSchema,
-  RequestResyncSchema,
-  NextGameDecisionActionSchema,
   type TierAMethod,
 } from './tier-a.ts';
 
@@ -133,7 +127,6 @@ export {
   TIER_B_SERVER_FRAMES,
   TIER_B_CLIENT_FRAMES,
   TIER_B_REPLIES,
-  YieldStateSnapshotSchema,
   YieldUpdateSchema,
   ShowPromptMessageSchema,
   YIELDING,
@@ -141,7 +134,6 @@ export {
   SetSelectablesSchema,
   SetHighlightedSchema,
   SetWeaklySelectableSchema,
-  ApplyYieldUpdateSchema,
   SendYieldUpdateSchema,
   type SendYieldUpdate,
   GetAbilityToPlaySchema,
@@ -175,7 +167,6 @@ export {
   ManipulateCardListReplySchema,
   SelectPlayerSchema,
   SelectCardSchema,
-  SelectAbilitySchema,
   PoolColorSchema,
   type TierBMethod,
   type YieldUpdate,

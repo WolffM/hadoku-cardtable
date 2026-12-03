@@ -1,5 +1,5 @@
 /*
- * Tier A — the 16 methods that carry nothing but scalars.
+ * Tier A — the 14 methods that carry nothing but scalars.
  *
  * Wave 6 lane F's classification (`docs/spikes/itoclient.md`, "Tier A —
  * strings, numbers, booleans and enums only. Browser-ready as-is. 14
@@ -14,7 +14,7 @@
  * `IGuiGame` for `Mode.SERVER` and `IGameController` for `Mode.CLIENT`
  * (ProtocolMethod.java:104-107).
  *
- * Ten are server→client, six are client→server, and three of the nine block
+ * Ten are server→client, four are client→server, and three of the ten block
  * (`showConfirmDialog`, `showOptionDialog`, `showInputDialog`). `envelope.ts`
  * is where blocking is expressed; this file states the payloads.
  *
@@ -33,7 +33,7 @@
 
 import { z } from 'zod';
 
-import { AskSourceSchema, CardRefSchema, JavaByteSchema, NextGameDecisionSchema, PlayerRefSchema, SkinPropSchema } from './refs.ts';
+import { AskSourceSchema, CardRefSchema, JavaByteSchema, PlayerRefSchema, SkinPropSchema } from './refs.ts';
 
 /** `GameLogEntryType` (forge-game/.../game/GameLogEntryType.java:4-22) — 19 constants. */
 const GameLogEntryTypeSchema = z.enum([
@@ -58,7 +58,7 @@ const GameLogEntryTypeSchema = z.enum([
   'PHASE',
 ]);
 
-/** The 16 Tier A method names, in `ProtocolMethod` declaration order per direction. */
+/** The 14 Tier A method names, in `ProtocolMethod` declaration order per direction. */
 export const TIER_A_METHODS = [
   // Mode.SERVER
   'afterGameEnd',
@@ -76,8 +76,6 @@ export const TIER_A_METHODS = [
   'selectButtonOk',
   'selectButtonCancel',
   'concede',
-  'requestResync',
-  'nextGameDecision',
 ] as const;
 
 export type TierAMethod = (typeof TIER_A_METHODS)[number];
@@ -317,9 +315,9 @@ export const ShowInputDialogSchema = z.strictObject({
 
 export const ShowInputDialogReplySchema = z.string().nullable();
 
-/* ── Client → server (6) ─────────────────────────────────────────────── */
+/* ── Client → server (4) ─────────────────────────────────────────────── */
 /*
- * All six return void. That is not an accident of this contract — it is
+ * All four return void. That is not an accident of this contract — it is
  * ProtocolMethod's own rule, stated in the comment above the CLIENT block
  * (ProtocolMethod.java:84-86): "these should all return void, to avoid awkward
  * situations in which client and server wait for one another's response and
@@ -352,19 +350,6 @@ export const ConcedeSchema = z.strictObject({
   method: z.literal('concede'),
 });
 
-/** `void requestResync()` — IGameController.java:56. */
-export const RequestResyncSchema = z.strictObject({
-  kind: z.literal('act'),
-  method: z.literal('requestResync'),
-});
-
-/** `void nextGameDecision(NextGameDecision decision)` — IGameController.java:46. */
-export const NextGameDecisionActionSchema = z.strictObject({
-  kind: z.literal('act'),
-  method: z.literal('nextGameDecision'),
-  decision: NextGameDecisionSchema,
-});
-
 /* ── The tier, assembled ─────────────────────────────────────────────── */
 
 /** The 10 server→client Tier A frames. */
@@ -381,14 +366,12 @@ export const TIER_A_SERVER_FRAMES = [
   FlashIncorrectActionSchema,
 ] as const;
 
-/** The 6 client→server Tier A frames. */
+/** The 4 client→server Tier A frames. */
 export const TIER_A_CLIENT_FRAMES = [
   UseManaSchema,
   SelectButtonOkSchema,
   SelectButtonCancelSchema,
   ConcedeSchema,
-  RequestResyncSchema,
-  NextGameDecisionActionSchema,
 ] as const;
 
 /** Reply payloads for the three blocking Tier A methods, keyed by method. */

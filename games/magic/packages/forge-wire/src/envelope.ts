@@ -52,11 +52,10 @@
  *   that were sent is a correlation check, and correlation is the bridge's job
  *   (`@hadoku/room-ask` already solves ask/reply-with-timeout, and lane F noted
  *   that this is its first real consumer).
- * - It does not model the `ProtocolMethod`s outside `REQUIRED_METHODS`, nor the
- *   2 dead ones (`setRememberedActions`, `nextRememberedAction`, resolved to
- *   nothing by Wave 3's reflection dump). `REQUIRED_METHODS.length` is the
- *   count, pinned by `envelope.test.ts`; `CLAUDE.md` has how to count the
- *   constants in `ProtocolMethod.java`.
+ * - It does not model a `ProtocolMethod` that never crosses this wire.
+ *   `REQUIRED_METHODS` counts the methods the bridge sends a browser and the
+ *   acts a browser sends, not Forge's enum; `envelope.test.ts` pins its length,
+ *   and `CLAUDE.md` has how to count the constants in `ProtocolMethod.java`.
  * - It does not give `applyDelta`'s events arm a shape. `tier-c.ts` carries
  *   it opaque: the bridge never forwards Forge's events.
  */
@@ -145,14 +144,10 @@ export const REPLY_SCHEMAS = {
 /* ── Server → client ─────────────────────────────────────────────────── */
 
 /**
- * Every frame the bridge may send a browser: 29 arms, discriminated on
- * `method` — 10 Tier A, 16 Tier B, 3 Tier C. The last three are the state
- * channel, modelled from the Wave 7 captures in `tier-c.ts`.
- *
- * This number had said 29 since before Wave 19, which added two server frames
- * (`setWeaklySelectable`, `clearWeaklySelectable`) without moving it; Wave 22
- * lane L added `setHighlighted` and re-derived it from the three arrays. No
- * test reads it, which is exactly why it drifted — count it, do not trust it.
+ * Every frame the bridge may send a browser: 28 arms, discriminated on
+ * `method` — 10 Tier A, 15 Tier B, 3 Tier C (`envelope.test.ts` counts them).
+ * The last three are the state channel, modelled from the Wave 7 captures in
+ * `tier-c.ts`.
  */
 export const ServerFrameSchema = z.discriminatedUnion('method', [
   ...TIER_A_SERVER_FRAMES,
@@ -164,7 +159,7 @@ export type ServerFrame = z.infer<typeof ServerFrameSchema>;
 
 /* ── Client → server ─────────────────────────────────────────────────── */
 
-/** The 9 client→server `ProtocolMethod`s, discriminated on `method`. */
+/** The 6 client→server `ProtocolMethod`s, discriminated on `method`. */
 export const ClientActionSchema = z.discriminatedUnion('method', [
   ...TIER_A_CLIENT_FRAMES,
   ...TIER_B_CLIENT_FRAMES,

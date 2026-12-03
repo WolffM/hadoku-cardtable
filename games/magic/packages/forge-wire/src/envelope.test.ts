@@ -3,14 +3,11 @@
  *
  * Four things are checked here that no single tier can check on its own:
  *
- *   1. **The census.** 16 + 19 + 3 = 38, no duplicates, and every modelled
- *      method has exactly one example. If a tier grows a method without a
- *      frame — or a frame without a method — this is where it shows.
- *      The literals here are the ONLY record of the census's size, so they move
- *      with it: lane F's 38, then Wave 19 lane B's weakly-selectable pair (40),
- *      then Wave 22 lane L's `setHighlighted` (41), then `flashIncorrectAction`
- *      (42), then upstream Forge's removal of the four zone-display methods
- *      (38).
+ *   1. **The census.** 14 + 17 + 3 = 34, no duplicates, every modelled
+ *      method has exactly one example, and the frame arrays carry exactly the
+ *      census. If a tier grows a method without a frame — or a frame without a
+ *      method — this is where it shows. The literals here are the only record
+ *      of the census's size, so they move with it.
  *   2. **Blocking is settled, not guessed.** 13 methods block; the set of
  *      frames that carry a `callId` must equal that list exactly, and so must
  *      the reply table's keys.
@@ -40,26 +37,36 @@ import {
   safeParseServerFrame,
 } from './envelope.ts';
 import { CLIENT_FRAME_EXAMPLES, REPLY_EXAMPLES, SERVER_FRAME_EXAMPLES } from './examples.ts';
-import { TIER_A_METHODS } from './tier-a.ts';
-import { TIER_B_METHODS } from './tier-b.ts';
-import { TIER_C_METHODS } from './tier-c.ts';
+import { TIER_A_CLIENT_FRAMES, TIER_A_METHODS, TIER_A_SERVER_FRAMES } from './tier-a.ts';
+import { TIER_B_CLIENT_FRAMES, TIER_B_METHODS, TIER_B_SERVER_FRAMES } from './tier-b.ts';
+import { TIER_C_METHODS, TIER_C_SERVER_FRAMES } from './tier-c.ts';
 
-describe('the census — 16 + 19 + 3 = 38', () => {
-  it('matches Wave 6 lane F’s tiering plus the methods added since, method for method', () => {
-    expect(TIER_A_METHODS).toHaveLength(16);
-    expect(TIER_B_METHODS).toHaveLength(19);
+const methodOf = (frame: { shape: { method: { value: string } } }): string => frame.shape.method.value;
+
+describe('the census — 14 + 17 + 3 = 34', () => {
+  it('counts what the wire carries, tier by tier', () => {
+    expect(TIER_A_METHODS).toHaveLength(14);
+    expect(TIER_B_METHODS).toHaveLength(17);
     expect(TIER_C_METHODS).toHaveLength(3);
-    expect(REQUIRED_METHODS).toHaveLength(38);
+    expect(REQUIRED_METHODS).toHaveLength(34);
   });
 
-  it('carries Forge’s priority-time offer, which lane F’s 38 left out', () => {
+  it('the frame arrays carry exactly the census: 28 server frames and 6 client acts', () => {
+    const server = [...TIER_A_SERVER_FRAMES, ...TIER_B_SERVER_FRAMES, ...TIER_C_SERVER_FRAMES].map(methodOf);
+    const client = [...TIER_A_CLIENT_FRAMES, ...TIER_B_CLIENT_FRAMES].map(methodOf);
+    expect(server).toHaveLength(28);
+    expect(client).toHaveLength(6);
+    expect([...server, ...client].sort()).toEqual([...REQUIRED_METHODS].sort());
+  });
+
+  it('carries Forge’s priority-time offer', () => {
     // Without these two the client has no wire answer to "what can I click
     // right now?" outside a selection, and invents one. See `tier-b.ts`.
     expect(REQUIRED_METHODS).toContain('setWeaklySelectable');
     expect(REQUIRED_METHODS).toContain('clearWeaklySelectable');
   });
 
-  it('carries the MARK as well as the two offers — Wave 22 lane L', () => {
+  it('carries the MARK as well as the two offers', () => {
     // The third entity frame. `InputLondonMulligan` speaks per-card through
     // this one and nothing else, so without it that input reaches a seat as
     // prose and a two-button bar with no entity at all. See `tier-b.ts`.
@@ -67,7 +74,7 @@ describe('the census — 16 + 19 + 3 = 38', () => {
   });
 
   it('names no method twice', () => {
-    expect(new Set(REQUIRED_METHODS).size).toBe(38);
+    expect(new Set(REQUIRED_METHODS).size).toBe(34);
   });
 
   it('has exactly one example per Tier A/B method; Tier C is tested against captures', () => {
@@ -77,7 +84,7 @@ describe('the census — 16 + 19 + 3 = 38', () => {
     ].sort();
     const modelled = [...TIER_A_METHODS, ...TIER_B_METHODS].sort();
     expect(examples).toEqual(modelled);
-    expect(examples).toHaveLength(35);
+    expect(examples).toHaveLength(31);
   });
 });
 

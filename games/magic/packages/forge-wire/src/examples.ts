@@ -136,11 +136,6 @@ export const SERVER_FRAME_EXAMPLES: Readonly<Record<string, unknown>> = {
     method: 'setWeaklySelectable',
     cards: [CARD, OTHER_CARD, OTHER_CARD],
   },
-  applyYieldUpdate: {
-    kind: 'notify',
-    method: 'applyYieldUpdate',
-    update: { update: 'stackYield', player: PLAYER, active: true, respectsInterrupts: false },
-  },
   getAbilityToPlay: {
     kind: 'ask',
     callId: 'c-4',
@@ -262,8 +257,6 @@ export const CLIENT_FRAME_EXAMPLES: Readonly<Record<string, unknown>> = {
   selectButtonOk: { kind: 'act', method: 'selectButtonOk' },
   selectButtonCancel: { kind: 'act', method: 'selectButtonCancel' },
   concede: { kind: 'act', method: 'concede' },
-  requestResync: { kind: 'act', method: 'requestResync' },
-  nextGameDecision: { kind: 'act', method: 'nextGameDecision', decision: 'CONTINUE' },
 
   // Tier B
   selectPlayer: { kind: 'act', method: 'selectPlayer', player: PLAYER, triggerEvent: CLICK },
@@ -274,7 +267,6 @@ export const CLIENT_FRAME_EXAMPLES: Readonly<Record<string, unknown>> = {
     otherCardViewsToSelect: [OTHER_CARD],
     triggerEvent: null,
   },
-  selectAbility: { kind: 'act', method: 'selectAbility', ability: ABILITY },
 };
 
 /* ── Replies ─────────────────────────────────────────────────────────── */
