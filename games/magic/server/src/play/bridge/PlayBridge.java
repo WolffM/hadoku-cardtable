@@ -117,7 +117,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.net.InetAddress;
-import java.net.ServerSocket;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -5953,9 +5954,26 @@ public final class PlayBridge {
     /** Where every match's Forge server listens and its seats connect: nothing off this machine reaches it. */
     static final InetAddress LOOPBACK = InetAddress.getLoopbackAddress();
 
-    static int freePort() throws IOException {
-        try (ServerSocket s = new ServerSocket(0, 0, LOOPBACK)) {
-            return s.getLocalPort();
+    /**
+     * A free loopback port, held by a socket bound to it that does not listen, for a server about to
+     * bind it. A port picked by binding 0 and closing that socket at once is free again until the
+     * server binds it, and anything on the machine that binds port 0 or connects out can be handed it
+     * in between: a match then failed to start with {@code BindException: Address already in use}.
+     * While this socket holds the port, Linux hands it to no other bind of port 0 or outgoing
+     * connection, and refuses a bind of it without {@code SO_REUSEADDR}. Forge's server binds it with
+     * {@code SO_REUSEADDR} ({@code FServerManager.startServer}), which Linux allows beside a bound socket
+     * that is not listening, so the port passes from this socket to the server with no moment free.
+     * Close it once the server is bound.
+     */
+    static Socket holdPort() throws IOException {
+        final Socket hold = new Socket();
+        try {
+            hold.setReuseAddress(true);
+            hold.bind(new InetSocketAddress(LOOPBACK, 0));
+            return hold;
+        } catch (final IOException e) {
+            hold.close();
+            throw e;
         }
     }
 
@@ -6147,13 +6165,16 @@ public final class PlayBridge {
      * else on this machine that opens the port is closed unheard, and never holds a slot.
      */
     static Booted bootServer() throws IOException {
-        final int port = freePort();
         final byte[] secret = new byte[32];
         new SecureRandom().nextBytes(secret);
         final String credential = HexFormat.of().formatHex(secret);
         final FServerManager server = new FServerManager();
         server.requireCredential(credential);
-        server.startServer(port, LOOPBACK);
+        final Socket hold = holdPort();
+        final int port = hold.getLocalPort();
+        try (hold) {
+            server.startServer(port, LOOPBACK);
+        }
         if (!server.isHosting()) {
             throw new IOException("Forge's server did not start on 127.0.0.1:" + port);
         }
